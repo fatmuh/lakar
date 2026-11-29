@@ -17,6 +17,7 @@ import { expandInstances, resolveDocument, type IconGlyph, type LakarDocument } 
 import { generateCode, iconRefs } from '../packages/codegen/src/index.ts';
 import { addAsset, browserInstalled, comparePngs, currentPage, INTER_FILES, interFaces, OUT_DIR, render, start, stop } from '../packages/render/test/harness.ts';
 import { DOC_CORPUS_ASSETS_DIR, loadDocCorpus } from './support/doc-corpus.ts';
+import { woffToSfnt } from './support/woff.ts';
 import { PARITY_MAX_RATIO, PARITY_TOLERANCE, withoutFillTypes } from './support/parity.ts';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
@@ -86,10 +87,12 @@ function writeProject(): void {
   for (const f of readdirSync(DOC_CORPUS_ASSETS_DIR).filter((n) => n.endsWith('.png'))) copyFileSync(join(DOC_CORPUS_ASSETS_DIR, f), join(WORK, 'assets', f.replace(/\.png$/, '')));
   mkdirSync(join(WORK, 'fonts'), { recursive: true });
   const fontFiles: string[] = [];
+  // Face yang sama dengan render acuan, dari WOFF 1.0 yang dikonversi ke TTF (FreeType Flutter Linux tidak memuat WOFF/WOFF2).
   for (const f of faces) {
-    const name = f.url.split('/').at(-1)!;
+    const woff = f.url.split('/').at(-1)!.replace(/\.woff2$/, '.woff');
+    const name = woff.replace(/\.woff$/, '.ttf');
     if (!fontFiles.includes(name)) {
-      copyFileSync(join(INTER_FILES, name), join(WORK, 'fonts', name));
+      writeFileSync(join(WORK, 'fonts', name), woffToSfnt(readFileSync(join(INTER_FILES, woff))));
       fontFiles.push(name);
     }
   }
