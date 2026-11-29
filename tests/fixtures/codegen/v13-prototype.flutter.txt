@@ -9,108 +9,111 @@ class Beranda extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return SizedBox(
-      width: 390,
-      height: 844,
-      child: DecoratedBox(
-        decoration: BoxDecoration(color: Color(0xFFFFFFFF)),
-        child: ClipRect(
-          child: Stack(
-            clipBehavior: Clip.none,
-            fit: StackFit.passthrough,
-            children: <Widget>[
-              OverflowBox(
-                alignment: Alignment.topLeft,
-                maxHeight: double.infinity,
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: <Widget>[
-                    Padding(
-                      padding: EdgeInsets.all(24),
-                      child: IntrinsicWidth(
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          spacing: 8,
-                          children: <Widget>[
-                            SizedBox(
-                              width: double.infinity,
-                              child: Text(
-                                'Selamat datang',
-                                style: TextStyle(
-                                  fontFamily: 'Inter',
-                                  fontSize: 24,
-                                  fontWeight: FontWeight.w600,
-                                  height: 1.3333,
-                                  color: Color(0xFF101828),
-                                ),
-                                softWrap: false,
-                                overflow: TextOverflow.visible,
-                                textHeightBehavior: const TextHeightBehavior(
-                                  leadingDistribution: TextLeadingDistribution.even,
-                                ),
-                              ),
-                            ),
-                            SizedBox(
-                              width: double.infinity,
-                              child: Text(
-                                'Ketuk tombol untuk lanjut',
-                                style: TextStyle(
-                                  fontFamily: 'Inter',
-                                  fontSize: 14,
-                                  fontWeight: FontWeight.w400,
-                                  height: 1.4286,
-                                  color: Color(0xFF475467),
-                                ),
-                                softWrap: false,
-                                overflow: TextOverflow.visible,
-                                textHeightBehavior: const TextHeightBehavior(
-                                  leadingDistribution: TextLeadingDistribution.even,
+    return DefaultTextStyle(
+      style: const TextStyle(),
+      child: SizedBox(
+        width: 390,
+        height: 844,
+        child: DecoratedBox(
+          decoration: BoxDecoration(color: Color(0xFFFFFFFF)),
+          child: ClipRect(
+            child: Stack(
+              clipBehavior: Clip.none,
+              fit: StackFit.passthrough,
+              children: <Widget>[
+                OverflowBox(
+                  alignment: Alignment.topLeft,
+                  maxHeight: double.infinity,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
+                      Padding(
+                        padding: EdgeInsets.all(24),
+                        child: IntrinsicWidth(
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            spacing: 8,
+                            children: <Widget>[
+                              SizedBox(
+                                width: double.infinity,
+                                child: Text(
+                                  'Selamat datang',
+                                  style: TextStyle(
+                                    fontFamily: 'Inter',
+                                    fontSize: 24,
+                                    fontWeight: FontWeight.w600,
+                                    height: 1.3333,
+                                    color: Color(0xFF101828),
+                                  ),
+                                  softWrap: false,
+                                  overflow: TextOverflow.visible,
+                                  textHeightBehavior: const TextHeightBehavior(
+                                    leadingDistribution: TextLeadingDistribution.even,
+                                  ),
                                 ),
                               ),
-                            ),
-                          ],
+                              SizedBox(
+                                width: double.infinity,
+                                child: Text(
+                                  'Ketuk tombol untuk lanjut',
+                                  style: TextStyle(
+                                    fontFamily: 'Inter',
+                                    fontSize: 14,
+                                    fontWeight: FontWeight.w400,
+                                    height: 1.4286,
+                                    color: Color(0xFF475467),
+                                  ),
+                                  softWrap: false,
+                                  overflow: TextOverflow.visible,
+                                  textHeightBehavior: const TextHeightBehavior(
+                                    leadingDistribution: TextLeadingDistribution.even,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
                         ),
                       ),
+                    ],
+                  ),
+                ),
+                Positioned(
+                  left: 24,
+                  top: 748,
+                  child: SizedBox(
+                    width: 342,
+                    height: 48,
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: Color(0xFF2563EB),
+                        borderRadius: BorderRadius.circular(12),
+                      ),
                     ),
-                  ],
+                  ),
                 ),
-              ),
-              Positioned(
-                left: 24,
-                top: 748,
-                child: SizedBox(
-                  width: 342,
-                  height: 48,
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      color: Color(0xFF2563EB),
-                      borderRadius: BorderRadius.circular(12),
+                Positioned(
+                  left: 165,
+                  top: 762,
+                  child: Text(
+                    'Lanjut',
+                    style: TextStyle(
+                      fontFamily: 'Inter',
+                      fontSize: 15,
+                      fontWeight: FontWeight.w600,
+                      height: 1.3333,
+                      color: Color(0xFFFFFFFF),
+                    ),
+                    softWrap: false,
+                    overflow: TextOverflow.visible,
+                    textHeightBehavior: const TextHeightBehavior(
+                      leadingDistribution: TextLeadingDistribution.even,
                     ),
                   ),
                 ),
-              ),
-              Positioned(
-                left: 165,
-                top: 762,
-                child: Text(
-                  'Lanjut',
-                  style: TextStyle(
-                    fontFamily: 'Inter',
-                    fontSize: 15,
-                    fontWeight: FontWeight.w600,
-                    height: 1.3333,
-                    color: Color(0xFFFFFFFF),
-                  ),
-                  softWrap: false,
-                  overflow: TextOverflow.visible,
-                  textHeightBehavior: const TextHeightBehavior(
-                    leadingDistribution: TextLeadingDistribution.even,
-                  ),
-                ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),
@@ -156,107 +159,110 @@ class Detail extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return SizedBox(
-      width: 390,
-      height: 844,
-      child: DecoratedBox(
-        decoration: BoxDecoration(color: Color(0xFFF8FAFC)),
-        child: ClipRect(
-          child: Stack(
-            clipBehavior: Clip.none,
-            fit: StackFit.passthrough,
-            children: <Widget>[
-              OverflowBox(
-                alignment: Alignment.topLeft,
-                maxHeight: double.infinity,
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: <Widget>[
-                    Padding(
-                      padding: EdgeInsets.all(24),
-                      child: IntrinsicWidth(
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          spacing: 12,
-                          children: <Widget>[
-                            SizedBox(
-                              width: double.infinity,
-                              child: Text(
-                                'Detail',
-                                style: TextStyle(
-                                  fontFamily: 'Inter',
-                                  fontSize: 24,
-                                  fontWeight: FontWeight.w600,
-                                  height: 1.3333,
-                                  color: Color(0xFF101828),
-                                ),
-                                softWrap: false,
-                                overflow: TextOverflow.visible,
-                                textHeightBehavior: const TextHeightBehavior(
-                                  leadingDistribution: TextLeadingDistribution.even,
-                                ),
-                              ),
-                            ),
-                            SizedBox(
-                              width: double.infinity,
-                              height: 160,
-                              child: DecoratedBox(
-                                decoration: BoxDecoration(
-                                  color: Color(0xFFE0E7FF),
-                                  borderRadius: BorderRadius.circular(16),
+    return DefaultTextStyle(
+      style: const TextStyle(),
+      child: SizedBox(
+        width: 390,
+        height: 844,
+        child: DecoratedBox(
+          decoration: BoxDecoration(color: Color(0xFFF8FAFC)),
+          child: ClipRect(
+            child: Stack(
+              clipBehavior: Clip.none,
+              fit: StackFit.passthrough,
+              children: <Widget>[
+                OverflowBox(
+                  alignment: Alignment.topLeft,
+                  maxHeight: double.infinity,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
+                      Padding(
+                        padding: EdgeInsets.all(24),
+                        child: IntrinsicWidth(
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            spacing: 12,
+                            children: <Widget>[
+                              SizedBox(
+                                width: double.infinity,
+                                child: Text(
+                                  'Detail',
+                                  style: TextStyle(
+                                    fontFamily: 'Inter',
+                                    fontSize: 24,
+                                    fontWeight: FontWeight.w600,
+                                    height: 1.3333,
+                                    color: Color(0xFF101828),
+                                  ),
+                                  softWrap: false,
+                                  overflow: TextOverflow.visible,
+                                  textHeightBehavior: const TextHeightBehavior(
+                                    leadingDistribution: TextLeadingDistribution.even,
+                                  ),
                                 ),
                               ),
-                            ),
-                          ],
+                              SizedBox(
+                                width: double.infinity,
+                                height: 160,
+                                child: DecoratedBox(
+                                  decoration: BoxDecoration(
+                                    color: Color(0xFFE0E7FF),
+                                    borderRadius: BorderRadius.circular(16),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
                         ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
-              ),
-              Positioned(
-                left: 24,
-                top: 748,
-                child: SizedBox(
-                  width: 342,
-                  height: 48,
-                  child: DecoratedBox(
-                    position: DecorationPosition.foreground,
-                    decoration: BoxDecoration(
-                      border: Border.all(
-                        color: Color(0xFF2563EB),
-                        width: 1,
-                        strokeAlign: BorderSide.strokeAlignInside,
-                      ),
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      crossAxisAlignment: CrossAxisAlignment.center,
-                      children: <Widget>[
-                        Text(
-                          'Kembali',
-                          style: TextStyle(
-                            fontFamily: 'Inter',
-                            fontSize: 15,
-                            fontWeight: FontWeight.w600,
-                            height: 1.3333,
-                            color: Color(0xFF2563EB),
-                          ),
-                          softWrap: false,
-                          overflow: TextOverflow.visible,
-                          textHeightBehavior: const TextHeightBehavior(
-                            leadingDistribution: TextLeadingDistribution.even,
-                          ),
+                Positioned(
+                  left: 24,
+                  top: 748,
+                  child: SizedBox(
+                    width: 342,
+                    height: 48,
+                    child: DecoratedBox(
+                      position: DecorationPosition.foreground,
+                      decoration: BoxDecoration(
+                        border: Border.all(
+                          color: Color(0xFF2563EB),
+                          width: 1,
+                          strokeAlign: BorderSide.strokeAlignInside,
                         ),
-                      ],
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        crossAxisAlignment: CrossAxisAlignment.center,
+                        children: <Widget>[
+                          Text(
+                            'Kembali',
+                            style: TextStyle(
+                              fontFamily: 'Inter',
+                              fontSize: 15,
+                              fontWeight: FontWeight.w600,
+                              height: 1.3333,
+                              color: Color(0xFF2563EB),
+                            ),
+                            softWrap: false,
+                            overflow: TextOverflow.visible,
+                            textHeightBehavior: const TextHeightBehavior(
+                              leadingDistribution: TextLeadingDistribution.even,
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
                   ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),

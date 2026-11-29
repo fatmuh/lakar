@@ -9,41 +9,44 @@ class HeroView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return SizedBox(
-      width: 1440,
-      height: 900,
-      child: DecoratedBox(
-        decoration: BoxDecoration(color: Color(0xFFFFFFFF)),
-        child: ClipRect(
-          child: Stack(
-            clipBehavior: Clip.none,
-            fit: StackFit.passthrough,
-            children: <Widget>[
-              OverflowBox(
-                alignment: Alignment.topLeft,
-                maxHeight: double.infinity,
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: <Widget>[],
-                ),
-              ),
-              Positioned(
-                left: 40,
-                top: 40,
-                child: Text(
-                  'Hero heading',
-                  style: TextStyle(
-                    fontFamily: 'Inter',
-                    fontSize: 32,
-                    fontWeight: FontWeight.w400,
-                    color: Color(0xFF000000),
+    return DefaultTextStyle(
+      style: const TextStyle(),
+      child: SizedBox(
+        width: 1440,
+        height: 900,
+        child: DecoratedBox(
+          decoration: BoxDecoration(color: Color(0xFFFFFFFF)),
+          child: ClipRect(
+            child: Stack(
+              clipBehavior: Clip.none,
+              fit: StackFit.passthrough,
+              children: <Widget>[
+                OverflowBox(
+                  alignment: Alignment.topLeft,
+                  maxHeight: double.infinity,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[],
                   ),
-                  softWrap: false,
-                  overflow: TextOverflow.visible,
                 ),
-              ),
-            ],
+                Positioned(
+                  left: 40,
+                  top: 40,
+                  child: Text(
+                    'Hero heading',
+                    style: TextStyle(
+                      fontFamily: 'Inter',
+                      fontSize: 32,
+                      fontWeight: FontWeight.w400,
+                      color: Color(0xFF000000),
+                    ),
+                    softWrap: false,
+                    overflow: TextOverflow.visible,
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       ),
@@ -89,41 +92,44 @@ class Features extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return SizedBox(
-      width: 1440,
-      height: 800,
-      child: DecoratedBox(
-        decoration: BoxDecoration(color: Color(0xFFFFFFFF)),
-        child: ClipRect(
-          child: Stack(
-            clipBehavior: Clip.none,
-            fit: StackFit.passthrough,
-            children: <Widget>[
-              OverflowBox(
-                alignment: Alignment.topLeft,
-                maxHeight: double.infinity,
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: <Widget>[],
-                ),
-              ),
-              Positioned(
-                left: 40,
-                top: 40,
-                child: Text(
-                  'Feature card',
-                  style: TextStyle(
-                    fontFamily: 'Inter',
-                    fontSize: 32,
-                    fontWeight: FontWeight.w400,
-                    color: Color(0xFF000000),
+    return DefaultTextStyle(
+      style: const TextStyle(),
+      child: SizedBox(
+        width: 1440,
+        height: 800,
+        child: DecoratedBox(
+          decoration: BoxDecoration(color: Color(0xFFFFFFFF)),
+          child: ClipRect(
+            child: Stack(
+              clipBehavior: Clip.none,
+              fit: StackFit.passthrough,
+              children: <Widget>[
+                OverflowBox(
+                  alignment: Alignment.topLeft,
+                  maxHeight: double.infinity,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[],
                   ),
-                  softWrap: false,
-                  overflow: TextOverflow.visible,
                 ),
-              ),
-            ],
+                Positioned(
+                  left: 40,
+                  top: 40,
+                  child: Text(
+                    'Feature card',
+                    style: TextStyle(
+                      fontFamily: 'Inter',
+                      fontSize: 32,
+                      fontWeight: FontWeight.w400,
+                      color: Color(0xFF000000),
+                    ),
+                    softWrap: false,
+                    overflow: TextOverflow.visible,
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       ),
@@ -169,41 +175,44 @@ class Pricing extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return SizedBox(
-      width: 1440,
-      height: 700,
-      child: DecoratedBox(
-        decoration: BoxDecoration(color: Color(0xFFFFFFFF)),
-        child: ClipRect(
-          child: Stack(
-            clipBehavior: Clip.none,
-            fit: StackFit.passthrough,
-            children: <Widget>[
-              OverflowBox(
-                alignment: Alignment.topLeft,
-                maxHeight: double.infinity,
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: <Widget>[],
-                ),
-              ),
-              Positioned(
-                left: 40,
-                top: 40,
-                child: Text(
-                  'Price row',
-                  style: TextStyle(
-                    fontFamily: 'Inter',
-                    fontSize: 32,
-                    fontWeight: FontWeight.w400,
-                    color: Color(0xFF000000),
+    return DefaultTextStyle(
+      style: const TextStyle(),
+      child: SizedBox(
+        width: 1440,
+        height: 700,
+        child: DecoratedBox(
+          decoration: BoxDecoration(color: Color(0xFFFFFFFF)),
+          child: ClipRect(
+            child: Stack(
+              clipBehavior: Clip.none,
+              fit: StackFit.passthrough,
+              children: <Widget>[
+                OverflowBox(
+                  alignment: Alignment.topLeft,
+                  maxHeight: double.infinity,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[],
                   ),
-                  softWrap: false,
-                  overflow: TextOverflow.visible,
                 ),
-              ),
-            ],
+                Positioned(
+                  left: 40,
+                  top: 40,
+                  child: Text(
+                    'Price row',
+                    style: TextStyle(
+                      fontFamily: 'Inter',
+                      fontSize: 32,
+                      fontWeight: FontWeight.w400,
+                      color: Color(0xFF000000),
+                    ),
+                    softWrap: false,
+                    overflow: TextOverflow.visible,
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       ),

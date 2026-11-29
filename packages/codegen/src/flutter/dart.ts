@@ -19,6 +19,16 @@ export const call = (fn: string, args: [string | null, DExpr | undefined][] = []
 export const list = (type: string, items: DExpr[]): DList => ({ kind: 'list', type, items });
 export const orElse = (left: string, right: DExpr): DOr => ({ kind: 'or', left, right });
 
+/** Teks Dart memuat widget teks (`Text`/`Text.rich`). */
+export const hasText = (dart: string): boolean => /\bText(?:\.rich)?\(/.test(dart);
+
+/**
+ * Akar widget hasil ekspor yang memuat teks dibungkus gaya teks netral: `TextStyle` keluaran ber-`inherit: true`,
+ * sehingga tanpa ini `DefaultTextStyle` aplikasi (mis. `bodyMedium` Material 3 dengan `letterSpacing: 0.25` di bawah
+ * `Scaffold`) ikut terwarisi dan teks melebar dari desain.
+ */
+export const textReset = (e: DExpr): DExpr => (hasText(flat(e)) ? call('DefaultTextStyle', [['style', 'const TextStyle()'], ['child', e]]) : e);
+
 const LINE = 80;
 
 /** Ekspresi sebaris bila mungkin (tanpa baris baru); undefined bila memuat list atau terlalu panjang. */

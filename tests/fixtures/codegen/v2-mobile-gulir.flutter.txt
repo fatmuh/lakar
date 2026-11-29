@@ -16,126 +16,150 @@ class BerandaMobile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = LakarTokens.of(context);
-    return SizedBox(
-      width: 390,
-      height: 844,
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: <Color>[
-              Color(0xFFEAF1FF),
-              Color(0xFFFFFFFF),
-            ],
-            stops: <double>[0, 1],
+    return DefaultTextStyle(
+      style: const TextStyle(),
+      child: SizedBox(
+        width: 390,
+        height: 844,
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: <Color>[
+                Color(0xFFEAF1FF),
+                Color(0xFFFFFFFF),
+              ],
+              stops: <double>[0, 1],
+            ),
           ),
-        ),
-        child: ClipRect(
-          child: Stack(
-            clipBehavior: Clip.none,
-            fit: StackFit.passthrough,
-            children: <Widget>[
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: <Widget>[
-                  Expanded(
-                    child: SizedBox(
-                      width: double.infinity,
-                      child: ClipRect(
-                        child: LakarScroll(
-                          offset: 120,
-                          child: Padding(
-                            padding: EdgeInsets.fromLTRB(20, 72, 20, 24),
-                            child: Column(
-                              mainAxisSize: MainAxisSize.min,
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              spacing: 16,
-                              children: <Widget>[
-                                SizedBox(
-                                  width: double.infinity,
-                                  child: Text(
-                                    'Halo, Rani',
-                                    style: TextStyle(
-                                      fontFamily: t.fontFamily,
-                                      fontSize: t.fontSizeTitle,
-                                      fontWeight: t.fontWeightStrong,
-                                      height: t.fontLineTitle / t.fontSizeTitle,
-                                      letterSpacing: t.fontTrackingTitle * t.fontSizeTitle,
-                                      color: t.colorsInk,
-                                    ),
-                                    softWrap: false,
-                                    overflow: TextOverflow.visible,
-                                    textHeightBehavior: const TextHeightBehavior(
-                                      leadingDistribution: TextLeadingDistribution.even,
-                                    ),
-                                  ),
-                                ),
-                                SizedBox(
-                                  width: double.infinity,
-                                  child: Text(
-                                    'Hari yang baik untuk mulai.',
-                                    style: TextStyle(
-                                      fontFamily: 'Inter',
-                                      fontSize: 16,
-                                      fontWeight: FontWeight.w400,
-                                      fontStyle: FontStyle.italic,
-                                      height: 1.5,
-                                      color: Color(0xFF444444),
-                                    ),
-                                    overflow: TextOverflow.visible,
-                                    textHeightBehavior: const TextHeightBehavior(
-                                      leadingDistribution: TextLeadingDistribution.even,
+          child: ClipRect(
+            child: Stack(
+              clipBehavior: Clip.none,
+              fit: StackFit.passthrough,
+              children: <Widget>[
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    Expanded(
+                      child: SizedBox(
+                        width: double.infinity,
+                        child: ClipRect(
+                          child: LakarScroll(
+                            offset: 120,
+                            child: Padding(
+                              padding: EdgeInsets.fromLTRB(20, 72, 20, 24),
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                spacing: 16,
+                                children: <Widget>[
+                                  SizedBox(
+                                    width: double.infinity,
+                                    child: Text(
+                                      'Halo, Rani',
+                                      style: TextStyle(
+                                        fontFamily: t.fontFamily,
+                                        fontSize: t.fontSizeTitle,
+                                        fontWeight: t.fontWeightStrong,
+                                        height: t.fontLineTitle / t.fontSizeTitle,
+                                        letterSpacing: t.fontTrackingTitle * t.fontSizeTitle,
+                                        color: t.colorsInk,
+                                      ),
+                                      softWrap: false,
+                                      overflow: TextOverflow.visible,
+                                      textHeightBehavior: const TextHeightBehavior(
+                                        leadingDistribution: TextLeadingDistribution.even,
+                                      ),
                                     ),
                                   ),
-                                ),
-                                SizedBox(
-                                  width: double.infinity,
-                                  height: 200,
-                                  child: ClipRRect(
-                                    borderRadius: BorderRadius.circular(20),
-                                    child: BackdropFilter(
-                                      filter: ImageFilter.blur(sigmaX: 6, sigmaY: 6),
-                                      child: DecoratedBox(
-                                        position: DecorationPosition.foreground,
-                                        decoration: BoxDecoration(
-                                          border: Border.all(
-                                            color: Color(0xCCFFFFFF),
-                                            width: 1,
-                                            strokeAlign: BorderSide.strokeAlignInside,
-                                          ),
-                                          borderRadius: BorderRadius.circular(20),
-                                        ),
+                                  SizedBox(
+                                    width: double.infinity,
+                                    child: Text(
+                                      'Hari yang baik untuk mulai.',
+                                      style: TextStyle(
+                                        fontFamily: 'Inter',
+                                        fontSize: 16,
+                                        fontWeight: FontWeight.w400,
+                                        fontStyle: FontStyle.italic,
+                                        height: 1.5,
+                                        color: Color(0xFF444444),
+                                      ),
+                                      overflow: TextOverflow.visible,
+                                      textHeightBehavior: const TextHeightBehavior(
+                                        leadingDistribution: TextLeadingDistribution.even,
+                                      ),
+                                    ),
+                                  ),
+                                  SizedBox(
+                                    width: double.infinity,
+                                    height: 200,
+                                    child: ClipRRect(
+                                      borderRadius: BorderRadius.circular(20),
+                                      child: BackdropFilter(
+                                        filter: ImageFilter.blur(sigmaX: 6, sigmaY: 6),
                                         child: DecoratedBox(
+                                          position: DecorationPosition.foreground,
                                           decoration: BoxDecoration(
-                                            color: Color(0x99FFFFFF),
+                                            border: Border.all(
+                                              color: Color(0xCCFFFFFF),
+                                              width: 1,
+                                              strokeAlign: BorderSide.strokeAlignInside,
+                                            ),
                                             borderRadius: BorderRadius.circular(20),
-                                            boxShadow: <BoxShadow>[
-                                              BoxShadow(
-                                                color: Color(0x1F1A1A1A),
-                                                offset: Offset(0, 12),
-                                                blurRadius: 26.8468,
-                                              ),
-                                            ],
                                           ),
-                                          child: Padding(
-                                            padding: EdgeInsets.all(16),
-                                            child: Column(
-                                              crossAxisAlignment: CrossAxisAlignment.start,
-                                              spacing: 8,
-                                              children: <Widget>[
-                                                SizedBox(
-                                                  width: double.infinity,
-                                                  child: Opacity(
-                                                    opacity: 0.8,
+                                          child: DecoratedBox(
+                                            decoration: BoxDecoration(
+                                              color: Color(0x99FFFFFF),
+                                              borderRadius: BorderRadius.circular(20),
+                                              boxShadow: <BoxShadow>[
+                                                BoxShadow(
+                                                  color: Color(0x1F1A1A1A),
+                                                  offset: Offset(0, 12),
+                                                  blurRadius: 26.8468,
+                                                ),
+                                              ],
+                                            ),
+                                            child: Padding(
+                                              padding: EdgeInsets.all(16),
+                                              child: Column(
+                                                crossAxisAlignment: CrossAxisAlignment.start,
+                                                spacing: 8,
+                                                children: <Widget>[
+                                                  SizedBox(
+                                                    width: double.infinity,
+                                                    child: Opacity(
+                                                      opacity: 0.8,
+                                                      child: Text(
+                                                        'Saldo',
+                                                        style: TextStyle(
+                                                          fontFamily: 'Inter',
+                                                          fontSize: 14,
+                                                          fontWeight: FontWeight.w500,
+                                                          height: 1.4286,
+                                                          color: Color(0xFF555555),
+                                                        ),
+                                                        softWrap: false,
+                                                        overflow: TextOverflow.visible,
+                                                        textHeightBehavior: const TextHeightBehavior(
+                                                          leadingDistribution: TextLeadingDistribution.even,
+                                                        ),
+                                                      ),
+                                                    ),
+                                                  ),
+                                                  SizedBox(
+                                                    width: double.infinity,
                                                     child: Text(
-                                                      'Saldo',
+                                                      'Rp 2.450.000',
                                                       style: TextStyle(
                                                         fontFamily: 'Inter',
-                                                        fontSize: 14,
-                                                        fontWeight: FontWeight.w500,
-                                                        height: 1.4286,
-                                                        color: Color(0xFF555555),
+                                                        fontSize: 32,
+                                                        fontWeight: FontWeight.w700,
+                                                        height: 1.25,
+                                                        color: t.colorsInk,
+                                                        fontFeatures: <FontFeature>[
+                                                          FontFeature.tabularFigures(),
+                                                        ],
                                                       ),
                                                       softWrap: false,
                                                       overflow: TextOverflow.visible,
@@ -144,92 +168,119 @@ class BerandaMobile extends StatelessWidget {
                                                       ),
                                                     ),
                                                   ),
-                                                ),
-                                                SizedBox(
-                                                  width: double.infinity,
-                                                  child: Text(
-                                                    'Rp 2.450.000',
-                                                    style: TextStyle(
-                                                      fontFamily: 'Inter',
-                                                      fontSize: 32,
-                                                      fontWeight: FontWeight.w700,
-                                                      height: 1.25,
-                                                      color: t.colorsInk,
-                                                      fontFeatures: <FontFeature>[
-                                                        FontFeature.tabularFigures(),
-                                                      ],
-                                                    ),
-                                                    softWrap: false,
-                                                    overflow: TextOverflow.visible,
-                                                    textHeightBehavior: const TextHeightBehavior(
-                                                      leadingDistribution: TextLeadingDistribution.even,
-                                                    ),
-                                                  ),
-                                                ),
-                                              ],
+                                                ],
+                                              ),
                                             ),
                                           ),
                                         ),
                                       ),
                                     ),
                                   ),
-                                ),
-                                SizedBox(
-                                  width: double.infinity,
-                                  child: Row(
-                                    crossAxisAlignment: CrossAxisAlignment.start,
-                                    spacing: 12,
-                                    children: <Widget>[
-                                      Expanded(
-                                        child: SizedBox(
-                                          height: 96,
-                                          child: ImageFiltered(
-                                            imageFilter: ImageFilter.blur(sigmaX: 2, sigmaY: 2),
+                                  SizedBox(
+                                    width: double.infinity,
+                                    child: Row(
+                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      spacing: 12,
+                                      children: <Widget>[
+                                        Expanded(
+                                          child: SizedBox(
+                                            height: 96,
+                                            child: ImageFiltered(
+                                              imageFilter: ImageFilter.blur(sigmaX: 2, sigmaY: 2),
+                                              child: DecoratedBox(
+                                                decoration: BoxDecoration(
+                                                  color: Color(0xFF2F6FEB),
+                                                  borderRadius: BorderRadius.circular(16),
+                                                ),
+                                              ),
+                                            ),
+                                          ),
+                                        ),
+                                        Expanded(
+                                          child: SizedBox(
+                                            height: 96,
                                             child: DecoratedBox(
                                               decoration: BoxDecoration(
-                                                color: Color(0xFF2F6FEB),
+                                                color: Color(0xFFFFB020),
                                                 borderRadius: BorderRadius.circular(16),
                                               ),
                                             ),
                                           ),
                                         ),
-                                      ),
-                                      Expanded(
-                                        child: SizedBox(
-                                          height: 96,
-                                          child: DecoratedBox(
-                                            decoration: BoxDecoration(
-                                              color: Color(0xFFFFB020),
-                                              borderRadius: BorderRadius.circular(16),
-                                            ),
-                                          ),
-                                        ),
-                                      ),
-                                      Expanded(
-                                        child: SizedBox(
-                                          height: 96,
-                                          child: Transform.rotate(
-                                            angle: 0.2094,
-                                            child: DecoratedBox(
-                                              decoration: BoxDecoration(
-                                                color: Color(0xFF06D6A0),
-                                                borderRadius: BorderRadius.circular(16),
+                                        Expanded(
+                                          child: SizedBox(
+                                            height: 96,
+                                            child: Transform.rotate(
+                                              angle: 0.2094,
+                                              child: DecoratedBox(
+                                                decoration: BoxDecoration(
+                                                  color: Color(0xFF06D6A0),
+                                                  borderRadius: BorderRadius.circular(16),
+                                                ),
                                               ),
                                             ),
                                           ),
                                         ),
+                                      ],
+                                    ),
+                                  ),
+                                  SizedBox(
+                                    width: double.infinity,
+                                    height: 640,
+                                    child: DecoratedBox(
+                                      decoration: BoxDecoration(
+                                        color: t.colorsSurface,
+                                        borderRadius: BorderRadius.circular(16),
                                       ),
-                                    ],
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                Positioned(
+                  left: 0,
+                  top: 0,
+                  child: SizedBox(
+                    width: 390,
+                    height: 56,
+                    child: ClipRect(
+                      child: BackdropFilter(
+                        filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(color: Color(0xB3FFFFFF)),
+                          child: Padding(
+                            padding: EdgeInsets.symmetric(vertical: 16, horizontal: 20),
+                            child: Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              crossAxisAlignment: CrossAxisAlignment.center,
+                              children: <Widget>[
+                                Text(
+                                  'Beranda',
+                                  style: TextStyle(
+                                    fontFamily: 'Inter',
+                                    fontSize: 17,
+                                    fontWeight: FontWeight.w600,
+                                    height: 1.2941,
+                                    color: t.colorsInk,
+                                  ),
+                                  softWrap: false,
+                                  overflow: TextOverflow.visible,
+                                  textHeightBehavior: const TextHeightBehavior(
+                                    leadingDistribution: TextLeadingDistribution.even,
                                   ),
                                 ),
                                 SizedBox(
-                                  width: double.infinity,
-                                  height: 640,
-                                  child: DecoratedBox(
-                                    decoration: BoxDecoration(
-                                      color: t.colorsSurface,
-                                      borderRadius: BorderRadius.circular(16),
-                                    ),
+                                  width: 22,
+                                  height: 22,
+                                  child: SvgPicture.string(
+                                    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="100%" height="100%" fill="none" stroke="#111111" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m21 21-4.34-4.34"/><circle cx="11" cy="11" r="8"/></svg>',
+                                    fit: BoxFit.fill,
                                   ),
                                 ),
                               ],
@@ -239,57 +290,9 @@ class BerandaMobile extends StatelessWidget {
                       ),
                     ),
                   ),
-                ],
-              ),
-              Positioned(
-                left: 0,
-                top: 0,
-                child: SizedBox(
-                  width: 390,
-                  height: 56,
-                  child: ClipRect(
-                    child: BackdropFilter(
-                      filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
-                      child: DecoratedBox(
-                        decoration: BoxDecoration(color: Color(0xB3FFFFFF)),
-                        child: Padding(
-                          padding: EdgeInsets.symmetric(vertical: 16, horizontal: 20),
-                          child: Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                            crossAxisAlignment: CrossAxisAlignment.center,
-                            children: <Widget>[
-                              Text(
-                                'Beranda',
-                                style: TextStyle(
-                                  fontFamily: 'Inter',
-                                  fontSize: 17,
-                                  fontWeight: FontWeight.w600,
-                                  height: 1.2941,
-                                  color: t.colorsInk,
-                                ),
-                                softWrap: false,
-                                overflow: TextOverflow.visible,
-                                textHeightBehavior: const TextHeightBehavior(
-                                  leadingDistribution: TextLeadingDistribution.even,
-                                ),
-                              ),
-                              SizedBox(
-                                width: 22,
-                                height: 22,
-                                child: SvgPicture.string(
-                                  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="100%" height="100%" fill="none" stroke="#111111" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m21 21-4.34-4.34"/><circle cx="11" cy="11" r="8"/></svg>',
-                                  fit: BoxFit.fill,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),

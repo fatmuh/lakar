@@ -18,7 +18,7 @@ import { expandInstances, LakarError, type ComponentDef, type ExpandedChildNode,
 import { COMBOS_MAX } from '../components.js';
 import { camelName, NameAllocator, pascalName } from '../names.js';
 import { storedIndex, unpositioned, type StoredIndex } from '../tree.js';
-import { call, colorLit, DART_RESERVED, flat, mapLeaves, orElse, print, str, usesTokens, widgetClassName, type DExpr } from './dart.js';
+import { call, colorLit, DART_RESERVED, flat, mapLeaves, orElse, print, str, textReset, hasText, usesTokens, widgetClassName, type DExpr } from './dart.js';
 import { nodeBody, nodeWidget, placeNode, type FlutterCtx, type ParentCtx, type SlotHook } from './widgets.js';
 
 type Value = string | boolean;
@@ -765,16 +765,21 @@ export class FlutterComponents {
     if (c.params.length) L.push('');
     for (const p of c.params) L.push(`  final ${typeOf(p)} ${p.ident};`);
     const body: string[] = [];
-    if (c.groups.length === 1 && !c.holes) body.push(`    return ${print(c.groups[0]!.tree, 2, 7)};`);
+    if (c.groups.length === 1 && !c.holes) body.push(`    return ${print(textReset(c.groups[0]!.tree), 2, 7)};`);
     else {
       const subject = c.subject.length === 1 ? c.subject[0]!.ident : `(${c.subject.map((d) => d.ident).join(', ')})`;
-      body.push(`    return switch (${subject}) {`);
+      // Gaya teks netral (lihat textReset) membungkus switch sekali, bukan per cabang.
+      const reset = c.groups.some((g) => hasText(flat(g.tree)));
+      const pad = reset ? '  ' : '';
+      body.push(reset ? '    return DefaultTextStyle(' : `    return switch (${subject}) {`);
+      if (reset) body.push('      style: const TextStyle(),', `      child: switch (${subject}) {`);
       for (const g of c.groups) {
         const pat = g.patterns.join(' || ');
-        body.push(`      ${pat} => ${print(g.tree, 3, pat.length + 4)},`);
+        body.push(`${pad}      ${pat} => ${print(g.tree, reset ? 4 : 3, pat.length + 4)},`);
       }
-      if (c.holes) body.push('      _ => const SizedBox.shrink(),');
-      body.push('    };');
+      if (c.holes) body.push(`${pad}      _ => const SizedBox.shrink(),`);
+      body.push(reset ? '      },' : '    };');
+      if (reset) body.push('    );');
     }
     L.push('', '  @override', '  Widget build(BuildContext context) {');
     if (usesTokens(body.join('\n'))) L.push('    final t = LakarTokens.of(context);');

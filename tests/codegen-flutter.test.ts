@@ -111,7 +111,7 @@ describe('codegen flutter: berkas dan opsi', () => {
     const set = r.files.find((f) => f.path === 'components/tombol.dart')!.contents;
     expect(set).toContain('enum TombolTone { solid, ghost }');
     expect(set).toContain('final String label;');
-    expect(set).toContain('return switch (tone) {');
+    expect(set).toContain('child: switch (tone) {');
     expect(set).not.toContain('');
     expect(r.warnings).toEqual([]);
     const inline = generateCode(v, { nodeId: b, target: 'flutter', components: false });
@@ -126,7 +126,7 @@ describe('codegen flutter: berkas dan opsi', () => {
     expect(comps.length).toBeGreaterThan(0);
     const all = comps.map((f) => f.contents).join('\n');
     expect(all).toMatch(/class \w+ extends StatelessWidget/);
-    if (/\benum \w+ \{/.test(all) || /final bool \w+;/.test(all)) expect(all).toMatch(/return switch \(/);
+    if (/\benum \w+ \{/.test(all) || /final bool \w+;/.test(all)) expect(all).toMatch(/(return|child:) switch \(/);
   });
 
   it('nama widget yang bentrok dengan tipe Flutter mendapat sufiks View', () => {

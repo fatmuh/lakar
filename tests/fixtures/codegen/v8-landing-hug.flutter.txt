@@ -10,98 +10,135 @@ class Landing extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return SizedBox(
-      width: 1440,
-      child: DecoratedBox(
-        decoration: BoxDecoration(color: Color(0xFFFAFAF7)),
-        child: ClipRect(
-          child: Stack(
-            clipBehavior: Clip.none,
-            fit: StackFit.passthrough,
-            children: <Widget>[
-              Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: <Widget>[
-                  SizedBox(
-                    width: double.infinity,
-                    height: 72,
-                    child: Padding(
-                      padding: EdgeInsets.symmetric(vertical: 20, horizontal: 80),
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        crossAxisAlignment: CrossAxisAlignment.center,
-                        children: <Widget>[
-                          Text(
-                            'Lereng',
-                            style: TextStyle(
-                              fontFamily: 'Inter',
-                              fontSize: 20,
-                              fontWeight: FontWeight.w700,
-                              height: 1.4,
-                              color: Color(0xFF1A1A1A),
-                            ),
-                            softWrap: false,
-                            overflow: TextOverflow.visible,
-                            textHeightBehavior: const TextHeightBehavior(
-                              leadingDistribution: TextLeadingDistribution.even,
-                            ),
-                          ),
-                          SizedBox(
-                            width: 20,
-                            height: 20,
-                            child: SvgPicture.string(
-                              '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="100%" height="100%" fill="none" stroke="#1A1A1A" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m21 21-4.34-4.34"/><circle cx="11" cy="11" r="8"/></svg>',
-                              fit: BoxFit.fill,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                  SizedBox(
-                    width: double.infinity,
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(color: Color(0xFF1F3D2B)),
+    return DefaultTextStyle(
+      style: const TextStyle(),
+      child: SizedBox(
+        width: 1440,
+        child: DecoratedBox(
+          decoration: BoxDecoration(color: Color(0xFFFAFAF7)),
+          child: ClipRect(
+            child: Stack(
+              clipBehavior: Clip.none,
+              fit: StackFit.passthrough,
+              children: <Widget>[
+                Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    SizedBox(
+                      width: double.infinity,
+                      height: 72,
                       child: Padding(
-                        padding: EdgeInsets.symmetric(vertical: 96, horizontal: 80),
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          spacing: 16,
+                        padding: EdgeInsets.symmetric(vertical: 20, horizontal: 80),
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          crossAxisAlignment: CrossAxisAlignment.center,
                           children: <Widget>[
-                            SizedBox(
-                              width: double.infinity,
-                              child: Text(
-                                'Kopi dari lereng gunung',
-                                style: TextStyle(
-                                  fontFamily: 'Inter',
-                                  fontSize: 56,
-                                  fontWeight: FontWeight.w700,
-                                  height: 1.1429,
-                                  color: Color(0xFFFFFFFF),
-                                ),
-                                softWrap: false,
-                                overflow: TextOverflow.visible,
-                                textHeightBehavior: const TextHeightBehavior(
-                                  leadingDistribution: TextLeadingDistribution.even,
-                                ),
+                            Text(
+                              'Lereng',
+                              style: TextStyle(
+                                fontFamily: 'Inter',
+                                fontSize: 20,
+                                fontWeight: FontWeight.w700,
+                                height: 1.4,
+                                color: Color(0xFF1A1A1A),
+                              ),
+                              softWrap: false,
+                              overflow: TextOverflow.visible,
+                              textHeightBehavior: const TextHeightBehavior(
+                                leadingDistribution: TextLeadingDistribution.even,
                               ),
                             ),
                             SizedBox(
-                              width: 640,
-                              child: Text(
-                                'Dipanggang tiap pekan, dikirim ke seluruh kota.',
-                                style: TextStyle(
-                                  fontFamily: 'Inter',
-                                  fontSize: 20,
-                                  fontWeight: FontWeight.w400,
-                                  height: 1.4,
-                                  color: Color(0xFFE6EDE8),
+                              width: 20,
+                              height: 20,
+                              child: SvgPicture.string(
+                                '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="100%" height="100%" fill="none" stroke="#1A1A1A" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m21 21-4.34-4.34"/><circle cx="11" cy="11" r="8"/></svg>',
+                                fit: BoxFit.fill,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    SizedBox(
+                      width: double.infinity,
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(color: Color(0xFF1F3D2B)),
+                        child: Padding(
+                          padding: EdgeInsets.symmetric(vertical: 96, horizontal: 80),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            spacing: 16,
+                            children: <Widget>[
+                              SizedBox(
+                                width: double.infinity,
+                                child: Text(
+                                  'Kopi dari lereng gunung',
+                                  style: TextStyle(
+                                    fontFamily: 'Inter',
+                                    fontSize: 56,
+                                    fontWeight: FontWeight.w700,
+                                    height: 1.1429,
+                                    color: Color(0xFFFFFFFF),
+                                  ),
+                                  softWrap: false,
+                                  overflow: TextOverflow.visible,
+                                  textHeightBehavior: const TextHeightBehavior(
+                                    leadingDistribution: TextLeadingDistribution.even,
+                                  ),
                                 ),
-                                overflow: TextOverflow.visible,
-                                textHeightBehavior: const TextHeightBehavior(
-                                  leadingDistribution: TextLeadingDistribution.even,
+                              ),
+                              SizedBox(
+                                width: 640,
+                                child: Text(
+                                  'Dipanggang tiap pekan, dikirim ke seluruh kota.',
+                                  style: TextStyle(
+                                    fontFamily: 'Inter',
+                                    fontSize: 20,
+                                    fontWeight: FontWeight.w400,
+                                    height: 1.4,
+                                    color: Color(0xFFE6EDE8),
+                                  ),
+                                  overflow: TextOverflow.visible,
+                                  textHeightBehavior: const TextHeightBehavior(
+                                    leadingDistribution: TextLeadingDistribution.even,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                    SizedBox(
+                      width: double.infinity,
+                      child: Padding(
+                        padding: EdgeInsets.all(80),
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          spacing: 24,
+                          children: <Widget>[
+                            Expanded(
+                              child: SizedBox(
+                                height: 200,
+                                child: DecoratedBox(
+                                  decoration: BoxDecoration(
+                                    color: Color(0xFFEDE7DA),
+                                    borderRadius: BorderRadius.circular(12),
+                                  ),
+                                ),
+                              ),
+                            ),
+                            Expanded(
+                              child: SizedBox(
+                                height: 200,
+                                child: DecoratedBox(
+                                  decoration: BoxDecoration(
+                                    color: Color(0xFFEDE7DA),
+                                    borderRadius: BorderRadius.circular(12),
+                                  ),
                                 ),
                               ),
                             ),
@@ -109,58 +146,24 @@ class Landing extends StatelessWidget {
                         ),
                       ),
                     ),
-                  ),
-                  SizedBox(
-                    width: double.infinity,
-                    child: Padding(
-                      padding: EdgeInsets.all(80),
-                      child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        spacing: 24,
-                        children: <Widget>[
-                          Expanded(
-                            child: SizedBox(
-                              height: 200,
-                              child: DecoratedBox(
-                                decoration: BoxDecoration(
-                                  color: Color(0xFFEDE7DA),
-                                  borderRadius: BorderRadius.circular(12),
-                                ),
-                              ),
-                            ),
-                          ),
-                          Expanded(
-                            child: SizedBox(
-                              height: 200,
-                              child: DecoratedBox(
-                                decoration: BoxDecoration(
-                                  color: Color(0xFFEDE7DA),
-                                  borderRadius: BorderRadius.circular(12),
-                                ),
-                              ),
-                            ),
-                          ),
-                        ],
+                  ],
+                ),
+                Positioned(
+                  left: 1240,
+                  top: 120,
+                  child: SizedBox(
+                    width: 120,
+                    height: 40,
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: Color(0xFFF2B544),
+                        borderRadius: BorderRadius.circular(20),
                       ),
                     ),
                   ),
-                ],
-              ),
-              Positioned(
-                left: 1240,
-                top: 120,
-                child: SizedBox(
-                  width: 120,
-                  height: 40,
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      color: Color(0xFFF2B544),
-                      borderRadius: BorderRadius.circular(20),
-                    ),
-                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),
@@ -206,35 +209,38 @@ class Mobile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return SizedBox(
-      width: 390,
-      height: 844,
-      child: DecoratedBox(
-        decoration: BoxDecoration(color: Color(0xFFFFFFFF)),
-        child: ClipRect(
-          child: OverflowBox(
-            alignment: Alignment.topLeft,
-            maxHeight: double.infinity,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: <Widget>[
-                Text(
-                  'Lereng',
-                  style: TextStyle(
-                    fontFamily: 'Inter',
-                    fontSize: 24,
-                    fontWeight: FontWeight.w700,
-                    height: 1.3333,
-                    color: Color(0xFF1A1A1A),
+    return DefaultTextStyle(
+      style: const TextStyle(),
+      child: SizedBox(
+        width: 390,
+        height: 844,
+        child: DecoratedBox(
+          decoration: BoxDecoration(color: Color(0xFFFFFFFF)),
+          child: ClipRect(
+            child: OverflowBox(
+              alignment: Alignment.topLeft,
+              maxHeight: double.infinity,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  Text(
+                    'Lereng',
+                    style: TextStyle(
+                      fontFamily: 'Inter',
+                      fontSize: 24,
+                      fontWeight: FontWeight.w700,
+                      height: 1.3333,
+                      color: Color(0xFF1A1A1A),
+                    ),
+                    softWrap: false,
+                    overflow: TextOverflow.visible,
+                    textHeightBehavior: const TextHeightBehavior(
+                      leadingDistribution: TextLeadingDistribution.even,
+                    ),
                   ),
-                  softWrap: false,
-                  overflow: TextOverflow.visible,
-                  textHeightBehavior: const TextHeightBehavior(
-                    leadingDistribution: TextLeadingDistribution.even,
-                  ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ),

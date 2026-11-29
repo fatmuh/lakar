@@ -9,119 +9,122 @@ class Pengaturan extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return SizedBox(
-      width: 640,
-      height: 400,
-      child: DecoratedBox(
-        decoration: BoxDecoration(color: Color(0xFFF5F5F2)),
-        child: ClipRect(
-          child: OverflowBox(
-            alignment: Alignment.topLeft,
-            maxHeight: double.infinity,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: <Widget>[
-                SizedBox(
-                  width: double.infinity,
-                  child: DecoratedBox(
-                    position: DecorationPosition.foreground,
-                    decoration: BoxDecoration(
-                      border: Border.all(
-                        color: Color(0xFFDDDDDD),
-                        width: 1,
-                        strokeAlign: BorderSide.strokeAlignInside,
-                      ),
-                      borderRadius: BorderRadius.circular(8),
-                    ),
+    return DefaultTextStyle(
+      style: const TextStyle(),
+      child: SizedBox(
+        width: 640,
+        height: 400,
+        child: DecoratedBox(
+          decoration: BoxDecoration(color: Color(0xFFF5F5F2)),
+          child: ClipRect(
+            child: OverflowBox(
+              alignment: Alignment.topLeft,
+              maxHeight: double.infinity,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  SizedBox(
+                    width: double.infinity,
                     child: DecoratedBox(
+                      position: DecorationPosition.foreground,
                       decoration: BoxDecoration(
-                        color: Color(0xFFFFFFFF),
+                        border: Border.all(
+                          color: Color(0xFFDDDDDD),
+                          width: 1,
+                          strokeAlign: BorderSide.strokeAlignInside,
+                        ),
                         borderRadius: BorderRadius.circular(8),
                       ),
-                      child: Padding(
-                        padding: EdgeInsets.all(24),
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          spacing: 12,
-                          children: <Widget>[
-                            SizedBox(
-                              width: double.infinity,
-                              child: Text(
-                                'Pengaturan akun',
-                                style: TextStyle(
-                                  fontFamily: 'Inter',
-                                  fontSize: 20,
-                                  fontWeight: FontWeight.w600,
-                                  height: 1.4,
-                                  color: Color(0xFF1A1A1A),
-                                ),
-                                softWrap: false,
-                                overflow: TextOverflow.visible,
-                                textHeightBehavior: const TextHeightBehavior(
-                                  leadingDistribution: TextLeadingDistribution.even,
-                                ),
-                              ),
-                            ),
-                            SizedBox(
-                              width: double.infinity,
-                              child: Text(
-                                'Ubah nama dan surel yang tampil di profil.',
-                                style: TextStyle(
-                                  fontFamily: 'Inter',
-                                  fontSize: 14,
-                                  fontWeight: FontWeight.w400,
-                                  height: 1.4286,
-                                  color: Color(0xFF555555),
-                                ),
-                                overflow: TextOverflow.visible,
-                                textHeightBehavior: const TextHeightBehavior(
-                                  leadingDistribution: TextLeadingDistribution.even,
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          color: Color(0xFFFFFFFF),
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        child: Padding(
+                          padding: EdgeInsets.all(24),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            spacing: 12,
+                            children: <Widget>[
+                              SizedBox(
+                                width: double.infinity,
+                                child: Text(
+                                  'Pengaturan akun',
+                                  style: TextStyle(
+                                    fontFamily: 'Inter',
+                                    fontSize: 20,
+                                    fontWeight: FontWeight.w600,
+                                    height: 1.4,
+                                    color: Color(0xFF1A1A1A),
+                                  ),
+                                  softWrap: false,
+                                  overflow: TextOverflow.visible,
+                                  textHeightBehavior: const TextHeightBehavior(
+                                    leadingDistribution: TextLeadingDistribution.even,
+                                  ),
                                 ),
                               ),
-                            ),
-                            SizedBox(
-                              width: double.infinity,
-                              child: Row(
-                                crossAxisAlignment: CrossAxisAlignment.center,
-                                spacing: 8,
-                                children: <Widget>[
-                                  SizedBox(
-                                    width: 16,
-                                    height: 16,
-                                    child: DecoratedBox(
-                                      decoration: BoxDecoration(
-                                        color: Color(0xFF2F6FEB),
-                                        borderRadius: BorderRadius.circular(4),
+                              SizedBox(
+                                width: double.infinity,
+                                child: Text(
+                                  'Ubah nama dan surel yang tampil di profil.',
+                                  style: TextStyle(
+                                    fontFamily: 'Inter',
+                                    fontSize: 14,
+                                    fontWeight: FontWeight.w400,
+                                    height: 1.4286,
+                                    color: Color(0xFF555555),
+                                  ),
+                                  overflow: TextOverflow.visible,
+                                  textHeightBehavior: const TextHeightBehavior(
+                                    leadingDistribution: TextLeadingDistribution.even,
+                                  ),
+                                ),
+                              ),
+                              SizedBox(
+                                width: double.infinity,
+                                child: Row(
+                                  crossAxisAlignment: CrossAxisAlignment.center,
+                                  spacing: 8,
+                                  children: <Widget>[
+                                    SizedBox(
+                                      width: 16,
+                                      height: 16,
+                                      child: DecoratedBox(
+                                        decoration: BoxDecoration(
+                                          color: Color(0xFF2F6FEB),
+                                          borderRadius: BorderRadius.circular(4),
+                                        ),
                                       ),
                                     ),
-                                  ),
-                                  Text(
-                                    'Kirim ringkasan mingguan',
-                                    style: TextStyle(
-                                      fontFamily: 'Inter',
-                                      fontSize: 14,
-                                      fontWeight: FontWeight.w500,
-                                      height: 1.4286,
-                                      color: Color(0xFF1A1A1A),
+                                    Text(
+                                      'Kirim ringkasan mingguan',
+                                      style: TextStyle(
+                                        fontFamily: 'Inter',
+                                        fontSize: 14,
+                                        fontWeight: FontWeight.w500,
+                                        height: 1.4286,
+                                        color: Color(0xFF1A1A1A),
+                                      ),
+                                      softWrap: false,
+                                      overflow: TextOverflow.visible,
+                                      textHeightBehavior: const TextHeightBehavior(
+                                        leadingDistribution: TextLeadingDistribution.even,
+                                      ),
                                     ),
-                                    softWrap: false,
-                                    overflow: TextOverflow.visible,
-                                    textHeightBehavior: const TextHeightBehavior(
-                                      leadingDistribution: TextLeadingDistribution.even,
-                                    ),
-                                  ),
-                                ],
+                                  ],
+                                ),
                               ),
-                            ),
-                          ],
+                            ],
+                          ),
                         ),
                       ),
                     ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ),

@@ -6,7 +6,7 @@ import { expandInstances, LakarError, resolveDocument, type IconGlyph, type Laka
 import { layerName, NameAllocator, pascalName, words } from '../names.js';
 import { locate, unpositioned } from '../tree.js';
 import { FlutterComponents, type FlutterComponent } from './components.js';
-import { call, codeOnly, print, usesTokens, widgetClassName, type DExpr } from './dart.js';
+import { call, codeOnly, print, textReset, usesTokens, widgetClassName, type DExpr } from './dart.js';
 import { SUPPORT_FILE, supportDart, type SupportSection } from './support.js';
 import { flutterTokensDart, modeIdents, tokenFields } from './tokens.js';
 import { boardWidget, nodeWidget, type FlutterCtx, type FlutterWarning } from './widgets.js';
@@ -120,7 +120,7 @@ export function generateFlutter(doc: LakarDocument, opts: FlutterOptions): { fil
   // Komponen (default): master yang dipakai menjadi widget di components/, instance yang setara → pemakaian.
   const components = opts.components !== false ? new FlutterComponents(doc, ctx, names) : undefined;
   ctx.components = components;
-  const tree: DExpr = hit.node.type === 'board' ? boardWidget(ctx, hit.node) : nodeWidget(ctx, unpositioned(hit.node), { layout: 'root', stretch: false });
+  const tree: DExpr = textReset(hit.node.type === 'board' ? boardWidget(ctx, hit.node) : nodeWidget(ctx, unpositioned(hit.node), { layout: 'root', stretch: false }));
   if (!tokens && Object.keys(doc.tokens ?? {}).length) {
     warnings.push({ code: 'flutter-approximated', message: `Token references were written as ${modeName} mode values because tokens:false omits lakar_tokens.dart.` });
   }

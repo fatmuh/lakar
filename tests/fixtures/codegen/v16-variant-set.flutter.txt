@@ -11,80 +11,33 @@ class VariantSet extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return SizedBox(
-      width: 390,
-      height: 360,
-      child: DecoratedBox(
-        decoration: BoxDecoration(color: Color(0xFFF5F5F5)),
-        child: ClipRect(
-          child: Stack(
-            clipBehavior: Clip.none,
-            fit: StackFit.passthrough,
-            children: <Widget>[
-              OverflowBox(
-                alignment: Alignment.topLeft,
-                maxHeight: double.infinity,
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: <Widget>[],
-                ),
-              ),
-              Positioned(
-                left: 24,
-                top: 24,
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    color: Color(0xFF111111),
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  child: Padding(
-                    padding: EdgeInsets.symmetric(vertical: 8, horizontal: 16),
-                    child: IntrinsicHeight(
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: <Widget>[
-                          SizedBox(
-                            height: double.infinity,
-                            child: Text(
-                              'Button',
-                              style: TextStyle(
-                                fontFamily: 'Inter',
-                                fontSize: 14,
-                                fontWeight: FontWeight.w400,
-                                height: 1.4286,
-                                color: Color(0xFFFFFFFF),
-                              ),
-                              softWrap: false,
-                              overflow: TextOverflow.visible,
-                              textHeightBehavior: const TextHeightBehavior(
-                                leadingDistribution: TextLeadingDistribution.even,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
+    return DefaultTextStyle(
+      style: const TextStyle(),
+      child: SizedBox(
+        width: 390,
+        height: 360,
+        child: DecoratedBox(
+          decoration: BoxDecoration(color: Color(0xFFF5F5F5)),
+          child: ClipRect(
+            child: Stack(
+              clipBehavior: Clip.none,
+              fit: StackFit.passthrough,
+              children: <Widget>[
+                OverflowBox(
+                  alignment: Alignment.topLeft,
+                  maxHeight: double.infinity,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[],
                   ),
                 ),
-              ),
-              Positioned(
-                left: 24,
-                top: 80,
-                child: DecoratedBox(
-                  position: DecorationPosition.foreground,
-                  decoration: BoxDecoration(
-                    border: Border.all(
-                      color: Color(0xFF111111),
-                      width: 1,
-                      strokeAlign: BorderSide.strokeAlignInside,
-                    ),
-                    borderRadius: BorderRadius.circular(8),
-                  ),
+                Positioned(
+                  left: 24,
+                  top: 24,
                   child: DecoratedBox(
                     decoration: BoxDecoration(
-                      color: Color(0xFFFFFFFF),
+                      color: Color(0xFF111111),
                       borderRadius: BorderRadius.circular(8),
                     ),
                     child: Padding(
@@ -103,7 +56,7 @@ class VariantSet extends StatelessWidget {
                                   fontSize: 14,
                                   fontWeight: FontWeight.w400,
                                   height: 1.4286,
-                                  color: Color(0xFF111111),
+                                  color: Color(0xFFFFFFFF),
                                 ),
                                 softWrap: false,
                                 overflow: TextOverflow.visible,
@@ -118,14 +71,64 @@ class VariantSet extends StatelessWidget {
                     ),
                   ),
                 ),
-              ),
-              Positioned(left: 24, top: 160, child: Tombol(label: 'Simpan')),
-              Positioned(
-                left: 24,
-                top: 220,
-                child: Tombol(tone: TombolTone.ghost, label: 'Hapus'),
-              ),
-            ],
+                Positioned(
+                  left: 24,
+                  top: 80,
+                  child: DecoratedBox(
+                    position: DecorationPosition.foreground,
+                    decoration: BoxDecoration(
+                      border: Border.all(
+                        color: Color(0xFF111111),
+                        width: 1,
+                        strokeAlign: BorderSide.strokeAlignInside,
+                      ),
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: Color(0xFFFFFFFF),
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: Padding(
+                        padding: EdgeInsets.symmetric(vertical: 8, horizontal: 16),
+                        child: IntrinsicHeight(
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: <Widget>[
+                              SizedBox(
+                                height: double.infinity,
+                                child: Text(
+                                  'Button',
+                                  style: TextStyle(
+                                    fontFamily: 'Inter',
+                                    fontSize: 14,
+                                    fontWeight: FontWeight.w400,
+                                    height: 1.4286,
+                                    color: Color(0xFF111111),
+                                  ),
+                                  softWrap: false,
+                                  overflow: TextOverflow.visible,
+                                  textHeightBehavior: const TextHeightBehavior(
+                                    leadingDistribution: TextLeadingDistribution.even,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+                Positioned(left: 24, top: 160, child: Tombol(label: 'Simpan')),
+                Positioned(
+                  left: 24,
+                  top: 220,
+                  child: Tombol(tone: TombolTone.ghost, label: 'Hapus'),
+                ),
+              ],
+            ),
           ),
         ),
       ),
@@ -152,55 +155,12 @@ class Tombol extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return switch (tone) {
-      TombolTone.solid => DecoratedBox(
-        decoration: BoxDecoration(
-          color: Color(0xFF111111),
-          borderRadius: BorderRadius.circular(8),
-        ),
-        child: Padding(
-          padding: EdgeInsets.symmetric(vertical: 8, horizontal: 16),
-          child: IntrinsicHeight(
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: <Widget>[
-                SizedBox(
-                  height: double.infinity,
-                  child: Text(
-                    label,
-                    style: TextStyle(
-                      fontFamily: 'Inter',
-                      fontSize: 14,
-                      fontWeight: FontWeight.w400,
-                      height: 1.4286,
-                      color: Color(0xFFFFFFFF),
-                    ),
-                    softWrap: false,
-                    overflow: TextOverflow.visible,
-                    textHeightBehavior: const TextHeightBehavior(
-                      leadingDistribution: TextLeadingDistribution.even,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-      TombolTone.ghost => DecoratedBox(
-        position: DecorationPosition.foreground,
-        decoration: BoxDecoration(
-          border: Border.all(
-            color: Color(0xFF111111),
-            width: 1,
-            strokeAlign: BorderSide.strokeAlignInside,
-          ),
-          borderRadius: BorderRadius.circular(8),
-        ),
-        child: DecoratedBox(
+    return DefaultTextStyle(
+      style: const TextStyle(),
+      child: switch (tone) {
+        TombolTone.solid => DecoratedBox(
           decoration: BoxDecoration(
-            color: Color(0xFFFFFFFF),
+            color: Color(0xFF111111),
             borderRadius: BorderRadius.circular(8),
           ),
           child: Padding(
@@ -219,7 +179,7 @@ class Tombol extends StatelessWidget {
                         fontSize: 14,
                         fontWeight: FontWeight.w400,
                         height: 1.4286,
-                        color: Color(0xFF111111),
+                        color: Color(0xFFFFFFFF),
                       ),
                       softWrap: false,
                       overflow: TextOverflow.visible,
@@ -233,8 +193,54 @@ class Tombol extends StatelessWidget {
             ),
           ),
         ),
-      ),
-    };
+        TombolTone.ghost => DecoratedBox(
+          position: DecorationPosition.foreground,
+          decoration: BoxDecoration(
+            border: Border.all(
+              color: Color(0xFF111111),
+              width: 1,
+              strokeAlign: BorderSide.strokeAlignInside,
+            ),
+            borderRadius: BorderRadius.circular(8),
+          ),
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              color: Color(0xFFFFFFFF),
+              borderRadius: BorderRadius.circular(8),
+            ),
+            child: Padding(
+              padding: EdgeInsets.symmetric(vertical: 8, horizontal: 16),
+              child: IntrinsicHeight(
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    SizedBox(
+                      height: double.infinity,
+                      child: Text(
+                        label,
+                        style: TextStyle(
+                          fontFamily: 'Inter',
+                          fontSize: 14,
+                          fontWeight: FontWeight.w400,
+                          height: 1.4286,
+                          color: Color(0xFF111111),
+                        ),
+                        softWrap: false,
+                        overflow: TextOverflow.visible,
+                        textHeightBehavior: const TextHeightBehavior(
+                          leadingDistribution: TextLeadingDistribution.even,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      },
+    );
   }
 }
 

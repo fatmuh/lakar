@@ -15,263 +15,266 @@ class Pustaka extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = LakarTokens.of(context);
-    return SizedBox(
-      width: 960,
-      height: 640,
-      child: DecoratedBox(
-        decoration: BoxDecoration(color: Color(0xFFF3F6F5)),
-        child: ClipRect(
-          child: OverflowBox(
-            alignment: Alignment.topLeft,
-            maxHeight: double.infinity,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: <Widget>[
-                SizedBox(
-                  width: double.infinity,
-                  child: Padding(
-                    padding: EdgeInsets.all(24),
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      spacing: 32,
-                      children: <Widget>[
-                        Column(
-                          mainAxisSize: MainAxisSize.min,
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          spacing: t.space3,
-                          children: <Widget>[
-                            DecoratedBox(
-                              decoration: BoxDecoration(
-                                color: t.colorsBrand,
-                                borderRadius: BorderRadius.circular(10),
-                              ),
-                              child: Padding(
-                                padding: EdgeInsets.symmetric(vertical: 2, horizontal: 8),
-                                child: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  crossAxisAlignment: CrossAxisAlignment.center,
-                                  children: <Widget>[
-                                    Text(
-                                      'Baru',
-                                      style: TextStyle(
-                                        fontFamily: 'Inter',
-                                        fontSize: 12,
-                                        fontWeight: FontWeight.w600,
-                                        height: 1.3333,
-                                        color: Color(0xFFFFFFFF),
+    return DefaultTextStyle(
+      style: const TextStyle(),
+      child: SizedBox(
+        width: 960,
+        height: 640,
+        child: DecoratedBox(
+          decoration: BoxDecoration(color: Color(0xFFF3F6F5)),
+          child: ClipRect(
+            child: OverflowBox(
+              alignment: Alignment.topLeft,
+              maxHeight: double.infinity,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  SizedBox(
+                    width: double.infinity,
+                    child: Padding(
+                      padding: EdgeInsets.all(24),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        spacing: 32,
+                        children: <Widget>[
+                          Column(
+                            mainAxisSize: MainAxisSize.min,
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            spacing: t.space3,
+                            children: <Widget>[
+                              DecoratedBox(
+                                decoration: BoxDecoration(
+                                  color: t.colorsBrand,
+                                  borderRadius: BorderRadius.circular(10),
+                                ),
+                                child: Padding(
+                                  padding: EdgeInsets.symmetric(vertical: 2, horizontal: 8),
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    crossAxisAlignment: CrossAxisAlignment.center,
+                                    children: <Widget>[
+                                      Text(
+                                        'Baru',
+                                        style: TextStyle(
+                                          fontFamily: 'Inter',
+                                          fontSize: 12,
+                                          fontWeight: FontWeight.w600,
+                                          height: 1.3333,
+                                          color: Color(0xFFFFFFFF),
+                                        ),
+                                        softWrap: false,
+                                        overflow: TextOverflow.visible,
+                                        textHeightBehavior: const TextHeightBehavior(
+                                          leadingDistribution: TextLeadingDistribution.even,
+                                        ),
                                       ),
-                                      softWrap: false,
-                                      overflow: TextOverflow.visible,
-                                      textHeightBehavior: const TextHeightBehavior(
-                                        leadingDistribution: TextLeadingDistribution.even,
+                                    ],
+                                  ),
+                                ),
+                              ),
+                              SizedBox(
+                                width: 280,
+                                child: DecoratedBox(
+                                  decoration: BoxDecoration(
+                                    color: t.colorsSurface,
+                                    borderRadius: BorderRadius.circular(12),
+                                  ),
+                                  child: Padding(
+                                    padding: EdgeInsets.all(16),
+                                    child: Column(
+                                      mainAxisSize: MainAxisSize.min,
+                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      spacing: 8,
+                                      children: <Widget>[
+                                        SizedBox(
+                                          width: double.infinity,
+                                          child: Row(
+                                            crossAxisAlignment: CrossAxisAlignment.center,
+                                            spacing: 8,
+                                            children: <Widget>[
+                                              SizedBox(
+                                                width: 20,
+                                                height: 20,
+                                                child: SvgPicture.string(
+                                                  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="100%" height="100%" fill="none" stroke="#0E7490" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11.525 2.295a.53.53 0 0 1 .95 0l2.31 4.679a2.123 2.123 0 0 0 1.595 1.16l5.166.756a.53.53 0 0 1 .294.904l-3.736 3.638a2.123 2.123 0 0 0-.611 1.878l.882 5.14a.53.53 0 0 1-.771.56l-4.618-2.428a2.122 2.122 0 0 0-1.973 0L6.396 21.01a.53.53 0 0 1-.77-.56l.881-5.139a2.122 2.122 0 0 0-.611-1.879L2.16 9.795a.53.53 0 0 1 .294-.906l5.165-.755a2.122 2.122 0 0 0 1.597-1.16z"/></svg>',
+                                                  fit: BoxFit.fill,
+                                                ),
+                                              ),
+                                              Expanded(
+                                                child: Text(
+                                                  'Judul kartu',
+                                                  style: TextStyle(
+                                                    fontFamily: 'Inter',
+                                                    fontSize: 16,
+                                                    fontWeight: FontWeight.w600,
+                                                    height: 1.5,
+                                                    color: t.colorsTeks,
+                                                  ),
+                                                  overflow: TextOverflow.visible,
+                                                  textHeightBehavior: const TextHeightBehavior(
+                                                    leadingDistribution: TextLeadingDistribution.even,
+                                                  ),
+                                                ),
+                                              ),
+                                              BadgeView(),
+                                            ],
+                                          ),
+                                        ),
+                                        SizedBox(
+                                          width: double.infinity,
+                                          child: Column(
+                                            mainAxisSize: MainAxisSize.min,
+                                            crossAxisAlignment: CrossAxisAlignment.start,
+                                            spacing: 4,
+                                            children: <Widget>[
+                                              SizedBox(
+                                                width: double.infinity,
+                                                child: Text(
+                                                  'Isi bawaan kartu',
+                                                  style: TextStyle(
+                                                    fontFamily: 'Inter',
+                                                    fontSize: 14,
+                                                    fontWeight: FontWeight.w400,
+                                                    height: 1.4286,
+                                                    color: Color(0xFF344054),
+                                                  ),
+                                                  overflow: TextOverflow.visible,
+                                                  textHeightBehavior: const TextHeightBehavior(
+                                                    leadingDistribution: TextLeadingDistribution.even,
+                                                  ),
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                          Column(
+                            mainAxisSize: MainAxisSize.min,
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            spacing: 16,
+                            children: <Widget>[
+                              SizedBox(
+                                width: 280,
+                                child: DecoratedBox(
+                                  decoration: BoxDecoration(
+                                    color: Color(0xFFFEF3C7),
+                                    borderRadius: BorderRadius.circular(12),
+                                  ),
+                                  child: Padding(
+                                    padding: EdgeInsets.all(16),
+                                    child: Column(
+                                      mainAxisSize: MainAxisSize.min,
+                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      spacing: 8,
+                                      children: <Widget>[
+                                        SizedBox(
+                                          width: double.infinity,
+                                          child: Row(
+                                            crossAxisAlignment: CrossAxisAlignment.center,
+                                            spacing: 8,
+                                            children: <Widget>[
+                                              SizedBox(
+                                                width: 20,
+                                                height: 20,
+                                                child: SvgPicture.string(
+                                                  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="100%" height="100%" fill="none" stroke="#0E7490" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11.525 2.295a.53.53 0 0 1 .95 0l2.31 4.679a2.123 2.123 0 0 0 1.595 1.16l5.166.756a.53.53 0 0 1 .294.904l-3.736 3.638a2.123 2.123 0 0 0-.611 1.878l.882 5.14a.53.53 0 0 1-.771.56l-4.618-2.428a2.122 2.122 0 0 0-1.973 0L6.396 21.01a.53.53 0 0 1-.77-.56l.881-5.139a2.122 2.122 0 0 0-.611-1.879L2.16 9.795a.53.53 0 0 1 .294-.906l5.165-.755a2.122 2.122 0 0 0 1.597-1.16z"/></svg>',
+                                                  fit: BoxFit.fill,
+                                                ),
+                                              ),
+                                              Expanded(
+                                                child: Text(
+                                                  'Promo minggu ini',
+                                                  style: TextStyle(
+                                                    fontFamily: 'Inter',
+                                                    fontSize: 16,
+                                                    fontWeight: FontWeight.w600,
+                                                    height: 1.5,
+                                                    color: t.colorsTeks,
+                                                  ),
+                                                  overflow: TextOverflow.visible,
+                                                  textHeightBehavior: const TextHeightBehavior(
+                                                    leadingDistribution: TextLeadingDistribution.even,
+                                                  ),
+                                                ),
+                                              ),
+                                              BadgeView(label: 'Hemat'),
+                                            ],
+                                          ),
+                                        ),
+                                        SizedBox(
+                                          width: double.infinity,
+                                          child: Column(
+                                            mainAxisSize: MainAxisSize.min,
+                                            crossAxisAlignment: CrossAxisAlignment.start,
+                                            spacing: 4,
+                                            children: <Widget>[
+                                              SizedBox(
+                                                width: double.infinity,
+                                                child: Text(
+                                                  'Isi bawaan kartu',
+                                                  style: TextStyle(
+                                                    fontFamily: 'Inter',
+                                                    fontSize: 14,
+                                                    fontWeight: FontWeight.w400,
+                                                    height: 1.4286,
+                                                    color: Color(0xFF7C2D12),
+                                                  ),
+                                                  overflow: TextOverflow.visible,
+                                                  textHeightBehavior: const TextHeightBehavior(
+                                                    leadingDistribution: TextLeadingDistribution.even,
+                                                  ),
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              ),
+                              SizedBox(
+                                width: 280,
+                                child: CardView(
+                                  showBadge: false,
+                                  tone: CardViewTone.check,
+                                  body: <Widget>[
+                                    SizedBox(
+                                      width: double.infinity,
+                                      child: Text(
+                                        'Tiga tugas selesai hari ini',
+                                        style: TextStyle(
+                                          fontFamily: 'Inter',
+                                          fontSize: 14,
+                                          fontWeight: FontWeight.w400,
+                                          height: 1.4286,
+                                          color: t.colorsTeks,
+                                        ),
+                                        overflow: TextOverflow.visible,
+                                        textHeightBehavior: const TextHeightBehavior(
+                                          leadingDistribution: TextLeadingDistribution.even,
+                                        ),
                                       ),
                                     ),
                                   ],
                                 ),
                               ),
-                            ),
-                            SizedBox(
-                              width: 280,
-                              child: DecoratedBox(
-                                decoration: BoxDecoration(
-                                  color: t.colorsSurface,
-                                  borderRadius: BorderRadius.circular(12),
-                                ),
-                                child: Padding(
-                                  padding: EdgeInsets.all(16),
-                                  child: Column(
-                                    mainAxisSize: MainAxisSize.min,
-                                    crossAxisAlignment: CrossAxisAlignment.start,
-                                    spacing: 8,
-                                    children: <Widget>[
-                                      SizedBox(
-                                        width: double.infinity,
-                                        child: Row(
-                                          crossAxisAlignment: CrossAxisAlignment.center,
-                                          spacing: 8,
-                                          children: <Widget>[
-                                            SizedBox(
-                                              width: 20,
-                                              height: 20,
-                                              child: SvgPicture.string(
-                                                '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="100%" height="100%" fill="none" stroke="#0E7490" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11.525 2.295a.53.53 0 0 1 .95 0l2.31 4.679a2.123 2.123 0 0 0 1.595 1.16l5.166.756a.53.53 0 0 1 .294.904l-3.736 3.638a2.123 2.123 0 0 0-.611 1.878l.882 5.14a.53.53 0 0 1-.771.56l-4.618-2.428a2.122 2.122 0 0 0-1.973 0L6.396 21.01a.53.53 0 0 1-.77-.56l.881-5.139a2.122 2.122 0 0 0-.611-1.879L2.16 9.795a.53.53 0 0 1 .294-.906l5.165-.755a2.122 2.122 0 0 0 1.597-1.16z"/></svg>',
-                                                fit: BoxFit.fill,
-                                              ),
-                                            ),
-                                            Expanded(
-                                              child: Text(
-                                                'Judul kartu',
-                                                style: TextStyle(
-                                                  fontFamily: 'Inter',
-                                                  fontSize: 16,
-                                                  fontWeight: FontWeight.w600,
-                                                  height: 1.5,
-                                                  color: t.colorsTeks,
-                                                ),
-                                                overflow: TextOverflow.visible,
-                                                textHeightBehavior: const TextHeightBehavior(
-                                                  leadingDistribution: TextLeadingDistribution.even,
-                                                ),
-                                              ),
-                                            ),
-                                            BadgeView(),
-                                          ],
-                                        ),
-                                      ),
-                                      SizedBox(
-                                        width: double.infinity,
-                                        child: Column(
-                                          mainAxisSize: MainAxisSize.min,
-                                          crossAxisAlignment: CrossAxisAlignment.start,
-                                          spacing: 4,
-                                          children: <Widget>[
-                                            SizedBox(
-                                              width: double.infinity,
-                                              child: Text(
-                                                'Isi bawaan kartu',
-                                                style: TextStyle(
-                                                  fontFamily: 'Inter',
-                                                  fontSize: 14,
-                                                  fontWeight: FontWeight.w400,
-                                                  height: 1.4286,
-                                                  color: Color(0xFF344054),
-                                                ),
-                                                overflow: TextOverflow.visible,
-                                                textHeightBehavior: const TextHeightBehavior(
-                                                  leadingDistribution: TextLeadingDistribution.even,
-                                                ),
-                                              ),
-                                            ),
-                                          ],
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                        Column(
-                          mainAxisSize: MainAxisSize.min,
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          spacing: 16,
-                          children: <Widget>[
-                            SizedBox(
-                              width: 280,
-                              child: DecoratedBox(
-                                decoration: BoxDecoration(
-                                  color: Color(0xFFFEF3C7),
-                                  borderRadius: BorderRadius.circular(12),
-                                ),
-                                child: Padding(
-                                  padding: EdgeInsets.all(16),
-                                  child: Column(
-                                    mainAxisSize: MainAxisSize.min,
-                                    crossAxisAlignment: CrossAxisAlignment.start,
-                                    spacing: 8,
-                                    children: <Widget>[
-                                      SizedBox(
-                                        width: double.infinity,
-                                        child: Row(
-                                          crossAxisAlignment: CrossAxisAlignment.center,
-                                          spacing: 8,
-                                          children: <Widget>[
-                                            SizedBox(
-                                              width: 20,
-                                              height: 20,
-                                              child: SvgPicture.string(
-                                                '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="100%" height="100%" fill="none" stroke="#0E7490" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11.525 2.295a.53.53 0 0 1 .95 0l2.31 4.679a2.123 2.123 0 0 0 1.595 1.16l5.166.756a.53.53 0 0 1 .294.904l-3.736 3.638a2.123 2.123 0 0 0-.611 1.878l.882 5.14a.53.53 0 0 1-.771.56l-4.618-2.428a2.122 2.122 0 0 0-1.973 0L6.396 21.01a.53.53 0 0 1-.77-.56l.881-5.139a2.122 2.122 0 0 0-.611-1.879L2.16 9.795a.53.53 0 0 1 .294-.906l5.165-.755a2.122 2.122 0 0 0 1.597-1.16z"/></svg>',
-                                                fit: BoxFit.fill,
-                                              ),
-                                            ),
-                                            Expanded(
-                                              child: Text(
-                                                'Promo minggu ini',
-                                                style: TextStyle(
-                                                  fontFamily: 'Inter',
-                                                  fontSize: 16,
-                                                  fontWeight: FontWeight.w600,
-                                                  height: 1.5,
-                                                  color: t.colorsTeks,
-                                                ),
-                                                overflow: TextOverflow.visible,
-                                                textHeightBehavior: const TextHeightBehavior(
-                                                  leadingDistribution: TextLeadingDistribution.even,
-                                                ),
-                                              ),
-                                            ),
-                                            BadgeView(label: 'Hemat'),
-                                          ],
-                                        ),
-                                      ),
-                                      SizedBox(
-                                        width: double.infinity,
-                                        child: Column(
-                                          mainAxisSize: MainAxisSize.min,
-                                          crossAxisAlignment: CrossAxisAlignment.start,
-                                          spacing: 4,
-                                          children: <Widget>[
-                                            SizedBox(
-                                              width: double.infinity,
-                                              child: Text(
-                                                'Isi bawaan kartu',
-                                                style: TextStyle(
-                                                  fontFamily: 'Inter',
-                                                  fontSize: 14,
-                                                  fontWeight: FontWeight.w400,
-                                                  height: 1.4286,
-                                                  color: Color(0xFF7C2D12),
-                                                ),
-                                                overflow: TextOverflow.visible,
-                                                textHeightBehavior: const TextHeightBehavior(
-                                                  leadingDistribution: TextLeadingDistribution.even,
-                                                ),
-                                              ),
-                                            ),
-                                          ],
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              ),
-                            ),
-                            SizedBox(
-                              width: 280,
-                              child: CardView(
-                                showBadge: false,
-                                tone: CardViewTone.check,
-                                body: <Widget>[
-                                  SizedBox(
-                                    width: double.infinity,
-                                    child: Text(
-                                      'Tiga tugas selesai hari ini',
-                                      style: TextStyle(
-                                        fontFamily: 'Inter',
-                                        fontSize: 14,
-                                        fontWeight: FontWeight.w400,
-                                        height: 1.4286,
-                                        color: t.colorsTeks,
-                                      ),
-                                      overflow: TextOverflow.visible,
-                                      textHeightBehavior: const TextHeightBehavior(
-                                        leadingDistribution: TextLeadingDistribution.even,
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                            BadgeView(label: 'Draf'),
-                          ],
-                        ),
-                      ],
+                              BadgeView(label: 'Draf'),
+                            ],
+                          ),
+                        ],
+                      ),
                     ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ),
@@ -295,33 +298,36 @@ class BadgeView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = LakarTokens.of(context);
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: t.colorsBrand,
-        borderRadius: BorderRadius.circular(10),
-      ),
-      child: Padding(
-        padding: EdgeInsets.symmetric(vertical: 2, horizontal: 8),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.center,
-          children: <Widget>[
-            Text(
-              label,
-              style: TextStyle(
-                fontFamily: 'Inter',
-                fontSize: 12,
-                fontWeight: FontWeight.w600,
-                height: 1.3333,
-                color: Color(0xFFFFFFFF),
+    return DefaultTextStyle(
+      style: const TextStyle(),
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: t.colorsBrand,
+          borderRadius: BorderRadius.circular(10),
+        ),
+        child: Padding(
+          padding: EdgeInsets.symmetric(vertical: 2, horizontal: 8),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: <Widget>[
+              Text(
+                label,
+                style: TextStyle(
+                  fontFamily: 'Inter',
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                  height: 1.3333,
+                  color: Color(0xFFFFFFFF),
+                ),
+                softWrap: false,
+                overflow: TextOverflow.visible,
+                textHeightBehavior: const TextHeightBehavior(
+                  leadingDistribution: TextLeadingDistribution.even,
+                ),
               ),
-              softWrap: false,
-              overflow: TextOverflow.visible,
-              textHeightBehavior: const TextHeightBehavior(
-                leadingDistribution: TextLeadingDistribution.even,
-              ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
@@ -356,326 +362,329 @@ class CardView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = LakarTokens.of(context);
-    return switch ((showBadge, tone)) {
-      (true, CardViewTone.star) => SizedBox(
-        width: 280,
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            color: t.colorsSurface,
-            borderRadius: BorderRadius.circular(12),
-          ),
-          child: Padding(
-            padding: EdgeInsets.all(16),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              spacing: 8,
-              children: <Widget>[
-                SizedBox(
-                  width: double.infinity,
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.center,
-                    spacing: 8,
-                    children: <Widget>[
-                      SizedBox(
-                        width: 20,
-                        height: 20,
-                        child: SvgPicture.string(
-                          '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="100%" height="100%" fill="none" stroke="#0E7490" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11.525 2.295a.53.53 0 0 1 .95 0l2.31 4.679a2.123 2.123 0 0 0 1.595 1.16l5.166.756a.53.53 0 0 1 .294.904l-3.736 3.638a2.123 2.123 0 0 0-.611 1.878l.882 5.14a.53.53 0 0 1-.771.56l-4.618-2.428a2.122 2.122 0 0 0-1.973 0L6.396 21.01a.53.53 0 0 1-.77-.56l.881-5.139a2.122 2.122 0 0 0-.611-1.879L2.16 9.795a.53.53 0 0 1 .294-.906l5.165-.755a2.122 2.122 0 0 0 1.597-1.16z"/></svg>',
-                          fit: BoxFit.fill,
-                        ),
-                      ),
-                      Expanded(
-                        child: Text(
-                          title,
-                          style: TextStyle(
-                            fontFamily: 'Inter',
-                            fontSize: 16,
-                            fontWeight: FontWeight.w600,
-                            height: 1.5,
-                            color: t.colorsTeks,
-                          ),
-                          overflow: TextOverflow.visible,
-                          textHeightBehavior: const TextHeightBehavior(
-                            leadingDistribution: TextLeadingDistribution.even,
+    return DefaultTextStyle(
+      style: const TextStyle(),
+      child: switch ((showBadge, tone)) {
+        (true, CardViewTone.star) => SizedBox(
+          width: 280,
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              color: t.colorsSurface,
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Padding(
+              padding: EdgeInsets.all(16),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                spacing: 8,
+                children: <Widget>[
+                  SizedBox(
+                    width: double.infinity,
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.center,
+                      spacing: 8,
+                      children: <Widget>[
+                        SizedBox(
+                          width: 20,
+                          height: 20,
+                          child: SvgPicture.string(
+                            '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="100%" height="100%" fill="none" stroke="#0E7490" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11.525 2.295a.53.53 0 0 1 .95 0l2.31 4.679a2.123 2.123 0 0 0 1.595 1.16l5.166.756a.53.53 0 0 1 .294.904l-3.736 3.638a2.123 2.123 0 0 0-.611 1.878l.882 5.14a.53.53 0 0 1-.771.56l-4.618-2.428a2.122 2.122 0 0 0-1.973 0L6.396 21.01a.53.53 0 0 1-.77-.56l.881-5.139a2.122 2.122 0 0 0-.611-1.879L2.16 9.795a.53.53 0 0 1 .294-.906l5.165-.755a2.122 2.122 0 0 0 1.597-1.16z"/></svg>',
+                            fit: BoxFit.fill,
                           ),
                         ),
-                      ),
-                      BadgeView(),
-                    ],
+                        Expanded(
+                          child: Text(
+                            title,
+                            style: TextStyle(
+                              fontFamily: 'Inter',
+                              fontSize: 16,
+                              fontWeight: FontWeight.w600,
+                              height: 1.5,
+                              color: t.colorsTeks,
+                            ),
+                            overflow: TextOverflow.visible,
+                            textHeightBehavior: const TextHeightBehavior(
+                              leadingDistribution: TextLeadingDistribution.even,
+                            ),
+                          ),
+                        ),
+                        BadgeView(),
+                      ],
+                    ),
                   ),
-                ),
-                SizedBox(
-                  width: double.infinity,
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    spacing: 4,
-                    children: body ?? <Widget>[
-                      SizedBox(
-                        width: double.infinity,
-                        child: Text(
-                          'Isi bawaan kartu',
-                          style: TextStyle(
-                            fontFamily: 'Inter',
-                            fontSize: 14,
-                            fontWeight: FontWeight.w400,
-                            height: 1.4286,
-                            color: Color(0xFF344054),
-                          ),
-                          overflow: TextOverflow.visible,
-                          textHeightBehavior: const TextHeightBehavior(
-                            leadingDistribution: TextLeadingDistribution.even,
+                  SizedBox(
+                    width: double.infinity,
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      spacing: 4,
+                      children: body ?? <Widget>[
+                        SizedBox(
+                          width: double.infinity,
+                          child: Text(
+                            'Isi bawaan kartu',
+                            style: TextStyle(
+                              fontFamily: 'Inter',
+                              fontSize: 14,
+                              fontWeight: FontWeight.w400,
+                              height: 1.4286,
+                              color: Color(0xFF344054),
+                            ),
+                            overflow: TextOverflow.visible,
+                            textHeightBehavior: const TextHeightBehavior(
+                              leadingDistribution: TextLeadingDistribution.even,
+                            ),
                           ),
                         ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ),
-      ),
-      (true, CardViewTone.check) => SizedBox(
-        width: 280,
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            color: t.colorsSurface,
-            borderRadius: BorderRadius.circular(12),
-          ),
-          child: Padding(
-            padding: EdgeInsets.all(16),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              spacing: 8,
-              children: <Widget>[
-                SizedBox(
-                  width: double.infinity,
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.center,
-                    spacing: 8,
-                    children: <Widget>[
-                      SizedBox(
-                        width: 20,
-                        height: 20,
-                        child: SvgPicture.string(
-                          '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="100%" height="100%" fill="none" stroke="#0E7490" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>',
-                          fit: BoxFit.fill,
-                        ),
-                      ),
-                      Expanded(
-                        child: Text(
-                          title,
-                          style: TextStyle(
-                            fontFamily: 'Inter',
-                            fontSize: 16,
-                            fontWeight: FontWeight.w600,
-                            height: 1.5,
-                            color: t.colorsTeks,
-                          ),
-                          overflow: TextOverflow.visible,
-                          textHeightBehavior: const TextHeightBehavior(
-                            leadingDistribution: TextLeadingDistribution.even,
+        (true, CardViewTone.check) => SizedBox(
+          width: 280,
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              color: t.colorsSurface,
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Padding(
+              padding: EdgeInsets.all(16),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                spacing: 8,
+                children: <Widget>[
+                  SizedBox(
+                    width: double.infinity,
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.center,
+                      spacing: 8,
+                      children: <Widget>[
+                        SizedBox(
+                          width: 20,
+                          height: 20,
+                          child: SvgPicture.string(
+                            '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="100%" height="100%" fill="none" stroke="#0E7490" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>',
+                            fit: BoxFit.fill,
                           ),
                         ),
-                      ),
-                      BadgeView(),
-                    ],
+                        Expanded(
+                          child: Text(
+                            title,
+                            style: TextStyle(
+                              fontFamily: 'Inter',
+                              fontSize: 16,
+                              fontWeight: FontWeight.w600,
+                              height: 1.5,
+                              color: t.colorsTeks,
+                            ),
+                            overflow: TextOverflow.visible,
+                            textHeightBehavior: const TextHeightBehavior(
+                              leadingDistribution: TextLeadingDistribution.even,
+                            ),
+                          ),
+                        ),
+                        BadgeView(),
+                      ],
+                    ),
                   ),
-                ),
-                SizedBox(
-                  width: double.infinity,
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    spacing: 4,
-                    children: body ?? <Widget>[
-                      SizedBox(
-                        width: double.infinity,
-                        child: Text(
-                          'Isi bawaan kartu',
-                          style: TextStyle(
-                            fontFamily: 'Inter',
-                            fontSize: 14,
-                            fontWeight: FontWeight.w400,
-                            height: 1.4286,
-                            color: Color(0xFF344054),
-                          ),
-                          overflow: TextOverflow.visible,
-                          textHeightBehavior: const TextHeightBehavior(
-                            leadingDistribution: TextLeadingDistribution.even,
+                  SizedBox(
+                    width: double.infinity,
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      spacing: 4,
+                      children: body ?? <Widget>[
+                        SizedBox(
+                          width: double.infinity,
+                          child: Text(
+                            'Isi bawaan kartu',
+                            style: TextStyle(
+                              fontFamily: 'Inter',
+                              fontSize: 14,
+                              fontWeight: FontWeight.w400,
+                              height: 1.4286,
+                              color: Color(0xFF344054),
+                            ),
+                            overflow: TextOverflow.visible,
+                            textHeightBehavior: const TextHeightBehavior(
+                              leadingDistribution: TextLeadingDistribution.even,
+                            ),
                           ),
                         ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ),
-      ),
-      (false, CardViewTone.star) => SizedBox(
-        width: 280,
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            color: t.colorsSurface,
-            borderRadius: BorderRadius.circular(12),
-          ),
-          child: Padding(
-            padding: EdgeInsets.all(16),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              spacing: 8,
-              children: <Widget>[
-                SizedBox(
-                  width: double.infinity,
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.center,
-                    spacing: 8,
-                    children: <Widget>[
-                      SizedBox(
-                        width: 20,
-                        height: 20,
-                        child: SvgPicture.string(
-                          '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="100%" height="100%" fill="none" stroke="#0E7490" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11.525 2.295a.53.53 0 0 1 .95 0l2.31 4.679a2.123 2.123 0 0 0 1.595 1.16l5.166.756a.53.53 0 0 1 .294.904l-3.736 3.638a2.123 2.123 0 0 0-.611 1.878l.882 5.14a.53.53 0 0 1-.771.56l-4.618-2.428a2.122 2.122 0 0 0-1.973 0L6.396 21.01a.53.53 0 0 1-.77-.56l.881-5.139a2.122 2.122 0 0 0-.611-1.879L2.16 9.795a.53.53 0 0 1 .294-.906l5.165-.755a2.122 2.122 0 0 0 1.597-1.16z"/></svg>',
-                          fit: BoxFit.fill,
-                        ),
-                      ),
-                      Expanded(
-                        child: Text(
-                          title,
-                          style: TextStyle(
-                            fontFamily: 'Inter',
-                            fontSize: 16,
-                            fontWeight: FontWeight.w600,
-                            height: 1.5,
-                            color: t.colorsTeks,
-                          ),
-                          overflow: TextOverflow.visible,
-                          textHeightBehavior: const TextHeightBehavior(
-                            leadingDistribution: TextLeadingDistribution.even,
+        (false, CardViewTone.star) => SizedBox(
+          width: 280,
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              color: t.colorsSurface,
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Padding(
+              padding: EdgeInsets.all(16),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                spacing: 8,
+                children: <Widget>[
+                  SizedBox(
+                    width: double.infinity,
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.center,
+                      spacing: 8,
+                      children: <Widget>[
+                        SizedBox(
+                          width: 20,
+                          height: 20,
+                          child: SvgPicture.string(
+                            '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="100%" height="100%" fill="none" stroke="#0E7490" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11.525 2.295a.53.53 0 0 1 .95 0l2.31 4.679a2.123 2.123 0 0 0 1.595 1.16l5.166.756a.53.53 0 0 1 .294.904l-3.736 3.638a2.123 2.123 0 0 0-.611 1.878l.882 5.14a.53.53 0 0 1-.771.56l-4.618-2.428a2.122 2.122 0 0 0-1.973 0L6.396 21.01a.53.53 0 0 1-.77-.56l.881-5.139a2.122 2.122 0 0 0-.611-1.879L2.16 9.795a.53.53 0 0 1 .294-.906l5.165-.755a2.122 2.122 0 0 0 1.597-1.16z"/></svg>',
+                            fit: BoxFit.fill,
                           ),
                         ),
-                      ),
-                    ],
+                        Expanded(
+                          child: Text(
+                            title,
+                            style: TextStyle(
+                              fontFamily: 'Inter',
+                              fontSize: 16,
+                              fontWeight: FontWeight.w600,
+                              height: 1.5,
+                              color: t.colorsTeks,
+                            ),
+                            overflow: TextOverflow.visible,
+                            textHeightBehavior: const TextHeightBehavior(
+                              leadingDistribution: TextLeadingDistribution.even,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
-                ),
-                SizedBox(
-                  width: double.infinity,
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    spacing: 4,
-                    children: body ?? <Widget>[
-                      SizedBox(
-                        width: double.infinity,
-                        child: Text(
-                          'Isi bawaan kartu',
-                          style: TextStyle(
-                            fontFamily: 'Inter',
-                            fontSize: 14,
-                            fontWeight: FontWeight.w400,
-                            height: 1.4286,
-                            color: Color(0xFF344054),
-                          ),
-                          overflow: TextOverflow.visible,
-                          textHeightBehavior: const TextHeightBehavior(
-                            leadingDistribution: TextLeadingDistribution.even,
+                  SizedBox(
+                    width: double.infinity,
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      spacing: 4,
+                      children: body ?? <Widget>[
+                        SizedBox(
+                          width: double.infinity,
+                          child: Text(
+                            'Isi bawaan kartu',
+                            style: TextStyle(
+                              fontFamily: 'Inter',
+                              fontSize: 14,
+                              fontWeight: FontWeight.w400,
+                              height: 1.4286,
+                              color: Color(0xFF344054),
+                            ),
+                            overflow: TextOverflow.visible,
+                            textHeightBehavior: const TextHeightBehavior(
+                              leadingDistribution: TextLeadingDistribution.even,
+                            ),
                           ),
                         ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ),
-      ),
-      (false, CardViewTone.check) => SizedBox(
-        width: 280,
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            color: t.colorsSurface,
-            borderRadius: BorderRadius.circular(12),
-          ),
-          child: Padding(
-            padding: EdgeInsets.all(16),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              spacing: 8,
-              children: <Widget>[
-                SizedBox(
-                  width: double.infinity,
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.center,
-                    spacing: 8,
-                    children: <Widget>[
-                      SizedBox(
-                        width: 20,
-                        height: 20,
-                        child: SvgPicture.string(
-                          '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="100%" height="100%" fill="none" stroke="#0E7490" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>',
-                          fit: BoxFit.fill,
-                        ),
-                      ),
-                      Expanded(
-                        child: Text(
-                          title,
-                          style: TextStyle(
-                            fontFamily: 'Inter',
-                            fontSize: 16,
-                            fontWeight: FontWeight.w600,
-                            height: 1.5,
-                            color: t.colorsTeks,
-                          ),
-                          overflow: TextOverflow.visible,
-                          textHeightBehavior: const TextHeightBehavior(
-                            leadingDistribution: TextLeadingDistribution.even,
+        (false, CardViewTone.check) => SizedBox(
+          width: 280,
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              color: t.colorsSurface,
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Padding(
+              padding: EdgeInsets.all(16),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                spacing: 8,
+                children: <Widget>[
+                  SizedBox(
+                    width: double.infinity,
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.center,
+                      spacing: 8,
+                      children: <Widget>[
+                        SizedBox(
+                          width: 20,
+                          height: 20,
+                          child: SvgPicture.string(
+                            '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="100%" height="100%" fill="none" stroke="#0E7490" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>',
+                            fit: BoxFit.fill,
                           ),
                         ),
-                      ),
-                    ],
+                        Expanded(
+                          child: Text(
+                            title,
+                            style: TextStyle(
+                              fontFamily: 'Inter',
+                              fontSize: 16,
+                              fontWeight: FontWeight.w600,
+                              height: 1.5,
+                              color: t.colorsTeks,
+                            ),
+                            overflow: TextOverflow.visible,
+                            textHeightBehavior: const TextHeightBehavior(
+                              leadingDistribution: TextLeadingDistribution.even,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
-                ),
-                SizedBox(
-                  width: double.infinity,
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    spacing: 4,
-                    children: body ?? <Widget>[
-                      SizedBox(
-                        width: double.infinity,
-                        child: Text(
-                          'Isi bawaan kartu',
-                          style: TextStyle(
-                            fontFamily: 'Inter',
-                            fontSize: 14,
-                            fontWeight: FontWeight.w400,
-                            height: 1.4286,
-                            color: Color(0xFF344054),
-                          ),
-                          overflow: TextOverflow.visible,
-                          textHeightBehavior: const TextHeightBehavior(
-                            leadingDistribution: TextLeadingDistribution.even,
+                  SizedBox(
+                    width: double.infinity,
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      spacing: 4,
+                      children: body ?? <Widget>[
+                        SizedBox(
+                          width: double.infinity,
+                          child: Text(
+                            'Isi bawaan kartu',
+                            style: TextStyle(
+                              fontFamily: 'Inter',
+                              fontSize: 14,
+                              fontWeight: FontWeight.w400,
+                              height: 1.4286,
+                              color: Color(0xFF344054),
+                            ),
+                            overflow: TextOverflow.visible,
+                            textHeightBehavior: const TextHeightBehavior(
+                              leadingDistribution: TextLeadingDistribution.even,
+                            ),
                           ),
                         ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ),
-      ),
-    };
+      },
+    );
   }
 }
 
