@@ -77,11 +77,12 @@ describe('Viewer — paste', () => {
     expect(screen.getByRole('region', { name: 'Paste report' })).toBeInTheDocument();
   });
 
-  it('tanpa seleksi: tidak ada request, toast meminta memilih board atau frame', async () => {
+  it('tanpa seleksi: paste mendarat di board di bawah pusat viewport dengan center', async () => {
     const v = await openViewer(HTML_REPORT);
     paste({ html: '<p>Hi</p>' });
-    expect(await screen.findByText('Select a board or frame to paste into.')).toBeInTheDocument();
-    expect(v.daemon.find('POST', `/viewer/docs/${SLUG}/paste`)).toHaveLength(0);
+    await waitFor(() => expect(v.daemon.find('POST', `/viewer/docs/${SLUG}/paste`)).toHaveLength(1));
+    // jsdom tanpa layout → titik pusat viewport = (0,0) halaman, di dalam board (0,0,400,300).
+    expect(v.daemon.find('POST', `/viewer/docs/${SLUG}/paste`)[0]!.body).toEqual({ content: '<p>Hi</p>', parentId: BOARD, kind: 'html', x: 0, y: 0, center: true });
   });
 
   it('teks biasa (bukan SVG/HTML) tidak dicegat', async () => {
