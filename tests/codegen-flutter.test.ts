@@ -100,6 +100,33 @@ describe('codegen flutter: berkas dan opsi', () => {
     expect(support).toContain("import 'package:flutter/rendering.dart';");
   });
 
+  it('komponen: master → components/<snake>.dart dengan parameter bertipe; instance setara → pemakaian; components:false → inline', () => {
+    const v = corpus.find((x) => x.label === 'v16-variant-set')!.doc;
+    const b = boards(v)[0]!.id;
+    const r = generateCode(v, { nodeId: b, target: 'flutter' });
+    expect(r.files.map((f) => f.path)).toEqual(['variant_set.dart', 'components/tombol_solid.dart', 'components/tombol_ghost.dart', 'lakar_tokens.dart']);
+    expect(r.files[0]!.contents).toContain("import 'components/tombol_solid.dart';");
+    expect(r.files[0]!.contents).toContain("TombolSolid(label: 'Simpan')");
+    const solid = r.files.find((f) => f.path === 'components/tombol_solid.dart')!.contents;
+    expect(solid).toContain("const TombolSolid({super.key, this.label = 'Button'});");
+    expect(solid).toContain('final String label;');
+    expect(solid).not.toContain('');
+    expect(r.warnings).toEqual([]);
+    const inline = generateCode(v, { nodeId: b, target: 'flutter', components: false });
+    expect(inline.files.map((f) => f.path)).toEqual(['variant_set.dart', 'lakar_tokens.dart']);
+    expect(inline.files[0]!.contents).not.toContain('TombolSolid');
+  });
+
+  it('komponen dengan prop boolean/enum: switch berpola atas parameter, enum Dart per prop', () => {
+    const k = corpus.find((x) => x.label === 'v5-komponen-kartu')!.doc;
+    const r = generateCode(k, { nodeId: boards(k)[0]!.id, target: 'flutter' });
+    const comps = r.files.filter((f) => f.path.startsWith('components/'));
+    expect(comps.length).toBeGreaterThan(0);
+    const all = comps.map((f) => f.contents).join('\n');
+    expect(all).toMatch(/class \w+ extends StatelessWidget/);
+    if (/\benum \w+ \{/.test(all) || /final bool \w+;/.test(all)) expect(all).toMatch(/return switch \(/);
+  });
+
   it('nama widget yang bentrok dengan tipe Flutter mendapat sufiks View', () => {
     const c = corpus.find((x) => x.label === 'v15-rich-text')!.doc;
     expect(generateCode(c, { nodeId: boards(c)[0]!.id, target: 'flutter' }).files[0]!.contents).toContain('class RichTextView extends StatelessWidget');

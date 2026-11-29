@@ -55,7 +55,7 @@ MaterialApp(
 ```
 
 - Board bermode non-default memasang mode itu sendiri (`Theme`); widget lain membaca `LakarTokens.of(context)`.
-- Instance komponen di-inline (`warnings` `flutter-unsupported`). Baca `flutter-approximated` sebelum mengklaim 1:1.
+- Master → `components/<nama>.dart` (parameter `String`/`bool`/enum, slot `List<Widget>?`); instance dengan override yang tidak bisa dinyatakan parameter di-inline (`instance-inlined`). Baca `flutter-approximated` sebelum mengklaim 1:1.
 - Ukuran board tetap: untuk layar penuh, bungkus dengan `FittedBox` atau ubah board menjadi lebar `fill` di desain.
 
 ## Aturan

@@ -31,71 +31,163 @@ class Dasbor extends StatelessWidget {
                   width: double.infinity,
                   child: Stack(
                     clipBehavior: Clip.none,
+                    fit: StackFit.passthrough,
                     children: <Widget>[
-                      SizedBox(
-                        width: double.infinity,
-                        child: Padding(
-                          padding: EdgeInsets.all(24),
-                          child: LakarGrid(
-                            columns: <LakarTrack>[
-                              LakarTrack.px(200),
-                              LakarTrack.fr(1),
-                              LakarTrack.minmax(LakarTrack.px(120), LakarTrack.fr(2)),
-                              LakarTrack.auto(),
-                            ],
-                            rows: <LakarTrack>[
-                              LakarTrack.px(96),
-                              LakarTrack.auto(),
-                              LakarTrack.minmax(LakarTrack.auto(), LakarTrack.px(160)),
-                            ],
-                            columnGap: t.space4,
-                            rowGap: t.space3,
-                            justify: LakarGridJustify.start,
-                            children: <Widget>[
-                              LakarGridItem(
-                                row: LakarGridLine(span: 2),
+                      Padding(
+                        padding: EdgeInsets.all(24),
+                        child: LakarGrid(
+                          columns: <LakarTrack>[
+                            LakarTrack.px(200),
+                            LakarTrack.fr(1),
+                            LakarTrack.minmax(LakarTrack.px(120), LakarTrack.fr(2)),
+                            LakarTrack.auto(),
+                          ],
+                          rows: <LakarTrack>[
+                            LakarTrack.px(96),
+                            LakarTrack.auto(),
+                            LakarTrack.minmax(LakarTrack.auto(), LakarTrack.px(160)),
+                          ],
+                          columnGap: t.space4,
+                          rowGap: t.space3,
+                          justify: LakarGridJustify.start,
+                          children: <Widget>[
+                            LakarGridItem(
+                              row: LakarGridLine(span: 2),
+                              child: DecoratedBox(
+                                decoration: BoxDecoration(
+                                  color: Color(0xFF0E7490),
+                                  borderRadius: BorderRadius.circular(12),
+                                ),
+                                child: Padding(
+                                  padding: EdgeInsets.all(16),
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    spacing: 4,
+                                    children: <Widget>[
+                                      SizedBox(
+                                        width: double.infinity,
+                                        child: Text(
+                                          'Pendapatan',
+                                          style: TextStyle(
+                                            fontFamily: 'Inter',
+                                            fontSize: 13,
+                                            fontWeight: FontWeight.w400,
+                                            height: 1.3846,
+                                            color: Color(0xFFE0F2FE),
+                                          ),
+                                          softWrap: false,
+                                          overflow: TextOverflow.visible,
+                                          textHeightBehavior: const TextHeightBehavior(
+                                            leadingDistribution: TextLeadingDistribution.even,
+                                          ),
+                                        ),
+                                      ),
+                                      SizedBox(
+                                        width: double.infinity,
+                                        child: Text(
+                                          'Rp 48,2 jt',
+                                          style: TextStyle(
+                                            fontFamily: 'Inter',
+                                            fontSize: 24,
+                                            fontWeight: FontWeight.w700,
+                                            height: 1.3333,
+                                            color: Color(0xFFFFFFFF),
+                                            fontFeatures: <FontFeature>[
+                                              FontFeature.tabularFigures(),
+                                            ],
+                                          ),
+                                          softWrap: false,
+                                          overflow: TextOverflow.visible,
+                                          textHeightBehavior: const TextHeightBehavior(
+                                            leadingDistribution: TextLeadingDistribution.even,
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ),
+                            LakarGridItem(
+                              column: LakarGridLine(start: 2, span: 2),
+                              stretchHeight: false,
+                              alignY: 0,
+                              child: SizedBox(
+                                height: 64,
                                 child: DecoratedBox(
                                   decoration: BoxDecoration(
-                                    color: Color(0xFF0E7490),
+                                    color: t.colorsKartu,
                                     borderRadius: BorderRadius.circular(12),
                                   ),
                                   child: Padding(
-                                    padding: EdgeInsets.all(16),
+                                    padding: EdgeInsets.symmetric(vertical: 0, horizontal: 16),
+                                    child: Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      crossAxisAlignment: CrossAxisAlignment.center,
+                                      children: <Widget>[
+                                        Text(
+                                          'Pesanan hari ini',
+                                          style: TextStyle(
+                                            fontFamily: 'Inter',
+                                            fontSize: 14,
+                                            fontWeight: FontWeight.w600,
+                                            height: 1.4286,
+                                            color: t.colorsTeks,
+                                          ),
+                                          softWrap: false,
+                                          overflow: TextOverflow.visible,
+                                          textHeightBehavior: const TextHeightBehavior(
+                                            leadingDistribution: TextLeadingDistribution.even,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                            LakarGridItem(
+                              stretchWidth: false,
+                              stretchHeight: false,
+                              alignY: 0,
+                              child: SizedBox(
+                                width: 24,
+                                height: 24,
+                                child: DecoratedBox(
+                                  decoration: BoxDecoration(
+                                    color: Color(0xFFF97316),
+                                    borderRadius: BorderRadius.circular(6),
+                                  ),
+                                ),
+                              ),
+                            ),
+                            LakarGridItem(
+                              column: LakarGridLine(start: 2, end: -1),
+                              stretchWidth: false,
+                              stretchHeight: false,
+                              alignY: 0,
+                              child: DecoratedBox(
+                                decoration: BoxDecoration(
+                                  color: Color(0xFFFFFFFF),
+                                  borderRadius: BorderRadius.circular(12),
+                                ),
+                                child: Padding(
+                                  padding: EdgeInsets.all(16),
+                                  child: IntrinsicWidth(
                                     child: Column(
+                                      mainAxisSize: MainAxisSize.min,
                                       crossAxisAlignment: CrossAxisAlignment.start,
-                                      spacing: 4,
                                       children: <Widget>[
                                         SizedBox(
                                           width: double.infinity,
                                           child: Text(
-                                            'Pendapatan',
+                                            'Pelanggan baru: 128',
                                             style: TextStyle(
                                               fontFamily: 'Inter',
-                                              fontSize: 13,
+                                              fontSize: 14,
                                               fontWeight: FontWeight.w400,
-                                              height: 1.3846,
-                                              color: Color(0xFFE0F2FE),
-                                            ),
-                                            softWrap: false,
-                                            overflow: TextOverflow.visible,
-                                            textHeightBehavior: const TextHeightBehavior(
-                                              leadingDistribution: TextLeadingDistribution.even,
-                                            ),
-                                          ),
-                                        ),
-                                        SizedBox(
-                                          width: double.infinity,
-                                          child: Text(
-                                            'Rp 48,2 jt',
-                                            style: TextStyle(
-                                              fontFamily: 'Inter',
-                                              fontSize: 24,
-                                              fontWeight: FontWeight.w700,
-                                              height: 1.3333,
-                                              color: Color(0xFFFFFFFF),
-                                              fontFeatures: <FontFeature>[
-                                                FontFeature.tabularFigures(),
-                                              ],
+                                              height: 1.4286,
+                                              color: Color(0xFF344054),
                                             ),
                                             softWrap: false,
                                             overflow: TextOverflow.visible,
@@ -109,117 +201,23 @@ class Dasbor extends StatelessWidget {
                                   ),
                                 ),
                               ),
-                              LakarGridItem(
-                                column: LakarGridLine(start: 2, span: 2),
-                                stretchHeight: false,
-                                alignY: 0,
-                                child: SizedBox(
-                                  height: 64,
-                                  child: DecoratedBox(
-                                    decoration: BoxDecoration(
-                                      color: t.colorsKartu,
-                                      borderRadius: BorderRadius.circular(12),
-                                    ),
-                                    child: Padding(
-                                      padding: EdgeInsets.symmetric(vertical: 0, horizontal: 16),
-                                      child: Row(
-                                        mainAxisSize: MainAxisSize.min,
-                                        crossAxisAlignment: CrossAxisAlignment.center,
-                                        children: <Widget>[
-                                          Text(
-                                            'Pesanan hari ini',
-                                            style: TextStyle(
-                                              fontFamily: 'Inter',
-                                              fontSize: 14,
-                                              fontWeight: FontWeight.w600,
-                                              height: 1.4286,
-                                              color: t.colorsTeks,
-                                            ),
-                                            softWrap: false,
-                                            overflow: TextOverflow.visible,
-                                            textHeightBehavior: const TextHeightBehavior(
-                                              leadingDistribution: TextLeadingDistribution.even,
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                              ),
-                              LakarGridItem(
-                                stretchWidth: false,
-                                stretchHeight: false,
-                                alignY: 0,
-                                child: SizedBox(
-                                  width: 24,
-                                  height: 24,
-                                  child: DecoratedBox(
-                                    decoration: BoxDecoration(
-                                      color: Color(0xFFF97316),
-                                      borderRadius: BorderRadius.circular(6),
-                                    ),
-                                  ),
-                                ),
-                              ),
-                              LakarGridItem(
-                                column: LakarGridLine(start: 2, end: -1),
-                                stretchWidth: false,
-                                stretchHeight: false,
-                                alignY: 0,
+                            ),
+                            LakarGridItem(
+                              column: LakarGridLine(start: 1, end: 5),
+                              row: LakarGridLine(start: 3),
+                              stretchHeight: false,
+                              alignY: 0,
+                              child: SizedBox(
+                                height: 40,
                                 child: DecoratedBox(
                                   decoration: BoxDecoration(
-                                    color: Color(0xFFFFFFFF),
-                                    borderRadius: BorderRadius.circular(12),
-                                  ),
-                                  child: Padding(
-                                    padding: EdgeInsets.all(16),
-                                    child: IntrinsicWidth(
-                                      child: Column(
-                                        mainAxisSize: MainAxisSize.min,
-                                        crossAxisAlignment: CrossAxisAlignment.start,
-                                        children: <Widget>[
-                                          SizedBox(
-                                            width: double.infinity,
-                                            child: Text(
-                                              'Pelanggan baru: 128',
-                                              style: TextStyle(
-                                                fontFamily: 'Inter',
-                                                fontSize: 14,
-                                                fontWeight: FontWeight.w400,
-                                                height: 1.4286,
-                                                color: Color(0xFF344054),
-                                              ),
-                                              softWrap: false,
-                                              overflow: TextOverflow.visible,
-                                              textHeightBehavior: const TextHeightBehavior(
-                                                leadingDistribution: TextLeadingDistribution.even,
-                                              ),
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                    ),
+                                    color: Color(0xFFE4E7EC),
+                                    borderRadius: BorderRadius.circular(8),
                                   ),
                                 ),
                               ),
-                              LakarGridItem(
-                                column: LakarGridLine(start: 1, end: 5),
-                                row: LakarGridLine(start: 3),
-                                stretchHeight: false,
-                                alignY: 0,
-                                child: SizedBox(
-                                  height: 40,
-                                  child: DecoratedBox(
-                                    decoration: BoxDecoration(
-                                      color: Color(0xFFE4E7EC),
-                                      borderRadius: BorderRadius.circular(8),
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
+                            ),
+                          ],
                         ),
                       ),
                       Positioned(

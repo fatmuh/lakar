@@ -17,18 +17,15 @@ class HeroView extends StatelessWidget {
         child: ClipRect(
           child: Stack(
             clipBehavior: Clip.none,
+            fit: StackFit.passthrough,
             children: <Widget>[
-              SizedBox(
-                width: double.infinity,
-                height: double.infinity,
-                child: OverflowBox(
-                  alignment: Alignment.topLeft,
-                  maxHeight: double.infinity,
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: <Widget>[],
-                  ),
+              OverflowBox(
+                alignment: Alignment.topLeft,
+                maxHeight: double.infinity,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[],
                 ),
               ),
               Positioned(
@@ -100,18 +97,15 @@ class Features extends StatelessWidget {
         child: ClipRect(
           child: Stack(
             clipBehavior: Clip.none,
+            fit: StackFit.passthrough,
             children: <Widget>[
-              SizedBox(
-                width: double.infinity,
-                height: double.infinity,
-                child: OverflowBox(
-                  alignment: Alignment.topLeft,
-                  maxHeight: double.infinity,
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: <Widget>[],
-                  ),
+              OverflowBox(
+                alignment: Alignment.topLeft,
+                maxHeight: double.infinity,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[],
                 ),
               ),
               Positioned(
@@ -183,18 +177,15 @@ class Pricing extends StatelessWidget {
         child: ClipRect(
           child: Stack(
             clipBehavior: Clip.none,
+            fit: StackFit.passthrough,
             children: <Widget>[
-              SizedBox(
-                width: double.infinity,
-                height: double.infinity,
-                child: OverflowBox(
-                  alignment: Alignment.topLeft,
-                  maxHeight: double.infinity,
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: <Widget>[],
-                  ),
+              OverflowBox(
+                alignment: Alignment.topLeft,
+                maxHeight: double.infinity,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[],
                 ),
               ),
               Positioned(

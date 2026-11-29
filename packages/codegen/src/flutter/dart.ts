@@ -6,8 +6,10 @@
 export type DCall = { kind: 'call'; fn: string; args: [string | null, DExpr][] };
 /** Literal list bertipe (`<Widget>[…]`). */
 export type DList = { kind: 'list'; type: string; items: DExpr[] };
+/** `left ?? right` (slot komponen: isi dari pemakai, selain itu anak default master). */
+export type DOr = { kind: 'or'; left: string; right: DExpr };
 /** Ekspresi mentah (literal, akses field token, operasi aritmetika). */
-export type DExpr = string | DCall | DList;
+export type DExpr = string | DCall | DList | DOr;
 
 export const call = (fn: string, args: [string | null, DExpr | undefined][] = []): DCall => ({
   kind: 'call',
@@ -15,12 +17,17 @@ export const call = (fn: string, args: [string | null, DExpr | undefined][] = []
   args: args.filter((a): a is [string | null, DExpr] => a[1] !== undefined),
 });
 export const list = (type: string, items: DExpr[]): DList => ({ kind: 'list', type, items });
+export const orElse = (left: string, right: DExpr): DOr => ({ kind: 'or', left, right });
 
 const LINE = 80;
 
 /** Ekspresi sebaris bila mungkin (tanpa baris baru); undefined bila memuat list atau terlalu panjang. */
 function inline(e: DExpr): string | undefined {
   if (typeof e === 'string') return e.includes('\n') ? undefined : e;
+  if (e.kind === 'or') {
+    const r = inline(e.right);
+    return r === undefined ? undefined : `${e.left} ?? ${r}`;
+  }
   if (e.kind === 'list') {
     const items = e.items.map(inline);
     if (items.some((i) => i === undefined || i.includes('('))) return undefined;
@@ -42,6 +49,7 @@ export function print(e: DExpr, depth = 0, prefix = 0): string {
   const pad = '  '.repeat(depth + 1);
   const end = '  '.repeat(depth);
   if (typeof e === 'string') return e;
+  if (e.kind === 'or') return `${e.left} ?? ${print(e.right, depth, prefix + e.left.length + 4)}`;
   if (e.kind === 'list') return `<${e.type}>[\n${e.items.map((i) => `${pad}${print(i, depth + 1)},\n`).join('')}${end}]`;
   if (!e.args.length) return `${e.fn}()`;
   const lines = e.args.map(([k, v]) => {
@@ -110,3 +118,9 @@ export const FLUTTER_TYPES = new Set([
 
 /** Nama kelas widget aman dari bentrok dengan tipe Flutter. */
 export const widgetClassName = (pascal: string): string => (FLUTTER_TYPES.has(pascal) ? `${pascal}View` : pascal);
+
+/** Teks Dart tanpa isi literal string satu kutip (deteksi pemakaian tanpa salah cocok di teks konten atau SVG). */
+export const codeOnly = (dart: string): string => dart.replace(/'(?:[^'\\]|\\.)*'/g, "''");
+
+/** Teks memakai variabel token `t` (`t.<field>`)? */
+export const usesTokens = (dart: string): boolean => /(?<![\w.$])t\.[a-z]/.test(codeOnly(dart));

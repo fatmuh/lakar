@@ -32,7 +32,7 @@ import {
   type TokenDef,
 } from '@lakar/schema';
 import type { CodegenWarning } from '../tree.js';
-import { call, colorLit, list, num, str, type DExpr } from './dart.js';
+import { call, colorLit, list, num, orElse, print, str, type DExpr, type DList } from './dart.js';
 import type { SupportSection } from './support.js';
 import { tokenLiteral, tokenValueIn, type TokenField } from './tokens.js';
 
@@ -53,7 +53,29 @@ export type FlutterCtx = {
   resolved: Map<string, ResolvedChildNode>;
   warnings: FlutterWarning[];
   used: { tokens: boolean; svg: boolean; support: Set<SupportSection>; ui: boolean };
+  /** Pembangun komponen (story 2b): instance → pemakaian widget; undefined = semua instance di-inline. */
+  components?: { usage(ctx: FlutterCtx, n: ExpandedChildNode, parent: ParentCtx): DExpr | undefined } | undefined;
+  /** Frame slot (id ter-ekspansi) yang sedang dibangun: isi anaknya diganti parameter atau placeholder. */
+  slots?: Map<string, SlotHook> | undefined;
+  /** Komponen yang dipakai berkas yang sedang ditulis (untuk impor). */
+  deps: Set<string>;
 };
+
+/**
+ * Slot komponen: `param` menulis `nama ?? <anak default>`; `placeholder` menulis penanda (perbandingan pohon komponen
+ * dengan pemakaian) dan mencatat daftar anak aslinya di `list`/`printed`.
+ */
+export type SlotHook = { name: string; mode: 'param' | 'placeholder'; list?: DList | undefined; printed?: string | undefined };
+
+export const slotPlaceholder = (name: string) => `__lakar_slot_${name}__`;
+
+function slotChildren(hook: SlotHook | undefined, children: DList): DExpr {
+  if (!hook) return children;
+  if (hook.mode === 'param') return orElse(hook.name, children);
+  hook.list = children;
+  hook.printed = print(children);
+  return slotPlaceholder(hook.name);
+}
 
 const isNum = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
 const INF = 'double.infinity';
@@ -291,16 +313,15 @@ export type ParentCtx = {
 
 type Sizing = { width?: unknown; height?: unknown; minWidth?: unknown; maxWidth?: unknown; minHeight?: unknown; maxHeight?: unknown };
 
-/** Ukuran pasti di sumbu (angka/token, fill, atau diregangkan parent)? Menentukan Flex `mainAxisSize`/Stack. */
+/**
+ * Ukuran pasti di sumbu dari ukuran node sendiri (angka/token atau fill). Sengaja tidak memakai regangan parent supaya
+ * isi widget tidak bergantung konteks (komponen = pemakaian): batas ketat dari parent tetap diteruskan constraints.
+ */
 type Definite = { w: boolean; h: boolean };
 
-function definiteOf(z: Sizing, parent: ParentCtx): Definite {
-  const fixed = (v: unknown) => isNum(v) || isTokenRef(v);
-  const axis = (v: unknown, cross: boolean) => fixed(v) || v === 'fill' || (v === undefined && cross && parent.stretch);
-  return {
-    w: axis(z.width, parent.layout === 'column') || (parent.layout === 'row' && z.width === 'fill'),
-    h: axis(z.height, parent.layout === 'row') || (parent.layout === 'column' && z.height === 'fill'),
-  };
+function definiteOf(z: Sizing): Definite {
+  const own = (v: unknown) => isNum(v) || isTokenRef(v) || v === 'fill';
+  return { w: own(z.width), h: own(z.height) };
 }
 
 /**
@@ -382,10 +403,22 @@ function semantics(tag: unknown, w: DExpr): DExpr {
   return s ? call('Semantics', [[s.split(':')[0]!, 'true'], ['child', w]]) : w;
 }
 
-/** Widget satu node anak dalam konteks parent-nya. */
+/** Widget satu node anak dalam konteks parent-nya (instance yang setara komponennya → pemakaian widget komponen). */
 export function nodeWidget(ctx: FlutterCtx, n: ExpandedChildNode, parent: ParentCtx): DExpr {
+  const use = ctx.components?.usage(ctx, n, parent);
+  if (use !== undefined) return use;
+  return placeNode(ctx, n, nodeBody(ctx, n), parent);
+}
+
+/** Ukuran dan pembungkus parent untuk badan `body` node `n` (dipakai juga untuk pemakaian komponen). */
+export function placeNode(ctx: FlutterCtx, n: ExpandedChildNode, body: DExpr, parent: ParentCtx): DExpr {
+  return place(ctx, n, effectiveSizing(n as never) as Sizing, body, parent);
+}
+
+/** Badan widget node tanpa ukuran/posisi terhadap parent: isi, semantik, dan efek. Bebas konteks parent. */
+export function nodeBody(ctx: FlutterCtx, n: ExpandedChildNode): DExpr {
   const z = effectiveSizing(n as never) as Sizing;
-  const def = definiteOf(z, parent);
+  const def = definiteOf(z);
   const r = n as unknown as Record<string, unknown> & { id: string };
   let inner: DExpr;
   let radius: string | undefined;
@@ -422,8 +455,7 @@ export function nodeWidget(ctx: FlutterCtx, n: ExpandedChildNode, parent: Parent
       inner = 'const SizedBox.shrink()';
   }
   inner = semantics((n as { tag?: unknown }).tag, inner);
-  inner = effects(ctx, r, inner, radius);
-  return place(ctx, n, z, inner, parent);
+  return effects(ctx, r, inner, radius);
 }
 
 function shapeShadowWarning(ctx: FlutterCtx, n: { id: string; shadows?: unknown }): void {
@@ -460,8 +492,9 @@ function frameContent(ctx: FlutterCtx, n: ExpandedFrameNode | (ExpandedBoardNode
   const scroll = !board && isNum(f.scrollY) && flowKids.length > 0 && def.h;
   const inner: Definite = scroll ? { w: def.w, h: false } : def;
   let flow: DExpr | undefined;
+  const hook = board ? undefined : ctx.slots?.get(n.id);
   if (layout === 'grid') {
-    flow = gridWidget(ctx, f, flowKids, align);
+    flow = gridWidget(ctx, f, flowKids, align, hook);
   } else if (layout === 'row' || layout === 'column') {
     const isWrap = f.wrap === true;
     const row = layout !== 'column';
@@ -481,7 +514,7 @@ function frameContent(ctx: FlutterCtx, n: ExpandedFrameNode | (ExpandedBoardNode
         ['crossAxisAlignment', WRAP_CROSS[String(align)]],
         ['spacing', sp === '0' ? undefined : sp],
         ['runSpacing', (() => { const v = len(ctx, crossGap); return v === '0' ? undefined : v; })()],
-        ['children', list('Widget', children)],
+        ['children', slotChildren(hook, list('Widget', children))],
       ]);
     } else {
       const mainDefinite = row ? inner.w : inner.h;
@@ -506,7 +539,7 @@ function frameContent(ctx: FlutterCtx, n: ExpandedFrameNode | (ExpandedBoardNode
         ['mainAxisAlignment', MAIN[String(f.justify)]],
         ['crossAxisAlignment', CROSS[String(align)] ?? 'CrossAxisAlignment.start'],
         ['spacing', sp === '0' ? undefined : sp],
-        ['children', list('Widget', children)],
+        ['children', slotChildren(hook, list('Widget', children))],
       ]);
       // Regangan silang anak butuh batas silang: bila frame tidak pasti di sumbu silang, ukur dari isi (CSS: tinggi baris = anak tertinggi).
       const crossDefinite = row ? inner.h : inner.w;
@@ -529,9 +562,10 @@ function frameContent(ctx: FlutterCtx, n: ExpandedFrameNode | (ExpandedBoardNode
   if (absKids.length) {
     const parent: ParentCtx = { layout: 'stack', stretch: false, size };
     const positionedKids = absKids.map((c) => nodeWidget(ctx, c, parent));
-    let base: DExpr = flow ?? (pad ? call('Padding', [['padding', pad], ['child', 'const SizedBox.shrink()']]) : 'const SizedBox.shrink()');
-    if (flow && (def.w || def.h)) base = call('SizedBox', [['width', def.w ? INF : undefined], ['height', def.h ? INF : undefined], ['child', base]]);
-    body = call('Stack', [['clipBehavior', 'Clip.none'], ['children', list('Widget', [base, ...positionedKids])]]);
+    const base: DExpr = flow ?? (pad ? call('Padding', [['padding', pad], ['child', 'const SizedBox.shrink()']]) : 'const SizedBox.shrink()');
+    // passthrough: isi flow menerima constraints frame apa adanya (ketat → mengisi kotak, longgar → ukuran isi), sama
+    // dengan anak flow CSS; anak absolute relatif kotak Stack = kotak frame.
+    body = call('Stack', [['clipBehavior', 'Clip.none'], ['fit', flow ? 'StackFit.passthrough' : undefined], ['children', list('Widget', [base, ...positionedKids])]]);
   } else body = flow ?? (pad ? call('Padding', [['padding', pad], ['child', 'const SizedBox.shrink()']]) : def.w || def.h ? 'const SizedBox.expand()' : 'const SizedBox.shrink()');
   if (board) body = call('ClipRect', [['child', body]]);
   else if (f.clip === true) body = call(radius ? 'ClipRRect' : 'ClipRect', [['borderRadius', radius], ['child', body]]);
@@ -569,7 +603,7 @@ function lineExpr(p: unknown): DExpr | undefined {
  * track kolom. Anak: lebar tanpa ukuran/fill meregang (justify-items normal), tinggi tanpa ukuran meregang bila
  * `align` kosong/stretch (align-items), selain itu diposisikan start/center/end di sel.
  */
-function gridWidget(ctx: FlutterCtx, f: ExpandedFrameNode, kids: readonly ExpandedChildNode[], align: string | undefined): DExpr {
+function gridWidget(ctx: FlutterCtx, f: ExpandedFrameNode, kids: readonly ExpandedChildNode[], align: string | undefined, hook: SlotHook | undefined): DExpr {
   ctx.used.support.add('grid');
   const gapOk = (isNum(f.gap) && f.gap >= 0) || isTokenRef(f.gap) ? f.gap : undefined;
   const cg = len(ctx, f.columnGap ?? gapOk);
@@ -598,7 +632,7 @@ function gridWidget(ctx: FlutterCtx, f: ExpandedFrameNode, kids: readonly Expand
     ['columnGap', cg === '0' ? undefined : cg],
     ['rowGap', rg === '0' ? undefined : rg],
     ['justify', justify[String(f.justify)]],
-    ['children', list('Widget', children)],
+    ['children', slotChildren(hook, list('Widget', children))],
   ]);
 }
 

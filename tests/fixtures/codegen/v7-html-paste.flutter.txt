@@ -17,18 +17,15 @@ class CardSample extends StatelessWidget {
         child: ClipRect(
           child: Stack(
             clipBehavior: Clip.none,
+            fit: StackFit.passthrough,
             children: <Widget>[
-              SizedBox(
-                width: double.infinity,
-                height: double.infinity,
-                child: OverflowBox(
-                  alignment: Alignment.topLeft,
-                  maxHeight: double.infinity,
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: <Widget>[],
-                  ),
+              OverflowBox(
+                alignment: Alignment.topLeft,
+                maxHeight: double.infinity,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[],
                 ),
               ),
               Positioned(
@@ -82,57 +79,76 @@ class CardSample extends StatelessWidget {
                                 width: double.infinity,
                                 child: Padding(
                                   padding: EdgeInsets.all(20),
-                                  child: Column(
-                                    mainAxisSize: MainAxisSize.min,
-                                    crossAxisAlignment: CrossAxisAlignment.start,
-                                    spacing: 8,
-                                    children: <Widget>[
-                                      DecoratedBox(
-                                        decoration: BoxDecoration(
-                                          color: Color(0xFFEEF2FF),
-                                          borderRadius: BorderRadius.circular(999),
-                                        ),
-                                        child: Padding(
-                                          padding: EdgeInsets.symmetric(vertical: 4, horizontal: 8),
-                                          child: IntrinsicWidth(
-                                            child: Column(
-                                              mainAxisSize: MainAxisSize.min,
-                                              crossAxisAlignment: CrossAxisAlignment.start,
-                                              children: <Widget>[
-                                                SizedBox(
-                                                  width: double.infinity,
-                                                  child: Text(
-                                                    'New season',
-                                                    style: TextStyle(
-                                                      fontFamily: 'Inter',
-                                                      fontSize: 12,
-                                                      fontWeight: FontWeight.w600,
-                                                      height: 1.3333,
-                                                      color: Color(0xFF4338CA),
-                                                    ),
-                                                    overflow: TextOverflow.visible,
-                                                    textHeightBehavior: const TextHeightBehavior(
-                                                      leadingDistribution: TextLeadingDistribution.even,
+                                  child: IntrinsicWidth(
+                                    child: Column(
+                                      mainAxisSize: MainAxisSize.min,
+                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      spacing: 8,
+                                      children: <Widget>[
+                                        DecoratedBox(
+                                          decoration: BoxDecoration(
+                                            color: Color(0xFFEEF2FF),
+                                            borderRadius: BorderRadius.circular(999),
+                                          ),
+                                          child: Padding(
+                                            padding: EdgeInsets.symmetric(vertical: 4, horizontal: 8),
+                                            child: IntrinsicWidth(
+                                              child: Column(
+                                                mainAxisSize: MainAxisSize.min,
+                                                crossAxisAlignment: CrossAxisAlignment.start,
+                                                children: <Widget>[
+                                                  SizedBox(
+                                                    width: double.infinity,
+                                                    child: Text(
+                                                      'New season',
+                                                      style: TextStyle(
+                                                        fontFamily: 'Inter',
+                                                        fontSize: 12,
+                                                        fontWeight: FontWeight.w600,
+                                                        height: 1.3333,
+                                                        color: Color(0xFF4338CA),
+                                                      ),
+                                                      overflow: TextOverflow.visible,
+                                                      textHeightBehavior: const TextHeightBehavior(
+                                                        leadingDistribution: TextLeadingDistribution.even,
+                                                      ),
                                                     ),
                                                   ),
-                                                ),
-                                              ],
+                                                ],
+                                              ),
                                             ),
                                           ),
                                         ),
-                                      ),
-                                      SizedBox(
-                                        width: double.infinity,
-                                        child: Semantics(
-                                          header: true,
+                                        SizedBox(
+                                          width: double.infinity,
+                                          child: Semantics(
+                                            header: true,
+                                            child: Text(
+                                              'Make bold work, faster',
+                                              style: TextStyle(
+                                                fontFamily: 'Inter',
+                                                fontSize: 20,
+                                                fontWeight: FontWeight.w600,
+                                                height: 1.4,
+                                                color: Color(0xFF0F172A),
+                                              ),
+                                              overflow: TextOverflow.visible,
+                                              textHeightBehavior: const TextHeightBehavior(
+                                                leadingDistribution: TextLeadingDistribution.even,
+                                              ),
+                                            ),
+                                          ),
+                                        ),
+                                        SizedBox(
+                                          width: double.infinity,
                                           child: Text(
-                                            'Make bold work, faster',
+                                            'An independent studio shaping brands, products and spaces with warmth and intent.',
                                             style: TextStyle(
                                               fontFamily: 'Inter',
-                                              fontSize: 20,
-                                              fontWeight: FontWeight.w600,
-                                              height: 1.4,
-                                              color: Color(0xFF0F172A),
+                                              fontSize: 14,
+                                              fontWeight: FontWeight.w400,
+                                              height: 1.4286,
+                                              color: Color(0xFF475569),
                                             ),
                                             overflow: TextOverflow.visible,
                                             textHeightBehavior: const TextHeightBehavior(
@@ -140,108 +156,42 @@ class CardSample extends StatelessWidget {
                                             ),
                                           ),
                                         ),
-                                      ),
-                                      SizedBox(
-                                        width: double.infinity,
-                                        child: Text(
-                                          'An independent studio shaping brands, products and spaces with warmth and intent.',
-                                          style: TextStyle(
-                                            fontFamily: 'Inter',
-                                            fontSize: 14,
-                                            fontWeight: FontWeight.w400,
-                                            height: 1.4286,
-                                            color: Color(0xFF475569),
-                                          ),
-                                          overflow: TextOverflow.visible,
-                                          textHeightBehavior: const TextHeightBehavior(
-                                            leadingDistribution: TextLeadingDistribution.even,
-                                          ),
-                                        ),
-                                      ),
-                                      SizedBox(
-                                        width: double.infinity,
-                                        child: Padding(
-                                          padding: EdgeInsets.fromLTRB(0, 8, 0, 0),
-                                          child: IntrinsicHeight(
-                                            child: Row(
-                                              crossAxisAlignment: CrossAxisAlignment.start,
-                                              spacing: 8,
-                                              children: <Widget>[
-                                                SizedBox(
-                                                  height: double.infinity,
-                                                  child: Semantics(
-                                                    button: true,
-                                                    child: DecoratedBox(
-                                                      decoration: BoxDecoration(
-                                                        color: Color(0xFF4F46E5),
-                                                        borderRadius: BorderRadius.circular(10),
-                                                      ),
-                                                      child: Padding(
-                                                        padding: EdgeInsets.symmetric(vertical: 10, horizontal: 16),
-                                                        child: IntrinsicWidth(
-                                                          child: Column(
-                                                            crossAxisAlignment: CrossAxisAlignment.start,
-                                                            children: <Widget>[
-                                                              SizedBox(
-                                                                width: double.infinity,
-                                                                child: Text(
-                                                                  'Start a project',
-                                                                  style: TextStyle(
-                                                                    fontFamily: 'Inter',
-                                                                    fontSize: 14,
-                                                                    fontWeight: FontWeight.w500,
-                                                                    height: 1.4286,
-                                                                    color: Color(0xFFFFFFFF),
-                                                                  ),
-                                                                  textAlign: TextAlign.center,
-                                                                  overflow: TextOverflow.visible,
-                                                                  textHeightBehavior: const TextHeightBehavior(
-                                                                    leadingDistribution: TextLeadingDistribution.even,
-                                                                  ),
-                                                                ),
-                                                              ),
-                                                            ],
-                                                          ),
-                                                        ),
-                                                      ),
-                                                    ),
-                                                  ),
-                                                ),
-                                                SizedBox(
-                                                  height: double.infinity,
-                                                  child: Semantics(
-                                                    button: true,
-                                                    child: DecoratedBox(
-                                                      position: DecorationPosition.foreground,
-                                                      decoration: BoxDecoration(
-                                                        border: Border.all(
-                                                          color: Color(0xFFCBD5E1),
-                                                          width: 1,
-                                                          strokeAlign: BorderSide.strokeAlignInside,
-                                                        ),
-                                                        borderRadius: BorderRadius.circular(10),
-                                                      ),
+                                        SizedBox(
+                                          width: double.infinity,
+                                          child: Padding(
+                                            padding: EdgeInsets.fromLTRB(0, 8, 0, 0),
+                                            child: IntrinsicHeight(
+                                              child: Row(
+                                                mainAxisSize: MainAxisSize.min,
+                                                crossAxisAlignment: CrossAxisAlignment.start,
+                                                spacing: 8,
+                                                children: <Widget>[
+                                                  SizedBox(
+                                                    height: double.infinity,
+                                                    child: Semantics(
+                                                      button: true,
                                                       child: DecoratedBox(
                                                         decoration: BoxDecoration(
-                                                          color: Color(0xFFFFFFFF),
+                                                          color: Color(0xFF4F46E5),
                                                           borderRadius: BorderRadius.circular(10),
                                                         ),
                                                         child: Padding(
-                                                          padding: EdgeInsets.symmetric(vertical: 11, horizontal: 17),
+                                                          padding: EdgeInsets.symmetric(vertical: 10, horizontal: 16),
                                                           child: IntrinsicWidth(
                                                             child: Column(
+                                                              mainAxisSize: MainAxisSize.min,
                                                               crossAxisAlignment: CrossAxisAlignment.start,
                                                               children: <Widget>[
                                                                 SizedBox(
                                                                   width: double.infinity,
                                                                   child: Text(
-                                                                    'Learn more',
+                                                                    'Start a project',
                                                                     style: TextStyle(
                                                                       fontFamily: 'Inter',
                                                                       fontSize: 14,
                                                                       fontWeight: FontWeight.w500,
                                                                       height: 1.4286,
-                                                                      color: Color(0xFF0F172A),
+                                                                      color: Color(0xFFFFFFFF),
                                                                     ),
                                                                     textAlign: TextAlign.center,
                                                                     overflow: TextOverflow.visible,
@@ -257,13 +207,65 @@ class CardSample extends StatelessWidget {
                                                       ),
                                                     ),
                                                   ),
-                                                ),
-                                              ],
+                                                  SizedBox(
+                                                    height: double.infinity,
+                                                    child: Semantics(
+                                                      button: true,
+                                                      child: DecoratedBox(
+                                                        position: DecorationPosition.foreground,
+                                                        decoration: BoxDecoration(
+                                                          border: Border.all(
+                                                            color: Color(0xFFCBD5E1),
+                                                            width: 1,
+                                                            strokeAlign: BorderSide.strokeAlignInside,
+                                                          ),
+                                                          borderRadius: BorderRadius.circular(10),
+                                                        ),
+                                                        child: DecoratedBox(
+                                                          decoration: BoxDecoration(
+                                                            color: Color(0xFFFFFFFF),
+                                                            borderRadius: BorderRadius.circular(10),
+                                                          ),
+                                                          child: Padding(
+                                                            padding: EdgeInsets.symmetric(vertical: 11, horizontal: 17),
+                                                            child: IntrinsicWidth(
+                                                              child: Column(
+                                                                mainAxisSize: MainAxisSize.min,
+                                                                crossAxisAlignment: CrossAxisAlignment.start,
+                                                                children: <Widget>[
+                                                                  SizedBox(
+                                                                    width: double.infinity,
+                                                                    child: Text(
+                                                                      'Learn more',
+                                                                      style: TextStyle(
+                                                                        fontFamily: 'Inter',
+                                                                        fontSize: 14,
+                                                                        fontWeight: FontWeight.w500,
+                                                                        height: 1.4286,
+                                                                        color: Color(0xFF0F172A),
+                                                                      ),
+                                                                      textAlign: TextAlign.center,
+                                                                      overflow: TextOverflow.visible,
+                                                                      textHeightBehavior: const TextHeightBehavior(
+                                                                        leadingDistribution: TextLeadingDistribution.even,
+                                                                      ),
+                                                                    ),
+                                                                  ),
+                                                                ],
+                                                              ),
+                                                            ),
+                                                          ),
+                                                        ),
+                                                      ),
+                                                    ),
+                                                  ),
+                                                ],
+                                              ),
                                             ),
                                           ),
                                         ),
-                                      ),
-                                    ],
+                                      ],
+                                    ),
                                   ),
                                 ),
                               ),
@@ -330,18 +332,15 @@ class NavbarSample extends StatelessWidget {
         child: ClipRect(
           child: Stack(
             clipBehavior: Clip.none,
+            fit: StackFit.passthrough,
             children: <Widget>[
-              SizedBox(
-                width: double.infinity,
-                height: double.infinity,
-                child: OverflowBox(
-                  alignment: Alignment.topLeft,
-                  maxHeight: double.infinity,
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: <Widget>[],
-                  ),
+              OverflowBox(
+                alignment: Alignment.topLeft,
+                maxHeight: double.infinity,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[],
                 ),
               ),
               Positioned(
@@ -584,18 +583,15 @@ class PricingSample extends StatelessWidget {
         child: ClipRect(
           child: Stack(
             clipBehavior: Clip.none,
+            fit: StackFit.passthrough,
             children: <Widget>[
-              SizedBox(
-                width: double.infinity,
-                height: double.infinity,
-                child: OverflowBox(
-                  alignment: Alignment.topLeft,
-                  maxHeight: double.infinity,
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: <Widget>[],
-                  ),
+              OverflowBox(
+                alignment: Alignment.topLeft,
+                maxHeight: double.infinity,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[],
                 ),
               ),
               Positioned(
@@ -677,63 +673,65 @@ class PricingSample extends StatelessWidget {
                                         ),
                                         SizedBox(
                                           width: double.infinity,
-                                          child: Column(
-                                            mainAxisSize: MainAxisSize.min,
-                                            crossAxisAlignment: CrossAxisAlignment.start,
-                                            spacing: 8,
-                                            children: <Widget>[
-                                              SizedBox(
-                                                width: double.infinity,
-                                                child: Text(
-                                                  '3 projects',
-                                                  style: TextStyle(
-                                                    fontFamily: 'Inter',
-                                                    fontSize: 14,
-                                                    fontWeight: FontWeight.w400,
-                                                    height: 1.4286,
-                                                    color: Color(0xFF475569),
-                                                  ),
-                                                  overflow: TextOverflow.visible,
-                                                  textHeightBehavior: const TextHeightBehavior(
-                                                    leadingDistribution: TextLeadingDistribution.even,
-                                                  ),
-                                                ),
-                                              ),
-                                              SizedBox(
-                                                width: double.infinity,
-                                                child: Text(
-                                                  'Basic analytics',
-                                                  style: TextStyle(
-                                                    fontFamily: 'Inter',
-                                                    fontSize: 14,
-                                                    fontWeight: FontWeight.w400,
-                                                    height: 1.4286,
-                                                    color: Color(0xFF475569),
-                                                  ),
-                                                  overflow: TextOverflow.visible,
-                                                  textHeightBehavior: const TextHeightBehavior(
-                                                    leadingDistribution: TextLeadingDistribution.even,
+                                          child: IntrinsicWidth(
+                                            child: Column(
+                                              mainAxisSize: MainAxisSize.min,
+                                              crossAxisAlignment: CrossAxisAlignment.start,
+                                              spacing: 8,
+                                              children: <Widget>[
+                                                SizedBox(
+                                                  width: double.infinity,
+                                                  child: Text(
+                                                    '3 projects',
+                                                    style: TextStyle(
+                                                      fontFamily: 'Inter',
+                                                      fontSize: 14,
+                                                      fontWeight: FontWeight.w400,
+                                                      height: 1.4286,
+                                                      color: Color(0xFF475569),
+                                                    ),
+                                                    overflow: TextOverflow.visible,
+                                                    textHeightBehavior: const TextHeightBehavior(
+                                                      leadingDistribution: TextLeadingDistribution.even,
+                                                    ),
                                                   ),
                                                 ),
-                                              ),
-                                              SizedBox(
-                                                width: double.infinity,
-                                                child: Text(
-                                                  'Email support',
-                                                  style: TextStyle(
-                                                    fontFamily: 'Inter',
-                                                    fontSize: 14,
-                                                    fontWeight: FontWeight.w400,
-                                                    height: 1.4286,
-                                                    color: Color(0xFF475569),
-                                                  ),
-                                                  overflow: TextOverflow.visible,
-                                                  textHeightBehavior: const TextHeightBehavior(
-                                                    leadingDistribution: TextLeadingDistribution.even,
+                                                SizedBox(
+                                                  width: double.infinity,
+                                                  child: Text(
+                                                    'Basic analytics',
+                                                    style: TextStyle(
+                                                      fontFamily: 'Inter',
+                                                      fontSize: 14,
+                                                      fontWeight: FontWeight.w400,
+                                                      height: 1.4286,
+                                                      color: Color(0xFF475569),
+                                                    ),
+                                                    overflow: TextOverflow.visible,
+                                                    textHeightBehavior: const TextHeightBehavior(
+                                                      leadingDistribution: TextLeadingDistribution.even,
+                                                    ),
                                                   ),
                                                 ),
-                                              ),
-                                            ],
+                                                SizedBox(
+                                                  width: double.infinity,
+                                                  child: Text(
+                                                    'Email support',
+                                                    style: TextStyle(
+                                                      fontFamily: 'Inter',
+                                                      fontSize: 14,
+                                                      fontWeight: FontWeight.w400,
+                                                      height: 1.4286,
+                                                      color: Color(0xFF475569),
+                                                    ),
+                                                    overflow: TextOverflow.visible,
+                                                    textHeightBehavior: const TextHeightBehavior(
+                                                      leadingDistribution: TextLeadingDistribution.even,
+                                                    ),
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
                                           ),
                                         ),
                                       ],
@@ -819,80 +817,82 @@ class PricingSample extends StatelessWidget {
                                         ),
                                         SizedBox(
                                           width: double.infinity,
-                                          child: Column(
-                                            mainAxisSize: MainAxisSize.min,
-                                            crossAxisAlignment: CrossAxisAlignment.start,
-                                            spacing: 8,
-                                            children: <Widget>[
-                                              SizedBox(
-                                                width: double.infinity,
-                                                child: Text(
-                                                  'Unlimited projects',
-                                                  style: TextStyle(
-                                                    fontFamily: 'Inter',
-                                                    fontSize: 14,
-                                                    fontWeight: FontWeight.w400,
-                                                    height: 1.4286,
-                                                    color: Color(0xFF475569),
-                                                  ),
-                                                  overflow: TextOverflow.visible,
-                                                  textHeightBehavior: const TextHeightBehavior(
-                                                    leadingDistribution: TextLeadingDistribution.even,
-                                                  ),
-                                                ),
-                                              ),
-                                              SizedBox(
-                                                width: double.infinity,
-                                                child: Text(
-                                                  'Advanced analytics',
-                                                  style: TextStyle(
-                                                    fontFamily: 'Inter',
-                                                    fontSize: 14,
-                                                    fontWeight: FontWeight.w400,
-                                                    height: 1.4286,
-                                                    color: Color(0xFF475569),
-                                                  ),
-                                                  overflow: TextOverflow.visible,
-                                                  textHeightBehavior: const TextHeightBehavior(
-                                                    leadingDistribution: TextLeadingDistribution.even,
+                                          child: IntrinsicWidth(
+                                            child: Column(
+                                              mainAxisSize: MainAxisSize.min,
+                                              crossAxisAlignment: CrossAxisAlignment.start,
+                                              spacing: 8,
+                                              children: <Widget>[
+                                                SizedBox(
+                                                  width: double.infinity,
+                                                  child: Text(
+                                                    'Unlimited projects',
+                                                    style: TextStyle(
+                                                      fontFamily: 'Inter',
+                                                      fontSize: 14,
+                                                      fontWeight: FontWeight.w400,
+                                                      height: 1.4286,
+                                                      color: Color(0xFF475569),
+                                                    ),
+                                                    overflow: TextOverflow.visible,
+                                                    textHeightBehavior: const TextHeightBehavior(
+                                                      leadingDistribution: TextLeadingDistribution.even,
+                                                    ),
                                                   ),
                                                 ),
-                                              ),
-                                              SizedBox(
-                                                width: double.infinity,
-                                                child: Text(
-                                                  'Priority support',
-                                                  style: TextStyle(
-                                                    fontFamily: 'Inter',
-                                                    fontSize: 14,
-                                                    fontWeight: FontWeight.w400,
-                                                    height: 1.4286,
-                                                    color: Color(0xFF475569),
-                                                  ),
-                                                  overflow: TextOverflow.visible,
-                                                  textHeightBehavior: const TextHeightBehavior(
-                                                    leadingDistribution: TextLeadingDistribution.even,
-                                                  ),
-                                                ),
-                                              ),
-                                              SizedBox(
-                                                width: double.infinity,
-                                                child: Text(
-                                                  'Custom domains',
-                                                  style: TextStyle(
-                                                    fontFamily: 'Inter',
-                                                    fontSize: 14,
-                                                    fontWeight: FontWeight.w400,
-                                                    height: 1.4286,
-                                                    color: Color(0xFF475569),
-                                                  ),
-                                                  overflow: TextOverflow.visible,
-                                                  textHeightBehavior: const TextHeightBehavior(
-                                                    leadingDistribution: TextLeadingDistribution.even,
+                                                SizedBox(
+                                                  width: double.infinity,
+                                                  child: Text(
+                                                    'Advanced analytics',
+                                                    style: TextStyle(
+                                                      fontFamily: 'Inter',
+                                                      fontSize: 14,
+                                                      fontWeight: FontWeight.w400,
+                                                      height: 1.4286,
+                                                      color: Color(0xFF475569),
+                                                    ),
+                                                    overflow: TextOverflow.visible,
+                                                    textHeightBehavior: const TextHeightBehavior(
+                                                      leadingDistribution: TextLeadingDistribution.even,
+                                                    ),
                                                   ),
                                                 ),
-                                              ),
-                                            ],
+                                                SizedBox(
+                                                  width: double.infinity,
+                                                  child: Text(
+                                                    'Priority support',
+                                                    style: TextStyle(
+                                                      fontFamily: 'Inter',
+                                                      fontSize: 14,
+                                                      fontWeight: FontWeight.w400,
+                                                      height: 1.4286,
+                                                      color: Color(0xFF475569),
+                                                    ),
+                                                    overflow: TextOverflow.visible,
+                                                    textHeightBehavior: const TextHeightBehavior(
+                                                      leadingDistribution: TextLeadingDistribution.even,
+                                                    ),
+                                                  ),
+                                                ),
+                                                SizedBox(
+                                                  width: double.infinity,
+                                                  child: Text(
+                                                    'Custom domains',
+                                                    style: TextStyle(
+                                                      fontFamily: 'Inter',
+                                                      fontSize: 14,
+                                                      fontWeight: FontWeight.w400,
+                                                      height: 1.4286,
+                                                      color: Color(0xFF475569),
+                                                    ),
+                                                    overflow: TextOverflow.visible,
+                                                    textHeightBehavior: const TextHeightBehavior(
+                                                      leadingDistribution: TextLeadingDistribution.even,
+                                                    ),
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
                                           ),
                                         ),
                                       ],
@@ -963,46 +963,48 @@ class PricingSample extends StatelessWidget {
                                         ),
                                         SizedBox(
                                           width: double.infinity,
-                                          child: Column(
-                                            mainAxisSize: MainAxisSize.min,
-                                            crossAxisAlignment: CrossAxisAlignment.start,
-                                            spacing: 8,
-                                            children: <Widget>[
-                                              SizedBox(
-                                                width: double.infinity,
-                                                child: Text(
-                                                  'Dedicated manager',
-                                                  style: TextStyle(
-                                                    fontFamily: 'Inter',
-                                                    fontSize: 14,
-                                                    fontWeight: FontWeight.w400,
-                                                    height: 1.4286,
-                                                    color: Color(0xFF475569),
-                                                  ),
-                                                  overflow: TextOverflow.visible,
-                                                  textHeightBehavior: const TextHeightBehavior(
-                                                    leadingDistribution: TextLeadingDistribution.even,
-                                                  ),
-                                                ),
-                                              ),
-                                              SizedBox(
-                                                width: double.infinity,
-                                                child: Text(
-                                                  'SSO and audit logs',
-                                                  style: TextStyle(
-                                                    fontFamily: 'Inter',
-                                                    fontSize: 14,
-                                                    fontWeight: FontWeight.w400,
-                                                    height: 1.4286,
-                                                    color: Color(0xFF475569),
-                                                  ),
-                                                  overflow: TextOverflow.visible,
-                                                  textHeightBehavior: const TextHeightBehavior(
-                                                    leadingDistribution: TextLeadingDistribution.even,
+                                          child: IntrinsicWidth(
+                                            child: Column(
+                                              mainAxisSize: MainAxisSize.min,
+                                              crossAxisAlignment: CrossAxisAlignment.start,
+                                              spacing: 8,
+                                              children: <Widget>[
+                                                SizedBox(
+                                                  width: double.infinity,
+                                                  child: Text(
+                                                    'Dedicated manager',
+                                                    style: TextStyle(
+                                                      fontFamily: 'Inter',
+                                                      fontSize: 14,
+                                                      fontWeight: FontWeight.w400,
+                                                      height: 1.4286,
+                                                      color: Color(0xFF475569),
+                                                    ),
+                                                    overflow: TextOverflow.visible,
+                                                    textHeightBehavior: const TextHeightBehavior(
+                                                      leadingDistribution: TextLeadingDistribution.even,
+                                                    ),
                                                   ),
                                                 ),
-                                              ),
-                                            ],
+                                                SizedBox(
+                                                  width: double.infinity,
+                                                  child: Text(
+                                                    'SSO and audit logs',
+                                                    style: TextStyle(
+                                                      fontFamily: 'Inter',
+                                                      fontSize: 14,
+                                                      fontWeight: FontWeight.w400,
+                                                      height: 1.4286,
+                                                      color: Color(0xFF475569),
+                                                    ),
+                                                    overflow: TextOverflow.visible,
+                                                    textHeightBehavior: const TextHeightBehavior(
+                                                      leadingDistribution: TextLeadingDistribution.even,
+                                                    ),
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
                                           ),
                                         ),
                                       ],

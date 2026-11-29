@@ -5,6 +5,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
+import 'components/kartu.dart';
+import 'components/tombol.dart';
 import 'lakar_tokens.dart';
 
 class Halaman extends StatelessWidget {
@@ -140,45 +142,7 @@ class Halaman extends StatelessWidget {
                                       ],
                                     ),
                                   ),
-                                  DecoratedBox(
-                                    decoration: BoxDecoration(
-                                      color: t.colorsBrand,
-                                      borderRadius: BorderRadius.circular(8),
-                                    ),
-                                    child: Padding(
-                                      padding: EdgeInsets.symmetric(vertical: 8, horizontal: 16),
-                                      child: Row(
-                                        mainAxisSize: MainAxisSize.min,
-                                        crossAxisAlignment: CrossAxisAlignment.center,
-                                        spacing: 6,
-                                        children: <Widget>[
-                                          Text(
-                                            'Buka',
-                                            style: TextStyle(
-                                              fontFamily: 'Inter',
-                                              fontSize: 14,
-                                              fontWeight: FontWeight.w600,
-                                              height: 1.4286,
-                                              color: Color(0xFFFFFFFF),
-                                            ),
-                                            softWrap: false,
-                                            overflow: TextOverflow.visible,
-                                            textHeightBehavior: const TextHeightBehavior(
-                                              leadingDistribution: TextLeadingDistribution.even,
-                                            ),
-                                          ),
-                                          SizedBox(
-                                            width: 16,
-                                            height: 16,
-                                            child: SvgPicture.string(
-                                              '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="100%" height="100%" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>',
-                                              fit: BoxFit.fill,
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                  ),
+                                  Tombol(label: 'Buka'),
                                 ],
                               ),
                             ),
@@ -195,119 +159,7 @@ class Halaman extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     spacing: 12,
                     children: <Widget>[
-                      SizedBox(
-                        width: 240,
-                        child: DecoratedBox(
-                          position: DecorationPosition.foreground,
-                          decoration: BoxDecoration(
-                            border: Border.all(
-                              color: Color(0xFFE4E7EC),
-                              width: 1,
-                              strokeAlign: BorderSide.strokeAlignInside,
-                            ),
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                          child: DecoratedBox(
-                            decoration: BoxDecoration(
-                              color: Color(0xFFFFFFFF),
-                              borderRadius: BorderRadius.circular(12),
-                            ),
-                            child: Padding(
-                              padding: EdgeInsets.all(16),
-                              child: Column(
-                                mainAxisSize: MainAxisSize.min,
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                spacing: 8,
-                                children: <Widget>[
-                                  SizedBox(
-                                    width: double.infinity,
-                                    child: Text(
-                                      'Judul',
-                                      style: TextStyle(
-                                        fontFamily: 'Inter',
-                                        fontSize: 16,
-                                        fontWeight: FontWeight.w600,
-                                        height: 1.5,
-                                        color: t.colorsTeks,
-                                      ),
-                                      overflow: TextOverflow.visible,
-                                      textHeightBehavior: const TextHeightBehavior(
-                                        leadingDistribution: TextLeadingDistribution.even,
-                                      ),
-                                    ),
-                                  ),
-                                  SizedBox(
-                                    width: double.infinity,
-                                    child: Column(
-                                      mainAxisSize: MainAxisSize.min,
-                                      crossAxisAlignment: CrossAxisAlignment.start,
-                                      spacing: 4,
-                                      children: <Widget>[
-                                        SizedBox(
-                                          width: double.infinity,
-                                          child: Text(
-                                            'Isi bawaan',
-                                            style: TextStyle(
-                                              fontFamily: 'Inter',
-                                              fontSize: 14,
-                                              fontWeight: FontWeight.w400,
-                                              height: 1.4286,
-                                              color: Color(0xFF344054),
-                                            ),
-                                            overflow: TextOverflow.visible,
-                                            textHeightBehavior: const TextHeightBehavior(
-                                              leadingDistribution: TextLeadingDistribution.even,
-                                            ),
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                  DecoratedBox(
-                                    decoration: BoxDecoration(
-                                      color: t.colorsBrand,
-                                      borderRadius: BorderRadius.circular(8),
-                                    ),
-                                    child: Padding(
-                                      padding: EdgeInsets.symmetric(vertical: 8, horizontal: 16),
-                                      child: Row(
-                                        mainAxisSize: MainAxisSize.min,
-                                        crossAxisAlignment: CrossAxisAlignment.center,
-                                        spacing: 6,
-                                        children: <Widget>[
-                                          Text(
-                                            'Buka',
-                                            style: TextStyle(
-                                              fontFamily: 'Inter',
-                                              fontSize: 14,
-                                              fontWeight: FontWeight.w600,
-                                              height: 1.4286,
-                                              color: Color(0xFFFFFFFF),
-                                            ),
-                                            softWrap: false,
-                                            overflow: TextOverflow.visible,
-                                            textHeightBehavior: const TextHeightBehavior(
-                                              leadingDistribution: TextLeadingDistribution.even,
-                                            ),
-                                          ),
-                                          SizedBox(
-                                            width: 16,
-                                            height: 16,
-                                            child: SvgPicture.string(
-                                              '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="100%" height="100%" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>',
-                                              fit: BoxFit.fill,
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
+                      SizedBox(width: 240, child: Kartu()),
                       SizedBox(
                         width: 240,
                         child: DecoratedBox(
@@ -376,45 +228,7 @@ class Halaman extends StatelessWidget {
                                       ],
                                     ),
                                   ),
-                                  DecoratedBox(
-                                    decoration: BoxDecoration(
-                                      color: t.colorsBrand,
-                                      borderRadius: BorderRadius.circular(8),
-                                    ),
-                                    child: Padding(
-                                      padding: EdgeInsets.symmetric(vertical: 8, horizontal: 16),
-                                      child: Row(
-                                        mainAxisSize: MainAxisSize.min,
-                                        crossAxisAlignment: CrossAxisAlignment.center,
-                                        spacing: 6,
-                                        children: <Widget>[
-                                          Text(
-                                            'Buka',
-                                            style: TextStyle(
-                                              fontFamily: 'Inter',
-                                              fontSize: 14,
-                                              fontWeight: FontWeight.w600,
-                                              height: 1.4286,
-                                              color: Color(0xFFFFFFFF),
-                                            ),
-                                            softWrap: false,
-                                            overflow: TextOverflow.visible,
-                                            textHeightBehavior: const TextHeightBehavior(
-                                              leadingDistribution: TextLeadingDistribution.even,
-                                            ),
-                                          ),
-                                          SizedBox(
-                                            width: 16,
-                                            height: 16,
-                                            child: SvgPicture.string(
-                                              '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="100%" height="100%" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>',
-                                              fit: BoxFit.fill,
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                  ),
+                                  Tombol(label: 'Buka'),
                                 ],
                               ),
                             ),
@@ -489,45 +303,7 @@ class Halaman extends StatelessWidget {
                                       ],
                                     ),
                                   ),
-                                  DecoratedBox(
-                                    decoration: BoxDecoration(
-                                      color: t.colorsBrand,
-                                      borderRadius: BorderRadius.circular(8),
-                                    ),
-                                    child: Padding(
-                                      padding: EdgeInsets.symmetric(vertical: 8, horizontal: 16),
-                                      child: Row(
-                                        mainAxisSize: MainAxisSize.min,
-                                        crossAxisAlignment: CrossAxisAlignment.center,
-                                        spacing: 6,
-                                        children: <Widget>[
-                                          Text(
-                                            'Buka',
-                                            style: TextStyle(
-                                              fontFamily: 'Inter',
-                                              fontSize: 14,
-                                              fontWeight: FontWeight.w600,
-                                              height: 1.4286,
-                                              color: Color(0xFFFFFFFF),
-                                            ),
-                                            softWrap: false,
-                                            overflow: TextOverflow.visible,
-                                            textHeightBehavior: const TextHeightBehavior(
-                                              leadingDistribution: TextLeadingDistribution.even,
-                                            ),
-                                          ),
-                                          SizedBox(
-                                            width: 16,
-                                            height: 16,
-                                            child: SvgPicture.string(
-                                              '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="100%" height="100%" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>',
-                                              fit: BoxFit.fill,
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                  ),
+                                  Tombol(label: 'Buka'),
                                 ],
                               ),
                             ),
@@ -536,259 +312,51 @@ class Halaman extends StatelessWidget {
                       ),
                       SizedBox(
                         width: 240,
-                        child: DecoratedBox(
-                          position: DecorationPosition.foreground,
-                          decoration: BoxDecoration(
-                            border: Border.all(
-                              color: Color(0xFFE4E7EC),
-                              width: 1,
-                              strokeAlign: BorderSide.strokeAlignInside,
-                            ),
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                          child: DecoratedBox(
-                            decoration: BoxDecoration(
-                              color: Color(0xFFFFFFFF),
-                              borderRadius: BorderRadius.circular(12),
-                            ),
-                            child: Padding(
-                              padding: EdgeInsets.all(16),
-                              child: Column(
-                                mainAxisSize: MainAxisSize.min,
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                spacing: 8,
-                                children: <Widget>[
-                                  SizedBox(
-                                    width: double.infinity,
-                                    child: Text(
-                                      'Judul',
-                                      style: TextStyle(
-                                        fontFamily: 'Inter',
-                                        fontSize: 16,
-                                        fontWeight: FontWeight.w600,
-                                        height: 1.5,
-                                        color: t.colorsTeks,
-                                      ),
-                                      overflow: TextOverflow.visible,
-                                      textHeightBehavior: const TextHeightBehavior(
-                                        leadingDistribution: TextLeadingDistribution.even,
-                                      ),
-                                    ),
-                                  ),
-                                  SizedBox(
-                                    width: double.infinity,
-                                    child: Column(
-                                      mainAxisSize: MainAxisSize.min,
-                                      crossAxisAlignment: CrossAxisAlignment.start,
-                                      spacing: 4,
-                                      children: <Widget>[
-                                        SizedBox(
-                                          width: double.infinity,
-                                          child: Text(
-                                            'Isi dari slot',
-                                            style: TextStyle(
-                                              fontFamily: 'Inter',
-                                              fontSize: 14,
-                                              fontWeight: FontWeight.w400,
-                                              height: 1.4286,
-                                              color: t.colorsTeks,
-                                            ),
-                                            overflow: TextOverflow.visible,
-                                            textHeightBehavior: const TextHeightBehavior(
-                                              leadingDistribution: TextLeadingDistribution.even,
-                                            ),
-                                          ),
-                                        ),
-                                        DecoratedBox(
-                                          decoration: BoxDecoration(
-                                            color: t.colorsBrand,
-                                            borderRadius: BorderRadius.circular(8),
-                                          ),
-                                          child: Padding(
-                                            padding: EdgeInsets.symmetric(vertical: 8, horizontal: 16),
-                                            child: Row(
-                                              mainAxisSize: MainAxisSize.min,
-                                              crossAxisAlignment: CrossAxisAlignment.center,
-                                              spacing: 6,
-                                              children: <Widget>[
-                                                Text(
-                                                  'Lanjut',
-                                                  style: TextStyle(
-                                                    fontFamily: 'Inter',
-                                                    fontSize: 14,
-                                                    fontWeight: FontWeight.w600,
-                                                    height: 1.4286,
-                                                    color: Color(0xFFFFFFFF),
-                                                  ),
-                                                  softWrap: false,
-                                                  overflow: TextOverflow.visible,
-                                                  textHeightBehavior: const TextHeightBehavior(
-                                                    leadingDistribution: TextLeadingDistribution.even,
-                                                  ),
-                                                ),
-                                              ],
-                                            ),
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                  DecoratedBox(
-                                    decoration: BoxDecoration(
-                                      color: t.colorsBrand,
-                                      borderRadius: BorderRadius.circular(8),
-                                    ),
-                                    child: Padding(
-                                      padding: EdgeInsets.symmetric(vertical: 8, horizontal: 16),
-                                      child: Row(
-                                        mainAxisSize: MainAxisSize.min,
-                                        crossAxisAlignment: CrossAxisAlignment.center,
-                                        spacing: 6,
-                                        children: <Widget>[
-                                          Text(
-                                            'Buka',
-                                            style: TextStyle(
-                                              fontFamily: 'Inter',
-                                              fontSize: 14,
-                                              fontWeight: FontWeight.w600,
-                                              height: 1.4286,
-                                              color: Color(0xFFFFFFFF),
-                                            ),
-                                            softWrap: false,
-                                            overflow: TextOverflow.visible,
-                                            textHeightBehavior: const TextHeightBehavior(
-                                              leadingDistribution: TextLeadingDistribution.even,
-                                            ),
-                                          ),
-                                          SizedBox(
-                                            width: 16,
-                                            height: 16,
-                                            child: SvgPicture.string(
-                                              '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="100%" height="100%" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>',
-                                              fit: BoxFit.fill,
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                  ),
-                                ],
+                        child: Kartu(
+                          body: <Widget>[
+                            SizedBox(
+                              width: double.infinity,
+                              child: Text(
+                                'Isi dari slot',
+                                style: TextStyle(
+                                  fontFamily: 'Inter',
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.w400,
+                                  height: 1.4286,
+                                  color: t.colorsTeks,
+                                ),
+                                overflow: TextOverflow.visible,
+                                textHeightBehavior: const TextHeightBehavior(
+                                  leadingDistribution: TextLeadingDistribution.even,
+                                ),
                               ),
                             ),
-                          ),
+                            Tombol(label: 'Lanjut', showIcon: false),
+                          ],
                         ),
                       ),
                       SizedBox(
                         width: 240,
-                        child: DecoratedBox(
-                          position: DecorationPosition.foreground,
-                          decoration: BoxDecoration(
-                            border: Border.all(
-                              color: Color(0xFFE4E7EC),
-                              width: 1,
-                              strokeAlign: BorderSide.strokeAlignInside,
-                            ),
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                          child: DecoratedBox(
-                            decoration: BoxDecoration(
-                              color: Color(0xFFFFFFFF),
-                              borderRadius: BorderRadius.circular(12),
-                            ),
-                            child: Padding(
-                              padding: EdgeInsets.all(16),
-                              child: Column(
-                                mainAxisSize: MainAxisSize.min,
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                spacing: 8,
-                                children: <Widget>[
-                                  SizedBox(
-                                    width: double.infinity,
-                                    child: Text(
-                                      'Judul',
-                                      style: TextStyle(
-                                        fontFamily: 'Inter',
-                                        fontSize: 16,
-                                        fontWeight: FontWeight.w600,
-                                        height: 1.5,
-                                        color: t.colorsTeks,
-                                      ),
-                                      overflow: TextOverflow.visible,
-                                      textHeightBehavior: const TextHeightBehavior(
-                                        leadingDistribution: TextLeadingDistribution.even,
-                                      ),
-                                    ),
-                                  ),
-                                  SizedBox(
-                                    width: double.infinity,
-                                    child: Column(
-                                      mainAxisSize: MainAxisSize.min,
-                                      crossAxisAlignment: CrossAxisAlignment.start,
-                                      spacing: 4,
-                                      children: <Widget>[
-                                        SizedBox(
-                                          width: double.infinity,
-                                          child: Text(
-                                            'Isi bawaan',
-                                            style: TextStyle(
-                                              fontFamily: 'Inter',
-                                              fontSize: 14,
-                                              fontWeight: FontWeight.w400,
-                                              height: 1.4286,
-                                              color: Color(0xFF7C2D12),
-                                            ),
-                                            overflow: TextOverflow.visible,
-                                            textHeightBehavior: const TextHeightBehavior(
-                                              leadingDistribution: TextLeadingDistribution.even,
-                                            ),
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                  DecoratedBox(
-                                    decoration: BoxDecoration(
-                                      color: t.colorsBrand,
-                                      borderRadius: BorderRadius.circular(8),
-                                    ),
-                                    child: Padding(
-                                      padding: EdgeInsets.symmetric(vertical: 8, horizontal: 16),
-                                      child: Row(
-                                        mainAxisSize: MainAxisSize.min,
-                                        crossAxisAlignment: CrossAxisAlignment.center,
-                                        spacing: 6,
-                                        children: <Widget>[
-                                          Text(
-                                            'Buka',
-                                            style: TextStyle(
-                                              fontFamily: 'Inter',
-                                              fontSize: 14,
-                                              fontWeight: FontWeight.w600,
-                                              height: 1.4286,
-                                              color: Color(0xFFFFFFFF),
-                                            ),
-                                            softWrap: false,
-                                            overflow: TextOverflow.visible,
-                                            textHeightBehavior: const TextHeightBehavior(
-                                              leadingDistribution: TextLeadingDistribution.even,
-                                            ),
-                                          ),
-                                          SizedBox(
-                                            width: 16,
-                                            height: 16,
-                                            child: SvgPicture.string(
-                                              '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="100%" height="100%" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>',
-                                              fit: BoxFit.fill,
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                  ),
-                                ],
+                        child: Kartu(
+                          body: <Widget>[
+                            SizedBox(
+                              width: double.infinity,
+                              child: Text(
+                                'Isi bawaan',
+                                style: TextStyle(
+                                  fontFamily: 'Inter',
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.w400,
+                                  height: 1.4286,
+                                  color: Color(0xFF7C2D12),
+                                ),
+                                overflow: TextOverflow.visible,
+                                textHeightBehavior: const TextHeightBehavior(
+                                  leadingDistribution: TextLeadingDistribution.even,
+                                ),
                               ),
                             ),
-                          ),
+                          ],
                         ),
                       ),
                       SizedBox(
@@ -918,147 +486,14 @@ class Halaman extends StatelessWidget {
                         SizedBox(
                           width: 240,
                           height: double.infinity,
-                          child: DecoratedBox(
-                            position: DecorationPosition.foreground,
-                            decoration: BoxDecoration(
-                              border: Border.all(
-                                color: Color(0xFFE4E7EC),
-                                width: 1,
-                                strokeAlign: BorderSide.strokeAlignInside,
-                              ),
-                              borderRadius: BorderRadius.circular(12),
-                            ),
-                            child: DecoratedBox(
-                              decoration: BoxDecoration(
-                                color: Color(0xFFFFFFFF),
-                                borderRadius: BorderRadius.circular(12),
-                              ),
-                              child: Padding(
-                                padding: EdgeInsets.all(16),
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  spacing: 8,
-                                  children: <Widget>[
-                                    SizedBox(
-                                      width: double.infinity,
-                                      child: Text(
-                                        'Di baris',
-                                        style: TextStyle(
-                                          fontFamily: 'Inter',
-                                          fontSize: 16,
-                                          fontWeight: FontWeight.w600,
-                                          height: 1.5,
-                                          color: t.colorsTeks,
-                                        ),
-                                        overflow: TextOverflow.visible,
-                                        textHeightBehavior: const TextHeightBehavior(
-                                          leadingDistribution: TextLeadingDistribution.even,
-                                        ),
-                                      ),
-                                    ),
-                                    SizedBox(
-                                      width: double.infinity,
-                                      child: Column(
-                                        mainAxisSize: MainAxisSize.min,
-                                        crossAxisAlignment: CrossAxisAlignment.start,
-                                        spacing: 4,
-                                        children: <Widget>[
-                                          SizedBox(
-                                            width: double.infinity,
-                                            child: Text(
-                                              'Isi bawaan',
-                                              style: TextStyle(
-                                                fontFamily: 'Inter',
-                                                fontSize: 14,
-                                                fontWeight: FontWeight.w400,
-                                                height: 1.4286,
-                                                color: Color(0xFF344054),
-                                              ),
-                                              overflow: TextOverflow.visible,
-                                              textHeightBehavior: const TextHeightBehavior(
-                                                leadingDistribution: TextLeadingDistribution.even,
-                                              ),
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                    DecoratedBox(
-                                      decoration: BoxDecoration(
-                                        color: t.colorsBrand,
-                                        borderRadius: BorderRadius.circular(8),
-                                      ),
-                                      child: Padding(
-                                        padding: EdgeInsets.symmetric(vertical: 8, horizontal: 16),
-                                        child: Row(
-                                          mainAxisSize: MainAxisSize.min,
-                                          crossAxisAlignment: CrossAxisAlignment.center,
-                                          spacing: 6,
-                                          children: <Widget>[
-                                            Text(
-                                              'Buka',
-                                              style: TextStyle(
-                                                fontFamily: 'Inter',
-                                                fontSize: 14,
-                                                fontWeight: FontWeight.w600,
-                                                height: 1.4286,
-                                                color: Color(0xFFFFFFFF),
-                                              ),
-                                              softWrap: false,
-                                              overflow: TextOverflow.visible,
-                                              textHeightBehavior: const TextHeightBehavior(
-                                                leadingDistribution: TextLeadingDistribution.even,
-                                              ),
-                                            ),
-                                            SizedBox(
-                                              width: 16,
-                                              height: 16,
-                                              child: SvgPicture.string(
-                                                '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="100%" height="100%" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>',
-                                                fit: BoxFit.fill,
-                                              ),
-                                            ),
-                                          ],
-                                        ),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ),
-                          ),
+                          child: Kartu(title: 'Di baris'),
                         ),
                         SizedBox(
                           height: double.infinity,
-                          child: DecoratedBox(
-                            decoration: BoxDecoration(
-                              color: t.colorsBrand,
-                              borderRadius: BorderRadius.circular(8),
-                            ),
-                            child: Padding(
-                              padding: EdgeInsets.symmetric(vertical: 8, horizontal: 16),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.center,
-                                spacing: 6,
-                                children: <Widget>[
-                                  Text(
-                                    'Kolom',
-                                    style: TextStyle(
-                                      fontFamily: 'Inter',
-                                      fontSize: 14,
-                                      fontWeight: FontWeight.w600,
-                                      height: 1.4286,
-                                      color: Color(0xFFFFFFFF),
-                                    ),
-                                    softWrap: false,
-                                    overflow: TextOverflow.visible,
-                                    textHeightBehavior: const TextHeightBehavior(
-                                      leadingDistribution: TextLeadingDistribution.even,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
+                          child: Tombol(
+                            label: 'Kolom',
+                            showIcon: false,
+                            arah: TombolArah.column,
                           ),
                         ),
                       ],
@@ -1072,52 +507,275 @@ class Halaman extends StatelessWidget {
                     clipBehavior: Clip.none,
                     children: <Widget>[
                       const SizedBox.shrink(),
-                      Positioned(
-                        left: 24,
-                        top: 16,
-                        child: DecoratedBox(
-                          decoration: BoxDecoration(
-                            color: t.colorsBrand,
-                            borderRadius: BorderRadius.circular(8),
+                      Positioned(left: 24, top: 16, child: Tombol()),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+----- components/tombol.dart -----
+// Generated by Lakar from component "Tombol". Requires Flutter 3.50+, flutter_svg, lakar_tokens.dart.
+
+import 'package:flutter/material.dart';
+import 'package:flutter_svg/flutter_svg.dart';
+
+import '../lakar_tokens.dart';
+
+enum TombolArah { row, column }
+
+class Tombol extends StatelessWidget {
+  const Tombol({
+    super.key,
+    this.label = 'Tombol',
+    this.showIcon = true,
+    this.arah = TombolArah.row,
+  });
+
+  final String label;
+  final bool showIcon;
+  final TombolArah arah;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = LakarTokens.of(context);
+    return switch ((showIcon, arah)) {
+      (true, TombolArah.row) => DecoratedBox(
+        decoration: BoxDecoration(
+          color: t.colorsBrand,
+          borderRadius: BorderRadius.circular(8),
+        ),
+        child: Padding(
+          padding: EdgeInsets.symmetric(vertical: 8, horizontal: 16),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.center,
+            spacing: 6,
+            children: <Widget>[
+              Text(
+                label,
+                style: TextStyle(
+                  fontFamily: 'Inter',
+                  fontSize: 14,
+                  fontWeight: FontWeight.w600,
+                  height: 1.4286,
+                  color: Color(0xFFFFFFFF),
+                ),
+                softWrap: false,
+                overflow: TextOverflow.visible,
+                textHeightBehavior: const TextHeightBehavior(
+                  leadingDistribution: TextLeadingDistribution.even,
+                ),
+              ),
+              SizedBox(
+                width: 16,
+                height: 16,
+                child: SvgPicture.string(
+                  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="100%" height="100%" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>',
+                  fit: BoxFit.fill,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+      (true, TombolArah.column) => DecoratedBox(
+        decoration: BoxDecoration(
+          color: t.colorsBrand,
+          borderRadius: BorderRadius.circular(8),
+        ),
+        child: Padding(
+          padding: EdgeInsets.symmetric(vertical: 8, horizontal: 16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.center,
+            spacing: 6,
+            children: <Widget>[
+              Text(
+                label,
+                style: TextStyle(
+                  fontFamily: 'Inter',
+                  fontSize: 14,
+                  fontWeight: FontWeight.w600,
+                  height: 1.4286,
+                  color: Color(0xFFFFFFFF),
+                ),
+                softWrap: false,
+                overflow: TextOverflow.visible,
+                textHeightBehavior: const TextHeightBehavior(
+                  leadingDistribution: TextLeadingDistribution.even,
+                ),
+              ),
+              SizedBox(
+                width: 16,
+                height: 16,
+                child: SvgPicture.string(
+                  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="100%" height="100%" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>',
+                  fit: BoxFit.fill,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+      (false, TombolArah.row) => DecoratedBox(
+        decoration: BoxDecoration(
+          color: t.colorsBrand,
+          borderRadius: BorderRadius.circular(8),
+        ),
+        child: Padding(
+          padding: EdgeInsets.symmetric(vertical: 8, horizontal: 16),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.center,
+            spacing: 6,
+            children: <Widget>[
+              Text(
+                label,
+                style: TextStyle(
+                  fontFamily: 'Inter',
+                  fontSize: 14,
+                  fontWeight: FontWeight.w600,
+                  height: 1.4286,
+                  color: Color(0xFFFFFFFF),
+                ),
+                softWrap: false,
+                overflow: TextOverflow.visible,
+                textHeightBehavior: const TextHeightBehavior(
+                  leadingDistribution: TextLeadingDistribution.even,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+      (false, TombolArah.column) => DecoratedBox(
+        decoration: BoxDecoration(
+          color: t.colorsBrand,
+          borderRadius: BorderRadius.circular(8),
+        ),
+        child: Padding(
+          padding: EdgeInsets.symmetric(vertical: 8, horizontal: 16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.center,
+            spacing: 6,
+            children: <Widget>[
+              Text(
+                label,
+                style: TextStyle(
+                  fontFamily: 'Inter',
+                  fontSize: 14,
+                  fontWeight: FontWeight.w600,
+                  height: 1.4286,
+                  color: Color(0xFFFFFFFF),
+                ),
+                softWrap: false,
+                overflow: TextOverflow.visible,
+                textHeightBehavior: const TextHeightBehavior(
+                  leadingDistribution: TextLeadingDistribution.even,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    };
+  }
+}
+
+----- components/kartu.dart -----
+// Generated by Lakar from component "Kartu". Requires Flutter 3.50+, lakar_tokens.dart.
+
+import 'package:flutter/material.dart';
+
+import '../lakar_tokens.dart';
+import 'tombol.dart';
+
+class Kartu extends StatelessWidget {
+  const Kartu({super.key, this.title = 'Judul', this.body});
+
+  final String title;
+  final List<Widget>? body;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = LakarTokens.of(context);
+    return SizedBox(
+      width: 240,
+      child: DecoratedBox(
+        position: DecorationPosition.foreground,
+        decoration: BoxDecoration(
+          border: Border.all(
+            color: Color(0xFFE4E7EC),
+            width: 1,
+            strokeAlign: BorderSide.strokeAlignInside,
+          ),
+          borderRadius: BorderRadius.circular(12),
+        ),
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            color: Color(0xFFFFFFFF),
+            borderRadius: BorderRadius.circular(12),
+          ),
+          child: Padding(
+            padding: EdgeInsets.all(16),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              spacing: 8,
+              children: <Widget>[
+                SizedBox(
+                  width: double.infinity,
+                  child: Text(
+                    title,
+                    style: TextStyle(
+                      fontFamily: 'Inter',
+                      fontSize: 16,
+                      fontWeight: FontWeight.w600,
+                      height: 1.5,
+                      color: t.colorsTeks,
+                    ),
+                    overflow: TextOverflow.visible,
+                    textHeightBehavior: const TextHeightBehavior(
+                      leadingDistribution: TextLeadingDistribution.even,
+                    ),
+                  ),
+                ),
+                SizedBox(
+                  width: double.infinity,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    spacing: 4,
+                    children: body ?? <Widget>[
+                      SizedBox(
+                        width: double.infinity,
+                        child: Text(
+                          'Isi bawaan',
+                          style: TextStyle(
+                            fontFamily: 'Inter',
+                            fontSize: 14,
+                            fontWeight: FontWeight.w400,
+                            height: 1.4286,
+                            color: Color(0xFF344054),
                           ),
-                          child: Padding(
-                            padding: EdgeInsets.symmetric(vertical: 8, horizontal: 16),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              crossAxisAlignment: CrossAxisAlignment.center,
-                              spacing: 6,
-                              children: <Widget>[
-                                Text(
-                                  'Tombol',
-                                  style: TextStyle(
-                                    fontFamily: 'Inter',
-                                    fontSize: 14,
-                                    fontWeight: FontWeight.w600,
-                                    height: 1.4286,
-                                    color: Color(0xFFFFFFFF),
-                                  ),
-                                  softWrap: false,
-                                  overflow: TextOverflow.visible,
-                                  textHeightBehavior: const TextHeightBehavior(
-                                    leadingDistribution: TextLeadingDistribution.even,
-                                  ),
-                                ),
-                                SizedBox(
-                                  width: 16,
-                                  height: 16,
-                                  child: SvgPicture.string(
-                                    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="100%" height="100%" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>',
-                                    fit: BoxFit.fill,
-                                  ),
-                                ),
-                              ],
-                            ),
+                          overflow: TextOverflow.visible,
+                          textHeightBehavior: const TextHeightBehavior(
+                            leadingDistribution: TextLeadingDistribution.even,
                           ),
                         ),
                       ),
                     ],
                   ),
                 ),
+                Tombol(label: 'Buka'),
               ],
             ),
           ),
@@ -1177,4 +835,7 @@ class LakarTokens extends ThemeExtension<LakarTokens> {
 }
 
 ----- warnings -----
-flutter-unsupported -: Component instances are inlined for the flutter target; component widgets are not generated yet.
+instance-inlined InsKrt02: Instance of "Kartu" differs from its component (overrides or bound values the widget cannot express); it is exported inline.
+instance-inlined InsKrt03: Instance of "Kartu" differs from its component (overrides or bound values the widget cannot express); it is exported inline.
+instance-inlined InsKrt06/InsTmb01: Instance of "Tombol" differs from its component (overrides or bound values the widget cannot express); it is exported inline.
+instance-inlined InsKrt06: Instance of "Kartu" differs from its component (overrides or bound values the widget cannot express); it is exported inline.
