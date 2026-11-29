@@ -134,7 +134,7 @@ export function flutterTokensDart(doc: TokenDoc): string {
   } else L.push('  LakarTokens lerp(LakarTokens other, double t) => this;');
   L.push('}');
   L.push('');
-  L.push('/// Provides Lakar design tokens to a subtree, e.g. LakarTheme(tokens: LakarTokens.<mode>, child: ...).');
+  L.push('/// Provides Lakar design tokens to a subtree, e.g. `LakarTheme(tokens: LakarTokens.<mode>, child: ...)`.');
   L.push('class LakarTheme extends InheritedWidget {');
   L.push('  const LakarTheme({super.key, required this.tokens, required super.child});');
   L.push('');

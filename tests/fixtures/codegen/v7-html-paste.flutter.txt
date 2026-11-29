@@ -312,7 +312,7 @@ class LakarTokens {
   LakarTokens lerp(LakarTokens other, double t) => this;
 }
 
-/// Provides Lakar design tokens to a subtree, e.g. LakarTheme(tokens: LakarTokens.<mode>, child: ...).
+/// Provides Lakar design tokens to a subtree, e.g. `LakarTheme(tokens: LakarTokens.<mode>, child: ...)`.
 class LakarTheme extends InheritedWidget {
   const LakarTheme({super.key, required this.tokens, required super.child});
 
@@ -572,7 +572,7 @@ class LakarTokens {
   LakarTokens lerp(LakarTokens other, double t) => this;
 }
 
-/// Provides Lakar design tokens to a subtree, e.g. LakarTheme(tokens: LakarTokens.<mode>, child: ...).
+/// Provides Lakar design tokens to a subtree, e.g. `LakarTheme(tokens: LakarTokens.<mode>, child: ...)`.
 class LakarTheme extends InheritedWidget {
   const LakarTheme({super.key, required this.tokens, required super.child});
 
@@ -1484,7 +1484,7 @@ class LakarTokens {
   LakarTokens lerp(LakarTokens other, double t) => this;
 }
 
-/// Provides Lakar design tokens to a subtree, e.g. LakarTheme(tokens: LakarTokens.<mode>, child: ...).
+/// Provides Lakar design tokens to a subtree, e.g. `LakarTheme(tokens: LakarTokens.<mode>, child: ...)`.
 class LakarTheme extends InheritedWidget {
   const LakarTheme({super.key, required this.tokens, required super.child});
 
