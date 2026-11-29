@@ -36,6 +36,7 @@ const FLUTTER_KNOWN: Readonly<Record<string, { maxRatio: number; reason: string 
   'v6-ikon-vektor Ikon / zigzag (BrdZig01)': { maxRatio: 0.04, reason: 'flutter_svg tidak menerapkan stroke-dashoffset (warning flutter-approximated)' },
   'landing Landing / Mobile gelap (BrdLnd02)': { maxRatio: 0.025, reason: 'rasterisasi glyph Skia vs Chromium pada teks terang di atas latar gelap (tepi antialias; Linux 1.9%)' },
   'v7-html-paste Card sample (Sv0jOb4h)': { maxRatio: 0.02, reason: 'tepi antialias glyph dan stroke Skia vs Chromium di Linux (1.3%; macOS < 1%)' },
+  'v7-html-paste Pricing sample (UwrGw3xt)': { maxRatio: 0.02, reason: 'tepi antialias glyph dan stroke Skia vs Chromium di Linux (1.2%; macOS < 1%)' },
 };
 
 const faces = [...[400, 500, 600, 700].flatMap((w) => interFaces(w, 'normal')), ...interFaces(400, 'italic')];
