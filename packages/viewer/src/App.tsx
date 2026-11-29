@@ -77,7 +77,9 @@ export function App() {
   }, []);
   useEffect(loadAuth, [loadAuth]);
   // Gate tertutup hanya lewat sign-in (`gateDone` diset OnboardingGate) — tanpa jalur skip/offline.
-  const gate = gateDone === undefined && (shouldShowGate(authStatus, bootRoute.current, false) || signedOut);
+  // Session expired in-session (E4) tetap toast+chip, tanpa gate — gate baru muncul di boot berikutnya.
+  const expiredThisLoad = useSyncExternalStore(sessionExpired.subscribe, sessionExpired.getSnapshot).expired;
+  const gate = gateDone === undefined && (shouldShowGate(authStatus, bootRoute.current, expiredThisLoad) || signedOut);
   const gateRef = useRef(gate);
   gateRef.current = gate;
   // Route `present` melaporkan slug-nya juga: fokus agen (`open_doc` tanpa slug) tetap menunjuk dokumen yang dipresentasikan.

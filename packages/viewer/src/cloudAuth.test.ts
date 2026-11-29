@@ -20,10 +20,11 @@ describe('shouldShowGate (fail-open)', () => {
     const { onboarding, ...rest } = pending;
     expect(shouldShowGate(rest, 'recents', false)).toBe(false);
   });
-  it('signin selain pending (skipped/completed/disabled) → tidak tampil', () => {
-    for (const signin of ['skipped', 'completed', 'disabled'] as const) {
+  it('signin skipped/disabled → tidak tampil; completed + signed out → tampil (logout + restart)', () => {
+    for (const signin of ['skipped', 'disabled'] as const) {
       expect(shouldShowGate({ ...pending, onboarding: { signin } }, 'recents', false), signin).toBe(false);
     }
+    expect(shouldShowGate({ ...pending, onboarding: { signin: 'completed' } }, 'recents', false)).toBe(true);
   });
   it('configured:false / signedIn:true → tidak tampil', () => {
     expect(shouldShowGate({ ...pending, configured: false }, 'recents', false)).toBe(false);

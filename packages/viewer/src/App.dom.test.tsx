@@ -73,10 +73,10 @@ describe('App — gate first-run sign-in', () => {
     expect(document.querySelector('main.body')).toBeNull();
   });
 
-  it('field onboarding hilang (daemon lama), non-pending, configured:false, signed in → tanpa gate', async () => {
+  it('field onboarding hilang (daemon lama), skipped/disabled, configured:false, signed in → tanpa gate', async () => {
     const { onboarding, ...tanpaField } = AUTH_PENDING;
     // Route terakhir menang di FakeDaemon — daftar ulang auth/status per iterasi cukup.
-    for (const status of [undefined, tanpaField, { ...AUTH_PENDING, onboarding: { signin: 'completed' } }, { ...AUTH_PENDING, onboarding: { signin: 'disabled' } }, { ...AUTH_PENDING, configured: false }, { ...AUTH_PENDING, signedIn: true }]) {
+    for (const status of [undefined, tanpaField, { ...AUTH_PENDING, onboarding: { signin: 'skipped' } }, { ...AUTH_PENDING, onboarding: { signin: 'disabled' } }, { ...AUTH_PENDING, configured: false }, { ...AUTH_PENDING, signedIn: true }]) {
       daemonAuth(status as Record<string, unknown> | undefined);
       location.hash = '#/';
       const { unmount } = renderUi(<App />);
@@ -84,6 +84,14 @@ describe('App — gate first-run sign-in', () => {
       expect(document.querySelector('.onboarding')).toBeNull();
       unmount();
     }
+  });
+
+  it('onboarding completed + signed out (restart setelah logout) → gate tampil di boot Dashboard', async () => {
+    daemonAuth({ ...AUTH_PENDING, onboarding: { signin: 'completed' } });
+    location.hash = '#/';
+    renderUi(<App />);
+    await waitFor(() => expect(document.querySelector('.onboarding')).not.toBeNull());
+    expect(document.querySelector('main.body')).toBeNull();
   });
 
   it('boot ke deep link dokumen → gate tidak tampil (E11), dokumen langsung terbuka', async () => {

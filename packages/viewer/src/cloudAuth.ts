@@ -10,14 +10,19 @@ import { ApiError, OfflineError, type AuthStatus, type CloudUser } from './api.j
 export const GATE_BOOT_ROUTES = new Set(['recents', 'files', 'archive', 'settings', 'connections', 'updates']);
 
 /**
- * Gate first-run tampil hanya bila SEMUA benar (fail-open — tabel "Kapan gate tampil" spec):
- * status terjawab + `onboarding.signin === 'pending'` (daemon baru), `configured:true` +
- * `signedIn:false`, boot ke halaman Dashboard, dan belum "Continue offline" di pemuatan ini.
+ * Gate tampil hanya bila SEMUA benar (fail-open — tabel "Kapan gate tampil" spec): status terjawab +
+ * `configured:true` + `signedIn:false` + boot ke halaman Dashboard + belum "Continue offline" di
+ * pemuatan ini + `onboarding.signin` `'pending'` (belum pernah sign-in) ATAU `'completed'` (pernah
+ * sign-in lalu logout — penanda permanen, jadi restart app pun kembali ke gate).
  */
 export function shouldShowGate(status: AuthStatus | undefined, bootRoute: string, dismissedThisLoad: boolean): boolean {
   if (dismissedThisLoad || status === undefined) return false;
-  if (status.onboarding?.signin !== 'pending') return false;
   if (status.configured !== true || status.signedIn !== false) return false;
+  // 'pending' = belum pernah sign-in; 'completed' + signed out = setelah logout (termasuk restart app,
+  // penanda 'completed' permanen di disk) — harus sign-in lagi untuk memakai app. 'skipped' dan field
+  // yang hilang tetap dihormati (back-compat "Continue without an account" dan daemon lama).
+  const signin = status.onboarding?.signin;
+  if (signin !== 'pending' && signin !== 'completed') return false;
   return GATE_BOOT_ROUTES.has(bootRoute);
 }
 
