@@ -15,6 +15,7 @@ import {
   isTokenRef,
   parsePath,
   serializePath,
+  strokeBeforeFill,
   textWrapMode,
   transformPath,
   vectorToSvg,
@@ -482,8 +483,24 @@ function frameContent(ctx: FlutterCtx, n: ExpandedFrameNode | (ExpandedBoardNode
       ]);
     } else {
       const mainDefinite = row ? inner.w : inner.h;
+      // Board dan frame clip: isi yang melebihi kotak terpotong diam-diam (CSS overflow hidden). Flex Flutter melempar
+      // assertion overflow, jadi Flex dilepas di sumbu utama (OverflowBox: min = kotak, max tak terbatas) — justify
+      // tetap bekerja selama isi muat. Hanya bila kedua sumbu pasti dan tidak ada anak `fill` utama (butuh batas).
+      const fills = flowKids.filter((c) => (effectiveSizing(c as never) as Sizing)[row ? 'width' : 'height'] === 'fill');
+      const mainFill = fills.length > 0;
+      // CSS `flex: 1 1 0` memakai padding item (border-box) sebagai basis minimum; Expanded membagi rata tanpa padding.
+      // Hasil sama hanya bila semua saudara fill punya padding sumbu utama yang sama.
+      const mainPad = (c: ExpandedChildNode) => {
+        const p = c.type === 'frame' ? c.padding : undefined;
+        if (p === undefined) return 0;
+        const v = Array.isArray(p) ? p : [p];
+        const at = (i: number) => (isNum(v[i]) ? (v[i] as number) : NaN);
+        return v.length === 1 ? 2 * at(0) : v.length === 2 ? 2 * at(row ? 1 : 0) : row ? at(1) + at(3) : at(0) + at(2);
+      };
+      if (new Set(fills.map(mainPad)).size > 1) warn(ctx, 'flutter-approximated', n.id, 'Fill children with different padding share space equally in Flutter; CSS adds each padding to its share.');
+      const overflow = (board || f.clip === true) && !scroll && inner.w && inner.h && !mainFill;
       flow = call(row ? 'Row' : 'Column', [
-        ['mainAxisSize', mainDefinite ? undefined : 'MainAxisSize.min'],
+        ['mainAxisSize', mainDefinite && !overflow ? undefined : 'MainAxisSize.min'],
         ['mainAxisAlignment', MAIN[String(f.justify)]],
         ['crossAxisAlignment', CROSS[String(align)] ?? 'CrossAxisAlignment.start'],
         ['spacing', sp === '0' ? undefined : sp],
@@ -497,6 +514,7 @@ function frameContent(ctx: FlutterCtx, n: ExpandedFrameNode | (ExpandedBoardNode
         return cross === 'fill' || (cross === undefined && stretch);
       });
       if (!crossDefinite && stretches) flow = call(row ? 'IntrinsicHeight' : 'IntrinsicWidth', [['child', flow]]);
+      if (overflow) flow = call('OverflowBox', [['alignment', 'Alignment.topLeft'], [row ? 'maxWidth' : 'maxHeight', INF], ['child', flow]]);
     }
   }
   const pad = paddingExpr(ctx, f.padding);
@@ -648,8 +666,18 @@ function svgShape(ctx: FlutterCtx, n: ExpandedChildNode, d: string, viewBox: rea
   const node = { ...res, type: 'path', d: dd, viewBox: vb, width: w, height: h, fillRule: rule, position: undefined, x: undefined, y: undefined, rotation: undefined, blur: undefined, backdropBlur: undefined, shadows: undefined, blend: undefined, opacity: undefined } as unknown as ResolvedPathNode;
   const out = vectorToSvg(node);
   for (const dr of out.dropped) if (dr.prop.startsWith('fills') || dr.prop.startsWith('stroke')) warn(ctx, 'flutter-approximated', n.id, `Vector ${dr.prop} has no SVG equivalent and was skipped.`);
+  let svg = out.svg;
+  // `paint-order` stroke-dulu (AD-14) tidak didukung flutter_svg: tulis lapisan stroke lalu lapisan fill secara eksplisit.
+  const attrs = res.svg as Record<string, unknown> | undefined;
+  if (node.stroke && node.fills?.length && strokeBeforeFill(attrs?.['paint-order'])) {
+    const strokeOnly = vectorToSvg({ ...node, fills: undefined } as ResolvedPathNode).svg;
+    const fillOnly = vectorToSvg({ ...node, stroke: undefined } as ResolvedPathNode).svg;
+    const inner = (s: string) => s.slice(s.indexOf('>') + 1, s.lastIndexOf('</svg>'));
+    svg = `${strokeOnly.slice(0, strokeOnly.indexOf('>') + 1)}${inner(strokeOnly)}${inner(fillOnly)}</svg>`;
+  }
+  if (typeof attrs?.['stroke-dashoffset'] === 'string' && node.stroke) warn(ctx, 'flutter-approximated', n.id, 'stroke-dashoffset is not applied by flutter_svg; the dash pattern starts at the path start.');
   ctx.used.svg = true;
-  return call('SvgPicture.string', [[null, str(out.svg)], ['fit', 'BoxFit.fill']]);
+  return call('SvgPicture.string', [[null, str(svg)], ['fit', 'BoxFit.fill']]);
 }
 
 function iconWidget(ctx: FlutterCtx, n: Extract<ExpandedChildNode, { type: 'icon' }>): DExpr {

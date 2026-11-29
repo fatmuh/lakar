@@ -12,3 +12,6 @@ _bmad/
 .claude/skills/
 .claude/worktrees/
 design/
+tests/.flutter-parity/
+tests/flutter-parity/.dart_tool/
+tests/flutter-parity/build/

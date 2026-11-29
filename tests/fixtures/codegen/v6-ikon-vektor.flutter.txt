@@ -16,56 +16,61 @@ class IkonLonceng extends StatelessWidget {
       child: DecoratedBox(
         decoration: BoxDecoration(color: Color(0xFFFFFFFF)),
         child: ClipRect(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: <Widget>[
-              SizedBox(
-                width: 96,
-                height: 96,
-                child: Stack(
-                  clipBehavior: Clip.none,
-                  children: <Widget>[
-                    const SizedBox.shrink(),
-                    Positioned(
-                      left: 0,
-                      top: 0,
-                      child: SizedBox(
-                        width: 96,
-                        height: 96,
-                        child: SvgPicture.string(
-                          '<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96" viewBox="0 0 96 96"><path d="M41.072 84C42.5011 86.475 45.142 87.9996 48 87.9996C50.858 87.9996 53.4989 86.475 54.928 84" fill="none" fill-rule="nonzero" stroke="#111827" stroke-width="8" stroke-linejoin="round" stroke-linecap="round"/></svg>',
-                          fit: BoxFit.fill,
+          child: OverflowBox(
+            alignment: Alignment.topLeft,
+            maxHeight: double.infinity,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                SizedBox(
+                  width: 96,
+                  height: 96,
+                  child: Stack(
+                    clipBehavior: Clip.none,
+                    children: <Widget>[
+                      const SizedBox.shrink(),
+                      Positioned(
+                        left: 0,
+                        top: 0,
+                        child: SizedBox(
+                          width: 96,
+                          height: 96,
+                          child: SvgPicture.string(
+                            '<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96" viewBox="0 0 96 96"><path d="M41.072 84C42.5011 86.475 45.142 87.9996 48 87.9996C50.858 87.9996 53.4989 86.475 54.928 84" fill="none" fill-rule="nonzero" stroke="#111827" stroke-width="8" stroke-linejoin="round" stroke-linecap="round"/></svg>',
+                            fit: BoxFit.fill,
+                          ),
                         ),
                       ),
-                    ),
-                    Positioned(
-                      left: 0,
-                      top: 0,
-                      child: SizedBox(
-                        width: 96,
-                        height: 96,
-                        child: SvgPicture.string(
-                          '<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96" viewBox="0 0 96 96"><path d="M13.048 61.304C11.9804 62.4742 11.7038 64.1642 12.3428 65.6136C12.9818 67.063 14.416 67.9988 16 68L80 68C81.5839 68.0006 83.0189 67.0665 83.6596 65.6181C84.3002 64.1696 84.0259 62.4795 82.96 61.308C77.64 55.824 72 49.996 72 32C72 18.7452 61.2548 8 48 8C34.7452 8 24 18.7452 24 32C24 49.996 18.356 55.824 13.048 61.304" fill="none" fill-rule="nonzero" stroke="#111827" stroke-width="8" stroke-linejoin="round" stroke-linecap="round"/></svg>',
-                          fit: BoxFit.fill,
+                      Positioned(
+                        left: 0,
+                        top: 0,
+                        child: SizedBox(
+                          width: 96,
+                          height: 96,
+                          child: SvgPicture.string(
+                            '<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96" viewBox="0 0 96 96"><path d="M13.048 61.304C11.9804 62.4742 11.7038 64.1642 12.3428 65.6136C12.9818 67.063 14.416 67.9988 16 68L80 68C81.5839 68.0006 83.0189 67.0665 83.6596 65.6181C84.3002 64.1696 84.0259 62.4795 82.96 61.308C77.64 55.824 72 49.996 72 32C72 18.7452 61.2548 8 48 8C34.7452 8 24 18.7452 24 32C24 49.996 18.356 55.824 13.048 61.304" fill="none" fill-rule="nonzero" stroke="#111827" stroke-width="8" stroke-linejoin="round" stroke-linecap="round"/></svg>',
+                            fit: BoxFit.fill,
+                          ),
                         ),
                       ),
-                    ),
-                    Positioned(
-                      left: 0,
-                      top: 0,
-                      child: SizedBox(
-                        width: 96,
-                        height: 96,
-                        child: SvgPicture.string(
-                          '<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96" viewBox="0 0 96 96"><path d="M76 6C69.3726 6 64 11.3726 64 18C64 24.6274 69.3726 30 76 30C82.6274 30 88 24.6274 88 18C88 11.3726 82.6274 6 76 6Z" fill="#EF4444" fill-rule="nonzero"/></svg>',
-                          fit: BoxFit.fill,
+                      Positioned(
+                        left: 0,
+                        top: 0,
+                        child: SizedBox(
+                          width: 96,
+                          height: 96,
+                          child: SvgPicture.string(
+                            '<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96" viewBox="0 0 96 96"><path d="M76 6C69.3726 6 64 11.3726 64 18C64 24.6274 69.3726 30 76 30C82.6274 30 88 24.6274 88 18C88 11.3726 82.6274 6 76 6Z" fill="#EF4444" fill-rule="nonzero"/></svg>',
+                            fit: BoxFit.fill,
+                          ),
                         ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),
@@ -118,44 +123,49 @@ class IkonCincin extends StatelessWidget {
       child: DecoratedBox(
         decoration: BoxDecoration(color: Color(0xFFFFFFFF)),
         child: ClipRect(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: <Widget>[
-              SizedBox(
-                width: 96,
-                height: 96,
-                child: Stack(
-                  clipBehavior: Clip.none,
-                  children: <Widget>[
-                    const SizedBox.shrink(),
-                    Positioned(
-                      left: 0,
-                      top: 0,
-                      child: SizedBox(
-                        width: 96,
-                        height: 96,
-                        child: SvgPicture.string(
-                          '<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96" viewBox="0 0 96 96"><path d="M48 8C25.9086 8 8 25.9086 8 48C8 70.0914 25.9086 88 48 88C70.0914 88 88 70.0914 88 48C88 25.9086 70.0914 8 48 8ZM48 28C36.9543 28 28 36.9543 28 48C28 59.0457 36.9543 68 48 68C59.0457 68 68 59.0457 68 48C68 36.9543 59.0457 28 48 28Z" fill="#2563EB" fill-rule="evenodd" stroke="#1E3A8A" stroke-opacity="0.6" stroke-width="4" paint-order="stroke"/></svg>',
-                          fit: BoxFit.fill,
+          child: OverflowBox(
+            alignment: Alignment.topLeft,
+            maxHeight: double.infinity,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                SizedBox(
+                  width: 96,
+                  height: 96,
+                  child: Stack(
+                    clipBehavior: Clip.none,
+                    children: <Widget>[
+                      const SizedBox.shrink(),
+                      Positioned(
+                        left: 0,
+                        top: 0,
+                        child: SizedBox(
+                          width: 96,
+                          height: 96,
+                          child: SvgPicture.string(
+                            '<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96" viewBox="0 0 96 96"><path d="M48 8C25.9086 8 8 25.9086 8 48C8 70.0914 25.9086 88 48 88C70.0914 88 88 70.0914 88 48C88 25.9086 70.0914 8 48 8ZM48 28C36.9543 28 28 36.9543 28 48C28 59.0457 36.9543 68 48 68C59.0457 68 68 59.0457 68 48C68 36.9543 59.0457 28 48 28Z" fill="none" fill-rule="evenodd" stroke="#1E3A8A" stroke-opacity="0.6" stroke-width="4" paint-order="stroke"/><path d="M48 8C25.9086 8 8 25.9086 8 48C8 70.0914 25.9086 88 48 88C70.0914 88 88 70.0914 88 48C88 25.9086 70.0914 8 48 8ZM48 28C36.9543 28 28 36.9543 28 48C28 59.0457 36.9543 68 48 68C59.0457 68 68 59.0457 68 48C68 36.9543 59.0457 28 48 28Z" fill="#2563EB" fill-rule="evenodd" paint-order="stroke" stroke-opacity="0.6"/></svg>',
+                            fit: BoxFit.fill,
+                          ),
                         ),
                       ),
-                    ),
-                    Positioned(
-                      left: 0,
-                      top: 0,
-                      child: SizedBox(
-                        width: 96,
-                        height: 96,
-                        child: SvgPicture.string(
-                          '<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96" viewBox="0 0 96 96"><path d="M40 40L56 40L56 56L40 56Z" fill="#2563EB" fill-opacity="0.5" fill-rule="nonzero"/></svg>',
-                          fit: BoxFit.fill,
+                      Positioned(
+                        left: 0,
+                        top: 0,
+                        child: SizedBox(
+                          width: 96,
+                          height: 96,
+                          child: SvgPicture.string(
+                            '<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96" viewBox="0 0 96 96"><path d="M40 40L56 40L56 56L40 56Z" fill="#2563EB" fill-opacity="0.5" fill-rule="nonzero"/></svg>',
+                            fit: BoxFit.fill,
+                          ),
                         ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),
@@ -208,44 +218,49 @@ class IkonZigzag extends StatelessWidget {
       child: DecoratedBox(
         decoration: BoxDecoration(color: Color(0xFFFFFFFF)),
         child: ClipRect(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: <Widget>[
-              SizedBox(
-                width: 96,
-                height: 96,
-                child: Stack(
-                  clipBehavior: Clip.none,
-                  children: <Widget>[
-                    const SizedBox.shrink(),
-                    Positioned(
-                      left: 0,
-                      top: 0,
-                      child: SizedBox(
-                        width: 96,
-                        height: 96,
-                        child: SvgPicture.string(
-                          '<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96" viewBox="0 0 96 96"><path d="M12 72L32 24L52 72L72 24L84 48" fill="none" fill-rule="nonzero" stroke="#DC2626" stroke-width="8" stroke-linejoin="miter" stroke-linecap="square" stroke-miterlimit="2"/></svg>',
-                          fit: BoxFit.fill,
+          child: OverflowBox(
+            alignment: Alignment.topLeft,
+            maxHeight: double.infinity,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                SizedBox(
+                  width: 96,
+                  height: 96,
+                  child: Stack(
+                    clipBehavior: Clip.none,
+                    children: <Widget>[
+                      const SizedBox.shrink(),
+                      Positioned(
+                        left: 0,
+                        top: 0,
+                        child: SizedBox(
+                          width: 96,
+                          height: 96,
+                          child: SvgPicture.string(
+                            '<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96" viewBox="0 0 96 96"><path d="M12 72L32 24L52 72L72 24L84 48" fill="none" fill-rule="nonzero" stroke="#DC2626" stroke-width="8" stroke-linejoin="miter" stroke-linecap="square" stroke-miterlimit="2"/></svg>',
+                            fit: BoxFit.fill,
+                          ),
                         ),
                       ),
-                    ),
-                    Positioned(
-                      left: 0,
-                      top: 0,
-                      child: SizedBox(
-                        width: 96,
-                        height: 96,
-                        child: SvgPicture.string(
-                          '<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96" viewBox="0 0 96 96"><path d="M12 86L84 86" fill="none" fill-rule="nonzero" stroke="#16A34A" stroke-width="8" stroke-linecap="butt" stroke-dasharray="8 8" stroke-dashoffset="4" shape-rendering="geometricPrecision"/></svg>',
-                          fit: BoxFit.fill,
+                      Positioned(
+                        left: 0,
+                        top: 0,
+                        child: SizedBox(
+                          width: 96,
+                          height: 96,
+                          child: SvgPicture.string(
+                            '<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96" viewBox="0 0 96 96"><path d="M12 86L84 86" fill="none" fill-rule="nonzero" stroke="#16A34A" stroke-width="8" stroke-linecap="butt" stroke-dasharray="8 8" stroke-dashoffset="4" shape-rendering="geometricPrecision"/></svg>',
+                            fit: BoxFit.fill,
+                          ),
                         ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),
@@ -280,6 +295,9 @@ class LakarTokens extends ThemeExtension<LakarTokens> {
   }
 }
 
+----- warnings -----
+flutter-approximated PthZig02: stroke-dashoffset is not applied by flutter_svg; the dash pattern starts at the path start.
+
 ===== board BrdLen01 (Ikon / lencana) =====
 ----- ikon_lencana.dart -----
 // Generated by Lakar from "Ikon / lencana". Requires Flutter 3.50+, flutter_svg.
@@ -298,47 +316,52 @@ class IkonLencana extends StatelessWidget {
       child: DecoratedBox(
         decoration: BoxDecoration(color: Color(0xFFFFFFFF)),
         child: ClipRect(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: <Widget>[
-              SizedBox(
-                width: 96,
-                height: 96,
-                child: Stack(
-                  clipBehavior: Clip.none,
-                  children: <Widget>[
-                    const SizedBox.shrink(),
-                    Positioned(
-                      left: 4,
-                      top: 4,
-                      child: SizedBox(
-                        width: 48,
-                        height: 48,
-                        child: SvgPicture.string(
-                          '<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 48 48"><defs><clipPath id="lakar-clip-1"><path d="M4 4L44 4L44 44L4 44Z" clip-rule="nonzero"/></clipPath></defs><path d="M4 4L44 4L44 44L4 44Z" fill="#FDE68A" fill-rule="nonzero" stroke="#92400E" stroke-width="8" stroke-linejoin="bevel" clip-path="url(#lakar-clip-1)"/></svg>',
-                          fit: BoxFit.fill,
-                        ),
-                      ),
-                    ),
-                    Positioned(
-                      left: 50,
-                      top: 60,
-                      child: SizedBox(
-                        width: 40,
-                        height: 20,
-                        child: Opacity(
-                          opacity: 0.9,
+          child: OverflowBox(
+            alignment: Alignment.topLeft,
+            maxHeight: double.infinity,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                SizedBox(
+                  width: 96,
+                  height: 96,
+                  child: Stack(
+                    clipBehavior: Clip.none,
+                    children: <Widget>[
+                      const SizedBox.shrink(),
+                      Positioned(
+                        left: 4,
+                        top: 4,
+                        child: SizedBox(
+                          width: 48,
+                          height: 48,
                           child: SvgPicture.string(
-                            '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="20" viewBox="0 0 40 20"><defs><mask id="lakar-mask-1" maskUnits="userSpaceOnUse" x="-40000" y="-40000" width="80040" height="80020"><rect x="-40000" y="-40000" width="80040" height="80020" fill="#fff"/><path d="M20 1.6667C10.7953 1.6667 3.3333 5.3976 3.3333 10C3.3333 14.6024 10.7953 18.3333 20 18.3333C29.2047 18.3333 36.6667 14.6024 36.6667 10C36.6667 5.3976 29.2047 1.6667 20 1.6667Z" fill="#000" fill-rule="nonzero"/></mask></defs><path d="M20 1.6667C10.7953 1.6667 3.3333 5.3976 3.3333 10C3.3333 14.6024 10.7953 18.3333 20 18.3333C29.2047 18.3333 36.6667 14.6024 36.6667 10C36.6667 5.3976 29.2047 1.6667 20 1.6667Z" fill="#A7F3D0" fill-opacity="0.8" fill-rule="nonzero"/><path d="M20 1.6667C10.7953 1.6667 3.3333 5.3976 3.3333 10C3.3333 14.6024 10.7953 18.3333 20 18.3333C29.2047 18.3333 36.6667 14.6024 36.6667 10C36.6667 5.3976 29.2047 1.6667 20 1.6667Z" fill="none" stroke="#065F46" stroke-width="6" mask="url(#lakar-mask-1)"/></svg>',
+                            '<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 48 48"><defs><clipPath id="lakar-clip-1"><path d="M4 4L44 4L44 44L4 44Z" clip-rule="nonzero"/></clipPath></defs><path d="M4 4L44 4L44 44L4 44Z" fill="#FDE68A" fill-rule="nonzero" stroke="#92400E" stroke-width="8" stroke-linejoin="bevel" clip-path="url(#lakar-clip-1)"/></svg>',
                             fit: BoxFit.fill,
                           ),
                         ),
                       ),
-                    ),
-                  ],
+                      Positioned(
+                        left: 50,
+                        top: 60,
+                        child: SizedBox(
+                          width: 40,
+                          height: 20,
+                          child: Opacity(
+                            opacity: 0.9,
+                            child: SvgPicture.string(
+                              '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="20" viewBox="0 0 40 20"><defs><mask id="lakar-mask-1" maskUnits="userSpaceOnUse" x="-40000" y="-40000" width="80040" height="80020"><rect x="-40000" y="-40000" width="80040" height="80020" fill="#fff"/><path d="M20 1.6667C10.7953 1.6667 3.3333 5.3976 3.3333 10C3.3333 14.6024 10.7953 18.3333 20 18.3333C29.2047 18.3333 36.6667 14.6024 36.6667 10C36.6667 5.3976 29.2047 1.6667 20 1.6667Z" fill="#000" fill-rule="nonzero"/></mask></defs><path d="M20 1.6667C10.7953 1.6667 3.3333 5.3976 3.3333 10C3.3333 14.6024 10.7953 18.3333 20 18.3333C29.2047 18.3333 36.6667 14.6024 36.6667 10C36.6667 5.3976 29.2047 1.6667 20 1.6667Z" fill="#A7F3D0" fill-opacity="0.8" fill-rule="nonzero"/><path d="M20 1.6667C10.7953 1.6667 3.3333 5.3976 3.3333 10C3.3333 14.6024 10.7953 18.3333 20 18.3333C29.2047 18.3333 36.6667 14.6024 36.6667 10C36.6667 5.3976 29.2047 1.6667 20 1.6667Z" fill="none" stroke="#065F46" stroke-width="6" mask="url(#lakar-mask-1)"/></svg>',
+                              fit: BoxFit.fill,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),

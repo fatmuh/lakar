@@ -21,58 +21,63 @@ class Beranda extends StatelessWidget {
               SizedBox(
                 width: double.infinity,
                 height: double.infinity,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: <Widget>[
-                    Padding(
-                      padding: EdgeInsets.all(24),
-                      child: IntrinsicWidth(
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          spacing: 8,
-                          children: <Widget>[
-                            SizedBox(
-                              width: double.infinity,
-                              child: Text(
-                                'Selamat datang',
-                                style: TextStyle(
-                                  fontFamily: 'Inter',
-                                  fontSize: 24,
-                                  fontWeight: FontWeight.w600,
-                                  height: 1.3333,
-                                  color: Color(0xFF101828),
-                                ),
-                                softWrap: false,
-                                overflow: TextOverflow.visible,
-                                textHeightBehavior: const TextHeightBehavior(
-                                  leadingDistribution: TextLeadingDistribution.even,
-                                ),
-                              ),
-                            ),
-                            SizedBox(
-                              width: double.infinity,
-                              child: Text(
-                                'Ketuk tombol untuk lanjut',
-                                style: TextStyle(
-                                  fontFamily: 'Inter',
-                                  fontSize: 14,
-                                  fontWeight: FontWeight.w400,
-                                  height: 1.4286,
-                                  color: Color(0xFF475467),
-                                ),
-                                softWrap: false,
-                                overflow: TextOverflow.visible,
-                                textHeightBehavior: const TextHeightBehavior(
-                                  leadingDistribution: TextLeadingDistribution.even,
+                child: OverflowBox(
+                  alignment: Alignment.topLeft,
+                  maxHeight: double.infinity,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
+                      Padding(
+                        padding: EdgeInsets.all(24),
+                        child: IntrinsicWidth(
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            spacing: 8,
+                            children: <Widget>[
+                              SizedBox(
+                                width: double.infinity,
+                                child: Text(
+                                  'Selamat datang',
+                                  style: TextStyle(
+                                    fontFamily: 'Inter',
+                                    fontSize: 24,
+                                    fontWeight: FontWeight.w600,
+                                    height: 1.3333,
+                                    color: Color(0xFF101828),
+                                  ),
+                                  softWrap: false,
+                                  overflow: TextOverflow.visible,
+                                  textHeightBehavior: const TextHeightBehavior(
+                                    leadingDistribution: TextLeadingDistribution.even,
+                                  ),
                                 ),
                               ),
-                            ),
-                          ],
+                              SizedBox(
+                                width: double.infinity,
+                                child: Text(
+                                  'Ketuk tombol untuk lanjut',
+                                  style: TextStyle(
+                                    fontFamily: 'Inter',
+                                    fontSize: 14,
+                                    fontWeight: FontWeight.w400,
+                                    height: 1.4286,
+                                    color: Color(0xFF475467),
+                                  ),
+                                  softWrap: false,
+                                  overflow: TextOverflow.visible,
+                                  textHeightBehavior: const TextHeightBehavior(
+                                    leadingDistribution: TextLeadingDistribution.even,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
                         ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
               Positioned(
@@ -166,50 +171,55 @@ class Detail extends StatelessWidget {
               SizedBox(
                 width: double.infinity,
                 height: double.infinity,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: <Widget>[
-                    Padding(
-                      padding: EdgeInsets.all(24),
-                      child: IntrinsicWidth(
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          spacing: 12,
-                          children: <Widget>[
-                            SizedBox(
-                              width: double.infinity,
-                              child: Text(
-                                'Detail',
-                                style: TextStyle(
-                                  fontFamily: 'Inter',
-                                  fontSize: 24,
-                                  fontWeight: FontWeight.w600,
-                                  height: 1.3333,
-                                  color: Color(0xFF101828),
-                                ),
-                                softWrap: false,
-                                overflow: TextOverflow.visible,
-                                textHeightBehavior: const TextHeightBehavior(
-                                  leadingDistribution: TextLeadingDistribution.even,
-                                ),
-                              ),
-                            ),
-                            SizedBox(
-                              width: double.infinity,
-                              height: 160,
-                              child: DecoratedBox(
-                                decoration: BoxDecoration(
-                                  color: Color(0xFFE0E7FF),
-                                  borderRadius: BorderRadius.circular(16),
+                child: OverflowBox(
+                  alignment: Alignment.topLeft,
+                  maxHeight: double.infinity,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
+                      Padding(
+                        padding: EdgeInsets.all(24),
+                        child: IntrinsicWidth(
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            spacing: 12,
+                            children: <Widget>[
+                              SizedBox(
+                                width: double.infinity,
+                                child: Text(
+                                  'Detail',
+                                  style: TextStyle(
+                                    fontFamily: 'Inter',
+                                    fontSize: 24,
+                                    fontWeight: FontWeight.w600,
+                                    height: 1.3333,
+                                    color: Color(0xFF101828),
+                                  ),
+                                  softWrap: false,
+                                  overflow: TextOverflow.visible,
+                                  textHeightBehavior: const TextHeightBehavior(
+                                    leadingDistribution: TextLeadingDistribution.even,
+                                  ),
                                 ),
                               ),
-                            ),
-                          ],
+                              SizedBox(
+                                width: double.infinity,
+                                height: 160,
+                                child: DecoratedBox(
+                                  decoration: BoxDecoration(
+                                    color: Color(0xFFE0E7FF),
+                                    borderRadius: BorderRadius.circular(16),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
                         ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
               Positioned(

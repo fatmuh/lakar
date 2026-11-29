@@ -16,7 +16,7 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 export const RENDER_DIST = join(HERE, '..', 'dist');
 export const GOLDEN_DIR = join(HERE, 'golden');
 export const OUT_DIR = join(HERE, 'out');
-const INTER_FILES = join(dirname(fileURLToPath(import.meta.resolve('@fontsource/inter/unicode.json'))), 'files');
+export const INTER_FILES = join(dirname(fileURLToPath(import.meta.resolve('@fontsource/inter/unicode.json'))), 'files');
 const INTER_UNICODE = JSON.parse(await readFile(join(INTER_FILES, '..', 'unicode.json'), 'utf8')) as Record<string, string>;
 
 /** Default sama dengan daemon `config.ts` (C9: cache browser khusus Lakar). */

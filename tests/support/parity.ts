@@ -114,12 +114,17 @@ type Json = unknown;
  * board ber-mesh dibandingkan dengan apa yang memang diekspor. Menelusuri semua kunci `fills` (node, override).
  */
 export function withoutMeshFills<T>(doc: T): T {
+  return withoutFillTypes(doc, ['mesh']);
+}
+
+/** Salinan dokumen tanpa fill bertipe `types` (acuan target yang melewati fill itu dengan warning). */
+export function withoutFillTypes<T>(doc: T, types: readonly string[]): T {
   const walk = (v: Json): Json => {
     if (Array.isArray(v)) return v.map(walk);
     if (v === null || typeof v !== 'object') return v;
     const out: Record<string, Json> = {};
     for (const [k, x] of Object.entries(v)) {
-      out[k] = k === 'fills' && Array.isArray(x) ? x.filter((f) => !(f && typeof f === 'object' && (f as { type?: unknown }).type === 'mesh')).map(walk) : walk(x);
+      out[k] = k === 'fills' && Array.isArray(x) ? x.filter((f) => !(f && typeof f === 'object' && types.includes(String((f as { type?: unknown }).type)))).map(walk) : walk(x);
     }
     return out;
   };

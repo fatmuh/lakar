@@ -67,30 +67,35 @@ class GaleriFill extends StatelessWidget {
                                 borderRadius: BorderRadius.circular(16),
                                 child: Padding(
                                   padding: EdgeInsets.all(16),
-                                  child: Column(
-                                    mainAxisAlignment: MainAxisAlignment.end,
-                                    crossAxisAlignment: CrossAxisAlignment.start,
-                                    spacing: 8,
-                                    children: <Widget>[
-                                      SizedBox(
-                                        width: double.infinity,
-                                        child: Text(
-                                          'Foto contoh',
-                                          style: TextStyle(
-                                            fontFamily: 'Inter',
-                                            fontSize: 16,
-                                            fontWeight: FontWeight.w600,
-                                            height: 1.25,
-                                            color: t.colorsInk,
-                                          ),
-                                          softWrap: false,
-                                          overflow: TextOverflow.visible,
-                                          textHeightBehavior: const TextHeightBehavior(
-                                            leadingDistribution: TextLeadingDistribution.even,
+                                  child: OverflowBox(
+                                    alignment: Alignment.topLeft,
+                                    maxHeight: double.infinity,
+                                    child: Column(
+                                      mainAxisSize: MainAxisSize.min,
+                                      mainAxisAlignment: MainAxisAlignment.end,
+                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      spacing: 8,
+                                      children: <Widget>[
+                                        SizedBox(
+                                          width: double.infinity,
+                                          child: Text(
+                                            'Foto contoh',
+                                            style: TextStyle(
+                                              fontFamily: 'Inter',
+                                              fontSize: 16,
+                                              fontWeight: FontWeight.w600,
+                                              height: 1.25,
+                                              color: t.colorsInk,
+                                            ),
+                                            softWrap: false,
+                                            overflow: TextOverflow.visible,
+                                            textHeightBehavior: const TextHeightBehavior(
+                                              leadingDistribution: TextLeadingDistribution.even,
+                                            ),
                                           ),
                                         ),
-                                      ),
-                                    ],
+                                      ],
+                                    ),
                                   ),
                                 ),
                               ),
@@ -325,4 +330,5 @@ class LakarTokens extends ThemeExtension<LakarTokens> {
 ----- warnings -----
 mesh-fill RctMsh01: Mesh fill has no Flutter equivalent and was skipped.
 flutter-approximated RctMsh01: Noise fill was skipped; Flutter has no built-in grain layer.
+flutter-approximated FrmFx001: Fill children with different padding share space equally in Flutter; CSS adds each padding to its share.
 flutter-approximated BrdFx001: Noise fill was skipped; Flutter has no built-in grain layer.

@@ -214,25 +214,30 @@ class Mobile extends StatelessWidget {
       child: DecoratedBox(
         decoration: BoxDecoration(color: Color(0xFFFFFFFF)),
         child: ClipRect(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: <Widget>[
-              Text(
-                'Lereng',
-                style: TextStyle(
-                  fontFamily: 'Inter',
-                  fontSize: 24,
-                  fontWeight: FontWeight.w700,
-                  height: 1.3333,
-                  color: Color(0xFF1A1A1A),
+          child: OverflowBox(
+            alignment: Alignment.topLeft,
+            maxHeight: double.infinity,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Text(
+                  'Lereng',
+                  style: TextStyle(
+                    fontFamily: 'Inter',
+                    fontSize: 24,
+                    fontWeight: FontWeight.w700,
+                    height: 1.3333,
+                    color: Color(0xFF1A1A1A),
+                  ),
+                  softWrap: false,
+                  overflow: TextOverflow.visible,
+                  textHeightBehavior: const TextHeightBehavior(
+                    leadingDistribution: TextLeadingDistribution.even,
+                  ),
                 ),
-                softWrap: false,
-                overflow: TextOverflow.visible,
-                textHeightBehavior: const TextHeightBehavior(
-                  leadingDistribution: TextLeadingDistribution.even,
-                ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),

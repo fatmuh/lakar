@@ -17,100 +17,105 @@ class ConstraintsView extends StatelessWidget {
       child: DecoratedBox(
         decoration: BoxDecoration(color: Color(0xFFFFFFFF)),
         child: ClipRect(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: <Widget>[
-              SizedBox(
-                width: 340,
-                height: 300,
-                child: DecoratedBox(
-                  decoration: BoxDecoration(color: Color(0xFFF2F4F7)),
-                  child: Stack(
-                    clipBehavior: Clip.none,
-                    children: <Widget>[
-                      const SizedBox.shrink(),
-                      Positioned(
-                        left: 16,
-                        top: 16,
-                        child: SizedBox(
-                          width: 64,
-                          height: 32,
-                          child: DecoratedBox(
-                            decoration: BoxDecoration(
-                              color: Color(0xFF1570EF),
-                              borderRadius: BorderRadius.circular(4),
+          child: OverflowBox(
+            alignment: Alignment.topLeft,
+            maxHeight: double.infinity,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                SizedBox(
+                  width: 340,
+                  height: 300,
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(color: Color(0xFFF2F4F7)),
+                    child: Stack(
+                      clipBehavior: Clip.none,
+                      children: <Widget>[
+                        const SizedBox.shrink(),
+                        Positioned(
+                          left: 16,
+                          top: 16,
+                          child: SizedBox(
+                            width: 64,
+                            height: 32,
+                            child: DecoratedBox(
+                              decoration: BoxDecoration(
+                                color: Color(0xFF1570EF),
+                                borderRadius: BorderRadius.circular(4),
+                              ),
                             ),
                           ),
                         ),
-                      ),
-                      LakarPinned(
-                        design: Rect.fromLTWH(260, 252, 64, 32),
-                        parent: Size(340, 300),
-                        h: LakarPin.end,
-                        v: LakarPin.end,
-                        child: SizedBox(
-                          width: 64,
-                          height: 32,
-                          child: DecoratedBox(
-                            decoration: BoxDecoration(
-                              color: Color(0xFF12B76A),
-                              borderRadius: BorderRadius.circular(4),
+                        LakarPinned(
+                          design: Rect.fromLTWH(260, 252, 64, 32),
+                          parent: Size(340, 300),
+                          h: LakarPin.end,
+                          v: LakarPin.end,
+                          child: SizedBox(
+                            width: 64,
+                            height: 32,
+                            child: DecoratedBox(
+                              decoration: BoxDecoration(
+                                color: Color(0xFF12B76A),
+                                borderRadius: BorderRadius.circular(4),
+                              ),
                             ),
                           ),
                         ),
-                      ),
-                      LakarPinned(
-                        design: Rect.fromLTWH(138, 134, 64, 32),
-                        parent: Size(340, 300),
-                        h: LakarPin.center,
-                        v: LakarPin.center,
-                        child: SizedBox(
-                          width: 64,
-                          height: 32,
-                          child: DecoratedBox(
-                            decoration: BoxDecoration(
-                              color: Color(0xFFF79009),
-                              borderRadius: BorderRadius.circular(4),
+                        LakarPinned(
+                          design: Rect.fromLTWH(138, 134, 64, 32),
+                          parent: Size(340, 300),
+                          h: LakarPin.center,
+                          v: LakarPin.center,
+                          child: SizedBox(
+                            width: 64,
+                            height: 32,
+                            child: DecoratedBox(
+                              decoration: BoxDecoration(
+                                color: Color(0xFFF79009),
+                                borderRadius: BorderRadius.circular(4),
+                              ),
                             ),
                           ),
                         ),
-                      ),
-                      LakarPinned(
-                        design: Rect.fromLTWH(16, 64, 308, 24),
-                        parent: Size(340, 300),
-                        h: LakarPin.stretch,
-                        child: SizedBox(
-                          width: 308,
-                          height: 24,
-                          child: DecoratedBox(
-                            decoration: BoxDecoration(
-                              color: Color(0xFF7A5AF8),
-                              borderRadius: BorderRadius.circular(4),
+                        LakarPinned(
+                          design: Rect.fromLTWH(16, 64, 308, 24),
+                          parent: Size(340, 300),
+                          h: LakarPin.stretch,
+                          child: SizedBox(
+                            width: 308,
+                            height: 24,
+                            child: DecoratedBox(
+                              decoration: BoxDecoration(
+                                color: Color(0xFF7A5AF8),
+                                borderRadius: BorderRadius.circular(4),
+                              ),
                             ),
                           ),
                         ),
-                      ),
-                      LakarPinned(
-                        design: Rect.fromLTWH(85, 200, 170, 40),
-                        parent: Size(340, 300),
-                        h: LakarPin.scale,
-                        v: LakarPin.scale,
-                        child: SizedBox(
-                          width: 170,
-                          height: 40,
-                          child: DecoratedBox(
-                            decoration: BoxDecoration(
-                              color: Color(0xFFEE46BC),
-                              borderRadius: BorderRadius.circular(4),
+                        LakarPinned(
+                          design: Rect.fromLTWH(85, 200, 170, 40),
+                          parent: Size(340, 300),
+                          h: LakarPin.scale,
+                          v: LakarPin.scale,
+                          child: SizedBox(
+                            width: 170,
+                            height: 40,
+                            child: DecoratedBox(
+                              decoration: BoxDecoration(
+                                color: Color(0xFFEE46BC),
+                                borderRadius: BorderRadius.circular(4),
+                              ),
                             ),
                           ),
                         ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),
