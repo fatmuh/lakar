@@ -258,7 +258,8 @@ export const EXPORT_DESCRIPTION =
 /** Deskripsi tool `export_code` (epic kode story 5). */
 export const EXPORT_CODE_DESCRIPTION =
   'Ekspor board/node dokumen aktif menjadi kode React (generator yang sama dengan dialog Export code di viewer; berkas identik). ' +
-  "target 'react-tailwind' (default: <Nama>.tsx, components/*.tsx, tokens.css, theme.css Tailwind v4) atau 'react-css' (+ *.module.css), atau 'dtcg' (seluruh token dokumen → satu tokens.json W3C DTCG; tanpa id). " +
+  "target 'react-tailwind' (default: <Nama>.tsx, components/*.tsx, tokens.css, theme.css Tailwind v4) atau 'react-css' (+ *.module.css), atau 'dtcg' (seluruh token dokumen → satu tokens.json W3C DTCG; tanpa id), " +
+  "atau 'flutter' (aplikasi Flutter stable 3.50+: <nama>.dart StatelessWidget, lakar_tokens.dart ThemeExtension per mode, lakar_support.dart bila perlu; path/ikon lewat flutter_svg; instance di-inline). " +
   'Token menjadi var(--nama) dan master komponen menjadi components/<Nama>.tsx dengan props bertipe; instance menjadi pemakaiannya. ' +
   'components:false = semua di-inline; tokens:false = tanpa tokens.css; typescript:false = .jsx tanpa tipe. ' +
   'Mengembalikan blok JSON {docId, slug, rev, id, name, target, files:[{path, bytes}], warnings} lalu satu blok teks per berkas.';
@@ -656,10 +657,10 @@ export function createLakarMcpServer(backend: string | LakarTransport, opts: Lak
       description: EXPORT_CODE_DESCRIPTION,
       inputSchema: z.object({
         id: z.string().optional().describe('ID board/node; kosongkan untuk board pertama (diabaikan untuk target dtcg)'),
-        target: z.enum(['react-tailwind', 'react-css', 'dtcg']).optional().describe("'react-tailwind' (default), 'react-css', atau 'dtcg' (token dokumen → tokens.json W3C DTCG)"),
+        target: z.enum(['react-tailwind', 'react-css', 'dtcg', 'flutter']).optional().describe("'react-tailwind' (default), 'react-css', 'flutter' (widget Dart + lakar_tokens.dart), atau 'dtcg' (token dokumen → tokens.json W3C DTCG)"),
         components: z.boolean().optional().describe('master sebagai berkas komponen terpisah (default true)'),
         tokens: z.boolean().optional().describe('sertakan tokens.css (default true)'),
-        typescript: z.boolean().optional().describe('TSX bertipe (default true); false = JSX'),
+        typescript: z.boolean().optional().describe('TSX bertipe (default true); false = JSX; diabaikan untuk flutter'),
       }).strict(),
     },
     (args) =>

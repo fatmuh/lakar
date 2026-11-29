@@ -285,6 +285,9 @@ describe('FileTransport: baca dokumen', () => {
     expect(react.ok).toBe(true);
     expect(react.ok && react.data.target).toBe('react-tailwind');
     expect(react.ok && react.data.files.some((f) => f.path.endsWith('.tsx'))).toBe(true);
+    const flutter = await t.call<{ target: string; files: { path: string }[] }>('/viewer/export-code', { id: boardId, target: 'flutter' });
+    expect(flutter.ok && flutter.data.target).toBe('flutter');
+    expect(flutter.ok && flutter.data.files.map((f) => f.path).at(-1)).toBe('lakar_tokens.dart');
   });
 
   it('export_svg tanpa render: board → SVG mandiri; node non-vektor → EXPORT_FAILED', async () => {

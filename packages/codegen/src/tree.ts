@@ -46,7 +46,17 @@ import { camelName, pascalName, words } from './names.js';
 
 /** Peringatan ekspor (bukan error). Pesan dalam bahasa Inggris (tampil di UI/agen); `nodeId` tidak ada untuk peringatan tingkat dokumen (token). */
 export type CodegenWarning = {
-  code: 'mesh-fill' | 'icon-glyph-missing' | 'token-var-collision' | 'instance-inlined' | 'prop-unsupported' | 'component-too-complex';
+  code:
+    | 'mesh-fill'
+    | 'icon-glyph-missing'
+    | 'token-var-collision'
+    | 'instance-inlined'
+    | 'prop-unsupported'
+    | 'component-too-complex'
+    /** Target flutter: properti tanpa padanan, dilewati. */
+    | 'flutter-unsupported'
+    /** Target flutter: dipetakan mendekati (hasil bisa berbeda dari canvas). */
+    | 'flutter-approximated';
   nodeId?: string;
   message: string;
 };

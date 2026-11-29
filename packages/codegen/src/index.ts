@@ -9,6 +9,7 @@ import { writeComponent, writeMain, type JChild, type JComponent } from './jsx.j
 import { NameAllocator, layerName, pascalName } from './names.js';
 import { tailwindThemeCss, tokensCss, tokenVarCollisions } from './tokens.js';
 import { buildTree, storedIndex, type CodegenWarning, type TreeCtx } from './tree.js';
+import { generateFlutter } from './flutter/index.js';
 
 export const PACKAGE = '@lakar/codegen';
 
@@ -20,11 +21,16 @@ export { camelName, pascalName } from './names.js';
 export { applySite, evalComponent, evalNodes, family, fullProps, normDecls, sameTree, siteDiff, type JChild, type JComponent } from './jsx.js';
 export { COMBOS_MAX } from './components.js';
 export { dtcgTokensJson, parseDtcgTokens } from './dtcg.js';
+export { flutterTokensDart, generateFlutter, snakeName, FLUTTER_MIN_VERSION, TOKENS_FILE as FLUTTER_TOKENS_FILE, type FlutterOptions } from './flutter/index.js';
+
+/** Semua target `generateCode`: React (CSS module / Tailwind) dan Flutter (spec-flutter-codegen). */
+export type CodeTarget = CodegenTarget | 'flutter';
 
 export type CodegenOptions = {
   /** Id tersimpan board atau node anak (termasuk instance dan master). */
   nodeId: string;
-  target: CodegenTarget;
+  /** `flutter`: widget Dart + `lakar_tokens.dart`; `typescript` diabaikan. */
+  target: CodeTarget;
   /** Nama komponen React berkas utama; default PascalCase dari nama node. */
   componentName?: string | undefined;
   /** Glyph ikon (daemon me-resolve dari katalog @lakar/icons); ikon tanpa glyph → kotak kosong + warning. Daftar yang dibutuhkan: `iconRefs`. */
@@ -103,7 +109,8 @@ const headerOf = (source: string, css: boolean, what: string) => {
  * `LakarError('NOT_FOUND')`.
  */
 export function generateCode(doc: LakarDocument, opts: CodegenOptions): CodegenResult {
-  if (opts.components === false) return generateInline(doc, opts);
+  if (opts.target === 'flutter') return generateFlutter(doc, opts);
+  if (opts.components === false) return generateInline(doc, opts as CodegenOptions & { target: CodegenTarget });
   const m = exportModel(doc, opts);
   const css = opts.target === 'react-css';
   const ts = opts.typescript !== false;
@@ -123,7 +130,7 @@ export function generateCode(doc: LakarDocument, opts: CodegenOptions): CodegenR
 }
 
 /** Keluaran story 2: instance di-inline, satu berkas komponen. */
-function generateInline(doc: LakarDocument, opts: CodegenOptions): CodegenResult {
+function generateInline(doc: LakarDocument, opts: CodegenOptions & { target: CodegenTarget }): CodegenResult {
   const warnings: CodegenWarning[] = tokenVarCollisions(doc).map(([variable, names]) => ({
     code: 'token-var-collision',
     message: `Tokens ${names.join(', ')} share the CSS variable ${variable}; the last one wins.`,

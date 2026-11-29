@@ -1,6 +1,6 @@
 # Lakar: export-code
 
-Implementasikan desain sebagai kode (design → code). Baca bila pengguna meminta membangun web/aplikasi/proyek dari desain Lakar ("buatkan Next.js dari board ini", "convert design to code") atau mengekspor token saja. Jangan transkripsi manual dari `inspect` — `export_code` adalah generator deterministik yang berkasnya 1:1 dengan desain (layout, token, komponen), identik dengan dialog Export code di viewer.
+Implementasikan desain sebagai kode (design → code). Baca bila pengguna meminta membangun web/aplikasi/proyek dari desain Lakar ("buatkan Next.js dari board ini", "implementasikan ke aplikasi Flutter", "convert design to code") atau mengekspor token saja. Jangan transkripsi manual dari `inspect` — `export_code` adalah generator deterministik yang berkasnya 1:1 dengan desain (layout, token, komponen), identik dengan dialog Export code di viewer.
 
 ## Pipeline
 
@@ -34,6 +34,29 @@ export default function Page() { return <PricingCard />; }
 
 - **Vite + Tailwind v4**: `npm create vite@latest my-app -- --template react-ts`, `npm i -D tailwindcss @tailwindcss/vite`, tambahkan plugin `tailwindcss()` di `vite.config.ts`; `src/index.css` berisi dua `@import` yang sama.
 - **Tanpa Tailwind**: `target:'react-css'` → komponen + `*.module.css` + `tokens.css` (impor `tokens.css` di root). Mode gelap dialihkan dengan atribut `data-theme="dark"` pada `<html>`.
+
+## Scaffold: Flutter
+
+`export_code {id, target:'flutter'}` → `<nama>.dart` (StatelessWidget 1:1 dengan board), `lakar_tokens.dart` (`ThemeExtension` per mode token), dan `lakar_support.dart` bila dipakai (gradien CSS, constraints `LakarPinned`, frame gulir `LakarScroll`). Target Flutter stable 3.50+.
+
+```text
+flutter pub add flutter_svg            # path & ikon (SvgPicture.string)
+# taruh semua berkas export bersama → lib/lakar/
+# pubspec.yaml: aset gambar (assets/<sha256>) dan font yang dipakai desain
+```
+
+```text
+// lib/main.dart
+MaterialApp(
+  theme: ThemeData(extensions: [LakarTokens.light]),
+  darkTheme: ThemeData(extensions: [LakarTokens.dark]),
+  home: const Scaffold(body: Beranda()),
+);
+```
+
+- Board bermode non-default memasang mode itu sendiri (`Theme`); widget lain membaca `LakarTokens.of(context)`.
+- Instance komponen di-inline; grid diekspor sebagai `Wrap` (`warnings` `flutter-unsupported`). Baca `flutter-approximated` sebelum mengklaim 1:1.
+- Ukuran board tetap: untuk layar penuh, bungkus dengan `FittedBox` atau ubah board menjadi lebar `fill` di desain.
 
 ## Aturan
 

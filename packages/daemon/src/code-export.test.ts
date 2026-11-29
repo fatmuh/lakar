@@ -103,6 +103,26 @@ describe('POST /viewer/export-code (export_code)', () => {
     expect(data.warnings).toEqual([]);
   });
 
+  it("target 'flutter': widget Dart + lakar_tokens.dart sama dengan generateCode; typescript diabaikan", async () => {
+    const t = await setup();
+    await t.inject('/docs/open', { slug: t.slug }, { 'x-lakar-session': t.sid });
+    const r = await t.call({ target: 'flutter' });
+    expect(r.statusCode, r.body).toBe(200);
+    const data = r.json().data;
+    const doc = await t.docGet();
+    expect(data).toMatchObject({ docId: doc.id, slug: t.slug, rev: doc.rev, id: t.board, target: 'flutter' });
+    const opts = { nodeId: t.board, target: 'flutter' as const };
+    const expected = generateCode(doc, { ...opts, icons: exportGlyphs(doc, opts, t.daemon.icons) });
+    expect(data.files.map((f: { path: string; contents: string }) => ({ path: f.path, contents: f.contents }))).toEqual(expected.files);
+    expect(data.files.map((f: { path: string }) => f.path)).toEqual([expect.stringMatching(/^[a-z0-9_]+\.dart$/), 'lakar_tokens.dart']);
+    expect(data.files[0].contents).toContain('SvgPicture.string(');
+    expect(data.files[0].contents).toContain('t.colorsBrand');
+    expect(data.files[1].contents).toContain('colorsBrand: Color(0xFF0E7490)');
+    expect(data.warnings).toEqual([]);
+    const ts = await t.call({ target: 'flutter', typescript: false });
+    expect(ts.json().data.files).toEqual(data.files);
+  });
+
   it('target tak dikenal / kunci asing → SCHEMA_INVALID; id asing → NOT_FOUND', async () => {
     const t = await setup();
     await t.inject('/docs/open', { slug: t.slug }, { 'x-lakar-session': t.sid });

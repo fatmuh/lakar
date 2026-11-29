@@ -522,6 +522,11 @@ describe('@lakar/mcp', () => {
     expect(JSON.parse(dc[0]!.text)).toEqual({ docId: 'Dddddddd', slug: 'a', rev: 3, id: null, name: null, target: 'dtcg', files: [{ path: 'tokens.json', bytes: 18 }], warnings: [] });
     expect(dc[1]!.text).toContain('----- tokens.json -----');
     expect(fake.seen.filter((s) => s.path === '/viewer/export-code').at(-1)!.body).toEqual({ target: 'dtcg' });
+    // Target flutter (spec-flutter-codegen): diterima skema tool dan diteruskan apa adanya.
+    const fl = await c.callTool({ name: 'export_code', arguments: { target: 'flutter' } });
+    expect(fl.isError).toBeFalsy();
+    expect(fake.seen.filter((s) => s.path === '/viewer/export-code').at(-1)!.body).toEqual({ target: 'flutter' });
+    expect(EXPORT_CODE_DESCRIPTION).toContain("'flutter'");
   });
 
   it('export_svg → POST /viewer/export-svg dalam sesi; id diteruskan; ringkasan JSON + satu blok SVG; error terformat', async () => {

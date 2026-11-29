@@ -2,6 +2,7 @@
 // atau React + CSS dari @lakar/codegen (AD-16). Generator dan resolusi glyph sama dengan dialog Export code viewer:
 // `iconRefs` (dokumen ter-ekspansi) → `icons.glyph` katalog (route `/viewer/render-deps` memakai fungsi yang sama),
 // lalu `generateCode` dengan opsi yang sama, jadi berkasnya identik byte. Route baru; route/tool lama tidak berubah (AD-4).
+// Target `flutter` (spec-flutter-codegen) ditambahkan secara aditif: widget Dart + `lakar_tokens.dart`, glyph sama.
 import type { FastifyInstance } from 'fastify';
 import { dtcgTokensJson, generateCode, iconRefs, type CodegenOptions } from '@lakar/codegen';
 import type { IconCatalogPort } from '@lakar/ports';
@@ -12,7 +13,7 @@ import { notFound } from './errors.js';
 import { locateNode } from './inspect.js';
 import { NO_ACTIVE_DOC_HINT, type Sessions } from './sessions.js';
 
-export const CODE_TARGETS = ['react-tailwind', 'react-css', 'dtcg'] as const;
+export const CODE_TARGETS = ['react-tailwind', 'react-css', 'dtcg', 'flutter'] as const;
 
 export const ExportCodeBody = z
   .object({
@@ -24,7 +25,7 @@ export const ExportCodeBody = z
   })
   .strict();
 export const EXPORT_CODE_HINT =
-  "kirim {id?, target?, components?, tokens?, typescript?}: id board/node (default board pertama), target 'react-tailwind' (default), 'react-css', atau 'dtcg' (seluruh token dokumen sebagai tokens.json W3C DTCG), components/tokens/typescript boolean (default true)";
+  "kirim {id?, target?, components?, tokens?, typescript?}: id board/node (default board pertama), target 'react-tailwind' (default), 'react-css', 'flutter' (widget Dart + lakar_tokens.dart), atau 'dtcg' (seluruh token dokumen sebagai tokens.json W3C DTCG), components/tokens/typescript boolean (default true; typescript diabaikan untuk flutter)";
 
 export type CodeExportOptions = Omit<CodegenOptions, 'icons' | 'assetBase' | 'componentName'>;
 
