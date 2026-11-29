@@ -132,7 +132,7 @@ export const DART_RESERVED = new Set([
 
 /**
  * Nama kelas yang sudah dipakai Flutter (widgets/material/painting) atau helper Lakar: widget hasil ekspor dengan nama
- * ini mendapat sufiks `View` agar tidak membayangi impor `package:flutter/material.dart`.
+ * ini mendapat sufiks `View` agar tidak membayangi impor Flutter (widgets, atau material di proyek pemakai).
  */
 export const FLUTTER_TYPES = new Set([
   'Align', 'Alignment', 'AppBar', 'Badge', 'Banner', 'Border', 'BorderRadius', 'BorderSide', 'BoxDecoration', 'BoxShadow',
@@ -142,7 +142,7 @@ export const FLUTTER_TYPES = new Set([
   'Material', 'Navigator', 'Offset', 'Opacity', 'Overlay', 'Padding', 'Placeholder', 'Positioned', 'Radio', 'Rect',
   'RichText', 'Row', 'Scaffold', 'Semantics', 'Shadow', 'Size', 'SizedBox', 'Slider', 'Spacer', 'Stack', 'Switch', 'Tab',
   'Table', 'Text', 'TextSpan', 'TextStyle', 'Theme', 'Title', 'Tooltip', 'Transform', 'Visibility', 'Widget', 'Wrap',
-  'SvgPicture', 'LakarTokens', 'LakarPinned', 'LakarPin', 'LakarLinearAngle', 'LakarRadialEllipse', 'LakarConicFrom', 'LakarScroll', 'SingleChildScrollView',
+  'SvgPicture', 'LakarTokens', 'LakarTheme', 'LakarPinned', 'LakarPin', 'LakarLinearAngle', 'LakarRadialEllipse', 'LakarConicFrom', 'LakarScroll', 'SingleChildScrollView',
 ]);
 
 /** Nama kelas widget aman dari bentrok dengan tipe Flutter. */

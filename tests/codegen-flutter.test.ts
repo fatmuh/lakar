@@ -50,10 +50,10 @@ describe('codegen flutter: berkas dan opsi', () => {
     expect(r.files[0]!.contents).toContain('final t = LakarTokens.of(context);');
   });
 
-  it('board bermode non-default memakai instance mode itu dan memasangnya di Theme', () => {
+  it('board bermode non-default memakai instance mode itu dan memasangnya lewat LakarTheme', () => {
     const main = generateCode(doc, { nodeId: dark!.id, target: 'flutter' }).files[0]!.contents;
     expect(main).toContain('const t = LakarTokens.dark;');
-    expect(main).toContain('Theme.of(context).copyWith(extensions: [t])');
+    expect(main).toMatch(/LakarTheme\(\s*tokens: t,/);
   });
 
   it('tokens:false → tanpa lakar_tokens.dart, ref token menjadi literal mode board + warning', () => {
@@ -67,7 +67,9 @@ describe('codegen flutter: berkas dan opsi', () => {
 
   it('lakar_tokens.dart: satu field per token, satu konstanta per mode, lerp/copyWith', () => {
     const tokens = generateCode(doc, { nodeId: light!.id, target: 'flutter' }).files.at(-1)!.contents;
-    expect(tokens).toContain('class LakarTokens extends ThemeExtension<LakarTokens>');
+    expect(tokens).toContain('class LakarTokens {');
+    expect(tokens).toContain('class LakarTheme extends InheritedWidget {');
+    expect(tokens).not.toContain('material');
     expect(tokens).toContain('static const light = LakarTokens(');
     expect(tokens).toContain('static const dark = LakarTokens(');
     expect(tokens).toContain("static const modes = <String, LakarTokens>{'light': light, 'dark': dark};");

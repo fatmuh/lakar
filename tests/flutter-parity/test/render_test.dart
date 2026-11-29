@@ -4,11 +4,15 @@
 import 'dart:io';
 import 'dart:ui' as ui;
 
-import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lakar_flutter_parity/cases.dart';
+
+// Gaya teks leluhur yang sengaja berbeda dari desain (seperti `bodyMedium` Material di bawah `Scaffold`): keluaran
+// harus memutus pewarisannya sendiri, jadi kasus tetap cocok piksel dengan render Chromium.
+const _hostileText = TextStyle(fontSize: 31, letterSpacing: 2.5, wordSpacing: 4, height: 2, color: Color(0xFFFF00FF), fontStyle: FontStyle.italic);
 
 Future<void> _loadFonts() async {
   for (final MapEntry(key: family, value: files) in parityFonts.entries) {
@@ -35,7 +39,13 @@ void main() {
       await tester.pumpWidget(
         Directionality(
           textDirection: TextDirection.ltr,
-          child: Align(alignment: Alignment.topLeft, child: RepaintBoundary(key: key, child: c.build())),
+          child: DefaultTextStyle(
+            style: _hostileText,
+            textAlign: TextAlign.center,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            child: Align(alignment: Alignment.topLeft, child: RepaintBoundary(key: key, child: c.build())),
+          ),
         ),
       );
       final context = tester.element(find.byKey(key));

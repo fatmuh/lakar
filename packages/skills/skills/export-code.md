@@ -37,7 +37,7 @@ export default function Page() { return <PricingCard />; }
 
 ## Scaffold: Flutter
 
-`export_code {id, target:'flutter'}` → `<nama>.dart` (StatelessWidget 1:1 dengan board), `lakar_tokens.dart` (`ThemeExtension` per mode token), dan `lakar_support.dart` bila dipakai (gradien CSS, constraints `LakarPinned`, frame gulir `LakarScroll`, layout grid `LakarGrid`). Target Flutter stable 3.50+.
+`export_code {id, target:'flutter'}` → `<nama>.dart` (StatelessWidget 1:1 dengan board), `lakar_tokens.dart` (`LakarTokens` per mode + `LakarTheme`; hanya `flutter/widgets.dart`, jadi cocok untuk proyek `material_ui` maupun `flutter/material`), dan `lakar_support.dart` bila dipakai (gradien CSS, constraints `LakarPinned`, frame gulir `LakarScroll`, layout grid `LakarGrid`). Target Flutter stable 3.50+.
 
 ```text
 flutter pub add flutter_svg            # path & ikon (SvgPicture.string)
@@ -48,13 +48,16 @@ flutter pub add flutter_svg            # path & ikon (SvgPicture.string)
 ```text
 // lib/main.dart
 MaterialApp(
-  theme: ThemeData(extensions: [LakarTokens.light]),
-  darkTheme: ThemeData(extensions: [LakarTokens.dark]),
+  builder: (context, child) => LakarTheme(
+    tokens: MediaQuery.platformBrightnessOf(context) == Brightness.dark ? LakarTokens.dark : LakarTokens.light,
+    child: child!,
+  ),
   home: const Scaffold(body: Beranda()),
 );
 ```
 
-- Board bermode non-default memasang mode itu sendiri (`Theme`); widget lain membaca `LakarTokens.of(context)`.
+- Board bermode non-default memasang mode itu sendiri (`LakarTheme`); widget lain membaca `LakarTokens.of(context)` (tanpa `LakarTheme` → mode default).
+- Teks hasil export memutus gaya teks leluhur (`DefaultTextStyle` netral di akar), jadi tema Material aplikasi tidak mengubah metrik teks.
 - Master → `components/<nama>.dart` (parameter `String`/`bool`/enum, slot `List<Widget>?`); instance dengan override yang tidak bisa dinyatakan parameter di-inline (`instance-inlined`). Baca `flutter-approximated` sebelum mengklaim 1:1.
 - Ukuran board tetap: untuk layar penuh, bungkus dengan `FittedBox` atau ubah board menjadi lebar `fill` di desain.
 
