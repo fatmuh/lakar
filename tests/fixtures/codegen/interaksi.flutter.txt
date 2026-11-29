@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
 import 'components/baris.dart';
+import 'components/chip_view.dart';
 import 'lakar_support.dart';
 
 class Kombinasi extends StatelessWidget {
@@ -157,95 +158,7 @@ class Kombinasi extends StatelessWidget {
                                   leadingDistribution: TextLeadingDistribution.even,
                                 ),
                               ),
-                              DecoratedBox(
-                                position: DecorationPosition.foreground,
-                                decoration: BoxDecoration(
-                                  border: Border.all(
-                                    color: Color(0xFFCBD5E1),
-                                    width: 1,
-                                    strokeAlign: BorderSide.strokeAlignInside,
-                                  ),
-                                  borderRadius: BorderRadius.circular(8),
-                                ),
-                                child: DecoratedBox(
-                                  decoration: BoxDecoration(
-                                    color: Color(0xFFF1F5F9),
-                                    borderRadius: BorderRadius.circular(8),
-                                  ),
-                                  child: Padding(
-                                    padding: EdgeInsets.symmetric(vertical: 6, horizontal: 10),
-                                    child: Row(
-                                      mainAxisSize: MainAxisSize.min,
-                                      crossAxisAlignment: CrossAxisAlignment.center,
-                                      spacing: 6,
-                                      children: <Widget>[
-                                        SizedBox(
-                                          width: 16,
-                                          height: 16,
-                                          child: SvgPicture.string(
-                                            '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="100%" height="100%" fill="none" stroke="#0369A1" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg>',
-                                            fit: BoxFit.fill,
-                                          ),
-                                        ),
-                                        Text(
-                                          'nested',
-                                          style: TextStyle(
-                                            fontFamily: 'Inter',
-                                            fontSize: 13,
-                                            fontWeight: FontWeight.w600,
-                                            height: 1.3846,
-                                            color: Color(0xFF0F172A),
-                                          ),
-                                          softWrap: false,
-                                          overflow: TextOverflow.visible,
-                                          textHeightBehavior: const TextHeightBehavior(
-                                            leadingDistribution: TextLeadingDistribution.even,
-                                          ),
-                                        ),
-                                        DecoratedBox(
-                                          decoration: BoxDecoration(
-                                            color: Color(0xFFE0F2FE),
-                                            borderRadius: BorderRadius.circular(6),
-                                          ),
-                                          child: Padding(
-                                            padding: EdgeInsets.symmetric(vertical: 2, horizontal: 6),
-                                            child: Row(
-                                              mainAxisSize: MainAxisSize.min,
-                                              crossAxisAlignment: CrossAxisAlignment.center,
-                                              spacing: 4,
-                                              children: <Widget>[
-                                                SizedBox(
-                                                  width: 12,
-                                                  height: 12,
-                                                  child: SvgPicture.string(
-                                                    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="100%" height="100%" fill="none" stroke="#0369A1" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg>',
-                                                    fit: BoxFit.fill,
-                                                  ),
-                                                ),
-                                                Text(
-                                                  'more',
-                                                  style: TextStyle(
-                                                    fontFamily: 'Inter',
-                                                    fontSize: 11,
-                                                    fontWeight: FontWeight.w400,
-                                                    height: 1.2727,
-                                                    color: Color(0xFF0369A1),
-                                                  ),
-                                                  softWrap: false,
-                                                  overflow: TextOverflow.visible,
-                                                  textHeightBehavior: const TextHeightBehavior(
-                                                    leadingDistribution: TextLeadingDistribution.even,
-                                                  ),
-                                                ),
-                                              ],
-                                            ),
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                ),
-                              ),
+                              ChipView(label: 'nested', open: true),
                             ],
                           ),
                         ),
@@ -269,1652 +182,206 @@ class Kombinasi extends StatelessWidget {
                       children: <Widget>[
                         LakarGridItem(
                           stretchWidth: false,
-                          child: DecoratedBox(
-                            position: DecorationPosition.foreground,
-                            decoration: BoxDecoration(
-                              border: Border.all(
-                                color: Color(0xFFCBD5E1),
-                                width: 1,
-                                strokeAlign: BorderSide.strokeAlignInside,
-                              ),
-                              borderRadius: BorderRadius.circular(8),
-                            ),
-                            child: DecoratedBox(
-                              decoration: BoxDecoration(
-                                color: Color(0xFFF1F5F9),
-                                borderRadius: BorderRadius.circular(8),
-                              ),
-                              child: Padding(
-                                padding: EdgeInsets.symmetric(vertical: 6, horizontal: 10),
-                                child: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  crossAxisAlignment: CrossAxisAlignment.center,
-                                  spacing: 6,
-                                  children: <Widget>[
-                                    SizedBox(
-                                      width: 16,
-                                      height: 16,
-                                      child: SvgPicture.string(
-                                        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="100%" height="100%" fill="none" stroke="#0369A1" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg>',
-                                        fit: BoxFit.fill,
-                                      ),
-                                    ),
-                                    Text(
-                                      'C0',
-                                      style: TextStyle(
-                                        fontFamily: 'Inter',
-                                        fontSize: 13,
-                                        fontWeight: FontWeight.w600,
-                                        height: 1.3846,
-                                        color: Color(0xFF0F172A),
-                                      ),
-                                      softWrap: false,
-                                      overflow: TextOverflow.visible,
-                                      textHeightBehavior: const TextHeightBehavior(
-                                        leadingDistribution: TextLeadingDistribution.even,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ),
+                          child: ChipView(label: 'C0'),
+                        ),
+                        LakarGridItem(
+                          stretchWidth: false,
+                          child: ChipView(
+                            label: 'C1',
+                            arah: ChipViewArah.column,
+                            rata: ChipViewRata.start,
                           ),
                         ),
                         LakarGridItem(
                           stretchWidth: false,
-                          child: DecoratedBox(
-                            position: DecorationPosition.foreground,
-                            decoration: BoxDecoration(
-                              border: Border.all(
-                                color: Color(0xFFCBD5E1),
-                                width: 1,
-                                strokeAlign: BorderSide.strokeAlignInside,
-                              ),
-                              borderRadius: BorderRadius.circular(8),
-                            ),
-                            child: DecoratedBox(
-                              decoration: BoxDecoration(
-                                color: Color(0xFFF1F5F9),
-                                borderRadius: BorderRadius.circular(8),
-                              ),
-                              child: Padding(
-                                padding: EdgeInsets.symmetric(vertical: 6, horizontal: 10),
-                                child: Column(
-                                  mainAxisSize: MainAxisSize.min,
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  spacing: 6,
-                                  children: <Widget>[
-                                    SizedBox(
-                                      width: 16,
-                                      height: 16,
-                                      child: SvgPicture.string(
-                                        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="100%" height="100%" fill="none" stroke="#0369A1" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg>',
-                                        fit: BoxFit.fill,
-                                      ),
-                                    ),
-                                    Text(
-                                      'C1',
-                                      style: TextStyle(
-                                        fontFamily: 'Inter',
-                                        fontSize: 13,
-                                        fontWeight: FontWeight.w600,
-                                        height: 1.3846,
-                                        color: Color(0xFF0F172A),
-                                      ),
-                                      softWrap: false,
-                                      overflow: TextOverflow.visible,
-                                      textHeightBehavior: const TextHeightBehavior(
-                                        leadingDistribution: TextLeadingDistribution.even,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ),
+                          child: ChipView(
+                            label: 'C2',
+                            tone: ChipViewTone.triangleAlert,
+                            rata: ChipViewRata.end,
                           ),
                         ),
                         LakarGridItem(
                           stretchWidth: false,
-                          child: DecoratedBox(
-                            position: DecorationPosition.foreground,
-                            decoration: BoxDecoration(
-                              border: Border.all(
-                                color: Color(0xFFCBD5E1),
-                                width: 1,
-                                strokeAlign: BorderSide.strokeAlignInside,
-                              ),
-                              borderRadius: BorderRadius.circular(8),
-                            ),
-                            child: DecoratedBox(
-                              decoration: BoxDecoration(
-                                color: Color(0xFFF1F5F9),
-                                borderRadius: BorderRadius.circular(8),
-                              ),
-                              child: Padding(
-                                padding: EdgeInsets.symmetric(vertical: 6, horizontal: 10),
-                                child: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  crossAxisAlignment: CrossAxisAlignment.end,
-                                  spacing: 6,
-                                  children: <Widget>[
-                                    SizedBox(
-                                      width: 16,
-                                      height: 16,
-                                      child: SvgPicture.string(
-                                        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="100%" height="100%" fill="none" stroke="#0369A1" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/></svg>',
-                                        fit: BoxFit.fill,
-                                      ),
-                                    ),
-                                    Text(
-                                      'C2',
-                                      style: TextStyle(
-                                        fontFamily: 'Inter',
-                                        fontSize: 13,
-                                        fontWeight: FontWeight.w600,
-                                        height: 1.3846,
-                                        color: Color(0xFF0F172A),
-                                      ),
-                                      softWrap: false,
-                                      overflow: TextOverflow.visible,
-                                      textHeightBehavior: const TextHeightBehavior(
-                                        leadingDistribution: TextLeadingDistribution.even,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ),
+                          child: ChipView(
+                            label: 'C3',
+                            tone: ChipViewTone.triangleAlert,
+                            arah: ChipViewArah.column,
                           ),
                         ),
                         LakarGridItem(
                           stretchWidth: false,
-                          child: DecoratedBox(
-                            position: DecorationPosition.foreground,
-                            decoration: BoxDecoration(
-                              border: Border.all(
-                                color: Color(0xFFCBD5E1),
-                                width: 1,
-                                strokeAlign: BorderSide.strokeAlignInside,
-                              ),
-                              borderRadius: BorderRadius.circular(8),
-                            ),
-                            child: DecoratedBox(
-                              decoration: BoxDecoration(
-                                color: Color(0xFFF1F5F9),
-                                borderRadius: BorderRadius.circular(8),
-                              ),
-                              child: Padding(
-                                padding: EdgeInsets.symmetric(vertical: 6, horizontal: 10),
-                                child: Column(
-                                  mainAxisSize: MainAxisSize.min,
-                                  crossAxisAlignment: CrossAxisAlignment.center,
-                                  spacing: 6,
-                                  children: <Widget>[
-                                    SizedBox(
-                                      width: 16,
-                                      height: 16,
-                                      child: SvgPicture.string(
-                                        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="100%" height="100%" fill="none" stroke="#0369A1" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/></svg>',
-                                        fit: BoxFit.fill,
-                                      ),
-                                    ),
-                                    Text(
-                                      'C3',
-                                      style: TextStyle(
-                                        fontFamily: 'Inter',
-                                        fontSize: 13,
-                                        fontWeight: FontWeight.w600,
-                                        height: 1.3846,
-                                        color: Color(0xFF0F172A),
-                                      ),
-                                      softWrap: false,
-                                      overflow: TextOverflow.visible,
-                                      textHeightBehavior: const TextHeightBehavior(
-                                        leadingDistribution: TextLeadingDistribution.even,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ),
+                          child: ChipView(
+                            label: 'C4',
+                            tone: ChipViewTone.circleCheck,
+                            rata: ChipViewRata.start,
                           ),
                         ),
                         LakarGridItem(
                           stretchWidth: false,
-                          child: DecoratedBox(
-                            position: DecorationPosition.foreground,
-                            decoration: BoxDecoration(
-                              border: Border.all(
-                                color: Color(0xFFCBD5E1),
-                                width: 1,
-                                strokeAlign: BorderSide.strokeAlignInside,
-                              ),
-                              borderRadius: BorderRadius.circular(8),
-                            ),
-                            child: DecoratedBox(
-                              decoration: BoxDecoration(
-                                color: Color(0xFFF1F5F9),
-                                borderRadius: BorderRadius.circular(8),
-                              ),
-                              child: Padding(
-                                padding: EdgeInsets.symmetric(vertical: 6, horizontal: 10),
-                                child: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  spacing: 6,
-                                  children: <Widget>[
-                                    SizedBox(
-                                      width: 16,
-                                      height: 16,
-                                      child: SvgPicture.string(
-                                        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="100%" height="100%" fill="none" stroke="#0369A1" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="m16 9-5.5 5.5L8 12"/></svg>',
-                                        fit: BoxFit.fill,
-                                      ),
-                                    ),
-                                    Text(
-                                      'C4',
-                                      style: TextStyle(
-                                        fontFamily: 'Inter',
-                                        fontSize: 13,
-                                        fontWeight: FontWeight.w600,
-                                        height: 1.3846,
-                                        color: Color(0xFF0F172A),
-                                      ),
-                                      softWrap: false,
-                                      overflow: TextOverflow.visible,
-                                      textHeightBehavior: const TextHeightBehavior(
-                                        leadingDistribution: TextLeadingDistribution.even,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ),
+                          child: ChipView(
+                            label: 'C5',
+                            tone: ChipViewTone.circleCheck,
+                            arah: ChipViewArah.column,
+                            rata: ChipViewRata.end,
                           ),
                         ),
                         LakarGridItem(
                           stretchWidth: false,
-                          child: DecoratedBox(
-                            position: DecorationPosition.foreground,
-                            decoration: BoxDecoration(
-                              border: Border.all(
-                                color: Color(0xFFCBD5E1),
-                                width: 1,
-                                strokeAlign: BorderSide.strokeAlignInside,
-                              ),
-                              borderRadius: BorderRadius.circular(8),
-                            ),
-                            child: DecoratedBox(
-                              decoration: BoxDecoration(
-                                color: Color(0xFFF1F5F9),
-                                borderRadius: BorderRadius.circular(8),
-                              ),
-                              child: Padding(
-                                padding: EdgeInsets.symmetric(vertical: 6, horizontal: 10),
-                                child: Column(
-                                  mainAxisSize: MainAxisSize.min,
-                                  crossAxisAlignment: CrossAxisAlignment.end,
-                                  spacing: 6,
-                                  children: <Widget>[
-                                    SizedBox(
-                                      width: 16,
-                                      height: 16,
-                                      child: SvgPicture.string(
-                                        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="100%" height="100%" fill="none" stroke="#0369A1" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="m16 9-5.5 5.5L8 12"/></svg>',
-                                        fit: BoxFit.fill,
-                                      ),
-                                    ),
-                                    Text(
-                                      'C5',
-                                      style: TextStyle(
-                                        fontFamily: 'Inter',
-                                        fontSize: 13,
-                                        fontWeight: FontWeight.w600,
-                                        height: 1.3846,
-                                        color: Color(0xFF0F172A),
-                                      ),
-                                      softWrap: false,
-                                      overflow: TextOverflow.visible,
-                                      textHeightBehavior: const TextHeightBehavior(
-                                        leadingDistribution: TextLeadingDistribution.even,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ),
+                          child: ChipView(label: 'C6', detail: false),
+                        ),
+                        LakarGridItem(
+                          stretchWidth: false,
+                          child: ChipView(
+                            label: 'C7',
+                            detail: false,
+                            arah: ChipViewArah.column,
+                            rata: ChipViewRata.start,
                           ),
                         ),
                         LakarGridItem(
                           stretchWidth: false,
-                          child: DecoratedBox(
-                            position: DecorationPosition.foreground,
-                            decoration: BoxDecoration(
-                              border: Border.all(
-                                color: Color(0xFFCBD5E1),
-                                width: 1,
-                                strokeAlign: BorderSide.strokeAlignInside,
-                              ),
-                              borderRadius: BorderRadius.circular(8),
-                            ),
-                            child: DecoratedBox(
-                              decoration: BoxDecoration(
-                                color: Color(0xFFF1F5F9),
-                                borderRadius: BorderRadius.circular(8),
-                              ),
-                              child: Padding(
-                                padding: EdgeInsets.symmetric(vertical: 6, horizontal: 10),
-                                child: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  crossAxisAlignment: CrossAxisAlignment.center,
-                                  spacing: 6,
-                                  children: <Widget>[
-                                    SizedBox(
-                                      width: 16,
-                                      height: 16,
-                                      child: SvgPicture.string(
-                                        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="100%" height="100%" fill="none" stroke="#0369A1" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg>',
-                                        fit: BoxFit.fill,
-                                      ),
-                                    ),
-                                    Text(
-                                      'C6',
-                                      style: TextStyle(
-                                        fontFamily: 'Inter',
-                                        fontSize: 13,
-                                        fontWeight: FontWeight.w600,
-                                        height: 1.3846,
-                                        color: Color(0xFF0F172A),
-                                      ),
-                                      softWrap: false,
-                                      overflow: TextOverflow.visible,
-                                      textHeightBehavior: const TextHeightBehavior(
-                                        leadingDistribution: TextLeadingDistribution.even,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ),
+                          child: ChipView(
+                            label: 'C8',
+                            detail: false,
+                            tone: ChipViewTone.triangleAlert,
+                            rata: ChipViewRata.end,
                           ),
                         ),
                         LakarGridItem(
                           stretchWidth: false,
-                          child: DecoratedBox(
-                            position: DecorationPosition.foreground,
-                            decoration: BoxDecoration(
-                              border: Border.all(
-                                color: Color(0xFFCBD5E1),
-                                width: 1,
-                                strokeAlign: BorderSide.strokeAlignInside,
-                              ),
-                              borderRadius: BorderRadius.circular(8),
-                            ),
-                            child: DecoratedBox(
-                              decoration: BoxDecoration(
-                                color: Color(0xFFF1F5F9),
-                                borderRadius: BorderRadius.circular(8),
-                              ),
-                              child: Padding(
-                                padding: EdgeInsets.symmetric(vertical: 6, horizontal: 10),
-                                child: Column(
-                                  mainAxisSize: MainAxisSize.min,
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  spacing: 6,
-                                  children: <Widget>[
-                                    SizedBox(
-                                      width: 16,
-                                      height: 16,
-                                      child: SvgPicture.string(
-                                        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="100%" height="100%" fill="none" stroke="#0369A1" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg>',
-                                        fit: BoxFit.fill,
-                                      ),
-                                    ),
-                                    Text(
-                                      'C7',
-                                      style: TextStyle(
-                                        fontFamily: 'Inter',
-                                        fontSize: 13,
-                                        fontWeight: FontWeight.w600,
-                                        height: 1.3846,
-                                        color: Color(0xFF0F172A),
-                                      ),
-                                      softWrap: false,
-                                      overflow: TextOverflow.visible,
-                                      textHeightBehavior: const TextHeightBehavior(
-                                        leadingDistribution: TextLeadingDistribution.even,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ),
+                          child: ChipView(
+                            label: 'C9',
+                            detail: false,
+                            tone: ChipViewTone.triangleAlert,
+                            arah: ChipViewArah.column,
                           ),
                         ),
                         LakarGridItem(
                           stretchWidth: false,
-                          child: DecoratedBox(
-                            position: DecorationPosition.foreground,
-                            decoration: BoxDecoration(
-                              border: Border.all(
-                                color: Color(0xFFCBD5E1),
-                                width: 1,
-                                strokeAlign: BorderSide.strokeAlignInside,
-                              ),
-                              borderRadius: BorderRadius.circular(8),
-                            ),
-                            child: DecoratedBox(
-                              decoration: BoxDecoration(
-                                color: Color(0xFFF1F5F9),
-                                borderRadius: BorderRadius.circular(8),
-                              ),
-                              child: Padding(
-                                padding: EdgeInsets.symmetric(vertical: 6, horizontal: 10),
-                                child: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  crossAxisAlignment: CrossAxisAlignment.end,
-                                  spacing: 6,
-                                  children: <Widget>[
-                                    SizedBox(
-                                      width: 16,
-                                      height: 16,
-                                      child: SvgPicture.string(
-                                        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="100%" height="100%" fill="none" stroke="#0369A1" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/></svg>',
-                                        fit: BoxFit.fill,
-                                      ),
-                                    ),
-                                    Text(
-                                      'C8',
-                                      style: TextStyle(
-                                        fontFamily: 'Inter',
-                                        fontSize: 13,
-                                        fontWeight: FontWeight.w600,
-                                        height: 1.3846,
-                                        color: Color(0xFF0F172A),
-                                      ),
-                                      softWrap: false,
-                                      overflow: TextOverflow.visible,
-                                      textHeightBehavior: const TextHeightBehavior(
-                                        leadingDistribution: TextLeadingDistribution.even,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ),
+                          child: ChipView(
+                            label: 'C10',
+                            detail: false,
+                            tone: ChipViewTone.circleCheck,
+                            rata: ChipViewRata.start,
                           ),
                         ),
                         LakarGridItem(
                           stretchWidth: false,
-                          child: DecoratedBox(
-                            position: DecorationPosition.foreground,
-                            decoration: BoxDecoration(
-                              border: Border.all(
-                                color: Color(0xFFCBD5E1),
-                                width: 1,
-                                strokeAlign: BorderSide.strokeAlignInside,
-                              ),
-                              borderRadius: BorderRadius.circular(8),
-                            ),
-                            child: DecoratedBox(
-                              decoration: BoxDecoration(
-                                color: Color(0xFFF1F5F9),
-                                borderRadius: BorderRadius.circular(8),
-                              ),
-                              child: Padding(
-                                padding: EdgeInsets.symmetric(vertical: 6, horizontal: 10),
-                                child: Column(
-                                  mainAxisSize: MainAxisSize.min,
-                                  crossAxisAlignment: CrossAxisAlignment.center,
-                                  spacing: 6,
-                                  children: <Widget>[
-                                    SizedBox(
-                                      width: 16,
-                                      height: 16,
-                                      child: SvgPicture.string(
-                                        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="100%" height="100%" fill="none" stroke="#0369A1" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/></svg>',
-                                        fit: BoxFit.fill,
-                                      ),
-                                    ),
-                                    Text(
-                                      'C9',
-                                      style: TextStyle(
-                                        fontFamily: 'Inter',
-                                        fontSize: 13,
-                                        fontWeight: FontWeight.w600,
-                                        height: 1.3846,
-                                        color: Color(0xFF0F172A),
-                                      ),
-                                      softWrap: false,
-                                      overflow: TextOverflow.visible,
-                                      textHeightBehavior: const TextHeightBehavior(
-                                        leadingDistribution: TextLeadingDistribution.even,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ),
+                          child: ChipView(
+                            label: 'C11',
+                            detail: false,
+                            tone: ChipViewTone.circleCheck,
+                            arah: ChipViewArah.column,
+                            rata: ChipViewRata.end,
                           ),
                         ),
                         LakarGridItem(
                           stretchWidth: false,
-                          child: DecoratedBox(
-                            position: DecorationPosition.foreground,
-                            decoration: BoxDecoration(
-                              border: Border.all(
-                                color: Color(0xFFCBD5E1),
-                                width: 1,
-                                strokeAlign: BorderSide.strokeAlignInside,
-                              ),
-                              borderRadius: BorderRadius.circular(8),
-                            ),
-                            child: DecoratedBox(
-                              decoration: BoxDecoration(
-                                color: Color(0xFFF1F5F9),
-                                borderRadius: BorderRadius.circular(8),
-                              ),
-                              child: Padding(
-                                padding: EdgeInsets.symmetric(vertical: 6, horizontal: 10),
-                                child: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  spacing: 6,
-                                  children: <Widget>[
-                                    SizedBox(
-                                      width: 16,
-                                      height: 16,
-                                      child: SvgPicture.string(
-                                        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="100%" height="100%" fill="none" stroke="#0369A1" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="m16 9-5.5 5.5L8 12"/></svg>',
-                                        fit: BoxFit.fill,
-                                      ),
-                                    ),
-                                    Text(
-                                      'C10',
-                                      style: TextStyle(
-                                        fontFamily: 'Inter',
-                                        fontSize: 13,
-                                        fontWeight: FontWeight.w600,
-                                        height: 1.3846,
-                                        color: Color(0xFF0F172A),
-                                      ),
-                                      softWrap: false,
-                                      overflow: TextOverflow.visible,
-                                      textHeightBehavior: const TextHeightBehavior(
-                                        leadingDistribution: TextLeadingDistribution.even,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ),
+                          child: ChipView(label: 'C12', open: true),
+                        ),
+                        LakarGridItem(
+                          stretchWidth: false,
+                          child: ChipView(
+                            label: 'C13',
+                            open: true,
+                            arah: ChipViewArah.column,
+                            rata: ChipViewRata.start,
                           ),
                         ),
                         LakarGridItem(
                           stretchWidth: false,
-                          child: DecoratedBox(
-                            position: DecorationPosition.foreground,
-                            decoration: BoxDecoration(
-                              border: Border.all(
-                                color: Color(0xFFCBD5E1),
-                                width: 1,
-                                strokeAlign: BorderSide.strokeAlignInside,
-                              ),
-                              borderRadius: BorderRadius.circular(8),
-                            ),
-                            child: DecoratedBox(
-                              decoration: BoxDecoration(
-                                color: Color(0xFFF1F5F9),
-                                borderRadius: BorderRadius.circular(8),
-                              ),
-                              child: Padding(
-                                padding: EdgeInsets.symmetric(vertical: 6, horizontal: 10),
-                                child: Column(
-                                  mainAxisSize: MainAxisSize.min,
-                                  crossAxisAlignment: CrossAxisAlignment.end,
-                                  spacing: 6,
-                                  children: <Widget>[
-                                    SizedBox(
-                                      width: 16,
-                                      height: 16,
-                                      child: SvgPicture.string(
-                                        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="100%" height="100%" fill="none" stroke="#0369A1" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="m16 9-5.5 5.5L8 12"/></svg>',
-                                        fit: BoxFit.fill,
-                                      ),
-                                    ),
-                                    Text(
-                                      'C11',
-                                      style: TextStyle(
-                                        fontFamily: 'Inter',
-                                        fontSize: 13,
-                                        fontWeight: FontWeight.w600,
-                                        height: 1.3846,
-                                        color: Color(0xFF0F172A),
-                                      ),
-                                      softWrap: false,
-                                      overflow: TextOverflow.visible,
-                                      textHeightBehavior: const TextHeightBehavior(
-                                        leadingDistribution: TextLeadingDistribution.even,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ),
+                          child: ChipView(
+                            label: 'C14',
+                            open: true,
+                            tone: ChipViewTone.triangleAlert,
+                            rata: ChipViewRata.end,
                           ),
                         ),
                         LakarGridItem(
                           stretchWidth: false,
-                          child: DecoratedBox(
-                            position: DecorationPosition.foreground,
-                            decoration: BoxDecoration(
-                              border: Border.all(
-                                color: Color(0xFFCBD5E1),
-                                width: 1,
-                                strokeAlign: BorderSide.strokeAlignInside,
-                              ),
-                              borderRadius: BorderRadius.circular(8),
-                            ),
-                            child: DecoratedBox(
-                              decoration: BoxDecoration(
-                                color: Color(0xFFF1F5F9),
-                                borderRadius: BorderRadius.circular(8),
-                              ),
-                              child: Padding(
-                                padding: EdgeInsets.symmetric(vertical: 6, horizontal: 10),
-                                child: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  crossAxisAlignment: CrossAxisAlignment.center,
-                                  spacing: 6,
-                                  children: <Widget>[
-                                    SizedBox(
-                                      width: 16,
-                                      height: 16,
-                                      child: SvgPicture.string(
-                                        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="100%" height="100%" fill="none" stroke="#0369A1" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg>',
-                                        fit: BoxFit.fill,
-                                      ),
-                                    ),
-                                    Text(
-                                      'C12',
-                                      style: TextStyle(
-                                        fontFamily: 'Inter',
-                                        fontSize: 13,
-                                        fontWeight: FontWeight.w600,
-                                        height: 1.3846,
-                                        color: Color(0xFF0F172A),
-                                      ),
-                                      softWrap: false,
-                                      overflow: TextOverflow.visible,
-                                      textHeightBehavior: const TextHeightBehavior(
-                                        leadingDistribution: TextLeadingDistribution.even,
-                                      ),
-                                    ),
-                                    DecoratedBox(
-                                      decoration: BoxDecoration(
-                                        color: Color(0xFFE0F2FE),
-                                        borderRadius: BorderRadius.circular(6),
-                                      ),
-                                      child: Padding(
-                                        padding: EdgeInsets.symmetric(vertical: 2, horizontal: 6),
-                                        child: Row(
-                                          mainAxisSize: MainAxisSize.min,
-                                          crossAxisAlignment: CrossAxisAlignment.center,
-                                          spacing: 4,
-                                          children: <Widget>[
-                                            SizedBox(
-                                              width: 12,
-                                              height: 12,
-                                              child: SvgPicture.string(
-                                                '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="100%" height="100%" fill="none" stroke="#0369A1" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg>',
-                                                fit: BoxFit.fill,
-                                              ),
-                                            ),
-                                            Text(
-                                              'more',
-                                              style: TextStyle(
-                                                fontFamily: 'Inter',
-                                                fontSize: 11,
-                                                fontWeight: FontWeight.w400,
-                                                height: 1.2727,
-                                                color: Color(0xFF0369A1),
-                                              ),
-                                              softWrap: false,
-                                              overflow: TextOverflow.visible,
-                                              textHeightBehavior: const TextHeightBehavior(
-                                                leadingDistribution: TextLeadingDistribution.even,
-                                              ),
-                                            ),
-                                          ],
-                                        ),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ),
+                          child: ChipView(
+                            label: 'C15',
+                            open: true,
+                            tone: ChipViewTone.triangleAlert,
+                            arah: ChipViewArah.column,
                           ),
                         ),
                         LakarGridItem(
                           stretchWidth: false,
-                          child: DecoratedBox(
-                            position: DecorationPosition.foreground,
-                            decoration: BoxDecoration(
-                              border: Border.all(
-                                color: Color(0xFFCBD5E1),
-                                width: 1,
-                                strokeAlign: BorderSide.strokeAlignInside,
-                              ),
-                              borderRadius: BorderRadius.circular(8),
-                            ),
-                            child: DecoratedBox(
-                              decoration: BoxDecoration(
-                                color: Color(0xFFF1F5F9),
-                                borderRadius: BorderRadius.circular(8),
-                              ),
-                              child: Padding(
-                                padding: EdgeInsets.symmetric(vertical: 6, horizontal: 10),
-                                child: Column(
-                                  mainAxisSize: MainAxisSize.min,
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  spacing: 6,
-                                  children: <Widget>[
-                                    SizedBox(
-                                      width: 16,
-                                      height: 16,
-                                      child: SvgPicture.string(
-                                        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="100%" height="100%" fill="none" stroke="#0369A1" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg>',
-                                        fit: BoxFit.fill,
-                                      ),
-                                    ),
-                                    Text(
-                                      'C13',
-                                      style: TextStyle(
-                                        fontFamily: 'Inter',
-                                        fontSize: 13,
-                                        fontWeight: FontWeight.w600,
-                                        height: 1.3846,
-                                        color: Color(0xFF0F172A),
-                                      ),
-                                      softWrap: false,
-                                      overflow: TextOverflow.visible,
-                                      textHeightBehavior: const TextHeightBehavior(
-                                        leadingDistribution: TextLeadingDistribution.even,
-                                      ),
-                                    ),
-                                    DecoratedBox(
-                                      decoration: BoxDecoration(
-                                        color: Color(0xFFE0F2FE),
-                                        borderRadius: BorderRadius.circular(6),
-                                      ),
-                                      child: Padding(
-                                        padding: EdgeInsets.symmetric(vertical: 2, horizontal: 6),
-                                        child: Column(
-                                          mainAxisSize: MainAxisSize.min,
-                                          crossAxisAlignment: CrossAxisAlignment.center,
-                                          spacing: 4,
-                                          children: <Widget>[
-                                            SizedBox(
-                                              width: 12,
-                                              height: 12,
-                                              child: SvgPicture.string(
-                                                '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="100%" height="100%" fill="none" stroke="#0369A1" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg>',
-                                                fit: BoxFit.fill,
-                                              ),
-                                            ),
-                                            Text(
-                                              'more',
-                                              style: TextStyle(
-                                                fontFamily: 'Inter',
-                                                fontSize: 11,
-                                                fontWeight: FontWeight.w400,
-                                                height: 1.2727,
-                                                color: Color(0xFF0369A1),
-                                              ),
-                                              softWrap: false,
-                                              overflow: TextOverflow.visible,
-                                              textHeightBehavior: const TextHeightBehavior(
-                                                leadingDistribution: TextLeadingDistribution.even,
-                                              ),
-                                            ),
-                                          ],
-                                        ),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ),
+                          child: ChipView(
+                            label: 'C16',
+                            open: true,
+                            tone: ChipViewTone.circleCheck,
+                            rata: ChipViewRata.start,
                           ),
                         ),
                         LakarGridItem(
                           stretchWidth: false,
-                          child: DecoratedBox(
-                            position: DecorationPosition.foreground,
-                            decoration: BoxDecoration(
-                              border: Border.all(
-                                color: Color(0xFFCBD5E1),
-                                width: 1,
-                                strokeAlign: BorderSide.strokeAlignInside,
-                              ),
-                              borderRadius: BorderRadius.circular(8),
-                            ),
-                            child: DecoratedBox(
-                              decoration: BoxDecoration(
-                                color: Color(0xFFF1F5F9),
-                                borderRadius: BorderRadius.circular(8),
-                              ),
-                              child: Padding(
-                                padding: EdgeInsets.symmetric(vertical: 6, horizontal: 10),
-                                child: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  crossAxisAlignment: CrossAxisAlignment.end,
-                                  spacing: 6,
-                                  children: <Widget>[
-                                    SizedBox(
-                                      width: 16,
-                                      height: 16,
-                                      child: SvgPicture.string(
-                                        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="100%" height="100%" fill="none" stroke="#0369A1" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/></svg>',
-                                        fit: BoxFit.fill,
-                                      ),
-                                    ),
-                                    Text(
-                                      'C14',
-                                      style: TextStyle(
-                                        fontFamily: 'Inter',
-                                        fontSize: 13,
-                                        fontWeight: FontWeight.w600,
-                                        height: 1.3846,
-                                        color: Color(0xFF0F172A),
-                                      ),
-                                      softWrap: false,
-                                      overflow: TextOverflow.visible,
-                                      textHeightBehavior: const TextHeightBehavior(
-                                        leadingDistribution: TextLeadingDistribution.even,
-                                      ),
-                                    ),
-                                    DecoratedBox(
-                                      decoration: BoxDecoration(
-                                        color: Color(0xFFE0F2FE),
-                                        borderRadius: BorderRadius.circular(6),
-                                      ),
-                                      child: Padding(
-                                        padding: EdgeInsets.symmetric(vertical: 2, horizontal: 6),
-                                        child: Row(
-                                          mainAxisSize: MainAxisSize.min,
-                                          crossAxisAlignment: CrossAxisAlignment.center,
-                                          spacing: 4,
-                                          children: <Widget>[
-                                            SizedBox(
-                                              width: 12,
-                                              height: 12,
-                                              child: SvgPicture.string(
-                                                '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="100%" height="100%" fill="none" stroke="#0369A1" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/></svg>',
-                                                fit: BoxFit.fill,
-                                              ),
-                                            ),
-                                            Text(
-                                              'more',
-                                              style: TextStyle(
-                                                fontFamily: 'Inter',
-                                                fontSize: 11,
-                                                fontWeight: FontWeight.w400,
-                                                height: 1.2727,
-                                                color: Color(0xFF0369A1),
-                                              ),
-                                              softWrap: false,
-                                              overflow: TextOverflow.visible,
-                                              textHeightBehavior: const TextHeightBehavior(
-                                                leadingDistribution: TextLeadingDistribution.even,
-                                              ),
-                                            ),
-                                          ],
-                                        ),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ),
+                          child: ChipView(
+                            label: 'C17',
+                            open: true,
+                            tone: ChipViewTone.circleCheck,
+                            arah: ChipViewArah.column,
+                            rata: ChipViewRata.end,
                           ),
                         ),
                         LakarGridItem(
                           stretchWidth: false,
-                          child: DecoratedBox(
-                            position: DecorationPosition.foreground,
-                            decoration: BoxDecoration(
-                              border: Border.all(
-                                color: Color(0xFFCBD5E1),
-                                width: 1,
-                                strokeAlign: BorderSide.strokeAlignInside,
-                              ),
-                              borderRadius: BorderRadius.circular(8),
-                            ),
-                            child: DecoratedBox(
-                              decoration: BoxDecoration(
-                                color: Color(0xFFF1F5F9),
-                                borderRadius: BorderRadius.circular(8),
-                              ),
-                              child: Padding(
-                                padding: EdgeInsets.symmetric(vertical: 6, horizontal: 10),
-                                child: Column(
-                                  mainAxisSize: MainAxisSize.min,
-                                  crossAxisAlignment: CrossAxisAlignment.center,
-                                  spacing: 6,
-                                  children: <Widget>[
-                                    SizedBox(
-                                      width: 16,
-                                      height: 16,
-                                      child: SvgPicture.string(
-                                        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="100%" height="100%" fill="none" stroke="#0369A1" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/></svg>',
-                                        fit: BoxFit.fill,
-                                      ),
-                                    ),
-                                    Text(
-                                      'C15',
-                                      style: TextStyle(
-                                        fontFamily: 'Inter',
-                                        fontSize: 13,
-                                        fontWeight: FontWeight.w600,
-                                        height: 1.3846,
-                                        color: Color(0xFF0F172A),
-                                      ),
-                                      softWrap: false,
-                                      overflow: TextOverflow.visible,
-                                      textHeightBehavior: const TextHeightBehavior(
-                                        leadingDistribution: TextLeadingDistribution.even,
-                                      ),
-                                    ),
-                                    DecoratedBox(
-                                      decoration: BoxDecoration(
-                                        color: Color(0xFFE0F2FE),
-                                        borderRadius: BorderRadius.circular(6),
-                                      ),
-                                      child: Padding(
-                                        padding: EdgeInsets.symmetric(vertical: 2, horizontal: 6),
-                                        child: Column(
-                                          mainAxisSize: MainAxisSize.min,
-                                          crossAxisAlignment: CrossAxisAlignment.center,
-                                          spacing: 4,
-                                          children: <Widget>[
-                                            SizedBox(
-                                              width: 12,
-                                              height: 12,
-                                              child: SvgPicture.string(
-                                                '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="100%" height="100%" fill="none" stroke="#0369A1" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/></svg>',
-                                                fit: BoxFit.fill,
-                                              ),
-                                            ),
-                                            Text(
-                                              'more',
-                                              style: TextStyle(
-                                                fontFamily: 'Inter',
-                                                fontSize: 11,
-                                                fontWeight: FontWeight.w400,
-                                                height: 1.2727,
-                                                color: Color(0xFF0369A1),
-                                              ),
-                                              softWrap: false,
-                                              overflow: TextOverflow.visible,
-                                              textHeightBehavior: const TextHeightBehavior(
-                                                leadingDistribution: TextLeadingDistribution.even,
-                                              ),
-                                            ),
-                                          ],
-                                        ),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ),
+                          child: ChipView(
+                            label: 'C18',
+                            open: true,
+                            detail: false,
                           ),
                         ),
                         LakarGridItem(
                           stretchWidth: false,
-                          child: DecoratedBox(
-                            position: DecorationPosition.foreground,
-                            decoration: BoxDecoration(
-                              border: Border.all(
-                                color: Color(0xFFCBD5E1),
-                                width: 1,
-                                strokeAlign: BorderSide.strokeAlignInside,
-                              ),
-                              borderRadius: BorderRadius.circular(8),
-                            ),
-                            child: DecoratedBox(
-                              decoration: BoxDecoration(
-                                color: Color(0xFFF1F5F9),
-                                borderRadius: BorderRadius.circular(8),
-                              ),
-                              child: Padding(
-                                padding: EdgeInsets.symmetric(vertical: 6, horizontal: 10),
-                                child: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  spacing: 6,
-                                  children: <Widget>[
-                                    SizedBox(
-                                      width: 16,
-                                      height: 16,
-                                      child: SvgPicture.string(
-                                        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="100%" height="100%" fill="none" stroke="#0369A1" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="m16 9-5.5 5.5L8 12"/></svg>',
-                                        fit: BoxFit.fill,
-                                      ),
-                                    ),
-                                    Text(
-                                      'C16',
-                                      style: TextStyle(
-                                        fontFamily: 'Inter',
-                                        fontSize: 13,
-                                        fontWeight: FontWeight.w600,
-                                        height: 1.3846,
-                                        color: Color(0xFF0F172A),
-                                      ),
-                                      softWrap: false,
-                                      overflow: TextOverflow.visible,
-                                      textHeightBehavior: const TextHeightBehavior(
-                                        leadingDistribution: TextLeadingDistribution.even,
-                                      ),
-                                    ),
-                                    DecoratedBox(
-                                      decoration: BoxDecoration(
-                                        color: Color(0xFFE0F2FE),
-                                        borderRadius: BorderRadius.circular(6),
-                                      ),
-                                      child: Padding(
-                                        padding: EdgeInsets.symmetric(vertical: 2, horizontal: 6),
-                                        child: Row(
-                                          mainAxisSize: MainAxisSize.min,
-                                          crossAxisAlignment: CrossAxisAlignment.center,
-                                          spacing: 4,
-                                          children: <Widget>[
-                                            SizedBox(
-                                              width: 12,
-                                              height: 12,
-                                              child: SvgPicture.string(
-                                                '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="100%" height="100%" fill="none" stroke="#0369A1" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="m16 9-5.5 5.5L8 12"/></svg>',
-                                                fit: BoxFit.fill,
-                                              ),
-                                            ),
-                                            Text(
-                                              'more',
-                                              style: TextStyle(
-                                                fontFamily: 'Inter',
-                                                fontSize: 11,
-                                                fontWeight: FontWeight.w400,
-                                                height: 1.2727,
-                                                color: Color(0xFF0369A1),
-                                              ),
-                                              softWrap: false,
-                                              overflow: TextOverflow.visible,
-                                              textHeightBehavior: const TextHeightBehavior(
-                                                leadingDistribution: TextLeadingDistribution.even,
-                                              ),
-                                            ),
-                                          ],
-                                        ),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ),
+                          child: ChipView(
+                            label: 'C19',
+                            open: true,
+                            detail: false,
+                            arah: ChipViewArah.column,
+                            rata: ChipViewRata.start,
                           ),
                         ),
                         LakarGridItem(
                           stretchWidth: false,
-                          child: DecoratedBox(
-                            position: DecorationPosition.foreground,
-                            decoration: BoxDecoration(
-                              border: Border.all(
-                                color: Color(0xFFCBD5E1),
-                                width: 1,
-                                strokeAlign: BorderSide.strokeAlignInside,
-                              ),
-                              borderRadius: BorderRadius.circular(8),
-                            ),
-                            child: DecoratedBox(
-                              decoration: BoxDecoration(
-                                color: Color(0xFFF1F5F9),
-                                borderRadius: BorderRadius.circular(8),
-                              ),
-                              child: Padding(
-                                padding: EdgeInsets.symmetric(vertical: 6, horizontal: 10),
-                                child: Column(
-                                  mainAxisSize: MainAxisSize.min,
-                                  crossAxisAlignment: CrossAxisAlignment.end,
-                                  spacing: 6,
-                                  children: <Widget>[
-                                    SizedBox(
-                                      width: 16,
-                                      height: 16,
-                                      child: SvgPicture.string(
-                                        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="100%" height="100%" fill="none" stroke="#0369A1" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="m16 9-5.5 5.5L8 12"/></svg>',
-                                        fit: BoxFit.fill,
-                                      ),
-                                    ),
-                                    Text(
-                                      'C17',
-                                      style: TextStyle(
-                                        fontFamily: 'Inter',
-                                        fontSize: 13,
-                                        fontWeight: FontWeight.w600,
-                                        height: 1.3846,
-                                        color: Color(0xFF0F172A),
-                                      ),
-                                      softWrap: false,
-                                      overflow: TextOverflow.visible,
-                                      textHeightBehavior: const TextHeightBehavior(
-                                        leadingDistribution: TextLeadingDistribution.even,
-                                      ),
-                                    ),
-                                    DecoratedBox(
-                                      decoration: BoxDecoration(
-                                        color: Color(0xFFE0F2FE),
-                                        borderRadius: BorderRadius.circular(6),
-                                      ),
-                                      child: Padding(
-                                        padding: EdgeInsets.symmetric(vertical: 2, horizontal: 6),
-                                        child: Column(
-                                          mainAxisSize: MainAxisSize.min,
-                                          crossAxisAlignment: CrossAxisAlignment.center,
-                                          spacing: 4,
-                                          children: <Widget>[
-                                            SizedBox(
-                                              width: 12,
-                                              height: 12,
-                                              child: SvgPicture.string(
-                                                '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="100%" height="100%" fill="none" stroke="#0369A1" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="m16 9-5.5 5.5L8 12"/></svg>',
-                                                fit: BoxFit.fill,
-                                              ),
-                                            ),
-                                            Text(
-                                              'more',
-                                              style: TextStyle(
-                                                fontFamily: 'Inter',
-                                                fontSize: 11,
-                                                fontWeight: FontWeight.w400,
-                                                height: 1.2727,
-                                                color: Color(0xFF0369A1),
-                                              ),
-                                              softWrap: false,
-                                              overflow: TextOverflow.visible,
-                                              textHeightBehavior: const TextHeightBehavior(
-                                                leadingDistribution: TextLeadingDistribution.even,
-                                              ),
-                                            ),
-                                          ],
-                                        ),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ),
+                          child: ChipView(
+                            label: 'C20',
+                            open: true,
+                            detail: false,
+                            tone: ChipViewTone.triangleAlert,
+                            rata: ChipViewRata.end,
                           ),
                         ),
                         LakarGridItem(
                           stretchWidth: false,
-                          child: DecoratedBox(
-                            position: DecorationPosition.foreground,
-                            decoration: BoxDecoration(
-                              border: Border.all(
-                                color: Color(0xFFCBD5E1),
-                                width: 1,
-                                strokeAlign: BorderSide.strokeAlignInside,
-                              ),
-                              borderRadius: BorderRadius.circular(8),
-                            ),
-                            child: DecoratedBox(
-                              decoration: BoxDecoration(
-                                color: Color(0xFFF1F5F9),
-                                borderRadius: BorderRadius.circular(8),
-                              ),
-                              child: Padding(
-                                padding: EdgeInsets.symmetric(vertical: 6, horizontal: 10),
-                                child: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  crossAxisAlignment: CrossAxisAlignment.center,
-                                  spacing: 6,
-                                  children: <Widget>[
-                                    SizedBox(
-                                      width: 16,
-                                      height: 16,
-                                      child: SvgPicture.string(
-                                        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="100%" height="100%" fill="none" stroke="#0369A1" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg>',
-                                        fit: BoxFit.fill,
-                                      ),
-                                    ),
-                                    Text(
-                                      'C18',
-                                      style: TextStyle(
-                                        fontFamily: 'Inter',
-                                        fontSize: 13,
-                                        fontWeight: FontWeight.w600,
-                                        height: 1.3846,
-                                        color: Color(0xFF0F172A),
-                                      ),
-                                      softWrap: false,
-                                      overflow: TextOverflow.visible,
-                                      textHeightBehavior: const TextHeightBehavior(
-                                        leadingDistribution: TextLeadingDistribution.even,
-                                      ),
-                                    ),
-                                    DecoratedBox(
-                                      decoration: BoxDecoration(
-                                        color: Color(0xFFE0F2FE),
-                                        borderRadius: BorderRadius.circular(6),
-                                      ),
-                                      child: Padding(
-                                        padding: EdgeInsets.symmetric(vertical: 2, horizontal: 6),
-                                        child: Row(
-                                          mainAxisSize: MainAxisSize.min,
-                                          crossAxisAlignment: CrossAxisAlignment.center,
-                                          spacing: 4,
-                                          children: <Widget>[
-                                            SizedBox(
-                                              width: 12,
-                                              height: 12,
-                                              child: SvgPicture.string(
-                                                '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="100%" height="100%" fill="none" stroke="#0369A1" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg>',
-                                                fit: BoxFit.fill,
-                                              ),
-                                            ),
-                                          ],
-                                        ),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ),
+                          child: ChipView(
+                            label: 'C21',
+                            open: true,
+                            detail: false,
+                            tone: ChipViewTone.triangleAlert,
+                            arah: ChipViewArah.column,
                           ),
                         ),
                         LakarGridItem(
                           stretchWidth: false,
-                          child: DecoratedBox(
-                            position: DecorationPosition.foreground,
-                            decoration: BoxDecoration(
-                              border: Border.all(
-                                color: Color(0xFFCBD5E1),
-                                width: 1,
-                                strokeAlign: BorderSide.strokeAlignInside,
-                              ),
-                              borderRadius: BorderRadius.circular(8),
-                            ),
-                            child: DecoratedBox(
-                              decoration: BoxDecoration(
-                                color: Color(0xFFF1F5F9),
-                                borderRadius: BorderRadius.circular(8),
-                              ),
-                              child: Padding(
-                                padding: EdgeInsets.symmetric(vertical: 6, horizontal: 10),
-                                child: Column(
-                                  mainAxisSize: MainAxisSize.min,
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  spacing: 6,
-                                  children: <Widget>[
-                                    SizedBox(
-                                      width: 16,
-                                      height: 16,
-                                      child: SvgPicture.string(
-                                        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="100%" height="100%" fill="none" stroke="#0369A1" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg>',
-                                        fit: BoxFit.fill,
-                                      ),
-                                    ),
-                                    Text(
-                                      'C19',
-                                      style: TextStyle(
-                                        fontFamily: 'Inter',
-                                        fontSize: 13,
-                                        fontWeight: FontWeight.w600,
-                                        height: 1.3846,
-                                        color: Color(0xFF0F172A),
-                                      ),
-                                      softWrap: false,
-                                      overflow: TextOverflow.visible,
-                                      textHeightBehavior: const TextHeightBehavior(
-                                        leadingDistribution: TextLeadingDistribution.even,
-                                      ),
-                                    ),
-                                    DecoratedBox(
-                                      decoration: BoxDecoration(
-                                        color: Color(0xFFE0F2FE),
-                                        borderRadius: BorderRadius.circular(6),
-                                      ),
-                                      child: Padding(
-                                        padding: EdgeInsets.symmetric(vertical: 2, horizontal: 6),
-                                        child: Column(
-                                          mainAxisSize: MainAxisSize.min,
-                                          crossAxisAlignment: CrossAxisAlignment.center,
-                                          spacing: 4,
-                                          children: <Widget>[
-                                            SizedBox(
-                                              width: 12,
-                                              height: 12,
-                                              child: SvgPicture.string(
-                                                '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="100%" height="100%" fill="none" stroke="#0369A1" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg>',
-                                                fit: BoxFit.fill,
-                                              ),
-                                            ),
-                                          ],
-                                        ),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ),
+                          child: ChipView(
+                            label: 'C22',
+                            open: true,
+                            detail: false,
+                            tone: ChipViewTone.circleCheck,
+                            rata: ChipViewRata.start,
                           ),
                         ),
                         LakarGridItem(
                           stretchWidth: false,
-                          child: DecoratedBox(
-                            position: DecorationPosition.foreground,
-                            decoration: BoxDecoration(
-                              border: Border.all(
-                                color: Color(0xFFCBD5E1),
-                                width: 1,
-                                strokeAlign: BorderSide.strokeAlignInside,
-                              ),
-                              borderRadius: BorderRadius.circular(8),
-                            ),
-                            child: DecoratedBox(
-                              decoration: BoxDecoration(
-                                color: Color(0xFFF1F5F9),
-                                borderRadius: BorderRadius.circular(8),
-                              ),
-                              child: Padding(
-                                padding: EdgeInsets.symmetric(vertical: 6, horizontal: 10),
-                                child: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  crossAxisAlignment: CrossAxisAlignment.end,
-                                  spacing: 6,
-                                  children: <Widget>[
-                                    SizedBox(
-                                      width: 16,
-                                      height: 16,
-                                      child: SvgPicture.string(
-                                        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="100%" height="100%" fill="none" stroke="#0369A1" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/></svg>',
-                                        fit: BoxFit.fill,
-                                      ),
-                                    ),
-                                    Text(
-                                      'C20',
-                                      style: TextStyle(
-                                        fontFamily: 'Inter',
-                                        fontSize: 13,
-                                        fontWeight: FontWeight.w600,
-                                        height: 1.3846,
-                                        color: Color(0xFF0F172A),
-                                      ),
-                                      softWrap: false,
-                                      overflow: TextOverflow.visible,
-                                      textHeightBehavior: const TextHeightBehavior(
-                                        leadingDistribution: TextLeadingDistribution.even,
-                                      ),
-                                    ),
-                                    DecoratedBox(
-                                      decoration: BoxDecoration(
-                                        color: Color(0xFFE0F2FE),
-                                        borderRadius: BorderRadius.circular(6),
-                                      ),
-                                      child: Padding(
-                                        padding: EdgeInsets.symmetric(vertical: 2, horizontal: 6),
-                                        child: Row(
-                                          mainAxisSize: MainAxisSize.min,
-                                          crossAxisAlignment: CrossAxisAlignment.center,
-                                          spacing: 4,
-                                          children: <Widget>[
-                                            SizedBox(
-                                              width: 12,
-                                              height: 12,
-                                              child: SvgPicture.string(
-                                                '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="100%" height="100%" fill="none" stroke="#0369A1" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/></svg>',
-                                                fit: BoxFit.fill,
-                                              ),
-                                            ),
-                                          ],
-                                        ),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                        LakarGridItem(
-                          stretchWidth: false,
-                          child: DecoratedBox(
-                            position: DecorationPosition.foreground,
-                            decoration: BoxDecoration(
-                              border: Border.all(
-                                color: Color(0xFFCBD5E1),
-                                width: 1,
-                                strokeAlign: BorderSide.strokeAlignInside,
-                              ),
-                              borderRadius: BorderRadius.circular(8),
-                            ),
-                            child: DecoratedBox(
-                              decoration: BoxDecoration(
-                                color: Color(0xFFF1F5F9),
-                                borderRadius: BorderRadius.circular(8),
-                              ),
-                              child: Padding(
-                                padding: EdgeInsets.symmetric(vertical: 6, horizontal: 10),
-                                child: Column(
-                                  mainAxisSize: MainAxisSize.min,
-                                  crossAxisAlignment: CrossAxisAlignment.center,
-                                  spacing: 6,
-                                  children: <Widget>[
-                                    SizedBox(
-                                      width: 16,
-                                      height: 16,
-                                      child: SvgPicture.string(
-                                        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="100%" height="100%" fill="none" stroke="#0369A1" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/></svg>',
-                                        fit: BoxFit.fill,
-                                      ),
-                                    ),
-                                    Text(
-                                      'C21',
-                                      style: TextStyle(
-                                        fontFamily: 'Inter',
-                                        fontSize: 13,
-                                        fontWeight: FontWeight.w600,
-                                        height: 1.3846,
-                                        color: Color(0xFF0F172A),
-                                      ),
-                                      softWrap: false,
-                                      overflow: TextOverflow.visible,
-                                      textHeightBehavior: const TextHeightBehavior(
-                                        leadingDistribution: TextLeadingDistribution.even,
-                                      ),
-                                    ),
-                                    DecoratedBox(
-                                      decoration: BoxDecoration(
-                                        color: Color(0xFFE0F2FE),
-                                        borderRadius: BorderRadius.circular(6),
-                                      ),
-                                      child: Padding(
-                                        padding: EdgeInsets.symmetric(vertical: 2, horizontal: 6),
-                                        child: Column(
-                                          mainAxisSize: MainAxisSize.min,
-                                          crossAxisAlignment: CrossAxisAlignment.center,
-                                          spacing: 4,
-                                          children: <Widget>[
-                                            SizedBox(
-                                              width: 12,
-                                              height: 12,
-                                              child: SvgPicture.string(
-                                                '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="100%" height="100%" fill="none" stroke="#0369A1" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/></svg>',
-                                                fit: BoxFit.fill,
-                                              ),
-                                            ),
-                                          ],
-                                        ),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                        LakarGridItem(
-                          stretchWidth: false,
-                          child: DecoratedBox(
-                            position: DecorationPosition.foreground,
-                            decoration: BoxDecoration(
-                              border: Border.all(
-                                color: Color(0xFFCBD5E1),
-                                width: 1,
-                                strokeAlign: BorderSide.strokeAlignInside,
-                              ),
-                              borderRadius: BorderRadius.circular(8),
-                            ),
-                            child: DecoratedBox(
-                              decoration: BoxDecoration(
-                                color: Color(0xFFF1F5F9),
-                                borderRadius: BorderRadius.circular(8),
-                              ),
-                              child: Padding(
-                                padding: EdgeInsets.symmetric(vertical: 6, horizontal: 10),
-                                child: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  spacing: 6,
-                                  children: <Widget>[
-                                    SizedBox(
-                                      width: 16,
-                                      height: 16,
-                                      child: SvgPicture.string(
-                                        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="100%" height="100%" fill="none" stroke="#0369A1" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="m16 9-5.5 5.5L8 12"/></svg>',
-                                        fit: BoxFit.fill,
-                                      ),
-                                    ),
-                                    Text(
-                                      'C22',
-                                      style: TextStyle(
-                                        fontFamily: 'Inter',
-                                        fontSize: 13,
-                                        fontWeight: FontWeight.w600,
-                                        height: 1.3846,
-                                        color: Color(0xFF0F172A),
-                                      ),
-                                      softWrap: false,
-                                      overflow: TextOverflow.visible,
-                                      textHeightBehavior: const TextHeightBehavior(
-                                        leadingDistribution: TextLeadingDistribution.even,
-                                      ),
-                                    ),
-                                    DecoratedBox(
-                                      decoration: BoxDecoration(
-                                        color: Color(0xFFE0F2FE),
-                                        borderRadius: BorderRadius.circular(6),
-                                      ),
-                                      child: Padding(
-                                        padding: EdgeInsets.symmetric(vertical: 2, horizontal: 6),
-                                        child: Row(
-                                          mainAxisSize: MainAxisSize.min,
-                                          crossAxisAlignment: CrossAxisAlignment.center,
-                                          spacing: 4,
-                                          children: <Widget>[
-                                            SizedBox(
-                                              width: 12,
-                                              height: 12,
-                                              child: SvgPicture.string(
-                                                '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="100%" height="100%" fill="none" stroke="#0369A1" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="m16 9-5.5 5.5L8 12"/></svg>',
-                                                fit: BoxFit.fill,
-                                              ),
-                                            ),
-                                          ],
-                                        ),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                        LakarGridItem(
-                          stretchWidth: false,
-                          child: DecoratedBox(
-                            position: DecorationPosition.foreground,
-                            decoration: BoxDecoration(
-                              border: Border.all(
-                                color: Color(0xFFCBD5E1),
-                                width: 1,
-                                strokeAlign: BorderSide.strokeAlignInside,
-                              ),
-                              borderRadius: BorderRadius.circular(8),
-                            ),
-                            child: DecoratedBox(
-                              decoration: BoxDecoration(
-                                color: Color(0xFFF1F5F9),
-                                borderRadius: BorderRadius.circular(8),
-                              ),
-                              child: Padding(
-                                padding: EdgeInsets.symmetric(vertical: 6, horizontal: 10),
-                                child: Column(
-                                  mainAxisSize: MainAxisSize.min,
-                                  crossAxisAlignment: CrossAxisAlignment.end,
-                                  spacing: 6,
-                                  children: <Widget>[
-                                    SizedBox(
-                                      width: 16,
-                                      height: 16,
-                                      child: SvgPicture.string(
-                                        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="100%" height="100%" fill="none" stroke="#0369A1" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="m16 9-5.5 5.5L8 12"/></svg>',
-                                        fit: BoxFit.fill,
-                                      ),
-                                    ),
-                                    Text(
-                                      'C23',
-                                      style: TextStyle(
-                                        fontFamily: 'Inter',
-                                        fontSize: 13,
-                                        fontWeight: FontWeight.w600,
-                                        height: 1.3846,
-                                        color: Color(0xFF0F172A),
-                                      ),
-                                      softWrap: false,
-                                      overflow: TextOverflow.visible,
-                                      textHeightBehavior: const TextHeightBehavior(
-                                        leadingDistribution: TextLeadingDistribution.even,
-                                      ),
-                                    ),
-                                    DecoratedBox(
-                                      decoration: BoxDecoration(
-                                        color: Color(0xFFE0F2FE),
-                                        borderRadius: BorderRadius.circular(6),
-                                      ),
-                                      child: Padding(
-                                        padding: EdgeInsets.symmetric(vertical: 2, horizontal: 6),
-                                        child: Column(
-                                          mainAxisSize: MainAxisSize.min,
-                                          crossAxisAlignment: CrossAxisAlignment.center,
-                                          spacing: 4,
-                                          children: <Widget>[
-                                            SizedBox(
-                                              width: 12,
-                                              height: 12,
-                                              child: SvgPicture.string(
-                                                '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="100%" height="100%" fill="none" stroke="#0369A1" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="m16 9-5.5 5.5L8 12"/></svg>',
-                                                fit: BoxFit.fill,
-                                              ),
-                                            ),
-                                          ],
-                                        ),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ),
+                          child: ChipView(
+                            label: 'C23',
+                            open: true,
+                            detail: false,
+                            tone: ChipViewTone.circleCheck,
+                            arah: ChipViewArah.column,
+                            rata: ChipViewRata.end,
                           ),
                         ),
                       ],
@@ -1944,11 +411,476 @@ class Kombinasi extends StatelessWidget {
   }
 }
 
+----- components/chip_view.dart -----
+// Generated by Lakar from component "Chip". Requires Flutter 3.50+, flutter_svg.
+
+import 'package:flutter/material.dart';
+import 'package:flutter_svg/flutter_svg.dart';
+
+enum ChipViewTone { info, triangleAlert, circleCheck }
+
+enum ChipViewArah { row, column }
+
+enum ChipViewRata { start, center, end }
+
+class ChipView extends StatelessWidget {
+  const ChipView({
+    super.key,
+    this.label = 'Chip',
+    this.open = false,
+    this.detail = true,
+    this.tone = ChipViewTone.info,
+    this.arah = ChipViewArah.row,
+    this.rata = ChipViewRata.center,
+  });
+
+  final String label;
+  final bool open;
+  final bool detail;
+  final ChipViewTone tone;
+  final ChipViewArah arah;
+  final ChipViewRata rata;
+
+  @override
+  Widget build(BuildContext context) {
+    return switch ((open, detail, arah)) {
+      (true, true, ChipViewArah.row) => DecoratedBox(
+        position: DecorationPosition.foreground,
+        decoration: BoxDecoration(
+          border: Border.all(
+            color: Color(0xFFCBD5E1),
+            width: 1,
+            strokeAlign: BorderSide.strokeAlignInside,
+          ),
+          borderRadius: BorderRadius.circular(8),
+        ),
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            color: Color(0xFFF1F5F9),
+            borderRadius: BorderRadius.circular(8),
+          ),
+          child: Padding(
+            padding: EdgeInsets.symmetric(vertical: 6, horizontal: 10),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: switch (rata) { ChipViewRata.start => CrossAxisAlignment.start, ChipViewRata.center => CrossAxisAlignment.center, ChipViewRata.end => CrossAxisAlignment.end },
+              spacing: 6,
+              children: <Widget>[
+                SizedBox(
+                  width: 16,
+                  height: 16,
+                  child: SvgPicture.string(
+                    switch (tone) { ChipViewTone.info => '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="100%" height="100%" fill="none" stroke="#0369A1" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg>', ChipViewTone.triangleAlert => '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="100%" height="100%" fill="none" stroke="#0369A1" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/></svg>', ChipViewTone.circleCheck => '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="100%" height="100%" fill="none" stroke="#0369A1" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="m16 9-5.5 5.5L8 12"/></svg>' },
+                    fit: BoxFit.fill,
+                  ),
+                ),
+                Text(
+                  label,
+                  style: TextStyle(
+                    fontFamily: 'Inter',
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                    height: 1.3846,
+                    color: Color(0xFF0F172A),
+                  ),
+                  softWrap: false,
+                  overflow: TextOverflow.visible,
+                  textHeightBehavior: const TextHeightBehavior(
+                    leadingDistribution: TextLeadingDistribution.even,
+                  ),
+                ),
+                DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: Color(0xFFE0F2FE),
+                    borderRadius: BorderRadius.circular(6),
+                  ),
+                  child: Padding(
+                    padding: EdgeInsets.symmetric(vertical: 2, horizontal: 6),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.center,
+                      spacing: 4,
+                      children: <Widget>[
+                        SizedBox(
+                          width: 12,
+                          height: 12,
+                          child: SvgPicture.string(
+                            switch (tone) { ChipViewTone.info => '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="100%" height="100%" fill="none" stroke="#0369A1" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg>', ChipViewTone.triangleAlert => '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="100%" height="100%" fill="none" stroke="#0369A1" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/></svg>', ChipViewTone.circleCheck => '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="100%" height="100%" fill="none" stroke="#0369A1" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="m16 9-5.5 5.5L8 12"/></svg>' },
+                            fit: BoxFit.fill,
+                          ),
+                        ),
+                        Text(
+                          'more',
+                          style: TextStyle(
+                            fontFamily: 'Inter',
+                            fontSize: 11,
+                            fontWeight: FontWeight.w400,
+                            height: 1.2727,
+                            color: Color(0xFF0369A1),
+                          ),
+                          softWrap: false,
+                          overflow: TextOverflow.visible,
+                          textHeightBehavior: const TextHeightBehavior(
+                            leadingDistribution: TextLeadingDistribution.even,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+      (true, true, ChipViewArah.column) => DecoratedBox(
+        position: DecorationPosition.foreground,
+        decoration: BoxDecoration(
+          border: Border.all(
+            color: Color(0xFFCBD5E1),
+            width: 1,
+            strokeAlign: BorderSide.strokeAlignInside,
+          ),
+          borderRadius: BorderRadius.circular(8),
+        ),
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            color: Color(0xFFF1F5F9),
+            borderRadius: BorderRadius.circular(8),
+          ),
+          child: Padding(
+            padding: EdgeInsets.symmetric(vertical: 6, horizontal: 10),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: switch (rata) { ChipViewRata.start => CrossAxisAlignment.start, ChipViewRata.center => CrossAxisAlignment.center, ChipViewRata.end => CrossAxisAlignment.end },
+              spacing: 6,
+              children: <Widget>[
+                SizedBox(
+                  width: 16,
+                  height: 16,
+                  child: SvgPicture.string(
+                    switch (tone) { ChipViewTone.info => '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="100%" height="100%" fill="none" stroke="#0369A1" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg>', ChipViewTone.triangleAlert => '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="100%" height="100%" fill="none" stroke="#0369A1" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/></svg>', ChipViewTone.circleCheck => '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="100%" height="100%" fill="none" stroke="#0369A1" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="m16 9-5.5 5.5L8 12"/></svg>' },
+                    fit: BoxFit.fill,
+                  ),
+                ),
+                Text(
+                  label,
+                  style: TextStyle(
+                    fontFamily: 'Inter',
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                    height: 1.3846,
+                    color: Color(0xFF0F172A),
+                  ),
+                  softWrap: false,
+                  overflow: TextOverflow.visible,
+                  textHeightBehavior: const TextHeightBehavior(
+                    leadingDistribution: TextLeadingDistribution.even,
+                  ),
+                ),
+                DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: Color(0xFFE0F2FE),
+                    borderRadius: BorderRadius.circular(6),
+                  ),
+                  child: Padding(
+                    padding: EdgeInsets.symmetric(vertical: 2, horizontal: 6),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.center,
+                      spacing: 4,
+                      children: <Widget>[
+                        SizedBox(
+                          width: 12,
+                          height: 12,
+                          child: SvgPicture.string(
+                            switch (tone) { ChipViewTone.info => '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="100%" height="100%" fill="none" stroke="#0369A1" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg>', ChipViewTone.triangleAlert => '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="100%" height="100%" fill="none" stroke="#0369A1" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/></svg>', ChipViewTone.circleCheck => '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="100%" height="100%" fill="none" stroke="#0369A1" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="m16 9-5.5 5.5L8 12"/></svg>' },
+                            fit: BoxFit.fill,
+                          ),
+                        ),
+                        Text(
+                          'more',
+                          style: TextStyle(
+                            fontFamily: 'Inter',
+                            fontSize: 11,
+                            fontWeight: FontWeight.w400,
+                            height: 1.2727,
+                            color: Color(0xFF0369A1),
+                          ),
+                          softWrap: false,
+                          overflow: TextOverflow.visible,
+                          textHeightBehavior: const TextHeightBehavior(
+                            leadingDistribution: TextLeadingDistribution.even,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+      (true, false, ChipViewArah.row) => DecoratedBox(
+        position: DecorationPosition.foreground,
+        decoration: BoxDecoration(
+          border: Border.all(
+            color: Color(0xFFCBD5E1),
+            width: 1,
+            strokeAlign: BorderSide.strokeAlignInside,
+          ),
+          borderRadius: BorderRadius.circular(8),
+        ),
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            color: Color(0xFFF1F5F9),
+            borderRadius: BorderRadius.circular(8),
+          ),
+          child: Padding(
+            padding: EdgeInsets.symmetric(vertical: 6, horizontal: 10),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: switch (rata) { ChipViewRata.start => CrossAxisAlignment.start, ChipViewRata.center => CrossAxisAlignment.center, ChipViewRata.end => CrossAxisAlignment.end },
+              spacing: 6,
+              children: <Widget>[
+                SizedBox(
+                  width: 16,
+                  height: 16,
+                  child: SvgPicture.string(
+                    switch (tone) { ChipViewTone.info => '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="100%" height="100%" fill="none" stroke="#0369A1" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg>', ChipViewTone.triangleAlert => '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="100%" height="100%" fill="none" stroke="#0369A1" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/></svg>', ChipViewTone.circleCheck => '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="100%" height="100%" fill="none" stroke="#0369A1" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="m16 9-5.5 5.5L8 12"/></svg>' },
+                    fit: BoxFit.fill,
+                  ),
+                ),
+                Text(
+                  label,
+                  style: TextStyle(
+                    fontFamily: 'Inter',
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                    height: 1.3846,
+                    color: Color(0xFF0F172A),
+                  ),
+                  softWrap: false,
+                  overflow: TextOverflow.visible,
+                  textHeightBehavior: const TextHeightBehavior(
+                    leadingDistribution: TextLeadingDistribution.even,
+                  ),
+                ),
+                DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: Color(0xFFE0F2FE),
+                    borderRadius: BorderRadius.circular(6),
+                  ),
+                  child: Padding(
+                    padding: EdgeInsets.symmetric(vertical: 2, horizontal: 6),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.center,
+                      spacing: 4,
+                      children: <Widget>[
+                        SizedBox(
+                          width: 12,
+                          height: 12,
+                          child: SvgPicture.string(
+                            switch (tone) { ChipViewTone.info => '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="100%" height="100%" fill="none" stroke="#0369A1" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg>', ChipViewTone.triangleAlert => '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="100%" height="100%" fill="none" stroke="#0369A1" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/></svg>', ChipViewTone.circleCheck => '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="100%" height="100%" fill="none" stroke="#0369A1" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="m16 9-5.5 5.5L8 12"/></svg>' },
+                            fit: BoxFit.fill,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+      (true, false, ChipViewArah.column) => DecoratedBox(
+        position: DecorationPosition.foreground,
+        decoration: BoxDecoration(
+          border: Border.all(
+            color: Color(0xFFCBD5E1),
+            width: 1,
+            strokeAlign: BorderSide.strokeAlignInside,
+          ),
+          borderRadius: BorderRadius.circular(8),
+        ),
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            color: Color(0xFFF1F5F9),
+            borderRadius: BorderRadius.circular(8),
+          ),
+          child: Padding(
+            padding: EdgeInsets.symmetric(vertical: 6, horizontal: 10),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: switch (rata) { ChipViewRata.start => CrossAxisAlignment.start, ChipViewRata.center => CrossAxisAlignment.center, ChipViewRata.end => CrossAxisAlignment.end },
+              spacing: 6,
+              children: <Widget>[
+                SizedBox(
+                  width: 16,
+                  height: 16,
+                  child: SvgPicture.string(
+                    switch (tone) { ChipViewTone.info => '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="100%" height="100%" fill="none" stroke="#0369A1" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg>', ChipViewTone.triangleAlert => '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="100%" height="100%" fill="none" stroke="#0369A1" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/></svg>', ChipViewTone.circleCheck => '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="100%" height="100%" fill="none" stroke="#0369A1" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="m16 9-5.5 5.5L8 12"/></svg>' },
+                    fit: BoxFit.fill,
+                  ),
+                ),
+                Text(
+                  label,
+                  style: TextStyle(
+                    fontFamily: 'Inter',
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                    height: 1.3846,
+                    color: Color(0xFF0F172A),
+                  ),
+                  softWrap: false,
+                  overflow: TextOverflow.visible,
+                  textHeightBehavior: const TextHeightBehavior(
+                    leadingDistribution: TextLeadingDistribution.even,
+                  ),
+                ),
+                DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: Color(0xFFE0F2FE),
+                    borderRadius: BorderRadius.circular(6),
+                  ),
+                  child: Padding(
+                    padding: EdgeInsets.symmetric(vertical: 2, horizontal: 6),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.center,
+                      spacing: 4,
+                      children: <Widget>[
+                        SizedBox(
+                          width: 12,
+                          height: 12,
+                          child: SvgPicture.string(
+                            switch (tone) { ChipViewTone.info => '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="100%" height="100%" fill="none" stroke="#0369A1" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg>', ChipViewTone.triangleAlert => '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="100%" height="100%" fill="none" stroke="#0369A1" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/></svg>', ChipViewTone.circleCheck => '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="100%" height="100%" fill="none" stroke="#0369A1" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="m16 9-5.5 5.5L8 12"/></svg>' },
+                            fit: BoxFit.fill,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+      (false, true, ChipViewArah.row) || (false, false, ChipViewArah.row) => DecoratedBox(
+        position: DecorationPosition.foreground,
+        decoration: BoxDecoration(
+          border: Border.all(
+            color: Color(0xFFCBD5E1),
+            width: 1,
+            strokeAlign: BorderSide.strokeAlignInside,
+          ),
+          borderRadius: BorderRadius.circular(8),
+        ),
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            color: Color(0xFFF1F5F9),
+            borderRadius: BorderRadius.circular(8),
+          ),
+          child: Padding(
+            padding: EdgeInsets.symmetric(vertical: 6, horizontal: 10),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: switch (rata) { ChipViewRata.start => CrossAxisAlignment.start, ChipViewRata.center => CrossAxisAlignment.center, ChipViewRata.end => CrossAxisAlignment.end },
+              spacing: 6,
+              children: <Widget>[
+                SizedBox(
+                  width: 16,
+                  height: 16,
+                  child: SvgPicture.string(
+                    switch (tone) { ChipViewTone.info => '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="100%" height="100%" fill="none" stroke="#0369A1" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg>', ChipViewTone.triangleAlert => '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="100%" height="100%" fill="none" stroke="#0369A1" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/></svg>', ChipViewTone.circleCheck => '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="100%" height="100%" fill="none" stroke="#0369A1" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="m16 9-5.5 5.5L8 12"/></svg>' },
+                    fit: BoxFit.fill,
+                  ),
+                ),
+                Text(
+                  label,
+                  style: TextStyle(
+                    fontFamily: 'Inter',
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                    height: 1.3846,
+                    color: Color(0xFF0F172A),
+                  ),
+                  softWrap: false,
+                  overflow: TextOverflow.visible,
+                  textHeightBehavior: const TextHeightBehavior(
+                    leadingDistribution: TextLeadingDistribution.even,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+      (false, true, ChipViewArah.column) || (false, false, ChipViewArah.column) => DecoratedBox(
+        position: DecorationPosition.foreground,
+        decoration: BoxDecoration(
+          border: Border.all(
+            color: Color(0xFFCBD5E1),
+            width: 1,
+            strokeAlign: BorderSide.strokeAlignInside,
+          ),
+          borderRadius: BorderRadius.circular(8),
+        ),
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            color: Color(0xFFF1F5F9),
+            borderRadius: BorderRadius.circular(8),
+          ),
+          child: Padding(
+            padding: EdgeInsets.symmetric(vertical: 6, horizontal: 10),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: switch (rata) { ChipViewRata.start => CrossAxisAlignment.start, ChipViewRata.center => CrossAxisAlignment.center, ChipViewRata.end => CrossAxisAlignment.end },
+              spacing: 6,
+              children: <Widget>[
+                SizedBox(
+                  width: 16,
+                  height: 16,
+                  child: SvgPicture.string(
+                    switch (tone) { ChipViewTone.info => '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="100%" height="100%" fill="none" stroke="#0369A1" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg>', ChipViewTone.triangleAlert => '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="100%" height="100%" fill="none" stroke="#0369A1" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/></svg>', ChipViewTone.circleCheck => '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="100%" height="100%" fill="none" stroke="#0369A1" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="m16 9-5.5 5.5L8 12"/></svg>' },
+                    fit: BoxFit.fill,
+                  ),
+                ),
+                Text(
+                  label,
+                  style: TextStyle(
+                    fontFamily: 'Inter',
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                    height: 1.3846,
+                    color: Color(0xFF0F172A),
+                  ),
+                  softWrap: false,
+                  overflow: TextOverflow.visible,
+                  textHeightBehavior: const TextHeightBehavior(
+                    leadingDistribution: TextLeadingDistribution.even,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    };
+  }
+}
+
 ----- components/baris.dart -----
 // Generated by Lakar from component "Baris". Requires Flutter 3.50+, flutter_svg.
 
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
+
+import 'chip_view.dart';
 
 class Baris extends StatelessWidget {
   const Baris({
@@ -2000,95 +932,7 @@ class Baris extends StatelessWidget {
                   leadingDistribution: TextLeadingDistribution.even,
                 ),
               ),
-              DecoratedBox(
-                position: DecorationPosition.foreground,
-                decoration: BoxDecoration(
-                  border: Border.all(
-                    color: Color(0xFFCBD5E1),
-                    width: 1,
-                    strokeAlign: BorderSide.strokeAlignInside,
-                  ),
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    color: Color(0xFFF1F5F9),
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  child: Padding(
-                    padding: EdgeInsets.symmetric(vertical: 6, horizontal: 10),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.center,
-                      spacing: 6,
-                      children: <Widget>[
-                        SizedBox(
-                          width: 16,
-                          height: 16,
-                          child: SvgPicture.string(
-                            '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="100%" height="100%" fill="none" stroke="#0369A1" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg>',
-                            fit: BoxFit.fill,
-                          ),
-                        ),
-                        Text(
-                          'nested',
-                          style: TextStyle(
-                            fontFamily: 'Inter',
-                            fontSize: 13,
-                            fontWeight: FontWeight.w600,
-                            height: 1.3846,
-                            color: Color(0xFF0F172A),
-                          ),
-                          softWrap: false,
-                          overflow: TextOverflow.visible,
-                          textHeightBehavior: const TextHeightBehavior(
-                            leadingDistribution: TextLeadingDistribution.even,
-                          ),
-                        ),
-                        DecoratedBox(
-                          decoration: BoxDecoration(
-                            color: Color(0xFFE0F2FE),
-                            borderRadius: BorderRadius.circular(6),
-                          ),
-                          child: Padding(
-                            padding: EdgeInsets.symmetric(vertical: 2, horizontal: 6),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              crossAxisAlignment: CrossAxisAlignment.center,
-                              spacing: 4,
-                              children: <Widget>[
-                                SizedBox(
-                                  width: 12,
-                                  height: 12,
-                                  child: SvgPicture.string(
-                                    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="100%" height="100%" fill="none" stroke="#0369A1" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg>',
-                                    fit: BoxFit.fill,
-                                  ),
-                                ),
-                                Text(
-                                  'more',
-                                  style: TextStyle(
-                                    fontFamily: 'Inter',
-                                    fontSize: 11,
-                                    fontWeight: FontWeight.w400,
-                                    height: 1.2727,
-                                    color: Color(0xFF0369A1),
-                                  ),
-                                  softWrap: false,
-                                  overflow: TextOverflow.visible,
-                                  textHeightBehavior: const TextHeightBehavior(
-                                    leadingDistribution: TextLeadingDistribution.even,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
+              ChipView(label: 'nested', open: true),
             ],
           ),
         ),
@@ -2120,95 +964,7 @@ class Baris extends StatelessWidget {
                   leadingDistribution: TextLeadingDistribution.even,
                 ),
               ),
-              DecoratedBox(
-                position: DecorationPosition.foreground,
-                decoration: BoxDecoration(
-                  border: Border.all(
-                    color: Color(0xFFCBD5E1),
-                    width: 1,
-                    strokeAlign: BorderSide.strokeAlignInside,
-                  ),
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    color: Color(0xFFF1F5F9),
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  child: Padding(
-                    padding: EdgeInsets.symmetric(vertical: 6, horizontal: 10),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.center,
-                      spacing: 6,
-                      children: <Widget>[
-                        SizedBox(
-                          width: 16,
-                          height: 16,
-                          child: SvgPicture.string(
-                            '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="100%" height="100%" fill="none" stroke="#0369A1" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg>',
-                            fit: BoxFit.fill,
-                          ),
-                        ),
-                        Text(
-                          'nested',
-                          style: TextStyle(
-                            fontFamily: 'Inter',
-                            fontSize: 13,
-                            fontWeight: FontWeight.w600,
-                            height: 1.3846,
-                            color: Color(0xFF0F172A),
-                          ),
-                          softWrap: false,
-                          overflow: TextOverflow.visible,
-                          textHeightBehavior: const TextHeightBehavior(
-                            leadingDistribution: TextLeadingDistribution.even,
-                          ),
-                        ),
-                        DecoratedBox(
-                          decoration: BoxDecoration(
-                            color: Color(0xFFE0F2FE),
-                            borderRadius: BorderRadius.circular(6),
-                          ),
-                          child: Padding(
-                            padding: EdgeInsets.symmetric(vertical: 2, horizontal: 6),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              crossAxisAlignment: CrossAxisAlignment.center,
-                              spacing: 4,
-                              children: <Widget>[
-                                SizedBox(
-                                  width: 12,
-                                  height: 12,
-                                  child: SvgPicture.string(
-                                    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="100%" height="100%" fill="none" stroke="#0369A1" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg>',
-                                    fit: BoxFit.fill,
-                                  ),
-                                ),
-                                Text(
-                                  'more',
-                                  style: TextStyle(
-                                    fontFamily: 'Inter',
-                                    fontSize: 11,
-                                    fontWeight: FontWeight.w400,
-                                    height: 1.2727,
-                                    color: Color(0xFF0369A1),
-                                  ),
-                                  softWrap: false,
-                                  overflow: TextOverflow.visible,
-                                  textHeightBehavior: const TextHeightBehavior(
-                                    leadingDistribution: TextLeadingDistribution.even,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
+              ChipView(label: 'nested', open: true),
             ],
           ),
         ),
@@ -2722,6 +1478,3 @@ class LakarTokens extends ThemeExtension<LakarTokens> {
     return this;
   }
 }
-
------ warnings -----
-component-too-complex MstIntC1: Component "Chip" could not be exported as a Flutter widget; its instances are exported inline.

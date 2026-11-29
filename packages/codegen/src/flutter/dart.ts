@@ -42,6 +42,25 @@ function inline(e: DExpr): string | undefined {
   return `${e.fn}(${parts.join(', ')})`;
 }
 
+/** Satu baris tanpa batas kolom (pembanding badan: hasilnya tidak bergantung pada panjang literal di dalamnya). */
+export function flat(e: DExpr): string {
+  if (typeof e === 'string') return e;
+  if (e.kind === 'or') return `${e.left} ?? ${flat(e.right)}`;
+  if (e.kind === 'list') return `<${e.type}>[${e.items.map(flat).join(', ')}]`;
+  return `${e.fn}(${e.args.map(([k, v]) => (k === null ? flat(v) : `${k}: ${flat(v)}`)).join(', ')})`;
+}
+
+/** Petakan setiap daun string (urut cetak); `f` boleh mengembalikan ekspresi baru untuk daun itu. */
+export function mapLeaves(e: DExpr, f: (s: string) => DExpr): DExpr {
+  if (typeof e === 'string') return f(e);
+  if (e.kind === 'or') {
+    const left = f(e.left);
+    return { kind: 'or', left: typeof left === 'string' ? left : flat(left), right: mapLeaves(e.right, f) };
+  }
+  if (e.kind === 'list') return { kind: 'list', type: e.type, items: e.items.map((i) => mapLeaves(i, f)) };
+  return { kind: 'call', fn: e.fn, args: e.args.map(([k, v]): [string | null, DExpr] => [k, mapLeaves(v, f)]) };
+}
+
 /** Cetak ekspresi pada indentasi `depth` (2 spasi per level); baris pertama tanpa indentasi. */
 export function print(e: DExpr, depth = 0, prefix = 0): string {
   const one = inline(e);

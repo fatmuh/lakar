@@ -162,154 +162,12 @@ class Halaman extends StatelessWidget {
                       SizedBox(width: 240, child: Kartu()),
                       SizedBox(
                         width: 240,
-                        child: DecoratedBox(
-                          position: DecorationPosition.foreground,
-                          decoration: BoxDecoration(
-                            border: Border.all(
-                              color: Color(0xFFE4E7EC),
-                              width: 1,
-                              strokeAlign: BorderSide.strokeAlignInside,
-                            ),
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                          child: DecoratedBox(
-                            decoration: BoxDecoration(
-                              color: Color(0xFFFEF3C7),
-                              borderRadius: BorderRadius.circular(12),
-                            ),
-                            child: Padding(
-                              padding: EdgeInsets.all(16),
-                              child: Column(
-                                mainAxisSize: MainAxisSize.min,
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                spacing: 8,
-                                children: <Widget>[
-                                  SizedBox(
-                                    width: double.infinity,
-                                    child: Text(
-                                      'Promo',
-                                      style: TextStyle(
-                                        fontFamily: 'Inter',
-                                        fontSize: 16,
-                                        fontWeight: FontWeight.w600,
-                                        height: 1.5,
-                                        color: t.colorsTeks,
-                                      ),
-                                      overflow: TextOverflow.visible,
-                                      textHeightBehavior: const TextHeightBehavior(
-                                        leadingDistribution: TextLeadingDistribution.even,
-                                      ),
-                                    ),
-                                  ),
-                                  SizedBox(
-                                    width: double.infinity,
-                                    child: Column(
-                                      mainAxisSize: MainAxisSize.min,
-                                      crossAxisAlignment: CrossAxisAlignment.start,
-                                      spacing: 4,
-                                      children: <Widget>[
-                                        SizedBox(
-                                          width: double.infinity,
-                                          child: Text(
-                                            'Isi bawaan',
-                                            style: TextStyle(
-                                              fontFamily: 'Inter',
-                                              fontSize: 14,
-                                              fontWeight: FontWeight.w400,
-                                              height: 1.4286,
-                                              color: Color(0xFF344054),
-                                            ),
-                                            overflow: TextOverflow.visible,
-                                            textHeightBehavior: const TextHeightBehavior(
-                                              leadingDistribution: TextLeadingDistribution.even,
-                                            ),
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                  Tombol(label: 'Buka'),
-                                ],
-                              ),
-                            ),
-                          ),
+                        child: Kartu(
+                          title: 'Promo',
+                          background: Color(0xFFFEF3C7),
                         ),
                       ),
-                      SizedBox(
-                        width: 240,
-                        child: DecoratedBox(
-                          position: DecorationPosition.foreground,
-                          decoration: BoxDecoration(
-                            border: Border.all(
-                              color: Color(0xFFE4E7EC),
-                              width: 1,
-                              strokeAlign: BorderSide.strokeAlignInside,
-                            ),
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                          child: DecoratedBox(
-                            decoration: BoxDecoration(
-                              color: Color(0xFFFFFFFF),
-                              borderRadius: BorderRadius.circular(12),
-                            ),
-                            child: Padding(
-                              padding: EdgeInsets.all(16),
-                              child: Column(
-                                mainAxisSize: MainAxisSize.min,
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                spacing: 8,
-                                children: <Widget>[
-                                  SizedBox(
-                                    width: double.infinity,
-                                    child: Text(
-                                      'Diganti',
-                                      style: TextStyle(
-                                        fontFamily: 'Inter',
-                                        fontSize: 16,
-                                        fontWeight: FontWeight.w600,
-                                        height: 1.5,
-                                        color: t.colorsTeks,
-                                      ),
-                                      overflow: TextOverflow.visible,
-                                      textHeightBehavior: const TextHeightBehavior(
-                                        leadingDistribution: TextLeadingDistribution.even,
-                                      ),
-                                    ),
-                                  ),
-                                  SizedBox(
-                                    width: double.infinity,
-                                    child: Column(
-                                      mainAxisSize: MainAxisSize.min,
-                                      crossAxisAlignment: CrossAxisAlignment.start,
-                                      spacing: 4,
-                                      children: <Widget>[
-                                        SizedBox(
-                                          width: double.infinity,
-                                          child: Text(
-                                            'Isi bawaan',
-                                            style: TextStyle(
-                                              fontFamily: 'Inter',
-                                              fontSize: 14,
-                                              fontWeight: FontWeight.w400,
-                                              height: 1.4286,
-                                              color: Color(0xFF344054),
-                                            ),
-                                            overflow: TextOverflow.visible,
-                                            textHeightBehavior: const TextHeightBehavior(
-                                              leadingDistribution: TextLeadingDistribution.even,
-                                            ),
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                  Tombol(label: 'Buka'),
-                                ],
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
+                      SizedBox(width: 240, child: Kartu(title: 'Diganti')),
                       SizedBox(
                         width: 240,
                         child: Kartu(
@@ -699,10 +557,11 @@ import '../lakar_tokens.dart';
 import 'tombol.dart';
 
 class Kartu extends StatelessWidget {
-  const Kartu({super.key, this.title = 'Judul', this.body});
+  const Kartu({super.key, this.title = 'Judul', this.body, this.background});
 
   final String title;
   final List<Widget>? body;
+  final Color? background;
 
   @override
   Widget build(BuildContext context) {
@@ -721,7 +580,7 @@ class Kartu extends StatelessWidget {
         ),
         child: DecoratedBox(
           decoration: BoxDecoration(
-            color: Color(0xFFFFFFFF),
+            color: background ?? Color(0xFFFFFFFF),
             borderRadius: BorderRadius.circular(12),
           ),
           child: Padding(
@@ -835,7 +694,5 @@ class LakarTokens extends ThemeExtension<LakarTokens> {
 }
 
 ----- warnings -----
-instance-inlined InsKrt02: Instance of "Kartu" differs from its component (overrides or bound values the widget cannot express); it is exported inline.
-instance-inlined InsKrt03: Instance of "Kartu" differs from its component (overrides or bound values the widget cannot express); it is exported inline.
 instance-inlined InsKrt06/InsTmb01: Instance of "Tombol" differs from its component (overrides or bound values the widget cannot express); it is exported inline.
 instance-inlined InsKrt06: Instance of "Kartu" differs from its component (overrides or bound values the widget cannot express); it is exported inline.

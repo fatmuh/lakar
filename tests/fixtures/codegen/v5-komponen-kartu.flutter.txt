@@ -202,36 +202,7 @@ class Pustaka extends StatelessWidget {
                                                 ),
                                               ),
                                             ),
-                                            DecoratedBox(
-                                              decoration: BoxDecoration(
-                                                color: t.colorsBrand,
-                                                borderRadius: BorderRadius.circular(10),
-                                              ),
-                                              child: Padding(
-                                                padding: EdgeInsets.symmetric(vertical: 2, horizontal: 8),
-                                                child: Row(
-                                                  mainAxisSize: MainAxisSize.min,
-                                                  crossAxisAlignment: CrossAxisAlignment.center,
-                                                  children: <Widget>[
-                                                    Text(
-                                                      'Hemat',
-                                                      style: TextStyle(
-                                                        fontFamily: 'Inter',
-                                                        fontSize: 12,
-                                                        fontWeight: FontWeight.w600,
-                                                        height: 1.3333,
-                                                        color: Color(0xFFFFFFFF),
-                                                      ),
-                                                      softWrap: false,
-                                                      overflow: TextOverflow.visible,
-                                                      textHeightBehavior: const TextHeightBehavior(
-                                                        leadingDistribution: TextLeadingDistribution.even,
-                                                      ),
-                                                    ),
-                                                  ],
-                                                ),
-                                              ),
-                                            ),
+                                            BadgeView(label: 'Hemat'),
                                           ],
                                         ),
                                       ),
@@ -774,5 +745,4 @@ class LakarTokens extends ThemeExtension<LakarTokens> {
 }
 
 ----- warnings -----
-instance-inlined InsCard1/InsBadg0: Instance of "Badge" differs from its component (overrides or bound values the widget cannot express); it is exported inline.
 instance-inlined InsCard1: Instance of "Card" differs from its component (overrides or bound values the widget cannot express); it is exported inline.

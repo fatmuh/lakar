@@ -100,21 +100,23 @@ describe('codegen flutter: berkas dan opsi', () => {
     expect(support).toContain("import 'package:flutter/rendering.dart';");
   });
 
-  it('komponen: master → components/<snake>.dart dengan parameter bertipe; instance setara → pemakaian; components:false → inline', () => {
+  it('komponen: variant set → satu widget dengan enum sumbu; instance setara → pemakaian; components:false → inline', () => {
     const v = corpus.find((x) => x.label === 'v16-variant-set')!.doc;
     const b = boards(v)[0]!.id;
     const r = generateCode(v, { nodeId: b, target: 'flutter' });
-    expect(r.files.map((f) => f.path)).toEqual(['variant_set.dart', 'components/tombol_solid.dart', 'components/tombol_ghost.dart', 'lakar_tokens.dart']);
-    expect(r.files[0]!.contents).toContain("import 'components/tombol_solid.dart';");
-    expect(r.files[0]!.contents).toContain("TombolSolid(label: 'Simpan')");
-    const solid = r.files.find((f) => f.path === 'components/tombol_solid.dart')!.contents;
-    expect(solid).toContain("const TombolSolid({super.key, this.label = 'Button'});");
-    expect(solid).toContain('final String label;');
-    expect(solid).not.toContain('');
+    expect(r.files.map((f) => f.path)).toEqual(['variant_set.dart', 'components/tombol.dart', 'lakar_tokens.dart']);
+    expect(r.files[0]!.contents).toContain("import 'components/tombol.dart';");
+    expect(r.files[0]!.contents).toContain("Tombol(label: 'Simpan')");
+    expect(r.files[0]!.contents).toContain("Tombol(tone: TombolTone.ghost, label: 'Hapus')");
+    const set = r.files.find((f) => f.path === 'components/tombol.dart')!.contents;
+    expect(set).toContain('enum TombolTone { solid, ghost }');
+    expect(set).toContain('final String label;');
+    expect(set).toContain('return switch (tone) {');
+    expect(set).not.toContain('');
     expect(r.warnings).toEqual([]);
     const inline = generateCode(v, { nodeId: b, target: 'flutter', components: false });
     expect(inline.files.map((f) => f.path)).toEqual(['variant_set.dart', 'lakar_tokens.dart']);
-    expect(inline.files[0]!.contents).not.toContain('TombolSolid');
+    expect(inline.files[0]!.contents).not.toContain('Tombol(');
   });
 
   it('komponen dengan prop boolean/enum: switch berpola atas parameter, enum Dart per prop', () => {
