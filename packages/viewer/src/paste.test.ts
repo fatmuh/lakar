@@ -1,7 +1,8 @@
 // Paste SVG viewer (epic paste-vektor story 3): deteksi clipboard, target parent, teks toast dan report (desain
 // G0vf1/nE6dL, r69qO, w2am0).
 import { describe, expect, it } from 'vitest';
-import { PASTE_NO_TARGET, canUndoPaste, clipboardPaste, clipboardSvg, htmlKept, htmlSource, fileLayerName, isLakarJson, isLakarPropsJson, isPenJson, isSvgFile, joinList, lakarEnvelope, lakarPropsEnvelope, pasteDescription, pasteReportDescription, pasteReportItems, pasteReportText, pasteTarget, pasteTitle, svgFromText, type PasteReport } from './paste.js';
+import { PASTE_NO_TARGET, canUndoPaste, clipboardPaste, clipboardSvg, htmlKept, htmlSource, fileLayerName, isLakarJson, isLakarPropsJson, isPenJson, isSvgFile, joinList, lakarEnvelope, lakarPropsEnvelope, pasteDescription, pasteReportDescription, pasteReportItems, pasteReportText, pasteTarget, pasteTitle, svgFromText, viewportTarget, type PasteReport } from './paste.js';
+import type { GeoNode } from './gesture.js';
 
 const doc = {
   pages: [
@@ -53,6 +54,32 @@ describe('pasteTarget', () => {
   it('tanpa seleksi atau id hilang → pesan', () => {
     expect(pasteTarget(doc, [])).toEqual({ error: PASTE_NO_TARGET });
     expect(pasteTarget(doc, ['Gone0001'])).toEqual({ error: PASTE_NO_TARGET });
+  });
+});
+
+describe('viewportTarget', () => {
+  const geo = (id: string, type: string, box: GeoNode['box'], children: GeoNode[] = [], extra: Partial<GeoNode> = {}) =>
+    ({ id, type, name: id, box, parentId: undefined, absolute: true, x: box.x, y: box.y, layout: undefined, children, ...extra }) as GeoNode;
+  const scene = [
+    geo('Brd00001', 'board', { x: 0, y: 0, w: 400, h: 300 }, [
+      geo('Frm00001', 'frame', { x: 10, y: 10, w: 80, h: 60 }),
+      geo('Ins00001', 'instance', { x: 200, y: 100, w: 50, h: 50 }, [], { component: 'instance' }),
+    ]),
+    geo('Brd00002', 'board', { x: 800, y: 0, w: 400, h: 300 }),
+  ];
+
+  it('titik di dalam frame → kontainer terdalam, posisi lokal + center', () => {
+    expect(viewportTarget(scene, { x: 30, y: 30 })).toEqual({ parentId: 'Frm00001', x: 20, y: 20, center: true });
+    expect(viewportTarget(scene, { x: 120, y: 30 })).toEqual({ parentId: 'Brd00001', x: 120, y: 30, center: true });
+  });
+
+  it('titik di dalam instance → kontainer leluhur (isi instance tidak diisi)', () => {
+    expect(viewportTarget(scene, { x: 210, y: 110 })).toEqual({ parentId: 'Brd00001', x: 210, y: 110, center: true });
+  });
+
+  it('titik di luar semua board → board terdekat tanpa posisi; scene kosong → undefined', () => {
+    expect(viewportTarget(scene, { x: 700, y: 150 })).toEqual({ parentId: 'Brd00002' });
+    expect(viewportTarget([], { x: 0, y: 0 })).toBeUndefined();
   });
 });
 

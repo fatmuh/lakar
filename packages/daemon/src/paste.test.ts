@@ -118,6 +118,9 @@ describe('POST /viewer/docs/:slug/paste', () => {
       const b = await t.post(`/viewer/docs/${slug}/paste`, { content: svg, parentId: board, x: 5, y: 7, description: 'Paste logo' });
       expect(node(await t.doc(slug), b.json().data.nodeId)).toMatchObject({ position: 'absolute', x: 5, y: 7 });
       expect((await t.history(slug)).at(-1).description).toBe('Paste logo');
+      // center: x/y = titik pusat konten (paste di tengah viewport tanpa seleksi); ICON = frame 96×96.
+      const c = await t.post(`/viewer/docs/${slug}/paste`, { content: ICON, parentId: board, x: 500, y: 300, center: true });
+      expect(node(await t.doc(slug), c.json().data.nodeId)).toMatchObject({ position: 'absolute', x: 500 - 48, y: 300 - 48 });
     } finally {
       await t.app.close();
     }

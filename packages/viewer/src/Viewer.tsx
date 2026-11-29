@@ -82,7 +82,7 @@ import { attachSelectionReporter } from './selectionSync';
 import { lastAgentLabel, pruneSelection, shareBadgeText, undoSkippedFor } from './liveChanges';
 import { UndoSkippedToast, type UndoSkipped } from './UndoSkippedToast';
 import { PasteToast, type PasteToastState } from './PasteToast';
-import { canUndoPaste, clipboardPaste, isLakarPropsJson, lakarEnvelope, lakarPropsEnvelope, pasteTarget } from './paste';
+import { canUndoPaste, clipboardPaste, isLakarPropsJson, lakarEnvelope, lakarPropsEnvelope, pasteTarget, viewportTarget } from './paste';
 import { ImportUrlDialog } from './ImportUrlDialog';
 import { importToastTitle } from './importUrl';
 import { activityHub, editChange, goneReason, harnessLabel, revChange, sessionsForSlug, slugAppeared, whoOf, type StreamEvent } from './activity';
@@ -119,7 +119,7 @@ import { measureLiveSize } from './liveGeometry';
 import { agentPresence, fadePlans, followRect, layerMarks, pendingAgents, type LayerMarkInfo } from './presence';
 import { sheetForTab, type SheetState } from './sheet';
 import { requestCloseTab } from './tabs';
-import { getCamera, getViewState, saveCamera, saveViewState, type PanelTab } from './viewState';
+import { getCamera, getViewState, saveCamera, saveViewState, type Camera, type PanelTab } from './viewState';
 import { CommentsPanel, fixPromptText, type CanvasComments } from './comments';
 import type { CommentThread } from './api';
 
@@ -1033,7 +1033,7 @@ export function Viewer({ slug }: { slug: string }) {
   /** Entri undo milik paste yang toast-nya tampil ("Undo paste" hanya bila entri ini masih teratas). */
   const pasteEntry = useRef<unknown>(undefined);
   const pasteContent = useCallback(
-    (content: string, kind: 'svg' | 'html' | 'figma' | 'pen' | 'lakar', name?: string, at?: { parentId: string; x?: number; y?: number }, after?: () => void) => {
+    (content: string, kind: 'svg' | 'html' | 'figma' | 'pen' | 'lakar', name?: string, at?: { parentId: string; x?: number; y?: number; center?: boolean }, after?: () => void) => {
       const d = docRef.current;
       if (!editableRef.current || !d) return;
       // Satu tulis viewer sekaligus: paste tidak dibuang diam-diam (preventDefault sudah dipanggil).
@@ -1041,13 +1041,22 @@ export function Viewer({ slug }: { slug: string }) {
         setToast('Another edit is still saving. Paste again in a moment.');
         return;
       }
-      const target = at ? { parentId: at.parentId } : pasteTarget(d, selectionRef.current);
+      let target: { parentId: string; x?: number; y?: number; center?: boolean } | { error: string } = at ?? pasteTarget(d, selectionRef.current);
+      if ('error' in target && selectionRef.current.length === 0) {
+        // Tanpa seleksi (Figma): kontainer terdalam di bawah pusat viewport, atau board terdekat.
+        const view = viewRef.current?.();
+        const hit =
+          view && view.cam.z !== 0
+            ? viewportTarget(sceneRef.current?.() ?? [], { x: (view.w / 2 - view.cam.x) / view.cam.z, y: (view.h / 2 - view.cam.y) / view.cam.z })
+            : undefined;
+        if (hit) target = hit;
+      }
       if ('error' in target) {
         setToast(target.error);
         return;
       }
       editing.current++;
-      api.paste(slug, { content, parentId: target.parentId, ...(kind !== 'svg' ? { kind } : {}), ...(name ? { name } : {}), ...(at?.x !== undefined ? { x: at.x } : {}), ...(at?.y !== undefined ? { y: at.y } : {}) }).then(
+      api.paste(slug, { content, parentId: target.parentId, ...(kind !== 'svg' ? { kind } : {}), ...(name ? { name } : {}), ...(target.x !== undefined ? { x: target.x } : {}), ...(target.y !== undefined ? { y: target.y } : {}), ...(target.center ? { center: true } : {}) }).then(
         (r) => {
           editing.current--;
           setStacks(recordCommit(stacks.current, r.inverse, kind === 'html' ? 'Paste HTML' : kind === 'svg' ? 'Paste SVG' : 'Paste layers', Date.now()));
@@ -1228,6 +1237,8 @@ export function Viewer({ slug }: { slug: string }) {
   // Plan murni dari editActions.ts atas geometri halaman (Canvas mengisi `sceneRef`), satu permintaan ops per aksi,
   // invers ke tumpukan undo jendela ini (AD-7, AD-8). Hapus tidak lagi memakai execute + restore rev.
   const sceneRef = useRef<(() => GeoNode[]) | null>(null);
+  /** Kamera + ukuran viewport canvas terkini (diisi Canvas): paste tanpa seleksi mendarat di pusat viewport. */
+  const viewRef = useRef<(() => { cam: Camera; w: number; h: number }) | null>(null);
   /** Render ulang saat geometri canvas berubah (ketersediaan Align & distribute di panel Design). */
   const [, setSceneTick] = useState(0);
   const onSceneChange = useCallback(() => setSceneTick((v) => v + 1), []);
@@ -2305,6 +2316,7 @@ export function Viewer({ slug }: { slug: string }) {
         onUndo={undo}
         onRedo={redo}
         sceneRef={sceneRef}
+        viewRef={viewRef}
         onSceneChange={onSceneChange}
         onContextMenu={(x, y, ids) => setEditMenu({ x, y, ids })}
         components={latestComponents}

@@ -2,6 +2,7 @@
 // w2am0). Murni, tanpa DOM dan tanpa IO: deteksi isi clipboard, target parent dari seleksi, dan teks toast/report dari
 // laporan importer daemon (AD-15; importer tidak ada di viewer).
 import type { LakarDocument } from '@lakar/schema';
+import { containsPoint, type GeoNode, type Point } from './gesture.js';
 
 /** Laporan importer (bentuk respons route paste daemon). */
 export type PasteDropKind = 'element' | 'attribute' | 'value' | 'request' | 'property' | 'font' | 'layout';
@@ -181,6 +182,45 @@ export function pasteTarget(doc: Pick<LakarDocument, 'pages'>, selection: readon
     }
   }
   return { error: PASTE_NO_TARGET };
+}
+
+/**
+ * Target paste saat tak ada seleksi (Figma: tempel di pusat viewport): kontainer board/frame terdalam yang
+ * memuat titik `p` dalam koordinat halaman — isi instance dan alamat komposit dilewati seperti drop komponen.
+ * `x`/`y` = `p` dalam koordinat parent (pemanggil mengirim `center: true` agar konten terpusat di titik, bukan
+ * pojok kirinya). Tak ada kontainer yang memuat → board terdekat tanpa posisi (daemon menengahkan di board);
+ * tak ada board sama sekali → undefined.
+ */
+export function viewportTarget(
+  scene: readonly GeoNode[],
+  p: Point,
+): { parentId: string; x?: number; y?: number; center?: boolean } | undefined {
+  let found: GeoNode | undefined;
+  let list: readonly GeoNode[] = scene;
+  for (;;) {
+    let hit: GeoNode | undefined;
+    for (let i = list.length - 1; i >= 0; i--) if (containsPoint(list[i]!.box, p)) {
+      hit = list[i];
+      break;
+    }
+    if (!hit || hit.id.includes('/') || hit.component === 'instance') break;
+    if (hit.type === 'board' || hit.type === 'frame') found = hit;
+    list = hit.children;
+  }
+  if (found) return { parentId: found.id, x: p.x - found.box.x, y: p.y - found.box.y, center: true };
+  let best: GeoNode | undefined;
+  let bestD = Infinity;
+  for (const b of scene) {
+    if (b.type !== 'board') continue;
+    const dx = Math.max(b.box.x - p.x, 0, p.x - (b.box.x + b.box.w));
+    const dy = Math.max(b.box.y - p.y, 0, p.y - (b.box.y + b.box.h));
+    const d = dx * dx + dy * dy;
+    if (d < bestD) {
+      best = b;
+      bestD = d;
+    }
+  }
+  return best ? { parentId: best.id } : undefined;
 }
 
 const KEPT_LABELS: Record<string, string> = {

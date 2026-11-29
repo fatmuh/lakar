@@ -48,6 +48,8 @@ const PasteBody = z
     parentId: z.string().min(1),
     x: z.number().finite().optional(),
     y: z.number().finite().optional(),
+    /** x/y sebagai titik pusat konten hasil paste (bukan pojok kiri atas), mis. paste di tengah viewport. */
+    center: z.boolean().optional(),
     name: z.string().trim().min(1).max(PASTE_NAME_MAX).optional(),
     description: z
       .string()
@@ -59,7 +61,7 @@ const PasteBody = z
   })
   .strict();
 export type PasteBody = z.infer<typeof PasteBody>;
-const PASTE_HINT = `kirim {content: '<svg …>' atau HTML, parentId: ID board/frame, x?, y?, name?, description?, kind?: 'svg'|'html'|'figma'|'pen'|'lakar', width?} (content maks ${PASTE_CONTENT_MAX} karakter)`;
+const PASTE_HINT = `kirim {content: '<svg …>' atau HTML, parentId: ID board/frame, x?, y?, center?, name?, description?, kind?: 'svg'|'html'|'figma'|'pen'|'lakar', width?} (content maks ${PASTE_CONTENT_MAX} karakter)`;
 const SVG_HINT = 'content harus dokumen SVG utuh berakar <svg> berisi path/rect/circle/ellipse/line/polyline/polygon';
 const HTML_HINT = 'content harus potongan HTML dengan elemen atau teks yang terlihat (skrip tidak dijalankan, jaringan diblokir)';
 const FIGMA_HINT = 'content harus HTML clipboard Figma (span data-buffer base64 fig-kiwi) atau base64 buffer x-figma-design';
@@ -89,16 +91,19 @@ type ParentLike = { id: string; type: string; layout?: unknown; width?: unknown;
  * Di board atau frame `layout:'none'` akar absolut di `x`/`y` (default: tengah parent berukuran angka, selain itu
  * 0,0); di parent flow tanpa x/y.
  */
-export function pasteOps(node: ImportedNode, parent: ParentLike, at: { x?: number; y?: number } = {}, size?: { width: number; height: number }): DocOp[] {
+export function pasteOps(node: ImportedNode, parent: ParentLike, at: { x?: number; y?: number; center?: boolean } = {}, size?: { width: number; height: number }): DocOp[] {
   const { children = [], ...root } = node;
   const absolute = parent.type === 'board' || (parent.type === 'frame' && (parent.layout ?? 'none') === 'none');
   if (absolute) {
     const center = (size: unknown, own: unknown) => (typeof size === 'number' && typeof own === 'number' ? Math.round((size - own) / 2) : 0);
+    // x/y dengan center = titik pusat konten (paste di tengah viewport); tanpa center = pojok kiri atas.
+    const placeAt = (a: number | undefined, ps: unknown, own: unknown) =>
+      a !== undefined ? (at.center && typeof own === 'number' ? Math.round(a - own / 2) : a) : center(ps, own);
     // Path tunggal dengan offset meet tidak terjadi (importer membungkusnya dalam frame), jadi x/y akar selalu milik paste.
     root.position = 'absolute';
     // Akar hug (HTML tanpa ukuran angka): ditengahkan dengan ukuran kotak hasil impor.
-    root.x = at.x ?? center(parent.width, typeof root.width === 'number' ? root.width : size?.width);
-    root.y = at.y ?? center(parent.height, typeof root.height === 'number' ? root.height : size?.height);
+    root.x = placeAt(at.x, parent.width, typeof root.width === 'number' ? root.width : size?.width);
+    root.y = placeAt(at.y, parent.height, typeof root.height === 'number' ? root.height : size?.height);
   } else {
     delete root.position;
     delete root.x;
@@ -246,7 +251,7 @@ async function commitPaste(opts: PasteRoutesOptions, slug: string, body: PasteBo
   if (room) {
     const current = opts.rooms?.doc(slug);
     const parent = pasteParent(current, slug, body.parentId, onMissing);
-    const ops = pasteOps(imported.node, parent, { ...(body.x !== undefined ? { x: body.x } : {}), ...(body.y !== undefined ? { y: body.y } : {}) }, imported.size);
+    const ops = pasteOps(imported.node, parent, { ...(body.x !== undefined ? { x: body.x } : {}), ...(body.y !== undefined ? { y: body.y } : {}), ...(body.center ? { center: true } : {}) }, imported.size);
     if (imported.assets.length) {
       if (!opts.dataDir) throw new LakarError('RENDER_FAILED', 'store aset tidak tersedia untuk gambar HTML', { hint: 'jalankan lakard dengan dataDir', retryable: false });
       for (const a of imported.assets) await writeAsset(opts.dataDir, a.bytes);
@@ -258,7 +263,7 @@ async function commitPaste(opts: PasteRoutesOptions, slug: string, body: PasteBo
   return opts.docLocks.run(slug, async () => {
     const current = opts.docs.get(slug) ?? (await opts.store.read(slug));
     const parent = pasteParent(current, slug, body.parentId, onMissing);
-    const ops = pasteOps(imported.node, parent, { ...(body.x !== undefined ? { x: body.x } : {}), ...(body.y !== undefined ? { y: body.y } : {}) }, imported.size);
+    const ops = pasteOps(imported.node, parent, { ...(body.x !== undefined ? { x: body.x } : {}), ...(body.y !== undefined ? { y: body.y } : {}), ...(body.center ? { center: true } : {}) }, imported.size);
     // Aset gambar (content-addressed) ditulis sebelum transaksi; bila commit gagal, aset yatim tidak merusak apa pun.
     if (imported.assets.length) {
       if (!opts.dataDir) throw new LakarError('RENDER_FAILED', 'store aset tidak tersedia untuk gambar HTML', { hint: 'jalankan lakard dengan dataDir', retryable: false });

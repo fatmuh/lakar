@@ -622,6 +622,7 @@ export function Canvas({
   onUndo,
   onRedo,
   sceneRef,
+  viewRef,
   onSceneChange,
   onContextMenu,
   shareBadge,
@@ -648,6 +649,8 @@ export function Canvas({
   onDropComponent?: (componentId: string, at: Point) => void;
   /** Diisi Canvas: pohon geometri halaman untuk aksi edit (story 6). */
   sceneRef?: MutableRefObject<(() => GeoNode[]) | null>;
+  /** Diisi Canvas: kamera + ukuran viewport terkini (paste di pusat viewport tanpa seleksi). */
+  viewRef?: MutableRefObject<(() => { cam: Camera; w: number; h: number }) | null>;
   /** Geometri `sceneRef` berubah (board di-mount ulang): pemanggil menghitung ulang ketersediaan aksi. */
   onSceneChange?: () => void;
   /** Klik kanan di canvas live: target dipilih seperti klik (`ids` = seleksi menu); pemanggil membuka menu di (x, y). */
@@ -865,6 +868,7 @@ export function Canvas({
   const pinch = useRef<{ ids: [number, number]; a0: Point; b0: Point; cam: Camera; left: number; top: number } | null>(null);
   const camRef = useRef(cam);
   camRef.current = cam;
+  if (viewRef) viewRef.current = () => ({ cam: camRef.current, w: ref.current?.clientWidth ?? 0, h: ref.current?.clientHeight ?? 0 });
   const anim = useRef<number | undefined>(undefined);
   const stopAnim = useCallback(() => {
     if (anim.current !== undefined) cancelAnimationFrame(anim.current);
