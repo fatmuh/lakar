@@ -37,7 +37,7 @@ export default function Page() { return <PricingCard />; }
 
 ## Scaffold: Flutter
 
-`export_code {id, target:'flutter'}` → `<nama>.dart` (StatelessWidget 1:1 dengan board), `lakar_tokens.dart` (`ThemeExtension` per mode token), dan `lakar_support.dart` bila dipakai (gradien CSS, constraints `LakarPinned`, frame gulir `LakarScroll`). Target Flutter stable 3.50+.
+`export_code {id, target:'flutter'}` → `<nama>.dart` (StatelessWidget 1:1 dengan board), `lakar_tokens.dart` (`ThemeExtension` per mode token), dan `lakar_support.dart` bila dipakai (gradien CSS, constraints `LakarPinned`, frame gulir `LakarScroll`, layout grid `LakarGrid`). Target Flutter stable 3.50+.
 
 ```text
 flutter pub add flutter_svg            # path & ikon (SvgPicture.string)
@@ -55,7 +55,7 @@ MaterialApp(
 ```
 
 - Board bermode non-default memasang mode itu sendiri (`Theme`); widget lain membaca `LakarTokens.of(context)`.
-- Instance komponen di-inline; grid diekspor sebagai `Wrap` (`warnings` `flutter-unsupported`). Baca `flutter-approximated` sebelum mengklaim 1:1.
+- Instance komponen di-inline (`warnings` `flutter-unsupported`). Baca `flutter-approximated` sebelum mengklaim 1:1.
 - Ukuran board tetap: untuk layar penuh, bungkus dengan `FittedBox` atau ubah board menjadi lebar `fill` di desain.
 
 ## Aturan

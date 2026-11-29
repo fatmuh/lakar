@@ -130,60 +130,6 @@ import 'dart:math' as math;
 
 import 'package:flutter/widgets.dart';
 
-Matrix4 _affine(double a, double b, double c, double d, double tx, double ty) =>
-    Matrix4(a, b, 0, 0, c, d, 0, 0, 0, 0, 1, 0, tx, ty, 0, 1);
-
-/// CSS `linear-gradient(<deg>)`: use with begin: Alignment.bottomCenter, end: Alignment.topCenter.
-class LakarLinearAngle extends GradientTransform {
-  const LakarLinearAngle(this.degrees);
-
-  final double degrees;
-
-  @override
-  Matrix4? transform(Rect bounds, {TextDirection? textDirection}) {
-    if (bounds.height == 0) return null;
-    final r = degrees * math.pi / 180;
-    final s = math.sin(r), c = math.cos(r);
-    final k = ((bounds.width * s).abs() + (bounds.height * c).abs()) / bounds.height;
-    final a = c, b = s, cc = -s * k, d = c * k;
-    final o = bounds.center;
-    return _affine(a, b, cc, d, o.dx - (a * o.dx + cc * o.dy), o.dy - (b * o.dx + d * o.dy));
-  }
-}
-
-/// CSS `radial-gradient(r% r% at cx cy)`: use with center: Alignment.center, radius: 0.5.
-class LakarRadialEllipse extends GradientTransform {
-  const LakarRadialEllipse(this.cx, this.cy, this.r);
-
-  final double cx, cy, r;
-
-  @override
-  Matrix4? transform(Rect bounds, {TextDirection? textDirection}) {
-    final base = 0.5 * bounds.shortestSide;
-    if (base == 0) return null;
-    final sx = r * bounds.width / base, sy = r * bounds.height / base;
-    final o = bounds.center;
-    final px = bounds.left + cx * bounds.width, py = bounds.top + cy * bounds.height;
-    return _affine(sx, 0, 0, sy, px - sx * o.dx, py - sy * o.dy);
-  }
-}
-
-/// CSS `conic-gradient(from <deg> at cx cy)`: use with SweepGradient(center: Alignment.center).
-class LakarConicFrom extends GradientTransform {
-  const LakarConicFrom(this.degrees, this.cx, this.cy);
-
-  final double degrees, cx, cy;
-
-  @override
-  Matrix4? transform(Rect bounds, {TextDirection? textDirection}) {
-    final r = (degrees - 90) * math.pi / 180;
-    final s = math.sin(r), c = math.cos(r);
-    final o = bounds.center;
-    final px = bounds.left + cx * bounds.width, py = bounds.top + cy * bounds.height;
-    return _affine(c, s, -s, c, px - (c * o.dx - s * o.dy), py - (s * o.dx + c * o.dy));
-  }
-}
-
 /// Resize constraint of one axis (Lakar v14).
 enum LakarPin { start, end, center, stretch, scale }
 
@@ -236,30 +182,6 @@ class LakarPinned extends StatelessWidget {
       ),
     );
   }
-}
-
-/// Scrollable frame that opens at the same offset as the Lakar canvas (`scrollY`).
-class LakarScroll extends StatefulWidget {
-  const LakarScroll({super.key, required this.offset, required this.child});
-
-  final double offset;
-  final Widget child;
-
-  @override
-  State<LakarScroll> createState() => _LakarScrollState();
-}
-
-class _LakarScrollState extends State<LakarScroll> {
-  late final ScrollController _controller = ScrollController(initialScrollOffset: widget.offset);
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => SingleChildScrollView(controller: _controller, child: widget.child);
 }
 
 ----- lakar_tokens.dart -----

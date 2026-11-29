@@ -84,6 +84,22 @@ describe('codegen flutter: berkas dan opsi', () => {
     expect(r.files[0]!.contents).toContain('LakarPin.end');
   });
 
+  it('lakar_support.dart hanya memuat seksi yang dipakai; grid → LakarGrid dengan track dan penempatan', () => {
+    const c = corpus.find((x) => x.label === 'v14-constraints')!.doc;
+    const pinned = generateCode(c, { nodeId: boards(c)[0]!.id, target: 'flutter' }).files.find((f) => f.path === 'lakar_support.dart')!.contents;
+    expect(pinned).toContain('class LakarPinned');
+    expect(pinned).not.toContain('class LakarGrid');
+    expect(pinned).not.toContain('LakarLinearAngle');
+    const g = corpus.find((x) => x.label === 'v4-grid-galeri')!.doc;
+    const out = generateCode(g, { nodeId: boards(g)[0]!.id, target: 'flutter' });
+    expect(out.warnings.map((w) => w.message).join('\n')).not.toMatch(/Grid layout/);
+    expect(out.files[0]!.contents).toContain('LakarGrid(');
+    expect(out.files[0]!.contents).toMatch(/LakarTrack\.(fr|px|auto|minmax)\(/);
+    const support = out.files.find((f) => f.path === 'lakar_support.dart')!.contents;
+    expect(support).toContain('class LakarGrid extends MultiChildRenderObjectWidget');
+    expect(support).toContain("import 'package:flutter/rendering.dart';");
+  });
+
   it('nama widget yang bentrok dengan tipe Flutter mendapat sufiks View', () => {
     const c = corpus.find((x) => x.label === 'v15-rich-text')!.doc;
     expect(generateCode(c, { nodeId: boards(c)[0]!.id, target: 'flutter' }).files[0]!.contents).toContain('class RichTextView extends StatelessWidget');

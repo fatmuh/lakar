@@ -33,6 +33,7 @@ import {
 } from '@lakar/schema';
 import type { CodegenWarning } from '../tree.js';
 import { call, colorLit, list, num, str, type DExpr } from './dart.js';
+import type { SupportSection } from './support.js';
 import { tokenLiteral, tokenValueIn, type TokenField } from './tokens.js';
 
 /** Peringatan target Flutter (`CodegenWarning` dengan kode `flutter-*` tambahan). */
@@ -51,7 +52,7 @@ export type FlutterCtx = {
   /** Node ter-resolve (token → nilai mode board) per id, untuk SVG (path/ikon/busur). */
   resolved: Map<string, ResolvedChildNode>;
   warnings: FlutterWarning[];
-  used: { tokens: boolean; svg: boolean; support: boolean; ui: boolean };
+  used: { tokens: boolean; svg: boolean; support: Set<SupportSection>; ui: boolean };
 };
 
 const isNum = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
@@ -145,16 +146,16 @@ function fillArgs(ctx: FlutterCtx, nodeId: string, f: Record<string, unknown>): 
       const axis = LINEAR_AXIS[norm];
       const stops = stopArgs(ctx, f.stops as Stop[]);
       if (axis) return [['gradient', call('LinearGradient', [['begin', axis[0]], ['end', axis[1]], ...stops])]];
-      ctx.used.support = true;
+      ctx.used.support.add('gradient');
       return [['gradient', call('LinearGradient', [['begin', 'Alignment.bottomCenter'], ['end', 'Alignment.topCenter'], ...stops, ['transform', `LakarLinearAngle(${num(angle)})`]])]];
     }
     case 'radial': {
-      ctx.used.support = true;
+      ctx.used.support.add('gradient');
       const r = isNum(f.radius) ? f.radius : 0.5;
       return [['gradient', call('RadialGradient', [['center', 'Alignment.center'], ['radius', '0.5'], ...stopArgs(ctx, f.stops as Stop[]), ['transform', `LakarRadialEllipse(${num(center[0]!)}, ${num(center[1]!)}, ${num(r)})`]])]];
     }
     case 'conic': {
-      ctx.used.support = true;
+      ctx.used.support.add('gradient');
       const a = isNum(f.angle) ? f.angle : 0;
       return [['gradient', call('SweepGradient', [['center', 'Alignment.center'], ...stopArgs(ctx, f.stops as Stop[]), ['transform', `LakarConicFrom(${num(a)}, ${num(center[0]!)}, ${num(center[1]!)})`]])]];
     }
@@ -277,7 +278,7 @@ function effects(ctx: FlutterCtx, n: Record<string, unknown> & { id: string }, w
 /** Konteks layout parent untuk satu anak. */
 export type ParentCtx = {
   /** `root` = akar ekspor (tanpa pembungkus parent). */
-  layout: 'row' | 'column' | 'wrap' | 'stack' | 'root';
+  layout: 'row' | 'column' | 'wrap' | 'grid' | 'stack' | 'root';
   /** Parent meregangkan anak tanpa ukuran silang (align default/stretch, CSS align-items stretch). */
   stretch: boolean;
   /** Ukuran parent di desain (untuk constraints v14). */
@@ -325,7 +326,7 @@ function place(ctx: FlutterCtx, n: ExpandedChildNode, z: Sizing, inner: DExpr, p
   ];
   if (mm.some(([, v]) => v !== undefined)) w = call('ConstrainedBox', [['constraints', call('BoxConstraints', mm)], ['child', w]]);
   if (parent.layout === 'stack') return positioned(ctx, n, z, w, parent);
-  if (parent.layout === 'root') return w;
+  if (parent.layout === 'root' || parent.layout === 'grid') return w;
   if (parent.layout === 'wrap') {
     if (z.width === 'fill' || z.height === 'fill') warn(ctx, 'flutter-approximated', n.id, 'Fill sizing inside a wrapping layout has no Flutter equivalent; the child keeps its own size.');
     return w;
@@ -349,7 +350,7 @@ function positioned(ctx: FlutterCtx, n: ExpandedChildNode, z: Sizing, w: DExpr, 
     const pw = parent.size?.w;
     const ph = parent.size?.h;
     if (isNum(pw) && isNum(ph) && isNum(z.width) && isNum(z.height)) {
-      ctx.used.support = true;
+      ctx.used.support.add('pinned');
       return call('LakarPinned', [
         ['design', `Rect.fromLTWH(${num(x)}, ${num(y)}, ${num(z.width)}, ${num(z.height)})`],
         ['parent', `Size(${num(pw)}, ${num(ph)})`],
@@ -459,9 +460,10 @@ function frameContent(ctx: FlutterCtx, n: ExpandedFrameNode | (ExpandedBoardNode
   const scroll = !board && isNum(f.scrollY) && flowKids.length > 0 && def.h;
   const inner: Definite = scroll ? { w: def.w, h: false } : def;
   let flow: DExpr | undefined;
-  if (layout === 'row' || layout === 'column' || layout === 'grid') {
-    const isWrap = layout === 'grid' || f.wrap === true;
-    if (layout === 'grid') warn(ctx, 'flutter-unsupported', n.id, 'Grid layout is not supported by the Flutter target yet; exported as a wrapping row.');
+  if (layout === 'grid') {
+    flow = gridWidget(ctx, f, flowKids, align);
+  } else if (layout === 'row' || layout === 'column') {
+    const isWrap = f.wrap === true;
     const row = layout !== 'column';
     const gap = f.gap;
     const mainGap = row ? (f.columnGap ?? gap) : (f.rowGap ?? gap);
@@ -520,7 +522,7 @@ function frameContent(ctx: FlutterCtx, n: ExpandedFrameNode | (ExpandedBoardNode
   const pad = paddingExpr(ctx, f.padding);
   if (pad && flow) flow = call('Padding', [['padding', pad], ['child', flow]]);
   if (scroll && flow) {
-    if (f.scrollY) ctx.used.support = true;
+    if (f.scrollY) ctx.used.support.add('scroll');
     flow = f.scrollY ? call('LakarScroll', [['offset', num(f.scrollY as number)], ['child', flow]]) : call('SingleChildScrollView', [['child', flow]]);
   }
   let body: DExpr;
@@ -538,6 +540,66 @@ function frameContent(ctx: FlutterCtx, n: ExpandedFrameNode | (ExpandedBoardNode
     return decorate(ctx, { id: n.id, fills }, body, 'box')!;
   }
   return decorate(ctx, f, body, 'box') ?? body;
+}
+
+function trackExpr(t: unknown): string {
+  if (isNum(t)) return `LakarTrack.px(${num(t)})`;
+  if (t === 'auto') return 'LakarTrack.auto()';
+  if (t && typeof t === 'object') {
+    const o = t as { fr?: unknown; minmax?: unknown };
+    if (isNum(o.fr)) return `LakarTrack.fr(${num(o.fr)})`;
+    if (Array.isArray(o.minmax) && o.minmax.length === 2) return `LakarTrack.minmax(${trackExpr(o.minmax[0])}, ${trackExpr(o.minmax[1])})`;
+  }
+  return 'LakarTrack.auto()';
+}
+
+function lineExpr(p: unknown): DExpr | undefined {
+  if (!p || typeof p !== 'object') return undefined;
+  const o = p as { start?: unknown; end?: unknown; span?: unknown };
+  const args: [string, DExpr | undefined][] = [
+    ['start', isNum(o.start) ? String(o.start) : undefined],
+    ['end', isNum(o.end) ? String(o.end) : undefined],
+    ['span', isNum(o.span) ? String(o.span) : undefined],
+  ];
+  return args.some(([, v]) => v !== undefined) ? call('LakarGridLine', args) : undefined;
+}
+
+/**
+ * Layout grid v4 → `LakarGrid` (lakar_support.dart). Track dan gap per sumbu apa adanya; `justify` → justify-content
+ * track kolom. Anak: lebar tanpa ukuran/fill meregang (justify-items normal), tinggi tanpa ukuran meregang bila
+ * `align` kosong/stretch (align-items), selain itu diposisikan start/center/end di sel.
+ */
+function gridWidget(ctx: FlutterCtx, f: ExpandedFrameNode, kids: readonly ExpandedChildNode[], align: string | undefined): DExpr {
+  ctx.used.support.add('grid');
+  const gapOk = (isNum(f.gap) && f.gap >= 0) || isTokenRef(f.gap) ? f.gap : undefined;
+  const cg = len(ctx, f.columnGap ?? gapOk);
+  const rg = len(ctx, f.rowGap ?? gapOk);
+  const alignY = align === 'center' ? '0' : align === 'end' ? '1' : undefined;
+  const children = kids.map((c) => {
+    const z = effectiveSizing(c as never) as Sizing;
+    const sw = z.width === 'fill' || z.width === undefined;
+    const sh = z.height === 'fill' || (z.height === undefined && (align === undefined || align === 'stretch'));
+    const g = c as { gridColumn?: unknown; gridRow?: unknown };
+    return call('LakarGridItem', [
+      ['column', lineExpr(g.gridColumn)],
+      ['row', lineExpr(g.gridRow)],
+      ['stretchWidth', sw ? undefined : 'false'],
+      ['stretchHeight', sh ? undefined : 'false'],
+      ['alignY', sh ? undefined : alignY],
+      ['child', nodeWidget(ctx, c, { layout: 'grid', stretch: false })],
+    ]);
+  });
+  const cols = Array.isArray(f.gridTemplateColumns) ? f.gridTemplateColumns : [];
+  const rows = Array.isArray(f.gridTemplateRows) ? f.gridTemplateRows : [];
+  const justify: Readonly<Record<string, string>> = { start: 'LakarGridJustify.start', center: 'LakarGridJustify.center', end: 'LakarGridJustify.end', 'space-between': 'LakarGridJustify.spaceBetween' };
+  return call('LakarGrid', [
+    ['columns', list('LakarTrack', cols.map(trackExpr))],
+    ['rows', rows.length ? list('LakarTrack', rows.map(trackExpr)) : undefined],
+    ['columnGap', cg === '0' ? undefined : cg],
+    ['rowGap', rg === '0' ? undefined : rg],
+    ['justify', justify[String(f.justify)]],
+    ['children', list('Widget', children)],
+  ]);
 }
 
 /** Board akar: SizedBox lebar/tinggi (hug → tanpa tinggi) berisi kolom anak (align flex-start). */

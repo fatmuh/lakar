@@ -33,9 +33,6 @@ const flutterAvailable = spawnSync(FLUTTER, ['--version'], { encoding: 'utf8' })
  */
 const FLUTTER_KNOWN: Readonly<Record<string, { maxRatio: number; reason: string }>> = {
   'v2-fill-efek Galeri fill (BrdFx001)': { maxRatio: 0.1, reason: 'saudara fill dengan padding berbeda (warning flutter-approximated): Expanded membagi rata' },
-  'v4-grid-galeri Dasbor (BrdGr001)': { maxRatio: 0.3, reason: 'layout grid belum didukung (fallback Wrap, story 3)' },
-  'v7-html-paste Pricing sample (UwrGw3xt)': { maxRatio: 0.06, reason: 'layout grid belum didukung (fallback Wrap, story 3)' },
-  'interaksi Kombinasi (BrdInt01)': { maxRatio: 0.05, reason: 'layout grid belum didukung (fallback Wrap, story 3)' },
   'v6-ikon-vektor Ikon / zigzag (BrdZig01)': { maxRatio: 0.04, reason: 'flutter_svg tidak menerapkan stroke-dashoffset (warning flutter-approximated)' },
   'landing Landing / Mobile gelap (BrdLnd02)': { maxRatio: 0.025, reason: 'rasterisasi glyph Skia vs Chromium pada teks terang di atas latar gelap (tepi antialias; Linux 1.9%)' },
   'v7-html-paste Card sample (Sv0jOb4h)': { maxRatio: 0.02, reason: 'tepi antialias glyph dan stroke Skia vs Chromium di Linux (1.3%; macOS < 1%)' },
