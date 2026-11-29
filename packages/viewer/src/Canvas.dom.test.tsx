@@ -227,11 +227,12 @@ describe('Canvas — label Generating execute pertama', () => {
     expect(document.querySelector(`[data-board-label="${BOARD}"]`)).not.toHaveClass('generating');
   });
 
-  it('dokumen kosong: state menunggu berganti "Your agent is building the first board"; pratinjau versi → tanpa label', () => {
-    const { rerender } = renderUi(<Canvas {...baseProps({ boards: [], docEmpty: true, pending })} />);
-    expect(screen.getByText('Your agent is building the first board')).toBeInTheDocument();
-    rerender(<Canvas {...baseProps({ boards: [], docEmpty: true })} />);
-    expect(screen.getByText('Waiting for your agent')).toBeInTheDocument();
+  it('dokumen kosong: kanvas kosong tanpa overlay menunggu; chip Generating tetap; pratinjau versi → tanpa label', () => {
+    const { rerender } = renderUi(<Canvas {...baseProps({ boards: [], pending })} />);
+    expect(document.querySelector('.canvas-waiting')).not.toBeInTheDocument();
+    expect(screen.getByText('✦ Generating · Claude Code')).toBeInTheDocument();
+    rerender(<Canvas {...baseProps({ boards: [] })} />);
+    expect(document.querySelector('.canvas-waiting')).not.toBeInTheDocument();
     const preview = { rev: 1, label: 'Version 1', canRestore: true, onBack: vi.fn(), onRestore: vi.fn() };
     rerender(<Canvas {...baseProps({ pending, preview })} />);
     expect(screen.queryByText('✦ Generating · Claude Code')).not.toBeInTheDocument();

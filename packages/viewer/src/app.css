@@ -2661,23 +2661,6 @@ button.panel-tab:hover {
   font-weight: 500;
   white-space: nowrap;
 }
-.canvas-waiting {
-  position: absolute;
-  inset: 0;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  color: var(--text-secondary);
-  text-align: center;
-  padding: 24px;
-}
-.canvas-waiting strong {
-  color: var(--text-primary);
-  font-size: 14px;
-  font-weight: 600;
-}
 .view-controls {
   position: absolute;
   left: 50%;
@@ -4696,10 +4679,6 @@ button.panel-tab:hover {
   .viewer .zoom-level {
     display: none;
   }
-  /* Pesan Waiting di tengah area kanvas yang terlihat (di atas toolbar dan sheet). */
-  .viewer .canvas-waiting {
-    bottom: calc(var(--sheet-h, 54px) + 56px);
-  }
   .viewer .toast {
     bottom: calc(var(--sheet-h, 54px) + 64px);
   }
@@ -6482,49 +6461,6 @@ button.panel-tab:hover {
   text-overflow: ellipsis;
   max-width: 45%;
 }
-
-/* State Waiting (desain "Viewer — Desktop — Waiting"): kotak board putus-putus, judul, teks, petunjuk open_doc. */
-.canvas-waiting {
-  gap: 0;
-}
-.waiting-board {
-  display: grid;
-  place-items: center;
-  width: min(440px, 100%);
-  height: 240px;
-  margin-bottom: 14px;
-  border: 1px dashed var(--border);
-  border-radius: 8px;
-  color: var(--text-muted);
-}
-.canvas-waiting strong {
-  font-size: 16px;
-  margin-bottom: 14px;
-}
-.canvas-waiting > span {
-  max-width: 360px;
-  font-size: 13px;
-  line-height: 1.5;
-  margin-bottom: 14px;
-}
-.waiting-hint {
-  display: inline-flex;
-  gap: 8px;
-  padding: 6px 10px;
-  border-radius: 6px;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  color: var(--text-primary);
-  font-size: 12px;
-  max-width: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.waiting-hint span {
-  color: var(--text-secondary);
-}
-
 
 /* Offline (desain "Viewer — Desktop — Offline"): board diredupkan, pill "Last synced …" di tengah atas. */
 .canvas.stale .board,

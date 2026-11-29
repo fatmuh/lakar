@@ -1907,7 +1907,6 @@ export function Viewer({ slug }: { slug: string }) {
           return info ? { boardId: info.boardId, nodeId: selectedId, name: info.name } : undefined;
         })()
       : undefined;
-  const docHasBoards = d.pages.some((p) => p.children.length > 0);
   const meta = previewDoc
     ? `Previewing rev ${d.rev} · latest ${latestDoc.rev}`
     : fileMeta(histInfo, latestDoc.pages.reduce((n, p) => n + p.children.length, 0), loadedAt, (t) => relativeTime(t, now), harnessLabel);
@@ -2315,7 +2314,6 @@ export function Viewer({ slug }: { slug: string }) {
         editable={editable}
         onInsert={onCanvasInsert}
         onFramePreset={editable ? onFramePreset : undefined}
-        docEmpty={!docHasBoards}
         stale={offline ? relativeTime(lastSync.current, now) : undefined}
         comments={commentsHidden ? undefined : canvasComments}
         outline={outline}

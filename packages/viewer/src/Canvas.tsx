@@ -610,7 +610,6 @@ export function Canvas({
   onFramePreset,
   camera,
   onCamera,
-  docEmpty = false,
   stale,
   overlay,
   doc,
@@ -670,8 +669,6 @@ export function Canvas({
   onRedo?: () => void;
   /** Dokumen tersimpan terkini: board versi terkini di-mount sebagai DOM hidup dari `resolveDocument(doc)`. */
   doc?: LakarDocument | undefined;
-  /** Dokumen belum punya board sama sekali (state Waiting desain); false = hanya halaman ini yang kosong. */
-  docEmpty?: boolean;
   /** lakard offline: teks "Last synced …" dan board diredupkan. */
   stale?: string | undefined;
   /** Elemen tambahan di atas kanvas (toast rollback, chip Follow). */
@@ -1347,20 +1344,6 @@ export function Canvas({
         onDropComponent(id, { x: (e.clientX - r.left - cam.x) / cam.z, y: (e.clientY - r.top - cam.y) / cam.z });
       }}
     >
-      {boards.length === 0 && !preview && (
-        <div className="canvas-waiting">
-          <div className="waiting-board">
-            {docEmpty ? <Icon name="loaderCircle" size={22} className="spin" /> : <Icon name="frame" size={22} />}
-          </div>
-          <strong>{docEmpty ? (pending?.length ? 'Your agent is building the first board' : 'Waiting for your agent') : 'This page is empty'}</strong>
-          <span>{docEmpty ? 'This file is open in lakard. Boards appear here as soon as your agent runs execute.' : 'Boards appear here as soon as your agent runs execute, or add one with the Frame tool.'}</span>
-          {docEmpty && (
-            <code className="waiting-hint">
-              open_doc <span>slug: {slug}</span>
-            </code>
-          )}
-        </div>
-      )}
       {boards.map((b) => {
         // Board yang sedang digeser/di-resize (atau menunggu mount rev baru): kotak pratinjau.
         const ob = edit.boardBox(b.id);
