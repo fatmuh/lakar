@@ -1,9 +1,9 @@
 // Settings → Connections (desain `lakar-ui.pen` node e7hIme + section 11 "Install in an agent" story 8.11):
-// kartu status lakard, "Connected agents" (sesi MCP dari stream aktivitas, Live/Idle), lalu "Install in an agent"
+// "Connected agents" (sesi MCP dari stream aktivitas, Live/Idle), lalu "Install in an agent"
 // — baris per harness (Not installed / Installed / Not found / Failed / Other) yang memasang entri MCP `lakar`
 // lewat `/viewer/connections/harnesses*` dengan backup `.bak` (Undo di toast memulihkannya). Dialog Confirm
 // menampilkan pratinjau entri; "Set up manually" membuka Setup Card lama (tab + blok kode + Copy).
-// Data dari `GET /viewer/connections` (URL lakard sebenarnya), `GET /status` (pool render),
+// Data dari `GET /viewer/connections` (URL lakard + entri MCP),
 // `GET /viewer/connections/harnesses` (Rescan), dan `GET /viewer/events` (sesi).
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore, type ReactElement } from 'react';
 import { activityHub, shortAgo } from './activity';
@@ -13,7 +13,6 @@ import {
   errorText,
   type AuthStatus,
   type Connections as ConnectionsInfo,
-  type DaemonStatus,
   type HarnessInfo,
   type HarnessResult,
   type HarnessState,
@@ -27,9 +26,6 @@ import { useNow, useRetry } from './hooks';
 import { Icon } from './icons';
 import { agentRows } from './live';
 import { Modal } from './NewFileDialog';
-
-/** Status lakard untuk kartu: `undefined` = belum ada jawaban, `null` = permintaan gagal. */
-type StatusState = DaemonStatus | null | undefined;
 
 /**
  * Salin teks: Clipboard API bila ada, selain itu textarea + `execCommand('copy')` (webview tanpa Clipboard API).
@@ -72,48 +68,6 @@ export function CopyButton({ text, label = 'Copy', className = '' }: { text: str
       <Icon name={copied ? 'circleCheck' : 'copy'} size={13} />
       {copied ? 'Copied' : label}
     </button>
-  );
-}
-
-function DaemonCard({ info, status }: { info: ConnectionsInfo | undefined; status: StatusState }) {
-  const pool = status?.pool;
-  const renderError = pool && pool.ready < pool.size ? pool.lastError : undefined;
-  return (
-    <div className="conn-card">
-      <div className="conn-daemon">
-        <span className="conn-daemon-icon">
-          <Icon name="server" size={16} />
-        </span>
-        <div className="conn-daemon-text">
-          <div className="conn-daemon-title">
-            <strong>lakard</strong>
-            {status ? (
-              <span className="status-pill ok">Running</span>
-            ) : status === null ? (
-              <span className="status-pill error">Unreachable</span>
-            ) : (
-              <span className="status-pill">Checking…</span>
-            )}
-          </div>
-          <span className="conn-daemon-sub mono">
-            {info?.url ?? location.origin} · local only{status ? ` · v${status.version}` : ''}
-          </span>
-        </div>
-        {info && <CopyButton text={info.url} label="Copy URL" />}
-      </div>
-      {pool && (
-        <div className={`conn-render${renderError ? ' error' : ''}`} role={renderError ? 'alert' : undefined}>
-          <Icon name={renderError ? 'alert' : 'circleCheck'} size={14} />
-          <span>
-            {renderError
-              ? renderError
-              : pool.ready === pool.size
-                ? `Renderer ready${pool.browserVersion ? ` · Chromium ${pool.browserVersion}` : ''}`
-                : 'Renderer starting…'}
-          </span>
-        </div>
-      )}
-    </div>
   );
 }
 
@@ -769,38 +723,17 @@ function InstallAgents({ mcp, url }: { mcp: McpServerConfig | null | undefined; 
 
 export function Connections() {
   const [info, setInfo] = useState<ConnectionsInfo | undefined>(undefined);
-  const [status, setStatus] = useState<StatusState>(undefined);
   const [error, setError] = useState<string | undefined>(undefined);
 
   const load = useCallback(() => {
     setError(undefined);
     api.connections().then(setInfo, (e) => setError(errorText(e)));
-    api.status().then(setStatus, () => setStatus(null));
   }, []);
   useEffect(load, [load]);
   useRetry(load);
-  // Pool render bisa masih memanaskan diri, atau lakard belum terjangkau: muat ulang status sampai siap atau gagal.
-  // Permintaan gagal → `null` (Unreachable) dan tetap dijadwalkan ulang (status berubah → efek ini jalan lagi).
-  const [attempt, setAttempt] = useState(0);
-  useEffect(() => {
-    const pool = status?.pool;
-    if (status && (!pool || pool.ready === pool.size || pool.lastError)) return;
-    if (status === undefined) return; // muat pertama masih berjalan
-    const t = setTimeout(
-      () =>
-        api.status().then(setStatus, () => {
-          setStatus(null);
-          setAttempt((a) => a + 1);
-        }),
-      1500,
-    );
-    return () => clearTimeout(t);
-  }, [status, attempt]);
 
   return (
     <div className="connections">
-      <DaemonCard info={info} status={status} />
-
       <CloudAuthCard />
 
       <ConnectedAgents />
