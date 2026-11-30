@@ -14,6 +14,8 @@ import { DocumentLocks, IdAllocator, applyOps, migrateDocument, parseDocument, t
 import { DEFAULT_MEMORY_BYTES, DEFAULT_TIMEOUT_MS, photoRefsInCode, runSnippet } from '@lakar/exec';
 import { dtcgTokensJson, generateCode, parseDtcgTokens } from '@lakar/codegen';
 import { IconCatalog } from '@lakar/icons';
+import { FontRegistry } from './fonts.js';
+import { writeFlutterBundle } from './flutter-bundle.js';
 import type { IconCatalogPort } from '@lakar/ports';
 import { iconRefs, parseCssVariables } from '@lakar/render';
 import {
@@ -127,6 +129,8 @@ export class FileTransport {
   /** Penyedia nama harness agen (diset `setAgent` sesudah initialize MCP). */
   #agentFn: (() => string | undefined) | undefined;
   readonly #startedAt = new Date();
+  /** Registry font (dimuat saat export_code flutter pertama). */
+  #fonts: FontRegistry | undefined;
 
   constructor(file: string, options: FileTransportOptions = {}) {
     this.file = resolve(file);
@@ -806,7 +810,12 @@ export class FileTransport {
     };
     const result = generateCode(stored, { ...opts, icons: exportGlyphs(stored, opts, this.#iconCatalog()) });
     const files = result.files.map((f) => ({ path: f.path, contents: f.contents, bytes: Buffer.byteLength(f.contents, 'utf8') }));
-    return { docId: stored.id, slug, rev: stored.rev, id, name: hit?.node.name ?? id, target, files, warnings: result.warnings };
+    const data = { docId: stored.id, slug, rev: stored.rev, id, name: hit?.node.name ?? id, target, files, warnings: result.warnings };
+    if (target !== 'flutter') return data;
+    // Bundel font + gambar di samping file dokumen (folder dokumen = dataDir mode file), paritas route lakard.
+    this.#fonts ??= FontRegistry.load();
+    const b = await writeFlutterBundle({ dataDir: dirname(this.file), registry: this.#fonts, slug, id, rev: stored.rev, fonts: result.fonts ?? [], assets: result.assets ?? [] });
+    return { ...data, warnings: [...result.warnings, ...b.warnings], bundle: b.bundle };
   }
 
   /** export_svg (vectorToSvg murni — tanpa render; paritas route `/viewer/export-svg`). */

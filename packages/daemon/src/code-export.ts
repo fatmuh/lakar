@@ -10,6 +10,8 @@ import { vectorToSvg } from '@lakar/render';
 import { ICON_LIBS, LakarError, SESSION_HEADER, resolveDocument, type IconGlyph, type IconLib, type LakarDocument } from '@lakar/schema';
 import { z } from 'zod';
 import { notFound } from './errors.js';
+import type { FontRegistry } from './fonts.js';
+import { writeFlutterBundle } from './flutter-bundle.js';
 import { locateNode } from './inspect.js';
 import { NO_ACTIVE_DOC_HINT, type Sessions } from './sessions.js';
 
@@ -95,9 +97,11 @@ export type CodeExportRoutesOptions = {
   icons: IconCatalogPort<string, IconGlyph>;
   /** Room `@lakar/sync` yang digabung: dokumen aktif bisa berupa replika room. */
   rooms?: { doc(slug: string): LakarDocument | undefined };
+  /** Bundel font + gambar target flutter (`<dataDir>/exports/...`); tanpa ini respons tidak memuat `bundle`. */
+  bundle?: { dataDir: string; fonts: FontRegistry };
 };
 
-export function registerCodeExportRoutes(app: FastifyInstance, { docs, sessions, icons, rooms }: CodeExportRoutesOptions): void {
+export function registerCodeExportRoutes(app: FastifyInstance, { docs, sessions, icons, rooms, bundle }: CodeExportRoutesOptions): void {
   app.post('/viewer/export-code', async (req, reply) => {
     const session = sessions.require(req.headers[SESSION_HEADER]);
     if (!session.activeSlug) {
@@ -132,10 +136,13 @@ export function registerCodeExportRoutes(app: FastifyInstance, { docs, sessions,
     };
     const result = generateCode(stored, { ...opts, icons: exportGlyphs(stored, opts, icons) });
     const files = result.files.map((f) => ({ path: f.path, contents: f.contents, bytes: Buffer.byteLength(f.contents, 'utf8') }));
-    return reply.code(200).send({
-      ok: true,
-      data: { docId: stored.id, slug, rev: stored.rev, id, name: hit?.node.name ?? id, target, files, warnings: result.warnings },
-    });
+    const data = { docId: stored.id, slug, rev: stored.rev, id, name: hit?.node.name ?? id, target, files, warnings: result.warnings };
+    // Flutter: font registry + gambar yang dirujuk ditulis sebagai bundel di disk (field aditif `bundle`, AD-4).
+    if (target === 'flutter' && bundle) {
+      const b = await writeFlutterBundle({ dataDir: bundle.dataDir, registry: bundle.fonts, slug, id, rev: stored.rev, fonts: result.fonts ?? [], assets: result.assets ?? [] });
+      return reply.code(200).send({ ok: true, data: { ...data, warnings: [...result.warnings, ...b.warnings], bundle: b.bundle } });
+    }
+    return reply.code(200).send({ ok: true, data });
   });
 
   // Tool MCP `export_svg`: SVG vektor node sebagai teks respons (bukan berkas di disk seperti /export-file).

@@ -30,6 +30,18 @@ export type FlutterOptions = {
 
 export type FlutterFile = { path: string; contents: string };
 
+/** Face font yang dipakai ekspor (urut keluarga, bobot, gaya); `text` = karakter unik terurut. */
+export type FlutterFontFace = { family: string; weight: number; style: 'normal' | 'italic'; text: string };
+
+export type FlutterResult = {
+  files: FlutterFile[];
+  warnings: FlutterWarning[];
+  /** Font yang harus dipasang proyek (pubspec `fonts:`) agar metrik teks sama dengan desain. */
+  fonts: FlutterFontFace[];
+  /** Id aset gambar (`<assetBase><id>`) yang harus dipasang proyek (pubspec `assets:`), terurut. */
+  assets: string[];
+};
+
 /** Nama berkas Dart snake_case dari nama node (kosong → `frame`; diawali angka → awalan `frame_`). */
 export function snakeName(name: string): string {
   const s = words(name).join('_');
@@ -91,7 +103,7 @@ function fileHead(source: string, what: string, used: Usage, prefix: string, imp
   return L;
 }
 
-export function generateFlutter(doc: LakarDocument, opts: FlutterOptions): { files: FlutterFile[]; warnings: FlutterWarning[] } {
+export function generateFlutter(doc: LakarDocument, opts: FlutterOptions): FlutterResult {
   const expanded = expandInstances(doc);
   const hit = locate(expanded, opts.nodeId);
   if (!hit) throw new LakarError('NOT_FOUND', `node ${opts.nodeId} tidak ada`, { hint: 'nodeId harus id board atau node anak di dokumen ini' });
@@ -116,6 +128,8 @@ export function generateFlutter(doc: LakarDocument, opts: FlutterOptions): { fil
     warnings,
     used: { tokens: false, svg: false, support: new Set(), ui: false },
     deps: new Set(),
+    fonts: new Map(),
+    assets: new Set(),
   };
   // Komponen (default): master yang dipakai menjadi widget di components/, instance yang setara → pemakaian.
   const components = opts.components !== false ? new FlutterComponents(doc, ctx, names) : undefined;
@@ -154,5 +168,9 @@ export function generateFlutter(doc: LakarDocument, opts: FlutterOptions): { fil
   }
   if (support.size) files.push({ path: SUPPORT_FILE, contents: supportDart(support) });
   if (tokens) files.push({ path: TOKENS_FILE, contents: flutterTokensDart(doc) });
-  return { files, warnings };
+  const cmp = (a: string | number, b: string | number) => (a < b ? -1 : a > b ? 1 : 0);
+  const fonts = [...ctx.fonts.values()]
+    .map((f) => ({ family: f.family, weight: f.weight, style: f.style, text: [...f.chars].sort().join('') }))
+    .sort((a, b) => cmp(a.family.toLowerCase(), b.family.toLowerCase()) || cmp(a.weight, b.weight) || cmp(a.style, b.style));
+  return { files, warnings, fonts, assets: [...ctx.assets].sort() };
 }

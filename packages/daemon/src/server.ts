@@ -1052,7 +1052,7 @@ export function buildServer({
   // Share-link snapshot v1 (spec-collab-cloud story 1): upload doc + PNG per board ke @lakar/api.
   registerShareRoutes(app, { docs, store, render, icons, session: cloudSession, activity });
   registerVisualDiffRoutes(app, { docs, store, render, activeDoc, assertIcons, rooms });
-  registerCodeExportRoutes(app, { docs, sessions, icons, rooms });
+  registerCodeExportRoutes(app, { docs, sessions, icons, rooms, bundle: { dataDir: config.dataDir, fonts } });
   registerConnectionRoutes(app, {
     host: config.host,
     port: config.port,

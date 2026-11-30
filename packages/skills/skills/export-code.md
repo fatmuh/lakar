@@ -42,8 +42,11 @@ export default function Page() { return <PricingCard />; }
 ```text
 flutter pub add flutter_svg            # path & ikon (SvgPicture.string)
 # taruh semua berkas export bersama → lib/lakar/
-# pubspec.yaml: aset gambar (assets/<sha256>) dan font yang dipakai desain
+# salin <bundle.dir>/fonts dan <bundle.dir>/assets → akar proyek (sejajar pubspec.yaml)
+# gabungkan bundle.pubspec (flutter: fonts/assets) ke pubspec.yaml
 ```
+
+Respons `export_code` flutter memuat `bundle`: font registry yang dipakai teks (TTF, semua mode token) dan gambar yang dirujuk, ditulis daemon ke folder di disk. Tanpa font itu Flutter memakai font sistem dan metrik teks tidak lagi 1:1. Baca warning `font-not-bundled` (keluarga di luar registry), `font-subset-glyphs` (karakter di luar subset latin), dan `asset-missing`.
 
 ```text
 // lib/main.dart

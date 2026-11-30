@@ -60,7 +60,14 @@ export type FlutterCtx = {
   slots?: Map<string, SlotHook> | undefined;
   /** Komponen yang dipakai berkas yang sedang ditulis (untuk impor). */
   deps: Set<string>;
+  /** Face font yang dipakai teks (semua mode token) beserta karakternya, per `family|weight|style`. */
+  fonts: Map<string, FlutterFontUse>;
+  /** Id aset gambar yang dirujuk `AssetImage`. */
+  assets: Set<string>;
 };
+
+/** Satu face font yang dipakai ekspor: daemon membundel berkasnya dan memeriksa cakupan glyph `chars`. */
+export type FlutterFontUse = { family: string; weight: number; style: 'normal' | 'italic'; chars: Set<string> };
 
 /**
  * Slot komponen: `param` menulis `nama ?? <anak default>`; `placeholder` menulis penanda (perbandingan pohon komponen
@@ -184,6 +191,7 @@ function fillArgs(ctx: FlutterCtx, nodeId: string, f: Record<string, unknown>): 
     }
     case 'image': {
       if (typeof f.assetId !== 'string') return undefined;
+      ctx.assets.add(f.assetId);
       const img: [string | null, DExpr | undefined][] = [['image', `AssetImage(${str(`${ctx.assetBase}${f.assetId}`)})`]];
       if (f.fit === 'tile') img.push(['alignment', 'Alignment.topLeft'], ['fit', 'BoxFit.none'], ['repeat', 'ImageRepeat.repeat']);
       else img.push(['fit', f.fit === 'contain' ? 'BoxFit.contain' : f.fit === 'fill' ? 'BoxFit.fill' : 'BoxFit.cover']);
@@ -701,6 +709,7 @@ function textShadows(ctx: FlutterCtx, n: { id: string; shadows?: unknown }): DEx
 const TEXT_ALIGN: Readonly<Record<string, string>> = { left: 'TextAlign.left', center: 'TextAlign.center', right: 'TextAlign.right', justify: 'TextAlign.justify' };
 
 function textWidget(ctx: FlutterCtx, n: Extract<ExpandedChildNode, { type: 'text' }>): DExpr {
+  noteFonts(ctx, n);
   const extra: [string, DExpr | undefined][] = [];
   if (n.numeric === 'tabular') extra.push(['fontFeatures', list('FontFeature', ['FontFeature.tabularFigures()'])]);
   extra.push(['shadows', textShadows(ctx, n)]);
@@ -725,6 +734,35 @@ function textWidget(ctx: FlutterCtx, n: Extract<ExpandedChildNode, { type: 'text
   }
   if (pos < n.content.length) spans.push(call('TextSpan', [['text', str(n.content.slice(pos))]]));
   return alignBaseline(ctx, n, call('Text.rich', [[null, call('TextSpan', [['children', list('InlineSpan', spans)]])], ...common]));
+}
+
+/**
+ * Catat face font teks (node dan run) untuk setiap mode yang bisa aktif saat runtime: semua mode token bila
+ * `lakar_tokens.dart` ikut, selain itu hanya mode board. Karakter dicatat per face untuk pemeriksaan subset glyph.
+ */
+function noteFonts(ctx: FlutterCtx, n: Extract<ExpandedChildNode, { type: 'text' }>): void {
+  const segs: [string, TextStyleSrc][] = [];
+  let pos = 0;
+  for (const run of n.runs ?? []) {
+    if (run.start > pos) segs.push([n.content.slice(pos, run.start), {}]);
+    segs.push([n.content.slice(run.start, run.start + run.length), run.style as TextStyleSrc]);
+    pos = run.start + run.length;
+  }
+  if (pos < n.content.length || !segs.length) segs.push([n.content.slice(pos), {}]);
+  const modes = ctx.tokens && ctx.doc.tokenModes?.length ? ctx.doc.tokenModes : [ctx.mode];
+  for (const [text, st] of segs) {
+    for (const m of modes) {
+      const family = valueIn(ctx, st.family ?? n.family ?? DEFAULT_FONT.family, m);
+      const weight = valueIn(ctx, st.weight ?? n.weight ?? DEFAULT_FONT.weight, m);
+      const style = (st.style ?? n.style) === 'italic' ? 'italic' : 'normal';
+      if (typeof family !== 'string' || !isNum(weight)) continue;
+      const key = `${family.toLowerCase()}|${weight}|${style}`;
+      const use = ctx.fonts.get(key) ?? { family, weight, style, chars: new Set<string>() };
+      // Parameter teks komponen dibangun sebagai sentinel `\ue000prop\ue001` (components.ts), bukan isi teks.
+      for (const ch of text.replace(/\ue000[^\ue001]*\ue001/g, '')) use.chars.add(ch);
+      ctx.fonts.set(key, use);
+    }
+  }
 }
 
 /** Nilai literal atau ref token di `mode` (undefined bila tidak ter-resolve). */

@@ -262,7 +262,8 @@ export const EXPORT_CODE_DESCRIPTION =
   "atau 'flutter' (aplikasi Flutter stable 3.50+: <nama>.dart StatelessWidget, lakar_tokens.dart LakarTokens per mode + InheritedWidget LakarTheme, lakar_support.dart bila perlu; master → components/<nama>.dart StatelessWidget berparameter, instance setara → pemakaiannya; path/ikon lewat flutter_svg). " +
   'Token menjadi var(--nama) dan master komponen menjadi components/<Nama>.tsx dengan props bertipe; instance menjadi pemakaiannya. ' +
   'components:false = semua di-inline; tokens:false = tanpa tokens.css; typescript:false = .jsx tanpa tipe. ' +
-  'Mengembalikan blok JSON {docId, slug, rev, id, name, target, files:[{path, bytes}], warnings} lalu satu blok teks per berkas.';
+  "Target 'flutter' juga menulis bundel di disk berisi font registry yang dipakai (TTF subset latin) dan gambar yang dirujuk; respons menambah bundle {dir, fonts:[{family, weight, style, path}], assets:[{id, path}], pubspec}: salin <dir>/fonts dan <dir>/assets ke akar proyek Flutter dan gabungkan potongan pubspec. " +
+  'Mengembalikan blok JSON {docId, slug, rev, id, name, target, files:[{path, bytes}], warnings, bundle?} lalu satu blok teks per berkas.';
 
 /** Teks `export_code`: ringkasan JSON (tanpa isi berkas) lalu satu blok per berkas `----- path -----`. */
 export type ExportCodeData = { files: { path: string; contents: string; bytes: number }[] } & Record<string, unknown>;

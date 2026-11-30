@@ -9,7 +9,7 @@ import { writeComponent, writeMain, type JChild, type JComponent } from './jsx.j
 import { NameAllocator, layerName, pascalName } from './names.js';
 import { tailwindThemeCss, tokensCss, tokenVarCollisions } from './tokens.js';
 import { buildTree, storedIndex, type CodegenWarning, type TreeCtx } from './tree.js';
-import { generateFlutter } from './flutter/index.js';
+import { generateFlutter, type FlutterFontFace } from './flutter/index.js';
 
 export const PACKAGE = '@lakar/codegen';
 
@@ -21,7 +21,7 @@ export { camelName, pascalName } from './names.js';
 export { applySite, evalComponent, evalNodes, family, fullProps, normDecls, sameTree, siteDiff, type JChild, type JComponent } from './jsx.js';
 export { COMBOS_MAX } from './components.js';
 export { dtcgTokensJson, parseDtcgTokens } from './dtcg.js';
-export { flutterTokensDart, generateFlutter, snakeName, FLUTTER_MIN_VERSION, TOKENS_FILE as FLUTTER_TOKENS_FILE, type FlutterOptions } from './flutter/index.js';
+export { flutterTokensDart, generateFlutter, snakeName, FLUTTER_MIN_VERSION, TOKENS_FILE as FLUTTER_TOKENS_FILE, type FlutterFontFace, type FlutterOptions, type FlutterResult } from './flutter/index.js';
 
 /** Semua target `generateCode`: React (CSS module / Tailwind) dan Flutter (spec-flutter-codegen). */
 export type CodeTarget = CodegenTarget | 'flutter';
@@ -46,7 +46,14 @@ export type CodegenOptions = {
 };
 
 export type CodegenFile = { path: string; contents: string };
-export type CodegenResult = { files: CodegenFile[]; warnings: CodegenWarning[] };
+export type CodegenResult = {
+  files: CodegenFile[];
+  warnings: CodegenWarning[];
+  /** Hanya target `flutter`: face font yang dipakai (dibundel daemon sebagai TTF). */
+  fonts?: FlutterFontFace[] | undefined;
+  /** Hanya target `flutter`: id aset gambar yang dirujuk. */
+  assets?: string[] | undefined;
+};
 
 /** Folder berkas komponen (relatif akar ekspor). */
 export const COMPONENTS_DIR = 'components/';
