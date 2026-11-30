@@ -34,19 +34,22 @@ class Landing extends StatelessWidget {
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           crossAxisAlignment: CrossAxisAlignment.center,
                           children: <Widget>[
-                            Text(
-                              'Lereng',
-                              style: TextStyle(
-                                fontFamily: 'Inter',
-                                fontSize: 20,
-                                fontWeight: FontWeight.w700,
-                                height: 1.4,
-                                color: Color(0xFF1A1A1A),
-                              ),
-                              softWrap: false,
-                              overflow: TextOverflow.visible,
-                              textHeightBehavior: const TextHeightBehavior(
-                                leadingDistribution: TextLeadingDistribution.even,
+                            Transform.translate(
+                              offset: Offset(0, -0.2754),
+                              child: Text(
+                                'Lereng',
+                                style: TextStyle(
+                                  fontFamily: 'Inter',
+                                  fontSize: 20,
+                                  fontWeight: FontWeight.w700,
+                                  height: 1.4,
+                                  color: Color(0xFF1A1A1A),
+                                ),
+                                softWrap: false,
+                                overflow: TextOverflow.visible,
+                                textHeightBehavior: const TextHeightBehavior(
+                                  leadingDistribution: TextLeadingDistribution.even,
+                                ),
                               ),
                             ),
                             SizedBox(
@@ -74,36 +77,42 @@ class Landing extends StatelessWidget {
                             children: <Widget>[
                               SizedBox(
                                 width: double.infinity,
-                                child: Text(
-                                  'Kopi dari lereng gunung',
-                                  style: TextStyle(
-                                    fontFamily: 'Inter',
-                                    fontSize: 56,
-                                    fontWeight: FontWeight.w700,
-                                    height: 1.1429,
-                                    color: Color(0xFFFFFFFF),
-                                  ),
-                                  softWrap: false,
-                                  overflow: TextOverflow.visible,
-                                  textHeightBehavior: const TextHeightBehavior(
-                                    leadingDistribution: TextLeadingDistribution.even,
+                                child: Transform.translate(
+                                  offset: Offset(0, -0.3711),
+                                  child: Text(
+                                    'Kopi dari lereng gunung',
+                                    style: TextStyle(
+                                      fontFamily: 'Inter',
+                                      fontSize: 56,
+                                      fontWeight: FontWeight.w700,
+                                      height: 1.1429,
+                                      color: Color(0xFFFFFFFF),
+                                    ),
+                                    softWrap: false,
+                                    overflow: TextOverflow.visible,
+                                    textHeightBehavior: const TextHeightBehavior(
+                                      leadingDistribution: TextLeadingDistribution.even,
+                                    ),
                                   ),
                                 ),
                               ),
                               SizedBox(
                                 width: 640,
-                                child: Text(
-                                  'Dipanggang tiap pekan, dikirim ke seluruh kota.',
-                                  style: TextStyle(
-                                    fontFamily: 'Inter',
-                                    fontSize: 20,
-                                    fontWeight: FontWeight.w400,
-                                    height: 1.4,
-                                    color: Color(0xFFE6EDE8),
-                                  ),
-                                  overflow: TextOverflow.visible,
-                                  textHeightBehavior: const TextHeightBehavior(
-                                    leadingDistribution: TextLeadingDistribution.even,
+                                child: Transform.translate(
+                                  offset: Offset(0, -0.2754),
+                                  child: Text(
+                                    'Dipanggang tiap pekan, dikirim ke seluruh kota.',
+                                    style: TextStyle(
+                                      fontFamily: 'Inter',
+                                      fontSize: 20,
+                                      fontWeight: FontWeight.w400,
+                                      height: 1.4,
+                                      color: Color(0xFFE6EDE8),
+                                    ),
+                                    overflow: TextOverflow.visible,
+                                    textHeightBehavior: const TextHeightBehavior(
+                                      leadingDistribution: TextLeadingDistribution.even,
+                                    ),
                                   ),
                                 ),
                               ),
@@ -231,19 +240,22 @@ class Mobile extends StatelessWidget {
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: <Widget>[
-                  Text(
-                    'Lereng',
-                    style: TextStyle(
-                      fontFamily: 'Inter',
-                      fontSize: 24,
-                      fontWeight: FontWeight.w700,
-                      height: 1.3333,
-                      color: Color(0xFF1A1A1A),
-                    ),
-                    softWrap: false,
-                    overflow: TextOverflow.visible,
-                    textHeightBehavior: const TextHeightBehavior(
-                      leadingDistribution: TextLeadingDistribution.even,
+                  Transform.translate(
+                    offset: Offset(0, -0.7305),
+                    child: Text(
+                      'Lereng',
+                      style: TextStyle(
+                        fontFamily: 'Inter',
+                        fontSize: 24,
+                        fontWeight: FontWeight.w700,
+                        height: 1.3333,
+                        color: Color(0xFF1A1A1A),
+                      ),
+                      softWrap: false,
+                      overflow: TextOverflow.visible,
+                      textHeightBehavior: const TextHeightBehavior(
+                        leadingDistribution: TextLeadingDistribution.even,
+                      ),
                     ),
                   ),
                 ],

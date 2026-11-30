@@ -66,19 +66,22 @@ class Kombinasi extends StatelessWidget {
                                       fit: BoxFit.fill,
                                     ),
                                   ),
-                                  Text(
-                                    'Chip',
-                                    style: TextStyle(
-                                      fontFamily: 'Inter',
-                                      fontSize: 13,
-                                      fontWeight: FontWeight.w600,
-                                      height: 1.3846,
-                                      color: Color(0xFF0F172A),
-                                    ),
-                                    softWrap: false,
-                                    overflow: TextOverflow.visible,
-                                    textHeightBehavior: const TextHeightBehavior(
-                                      leadingDistribution: TextLeadingDistribution.even,
+                                  Transform.translate(
+                                    offset: Offset(0, 0.271),
+                                    child: Text(
+                                      'Chip',
+                                      style: TextStyle(
+                                        fontFamily: 'Inter',
+                                        fontSize: 13,
+                                        fontWeight: FontWeight.w600,
+                                        height: 1.3846,
+                                        color: Color(0xFF0F172A),
+                                      ),
+                                      softWrap: false,
+                                      overflow: TextOverflow.visible,
+                                      textHeightBehavior: const TextHeightBehavior(
+                                        leadingDistribution: TextLeadingDistribution.even,
+                                      ),
                                     ),
                                   ),
                                   DecoratedBox(
@@ -145,19 +148,22 @@ class Kombinasi extends StatelessWidget {
                                     fit: BoxFit.fill,
                                   ),
                                 ),
-                                Text(
-                                  'Row',
-                                  style: TextStyle(
-                                    fontFamily: 'Inter',
-                                    fontSize: 14,
-                                    fontWeight: FontWeight.w500,
-                                    height: 1.4286,
-                                    color: Color(0xFF334155),
-                                  ),
-                                  softWrap: false,
-                                  overflow: TextOverflow.visible,
-                                  textHeightBehavior: const TextHeightBehavior(
-                                    leadingDistribution: TextLeadingDistribution.even,
+                                Transform.translate(
+                                  offset: Offset(0, -0.0928),
+                                  child: Text(
+                                    'Row',
+                                    style: TextStyle(
+                                      fontFamily: 'Inter',
+                                      fontSize: 14,
+                                      fontWeight: FontWeight.w500,
+                                      height: 1.4286,
+                                      color: Color(0xFF334155),
+                                    ),
+                                    softWrap: false,
+                                    overflow: TextOverflow.visible,
+                                    textHeightBehavior: const TextHeightBehavior(
+                                      leadingDistribution: TextLeadingDistribution.even,
+                                    ),
                                   ),
                                 ),
                                 ChipView(label: 'nested', open: true),
@@ -483,19 +489,22 @@ class ChipView extends StatelessWidget {
                       fit: BoxFit.fill,
                     ),
                   ),
-                  Text(
-                    label,
-                    style: TextStyle(
-                      fontFamily: 'Inter',
-                      fontSize: 13,
-                      fontWeight: FontWeight.w600,
-                      height: 1.3846,
-                      color: Color(0xFF0F172A),
-                    ),
-                    softWrap: false,
-                    overflow: TextOverflow.visible,
-                    textHeightBehavior: const TextHeightBehavior(
-                      leadingDistribution: TextLeadingDistribution.even,
+                  Transform.translate(
+                    offset: Offset(0, 0.271),
+                    child: Text(
+                      label,
+                      style: TextStyle(
+                        fontFamily: 'Inter',
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                        height: 1.3846,
+                        color: Color(0xFF0F172A),
+                      ),
+                      softWrap: false,
+                      overflow: TextOverflow.visible,
+                      textHeightBehavior: const TextHeightBehavior(
+                        leadingDistribution: TextLeadingDistribution.even,
+                      ),
                     ),
                   ),
                   DecoratedBox(
@@ -572,19 +581,22 @@ class ChipView extends StatelessWidget {
                       fit: BoxFit.fill,
                     ),
                   ),
-                  Text(
-                    label,
-                    style: TextStyle(
-                      fontFamily: 'Inter',
-                      fontSize: 13,
-                      fontWeight: FontWeight.w600,
-                      height: 1.3846,
-                      color: Color(0xFF0F172A),
-                    ),
-                    softWrap: false,
-                    overflow: TextOverflow.visible,
-                    textHeightBehavior: const TextHeightBehavior(
-                      leadingDistribution: TextLeadingDistribution.even,
+                  Transform.translate(
+                    offset: Offset(0, 0.271),
+                    child: Text(
+                      label,
+                      style: TextStyle(
+                        fontFamily: 'Inter',
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                        height: 1.3846,
+                        color: Color(0xFF0F172A),
+                      ),
+                      softWrap: false,
+                      overflow: TextOverflow.visible,
+                      textHeightBehavior: const TextHeightBehavior(
+                        leadingDistribution: TextLeadingDistribution.even,
+                      ),
                     ),
                   ),
                   DecoratedBox(
@@ -661,19 +673,22 @@ class ChipView extends StatelessWidget {
                       fit: BoxFit.fill,
                     ),
                   ),
-                  Text(
-                    label,
-                    style: TextStyle(
-                      fontFamily: 'Inter',
-                      fontSize: 13,
-                      fontWeight: FontWeight.w600,
-                      height: 1.3846,
-                      color: Color(0xFF0F172A),
-                    ),
-                    softWrap: false,
-                    overflow: TextOverflow.visible,
-                    textHeightBehavior: const TextHeightBehavior(
-                      leadingDistribution: TextLeadingDistribution.even,
+                  Transform.translate(
+                    offset: Offset(0, 0.271),
+                    child: Text(
+                      label,
+                      style: TextStyle(
+                        fontFamily: 'Inter',
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                        height: 1.3846,
+                        color: Color(0xFF0F172A),
+                      ),
+                      softWrap: false,
+                      overflow: TextOverflow.visible,
+                      textHeightBehavior: const TextHeightBehavior(
+                        leadingDistribution: TextLeadingDistribution.even,
+                      ),
                     ),
                   ),
                   DecoratedBox(
@@ -735,19 +750,22 @@ class ChipView extends StatelessWidget {
                       fit: BoxFit.fill,
                     ),
                   ),
-                  Text(
-                    label,
-                    style: TextStyle(
-                      fontFamily: 'Inter',
-                      fontSize: 13,
-                      fontWeight: FontWeight.w600,
-                      height: 1.3846,
-                      color: Color(0xFF0F172A),
-                    ),
-                    softWrap: false,
-                    overflow: TextOverflow.visible,
-                    textHeightBehavior: const TextHeightBehavior(
-                      leadingDistribution: TextLeadingDistribution.even,
+                  Transform.translate(
+                    offset: Offset(0, 0.271),
+                    child: Text(
+                      label,
+                      style: TextStyle(
+                        fontFamily: 'Inter',
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                        height: 1.3846,
+                        color: Color(0xFF0F172A),
+                      ),
+                      softWrap: false,
+                      overflow: TextOverflow.visible,
+                      textHeightBehavior: const TextHeightBehavior(
+                        leadingDistribution: TextLeadingDistribution.even,
+                      ),
                     ),
                   ),
                   DecoratedBox(
@@ -809,19 +827,22 @@ class ChipView extends StatelessWidget {
                       fit: BoxFit.fill,
                     ),
                   ),
-                  Text(
-                    label,
-                    style: TextStyle(
-                      fontFamily: 'Inter',
-                      fontSize: 13,
-                      fontWeight: FontWeight.w600,
-                      height: 1.3846,
-                      color: Color(0xFF0F172A),
-                    ),
-                    softWrap: false,
-                    overflow: TextOverflow.visible,
-                    textHeightBehavior: const TextHeightBehavior(
-                      leadingDistribution: TextLeadingDistribution.even,
+                  Transform.translate(
+                    offset: Offset(0, 0.271),
+                    child: Text(
+                      label,
+                      style: TextStyle(
+                        fontFamily: 'Inter',
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                        height: 1.3846,
+                        color: Color(0xFF0F172A),
+                      ),
+                      softWrap: false,
+                      overflow: TextOverflow.visible,
+                      textHeightBehavior: const TextHeightBehavior(
+                        leadingDistribution: TextLeadingDistribution.even,
+                      ),
                     ),
                   ),
                 ],
@@ -859,19 +880,22 @@ class ChipView extends StatelessWidget {
                       fit: BoxFit.fill,
                     ),
                   ),
-                  Text(
-                    label,
-                    style: TextStyle(
-                      fontFamily: 'Inter',
-                      fontSize: 13,
-                      fontWeight: FontWeight.w600,
-                      height: 1.3846,
-                      color: Color(0xFF0F172A),
-                    ),
-                    softWrap: false,
-                    overflow: TextOverflow.visible,
-                    textHeightBehavior: const TextHeightBehavior(
-                      leadingDistribution: TextLeadingDistribution.even,
+                  Transform.translate(
+                    offset: Offset(0, 0.271),
+                    child: Text(
+                      label,
+                      style: TextStyle(
+                        fontFamily: 'Inter',
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                        height: 1.3846,
+                        color: Color(0xFF0F172A),
+                      ),
+                      softWrap: false,
+                      overflow: TextOverflow.visible,
+                      textHeightBehavior: const TextHeightBehavior(
+                        leadingDistribution: TextLeadingDistribution.even,
+                      ),
                     ),
                   ),
                 ],
@@ -929,19 +953,22 @@ class Baris extends StatelessWidget {
                     fit: BoxFit.fill,
                   ),
                 ),
-                Text(
-                  judul,
-                  style: TextStyle(
-                    fontFamily: 'Inter',
-                    fontSize: 14,
-                    fontWeight: FontWeight.w500,
-                    height: 1.4286,
-                    color: Color(0xFF334155),
-                  ),
-                  softWrap: false,
-                  overflow: TextOverflow.visible,
-                  textHeightBehavior: const TextHeightBehavior(
-                    leadingDistribution: TextLeadingDistribution.even,
+                Transform.translate(
+                  offset: Offset(0, -0.0928),
+                  child: Text(
+                    judul,
+                    style: TextStyle(
+                      fontFamily: 'Inter',
+                      fontSize: 14,
+                      fontWeight: FontWeight.w500,
+                      height: 1.4286,
+                      color: Color(0xFF334155),
+                    ),
+                    softWrap: false,
+                    overflow: TextOverflow.visible,
+                    textHeightBehavior: const TextHeightBehavior(
+                      leadingDistribution: TextLeadingDistribution.even,
+                    ),
                   ),
                 ),
                 ChipView(label: 'nested', open: true),
@@ -961,19 +988,22 @@ class Baris extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.center,
               spacing: 8,
               children: <Widget>[
-                Text(
-                  judul,
-                  style: TextStyle(
-                    fontFamily: 'Inter',
-                    fontSize: 14,
-                    fontWeight: FontWeight.w500,
-                    height: 1.4286,
-                    color: Color(0xFF334155),
-                  ),
-                  softWrap: false,
-                  overflow: TextOverflow.visible,
-                  textHeightBehavior: const TextHeightBehavior(
-                    leadingDistribution: TextLeadingDistribution.even,
+                Transform.translate(
+                  offset: Offset(0, -0.0928),
+                  child: Text(
+                    judul,
+                    style: TextStyle(
+                      fontFamily: 'Inter',
+                      fontSize: 14,
+                      fontWeight: FontWeight.w500,
+                      height: 1.4286,
+                      color: Color(0xFF334155),
+                    ),
+                    softWrap: false,
+                    overflow: TextOverflow.visible,
+                    textHeightBehavior: const TextHeightBehavior(
+                      leadingDistribution: TextLeadingDistribution.even,
+                    ),
                   ),
                 ),
                 ChipView(label: 'nested', open: true),
@@ -1001,19 +1031,22 @@ class Baris extends StatelessWidget {
                     fit: BoxFit.fill,
                   ),
                 ),
-                Text(
-                  judul,
-                  style: TextStyle(
-                    fontFamily: 'Inter',
-                    fontSize: 14,
-                    fontWeight: FontWeight.w500,
-                    height: 1.4286,
-                    color: Color(0xFF334155),
-                  ),
-                  softWrap: false,
-                  overflow: TextOverflow.visible,
-                  textHeightBehavior: const TextHeightBehavior(
-                    leadingDistribution: TextLeadingDistribution.even,
+                Transform.translate(
+                  offset: Offset(0, -0.0928),
+                  child: Text(
+                    judul,
+                    style: TextStyle(
+                      fontFamily: 'Inter',
+                      fontSize: 14,
+                      fontWeight: FontWeight.w500,
+                      height: 1.4286,
+                      color: Color(0xFF334155),
+                    ),
+                    softWrap: false,
+                    overflow: TextOverflow.visible,
+                    textHeightBehavior: const TextHeightBehavior(
+                      leadingDistribution: TextLeadingDistribution.even,
+                    ),
                   ),
                 ),
               ],
@@ -1032,19 +1065,22 @@ class Baris extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.center,
               spacing: 8,
               children: <Widget>[
-                Text(
-                  judul,
-                  style: TextStyle(
-                    fontFamily: 'Inter',
-                    fontSize: 14,
-                    fontWeight: FontWeight.w500,
-                    height: 1.4286,
-                    color: Color(0xFF334155),
-                  ),
-                  softWrap: false,
-                  overflow: TextOverflow.visible,
-                  textHeightBehavior: const TextHeightBehavior(
-                    leadingDistribution: TextLeadingDistribution.even,
+                Transform.translate(
+                  offset: Offset(0, -0.0928),
+                  child: Text(
+                    judul,
+                    style: TextStyle(
+                      fontFamily: 'Inter',
+                      fontSize: 14,
+                      fontWeight: FontWeight.w500,
+                      height: 1.4286,
+                      color: Color(0xFF334155),
+                    ),
+                    softWrap: false,
+                    overflow: TextOverflow.visible,
+                    textHeightBehavior: const TextHeightBehavior(
+                      leadingDistribution: TextLeadingDistribution.even,
+                    ),
                   ),
                 ),
               ],

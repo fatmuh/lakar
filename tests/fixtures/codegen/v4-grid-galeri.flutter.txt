@@ -68,40 +68,46 @@ class Dasbor extends StatelessWidget {
                                       children: <Widget>[
                                         SizedBox(
                                           width: double.infinity,
-                                          child: Text(
-                                            'Pendapatan',
-                                            style: TextStyle(
-                                              fontFamily: 'Inter',
-                                              fontSize: 13,
-                                              fontWeight: FontWeight.w400,
-                                              height: 1.3846,
-                                              color: Color(0xFFE0F2FE),
-                                            ),
-                                            softWrap: false,
-                                            overflow: TextOverflow.visible,
-                                            textHeightBehavior: const TextHeightBehavior(
-                                              leadingDistribution: TextLeadingDistribution.even,
+                                          child: Transform.translate(
+                                            offset: Offset(0, 0.271),
+                                            child: Text(
+                                              'Pendapatan',
+                                              style: TextStyle(
+                                                fontFamily: 'Inter',
+                                                fontSize: 13,
+                                                fontWeight: FontWeight.w400,
+                                                height: 1.3846,
+                                                color: Color(0xFFE0F2FE),
+                                              ),
+                                              softWrap: false,
+                                              overflow: TextOverflow.visible,
+                                              textHeightBehavior: const TextHeightBehavior(
+                                                leadingDistribution: TextLeadingDistribution.even,
+                                              ),
                                             ),
                                           ),
                                         ),
                                         SizedBox(
                                           width: double.infinity,
-                                          child: Text(
-                                            'Rp 48,2 jt',
-                                            style: TextStyle(
-                                              fontFamily: 'Inter',
-                                              fontSize: 24,
-                                              fontWeight: FontWeight.w700,
-                                              height: 1.3333,
-                                              color: Color(0xFFFFFFFF),
-                                              fontFeatures: <FontFeature>[
-                                                FontFeature.tabularFigures(),
-                                              ],
-                                            ),
-                                            softWrap: false,
-                                            overflow: TextOverflow.visible,
-                                            textHeightBehavior: const TextHeightBehavior(
-                                              leadingDistribution: TextLeadingDistribution.even,
+                                          child: Transform.translate(
+                                            offset: Offset(0, -0.7305),
+                                            child: Text(
+                                              'Rp 48,2 jt',
+                                              style: TextStyle(
+                                                fontFamily: 'Inter',
+                                                fontSize: 24,
+                                                fontWeight: FontWeight.w700,
+                                                height: 1.3333,
+                                                color: Color(0xFFFFFFFF),
+                                                fontFeatures: <FontFeature>[
+                                                  FontFeature.tabularFigures(),
+                                                ],
+                                              ),
+                                              softWrap: false,
+                                              overflow: TextOverflow.visible,
+                                              textHeightBehavior: const TextHeightBehavior(
+                                                leadingDistribution: TextLeadingDistribution.even,
+                                              ),
                                             ),
                                           ),
                                         ),
@@ -127,19 +133,22 @@ class Dasbor extends StatelessWidget {
                                         mainAxisSize: MainAxisSize.min,
                                         crossAxisAlignment: CrossAxisAlignment.center,
                                         children: <Widget>[
-                                          Text(
-                                            'Pesanan hari ini',
-                                            style: TextStyle(
-                                              fontFamily: 'Inter',
-                                              fontSize: 14,
-                                              fontWeight: FontWeight.w600,
-                                              height: 1.4286,
-                                              color: t.colorsTeks,
-                                            ),
-                                            softWrap: false,
-                                            overflow: TextOverflow.visible,
-                                            textHeightBehavior: const TextHeightBehavior(
-                                              leadingDistribution: TextLeadingDistribution.even,
+                                          Transform.translate(
+                                            offset: Offset(0, -0.0928),
+                                            child: Text(
+                                              'Pesanan hari ini',
+                                              style: TextStyle(
+                                                fontFamily: 'Inter',
+                                                fontSize: 14,
+                                                fontWeight: FontWeight.w600,
+                                                height: 1.4286,
+                                                color: t.colorsTeks,
+                                              ),
+                                              softWrap: false,
+                                              overflow: TextOverflow.visible,
+                                              textHeightBehavior: const TextHeightBehavior(
+                                                leadingDistribution: TextLeadingDistribution.even,
+                                              ),
                                             ),
                                           ),
                                         ],
@@ -182,19 +191,22 @@ class Dasbor extends StatelessWidget {
                                         children: <Widget>[
                                           SizedBox(
                                             width: double.infinity,
-                                            child: Text(
-                                              'Pelanggan baru: 128',
-                                              style: TextStyle(
-                                                fontFamily: 'Inter',
-                                                fontSize: 14,
-                                                fontWeight: FontWeight.w400,
-                                                height: 1.4286,
-                                                color: Color(0xFF344054),
-                                              ),
-                                              softWrap: false,
-                                              overflow: TextOverflow.visible,
-                                              textHeightBehavior: const TextHeightBehavior(
-                                                leadingDistribution: TextLeadingDistribution.even,
+                                            child: Transform.translate(
+                                              offset: Offset(0, -0.0928),
+                                              child: Text(
+                                                'Pelanggan baru: 128',
+                                                style: TextStyle(
+                                                  fontFamily: 'Inter',
+                                                  fontSize: 14,
+                                                  fontWeight: FontWeight.w400,
+                                                  height: 1.4286,
+                                                  color: Color(0xFF344054),
+                                                ),
+                                                softWrap: false,
+                                                overflow: TextOverflow.visible,
+                                                textHeightBehavior: const TextHeightBehavior(
+                                                  leadingDistribution: TextLeadingDistribution.even,
+                                                ),
                                               ),
                                             ),
                                           ),

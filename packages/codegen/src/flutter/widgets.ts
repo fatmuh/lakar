@@ -33,6 +33,7 @@ import {
 } from '@lakar/schema';
 import type { CodegenWarning } from '../tree.js';
 import { call, colorLit, list, num, orElse, print, str, type DExpr, type DList } from './dart.js';
+import { baselineShift } from './baseline.js';
 import type { SupportSection } from './support.js';
 import { tokenLiteral, tokenValueIn, type TokenField } from './tokens.js';
 
@@ -713,7 +714,7 @@ function textWidget(ctx: FlutterCtx, n: Extract<ExpandedChildNode, { type: 'text
     ['textHeightBehavior', n.lineHeight !== undefined ? call('const TextHeightBehavior', [['leadingDistribution', 'TextLeadingDistribution.even']]) : undefined],
   ];
   const runs = n.runs;
-  if (!runs?.length) return call('Text', [[null, str(n.content)], ...common]);
+  if (!runs?.length) return alignBaseline(ctx, n, call('Text', [[null, str(n.content)], ...common]));
   const spans: DExpr[] = [];
   let pos = 0;
   for (const run of runs) {
@@ -723,7 +724,36 @@ function textWidget(ctx: FlutterCtx, n: Extract<ExpandedChildNode, { type: 'text
     pos = run.start + run.length;
   }
   if (pos < n.content.length) spans.push(call('TextSpan', [['text', str(n.content.slice(pos))]]));
-  return call('Text.rich', [[null, call('TextSpan', [['children', list('InlineSpan', spans)]])], ...common]);
+  return alignBaseline(ctx, n, call('Text.rich', [[null, call('TextSpan', [['children', list('InlineSpan', spans)]])], ...common]));
+}
+
+/** Nilai literal atau ref token di `mode` (undefined bila tidak ter-resolve). */
+function valueIn(ctx: FlutterCtx, v: unknown, mode: string): unknown {
+  if (!isTokenRef(v)) return v;
+  const def = (ctx.doc.tokens as Record<string, TokenDef> | undefined)?.[v.$token];
+  return def ? tokenValueIn(def, mode) : undefined;
+}
+
+/**
+ * Bungkus teks ber-lineHeight dengan `Transform.translate` (paint saja, layout tetap) agar baseline-nya sama dengan
+ * render Chromium (`baselineShift`). Dilewati bila run mengubah keluarga/ukuran/lineHeight (metrik baris campuran),
+ * keluarga tidak dikenal, atau geser berbeda antar mode token.
+ */
+function alignBaseline(ctx: FlutterCtx, n: Extract<ExpandedChildNode, { type: 'text' }>, text: DExpr): DExpr {
+  if (n.lineHeight === undefined) return text;
+  if (n.runs?.some((r) => { const st = r.style as TextStyleSrc; return st.family !== undefined || st.size !== undefined || st.lineHeight !== undefined; })) return text;
+  const modes = ctx.doc.tokenModes?.length ? ctx.doc.tokenModes : [ctx.mode];
+  let shift: number | undefined;
+  for (const m of modes) {
+    const fam = valueIn(ctx, n.family ?? DEFAULT_FONT.family, m);
+    const size = valueIn(ctx, n.size ?? 16, m);
+    const lh = valueIn(ctx, n.lineHeight, m);
+    const s = typeof fam === 'string' && isNum(size) && isNum(lh) ? baselineShift(fam, size, lh) : undefined;
+    if (s === undefined || (shift !== undefined && s !== shift)) return text;
+    shift = s;
+  }
+  if (!shift) return text;
+  return call('Transform.translate', [['offset', `Offset(0, ${num(shift)})`], ['child', text]]);
 }
 
 // ---------------------------------------------------------------------------

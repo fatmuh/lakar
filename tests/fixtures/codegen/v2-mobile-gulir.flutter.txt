@@ -56,38 +56,44 @@ class BerandaMobile extends StatelessWidget {
                                 children: <Widget>[
                                   SizedBox(
                                     width: double.infinity,
-                                    child: Text(
-                                      'Halo, Rani',
-                                      style: TextStyle(
-                                        fontFamily: t.fontFamily,
-                                        fontSize: t.fontSizeTitle,
-                                        fontWeight: t.fontWeightStrong,
-                                        height: t.fontLineTitle / t.fontSizeTitle,
-                                        letterSpacing: t.fontTrackingTitle * t.fontSizeTitle,
-                                        color: t.colorsInk,
-                                      ),
-                                      softWrap: false,
-                                      overflow: TextOverflow.visible,
-                                      textHeightBehavior: const TextHeightBehavior(
-                                        leadingDistribution: TextLeadingDistribution.even,
+                                    child: Transform.translate(
+                                      offset: Offset(0, -0.1855),
+                                      child: Text(
+                                        'Halo, Rani',
+                                        style: TextStyle(
+                                          fontFamily: t.fontFamily,
+                                          fontSize: t.fontSizeTitle,
+                                          fontWeight: t.fontWeightStrong,
+                                          height: t.fontLineTitle / t.fontSizeTitle,
+                                          letterSpacing: t.fontTrackingTitle * t.fontSizeTitle,
+                                          color: t.colorsInk,
+                                        ),
+                                        softWrap: false,
+                                        overflow: TextOverflow.visible,
+                                        textHeightBehavior: const TextHeightBehavior(
+                                          leadingDistribution: TextLeadingDistribution.even,
+                                        ),
                                       ),
                                     ),
                                   ),
                                   SizedBox(
                                     width: double.infinity,
-                                    child: Text(
-                                      'Hari yang baik untuk mulai.',
-                                      style: TextStyle(
-                                        fontFamily: 'Inter',
-                                        fontSize: 16,
-                                        fontWeight: FontWeight.w400,
-                                        fontStyle: FontStyle.italic,
-                                        height: 1.5,
-                                        color: Color(0xFF444444),
-                                      ),
-                                      overflow: TextOverflow.visible,
-                                      textHeightBehavior: const TextHeightBehavior(
-                                        leadingDistribution: TextLeadingDistribution.even,
+                                    child: Transform.translate(
+                                      offset: Offset(0, 0.1797),
+                                      child: Text(
+                                        'Hari yang baik untuk mulai.',
+                                        style: TextStyle(
+                                          fontFamily: 'Inter',
+                                          fontSize: 16,
+                                          fontWeight: FontWeight.w400,
+                                          fontStyle: FontStyle.italic,
+                                          height: 1.5,
+                                          color: Color(0xFF444444),
+                                        ),
+                                        overflow: TextOverflow.visible,
+                                        textHeightBehavior: const TextHeightBehavior(
+                                          leadingDistribution: TextLeadingDistribution.even,
+                                        ),
                                       ),
                                     ),
                                   ),
@@ -130,41 +136,47 @@ class BerandaMobile extends StatelessWidget {
                                                     width: double.infinity,
                                                     child: Opacity(
                                                       opacity: 0.8,
-                                                      child: Text(
-                                                        'Saldo',
-                                                        style: TextStyle(
-                                                          fontFamily: 'Inter',
-                                                          fontSize: 14,
-                                                          fontWeight: FontWeight.w500,
-                                                          height: 1.4286,
-                                                          color: Color(0xFF555555),
-                                                        ),
-                                                        softWrap: false,
-                                                        overflow: TextOverflow.visible,
-                                                        textHeightBehavior: const TextHeightBehavior(
-                                                          leadingDistribution: TextLeadingDistribution.even,
+                                                      child: Transform.translate(
+                                                        offset: Offset(0, -0.0928),
+                                                        child: Text(
+                                                          'Saldo',
+                                                          style: TextStyle(
+                                                            fontFamily: 'Inter',
+                                                            fontSize: 14,
+                                                            fontWeight: FontWeight.w500,
+                                                            height: 1.4286,
+                                                            color: Color(0xFF555555),
+                                                          ),
+                                                          softWrap: false,
+                                                          overflow: TextOverflow.visible,
+                                                          textHeightBehavior: const TextHeightBehavior(
+                                                            leadingDistribution: TextLeadingDistribution.even,
+                                                          ),
                                                         ),
                                                       ),
                                                     ),
                                                   ),
                                                   SizedBox(
                                                     width: double.infinity,
-                                                    child: Text(
-                                                      'Rp 2.450.000',
-                                                      style: TextStyle(
-                                                        fontFamily: 'Inter',
-                                                        fontSize: 32,
-                                                        fontWeight: FontWeight.w700,
-                                                        height: 1.25,
-                                                        color: t.colorsInk,
-                                                        fontFeatures: <FontFeature>[
-                                                          FontFeature.tabularFigures(),
-                                                        ],
-                                                      ),
-                                                      softWrap: false,
-                                                      overflow: TextOverflow.visible,
-                                                      textHeightBehavior: const TextHeightBehavior(
-                                                        leadingDistribution: TextLeadingDistribution.even,
+                                                    child: Transform.translate(
+                                                      offset: Offset(0, -0.6406),
+                                                      child: Text(
+                                                        'Rp 2.450.000',
+                                                        style: TextStyle(
+                                                          fontFamily: 'Inter',
+                                                          fontSize: 32,
+                                                          fontWeight: FontWeight.w700,
+                                                          height: 1.25,
+                                                          color: t.colorsInk,
+                                                          fontFeatures: <FontFeature>[
+                                                            FontFeature.tabularFigures(),
+                                                          ],
+                                                        ),
+                                                        softWrap: false,
+                                                        overflow: TextOverflow.visible,
+                                                        textHeightBehavior: const TextHeightBehavior(
+                                                          leadingDistribution: TextLeadingDistribution.even,
+                                                        ),
                                                       ),
                                                     ),
                                                   ),
@@ -260,19 +272,22 @@ class BerandaMobile extends StatelessWidget {
                               mainAxisAlignment: MainAxisAlignment.spaceBetween,
                               crossAxisAlignment: CrossAxisAlignment.center,
                               children: <Widget>[
-                                Text(
-                                  'Beranda',
-                                  style: TextStyle(
-                                    fontFamily: 'Inter',
-                                    fontSize: 17,
-                                    fontWeight: FontWeight.w600,
-                                    height: 1.2941,
-                                    color: t.colorsInk,
-                                  ),
-                                  softWrap: false,
-                                  overflow: TextOverflow.visible,
-                                  textHeightBehavior: const TextHeightBehavior(
-                                    leadingDistribution: TextLeadingDistribution.even,
+                                Transform.translate(
+                                  offset: Offset(0, -0.1841),
+                                  child: Text(
+                                    'Beranda',
+                                    style: TextStyle(
+                                      fontFamily: 'Inter',
+                                      fontSize: 17,
+                                      fontWeight: FontWeight.w600,
+                                      height: 1.2941,
+                                      color: t.colorsInk,
+                                    ),
+                                    softWrap: false,
+                                    overflow: TextOverflow.visible,
+                                    textHeightBehavior: const TextHeightBehavior(
+                                      leadingDistribution: TextLeadingDistribution.even,
+                                    ),
                                   ),
                                 ),
                                 SizedBox(

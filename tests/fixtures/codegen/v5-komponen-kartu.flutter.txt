@@ -54,19 +54,22 @@ class Pustaka extends StatelessWidget {
                                     mainAxisSize: MainAxisSize.min,
                                     crossAxisAlignment: CrossAxisAlignment.center,
                                     children: <Widget>[
-                                      Text(
-                                        'Baru',
-                                        style: TextStyle(
-                                          fontFamily: 'Inter',
-                                          fontSize: 12,
-                                          fontWeight: FontWeight.w600,
-                                          height: 1.3333,
-                                          color: Color(0xFFFFFFFF),
-                                        ),
-                                        softWrap: false,
-                                        overflow: TextOverflow.visible,
-                                        textHeightBehavior: const TextHeightBehavior(
-                                          leadingDistribution: TextLeadingDistribution.even,
+                                      Transform.translate(
+                                        offset: Offset(0, -0.3652),
+                                        child: Text(
+                                          'Baru',
+                                          style: TextStyle(
+                                            fontFamily: 'Inter',
+                                            fontSize: 12,
+                                            fontWeight: FontWeight.w600,
+                                            height: 1.3333,
+                                            color: Color(0xFFFFFFFF),
+                                          ),
+                                          softWrap: false,
+                                          overflow: TextOverflow.visible,
+                                          textHeightBehavior: const TextHeightBehavior(
+                                            leadingDistribution: TextLeadingDistribution.even,
+                                          ),
                                         ),
                                       ),
                                     ],
@@ -102,18 +105,21 @@ class Pustaka extends StatelessWidget {
                                                 ),
                                               ),
                                               Expanded(
-                                                child: Text(
-                                                  'Judul kartu',
-                                                  style: TextStyle(
-                                                    fontFamily: 'Inter',
-                                                    fontSize: 16,
-                                                    fontWeight: FontWeight.w600,
-                                                    height: 1.5,
-                                                    color: t.colorsTeks,
-                                                  ),
-                                                  overflow: TextOverflow.visible,
-                                                  textHeightBehavior: const TextHeightBehavior(
-                                                    leadingDistribution: TextLeadingDistribution.even,
+                                                child: Transform.translate(
+                                                  offset: Offset(0, 0.1797),
+                                                  child: Text(
+                                                    'Judul kartu',
+                                                    style: TextStyle(
+                                                      fontFamily: 'Inter',
+                                                      fontSize: 16,
+                                                      fontWeight: FontWeight.w600,
+                                                      height: 1.5,
+                                                      color: t.colorsTeks,
+                                                    ),
+                                                    overflow: TextOverflow.visible,
+                                                    textHeightBehavior: const TextHeightBehavior(
+                                                      leadingDistribution: TextLeadingDistribution.even,
+                                                    ),
                                                   ),
                                                 ),
                                               ),
@@ -130,18 +136,21 @@ class Pustaka extends StatelessWidget {
                                             children: <Widget>[
                                               SizedBox(
                                                 width: double.infinity,
-                                                child: Text(
-                                                  'Isi bawaan kartu',
-                                                  style: TextStyle(
-                                                    fontFamily: 'Inter',
-                                                    fontSize: 14,
-                                                    fontWeight: FontWeight.w400,
-                                                    height: 1.4286,
-                                                    color: Color(0xFF344054),
-                                                  ),
-                                                  overflow: TextOverflow.visible,
-                                                  textHeightBehavior: const TextHeightBehavior(
-                                                    leadingDistribution: TextLeadingDistribution.even,
+                                                child: Transform.translate(
+                                                  offset: Offset(0, -0.0928),
+                                                  child: Text(
+                                                    'Isi bawaan kartu',
+                                                    style: TextStyle(
+                                                      fontFamily: 'Inter',
+                                                      fontSize: 14,
+                                                      fontWeight: FontWeight.w400,
+                                                      height: 1.4286,
+                                                      color: Color(0xFF344054),
+                                                    ),
+                                                    overflow: TextOverflow.visible,
+                                                    textHeightBehavior: const TextHeightBehavior(
+                                                      leadingDistribution: TextLeadingDistribution.even,
+                                                    ),
                                                   ),
                                                 ),
                                               ),
@@ -189,18 +198,21 @@ class Pustaka extends StatelessWidget {
                                                 ),
                                               ),
                                               Expanded(
-                                                child: Text(
-                                                  'Promo minggu ini',
-                                                  style: TextStyle(
-                                                    fontFamily: 'Inter',
-                                                    fontSize: 16,
-                                                    fontWeight: FontWeight.w600,
-                                                    height: 1.5,
-                                                    color: t.colorsTeks,
-                                                  ),
-                                                  overflow: TextOverflow.visible,
-                                                  textHeightBehavior: const TextHeightBehavior(
-                                                    leadingDistribution: TextLeadingDistribution.even,
+                                                child: Transform.translate(
+                                                  offset: Offset(0, 0.1797),
+                                                  child: Text(
+                                                    'Promo minggu ini',
+                                                    style: TextStyle(
+                                                      fontFamily: 'Inter',
+                                                      fontSize: 16,
+                                                      fontWeight: FontWeight.w600,
+                                                      height: 1.5,
+                                                      color: t.colorsTeks,
+                                                    ),
+                                                    overflow: TextOverflow.visible,
+                                                    textHeightBehavior: const TextHeightBehavior(
+                                                      leadingDistribution: TextLeadingDistribution.even,
+                                                    ),
                                                   ),
                                                 ),
                                               ),
@@ -217,18 +229,21 @@ class Pustaka extends StatelessWidget {
                                             children: <Widget>[
                                               SizedBox(
                                                 width: double.infinity,
-                                                child: Text(
-                                                  'Isi bawaan kartu',
-                                                  style: TextStyle(
-                                                    fontFamily: 'Inter',
-                                                    fontSize: 14,
-                                                    fontWeight: FontWeight.w400,
-                                                    height: 1.4286,
-                                                    color: Color(0xFF7C2D12),
-                                                  ),
-                                                  overflow: TextOverflow.visible,
-                                                  textHeightBehavior: const TextHeightBehavior(
-                                                    leadingDistribution: TextLeadingDistribution.even,
+                                                child: Transform.translate(
+                                                  offset: Offset(0, -0.0928),
+                                                  child: Text(
+                                                    'Isi bawaan kartu',
+                                                    style: TextStyle(
+                                                      fontFamily: 'Inter',
+                                                      fontSize: 14,
+                                                      fontWeight: FontWeight.w400,
+                                                      height: 1.4286,
+                                                      color: Color(0xFF7C2D12),
+                                                    ),
+                                                    overflow: TextOverflow.visible,
+                                                    textHeightBehavior: const TextHeightBehavior(
+                                                      leadingDistribution: TextLeadingDistribution.even,
+                                                    ),
                                                   ),
                                                 ),
                                               ),
@@ -248,18 +263,21 @@ class Pustaka extends StatelessWidget {
                                   body: <Widget>[
                                     SizedBox(
                                       width: double.infinity,
-                                      child: Text(
-                                        'Tiga tugas selesai hari ini',
-                                        style: TextStyle(
-                                          fontFamily: 'Inter',
-                                          fontSize: 14,
-                                          fontWeight: FontWeight.w400,
-                                          height: 1.4286,
-                                          color: t.colorsTeks,
-                                        ),
-                                        overflow: TextOverflow.visible,
-                                        textHeightBehavior: const TextHeightBehavior(
-                                          leadingDistribution: TextLeadingDistribution.even,
+                                      child: Transform.translate(
+                                        offset: Offset(0, -0.0928),
+                                        child: Text(
+                                          'Tiga tugas selesai hari ini',
+                                          style: TextStyle(
+                                            fontFamily: 'Inter',
+                                            fontSize: 14,
+                                            fontWeight: FontWeight.w400,
+                                            height: 1.4286,
+                                            color: t.colorsTeks,
+                                          ),
+                                          overflow: TextOverflow.visible,
+                                          textHeightBehavior: const TextHeightBehavior(
+                                            leadingDistribution: TextLeadingDistribution.even,
+                                          ),
                                         ),
                                       ),
                                     ),
@@ -311,19 +329,22 @@ class BadgeView extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.center,
             children: <Widget>[
-              Text(
-                label,
-                style: TextStyle(
-                  fontFamily: 'Inter',
-                  fontSize: 12,
-                  fontWeight: FontWeight.w600,
-                  height: 1.3333,
-                  color: Color(0xFFFFFFFF),
-                ),
-                softWrap: false,
-                overflow: TextOverflow.visible,
-                textHeightBehavior: const TextHeightBehavior(
-                  leadingDistribution: TextLeadingDistribution.even,
+              Transform.translate(
+                offset: Offset(0, -0.3652),
+                child: Text(
+                  label,
+                  style: TextStyle(
+                    fontFamily: 'Inter',
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    height: 1.3333,
+                    color: Color(0xFFFFFFFF),
+                  ),
+                  softWrap: false,
+                  overflow: TextOverflow.visible,
+                  textHeightBehavior: const TextHeightBehavior(
+                    leadingDistribution: TextLeadingDistribution.even,
+                  ),
                 ),
               ),
             ],
@@ -394,18 +415,21 @@ class CardView extends StatelessWidget {
                           ),
                         ),
                         Expanded(
-                          child: Text(
-                            title,
-                            style: TextStyle(
-                              fontFamily: 'Inter',
-                              fontSize: 16,
-                              fontWeight: FontWeight.w600,
-                              height: 1.5,
-                              color: t.colorsTeks,
-                            ),
-                            overflow: TextOverflow.visible,
-                            textHeightBehavior: const TextHeightBehavior(
-                              leadingDistribution: TextLeadingDistribution.even,
+                          child: Transform.translate(
+                            offset: Offset(0, 0.1797),
+                            child: Text(
+                              title,
+                              style: TextStyle(
+                                fontFamily: 'Inter',
+                                fontSize: 16,
+                                fontWeight: FontWeight.w600,
+                                height: 1.5,
+                                color: t.colorsTeks,
+                              ),
+                              overflow: TextOverflow.visible,
+                              textHeightBehavior: const TextHeightBehavior(
+                                leadingDistribution: TextLeadingDistribution.even,
+                              ),
                             ),
                           ),
                         ),
@@ -422,18 +446,21 @@ class CardView extends StatelessWidget {
                       children: body ?? <Widget>[
                         SizedBox(
                           width: double.infinity,
-                          child: Text(
-                            'Isi bawaan kartu',
-                            style: TextStyle(
-                              fontFamily: 'Inter',
-                              fontSize: 14,
-                              fontWeight: FontWeight.w400,
-                              height: 1.4286,
-                              color: Color(0xFF344054),
-                            ),
-                            overflow: TextOverflow.visible,
-                            textHeightBehavior: const TextHeightBehavior(
-                              leadingDistribution: TextLeadingDistribution.even,
+                          child: Transform.translate(
+                            offset: Offset(0, -0.0928),
+                            child: Text(
+                              'Isi bawaan kartu',
+                              style: TextStyle(
+                                fontFamily: 'Inter',
+                                fontSize: 14,
+                                fontWeight: FontWeight.w400,
+                                height: 1.4286,
+                                color: Color(0xFF344054),
+                              ),
+                              overflow: TextOverflow.visible,
+                              textHeightBehavior: const TextHeightBehavior(
+                                leadingDistribution: TextLeadingDistribution.even,
+                              ),
                             ),
                           ),
                         ),
@@ -474,18 +501,21 @@ class CardView extends StatelessWidget {
                           ),
                         ),
                         Expanded(
-                          child: Text(
-                            title,
-                            style: TextStyle(
-                              fontFamily: 'Inter',
-                              fontSize: 16,
-                              fontWeight: FontWeight.w600,
-                              height: 1.5,
-                              color: t.colorsTeks,
-                            ),
-                            overflow: TextOverflow.visible,
-                            textHeightBehavior: const TextHeightBehavior(
-                              leadingDistribution: TextLeadingDistribution.even,
+                          child: Transform.translate(
+                            offset: Offset(0, 0.1797),
+                            child: Text(
+                              title,
+                              style: TextStyle(
+                                fontFamily: 'Inter',
+                                fontSize: 16,
+                                fontWeight: FontWeight.w600,
+                                height: 1.5,
+                                color: t.colorsTeks,
+                              ),
+                              overflow: TextOverflow.visible,
+                              textHeightBehavior: const TextHeightBehavior(
+                                leadingDistribution: TextLeadingDistribution.even,
+                              ),
                             ),
                           ),
                         ),
@@ -502,18 +532,21 @@ class CardView extends StatelessWidget {
                       children: body ?? <Widget>[
                         SizedBox(
                           width: double.infinity,
-                          child: Text(
-                            'Isi bawaan kartu',
-                            style: TextStyle(
-                              fontFamily: 'Inter',
-                              fontSize: 14,
-                              fontWeight: FontWeight.w400,
-                              height: 1.4286,
-                              color: Color(0xFF344054),
-                            ),
-                            overflow: TextOverflow.visible,
-                            textHeightBehavior: const TextHeightBehavior(
-                              leadingDistribution: TextLeadingDistribution.even,
+                          child: Transform.translate(
+                            offset: Offset(0, -0.0928),
+                            child: Text(
+                              'Isi bawaan kartu',
+                              style: TextStyle(
+                                fontFamily: 'Inter',
+                                fontSize: 14,
+                                fontWeight: FontWeight.w400,
+                                height: 1.4286,
+                                color: Color(0xFF344054),
+                              ),
+                              overflow: TextOverflow.visible,
+                              textHeightBehavior: const TextHeightBehavior(
+                                leadingDistribution: TextLeadingDistribution.even,
+                              ),
                             ),
                           ),
                         ),
@@ -554,18 +587,21 @@ class CardView extends StatelessWidget {
                           ),
                         ),
                         Expanded(
-                          child: Text(
-                            title,
-                            style: TextStyle(
-                              fontFamily: 'Inter',
-                              fontSize: 16,
-                              fontWeight: FontWeight.w600,
-                              height: 1.5,
-                              color: t.colorsTeks,
-                            ),
-                            overflow: TextOverflow.visible,
-                            textHeightBehavior: const TextHeightBehavior(
-                              leadingDistribution: TextLeadingDistribution.even,
+                          child: Transform.translate(
+                            offset: Offset(0, 0.1797),
+                            child: Text(
+                              title,
+                              style: TextStyle(
+                                fontFamily: 'Inter',
+                                fontSize: 16,
+                                fontWeight: FontWeight.w600,
+                                height: 1.5,
+                                color: t.colorsTeks,
+                              ),
+                              overflow: TextOverflow.visible,
+                              textHeightBehavior: const TextHeightBehavior(
+                                leadingDistribution: TextLeadingDistribution.even,
+                              ),
                             ),
                           ),
                         ),
@@ -581,18 +617,21 @@ class CardView extends StatelessWidget {
                       children: body ?? <Widget>[
                         SizedBox(
                           width: double.infinity,
-                          child: Text(
-                            'Isi bawaan kartu',
-                            style: TextStyle(
-                              fontFamily: 'Inter',
-                              fontSize: 14,
-                              fontWeight: FontWeight.w400,
-                              height: 1.4286,
-                              color: Color(0xFF344054),
-                            ),
-                            overflow: TextOverflow.visible,
-                            textHeightBehavior: const TextHeightBehavior(
-                              leadingDistribution: TextLeadingDistribution.even,
+                          child: Transform.translate(
+                            offset: Offset(0, -0.0928),
+                            child: Text(
+                              'Isi bawaan kartu',
+                              style: TextStyle(
+                                fontFamily: 'Inter',
+                                fontSize: 14,
+                                fontWeight: FontWeight.w400,
+                                height: 1.4286,
+                                color: Color(0xFF344054),
+                              ),
+                              overflow: TextOverflow.visible,
+                              textHeightBehavior: const TextHeightBehavior(
+                                leadingDistribution: TextLeadingDistribution.even,
+                              ),
                             ),
                           ),
                         ),
@@ -633,18 +672,21 @@ class CardView extends StatelessWidget {
                           ),
                         ),
                         Expanded(
-                          child: Text(
-                            title,
-                            style: TextStyle(
-                              fontFamily: 'Inter',
-                              fontSize: 16,
-                              fontWeight: FontWeight.w600,
-                              height: 1.5,
-                              color: t.colorsTeks,
-                            ),
-                            overflow: TextOverflow.visible,
-                            textHeightBehavior: const TextHeightBehavior(
-                              leadingDistribution: TextLeadingDistribution.even,
+                          child: Transform.translate(
+                            offset: Offset(0, 0.1797),
+                            child: Text(
+                              title,
+                              style: TextStyle(
+                                fontFamily: 'Inter',
+                                fontSize: 16,
+                                fontWeight: FontWeight.w600,
+                                height: 1.5,
+                                color: t.colorsTeks,
+                              ),
+                              overflow: TextOverflow.visible,
+                              textHeightBehavior: const TextHeightBehavior(
+                                leadingDistribution: TextLeadingDistribution.even,
+                              ),
                             ),
                           ),
                         ),
@@ -660,18 +702,21 @@ class CardView extends StatelessWidget {
                       children: body ?? <Widget>[
                         SizedBox(
                           width: double.infinity,
-                          child: Text(
-                            'Isi bawaan kartu',
-                            style: TextStyle(
-                              fontFamily: 'Inter',
-                              fontSize: 14,
-                              fontWeight: FontWeight.w400,
-                              height: 1.4286,
-                              color: Color(0xFF344054),
-                            ),
-                            overflow: TextOverflow.visible,
-                            textHeightBehavior: const TextHeightBehavior(
-                              leadingDistribution: TextLeadingDistribution.even,
+                          child: Transform.translate(
+                            offset: Offset(0, -0.0928),
+                            child: Text(
+                              'Isi bawaan kartu',
+                              style: TextStyle(
+                                fontFamily: 'Inter',
+                                fontSize: 14,
+                                fontWeight: FontWeight.w400,
+                                height: 1.4286,
+                                color: Color(0xFF344054),
+                              ),
+                              overflow: TextOverflow.visible,
+                              textHeightBehavior: const TextHeightBehavior(
+                                leadingDistribution: TextLeadingDistribution.even,
+                              ),
                             ),
                           ),
                         ),

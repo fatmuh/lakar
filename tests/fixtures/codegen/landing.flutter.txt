@@ -92,20 +92,23 @@ class LandingDesktop extends StatelessWidget {
                                     ),
                                   ),
                                 ),
-                                Text(
-                                  'Lakar',
-                                  style: TextStyle(
-                                    fontFamily: 'Inter',
-                                    fontSize: 20,
-                                    fontWeight: FontWeight.w700,
-                                    height: 1.4,
-                                    letterSpacing: -0.2,
-                                    color: t.colorsInk,
-                                  ),
-                                  softWrap: false,
-                                  overflow: TextOverflow.visible,
-                                  textHeightBehavior: const TextHeightBehavior(
-                                    leadingDistribution: TextLeadingDistribution.even,
+                                Transform.translate(
+                                  offset: Offset(0, -0.2754),
+                                  child: Text(
+                                    'Lakar',
+                                    style: TextStyle(
+                                      fontFamily: 'Inter',
+                                      fontSize: 20,
+                                      fontWeight: FontWeight.w700,
+                                      height: 1.4,
+                                      letterSpacing: -0.2,
+                                      color: t.colorsInk,
+                                    ),
+                                    softWrap: false,
+                                    overflow: TextOverflow.visible,
+                                    textHeightBehavior: const TextHeightBehavior(
+                                      leadingDistribution: TextLeadingDistribution.even,
+                                    ),
                                   ),
                                 ),
                               ],
@@ -118,73 +121,85 @@ class LandingDesktop extends StatelessWidget {
                                 children: <Widget>[
                                   SizedBox(
                                     height: double.infinity,
-                                    child: Text(
-                                      'Product',
-                                      style: TextStyle(
-                                        fontFamily: 'Inter',
-                                        fontSize: 15,
-                                        fontWeight: FontWeight.w500,
-                                        height: 1.6,
-                                        color: t.colorsMuted,
-                                      ),
-                                      softWrap: false,
-                                      overflow: TextOverflow.visible,
-                                      textHeightBehavior: const TextHeightBehavior(
-                                        leadingDistribution: TextLeadingDistribution.even,
-                                      ),
-                                    ),
-                                  ),
-                                  SizedBox(
-                                    height: double.infinity,
-                                    child: Text(
-                                      'Pricing',
-                                      style: TextStyle(
-                                        fontFamily: 'Inter',
-                                        fontSize: 15,
-                                        fontWeight: FontWeight.w500,
-                                        height: 1.6,
-                                        color: t.colorsMuted,
-                                      ),
-                                      softWrap: false,
-                                      overflow: TextOverflow.visible,
-                                      textHeightBehavior: const TextHeightBehavior(
-                                        leadingDistribution: TextLeadingDistribution.even,
+                                    child: Transform.translate(
+                                      offset: Offset(0, -0.4565),
+                                      child: Text(
+                                        'Product',
+                                        style: TextStyle(
+                                          fontFamily: 'Inter',
+                                          fontSize: 15,
+                                          fontWeight: FontWeight.w500,
+                                          height: 1.6,
+                                          color: t.colorsMuted,
+                                        ),
+                                        softWrap: false,
+                                        overflow: TextOverflow.visible,
+                                        textHeightBehavior: const TextHeightBehavior(
+                                          leadingDistribution: TextLeadingDistribution.even,
+                                        ),
                                       ),
                                     ),
                                   ),
                                   SizedBox(
                                     height: double.infinity,
-                                    child: Text(
-                                      'Docs',
-                                      style: TextStyle(
-                                        fontFamily: 'Inter',
-                                        fontSize: 15,
-                                        fontWeight: FontWeight.w500,
-                                        height: 1.6,
-                                        color: t.colorsMuted,
-                                      ),
-                                      softWrap: false,
-                                      overflow: TextOverflow.visible,
-                                      textHeightBehavior: const TextHeightBehavior(
-                                        leadingDistribution: TextLeadingDistribution.even,
+                                    child: Transform.translate(
+                                      offset: Offset(0, -0.4565),
+                                      child: Text(
+                                        'Pricing',
+                                        style: TextStyle(
+                                          fontFamily: 'Inter',
+                                          fontSize: 15,
+                                          fontWeight: FontWeight.w500,
+                                          height: 1.6,
+                                          color: t.colorsMuted,
+                                        ),
+                                        softWrap: false,
+                                        overflow: TextOverflow.visible,
+                                        textHeightBehavior: const TextHeightBehavior(
+                                          leadingDistribution: TextLeadingDistribution.even,
+                                        ),
                                       ),
                                     ),
                                   ),
                                   SizedBox(
                                     height: double.infinity,
-                                    child: Text(
-                                      'Blog',
-                                      style: TextStyle(
-                                        fontFamily: 'Inter',
-                                        fontSize: 15,
-                                        fontWeight: FontWeight.w500,
-                                        height: 1.6,
-                                        color: t.colorsMuted,
+                                    child: Transform.translate(
+                                      offset: Offset(0, -0.4565),
+                                      child: Text(
+                                        'Docs',
+                                        style: TextStyle(
+                                          fontFamily: 'Inter',
+                                          fontSize: 15,
+                                          fontWeight: FontWeight.w500,
+                                          height: 1.6,
+                                          color: t.colorsMuted,
+                                        ),
+                                        softWrap: false,
+                                        overflow: TextOverflow.visible,
+                                        textHeightBehavior: const TextHeightBehavior(
+                                          leadingDistribution: TextLeadingDistribution.even,
+                                        ),
                                       ),
-                                      softWrap: false,
-                                      overflow: TextOverflow.visible,
-                                      textHeightBehavior: const TextHeightBehavior(
-                                        leadingDistribution: TextLeadingDistribution.even,
+                                    ),
+                                  ),
+                                  SizedBox(
+                                    height: double.infinity,
+                                    child: Transform.translate(
+                                      offset: Offset(0, -0.4565),
+                                      child: Text(
+                                        'Blog',
+                                        style: TextStyle(
+                                          fontFamily: 'Inter',
+                                          fontSize: 15,
+                                          fontWeight: FontWeight.w500,
+                                          height: 1.6,
+                                          color: t.colorsMuted,
+                                        ),
+                                        softWrap: false,
+                                        overflow: TextOverflow.visible,
+                                        textHeightBehavior: const TextHeightBehavior(
+                                          leadingDistribution: TextLeadingDistribution.even,
+                                        ),
                                       ),
                                     ),
                                   ),
@@ -235,19 +250,22 @@ class LandingDesktop extends StatelessWidget {
                                         fit: BoxFit.fill,
                                       ),
                                     ),
-                                    Text(
-                                      'New: export to React',
-                                      style: TextStyle(
-                                        fontFamily: 'Inter',
-                                        fontSize: 13,
-                                        fontWeight: FontWeight.w600,
-                                        height: 1.3846,
-                                        color: Color(0xFF4F46E5),
-                                      ),
-                                      softWrap: false,
-                                      overflow: TextOverflow.visible,
-                                      textHeightBehavior: const TextHeightBehavior(
-                                        leadingDistribution: TextLeadingDistribution.even,
+                                    Transform.translate(
+                                      offset: Offset(0, 0.271),
+                                      child: Text(
+                                        'New: export to React',
+                                        style: TextStyle(
+                                          fontFamily: 'Inter',
+                                          fontSize: 13,
+                                          fontWeight: FontWeight.w600,
+                                          height: 1.3846,
+                                          color: Color(0xFF4F46E5),
+                                        ),
+                                        softWrap: false,
+                                        overflow: TextOverflow.visible,
+                                        textHeightBehavior: const TextHeightBehavior(
+                                          leadingDistribution: TextLeadingDistribution.even,
+                                        ),
                                       ),
                                     ),
                                   ],
@@ -275,19 +293,22 @@ class LandingDesktop extends StatelessWidget {
                             ),
                             SizedBox(
                               width: 640,
-                              child: Text(
-                                'Lakar turns boards into React with Tailwind or CSS modules, using your tokens and components.',
-                                style: TextStyle(
-                                  fontFamily: 'Inter',
-                                  fontSize: 18,
-                                  fontWeight: FontWeight.w400,
-                                  height: 1.5556,
-                                  color: t.colorsMuted,
-                                ),
-                                textAlign: TextAlign.center,
-                                overflow: TextOverflow.visible,
-                                textHeightBehavior: const TextHeightBehavior(
-                                  leadingDistribution: TextLeadingDistribution.even,
+                              child: Transform.translate(
+                                offset: Offset(0, -0.5479),
+                                child: Text(
+                                  'Lakar turns boards into React with Tailwind or CSS modules, using your tokens and components.',
+                                  style: TextStyle(
+                                    fontFamily: 'Inter',
+                                    fontSize: 18,
+                                    fontWeight: FontWeight.w400,
+                                    height: 1.5556,
+                                    color: t.colorsMuted,
+                                  ),
+                                  textAlign: TextAlign.center,
+                                  overflow: TextOverflow.visible,
+                                  textHeightBehavior: const TextHeightBehavior(
+                                    leadingDistribution: TextLeadingDistribution.even,
+                                  ),
                                 ),
                               ),
                             ),
@@ -319,19 +340,22 @@ class LandingDesktop extends StatelessWidget {
                                         crossAxisAlignment: CrossAxisAlignment.center,
                                         spacing: 8,
                                         children: <Widget>[
-                                          Text(
-                                            'Watch demo',
-                                            style: TextStyle(
-                                              fontFamily: t.fontBody,
-                                              fontSize: 15,
-                                              fontWeight: FontWeight.w600,
-                                              height: 1.3333,
-                                              color: Color(0xFF0F172A),
-                                            ),
-                                            softWrap: false,
-                                            overflow: TextOverflow.visible,
-                                            textHeightBehavior: const TextHeightBehavior(
-                                              leadingDistribution: TextLeadingDistribution.even,
+                                          Transform.translate(
+                                            offset: Offset(0, -0.4565),
+                                            child: Text(
+                                              'Watch demo',
+                                              style: TextStyle(
+                                                fontFamily: t.fontBody,
+                                                fontSize: 15,
+                                                fontWeight: FontWeight.w600,
+                                                height: 1.3333,
+                                                color: Color(0xFF0F172A),
+                                              ),
+                                              softWrap: false,
+                                              overflow: TextOverflow.visible,
+                                              textHeightBehavior: const TextHeightBehavior(
+                                                leadingDistribution: TextLeadingDistribution.even,
+                                              ),
                                             ),
                                           ),
                                           SizedBox(
@@ -387,19 +411,22 @@ class LandingDesktop extends StatelessWidget {
                         children: <Widget>[
                           SizedBox(
                             width: double.infinity,
-                            child: Text(
-                              'Everything you need to hand off',
-                              style: TextStyle(
-                                fontFamily: 'Inter',
-                                fontSize: 32,
-                                fontWeight: FontWeight.w700,
-                                height: 1.25,
-                                color: t.colorsInk,
-                              ),
-                              textAlign: TextAlign.center,
-                              overflow: TextOverflow.visible,
-                              textHeightBehavior: const TextHeightBehavior(
-                                leadingDistribution: TextLeadingDistribution.even,
+                            child: Transform.translate(
+                              offset: Offset(0, -0.6406),
+                              child: Text(
+                                'Everything you need to hand off',
+                                style: TextStyle(
+                                  fontFamily: 'Inter',
+                                  fontSize: 32,
+                                  fontWeight: FontWeight.w700,
+                                  height: 1.25,
+                                  color: t.colorsInk,
+                                ),
+                                textAlign: TextAlign.center,
+                                overflow: TextOverflow.visible,
+                                textHeightBehavior: const TextHeightBehavior(
+                                  leadingDistribution: TextLeadingDistribution.even,
+                                ),
                               ),
                             ),
                           ),
@@ -491,19 +518,22 @@ class LandingDesktop extends StatelessWidget {
                                         children: <Widget>[
                                           SizedBox(
                                             width: double.infinity,
-                                            child: Text(
-                                              'Start designing today',
-                                              style: TextStyle(
-                                                fontFamily: 'Inter',
-                                                fontSize: 28,
-                                                fontWeight: FontWeight.w700,
-                                                height: 1.2857,
-                                                color: Color(0xFFFFFFFF),
-                                              ),
-                                              softWrap: false,
-                                              overflow: TextOverflow.visible,
-                                              textHeightBehavior: const TextHeightBehavior(
-                                                leadingDistribution: TextLeadingDistribution.even,
+                                            child: Transform.translate(
+                                              offset: Offset(0, -0.1855),
+                                              child: Text(
+                                                'Start designing today',
+                                                style: TextStyle(
+                                                  fontFamily: 'Inter',
+                                                  fontSize: 28,
+                                                  fontWeight: FontWeight.w700,
+                                                  height: 1.2857,
+                                                  color: Color(0xFFFFFFFF),
+                                                ),
+                                                softWrap: false,
+                                                overflow: TextOverflow.visible,
+                                                textHeightBehavior: const TextHeightBehavior(
+                                                  leadingDistribution: TextLeadingDistribution.even,
+                                                ),
                                               ),
                                             ),
                                           ),
@@ -511,19 +541,22 @@ class LandingDesktop extends StatelessWidget {
                                             width: double.infinity,
                                             child: Opacity(
                                               opacity: 0.9,
-                                              child: Text(
-                                                'Free while in beta.',
-                                                style: TextStyle(
-                                                  fontFamily: 'Inter',
-                                                  fontSize: 16,
-                                                  fontWeight: FontWeight.w400,
-                                                  height: 1.5,
-                                                  color: Color(0xFFE0E7FF),
-                                                ),
-                                                softWrap: false,
-                                                overflow: TextOverflow.visible,
-                                                textHeightBehavior: const TextHeightBehavior(
-                                                  leadingDistribution: TextLeadingDistribution.even,
+                                              child: Transform.translate(
+                                                offset: Offset(0, 0.1797),
+                                                child: Text(
+                                                  'Free while in beta.',
+                                                  style: TextStyle(
+                                                    fontFamily: 'Inter',
+                                                    fontSize: 16,
+                                                    fontWeight: FontWeight.w400,
+                                                    height: 1.5,
+                                                    color: Color(0xFFE0E7FF),
+                                                  ),
+                                                  softWrap: false,
+                                                  overflow: TextOverflow.visible,
+                                                  textHeightBehavior: const TextHeightBehavior(
+                                                    leadingDistribution: TextLeadingDistribution.even,
+                                                  ),
                                                 ),
                                               ),
                                             ),
@@ -584,37 +617,43 @@ class LandingDesktop extends StatelessWidget {
                             children: <Widget>[
                               SizedBox(
                                 height: double.infinity,
-                                child: Text(
-                                  '© 2026 Lakar',
-                                  style: TextStyle(
-                                    fontFamily: 'Inter',
-                                    fontSize: 14,
-                                    fontWeight: FontWeight.w400,
-                                    height: 1.4286,
-                                    color: t.colorsMuted,
-                                  ),
-                                  softWrap: false,
-                                  overflow: TextOverflow.visible,
-                                  textHeightBehavior: const TextHeightBehavior(
-                                    leadingDistribution: TextLeadingDistribution.even,
+                                child: Transform.translate(
+                                  offset: Offset(0, -0.0928),
+                                  child: Text(
+                                    '© 2026 Lakar',
+                                    style: TextStyle(
+                                      fontFamily: 'Inter',
+                                      fontSize: 14,
+                                      fontWeight: FontWeight.w400,
+                                      height: 1.4286,
+                                      color: t.colorsMuted,
+                                    ),
+                                    softWrap: false,
+                                    overflow: TextOverflow.visible,
+                                    textHeightBehavior: const TextHeightBehavior(
+                                      leadingDistribution: TextLeadingDistribution.even,
+                                    ),
                                   ),
                                 ),
                               ),
                               SizedBox(
                                 height: double.infinity,
-                                child: Text(
-                                  'Privacy · Terms',
-                                  style: TextStyle(
-                                    fontFamily: 'Inter',
-                                    fontSize: 14,
-                                    fontWeight: FontWeight.w400,
-                                    height: 1.4286,
-                                    color: t.colorsMuted,
-                                  ),
-                                  softWrap: false,
-                                  overflow: TextOverflow.visible,
-                                  textHeightBehavior: const TextHeightBehavior(
-                                    leadingDistribution: TextLeadingDistribution.even,
+                                child: Transform.translate(
+                                  offset: Offset(0, -0.0928),
+                                  child: Text(
+                                    'Privacy · Terms',
+                                    style: TextStyle(
+                                      fontFamily: 'Inter',
+                                      fontSize: 14,
+                                      fontWeight: FontWeight.w400,
+                                      height: 1.4286,
+                                      color: t.colorsMuted,
+                                    ),
+                                    softWrap: false,
+                                    overflow: TextOverflow.visible,
+                                    textHeightBehavior: const TextHeightBehavior(
+                                      leadingDistribution: TextLeadingDistribution.even,
+                                    ),
                                   ),
                                 ),
                               ),
@@ -674,19 +713,22 @@ class Tombol extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.center,
               spacing: 8,
               children: <Widget>[
-                Text(
-                  label,
-                  style: TextStyle(
-                    fontFamily: t.fontBody,
-                    fontSize: 15,
-                    fontWeight: FontWeight.w600,
-                    height: 1.3333,
-                    color: Color(0xFFFFFFFF),
-                  ),
-                  softWrap: false,
-                  overflow: TextOverflow.visible,
-                  textHeightBehavior: const TextHeightBehavior(
-                    leadingDistribution: TextLeadingDistribution.even,
+                Transform.translate(
+                  offset: Offset(0, -0.4565),
+                  child: Text(
+                    label,
+                    style: TextStyle(
+                      fontFamily: t.fontBody,
+                      fontSize: 15,
+                      fontWeight: FontWeight.w600,
+                      height: 1.3333,
+                      color: Color(0xFFFFFFFF),
+                    ),
+                    softWrap: false,
+                    overflow: TextOverflow.visible,
+                    textHeightBehavior: const TextHeightBehavior(
+                      leadingDistribution: TextLeadingDistribution.even,
+                    ),
                   ),
                 ),
                 SizedBox(
@@ -713,19 +755,22 @@ class Tombol extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.center,
               spacing: 8,
               children: <Widget>[
-                Text(
-                  label,
-                  style: TextStyle(
-                    fontFamily: t.fontBody,
-                    fontSize: 15,
-                    fontWeight: FontWeight.w600,
-                    height: 1.3333,
-                    color: Color(0xFFFFFFFF),
-                  ),
-                  softWrap: false,
-                  overflow: TextOverflow.visible,
-                  textHeightBehavior: const TextHeightBehavior(
-                    leadingDistribution: TextLeadingDistribution.even,
+                Transform.translate(
+                  offset: Offset(0, -0.4565),
+                  child: Text(
+                    label,
+                    style: TextStyle(
+                      fontFamily: t.fontBody,
+                      fontSize: 15,
+                      fontWeight: FontWeight.w600,
+                      height: 1.3333,
+                      color: Color(0xFFFFFFFF),
+                    ),
+                    softWrap: false,
+                    overflow: TextOverflow.visible,
+                    textHeightBehavior: const TextHeightBehavior(
+                      leadingDistribution: TextLeadingDistribution.even,
+                    ),
                   ),
                 ),
                 SizedBox(
@@ -752,19 +797,22 @@ class Tombol extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.center,
               spacing: 8,
               children: <Widget>[
-                Text(
-                  label,
-                  style: TextStyle(
-                    fontFamily: t.fontBody,
-                    fontSize: 15,
-                    fontWeight: FontWeight.w600,
-                    height: 1.3333,
-                    color: Color(0xFFFFFFFF),
-                  ),
-                  softWrap: false,
-                  overflow: TextOverflow.visible,
-                  textHeightBehavior: const TextHeightBehavior(
-                    leadingDistribution: TextLeadingDistribution.even,
+                Transform.translate(
+                  offset: Offset(0, -0.4565),
+                  child: Text(
+                    label,
+                    style: TextStyle(
+                      fontFamily: t.fontBody,
+                      fontSize: 15,
+                      fontWeight: FontWeight.w600,
+                      height: 1.3333,
+                      color: Color(0xFFFFFFFF),
+                    ),
+                    softWrap: false,
+                    overflow: TextOverflow.visible,
+                    textHeightBehavior: const TextHeightBehavior(
+                      leadingDistribution: TextLeadingDistribution.even,
+                    ),
                   ),
                 ),
                 SizedBox(
@@ -791,19 +839,22 @@ class Tombol extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.center,
               spacing: 8,
               children: <Widget>[
-                Text(
-                  label,
-                  style: TextStyle(
-                    fontFamily: t.fontBody,
-                    fontSize: 15,
-                    fontWeight: FontWeight.w600,
-                    height: 1.3333,
-                    color: Color(0xFFFFFFFF),
-                  ),
-                  softWrap: false,
-                  overflow: TextOverflow.visible,
-                  textHeightBehavior: const TextHeightBehavior(
-                    leadingDistribution: TextLeadingDistribution.even,
+                Transform.translate(
+                  offset: Offset(0, -0.4565),
+                  child: Text(
+                    label,
+                    style: TextStyle(
+                      fontFamily: t.fontBody,
+                      fontSize: 15,
+                      fontWeight: FontWeight.w600,
+                      height: 1.3333,
+                      color: Color(0xFFFFFFFF),
+                    ),
+                    softWrap: false,
+                    overflow: TextOverflow.visible,
+                    textHeightBehavior: const TextHeightBehavior(
+                      leadingDistribution: TextLeadingDistribution.even,
+                    ),
                   ),
                 ),
               ],
@@ -917,36 +968,42 @@ class Fitur extends StatelessWidget {
                       ),
                       SizedBox(
                         width: double.infinity,
-                        child: Text(
-                          title,
-                          style: TextStyle(
-                            fontFamily: t.fontBody,
-                            fontSize: 18,
-                            fontWeight: FontWeight.w600,
-                            height: 1.4444,
-                            color: t.colorsInk,
-                          ),
-                          softWrap: false,
-                          overflow: TextOverflow.visible,
-                          textHeightBehavior: const TextHeightBehavior(
-                            leadingDistribution: TextLeadingDistribution.even,
+                        child: Transform.translate(
+                          offset: Offset(0, -0.5479),
+                          child: Text(
+                            title,
+                            style: TextStyle(
+                              fontFamily: t.fontBody,
+                              fontSize: 18,
+                              fontWeight: FontWeight.w600,
+                              height: 1.4444,
+                              color: t.colorsInk,
+                            ),
+                            softWrap: false,
+                            overflow: TextOverflow.visible,
+                            textHeightBehavior: const TextHeightBehavior(
+                              leadingDistribution: TextLeadingDistribution.even,
+                            ),
                           ),
                         ),
                       ),
                       SizedBox(
                         width: double.infinity,
-                        child: Text(
-                          desc,
-                          style: TextStyle(
-                            fontFamily: 'Inter',
-                            fontSize: 15,
-                            fontWeight: FontWeight.w400,
-                            height: 1.4667,
-                            color: t.colorsMuted,
-                          ),
-                          overflow: TextOverflow.visible,
-                          textHeightBehavior: const TextHeightBehavior(
-                            leadingDistribution: TextLeadingDistribution.even,
+                        child: Transform.translate(
+                          offset: Offset(0, -0.4565),
+                          child: Text(
+                            desc,
+                            style: TextStyle(
+                              fontFamily: 'Inter',
+                              fontSize: 15,
+                              fontWeight: FontWeight.w400,
+                              height: 1.4667,
+                              color: t.colorsMuted,
+                            ),
+                            overflow: TextOverflow.visible,
+                            textHeightBehavior: const TextHeightBehavior(
+                              leadingDistribution: TextLeadingDistribution.even,
+                            ),
                           ),
                         ),
                       ),
@@ -957,19 +1014,22 @@ class Fitur extends StatelessWidget {
                           crossAxisAlignment: CrossAxisAlignment.center,
                           spacing: 6,
                           children: aksi ?? <Widget>[
-                            Text(
-                              'Learn more',
-                              style: TextStyle(
-                                fontFamily: 'Inter',
-                                fontSize: 14,
-                                fontWeight: FontWeight.w600,
-                                height: 1.4286,
-                                color: t.colorsBrand,
-                              ),
-                              softWrap: false,
-                              overflow: TextOverflow.visible,
-                              textHeightBehavior: const TextHeightBehavior(
-                                leadingDistribution: TextLeadingDistribution.even,
+                            Transform.translate(
+                              offset: Offset(0, -0.0928),
+                              child: Text(
+                                'Learn more',
+                                style: TextStyle(
+                                  fontFamily: 'Inter',
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.w600,
+                                  height: 1.4286,
+                                  color: t.colorsBrand,
+                                ),
+                                softWrap: false,
+                                overflow: TextOverflow.visible,
+                                textHeightBehavior: const TextHeightBehavior(
+                                  leadingDistribution: TextLeadingDistribution.even,
+                                ),
                               ),
                             ),
                             SizedBox(
@@ -1003,19 +1063,22 @@ class Fitur extends StatelessWidget {
                           children: <Widget>[
                             SizedBox(
                               height: double.infinity,
-                              child: Text(
-                                'New',
-                                style: TextStyle(
-                                  fontFamily: 'Inter',
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w600,
-                                  height: 1.3333,
-                                  color: Color(0xFF92400E),
-                                ),
-                                softWrap: false,
-                                overflow: TextOverflow.visible,
-                                textHeightBehavior: const TextHeightBehavior(
-                                  leadingDistribution: TextLeadingDistribution.even,
+                              child: Transform.translate(
+                                offset: Offset(0, -0.3652),
+                                child: Text(
+                                  'New',
+                                  style: TextStyle(
+                                    fontFamily: 'Inter',
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w600,
+                                    height: 1.3333,
+                                    color: Color(0xFF92400E),
+                                  ),
+                                  softWrap: false,
+                                  overflow: TextOverflow.visible,
+                                  textHeightBehavior: const TextHeightBehavior(
+                                    leadingDistribution: TextLeadingDistribution.even,
+                                  ),
                                 ),
                               ),
                             ),
@@ -1094,36 +1157,42 @@ class Fitur extends StatelessWidget {
                   ),
                   SizedBox(
                     width: double.infinity,
-                    child: Text(
-                      title,
-                      style: TextStyle(
-                        fontFamily: t.fontBody,
-                        fontSize: 18,
-                        fontWeight: FontWeight.w600,
-                        height: 1.4444,
-                        color: t.colorsInk,
-                      ),
-                      softWrap: false,
-                      overflow: TextOverflow.visible,
-                      textHeightBehavior: const TextHeightBehavior(
-                        leadingDistribution: TextLeadingDistribution.even,
+                    child: Transform.translate(
+                      offset: Offset(0, -0.5479),
+                      child: Text(
+                        title,
+                        style: TextStyle(
+                          fontFamily: t.fontBody,
+                          fontSize: 18,
+                          fontWeight: FontWeight.w600,
+                          height: 1.4444,
+                          color: t.colorsInk,
+                        ),
+                        softWrap: false,
+                        overflow: TextOverflow.visible,
+                        textHeightBehavior: const TextHeightBehavior(
+                          leadingDistribution: TextLeadingDistribution.even,
+                        ),
                       ),
                     ),
                   ),
                   SizedBox(
                     width: double.infinity,
-                    child: Text(
-                      desc,
-                      style: TextStyle(
-                        fontFamily: 'Inter',
-                        fontSize: 15,
-                        fontWeight: FontWeight.w400,
-                        height: 1.4667,
-                        color: t.colorsMuted,
-                      ),
-                      overflow: TextOverflow.visible,
-                      textHeightBehavior: const TextHeightBehavior(
-                        leadingDistribution: TextLeadingDistribution.even,
+                    child: Transform.translate(
+                      offset: Offset(0, -0.4565),
+                      child: Text(
+                        desc,
+                        style: TextStyle(
+                          fontFamily: 'Inter',
+                          fontSize: 15,
+                          fontWeight: FontWeight.w400,
+                          height: 1.4667,
+                          color: t.colorsMuted,
+                        ),
+                        overflow: TextOverflow.visible,
+                        textHeightBehavior: const TextHeightBehavior(
+                          leadingDistribution: TextLeadingDistribution.even,
+                        ),
                       ),
                     ),
                   ),
@@ -1134,19 +1203,22 @@ class Fitur extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.center,
                       spacing: 6,
                       children: aksi ?? <Widget>[
-                        Text(
-                          'Learn more',
-                          style: TextStyle(
-                            fontFamily: 'Inter',
-                            fontSize: 14,
-                            fontWeight: FontWeight.w600,
-                            height: 1.4286,
-                            color: t.colorsBrand,
-                          ),
-                          softWrap: false,
-                          overflow: TextOverflow.visible,
-                          textHeightBehavior: const TextHeightBehavior(
-                            leadingDistribution: TextLeadingDistribution.even,
+                        Transform.translate(
+                          offset: Offset(0, -0.0928),
+                          child: Text(
+                            'Learn more',
+                            style: TextStyle(
+                              fontFamily: 'Inter',
+                              fontSize: 14,
+                              fontWeight: FontWeight.w600,
+                              height: 1.4286,
+                              color: t.colorsBrand,
+                            ),
+                            softWrap: false,
+                            overflow: TextOverflow.visible,
+                            textHeightBehavior: const TextHeightBehavior(
+                              leadingDistribution: TextLeadingDistribution.even,
+                            ),
                           ),
                         ),
                         SizedBox(
@@ -1234,36 +1306,42 @@ class Fitur extends StatelessWidget {
                       ),
                       SizedBox(
                         width: double.infinity,
-                        child: Text(
-                          title,
-                          style: TextStyle(
-                            fontFamily: t.fontBody,
-                            fontSize: 18,
-                            fontWeight: FontWeight.w600,
-                            height: 1.4444,
-                            color: t.colorsInk,
-                          ),
-                          softWrap: false,
-                          overflow: TextOverflow.visible,
-                          textHeightBehavior: const TextHeightBehavior(
-                            leadingDistribution: TextLeadingDistribution.even,
+                        child: Transform.translate(
+                          offset: Offset(0, -0.5479),
+                          child: Text(
+                            title,
+                            style: TextStyle(
+                              fontFamily: t.fontBody,
+                              fontSize: 18,
+                              fontWeight: FontWeight.w600,
+                              height: 1.4444,
+                              color: t.colorsInk,
+                            ),
+                            softWrap: false,
+                            overflow: TextOverflow.visible,
+                            textHeightBehavior: const TextHeightBehavior(
+                              leadingDistribution: TextLeadingDistribution.even,
+                            ),
                           ),
                         ),
                       ),
                       SizedBox(
                         width: double.infinity,
-                        child: Text(
-                          desc,
-                          style: TextStyle(
-                            fontFamily: 'Inter',
-                            fontSize: 15,
-                            fontWeight: FontWeight.w400,
-                            height: 1.4667,
-                            color: t.colorsMuted,
-                          ),
-                          overflow: TextOverflow.visible,
-                          textHeightBehavior: const TextHeightBehavior(
-                            leadingDistribution: TextLeadingDistribution.even,
+                        child: Transform.translate(
+                          offset: Offset(0, -0.4565),
+                          child: Text(
+                            desc,
+                            style: TextStyle(
+                              fontFamily: 'Inter',
+                              fontSize: 15,
+                              fontWeight: FontWeight.w400,
+                              height: 1.4667,
+                              color: t.colorsMuted,
+                            ),
+                            overflow: TextOverflow.visible,
+                            textHeightBehavior: const TextHeightBehavior(
+                              leadingDistribution: TextLeadingDistribution.even,
+                            ),
                           ),
                         ),
                       ),
@@ -1274,19 +1352,22 @@ class Fitur extends StatelessWidget {
                           crossAxisAlignment: CrossAxisAlignment.center,
                           spacing: 6,
                           children: aksi ?? <Widget>[
-                            Text(
-                              'Learn more',
-                              style: TextStyle(
-                                fontFamily: 'Inter',
-                                fontSize: 14,
-                                fontWeight: FontWeight.w600,
-                                height: 1.4286,
-                                color: t.colorsBrand,
-                              ),
-                              softWrap: false,
-                              overflow: TextOverflow.visible,
-                              textHeightBehavior: const TextHeightBehavior(
-                                leadingDistribution: TextLeadingDistribution.even,
+                            Transform.translate(
+                              offset: Offset(0, -0.0928),
+                              child: Text(
+                                'Learn more',
+                                style: TextStyle(
+                                  fontFamily: 'Inter',
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.w600,
+                                  height: 1.4286,
+                                  color: t.colorsBrand,
+                                ),
+                                softWrap: false,
+                                overflow: TextOverflow.visible,
+                                textHeightBehavior: const TextHeightBehavior(
+                                  leadingDistribution: TextLeadingDistribution.even,
+                                ),
                               ),
                             ),
                             SizedBox(
@@ -1320,19 +1401,22 @@ class Fitur extends StatelessWidget {
                           children: <Widget>[
                             SizedBox(
                               height: double.infinity,
-                              child: Text(
-                                'New',
-                                style: TextStyle(
-                                  fontFamily: 'Inter',
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w600,
-                                  height: 1.3333,
-                                  color: Color(0xFF92400E),
-                                ),
-                                softWrap: false,
-                                overflow: TextOverflow.visible,
-                                textHeightBehavior: const TextHeightBehavior(
-                                  leadingDistribution: TextLeadingDistribution.even,
+                              child: Transform.translate(
+                                offset: Offset(0, -0.3652),
+                                child: Text(
+                                  'New',
+                                  style: TextStyle(
+                                    fontFamily: 'Inter',
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w600,
+                                    height: 1.3333,
+                                    color: Color(0xFF92400E),
+                                  ),
+                                  softWrap: false,
+                                  overflow: TextOverflow.visible,
+                                  textHeightBehavior: const TextHeightBehavior(
+                                    leadingDistribution: TextLeadingDistribution.even,
+                                  ),
                                 ),
                               ),
                             ),
@@ -1411,36 +1495,42 @@ class Fitur extends StatelessWidget {
                   ),
                   SizedBox(
                     width: double.infinity,
-                    child: Text(
-                      title,
-                      style: TextStyle(
-                        fontFamily: t.fontBody,
-                        fontSize: 18,
-                        fontWeight: FontWeight.w600,
-                        height: 1.4444,
-                        color: t.colorsInk,
-                      ),
-                      softWrap: false,
-                      overflow: TextOverflow.visible,
-                      textHeightBehavior: const TextHeightBehavior(
-                        leadingDistribution: TextLeadingDistribution.even,
+                    child: Transform.translate(
+                      offset: Offset(0, -0.5479),
+                      child: Text(
+                        title,
+                        style: TextStyle(
+                          fontFamily: t.fontBody,
+                          fontSize: 18,
+                          fontWeight: FontWeight.w600,
+                          height: 1.4444,
+                          color: t.colorsInk,
+                        ),
+                        softWrap: false,
+                        overflow: TextOverflow.visible,
+                        textHeightBehavior: const TextHeightBehavior(
+                          leadingDistribution: TextLeadingDistribution.even,
+                        ),
                       ),
                     ),
                   ),
                   SizedBox(
                     width: double.infinity,
-                    child: Text(
-                      desc,
-                      style: TextStyle(
-                        fontFamily: 'Inter',
-                        fontSize: 15,
-                        fontWeight: FontWeight.w400,
-                        height: 1.4667,
-                        color: t.colorsMuted,
-                      ),
-                      overflow: TextOverflow.visible,
-                      textHeightBehavior: const TextHeightBehavior(
-                        leadingDistribution: TextLeadingDistribution.even,
+                    child: Transform.translate(
+                      offset: Offset(0, -0.4565),
+                      child: Text(
+                        desc,
+                        style: TextStyle(
+                          fontFamily: 'Inter',
+                          fontSize: 15,
+                          fontWeight: FontWeight.w400,
+                          height: 1.4667,
+                          color: t.colorsMuted,
+                        ),
+                        overflow: TextOverflow.visible,
+                        textHeightBehavior: const TextHeightBehavior(
+                          leadingDistribution: TextLeadingDistribution.even,
+                        ),
                       ),
                     ),
                   ),
@@ -1451,19 +1541,22 @@ class Fitur extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.center,
                       spacing: 6,
                       children: aksi ?? <Widget>[
-                        Text(
-                          'Learn more',
-                          style: TextStyle(
-                            fontFamily: 'Inter',
-                            fontSize: 14,
-                            fontWeight: FontWeight.w600,
-                            height: 1.4286,
-                            color: t.colorsBrand,
-                          ),
-                          softWrap: false,
-                          overflow: TextOverflow.visible,
-                          textHeightBehavior: const TextHeightBehavior(
-                            leadingDistribution: TextLeadingDistribution.even,
+                        Transform.translate(
+                          offset: Offset(0, -0.0928),
+                          child: Text(
+                            'Learn more',
+                            style: TextStyle(
+                              fontFamily: 'Inter',
+                              fontSize: 14,
+                              fontWeight: FontWeight.w600,
+                              height: 1.4286,
+                              color: t.colorsBrand,
+                            ),
+                            softWrap: false,
+                            overflow: TextOverflow.visible,
+                            textHeightBehavior: const TextHeightBehavior(
+                              leadingDistribution: TextLeadingDistribution.even,
+                            ),
                           ),
                         ),
                         SizedBox(
@@ -1551,36 +1644,42 @@ class Fitur extends StatelessWidget {
                       ),
                       SizedBox(
                         width: double.infinity,
-                        child: Text(
-                          title,
-                          style: TextStyle(
-                            fontFamily: t.fontBody,
-                            fontSize: 18,
-                            fontWeight: FontWeight.w600,
-                            height: 1.4444,
-                            color: t.colorsInk,
-                          ),
-                          softWrap: false,
-                          overflow: TextOverflow.visible,
-                          textHeightBehavior: const TextHeightBehavior(
-                            leadingDistribution: TextLeadingDistribution.even,
+                        child: Transform.translate(
+                          offset: Offset(0, -0.5479),
+                          child: Text(
+                            title,
+                            style: TextStyle(
+                              fontFamily: t.fontBody,
+                              fontSize: 18,
+                              fontWeight: FontWeight.w600,
+                              height: 1.4444,
+                              color: t.colorsInk,
+                            ),
+                            softWrap: false,
+                            overflow: TextOverflow.visible,
+                            textHeightBehavior: const TextHeightBehavior(
+                              leadingDistribution: TextLeadingDistribution.even,
+                            ),
                           ),
                         ),
                       ),
                       SizedBox(
                         width: double.infinity,
-                        child: Text(
-                          desc,
-                          style: TextStyle(
-                            fontFamily: 'Inter',
-                            fontSize: 15,
-                            fontWeight: FontWeight.w400,
-                            height: 1.4667,
-                            color: t.colorsMuted,
-                          ),
-                          overflow: TextOverflow.visible,
-                          textHeightBehavior: const TextHeightBehavior(
-                            leadingDistribution: TextLeadingDistribution.even,
+                        child: Transform.translate(
+                          offset: Offset(0, -0.4565),
+                          child: Text(
+                            desc,
+                            style: TextStyle(
+                              fontFamily: 'Inter',
+                              fontSize: 15,
+                              fontWeight: FontWeight.w400,
+                              height: 1.4667,
+                              color: t.colorsMuted,
+                            ),
+                            overflow: TextOverflow.visible,
+                            textHeightBehavior: const TextHeightBehavior(
+                              leadingDistribution: TextLeadingDistribution.even,
+                            ),
                           ),
                         ),
                       ),
@@ -1591,19 +1690,22 @@ class Fitur extends StatelessWidget {
                           crossAxisAlignment: CrossAxisAlignment.center,
                           spacing: 6,
                           children: aksi ?? <Widget>[
-                            Text(
-                              'Learn more',
-                              style: TextStyle(
-                                fontFamily: 'Inter',
-                                fontSize: 14,
-                                fontWeight: FontWeight.w600,
-                                height: 1.4286,
-                                color: t.colorsBrand,
-                              ),
-                              softWrap: false,
-                              overflow: TextOverflow.visible,
-                              textHeightBehavior: const TextHeightBehavior(
-                                leadingDistribution: TextLeadingDistribution.even,
+                            Transform.translate(
+                              offset: Offset(0, -0.0928),
+                              child: Text(
+                                'Learn more',
+                                style: TextStyle(
+                                  fontFamily: 'Inter',
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.w600,
+                                  height: 1.4286,
+                                  color: t.colorsBrand,
+                                ),
+                                softWrap: false,
+                                overflow: TextOverflow.visible,
+                                textHeightBehavior: const TextHeightBehavior(
+                                  leadingDistribution: TextLeadingDistribution.even,
+                                ),
                               ),
                             ),
                             SizedBox(
@@ -1637,19 +1739,22 @@ class Fitur extends StatelessWidget {
                           children: <Widget>[
                             SizedBox(
                               height: double.infinity,
-                              child: Text(
-                                'New',
-                                style: TextStyle(
-                                  fontFamily: 'Inter',
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w600,
-                                  height: 1.3333,
-                                  color: Color(0xFF92400E),
-                                ),
-                                softWrap: false,
-                                overflow: TextOverflow.visible,
-                                textHeightBehavior: const TextHeightBehavior(
-                                  leadingDistribution: TextLeadingDistribution.even,
+                              child: Transform.translate(
+                                offset: Offset(0, -0.3652),
+                                child: Text(
+                                  'New',
+                                  style: TextStyle(
+                                    fontFamily: 'Inter',
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w600,
+                                    height: 1.3333,
+                                    color: Color(0xFF92400E),
+                                  ),
+                                  softWrap: false,
+                                  overflow: TextOverflow.visible,
+                                  textHeightBehavior: const TextHeightBehavior(
+                                    leadingDistribution: TextLeadingDistribution.even,
+                                  ),
                                 ),
                               ),
                             ),
@@ -1728,36 +1833,42 @@ class Fitur extends StatelessWidget {
                   ),
                   SizedBox(
                     width: double.infinity,
-                    child: Text(
-                      title,
-                      style: TextStyle(
-                        fontFamily: t.fontBody,
-                        fontSize: 18,
-                        fontWeight: FontWeight.w600,
-                        height: 1.4444,
-                        color: t.colorsInk,
-                      ),
-                      softWrap: false,
-                      overflow: TextOverflow.visible,
-                      textHeightBehavior: const TextHeightBehavior(
-                        leadingDistribution: TextLeadingDistribution.even,
+                    child: Transform.translate(
+                      offset: Offset(0, -0.5479),
+                      child: Text(
+                        title,
+                        style: TextStyle(
+                          fontFamily: t.fontBody,
+                          fontSize: 18,
+                          fontWeight: FontWeight.w600,
+                          height: 1.4444,
+                          color: t.colorsInk,
+                        ),
+                        softWrap: false,
+                        overflow: TextOverflow.visible,
+                        textHeightBehavior: const TextHeightBehavior(
+                          leadingDistribution: TextLeadingDistribution.even,
+                        ),
                       ),
                     ),
                   ),
                   SizedBox(
                     width: double.infinity,
-                    child: Text(
-                      desc,
-                      style: TextStyle(
-                        fontFamily: 'Inter',
-                        fontSize: 15,
-                        fontWeight: FontWeight.w400,
-                        height: 1.4667,
-                        color: t.colorsMuted,
-                      ),
-                      overflow: TextOverflow.visible,
-                      textHeightBehavior: const TextHeightBehavior(
-                        leadingDistribution: TextLeadingDistribution.even,
+                    child: Transform.translate(
+                      offset: Offset(0, -0.4565),
+                      child: Text(
+                        desc,
+                        style: TextStyle(
+                          fontFamily: 'Inter',
+                          fontSize: 15,
+                          fontWeight: FontWeight.w400,
+                          height: 1.4667,
+                          color: t.colorsMuted,
+                        ),
+                        overflow: TextOverflow.visible,
+                        textHeightBehavior: const TextHeightBehavior(
+                          leadingDistribution: TextLeadingDistribution.even,
+                        ),
                       ),
                     ),
                   ),
@@ -1768,19 +1879,22 @@ class Fitur extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.center,
                       spacing: 6,
                       children: aksi ?? <Widget>[
-                        Text(
-                          'Learn more',
-                          style: TextStyle(
-                            fontFamily: 'Inter',
-                            fontSize: 14,
-                            fontWeight: FontWeight.w600,
-                            height: 1.4286,
-                            color: t.colorsBrand,
-                          ),
-                          softWrap: false,
-                          overflow: TextOverflow.visible,
-                          textHeightBehavior: const TextHeightBehavior(
-                            leadingDistribution: TextLeadingDistribution.even,
+                        Transform.translate(
+                          offset: Offset(0, -0.0928),
+                          child: Text(
+                            'Learn more',
+                            style: TextStyle(
+                              fontFamily: 'Inter',
+                              fontSize: 14,
+                              fontWeight: FontWeight.w600,
+                              height: 1.4286,
+                              color: t.colorsBrand,
+                            ),
+                            softWrap: false,
+                            overflow: TextOverflow.visible,
+                            textHeightBehavior: const TextHeightBehavior(
+                              leadingDistribution: TextLeadingDistribution.even,
+                            ),
                           ),
                         ),
                         SizedBox(
@@ -2132,20 +2246,23 @@ class LandingMobileGelap extends StatelessWidget {
                                       ),
                                     ),
                                   ),
-                                  Text(
-                                    'Lakar',
-                                    style: TextStyle(
-                                      fontFamily: 'Inter',
-                                      fontSize: 20,
-                                      fontWeight: FontWeight.w700,
-                                      height: 1.4,
-                                      letterSpacing: -0.2,
-                                      color: t.colorsInk,
-                                    ),
-                                    softWrap: false,
-                                    overflow: TextOverflow.visible,
-                                    textHeightBehavior: const TextHeightBehavior(
-                                      leadingDistribution: TextLeadingDistribution.even,
+                                  Transform.translate(
+                                    offset: Offset(0, -0.2754),
+                                    child: Text(
+                                      'Lakar',
+                                      style: TextStyle(
+                                        fontFamily: 'Inter',
+                                        fontSize: 20,
+                                        fontWeight: FontWeight.w700,
+                                        height: 1.4,
+                                        letterSpacing: -0.2,
+                                        color: t.colorsInk,
+                                      ),
+                                      softWrap: false,
+                                      overflow: TextOverflow.visible,
+                                      textHeightBehavior: const TextHeightBehavior(
+                                        leadingDistribution: TextLeadingDistribution.even,
+                                      ),
                                     ),
                                   ),
                                 ],
@@ -2194,19 +2311,22 @@ class LandingMobileGelap extends StatelessWidget {
                                           fit: BoxFit.fill,
                                         ),
                                       ),
-                                      Text(
-                                        'New: export to React',
-                                        style: TextStyle(
-                                          fontFamily: 'Inter',
-                                          fontSize: 13,
-                                          fontWeight: FontWeight.w600,
-                                          height: 1.3846,
-                                          color: Color(0xFF4F46E5),
-                                        ),
-                                        softWrap: false,
-                                        overflow: TextOverflow.visible,
-                                        textHeightBehavior: const TextHeightBehavior(
-                                          leadingDistribution: TextLeadingDistribution.even,
+                                      Transform.translate(
+                                        offset: Offset(0, 0.271),
+                                        child: Text(
+                                          'New: export to React',
+                                          style: TextStyle(
+                                            fontFamily: 'Inter',
+                                            fontSize: 13,
+                                            fontWeight: FontWeight.w600,
+                                            height: 1.3846,
+                                            color: Color(0xFF4F46E5),
+                                          ),
+                                          softWrap: false,
+                                          overflow: TextOverflow.visible,
+                                          textHeightBehavior: const TextHeightBehavior(
+                                            leadingDistribution: TextLeadingDistribution.even,
+                                          ),
                                         ),
                                       ),
                                     ],
@@ -2234,19 +2354,22 @@ class LandingMobileGelap extends StatelessWidget {
                               ),
                               SizedBox(
                                 width: double.infinity,
-                                child: Text(
-                                  'Lakar turns boards into React with Tailwind or CSS modules, using your tokens and components.',
-                                  style: TextStyle(
-                                    fontFamily: 'Inter',
-                                    fontSize: 18,
-                                    fontWeight: FontWeight.w400,
-                                    height: 1.5556,
-                                    color: t.colorsMuted,
-                                  ),
-                                  textAlign: TextAlign.center,
-                                  overflow: TextOverflow.visible,
-                                  textHeightBehavior: const TextHeightBehavior(
-                                    leadingDistribution: TextLeadingDistribution.even,
+                                child: Transform.translate(
+                                  offset: Offset(0, -0.5479),
+                                  child: Text(
+                                    'Lakar turns boards into React with Tailwind or CSS modules, using your tokens and components.',
+                                    style: TextStyle(
+                                      fontFamily: 'Inter',
+                                      fontSize: 18,
+                                      fontWeight: FontWeight.w400,
+                                      height: 1.5556,
+                                      color: t.colorsMuted,
+                                    ),
+                                    textAlign: TextAlign.center,
+                                    overflow: TextOverflow.visible,
+                                    textHeightBehavior: const TextHeightBehavior(
+                                      leadingDistribution: TextLeadingDistribution.even,
+                                    ),
                                   ),
                                 ),
                               ),
@@ -2278,19 +2401,22 @@ class LandingMobileGelap extends StatelessWidget {
                                           crossAxisAlignment: CrossAxisAlignment.center,
                                           spacing: 8,
                                           children: <Widget>[
-                                            Text(
-                                              'Watch demo',
-                                              style: TextStyle(
-                                                fontFamily: t.fontBody,
-                                                fontSize: 15,
-                                                fontWeight: FontWeight.w600,
-                                                height: 1.3333,
-                                                color: Color(0xFF0F172A),
-                                              ),
-                                              softWrap: false,
-                                              overflow: TextOverflow.visible,
-                                              textHeightBehavior: const TextHeightBehavior(
-                                                leadingDistribution: TextLeadingDistribution.even,
+                                            Transform.translate(
+                                              offset: Offset(0, -0.4565),
+                                              child: Text(
+                                                'Watch demo',
+                                                style: TextStyle(
+                                                  fontFamily: t.fontBody,
+                                                  fontSize: 15,
+                                                  fontWeight: FontWeight.w600,
+                                                  height: 1.3333,
+                                                  color: Color(0xFF0F172A),
+                                                ),
+                                                softWrap: false,
+                                                overflow: TextOverflow.visible,
+                                                textHeightBehavior: const TextHeightBehavior(
+                                                  leadingDistribution: TextLeadingDistribution.even,
+                                                ),
                                               ),
                                             ),
                                             SizedBox(
@@ -2346,19 +2472,22 @@ class LandingMobileGelap extends StatelessWidget {
                           children: <Widget>[
                             SizedBox(
                               width: double.infinity,
-                              child: Text(
-                                'Everything you need to hand off',
-                                style: TextStyle(
-                                  fontFamily: 'Inter',
-                                  fontSize: 32,
-                                  fontWeight: FontWeight.w700,
-                                  height: 1.25,
-                                  color: t.colorsInk,
-                                ),
-                                textAlign: TextAlign.center,
-                                overflow: TextOverflow.visible,
-                                textHeightBehavior: const TextHeightBehavior(
-                                  leadingDistribution: TextLeadingDistribution.even,
+                              child: Transform.translate(
+                                offset: Offset(0, -0.6406),
+                                child: Text(
+                                  'Everything you need to hand off',
+                                  style: TextStyle(
+                                    fontFamily: 'Inter',
+                                    fontSize: 32,
+                                    fontWeight: FontWeight.w700,
+                                    height: 1.25,
+                                    color: t.colorsInk,
+                                  ),
+                                  textAlign: TextAlign.center,
+                                  overflow: TextOverflow.visible,
+                                  textHeightBehavior: const TextHeightBehavior(
+                                    leadingDistribution: TextLeadingDistribution.even,
+                                  ),
                                 ),
                               ),
                             ),
@@ -2375,19 +2504,22 @@ class LandingMobileGelap extends StatelessWidget {
                                       title: 'Fast by default',
                                       desc: 'Every board renders with the same engine you export to.',
                                       aksi: <Widget>[
-                                        Text(
-                                          'Learn more',
-                                          style: TextStyle(
-                                            fontFamily: 'Inter',
-                                            fontSize: 14,
-                                            fontWeight: FontWeight.w600,
-                                            height: 1.4286,
-                                            color: t.colorsBrand,
-                                          ),
-                                          softWrap: false,
-                                          overflow: TextOverflow.visible,
-                                          textHeightBehavior: const TextHeightBehavior(
-                                            leadingDistribution: TextLeadingDistribution.even,
+                                        Transform.translate(
+                                          offset: Offset(0, -0.0928),
+                                          child: Text(
+                                            'Learn more',
+                                            style: TextStyle(
+                                              fontFamily: 'Inter',
+                                              fontSize: 14,
+                                              fontWeight: FontWeight.w600,
+                                              height: 1.4286,
+                                              color: t.colorsBrand,
+                                            ),
+                                            softWrap: false,
+                                            overflow: TextOverflow.visible,
+                                            textHeightBehavior: const TextHeightBehavior(
+                                              leadingDistribution: TextLeadingDistribution.even,
+                                            ),
                                           ),
                                         ),
                                         SizedBox(
@@ -2409,19 +2541,22 @@ class LandingMobileGelap extends StatelessWidget {
                                       icon: FiturIcon.shield,
                                       highlight: true,
                                       aksi: <Widget>[
-                                        Text(
-                                          'Learn more',
-                                          style: TextStyle(
-                                            fontFamily: 'Inter',
-                                            fontSize: 14,
-                                            fontWeight: FontWeight.w600,
-                                            height: 1.4286,
-                                            color: t.colorsBrand,
-                                          ),
-                                          softWrap: false,
-                                          overflow: TextOverflow.visible,
-                                          textHeightBehavior: const TextHeightBehavior(
-                                            leadingDistribution: TextLeadingDistribution.even,
+                                        Transform.translate(
+                                          offset: Offset(0, -0.0928),
+                                          child: Text(
+                                            'Learn more',
+                                            style: TextStyle(
+                                              fontFamily: 'Inter',
+                                              fontSize: 14,
+                                              fontWeight: FontWeight.w600,
+                                              height: 1.4286,
+                                              color: t.colorsBrand,
+                                            ),
+                                            softWrap: false,
+                                            overflow: TextOverflow.visible,
+                                            textHeightBehavior: const TextHeightBehavior(
+                                              leadingDistribution: TextLeadingDistribution.even,
+                                            ),
                                           ),
                                         ),
                                         SizedBox(
@@ -2494,19 +2629,22 @@ class LandingMobileGelap extends StatelessWidget {
                                           children: <Widget>[
                                             SizedBox(
                                               width: double.infinity,
-                                              child: Text(
-                                                'Start designing today',
-                                                style: TextStyle(
-                                                  fontFamily: 'Inter',
-                                                  fontSize: 28,
-                                                  fontWeight: FontWeight.w700,
-                                                  height: 1.2857,
-                                                  color: Color(0xFFFFFFFF),
-                                                ),
-                                                softWrap: false,
-                                                overflow: TextOverflow.visible,
-                                                textHeightBehavior: const TextHeightBehavior(
-                                                  leadingDistribution: TextLeadingDistribution.even,
+                                              child: Transform.translate(
+                                                offset: Offset(0, -0.1855),
+                                                child: Text(
+                                                  'Start designing today',
+                                                  style: TextStyle(
+                                                    fontFamily: 'Inter',
+                                                    fontSize: 28,
+                                                    fontWeight: FontWeight.w700,
+                                                    height: 1.2857,
+                                                    color: Color(0xFFFFFFFF),
+                                                  ),
+                                                  softWrap: false,
+                                                  overflow: TextOverflow.visible,
+                                                  textHeightBehavior: const TextHeightBehavior(
+                                                    leadingDistribution: TextLeadingDistribution.even,
+                                                  ),
                                                 ),
                                               ),
                                             ),
@@ -2514,19 +2652,22 @@ class LandingMobileGelap extends StatelessWidget {
                                               width: double.infinity,
                                               child: Opacity(
                                                 opacity: 0.9,
-                                                child: Text(
-                                                  'Free while in beta.',
-                                                  style: TextStyle(
-                                                    fontFamily: 'Inter',
-                                                    fontSize: 16,
-                                                    fontWeight: FontWeight.w400,
-                                                    height: 1.5,
-                                                    color: Color(0xFFE0E7FF),
-                                                  ),
-                                                  softWrap: false,
-                                                  overflow: TextOverflow.visible,
-                                                  textHeightBehavior: const TextHeightBehavior(
-                                                    leadingDistribution: TextLeadingDistribution.even,
+                                                child: Transform.translate(
+                                                  offset: Offset(0, 0.1797),
+                                                  child: Text(
+                                                    'Free while in beta.',
+                                                    style: TextStyle(
+                                                      fontFamily: 'Inter',
+                                                      fontSize: 16,
+                                                      fontWeight: FontWeight.w400,
+                                                      height: 1.5,
+                                                      color: Color(0xFFE0E7FF),
+                                                    ),
+                                                    softWrap: false,
+                                                    overflow: TextOverflow.visible,
+                                                    textHeightBehavior: const TextHeightBehavior(
+                                                      leadingDistribution: TextLeadingDistribution.even,
+                                                    ),
                                                   ),
                                                 ),
                                               ),
@@ -2587,37 +2728,43 @@ class LandingMobileGelap extends StatelessWidget {
                               children: <Widget>[
                                 SizedBox(
                                   height: double.infinity,
-                                  child: Text(
-                                    '© 2026 Lakar',
-                                    style: TextStyle(
-                                      fontFamily: 'Inter',
-                                      fontSize: 14,
-                                      fontWeight: FontWeight.w400,
-                                      height: 1.4286,
-                                      color: t.colorsMuted,
-                                    ),
-                                    softWrap: false,
-                                    overflow: TextOverflow.visible,
-                                    textHeightBehavior: const TextHeightBehavior(
-                                      leadingDistribution: TextLeadingDistribution.even,
+                                  child: Transform.translate(
+                                    offset: Offset(0, -0.0928),
+                                    child: Text(
+                                      '© 2026 Lakar',
+                                      style: TextStyle(
+                                        fontFamily: 'Inter',
+                                        fontSize: 14,
+                                        fontWeight: FontWeight.w400,
+                                        height: 1.4286,
+                                        color: t.colorsMuted,
+                                      ),
+                                      softWrap: false,
+                                      overflow: TextOverflow.visible,
+                                      textHeightBehavior: const TextHeightBehavior(
+                                        leadingDistribution: TextLeadingDistribution.even,
+                                      ),
                                     ),
                                   ),
                                 ),
                                 SizedBox(
                                   height: double.infinity,
-                                  child: Text(
-                                    'Privacy · Terms',
-                                    style: TextStyle(
-                                      fontFamily: 'Inter',
-                                      fontSize: 14,
-                                      fontWeight: FontWeight.w400,
-                                      height: 1.4286,
-                                      color: t.colorsMuted,
-                                    ),
-                                    softWrap: false,
-                                    overflow: TextOverflow.visible,
-                                    textHeightBehavior: const TextHeightBehavior(
-                                      leadingDistribution: TextLeadingDistribution.even,
+                                  child: Transform.translate(
+                                    offset: Offset(0, -0.0928),
+                                    child: Text(
+                                      'Privacy · Terms',
+                                      style: TextStyle(
+                                        fontFamily: 'Inter',
+                                        fontSize: 14,
+                                        fontWeight: FontWeight.w400,
+                                        height: 1.4286,
+                                        color: t.colorsMuted,
+                                      ),
+                                      softWrap: false,
+                                      overflow: TextOverflow.visible,
+                                      textHeightBehavior: const TextHeightBehavior(
+                                        leadingDistribution: TextLeadingDistribution.even,
+                                      ),
                                     ),
                                   ),
                                 ),
@@ -2678,19 +2825,22 @@ class Tombol extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.center,
               spacing: 8,
               children: <Widget>[
-                Text(
-                  label,
-                  style: TextStyle(
-                    fontFamily: t.fontBody,
-                    fontSize: 15,
-                    fontWeight: FontWeight.w600,
-                    height: 1.3333,
-                    color: Color(0xFFFFFFFF),
-                  ),
-                  softWrap: false,
-                  overflow: TextOverflow.visible,
-                  textHeightBehavior: const TextHeightBehavior(
-                    leadingDistribution: TextLeadingDistribution.even,
+                Transform.translate(
+                  offset: Offset(0, -0.4565),
+                  child: Text(
+                    label,
+                    style: TextStyle(
+                      fontFamily: t.fontBody,
+                      fontSize: 15,
+                      fontWeight: FontWeight.w600,
+                      height: 1.3333,
+                      color: Color(0xFFFFFFFF),
+                    ),
+                    softWrap: false,
+                    overflow: TextOverflow.visible,
+                    textHeightBehavior: const TextHeightBehavior(
+                      leadingDistribution: TextLeadingDistribution.even,
+                    ),
                   ),
                 ),
                 SizedBox(
@@ -2717,19 +2867,22 @@ class Tombol extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.center,
               spacing: 8,
               children: <Widget>[
-                Text(
-                  label,
-                  style: TextStyle(
-                    fontFamily: t.fontBody,
-                    fontSize: 15,
-                    fontWeight: FontWeight.w600,
-                    height: 1.3333,
-                    color: Color(0xFFFFFFFF),
-                  ),
-                  softWrap: false,
-                  overflow: TextOverflow.visible,
-                  textHeightBehavior: const TextHeightBehavior(
-                    leadingDistribution: TextLeadingDistribution.even,
+                Transform.translate(
+                  offset: Offset(0, -0.4565),
+                  child: Text(
+                    label,
+                    style: TextStyle(
+                      fontFamily: t.fontBody,
+                      fontSize: 15,
+                      fontWeight: FontWeight.w600,
+                      height: 1.3333,
+                      color: Color(0xFFFFFFFF),
+                    ),
+                    softWrap: false,
+                    overflow: TextOverflow.visible,
+                    textHeightBehavior: const TextHeightBehavior(
+                      leadingDistribution: TextLeadingDistribution.even,
+                    ),
                   ),
                 ),
                 SizedBox(
@@ -2756,19 +2909,22 @@ class Tombol extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.center,
               spacing: 8,
               children: <Widget>[
-                Text(
-                  label,
-                  style: TextStyle(
-                    fontFamily: t.fontBody,
-                    fontSize: 15,
-                    fontWeight: FontWeight.w600,
-                    height: 1.3333,
-                    color: Color(0xFFFFFFFF),
-                  ),
-                  softWrap: false,
-                  overflow: TextOverflow.visible,
-                  textHeightBehavior: const TextHeightBehavior(
-                    leadingDistribution: TextLeadingDistribution.even,
+                Transform.translate(
+                  offset: Offset(0, -0.4565),
+                  child: Text(
+                    label,
+                    style: TextStyle(
+                      fontFamily: t.fontBody,
+                      fontSize: 15,
+                      fontWeight: FontWeight.w600,
+                      height: 1.3333,
+                      color: Color(0xFFFFFFFF),
+                    ),
+                    softWrap: false,
+                    overflow: TextOverflow.visible,
+                    textHeightBehavior: const TextHeightBehavior(
+                      leadingDistribution: TextLeadingDistribution.even,
+                    ),
                   ),
                 ),
                 SizedBox(
@@ -2795,19 +2951,22 @@ class Tombol extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.center,
               spacing: 8,
               children: <Widget>[
-                Text(
-                  label,
-                  style: TextStyle(
-                    fontFamily: t.fontBody,
-                    fontSize: 15,
-                    fontWeight: FontWeight.w600,
-                    height: 1.3333,
-                    color: Color(0xFFFFFFFF),
-                  ),
-                  softWrap: false,
-                  overflow: TextOverflow.visible,
-                  textHeightBehavior: const TextHeightBehavior(
-                    leadingDistribution: TextLeadingDistribution.even,
+                Transform.translate(
+                  offset: Offset(0, -0.4565),
+                  child: Text(
+                    label,
+                    style: TextStyle(
+                      fontFamily: t.fontBody,
+                      fontSize: 15,
+                      fontWeight: FontWeight.w600,
+                      height: 1.3333,
+                      color: Color(0xFFFFFFFF),
+                    ),
+                    softWrap: false,
+                    overflow: TextOverflow.visible,
+                    textHeightBehavior: const TextHeightBehavior(
+                      leadingDistribution: TextLeadingDistribution.even,
+                    ),
                   ),
                 ),
               ],
@@ -2921,36 +3080,42 @@ class Fitur extends StatelessWidget {
                       ),
                       SizedBox(
                         width: double.infinity,
-                        child: Text(
-                          title,
-                          style: TextStyle(
-                            fontFamily: t.fontBody,
-                            fontSize: 18,
-                            fontWeight: FontWeight.w600,
-                            height: 1.4444,
-                            color: t.colorsInk,
-                          ),
-                          softWrap: false,
-                          overflow: TextOverflow.visible,
-                          textHeightBehavior: const TextHeightBehavior(
-                            leadingDistribution: TextLeadingDistribution.even,
+                        child: Transform.translate(
+                          offset: Offset(0, -0.5479),
+                          child: Text(
+                            title,
+                            style: TextStyle(
+                              fontFamily: t.fontBody,
+                              fontSize: 18,
+                              fontWeight: FontWeight.w600,
+                              height: 1.4444,
+                              color: t.colorsInk,
+                            ),
+                            softWrap: false,
+                            overflow: TextOverflow.visible,
+                            textHeightBehavior: const TextHeightBehavior(
+                              leadingDistribution: TextLeadingDistribution.even,
+                            ),
                           ),
                         ),
                       ),
                       SizedBox(
                         width: double.infinity,
-                        child: Text(
-                          desc,
-                          style: TextStyle(
-                            fontFamily: 'Inter',
-                            fontSize: 15,
-                            fontWeight: FontWeight.w400,
-                            height: 1.4667,
-                            color: t.colorsMuted,
-                          ),
-                          overflow: TextOverflow.visible,
-                          textHeightBehavior: const TextHeightBehavior(
-                            leadingDistribution: TextLeadingDistribution.even,
+                        child: Transform.translate(
+                          offset: Offset(0, -0.4565),
+                          child: Text(
+                            desc,
+                            style: TextStyle(
+                              fontFamily: 'Inter',
+                              fontSize: 15,
+                              fontWeight: FontWeight.w400,
+                              height: 1.4667,
+                              color: t.colorsMuted,
+                            ),
+                            overflow: TextOverflow.visible,
+                            textHeightBehavior: const TextHeightBehavior(
+                              leadingDistribution: TextLeadingDistribution.even,
+                            ),
                           ),
                         ),
                       ),
@@ -2961,19 +3126,22 @@ class Fitur extends StatelessWidget {
                           crossAxisAlignment: CrossAxisAlignment.center,
                           spacing: 6,
                           children: aksi ?? <Widget>[
-                            Text(
-                              'Learn more',
-                              style: TextStyle(
-                                fontFamily: 'Inter',
-                                fontSize: 14,
-                                fontWeight: FontWeight.w600,
-                                height: 1.4286,
-                                color: t.colorsBrand,
-                              ),
-                              softWrap: false,
-                              overflow: TextOverflow.visible,
-                              textHeightBehavior: const TextHeightBehavior(
-                                leadingDistribution: TextLeadingDistribution.even,
+                            Transform.translate(
+                              offset: Offset(0, -0.0928),
+                              child: Text(
+                                'Learn more',
+                                style: TextStyle(
+                                  fontFamily: 'Inter',
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.w600,
+                                  height: 1.4286,
+                                  color: t.colorsBrand,
+                                ),
+                                softWrap: false,
+                                overflow: TextOverflow.visible,
+                                textHeightBehavior: const TextHeightBehavior(
+                                  leadingDistribution: TextLeadingDistribution.even,
+                                ),
                               ),
                             ),
                             SizedBox(
@@ -3007,19 +3175,22 @@ class Fitur extends StatelessWidget {
                           children: <Widget>[
                             SizedBox(
                               height: double.infinity,
-                              child: Text(
-                                'New',
-                                style: TextStyle(
-                                  fontFamily: 'Inter',
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w600,
-                                  height: 1.3333,
-                                  color: Color(0xFF92400E),
-                                ),
-                                softWrap: false,
-                                overflow: TextOverflow.visible,
-                                textHeightBehavior: const TextHeightBehavior(
-                                  leadingDistribution: TextLeadingDistribution.even,
+                              child: Transform.translate(
+                                offset: Offset(0, -0.3652),
+                                child: Text(
+                                  'New',
+                                  style: TextStyle(
+                                    fontFamily: 'Inter',
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w600,
+                                    height: 1.3333,
+                                    color: Color(0xFF92400E),
+                                  ),
+                                  softWrap: false,
+                                  overflow: TextOverflow.visible,
+                                  textHeightBehavior: const TextHeightBehavior(
+                                    leadingDistribution: TextLeadingDistribution.even,
+                                  ),
                                 ),
                               ),
                             ),
@@ -3098,36 +3269,42 @@ class Fitur extends StatelessWidget {
                   ),
                   SizedBox(
                     width: double.infinity,
-                    child: Text(
-                      title,
-                      style: TextStyle(
-                        fontFamily: t.fontBody,
-                        fontSize: 18,
-                        fontWeight: FontWeight.w600,
-                        height: 1.4444,
-                        color: t.colorsInk,
-                      ),
-                      softWrap: false,
-                      overflow: TextOverflow.visible,
-                      textHeightBehavior: const TextHeightBehavior(
-                        leadingDistribution: TextLeadingDistribution.even,
+                    child: Transform.translate(
+                      offset: Offset(0, -0.5479),
+                      child: Text(
+                        title,
+                        style: TextStyle(
+                          fontFamily: t.fontBody,
+                          fontSize: 18,
+                          fontWeight: FontWeight.w600,
+                          height: 1.4444,
+                          color: t.colorsInk,
+                        ),
+                        softWrap: false,
+                        overflow: TextOverflow.visible,
+                        textHeightBehavior: const TextHeightBehavior(
+                          leadingDistribution: TextLeadingDistribution.even,
+                        ),
                       ),
                     ),
                   ),
                   SizedBox(
                     width: double.infinity,
-                    child: Text(
-                      desc,
-                      style: TextStyle(
-                        fontFamily: 'Inter',
-                        fontSize: 15,
-                        fontWeight: FontWeight.w400,
-                        height: 1.4667,
-                        color: t.colorsMuted,
-                      ),
-                      overflow: TextOverflow.visible,
-                      textHeightBehavior: const TextHeightBehavior(
-                        leadingDistribution: TextLeadingDistribution.even,
+                    child: Transform.translate(
+                      offset: Offset(0, -0.4565),
+                      child: Text(
+                        desc,
+                        style: TextStyle(
+                          fontFamily: 'Inter',
+                          fontSize: 15,
+                          fontWeight: FontWeight.w400,
+                          height: 1.4667,
+                          color: t.colorsMuted,
+                        ),
+                        overflow: TextOverflow.visible,
+                        textHeightBehavior: const TextHeightBehavior(
+                          leadingDistribution: TextLeadingDistribution.even,
+                        ),
                       ),
                     ),
                   ),
@@ -3138,19 +3315,22 @@ class Fitur extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.center,
                       spacing: 6,
                       children: aksi ?? <Widget>[
-                        Text(
-                          'Learn more',
-                          style: TextStyle(
-                            fontFamily: 'Inter',
-                            fontSize: 14,
-                            fontWeight: FontWeight.w600,
-                            height: 1.4286,
-                            color: t.colorsBrand,
-                          ),
-                          softWrap: false,
-                          overflow: TextOverflow.visible,
-                          textHeightBehavior: const TextHeightBehavior(
-                            leadingDistribution: TextLeadingDistribution.even,
+                        Transform.translate(
+                          offset: Offset(0, -0.0928),
+                          child: Text(
+                            'Learn more',
+                            style: TextStyle(
+                              fontFamily: 'Inter',
+                              fontSize: 14,
+                              fontWeight: FontWeight.w600,
+                              height: 1.4286,
+                              color: t.colorsBrand,
+                            ),
+                            softWrap: false,
+                            overflow: TextOverflow.visible,
+                            textHeightBehavior: const TextHeightBehavior(
+                              leadingDistribution: TextLeadingDistribution.even,
+                            ),
                           ),
                         ),
                         SizedBox(
@@ -3238,36 +3418,42 @@ class Fitur extends StatelessWidget {
                       ),
                       SizedBox(
                         width: double.infinity,
-                        child: Text(
-                          title,
-                          style: TextStyle(
-                            fontFamily: t.fontBody,
-                            fontSize: 18,
-                            fontWeight: FontWeight.w600,
-                            height: 1.4444,
-                            color: t.colorsInk,
-                          ),
-                          softWrap: false,
-                          overflow: TextOverflow.visible,
-                          textHeightBehavior: const TextHeightBehavior(
-                            leadingDistribution: TextLeadingDistribution.even,
+                        child: Transform.translate(
+                          offset: Offset(0, -0.5479),
+                          child: Text(
+                            title,
+                            style: TextStyle(
+                              fontFamily: t.fontBody,
+                              fontSize: 18,
+                              fontWeight: FontWeight.w600,
+                              height: 1.4444,
+                              color: t.colorsInk,
+                            ),
+                            softWrap: false,
+                            overflow: TextOverflow.visible,
+                            textHeightBehavior: const TextHeightBehavior(
+                              leadingDistribution: TextLeadingDistribution.even,
+                            ),
                           ),
                         ),
                       ),
                       SizedBox(
                         width: double.infinity,
-                        child: Text(
-                          desc,
-                          style: TextStyle(
-                            fontFamily: 'Inter',
-                            fontSize: 15,
-                            fontWeight: FontWeight.w400,
-                            height: 1.4667,
-                            color: t.colorsMuted,
-                          ),
-                          overflow: TextOverflow.visible,
-                          textHeightBehavior: const TextHeightBehavior(
-                            leadingDistribution: TextLeadingDistribution.even,
+                        child: Transform.translate(
+                          offset: Offset(0, -0.4565),
+                          child: Text(
+                            desc,
+                            style: TextStyle(
+                              fontFamily: 'Inter',
+                              fontSize: 15,
+                              fontWeight: FontWeight.w400,
+                              height: 1.4667,
+                              color: t.colorsMuted,
+                            ),
+                            overflow: TextOverflow.visible,
+                            textHeightBehavior: const TextHeightBehavior(
+                              leadingDistribution: TextLeadingDistribution.even,
+                            ),
                           ),
                         ),
                       ),
@@ -3278,19 +3464,22 @@ class Fitur extends StatelessWidget {
                           crossAxisAlignment: CrossAxisAlignment.center,
                           spacing: 6,
                           children: aksi ?? <Widget>[
-                            Text(
-                              'Learn more',
-                              style: TextStyle(
-                                fontFamily: 'Inter',
-                                fontSize: 14,
-                                fontWeight: FontWeight.w600,
-                                height: 1.4286,
-                                color: t.colorsBrand,
-                              ),
-                              softWrap: false,
-                              overflow: TextOverflow.visible,
-                              textHeightBehavior: const TextHeightBehavior(
-                                leadingDistribution: TextLeadingDistribution.even,
+                            Transform.translate(
+                              offset: Offset(0, -0.0928),
+                              child: Text(
+                                'Learn more',
+                                style: TextStyle(
+                                  fontFamily: 'Inter',
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.w600,
+                                  height: 1.4286,
+                                  color: t.colorsBrand,
+                                ),
+                                softWrap: false,
+                                overflow: TextOverflow.visible,
+                                textHeightBehavior: const TextHeightBehavior(
+                                  leadingDistribution: TextLeadingDistribution.even,
+                                ),
                               ),
                             ),
                             SizedBox(
@@ -3324,19 +3513,22 @@ class Fitur extends StatelessWidget {
                           children: <Widget>[
                             SizedBox(
                               height: double.infinity,
-                              child: Text(
-                                'New',
-                                style: TextStyle(
-                                  fontFamily: 'Inter',
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w600,
-                                  height: 1.3333,
-                                  color: Color(0xFF92400E),
-                                ),
-                                softWrap: false,
-                                overflow: TextOverflow.visible,
-                                textHeightBehavior: const TextHeightBehavior(
-                                  leadingDistribution: TextLeadingDistribution.even,
+                              child: Transform.translate(
+                                offset: Offset(0, -0.3652),
+                                child: Text(
+                                  'New',
+                                  style: TextStyle(
+                                    fontFamily: 'Inter',
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w600,
+                                    height: 1.3333,
+                                    color: Color(0xFF92400E),
+                                  ),
+                                  softWrap: false,
+                                  overflow: TextOverflow.visible,
+                                  textHeightBehavior: const TextHeightBehavior(
+                                    leadingDistribution: TextLeadingDistribution.even,
+                                  ),
                                 ),
                               ),
                             ),
@@ -3415,36 +3607,42 @@ class Fitur extends StatelessWidget {
                   ),
                   SizedBox(
                     width: double.infinity,
-                    child: Text(
-                      title,
-                      style: TextStyle(
-                        fontFamily: t.fontBody,
-                        fontSize: 18,
-                        fontWeight: FontWeight.w600,
-                        height: 1.4444,
-                        color: t.colorsInk,
-                      ),
-                      softWrap: false,
-                      overflow: TextOverflow.visible,
-                      textHeightBehavior: const TextHeightBehavior(
-                        leadingDistribution: TextLeadingDistribution.even,
+                    child: Transform.translate(
+                      offset: Offset(0, -0.5479),
+                      child: Text(
+                        title,
+                        style: TextStyle(
+                          fontFamily: t.fontBody,
+                          fontSize: 18,
+                          fontWeight: FontWeight.w600,
+                          height: 1.4444,
+                          color: t.colorsInk,
+                        ),
+                        softWrap: false,
+                        overflow: TextOverflow.visible,
+                        textHeightBehavior: const TextHeightBehavior(
+                          leadingDistribution: TextLeadingDistribution.even,
+                        ),
                       ),
                     ),
                   ),
                   SizedBox(
                     width: double.infinity,
-                    child: Text(
-                      desc,
-                      style: TextStyle(
-                        fontFamily: 'Inter',
-                        fontSize: 15,
-                        fontWeight: FontWeight.w400,
-                        height: 1.4667,
-                        color: t.colorsMuted,
-                      ),
-                      overflow: TextOverflow.visible,
-                      textHeightBehavior: const TextHeightBehavior(
-                        leadingDistribution: TextLeadingDistribution.even,
+                    child: Transform.translate(
+                      offset: Offset(0, -0.4565),
+                      child: Text(
+                        desc,
+                        style: TextStyle(
+                          fontFamily: 'Inter',
+                          fontSize: 15,
+                          fontWeight: FontWeight.w400,
+                          height: 1.4667,
+                          color: t.colorsMuted,
+                        ),
+                        overflow: TextOverflow.visible,
+                        textHeightBehavior: const TextHeightBehavior(
+                          leadingDistribution: TextLeadingDistribution.even,
+                        ),
                       ),
                     ),
                   ),
@@ -3455,19 +3653,22 @@ class Fitur extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.center,
                       spacing: 6,
                       children: aksi ?? <Widget>[
-                        Text(
-                          'Learn more',
-                          style: TextStyle(
-                            fontFamily: 'Inter',
-                            fontSize: 14,
-                            fontWeight: FontWeight.w600,
-                            height: 1.4286,
-                            color: t.colorsBrand,
-                          ),
-                          softWrap: false,
-                          overflow: TextOverflow.visible,
-                          textHeightBehavior: const TextHeightBehavior(
-                            leadingDistribution: TextLeadingDistribution.even,
+                        Transform.translate(
+                          offset: Offset(0, -0.0928),
+                          child: Text(
+                            'Learn more',
+                            style: TextStyle(
+                              fontFamily: 'Inter',
+                              fontSize: 14,
+                              fontWeight: FontWeight.w600,
+                              height: 1.4286,
+                              color: t.colorsBrand,
+                            ),
+                            softWrap: false,
+                            overflow: TextOverflow.visible,
+                            textHeightBehavior: const TextHeightBehavior(
+                              leadingDistribution: TextLeadingDistribution.even,
+                            ),
                           ),
                         ),
                         SizedBox(
@@ -3555,36 +3756,42 @@ class Fitur extends StatelessWidget {
                       ),
                       SizedBox(
                         width: double.infinity,
-                        child: Text(
-                          title,
-                          style: TextStyle(
-                            fontFamily: t.fontBody,
-                            fontSize: 18,
-                            fontWeight: FontWeight.w600,
-                            height: 1.4444,
-                            color: t.colorsInk,
-                          ),
-                          softWrap: false,
-                          overflow: TextOverflow.visible,
-                          textHeightBehavior: const TextHeightBehavior(
-                            leadingDistribution: TextLeadingDistribution.even,
+                        child: Transform.translate(
+                          offset: Offset(0, -0.5479),
+                          child: Text(
+                            title,
+                            style: TextStyle(
+                              fontFamily: t.fontBody,
+                              fontSize: 18,
+                              fontWeight: FontWeight.w600,
+                              height: 1.4444,
+                              color: t.colorsInk,
+                            ),
+                            softWrap: false,
+                            overflow: TextOverflow.visible,
+                            textHeightBehavior: const TextHeightBehavior(
+                              leadingDistribution: TextLeadingDistribution.even,
+                            ),
                           ),
                         ),
                       ),
                       SizedBox(
                         width: double.infinity,
-                        child: Text(
-                          desc,
-                          style: TextStyle(
-                            fontFamily: 'Inter',
-                            fontSize: 15,
-                            fontWeight: FontWeight.w400,
-                            height: 1.4667,
-                            color: t.colorsMuted,
-                          ),
-                          overflow: TextOverflow.visible,
-                          textHeightBehavior: const TextHeightBehavior(
-                            leadingDistribution: TextLeadingDistribution.even,
+                        child: Transform.translate(
+                          offset: Offset(0, -0.4565),
+                          child: Text(
+                            desc,
+                            style: TextStyle(
+                              fontFamily: 'Inter',
+                              fontSize: 15,
+                              fontWeight: FontWeight.w400,
+                              height: 1.4667,
+                              color: t.colorsMuted,
+                            ),
+                            overflow: TextOverflow.visible,
+                            textHeightBehavior: const TextHeightBehavior(
+                              leadingDistribution: TextLeadingDistribution.even,
+                            ),
                           ),
                         ),
                       ),
@@ -3595,19 +3802,22 @@ class Fitur extends StatelessWidget {
                           crossAxisAlignment: CrossAxisAlignment.center,
                           spacing: 6,
                           children: aksi ?? <Widget>[
-                            Text(
-                              'Learn more',
-                              style: TextStyle(
-                                fontFamily: 'Inter',
-                                fontSize: 14,
-                                fontWeight: FontWeight.w600,
-                                height: 1.4286,
-                                color: t.colorsBrand,
-                              ),
-                              softWrap: false,
-                              overflow: TextOverflow.visible,
-                              textHeightBehavior: const TextHeightBehavior(
-                                leadingDistribution: TextLeadingDistribution.even,
+                            Transform.translate(
+                              offset: Offset(0, -0.0928),
+                              child: Text(
+                                'Learn more',
+                                style: TextStyle(
+                                  fontFamily: 'Inter',
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.w600,
+                                  height: 1.4286,
+                                  color: t.colorsBrand,
+                                ),
+                                softWrap: false,
+                                overflow: TextOverflow.visible,
+                                textHeightBehavior: const TextHeightBehavior(
+                                  leadingDistribution: TextLeadingDistribution.even,
+                                ),
                               ),
                             ),
                             SizedBox(
@@ -3641,19 +3851,22 @@ class Fitur extends StatelessWidget {
                           children: <Widget>[
                             SizedBox(
                               height: double.infinity,
-                              child: Text(
-                                'New',
-                                style: TextStyle(
-                                  fontFamily: 'Inter',
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w600,
-                                  height: 1.3333,
-                                  color: Color(0xFF92400E),
-                                ),
-                                softWrap: false,
-                                overflow: TextOverflow.visible,
-                                textHeightBehavior: const TextHeightBehavior(
-                                  leadingDistribution: TextLeadingDistribution.even,
+                              child: Transform.translate(
+                                offset: Offset(0, -0.3652),
+                                child: Text(
+                                  'New',
+                                  style: TextStyle(
+                                    fontFamily: 'Inter',
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w600,
+                                    height: 1.3333,
+                                    color: Color(0xFF92400E),
+                                  ),
+                                  softWrap: false,
+                                  overflow: TextOverflow.visible,
+                                  textHeightBehavior: const TextHeightBehavior(
+                                    leadingDistribution: TextLeadingDistribution.even,
+                                  ),
                                 ),
                               ),
                             ),
@@ -3732,36 +3945,42 @@ class Fitur extends StatelessWidget {
                   ),
                   SizedBox(
                     width: double.infinity,
-                    child: Text(
-                      title,
-                      style: TextStyle(
-                        fontFamily: t.fontBody,
-                        fontSize: 18,
-                        fontWeight: FontWeight.w600,
-                        height: 1.4444,
-                        color: t.colorsInk,
-                      ),
-                      softWrap: false,
-                      overflow: TextOverflow.visible,
-                      textHeightBehavior: const TextHeightBehavior(
-                        leadingDistribution: TextLeadingDistribution.even,
+                    child: Transform.translate(
+                      offset: Offset(0, -0.5479),
+                      child: Text(
+                        title,
+                        style: TextStyle(
+                          fontFamily: t.fontBody,
+                          fontSize: 18,
+                          fontWeight: FontWeight.w600,
+                          height: 1.4444,
+                          color: t.colorsInk,
+                        ),
+                        softWrap: false,
+                        overflow: TextOverflow.visible,
+                        textHeightBehavior: const TextHeightBehavior(
+                          leadingDistribution: TextLeadingDistribution.even,
+                        ),
                       ),
                     ),
                   ),
                   SizedBox(
                     width: double.infinity,
-                    child: Text(
-                      desc,
-                      style: TextStyle(
-                        fontFamily: 'Inter',
-                        fontSize: 15,
-                        fontWeight: FontWeight.w400,
-                        height: 1.4667,
-                        color: t.colorsMuted,
-                      ),
-                      overflow: TextOverflow.visible,
-                      textHeightBehavior: const TextHeightBehavior(
-                        leadingDistribution: TextLeadingDistribution.even,
+                    child: Transform.translate(
+                      offset: Offset(0, -0.4565),
+                      child: Text(
+                        desc,
+                        style: TextStyle(
+                          fontFamily: 'Inter',
+                          fontSize: 15,
+                          fontWeight: FontWeight.w400,
+                          height: 1.4667,
+                          color: t.colorsMuted,
+                        ),
+                        overflow: TextOverflow.visible,
+                        textHeightBehavior: const TextHeightBehavior(
+                          leadingDistribution: TextLeadingDistribution.even,
+                        ),
                       ),
                     ),
                   ),
@@ -3772,19 +3991,22 @@ class Fitur extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.center,
                       spacing: 6,
                       children: aksi ?? <Widget>[
-                        Text(
-                          'Learn more',
-                          style: TextStyle(
-                            fontFamily: 'Inter',
-                            fontSize: 14,
-                            fontWeight: FontWeight.w600,
-                            height: 1.4286,
-                            color: t.colorsBrand,
-                          ),
-                          softWrap: false,
-                          overflow: TextOverflow.visible,
-                          textHeightBehavior: const TextHeightBehavior(
-                            leadingDistribution: TextLeadingDistribution.even,
+                        Transform.translate(
+                          offset: Offset(0, -0.0928),
+                          child: Text(
+                            'Learn more',
+                            style: TextStyle(
+                              fontFamily: 'Inter',
+                              fontSize: 14,
+                              fontWeight: FontWeight.w600,
+                              height: 1.4286,
+                              color: t.colorsBrand,
+                            ),
+                            softWrap: false,
+                            overflow: TextOverflow.visible,
+                            textHeightBehavior: const TextHeightBehavior(
+                              leadingDistribution: TextLeadingDistribution.even,
+                            ),
                           ),
                         ),
                         SizedBox(
@@ -4092,19 +4314,22 @@ class Komponen extends StatelessWidget {
                                 crossAxisAlignment: CrossAxisAlignment.center,
                                 spacing: 8,
                                 children: <Widget>[
-                                  Text(
-                                    'Button',
-                                    style: TextStyle(
-                                      fontFamily: t.fontBody,
-                                      fontSize: 15,
-                                      fontWeight: FontWeight.w600,
-                                      height: 1.3333,
-                                      color: Color(0xFFFFFFFF),
-                                    ),
-                                    softWrap: false,
-                                    overflow: TextOverflow.visible,
-                                    textHeightBehavior: const TextHeightBehavior(
-                                      leadingDistribution: TextLeadingDistribution.even,
+                                  Transform.translate(
+                                    offset: Offset(0, -0.4565),
+                                    child: Text(
+                                      'Button',
+                                      style: TextStyle(
+                                        fontFamily: t.fontBody,
+                                        fontSize: 15,
+                                        fontWeight: FontWeight.w600,
+                                        height: 1.3333,
+                                        color: Color(0xFFFFFFFF),
+                                      ),
+                                      softWrap: false,
+                                      overflow: TextOverflow.visible,
+                                      textHeightBehavior: const TextHeightBehavior(
+                                        leadingDistribution: TextLeadingDistribution.even,
+                                      ),
                                     ),
                                   ),
                                   SizedBox(
@@ -4190,36 +4415,42 @@ class Komponen extends StatelessWidget {
                                           ),
                                           SizedBox(
                                             width: double.infinity,
-                                            child: Text(
-                                              'Feature',
-                                              style: TextStyle(
-                                                fontFamily: t.fontBody,
-                                                fontSize: 18,
-                                                fontWeight: FontWeight.w600,
-                                                height: 1.4444,
-                                                color: t.colorsInk,
-                                              ),
-                                              softWrap: false,
-                                              overflow: TextOverflow.visible,
-                                              textHeightBehavior: const TextHeightBehavior(
-                                                leadingDistribution: TextLeadingDistribution.even,
+                                            child: Transform.translate(
+                                              offset: Offset(0, -0.5479),
+                                              child: Text(
+                                                'Feature',
+                                                style: TextStyle(
+                                                  fontFamily: t.fontBody,
+                                                  fontSize: 18,
+                                                  fontWeight: FontWeight.w600,
+                                                  height: 1.4444,
+                                                  color: t.colorsInk,
+                                                ),
+                                                softWrap: false,
+                                                overflow: TextOverflow.visible,
+                                                textHeightBehavior: const TextHeightBehavior(
+                                                  leadingDistribution: TextLeadingDistribution.even,
+                                                ),
                                               ),
                                             ),
                                           ),
                                           SizedBox(
                                             width: double.infinity,
-                                            child: Text(
-                                              'Describe the feature in one or two short lines.',
-                                              style: TextStyle(
-                                                fontFamily: 'Inter',
-                                                fontSize: 15,
-                                                fontWeight: FontWeight.w400,
-                                                height: 1.4667,
-                                                color: t.colorsMuted,
-                                              ),
-                                              overflow: TextOverflow.visible,
-                                              textHeightBehavior: const TextHeightBehavior(
-                                                leadingDistribution: TextLeadingDistribution.even,
+                                            child: Transform.translate(
+                                              offset: Offset(0, -0.4565),
+                                              child: Text(
+                                                'Describe the feature in one or two short lines.',
+                                                style: TextStyle(
+                                                  fontFamily: 'Inter',
+                                                  fontSize: 15,
+                                                  fontWeight: FontWeight.w400,
+                                                  height: 1.4667,
+                                                  color: t.colorsMuted,
+                                                ),
+                                                overflow: TextOverflow.visible,
+                                                textHeightBehavior: const TextHeightBehavior(
+                                                  leadingDistribution: TextLeadingDistribution.even,
+                                                ),
                                               ),
                                             ),
                                           ),
@@ -4230,19 +4461,22 @@ class Komponen extends StatelessWidget {
                                               crossAxisAlignment: CrossAxisAlignment.center,
                                               spacing: 6,
                                               children: <Widget>[
-                                                Text(
-                                                  'Learn more',
-                                                  style: TextStyle(
-                                                    fontFamily: 'Inter',
-                                                    fontSize: 14,
-                                                    fontWeight: FontWeight.w600,
-                                                    height: 1.4286,
-                                                    color: t.colorsBrand,
-                                                  ),
-                                                  softWrap: false,
-                                                  overflow: TextOverflow.visible,
-                                                  textHeightBehavior: const TextHeightBehavior(
-                                                    leadingDistribution: TextLeadingDistribution.even,
+                                                Transform.translate(
+                                                  offset: Offset(0, -0.0928),
+                                                  child: Text(
+                                                    'Learn more',
+                                                    style: TextStyle(
+                                                      fontFamily: 'Inter',
+                                                      fontSize: 14,
+                                                      fontWeight: FontWeight.w600,
+                                                      height: 1.4286,
+                                                      color: t.colorsBrand,
+                                                    ),
+                                                    softWrap: false,
+                                                    overflow: TextOverflow.visible,
+                                                    textHeightBehavior: const TextHeightBehavior(
+                                                      leadingDistribution: TextLeadingDistribution.even,
+                                                    ),
                                                   ),
                                                 ),
                                                 SizedBox(
@@ -4276,19 +4510,22 @@ class Komponen extends StatelessWidget {
                                               children: <Widget>[
                                                 SizedBox(
                                                   height: double.infinity,
-                                                  child: Text(
-                                                    'New',
-                                                    style: TextStyle(
-                                                      fontFamily: 'Inter',
-                                                      fontSize: 12,
-                                                      fontWeight: FontWeight.w600,
-                                                      height: 1.3333,
-                                                      color: Color(0xFF92400E),
-                                                    ),
-                                                    softWrap: false,
-                                                    overflow: TextOverflow.visible,
-                                                    textHeightBehavior: const TextHeightBehavior(
-                                                      leadingDistribution: TextLeadingDistribution.even,
+                                                  child: Transform.translate(
+                                                    offset: Offset(0, -0.3652),
+                                                    child: Text(
+                                                      'New',
+                                                      style: TextStyle(
+                                                        fontFamily: 'Inter',
+                                                        fontSize: 12,
+                                                        fontWeight: FontWeight.w600,
+                                                        height: 1.3333,
+                                                        color: Color(0xFF92400E),
+                                                      ),
+                                                      softWrap: false,
+                                                      overflow: TextOverflow.visible,
+                                                      textHeightBehavior: const TextHeightBehavior(
+                                                        leadingDistribution: TextLeadingDistribution.even,
+                                                      ),
                                                     ),
                                                   ),
                                                 ),

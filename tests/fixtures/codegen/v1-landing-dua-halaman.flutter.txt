@@ -84,19 +84,22 @@ class LandingDesktop extends StatelessWidget {
                                         fit: BoxFit.fill,
                                       ),
                                     ),
-                                    Text(
-                                      'Kedai Contoh',
-                                      style: TextStyle(
-                                        fontFamily: 'Inter',
-                                        fontSize: 20,
-                                        fontWeight: FontWeight.w700,
-                                        height: 1.2,
-                                        color: t.colorsTextPrimary,
-                                      ),
-                                      softWrap: false,
-                                      overflow: TextOverflow.visible,
-                                      textHeightBehavior: const TextHeightBehavior(
-                                        leadingDistribution: TextLeadingDistribution.even,
+                                    Transform.translate(
+                                      offset: Offset(0, -0.2754),
+                                      child: Text(
+                                        'Kedai Contoh',
+                                        style: TextStyle(
+                                          fontFamily: 'Inter',
+                                          fontSize: 20,
+                                          fontWeight: FontWeight.w700,
+                                          height: 1.2,
+                                          color: t.colorsTextPrimary,
+                                        ),
+                                        softWrap: false,
+                                        overflow: TextOverflow.visible,
+                                        textHeightBehavior: const TextHeightBehavior(
+                                          leadingDistribution: TextLeadingDistribution.even,
+                                        ),
                                       ),
                                     ),
                                   ],
@@ -106,34 +109,40 @@ class LandingDesktop extends StatelessWidget {
                                   crossAxisAlignment: CrossAxisAlignment.center,
                                   spacing: 24,
                                   children: <Widget>[
-                                    Text(
-                                      'Menu',
-                                      style: TextStyle(
-                                        fontFamily: 'Inter',
-                                        fontSize: t.sizeBody,
-                                        fontWeight: FontWeight.w500,
-                                        height: 20 / t.sizeBody,
-                                        color: t.colorsTextMuted,
-                                      ),
-                                      softWrap: false,
-                                      overflow: TextOverflow.visible,
-                                      textHeightBehavior: const TextHeightBehavior(
-                                        leadingDistribution: TextLeadingDistribution.even,
+                                    Transform.translate(
+                                      offset: Offset(0, 0.1797),
+                                      child: Text(
+                                        'Menu',
+                                        style: TextStyle(
+                                          fontFamily: 'Inter',
+                                          fontSize: t.sizeBody,
+                                          fontWeight: FontWeight.w500,
+                                          height: 20 / t.sizeBody,
+                                          color: t.colorsTextMuted,
+                                        ),
+                                        softWrap: false,
+                                        overflow: TextOverflow.visible,
+                                        textHeightBehavior: const TextHeightBehavior(
+                                          leadingDistribution: TextLeadingDistribution.even,
+                                        ),
                                       ),
                                     ),
-                                    Text(
-                                      'Lokasi',
-                                      style: TextStyle(
-                                        fontFamily: 'Inter',
-                                        fontSize: t.sizeBody,
-                                        fontWeight: FontWeight.w500,
-                                        height: 20 / t.sizeBody,
-                                        color: t.colorsTextMuted,
-                                      ),
-                                      softWrap: false,
-                                      overflow: TextOverflow.visible,
-                                      textHeightBehavior: const TextHeightBehavior(
-                                        leadingDistribution: TextLeadingDistribution.even,
+                                    Transform.translate(
+                                      offset: Offset(0, 0.1797),
+                                      child: Text(
+                                        'Lokasi',
+                                        style: TextStyle(
+                                          fontFamily: 'Inter',
+                                          fontSize: t.sizeBody,
+                                          fontWeight: FontWeight.w500,
+                                          height: 20 / t.sizeBody,
+                                          color: t.colorsTextMuted,
+                                        ),
+                                        softWrap: false,
+                                        overflow: TextOverflow.visible,
+                                        textHeightBehavior: const TextHeightBehavior(
+                                          leadingDistribution: TextLeadingDistribution.even,
+                                        ),
                                       ),
                                     ),
                                     SizedBox(
@@ -164,36 +173,42 @@ class LandingDesktop extends StatelessWidget {
                               children: <Widget>[
                                 SizedBox(
                                   width: double.infinity,
-                                  child: Text(
-                                    'Kopi enak, harga bersahabat',
-                                    style: TextStyle(
-                                      fontFamily: 'Inter',
-                                      fontSize: t.sizeHeading,
-                                      fontWeight: FontWeight.w700,
-                                      height: 48 / t.sizeHeading,
-                                      letterSpacing: -0.8 * t.sizeHeading,
-                                      color: t.colorsTextPrimary,
-                                    ),
-                                    overflow: TextOverflow.visible,
-                                    textHeightBehavior: const TextHeightBehavior(
-                                      leadingDistribution: TextLeadingDistribution.even,
+                                  child: Transform.translate(
+                                    offset: Offset(0, -0.5508),
+                                    child: Text(
+                                      'Kopi enak, harga bersahabat',
+                                      style: TextStyle(
+                                        fontFamily: 'Inter',
+                                        fontSize: t.sizeHeading,
+                                        fontWeight: FontWeight.w700,
+                                        height: 48 / t.sizeHeading,
+                                        letterSpacing: -0.8 * t.sizeHeading,
+                                        color: t.colorsTextPrimary,
+                                      ),
+                                      overflow: TextOverflow.visible,
+                                      textHeightBehavior: const TextHeightBehavior(
+                                        leadingDistribution: TextLeadingDistribution.even,
+                                      ),
                                     ),
                                   ),
                                 ),
                                 SizedBox(
                                   width: 560,
-                                  child: Text(
-                                    'Biji pilihan dari kebun lokal, disangrai setiap pekan.',
-                                    style: TextStyle(
-                                      fontFamily: 'Inter',
-                                      fontSize: 18,
-                                      fontWeight: FontWeight.w400,
-                                      height: 1.5556,
-                                      color: t.colorsTextMuted,
-                                    ),
-                                    overflow: TextOverflow.visible,
-                                    textHeightBehavior: const TextHeightBehavior(
-                                      leadingDistribution: TextLeadingDistribution.even,
+                                  child: Transform.translate(
+                                    offset: Offset(0, -0.5479),
+                                    child: Text(
+                                      'Biji pilihan dari kebun lokal, disangrai setiap pekan.',
+                                      style: TextStyle(
+                                        fontFamily: 'Inter',
+                                        fontSize: 18,
+                                        fontWeight: FontWeight.w400,
+                                        height: 1.5556,
+                                        color: t.colorsTextMuted,
+                                      ),
+                                      overflow: TextOverflow.visible,
+                                      textHeightBehavior: const TextHeightBehavior(
+                                        leadingDistribution: TextLeadingDistribution.even,
+                                      ),
                                     ),
                                   ),
                                 ),
@@ -216,19 +231,22 @@ class LandingDesktop extends StatelessWidget {
                                       crossAxisAlignment: CrossAxisAlignment.center,
                                       spacing: 8,
                                       children: <Widget>[
-                                        Text(
-                                          'Pesan sekarang',
-                                          style: TextStyle(
-                                            fontFamily: 'Inter',
-                                            fontSize: 16,
-                                            fontWeight: FontWeight.w600,
-                                            height: 1.25,
-                                            color: Color(0xFFFFFFFF),
-                                          ),
-                                          softWrap: false,
-                                          overflow: TextOverflow.visible,
-                                          textHeightBehavior: const TextHeightBehavior(
-                                            leadingDistribution: TextLeadingDistribution.even,
+                                        Transform.translate(
+                                          offset: Offset(0, 0.1797),
+                                          child: Text(
+                                            'Pesan sekarang',
+                                            style: TextStyle(
+                                              fontFamily: 'Inter',
+                                              fontSize: 16,
+                                              fontWeight: FontWeight.w600,
+                                              height: 1.25,
+                                              color: Color(0xFFFFFFFF),
+                                            ),
+                                            softWrap: false,
+                                            overflow: TextOverflow.visible,
+                                            textHeightBehavior: const TextHeightBehavior(
+                                              leadingDistribution: TextLeadingDistribution.even,
+                                            ),
                                           ),
                                         ),
                                         SizedBox(
@@ -485,22 +503,25 @@ class LandingDesktop extends StatelessWidget {
                                 ),
                               ),
                               Expanded(
-                                child: Text(
-                                  '© 2026 Kedai Contoh',
-                                  style: TextStyle(
-                                    fontFamily: 'Inter',
-                                    fontSize: 14,
-                                    fontWeight: FontWeight.w400,
-                                    height: 1.4286,
-                                    color: t.colorsTextMuted,
-                                    fontFeatures: <FontFeature>[
-                                      FontFeature.tabularFigures(),
-                                    ],
-                                  ),
-                                  textAlign: TextAlign.right,
-                                  overflow: TextOverflow.visible,
-                                  textHeightBehavior: const TextHeightBehavior(
-                                    leadingDistribution: TextLeadingDistribution.even,
+                                child: Transform.translate(
+                                  offset: Offset(0, -0.0928),
+                                  child: Text(
+                                    '© 2026 Kedai Contoh',
+                                    style: TextStyle(
+                                      fontFamily: 'Inter',
+                                      fontSize: 14,
+                                      fontWeight: FontWeight.w400,
+                                      height: 1.4286,
+                                      color: t.colorsTextMuted,
+                                      fontFeatures: <FontFeature>[
+                                        FontFeature.tabularFigures(),
+                                      ],
+                                    ),
+                                    textAlign: TextAlign.right,
+                                    overflow: TextOverflow.visible,
+                                    textHeightBehavior: const TextHeightBehavior(
+                                      leadingDistribution: TextLeadingDistribution.even,
+                                    ),
                                   ),
                                 ),
                               ),
@@ -514,19 +535,22 @@ class LandingDesktop extends StatelessWidget {
                 Positioned(
                   left: 1120,
                   top: 96,
-                  child: Text(
-                    'Baru',
-                    style: TextStyle(
-                      fontFamily: 'Inter',
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
-                      height: 1.3333,
-                      color: Color(0xFFFFFFFF),
-                    ),
-                    softWrap: false,
-                    overflow: TextOverflow.visible,
-                    textHeightBehavior: const TextHeightBehavior(
-                      leadingDistribution: TextLeadingDistribution.even,
+                  child: Transform.translate(
+                    offset: Offset(0, -0.3652),
+                    child: Text(
+                      'Baru',
+                      style: TextStyle(
+                        fontFamily: 'Inter',
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        height: 1.3333,
+                        color: Color(0xFFFFFFFF),
+                      ),
+                      softWrap: false,
+                      overflow: TextOverflow.visible,
+                      textHeightBehavior: const TextHeightBehavior(
+                        leadingDistribution: TextLeadingDistribution.even,
+                      ),
                     ),
                   ),
                 ),
@@ -776,40 +800,46 @@ class DasborRingkasan extends StatelessWidget {
                         children: <Widget>[
                           SizedBox(
                             width: double.infinity,
-                            child: Text(
-                              'Penjualan pekan ini',
-                              style: TextStyle(
-                                fontFamily: 'Inter',
-                                fontSize: 24,
-                                fontWeight: FontWeight.w600,
-                                height: 1.3333,
-                                color: t.colorsTextPrimary,
-                              ),
-                              softWrap: false,
-                              overflow: TextOverflow.visible,
-                              textHeightBehavior: const TextHeightBehavior(
-                                leadingDistribution: TextLeadingDistribution.even,
+                            child: Transform.translate(
+                              offset: Offset(0, -0.7305),
+                              child: Text(
+                                'Penjualan pekan ini',
+                                style: TextStyle(
+                                  fontFamily: 'Inter',
+                                  fontSize: 24,
+                                  fontWeight: FontWeight.w600,
+                                  height: 1.3333,
+                                  color: t.colorsTextPrimary,
+                                ),
+                                softWrap: false,
+                                overflow: TextOverflow.visible,
+                                textHeightBehavior: const TextHeightBehavior(
+                                  leadingDistribution: TextLeadingDistribution.even,
+                                ),
                               ),
                             ),
                           ),
                           SizedBox(
                             width: double.infinity,
-                            child: Text(
-                              'Rp 12.480.000',
-                              style: TextStyle(
-                                fontFamily: 'Inter',
-                                fontSize: 32,
-                                fontWeight: FontWeight.w700,
-                                height: 1.25,
-                                color: t.colorsAccent,
-                                fontFeatures: <FontFeature>[
-                                  FontFeature.tabularFigures(),
-                                ],
-                              ),
-                              softWrap: false,
-                              overflow: TextOverflow.visible,
-                              textHeightBehavior: const TextHeightBehavior(
-                                leadingDistribution: TextLeadingDistribution.even,
+                            child: Transform.translate(
+                              offset: Offset(0, -0.6406),
+                              child: Text(
+                                'Rp 12.480.000',
+                                style: TextStyle(
+                                  fontFamily: 'Inter',
+                                  fontSize: 32,
+                                  fontWeight: FontWeight.w700,
+                                  height: 1.25,
+                                  color: t.colorsAccent,
+                                  fontFeatures: <FontFeature>[
+                                    FontFeature.tabularFigures(),
+                                  ],
+                                ),
+                                softWrap: false,
+                                overflow: TextOverflow.visible,
+                                textHeightBehavior: const TextHeightBehavior(
+                                  leadingDistribution: TextLeadingDistribution.even,
+                                ),
                               ),
                             ),
                           ),

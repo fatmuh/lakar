@@ -49,19 +49,22 @@ class Halaman extends StatelessWidget {
                               crossAxisAlignment: CrossAxisAlignment.center,
                               spacing: 6,
                               children: <Widget>[
-                                Text(
-                                  'Tombol',
-                                  style: TextStyle(
-                                    fontFamily: 'Inter',
-                                    fontSize: 14,
-                                    fontWeight: FontWeight.w600,
-                                    height: 1.4286,
-                                    color: Color(0xFFFFFFFF),
-                                  ),
-                                  softWrap: false,
-                                  overflow: TextOverflow.visible,
-                                  textHeightBehavior: const TextHeightBehavior(
-                                    leadingDistribution: TextLeadingDistribution.even,
+                                Transform.translate(
+                                  offset: Offset(0, -0.0928),
+                                  child: Text(
+                                    'Tombol',
+                                    style: TextStyle(
+                                      fontFamily: 'Inter',
+                                      fontSize: 14,
+                                      fontWeight: FontWeight.w600,
+                                      height: 1.4286,
+                                      color: Color(0xFFFFFFFF),
+                                    ),
+                                    softWrap: false,
+                                    overflow: TextOverflow.visible,
+                                    textHeightBehavior: const TextHeightBehavior(
+                                      leadingDistribution: TextLeadingDistribution.even,
+                                    ),
                                   ),
                                 ),
                                 SizedBox(
@@ -102,18 +105,21 @@ class Halaman extends StatelessWidget {
                                   children: <Widget>[
                                     SizedBox(
                                       width: double.infinity,
-                                      child: Text(
-                                        'Judul',
-                                        style: TextStyle(
-                                          fontFamily: 'Inter',
-                                          fontSize: 16,
-                                          fontWeight: FontWeight.w600,
-                                          height: 1.5,
-                                          color: t.colorsTeks,
-                                        ),
-                                        overflow: TextOverflow.visible,
-                                        textHeightBehavior: const TextHeightBehavior(
-                                          leadingDistribution: TextLeadingDistribution.even,
+                                      child: Transform.translate(
+                                        offset: Offset(0, 0.1797),
+                                        child: Text(
+                                          'Judul',
+                                          style: TextStyle(
+                                            fontFamily: 'Inter',
+                                            fontSize: 16,
+                                            fontWeight: FontWeight.w600,
+                                            height: 1.5,
+                                            color: t.colorsTeks,
+                                          ),
+                                          overflow: TextOverflow.visible,
+                                          textHeightBehavior: const TextHeightBehavior(
+                                            leadingDistribution: TextLeadingDistribution.even,
+                                          ),
                                         ),
                                       ),
                                     ),
@@ -126,18 +132,21 @@ class Halaman extends StatelessWidget {
                                         children: <Widget>[
                                           SizedBox(
                                             width: double.infinity,
-                                            child: Text(
-                                              'Isi bawaan',
-                                              style: TextStyle(
-                                                fontFamily: 'Inter',
-                                                fontSize: 14,
-                                                fontWeight: FontWeight.w400,
-                                                height: 1.4286,
-                                                color: Color(0xFF344054),
-                                              ),
-                                              overflow: TextOverflow.visible,
-                                              textHeightBehavior: const TextHeightBehavior(
-                                                leadingDistribution: TextLeadingDistribution.even,
+                                            child: Transform.translate(
+                                              offset: Offset(0, -0.0928),
+                                              child: Text(
+                                                'Isi bawaan',
+                                                style: TextStyle(
+                                                  fontFamily: 'Inter',
+                                                  fontSize: 14,
+                                                  fontWeight: FontWeight.w400,
+                                                  height: 1.4286,
+                                                  color: Color(0xFF344054),
+                                                ),
+                                                overflow: TextOverflow.visible,
+                                                textHeightBehavior: const TextHeightBehavior(
+                                                  leadingDistribution: TextLeadingDistribution.even,
+                                                ),
                                               ),
                                             ),
                                           ),
@@ -176,18 +185,21 @@ class Halaman extends StatelessWidget {
                             body: <Widget>[
                               SizedBox(
                                 width: double.infinity,
-                                child: Text(
-                                  'Isi dari slot',
-                                  style: TextStyle(
-                                    fontFamily: 'Inter',
-                                    fontSize: 14,
-                                    fontWeight: FontWeight.w400,
-                                    height: 1.4286,
-                                    color: t.colorsTeks,
-                                  ),
-                                  overflow: TextOverflow.visible,
-                                  textHeightBehavior: const TextHeightBehavior(
-                                    leadingDistribution: TextLeadingDistribution.even,
+                                child: Transform.translate(
+                                  offset: Offset(0, -0.0928),
+                                  child: Text(
+                                    'Isi dari slot',
+                                    style: TextStyle(
+                                      fontFamily: 'Inter',
+                                      fontSize: 14,
+                                      fontWeight: FontWeight.w400,
+                                      height: 1.4286,
+                                      color: t.colorsTeks,
+                                    ),
+                                    overflow: TextOverflow.visible,
+                                    textHeightBehavior: const TextHeightBehavior(
+                                      leadingDistribution: TextLeadingDistribution.even,
+                                    ),
                                   ),
                                 ),
                               ),
@@ -201,18 +213,21 @@ class Halaman extends StatelessWidget {
                             body: <Widget>[
                               SizedBox(
                                 width: double.infinity,
-                                child: Text(
-                                  'Isi bawaan',
-                                  style: TextStyle(
-                                    fontFamily: 'Inter',
-                                    fontSize: 14,
-                                    fontWeight: FontWeight.w400,
-                                    height: 1.4286,
-                                    color: Color(0xFF7C2D12),
-                                  ),
-                                  overflow: TextOverflow.visible,
-                                  textHeightBehavior: const TextHeightBehavior(
-                                    leadingDistribution: TextLeadingDistribution.even,
+                                child: Transform.translate(
+                                  offset: Offset(0, -0.0928),
+                                  child: Text(
+                                    'Isi bawaan',
+                                    style: TextStyle(
+                                      fontFamily: 'Inter',
+                                      fontSize: 14,
+                                      fontWeight: FontWeight.w400,
+                                      height: 1.4286,
+                                      color: Color(0xFF7C2D12),
+                                    ),
+                                    overflow: TextOverflow.visible,
+                                    textHeightBehavior: const TextHeightBehavior(
+                                      leadingDistribution: TextLeadingDistribution.even,
+                                    ),
                                   ),
                                 ),
                               ),
@@ -245,18 +260,21 @@ class Halaman extends StatelessWidget {
                                   children: <Widget>[
                                     SizedBox(
                                       width: double.infinity,
-                                      child: Text(
-                                        'Judul',
-                                        style: TextStyle(
-                                          fontFamily: 'Inter',
-                                          fontSize: 16,
-                                          fontWeight: FontWeight.w600,
-                                          height: 1.5,
-                                          color: t.colorsTeks,
-                                        ),
-                                        overflow: TextOverflow.visible,
-                                        textHeightBehavior: const TextHeightBehavior(
-                                          leadingDistribution: TextLeadingDistribution.even,
+                                      child: Transform.translate(
+                                        offset: Offset(0, 0.1797),
+                                        child: Text(
+                                          'Judul',
+                                          style: TextStyle(
+                                            fontFamily: 'Inter',
+                                            fontSize: 16,
+                                            fontWeight: FontWeight.w600,
+                                            height: 1.5,
+                                            color: t.colorsTeks,
+                                          ),
+                                          overflow: TextOverflow.visible,
+                                          textHeightBehavior: const TextHeightBehavior(
+                                            leadingDistribution: TextLeadingDistribution.even,
+                                          ),
                                         ),
                                       ),
                                     ),
@@ -269,18 +287,21 @@ class Halaman extends StatelessWidget {
                                         children: <Widget>[
                                           SizedBox(
                                             width: double.infinity,
-                                            child: Text(
-                                              'Isi bawaan',
-                                              style: TextStyle(
-                                                fontFamily: 'Inter',
-                                                fontSize: 14,
-                                                fontWeight: FontWeight.w400,
-                                                height: 1.4286,
-                                                color: Color(0xFF344054),
-                                              ),
-                                              overflow: TextOverflow.visible,
-                                              textHeightBehavior: const TextHeightBehavior(
-                                                leadingDistribution: TextLeadingDistribution.even,
+                                            child: Transform.translate(
+                                              offset: Offset(0, -0.0928),
+                                              child: Text(
+                                                'Isi bawaan',
+                                                style: TextStyle(
+                                                  fontFamily: 'Inter',
+                                                  fontSize: 14,
+                                                  fontWeight: FontWeight.w400,
+                                                  height: 1.4286,
+                                                  color: Color(0xFF344054),
+                                                ),
+                                                overflow: TextOverflow.visible,
+                                                textHeightBehavior: const TextHeightBehavior(
+                                                  leadingDistribution: TextLeadingDistribution.even,
+                                                ),
                                               ),
                                             ),
                                           ),
@@ -299,19 +320,22 @@ class Halaman extends StatelessWidget {
                                           crossAxisAlignment: CrossAxisAlignment.center,
                                           spacing: 6,
                                           children: <Widget>[
-                                            Text(
-                                              'Buka',
-                                              style: TextStyle(
-                                                fontFamily: 'Inter',
-                                                fontSize: 14,
-                                                fontWeight: FontWeight.w600,
-                                                height: 1.4286,
-                                                color: Color(0xFFFDE68A),
-                                              ),
-                                              softWrap: false,
-                                              overflow: TextOverflow.visible,
-                                              textHeightBehavior: const TextHeightBehavior(
-                                                leadingDistribution: TextLeadingDistribution.even,
+                                            Transform.translate(
+                                              offset: Offset(0, -0.0928),
+                                              child: Text(
+                                                'Buka',
+                                                style: TextStyle(
+                                                  fontFamily: 'Inter',
+                                                  fontSize: 14,
+                                                  fontWeight: FontWeight.w600,
+                                                  height: 1.4286,
+                                                  color: Color(0xFFFDE68A),
+                                                ),
+                                                softWrap: false,
+                                                overflow: TextOverflow.visible,
+                                                textHeightBehavior: const TextHeightBehavior(
+                                                  leadingDistribution: TextLeadingDistribution.even,
+                                                ),
                                               ),
                                             ),
                                             SizedBox(
@@ -421,19 +445,22 @@ class Tombol extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.center,
               spacing: 6,
               children: <Widget>[
-                Text(
-                  label,
-                  style: TextStyle(
-                    fontFamily: 'Inter',
-                    fontSize: 14,
-                    fontWeight: FontWeight.w600,
-                    height: 1.4286,
-                    color: Color(0xFFFFFFFF),
-                  ),
-                  softWrap: false,
-                  overflow: TextOverflow.visible,
-                  textHeightBehavior: const TextHeightBehavior(
-                    leadingDistribution: TextLeadingDistribution.even,
+                Transform.translate(
+                  offset: Offset(0, -0.0928),
+                  child: Text(
+                    label,
+                    style: TextStyle(
+                      fontFamily: 'Inter',
+                      fontSize: 14,
+                      fontWeight: FontWeight.w600,
+                      height: 1.4286,
+                      color: Color(0xFFFFFFFF),
+                    ),
+                    softWrap: false,
+                    overflow: TextOverflow.visible,
+                    textHeightBehavior: const TextHeightBehavior(
+                      leadingDistribution: TextLeadingDistribution.even,
+                    ),
                   ),
                 ),
                 SizedBox(
@@ -460,19 +487,22 @@ class Tombol extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.center,
               spacing: 6,
               children: <Widget>[
-                Text(
-                  label,
-                  style: TextStyle(
-                    fontFamily: 'Inter',
-                    fontSize: 14,
-                    fontWeight: FontWeight.w600,
-                    height: 1.4286,
-                    color: Color(0xFFFFFFFF),
-                  ),
-                  softWrap: false,
-                  overflow: TextOverflow.visible,
-                  textHeightBehavior: const TextHeightBehavior(
-                    leadingDistribution: TextLeadingDistribution.even,
+                Transform.translate(
+                  offset: Offset(0, -0.0928),
+                  child: Text(
+                    label,
+                    style: TextStyle(
+                      fontFamily: 'Inter',
+                      fontSize: 14,
+                      fontWeight: FontWeight.w600,
+                      height: 1.4286,
+                      color: Color(0xFFFFFFFF),
+                    ),
+                    softWrap: false,
+                    overflow: TextOverflow.visible,
+                    textHeightBehavior: const TextHeightBehavior(
+                      leadingDistribution: TextLeadingDistribution.even,
+                    ),
                   ),
                 ),
                 SizedBox(
@@ -499,19 +529,22 @@ class Tombol extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.center,
               spacing: 6,
               children: <Widget>[
-                Text(
-                  label,
-                  style: TextStyle(
-                    fontFamily: 'Inter',
-                    fontSize: 14,
-                    fontWeight: FontWeight.w600,
-                    height: 1.4286,
-                    color: Color(0xFFFFFFFF),
-                  ),
-                  softWrap: false,
-                  overflow: TextOverflow.visible,
-                  textHeightBehavior: const TextHeightBehavior(
-                    leadingDistribution: TextLeadingDistribution.even,
+                Transform.translate(
+                  offset: Offset(0, -0.0928),
+                  child: Text(
+                    label,
+                    style: TextStyle(
+                      fontFamily: 'Inter',
+                      fontSize: 14,
+                      fontWeight: FontWeight.w600,
+                      height: 1.4286,
+                      color: Color(0xFFFFFFFF),
+                    ),
+                    softWrap: false,
+                    overflow: TextOverflow.visible,
+                    textHeightBehavior: const TextHeightBehavior(
+                      leadingDistribution: TextLeadingDistribution.even,
+                    ),
                   ),
                 ),
               ],
@@ -530,19 +563,22 @@ class Tombol extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.center,
               spacing: 6,
               children: <Widget>[
-                Text(
-                  label,
-                  style: TextStyle(
-                    fontFamily: 'Inter',
-                    fontSize: 14,
-                    fontWeight: FontWeight.w600,
-                    height: 1.4286,
-                    color: Color(0xFFFFFFFF),
-                  ),
-                  softWrap: false,
-                  overflow: TextOverflow.visible,
-                  textHeightBehavior: const TextHeightBehavior(
-                    leadingDistribution: TextLeadingDistribution.even,
+                Transform.translate(
+                  offset: Offset(0, -0.0928),
+                  child: Text(
+                    label,
+                    style: TextStyle(
+                      fontFamily: 'Inter',
+                      fontSize: 14,
+                      fontWeight: FontWeight.w600,
+                      height: 1.4286,
+                      color: Color(0xFFFFFFFF),
+                    ),
+                    softWrap: false,
+                    overflow: TextOverflow.visible,
+                    textHeightBehavior: const TextHeightBehavior(
+                      leadingDistribution: TextLeadingDistribution.even,
+                    ),
                   ),
                 ),
               ],
@@ -600,18 +636,21 @@ class Kartu extends StatelessWidget {
                 children: <Widget>[
                   SizedBox(
                     width: double.infinity,
-                    child: Text(
-                      title,
-                      style: TextStyle(
-                        fontFamily: 'Inter',
-                        fontSize: 16,
-                        fontWeight: FontWeight.w600,
-                        height: 1.5,
-                        color: t.colorsTeks,
-                      ),
-                      overflow: TextOverflow.visible,
-                      textHeightBehavior: const TextHeightBehavior(
-                        leadingDistribution: TextLeadingDistribution.even,
+                    child: Transform.translate(
+                      offset: Offset(0, 0.1797),
+                      child: Text(
+                        title,
+                        style: TextStyle(
+                          fontFamily: 'Inter',
+                          fontSize: 16,
+                          fontWeight: FontWeight.w600,
+                          height: 1.5,
+                          color: t.colorsTeks,
+                        ),
+                        overflow: TextOverflow.visible,
+                        textHeightBehavior: const TextHeightBehavior(
+                          leadingDistribution: TextLeadingDistribution.even,
+                        ),
                       ),
                     ),
                   ),
@@ -624,18 +663,21 @@ class Kartu extends StatelessWidget {
                       children: body ?? <Widget>[
                         SizedBox(
                           width: double.infinity,
-                          child: Text(
-                            'Isi bawaan',
-                            style: TextStyle(
-                              fontFamily: 'Inter',
-                              fontSize: 14,
-                              fontWeight: FontWeight.w400,
-                              height: 1.4286,
-                              color: Color(0xFF344054),
-                            ),
-                            overflow: TextOverflow.visible,
-                            textHeightBehavior: const TextHeightBehavior(
-                              leadingDistribution: TextLeadingDistribution.even,
+                          child: Transform.translate(
+                            offset: Offset(0, -0.0928),
+                            child: Text(
+                              'Isi bawaan',
+                              style: TextStyle(
+                                fontFamily: 'Inter',
+                                fontSize: 14,
+                                fontWeight: FontWeight.w400,
+                                height: 1.4286,
+                                color: Color(0xFF344054),
+                              ),
+                              overflow: TextOverflow.visible,
+                              textHeightBehavior: const TextHeightBehavior(
+                                leadingDistribution: TextLeadingDistribution.even,
+                              ),
                             ),
                           ),
                         ),

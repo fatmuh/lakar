@@ -101,18 +101,21 @@ class CardSample extends StatelessWidget {
                                                   children: <Widget>[
                                                     SizedBox(
                                                       width: double.infinity,
-                                                      child: Text(
-                                                        'New season',
-                                                        style: TextStyle(
-                                                          fontFamily: 'Inter',
-                                                          fontSize: 12,
-                                                          fontWeight: FontWeight.w600,
-                                                          height: 1.3333,
-                                                          color: Color(0xFF4338CA),
-                                                        ),
-                                                        overflow: TextOverflow.visible,
-                                                        textHeightBehavior: const TextHeightBehavior(
-                                                          leadingDistribution: TextLeadingDistribution.even,
+                                                      child: Transform.translate(
+                                                        offset: Offset(0, -0.3652),
+                                                        child: Text(
+                                                          'New season',
+                                                          style: TextStyle(
+                                                            fontFamily: 'Inter',
+                                                            fontSize: 12,
+                                                            fontWeight: FontWeight.w600,
+                                                            height: 1.3333,
+                                                            color: Color(0xFF4338CA),
+                                                          ),
+                                                          overflow: TextOverflow.visible,
+                                                          textHeightBehavior: const TextHeightBehavior(
+                                                            leadingDistribution: TextLeadingDistribution.even,
+                                                          ),
                                                         ),
                                                       ),
                                                     ),
@@ -125,36 +128,42 @@ class CardSample extends StatelessWidget {
                                             width: double.infinity,
                                             child: Semantics(
                                               header: true,
-                                              child: Text(
-                                                'Make bold work, faster',
-                                                style: TextStyle(
-                                                  fontFamily: 'Inter',
-                                                  fontSize: 20,
-                                                  fontWeight: FontWeight.w600,
-                                                  height: 1.4,
-                                                  color: Color(0xFF0F172A),
-                                                ),
-                                                overflow: TextOverflow.visible,
-                                                textHeightBehavior: const TextHeightBehavior(
-                                                  leadingDistribution: TextLeadingDistribution.even,
+                                              child: Transform.translate(
+                                                offset: Offset(0, -0.2754),
+                                                child: Text(
+                                                  'Make bold work, faster',
+                                                  style: TextStyle(
+                                                    fontFamily: 'Inter',
+                                                    fontSize: 20,
+                                                    fontWeight: FontWeight.w600,
+                                                    height: 1.4,
+                                                    color: Color(0xFF0F172A),
+                                                  ),
+                                                  overflow: TextOverflow.visible,
+                                                  textHeightBehavior: const TextHeightBehavior(
+                                                    leadingDistribution: TextLeadingDistribution.even,
+                                                  ),
                                                 ),
                                               ),
                                             ),
                                           ),
                                           SizedBox(
                                             width: double.infinity,
-                                            child: Text(
-                                              'An independent studio shaping brands, products and spaces with warmth and intent.',
-                                              style: TextStyle(
-                                                fontFamily: 'Inter',
-                                                fontSize: 14,
-                                                fontWeight: FontWeight.w400,
-                                                height: 1.4286,
-                                                color: Color(0xFF475569),
-                                              ),
-                                              overflow: TextOverflow.visible,
-                                              textHeightBehavior: const TextHeightBehavior(
-                                                leadingDistribution: TextLeadingDistribution.even,
+                                            child: Transform.translate(
+                                              offset: Offset(0, -0.0928),
+                                              child: Text(
+                                                'An independent studio shaping brands, products and spaces with warmth and intent.',
+                                                style: TextStyle(
+                                                  fontFamily: 'Inter',
+                                                  fontSize: 14,
+                                                  fontWeight: FontWeight.w400,
+                                                  height: 1.4286,
+                                                  color: Color(0xFF475569),
+                                                ),
+                                                overflow: TextOverflow.visible,
+                                                textHeightBehavior: const TextHeightBehavior(
+                                                  leadingDistribution: TextLeadingDistribution.even,
+                                                ),
                                               ),
                                             ),
                                           ),
@@ -186,19 +195,22 @@ class CardSample extends StatelessWidget {
                                                                 children: <Widget>[
                                                                   SizedBox(
                                                                     width: double.infinity,
-                                                                    child: Text(
-                                                                      'Start a project',
-                                                                      style: TextStyle(
-                                                                        fontFamily: 'Inter',
-                                                                        fontSize: 14,
-                                                                        fontWeight: FontWeight.w500,
-                                                                        height: 1.4286,
-                                                                        color: Color(0xFFFFFFFF),
-                                                                      ),
-                                                                      textAlign: TextAlign.center,
-                                                                      overflow: TextOverflow.visible,
-                                                                      textHeightBehavior: const TextHeightBehavior(
-                                                                        leadingDistribution: TextLeadingDistribution.even,
+                                                                    child: Transform.translate(
+                                                                      offset: Offset(0, -0.0928),
+                                                                      child: Text(
+                                                                        'Start a project',
+                                                                        style: TextStyle(
+                                                                          fontFamily: 'Inter',
+                                                                          fontSize: 14,
+                                                                          fontWeight: FontWeight.w500,
+                                                                          height: 1.4286,
+                                                                          color: Color(0xFFFFFFFF),
+                                                                        ),
+                                                                        textAlign: TextAlign.center,
+                                                                        overflow: TextOverflow.visible,
+                                                                        textHeightBehavior: const TextHeightBehavior(
+                                                                          leadingDistribution: TextLeadingDistribution.even,
+                                                                        ),
                                                                       ),
                                                                     ),
                                                                   ),
@@ -237,19 +249,22 @@ class CardSample extends StatelessWidget {
                                                                   children: <Widget>[
                                                                     SizedBox(
                                                                       width: double.infinity,
-                                                                      child: Text(
-                                                                        'Learn more',
-                                                                        style: TextStyle(
-                                                                          fontFamily: 'Inter',
-                                                                          fontSize: 14,
-                                                                          fontWeight: FontWeight.w500,
-                                                                          height: 1.4286,
-                                                                          color: Color(0xFF0F172A),
-                                                                        ),
-                                                                        textAlign: TextAlign.center,
-                                                                        overflow: TextOverflow.visible,
-                                                                        textHeightBehavior: const TextHeightBehavior(
-                                                                          leadingDistribution: TextLeadingDistribution.even,
+                                                                      child: Transform.translate(
+                                                                        offset: Offset(0, -0.0928),
+                                                                        child: Text(
+                                                                          'Learn more',
+                                                                          style: TextStyle(
+                                                                            fontFamily: 'Inter',
+                                                                            fontSize: 14,
+                                                                            fontWeight: FontWeight.w500,
+                                                                            height: 1.4286,
+                                                                            color: Color(0xFF0F172A),
+                                                                          ),
+                                                                          textAlign: TextAlign.center,
+                                                                          overflow: TextOverflow.visible,
+                                                                          textHeightBehavior: const TextHeightBehavior(
+                                                                            leadingDistribution: TextLeadingDistribution.even,
+                                                                          ),
                                                                         ),
                                                                       ),
                                                                     ),
@@ -407,19 +422,22 @@ class NavbarSample extends StatelessWidget {
                                     ],
                                   ),
                                 ),
-                                Text(
-                                  'Halcyon',
-                                  style: TextStyle(
-                                    fontFamily: 'Inter',
-                                    fontSize: 18,
-                                    fontWeight: FontWeight.w700,
-                                    height: 1.3333,
-                                    color: Color(0xFFFFFFFF),
-                                  ),
-                                  softWrap: false,
-                                  overflow: TextOverflow.visible,
-                                  textHeightBehavior: const TextHeightBehavior(
-                                    leadingDistribution: TextLeadingDistribution.even,
+                                Transform.translate(
+                                  offset: Offset(0, -0.5479),
+                                  child: Text(
+                                    'Halcyon',
+                                    style: TextStyle(
+                                      fontFamily: 'Inter',
+                                      fontSize: 18,
+                                      fontWeight: FontWeight.w700,
+                                      height: 1.3333,
+                                      color: Color(0xFFFFFFFF),
+                                    ),
+                                    softWrap: false,
+                                    overflow: TextOverflow.visible,
+                                    textHeightBehavior: const TextHeightBehavior(
+                                      leadingDistribution: TextLeadingDistribution.even,
+                                    ),
                                   ),
                                 ),
                               ],
@@ -434,40 +452,22 @@ class NavbarSample extends StatelessWidget {
                                     height: double.infinity,
                                     child: Semantics(
                                       link: true,
-                                      child: Text(
-                                        'Work',
-                                        style: TextStyle(
-                                          fontFamily: 'Inter',
-                                          fontSize: 14,
-                                          fontWeight: FontWeight.w500,
-                                          height: 1.4286,
-                                          color: Color(0xFFCBD5E1),
-                                        ),
-                                        softWrap: false,
-                                        overflow: TextOverflow.visible,
-                                        textHeightBehavior: const TextHeightBehavior(
-                                          leadingDistribution: TextLeadingDistribution.even,
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                                  SizedBox(
-                                    height: double.infinity,
-                                    child: Semantics(
-                                      link: true,
-                                      child: Text(
-                                        'Studio',
-                                        style: TextStyle(
-                                          fontFamily: 'Inter',
-                                          fontSize: 14,
-                                          fontWeight: FontWeight.w500,
-                                          height: 1.4286,
-                                          color: Color(0xFFCBD5E1),
-                                        ),
-                                        softWrap: false,
-                                        overflow: TextOverflow.visible,
-                                        textHeightBehavior: const TextHeightBehavior(
-                                          leadingDistribution: TextLeadingDistribution.even,
+                                      child: Transform.translate(
+                                        offset: Offset(0, -0.0928),
+                                        child: Text(
+                                          'Work',
+                                          style: TextStyle(
+                                            fontFamily: 'Inter',
+                                            fontSize: 14,
+                                            fontWeight: FontWeight.w500,
+                                            height: 1.4286,
+                                            color: Color(0xFFCBD5E1),
+                                          ),
+                                          softWrap: false,
+                                          overflow: TextOverflow.visible,
+                                          textHeightBehavior: const TextHeightBehavior(
+                                            leadingDistribution: TextLeadingDistribution.even,
+                                          ),
                                         ),
                                       ),
                                     ),
@@ -476,19 +476,46 @@ class NavbarSample extends StatelessWidget {
                                     height: double.infinity,
                                     child: Semantics(
                                       link: true,
-                                      child: Text(
-                                        'Journal',
-                                        style: TextStyle(
-                                          fontFamily: 'Inter',
-                                          fontSize: 14,
-                                          fontWeight: FontWeight.w500,
-                                          height: 1.4286,
-                                          color: Color(0xFFCBD5E1),
+                                      child: Transform.translate(
+                                        offset: Offset(0, -0.0928),
+                                        child: Text(
+                                          'Studio',
+                                          style: TextStyle(
+                                            fontFamily: 'Inter',
+                                            fontSize: 14,
+                                            fontWeight: FontWeight.w500,
+                                            height: 1.4286,
+                                            color: Color(0xFFCBD5E1),
+                                          ),
+                                          softWrap: false,
+                                          overflow: TextOverflow.visible,
+                                          textHeightBehavior: const TextHeightBehavior(
+                                            leadingDistribution: TextLeadingDistribution.even,
+                                          ),
                                         ),
-                                        softWrap: false,
-                                        overflow: TextOverflow.visible,
-                                        textHeightBehavior: const TextHeightBehavior(
-                                          leadingDistribution: TextLeadingDistribution.even,
+                                      ),
+                                    ),
+                                  ),
+                                  SizedBox(
+                                    height: double.infinity,
+                                    child: Semantics(
+                                      link: true,
+                                      child: Transform.translate(
+                                        offset: Offset(0, -0.0928),
+                                        child: Text(
+                                          'Journal',
+                                          style: TextStyle(
+                                            fontFamily: 'Inter',
+                                            fontSize: 14,
+                                            fontWeight: FontWeight.w500,
+                                            height: 1.4286,
+                                            color: Color(0xFFCBD5E1),
+                                          ),
+                                          softWrap: false,
+                                          overflow: TextOverflow.visible,
+                                          textHeightBehavior: const TextHeightBehavior(
+                                            leadingDistribution: TextLeadingDistribution.even,
+                                          ),
                                         ),
                                       ),
                                     ),
@@ -512,18 +539,21 @@ class NavbarSample extends StatelessWidget {
                                       children: <Widget>[
                                         SizedBox(
                                           width: double.infinity,
-                                          child: Text(
-                                            'Get in touch',
-                                            style: TextStyle(
-                                              fontFamily: 'Inter',
-                                              fontSize: 14,
-                                              fontWeight: FontWeight.w600,
-                                              height: 1.4286,
-                                              color: Color(0xFF0F172A),
-                                            ),
-                                            overflow: TextOverflow.visible,
-                                            textHeightBehavior: const TextHeightBehavior(
-                                              leadingDistribution: TextLeadingDistribution.even,
+                                          child: Transform.translate(
+                                            offset: Offset(0, -0.0928),
+                                            child: Text(
+                                              'Get in touch',
+                                              style: TextStyle(
+                                                fontFamily: 'Inter',
+                                                fontSize: 14,
+                                                fontWeight: FontWeight.w600,
+                                                height: 1.4286,
+                                                color: Color(0xFF0F172A),
+                                              ),
+                                              overflow: TextOverflow.visible,
+                                              textHeightBehavior: const TextHeightBehavior(
+                                                leadingDistribution: TextLeadingDistribution.even,
+                                              ),
                                             ),
                                           ),
                                         ),
@@ -660,36 +690,42 @@ class PricingSample extends StatelessWidget {
                                         children: <Widget>[
                                           SizedBox(
                                             width: double.infinity,
-                                            child: Text(
-                                              'STARTER',
-                                              style: TextStyle(
-                                                fontFamily: 'Inter',
-                                                fontSize: 13,
-                                                fontWeight: FontWeight.w600,
-                                                height: 1.2308,
-                                                letterSpacing: 1.04,
-                                                color: Color(0xFF6366F1),
-                                              ),
-                                              overflow: TextOverflow.visible,
-                                              textHeightBehavior: const TextHeightBehavior(
-                                                leadingDistribution: TextLeadingDistribution.even,
+                                            child: Transform.translate(
+                                              offset: Offset(0, 0.271),
+                                              child: Text(
+                                                'STARTER',
+                                                style: TextStyle(
+                                                  fontFamily: 'Inter',
+                                                  fontSize: 13,
+                                                  fontWeight: FontWeight.w600,
+                                                  height: 1.2308,
+                                                  letterSpacing: 1.04,
+                                                  color: Color(0xFF6366F1),
+                                                ),
+                                                overflow: TextOverflow.visible,
+                                                textHeightBehavior: const TextHeightBehavior(
+                                                  leadingDistribution: TextLeadingDistribution.even,
+                                                ),
                                               ),
                                             ),
                                           ),
                                           SizedBox(
                                             width: double.infinity,
-                                            child: Text(
-                                              '\$12',
-                                              style: TextStyle(
-                                                fontFamily: 'Inter',
-                                                fontSize: 36,
-                                                fontWeight: FontWeight.w700,
-                                                height: 1.2222,
-                                                color: Color(0xFF0F172A),
-                                              ),
-                                              overflow: TextOverflow.visible,
-                                              textHeightBehavior: const TextHeightBehavior(
-                                                leadingDistribution: TextLeadingDistribution.even,
+                                            child: Transform.translate(
+                                              offset: Offset(0, -0.0957),
+                                              child: Text(
+                                                '\$12',
+                                                style: TextStyle(
+                                                  fontFamily: 'Inter',
+                                                  fontSize: 36,
+                                                  fontWeight: FontWeight.w700,
+                                                  height: 1.2222,
+                                                  color: Color(0xFF0F172A),
+                                                ),
+                                                overflow: TextOverflow.visible,
+                                                textHeightBehavior: const TextHeightBehavior(
+                                                  leadingDistribution: TextLeadingDistribution.even,
+                                                ),
                                               ),
                                             ),
                                           ),
@@ -703,52 +739,61 @@ class PricingSample extends StatelessWidget {
                                                 children: <Widget>[
                                                   SizedBox(
                                                     width: double.infinity,
-                                                    child: Text(
-                                                      '3 projects',
-                                                      style: TextStyle(
-                                                        fontFamily: 'Inter',
-                                                        fontSize: 14,
-                                                        fontWeight: FontWeight.w400,
-                                                        height: 1.4286,
-                                                        color: Color(0xFF475569),
-                                                      ),
-                                                      overflow: TextOverflow.visible,
-                                                      textHeightBehavior: const TextHeightBehavior(
-                                                        leadingDistribution: TextLeadingDistribution.even,
-                                                      ),
-                                                    ),
-                                                  ),
-                                                  SizedBox(
-                                                    width: double.infinity,
-                                                    child: Text(
-                                                      'Basic analytics',
-                                                      style: TextStyle(
-                                                        fontFamily: 'Inter',
-                                                        fontSize: 14,
-                                                        fontWeight: FontWeight.w400,
-                                                        height: 1.4286,
-                                                        color: Color(0xFF475569),
-                                                      ),
-                                                      overflow: TextOverflow.visible,
-                                                      textHeightBehavior: const TextHeightBehavior(
-                                                        leadingDistribution: TextLeadingDistribution.even,
+                                                    child: Transform.translate(
+                                                      offset: Offset(0, -0.0928),
+                                                      child: Text(
+                                                        '3 projects',
+                                                        style: TextStyle(
+                                                          fontFamily: 'Inter',
+                                                          fontSize: 14,
+                                                          fontWeight: FontWeight.w400,
+                                                          height: 1.4286,
+                                                          color: Color(0xFF475569),
+                                                        ),
+                                                        overflow: TextOverflow.visible,
+                                                        textHeightBehavior: const TextHeightBehavior(
+                                                          leadingDistribution: TextLeadingDistribution.even,
+                                                        ),
                                                       ),
                                                     ),
                                                   ),
                                                   SizedBox(
                                                     width: double.infinity,
-                                                    child: Text(
-                                                      'Email support',
-                                                      style: TextStyle(
-                                                        fontFamily: 'Inter',
-                                                        fontSize: 14,
-                                                        fontWeight: FontWeight.w400,
-                                                        height: 1.4286,
-                                                        color: Color(0xFF475569),
+                                                    child: Transform.translate(
+                                                      offset: Offset(0, -0.0928),
+                                                      child: Text(
+                                                        'Basic analytics',
+                                                        style: TextStyle(
+                                                          fontFamily: 'Inter',
+                                                          fontSize: 14,
+                                                          fontWeight: FontWeight.w400,
+                                                          height: 1.4286,
+                                                          color: Color(0xFF475569),
+                                                        ),
+                                                        overflow: TextOverflow.visible,
+                                                        textHeightBehavior: const TextHeightBehavior(
+                                                          leadingDistribution: TextLeadingDistribution.even,
+                                                        ),
                                                       ),
-                                                      overflow: TextOverflow.visible,
-                                                      textHeightBehavior: const TextHeightBehavior(
-                                                        leadingDistribution: TextLeadingDistribution.even,
+                                                    ),
+                                                  ),
+                                                  SizedBox(
+                                                    width: double.infinity,
+                                                    child: Transform.translate(
+                                                      offset: Offset(0, -0.0928),
+                                                      child: Text(
+                                                        'Email support',
+                                                        style: TextStyle(
+                                                          fontFamily: 'Inter',
+                                                          fontSize: 14,
+                                                          fontWeight: FontWeight.w400,
+                                                          height: 1.4286,
+                                                          color: Color(0xFF475569),
+                                                        ),
+                                                        overflow: TextOverflow.visible,
+                                                        textHeightBehavior: const TextHeightBehavior(
+                                                          leadingDistribution: TextLeadingDistribution.even,
+                                                        ),
                                                       ),
                                                     ),
                                                   ),
@@ -804,36 +849,42 @@ class PricingSample extends StatelessWidget {
                                         children: <Widget>[
                                           SizedBox(
                                             width: double.infinity,
-                                            child: Text(
-                                              'STUDIO',
-                                              style: TextStyle(
-                                                fontFamily: 'Inter',
-                                                fontSize: 13,
-                                                fontWeight: FontWeight.w600,
-                                                height: 1.2308,
-                                                letterSpacing: 1.04,
-                                                color: Color(0xFF6366F1),
-                                              ),
-                                              overflow: TextOverflow.visible,
-                                              textHeightBehavior: const TextHeightBehavior(
-                                                leadingDistribution: TextLeadingDistribution.even,
+                                            child: Transform.translate(
+                                              offset: Offset(0, 0.271),
+                                              child: Text(
+                                                'STUDIO',
+                                                style: TextStyle(
+                                                  fontFamily: 'Inter',
+                                                  fontSize: 13,
+                                                  fontWeight: FontWeight.w600,
+                                                  height: 1.2308,
+                                                  letterSpacing: 1.04,
+                                                  color: Color(0xFF6366F1),
+                                                ),
+                                                overflow: TextOverflow.visible,
+                                                textHeightBehavior: const TextHeightBehavior(
+                                                  leadingDistribution: TextLeadingDistribution.even,
+                                                ),
                                               ),
                                             ),
                                           ),
                                           SizedBox(
                                             width: double.infinity,
-                                            child: Text(
-                                              '\$48',
-                                              style: TextStyle(
-                                                fontFamily: 'Inter',
-                                                fontSize: 36,
-                                                fontWeight: FontWeight.w700,
-                                                height: 1.2222,
-                                                color: Color(0xFF0F172A),
-                                              ),
-                                              overflow: TextOverflow.visible,
-                                              textHeightBehavior: const TextHeightBehavior(
-                                                leadingDistribution: TextLeadingDistribution.even,
+                                            child: Transform.translate(
+                                              offset: Offset(0, -0.0957),
+                                              child: Text(
+                                                '\$48',
+                                                style: TextStyle(
+                                                  fontFamily: 'Inter',
+                                                  fontSize: 36,
+                                                  fontWeight: FontWeight.w700,
+                                                  height: 1.2222,
+                                                  color: Color(0xFF0F172A),
+                                                ),
+                                                overflow: TextOverflow.visible,
+                                                textHeightBehavior: const TextHeightBehavior(
+                                                  leadingDistribution: TextLeadingDistribution.even,
+                                                ),
                                               ),
                                             ),
                                           ),
@@ -847,69 +898,81 @@ class PricingSample extends StatelessWidget {
                                                 children: <Widget>[
                                                   SizedBox(
                                                     width: double.infinity,
-                                                    child: Text(
-                                                      'Unlimited projects',
-                                                      style: TextStyle(
-                                                        fontFamily: 'Inter',
-                                                        fontSize: 14,
-                                                        fontWeight: FontWeight.w400,
-                                                        height: 1.4286,
-                                                        color: Color(0xFF475569),
-                                                      ),
-                                                      overflow: TextOverflow.visible,
-                                                      textHeightBehavior: const TextHeightBehavior(
-                                                        leadingDistribution: TextLeadingDistribution.even,
-                                                      ),
-                                                    ),
-                                                  ),
-                                                  SizedBox(
-                                                    width: double.infinity,
-                                                    child: Text(
-                                                      'Advanced analytics',
-                                                      style: TextStyle(
-                                                        fontFamily: 'Inter',
-                                                        fontSize: 14,
-                                                        fontWeight: FontWeight.w400,
-                                                        height: 1.4286,
-                                                        color: Color(0xFF475569),
-                                                      ),
-                                                      overflow: TextOverflow.visible,
-                                                      textHeightBehavior: const TextHeightBehavior(
-                                                        leadingDistribution: TextLeadingDistribution.even,
+                                                    child: Transform.translate(
+                                                      offset: Offset(0, -0.0928),
+                                                      child: Text(
+                                                        'Unlimited projects',
+                                                        style: TextStyle(
+                                                          fontFamily: 'Inter',
+                                                          fontSize: 14,
+                                                          fontWeight: FontWeight.w400,
+                                                          height: 1.4286,
+                                                          color: Color(0xFF475569),
+                                                        ),
+                                                        overflow: TextOverflow.visible,
+                                                        textHeightBehavior: const TextHeightBehavior(
+                                                          leadingDistribution: TextLeadingDistribution.even,
+                                                        ),
                                                       ),
                                                     ),
                                                   ),
                                                   SizedBox(
                                                     width: double.infinity,
-                                                    child: Text(
-                                                      'Priority support',
-                                                      style: TextStyle(
-                                                        fontFamily: 'Inter',
-                                                        fontSize: 14,
-                                                        fontWeight: FontWeight.w400,
-                                                        height: 1.4286,
-                                                        color: Color(0xFF475569),
-                                                      ),
-                                                      overflow: TextOverflow.visible,
-                                                      textHeightBehavior: const TextHeightBehavior(
-                                                        leadingDistribution: TextLeadingDistribution.even,
+                                                    child: Transform.translate(
+                                                      offset: Offset(0, -0.0928),
+                                                      child: Text(
+                                                        'Advanced analytics',
+                                                        style: TextStyle(
+                                                          fontFamily: 'Inter',
+                                                          fontSize: 14,
+                                                          fontWeight: FontWeight.w400,
+                                                          height: 1.4286,
+                                                          color: Color(0xFF475569),
+                                                        ),
+                                                        overflow: TextOverflow.visible,
+                                                        textHeightBehavior: const TextHeightBehavior(
+                                                          leadingDistribution: TextLeadingDistribution.even,
+                                                        ),
                                                       ),
                                                     ),
                                                   ),
                                                   SizedBox(
                                                     width: double.infinity,
-                                                    child: Text(
-                                                      'Custom domains',
-                                                      style: TextStyle(
-                                                        fontFamily: 'Inter',
-                                                        fontSize: 14,
-                                                        fontWeight: FontWeight.w400,
-                                                        height: 1.4286,
-                                                        color: Color(0xFF475569),
+                                                    child: Transform.translate(
+                                                      offset: Offset(0, -0.0928),
+                                                      child: Text(
+                                                        'Priority support',
+                                                        style: TextStyle(
+                                                          fontFamily: 'Inter',
+                                                          fontSize: 14,
+                                                          fontWeight: FontWeight.w400,
+                                                          height: 1.4286,
+                                                          color: Color(0xFF475569),
+                                                        ),
+                                                        overflow: TextOverflow.visible,
+                                                        textHeightBehavior: const TextHeightBehavior(
+                                                          leadingDistribution: TextLeadingDistribution.even,
+                                                        ),
                                                       ),
-                                                      overflow: TextOverflow.visible,
-                                                      textHeightBehavior: const TextHeightBehavior(
-                                                        leadingDistribution: TextLeadingDistribution.even,
+                                                    ),
+                                                  ),
+                                                  SizedBox(
+                                                    width: double.infinity,
+                                                    child: Transform.translate(
+                                                      offset: Offset(0, -0.0928),
+                                                      child: Text(
+                                                        'Custom domains',
+                                                        style: TextStyle(
+                                                          fontFamily: 'Inter',
+                                                          fontSize: 14,
+                                                          fontWeight: FontWeight.w400,
+                                                          height: 1.4286,
+                                                          color: Color(0xFF475569),
+                                                        ),
+                                                        overflow: TextOverflow.visible,
+                                                        textHeightBehavior: const TextHeightBehavior(
+                                                          leadingDistribution: TextLeadingDistribution.even,
+                                                        ),
                                                       ),
                                                     ),
                                                   ),
@@ -950,36 +1013,42 @@ class PricingSample extends StatelessWidget {
                                         children: <Widget>[
                                           SizedBox(
                                             width: double.infinity,
-                                            child: Text(
-                                              'ENTERPRISE',
-                                              style: TextStyle(
-                                                fontFamily: 'Inter',
-                                                fontSize: 13,
-                                                fontWeight: FontWeight.w600,
-                                                height: 1.2308,
-                                                letterSpacing: 1.04,
-                                                color: Color(0xFF6366F1),
-                                              ),
-                                              overflow: TextOverflow.visible,
-                                              textHeightBehavior: const TextHeightBehavior(
-                                                leadingDistribution: TextLeadingDistribution.even,
+                                            child: Transform.translate(
+                                              offset: Offset(0, 0.271),
+                                              child: Text(
+                                                'ENTERPRISE',
+                                                style: TextStyle(
+                                                  fontFamily: 'Inter',
+                                                  fontSize: 13,
+                                                  fontWeight: FontWeight.w600,
+                                                  height: 1.2308,
+                                                  letterSpacing: 1.04,
+                                                  color: Color(0xFF6366F1),
+                                                ),
+                                                overflow: TextOverflow.visible,
+                                                textHeightBehavior: const TextHeightBehavior(
+                                                  leadingDistribution: TextLeadingDistribution.even,
+                                                ),
                                               ),
                                             ),
                                           ),
                                           SizedBox(
                                             width: double.infinity,
-                                            child: Text(
-                                              '\$120',
-                                              style: TextStyle(
-                                                fontFamily: 'Inter',
-                                                fontSize: 36,
-                                                fontWeight: FontWeight.w700,
-                                                height: 1.2222,
-                                                color: Color(0xFF0F172A),
-                                              ),
-                                              overflow: TextOverflow.visible,
-                                              textHeightBehavior: const TextHeightBehavior(
-                                                leadingDistribution: TextLeadingDistribution.even,
+                                            child: Transform.translate(
+                                              offset: Offset(0, -0.0957),
+                                              child: Text(
+                                                '\$120',
+                                                style: TextStyle(
+                                                  fontFamily: 'Inter',
+                                                  fontSize: 36,
+                                                  fontWeight: FontWeight.w700,
+                                                  height: 1.2222,
+                                                  color: Color(0xFF0F172A),
+                                                ),
+                                                overflow: TextOverflow.visible,
+                                                textHeightBehavior: const TextHeightBehavior(
+                                                  leadingDistribution: TextLeadingDistribution.even,
+                                                ),
                                               ),
                                             ),
                                           ),
@@ -993,35 +1062,41 @@ class PricingSample extends StatelessWidget {
                                                 children: <Widget>[
                                                   SizedBox(
                                                     width: double.infinity,
-                                                    child: Text(
-                                                      'Dedicated manager',
-                                                      style: TextStyle(
-                                                        fontFamily: 'Inter',
-                                                        fontSize: 14,
-                                                        fontWeight: FontWeight.w400,
-                                                        height: 1.4286,
-                                                        color: Color(0xFF475569),
-                                                      ),
-                                                      overflow: TextOverflow.visible,
-                                                      textHeightBehavior: const TextHeightBehavior(
-                                                        leadingDistribution: TextLeadingDistribution.even,
+                                                    child: Transform.translate(
+                                                      offset: Offset(0, -0.0928),
+                                                      child: Text(
+                                                        'Dedicated manager',
+                                                        style: TextStyle(
+                                                          fontFamily: 'Inter',
+                                                          fontSize: 14,
+                                                          fontWeight: FontWeight.w400,
+                                                          height: 1.4286,
+                                                          color: Color(0xFF475569),
+                                                        ),
+                                                        overflow: TextOverflow.visible,
+                                                        textHeightBehavior: const TextHeightBehavior(
+                                                          leadingDistribution: TextLeadingDistribution.even,
+                                                        ),
                                                       ),
                                                     ),
                                                   ),
                                                   SizedBox(
                                                     width: double.infinity,
-                                                    child: Text(
-                                                      'SSO and audit logs',
-                                                      style: TextStyle(
-                                                        fontFamily: 'Inter',
-                                                        fontSize: 14,
-                                                        fontWeight: FontWeight.w400,
-                                                        height: 1.4286,
-                                                        color: Color(0xFF475569),
-                                                      ),
-                                                      overflow: TextOverflow.visible,
-                                                      textHeightBehavior: const TextHeightBehavior(
-                                                        leadingDistribution: TextLeadingDistribution.even,
+                                                    child: Transform.translate(
+                                                      offset: Offset(0, -0.0928),
+                                                      child: Text(
+                                                        'SSO and audit logs',
+                                                        style: TextStyle(
+                                                          fontFamily: 'Inter',
+                                                          fontSize: 14,
+                                                          fontWeight: FontWeight.w400,
+                                                          height: 1.4286,
+                                                          color: Color(0xFF475569),
+                                                        ),
+                                                        overflow: TextOverflow.visible,
+                                                        textHeightBehavior: const TextHeightBehavior(
+                                                          leadingDistribution: TextLeadingDistribution.even,
+                                                        ),
                                                       ),
                                                     ),
                                                   ),

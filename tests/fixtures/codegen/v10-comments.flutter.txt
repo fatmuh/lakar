@@ -24,19 +24,22 @@ class Kartu extends StatelessWidget {
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: <Widget>[
-                  Text(
-                    'Halo',
-                    style: TextStyle(
-                      fontFamily: 'Inter',
-                      fontSize: 18,
-                      fontWeight: FontWeight.w600,
-                      height: 1.3333,
-                      color: Color(0xFF1A1A1A),
-                    ),
-                    softWrap: false,
-                    overflow: TextOverflow.visible,
-                    textHeightBehavior: const TextHeightBehavior(
-                      leadingDistribution: TextLeadingDistribution.even,
+                  Transform.translate(
+                    offset: Offset(0, -0.5479),
+                    child: Text(
+                      'Halo',
+                      style: TextStyle(
+                        fontFamily: 'Inter',
+                        fontSize: 18,
+                        fontWeight: FontWeight.w600,
+                        height: 1.3333,
+                        color: Color(0xFF1A1A1A),
+                      ),
+                      softWrap: false,
+                      overflow: TextOverflow.visible,
+                      textHeightBehavior: const TextHeightBehavior(
+                        leadingDistribution: TextLeadingDistribution.even,
+                      ),
                     ),
                   ),
                 ],

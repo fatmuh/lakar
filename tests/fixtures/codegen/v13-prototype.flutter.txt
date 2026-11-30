@@ -38,37 +38,43 @@ class Beranda extends StatelessWidget {
                             children: <Widget>[
                               SizedBox(
                                 width: double.infinity,
-                                child: Text(
-                                  'Selamat datang',
-                                  style: TextStyle(
-                                    fontFamily: 'Inter',
-                                    fontSize: 24,
-                                    fontWeight: FontWeight.w600,
-                                    height: 1.3333,
-                                    color: Color(0xFF101828),
-                                  ),
-                                  softWrap: false,
-                                  overflow: TextOverflow.visible,
-                                  textHeightBehavior: const TextHeightBehavior(
-                                    leadingDistribution: TextLeadingDistribution.even,
+                                child: Transform.translate(
+                                  offset: Offset(0, -0.7305),
+                                  child: Text(
+                                    'Selamat datang',
+                                    style: TextStyle(
+                                      fontFamily: 'Inter',
+                                      fontSize: 24,
+                                      fontWeight: FontWeight.w600,
+                                      height: 1.3333,
+                                      color: Color(0xFF101828),
+                                    ),
+                                    softWrap: false,
+                                    overflow: TextOverflow.visible,
+                                    textHeightBehavior: const TextHeightBehavior(
+                                      leadingDistribution: TextLeadingDistribution.even,
+                                    ),
                                   ),
                                 ),
                               ),
                               SizedBox(
                                 width: double.infinity,
-                                child: Text(
-                                  'Ketuk tombol untuk lanjut',
-                                  style: TextStyle(
-                                    fontFamily: 'Inter',
-                                    fontSize: 14,
-                                    fontWeight: FontWeight.w400,
-                                    height: 1.4286,
-                                    color: Color(0xFF475467),
-                                  ),
-                                  softWrap: false,
-                                  overflow: TextOverflow.visible,
-                                  textHeightBehavior: const TextHeightBehavior(
-                                    leadingDistribution: TextLeadingDistribution.even,
+                                child: Transform.translate(
+                                  offset: Offset(0, -0.0928),
+                                  child: Text(
+                                    'Ketuk tombol untuk lanjut',
+                                    style: TextStyle(
+                                      fontFamily: 'Inter',
+                                      fontSize: 14,
+                                      fontWeight: FontWeight.w400,
+                                      height: 1.4286,
+                                      color: Color(0xFF475467),
+                                    ),
+                                    softWrap: false,
+                                    overflow: TextOverflow.visible,
+                                    textHeightBehavior: const TextHeightBehavior(
+                                      leadingDistribution: TextLeadingDistribution.even,
+                                    ),
                                   ),
                                 ),
                               ),
@@ -96,19 +102,22 @@ class Beranda extends StatelessWidget {
                 Positioned(
                   left: 165,
                   top: 762,
-                  child: Text(
-                    'Lanjut',
-                    style: TextStyle(
-                      fontFamily: 'Inter',
-                      fontSize: 15,
-                      fontWeight: FontWeight.w600,
-                      height: 1.3333,
-                      color: Color(0xFFFFFFFF),
-                    ),
-                    softWrap: false,
-                    overflow: TextOverflow.visible,
-                    textHeightBehavior: const TextHeightBehavior(
-                      leadingDistribution: TextLeadingDistribution.even,
+                  child: Transform.translate(
+                    offset: Offset(0, -0.4565),
+                    child: Text(
+                      'Lanjut',
+                      style: TextStyle(
+                        fontFamily: 'Inter',
+                        fontSize: 15,
+                        fontWeight: FontWeight.w600,
+                        height: 1.3333,
+                        color: Color(0xFFFFFFFF),
+                      ),
+                      softWrap: false,
+                      overflow: TextOverflow.visible,
+                      textHeightBehavior: const TextHeightBehavior(
+                        leadingDistribution: TextLeadingDistribution.even,
+                      ),
                     ),
                   ),
                 ),
@@ -195,19 +204,22 @@ class Detail extends StatelessWidget {
                             children: <Widget>[
                               SizedBox(
                                 width: double.infinity,
-                                child: Text(
-                                  'Detail',
-                                  style: TextStyle(
-                                    fontFamily: 'Inter',
-                                    fontSize: 24,
-                                    fontWeight: FontWeight.w600,
-                                    height: 1.3333,
-                                    color: Color(0xFF101828),
-                                  ),
-                                  softWrap: false,
-                                  overflow: TextOverflow.visible,
-                                  textHeightBehavior: const TextHeightBehavior(
-                                    leadingDistribution: TextLeadingDistribution.even,
+                                child: Transform.translate(
+                                  offset: Offset(0, -0.7305),
+                                  child: Text(
+                                    'Detail',
+                                    style: TextStyle(
+                                      fontFamily: 'Inter',
+                                      fontSize: 24,
+                                      fontWeight: FontWeight.w600,
+                                      height: 1.3333,
+                                      color: Color(0xFF101828),
+                                    ),
+                                    softWrap: false,
+                                    overflow: TextOverflow.visible,
+                                    textHeightBehavior: const TextHeightBehavior(
+                                      leadingDistribution: TextLeadingDistribution.even,
+                                    ),
                                   ),
                                 ),
                               ),
@@ -248,19 +260,22 @@ class Detail extends StatelessWidget {
                         mainAxisAlignment: MainAxisAlignment.center,
                         crossAxisAlignment: CrossAxisAlignment.center,
                         children: <Widget>[
-                          Text(
-                            'Kembali',
-                            style: TextStyle(
-                              fontFamily: 'Inter',
-                              fontSize: 15,
-                              fontWeight: FontWeight.w600,
-                              height: 1.3333,
-                              color: Color(0xFF2563EB),
-                            ),
-                            softWrap: false,
-                            overflow: TextOverflow.visible,
-                            textHeightBehavior: const TextHeightBehavior(
-                              leadingDistribution: TextLeadingDistribution.even,
+                          Transform.translate(
+                            offset: Offset(0, -0.4565),
+                            child: Text(
+                              'Kembali',
+                              style: TextStyle(
+                                fontFamily: 'Inter',
+                                fontSize: 15,
+                                fontWeight: FontWeight.w600,
+                                height: 1.3333,
+                                color: Color(0xFF2563EB),
+                              ),
+                              softWrap: false,
+                              overflow: TextOverflow.visible,
+                              textHeightBehavior: const TextHeightBehavior(
+                                leadingDistribution: TextLeadingDistribution.even,
+                              ),
                             ),
                           ),
                         ],

@@ -59,20 +59,23 @@ class KartuTerang extends StatelessWidget {
                               ),
                               SizedBox(
                                 width: double.infinity,
-                                child: Text(
-                                  'Mode terang',
-                                  style: TextStyle(
-                                    fontFamily: t.fontFamily,
-                                    fontSize: t.fontSizeTitle,
-                                    fontWeight: t.fontWeightStrong,
-                                    height: t.fontLineTitle / t.fontSizeTitle,
-                                    letterSpacing: t.fontTrackingTitle * t.fontSizeTitle,
-                                    color: t.colorsInk,
-                                  ),
-                                  softWrap: false,
-                                  overflow: TextOverflow.visible,
-                                  textHeightBehavior: const TextHeightBehavior(
-                                    leadingDistribution: TextLeadingDistribution.even,
+                                child: Transform.translate(
+                                  offset: Offset(0, -0.7305),
+                                  child: Text(
+                                    'Mode terang',
+                                    style: TextStyle(
+                                      fontFamily: t.fontFamily,
+                                      fontSize: t.fontSizeTitle,
+                                      fontWeight: t.fontWeightStrong,
+                                      height: t.fontLineTitle / t.fontSizeTitle,
+                                      letterSpacing: t.fontTrackingTitle * t.fontSizeTitle,
+                                      color: t.colorsInk,
+                                    ),
+                                    softWrap: false,
+                                    overflow: TextOverflow.visible,
+                                    textHeightBehavior: const TextHeightBehavior(
+                                      leadingDistribution: TextLeadingDistribution.even,
+                                    ),
                                   ),
                                 ),
                               ),
@@ -333,20 +336,23 @@ class KartuGelap extends StatelessWidget {
                                 ),
                                 SizedBox(
                                   width: double.infinity,
-                                  child: Text(
-                                    'Mode gelap',
-                                    style: TextStyle(
-                                      fontFamily: t.fontFamily,
-                                      fontSize: t.fontSizeTitle,
-                                      fontWeight: t.fontWeightStrong,
-                                      height: t.fontLineTitle / t.fontSizeTitle,
-                                      letterSpacing: t.fontTrackingTitle * t.fontSizeTitle,
-                                      color: t.colorsInk,
-                                    ),
-                                    softWrap: false,
-                                    overflow: TextOverflow.visible,
-                                    textHeightBehavior: const TextHeightBehavior(
-                                      leadingDistribution: TextLeadingDistribution.even,
+                                  child: Transform.translate(
+                                    offset: Offset(0, -0.7305),
+                                    child: Text(
+                                      'Mode gelap',
+                                      style: TextStyle(
+                                        fontFamily: t.fontFamily,
+                                        fontSize: t.fontSizeTitle,
+                                        fontWeight: t.fontWeightStrong,
+                                        height: t.fontLineTitle / t.fontSizeTitle,
+                                        letterSpacing: t.fontTrackingTitle * t.fontSizeTitle,
+                                        color: t.colorsInk,
+                                      ),
+                                      softWrap: false,
+                                      overflow: TextOverflow.visible,
+                                      textHeightBehavior: const TextHeightBehavior(
+                                        leadingDistribution: TextLeadingDistribution.even,
+                                      ),
                                     ),
                                   ),
                                 ),

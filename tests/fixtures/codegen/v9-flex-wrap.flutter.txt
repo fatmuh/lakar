@@ -35,19 +35,22 @@ class WrapView extends StatelessWidget {
                         children: <Widget>[
                           SizedBox(
                             width: double.infinity,
-                            child: Text(
-                              'Koleksi label',
-                              style: TextStyle(
-                                fontFamily: 'Inter',
-                                fontSize: 18,
-                                fontWeight: FontWeight.w600,
-                                height: 1.3333,
-                                color: Color(0xFF1A1A1A),
-                              ),
-                              softWrap: false,
-                              overflow: TextOverflow.visible,
-                              textHeightBehavior: const TextHeightBehavior(
-                                leadingDistribution: TextLeadingDistribution.even,
+                            child: Transform.translate(
+                              offset: Offset(0, -0.5479),
+                              child: Text(
+                                'Koleksi label',
+                                style: TextStyle(
+                                  fontFamily: 'Inter',
+                                  fontSize: 18,
+                                  fontWeight: FontWeight.w600,
+                                  height: 1.3333,
+                                  color: Color(0xFF1A1A1A),
+                                ),
+                                softWrap: false,
+                                overflow: TextOverflow.visible,
+                                textHeightBehavior: const TextHeightBehavior(
+                                  leadingDistribution: TextLeadingDistribution.even,
+                                ),
                               ),
                             ),
                           ),

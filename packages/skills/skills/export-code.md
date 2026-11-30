@@ -58,6 +58,7 @@ MaterialApp(
 
 - Board bermode non-default memasang mode itu sendiri (`LakarTheme`); widget lain membaca `LakarTokens.of(context)` (tanpa `LakarTheme` → mode default).
 - Teks hasil export memutus gaya teks leluhur (`DefaultTextStyle` netral di akar), jadi tema Material aplikasi tidak mengubah metrik teks.
+- Teks ber-lineHeight dengan font registry dibungkus `Transform.translate` kecil (paint saja) agar baseline-nya sama dengan render Chromium yang membulatkan metrik font; jangan dihapus.
 - Master → `components/<nama>.dart` (parameter `String`/`bool`/enum, slot `List<Widget>?`); instance dengan override yang tidak bisa dinyatakan parameter di-inline (`instance-inlined`). Baca `flutter-approximated` sebelum mengklaim 1:1.
 - Ukuran board tetap: untuk layar penuh, bungkus dengan `FittedBox` atau ubah board menjadi lebar `fill` di desain.
 

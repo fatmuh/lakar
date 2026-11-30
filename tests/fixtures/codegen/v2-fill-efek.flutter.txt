@@ -80,19 +80,22 @@ class GaleriFill extends StatelessWidget {
                                         children: <Widget>[
                                           SizedBox(
                                             width: double.infinity,
-                                            child: Text(
-                                              'Foto contoh',
-                                              style: TextStyle(
-                                                fontFamily: 'Inter',
-                                                fontSize: 16,
-                                                fontWeight: FontWeight.w600,
-                                                height: 1.25,
-                                                color: t.colorsInk,
-                                              ),
-                                              softWrap: false,
-                                              overflow: TextOverflow.visible,
-                                              textHeightBehavior: const TextHeightBehavior(
-                                                leadingDistribution: TextLeadingDistribution.even,
+                                            child: Transform.translate(
+                                              offset: Offset(0, 0.1797),
+                                              child: Text(
+                                                'Foto contoh',
+                                                style: TextStyle(
+                                                  fontFamily: 'Inter',
+                                                  fontSize: 16,
+                                                  fontWeight: FontWeight.w600,
+                                                  height: 1.25,
+                                                  color: t.colorsInk,
+                                                ),
+                                                softWrap: false,
+                                                overflow: TextOverflow.visible,
+                                                textHeightBehavior: const TextHeightBehavior(
+                                                  leadingDistribution: TextLeadingDistribution.even,
+                                                ),
                                               ),
                                             ),
                                           ),
