@@ -197,6 +197,8 @@ jobs:
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          # Runner ubuntu-latest baru tanpa FUSE2: linuxdeploy/AppImage plugin dijalankan mode extract-and-run.
+          APPIMAGE_EXTRACT_AND_RUN: '1'
         run: pnpm tauri build --ci --target ${{ matrix.target }} --bundles ${{ inputs.nightly && matrix.nightly_bundles || matrix.bundles }} --config src-tauri/ci-config.json
 
       # Installer rilis terakhir sebagai titik awal uji upgrade (opsional: belum ada rilis / gagal unduh → lewati).
