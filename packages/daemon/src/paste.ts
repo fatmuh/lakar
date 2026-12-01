@@ -2,13 +2,14 @@
 // jalur commit untuk dua pintu.
 // - `POST /viewer/docs/:slug/paste` — viewer (guard Origin), respons membawa `inverse` untuk tumpukan undo (AD-8).
 // - `POST /viewer/paste` — sesi MCP (tool `paste`), dokumen aktif sesi, tercatat di Activity (`TOOL_ROUTES`).
-// Hasil importer = NodeInput yang di-commit sebagai op `add` berantai lewat `applyOps` (AD-2): satu paste = satu rev
+// Hasil importer = NodeInput yang di-commit sebagai op `add` berantai lewat `applyOps` (AD-2) — kecuali clipboard internal
+// Lakar: node tersimpan ber-ID baru (`remapIdsDeep`) sebagai satu op `insert`. Satu paste = satu rev
 // + satu entri riwayat. SVG/HTML mentah tidak pernah disimpan. HTML dirender di halaman Chromium terisolasi
 // (`paste/html-page.ts`, lewat port `HtmlSnapshotter`) sebelum kunci dokumen diambil. Tanpa render/check board.
 import type { FastifyInstance } from 'fastify';
 import { touchedBoards } from '@lakar/check';
-import { applyOps, transact, type DocumentLocks } from '@lakar/core';
-import { LakarError, OPS_MAX, SESSION_HEADER, SLUG_PATTERN, resolveDocument, type DocOp, type LakarDocument } from '@lakar/schema';
+import { IdAllocator, applyOps, remapIdsDeep, transact, type DocumentLocks } from '@lakar/core';
+import { LakarError, OPS_MAX, SESSION_HEADER, SLUG_PATTERN, resolveDocument, type AnyNode, type DocOp, type LakarDocument } from '@lakar/schema';
 import { z } from 'zod';
 import { writeAsset } from './assets.js';
 import { VIEWER_CLIENT, originOf, type ActivityBus } from './events.js';
@@ -86,13 +87,10 @@ export function parsePasteBody(body: unknown): PasteBody {
 type ParentLike = { id: string; type: string; layout?: unknown; width?: unknown; height?: unknown; padding?: unknown };
 
 /**
- * Op paste: `add` akar (ref `paste`) lalu `add` tiap anak ke parent-nya. Kontainer di dalam pohon mendapat ref
- * `paste-1`, `paste-2`, … (urut pre-order); daun tanpa ref, jadi SVG satu tingkat tetap `add` ke `@paste`.
- * Di board atau frame `layout:'none'` akar absolut di `x`/`y` (default: tengah parent berukuran angka, selain itu
- * 0,0); di parent flow tanpa x/y.
+ * Posisi akar paste (mutasi `root`): di board atau frame `layout:'none'` akar absolut di `x`/`y` (default: tengah
+ * parent berukuran angka, selain itu 0,0); di parent flow tanpa x/y.
  */
-export function pasteOps(node: ImportedNode, parent: ParentLike, at: { x?: number; y?: number; center?: boolean } = {}, size?: { width: number; height: number }): DocOp[] {
-  const { children = [], ...root } = node;
+function placeRoot(root: Record<string, unknown>, parent: ParentLike, at: { x?: number; y?: number; center?: boolean }, size?: { width: number; height: number }): void {
   const absolute = parent.type === 'board' || (parent.type === 'frame' && (parent.layout ?? 'none') === 'none');
   if (absolute) {
     const center = (size: unknown, own: unknown) => (typeof size === 'number' && typeof own === 'number' ? Math.round((size - own) / 2) : 0);
@@ -108,7 +106,42 @@ export function pasteOps(node: ImportedNode, parent: ParentLike, at: { x?: numbe
     delete root.position;
     delete root.x;
     delete root.y;
+    // constraints hanya sah untuk node absolut (node tersalin dari parent absolut ke parent flow).
+    delete root.constraints;
   }
+}
+
+/**
+ * Op paste clipboard internal Lakar (spec-paste-id-uniqueness): pohon node tersimpan dari envelope diberi ID baru
+ * di SELURUH subtree — anak, isi slot instance, bind/slot master — lewat `remapIdsDeep` terhadap dokumen tujuan
+ * `doc`, lalu di-commit sebagai SATU op `insert` (ID sudah final, jadi replika room deterministik). Instance yang
+ * master-nya tidak ada di `doc` maupun di clipboard (paste antar-dokumen) ditolak jelas sebelum commit.
+ */
+export function lakarPasteOps(node: ImportedNode, parent: ParentLike, doc: LakarDocument, at: { x?: number; y?: number; center?: boolean } = {}): { ops: DocOp[]; rootId: string } {
+  const placed: Record<string, unknown> = { ...node };
+  placeRoot(placed, parent, at);
+  // Pembungkus multi-akar belum ber-id: placeholder, diganti remapIdsDeep seperti id lain.
+  if (typeof placed.id !== 'string') placed.id = '';
+  const { node: root, missing } = remapIdsDeep(placed as unknown as AnyNode, IdAllocator.forDocument(doc), { doc });
+  if (missing.length) {
+    const m = missing[0]!;
+    const more = missing.length > 1 ? ` (+${missing.length - 1} instance lain)` : '';
+    throw new LakarError('SCHEMA_INVALID', `paste: instance ${JSON.stringify(m.name)} menunjuk master ${m.componentId} yang tidak ada di dokumen ini${more}`, {
+      hint: 'salin master komponennya bersama instance, paste di dokumen asal, atau detach instance sebelum menyalin',
+    });
+  }
+  return { ops: [{ op: 'insert', parentId: parent.id, node: root }], rootId: root.id };
+}
+
+/**
+ * Op paste: `add` akar (ref `paste`) lalu `add` tiap anak ke parent-nya. Kontainer di dalam pohon mendapat ref
+ * `paste-1`, `paste-2`, … (urut pre-order); daun tanpa ref, jadi SVG satu tingkat tetap `add` ke `@paste`.
+ * Di board atau frame `layout:'none'` akar absolut di `x`/`y` (default: tengah parent berukuran angka, selain itu
+ * 0,0); di parent flow tanpa x/y.
+ */
+export function pasteOps(node: ImportedNode, parent: ParentLike, at: { x?: number; y?: number; center?: boolean } = {}, size?: { width: number; height: number }): DocOp[] {
+  const { children = [], ...root } = node;
+  placeRoot(root, parent, at, size);
   const ops: DocOp[] = [{ op: 'add', parentId: parent.id, node: root, ref: ROOT_REF }];
   let seq = 0;
   const walk = (kids: readonly ImportedNode[], parentRef: string) => {
@@ -240,6 +273,16 @@ async function importContent(opts: PasteRoutesOptions, slug: string, body: Paste
   return { node: imported.node, report: imported.report, assets: imported.assets, size: { width: imported.width, height: imported.height } };
 }
 
+/**
+ * Op paste sesuai jenis: clipboard internal Lakar → satu `insert` subtree ber-ID baru (`rootId` = akar; ref `paste`
+ * disintesis untuk respons); selain itu `add` berantai dari importer (ID dibuat op, `rootId` dari ref `paste`).
+ */
+function buildPasteOps(body: PasteBody, imported: Imported, parent: ParentLike, doc: LakarDocument): { ops: DocOp[]; rootId?: string } {
+  const at = { ...(body.x !== undefined ? { x: body.x } : {}), ...(body.y !== undefined ? { y: body.y } : {}), ...(body.center ? { center: true } : {}) };
+  if (body.kind === 'lakar') return lakarPasteOps(imported.node, parent, doc, at);
+  return { ops: pasteOps(imported.node, parent, at, imported.size) };
+}
+
 /** Impor + commit di bawah kunci slug. Dokumen belum dimuat → dibaca dari disk (seperti route ops). */
 async function commitPaste(opts: PasteRoutesOptions, slug: string, body: PasteBody, actor: Actor, onMissing: () => LakarError) {
   const imported = await importContent(opts, slug, body, onMissing);
@@ -251,19 +294,20 @@ async function commitPaste(opts: PasteRoutesOptions, slug: string, body: PasteBo
   if (room) {
     const current = opts.rooms?.doc(slug);
     const parent = pasteParent(current, slug, body.parentId, onMissing);
-    const ops = pasteOps(imported.node, parent, { ...(body.x !== undefined ? { x: body.x } : {}), ...(body.y !== undefined ? { y: body.y } : {}), ...(body.center ? { center: true } : {}) }, imported.size);
+    const { ops, rootId } = buildPasteOps(body, imported, parent, current!);
     if (imported.assets.length) {
       if (!opts.dataDir) throw new LakarError('RENDER_FAILED', 'store aset tidak tersedia untuk gambar HTML', { hint: 'jalankan lakard dengan dataDir', retryable: false });
       for (const a of imported.assets) await writeAsset(opts.dataDir, a.bytes);
     }
     const r = await room.client.commitOps(ops, description);
     const boards = touchedBoards(resolveDocument(current!), resolveDocument(r.doc));
-    return { doc: r.doc, created: r.created, inverse: r.inverse, refs: r.refs, nodeId: r.refs[ROOT_REF]!, boards, report: imported.report };
+    const refs = rootId ? { ...r.refs, [ROOT_REF]: rootId } : r.refs;
+    return { doc: r.doc, created: r.created, inverse: r.inverse, refs, nodeId: refs[ROOT_REF]!, boards, report: imported.report };
   }
   return opts.docLocks.run(slug, async () => {
     const current = opts.docs.get(slug) ?? (await opts.store.read(slug));
     const parent = pasteParent(current, slug, body.parentId, onMissing);
-    const ops = pasteOps(imported.node, parent, { ...(body.x !== undefined ? { x: body.x } : {}), ...(body.y !== undefined ? { y: body.y } : {}), ...(body.center ? { center: true } : {}) }, imported.size);
+    const { ops, rootId } = buildPasteOps(body, imported, parent, current!);
     // Aset gambar (content-addressed) ditulis sebelum transaksi; bila commit gagal, aset yatim tidak merusak apa pun.
     if (imported.assets.length) {
       if (!opts.dataDir) throw new LakarError('RENDER_FAILED', 'store aset tidak tersedia untuk gambar HTML', { hint: 'jalankan lakard dengan dataDir', retryable: false });
@@ -276,7 +320,8 @@ async function commitPaste(opts: PasteRoutesOptions, slug: string, body: PasteBo
     opts.docs.set(slug, committed.doc);
     // Hook tulis agen tunggal (undo + dasar visual_diff), spec-agent-visual-diff X1.
     if (actor.session) opts.agentSteps?.onAgentWrite(actor.session, committed.doc.id, current!.rev, committed.doc.rev, committed.inverse, description);
-    return { doc: committed.doc, created: committed.created, inverse: committed.inverse, refs: committed.value.refs, nodeId: committed.value.refs[ROOT_REF]!, boards, report: imported.report };
+    const refs = rootId ? { ...committed.value.refs, [ROOT_REF]: rootId } : committed.value.refs;
+    return { doc: committed.doc, created: committed.created, inverse: committed.inverse, refs, nodeId: refs[ROOT_REF]!, boards, report: imported.report };
   });
 }
 

@@ -1,4 +1,5 @@
-// Tes spec-clipboard-internal: importer envelope clipboard Lakar — strip id rekursif, pembungkus
+// Tes spec-clipboard-internal: importer envelope clipboard Lakar — node tersimpan dibawa utuh beserta id (route paste
+// yang memberi ID baru lewat remapIdsDeep, spec-paste-id-uniqueness), anak bukan-node dibuang, pembungkus
 // multi-akar (bbox absolut / kolom hug), dan penolakan payload asing.
 import { describe, expect, it } from 'vitest';
 import { LakarImportError, importLakar } from './paste/lakar.js';
@@ -8,18 +9,18 @@ const env = (nodes: unknown[]) => JSON.stringify({ $lakar: 1, nodes });
 const rect = (over: Record<string, unknown> = {}) => ({ id: 'R1', type: 'rect', name: 'Rect', x: 10, y: 20, width: 40, height: 24, fills: [{ type: 'solid', color: '#fff' }], ...over });
 
 describe('importLakar', () => {
-  it('satu node: properti utuh, id dibuang', () => {
+  it('satu node: properti utuh, id ikut (diganti route paste)', () => {
     const { node, report } = importLakar(env([rect()]));
-    expect(node).toMatchObject({ type: 'rect', name: 'Rect', x: 10, y: 20, width: 40, height: 24 });
-    expect(node.id).toBeUndefined();
+    expect(node).toMatchObject({ id: 'R1', type: 'rect', name: 'Rect', x: 10, y: 20, width: 40, height: 24 });
     expect(report).toEqual({ kind: 'lakar', layers: 1, autoLayout: 0, texts: 0, vectors: 0, dropped: [] });
   });
 
-  it('id dibuang rekursif dari children', () => {
-    const frame = { id: 'F1', type: 'frame', name: 'F', layout: 'column', children: [rect({ id: 'R9' }), { id: 'T1', type: 'text', name: 'T', content: 'hi' }] };
+  it('children dan isi slot dibawa utuh beserta id; anak bukan-node dibuang', () => {
+    const frame = { id: 'F1', type: 'frame', name: 'F', layout: 'column', children: [rect({ id: 'R9' }), { id: 'T1', type: 'text', name: 'T', content: 'hi' }, { bukan: 'node' }] };
+    const inst = { id: 'I1', type: 'instance', name: 'Kartu', componentId: 'M1', slots: { body: [rect({ id: 'S1' })] } };
     const { node, report } = importLakar(env([frame]));
-    expect(node.children).toHaveLength(2);
-    for (const c of node.children ?? []) expect(c.id).toBeUndefined();
+    expect(node.children!.map((c) => c.id)).toEqual(['R9', 'T1']);
+    expect(importLakar(env([inst])).node).toEqual(inst);
     expect(report.autoLayout).toBe(1);
     expect(report.texts).toBe(1);
   });

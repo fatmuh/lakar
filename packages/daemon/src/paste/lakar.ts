@@ -1,7 +1,9 @@
 // Importer clipboard internal Lakar (spec-clipboard-internal): viewer menulis envelope
 // `{"$lakar":1,"nodes":[…]}` ke text/plain lewat ClipboardItem (berdampingan dengan image/png).
-// Node Lakar sudah berbentuk ImportedNode — mapping nyaris tanpa rugi: yang dibuang hanya `id`
-// (op `add` membuat id baru) dan kunci tak dikenal di akar envelope. Banyak akar dibungkus satu
+// Node Lakar sudah berupa node tersimpan — dibawa utuh BESERTA id-nya (termasuk isi slot instance dan `component`
+// master yang menunjuk id anak); route paste memberi ID baru ke seluruh subtree lewat `remapIdsDeep` (@lakar/core)
+// lalu meng-commit-nya sebagai satu op `insert` (spec-paste-id-uniqueness). Yang dibuang hanya anak yang bukan node
+// (tanpa type/name) dan kunci tak dikenal di akar envelope. Banyak akar dibungkus satu
 // frame: semua akar ber-x/y angka → `layout:'none'` dinormalisasi ke pojok kiri atas bbox
 // (geometri relatif dipertahankan); ada akar tanpa x/y (asalnya anak flow) → `layout:'column'`
 // hug sehingga urutan tetap terjaga.
@@ -21,12 +23,14 @@ const isNode = (v: unknown): v is Record<string, unknown> =>
 
 const num = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
 
-/** Salin node tanpa `id` (rekursif); properti lain diteruskan apa adanya. */
-function stripIds(n: Record<string, unknown>): ImportedNode {
-  const { id: _id, children, ...rest } = n;
-  const kids = Array.isArray(children) ? children.filter((c): c is Record<string, unknown> => isNode(c)) : [];
+/**
+ * Salin node apa adanya (id ikut — diganti route paste), anak yang bukan node dibuang rekursif. `children` kontainer
+ * dipertahankan walau kosong (node tersimpan frame wajib `children`).
+ */
+function sanitize(n: Record<string, unknown>): ImportedNode {
+  const { children, ...rest } = n;
   const out: ImportedNode = { ...(rest as ImportedNode) };
-  if (kids.length) out.children = kids.map(stripIds);
+  if (Array.isArray(children)) out.children = children.filter((c): c is Record<string, unknown> => isNode(c)).map(sanitize);
   return out;
 }
 
@@ -42,7 +46,7 @@ export function importLakar(content: string, opts: { name?: string } = {}): Laka
   if (!env || env[LAKAR_MARKER] !== 1 || !Array.isArray(env.nodes)) throw new LakarImportError('content bukan envelope clipboard Lakar');
   const roots = env.nodes.filter(isNode);
   if (!roots.length) throw new LakarImportError('envelope Lakar tanpa node sah (perlu type+name)');
-  const kids = roots.map(stripIds);
+  const kids = roots.map(sanitize);
   let root: ImportedNode;
   if (kids.length === 1) {
     root = kids[0]!;

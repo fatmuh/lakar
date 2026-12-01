@@ -5,6 +5,7 @@ import { IdAllocator, type RandomSource } from './ids.js';
 export const PACKAGE = '@lakar/core';
 
 export { IdAllocator, collectIds, type RandomSource } from './ids.js';
+export { remapIdsDeep, type IdSource, type RemapOptions, type RemapResult } from './copy.js';
 export { DocumentLocks } from './locks.js';
 export { isPlainObject } from './object.js';
 export { applyOps, recordOps, type ApplyOpsResult } from './ops.js';

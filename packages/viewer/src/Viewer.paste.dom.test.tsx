@@ -85,6 +85,19 @@ describe('Viewer — paste', () => {
     expect(v.daemon.find('POST', `/viewer/docs/${SLUG}/paste`)[0]!.body).toEqual({ content: '<p>Hi</p>', parentId: BOARD, kind: 'html', x: 0, y: 0, center: true });
   });
 
+  it('envelope clipboard internal Lakar: isi slot + id dikirim utuh sebagai kind lakar (daemon yang memberi ID baru)', async () => {
+    const v = await openViewer({ kind: 'lakar', layers: 3, autoLayout: 1, texts: 1, dropped: [] });
+    await v.user.click(layer(CARD)!);
+    // spec-paste-id-uniqueness: instance ber-slot disalin dengan ID sumber; viewer tidak menyentuhnya.
+    const env = JSON.stringify({ $lakar: 1, nodes: [{ id: 'Inst0001', type: 'instance', name: 'Kartu A', componentId: 'Mast0001', slots: { body: [{ id: 'Slot0001', type: 'frame', name: 'Wrap', layout: 'column', children: [{ id: 'Slot0002', type: 'text', name: 'Teks', content: 'Isi' }] }] } }] });
+    const ev = paste({ text: env });
+    expect(ev.defaultPrevented).toBe(true);
+    await waitFor(() => expect(v.daemon.find('POST', `/viewer/docs/${SLUG}/paste`)).toHaveLength(1));
+    const body = v.daemon.find('POST', `/viewer/docs/${SLUG}/paste`)[0]!.body as { content: string; kind: string; parentId: string };
+    expect(body).toMatchObject({ kind: 'lakar', parentId: CARD });
+    expect(JSON.parse(body.content)).toEqual(JSON.parse(env));
+  });
+
   it('teks biasa (bukan SVG/HTML) tidak dicegat', async () => {
     const v = await openViewer(HTML_REPORT);
     await v.user.click(layer(BOARD)!);

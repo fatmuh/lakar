@@ -37,6 +37,7 @@ import {
   type TokenDef as TokenDefT,
 } from '@lakar/schema';
 import { detachedNode, instancesOf, isComposite, mastersIn, pruneSlots, remapAfterDetach, remapComponentIds, slotList, slotTarget } from './components.js';
+import { remapIdsDeep } from './copy.js';
 import { host } from './host.js';
 import { isPlainObject } from './object.js';
 import { IdAllocator, collectIds, type RandomSource } from './ids.js';
@@ -779,23 +780,17 @@ export function beginTransaction(doc: Doc, opts: TransactionOptions): Transactio
     duplicate(id, patch) {
       return op('duplicate', (w, undo) => {
         const loc = mustLocate(w, 'duplicate', requireId('duplicate', 'id', id));
-        const rootInput = patch === undefined ? undefined : mergePatch('duplicate', loc.node, implicitAbsolute(loc.parent, patch));
-        const copy = host.structuredClone(loc.node);
-        const fresh: string[] = [];
-        const renamed = new Map<string, string>();
-        // subtree ikut isi slot instance, jadi salinan isi slot juga mendapat ID baru.
-        for (const n of subtree(copy)) {
-          const nid = ids.next();
-          renamed.set(n.id, nid);
-          n.id = nid;
-          fresh.push(nid);
-        }
-        // Patch dibangun dari properti asal: isi slot instance diambil dari salinan (ID baru), kecuali patch membawa slots sendiri.
-        const keepSlots = copy.type === 'instance' && copy.slots && !(isPlainObject(patch) && Object.hasOwn(patch, 'slots'));
-        const input = rootInput && keepSlots ? ({ ...rootInput, slots: (copy as InstanceNode).slots } as NodeInput) : rootInput;
-        const root = input ? buildNode(input, copy.id, 'children' in copy ? copy.children : undefined) : copy;
-        // Salinan master menjadi master baru: bind/slot menunjuk node salinan, bukan node master asal.
-        for (const n of subtree(root)) remapComponentIds(n, renamed);
+        // Satu pintu salinan (spec-paste-id-uniqueness): ID baru untuk seluruh subtree termasuk isi slot instance;
+        // bind/slot master salinan menunjuk node salinan; varian yang kombinasinya sudah dipakai dilepas dari set.
+        const { node: copy, map, fresh } = remapIdsDeep(loc.node, ids, { doc: w });
+        // Patch di atas salinan (isi slot ber-ID baru ikut, kecuali patch membawa slots sendiri); pesan error tetap
+        // menyebut ID sumber.
+        const root =
+          patch === undefined
+            ? copy
+            : buildNode(mergePatch('duplicate', { ...copy, id: loc.node.id } as AnyNode, implicitAbsolute(loc.parent, patch)), copy.id, 'children' in copy ? copy.children : undefined);
+        // `component` dari patch boleh menunjuk node asal: petakan ke salinan juga (idempoten untuk salinan).
+        remapComponentIds(root, map);
         loc.siblings.splice(loc.index + 1, 0, root);
         createdIds.push(...fresh);
         undo({ op: 'remove', id: root.id });
