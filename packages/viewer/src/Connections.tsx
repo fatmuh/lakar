@@ -1,11 +1,24 @@
 // Settings → Connections (desain `lakar-ui.pen` node e7hIme + section 11 "Install in an agent" story 8.11):
 // "Connected agents" (sesi MCP dari stream aktivitas, Live/Idle), lalu "Install in an agent"
-// — baris per harness (Not installed / Installed / Not found / Failed / Other) yang memasang entri MCP `lakar`
-// lewat `/viewer/connections/harnesses*` dengan backup `.bak` (Undo di toast memulihkannya). Dialog Confirm
-// menampilkan pratinjau entri; "Set up manually" membuka Setup Card lama (tab + blok kode + Copy).
+// — katalog 16 harness (spec-agent-install-acp, board `design/agent-install-acp.pen` di lakar-meta): logo produk,
+// urutan terinstal → terdeteksi → tidak terdeteksi dengan header grup sticky, viewport scroll ber-fade tepi, dan
+// "Other MCP client" sebagai footer tersemat. Baris memasang entri MCP `lakar` lewat `/viewer/connections/harnesses*`
+// dengan backup `.bak` (Undo di toast memulihkannya). Dialog Confirm menampilkan pratinjau entri; "Set up
+// manually" membuka Setup Card (pemilih harness + blok kode + Copy).
 // Data dari `GET /viewer/connections` (URL lakard + entri MCP),
 // `GET /viewer/connections/harnesses` (Rescan), dan `GET /viewer/events` (sesi).
-import { useCallback, useEffect, useMemo, useState, useSyncExternalStore, type ReactElement } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type MouseEvent as ReactMouseEvent,
+  type ReactElement,
+  type ReactNode,
+} from 'react';
 import { activityHub, shortAgo } from './activity';
 import { Toast, type ToastState } from './AddLayer';
 import {
@@ -21,7 +34,9 @@ import {
 import { initialsOf, sessionExpired } from './cloudAuth';
 import { useCloudSignIn } from './useCloudSignIn';
 import { Menu, type Item } from './FileMenu';
-import { HARNESSES, nonDefaultPort } from './harnesses';
+import { isDesktop, openExternal } from './desktop';
+import { HARNESSES, groupHarnesses, nonDefaultPort } from './harnesses';
+import { HARNESS_LOGOS } from './harnessLogos';
 import { useNow, useRetry } from './hooks';
 import { Icon } from './icons';
 import { agentRows } from './live';
@@ -371,29 +386,31 @@ function ConnectedAgents() {
   );
 }
 
-/** Kartu snippet config per harness (dipakai dialog Manual setup; isi sama dengan "Add an agent" lama). */
-function SetupCard({ mcp, url }: { mcp: McpServerConfig | null; url: string }) {
-  const [tab, setTab] = useState(HARNESSES[0]!.id);
-  const harness = HARNESSES.find((h) => h.id === tab) ?? HARNESSES[0]!;
+/** Kartu snippet config per harness (dipakai dialog Manual setup). Pemilih harness = `<select>` (17 entri). */
+function SetupCard({ mcp, url, initial, paths }: { mcp: McpServerConfig | null; url: string; initial?: string; paths?: ReadonlyMap<string, string> }) {
+  const [id, setId] = useState(initial && HARNESS_BY_ID.has(initial) ? initial : HARNESSES[0]!.id);
+  const harness = HARNESS_BY_ID.get(id) ?? HARNESSES[0]!;
   const snippet = mcp ? harness.snippet(mcp) : '';
   const port = nonDefaultPort(url);
   return (
     <div className="conn-card conn-code-card">
-      <div className="conn-tabs" role="tablist" aria-label="Harness">
-        {HARNESSES.map((h) => (
-          <button key={h.id} type="button" role="tab" aria-selected={h.id === tab} className={`conn-tab${h.id === tab ? ' active' : ''}`} onClick={() => setTab(h.id)}>
-            {h.label}
-          </button>
-        ))}
+      <div className="conn-harness-pick">
+        <select className="input select" aria-label="Harness" value={harness.id} onChange={(e) => setId(e.currentTarget.value)}>
+          {HARNESSES.map((h) => (
+            <option key={h.id} value={h.id}>
+              {h.label}
+            </option>
+          ))}
+        </select>
       </div>
       {mcp ? (
         <>
           <div className="conn-code-head">
             <Icon name="file" size={14} />
-            <span className="mono conn-code-file">{harness.file}</span>
+            <span className="mono conn-code-file">{paths?.get(harness.id) ?? harness.file}</span>
             <CopyButton text={snippet} />
           </div>
-          <pre className="conn-code" role="tabpanel">
+          <pre className="conn-code" role="region" aria-label={`${harness.label} config`}>
             <code>{snippet}</code>
           </pre>
           {port !== null && (
@@ -416,14 +433,17 @@ function SetupCard({ mcp, url }: { mcp: McpServerConfig | null; url: string }) {
 /** Baris hasil scan + overlay klien (`failed`/`justInstalled` dari hasil POST; `state` GET tak pernah `failed`). */
 type HarnessRow = Omit<HarnessInfo, 'state'> & { state: HarnessState | 'failed'; message?: string; justInstalled?: boolean };
 
+const HARNESS_BY_ID = new Map(HARNESSES.map((h) => [h.id, h]));
+
 const baseName = (path: string | null): string => (path ?? 'config').split(/[\\/]/).pop() ?? 'config';
 
 /** Dialog Confirm (desain "Install · Confirm", salinan pola dialog Import from URL): file, "Adds N lines", pratinjau, catatan backup+restart. */
-function ConfirmInstallDialog({ row, onDone, onClose }: { row: HarnessRow; onDone: (res: HarnessResult) => void; onClose: () => void }) {
+function ConfirmInstallDialog({ row, onStart, onDone, onClose }: { row: HarnessRow; onStart: () => void; onDone: (res: HarnessResult) => void; onClose: () => void }) {
   const [busy, setBusy] = useState(false);
   const install = async () => {
     if (busy) return;
     setBusy(true);
+    onStart();
     try {
       onDone(await api.installHarness(row.id));
     } catch (e) {
@@ -434,7 +454,7 @@ function ConfirmInstallDialog({ row, onDone, onClose }: { row: HarnessRow; onDon
     <Modal label={`Install in ${row.label}`} onClose={onClose} className="small">
       <div className="modal-text">
         <h2>Install in {row.label}</h2>
-        <p>Lakar adds its MCP server entry to this config file.</p>
+        <p>{row.configExists === false ? 'Lakar creates this config file with its MCP server entry.' : 'Lakar adds its MCP server entry to this config file.'}</p>
       </div>
       <div className="conn-confirm-file">
         <Icon name="file" size={14} />
@@ -452,7 +472,14 @@ function ConfirmInstallDialog({ row, onDone, onClose }: { row: HarnessRow; onDon
         </div>
       )}
       <p className="conn-note">
-        <Icon name="info" size={13} />A backup is saved as <span className="mono">{baseName(row.configPath)}.bak</span> first. Restart {row.label} to connect.
+        <Icon name="info" size={13} />
+        {row.configExists === false ? (
+          <>No backup is needed for a new file. Restart {row.label} to connect.</>
+        ) : (
+          <>
+            A backup is saved as <span className="mono">{baseName(row.configPath)}.bak</span> first. Restart {row.label} to connect.
+          </>
+        )}
       </p>
       <div className="modal-buttons">
         <button type="button" className="btn" onClick={onClose}>
@@ -466,15 +493,15 @@ function ConfirmInstallDialog({ row, onDone, onClose }: { row: HarnessRow; onDon
   );
 }
 
-/** Dialog Manual setup: Setup Card lama apa adanya (fallback salin config). */
-function ManualSetupDialog({ mcp, url, onClose }: { mcp: McpServerConfig | null; url: string | undefined; onClose: () => void }) {
+/** Dialog Manual setup: Setup Card (fallback salin config), terbuka pada harness baris pemanggilnya. */
+function ManualSetupDialog({ mcp, url, initial, paths, onClose }: { mcp: McpServerConfig | null; url: string | undefined; initial?: string; paths?: ReadonlyMap<string, string>; onClose: () => void }) {
   return (
     <Modal label="Manual setup" onClose={onClose} className="manual-setup">
       <div className="modal-text">
         <h2>Manual setup</h2>
         <p>Add Lakar's MCP server to your harness config yourself. Same entry the Install button writes.</p>
       </div>
-      <SetupCard mcp={mcp} url={url ?? location.origin} />
+      <SetupCard mcp={mcp} url={url ?? location.origin} {...(initial ? { initial } : {})} {...(paths ? { paths } : {})} />
       <div className="modal-buttons">
         <button type="button" data-autofocus className="btn" onClick={onClose}>
           Done
@@ -484,23 +511,104 @@ function ManualSetupDialog({ mcp, url, onClose }: { mcp: McpServerConfig | null;
   );
 }
 
-/** "Install in an agent" (desain section 11): kepala + Rescan, lalu baris per harness dengan 5 state. */
+/** Tile logo 36×36 (board pe7T3): logo produk 20px, mark monokrom dua varian tema; `other` = ikon plug. */
+function HarnessLogoTile({ id, dim }: { id: string; dim?: boolean }) {
+  const logo = HARNESS_LOGOS[id];
+  return (
+    <span className={`conn-install-icon${dim ? ' dim' : ''}`} aria-hidden="true">
+      {!logo ? (
+        <Icon name={id === 'other' ? 'plug' : 'squareTerminal'} size={16} />
+      ) : 'src' in logo ? (
+        <img className="conn-logo" src={logo.src} alt="" width={20} height={20} draggable={false} />
+      ) : (
+        <>
+          <img className="conn-logo on-dark" src={logo.dark} alt="" width={20} height={20} draggable={false} />
+          <img className="conn-logo on-light" src={logo.light} alt="" width={20} height={20} draggable={false} />
+        </>
+      )}
+    </span>
+  );
+}
+
+/** Path config satu baris dengan elipsis di tengah: direktori terpotong, nama file selalu tampil; path penuh di tooltip. */
+function ConfigPath({ path, note }: { path: string; note?: string }) {
+  const cut = Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\')) + 1;
+  return (
+    <span className="conn-path" title={path}>
+      <span className="conn-path-dir mono">{path.slice(0, cut)}</span>
+      <span className="conn-path-file mono">{path.slice(cut)}</span>
+      {note && <span className="conn-path-note">{note}</span>}
+    </span>
+  );
+}
+
+/** Buka halaman produk: browser → tab baru (perilaku `<a>` bawaan); desktop → opener Tauri (window.open no-op). */
+const openProductPage = (e: ReactMouseEvent<HTMLAnchorElement>) => {
+  if (!isDesktop()) return;
+  e.preventDefault();
+  void openExternal(e.currentTarget.href);
+};
+
+/** Urutan id per kelompok (dihitung saat muat + Rescan saja; install/remove memperbarui baris di tempat). */
+type Order = { detected: string[]; notDetected: string[] };
+
+/**
+ * Viewport scroll daftar (board 02): tinggi maks `min(480px, 100vh − 320px)`, fade tepi 24px hanya ke arah
+ * yang masih bisa discroll. Fade atas diletakkan di bawah header grup sticky (28px) bila header tampil.
+ */
+function ScrollList({ children, headers }: { children: ReactNode; headers: boolean }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [fade, setFade] = useState({ top: false, bottom: false });
+  const measure = useCallback(() => {
+    const el = ref.current;
+    if (!el) return;
+    const top = el.scrollTop > 0;
+    const bottom = el.scrollTop + el.clientHeight < el.scrollHeight - 1;
+    setFade((f) => (f.top === top && f.bottom === bottom ? f : { top, bottom }));
+  }, []);
+  useLayoutEffect(measure);
+  useEffect(() => {
+    window.addEventListener('resize', measure);
+    return () => window.removeEventListener('resize', measure);
+  }, [measure]);
+  return (
+    <div className={`conn-install-viewport${headers ? ' has-headers' : ''}`}>
+      <div ref={ref} className="conn-install-scroll" onScroll={measure}>
+        {children}
+      </div>
+      <span className={`conn-fade top${fade.top ? ' on' : ''}`} aria-hidden="true" />
+      <span className={`conn-fade bottom${fade.bottom ? ' on' : ''}`} aria-hidden="true" />
+    </div>
+  );
+}
+
+/** "Install in an agent" (board 01–04 `design/agent-install-acp.pen`): katalog harness ter-scroll + footer Other. */
 function InstallAgents({ mcp, url }: { mcp: McpServerConfig | null | undefined; url: string | undefined }) {
   const [rows, setRows] = useState<HarnessRow[] | undefined>(undefined);
+  const [order, setOrder] = useState<Order | undefined>(undefined);
   const [loadFailed, setLoadFailed] = useState<string | undefined>(undefined);
+  const [scanning, setScanning] = useState(false);
   const [confirm, setConfirm] = useState<HarnessRow | undefined>(undefined);
-  const [manual, setManual] = useState(false);
+  const [manual, setManual] = useState<{ id?: string } | undefined>(undefined);
   const [menuAt, setMenuAt] = useState<{ id: string; x: number; y: number } | undefined>(undefined);
   const [toast, setToast] = useState<ToastState | undefined>(undefined);
   const [busy, setBusy] = useState<string | undefined>(undefined);
+  const [showAll, setShowAll] = useState(false);
 
   const scan = useCallback(() => {
+    setScanning(true);
     api.harnesses().then(
       (hs) => {
+        const g = groupHarnesses(hs);
         setRows(hs);
+        setOrder({ detected: g.detected.map((r) => r.id), notDetected: g.notDetected.map((r) => r.id) });
         setLoadFailed(undefined);
+        setScanning(false);
       },
-      (e) => setLoadFailed(errorText(e)),
+      (e) => {
+        setLoadFailed(errorText(e));
+        setScanning(false);
+      },
     );
   }, []);
   useEffect(scan, [scan]);
@@ -510,8 +618,9 @@ function InstallAgents({ mcp, url }: { mcp: McpServerConfig | null | undefined; 
 
   const applyResult = (res: HarnessResult) => {
     setConfirm(undefined);
+    setBusy(undefined);
     if (res.state === 'installed') {
-      patch(res.id, { state: 'installed', installed: true, matches: true, justInstalled: true, message: undefined });
+      patch(res.id, { state: 'installed', installed: true, matches: true, configExists: true, justInstalled: true, message: undefined });
       const label = rows?.find((r) => r.id === res.id)?.label ?? res.id;
       setToast({ kind: 'info', message: `Installed in ${label}`, action: { label: 'Undo', run: () => void undo(res.id) } });
     } else {
@@ -561,6 +670,20 @@ function InstallAgents({ mcp, url }: { mcp: McpServerConfig | null | undefined; 
     }
   };
 
+  /** "Try again" di baris Failed: langsung install ulang tanpa dialog Confirm. */
+  const retryInstall = async (r: HarnessRow) => {
+    setBusy(r.id);
+    try {
+      const res = await api.installHarness(r.id);
+      if (res.state === 'failed') patch(res.id, { state: 'failed', message: res.message ?? 'Install failed' });
+      else applyResult(res);
+    } catch (e) {
+      patch(r.id, { state: 'failed', message: errorText(e) });
+    } finally {
+      setBusy(undefined);
+    }
+  };
+
   const pill = (r: HarnessRow) =>
     r.state === 'installed' ? (
       <span className="status-pill ok">Installed</span>
@@ -574,17 +697,25 @@ function InstallAgents({ mcp, url }: { mcp: McpServerConfig | null | undefined; 
 
   const detail = (r: HarnessRow) => {
     if (r.state === 'failed') return `${r.message ?? 'Install failed'}. Nothing was changed.`;
-    if (r.state === 'not-found') return `Install ${r.label} on this computer, then Rescan.`;
     if (r.state === 'manual') return 'Any MCP-compatible client';
     if (r.justInstalled) return `Added just now · restart ${r.label} to connect`;
-    return <span className="mono">{r.configPath}</span>;
+    if (!r.configPath) return null;
+    // configExists tidak ada (daemon lama) → anggap file ada (tanpa catatan "will be created").
+    const willCreate = r.state === 'not-installed' && r.configExists === false;
+    return <ConfigPath path={r.configPath} {...(willCreate ? { note: ' · will be created' } : {})} />;
   };
 
   const actions = (r: HarnessRow) => {
     const isBusy = busy === r.id;
     if (r.state === 'not-found') {
-      return (
-        <button type="button" className="btn primary small" disabled>
+      const homepage = HARNESS_BY_ID.get(r.id)?.homepage;
+      return homepage ? (
+        <a className="btn small conn-get" href={homepage} target="_blank" rel="noopener noreferrer" onClick={openProductPage}>
+          Get {r.label}
+          <Icon name="arrowUpRight" size={12} />
+        </a>
+      ) : (
+        <button type="button" className="btn small" disabled title={`Install ${r.label} on this computer, then Rescan.`}>
           Install
         </button>
       );
@@ -613,7 +744,7 @@ function InstallAgents({ mcp, url }: { mcp: McpServerConfig | null | undefined; 
     if (r.state === 'failed') {
       return (
         <>
-          <button type="button" className="btn small" onClick={() => setManual(true)}>
+          <button type="button" className="btn small" onClick={() => setManual({ id: r.id })}>
             Set up manually
           </button>
           <button type="button" className="btn small" disabled={isBusy} onClick={() => void retryInstall(r)}>
@@ -624,31 +755,37 @@ function InstallAgents({ mcp, url }: { mcp: McpServerConfig | null | undefined; 
     }
     if (r.state === 'manual') {
       return (
-        <button type="button" className="btn small" onClick={() => setManual(true)}>
+        <button type="button" className="btn small" onClick={() => setManual({})}>
           Set up manually
         </button>
       );
     }
     return (
-      <button type="button" className="btn primary small" onClick={() => setConfirm(r)}>
-        Install
+      <button type="button" className="btn primary small" disabled={isBusy} onClick={() => setConfirm(r)}>
+        {isBusy ? 'Installing…' : 'Install'}
       </button>
     );
   };
 
-  /** "Try again" di baris Failed: langsung install ulang tanpa dialog Confirm. */
-  const retryInstall = async (r: HarnessRow) => {
-    setBusy(r.id);
-    try {
-      const res = await api.installHarness(r.id);
-      if (res.state === 'failed') patch(res.id, { state: 'failed', message: res.message ?? 'Install failed' });
-      else applyResult(res);
-    } catch (e) {
-      patch(r.id, { state: 'failed', message: errorText(e) });
-    } finally {
-      setBusy(undefined);
-    }
-  };
+  const renderRow = (r: HarnessRow) => (
+    <div key={r.id} className={`conn-install${r.state === 'failed' ? ' failed' : ''}${r.state === 'not-found' ? ' not-found' : ''}`} data-harness={r.id}>
+      <HarnessLogoTile id={r.id} dim={r.state === 'not-found'} />
+      <span className="conn-install-info">
+        <span className="conn-install-title">
+          <strong>{r.label}</strong>
+          {pill(r)}
+        </span>
+        <span className={`conn-install-sub${r.state === 'failed' ? ' danger' : ''}`}>{detail(r)}</span>
+      </span>
+      <span className="conn-install-actions">{actions(r)}</span>
+    </div>
+  );
+
+  const groupHead = (label: string, n: number) => (
+    <div className="conn-group-head" role="heading" aria-level={3}>
+      {label} <span className="mono">{n}</span>
+    </div>
+  );
 
   const menuRow = menuAt ? rows?.find((r) => r.id === menuAt.id) : undefined;
   const moreItems = (r: HarnessRow): Item[] => [
@@ -672,49 +809,96 @@ function InstallAgents({ mcp, url }: { mcp: McpServerConfig | null | undefined; 
     },
   ];
 
+  const byId = new Map((rows ?? []).map((r) => [r.id, r]));
+  const pick = (ids: readonly string[]) => ids.map((id) => byId.get(id)).filter((r): r is HarnessRow => r !== undefined);
+  const detected = order ? pick(order.detected) : [];
+  const notDetected = order ? pick(order.notDetected) : [];
+  const other: HarnessRow = byId.get('other') ?? {
+    id: 'other',
+    label: 'Other MCP client',
+    state: 'manual',
+    configPath: null,
+    detected: false,
+    installed: false,
+    matches: false,
+    format: 'manual',
+    preview: null,
+    linesAdded: 0,
+  };
+  const paths = new Map((rows ?? []).filter((r) => r.configPath).map((r) => [r.id, r.configPath!]));
+
+  let list: ReactElement;
+  if (rows === undefined) {
+    // Muat pertama: baris skeleton (Rescan berikutnya mempertahankan baris dan memutar ikon).
+    list = (
+      <div className="conn-install-skeletons" aria-busy="true" aria-label="Loading harnesses">
+        {[0, 1, 2, 3].map((i) => (
+          <div key={i} className="conn-install skeleton-row">
+            <span className="skeleton conn-install-icon" />
+            <span className="conn-install-info">
+              <span className="skeleton line" />
+              <span className="skeleton line short" />
+            </span>
+          </div>
+        ))}
+      </div>
+    );
+  } else if (detected.length === 0) {
+    // Tidak ada harness terdeteksi (board 04): ajakan Rescan + daftar dukungan bisa dibuka.
+    list = (
+      <>
+        <div className="conn-install-empty">
+          <strong>No agents found on this computer</strong>
+          <p>Lakar looks for {notDetected.length} supported harnesses. Install one and Rescan, or connect any MCP client manually.</p>
+          <div className="conn-install-empty-actions">
+            <button type="button" className="btn small" onClick={scan}>
+              <Icon name="refresh" size={13} className={scanning ? 'spin' : undefined} /> Rescan
+            </button>
+            <button type="button" className="btn small ghost" aria-expanded={showAll} onClick={() => setShowAll((v) => !v)}>
+              {showAll ? 'Hide supported harnesses' : 'Show supported harnesses'} <span className="mono conn-count">{notDetected.length}</span>
+            </button>
+          </div>
+        </div>
+        {showAll && notDetected.length > 0 && <ScrollList headers={false}>{notDetected.map(renderRow)}</ScrollList>}
+      </>
+    );
+  } else {
+    const headers = notDetected.length > 0;
+    list = (
+      <ScrollList headers={headers}>
+        {headers && groupHead('Detected', detected.length)}
+        <div className="conn-install-group">{detected.map(renderRow)}</div>
+        {headers && groupHead('Not detected', notDetected.length)}
+        {headers && <div className="conn-install-group">{notDetected.map(renderRow)}</div>}
+      </ScrollList>
+    );
+  }
+
   return (
     <section className="conn-section">
       <div className="conn-section-head">
         <h2>Install in an agent</h2>
-        <button type="button" className="btn small" onClick={scan}>
-          <Icon name="refresh" size={13} /> Rescan
+        <button type="button" className="btn small" aria-busy={scanning || undefined} onClick={scan}>
+          <Icon name="refresh" size={13} className={scanning && rows !== undefined ? 'spin' : undefined} /> Rescan
         </button>
       </div>
       <p>Register Lakar's stdio MCP server in a harness on this computer. The harness talks to lakard over HTTP.</p>
-      {loadFailed ? (
+      {loadFailed && (
         <div className="conn-render error" role="alert">
           <Icon name="alert" size={14} />
-          <span>{loadFailed}</span>
+          <span>Couldn't load harnesses: {loadFailed}</span>
           <button type="button" className="btn small" onClick={scan}>
             <Icon name="refresh" size={13} /> Try again
           </button>
         </div>
-      ) : rows === undefined ? (
-        <div className="conn-card conn-installs" aria-busy="true">
-          <div className="skeleton line" />
-          <div className="skeleton line short" />
-        </div>
-      ) : (
-        <div className="conn-card conn-installs">
-          {rows.map((r) => (
-            <div key={r.id} className={`conn-install${r.state === 'failed' ? ' failed' : ''}`}>
-              <span className={`conn-install-icon${r.state === 'not-found' ? ' dim' : ''}`}>
-                <Icon name={r.id === 'other' ? 'plug' : 'squareTerminal'} size={16} />
-              </span>
-              <span className="conn-install-info">
-                <span className="conn-install-title">
-                  <strong>{r.label}</strong>
-                  {pill(r)}
-                </span>
-                <span className={`conn-install-sub${r.state === 'failed' ? ' danger' : ''}`}>{detail(r)}</span>
-              </span>
-              <span className="conn-install-actions">{actions(r)}</span>
-            </div>
-          ))}
-        </div>
       )}
-      {confirm && <ConfirmInstallDialog row={confirm} onDone={applyResult} onClose={() => setConfirm(undefined)} />}
-      {manual && <ManualSetupDialog mcp={mcp ?? null} url={url} onClose={() => setManual(false)} />}
+      <div className="conn-card conn-installs">
+        {/* Gagal muat tanpa data sebelumnya: hanya footer Other yang tersisa (tetap bisa dipakai). */}
+        {!(loadFailed && rows === undefined) && list}
+        <div className="conn-install-footer">{renderRow(other)}</div>
+      </div>
+      {confirm && <ConfirmInstallDialog row={confirm} onStart={() => setBusy(confirm.id)} onDone={applyResult} onClose={() => setConfirm(undefined)} />}
+      {manual && <ManualSetupDialog mcp={mcp ?? null} url={url} paths={paths} {...(manual.id ? { initial: manual.id } : {})} onClose={() => setManual(undefined)} />}
       {menuAt && menuRow && <Menu x={menuAt.x} y={menuAt.y} items={moreItems(menuRow)} onClose={() => setMenuAt(undefined)} />}
       {toast && <Toast toast={toast} onClose={() => setToast(undefined)} />}
     </section>

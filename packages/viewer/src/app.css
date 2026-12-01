@@ -3991,29 +3991,12 @@ button.panel-tab:hover {
 .conn-code-card[aria-busy='true'] {
   padding: 16px;
 }
-/* Desain "Harness Tabs": pil 25px (aktif berlatar surface-hover), bar padding 10 dengan garis bawah. */
-.conn-tabs {
-  display: flex;
-  gap: 4px;
-  padding: 10px;
-  border-bottom: 1px solid var(--border);
-  overflow-x: auto;
+/* Pemilih harness dialog Manual setup (katalog 17 entri tidak muat sebagai tab). */
+.conn-harness-pick {
+  padding: 12px 16px 0;
 }
-.conn-tab {
-  height: 25px;
-  padding: 0 10px;
-  border-radius: 6px;
-  color: var(--text-secondary);
-  font-size: 12px;
-  font-weight: 500;
-  white-space: nowrap;
-}
-.conn-tab:hover {
-  color: var(--text-primary);
-}
-.conn-tab.active {
-  color: var(--text-primary);
-  background: var(--surface-hover);
+.conn-harness-pick .select {
+  width: 100%;
 }
 .conn-code-head {
   display: flex;
@@ -4064,20 +4047,110 @@ button.panel-tab:hover {
 .conn-section-head .btn {
   flex: none;
 }
-.conn-installs[aria-busy='true'] {
-  padding: 16px;
+/* Kartu daftar (board pe7T3): klip sudut r10; viewport scroll + footer Other tersemat di luar scroll. */
+.conn-installs {
+  overflow: hidden;
+}
+.conn-install-viewport {
+  position: relative;
+}
+.conn-install-scroll {
+  max-height: min(480px, calc(100vh - 320px));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scroll-padding-top: 28px;
+  scrollbar-width: thin;
+  scrollbar-color: #ffffff29 transparent;
+}
+:root:not([data-theme='dark']) .conn-install-scroll {
+  scrollbar-color: #0000002e transparent;
+}
+.conn-install-scroll::-webkit-scrollbar {
+  width: 12px;
+}
+.conn-install-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+.conn-install-scroll::-webkit-scrollbar-thumb {
+  min-height: 32px;
+  border: 3px solid transparent;
+  border-radius: 6px;
+  background: #ffffff29 padding-box;
+}
+.conn-install-scroll::-webkit-scrollbar-thumb:hover {
+  background-color: #ffffff47;
+}
+:root:not([data-theme='dark']) .conn-install-scroll::-webkit-scrollbar-thumb {
+  background-color: #0000002e;
+}
+:root:not([data-theme='dark']) .conn-install-scroll::-webkit-scrollbar-thumb:hover {
+  background-color: #0000004d;
+}
+/* Fade tepi 24px: hanya ke arah yang masih bisa discroll; fade atas di bawah header grup sticky (28px). */
+.conn-fade {
+  position: absolute;
+  left: 0;
+  right: 12px;
+  height: 24px;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 120ms ease-out;
+}
+.conn-fade.on {
+  opacity: 1;
+}
+.conn-fade.top {
+  top: 0;
+  background: linear-gradient(var(--surface), transparent);
+}
+.conn-install-viewport.has-headers .conn-fade.top {
+  top: 28px;
+}
+.conn-fade.bottom {
+  bottom: 0;
+  background: linear-gradient(transparent, var(--surface));
+}
+.conn-group-head {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 16px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+  color: var(--text-secondary);
+  font-size: 11px;
+  font-weight: 600;
+}
+.conn-group-head + .conn-install-group + .conn-group-head {
+  border-top: 1px solid var(--border);
+}
+.conn-group-head .mono {
+  color: var(--text-muted);
+  font-weight: 400;
 }
 .conn-install {
   display: flex;
   align-items: center;
   gap: 12px;
+  min-height: 64px;
   padding: 14px 16px;
+}
+.conn-install:hover {
+  background: var(--thumb);
 }
 .conn-install + .conn-install {
   border-top: 1px solid var(--border);
 }
-.conn-install.failed {
+.conn-install.failed,
+.conn-install.failed:hover {
   background: var(--danger-soft);
+}
+.conn-install-footer {
+  border-top: 1px solid var(--border);
 }
 .conn-install-icon {
   flex: none;
@@ -4090,11 +4163,27 @@ button.panel-tab:hover {
   color: var(--text-secondary);
 }
 .conn-install-icon.dim {
-  opacity: 0.5;
+  opacity: 0.45;
+}
+.conn-logo {
+  width: 20px;
+  height: 20px;
+  object-fit: contain;
+}
+/* Mark monokrom: varian gelap (#F2F2F2) di tema gelap, varian terang (#171717) selain itu. */
+.conn-logo.on-dark,
+:root[data-theme='dark'] .conn-logo.on-light {
+  display: none;
+}
+:root[data-theme='dark'] .conn-logo.on-dark {
+  display: block;
 }
 .conn-install-info {
   flex: 1;
   min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
 }
 .conn-install-title {
   display: flex;
@@ -4102,9 +4191,11 @@ button.panel-tab:hover {
   gap: 8px;
   font-size: 13px;
 }
+.conn-install-title strong {
+  font-weight: 600;
+}
 .conn-install-sub {
   display: block;
-  margin-top: 2px;
   color: var(--text-muted);
   font-size: 12px;
   overflow-wrap: anywhere;
@@ -4112,14 +4203,84 @@ button.panel-tab:hover {
 .conn-install-sub.danger {
   color: var(--danger);
 }
+/* Path satu baris dengan elipsis tengah: direktori terpotong, nama file selalu utuh. */
+.conn-path {
+  display: flex;
+  min-width: 0;
+  white-space: nowrap;
+}
+.conn-path-dir {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.conn-path-file {
+  flex: none;
+}
+.conn-path-note {
+  flex: none;
+  white-space: pre;
+  color: var(--text-secondary);
+}
 .conn-install-actions {
   flex: none;
   display: flex;
   align-items: center;
   gap: 8px;
 }
+.conn-install-actions .btn {
+  gap: 6px;
+}
 .conn-install-actions .btn:disabled {
-  opacity: 0.35;
+  opacity: 0.4;
+}
+.conn-get {
+  color: var(--text-secondary);
+  text-decoration: none;
+}
+.conn-get:hover {
+  color: var(--text-primary);
+}
+.conn-install-skeletons .skeleton-row:hover {
+  background: none;
+}
+.conn-install-skeletons .conn-install-info {
+  gap: 6px;
+}
+.conn-install-skeletons .skeleton.line {
+  width: 40%;
+}
+.conn-install-skeletons .skeleton.line.short {
+  width: 60%;
+}
+.conn-install-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 28px 24px;
+  text-align: center;
+  font-size: 13px;
+}
+.conn-install-empty p {
+  max-width: 420px;
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+.conn-install-empty-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 8px;
+}
+.conn-install-empty-actions .ghost {
+  background: transparent;
+  border-color: transparent;
+}
+.conn-count {
+  color: var(--text-muted);
+  font-size: 11px;
 }
 .status-pill.muted {
   color: var(--text-muted);

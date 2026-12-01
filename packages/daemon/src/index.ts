@@ -65,7 +65,9 @@ export { registerAuthRoutes, type AuthRoutesOptions } from './auth.js';
 export {
   registerHarnessRoutes,
   stripJsonComments,
+  HARNESS_IDS,
   type HarnessDeps,
+  type HarnessFormat,
   type HarnessInfo,
   type HarnessResult,
   type HarnessResultState,

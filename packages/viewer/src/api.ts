@@ -88,7 +88,7 @@ export type Connections = { url: string; mcp: McpServerConfig | null };
  * `failed` tidak pernah muncul di GET — hanya sebagai `state` hasil POST (`HarnessResult`).
  */
 export type HarnessState = 'installed' | 'not-installed' | 'not-found' | 'manual';
-export type HarnessFormat = 'json' | 'toml' | 'jsonc' | 'manual';
+export type HarnessFormat = 'json' | 'toml' | 'jsonc' | 'yaml' | 'manual';
 export type HarnessInfo = {
   id: string;
   label: string;
@@ -100,6 +100,8 @@ export type HarnessInfo = {
   format: HarnessFormat;
   preview: string | null;
   linesAdded: number;
+  /** File config sudah ada (daemon lama tidak mengirim → anggap ada). `false` = Install membuatnya. */
+  configExists?: boolean;
 };
 /** Hasil `POST /viewer/connections/harnesses/:id/install|uninstall`; `message` terisi saat `state:'failed'`. */
 export type HarnessResult = { id: string; state: HarnessState | 'failed'; message?: string; backup?: string };

@@ -62,11 +62,29 @@ async function setup(env: NodeJS.ProcessEnv = {}, platform: NodeJS.Platform = 'w
 const row = async (t: Setup, id: string) => (await t.harnesses()).find((h) => h.id === id)!;
 
 describe('GET /viewer/connections/harnesses', () => {
-  it('home kosong → 4 harness not-found + other manual; preview berisi entri MCP', async () => {
+  it('home kosong → 16 harness not-found + other manual; empat lama di depan; preview berisi entri MCP', async () => {
     const t = await setup();
     const list = await t.harnesses();
-    expect(list.map((h) => h.id)).toEqual(['claude-code', 'codex', 'pi', 'opencode', 'other']);
-    for (const id of ['claude-code', 'codex', 'pi', 'opencode']) {
+    expect(list.map((h) => h.id)).toEqual([
+      'claude-code',
+      'codex',
+      'pi',
+      'opencode',
+      'amp',
+      'claude-desktop',
+      'cline',
+      'continue',
+      'cursor',
+      'gemini-cli',
+      'goose',
+      'junie',
+      'kiro',
+      'vscode',
+      'windsurf',
+      'zed',
+      'other',
+    ]);
+    for (const id of list.filter((h) => h.id !== 'other').map((h) => h.id)) {
       expect(list.find((h) => h.id === id)).toMatchObject({ state: 'not-found', detected: false, installed: false });
     }
     expect(list.find((h) => h.id === 'other')).toMatchObject({ state: 'manual', configPath: null, format: 'manual', preview: null, linesAdded: 0 });

@@ -1,7 +1,8 @@
-// Halaman Connections → "Install in an agent" (story 8.11): baris per harness dengan 5 state, dialog Confirm
-// (path + "Adds N lines" + pratinjau) → POST install → pill Installed + toast Undo (revert + Rescan), baris
-// Failed bila install gagal, menu More (Open config file / Remove), dan dialog Manual setup berisi Setup Card.
-// Daemon diganti `dom().daemon` (FakeDaemon) per route.
+// Halaman Connections → "Install in an agent" (story 8.11 + spec-agent-install-acp): katalog harness dengan logo,
+// urutan terinstal → terdeteksi → tidak terdeteksi + header grup sticky, footer "Other MCP client" tersemat,
+// state baris A–K board pe7T3 (Installed, just-now, Not installed, will be created, Installing, Failed, Not found
+// + "Get <app>", Other, header grup, skeleton), state kosong/gagal muat, dialog Confirm → POST install → toast
+// Undo, menu More, dan dialog Manual setup. Daemon diganti `dom().daemon` (FakeDaemon) per route.
 import { waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { Connections } from './Connections';
@@ -20,6 +21,7 @@ type Row = {
   format: string;
   preview: string | null;
   linesAdded: number;
+  configExists?: boolean;
 };
 
 const row = (id: string, label: string, p: Partial<Row> = {}): Row => ({
@@ -33,24 +35,31 @@ const row = (id: string, label: string, p: Partial<Row> = {}): Row => ({
   format: 'json',
   preview: `{ "mcpServers": { "lakar": { "command": "node" } } }`,
   linesAdded: 7,
+  configExists: true,
   ...p,
 });
 
+const notFound = (id: string, label: string) => row(id, label, { state: 'not-found', detected: false, preview: null, linesAdded: 0, configExists: false });
+const OTHER = row('other', 'Other MCP client', { state: 'manual', configPath: null, detected: false, format: 'manual', preview: null, linesAdded: 0, configExists: false });
+
+/** Urutan respons daemon (empat lama dulu) sengaja tidak terurut — viewer yang mengurutkan. */
 const ROWS: Row[] = [
   row('claude-code', 'Claude Code'),
   row('codex', 'Codex', { state: 'installed', installed: true, matches: true, configPath: '/home/u/.codex/config.toml', format: 'toml', preview: '[mcp_servers.lakar]' }),
-  row('pi', 'Pi', { state: 'not-found', detected: false, preview: null, linesAdded: 0 }),
-  row('opencode', 'OpenCode', { state: 'not-found', detected: false, preview: null, linesAdded: 0 }),
-  row('other', 'Other MCP client', { state: 'manual', configPath: null, detected: false, format: 'manual', preview: null, linesAdded: 0 }),
+  notFound('pi', 'Pi'),
+  notFound('opencode', 'OpenCode'),
+  row('vscode', 'VS Code', { configPath: '/home/u/.config/Code/User/mcp.json', configExists: false, format: 'jsonc' }),
+  notFound('amp', 'Amp'),
+  OTHER,
 ];
 
 /** Daemon tiruan untuk halaman Connections; `rows`/`installResult` bisa diganti per tes. */
-function daemon(opts: { rows?: Row[]; installResult?: unknown; revertResult?: unknown; uninstallResult?: unknown; revealResult?: unknown } = {}) {
+function daemon(opts: { rows?: () => Row[]; installResult?: () => unknown; revertResult?: unknown; uninstallResult?: unknown; revealResult?: unknown } = {}) {
   const d = dom().daemon;
   d.on('GET', '/viewer/connections', () => ({ url: 'http://127.0.0.1:7466', mcp: MCP }));
   d.on('GET', '/status', () => ({ version: '0.0.0-test', host: '127.0.0.1', port: 7466, dataDir: '/data', node: 'v26.5.0', pool: { size: 1, ready: 1 } }));
-  d.on('GET', '/viewer/connections/harnesses', () => ({ harnesses: opts.rows ?? ROWS }));
-  d.on('POST', /^\/viewer\/connections\/harnesses\/([^/]+)\/install$/, (_req, m) => opts.installResult ?? { id: m[1], state: 'installed', backup: '/home/u/.config/claude-code.json.bak' });
+  d.on('GET', '/viewer/connections/harnesses', () => ({ harnesses: opts.rows?.() ?? ROWS }));
+  d.on('POST', /^\/viewer\/connections\/harnesses\/([^/]+)\/install$/, (_req, m) => opts.installResult?.() ?? { id: m[1], state: 'installed', backup: '/home/u/.config/claude-code.json.bak' });
   d.on('POST', /^\/viewer\/connections\/harnesses\/([^/]+)\/uninstall$/, (_req, m) => opts.uninstallResult ?? { id: m[1], state: 'not-installed' });
   d.on('POST', /^\/viewer\/connections\/harnesses\/([^/]+)\/revert$/, (_req, m) => opts.revertResult ?? { id: m[1], restored: true });
   d.on('POST', /^\/viewer\/connections\/harnesses\/([^/]+)\/reveal$/, (_req, m) => opts.revealResult ?? { id: m[1], opened: true });
@@ -60,39 +69,126 @@ function daemon(opts: { rows?: Row[]; installResult?: unknown; revertResult?: un
 const posts = (action: string) => dom().daemon.find('POST', new RegExp(`^/viewer/connections/harnesses/[^/]+/${action}$`));
 const scans = () => dom().daemon.find('GET', '/viewer/connections/harnesses');
 
+/** Semua baris (daftar ter-scroll lalu footer), urut DOM. */
+const rowEls = () => [...document.querySelectorAll<HTMLElement>('.conn-installs .conn-install[data-harness]')];
+const labels = () => rowEls().map((r) => r.querySelector('.conn-install-title strong')!.textContent);
+const rowOf = (id: string) => document.querySelector<HTMLElement>(`.conn-install[data-harness="${id}"]`)!;
+const pillOf = (id: string) => rowOf(id).querySelector('.status-pill')?.textContent ?? '';
+const buttonIn = (el: Element, text: string) => [...el.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent?.includes(text))!;
+
 async function loaded() {
-  await waitFor(() => expect(document.querySelector('.conn-install')).not.toBeNull());
+  await waitFor(() => expect(document.querySelector('.conn-install-scroll .conn-install')).not.toBeNull());
 }
 
-describe('Install in an agent — baris state', () => {
-  it('satu baris per harness: pill + aksi per state, Install nonaktif untuk Not found', async () => {
+describe('Install in an agent — urutan + baris state', () => {
+  it('terinstal → terdeteksi → tidak terdeteksi (alfabetis per grup); header "Detected n"/"Not detected n"; Other di footer', async () => {
     daemon();
     renderUi(<Connections />);
     await loaded();
-    const rows = [...document.querySelectorAll('.conn-install')];
-    expect(rows).toHaveLength(5);
-    expect(rows.map((r) => r.querySelector('.conn-install-title strong')!.textContent)).toEqual(['Claude Code', 'Codex', 'Pi', 'OpenCode', 'Other MCP client']);
-    const pillText = (r: Element) => r.querySelector('.status-pill')?.textContent ?? '';
-    expect(pillText(rows[0]!)).toBe('Not installed');
-    expect(pillText(rows[1]!)).toBe('Installed');
-    expect(pillText(rows[2]!)).toBe('Not found');
-    expect(pillText(rows[4]!)).toBe(''); // manual: tanpa pill
-    // not-found: hint + Install nonaktif (opacity .35 via disabled).
-    expect(rows[2]!.querySelector('.conn-install-sub')!.textContent).toBe('Install Pi on this computer, then Rescan.');
-    const disabledInstall = rows[2]!.querySelector<HTMLButtonElement>('.conn-install-actions .btn')!;
-    expect(disabledInstall).toBeDisabled();
-    // installed: Reinstall + tombol More.
-    expect([...rows[1]!.querySelectorAll('button')].map((b) => b.textContent)).toContain('Reinstall');
-    expect(rows[4]!.querySelector('button')!.textContent).toBe('Set up manually');
+    expect(labels()).toEqual(['Codex', 'Claude Code', 'VS Code', 'Amp', 'OpenCode', 'Pi', 'Other MCP client']);
+    expect([...document.querySelectorAll('.conn-group-head')].map((h) => h.textContent)).toEqual(['Detected 3', 'Not detected 3']);
+    // Other tidak ikut viewport scroll: footer tersemat di luarnya.
+    expect(document.querySelector('.conn-install-scroll [data-harness="other"]')).toBeNull();
+    expect(document.querySelector('.conn-install-footer [data-harness="other"]')).not.toBeNull();
+  });
+
+  it('state baris: pill, path, "will be created", Get <app> ↗ untuk Not found, logo per harness', async () => {
+    daemon();
+    renderUi(<Connections />);
+    await loaded();
+    expect(pillOf('codex')).toBe('Installed');
+    expect(pillOf('claude-code')).toBe('Not installed');
+    expect(pillOf('pi')).toBe('Not found');
+    expect(pillOf('other')).toBe('');
+    // A: Installed → Reinstall + More; path dengan tooltip penuh, nama file utuh.
+    expect(buttonIn(rowOf('codex'), 'Reinstall')).toBeTruthy();
+    expect(rowOf('codex').querySelector('button.icon-btn')!.getAttribute('aria-label')).toBe('Codex actions');
+    const path = rowOf('codex').querySelector('.conn-path')!;
+    expect(path.getAttribute('title')).toBe('/home/u/.codex/config.toml');
+    expect(path.querySelector('.conn-path-file')!.textContent).toBe('config.toml');
+    // D: terdeteksi tanpa file config → Install membuatnya.
+    expect(rowOf('vscode').querySelector('.conn-install-sub')!.textContent).toBe('/home/u/.config/Code/User/mcp.json · will be created');
+    expect(rowOf('claude-code').querySelector('.conn-install-sub')!.textContent).not.toContain('will be created');
+    // G: Not found → tile redup, path yang dicek, tautan produk (bukan tombol Install nonaktif).
+    expect(rowOf('pi').querySelector('.conn-install-icon.dim')).not.toBeNull();
+    const get = rowOf('pi').querySelector<HTMLAnchorElement>('a.conn-get')!;
+    expect(get.textContent).toBe('Get Pi');
+    expect(get.href).toBe('https://pi.dev/');
+    expect(get.target).toBe('_blank');
+    expect(get.rel).toContain('noopener');
+    expect(rowOf('pi').querySelector('button')).toBeNull();
+    // Logo: mark warna satu <img>, mark monokrom dua varian tema; Other = ikon plug.
+    expect(rowOf('claude-code').querySelectorAll('img.conn-logo')).toHaveLength(1);
+    expect([...rowOf('codex').querySelectorAll('img.conn-logo')].map((i) => i.className)).toEqual(['conn-logo on-dark', 'conn-logo on-light']);
+    expect(rowOf('other').querySelector('img')).toBeNull();
+    expect(rowOf('other').querySelector('.conn-install-icon svg')).not.toBeNull();
+    // I: Other → Set up manually, detail tetap.
+    expect(rowOf('other').querySelector('.conn-install-sub')!.textContent).toBe('Any MCP-compatible client');
+    expect(rowOf('other').querySelector('button')!.textContent).toBe('Set up manually');
+  });
+
+  it('header grup disembunyikan bila hanya satu grup berisi', async () => {
+    daemon({ rows: () => [row('cursor', 'Cursor'), row('amp', 'Amp'), OTHER] });
+    renderUi(<Connections />);
+    await loaded();
+    expect(document.querySelector('.conn-group-head')).toBeNull();
+    expect(labels()).toEqual(['Amp', 'Cursor', 'Other MCP client']);
+  });
+
+  it('K: muat pertama → baris skeleton + footer Other sudah bisa dipakai', async () => {
+    let release: () => void = () => {};
+    const gate = new Promise<void>((r) => (release = r));
+    const d = daemon();
+    d.on('GET', '/viewer/connections/harnesses', async () => {
+      await gate;
+      return { harnesses: ROWS };
+    });
+    renderUi(<Connections />);
+    await waitFor(() => expect(document.querySelectorAll('.conn-install-skeletons .skeleton-row')).toHaveLength(4));
+    expect(document.querySelector('.conn-install-footer [data-harness="other"] button')!.textContent).toBe('Set up manually');
+    release();
+    await loaded();
+    expect(document.querySelector('.conn-install-skeletons')).toBeNull();
+  });
+
+  it('gagal muat → pesan + Try again; footer Other tetap ada', async () => {
+    const d = daemon();
+    d.on('GET', '/viewer/connections/harnesses', () => {
+      throw fail('INTERNAL', 500, 'lakard did not respond');
+    });
+    renderUi(<Connections />);
+    const alert = await waitFor(() => {
+      const a = [...document.querySelectorAll('[role="alert"]')].find((e) => e.textContent?.includes("Couldn't load harnesses"));
+      expect(a).toBeTruthy();
+      return a!;
+    });
+    expect(buttonIn(alert, 'Try again')).toBeTruthy();
+    expect(document.querySelector('.conn-install-skeletons')).toBeNull();
+    expect(document.querySelector('.conn-install-footer [data-harness="other"]')).not.toBeNull();
+  });
+
+  it('kosong (tak ada yang terdeteksi) → ajakan + "Show supported harnesses" membuka daftar', async () => {
+    daemon({ rows: () => [notFound('zed', 'Zed'), notFound('amp', 'Amp'), OTHER] });
+    const { user } = renderUi(<Connections />);
+    await waitFor(() => expect(document.querySelector('.conn-install-empty')).not.toBeNull());
+    const empty = document.querySelector('.conn-install-empty')!;
+    expect(empty.textContent).toContain('No agents found on this computer');
+    expect(empty.textContent).toContain('Lakar looks for 2 supported harnesses');
+    expect(document.querySelector('.conn-install-scroll')).toBeNull();
+    const toggle = buttonIn(empty, 'Show supported harnesses');
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    await user.click(toggle);
+    await loaded();
+    expect(labels()).toEqual(['Amp', 'Zed', 'Other MCP client']);
   });
 });
 
 describe('Install in an agent — alur', () => {
   it('Install → dialog Confirm (path, "Adds N lines", pratinjau) → POST → pill Installed + toast Undo → revert + Rescan', async () => {
-    const d = daemon();
+    daemon();
     const { user } = renderUi(<Connections />);
     await loaded();
-    await user.click([...document.querySelectorAll('.conn-install')][0]!.querySelector('button.btn')!);
+    await user.click(buttonIn(rowOf('claude-code'), 'Install'));
     // Dialog Confirm: label dialog, path file, badge baris, pratinjau, catatan backup.
     const dialog = await waitFor(() => document.querySelector('[role="dialog"]'));
     expect(dialog!.getAttribute('aria-label')).toBe('Install in Claude Code');
@@ -103,61 +199,98 @@ describe('Install in an agent — alur', () => {
     await user.click([...dialog!.querySelectorAll('button')].find((b) => b.textContent === 'Install')!);
     await waitFor(() => expect(posts('install')).toHaveLength(1));
     expect(posts('install')[0]!.path).toBe('/viewer/connections/harnesses/claude-code/install');
-    // Baris jadi Installed + toast dengan Undo.
-    await waitFor(() => expect(document.querySelectorAll('.conn-install')[0]!.querySelector('.status-pill')!.textContent).toBe('Installed'));
+    // B: Installed + detail "Added just now"; baris tidak pindah posisi sebelum Rescan.
+    await waitFor(() => expect(pillOf('claude-code')).toBe('Installed'));
+    expect(rowOf('claude-code').querySelector('.conn-install-sub')!.textContent).toBe('Added just now · restart Claude Code to connect');
+    expect(labels()).toEqual(['Codex', 'Claude Code', 'VS Code', 'Amp', 'OpenCode', 'Pi', 'Other MCP client']);
     const toast = document.querySelector('.toast')!;
     expect(toast.textContent).toContain('Installed in Claude Code');
-    const undo = [...toast.querySelectorAll('button')].find((b) => b.textContent === 'Undo')!;
-    await user.click(undo);
+    await user.click(buttonIn(toast, 'Undo'));
     await waitFor(() => expect(posts('revert')).toHaveLength(1));
     await waitFor(() => expect(scans().length).toBeGreaterThanOrEqual(2)); // Rescan sesudah revert
-    await waitFor(() => expect(document.querySelectorAll('.conn-install')[0]!.querySelector('.status-pill')!.textContent).toBe('Not installed'));
-    void d;
+    await waitFor(() => expect(pillOf('claude-code')).toBe('Not installed'));
   });
 
-  it('install gagal → baris Failed: pesan + "Nothing was changed." + Set up manually/Try again', async () => {
-    daemon({ installResult: { id: 'claude-code', state: 'failed', message: 'file config bukan JSON valid' } });
+  it('dialog Confirm untuk file yang belum ada: teks "creates", tanpa catatan .bak', async () => {
+    daemon();
     const { user } = renderUi(<Connections />);
     await loaded();
-    await user.click([...document.querySelectorAll('.conn-install')][0]!.querySelector('button.btn')!);
+    await user.click(buttonIn(rowOf('vscode'), 'Install'));
+    const dialog = await waitFor(() => document.querySelector('[role="dialog"]'));
+    expect(dialog!.textContent).toContain('Lakar creates this config file');
+    expect(dialog!.textContent).not.toContain('.bak');
+  });
+
+  it('E: selama POST install tombol baris "Installing…"; Rescan sesudahnya mengurutkan ulang', async () => {
+    let release: () => void = () => {};
+    const gate = new Promise<void>((r) => (release = r));
+    let installed = false;
+    daemon({
+      rows: () => ROWS.map((r) => (installed && r.id === 'vscode' ? { ...r, state: 'installed', installed: true, matches: true, configExists: true } : r)),
+      installResult: () => gate.then(() => ((installed = true), { id: 'vscode', state: 'installed' })),
+    });
+    const { user } = renderUi(<Connections />);
+    await loaded();
+    await user.click(buttonIn(rowOf('vscode'), 'Install'));
     const dialog = await waitFor(() => document.querySelector('[role="dialog"]'));
     await user.click([...dialog!.querySelectorAll('button')].find((b) => b.textContent === 'Install')!);
-    const claudeRow = await waitFor(() => {
-      const r = [...document.querySelectorAll('.conn-install')][0]!;
-      expect(r.querySelector('.status-pill')!.textContent).toBe('Failed');
-      return r;
-    });
-    expect(claudeRow.querySelector('.conn-install-sub')!.textContent).toContain('file config bukan JSON valid');
-    expect(claudeRow.querySelector('.conn-install-sub')!.textContent).toContain('Nothing was changed.');
-    expect([...claudeRow.querySelectorAll('button')].map((b) => b.textContent)).toEqual(['Set up manually', 'Try again']);
+    await waitFor(() => expect(rowOf('vscode').querySelector('.conn-install-actions button')!.textContent).toBe('Installing…'));
+    expect(rowOf('vscode').querySelector('.conn-install-actions button')).toBeDisabled();
+    release();
+    await waitFor(() => expect(pillOf('vscode')).toBe('Installed'));
+    expect(labels().slice(0, 3)).toEqual(['Codex', 'Claude Code', 'VS Code']); // di tempat
+    await user.click(buttonIn(document.querySelector('.conn-section-head')!, 'Rescan'));
+    await waitFor(() => expect(labels().slice(0, 3)).toEqual(['Codex', 'VS Code', 'Claude Code']));
   });
 
-  it('menu More pada baris Installed: Open config file → POST reveal; Remove → POST uninstall', async () => {
+  it('F: install gagal → baris Failed: pesan + "Nothing was changed." + Set up manually (harness terpilih) / Try again', async () => {
+    daemon({ installResult: () => ({ id: 'claude-code', state: 'failed', message: 'file config bukan JSON valid' }) });
+    const { user } = renderUi(<Connections />);
+    await loaded();
+    await user.click(buttonIn(rowOf('claude-code'), 'Install'));
+    const dialog = await waitFor(() => document.querySelector('[role="dialog"]'));
+    await user.click([...dialog!.querySelectorAll('button')].find((b) => b.textContent === 'Install')!);
+    await waitFor(() => expect(pillOf('claude-code')).toBe('Failed'));
+    const r = rowOf('claude-code');
+    expect(r.classList.contains('failed')).toBe(true);
+    expect(r.querySelector('.conn-install-sub')!.textContent).toBe('file config bukan JSON valid. Nothing was changed.');
+    expect([...r.querySelectorAll('button')].map((b) => b.textContent)).toEqual(['Set up manually', 'Try again']);
+    await user.click(buttonIn(r, 'Set up manually'));
+    const manual = await waitFor(() => document.querySelector('[role="dialog"][aria-label="Manual setup"]'));
+    expect(manual!.querySelector<HTMLSelectElement>('select')!.value).toBe('claude-code');
+    expect(manual!.querySelector('.conn-code-file')!.textContent).toBe('/home/u/.config/claude-code.json');
+  });
+
+  it('menu More pada baris Installed: Open config file → POST reveal; Remove → POST uninstall (baris tetap di tempat)', async () => {
     daemon();
     const { user } = renderUi(<Connections />);
     await loaded();
-    const codexRow = document.querySelectorAll('.conn-install')[1]!;
-    await user.click(codexRow.querySelector('button.icon-btn')!);
+    await user.click(rowOf('codex').querySelector('button.icon-btn')!);
     const menu = await waitFor(() => document.querySelector('[role="menu"]'));
-    await user.click([...menu!.querySelectorAll('button')].find((b) => b.textContent?.includes('Open config file'))!);
+    await user.click(buttonIn(menu!, 'Open config file'));
     await waitFor(() => expect(posts('reveal')).toHaveLength(1));
-    // Remove: buka menu lagi lalu klik item Remove.
-    await user.click(codexRow.querySelector('button.icon-btn')!);
+    await user.click(rowOf('codex').querySelector('button.icon-btn')!);
     const menu2 = await waitFor(() => document.querySelector('[role="menu"]'));
-    await user.click([...menu2!.querySelectorAll('button')].find((b) => b.textContent?.includes('Remove'))!);
+    await user.click(buttonIn(menu2!, 'Remove'));
     await waitFor(() => expect(posts('uninstall')).toHaveLength(1));
-    await waitFor(() => expect(document.querySelectorAll('.conn-install')[1]!.querySelector('.status-pill')!.textContent).toBe('Not installed'));
+    await waitFor(() => expect(pillOf('codex')).toBe('Not installed'));
+    expect(labels()[0]).toBe('Codex');
   });
 
-  it('Set up manually → dialog Manual setup berisi tab harness + snippet (Setup Card lama)', async () => {
+  it('Set up manually (Other) → dialog Manual setup: pemilih 17 harness + snippet', async () => {
     daemon();
     const { user } = renderUi(<Connections />);
     await loaded();
-    await user.click([...document.querySelectorAll('.conn-install')][4]!.querySelector('button')!);
+    await user.click(rowOf('other').querySelector('button')!);
     const dialog = await waitFor(() => document.querySelector('[role="dialog"]'));
     expect(dialog!.getAttribute('aria-label')).toBe('Manual setup');
-    expect([...dialog!.querySelectorAll('[role="tab"]')].map((t) => t.textContent)).toEqual(['Claude Code', 'Codex', 'Pi', 'OpenCode', 'Other MCP client']);
-    expect(dialog!.querySelector('code')!.textContent).toContain('mcpServers');
+    const select = dialog!.querySelector<HTMLSelectElement>('select[aria-label="Harness"]')!;
+    const options = [...select.options].map((o) => o.textContent);
+    expect(options).toHaveLength(17);
+    expect(options[options.length - 1]).toBe('Other MCP client');
+    expect(dialog!.querySelector('code')!.textContent).toContain('amp.mcpServers');
+    await user.selectOptions(select, 'goose');
+    expect(dialog!.querySelector('code')!.textContent).toContain('extensions:');
     expect(dialog!.querySelector('code')!.textContent).toContain('LAKAR_URL');
   });
 
@@ -166,7 +299,7 @@ describe('Install in an agent — alur', () => {
     const { user } = renderUi(<Connections />);
     await loaded();
     const before = scans().length;
-    await user.click([...document.querySelectorAll('button')].find((b) => b.textContent?.includes('Rescan'))!);
+    await user.click(buttonIn(document.querySelector('.conn-section-head')!, 'Rescan'));
     await waitFor(() => expect(scans().length).toBeGreaterThan(before));
   });
 });

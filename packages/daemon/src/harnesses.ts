@@ -1,6 +1,8 @@
 // Route `/viewer/connections/harnesses*` (halaman Connections → "Install in an agent"): deteksi harness yang
-// terpasang di mesin lalu pasang/hapus/pulihkan entri server MCP `lakar` di file config-nya (Claude Code,
-// Codex, Pi, OpenCode). Semua tulis memakai backup `<file>.bak` byte-identik + `writeFileAtomic` (assets.ts),
+// terpasang di mesin lalu pasang/hapus/pulihkan entri server MCP `lakar` di file config-nya. Katalog 16 harness
+// (spec-agent-install-acp): empat lama (Claude Code, Codex, Pi, OpenCode) + Amp, Claude Desktop, Cline, Continue,
+// Cursor, Gemini CLI, Goose, Junie, Kiro, VS Code, Windsurf, Zed — id baru aditif. Tiap format file (JSON, JSONC,
+// TOML, YAML) punya codec murni (scan/merge/strip). Semua tulis memakai backup `<file>.bak` byte-identik + `writeFileAtomic` (assets.ts),
 // dan merge tidak menimpa key/section lain. Kegagalan sebelum tulis tidak mengubah apa pun ("Nothing was
 // changed"). Deteksi = file config atau marker-dir/env-override ada (binary di PATH tidak dicek — Rescan murah).
 // Semua deteksi/IO lewat `deps` yang diinjeksikan (home/env/platform/fs/reveal) supaya tes memakai home palsu
@@ -15,11 +17,17 @@ import type { FastifyInstance, FastifyReply } from 'fastify';
 import { LakarError, errorMessage } from '@lakar/schema';
 import { writeFileAtomic } from './assets.js';
 import { resolveMcpEntry, resolveMcpNode, type McpServerConfig } from './connections.js';
+import { getPath, jsoncDelete, jsoncSet, parseJsonc } from './harness-jsonc.js';
+import { continueBlock, continueServers, gooseEntryLines, yamlDeleteEntry, yamlEntryMatches, yamlGetEntry, yamlSetEntry } from './harness-yaml.js';
+
+export { stripJsonComments } from './harness-jsonc.js';
 
 /** State baris harness (GET): `failed` hanya muncul sebagai hasil POST (bukan hasil scan). */
 export type HarnessState = 'installed' | 'not-installed' | 'not-found' | 'manual';
 /** State hasil POST install/uninstall. */
 export type HarnessResultState = HarnessState | 'failed';
+/** Format file config; `yaml` aditif (Goose, Continue). */
+export type HarnessFormat = 'json' | 'toml' | 'jsonc' | 'yaml' | 'manual';
 
 export type HarnessInfo = {
   id: string;
@@ -31,11 +39,13 @@ export type HarnessInfo = {
   installed: boolean;
   /** Entri `lakar` di config sama dengan entri MCP yang akan ditulis sekarang. */
   matches: boolean;
-  format: 'json' | 'toml' | 'jsonc' | 'manual';
+  format: HarnessFormat;
   /** Snippet yang ditambahkan (untuk dialog Confirm); null bila entry MCP tidak ada. */
   preview: string | null;
   /** Jumlah baris `preview` (badge "Adds N lines"). */
   linesAdded: number;
+  /** File config sudah ada (aditif). Terdeteksi tanpa file → Install membuatnya ("will be created"). */
+  configExists: boolean;
 };
 
 export type HarnessResult = { id: string; state: HarnessResultState; message?: string; backup?: string };
@@ -216,49 +226,13 @@ function scanCodexToml(text: string, mcp: McpServerConfig | null): { installed: 
   }
 }
 
-// ---- Bantu JSON / JSONC ----
+// ---- Bantu JSON / JSONC (bentuk lama: parse → merge → tulis ulang JSON rapi) ----
 
-/** Buang komentar `//` dan blok komentar di luar string (JSONC opencode); posisi lain dipertahankan. */
-export function stripJsonComments(text: string): string {
-  let out = '';
-  let i = 0;
-  let inStr = false;
-  while (i < text.length) {
-    const c = text[i]!;
-    if (inStr) {
-      out += c;
-      if (c === '\\') out += text[++i] ?? '';
-      else if (c === '"') inStr = false;
-      i++;
-      continue;
-    }
-    if (c === '"') {
-      inStr = true;
-      out += c;
-      i++;
-      continue;
-    }
-    if (c === '/' && text[i + 1] === '/') {
-      while (i < text.length && text[i] !== '\n') i++;
-      continue;
-    }
-    if (c === '/' && text[i + 1] === '*') {
-      i += 2;
-      while (i < text.length && !(text[i] === '*' && text[i + 1] === '/')) i++;
-      i += 2;
-      continue;
-    }
-    out += c;
-    i++;
-  }
-  return out;
-}
-
-/** Parse JSON/JSONC jadi objek; rusak atau bukan objek → null. */
+/** Parse JSON/JSONC jadi objek; rusak atau bukan objek → null. JSONC menoleransi komentar dan trailing comma. */
 function parseObject(text: string, jsonc: boolean): Record<string, unknown> | null {
+  if (jsonc) return asObject(parseJsonc(text));
   try {
-    const parsed = JSON.parse(jsonc ? stripJsonComments(text) : text) as unknown;
-    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? (parsed as Record<string, unknown>) : null;
+    return asObject(JSON.parse(text) as unknown);
   } catch {
     return null;
   }
@@ -266,128 +240,374 @@ function parseObject(text: string, jsonc: boolean): Record<string, unknown> | nu
 
 const asObject = (v: unknown): Record<string, unknown> | null => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : null);
 
-/** Gabung entri `mcpServers.lakar` (json) atau `mcp.servers.lakar` (jsonc) ke objek; key lain utuh. */
-function mergeObject(obj: Record<string, unknown>, entry: unknown, jsonc: boolean): string {
-  if (jsonc) {
-    const mcpSection = { ...(asObject(obj.mcp) ?? {}) };
-    const servers = { ...(asObject(mcpSection.servers) ?? {}) };
-    servers.lakar = entry;
-    mcpSection.servers = servers;
-    obj.mcp = mcpSection;
-  } else {
-    const servers = { ...(asObject(obj.mcpServers) ?? {}) };
-    servers.lakar = entry;
-    obj.mcpServers = servers;
+/** Bungkus `value` di bawah `path` (`['mcp','servers']` → `{mcp:{servers:value}}`). */
+const nest = (path: readonly string[], value: unknown): unknown => path.reduceRight<unknown>((v, k) => ({ [k]: v }), value);
+
+/** `obj` di `path` hanya berisi satu key di tiap level dan berakhir di `{lakar}` (file buatan install). */
+function containsOnlyLakar(obj: unknown, path: readonly string[]): boolean {
+  let cur = asObject(obj);
+  for (const k of [...path, 'lakar']) {
+    if (!cur || Object.keys(cur).length !== 1 || !(k in cur)) return false;
+    if (k === 'lakar') return true;
+    cur = asObject(cur[k]);
   }
-  return `${JSON.stringify(obj, null, 2)}\n`;
+  return false;
 }
 
-/** Hapus entri `lakar`; `changed` false bila entri tidak ada (tidak ada yang ditulis). */
-function stripObject(obj: Record<string, unknown>, jsonc: boolean): boolean {
-  const servers = jsonc ? asObject(asObject(obj.mcp)?.servers) : asObject(obj.mcpServers);
-  if (!servers || !('lakar' in servers)) return false;
-  delete servers.lakar;
-  return true;
-}
-
-/** `obj` hanya berisi entri `lakar` (file yang memang dibuat install; aman dihapus saat revert tanpa `.bak`). */
-function containsOnlyLakar(obj: Record<string, unknown>, jsonc: boolean): boolean {
-  if (Object.keys(obj).length !== 1) return false;
-  if (jsonc) {
-    const mcp = asObject(obj.mcp);
-    if (!mcp || Object.keys(mcp).length !== 1) return false;
-    const servers = asObject(mcp.servers);
-    return !!servers && Object.keys(servers).length === 1 && 'lakar' in servers;
-  }
-  const servers = asObject(obj.mcpServers);
-  return !!servers && Object.keys(servers).length === 1 && 'lakar' in servers;
-}
-
-/** `installed`/`matches` entri `lakar` di objek yang sudah diparse. */
-function scanObject(obj: Record<string, unknown> | null, entry: Record<string, unknown> | null, jsonc: boolean): { installed: boolean; matches: boolean } {
-  const servers = obj ? (jsonc ? asObject(asObject(obj.mcp)?.servers) : asObject(obj.mcpServers)) : null;
-  const lakar = servers ? asObject(servers.lakar) : null;
+/** `installed`/`matches` entri `lakar` di bawah `path` objek hasil parse. */
+function scanParsed(obj: unknown, path: readonly string[], entry: Record<string, unknown> | null): { installed: boolean; matches: boolean } {
+  const lakar = asObject(getPath(obj, [...path, 'lakar']));
   if (!lakar) return { installed: false, matches: false };
   return { installed: true, matches: entry !== null && deepEqual(lakar, entry) };
 }
 
+/** Level path pertama yang sudah ada tapi bukan objek (mis. `mcpServers: []`); null bila semua objek/absen. */
+function nonObjectAt(obj: Record<string, unknown>, path: readonly string[]): string | null {
+  let cur: unknown = obj;
+  for (let k = 0; k < path.length; k++) {
+    const next = (cur as Record<string, unknown>)[path[k]!];
+    if (next === undefined) return null;
+    if (!asObject(next)) return path.slice(0, k + 1).join('.');
+    cur = next;
+  }
+  return null;
+}
+
+// ---- Codec per format file config ----
+
+type Scan = { installed: boolean; matches: boolean };
+type Merge = { ok: true; out: string } | { ok: false; message: string };
+/** null = tidak ada entri lakar (tidak ditulis); `out:null` = hapus file (file blok milik Lakar). */
+type Strip = { ok: true; out: string | null } | { ok: false; message: string } | null;
+
+/** Cara membaca/menulis entri `lakar` di satu jenis file config. Semua murni (teks masuk, teks keluar). */
+type Codec = {
+  format: HarnessFormat;
+  scan: (text: string, mcp: McpServerConfig | null) => Scan;
+  /** `text` undefined = file belum ada. */
+  merge: (text: string | undefined, mcp: McpServerConfig) => Merge;
+  strip: (text: string) => Strip;
+  /** File hanya berisi entri lakar (revert tanpa `.bak` boleh menghapusnya). */
+  onlyLakar: (text: string) => boolean;
+  preview: (mcp: McpServerConfig) => string;
+};
+
+const invalid = (label: string) => `file config bukan ${label} valid`;
+const notObject = (at: string) => `${at} di file config bukan objek; sunting manual`;
+
+/** Codec bentuk lama (claude-code, pi, opencode): parse → set → tulis ulang JSON rapi 2 spasi. */
+function objectCodec(format: 'json' | 'jsonc', path: readonly string[], entry: (mcp: McpServerConfig) => Record<string, unknown>): Codec {
+  const jsonc = format === 'jsonc';
+  const label = jsonc ? 'JSONC' : 'JSON';
+  return {
+    format,
+    scan: (text, mcp) => scanParsed(parseObject(text, jsonc), path, mcp ? entry(mcp) : null),
+    merge: (text, mcp) => {
+      const obj = text === undefined ? {} : parseObject(text, jsonc);
+      if (!obj) return { ok: false, message: invalid(label) };
+      const bad = nonObjectAt(obj, path);
+      if (bad) return { ok: false, message: notObject(bad) };
+      let cur = obj;
+      for (const k of path) cur = cur[k] = { ...(asObject(cur[k]) ?? {}) };
+      cur.lakar = entry(mcp);
+      return { ok: true, out: `${JSON.stringify(obj, null, 2)}\n` };
+    },
+    strip: (text) => {
+      const obj = parseObject(text, jsonc);
+      if (!obj) return { ok: false, message: invalid(label) };
+      const servers = asObject(getPath(obj, path));
+      if (!servers || !('lakar' in servers)) return null;
+      delete servers.lakar;
+      return { ok: true, out: `${JSON.stringify(obj, null, 2)}\n` };
+    },
+    onlyLakar: (text) => containsOnlyLakar(parseObject(text, jsonc), path),
+    preview: (mcp) => JSON.stringify(nest(path, { lakar: entry(mcp) }), null, 2),
+  };
+}
+
+/**
+ * Codec JSON/JSONC dengan edit teks (harness baru): hanya property `lakar` yang disentuh — komentar, urutan key,
+ * dan format file tetap. Trailing comma ditoleransi.
+ */
+function editCodec(format: 'json' | 'jsonc', path: readonly string[], entry: (mcp: McpServerConfig) => Record<string, unknown>): Codec {
+  const label = format === 'jsonc' ? 'JSONC' : 'JSON';
+  const key = [...path, 'lakar'];
+  return {
+    format,
+    scan: (text, mcp) => scanParsed(parseJsonc(text), path, mcp ? entry(mcp) : null),
+    merge: (text, mcp) => {
+      const r = jsoncSet(text, key, entry(mcp));
+      if (r.ok) return r;
+      return { ok: false, message: r.reason === 'syntax' ? invalid(label) : notObject(r.at ?? 'root') };
+    },
+    strip: (text) => {
+      const obj = parseJsonc(text);
+      if (!asObject(obj)) return { ok: false, message: invalid(label) };
+      if (getPath(obj, key) === undefined) return null;
+      const r = jsoncDelete(text, key);
+      return r.ok ? r : { ok: false, message: invalid(label) };
+    },
+    onlyLakar: (text) => containsOnlyLakar(parseJsonc(text), path),
+    preview: (mcp) => JSON.stringify(nest(path, { lakar: entry(mcp) }), null, 2),
+  };
+}
+
+/** Pesan gagal untuk entri lakar bentuk dotted-key TOML (tidak bisa digabung/dihapus blok). */
+const MANUAL_TOML = 'entri lakar memakai bentuk yang tidak bisa ditulis otomatis (dotted-key/inline); sunting manual di file config';
+
+/** Codec TOML codex: blok `[mcp_servers.lakar]` (text surgery). */
+const tomlCodec: Codec = {
+  format: 'toml',
+  scan: (text, mcp) => scanCodexToml(text, mcp),
+  merge: (text, mcp) => {
+    if (text !== undefined && (DOTTED_LAKAR.test(text) || hasInlineCodexLakar(text))) return { ok: false, message: MANUAL_TOML };
+    return mergeCodexToml(text, mcp);
+  },
+  strip: (text) => {
+    if (DOTTED_LAKAR.test(text) || hasInlineCodexLakar(text)) return { ok: false, message: MANUAL_TOML };
+    if (!text.split('\n').some((l) => LAKAR_TABLE_HEADER.test(l))) return null;
+    return { ok: true, out: stripCodexLakar(text) };
+  },
+  onlyLakar: (text) => text.split('\n').some((l) => LAKAR_TABLE_HEADER.test(l)) && stripCodexLakar(text).trim() === '',
+  preview: codexBlock,
+};
+
+const MANUAL_YAML = 'extensions di config.yaml memakai bentuk yang tidak bisa ditulis otomatis; sunting manual di file config';
+
+/** Codec YAML Goose: entri `extensions.lakar` (stdio) di config.yaml; key lain utuh per baris. */
+const gooseCodec: Codec = {
+  format: 'yaml',
+  scan: (text, mcp) => {
+    const block = yamlGetEntry(text, 'extensions', 'lakar');
+    if (block === 'opaque') return { installed: /(^|[\s{,])lakar\s*:/m.test(text), matches: false };
+    return block ? { installed: true, matches: yamlEntryMatches(block, mcp, 'cmd') } : { installed: false, matches: false };
+  },
+  merge: (text, mcp) => {
+    const r = yamlSetEntry(text, 'extensions', 'lakar', (base, unit) => gooseEntryLines(mcp, base, unit));
+    return r.ok ? r : { ok: false, message: MANUAL_YAML };
+  },
+  strip: (text) => {
+    const r = yamlDeleteEntry(text, 'extensions', 'lakar');
+    if (r === null) return null;
+    return r.ok ? r : { ok: false, message: MANUAL_YAML };
+  },
+  onlyLakar: (text) => {
+    const r = yamlDeleteEntry(text, 'extensions', 'lakar');
+    return !!r && r.ok && r.out.trim() === 'extensions: {}';
+  },
+  preview: (mcp) => ['extensions:', ...gooseEntryLines(mcp, '  ', '  ')].join('\n'),
+};
+
+/** Codec file blok Continue: `~/.continue/mcpServers/lakar.yaml` milik Lakar; config.yaml utama tak disentuh. */
+const continueCodec: Codec = {
+  format: 'yaml',
+  scan: (text, mcp) => {
+    const { lakar } = continueServers(text);
+    return lakar ? { installed: true, matches: yamlEntryMatches(lakar, mcp, 'command') } : { installed: false, matches: false };
+  },
+  merge: (_text, mcp) => ({ ok: true, out: continueBlock(mcp) }),
+  strip: (text) => {
+    const { count, lakar } = continueServers(text);
+    if (!lakar) return null;
+    if (count > 1) return { ok: false, message: 'file blok lakar.yaml berisi server lain; sunting manual di file config' };
+    return { ok: true, out: null };
+  },
+  onlyLakar: (text) => {
+    const { count, lakar } = continueServers(text);
+    return count === 1 && lakar !== null;
+  },
+  preview: (mcp) => continueBlock(mcp).trimEnd(),
+};
+
 // ---- Tabel harness ----
 
-type RealFormat = 'json' | 'toml' | 'jsonc';
+/** Entri `{type:'stdio', command, args, env}` VS Code (`servers` di mcp.json, mode agen Copilot). */
+const vscodeEntry = (mcp: McpServerConfig): Record<string, unknown> => ({ type: 'stdio', ...jsonEntry(mcp) });
+/** Entri `context_servers.lakar` Zed (server kustom, bukan ekstensi). */
+const zedEntry = (mcp: McpServerConfig): Record<string, unknown> => ({ source: 'custom', ...jsonEntry(mcp) });
 
 type HarnessDef = {
   id: string;
   label: string;
-  format: RealFormat;
+  codec: Codec;
   /** Path file config target untuk `deps` ini. */
   configPath: (d: HarnessDeps) => string;
   /** Deteksi: file config ada, marker-dir ada, atau env override diset. Binary tidak dicek. */
   detected: (d: HarnessDeps, configPath: string) => boolean;
-  /** Entri yang ditulis/dibandingkan per format. */
-  entry: (mcp: McpServerConfig) => Record<string, unknown>;
-  /** Snippet pratinjau (dialog Confirm + `linesAdded`). */
-  preview: (mcp: McpServerConfig) => string;
+  /** Platform yang punya build resmi; tidak diset = semua. Di luar itu baris tidak dikirim dan POST → 400. */
+  platforms?: readonly NodeJS.Platform[];
 };
 
-const jsonPreview = (mcp: McpServerConfig) => JSON.stringify({ mcpServers: { lakar: jsonEntry(mcp) } }, null, 2);
+/** `%APPDATA%` (Windows) — env bila ada, selain itu `<home>/AppData/Roaming`. */
+const appData = (d: HarnessDeps) => d.env.APPDATA || join(d.home(), 'AppData', 'Roaming');
+/** Direktori config XDG non-Windows (`XDG_CONFIG_HOME` atau `~/.config`). */
+const xdgConfig = (d: HarnessDeps) => d.env.XDG_CONFIG_HOME || join(d.home(), '.config');
+/** Direktori user VS Code (`Code/User`) per OS — juga induk globalStorage ekstensi (Cline). */
+const vscodeUserDir = (d: HarnessDeps) =>
+  d.platform === 'win32'
+    ? join(appData(d), 'Code', 'User')
+    : d.platform === 'darwin'
+      ? join(d.home(), 'Library', 'Application Support', 'Code', 'User')
+      : join(xdgConfig(d), 'Code', 'User');
+/** Deteksi standar: file config ada atau direktori marker ada. */
+const fileOrDir =
+  (marker: (d: HarnessDeps) => string) =>
+  (d: HarnessDeps, file: string): boolean =>
+    d.exists(file) || d.isDir(marker(d));
 
+/**
+ * Empat harness lama (urutan dan bentuk respons tetap), lalu katalog baru urut label. Viewer mengurutkan ulang
+ * (terinstal → terdeteksi → tidak terdeteksi); `other` selalu terakhir. Path per OS mengikuti board I6aHN
+ * `design/agent-install-acp.pen` di lakar-meta.
+ */
 const HARNESS_DEFS: HarnessDef[] = [
   {
     // Claude Code: `CLAUDE_CONFIG_DIR` menggeser home config; marker `~/.claude` atau file `~/.claude.json`.
     id: 'claude-code',
     label: 'Claude Code',
-    format: 'json',
+    codec: objectCodec('json', ['mcpServers'], jsonEntry),
     configPath: (d) => join(d.env.CLAUDE_CONFIG_DIR || d.home(), '.claude.json'),
     detected: (d, file) => !!d.env.CLAUDE_CONFIG_DIR || d.exists(file) || d.isDir(join(d.home(), '.claude')),
-    entry: jsonEntry,
-    preview: jsonPreview,
   },
   {
     // Codex: `CODEX_HOME` menggeser `<dir>/config.toml`; marker `~/.codex`.
     id: 'codex',
     label: 'Codex',
-    format: 'toml',
+    codec: tomlCodec,
     configPath: (d) => join(d.env.CODEX_HOME || join(d.home(), '.codex'), 'config.toml'),
     detected: (d, file) => !!d.env.CODEX_HOME || d.exists(file) || d.isDir(join(d.home(), '.codex')),
-    entry: jsonEntry, // hanya dipakai bentuk {command,args,env} untuk perbandingan (scanCodexToml)
-    preview: codexBlock,
   },
   {
     // Pi coding agent: `PI_CODING_AGENT_DIR` menggeser `<dir>/mcp.json`; marker `~/.pi`.
     id: 'pi',
     label: 'Pi',
-    format: 'json',
+    codec: objectCodec('json', ['mcpServers'], jsonEntry),
     configPath: (d) => join(d.env.PI_CODING_AGENT_DIR || join(d.home(), '.pi', 'agent'), 'mcp.json'),
     detected: (d, file) => !!d.env.PI_CODING_AGENT_DIR || d.exists(file) || d.isDir(join(d.home(), '.pi')),
-    entry: jsonEntry,
-    preview: jsonPreview,
   },
   {
     // OpenCode: `~/.config/opencode/` (Windows sama; non-Windows hormati `XDG_CONFIG_HOME`);
     // `opencode.json` didahulukan dari `opencode.jsonc`. JSONC ditulis balik sebagai JSON rapi.
     id: 'opencode',
     label: 'OpenCode',
-    format: 'jsonc',
+    codec: objectCodec('jsonc', ['mcp', 'servers'], opencodeEntry),
     configPath: (d) => {
-      const dir = d.platform === 'win32' ? join(d.home(), '.config', 'opencode') : join(d.env.XDG_CONFIG_HOME || join(d.home(), '.config'), 'opencode');
+      const dir = d.platform === 'win32' ? join(d.home(), '.config', 'opencode') : join(xdgConfig(d), 'opencode');
       const json = join(dir, 'opencode.json');
       if (d.exists(json)) return json;
       const jsonc = join(dir, 'opencode.jsonc');
       return d.exists(jsonc) ? jsonc : json;
     },
     detected: (d, file) => d.exists(file) || d.isDir(dirname(file)),
-    entry: opencodeEntry,
-    preview: (mcp) => JSON.stringify({ mcp: { servers: { lakar: opencodeEntry(mcp) } } }, null, 2),
+  },
+  {
+    // Amp: `~/.config/amp/settings.json` di semua OS; key datar `"amp.mcpServers"` (gaya settings VS Code).
+    id: 'amp',
+    label: 'Amp',
+    codec: editCodec('jsonc', ['amp.mcpServers'], jsonEntry),
+    configPath: (d) => join(d.home(), '.config', 'amp', 'settings.json'),
+    detected: fileOrDir((d) => join(d.home(), '.config', 'amp')),
+  },
+  {
+    // Claude Desktop: tidak ada build Linux resmi → baris disembunyikan di Linux.
+    id: 'claude-desktop',
+    label: 'Claude Desktop',
+    codec: editCodec('json', ['mcpServers'], jsonEntry),
+    configPath: (d) => join(d.platform === 'win32' ? join(appData(d), 'Claude') : join(d.home(), 'Library', 'Application Support', 'Claude'), 'claude_desktop_config.json'),
+    detected: (d, file) => d.exists(file) || d.isDir(dirname(file)),
+    platforms: ['darwin', 'win32'],
+  },
+  {
+    // Cline (ekstensi VS Code): file setting MCP di globalStorage ekstensi; marker = direktori ekstensi.
+    id: 'cline',
+    label: 'Cline',
+    codec: editCodec('json', ['mcpServers'], jsonEntry),
+    configPath: (d) => join(vscodeUserDir(d), 'globalStorage', 'saoudrizwan.claude-dev', 'settings', 'cline_mcp_settings.json'),
+    detected: fileOrDir((d) => join(vscodeUserDir(d), 'globalStorage', 'saoudrizwan.claude-dev')),
+  },
+  {
+    // Continue: file blok sendiri di `<CONTINUE_GLOBAL_DIR|~/.continue>/mcpServers/lakar.yaml`.
+    id: 'continue',
+    label: 'Continue',
+    codec: continueCodec,
+    configPath: (d) => join(d.env.CONTINUE_GLOBAL_DIR || join(d.home(), '.continue'), 'mcpServers', 'lakar.yaml'),
+    detected: (d, file) => !!d.env.CONTINUE_GLOBAL_DIR || d.exists(file) || d.isDir(join(d.home(), '.continue')),
+  },
+  {
+    id: 'cursor',
+    label: 'Cursor',
+    codec: editCodec('json', ['mcpServers'], jsonEntry),
+    configPath: (d) => join(d.home(), '.cursor', 'mcp.json'),
+    detected: fileOrDir((d) => join(d.home(), '.cursor')),
+  },
+  {
+    // Gemini CLI: settings.json boleh berkomentar (dibaca sebagai JSONC oleh CLI-nya).
+    id: 'gemini-cli',
+    label: 'Gemini CLI',
+    codec: editCodec('jsonc', ['mcpServers'], jsonEntry),
+    configPath: (d) => join(d.home(), '.gemini', 'settings.json'),
+    detected: fileOrDir((d) => join(d.home(), '.gemini')),
+  },
+  {
+    // Goose: config.yaml (Windows `%APPDATA%\Block\goose\config`, selain itu XDG `goose/`).
+    id: 'goose',
+    label: 'Goose',
+    codec: gooseCodec,
+    configPath: (d) => join(d.platform === 'win32' ? join(appData(d), 'Block', 'goose', 'config') : join(xdgConfig(d), 'goose'), 'config.yaml'),
+    detected: (d, file) => d.exists(file) || d.isDir(dirname(file)),
+  },
+  {
+    id: 'junie',
+    label: 'JetBrains Junie',
+    codec: editCodec('json', ['mcpServers'], jsonEntry),
+    configPath: (d) => join(d.home(), '.junie', 'mcp', 'mcp.json'),
+    detected: fileOrDir((d) => join(d.home(), '.junie')),
+  },
+  {
+    id: 'kiro',
+    label: 'Kiro',
+    codec: editCodec('json', ['mcpServers'], jsonEntry),
+    configPath: (d) => join(d.home(), '.kiro', 'settings', 'mcp.json'),
+    detected: fileOrDir((d) => join(d.home(), '.kiro')),
+  },
+  {
+    // VS Code (mode agen Copilot): `<user dir>/mcp.json`, key `servers`, JSONC.
+    id: 'vscode',
+    label: 'VS Code',
+    codec: editCodec('jsonc', ['servers'], vscodeEntry),
+    configPath: (d) => join(vscodeUserDir(d), 'mcp.json'),
+    detected: fileOrDir(vscodeUserDir),
+  },
+  {
+    id: 'windsurf',
+    label: 'Windsurf',
+    codec: editCodec('json', ['mcpServers'], jsonEntry),
+    configPath: (d) => join(d.home(), '.codeium', 'windsurf', 'mcp_config.json'),
+    detected: fileOrDir((d) => join(d.home(), '.codeium', 'windsurf')),
+  },
+  {
+    // Zed: settings.json JSONC (Windows `%APPDATA%\Zed`, Linux XDG, macOS `~/.config/zed`); `context_servers`.
+    id: 'zed',
+    label: 'Zed',
+    codec: editCodec('jsonc', ['context_servers'], zedEntry),
+    configPath: (d) =>
+      join(d.platform === 'win32' ? join(appData(d), 'Zed') : d.platform === 'darwin' ? join(d.home(), '.config', 'zed') : join(xdgConfig(d), 'zed'), 'settings.json'),
+    detected: (d, file) => d.exists(file) || d.isDir(dirname(file)),
   },
 ];
+
+/** Id harness yang didukung (urutan respons GET), tanpa `other`. Diekspor untuk tes kontrak viewer. */
+export const HARNESS_IDS: readonly string[] = HARNESS_DEFS.map((h) => h.id);
 
 /** Definisi `other` (virtual): tanpa file config; pengguna menyalin snippet sendiri. */
 const OTHER = { id: 'other', label: 'Other MCP client' } as const;
 
-const harnessDef = (id: string): HarnessDef | 'other' | undefined => (id === OTHER.id ? 'other' : HARNESS_DEFS.find((h) => h.id === id));
+const available = (h: HarnessDef, d: HarnessDeps) => !h.platforms || h.platforms.includes(d.platform);
 
-const unknownHarness = (id: string) =>
-  new LakarError('SCHEMA_INVALID', `harness tidak dikenal: ${JSON.stringify(id)}`, { hint: `id yang dikenal: ${[...HARNESS_DEFS.map((h) => h.id), OTHER.id].join(', ')}` });
+const unknownHarness = (id: string, d: HarnessDeps) =>
+  new LakarError('SCHEMA_INVALID', `harness tidak dikenal: ${JSON.stringify(id)}`, {
+    hint: `id yang dikenal: ${[...HARNESS_DEFS.filter((h) => available(h, d)).map((h) => h.id), OTHER.id].join(', ')}`,
+  });
 
 export function registerHarnessRoutes(app: FastifyInstance, { host, port, mcpEntry, mcpNode, nodePath = process.execPath, deps, log = (m) => console.warn(m) }: HarnessRoutesOptions): void {
   const d: HarnessDeps = { ...defaultDeps(), ...deps };
@@ -402,20 +622,23 @@ export function registerHarnessRoutes(app: FastifyInstance, { host, port, mcpEnt
     return { command: resolveMcpNode(mcpNode, nodePath, d.exists), args: [entry], env: { LAKAR_URL: url } };
   };
 
+  const harnessDef = (id: string): HarnessDef | 'other' | undefined => (id === OTHER.id ? 'other' : HARNESS_DEFS.find((h) => h.id === id && available(h, d)));
+
   const describe = async (h: HarnessDef, mcp: McpServerConfig | null): Promise<HarnessInfo> => {
     const file = h.configPath(d);
     const detected = h.detected(d, file);
+    const configExists = d.exists(file);
     let installed = false;
     let matches = false;
-    if (detected && d.exists(file)) {
+    if (detected && configExists) {
       const text = await readFile(file, 'utf8').catch(() => undefined);
       if (text !== undefined) {
-        const scan = h.format === 'toml' ? scanCodexToml(text, mcp) : scanObject(parseObject(text, h.format === 'jsonc'), mcp ? h.entry(mcp) : null, h.format === 'jsonc');
+        const scan = h.codec.scan(text, mcp);
         installed = scan.installed;
         matches = scan.matches;
       }
     }
-    const preview = mcp ? h.preview(mcp) : null;
+    const preview = mcp ? h.codec.preview(mcp) : null;
     return {
       id: h.id,
       label: h.label,
@@ -424,18 +647,32 @@ export function registerHarnessRoutes(app: FastifyInstance, { host, port, mcpEnt
       detected,
       installed,
       matches,
-      format: h.format,
+      format: h.codec.format,
       preview,
       linesAdded: preview ? preview.split('\n').length : 0,
+      configExists,
     };
   };
 
-  const OTHER_INFO: HarnessInfo = { id: OTHER.id, label: OTHER.label, state: 'manual', configPath: null, detected: false, installed: false, matches: false, format: 'manual', preview: null, linesAdded: 0 };
+  const OTHER_INFO: HarnessInfo = {
+    id: OTHER.id,
+    label: OTHER.label,
+    state: 'manual',
+    configPath: null,
+    detected: false,
+    installed: false,
+    matches: false,
+    format: 'manual',
+    preview: null,
+    linesAdded: 0,
+    configExists: false,
+  };
 
-  /** Rescan: state semua harness + pratinjau entri per format. */
+  /** Rescan: state semua harness (yang didukung platform ini) + pratinjau entri per format. */
   app.get('/viewer/connections/harnesses', async (_req, reply) => {
     const mcp = mcpConfig();
-    const harnesses = [...(await Promise.all(HARNESS_DEFS.map((h) => describe(h, mcp)))), OTHER_INFO];
+    const defs = HARNESS_DEFS.filter((h) => available(h, d));
+    const harnesses = [...(await Promise.all(defs.map((h) => describe(h, mcp)))), OTHER_INFO];
     return reply.code(200).send({ ok: true, data: { harnesses } });
   });
 
@@ -449,7 +686,7 @@ export function registerHarnessRoutes(app: FastifyInstance, { host, port, mcpEnt
   const defOr400 = (id: string, reply: FastifyReply): HarnessDef | 'other' | undefined => {
     const h = harnessDef(id);
     if (h === undefined) {
-      bad(reply, unknownHarness(id));
+      bad(reply, unknownHarness(id, d));
       return undefined;
     }
     return h;
@@ -494,9 +731,6 @@ export function registerHarnessRoutes(app: FastifyInstance, { host, port, mcpEnt
     return { raw, text, mode };
   };
 
-  /** Pesan gagal untuk entri lakar bentuk dotted-key TOML (tidak bisa digabung/dihapus blok). */
-  const manualLakarFailed = (id: string): HarnessResult => ({ id, state: 'failed', message: 'entri lakar memakai bentuk yang tidak bisa ditulis otomatis (dotted-key/inline); sunting manual di file config' });
-
   /**
    * Pasang entri `lakar` ke file config `h`: deteksi → entry MCP → baca+merge → backup `.bak` → tulis atomik.
    * Kegagalan bisnis kembali `state:'failed'` (200, bukan throw) supaya baris Failed terisi pesannya.
@@ -509,18 +743,9 @@ export function registerHarnessRoutes(app: FastifyInstance, { host, port, mcpEnt
     const read = await readConfigFile(file);
     if (read === 'unreadable') return { id: h.id, state: 'failed', message: 'file config tidak bisa dibaca' };
     if (read === 'not-utf8') return { id: h.id, state: 'failed', message: 'file config bukan teks UTF-8' };
-    const text = read === 'absent' ? undefined : read.text;
+    const merged = h.codec.merge(read === 'absent' ? undefined : read.text, mcp);
+    if (!merged.ok) return { id: h.id, state: 'failed', message: merged.message };
     const mode = read === 'absent' ? 0o600 : read.mode;
-    const entry = h.format === 'jsonc' ? opencodeEntry(mcp) : jsonEntry(mcp);
-    let out: string;
-    if (h.format === 'toml') {
-      if (text !== undefined && (DOTTED_LAKAR.test(text) || hasInlineCodexLakar(text))) return manualLakarFailed(h.id);
-      out = mergeCodexToml(text, mcp).out;
-    } else {
-      const obj = text === undefined ? {} : parseObject(text, h.format === 'jsonc');
-      if (!obj) return { id: h.id, state: 'failed', message: `file config bukan ${h.format === 'jsonc' ? 'JSONC' : 'JSON'} valid` };
-      out = mergeObject(obj, entry, h.format === 'jsonc');
-    }
     try {
       // Direktori config mungkin belum ada (marker/env-override menandai terdeteksi, file belum ditulis).
       await mkdir(dirname(file), { recursive: true });
@@ -529,7 +754,7 @@ export function registerHarnessRoutes(app: FastifyInstance, { host, port, mcpEnt
         backup = `${file}.bak`;
         await writeFileAtomic(backup, read.raw, read.mode);
       }
-      await writeFileAtomic(file, out, mode);
+      await writeFileAtomic(file, merged.out, mode);
       return { id: h.id, state: 'installed', ...(backup ? { backup } : {}) };
     } catch (e) {
       return { id: h.id, state: 'failed', message: `gagal menulis file config: ${errorMessage(e)}` };
@@ -544,22 +769,15 @@ export function registerHarnessRoutes(app: FastifyInstance, { host, port, mcpEnt
     if (read === 'absent') return { id: h.id, state: 'not-installed' };
     if (read === 'unreadable') return { id: h.id, state: 'failed', message: 'file config tidak bisa dibaca' };
     if (read === 'not-utf8') return { id: h.id, state: 'failed', message: 'file config bukan teks UTF-8' };
-    const { text } = read;
-    let out: string;
-    if (h.format === 'toml') {
-      if (DOTTED_LAKAR.test(text) || hasInlineCodexLakar(text)) return manualLakarFailed(h.id);
-      if (!text.split('\n').some((l) => LAKAR_TABLE_HEADER.test(l))) return { id: h.id, state: 'not-installed' };
-      out = stripCodexLakar(text);
-    } else {
-      const obj = parseObject(text, h.format === 'jsonc');
-      if (!obj) return { id: h.id, state: 'failed', message: `file config bukan ${h.format === 'jsonc' ? 'JSONC' : 'JSON'} valid` };
-      if (!stripObject(obj, h.format === 'jsonc')) return { id: h.id, state: 'not-installed' };
-      out = `${JSON.stringify(obj, null, 2)}\n`;
-    }
+    const stripped = h.codec.strip(read.text);
+    if (stripped === null) return { id: h.id, state: 'not-installed' };
+    if (!stripped.ok) return { id: h.id, state: 'failed', message: stripped.message };
     try {
       const backup = `${file}.bak`;
       await writeFileAtomic(backup, read.raw, read.mode);
-      await writeFileAtomic(file, out, read.mode);
+      // `out:null` = file blok milik Lakar (Continue): dihapus utuh; Undo memulihkan dari `.bak`.
+      if (stripped.out === null) await rm(file);
+      else await writeFileAtomic(file, stripped.out, read.mode);
       return { id: h.id, state: 'not-installed', backup };
     } catch (e) {
       return { id: h.id, state: 'failed', message: `gagal menulis file config: ${errorMessage(e)}` };
@@ -611,21 +829,12 @@ export function registerHarnessRoutes(app: FastifyInstance, { host, port, mcpEnt
       if (isEnoent(e)) {
         // .bak tidak ada: pulihkan state "file belum ada" hanya bila file memang buatan install (hanya lakar).
         const read = await readConfigFile(file);
-        if (typeof read === 'object') {
-          const onlyLakar =
-            h.format === 'toml'
-              ? read.text.split('\n').some((l) => LAKAR_TABLE_HEADER.test(l)) && stripCodexLakar(read.text).trim() === ''
-              : (() => {
-                  const obj = parseObject(read.text, h.format === 'jsonc');
-                  return !!obj && containsOnlyLakar(obj, h.format === 'jsonc');
-                })();
-          if (onlyLakar) {
-            try {
-              await rm(file);
-              restored = true;
-            } catch {
-              // gagal menghapus: restored tetap false
-            }
+        if (typeof read === 'object' && h.codec.onlyLakar(read.text)) {
+          try {
+            await rm(file);
+            restored = true;
+          } catch {
+            // gagal menghapus: restored tetap false
           }
         }
       }

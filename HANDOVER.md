@@ -190,7 +190,7 @@ pnpm lakard       # daemon + viewer di http://127.0.0.1:7466/app/
 
 ### 5. Hubungkan agen (MCP)
 
-Buka viewer → Settings → Connections → "Install in an agent". Lakar mendeteksi Claude Code, Codex, Pi, dan OpenCode lalu menulis config MCP-nya (dengan backup `.bak` dan Undo). Ini satu klik — tidak perlu edit file JSON manual.
+Buka viewer → Settings → Connections → "Install in an agent". Lakar mendeteksi 16 harness (Amp, Claude Code, Claude Desktop, Cline, Codex, Continue, Cursor, Gemini CLI, Goose, JetBrains Junie, Kiro, OpenCode, Pi, VS Code, Windsurf, Zed) lalu menulis config MCP-nya (dengan backup `.bak` dan Undo); klien lain lewat "Other MCP client". Ini satu klik — tidak perlu edit file JSON manual.
 
 ### 6. Pencil / pen.dev (file `.pen` dan aturan desain)
 
