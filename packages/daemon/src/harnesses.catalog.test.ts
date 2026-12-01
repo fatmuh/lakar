@@ -204,6 +204,22 @@ describe('JSONC: komentar dan key lain utuh', () => {
     await t.app.close();
   });
 
+  it('legacy codex: revert tanpa .bak menghapus config.toml buatan install; file dengan section lain dibiarkan', async () => {
+    const t = await setup('linux');
+    await mkdir(join(t.home, '.codex'), { recursive: true });
+    const file = join(t.home, '.codex', 'config.toml');
+    await t.act('codex', 'install');
+    expect(existsSync(`${file}.bak`)).toBe(false);
+    expect((await t.act('codex', 'revert')).json().data).toEqual({ id: 'codex', restored: true });
+    expect(existsSync(file)).toBe(false);
+    await writeFile(file, 'model = "o3"\n');
+    await t.act('codex', 'install');
+    await rm(`${file}.bak`);
+    expect((await t.act('codex', 'revert')).json().data).toEqual({ id: 'codex', restored: false });
+    expect(await readFile(file, 'utf8')).toContain('model = "o3"');
+    await t.app.close();
+  });
+
   it('legacy opencode.jsonc dengan trailing comma kini terbaca', async () => {
     const t = await setup('linux');
     const dir = join(t.home, '.config', 'opencode');
