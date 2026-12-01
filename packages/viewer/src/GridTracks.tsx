@@ -28,7 +28,7 @@ import {
   TRACK_KINDS,
   type TrackKind,
   type TrackListPlan,
-} from './gridTracks';
+} from './trackList';
 import { Icon } from './icons';
 
 // ---------------------------------------------------------------------------

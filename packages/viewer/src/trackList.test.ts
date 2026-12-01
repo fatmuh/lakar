@@ -16,7 +16,7 @@ import {
   templatePreview,
   trackBands,
   trackKind,
-} from './gridTracks.js';
+} from './trackList.js';
 
 const t = (id: string, stored: Raw): DesignTarget => ({ id, type: 'frame', name: id, stored: { id, ...stored }, resolved: { id, ...stored }, parentLayout: 'column' });
 
