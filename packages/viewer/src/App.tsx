@@ -57,10 +57,10 @@ export function App() {
   const [creating, setCreating] = useState<ReadonlySet<string> | undefined>(undefined);
   const [toast, setToast] = useState<ToastState | undefined>(undefined);
   const offline = useSyncExternalStore(connection.subscribe, connection.isOffline);
-  // ---- Gate sign-in first-run (spec-first-run-signin): keputusan sekali per pemuatan halaman. ----
-  /** Route saat boot — deep link (`viewer`/`present`/`join`) menekan gate untuk pemuatan ini. */
-  const bootRoute = useRef<Route['name'] | undefined>(undefined);
-  if (bootRoute.current === undefined) bootRoute.current = route.name;
+  // ---- Gate sign-in first-run (spec-first-run-signin + spec-auth-hardening): dievaluasi per
+  // route AKTIF, bukan sekali per boot — deep link (`viewer`/`present`/`join`) tetap bebas gate
+  // untuk tamu, tapi navigasi ke route gated tanpa session menampilkan gate (deep link tidak
+  // lagi menekan gate sepanjang pemuatan). ----
   const [authStatus, setAuthStatus] = useState<AuthStatus | undefined>(undefined);
   const [gateDone, setGateDone] = useState<GateDoneReason | undefined>(undefined);
   /** Sign-out eksplisit (event `auth` signedIn:false tanpa reason 'expired') — gate dipaksa tampil meski
@@ -79,7 +79,7 @@ export function App() {
   // Gate tertutup hanya lewat sign-in (`gateDone` diset OnboardingGate) — tanpa jalur skip/offline.
   // Session expired in-session (E4) tetap toast+chip, tanpa gate — gate baru muncul di boot berikutnya.
   const expiredThisLoad = useSyncExternalStore(sessionExpired.subscribe, sessionExpired.getSnapshot).expired;
-  const gate = gateDone === undefined && (shouldShowGate(authStatus, bootRoute.current, expiredThisLoad) || signedOut);
+  const gate = gateDone === undefined && (shouldShowGate(authStatus, route.name, expiredThisLoad) || signedOut);
   const gateRef = useRef(gate);
   gateRef.current = gate;
   // Route `present` melaporkan slug-nya juga: fokus agen (`open_doc` tanpa slug) tetap menunjuk dokumen yang dipresentasikan.

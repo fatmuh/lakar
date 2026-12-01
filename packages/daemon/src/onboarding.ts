@@ -3,9 +3,10 @@
 // keputusan lintas jendela/origin), bukan localStorage viewer. File bukan rahasia → mode 0644,
 // tulis atomik `writeFileAtomic`. File tidak ada/korup/version tak dikenal → dianggap tidak ada
 // (file tidak dihapus — biar pengguna bisa memeriksa; reset manual = hapus file).
-// Nilai efektif dihitung `effective()`: cloud off → `disabled` (tidak ditulis); penanda ada → isi
-// penanda; session valid tanpa penanda → `completed` via `existing-session` (upgrade pengguna lama
-// yang sudah sign-in tidak pernah melihat gate); selain itu → `pending` (gate boleh tampil sekali).
+// Nilai efektif dihitung `effective()`: cloud off → `disabled` (tidak ditulis); penanda
+// `completed` → `completed`; penanda `skipped` TIDAK dipercaya lagi (spec-auth-hardening — gate
+// tidak boleh bisa dimatikan lewat file yang user tulis sendiri) → diperlakukan tak ada penanda;
+// session valid tanpa penanda → `completed` via `existing-session`; selain itu → `pending`.
 import { mkdir, readFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { writeFileAtomic } from './assets.js';
@@ -89,7 +90,7 @@ export class OnboardingStore {
   async effective({ cloudOn, session }: { cloudOn: boolean; session: CloudSession | undefined }): Promise<EffectiveSignin> {
     if (!cloudOn) return 'disabled';
     const marker = await this.load();
-    if (marker) return marker.signin;
+    if (marker?.signin === 'completed') return 'completed';
     if (session) {
       await this.save('completed', 'existing-session').catch(() => {});
       return 'completed';

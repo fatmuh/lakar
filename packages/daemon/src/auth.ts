@@ -15,7 +15,7 @@ import { LakarError, errorMessage } from '@lakar/schema';
 import { z } from 'zod';
 import type { ActivityBus } from './events.js';
 import type { OnboardingStore } from './onboarding.js';
-import { CLOUD_AUTH_TIMEOUT_MS, SessionStore, cloudBase, cloudProviders, cloudUserOf } from './session.js';
+import { CLOUD_AUTH_TIMEOUT_MS, SessionStore, cloudBase, cloudProviders, cloudUserOf, proofOf, verifySessionProof, type CloudSession, type CloudUser } from './session.js';
 
 export type AuthRoutesOptions = {
   /** Store session `dataDir/session.json`. */
@@ -203,12 +203,73 @@ export function registerAuthRoutes(app: FastifyInstance, opts: AuthRoutesOptions
     return providers;
   };
 
+  // spec-auth-hardening: session hanya dipercaya untuk gate bila proof Ed25519-nya
+  // terverifikasi lokal (signature + exp + identitas). File tanpa proof valid (legacy /
+  // tulisan tangan / kedaluwarsa) → `signedIn:false` + SATU revalidasi `/me` latar per
+  // proses — flag `revalidated` hanya diset pada hasil definitif (bukan error jaringan/5xx):
+  //   401 → session dihapus (revoke terdeteksi) + event auth;
+  //   200 + proof valid → file ter-upgrade + event sign-in;
+  //   200 tanpa proof → service memang tak menerbitkannya (self-host) → dipercaya via respons;
+  //   jaringan error → tetap untrusted, dicoba lagi di status berikutnya.
+  // Revalidasi juga berjalan untuk session trusted: exp proof diperbarui (sliding ~30 hari)
+  // dan revoke server terdeteksi maksimal sekali per proses.
+  let revalidated = false;
+  // Token yang service nyatakan sah pada proses ini (untuk service tanpa proof — self-host/dev):
+  // hanya diisi sesudah `/me` 200 di proses ini, jadi token palsu di file tidak bisa masuk.
+  const trustedTokens = new Set<string>();
+  const trusted = (session: CloudSession | undefined): session is CloudSession =>
+    session !== undefined && (verifySessionProof(session, env()) || trustedTokens.has(session.token));
+  /** Guard in-flight: status dipanggil tiap render blok cloud — tanpa ini, service down
+   *  menumpuk request /me 15-detik di latar. */
+  let revalidating = false;
+  const emitAuth = async (signedIn: boolean, user?: CloudUser): Promise<void> => {
+    const session = await store.load().catch(() => undefined);
+    const onboarding = opts.onboarding
+      ? await opts.onboarding.effective({ cloudOn: cloudBase(env()) !== undefined, session: signedIn ? session : undefined }).catch(() => undefined)
+      : undefined;
+    opts.activity?.auth({ signedIn, ...(user ? { user } : {}), ...(onboarding === 'completed' ? { onboarding } : {}) });
+  };
+  const revalidate = (base: string, token: string): void => {
+    if (revalidating) return;
+    revalidating = true;
+    void (async () => {
+      let definitive = false;
+      try {
+        const res = await call(opts, base, '/api/auth/me', { method: 'GET', authorization: `Bearer ${token}` });
+        if (res.status === 401) {
+          await store.clear();
+          trustedTokens.delete(token);
+          definitive = true;
+          await emitAuth(false);
+          return;
+        }
+        if (!res.ok) return;
+        const user = cloudUserOf(res.data?.user);
+        if (!user) return;
+        const proof = proofOf(res.data?.proof);
+        await store.save({ token, user, ...(proof ? { proof } : {}) });
+        definitive = true;
+        // Proof diverifikasi ulang sesudah simpan — service menandatangani, daemon tetap
+        // tidak mempercayai isi respons secara buta. Tanpa proof (service tak menerbitkannya)
+        // token dicatat trusted in-memory — service sendiri yang menyatakan sah pada proses ini.
+        const ok = proof ? verifySessionProof({ token, user, proof }, env()) : true;
+        if (ok) trustedTokens.add(token);
+        await emitAuth(ok, user);
+      } finally {
+        revalidating = false;
+        if (definitive) revalidated = true;
+      }
+    })().catch(() => {});
+  };
+
   // `GET /viewer/auth/status` → status jujur: `configured` = cloud URL diset; `host` = host service
-  // (aditif — viewer menampilkannya di blok Lakar Cloud); `user` dari session.json (cache — tidak
-  // memanggil service); `providers` best-effort bila service menjawab.
+  // (aditif — viewer menampilkannya di blok Lakar Cloud); `signedIn`+`user` hanya untuk session
+  // yang proof-nya terverifikasi lokal; `providers` best-effort bila service menjawab.
   app.get('/viewer/auth/status', async (_req, reply) => {
     const base = cloudBase(env());
     const session = await store.load();
+    const ok = session !== undefined && (base === undefined || trusted(session));
+    if (session && base && !revalidated) revalidate(base, session.token);
     let providers: string[] | undefined;
     if (base) {
       try {
@@ -228,14 +289,14 @@ export function registerAuthRoutes(app: FastifyInstance, opts: AuthRoutesOptions
     }
     // `onboarding` aditif (spec-first-run-signin task A): nilai efektif dari OnboardingStore —
     // viewer hanya menampilkan gate saat `signin === 'pending'`; daemon lama tanpa store → field hilang.
-    const onboarding = opts.onboarding ? { signin: await opts.onboarding.effective({ cloudOn: base !== undefined, session }) } : undefined;
+    const onboarding = opts.onboarding ? { signin: await opts.onboarding.effective({ cloudOn: base !== undefined, session: ok ? session : undefined }) } : undefined;
     return reply.code(200).send({
       ok: true,
       data: {
-        signedIn: session !== undefined,
+        signedIn: ok,
         configured: base !== undefined,
         ...(host ? { host } : {}),
-        ...(session ? { user: session.user } : {}),
+        ...(ok && session ? { user: session.user } : {}),
         ...(providers ? { providers } : {}),
         ...(onboarding ? { onboarding } : {}),
       },
@@ -319,7 +380,10 @@ export function registerAuthRoutes(app: FastifyInstance, opts: AuthRoutesOptions
     if (!user) {
       throw new LakarError('EXPORT_FAILED', 'service auth menjawab /api/auth/me tanpa profil user', { hint: 'periksa versi service @lakar/api, lalu coba lagi', retryable: true });
     }
-    await store.save({ token: r.data.token, user });
+    const proof = proofOf(res.data?.proof);
+    await store.save({ token: r.data.token, user, ...(proof ? { proof } : {}) });
+    trustedTokens.add(r.data.token);
+    revalidated = true;
     // Sign-in berhasil menutup onboarding selamanya (task A): `via` dari provider nonce.
     // Best-effort — gagal tulis tidak menggagalkan sign-in yang sudah sah.
     if (opts.onboarding) await opts.onboarding.save('completed', via === 'google' || via === 'github' || via === 'email' ? via : 'skip').catch(() => {});
@@ -327,21 +391,19 @@ export function registerAuthRoutes(app: FastifyInstance, opts: AuthRoutesOptions
     return reply.code(200).send({ ok: true, data: { signedIn: true, user } });
   });
 
-  // `POST /viewer/onboarding {signin:'skipped'}` (task A): gate "Continue without an account" —
-  // idempoten, guard Origin `/viewer/*` otomatis. Menulis penanda lalu memancarkan `auth`
-  // `{onboarding:'skipped'}` supaya gate di jendela lain ikut tertutup (E9). Balasan membawa nilai
-  // efektif terkini (boleh `completed` — penanda selesai tidak pernah diturunkan).
+  // `POST /viewer/onboarding {signin:'skipped'}` — DIPENSIUNKAN (spec-auth-hardening): jalur
+  // "continue without an account" membiarkan gate dimatikan tanpa akun. Route tetap hidup untuk
+  // kompat lama (AD-4) tetapi no-op: tidak menulis penanda, tidak memancarkan event; balasan
+  // tetap 200 dengan nilai efektif terkini.
   if (opts.onboarding) {
     const store2 = opts.onboarding;
     app.post('/viewer/onboarding', async (req, reply) => {
       const r = OnboardingBody.safeParse(req.body ?? {});
       if (!r.success) {
-        throw new LakarError('SCHEMA_INVALID', r.error.issues.map((i) => `${i.path.join('.') || 'body'}: ${i.message}`).join('; '), { hint: 'kirim {signin:"skipped"} — satu-satunya nilai yang boleh ditulis dari UI' });
+        throw new LakarError('SCHEMA_INVALID', r.error.issues.map((i) => `${i.path.join('.') || 'body'}: ${i.message}`).join('; '), { hint: 'kirim {signin:"skipped"} — route pensiun, nilai diabaikan' });
       }
-      await store2.save('skipped', 'skip');
       const session = await store.load();
-      const signin = await store2.effective({ cloudOn: cloudBase(env()) !== undefined, session });
-      opts.activity?.auth({ signedIn: session !== undefined, onboarding: 'skipped' });
+      const signin = await store2.effective({ cloudOn: cloudBase(env()) !== undefined, session: trusted(session) ? session : undefined });
       return reply.code(200).send({ ok: true, data: { signin } });
     });
   }
@@ -359,6 +421,7 @@ export function registerAuthRoutes(app: FastifyInstance, opts: AuthRoutesOptions
         // diabaikan — session lokal tetap dihapus
       }
     }
+    if (session) trustedTokens.delete(session.token);
     await store.clear();
     opts.activity?.auth({ signedIn: false });
     return reply.code(200).send({ ok: true, data: { signedIn: false } });

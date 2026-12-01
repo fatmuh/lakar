@@ -8,7 +8,9 @@ import { existsSync } from 'node:fs';
 import { mkdtemp, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { generateKeyPairSync, sign as edSign } from 'node:crypto';
 import { buildServer, loadConfig, type BusEvent, type Daemon } from './index.js';
+import { proofPayload, type SessionProof } from './session.js';
 
 const baseConfig = { ...loadConfig({}), unsplashKeyFile: '/nonexistent/lakar-test/unsplash-access-key', pexelsKeyFile: '/nonexistent/lakar-test/pexels-api-key' };
 const PNG_1x1 = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
@@ -19,6 +21,19 @@ const fakeRender = {
 
 const USER = { id: 'u-1', email: 'adi@example.com', name: 'Adi', avatarUrl: 'https://cdn.example/a.png' };
 const SESSION = { token: 'sess-token-1', user: USER };
+
+// Keypair Ed25519 tes (spec-auth-hardening): proof ditandatangani private key ini; daemon
+// memverifikasi lewat override env `LAKAR_PROOF_PUBLIC_KEY` — key produksi tidak dipakai di tes.
+const TEST_KEYS = generateKeyPairSync('ed25519');
+const TEST_PUB = TEST_KEYS.publicKey.export({ format: 'der', type: 'spki' }).toString('base64');
+const signProof = (user: { id: string; email: string }, expDeltaSec = 3600): SessionProof => {
+  const iat = Math.floor(Date.now() / 1000);
+  const exp = iat + expDeltaSec;
+  const sig = edSign(null, Buffer.from(proofPayload(user.id, user.email, iat, exp)), TEST_KEYS.privateKey).toString('base64url');
+  return { v: 1, iat, exp, sig };
+};
+const SESSION_PROOFED = { ...SESSION, proof: signProof(USER) };
+const stubProofKey = () => vi.stubEnv('LAKAR_PROOF_PUBLIC_KEY', TEST_PUB);
 
 const okJson = (data: unknown) => new Response(JSON.stringify({ ok: true, data }), { status: 200, headers: { 'content-type': 'application/json' } });
 const failJson = (status: number, message: string) => new Response(JSON.stringify({ ok: false, error: { message } }), { status, headers: { 'content-type': 'application/json' } });
@@ -58,11 +73,14 @@ describe('GET /viewer/auth/status', () => {
     expect(r.json().data).toEqual({ signedIn: false, configured: false, onboarding: { signin: 'disabled' } });
   });
 
-  it('session tersimpan → {signedIn:true, user} + providers dari service', async () => {
+  it('session tersimpan + proof valid → {signedIn:true, user} + providers dari service', async () => {
     const t = await setup();
-    await t.daemon.cloudSession.save(SESSION);
+    await t.daemon.cloudSession.save(SESSION_PROOFED);
     vi.stubEnv('LAKAR_CLOUD_URL', 'https://api.example');
+    stubProofKey();
     vi.stubGlobal('fetch', async (url: string) => {
+      // Revalidasi /me latar berjalan sekali per proses (proof diperbarui) — selain itu providers.
+      if (url === 'https://api.example/api/auth/me') return okJson({ user: USER, proof: signProof(USER) });
       expect(url).toBe('https://api.example/api/auth/providers');
       return okJson({ providers: ['google', 'email'] });
     });
@@ -122,11 +140,79 @@ describe('GET /viewer/auth/status', () => {
     });
     const fresh = await t.get('/viewer/auth/status');
     expect(fresh.json().data.onboarding).toEqual({ signin: 'pending' });
-    // Session lama tanpa penanda → completed + penanda ditulis existing-session.
-    await t.daemon.cloudSession.save(SESSION);
+    // Session lama ber-proof tanpa penanda → completed + penanda ditulis existing-session.
+    stubProofKey();
+    await t.daemon.cloudSession.save(SESSION_PROOFED);
     const signedIn = await t.get('/viewer/auth/status');
     expect(signedIn.json().data.onboarding).toEqual({ signin: 'completed' });
     expect((await t.daemon.onboarding.load())!.via).toBe('existing-session');
+  });
+});
+
+describe('session proof (spec-auth-hardening)', () => {
+  it('session tulisan tangan tanpa proof → signedIn:false + pending; /me 401 → file dihapus + event auth', async () => {
+    const t = await setup();
+    await writeFile(sessionPath(t), `${JSON.stringify({ token: 'palsu', user: USER })}\n`, 'utf8');
+    vi.stubEnv('LAKAR_CLOUD_URL', 'https://api.example');
+    stubProofKey();
+    vi.stubGlobal('fetch', async (url: string) => {
+      if (url === 'https://api.example/api/auth/me') return failJson(401, 'unauthorized');
+      return okJson({ providers: [] });
+    });
+    const r = await t.get('/viewer/auth/status');
+    expect(r.json().data.signedIn).toBe(false);
+    expect(r.json().data.user).toBeUndefined();
+    expect(r.json().data.onboarding).toEqual({ signin: 'pending' });
+    // Revalidasi latar: 401 definitif → session dihapus + event.
+    await vi.waitFor(() => expect(existsSync(sessionPath(t))).toBe(false));
+    expect(t.events.filter((e) => e.type === 'auth')).toEqual([expect.objectContaining({ type: 'auth', auth: expect.objectContaining({ signedIn: false }) })]);
+  });
+
+  it('session legacy tanpa proof + service menerbitkan proof → upgrade: proof tersimpan, status berikut signedIn:true', async () => {
+    const t = await setup();
+    await t.daemon.cloudSession.save(SESSION); // bentuk lama — tanpa proof
+    vi.stubEnv('LAKAR_CLOUD_URL', 'https://api.example');
+    stubProofKey();
+    vi.stubGlobal('fetch', async (url: string) => {
+      if (url === 'https://api.example/api/auth/me') return okJson({ user: USER, proof: signProof(USER) });
+      return okJson({ providers: [] });
+    });
+    // Jawaban pertama belum dipercaya — upgrade terjadi di latar.
+    const r = await t.get('/viewer/auth/status');
+    expect(r.json().data.signedIn).toBe(false);
+    await vi.waitFor(async () => expect((await t.daemon.cloudSession.load())?.proof).toBeDefined());
+    const r2 = await t.get('/viewer/auth/status');
+    expect(r2.json().data.signedIn).toBe(true);
+    expect(r2.json().data.user).toEqual(USER);
+  });
+
+  it('proof kedaluwarsa ATAU identitas dimanipulasi → signedIn:false (fail-closed, termasuk offline)', async () => {
+    const t = await setup();
+    await t.daemon.cloudSession.save({ ...SESSION, proof: signProof(USER, -60) });
+    vi.stubEnv('LAKAR_CLOUD_URL', 'https://api.example');
+    stubProofKey();
+    vi.stubGlobal('fetch', async () => {
+      throw new Error('ECONNREFUSED');
+    });
+    const r = await t.get('/viewer/auth/status');
+    expect(r.json().data.signedIn).toBe(false);
+    // Email ditukar → payload beda → signature proof sahih pun tak cocok.
+    await t.daemon.cloudSession.save({ token: 'x', user: { ...USER, email: 'evil@example.com' }, proof: signProof(USER) });
+    const r2 = await t.get('/viewer/auth/status');
+    expect(r2.json().data.signedIn).toBe(false);
+  });
+
+  it('service tanpa key (tidak menerbitkan proof) → session divalidasi /me lalu dipercaya (self-host)', async () => {
+    const t = await setup();
+    await t.daemon.cloudSession.save(SESSION);
+    vi.stubEnv('LAKAR_CLOUD_URL', 'https://api.example');
+    stubProofKey();
+    vi.stubGlobal('fetch', async (url: string) => {
+      if (url === 'https://api.example/api/auth/me') return okJson({ user: USER });
+      return okJson({ providers: [] });
+    });
+    expect((await t.get('/viewer/auth/status')).json().data.signedIn).toBe(false);
+    await vi.waitFor(async () => expect((await t.get('/viewer/auth/status')).json().data.signedIn).toBe(true));
   });
 });
 
@@ -372,19 +458,19 @@ describe('POST /viewer/auth/session', () => {
   });
 });
 
-describe('POST /viewer/onboarding', () => {
-  it('skip → penanda ditulis via:"skip" + event auth {onboarding:skipped} + balasan nilai efektif; idempoten', async () => {
+describe('POST /viewer/onboarding (pensiun — spec-auth-hardening)', () => {
+  it('no-op: tidak menulis penanda, tidak memancarkan event; balasan nilai efektif terkini; idempoten', async () => {
     const t = await setup();
     vi.stubEnv('LAKAR_CLOUD_URL', 'https://api.example');
     const r = await t.post('/viewer/onboarding', { signin: 'skipped' });
     expect(r.statusCode, r.body).toBe(200);
-    expect(r.json().data).toEqual({ signin: 'skipped' });
-    expect(await t.daemon.onboarding.load()).toMatchObject({ signin: 'skipped', via: 'skip' });
-    expect(t.events.filter((e) => e.type === 'auth')).toEqual([expect.objectContaining({ type: 'auth', auth: { signedIn: false, onboarding: 'skipped' } })]);
+    expect(r.json().data).toEqual({ signin: 'pending' });
+    expect(await t.daemon.onboarding.load()).toBeUndefined();
+    expect(t.events.filter((e) => e.type === 'auth')).toEqual([]);
     // Idempoten: POST kedua sukses dengan nilai efektif sama.
     const again = await t.post('/viewer/onboarding', { signin: 'skipped' });
     expect(again.statusCode).toBe(200);
-    expect(again.json().data.signin).toBe('skipped');
+    expect(again.json().data.signin).toBe('pending');
   });
 
   it('body strict: nilai lain/field ekstra → 400; Origin lintas situs → 403', async () => {

@@ -1,6 +1,6 @@
 // Kerangka App (spec-agent-open-doc): event stream `openTab` membuka dokumen baru di jendela ini (location.hash), dan
 // reporter fokus melaporkan dokumen yang tampil lewat PUT /viewer/focus (mount, pindah dokumen, reconnect stream).
-import { screen, waitFor } from '@testing-library/react';
+import { act, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { api } from './api';
 import { App } from './App';
@@ -98,6 +98,26 @@ describe('App — gate first-run sign-in', () => {
     daemonAuth(AUTH_PENDING);
     location.hash = docHash('demo');
     renderUi(<App />);
+    await waitFor(() => expect(document.querySelector('main.body')).not.toBeNull());
+    expect(document.querySelector('.onboarding')).toBeNull();
+  });
+
+  it('deep link → navigasi ke route gated tanpa session → gate tampil (spec-auth-hardening: gate per-route aktif)', async () => {
+    daemonAuth(AUTH_PENDING);
+    location.hash = docHash('demo');
+    renderUi(<App />);
+    await waitFor(() => expect(document.querySelector('main.body')).not.toBeNull());
+    expect(document.querySelector('.onboarding')).toBeNull();
+    // Deep link hanya membebaskan route dokumen — Dashboard tetap gated.
+    act(() => {
+      location.hash = '#/';
+    });
+    await waitFor(() => expect(document.querySelector('.onboarding')).not.toBeNull());
+    expect(document.querySelector('main.body')).toBeNull();
+    // Kembali ke dokumen → bebas lagi (tamu boleh lihat dokumen).
+    act(() => {
+      location.hash = docHash('demo');
+    });
     await waitFor(() => expect(document.querySelector('main.body')).not.toBeNull());
     expect(document.querySelector('.onboarding')).toBeNull();
   });

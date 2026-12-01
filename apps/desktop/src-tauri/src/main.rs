@@ -341,6 +341,10 @@ fn start_daemon(app: &AppHandle) {
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
+    // spec-auth-hardening: build retail memaksa cloud URL produksi — `LAKAR_CLOUD_URL=off` dari
+    // env pengguna tidak boleh mematikan gate sign-in. Build debug tetap mewarisi env (dev).
+    #[cfg(not(debug_assertions))]
+    cmd.env("LAKAR_CLOUD_URL", "https://api.lakar.dev");
     if let Some(mcp_node) = &paths.mcp_node {
         cmd.env("LAKAR_MCP_NODE", mcp_node);
     }

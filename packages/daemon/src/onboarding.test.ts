@@ -1,7 +1,8 @@
 // Tes OnboardingStore (spec-first-run-signin task A): penanda per instalasi di
 // <dataDir>/onboarding.json — file tidak ada/korup/version tak dikenal → dianggap tidak ada
 // (file dibiarkan); `effective()` mengikuti tabel spec (cloud off → disabled tanpa tulis; penanda
-// → isi penanda; session tanpa penanda → completed via existing-session; sisanya → pending).
+// `completed` → completed; penanda `skipped` TIDAK dipercaya lagi — spec-auth-hardening;
+// session tanpa penanda → completed via existing-session; sisanya → pending).
 // `completed` tidak pernah diturunkan ke `skipped` (skip telat tidak membuka ulang gate).
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { existsSync } from 'node:fs';
@@ -74,11 +75,16 @@ describe('OnboardingStore.effective', () => {
     expect(existsSync(path)).toBe(false);
   });
 
-  it('penanda ada → isi penanda (session pun tidak mengubah)', async () => {
+  it('penanda skipped TIDAK dipercaya → diperlakukan tak ada penanda (pending / completed via session); penanda completed tetap menang', async () => {
     const { s } = await store();
     await s.save('skipped', 'skip');
-    expect(await s.effective({ cloudOn: true, session: undefined })).toBe('skipped');
-    expect(await s.effective({ cloudOn: true, session: SESSION })).toBe('skipped');
+    expect(await s.effective({ cloudOn: true, session: undefined })).toBe('pending');
+    // Session valid + penanda skipped → completed (penanda self-heal ke existing-session).
+    expect(await s.effective({ cloudOn: true, session: SESSION })).toBe('completed');
+    expect((await s.load())!.signin).toBe('completed');
+    const { s: s2 } = await store();
+    await s2.save('completed', 'google');
+    expect(await s2.effective({ cloudOn: true, session: undefined })).toBe('completed');
   });
 
   it('session valid tanpa penanda → completed + ditulis via existing-session', async () => {
