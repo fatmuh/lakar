@@ -51,7 +51,7 @@ import {
   type Mutate,
 } from './comments.js';
 import { notFound } from './errors.js';
-import { INSPECT_DEPTH_DEFAULT, WIP_PREFIX, inspectFit, locateNode } from './inspect.js';
+import { INSPECT_DEPTH_DEFAULT, WIP_PREFIX, inspectFit, locateNode, openCommentCounts } from './inspect.js';
 import { defaultPageName } from './pages.js';
 import {
   BoardsBody,
@@ -350,7 +350,7 @@ export class DocTransport {
       throw notFound(`node ${body.id} tidak ada di dokumen ${slug}`, 'pakai ID dari created[] execute atau list_boards');
     }
     // Bounds butuh render — mode server mengirim pohon apa adanya (tanpa `bounds`).
-    const fit = inspectFit(hit.node, new Map(), body.depth ?? INSPECT_DEPTH_DEFAULT);
+    const fit = inspectFit(hit.node, new Map(), body.depth ?? INSPECT_DEPTH_DEFAULT, undefined, openCommentCounts(stored));
     return { docId: stored.id, rev: stored.rev, boardId: hit.board.id, node: fit.node, ...(fit.truncated ? { truncated: true, depth: fit.depth } : {}) };
   }
 
@@ -413,8 +413,9 @@ export class DocTransport {
           })();
     const depth = body.depth ?? INSPECT_DEPTH_DEFAULT;
     let truncated = false;
+    const comments = openCommentCounts(doc);
     const children = page.children.map((b) => {
-      const r = outlineNode(b, depth);
+      const r = outlineNode(b, depth, comments);
       truncated ||= r.truncated;
       return r.node;
     });

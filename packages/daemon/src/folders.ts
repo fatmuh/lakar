@@ -3,11 +3,15 @@
 // Cache memori + antrean serial sendiri (tidak memakai `docLocks`): route file boleh memanggil kait di sini sambil
 // memegang kunci dokumen, dan antrean ini tidak pernah meminta kunci dokumen, jadi tidak ada urutan kunci baru.
 // Tulis atomik lewat `writeFileAtomic` (tanpa fsync). File rusak → disisihkan ke `folders.json.corrupt-<ms>`, lanjut kosong.
+// Keanggotaan slug yang dokumennya sudah tidak ada dibuang sekali saat daemon mulai (`pruneMissing`, dipanggil files.ts).
 import { randomBytes } from 'node:crypto';
 import { copyFile, mkdir, readFile, rename } from 'node:fs/promises';
 import { join } from 'node:path';
 import { LakarError, SLUG_PATTERN, errorMessage } from '@lakar/schema';
 import { writeFileAtomic } from './assets.js';
+
+/** Prefiks slug room (salinan `ROOM_SLUG_PREFIX` rooms.ts; tidak diimpor supaya folders.ts tetap tanpa dependensi room). */
+const ROOM_SLUG_PREFIX = 'room-';
 
 export const FOLDERS_FILE = 'folders.json';
 /** Panjang maksimum nama folder (sesudah dipangkas). */
@@ -213,6 +217,32 @@ export class FolderStore {
   /** File diarsipkan/dihapus/dibuat ulang/dipulihkan: keluar dari folder. */
   onRemoved(slug: string): Promise<void> {
     return this.#mutate((d) => ({ changed: setMember(d, slug, null), result: undefined }));
+  }
+
+  /**
+   * Buang keanggotaan slug yang dokumennya tidak ada lagi (spec-collab-backlog-gaps), mis. file dihapus dari luar
+   * aplikasi: tanpa ini `/docs/open` atau New file pada slug itu muncul di folder lama. Best-effort — `exists` yang
+   * melempar dianggap ada (tidak dibuang); gagal baca/tulis `folders.json` dicatat, tidak dilempar. Slug room
+   * (`room-*`, hanya hidup di memori selama digabung) dilewati. Mengembalikan slug yang dibuang (urut).
+   */
+  async pruneMissing(exists: (slug: string) => Promise<boolean>): Promise<string[]> {
+    try {
+      return await this.#run(async (data) => {
+        const gone: string[] = [];
+        for (const slug of Object.keys(data.membership)) {
+          if (slug.startsWith(ROOM_SLUG_PREFIX)) continue;
+          if (!(await exists(slug).catch(() => true))) gone.push(slug);
+        }
+        if (!gone.length) return gone;
+        const draft = structuredClone(data);
+        for (const slug of gone) delete draft.membership[slug];
+        await this.#save(draft);
+        return gone.sort();
+      });
+    } catch (e) {
+      this.log(`lakard: gagal membersihkan keanggotaan folder basi: ${errorMessage(e)}`);
+      return [];
+    }
   }
 
   /** File diduplikasi: salinan mengikuti keanggotaan sumber (sumber di root → salinan di root). */

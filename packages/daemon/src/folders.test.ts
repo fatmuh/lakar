@@ -293,6 +293,43 @@ describe('keanggotaan sisa', () => {
     expect((await t2.state()).membership).toEqual({});
   });
 
+  // spec-collab-backlog-gaps: keanggotaan slug yang dokumennya hilang (dihapus dari luar) dibuang saat daemon mulai.
+  it('slug yatim dibuang dari folders.json saat mulai; /docs/open pada slug itu membuat dokumen di root', async () => {
+    const t = await setup();
+    const f = await t.folder('F');
+    await t.create('a');
+    await t.create('b');
+    await t.move('a', f.id);
+    await t.move('b', f.id);
+    await t.app.close();
+    await rm(join(t.dataDir, 'docs', 'b.lakar.json'));
+    const t2 = await setup(t.dataDir);
+    try {
+      expect((await t2.state()).membership).toEqual({ a: f.id });
+      // Dibuang dari disk, bukan hanya disembunyikan dari GET.
+      expect(await onDisk(t.dataDir)).toEqual({ a: f.id });
+      // Agen membuat ulang slug `b` lewat open_doc → root, bukan folder lama.
+      const sid = (await t2.post('/sessions', { client: 'lakar-mcp' })).json().data.sessionId as string;
+      const open = await t2.post('/docs/open', { slug: 'b' }, { 'x-lakar-session': sid });
+      expect(open.statusCode, open.body).toBe(200);
+      expect((await t2.state()).membership).toEqual({ a: f.id });
+    } finally {
+      await t2.app.close();
+    }
+  });
+
+  it('slug room-* tidak dibuang saat mulai (room hanya hidup selama digabung)', async () => {
+    const dataDir = await mkdtemp(join(root, 'stale-'));
+    await seed(dataDir, { 'room-abc123': F, gone: F });
+    const t = await setup(dataDir);
+    try {
+      await t.state();
+      expect(await onDisk(dataDir)).toEqual({ 'room-abc123': F });
+    } finally {
+      await t.app.close();
+    }
+  });
+
   it('kunci keanggotaan yang bukan slug valid dibuang saat dimuat', async () => {
     const dataDir = await mkdtemp(join(root, 'stale-'));
     await seed(dataDir, { 'Bad Key': F, ok: F });

@@ -398,6 +398,37 @@ function parseTokenPatch(map: unknown, existing: Readonly<Record<string, TokenDe
 }
 
 /**
+ * Kunci variabel CSS token (salinan aturan `cssVarName` @lakar/render tanpa prefiks `--`): titik → `-`, jadi
+ * `a.b` dan `a-b` sama-sama `--a-b`. Core tidak bergantung pada render; kedua aturan harus tetap sama.
+ */
+export const tokenCssKey = (name: string): string => name.replace(/\./g, '-');
+
+/**
+ * Tolak commit yang MENCIPTAKAN tabrakan variabel CSS (spec-collab-backlog-gaps): nama token yang belum ada di
+ * `before` dan memetakan ke variabel CSS yang sama dengan token lain di `after` → CONFLICT. Tabrakan lama yang
+ * sudah ada di dokumen (dibuat sebelum guard ini) tidak menggagalkan commit lain — input lama tetap valid (AD-4).
+ */
+export function assertNoCssVarCollision(before: Readonly<Record<string, unknown>> | undefined, after: Readonly<Record<string, unknown>> | undefined): void {
+  if (!after) return;
+  const byKey = new Map<string, string[]>();
+  for (const name of Object.keys(after)) {
+    const key = tokenCssKey(name);
+    const group = byKey.get(key);
+    if (group) group.push(name);
+    else byKey.set(key, [name]);
+  }
+  for (const [key, names] of byKey) {
+    if (names.length < 2) continue;
+    const fresh = names.find((n) => !before || !Object.hasOwn(before, n));
+    if (fresh === undefined) continue;
+    const other = names.find((n) => n !== fresh)!;
+    throw new LakarError('CONFLICT', `token ${fresh} bertabrakan dengan token ${other}: keduanya menjadi variabel CSS --${key}`, {
+      hint: 'titik dan tanda hubung sama-sama menjadi "-" di variabel CSS; pilih nama lain, atau rename/hapus token yang lama dulu',
+    });
+  }
+}
+
+/**
  * Transaksi copy-on-write (AD-4): semua op bekerja di `structuredClone(doc)`.
  * `commit` mengembalikan dokumen baru (rev +1) + entri riwayat; `rollback` membuang salinan kerja.
  * Dokumen asli tidak pernah dimutasi.
@@ -1197,6 +1228,8 @@ export function beginTransaction(doc: Doc, opts: TransactionOptions): Transactio
         }
         w.pages = inferred.pages as Doc['pages'];
       }
+      // Nama token baru yang memetakan ke variabel CSS yang sama dengan token lain → CONFLICT (saat commit).
+      assertNoCssVarCollision(doc.tokens, w.tokens);
       // AD-16: ref token tak dikenal → TOKEN_UNKNOWN, token salah tipe → SCHEMA_INVALID, keduanya saat
       // commit. Transaksi sudah tertutup; dokumen asli tidak tersentuh (salinan kerja dibuang).
       resolveDocument(w);

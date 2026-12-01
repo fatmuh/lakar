@@ -102,6 +102,22 @@ const isEnoent = (e: unknown) => {
   return code === 'ENOENT' || code === 'ENOTDIR' || code === 'EISDIR';
 };
 
+/** Jumlah entri riwayat default `GET /viewer/docs/:slug/history` (rev terbaru dulu); `?limit=` 1..HISTORY_LIMIT_MAX. */
+export const HISTORY_LIMIT = 200;
+export const HISTORY_LIMIT_MAX = 500;
+
+/** `?limit=` riwayat → bilangan bulat 1..HISTORY_LIMIT_MAX; tanpa query → HISTORY_LIMIT; selain itu SCHEMA_INVALID. */
+export function parseHistoryLimit(raw: unknown): number {
+  if (raw === undefined) return HISTORY_LIMIT;
+  const n = typeof raw === 'string' && /^[1-9]\d{0,3}$/.test(raw) ? Number(raw) : NaN;
+  if (!(n >= 1 && n <= HISTORY_LIMIT_MAX)) {
+    throw new LakarError('SCHEMA_INVALID', `limit tidak valid: ${JSON.stringify(raw)}`, {
+      hint: `limit opsional = bilangan bulat 1–${HISTORY_LIMIT_MAX} (default ${HISTORY_LIMIT} entri terbaru)`,
+    });
+  }
+  return n;
+}
+
 const invalidSlug = (slug: string) =>
   new LakarError('SCHEMA_INVALID', `slug tidak valid: ${JSON.stringify(slug)}`, {
     hint: `slug harus cocok pola ${SLUG_PATTERN.source} (huruf kecil, angka, tanda hubung; maks 64)`,
@@ -263,10 +279,12 @@ export function registerViewerRoutes(app: FastifyInstance, { docs, store, sessio
     return reply.code(200).send({ ok: true, data: { doc } });
   });
 
-  // Riwayat revisi (baca-saja): urut rev turun; baris rusak dilewati oleh `readHistory`.
-  app.get<{ Params: { slug: string } }>('/viewer/docs/:slug/history', async (req, reply) => {
+  // Riwayat revisi (baca-saja): urut rev turun; baris rusak dilewati oleh `readHistory`. Dibatasi `limit` entri
+  // terbaru (default HISTORY_LIMIT, `?limit=` 1..HISTORY_LIMIT_MAX); terpotong → `truncated: true` (aditif).
+  app.get<{ Params: { slug: string }; Querystring: Record<string, unknown> }>('/viewer/docs/:slug/history', async (req, reply) => {
     const { slug } = req.params;
     if (!SLUG_PATTERN.test(slug)) throw invalidSlug(slug);
+    const limit = parseHistoryLimit(req.query?.limit);
     // Dokumen room tidak punya riwayat di daemon (riwayat room = tanggung jawab sync server).
     if (rooms?.doc(slug)) return reply.code(200).send({ ok: true, data: { entries: [] } });
     if (!docs.has(slug)) {
@@ -302,7 +320,8 @@ export function registerViewerRoutes(app: FastifyInstance, { docs, store, sessio
         };
       })
       .sort((a, b) => b.rev - a.rev);
-    return reply.code(200).send({ ok: true, data: { entries } });
+    const truncated = entries.length > limit;
+    return reply.code(200).send({ ok: true, data: { entries: truncated ? entries.slice(0, limit) : entries, ...(truncated ? { truncated: true } : {}) } });
   });
 
   // Viewer statis. `/app` → `/app/` supaya path relatif aset benar. Mode --headless tidak menyajikannya.

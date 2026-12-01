@@ -121,6 +121,11 @@ export type FileRoutesOptions = {
   log?: (message: string) => void;
   /** Kait sesudah setiap perubahan file (mis. seleksi efemeral slug yang di-rename/diarsipkan/dihapus dibuang). */
   onChange?: (change: DocChange) => void;
+  /**
+   * Revoke share link cloud milik slug sesudah delete permanen (spec-collab-backlog-gaps); best-effort, tidak
+   * pernah melempar, mengembalikan jumlah yang di-revoke (`revokeSharesForSlug` di share.ts). Kosong → 0.
+   */
+  revokeShares?: (slug: string) => Promise<number>;
 };
 
 const parse = <T>(schema: z.ZodType<T>, body: unknown, hint: string): T => {
@@ -179,7 +184,10 @@ const historyEntry = (rev: number, description: string, opsSummary = ''): Histor
   at: new Date().toISOString(),
 });
 
-export function registerFileRoutes(app: FastifyInstance, { docs, store, sessions, docLocks, activity, dataDir, rooms, log = (m) => console.warn(m), onChange }: FileRoutesOptions): void {
+export function registerFileRoutes(
+  app: FastifyInstance,
+  { docs, store, sessions, docLocks, activity, dataDir, rooms, log = (m) => console.warn(m), onChange, revokeShares }: FileRoutesOptions,
+): void {
   /** Dokumen room tidak punya file lokal: operasi kelola file → NOT_SUPPORTED (hint: leave). */
   const roomGuard = (slug: string) => {
     if (!rooms?.has(slug)) return;
@@ -217,6 +225,10 @@ export function registerFileRoutes(app: FastifyInstance, { docs, store, sessions
   };
   /** Metadata folder; tanpa `dataDir` tidak ada folder (route folder tidak didaftarkan, kait tidak berbuat apa-apa). */
   const folders = dataDir !== undefined ? new FolderStore(dataDir, log) : undefined;
+  // Keanggotaan basi (file dihapus dari luar aplikasi saat daemon mati) dibuang sekali saat mulai, memegang `#files`
+  // supaya tidak bersilang dengan rename/archive/delete (semua memegang kunci itu sebelum kait folder berjalan).
+  // Antrean FolderStore tidak pernah meminta kunci dokumen → tanpa deadlock. Best-effort: tidak pernah melempar.
+  if (folders) void docLocks.run(FILES_LOCK, () => folders.pruneMissing(taken));
   /** Kait keanggotaan folder sesudah operasi file sukses: gagal tidak menggagalkan operasi itu, cukup dicatat. */
   const keepFolders = async (what: string, fn: (f: FolderStore) => Promise<void>) => {
     if (!folders) return;
@@ -329,7 +341,8 @@ export function registerFileRoutes(app: FastifyInstance, { docs, store, sessions
     return reply.code(200).send({ ok: true, data: { slug } });
   });
 
-  // Delete permanen (dokumen + riwayat). `?archived=true` menghapus dari arsip.
+  // Delete permanen (dokumen + riwayat). `?archived=true` menghapus dari arsip. Sesudah file hilang, share link
+  // cloud milik slug ikut di-revoke (best-effort, di luar kunci; gagal tidak menggagalkan delete) → `sharesRevoked`.
   app.delete<{ Params: { slug: string }; Querystring: Record<string, string> }>('/viewer/docs/:slug', async (req, reply) => {
     const { slug } = req.params;
     checkSlug(slug);
@@ -350,7 +363,11 @@ export function registerFileRoutes(app: FastifyInstance, { docs, store, sessions
       await keepFolders(`delete ${slug}`, (f) => f.onRemoved(slug));
     });
     notify(req.headers, { kind: 'delete', slug, archived });
-    return reply.code(200).send({ ok: true, data: { slug, deleted: true } });
+    // Share mengikat slug, bukan file: hapus arsip saat dokumen aktif bernama sama ada (dibuat dari luar) tidak
+    // boleh mencabut link milik dokumen aktif itu.
+    const revoke = revokeShares && !(archived && (await taken(slug)));
+    const sharesRevoked = revoke ? await revokeShares(slug).catch(() => 0) : 0;
+    return reply.code(200).send({ ok: true, data: { slug, deleted: true, sharesRevoked } });
   });
 
   // Isi versi lama (snapshot) untuk pratinjau/Compare; tanpa snapshot → 404.

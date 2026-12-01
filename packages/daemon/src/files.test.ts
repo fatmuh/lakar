@@ -177,7 +177,7 @@ describe('delete', () => {
     await t.post('/docs/open', { slug: 'a' }, s);
     const r = await t.del('/viewer/docs/a');
     expect(r.statusCode, r.body).toBe(200);
-    expect(r.json().data).toEqual({ slug: 'a', deleted: true });
+    expect(r.json().data).toEqual({ slug: 'a', deleted: true, sharesRevoked: 0 });
     expect(existsSync(t.docFile('a'))).toBe(false);
     expect(existsSync(t.histFile('a'))).toBe(false);
     const ex = await t.post('/execute', { code: BOARD, description: 'tambah board ekstra mobile' }, s);
@@ -596,7 +596,7 @@ describe('dokumen hanya di memori (file dihapus dari luar aplikasi)', () => {
     await rm(t.docFile('ghost'));
     const r = await t.del('/viewer/docs/ghost');
     expect(r.statusCode, r.body).toBe(200);
-    expect(r.json().data).toEqual({ slug: 'ghost', deleted: true });
+    expect(r.json().data).toEqual({ slug: 'ghost', deleted: true, sharesRevoked: 0 });
     expect(await t.listed()).toEqual([]);
     expect(t.sessions.byId(s)!.activeSlug).toBeUndefined();
     expect(existsSync(t.docFile('ghost'))).toBe(false);

@@ -15,6 +15,9 @@ import type { FontRegistry } from './fonts.js';
 import { snapshotHtml, type HtmlSnapshot } from './paste/html-page.js';
 import { BrowserLaunchError, RenderPool, type Lease } from './pool.js';
 
+/** Lantai tinggi screenshot board `height:'hug'` yang terukur 0 px (tanpa anak flow). */
+export const HUG_SCREENSHOT_MIN_HEIGHT = 1;
+
 /** Lokasi dist render (entry) yang disajikan apa adanya ke halaman Chromium. */
 export const RENDER_MODULE_PATH = fileURLToPath(import.meta.resolve('@lakar/render'));
 /** Direktori dist render: semua modul `./x.js` disajikan dari sini. */
@@ -222,6 +225,13 @@ export class ChromiumRenderer implements RenderPort<ResolvedDocument> {
       // Elemen tidak ada / tanpa luas: kesalahan permintaan, bukan kerusakan halaman (locator akan menunggu sampai timeout).
       const box = (await el.count()) === 1 ? await el.boundingBox() : null;
       if (!box) throw notFound(`node ${target} tidak ada di board ${boardId}`, 'pakai ID dari created[] execute atau inspect');
+      // Board `height:'hug'` tanpa anak flow terukur 0 px: potret dengan lantai tinggi 1 px (model tidak diubah —
+      // board kosong tetap 0 secara semantik; hanya screenshot yang diberi lantai). Viewport sudah ≥ 1 px (boardViewport).
+      if (target === boardId && box.width >= 0.5 && box.height < 0.5 && findBoard(doc, boardId)?.height === 'hug') {
+        const clip = { x: box.x, y: box.y, width: box.width, height: HUG_SCREENSHOT_MIN_HEIGHT };
+        const buf = await page.screenshot({ type: 'png', clip, scale: scale === 2 ? 'device' : 'css', animations: 'disabled', caret: 'hide' });
+        return new Uint8Array(buf);
+      }
       if (box.width < 0.5 || box.height < 0.5) {
         throw new LakarError('SCHEMA_INVALID', `node ${target} berukuran ${box.width}×${box.height}, tidak bisa dipotret`, { hint: 'potret parent-nya atau board' });
       }

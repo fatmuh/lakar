@@ -259,6 +259,50 @@ describe('POST /pages/tree', () => {
   });
 });
 
+// spec-collab-backlog-gaps: thread komentar terbuka per node → `commentCount` aditif di get_page_tree dan inspect.
+describe('commentCount di /pages/tree dan /inspect', () => {
+  it('hanya thread open yang di-pin ke node dihitung; resolve menurunkan hitungan; tanpa thread → field tidak ada', async () => {
+    const t = await setup();
+    try {
+      const slug = await t.create('Komentar');
+      const s = await t.session();
+      await t.open(s, slug);
+      const ex = await t.post('/execute', {
+        code: "const b = children(null)[0].id; const j = add(b, {type:'text', name:'Judul', content:'Halo', size:24}); [b, j]",
+        description: 'teks untuk komentar',
+      }, s);
+      expect(ex.statusCode, ex.body).toBe(200);
+      const [board, judul] = ex.json().data.value as [string, string];
+      const thread = async (nodeId: string) => {
+        const r = await t.post('/comments/create', { text: 'cek ini', nodeId }, s);
+        expect(r.statusCode, r.body).toBe(200);
+        return r.json().data.thread.id as string;
+      };
+      // Tanpa thread: tidak ada commentCount (bentuk lama).
+      const before = (await t.post('/pages/tree', {}, s)).json().data;
+      expect(JSON.stringify(before)).not.toContain('commentCount');
+      const t1 = await thread(judul);
+      await thread(judul);
+      await thread(board);
+      // Pin bebas (tanpa nodeId) tidak dihitung ke node mana pun.
+      expect((await t.post('/comments/create', { text: 'bebas', x: 10, y: 10 }, s)).statusCode).toBe(200);
+
+      const tree = (await t.post('/pages/tree', {}, s)).json().data;
+      expect(tree.children[0]).toMatchObject({ id: board, commentCount: 1 });
+      expect(tree.children[0].children[0]).toMatchObject({ id: judul, commentCount: 2 });
+      const ins = (await t.post('/inspect', { id: board }, s)).json().data;
+      expect(ins.node.commentCount).toBe(1);
+      expect(ins.node.children[0]).toMatchObject({ id: judul, commentCount: 2 });
+
+      expect((await t.post('/comments/resolve', { threadId: t1 }, s)).statusCode).toBe(200);
+      const after = (await t.post('/inspect', { id: judul }, s)).json().data;
+      expect(after.node.commentCount).toBe(1);
+    } finally {
+      await t.app.close();
+    }
+  });
+});
+
 describe('execute di halaman aktif sesi', () => {
   it('add(null, board) mendarat di halaman aktif; place() menjauhi board halaman itu saja; tanpa switch → halaman pertama', async () => {
     const t = await setup();

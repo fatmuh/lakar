@@ -257,6 +257,52 @@ describe('GET /viewer/docs/:slug/history', () => {
     }
   });
 
+  // spec-collab-backlog-gaps: riwayat panjang dibatasi 200 entri terbaru (default), `?limit=` 1..500.
+  it('500 rev → 200 terbaru + truncated:true; ?limit= mengatur jendela; limit tak valid → 400', async () => {
+    const { app, put, get, docsDir } = await setup();
+    try {
+      await put('a', docJson('Aaaaaaaa', 500, []));
+      const lines = Array.from({ length: 500 }, (_, i) =>
+        JSON.stringify({ rev: i + 1, sessionId: '0123456789abcdef', description: `r${i + 1}`, opsSummary: 'set×1', at: '2026-11-20T10:00:00.000Z' }),
+      );
+      await writeFile(join(docsDir, 'a.history.jsonl'), lines.map((l) => `${l}\n`).join(''));
+      const r = await get('/viewer/docs/a/history');
+      expect(r.statusCode).toBe(200);
+      const d = r.json().data as { entries: { rev: number }[]; truncated?: boolean };
+      expect(d.truncated).toBe(true);
+      expect(d.entries).toHaveLength(200);
+      expect(d.entries[0]!.rev).toBe(500);
+      expect(d.entries.at(-1)!.rev).toBe(301);
+      const small = (await get('/viewer/docs/a/history?limit=5')).json().data as { entries: { rev: number }[]; truncated?: boolean };
+      expect(small.entries.map((e) => e.rev)).toEqual([500, 499, 498, 497, 496]);
+      expect(small.truncated).toBe(true);
+      const all = (await get('/viewer/docs/a/history?limit=500')).json().data as { entries: unknown[]; truncated?: boolean };
+      expect(all.entries).toHaveLength(500);
+      expect(all.truncated).toBeUndefined();
+      for (const bad of ['0', '501', 'abc', '1.5', '-1', '']) {
+        const b = await get(`/viewer/docs/a/history?limit=${bad}`);
+        expect(b.statusCode, bad).toBe(400);
+        expect(b.json()).toMatchObject({ ok: false, error: { code: 'SCHEMA_INVALID' } });
+      }
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('riwayat ≤ limit → semua entri tanpa field truncated', async () => {
+    const { app, put, get, docsDir } = await setup();
+    try {
+      await put('a', docJson('Aaaaaaaa', 3, []));
+      const lines = [1, 2, 3].map((rev) => JSON.stringify({ rev, sessionId: '0123456789abcdef', description: `r${rev}`, opsSummary: '', at: '2026-11-20T10:00:00.000Z' }));
+      await writeFile(join(docsDir, 'a.history.jsonl'), lines.map((l) => `${l}\n`).join(''));
+      const d = (await get('/viewer/docs/a/history?limit=3')).json().data;
+      expect(d.entries.map((e: { rev: number }) => e.rev)).toEqual([3, 2, 1]);
+      expect('truncated' in d).toBe(false);
+    } finally {
+      await app.close();
+    }
+  });
+
   it('dokumen tanpa riwayat → entries: []', async () => {
     const { app, put, get } = await setup();
     try {

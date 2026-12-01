@@ -40,7 +40,7 @@ import { CheckLedger } from './checks.js';
 import { readRenderModule, RENDER_PAGE_HTML } from './chromium.js';
 import type { DaemonConfig } from './config.js';
 import { FontRegistry } from './fonts.js';
-import { INSPECT_DEPTH_DEFAULT, INSPECT_DEPTH_MAX, WIP_PREFIX, boundsMap, inspectFit, locateNode } from './inspect.js';
+import { INSPECT_DEPTH_DEFAULT, INSPECT_DEPTH_MAX, WIP_PREFIX, boundsMap, inspectFit, locateNode, openCommentCounts } from './inspect.js';
 import { readPngSize } from './png.js';
 import { NO_ACTIVE_DOC_HINT, Sessions, UnknownSessionError, activePageIndex, authorOf, logExecute, recallFailed, rememberFailed, setActiveDoc } from './sessions.js';
 import { registerAgentPageRoutes } from './agent-pages.js';
@@ -66,7 +66,7 @@ import { registerExportRoutes } from './export.js';
 import { registerAuthRoutes } from './auth.js';
 import { OnboardingStore } from './onboarding.js';
 import { SessionStore } from './session.js';
-import { registerShareRoutes } from './share.js';
+import { registerShareRoutes, revokeSharesForSlug, type ShareRoutesOptions } from './share.js';
 import { registerVisualDiffRoutes } from './visual-diff.js';
 import { HugHeights } from './hug-heights.js';
 import { registerCodeExportRoutes } from './code-export.js';
@@ -857,7 +857,7 @@ export function buildServer({
     // allowGlyphs (AD-8): teks dengan emoji/glyph ikon tetap terukur; temuannya milik layout_check.
     const measure = await render.measure(resolved, rBoard.id, { allowGlyphs: glyphScan(rBoard).allowGlyphs });
     hugs.record(resolved, new Map([[rBoard.id, measure]]));
-    const fit = inspectFit(hit.node, boundsMap(rBoard.id, measure), body.depth ?? INSPECT_DEPTH_DEFAULT);
+    const fit = inspectFit(hit.node, boundsMap(rBoard.id, measure), body.depth ?? INSPECT_DEPTH_DEFAULT, undefined, openCommentCounts(stored));
     return ok(reply, { docId: stored.id, rev: stored.rev, boardId: rBoard.id, node: fit.node, ...(fit.truncated ? { truncated: true, depth: fit.depth } : {}) });
   });
 
@@ -992,6 +992,8 @@ export function buildServer({
 
   // Viewer baca-saja (Viewer B slice 1): `/viewer/*` dan `/app/*`. Route lama tidak berubah.
   registerViewerRoutes(app, { docs, store, sessions, checks, distDir: config.viewerDir ?? VIEWER_DIST_DIR, serveStatic: !headless, rooms });
+  // Opsi share bersama: route share dan revoke-on-delete file memakai kredensial/session cloud yang sama.
+  const shareOpts: ShareRoutesOptions = { docs, store, render, icons, session: cloudSession, activity };
   registerFileRoutes(app, {
     docs,
     store,
@@ -1004,6 +1006,7 @@ export function buildServer({
       selections.onFileChange(c);
       focus.onFileChange(c);
     },
+    revokeShares: (slug) => revokeSharesForSlug(shareOpts, slug),
   });
   registerFocusRoutes(app, { docs, store, focus, rooms });
   registerPageRoutes(app, { docs, store, docLocks, activity, rooms });
@@ -1050,7 +1053,7 @@ export function buildServer({
   // Sign-in cloud (spec-cloud-auth story C): `/viewer/auth/*` — session.json dipakai panggilan cloud share.
   registerAuthRoutes(app, { store: cloudSession, onboarding, activity, port: boundPort });
   // Share-link snapshot v1 (spec-collab-cloud story 1): upload doc + PNG per board ke @lakar/api.
-  registerShareRoutes(app, { docs, store, render, icons, session: cloudSession, activity });
+  registerShareRoutes(app, shareOpts);
   registerVisualDiffRoutes(app, { docs, store, render, activeDoc, assertIcons, rooms });
   registerCodeExportRoutes(app, { docs, sessions, icons, rooms, bundle: { dataDir: config.dataDir, fonts } });
   registerConnectionRoutes(app, {

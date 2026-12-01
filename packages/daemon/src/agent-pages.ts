@@ -6,7 +6,7 @@ import type { FastifyInstance, FastifyReply } from 'fastify';
 import { IdAllocator, type DocumentLocks } from '@lakar/core';
 import { ID_PATTERN, LakarError, SESSION_HEADER, resolveDocument, type AnyNode, type HistoryEntry, type LakarDocument, type Page } from '@lakar/schema';
 import { z } from 'zod';
-import { INSPECT_DEPTH_DEFAULT, INSPECT_DEPTH_MAX } from './inspect.js';
+import { INSPECT_DEPTH_DEFAULT, INSPECT_DEPTH_MAX, openCommentCounts } from './inspect.js';
 import type { RoomRegistry } from './rooms.js';
 import { NO_ACTIVE_DOC_HINT, activePageIndex, authorOf, noteWrite, type Session } from './sessions.js';
 import type { DocStore } from './store.js';
@@ -77,8 +77,9 @@ const CONTENT_MAX = 120;
 /**
  * Outline ringkas sebuah node: id/type/name + geometri tersimpan + `content` teks terpotong; anak sampai
  * `depth`, lebih dalam → `childCount`. Mengembalikan `{node, truncated}` (`truncated` = ada pemotongan depth).
+ * `comments` = {@link openCommentCounts}: node dengan thread terbuka membawa `commentCount` (aditif).
  */
-export function outlineNode(n: AnyNode, depth: number): { node: Record<string, unknown>; truncated: boolean } {
+export function outlineNode(n: AnyNode, depth: number, comments: ReadonlyMap<string, number> = new Map()): { node: Record<string, unknown>; truncated: boolean } {
   const out: Record<string, unknown> = { id: n.id, type: n.type, name: n.name };
   const rec = n as unknown as Record<string, unknown>;
   for (const k of ['x', 'y', 'width', 'height', 'layout', 'component'] as const) {
@@ -87,12 +88,14 @@ export function outlineNode(n: AnyNode, depth: number): { node: Record<string, u
   if (typeof rec.content === 'string') {
     out.content = rec.content.length > CONTENT_MAX ? `${rec.content.slice(0, CONTENT_MAX)}…` : rec.content;
   }
+  const c = comments.get(n.id);
+  if (c) out.commentCount = c;
   let truncated = false;
   const kids = 'children' in n ? (n.children as readonly AnyNode[]) : undefined;
   if (kids?.length) {
     if (depth > 0) {
       out.children = kids.map((c) => {
-        const r = outlineNode(c, depth - 1);
+        const r = outlineNode(c, depth - 1, comments);
         truncated ||= r.truncated;
         return r.node;
       });
@@ -174,8 +177,9 @@ export function registerAgentPageRoutes(app: FastifyInstance, { docs, store, doc
     const { page, index } = body.page !== undefined ? resolvePageRef(resolved, body.page.trim(), slug) : (() => { const i = activePageIndex(session, resolved); return { page: resolved.pages[i]!, index: i }; })();
     const depth = body.depth ?? INSPECT_DEPTH_DEFAULT;
     let truncated = false;
+    const comments = openCommentCounts(doc);
     const children = page.children.map((b) => {
-      const r = outlineNode(b, depth);
+      const r = outlineNode(b, depth, comments);
       truncated ||= r.truncated;
       return r.node;
     });

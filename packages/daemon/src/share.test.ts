@@ -240,3 +240,87 @@ describe('proxy share /viewer/*', () => {
     expect((await t.post('/viewer/shares/tok/refresh', { slug: 'tidak-ada' })).statusCode).toBe(404);
   });
 });
+
+// spec-collab-backlog-gaps: delete permanen me-revoke share link milik slug (best-effort).
+describe('revoke share saat delete dokumen', () => {
+  /** Service tiruan: GET daftar share, DELETE per token (204 atau `failTokens` → 500). */
+  const fakeService = (shares: Record<string, unknown>[], failTokens: string[] = []) => {
+    const calls: { url: string; method: string; auth?: string }[] = [];
+    vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+      const method = init?.method ?? 'GET';
+      calls.push({ url, method, auth: (init?.headers as Record<string, string> | undefined)?.authorization });
+      if (method === 'GET') return okJson({ shares });
+      const token = url.split('/').pop()!;
+      if (failTokens.includes(token)) return new Response(JSON.stringify({ ok: false, error: { message: 'boom' } }), { status: 500 });
+      return new Response(null, { status: 204 });
+    });
+    return calls;
+  };
+
+  it('dokumen dengan 2 share aktif → keduanya di-revoke, sharesRevoked:2; share dokumen lain tidak disentuh', async () => {
+    const t = await setup();
+    const slug = await t.create('My Landing');
+    vi.stubEnv('LAKAR_CLOUD_URL', 'https://api.example');
+    vi.stubEnv('LAKAR_CLOUD_KEY', 'kunci-1');
+    const calls = fakeService([shareMeta({ token: 'tok_a' }), shareMeta({ token: 'tok_b' }), shareMeta({ token: 'tok_lain', slug: 'doc-lain' })]);
+    const r = await t.app.inject({ method: 'DELETE', url: `/viewer/docs/${slug}` });
+    expect(r.statusCode, r.body).toBe(200);
+    expect(r.json().data).toEqual({ slug, deleted: true, sharesRevoked: 2 });
+    const deletes = calls.filter((c) => c.method === 'DELETE').map((c) => c.url).sort();
+    expect(deletes).toEqual(['https://api.example/api/shares/tok_a', 'https://api.example/api/shares/tok_b']);
+    expect(calls.every((c) => c.auth === 'Bearer kunci-1')).toBe(true);
+  });
+
+  it('delete dari arsip juga me-revoke', async () => {
+    const t = await setup();
+    const slug = await t.create('My Landing');
+    expect((await t.post(`/viewer/docs/${slug}/archive`)).statusCode).toBe(200);
+    vi.stubEnv('LAKAR_CLOUD_URL', 'https://api.example');
+    vi.stubEnv('LAKAR_CLOUD_KEY', 'kunci-1');
+    fakeService([shareMeta({ token: 'tok_a' })]);
+    const r = await t.app.inject({ method: 'DELETE', url: `/viewer/docs/${slug}?archived=true` });
+    expect(r.statusCode, r.body).toBe(200);
+    expect(r.json().data).toEqual({ slug, deleted: true, sharesRevoked: 1 });
+  });
+
+  it('service down / satu revoke gagal → delete tetap sukses, sharesRevoked = yang berhasil', async () => {
+    const t = await setup();
+    const a = await t.create('My Landing');
+    vi.stubEnv('LAKAR_CLOUD_URL', 'https://api.example');
+    vi.stubEnv('LAKAR_CLOUD_KEY', 'kunci-1');
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      fakeService([shareMeta({ token: 'tok_a' }), shareMeta({ token: 'tok_b' })], ['tok_b']);
+      const r = await t.app.inject({ method: 'DELETE', url: `/viewer/docs/${a}` });
+      expect(r.statusCode, r.body).toBe(200);
+      expect(r.json().data).toEqual({ slug: a, deleted: true, sharesRevoked: 1 });
+      // Service mati total (fetch reject) → tetap terhapus, 0 di-revoke.
+      const b = await t.create('My Landing');
+      vi.stubGlobal('fetch', async () => {
+        throw new TypeError('fetch failed');
+      });
+      const r2 = await t.app.inject({ method: 'DELETE', url: `/viewer/docs/${b}` });
+      expect(r2.statusCode, r2.body).toBe(200);
+      expect(r2.json().data).toEqual({ slug: b, deleted: true, sharesRevoked: 0 });
+      expect(await t.store.exists(b)).toBe(false);
+      expect(warn.mock.calls.some(([m]) => String(m).includes('revoke'))).toBe(true);
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
+  it('tanpa cloud atau tanpa kredensial → service tidak dipanggil, sharesRevoked:0', async () => {
+    const t = await setup();
+    const calls = fakeService([shareMeta()]);
+    vi.stubEnv('LAKAR_CLOUD_URL', 'off');
+    vi.stubEnv('LAKAR_CLOUD_KEY', 'kunci-1');
+    const a = await t.create('My Landing');
+    expect((await t.app.inject({ method: 'DELETE', url: `/viewer/docs/${a}` })).json().data).toEqual({ slug: a, deleted: true, sharesRevoked: 0 });
+    // Cloud diset tapi tidak sign-in dan tanpa LAKAR_CLOUD_KEY.
+    vi.stubEnv('LAKAR_CLOUD_URL', 'https://api.example');
+    vi.stubEnv('LAKAR_CLOUD_KEY', '');
+    const b = await t.create('My Landing');
+    expect((await t.app.inject({ method: 'DELETE', url: `/viewer/docs/${b}` })).json().data).toEqual({ slug: b, deleted: true, sharesRevoked: 0 });
+    expect(calls).toEqual([]);
+  });
+});

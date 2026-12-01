@@ -896,6 +896,20 @@ describe.skipIf(!browserInstalled)('check G0 (AD-8): execute + /layout-check', (
     expect(((await call('/boards', {}, sid)).body.data.boards as { id: string; heightMode?: string }[]).find((x) => x.id === b)!.heightMode).toBeUndefined();
   }, 60_000);
 
+  // spec-collab-backlog-gaps: board hug tanpa anak flow terukur 0 px → screenshot memakai lantai 1 px (model tetap).
+  it("board height:'hug' kosong: screenshot 200 dengan tinggi 1 px; model tetap hug", async () => {
+    const sid = await newSession();
+    await call('/docs/open', { slug: 'check-hug-kosong' }, sid);
+    const r = await call('/execute', { code: `add(null, {type:'board', name:'Kosong', x:0, y:0, width:640, height:'hug', screen:'landing'})`, description: 'board hug kosong' }, sid);
+    expect(r.status, JSON.stringify(r.body.error)).toBe(200);
+    const b = r.body.data.value as string;
+    const shot = await call('/screenshot', { boardId: b }, sid);
+    expect(shot.status, JSON.stringify(shot.body.error)).toBe(200);
+    expect(shot.body.data).toMatchObject({ width: 640, height: 1 });
+    const boards = (await call('/boards', {}, sid)).body.data.boards as { id: string; height: number; heightMode?: string }[];
+    expect(boards.find((x) => x.id === b)).toMatchObject({ height: 0, heightMode: 'hug' });
+  }, 60_000);
+
   it('setTokens yang dipakai 2 board → kedua board dirender dan diperiksa', async () => {
     const sid = await newSession();
     await call('/docs/open', { slug: 'check-token' }, sid);

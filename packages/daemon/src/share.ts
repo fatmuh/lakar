@@ -107,8 +107,9 @@ function assertBodySize(docJson: string, boards: Snapshot['boards']) {
 async function cloudCall(
   { env = process.env, fetchFn = fetch, session, activity }: ShareRoutesOptions,
   path: string,
-  init: { method: string; body?: string },
+  init: { method: string; body?: string; timeoutMs?: number },
 ): Promise<Record<string, unknown> | undefined> {
+  const timeoutMs = init.timeoutMs ?? UPLOAD_TIMEOUT_MS;
   const cloudUrl = cloudBase(env);
   if (!cloudUrl) throw cloudMissing();
   const { authorization, session: used } = await cloudAuth(session, env);
@@ -118,13 +119,13 @@ async function cloudCall(
       method: init.method,
       headers: { 'content-type': 'application/json', ...(authorization ? { authorization } : {}) },
       ...(init.body !== undefined ? { body: init.body } : {}),
-      signal: AbortSignal.timeout(UPLOAD_TIMEOUT_MS),
+      signal: AbortSignal.timeout(timeoutMs),
     });
   } catch (e) {
     const timeout = e instanceof Error && (e.name === 'TimeoutError' || e.name === 'AbortError');
     throw new LakarError(
       'EXPORT_FAILED',
-      timeout ? `service share ${cloudUrl} tidak merespons dalam ${UPLOAD_TIMEOUT_MS / 1000} detik` : `service share ${cloudUrl} tidak bisa dihubungi: ${errorMessage(e)}`,
+      timeout ? `service share ${cloudUrl} tidak merespons dalam ${timeoutMs / 1000} detik` : `service share ${cloudUrl} tidak bisa dihubungi: ${errorMessage(e)}`,
       {
         hint: 'periksa service @lakar/api dan LAKAR_CLOUD_URL, lalu coba lagi',
         retryable: true,
@@ -197,10 +198,10 @@ export type ShareListEntry = Record<string, unknown> & { token: string; url: str
 export type ShareListResult = { configured: boolean; host?: string; shares: ShareListEntry[] };
 
 /** `GET /viewer/docs/:slug/shares`: daftar share service yang slug-nya = dokumen ini. */
-export async function shareList(opts: ShareRoutesOptions, slug: string): Promise<ShareListResult> {
+export async function shareList(opts: ShareRoutesOptions, slug: string, timeoutMs?: number): Promise<ShareListResult> {
   const cloudUrl = cloudBase(opts.env ?? process.env);
   if (!cloudUrl) return { configured: false, shares: [] };
-  const data = await cloudCall(opts, '/api/shares', { method: 'GET' });
+  const data = await cloudCall(opts, '/api/shares', { method: 'GET', ...(timeoutMs !== undefined ? { timeoutMs } : {}) });
   // Service yang menjawab ok:true tapi `shares` bukan array = respons rusak → EXPORT_FAILED
   // (lebih baik daripada TypeError .filter yang tidak bermakna).
   const raw = data?.shares;
@@ -222,8 +223,37 @@ export async function sharePatch(opts: ShareRoutesOptions, token: string, body: 
 }
 
 /** `DELETE /viewer/shares/:token`: revoke — semua GET publik share itu langsung 404. */
-export async function shareDelete(opts: ShareRoutesOptions, token: string): Promise<void> {
-  await cloudCall(opts, `/api/shares/${encodeURIComponent(token)}`, { method: 'DELETE' });
+export async function shareDelete(opts: ShareRoutesOptions, token: string, timeoutMs?: number): Promise<void> {
+  await cloudCall(opts, `/api/shares/${encodeURIComponent(token)}`, { method: 'DELETE', ...(timeoutMs !== undefined ? { timeoutMs } : {}) });
+}
+
+/** Batas waktu per panggilan revoke-on-delete: delete lokal tidak boleh tertahan lama oleh service. */
+export const REVOKE_TIMEOUT_MS = 10_000;
+
+/**
+ * Revoke semua share milik `slug` (spec-collab-backlog-gaps): dipanggil sesudah dokumen dihapus permanen supaya
+ * link publik tidak yatim. Best-effort — tanpa cloud (`LAKAR_CLOUD_URL` off) atau tanpa kredensial (tidak sign-in
+ * dan tanpa `LAKAR_CLOUD_KEY`) dilewati diam-diam; gagal list/revoke dicatat lewat `log` dan tidak pernah melempar.
+ * Mengembalikan jumlah share yang berhasil di-revoke.
+ */
+export async function revokeSharesForSlug(opts: ShareRoutesOptions, slug: string, log: (message: string) => void = (m) => console.warn(m)): Promise<number> {
+  try {
+    const env = opts.env ?? process.env;
+    if (!cloudBase(env)) return 0;
+    const { authorization } = await cloudAuth(opts.session, env);
+    if (!authorization) return 0;
+    const { shares } = await shareList(opts, slug, REVOKE_TIMEOUT_MS);
+    const results = await Promise.allSettled(shares.map((s) => shareDelete(opts, s.token, REVOKE_TIMEOUT_MS)));
+    let revoked = 0;
+    for (const [i, r] of results.entries()) {
+      if (r.status === 'fulfilled') revoked++;
+      else log(`lakard: gagal revoke share ${shares[i]!.token} milik ${slug}: ${errorMessage(r.reason)}`);
+    }
+    return revoked;
+  } catch (e) {
+    log(`lakard: gagal membaca share milik ${slug} untuk revoke: ${errorMessage(e)}`);
+    return 0;
+  }
 }
 
 /**

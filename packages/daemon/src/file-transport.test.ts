@@ -247,6 +247,16 @@ describe('FileTransport: baca dokumen', () => {
     expect(tree.ok && tree.data.children).toEqual([expect.objectContaining({ id: boardId, name: 'Hero' })]);
   });
 
+  it('commentCount: thread terbuka di node muncul di tree dan inspect (paritas daemon)', async () => {
+    const { t, boardId } = await withBoard('komentar-node');
+    const c = await t.call('/comments/create', { text: 'cek hero', nodeId: boardId });
+    expect(c.ok).toBe(true);
+    const tree = await t.call<{ children: { id: string; commentCount?: number }[] }>('/pages/tree', {});
+    expect(tree.ok && tree.data.children[0]).toMatchObject({ id: boardId, commentCount: 1 });
+    const ins = await t.call<{ node: { commentCount?: number } }>('/inspect', { id: boardId });
+    expect(ins.ok && ins.data.node.commentCount).toBe(1);
+  });
+
   it('analyze/colors membaca warna yang dipakai node', async () => {
     const { file } = await fixture('warna');
     const t = transport(file);

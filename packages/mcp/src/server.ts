@@ -246,7 +246,7 @@ export const LIST_BOARDS_DESCRIPTION =
 /** Deskripsi tool `inspect`. */
 export const INSPECT_DESCRIPTION =
   'Lihat satu board/node dokumen aktif: {docId, rev, boardId, node}. node = properti tersimpan (token apa adanya, mis. {$token:...}) ' +
-  '+ bounds [x,y,w,h] hasil render (dibulatkan, relatif board) + children bersarang sampai depth (default 2, 0–6; lebih dalam → childCount). ' +
+  '+ bounds [x,y,w,h] hasil render (dibulatkan, relatif board) + commentCount (thread komentar terbuka, bila ada) + children bersarang sampai depth (default 2, 0–6; lebih dalam → childCount). ' +
   'Bila JSON > 32 KB depth diturunkan sampai muat dan truncated:true. ID tidak ada → NOT_FOUND; dokumen yang tidak bisa dirender → error yang sama dengan screenshot.';
 
 /** Deskripsi tool `export`. */
@@ -503,9 +503,9 @@ export const CREATE_PAGE_DESCRIPTION =
 
 /** Deskripsi tool `get_page_tree` (story 9.2). */
 export const PAGE_TREE_DESCRIPTION =
-  'Outline ringkas pohon node sebuah halaman (default halaman aktif sesi; page = nama/id): per node {id, type, name, x?, y?, width?, height?, content?} ' +
+  'Outline ringkas pohon node sebuah halaman (default halaman aktif sesi; page = nama/id): per node {id, type, name, x?, y?, width?, height?, content?, commentCount?} ' +
   `lalu children sampai depth (0–6, default 2); lebih dalam → childCount + truncated:true. Lebih hemat token daripada inspect per board — ` +
-  'pakai untuk melihat struktur halaman, lalu inspect/screenshot board tertentu untuk detail.';
+  'pakai untuk melihat struktur halaman, lalu inspect/screenshot board tertentu untuk detail. commentCount = thread komentar terbuka di node (list_comments).';
 
 /** Deskripsi tool `list_comments` (story 9.3). */
 export const LIST_COMMENTS_DESCRIPTION =

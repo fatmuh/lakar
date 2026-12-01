@@ -821,6 +821,30 @@ describe('renameToken', () => {
     expectAtomic(f.doc, () => {}, (tx) => tx.renameToken(42, 'colors.b'), 'SCHEMA_INVALID');
   });
 
+  // spec-collab-backlog-gaps: `a.b` dan `a-b` sama-sama `--a-b` di CSS → commit yang menciptakannya CONFLICT.
+  it('kolisi variabel CSS: setTokens/renameToken yang menciptakannya → CONFLICT saat commit; kolisi lama tidak menghalangi commit lain', () => {
+    const f = withTokens();
+    const viaSet = beginTransaction(f.doc, { sessionId: 's' });
+    viaSet.setTokens({ 'colors-a': '#222222' });
+    const e1 = caught(() => viaSet.commit('kolisi set'));
+    expect(e1.code).toBe('CONFLICT');
+    expect(e1.message).toContain('--colors-a');
+    const viaRename = beginTransaction(f.doc, { sessionId: 's' });
+    viaRename.renameToken('colors.z', 'colors-a');
+    expect(caught(() => viaRename.commit('kolisi rename')).code).toBe('CONFLICT');
+    // Hapus lama + tambah nama yang dulu bertabrakan di transaksi yang sama → lolos (dicek pada hasil akhir).
+    const swap = beginTransaction(f.doc, { sessionId: 's' });
+    swap.setTokens({ 'spacing.s': null, 'spacing-s': { type: 'spacing', value: 4 } });
+    swap.update(f.isi, { padding: [{ $token: 'spacing-s' }, 16] });
+    expect(swap.commit('ganti nama manual').doc.tokens!['spacing-s']).toBeDefined();
+    // Dokumen lama yang sudah berisi pasangan bertabrakan: commit lain tetap jalan (AD-4).
+    const legacy: LakarDocument = { ...f.doc, tokens: { ...f.doc.tokens, 'colors-a': { type: 'color', value: '#222222' } } };
+    const other = beginTransaction(legacy, { sessionId: 's' });
+    other.setTokens({ 'colors.z': '#333333' });
+    other.update(f.judul, { name: 'Judul Baru' });
+    expect(other.commit('commit lain').doc.tokens!['colors.z']).toMatchObject({ value: '#333333' });
+  });
+
   it('from === to tanpa efek dan tanpa invers', () => {
     const f = withTokens();
     const tx = beginTransaction(f.doc, { sessionId: 's' });

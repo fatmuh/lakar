@@ -12,6 +12,16 @@ export const INSPECT_DEPTH_MAX = 6;
 /** Prefiks nama board yang masih dikerjakan. */
 export const WIP_PREFIX = '[WIP] ';
 
+/**
+ * Jumlah thread komentar tak terselesaikan (`status:'open'`) per node yang di-pin (spec-collab-backlog-gaps):
+ * dipakai `get_page_tree`/`inspect` untuk `commentCount` aditif. Pin bebas (tanpa `nodeId`) tidak dihitung.
+ */
+export function openCommentCounts(doc: { comments?: readonly { nodeId?: string; status: string }[] | undefined }): Map<string, number> {
+  const out = new Map<string, number>();
+  for (const t of doc.comments ?? []) if (t.status === 'open' && t.nodeId) out.set(t.nodeId, (out.get(t.nodeId) ?? 0) + 1);
+  return out;
+}
+
 export type Located<B extends AnyTree> = { board: B; node: AnyTree; pageName: string };
 
 /** Node `id` (board atau keturunannya) beserta board pemiliknya. */
@@ -43,27 +53,31 @@ export function boundsMap(boardId: string, m: BoardMeasure): Map<string, BoundsT
 }
 
 /** Properti tersimpan (token apa adanya) + bounds + anak bersarang sampai `depth` (lebih dalam → childCount). */
-function inspectTree(node: AnyTree, bounds: ReadonlyMap<string, BoundsTuple>, depth: number): Record<string, unknown> {
+function inspectTree(node: AnyTree, bounds: ReadonlyMap<string, BoundsTuple>, depth: number, comments: ReadonlyMap<string, number>): Record<string, unknown> {
   const { children, ...props } = node;
   const out: Record<string, unknown> = { ...props };
   const b = bounds.get(node.id);
   if (b) out.bounds = b;
+  // Aditif: hanya bila ada thread komentar terbuka di node ini.
+  const c = comments.get(node.id);
+  if (c) out.commentCount = c;
   if (Array.isArray(children)) {
-    if (depth > 0) out.children = children.map((c) => inspectTree(c, bounds, depth - 1));
+    if (depth > 0) out.children = children.map((ch) => inspectTree(ch, bounds, depth - 1, comments));
     else out.childCount = children.length;
   }
   return out;
 }
 
-/** Pohon inspect yang muat `maxBytes` (depth diturunkan bila perlu). */
+/** Pohon inspect yang muat `maxBytes` (depth diturunkan bila perlu). `comments` = {@link openCommentCounts}. */
 export function inspectFit(
   node: AnyTree,
   bounds: ReadonlyMap<string, BoundsTuple>,
   depth: number,
   maxBytes = INSPECT_MAX_BYTES,
+  comments: ReadonlyMap<string, number> = new Map(),
 ): { node: Record<string, unknown>; depth: number; truncated: boolean } {
   for (let d = depth; d >= 0; d--) {
-    const tree = inspectTree(node, bounds, d);
+    const tree = inspectTree(node, bounds, d, comments);
     if (d === 0 || Buffer.byteLength(JSON.stringify(tree)) <= maxBytes) return { node: tree, depth: d, truncated: d < depth };
   }
   /* c8 ignore next */
