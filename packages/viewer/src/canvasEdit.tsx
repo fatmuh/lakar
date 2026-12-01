@@ -11,27 +11,31 @@ import type { DocOp, ResolvedDocument } from '@lakar/schema';
 import {
   boxFrom,
   committedBox,
-  dropContainer,
   HANDLES,
   hitPath,
   indexGeo,
+  marqueeNested,
   marqueeSelect,
   moveOps,
   pickTarget,
   posBadge,
   reorderHint,
-  reorderTarget,
+  reparentOps,
+  reparentPlan,
   resizeBox,
   resizeOp,
   scaleBox,
+  SECTION_PAD,
+  sectionDrop,
+  sectionRegions,
   sizeBadge,
   toggleSelection,
   unionBox,
   type Box,
+  type DropPlan,
   type GeoNode,
   type Handle,
   type Point,
-  type ReorderTarget,
 } from './gesture';
 import { normalizeEditedText, textEditPlan } from './editActions';
 import { measure, SNAP_TOLERANCE_PX, snapCandidates, snapMove, snapResize, type Guide, type Measure, type Snap } from './snap';
@@ -42,7 +46,7 @@ import { CLICK_SLOP } from './sheet';
 import { instanceRootOf, isComposite, type ComponentInfo } from './componentModel';
 import type { Camera } from './viewState';
 
-export type EditBoard = { id: string; name: string; x: number; y: number; width: number; height: number };
+export type EditBoard = { id: string; name: string; x: number; y: number; width: number; height: number; section?: string | undefined };
 
 /** Pengubah gaya sementara: nilai asli tiap properti disimpan sekali, `restore` mengembalikan semuanya. */
 function styleSaver() {
@@ -66,9 +70,9 @@ type Saver = ReturnType<typeof styleSaver>;
 type Base = { pointer: number; c0: Point; p0: Point; moved: boolean; mounts?: Record<string, number> };
 type Gesture =
   | (Base & { kind: 'press'; picked: GeoNode; ids: string[]; collapse: string | undefined })
-  | (Base & { kind: 'marquee'; p: Point; picked: GeoNode | undefined; candidates: GeoNode[]; base: string[]; shift: boolean })
-  | (Base & { kind: 'move'; d: Point; nodes: GeoNode[]; saver: Saver; snap?: Snap })
-  | (Base & { kind: 'reorder'; p: Point; node: GeoNode; container: GeoNode | undefined; target: ReorderTarget | undefined; saver: Saver; ghost: HTMLElement | undefined })
+  | (Base & { kind: 'marquee'; p: Point; picked: GeoNode | undefined; candidates: GeoNode[]; base: string[]; shift: boolean; nested: boolean })
+  | (Base & { kind: 'move'; d: Point; nodes: GeoNode[]; saver: Saver; snap?: Snap; p?: Point; plan?: DropPlan })
+  | (Base & { kind: 'reorder'; p: Point; node: GeoNode; plan: DropPlan; saver: Saver; ghost: HTMLElement | undefined })
   | (Base & { kind: 'resize'; handle: Handle; members: GeoNode[]; from: Box; to: Box; saver: Saver; p?: Point; snap?: Snap });
 
 /**
@@ -100,6 +104,7 @@ export function useCanvasEdit({
   onEnterPath,
   pathEditing,
   measuring,
+  spaceHeld,
 }: {
   /** Info komponen dokumen tersimpan terkini (epic komponen story 4): penanda master/instance, tag, breadcrumb. */
   components?: ComponentInfo | undefined;
@@ -111,6 +116,8 @@ export function useCanvasEdit({
   pathEditing?: boolean | undefined;
   /** Alt ditahan (desain bagian 11 "Measure distance"): hover node lain menggambar pengukur jarak ke seleksi. */
   measuring?: boolean | undefined;
+  /** Space ditahan di tengah gestur geser (§D): reparent dua arah ditekan — node tetap di parent lama. */
+  spaceHeld?: boolean | undefined;
   section: RefObject<HTMLElement | null>;
   cam: Camera;
   boards: readonly EditBoard[];
@@ -343,10 +350,11 @@ export function useCanvasEdit({
         section.current.appendChild(ghost);
         dimNode(single.id, saver);
       }
-      setGesture(updateReorder({ ...base, kind: 'reorder', p, node: single, container: undefined, target: undefined, saver, ghost, mounts: mountsOf([single.id]) }, p));
+      setGesture(updateReorder({ ...base, kind: 'reorder', p, node: single, plan: { kind: 'none' }, saver, ghost, mounts: mountsOf([single.id]) }, p));
       return;
     }
-    const movable = nodes.filter((n) => n.absolute);
+    // Isi instance (alamat komposit) tidak ikut gestur geser: hanya di-update lewat override (AD-12).
+    const movable = nodes.filter((n) => n.absolute && !isComposite(n.id));
     if (!movable.length) {
       setGesture(null);
       return;
@@ -354,13 +362,22 @@ export function useCanvasEdit({
     setGesture({ ...base, kind: 'move', d: { x: 0, y: 0 }, nodes: movable, saver: styleSaver(), mounts: mountsOf(movable.map((n) => n.id)) });
   };
 
+  /** Rencana drop `node` pada titik `p` dengan delta `d` (§D): reparent by-size; Space menekannya dua arah. */
+  const dropPlanFor = (node: GeoNode, p: Point, d: Point): DropPlan =>
+    reparentPlan(hitPath(geo, p), node, { x: node.box.x + d.x, y: node.box.y + d.y, w: node.box.w, h: node.box.h }, p, spaceHeld);
+
+  /** Rencana reparent gestur move: hanya node tunggal non-board (reparent multi-seleksi ditunda); stay/none → tanpa rencana. */
+  const moveDropPlan = (g: Gesture & { kind: 'move' }, p: Point, d: Point): DropPlan | undefined => {
+    const single = g.nodes.length === 1 ? g.nodes[0]! : undefined;
+    if (!single || single.type === 'board' || !single.parentId) return undefined;
+    const plan = dropPlanFor(single, p, d);
+    return plan.kind === 'stay' || plan.kind === 'none' ? undefined : plan;
+  };
+
   const updateReorder = (g: Gesture & { kind: 'reorder' }, p: Point): Gesture => {
-    const path = hitPath(geo, p);
-    const parent = g.node.parentId ? index.get(g.node.parentId) : undefined;
-    const container = dropContainer(path, g.node.id) ?? (parent && (parent.layout === 'row' || parent.layout === 'column') ? parent : undefined);
-    const target = container ? reorderTarget(container, g.node, p) : undefined;
-    if (g.ghost) placeGhost(g.ghost, g.node.box, { x: p.x - g.p0.x, y: p.y - g.p0.y }, cam);
-    return { ...g, p, container, target };
+    const d = { x: p.x - g.p0.x, y: p.y - g.p0.y };
+    if (g.ghost) placeGhost(g.ghost, g.node.box, d, cam);
+    return { ...g, p, plan: dropPlanFor(g.node, p, d) };
   };
 
   /** Pratinjau geser: elemen node absolute digeser lewat left/top (satuan board), board lewat kotak override. */
@@ -407,7 +424,7 @@ export function useCanvasEdit({
   const boardBox = (id: string): Box | undefined => previewBoxes.get(id) ?? held?.boxes.get(id);
 
   /** Kandidat marquee dari geometri terkini (board bisa di-mount ulang oleh agen selama marquee): overlay = hasil lepas. */
-  const marqueeCandidates = (g: { picked: GeoNode | undefined }): GeoNode[] => (g.picked ? (index.get(g.picked.id)?.children ?? []) : geo);
+  const marqueeCandidates = (g: { picked: GeoNode | undefined; nested?: boolean }): GeoNode[] => (g.nested ? geo : g.picked ? (index.get(g.picked.id)?.children ?? []) : geo);
 
   const onPointerDown = (e: ReactPointerEvent<HTMLElement>): boolean => {
     if (!active) return false;
@@ -452,8 +469,11 @@ export function useCanvasEdit({
         return true;
       }
     }
-    if (!picked || (picked.type === 'board' && !selSet.has(picked.id) && !labelId)) {
-      setGesture({ ...base, kind: 'marquee', p, picked, candidates: picked ? picked.children : geo, base: e.shiftKey ? [...selection] : [], shift: e.shiftKey });
+    // Ctrl+drag (§D marquee modifiers) = marquee bersarang di seluruh halaman: kandidatnya semua board, bukan node
+    // yang diklik — Ctrl+klik tanpa gerak tetap memilih node terdalam lewat jalur klik marquee di pointerup.
+    const nested = e.ctrlKey || e.metaKey;
+    if (!picked || (picked.type === 'board' && !selSet.has(picked.id) && !labelId) || (nested && !labelId)) {
+      setGesture({ ...base, kind: 'marquee', p, picked, candidates: nested ? geo : (picked ? picked.children : geo), base: e.shiftKey ? [...selection] : [], shift: e.shiftKey, nested });
       return true;
     }
     let ids: string[];
@@ -509,7 +529,7 @@ export function useCanvasEdit({
           d = { x: d.x + snap.dx, y: d.y + snap.dy };
         }
         previewMove(g.nodes, d, g.saver);
-        setGesture({ ...g, d, snap });
+        setGesture({ ...g, d, snap, p, plan: moveDropPlan(g, p, d) });
         break;
       }
       case 'reorder':
@@ -534,6 +554,7 @@ export function useCanvasEdit({
     if (g.pointer !== e.pointerId) return false;
     setGesture(null);
     endGhost(g);
+    const p = toPage(e.clientX, e.clientY);
     switch (g.kind) {
       case 'press':
         if (!g.moved && g.collapse) onSelectIds([g.collapse]);
@@ -545,24 +566,50 @@ export function useCanvasEdit({
           else if (!g.shift) onSelectIds([]);
           break;
         }
-        const hits = marqueeSelect(marqueeCandidates(g), boxFrom(g.p0, g.p));
-        onSelectIds([...g.base, ...hits.filter((id) => !g.base.includes(id))]);
+        const rect = boxFrom(g.p0, g.p);
+        const hits = (g.nested ? marqueeNested : marqueeSelect)(marqueeCandidates(g), rect);
+        // §D: Shift+drag mengurangi id yang kena rect dari seleksi; tanpa Shift menambahkannya.
+        onSelectIds(g.shift ? g.base.filter((id) => !hits.includes(id)) : [...g.base, ...hits.filter((id) => !g.base.includes(id))]);
         break;
       }
       case 'move': {
         const ops = moveOps(g.nodes, g.d.x, g.d.y);
         const boxes = new Map(g.nodes.map((n) => [n.id, { ...n.box, x: n.box.x + g.d.x, y: n.box.y + g.d.y }] as const));
-        commit(ops, g.nodes.length === 1 ? `Move ${g.nodes[0]!.name}` : `Move ${g.nodes.length} layers`, g.nodes.map((n) => n.id), boxes, g.saver, (s) => previewMove(g.nodes, g.d, s));
+        let label = g.nodes.length === 1 ? `Move ${g.nodes[0]!.name}` : `Move ${g.nodes.length} layers`;
+        const single = g.nodes.length === 1 ? g.nodes[0]! : undefined;
+        // Reparent di titik lepas (§D): dievaluasi ulang di posisi pointerup, bukan move terakhir.
+        const plan = single ? moveDropPlan(g, p, g.d) : undefined;
+        if (single && plan && plan.kind !== 'stay' && plan.kind !== 'none') {
+          const rep = reparentOps(single, { x: single.box.x + g.d.x, y: single.box.y + g.d.y, w: single.box.w, h: single.box.h }, plan);
+          if (rep.length) {
+            ops.length = 0;
+            ops.push(...rep);
+            label = `Move ${single.name} to ${plan.container.name}`;
+          }
+        } else if (!spaceHeld) {
+          // Adopsi section board (§D): update {section} saat board dilepas di wilayah section lain/kanvas kosong.
+          const name = sectionDrop(sectionRegions(boards, SECTION_PAD), p);
+          for (const n of g.nodes) {
+            if (n.type !== 'board') continue;
+            if ((boards.find((b) => b.id === n.id)?.section ?? undefined) !== name) ops.push({ op: 'update', id: n.id, patch: { section: name ?? null } });
+          }
+        }
+        commit(ops, label, g.nodes.map((n) => n.id), boxes, g.saver, (s) => previewMove(g.nodes, g.d, s));
         break;
       }
       case 'reorder': {
-        const t = g.target;
-        if (!t || t.noop) {
+        const d = { x: p.x - g.p0.x, y: p.y - g.p0.y };
+        const db = { x: g.node.box.x + d.x, y: g.node.box.y + d.y, w: g.node.box.w, h: g.node.box.h };
+        // Drop di luar kontainer flow layak (§D): anak jadi absolute di frame 'none'/board; kanvas kosong → kembali.
+        const plan = reparentPlan(hitPath(geo, p), g.node, db, p, spaceHeld);
+        const ops = reparentOps(g.node, db, plan);
+        if (!ops.length) {
           g.saver.restore();
           break;
         }
-        // Asli tetap redup sampai board di-mount ulang dengan urutan baru (tanpa lompat balik); gagal → dipulihkan.
-        commit([{ op: 'move', id: g.node.id, parentId: t.containerId, index: t.index }], `Reorder ${g.node.name}`, [g.node.id], new Map(), g.saver, (s) => dimNode(g.node.id, s));
+        // Asli tetap redup sampai board di-mount ulang dengan urutan/posisi baru; gagal → dipulihkan.
+        const label = plan.kind === 'flow' ? `Reorder ${g.node.name}` : plan.kind === 'absolute' ? `Move ${g.node.name} to ${plan.container.name}` : `Move ${g.node.name}`;
+        commit(ops, label, [g.node.id], plan.kind === 'absolute' ? new Map([[g.node.id, db]]) : new Map(), g.saver, (s) => dimNode(g.node.id, s));
         break;
       }
       case 'resize': {
@@ -781,12 +828,37 @@ export function useCanvasEdit({
     }
     if (marquee) {
       const rect = boxFrom(marquee.p0, marquee.p);
-      for (const id of marqueeSelect(marqueeCandidates(marquee), rect)) {
+      for (const id of (marquee.nested ? marqueeNested : marqueeSelect)(marqueeCandidates(marquee), rect)) {
         const b = boxOf(id);
         if (b) overlay.push(<div key={`mq:${id}`} className="edit-hover" style={scr(b)} />);
       }
       overlay.push(<div key="marquee" className="edit-marquee" style={scr(rect)} />);
     }
+    /** Visual kontainer tujuan drop (§D): outline `edit-drop-target`; untuk flow ditambah bar sisipan + hint seperti reorder. */
+    const dropVisuals = (plan: DropPlan, kp: string): ReactNode[] => {
+      if (plan.kind === 'stay' || plan.kind === 'none') return [];
+      const c = plan.container.box;
+      const out: ReactNode[] = [<div key={`${kp}target`} className="edit-drop-target" style={scr({ x: c.x - 4 / cam.z, y: c.y - 4 / cam.z, w: c.w + 8 / cam.z, h: c.h + 8 / cam.z })} />];
+      if (plan.kind === 'flow') {
+        const t = plan.target;
+        const row = plan.container.layout === 'row';
+        out.push(
+          <div key={`${kp}bar`} className={`edit-drop-bar ${row ? 'row' : 'column'}`} style={scr(t.bar)}>
+            <i />
+            <i />
+          </div>,
+        );
+        const bs = scr(t.bar);
+        const cs = scr(c);
+        out.push(
+          <div key={`${kp}hint`} className="edit-drop-hint" style={row ? { left: bs.left + bs.width / 2, top: cs.top + cs.height + 10 } : { left: cs.left + cs.width / 2, top: bs.top + bs.height + 8 }}>
+            <Icon name={row ? 'arrowLeftRight' : 'arrowUpDown'} size={10} />
+            {reorderHint(t.position, plan.container.name)}
+          </div>,
+        );
+      }
+      return out;
+    };
     const members = selection.flatMap((id) => {
       const b = boxOf(id);
       return b ? [{ id, b }] : [];
@@ -798,26 +870,7 @@ export function useCanvasEdit({
       overlay.push(<div key="text-edit" className="edit-text-box" style={scr({ x: tb.x - 0.75 / cam.z, y: tb.y - 0.75 / cam.z, w: tb.w + 1.5 / cam.z, h: tb.h + 1.5 / cam.z })} />);
     } else if (reorder) {
       overlay.push(<div key="ghost" className="edit-ghost-slot" style={scr(reorder.node.box)} />);
-      if (reorder.container && reorder.target) {
-        const c = reorder.container.box;
-        const t = reorder.target;
-        const row = reorder.container.layout === 'row';
-        overlay.push(<div key="target" className="edit-drop-target" style={scr({ x: c.x - 4 / cam.z, y: c.y - 4 / cam.z, w: c.w + 8 / cam.z, h: c.h + 8 / cam.z })} />);
-        overlay.push(
-          <div key="bar" className={`edit-drop-bar ${row ? 'row' : 'column'}`} style={scr(t.bar)}>
-            <i />
-            <i />
-          </div>,
-        );
-        const bs = scr(t.bar);
-        const cs = scr(c);
-        overlay.push(
-          <div key="hint" className="edit-drop-hint" style={row ? { left: bs.left + bs.width / 2, top: cs.top + cs.height + 10 } : { left: cs.left + cs.width / 2, top: bs.top + bs.height + 8 }}>
-            <Icon name={row ? 'arrowLeftRight' : 'arrowUpDown'} size={10} />
-            {reorderHint(t.position, reorder.container.name)}
-          </div>,
-        );
-      }
+      overlay.push(...dropVisuals(reorder.plan, ''));
     } else if (bound && members.length) {
       // Seleksi master/instance saja: kotak, handle, dan badge ungu (desain xTIr4 "Selection" $component).
       const tone = members.every((m) => kinds?.has(m.id)) ? 'component' : undefined;
@@ -826,6 +879,8 @@ export function useCanvasEdit({
         // Saat move badge menunjukkan posisi bulat yang akan di-commit (desain fvbjN "664, 64").
         <SelectionBox key="selection" style={scr(bound)} handles={canEdit && !(gesture?.kind === 'move')} label={gesture?.kind === 'move' ? posBadge(members.length, bound) : sizeBadge(members.length, bound)} tone={tone} />,
       );
+      // Pratinjau kontainer tujuan reparent selama geser (§D): outline board/frame 'none' atau bar+hint kontainer flow.
+      if (gesture?.kind === 'move' && gesture.plan) overlay.push(...dropVisuals(gesture.plan, 'm:'));
     }
     // Smart guide + label jarak selama gestur move/resize (desain fvbjN): warna danger supaya beda dari accent.
     const snap = gesture && (gesture.kind === 'move' || gesture.kind === 'resize') ? gesture.snap : undefined;

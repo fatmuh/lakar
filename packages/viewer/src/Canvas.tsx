@@ -36,7 +36,7 @@ import { DEVICE_PRESETS } from './devicePresets';
 import { COMPONENT_DRAG_TYPE, exitInstanceSelection, type ComponentInfo } from './componentModel';
 import { ExportButton } from './ExportPopover';
 import { Menu, type Item } from './FileMenu';
-import { hitPath, indexGeo, unionBox, type GeoNode } from './gesture';
+import { hitPath, indexGeo, SECTION_PAD, unionBox, type GeoNode } from './gesture';
 import { useOffline, useRetry } from './hooks';
 import { Icon, type IconName } from './icons';
 import type { AgentPresence, PendingAgent, Rect } from './presence';
@@ -216,8 +216,8 @@ function nodeBox(b: CanvasBoard, r: Rect, cam: Camera) {
 }
 
 /** Lapisan kehadiran agen: outline board, outline node (working / Just changed), dan kursor. */
-/** Bingkai section (spec-section-groups): rounded rect + label di belakang board anggotanya; union bounds + padding. */
-const SECTION_PAD = 40;
+/** Bingkai section (spec-section-groups): rounded rect + label di belakang board anggotanya; union bounds + padding
+ * `SECTION_PAD` (gesture.ts, dipakai juga wilayah adopsi drop §D). */
 
 function SectionLayer({ boards, cam }: { boards: readonly CanvasBoard[]; cam: Camera }) {
   const groups = new Map<string, { x: number; y: number; w: number; h: number }>();
@@ -804,6 +804,7 @@ export function Canvas({
     onEnterPath: (id) => paths.enter(id),
     pathEditing: pathMode,
     measuring: altHeld,
+    spaceHeld,
   });
   editRef.current = edit;
   // Indeks interaksi (spec-prototype-mode): node ter-resolve untuk isi instance + node tersimpan (instance sendiri).

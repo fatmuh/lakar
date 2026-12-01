@@ -5,14 +5,20 @@ import {
   dropContainer,
   hitPath,
   indexGeo,
+  marqueeNested,
   marqueeSelect,
   moveOps,
   pickTarget,
   reorderHint,
   reorderTarget,
+  reparentOps,
+  reparentPlan,
   resizeBox,
   resizeOp,
   scaleBox,
+  SECTION_PAD,
+  sectionDrop,
+  sectionRegions,
   sizeBadge,
   toggleSelection,
   unionBox,
@@ -212,5 +218,195 @@ describe('isi instance (epic komponen story 4)', () => {
     const b = node('B', { x: 0, y: 0, w: 400, h: 400 }, { type: 'board', layout: 'column', absolute: true, children: [inst] });
     expect(dropContainer(hitPath([b], { x: 50, y: 70 }), 'X')?.id).toBe('B');
     expect(marqueeSelect([b], { x: 5, y: 5, w: 30, h: 30 })).toEqual(['I']);
+  });
+});
+
+// Dua board untuk reparent silang (spec-figma-parity-next §D):
+// B1 (0,0 400x300, kolom) → Row1 (10,10 380x100 row → kartu A/Bc) + Abs (200,200 50x50, absolute);
+// B2 (500,0 400x300, kolom) → Nf (520,20 100x100 'none') + Row2 (520,140 360x100 row → kartu D).
+const makeBoards = (): [GeoNode, GeoNode] => [
+  tree(
+    node('B1', { x: 0, y: 0, w: 400, h: 300 }, {
+      type: 'board',
+      absolute: true,
+      layout: 'column',
+      children: [
+        node('Row1', { x: 10, y: 10, w: 380, h: 100 }, { type: 'frame', layout: 'row', children: [card('A', 10), card('Bc', 120)] }),
+        node('Abs', { x: 200, y: 200, w: 50, h: 50 }, { absolute: true, x: 200, y: 190 }),
+      ],
+    }),
+  ),
+  tree(
+    node('B2', { x: 500, y: 0, w: 400, h: 300 }, {
+      type: 'board',
+      absolute: true,
+      layout: 'column',
+      children: [
+        node('Nf', { x: 520, y: 20, w: 100, h: 100 }, { type: 'frame', layout: 'none' }),
+        node('Row2', { x: 520, y: 140, w: 360, h: 100 }, { type: 'frame', layout: 'row', children: [node('D', { x: 530, y: 150, w: 100, h: 80 }, { type: 'frame', layout: 'none', children: [text('tD', 530)] })] }),
+      ],
+    }),
+  ),
+];
+
+describe('reparent drop (spec-figma-parity-next §D)', () => {
+  it('absolute → frame none lain: anak absolute pada titik drop; op move + update x/y ruang parent baru', () => {
+    const [b1, b2] = makeBoards();
+    const abs = b1.children[1]!;
+    const p = { x: 560, y: 60 };
+    const db = { x: 540, y: 30, w: 50, h: 50 };
+    const plan = reparentPlan(hitPath([b1, b2], p), abs, db, p);
+    expect(plan).toMatchObject({ kind: 'absolute', container: { id: 'Nf' } });
+    // Posisi layar dipertahankan: x/y = kotak drop − kotak parent baru (540−520, 30−20).
+    expect(reparentOps(abs, db, plan)).toEqual([
+      { op: 'move', id: 'Abs', parentId: 'Nf' },
+      { op: 'update', id: 'Abs', patch: { position: 'absolute', x: 20, y: 10 } },
+    ]);
+  });
+
+  it('by-size: node lebih besar dari kontainer terdalam melompat ke board di luarnya', () => {
+    const [b1, b2] = makeBoards();
+    const big = node('Big', { x: 0, y: 0, w: 250, h: 250 }, { type: 'frame', absolute: true, x: 0, y: 0, parentId: 'B1' });
+    b1.children.push(big);
+    const p = { x: 560, y: 60 };
+    const db = { x: 520, y: 20, w: 250, h: 250 };
+    const plan = reparentPlan(hitPath([b1, b2], p), big, db, p);
+    // Nf (100×100) tidak memuat 250×250 → B2 (400×300) yang menampungnya.
+    expect(plan).toMatchObject({ kind: 'absolute', container: { id: 'B2' } });
+  });
+
+  it('node lebih besar dari semua kontainer → none (tetap di parent lama)', () => {
+    const [b1, b2] = makeBoards();
+    const huge = node('Huge', { x: 0, y: 0, w: 500, h: 400 }, { type: 'frame', absolute: true, parentId: 'B1' });
+    const p = { x: 560, y: 60 };
+    expect(reparentPlan(hitPath([b1, b2], p), huge, { x: 0, y: 0, w: 500, h: 400 }, p)).toEqual({ kind: 'none' });
+  });
+
+  it('drop di parent sendiri → stay: absolute di board lama tidak reparent', () => {
+    const [b1] = makeBoards();
+    const abs = b1.children[1]!;
+    const p = { x: 230, y: 230 };
+    const plan = reparentPlan(hitPath([b1], p), abs, { x: 220, y: 210, w: 50, h: 50 }, p);
+    expect(plan).toEqual({ kind: 'stay' });
+    expect(reparentOps(abs, { x: 220, y: 210, w: 50, h: 50 }, plan)).toEqual([]);
+  });
+
+  it('absolute → kontainer flow: bergabung pada indeks reorder + lepas position/x/y', () => {
+    const [b1, b2] = makeBoards();
+    const abs = b1.children[1]!;
+    // Titik drop di area Row2 di luar kartu D → kontainer flow terdalam = Row2.
+    const p = { x: 700, y: 180 };
+    const db = { x: 660, y: 160, w: 50, h: 50 };
+    const plan = reparentPlan(hitPath([b1, b2], p), abs, db, p);
+    expect(plan).toMatchObject({ kind: 'flow', container: { id: 'Row2' } });
+    const ops = reparentOps(abs, db, plan);
+    expect(ops[0]).toMatchObject({ op: 'move', id: 'Abs', parentId: 'Row2' });
+    expect(ops[1]).toEqual({ op: 'update', id: 'Abs', patch: { position: null, x: null, y: null } });
+  });
+
+  it('anak flow keluar kontainer → absolute di board (pop out), kanvas kosong → kembali (none)', () => {
+    const [b1] = makeBoards();
+    const a = b1.children[0]!.children[0]!; // kartu A, anak flow Row1
+    const p = { x: 280, y: 240 };
+    const db = { x: 250, y: 200, w: 100, h: 100 };
+    const plan = reparentPlan(hitPath([b1], p), a, db, p);
+    expect(plan).toMatchObject({ kind: 'absolute', container: { id: 'B1' } });
+    expect(reparentOps(a, db, plan)).toEqual([
+      { op: 'move', id: 'A', parentId: 'B1' },
+      { op: 'update', id: 'A', patch: { position: 'absolute', x: 250, y: 200 } },
+    ]);
+    // Di luar semua kontainer: tanpa op (drop memulihkan urutan flow).
+    expect(reparentOps(a, db, reparentPlan([], a, db, { x: 450, y: 400 }))).toEqual([]);
+  });
+
+  it('reorder dalam parent sendiri tetap plan flow (target sama → tanpa op)', () => {
+    const [b1] = makeBoards();
+    const a = b1.children[0]!.children[0]!;
+    const p = { x: 20, y: 50 };
+    const plan = reparentPlan(hitPath([b1], p), a, a.box, p);
+    expect(plan).toMatchObject({ kind: 'flow', container: { id: 'Row1' } });
+    expect(reparentOps(a, a.box, plan)).toEqual([]); // noop: posisi tidak berubah
+  });
+
+  it('Space menekan reparent dua arah: absolute → stay, anak flow → tetap di parent flow atau none', () => {
+    const [b1, b2] = makeBoards();
+    const abs = b1.children[1]!;
+    const p = { x: 560, y: 60 };
+    // Titik drop yang sama tanpa Space menghasilkan 'absolute'; dengan Space → stay.
+    expect(reparentPlan(hitPath([b1, b2], p), abs, { x: 540, y: 30, w: 50, h: 50 }, p, true)).toEqual({ kind: 'stay' });
+    const a = b1.children[0]!.children[0]!;
+    // Pointer masih di atas parent flow → reorder dalam parent (bukan reparent).
+    const p2 = { x: 20, y: 50 };
+    expect(reparentPlan(hitPath([b1], p2), a, a.box, p2, true)).toMatchObject({ kind: 'flow', container: { id: 'Row1' } });
+    // Pointer di luar parent → none: anak tidak bisa kabur ke absolute di bawah Space.
+    const p3 = { x: 280, y: 240 };
+    expect(reparentPlan(hitPath([b1], p3), a, { x: 250, y: 200, w: 100, h: 100 }, p3, true)).toEqual({ kind: 'none' });
+  });
+
+  it('board tidak pernah jadi anak (#131): reparentPlan selalu none', () => {
+    const [b1, b2] = makeBoards();
+    const p = { x: 560, y: 60 };
+    expect(reparentPlan(hitPath([b1, b2], p), b1, { x: 500, y: 0, w: 400, h: 300 }, p)).toEqual({ kind: 'none' });
+  });
+
+  it('node yang digeser dan turunannya bukan kandidat kontainer', () => {
+    const host = tree(
+      node('B', { x: 0, y: 0, w: 400, h: 300 }, {
+        type: 'board',
+        absolute: true,
+        layout: 'column',
+        children: [node('Fr', { x: 10, y: 10, w: 200, h: 200 }, { type: 'frame', layout: 'none', absolute: true, x: 10, y: 10, children: [node('In', { x: 20, y: 20, w: 50, h: 50 }, { absolute: true, x: 10, y: 10 })] })],
+      }),
+    );
+    const fr = host.children[0]!;
+    // Fr digeser di atas dirinya sendiri (jalur memuat Fr→In): Fr/In dilewati → parent board → stay.
+    const p = { x: 30, y: 30 };
+    expect(reparentPlan(hitPath([host], p), fr, { x: 10, y: 10, w: 200, h: 200 }, p)).toEqual({ kind: 'stay' });
+  });
+
+  it('instance bukan kontainer drop: dilompati ke board', () => {
+    const inst = node('I', { x: 520, y: 20, w: 100, h: 100 }, { type: 'frame', layout: 'column', component: 'instance' });
+    const b2 = tree(node('B2', { x: 500, y: 0, w: 400, h: 300 }, { type: 'board', absolute: true, layout: 'column', children: [inst] }));
+    const abs = node('Abs', { x: 0, y: 0, w: 50, h: 50 }, { absolute: true, parentId: 'B1' });
+    const p = { x: 560, y: 60 };
+    expect(reparentPlan(hitPath([b2], p), abs, { x: 540, y: 30, w: 50, h: 50 }, p)).toMatchObject({ kind: 'absolute', container: { id: 'B2' } });
+  });
+
+  it('marqueeNested (Ctrl+drag): node terdalam yang beririsan, bukan kontainer yang termuat penuh', () => {
+    const b = makeBoard();
+    // Rect di dalam kartu A: marqueeSelect turun hanya saat memuat penuh; nested selalu turun → teks terdalam.
+    expect(marqueeNested(b.children, { x: 12, y: 15, w: 20, h: 10 })).toEqual(['tA']);
+    // Rect memotong Row dan tiga kartu (tidak memuat penuh): nested tetap turun — A dan C (teksnya tidak kena, tepi
+    // ikut beririsan) serta tBc yang benar-benar terpotong rect.
+    expect(marqueeNested(b.children, { x: 90, y: 30, w: 140, h: 20 })).toEqual(['A', 'tBc', 'C']);
+    // Tepi board terpotong tanpa anak beririsan → board sendiri; di luar semuanya → kosong.
+    expect(marqueeNested([b], { x: 380, y: 180, w: 40, h: 40 })).toEqual(['B']);
+    expect(marqueeNested([b], { x: 500, y: 400, w: 10, h: 10 })).toEqual([]);
+  });
+
+  it('marqueeNested: kontainer beririsan tanpa anak beririsan memilih kontainer itu sendiri', () => {
+    const b = makeBoard();
+    // Rect kecil memotong kartu A di tepinya (anak teksnya tidak kena) → A node terdalam yang beririsan.
+    expect(marqueeNested(b.children, { x: 108, y: 12, w: 6, h: 6 })).toEqual(['A']);
+    // Instance tidak dituruni: instance sendiri yang terpilih.
+    const inst = node('I', { x: 0, y: 0, w: 100, h: 100 }, { type: 'frame', layout: 'column', component: 'instance', children: [node('I/T', { x: 10, y: 10, w: 20, h: 20 })] });
+    expect(marqueeNested([inst], { x: 5, y: 5, w: 40, h: 40 })).toEqual(['I']);
+  });
+
+  it('adopsi section: wilayah union board anggota + pad; di luar → undefined (section:null)', () => {
+    const boards = [
+      { id: 'B1', x: 0, y: 0, width: 400, height: 300, section: 'Header' },
+      { id: 'B2', x: 440, y: 0, width: 400, height: 300, section: 'Header' },
+      { id: 'B3', x: 0, y: 400, width: 400, height: 300 },
+    ];
+    const regions = sectionRegions(boards, SECTION_PAD);
+    expect(regions).toHaveLength(1);
+    expect(regions[0]!.box).toEqual({ x: -40, y: -40, w: 920, h: 380 });
+    // Drop di celah antara dua board anggota (di dalam wilayah section) → 'Header'.
+    expect(sectionDrop(regions, { x: 420, y: 10 })).toBe('Header');
+    // Di pad tepi (di dalam bingkai, di luar board) → 'Header'.
+    expect(sectionDrop(regions, { x: -10, y: 10 })).toBe('Header');
+    // Kanvas kosong di luar section → undefined → op mengirim section:null.
+    expect(sectionDrop(regions, { x: 20, y: 500 })).toBeUndefined();
   });
 });

@@ -199,6 +199,135 @@ export function reorderTarget(container: GeoNode, dragged: GeoNode, p: Point): R
   return { containerId: container.id, index, position, bar, noop: orig >= 0 && orig + 1 === position };
 }
 
+/**
+ * Marquee bersarang (Ctrl+drag, spec-figma-parity-next §D): turun ke setiap kontainer yang beririsan dan memilih
+ * node terdalam yang beririsan — kebalikan `marqueeSelect` yang hanya turun bila rect termuat penuh kontainer.
+ */
+export function marqueeNested(candidates: readonly GeoNode[], rect: Box): string[] {
+  const out: string[] = [];
+  for (const c of candidates) {
+    if (!intersects(c.box, rect)) continue;
+    // Kontainer bebas: pilih anak-anak terdalam yang beririsan; kalau tidak ada yang beririsan, kontainer
+    // ini sendirilah node terdalam yang kena rect.
+    if (c.children.length && !isLockedContainer(c)) {
+      const inner = marqueeNested(c.children, rect);
+      if (inner.length) {
+        out.push(...inner);
+        continue;
+      }
+    }
+    out.push(c.id);
+  }
+  return out;
+}
+
+/** Node lebih kecil dari kontainer (aturan by-size Figma: objek kecil jadi anak, besar tetap sibling/top-level). */
+export const fitsInside = (node: Box, container: Box): boolean => node.w <= container.w && node.h <= container.h;
+
+/** Rencana drop akhir gestur geser (spec-figma-parity-next §D): reparent by-size dua arah (absolute ↔ flow). */
+export type DropPlan =
+  /** Tidak ada kontainer layak di bawah pointer (kanvas kosong): tetap di parent lama. */
+  | { kind: 'none' }
+  /** Parent lama dengan hasil yang sama (anak 'none'/board tetap absolute): tidak reparent. */
+  | { kind: 'stay' }
+  /** Anak absolute pada titik drop (frame 'none' atau board). */
+  | { kind: 'absolute'; container: GeoNode }
+  /** Anak flow pada indeks reorder kontainer flow. */
+  | { kind: 'flow'; container: GeoNode; target: ReorderTarget };
+
+/**
+ * Evaluasi reparent saat `node` dilepas di titik `p` dengan kotak drop `box` (ukuran tak berubah). Kontainer layak
+ * = board atau frame di jalur hit, bukan node sendiri/turunannya, bukan instance/isi instance, bukan grid (ditunda).
+ * Terdalam lebih dulu; kontainer yang tidak memuat node (by-size) dilompat ke kontainer lebih luar.
+ * Board diperlakukan 'none' untuk reparent silang (anak absolute pada titik drop). Parent sendiri: untuk node
+ * absolute → `stay` (hasil sama — anak absolute dalam kontainer flow tidak bergabung ke flow saat digeser);
+ * untuk anak flow → `flow` (reorder di dalamnya). Board tidak pernah reparent (anak halaman, aturan #131).
+ * `suppress` (Space ditahan): reparent dua arah dimatikan — node absolute `stay` (x/y tetap berubah di parent lama),
+ * anak flow tetap di parent flow-nya (reorder bila pointer masih di atasnya, selain itu `none`).
+ */
+export function reparentPlan(path: readonly GeoNode[], node: GeoNode, box: Box, p: Point, suppress = false): DropPlan {
+  if (node.type === 'board') return { kind: 'none' };
+  if (suppress) {
+    if (node.absolute) return { kind: 'stay' };
+    const parent = node.parentId ? path.find((n) => n.id === node.parentId) : undefined;
+    return parent && isFlowContainer(parent) ? { kind: 'flow', container: parent, target: reorderTarget(parent, node, p) } : { kind: 'none' };
+  }
+  const stop = path.findIndex((n) => n.id === node.id);
+  for (let i = (stop < 0 ? path.length : stop) - 1; i >= 0; i--) {
+    const c = path[i]!;
+    if (c.type !== 'board' && c.type !== 'frame') continue;
+    if (isLockedContainer(c)) continue;
+    const own = c.id === node.parentId;
+    if (c.type === 'board') {
+      if (own) return node.absolute ? { kind: 'stay' } : { kind: 'flow', container: c, target: reorderTarget(c, node, p) };
+      if (fitsInside(box, c.box)) return { kind: 'absolute', container: c };
+      continue;
+    }
+    if (c.layout === 'grid') {
+      if (own) return { kind: 'stay' };
+      continue;
+    }
+    if (isFlowContainer(c)) {
+      // Parent flow sendiri: anak flow reorder di dalamnya; anak absolute tetap absolute (hasil sama —
+      // di Figma anak absolute dalam auto-layout tidak bergabung ke flow saat digeser di parentnya).
+      if (own) return node.absolute ? { kind: 'stay' } : { kind: 'flow', container: c, target: reorderTarget(c, node, p) };
+      if (fitsInside(box, c.box)) return { kind: 'flow', container: c, target: reorderTarget(c, node, p) };
+      continue;
+    }
+    if (own) return { kind: 'stay' };
+    if (fitsInside(box, c.box)) return { kind: 'absolute', container: c };
+  }
+  return { kind: 'none' };
+}
+
+/**
+ * Op hasil rencana drop (§D): `absolute` = move ke parent baru + position/x/y di ruangnya; `flow` = move pada indeks
+ * reorder (+ lepas position/x/y untuk node yang tadinya absolute). `stay`/`none`/`flow` noop → tanpa op.
+ */
+export function reparentOps(node: GeoNode, box: Box, plan: DropPlan): DocOp[] {
+  if (plan.kind === 'absolute') {
+    const c = plan.container;
+    return [
+      { op: 'move', id: node.id, parentId: c.id },
+      { op: 'update', id: node.id, patch: { position: 'absolute', x: rnd(box.x - c.box.x), y: rnd(box.y - c.box.y) } },
+    ];
+  }
+  if (plan.kind === 'flow') {
+    if (plan.target.noop) return [];
+    const ops: DocOp[] = [{ op: 'move', id: node.id, parentId: plan.target.containerId, index: plan.target.index }];
+    if (node.absolute) ops.push({ op: 'update', id: node.id, patch: { position: null, x: null, y: null } });
+    return ops;
+  }
+  return [];
+}
+
+/** Tebal pad bingkai section di kanvas (spec-section-groups): dipakai `SectionLayer` di Canvas dan wilayah adopsi §D. */
+export const SECTION_PAD = 40;
+
+/** Wilayah section di kanvas (§D): union kotak board anggota + pad, sama dengan bingkai `SectionLayer` di Canvas. */
+export type SectionRegion = { name: string; box: Box };
+export function sectionRegions(boards: readonly { x: number; y: number; width: number; height: number; section?: string | undefined }[], pad: number): SectionRegion[] {
+  const groups = new Map<string, Box>();
+  for (const b of boards) {
+    if (!b.section) continue;
+    const g = groups.get(b.section);
+    if (!g) groups.set(b.section, { x: b.x, y: b.y, w: b.width, h: b.height });
+    else {
+      const x = Math.min(g.x, b.x);
+      const y = Math.min(g.y, b.y);
+      groups.set(b.section, { x, y, w: Math.max(g.x + g.w, b.x + b.width) - x, h: Math.max(g.y + g.h, b.y + b.height) - y });
+    }
+  }
+  return [...groups].map(([name, g]) => ({ name, box: { x: g.x - pad, y: g.y - pad, w: g.w + pad * 2, h: g.h + pad * 2 } }));
+}
+
+/** Section yang mengadopsi titik drop `p`: wilayah terakhir (paling atas digambar) yang memuatnya; `undefined` = kanvas kosong. */
+export function sectionDrop(regions: readonly SectionRegion[], p: Point): string | undefined {
+  let found: string | undefined;
+  for (const r of regions) if (containsPoint(r.box, p)) found = r.name;
+  return found;
+}
+
 /** Op geser: node absolute/board dengan Δ (satuan dokumen), dibulatkan; node yang tidak berubah dilewati. */
 export function moveOps(nodes: readonly GeoNode[], dx: number, dy: number): DocOp[] {
   const ops: DocOp[] = [];
