@@ -1,7 +1,7 @@
 // Paste SVG viewer (epic paste-vektor story 3): deteksi clipboard, target parent, teks toast dan report (desain
 // G0vf1/nE6dL, r69qO, w2am0).
 import { describe, expect, it } from 'vitest';
-import { PASTE_NO_TARGET, canUndoPaste, clipboardPaste, clipboardSvg, htmlKept, htmlSource, fileLayerName, isLakarJson, isLakarPropsJson, isPenJson, isSvgFile, joinList, lakarEnvelope, lakarHasBoards, lakarPropsEnvelope, pasteDescription, pasteReportDescription, pasteReportItems, pasteReportText, pasteTarget, pasteTitle, svgFromText, viewportTarget, type PasteReport } from './paste.js';
+import { PASTE_NO_TARGET, canUndoPaste, clipboardPaste, clipboardSvg, htmlKept, htmlSource, fileLayerName, isLakarJson, isLakarPropsJson, isPenJson, isSvgFile, joinList, lakarEnvelope, lakarHasBoards, lakarPropsEnvelope, pasteDescription, pasteReportDescription, pasteReportItems, pasteReportText, pasteTarget, pasteTitle, silentPaste, svgFromText, viewportTarget, type PasteReport } from './paste.js';
 import type { GeoNode } from './gesture.js';
 
 const doc = {
@@ -265,5 +265,16 @@ describe('clipboard internal lakar (spec-clipboard-internal)', () => {
     expect(isLakarPropsJson(undefined)).toBeUndefined();
     // Envelope $lakarProps dengan isi objek bertipe tetap tak tertangkap clipboardPaste sebagai pen.
     expect(clipboardPaste({ files: [], text: lakarPropsEnvelope({ type: 'frame' }), html: undefined })).toBeUndefined();
+  });
+});
+
+describe('silentPaste (spec-shortcut-latency)', () => {
+  it('hanya paste layer Lakar tanpa yang dibuang yang senyap; impor lintas alat/ada yang dibuang tetap bertoast', () => {
+    expect(silentPaste({ kind: 'lakar', layers: 2, autoLayout: 0, texts: 0, dropped: [] })).toBe(true);
+    expect(silentPaste({ kind: 'lakar', layers: 2, autoLayout: 0, texts: 0, dropped: [{ kind: 'property', name: 'blend', count: 1 }] })).toBe(false);
+    expect(silentPaste({ kind: 'figma', layers: 2, autoLayout: 0, texts: 0, dropped: [] })).toBe(false);
+    expect(silentPaste({ kind: 'pen', layers: 2, autoLayout: 0, texts: 0, dropped: [] })).toBe(false);
+    expect(silentPaste({ kind: 'svg', paths: 1, kept: [], dropped: [] })).toBe(false);
+    expect(silentPaste({ kind: 'html', layers: 1, autoLayout: 0, texts: 0, images: 0, vectors: 0, dropped: [] })).toBe(false);
   });
 });

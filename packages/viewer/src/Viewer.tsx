@@ -82,7 +82,7 @@ import { attachSelectionReporter } from './selectionSync';
 import { lastAgentLabel, pruneSelection, shareBadgeText, undoSkippedFor } from './liveChanges';
 import { UndoSkippedToast, type UndoSkipped } from './UndoSkippedToast';
 import { PasteToast, type PasteToastState } from './PasteToast';
-import { canUndoPaste, clipboardPaste, isLakarPropsJson, lakarEnvelope, lakarHasBoards, lakarPropsEnvelope, pasteTarget, viewportTarget } from './paste';
+import { canUndoPaste, clipboardPaste, isLakarPropsJson, lakarEnvelope, lakarHasBoards, lakarPropsEnvelope, pasteTarget, silentPaste, viewportTarget } from './paste';
 import { ImportUrlDialog } from './ImportUrlDialog';
 import { importToastTitle } from './importUrl';
 import { activityHub, editChange, goneReason, harnessLabel, revChange, sessionsForSlug, slugAppeared, whoOf, type StreamEvent } from './activity';
@@ -301,6 +301,8 @@ function collectAssets(doc: LakarDocument): AssetItem[] {
 
 /** Durasi toast rollback di atas kanvas (desain "Viewer — Desktop — Error"). */
 const ROLLBACK_MS = 6000;
+/** Batas undo/redo keyboard yang diantrekan selama langkah sebelumnya masih dikirim (spec-shortcut-latency). */
+const MAX_PENDING_STEPS = 20;
 
 export function Viewer({ slug }: { slug: string }) {
   const [doc, setDoc] = useState<Loaded<{ doc: LakarDocument; loadedAt: number }>>({ state: 'loading' });
@@ -973,23 +975,44 @@ export function Viewer({ slug }: { slug: string }) {
   /** Toast "Undo skipped" (desain r69qO): entri undo/redo dibuang karena target sudah diubah/dihapus perubahan lain. */
   const [undoSkipped, setUndoSkipped] = useState<UndoSkipped | undefined>(undefined);
   const closeUndoSkipped = useCallback(() => setUndoSkipped(undefined), []);
+  /**
+   * Langkah undo/redo yang ditekan selama langkah sebelumnya masih dikirim (spec-shortcut-latency): Ctrl/⌘+Z beruntun
+   * diantrekan lalu dikirim satu per satu, bukan dibuang. Hanya terisi saat yang berjalan adalah langkah undo/redo
+   * (`stepping`); tulis lain yang berjalan tetap menolak shortcut seperti sebelumnya.
+   */
+  const pendingSteps = useRef<('undo' | 'redo')[]>([]);
+  const stepping = useRef(false);
+  useEffect(() => {
+    pendingSteps.current = [];
+  }, [slug]);
   /** Undo atau redo: kirim op invers teratas; sukses → invers respons masuk tumpukan seberang, gagal → entri dibuang. */
   const stepHistory = useCallback(
     (dir: 'undo' | 'redo') => {
       // Satu permintaan tulis viewer sekaligus (klik toolbar beruntun, gestur yang masih dikirim).
       if (editing.current > 0) return;
       const { entry, stacks: rest } = takeStep(stacks.current, dir);
-      if (!entry) return;
+      if (!entry) {
+        pendingSteps.current = [];
+        return;
+      }
       setStacks(rest);
       editing.current++;
+      stepping.current = true;
       api.applyOps(slug, entry.ops, `${dir === 'undo' ? 'Undo' : 'Redo'} ${entry.label}`).then(
         (r) => {
           editing.current--;
+          stepping.current = false;
           setStacks(settleStep(stacks.current, dir, entry, { ok: true, inverse: r.inverse, at: Date.now() }));
           loadDoc(true);
+          // Langkah antrean berikutnya langsung dikirim (tanpa menunggu dokumen termuat: op invers tidak bergantung padanya).
+          const next = pendingSteps.current.shift();
+          if (next) stepHistory(next);
         },
         (e) => {
           editing.current--;
+          stepping.current = false;
+          // Langkah gagal: sisa antrean dibuang supaya undo tidak berlanjut melewati entri yang dibuang/dikembalikan.
+          pendingSteps.current = [];
           // Invers ditolak daemon (4xx, mis. NOT_FOUND) → entri dibuang; offline/5xx → entri dikembalikan.
           const transient = !(e instanceof ApiError) || e.status >= 500;
           setStacks(settleStep(stacks.current, dir, entry, { ok: false, transient }));
@@ -1023,7 +1046,12 @@ export function Viewer({ slug }: { slug: string }) {
       if (!isUndo && !isRedo) return;
       if (typingTarget(e) || document.querySelector('.modal-scrim, .menu-layer')) return;
       e.preventDefault();
-      if (e.repeat || editing.current > 0) return;
+      if (e.repeat) return;
+      if (editing.current > 0) {
+        // Langkah sebelumnya masih dikirim: antrekan (maks. MAX_PENDING_STEPS) alih-alih membuang tekanan tombol.
+        if (stepping.current && pendingSteps.current.length < MAX_PENDING_STEPS) pendingSteps.current.push(isUndo ? 'undo' : 'redo');
+        return;
+      }
       stepHistory(isUndo ? 'undo' : 'redo');
     };
     window.addEventListener('keydown', onKey);
@@ -1089,7 +1117,11 @@ export function Viewer({ slug }: { slug: string }) {
           pendingSelect.current = r.nodeId;
           setSelectedId(r.nodeId);
           loadDoc(true);
-          setPasteToast({ key: Date.now(), report: r.report, layer: r.created.find((c) => c.id === r.nodeId)?.name ?? name ?? (kind === 'html' ? 'HTML' : kind === 'svg' ? 'SVG' : 'layers'), nodeId: r.nodeId });
+          // Paste layer Lakar sendiri tanpa yang dibuang = senyap (spec-shortcut-latency): hasilnya sudah tampil dan
+          // terpilih, undo lewat Ctrl/⌘+Z. Toast lama ditutup supaya "Undo paste"-nya tidak menunjuk paste ini.
+          // Impor lintas alat (SVG/HTML/Figma/Pencil) atau ada yang dibuang → toast + laporan tetap (informatif).
+          if (silentPaste(r.report)) setPasteToast(undefined);
+          else setPasteToast({ key: Date.now(), report: r.report, layer: r.created.find((c) => c.id === r.nodeId)?.name ?? name ?? (kind === 'html' ? 'HTML' : kind === 'svg' ? 'SVG' : 'layers'), nodeId: r.nodeId });
           after?.();
         },
         (e) => {
@@ -1269,6 +1301,7 @@ export function Viewer({ slug }: { slug: string }) {
   const onSceneChange = useCallback(() => setSceneTick((v) => v + 1), []);
   const selectionRef = useRef(selection);
   selectionRef.current = selection;
+  /** `deleted` = hapus yang disengaja (Delete/menu): toast "Deleted …" + Undo. Cut/paste-replace mengirim false (senyap). */
   const runPlan = useCallback(
     (plan: EditPlan, deleted: boolean) =>
       applyEdit(plan.ops, plan.label).then((r) => {
@@ -1348,8 +1381,29 @@ export function Viewer({ slug }: { slug: string }) {
   /** Clipboard internal saat navigator.clipboard menolak tulis (fokus/izin) — dipakai event paste sebagai cadangan. */
   const internalClip = useRef<string | undefined>(undefined);
   /**
+   * Nomor copy terakhir di jendela ini (Ctrl/⌘+C/X kanvas dan copy/cut asli di kolom teks). Tulis PNG susulan copy
+   * hanya dijalankan bila nomornya masih yang terakhir, jadi tidak menimpa isi clipboard yang disalin sesudahnya.
+   */
+  const copySeq = useRef(0);
+  useEffect(() => {
+    const bump = () => {
+      copySeq.current++;
+    };
+    window.addEventListener('copy', bump);
+    window.addEventListener('cut', bump);
+    return () => {
+      window.removeEventListener('copy', bump);
+      window.removeEventListener('cut', bump);
+    };
+  }, []);
+  /**
    * Ctrl/⌘+C / Ctrl/⌘+X (spec-clipboard-internal): pohon node terseleksi → envelope `{"$lakar":1,"nodes":[…]}`
    * di text/plain, plus image/png untuk seleksi tunggal (aplikasi lain menerima gambarnya). Cut = copy + delete.
+   *
+   * spec-shortcut-latency: dulu text/plain baru ditulis sesudah ekspor PNG 2x daemon selesai (terukur ±0,8–1 dtk),
+   * jadi Ctrl+V cepat sesudah Ctrl+C menempel isi clipboard lama dan cut baru menghapus sesudah ekspor. Sekarang dua
+   * tahap: (1) text/plain langsung ditulis, (2) PNG diekspor di latar lalu ditulis ulang bersama teks yang sama.
+   * Cut menghapus segera dan tidak membawa PNG (node sudah dihapus sebelum ekspor selesai). Sukses senyap (tanpa toast).
    */
   const copySelection = useCallback(
     (cut: boolean) => {
@@ -1359,44 +1413,56 @@ export function Viewer({ slug }: { slug: string }) {
       const nodes = ids.map((id) => findNode(d, id)).filter((n): n is RawNode => !!n);
       if (!nodes.length) return;
       const text = lakarEnvelope(nodes);
-      const write = async () => {
-        const items: Record<string, Blob> = { 'text/plain': new Blob([text], { type: 'text/plain' }) };
-        try {
-          // PNG hanya untuk satu node terpilih (aturan yang sama dengan Copy as PNG).
-          if (ids.length === 1 && !ids[0]!.includes('/')) {
-            const index = indexGeo(sceneRef.current?.() ?? []);
-            const node = index.get(ids[0]!);
-            if (node) {
-              let board = node;
-              while (board.parentId) {
-                const parent = index.get(board.parentId);
-                if (!parent) break;
-                board = parent;
-              }
-              const { blob } = await api.exportPng(slug, board.id, 2, node.id === board.id ? undefined : node.id);
-              items['image/png'] = blob;
-            }
+      const seq = ++copySeq.current;
+      const textItem = () => ({ 'text/plain': new Blob([text], { type: 'text/plain' }) });
+      // Target PNG dihitung sekarang (geometri kanvas saat copy), hanya untuk satu node terpilih (aturan Copy as PNG).
+      let png: { board: string; node?: string } | undefined;
+      if (!cut && ids.length === 1 && !ids[0]!.includes('/')) {
+        const index = indexGeo(sceneRef.current?.() ?? []);
+        const node = index.get(ids[0]!);
+        if (node) {
+          let board = node;
+          while (board.parentId) {
+            const parent = index.get(board.parentId);
+            if (!parent) break;
+            board = parent;
           }
-        } catch {
-          // PNG opsional — gagal ekspor tidak membatalkan copy.
+          png = { board: board.id, ...(node.id === board.id ? {} : { node: node.id }) };
         }
+      }
+      /** Tahap 1: text/plain segera; true bila clipboard OS menerimanya (cadangan internal bila ditolak). */
+      const writeText = async (): Promise<boolean> => {
         try {
-          await navigator.clipboard.write([new ClipboardItem(items)]);
+          await navigator.clipboard.write([new ClipboardItem(textItem())]);
           internalClip.current = undefined;
+          return true;
         } catch {
           try {
             await navigator.clipboard.writeText(text);
             internalClip.current = undefined;
+            return true;
           } catch {
             internalClip.current = text;
+            return false;
           }
         }
-        if (cut) {
-          const plan = planAction('delete', sceneRef.current?.() ?? [], ids);
-          if (plan && !('error' in plan)) void runPlan(plan, true);
-        } else setToastState({ message: `Copied ${nodes.length} layer${nodes.length === 1 ? '' : 's'}`, kind: 'info' });
       };
-      void write();
+      void writeText().then(async (ok) => {
+        if (!ok || !png) return;
+        try {
+          const { blob } = await api.exportPng(slug, png.board, 2, png.node);
+          // Sudah ada copy lain, atau jendela tidak lagi fokus (tulis clipboard ditolak): biarkan teks tahap 1.
+          if (seq !== copySeq.current || !document.hasFocus()) return;
+          await navigator.clipboard.write([new ClipboardItem({ ...textItem(), 'image/png': blob })]);
+        } catch {
+          // PNG opsional — gagal ekspor/tulis tidak membatalkan copy (teks tahap 1 tetap di clipboard).
+        }
+      });
+      if (cut) {
+        // Isi sudah ditangkap di `text`: hapus tidak perlu menunggu tulis clipboard. Tanpa toast "Deleted …" (undo: Ctrl/⌘+Z).
+        const plan = planAction('delete', sceneRef.current?.() ?? [], ids);
+        if (plan && !('error' in plan)) void runPlan(plan, false);
+      }
     },
     [slug, runPlan],
   );
@@ -1416,14 +1482,13 @@ export function Viewer({ slug }: { slug: string }) {
     void navigator.clipboard
       .write([new ClipboardItem({ 'text/plain': new Blob([text], { type: 'text/plain' }) })])
       .then(() => {
+        // Sukses senyap (spec-shortcut-latency); hanya cadangan internal yang diberi tahu (aplikasi lain tak melihatnya).
         internalPropsClip.current = undefined;
-        setToastState({ message: 'Copied properties', kind: 'info' });
       })
       .catch(() =>
         navigator.clipboard.writeText(text).then(
           () => {
             internalPropsClip.current = undefined;
-            setToastState({ message: 'Copied properties', kind: 'info' });
           },
           () => {
             internalPropsClip.current = text;
@@ -1526,7 +1591,8 @@ export function Viewer({ slug }: { slug: string }) {
       const kind = 'lakar' in pick ? 'lakar' : 'pen' in pick ? 'pen' : 'figma' in pick ? 'figma' : 'html' in pick ? 'html' : 'svg';
       pasteContent(content, kind, undefined, { parentId, x, y }, mode === 'replace' ? () => {
         const plan = planAction('delete', scene, members.map((m) => m.id));
-        if (plan && !('error' in plan)) void runPlan(plan, true);
+        // Bagian dari paste-replace, bukan hapus yang disengaja: tanpa toast "Deleted …".
+        if (plan && !('error' in plan)) void runPlan(plan, false);
       } : undefined);
     },
     [pasteContent, readClipboardPick, runPlan, setToast],
