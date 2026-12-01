@@ -11203,3 +11203,41 @@ button.panel-tab:hover {
     animation: none;
   }
 }
+
+/* ---- spec-design-batch item 4 (desain YQarT + faoGf): tag kursor harness + model, kontras Codex, reduced motion ---- */
+.agent-cursor-who {
+  flex: none;
+}
+.agent-cursor-model {
+  min-width: 0;
+  overflow: hidden;
+  color: rgb(255 255 255 / 0.8);
+  font-weight: 500;
+  text-overflow: ellipsis;
+}
+/* Tag Codex: putih 11 px di #0EA5E9 ≈ 2.8:1 → fill tag #0284C7 (≈ 4.1:1) hanya di balik teks; pointer tetap $codex. */
+.agent-cursor.codex .agent-cursor-tag {
+  background: #0284c7;
+}
+/* Reduced motion: kursor masuk/keluar hanya opacity, 120 ms linear (bukan tanpa animasi); luncur tetap lompat. */
+@keyframes agent-cursor-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes agent-cursor-fade-out {
+  to {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .agent-cursor-body {
+    animation: agent-cursor-fade-in 120ms linear both;
+  }
+  .agent-cursor.exiting {
+    display: block;
+  }
+  .agent-cursor.exiting .agent-cursor-body {
+    animation: agent-cursor-fade-out 120ms linear both;
+  }
+}

@@ -19,6 +19,8 @@ export type AgentPresence = {
   session: string;
   /** Nama harness (Claude Code, Codex, …). */
   label: string;
+  /** Nama model dari handshake sesi (`x-lakar-model`, opsional); tanpa ini tag kursor hanya nama harness. */
+  model?: string;
   /** Warna sesi (palet `AGENT_COLORS`, unik per sesi selama palet cukup). */
   color: AgentColor;
   /** Ada call running pada dokumen ini. */
@@ -116,6 +118,7 @@ export function agentPresence(views: readonly SessionView[], index: Index, now: 
     const p: AgentPresence = {
       session: v.session.id,
       label: harnessLabel(whoOf(v.session)),
+      ...(v.session.model ? { model: v.session.model } : {}),
       color: colors.get(v.session.id) ?? 'agent',
       working: running !== undefined,
       ...(running ? { action: `${running.tool} · ${callTitle(running, nameOf)}` } : {}),

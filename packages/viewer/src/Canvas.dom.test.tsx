@@ -89,6 +89,15 @@ describe('Canvas — label Generating', () => {
     expect(document.querySelector(`[data-board-label="${BOARD}"]`)).not.toHaveClass('generating');
   });
 
+  // spec-design-batch item 4 (desain faoGf "Cursor · harness + model").
+  it('tag kursor: "harness · model" bila sesi mengirim model; tanpa model → harness saja', () => {
+    const { rerender } = renderUi(<Canvas {...baseProps({ presence: [{ ...presence(true), model: 'Opus 5.5' }] })} />);
+    expect(document.querySelector('.agent-cursor-who')).toHaveTextContent('Claude Code');
+    expect(document.querySelector('.agent-cursor-model')).toHaveTextContent('· Opus 5.5');
+    rerender(<Canvas {...baseProps({ presence: [presence(true)] })} />);
+    expect(document.querySelector('.agent-cursor-model')).toBeNull();
+  });
+
   it('kursor agen yang hilang dari presence keluar dengan animasi lalu dilepas', async () => {
     const { rerender } = renderUi(<Canvas {...baseProps({ presence: [presence(true)] })} />);
     expect(document.querySelector('.agent-cursor')).not.toHaveClass('exiting');

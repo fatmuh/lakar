@@ -173,9 +173,11 @@ function AgentCursor({ p, x, y, cam, exiting }: { p: AgentPresence; x: number; y
         <path d="M1 1 L1 15 L5 11.5 L8 17 L10.5 15.8 L7.6 10.4 L13 10.4 Z" />
       </svg>
       <div className="agent-cursor-tag">
+        {/* Nama harness 11/600 tidak pernah terpotong; model 11/500 putih 80% terpotong lebih dulu (desain faoGf). */}
         <div className="agent-cursor-name">
           {p.working && <span className="agent-cursor-spinner" />}
-          <span>{p.label}</span>
+          <span className="agent-cursor-who">{p.label}</span>
+          {p.model && <span className="agent-cursor-model">· {p.model}</span>}
         </div>
         {p.working && p.action && (
           <div key={p.action} className="agent-cursor-action">
@@ -946,7 +948,8 @@ export function Canvas({
       onFocused?.(focus.nonce);
       return;
     }
-    const wait = !paced || reducedMotion() ? 0 : followWait(lastPanAt.current, performance.now());
+    // Reduced motion: lompat (tanpa animasi) tetapi berirama sama (desain faoGf token agent.follow "jump cut, same pacing").
+    const wait = !paced ? 0 : followWait(lastPanAt.current, performance.now());
     if (wait > 0) {
       if (waiting.current?.nonce !== focus.nonce) waiting.current = { nonce: focus.nonce, since: performance.now() };
       const t = setTimeout(() => setFollowTick((n) => n + 1), wait);

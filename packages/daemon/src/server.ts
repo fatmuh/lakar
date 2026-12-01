@@ -47,7 +47,7 @@ import { registerAgentPageRoutes } from './agent-pages.js';
 import { registerAnalyzeRoutes } from './analyze.js';
 import { registerCommentRoutes, registerViewerCommentRoutes } from './comments.js';
 import { DocStore } from './store.js';
-import { ActivityBus, VIEWER_CLIENT, agentOf, registerActivityHooks } from './events.js';
+import { ActivityBus, VIEWER_CLIENT, agentOf, modelOf, registerActivityHooks } from './events.js';
 import { RoomRegistry, registerRoomRoutes, roomCall } from './rooms.js';
 import { registerConnectionRoutes } from './connections.js';
 import { registerHarnessRoutes, type HarnessDeps } from './harnesses.js';
@@ -482,7 +482,7 @@ export function buildServer({
         { hint: VERSION_HINT },
       );
     }
-    return ok(reply, { sessionId: sessions.create(body?.client, agentOf(req.headers)).id, version: LAKAR_VERSION, schemaVersion: SCHEMA_VERSION });
+    return ok(reply, { sessionId: sessions.create(body?.client, agentOf(req.headers), modelOf(req.headers)).id, version: LAKAR_VERSION, schemaVersion: SCHEMA_VERSION });
   });
 
   /** Target respons tulis: dokumen yang benar-benar diubah (pin sesi), supaya agen tahu di mana ia bekerja. */

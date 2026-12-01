@@ -14,7 +14,8 @@ export const LIVE_WINDOW_MS = 60_000;
 export const CALLS_MAX = 300;
 
 /** `agent` = harness di balik klien MCP (`x-lakar-agent`, mis. `claude-code`); lihat `whoOf`. */
-export type ActivitySession = { id: string; client?: string; agent?: string; activeSlug?: string; createdAt: string; lastAt?: string; executes: number };
+/** `model` (opsional, spec-design-batch item 4) = model agen dari header `x-lakar-model` sesi. */
+export type ActivitySession = { id: string; client?: string; agent?: string; model?: string; activeSlug?: string; createdAt: string; lastAt?: string; executes: number };
 export type CallStatus = 'running' | 'done' | 'warning' | 'error';
 export type ActivityCall = {
   callId: string;

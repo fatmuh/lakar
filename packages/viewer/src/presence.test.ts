@@ -65,6 +65,16 @@ describe('agentPresence', () => {
     expect(p!.added).toEqual({ id: 'c1', name: 'N c1' });
   });
 
+  // spec-design-batch item 4: model sesi (`x-lakar-model`) ikut ke presence untuk tag kursor.
+  it('sesi dengan model → presence.model; tanpa model → tanpa field', () => {
+    const now = T0 + 2000;
+    const hello: ActivityEvent = { seq: ++seq, type: 'session', session: { id: 'sess0001', client: 'lakar-mcp', agent: 'claude-code', model: 'Opus 5.5', createdAt: iso(T0), executes: 1 } };
+    const [p] = presence(run(hello, ev({ callId: 'x1', status: 'running' }), execDone()), now);
+    expect(p).toMatchObject({ label: 'Claude Code', model: 'Opus 5.5' });
+    const [q] = presence(run(ev({ callId: 'x1', status: 'running' }), execDone()), now);
+    expect(q && 'model' in q).toBe(false);
+  });
+
   it('execute baru mulai → kursor tetap di c1, working dengan aksi "execute · …"', () => {
     const now = T0 + 3000;
     const [p] = presence(run(execDone(), ev({ callId: 'x2', status: 'running', startedAt: iso(T0 + 2500), description: 'Add pricing cards' })), now);

@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { createServer, type IncomingHttpHeaders, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { LAKAR_VERSION, SCHEMA_VERSION } from '@lakar/schema';
-import { AGENT_HEADER, DaemonClient, agentHeader } from './client.js';
+import { AGENT_HEADER, DaemonClient, MODEL_HEADER, agentHeader, modelHeader } from './client.js';
 
 let server: Server | undefined;
 afterEach(async () => {
@@ -59,5 +59,22 @@ describe('DaemonClient + agent', () => {
     const sessions = d.seen.filter((s) => s.path === '/sessions');
     expect(sessions).toHaveLength(3);
     for (const s of sessions) expect(s.headers[AGENT_HEADER]).toBeUndefined();
+  });
+});
+
+// spec-design-batch item 4: model opsional (clientInfo.model atau env LAKAR_AGENT_MODEL) → header x-lakar-model.
+describe('modelHeader + DaemonClient', () => {
+  it('clientInfo.model menang atas env; tanpa keduanya → undefined', () => {
+    expect(modelHeader({ name: 'claude-code', model: ' Opus 5.5 ' }, {})).toBe('Opus 5.5');
+    expect(modelHeader({ name: 'codex' }, { LAKAR_AGENT_MODEL: 'GPT-5.5' })).toBe('GPT-5.5');
+    expect(modelHeader({ name: 'codex', model: 'gpt-x' }, { LAKAR_AGENT_MODEL: 'GPT-5.5' })).toBe('gpt-x');
+    expect(modelHeader({ name: 'codex' }, {})).toBeUndefined();
+  });
+
+  it('header x-lakar-model hanya di POST /sessions dan hanya bila ada', async () => {
+    const d = await fakeDaemon();
+    await new DaemonClient(d.url, { agent: () => ({ name: 'claude-code', version: '2.1.0', model: 'Opus 5.5' }) }).call('/boards', {});
+    expect(d.seen[0]!.headers[MODEL_HEADER]).toBe('Opus 5.5');
+    expect(d.seen[1]!.headers[MODEL_HEADER]).toBeUndefined();
   });
 });

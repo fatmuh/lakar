@@ -28,19 +28,32 @@ export class VersionMismatchError extends Error {
 
 export type SessionInfo = { sessionId: string; version?: string; schemaVersion?: number };
 
-/** Harness agen di balik server MCP (`clientInfo` dari initialize), mis. `{name: 'claude-code', version: '2.1.0'}`. */
-export type AgentInfo = { name: string; version?: string };
+/**
+ * Harness agen di balik server MCP (`clientInfo` dari initialize), mis. `{name: 'claude-code', version: '2.1.0'}`.
+ * `model` opsional (spec-design-batch item 4): ekstensi `clientInfo.model` bila harness mengirimnya, atau env
+ * `LAKAR_AGENT_MODEL` proses MCP; dipakai tag kursor "Claude Code · Opus 5.5".
+ */
+export type AgentInfo = { name: string; version?: string; model?: string };
 /** Header harness agen saat membuat sesi (sama dengan `AGENT_HEADER` di daemon events.ts). */
 export const AGENT_HEADER = 'x-lakar-agent';
+/** Header model agen opsional saat membuat sesi (sama dengan `MODEL_HEADER` di daemon events.ts). */
+export const MODEL_HEADER = 'x-lakar-model';
 
 /** Nilai header aman: hanya ASCII tampak + spasi, dipangkas, maks 64 karakter; kosong → undefined. */
+const headerValue = (v: unknown): string | undefined => {
+  if (typeof v !== 'string') return undefined;
+  const t = v.replace(/[^ -~]/g, '').trim().slice(0, 64).trim();
+  return t || undefined;
+};
+
+/** Header harness dari `clientInfo.name`. */
 export function agentHeader(info: AgentInfo | undefined): string | undefined {
-  const v = info?.name
-    ?.replace(/[^ -~]/g, '')
-    .trim()
-    .slice(0, 64)
-    .trim();
-  return v || undefined;
+  return headerValue(info?.name);
+}
+
+/** Header model: `clientInfo.model` (ekstensi), lalu env `LAKAR_AGENT_MODEL`; tidak ada → undefined. */
+export function modelHeader(info: AgentInfo | undefined, env: Record<string, string | undefined> = process.env): string | undefined {
+  return headerValue(info?.model) ?? headerValue(env.LAKAR_AGENT_MODEL);
 }
 
 export type DaemonClientOptions = { agent?: () => AgentInfo | undefined };
@@ -122,8 +135,11 @@ export class DaemonClient {
       const p = (async () => {
         // Harness agen (clientInfo MCP) sebagai header: dipakai viewer untuk nama dan warna kursor agen.
         let agent: string | undefined;
+        let model: string | undefined;
         try {
-          agent = agentHeader(this.#agent?.());
+          const info = this.#agent?.();
+          agent = agentHeader(info);
+          model = modelHeader(info);
         } catch {
           agent = undefined;
         }
@@ -132,7 +148,7 @@ export class DaemonClient {
           { client: CLIENT_NAME, version: LAKAR_VERSION, schemaVersion: SCHEMA_VERSION },
           undefined,
           'POST',
-          agent ? { [AGENT_HEADER]: agent } : {},
+          { ...(agent ? { [AGENT_HEADER]: agent } : {}), ...(model ? { [MODEL_HEADER]: model } : {}) },
         );
         if (!result.ok) {
           if (result.error.code === 'VERSION_MISMATCH') throw new VersionMismatchError(result.error);

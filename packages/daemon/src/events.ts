@@ -46,6 +46,20 @@ export function agentOf(headers: Record<string, string | string[] | undefined>):
   return AGENT_PATTERN.test(t) ? t : undefined;
 }
 
+/**
+ * Header model agen opsional pada `POST /sessions` (spec-design-batch item 4, desain faoGf "Where does the model name
+ * come from?"): mis. `Opus 5.5`. Aditif seperti `x-lakar-agent`: tanpa header → kursor hanya menampilkan nama harness.
+ */
+export const MODEL_HEADER = 'x-lakar-model';
+
+/** Nama model dari header `x-lakar-model` (ASCII tampak + spasi, ≤ 64); tidak ada/tidak valid → undefined. */
+export function modelOf(headers: Record<string, string | string[] | undefined>): string | undefined {
+  const v = headers[MODEL_HEADER];
+  if (typeof v !== 'string') return undefined;
+  const t = v.trim();
+  return AGENT_PATTERN.test(t) ? t : undefined;
+}
+
 /** Route POST lama → nama tool MCP. */
 export const TOOL_ROUTES: Readonly<Record<string, string>> = {
   '/docs/open': 'open_doc',
@@ -92,6 +106,8 @@ export type ActivitySession = {
   client?: string;
   /** Harness agen (`x-lakar-agent`), mis. `claude-code`; viewer memakainya untuk nama dan warna kursor. */
   agent?: string;
+  /** Model agen (`x-lakar-model`, opsional), mis. `Opus 5.5`; tag kursor "Claude Code · Opus 5.5". */
+  model?: string;
   activeSlug?: string;
   createdAt: string;
   lastAt?: string;
@@ -336,6 +352,7 @@ export const sessionSnapshot = (s: Session): ActivitySession => ({
   id: publicSessionId(s.id),
   ...(s.client ? { client: s.client } : {}),
   ...(s.agent ? { agent: s.agent } : {}),
+  ...(s.model ? { model: s.model } : {}),
   ...(s.activeSlug ? { activeSlug: s.activeSlug } : {}),
   createdAt: s.createdAt,
   ...(s.lastAt ? { lastAt: s.lastAt } : {}),
