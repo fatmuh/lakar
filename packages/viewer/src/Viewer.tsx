@@ -1068,10 +1068,12 @@ export function Viewer({ slug }: { slug: string }) {
       if ('error' in target && selectionRef.current.length === 0) {
         // Tanpa seleksi (Figma): kontainer terdalam di bawah pusat viewport, atau board terdekat.
         const view = viewRef.current?.();
-        const hit =
-          view && view.cam.z !== 0
-            ? viewportTarget(sceneRef.current?.() ?? [], { x: (view.w / 2 - view.cam.x) / view.cam.z, y: (view.h / 2 - view.cam.y) / view.cam.z })
-            : undefined;
+        // Viewport degenerate (jsdom/ukuran 0): tak ada "pusat" bermakna — pakai titik (0,0) scene agar deterministik.
+        const hit = view?.cam.z
+          ? viewportTarget(sceneRef.current?.() ?? [], view.w > 0 && view.h > 0
+              ? { x: (view.w / 2 - view.cam.x) / view.cam.z, y: (view.h / 2 - view.cam.y) / view.cam.z }
+              : { x: 0, y: 0 })
+          : undefined;
         if (hit) target = hit;
       }
       if ('error' in target) {
