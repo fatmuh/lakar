@@ -212,11 +212,11 @@ describe('DesignPanel — Auto layout', () => {
     await waitFor(() => expect(onCommit).toHaveBeenCalledWith([{ op: 'update', id: 'a', patch: { padding: [8, 4, 4, 4] } }], 'Change padding'));
   });
 
-  it('grid layout: Wrap tersembunyi, field Columns/Rows tampil', () => {
+  it('grid layout: Wrap tersembunyi, daftar track Columns/Rows tampil (spec-design-batch item 2)', () => {
     panel([t('g', { layout: 'grid' })]);
     expect(screen.queryByRole('button', { name: 'Wrap' })).toBeNull();
-    screen.getByLabelText('Columns');
-    screen.getByLabelText('Rows');
+    screen.getByRole('group', { name: 'Columns tracks' });
+    screen.getByRole('group', { name: 'Rows tracks' });
   });
 });
 

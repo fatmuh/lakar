@@ -124,10 +124,11 @@ export function IconPicker({ onPick, onClose }: { onPick: (icon: { lib: string; 
 }
 
 /** Isi toast: kesalahan, info (mis. "Deleted …" dengan Undo), atau proses berjalan (tanpa tutup otomatis). */
-export type ToastState = { message: string; kind: 'error' | 'info' | 'busy'; action?: { label: string; run: () => void } };
+/** `duration` (ms, opsional): menimpa lama tampil bawaan; 0 = bertahan sampai ditutup (desain o5ewg: copy gagal). */
+export type ToastState = { message: string; kind: 'error' | 'info' | 'busy'; action?: { label: string; run: () => void }; duration?: number };
 
-/** Lama toast tampil: 6 detik, atau 12 detik bila punya aksi (Undo) supaya sempat diklik. */
-export const toastDuration = (toast: ToastState): number => (toast.action ? 12000 : 6000);
+/** Lama toast tampil: `duration` bila ada, selain itu 6 detik, atau 12 detik bila punya aksi (Undo) supaya sempat diklik. */
+export const toastDuration = (toast: ToastState): number => toast.duration ?? (toast.action ? 12000 : 6000);
 
 /**
  * Toast di bawah kanvas. error/info hilang sendiri (lihat `toastDuration`); hitungan berhenti selama kursor di atas
@@ -137,7 +138,7 @@ export function Toast({ toast, onClose }: { toast: ToastState; onClose: () => vo
   const { message, kind, action } = toast;
   const [hover, setHover] = useState(false);
   useEffect(() => {
-    if (kind === 'busy' || hover) return;
+    if (kind === 'busy' || hover || toastDuration(toast) === 0) return;
     const t = setTimeout(onClose, toastDuration(toast));
     return () => clearTimeout(t);
   }, [toast, kind, hover, onClose]);

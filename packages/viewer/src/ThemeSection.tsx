@@ -6,8 +6,10 @@
 // themeModel.ts (murni). Edit mengantre sampai rev commit sebelumnya tampil (antrean sama seperti ThemePanel lama).
 import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { TOKEN_TYPES, type DocOp, type LakarDocument, type TokenType } from '@lakar/schema';
-import { dtcgTokensJson } from '@lakar/codegen';
+import { dtcgTokensJson, tokensCss } from '@lakar/codegen';
+import type { ToastState } from './AddLayer';
 import { copyText } from './Connections';
+import { copiedTokensLabel } from './cssImport';
 import { withHex } from './designValues';
 import { Icon } from './icons';
 import { CopyTokensPopover } from './TokensCss';
@@ -188,6 +190,7 @@ export function ThemeSection({
   onImportCss,
   onImportDtcg,
   importOpen = false,
+  onToast,
 }: {
   doc: LakarDocument;
   rev: number;
@@ -201,6 +204,8 @@ export function ThemeSection({
   onImportCss?: (() => void) | undefined;
   onImportDtcg?: (() => void) | undefined;
   importOpen?: boolean;
+  /** Toast hasil aksi header (desain o5ewg kartu 5): Copy tokens as CSS sukses/gagal. Tanpa ini → popover Copy tokens. */
+  onToast?: ((toast: ToastState) => void) | undefined;
 }) {
   const head = doc as unknown as ThemeDoc;
   const tokens = head.tokens ?? {};
@@ -427,6 +432,47 @@ export function ThemeSection({
           )}
         </span>
         {copyOpen && <CopyTokensPopover doc={doc} onClose={() => setCopyOpen(false)} />}
+      </div>
+      {/*
+        Aksi header Theme (desain o5ewg kartu 1): dua tombol sekunder 28 px, ikon 13, jarak 8, rata kanan. Copy = instan
+        (serialisasi semua mode → clipboard → toast); gagal → toast lekat dengan "Show CSS" (popover Copy tokens).
+      */}
+      <div className="theme-header" role="group" aria-label="Theme tokens as CSS">
+        {editable && onImportCss && (
+          <button type="button" className="theme-header-btn" aria-describedby="theme-import-tip" onClick={() => { setMenu(false); onImportCss(); }}>
+            <Icon name="fileDown" size={13} />
+            Import CSS variables
+            <span id="theme-import-tip" role="tooltip" className="theme-tip">
+              Create tokens from a .css file — nothing changes until you import
+            </span>
+          </button>
+        )}
+        <button
+          type="button"
+          className="theme-header-btn theme-copy-btn"
+          disabled={count === 0}
+          title={count === 0 ? 'No tokens to copy yet' : undefined}
+          onClick={() => {
+            setMenu(false);
+            if (!onToast) {
+              setCopyOpen(true);
+              return;
+            }
+            void copyText(tokensCss(doc)).then(
+              () => onToast({ message: copiedTokensLabel(doc), kind: 'info', duration: 4000 }),
+              () =>
+                onToast({
+                  message: "Couldn't copy — clipboard access was blocked",
+                  kind: 'error',
+                  duration: 0,
+                  action: { label: 'Show CSS', run: () => setCopyOpen(true) },
+                }),
+            );
+          }}
+        >
+          <Icon name="copy" size={13} />
+          Copy tokens as CSS
+        </button>
       </div>
       {/* Board theme (desain badge 7): segmented mode tema board terpilih + helper; selalu tampil saat board terseleksi. */}
       {boardTheme && (

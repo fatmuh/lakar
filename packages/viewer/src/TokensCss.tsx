@@ -6,19 +6,19 @@ import { tailwindThemeCss, tokensCss } from '@lakar/codegen';
 import type { DocOp, LakarDocument } from '@lakar/schema';
 import { highlight, formatBytes, TOK_CLASS, type Tok } from './codeExport';
 import { copyText } from './Connections';
-import { CSS_IMPORT_MAX_CHARS, importPlan, tokenVarHint, type ImportRow } from './cssImport';
+import { CSS_IMPORT_MAX_CHARS, importPlan, SKIPPED_BANNER_MAX, tokenVarHint, type ImportPlan, type ImportRow } from './cssImport';
 import { DTCG_IMPORT_MAX_CHARS, dtcgImportPlan, type DtcgImportRow } from './dtcgImport';
 import { Icon } from './icons';
 import { Modal } from './NewFileDialog';
 import { modeLabel } from './themeModel';
 
 /** Baris kode berwarna (tanpa nomor baris) untuk snippet kecil. */
-function Snippet({ path, text, className = '' }: { path: string; text: string; className?: string }) {
+function Snippet({ path, text, className = '', marked }: { path: string; text: string; className?: string; marked?: ReadonlySet<number> }) {
   const lines = useMemo(() => highlight(path, text), [path, text]);
   return (
     <pre className={`code-snippet ${className}`}>
       {lines.map((toks: Tok[], i) => (
-        <div key={i}>
+        <div key={i} className={marked?.has(i + 1) ? 'skipped' : undefined}>
           {toks.length === 0
             ? '\u00a0'
             : toks.map((t, j) =>
@@ -106,26 +106,43 @@ const STATUS_LABEL: Record<ImportRow['status'], string> = { new: 'New', update: 
  * yang dijalankan pemanggil pada dokumen terbaru, satu permintaan ops = satu rev. `onImport` mengembalikan pesan galat
  * (atau undefined bila sukses): dialog hanya ditutup sesudah commit berhasil, galat ditampilkan di footer.
  */
+/** Jeda parse sesudah paste/ketik (desain o5ewg spec note 2); berkas dibaca sekali saat dipilih/dijatuhkan. */
+export const CSS_PARSE_DEBOUNCE_MS = 150;
+
 export function ImportCssDialog({
   doc,
   editable,
   onImport,
   onClose,
+  initialCss = '',
 }: {
   doc: LakarDocument;
   editable: boolean;
-  onImport: (build: (d: LakarDocument) => { ops: DocOp[]; label: string } | { error: string }) => Promise<string | undefined>;
+  /** `counts` (opsional, aditif): ringkasan impor untuk toast hasil di Viewer. */
+  onImport: (build: (d: LakarDocument) => { ops: DocOp[]; label: string; counts?: ImportPlan['counts']; css?: string } | { error: string }) => Promise<string | undefined>;
   onClose: () => void;
+  /** CSS awal tab Paste (aksi Details toast impor membuka ringkasan yang sama lagi). */
+  initialCss?: string;
 }) {
   const [source, setSource] = useState<'paste' | 'file'>('paste');
-  const [pasted, setPasted] = useState('');
+  const [pasted, setPasted] = useState(initialCss);
+  // Teks yang sudah diparse: ketik/paste diparse sesudah jeda singkat supaya stylesheet besar tidak diparse per tombol.
+  const [parsed, setParsed] = useState(initialCss);
+  useEffect(() => {
+    if (parsed === pasted) return;
+    const t = setTimeout(() => setParsed(pasted), CSS_PARSE_DEBOUNCE_MS);
+    return () => clearTimeout(t);
+  }, [pasted, parsed]);
   const [file, setFile] = useState<{ name: string; size: number; text: string } | undefined>(undefined);
   const [fileError, setFileError] = useState<string | undefined>(undefined);
   const [busy, setBusy] = useState(false);
   const [commitError, setCommitError] = useState<string | undefined>(undefined);
+  const [dragging, setDragging] = useState(false);
   const input = useRef<HTMLInputElement>(null);
-  const css = source === 'paste' ? pasted : (file?.text ?? '');
+  const css = source === 'paste' ? parsed : (file?.text ?? '');
   const plan = useMemo(() => importPlan(doc, css), [doc, css]);
+  const waiting = !(source === 'paste' ? pasted : (file?.text ?? '')).trim();
+  const nothing = !plan.notCss && !plan.ops.length && plan.counts.skipped > 0;
   const n = plan.counts.new + plan.counts.update;
   const columns = plan.modes.length ? plan.modes : [undefined];
   const grid = { gridTemplateColumns: `minmax(140px, 190px) minmax(120px, 1fr) 80px repeat(${columns.length}, 84px) 72px` };
@@ -152,7 +169,7 @@ export function ImportCssDialog({
     setCommitError(undefined);
     const error = await onImport((d) => {
       const p = importPlan(d, css);
-      return p.ops.length ? { ops: p.ops, label: p.label } : { error: p.error ?? 'No CSS variables to import.' };
+      return p.ops.length ? { ops: p.ops, label: p.label, counts: p.counts, css } : { error: p.error ?? 'No CSS variables to import.' };
     });
     setBusy(false);
     if (error) setCommitError(error);
@@ -172,7 +189,32 @@ export function ImportCssDialog({
           <Icon name="x" size={14} />
         </button>
       </header>
-      <div className="code-body">
+      <div
+        className={`code-body${dragging ? ' drag-over' : ''}`}
+        onDragOver={(e) => {
+          if (![...e.dataTransfer.types].includes('Files')) return;
+          e.preventDefault();
+          e.dataTransfer.dropEffect = 'copy';
+          if (!dragging) setDragging(true);
+        }}
+        onDragLeave={(e) => {
+          if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDragging(false);
+        }}
+        onDrop={(e) => {
+          const f = e.dataTransfer.files?.[0];
+          setDragging(false);
+          if (!f) return;
+          e.preventDefault();
+          setSource('file');
+          void pick(f);
+        }}
+      >
+        {dragging && (
+          <div className="css-import-drop" aria-hidden="true">
+            <Icon name="fileDown" size={18} />
+            Drop the .css file to read it
+          </div>
+        )}
         <div className="css-import-source">
           <div className="segmented" role="radiogroup" aria-label="Source">
             {(
@@ -230,7 +272,7 @@ export function ImportCssDialog({
                   {fileError}
                 </small>
               )}
-              {file && file.text.length <= CSS_IMPORT_MAX_CHARS && <Snippet path="source.css" text={file.text} className="css-import-code" />}
+              {file && file.text.length <= CSS_IMPORT_MAX_CHARS && <Snippet path="source.css" text={file.text} className="css-import-code" marked={skippedLines(plan.rows)} />}
             </>
           )}
         </div>
@@ -263,8 +305,26 @@ export function ImportCssDialog({
               ))}
               <span role="columnheader">Status</span>
             </div>
-            {plan.rows.length === 0 && <div className="css-import-empty">{plan.error ?? 'Paste a stylesheet or choose a .css file to preview its tokens.'}</div>}
-            {plan.rows.map((r, i) => (
+            {plan.rows.length === 0 && !plan.notCss && waiting && (
+              <div className="css-import-empty css-import-hint">
+                <Icon name="fileDown" size={18} />
+                <strong>Paste a stylesheet or drop a .css file</strong>
+                <span>Variables are read from :root and [data-theme="…"] blocks. Each [data-theme] becomes a mode.</span>
+                <small>⌘V / Ctrl+V pastes · max {CSS_IMPORT_MAX_CHARS / 1024} KB</small>
+              </div>
+            )}
+            {plan.rows.length === 0 && !plan.notCss && !waiting && <div className="css-import-empty">{plan.error ?? 'Paste a stylesheet or choose a .css file to preview its tokens.'}</div>}
+            {plan.notCss && (
+              <div className="css-import-banner" role="alert">
+                <Icon name="alert" size={14} />
+                <div>
+                  <strong>This doesn't look like CSS</strong>
+                  <span>Paste rules like :root {'{'} --brand: #f97316; {'}'} — JSON tokens go through Theme actions → Import DTCG tokens.</span>
+                </div>
+              </div>
+            )}
+            {nothing && <SkippedBanner rows={skippedNotes} />}
+            {!nothing && plan.rows.map((r, i) => (
               <div key={`${r.variable}-${i}`} className={`css-import-row ${r.status}`} role="row" style={grid}>
                 <span className="mono var" role="cell" title={r.variable}>
                   {r.variable}
@@ -287,7 +347,7 @@ export function ImportCssDialog({
                 </span>
               </div>
             ))}
-            {skippedNotes.length > 0 && (
+            {skippedNotes.length > 0 && !nothing && (
               <div className="css-import-note">
                 <Icon name="alert" size={13} />
                 <span>
@@ -299,19 +359,29 @@ export function ImportCssDialog({
         </div>
       </div>
       <footer className="code-footer">
-        <span className="css-import-stat">
-          <i className="dot success" />
-          {plan.counts.new} new
-        </span>
-        <span className="css-import-stat">
-          <i className="dot accent" />
-          {plan.counts.update} update
-        </span>
-        <span className="css-import-stat">
-          <i className="dot warning" />
-          {plan.counts.skipped} skipped
-        </span>
-        {(commitError ?? (plan.rows.length > 0 ? plan.error : undefined)) && (
+        {waiting ? (
+          <span className="css-import-stat muted">Waiting for CSS</span>
+        ) : plan.notCss ? (
+          <span className="css-import-stat">
+            <i className="dot warning" />0 tokens
+          </span>
+        ) : (
+          <>
+            <span className="css-import-stat">
+              <i className="dot success" />
+              {plan.counts.new} new
+            </span>
+            <span className="css-import-stat">
+              <i className="dot accent" />
+              {plan.counts.update} update
+            </span>
+            <span className="css-import-stat">
+              <i className="dot warning" />
+              {plan.counts.skipped} skipped
+            </span>
+          </>
+        )}
+        {(commitError ?? (plan.rows.length > 0 && !nothing ? plan.error : undefined)) && (
           <small className="danger" role="alert">
             {commitError ?? plan.error}
           </small>
@@ -328,6 +398,42 @@ export function ImportCssDialog({
         )}
       </footer>
     </Modal>
+  );
+}
+
+type SkippedRow = Extract<ImportRow, { status: 'skipped' }>;
+
+/** Nomor baris sumber yang dilewati (penanda di panel kode berkas). */
+const skippedLines = (rows: readonly ImportRow[]): ReadonlySet<number> =>
+  new Set(rows.flatMap((r) => (r.status === 'skipped' && r.line !== undefined ? [r.line] : [])));
+
+/**
+ * Banner "Nothing to import" (desain o5ewg kartu 3): CSS terbaca tetapi semua entri dilewati (`parseCssVariables` →
+ * 0 token, n dilewati). Maksimal `SKIPPED_BANNER_MAX` sumber beserta alasannya, sisanya "+n more".
+ */
+function SkippedBanner({ rows }: { rows: readonly SkippedRow[] }) {
+  const shown = rows.slice(0, SKIPPED_BANNER_MAX);
+  return (
+    <div className="css-import-banner" role="alert">
+      <Icon name="alert" size={14} />
+      <div>
+        <strong>
+          Nothing to import — {rows.length} {rows.length === 1 ? 'entry' : 'entries'} skipped
+        </strong>
+        <ul className="css-import-skips">
+          {shown.map((r, i) => (
+            <li key={`${r.variable}-${i}`}>
+              <span className="mono">
+                {r.line !== undefined ? `line ${r.line} · ` : ''}
+                {r.variable}
+              </span>
+              <span>{r.detail}</span>
+            </li>
+          ))}
+        </ul>
+        {rows.length > shown.length && <small>+{rows.length - shown.length} more</small>}
+      </div>
+    </div>
   );
 }
 

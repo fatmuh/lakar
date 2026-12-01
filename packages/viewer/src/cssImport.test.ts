@@ -1,7 +1,7 @@
 // Rencana impor CSS variables (dialog Import CSS variables): baris pratinjau, mode, ringkasan, op satu commit.
 import { describe, expect, it } from 'vitest';
 import { SCHEMA_VERSION, type LakarDocument } from '@lakar/schema';
-import { CSS_IMPORT_MAX_CHARS, importPlan, tokenVarHint } from './cssImport.js';
+import { copiedTokensLabel, CSS_IMPORT_MAX_CHARS, importedTokensLabel, importPlan, looksLikeCss, sourceLine, tokenVarHint } from './cssImport.js';
 
 const doc = (extra: Record<string, unknown> = {}) => ({ schemaVersion: SCHEMA_VERSION, id: 'Doc00001', rev: 1, pages: [{ id: 'Page0001', name: 'Page', children: [] }], ...extra }) as unknown as LakarDocument;
 
@@ -75,5 +75,50 @@ describe('importPlan', () => {
   it('tokenVarHint', () => {
     expect(tokenVarHint(doc({ tokens: { 'colors.bg': { type: 'color', value: '#FFFFFF' } } }))).toBe('colors.bg → --colors-bg');
     expect(tokenVarHint(doc())).toBe('');
+  });
+});
+
+// spec-design-batch item 1 (desain o5ewg): state "not CSS", nomor baris entri yang dilewati, label toast.
+describe('state dialog impor & label toast (desain o5ewg)', () => {
+  it('JSON atau teks tanpa blok aturan → notCss, tanpa op dan tanpa baris', () => {
+    for (const text of ['{"colors": {"bg": {"$value": "#fff"}}}', '[1, 2]', 'just some words', '--brand: #f97316;']) {
+      const p = importPlan(doc(), text);
+      expect(p.notCss, text).toBe(true);
+      expect(p.ops).toEqual([]);
+      expect(p.rows).toEqual([]);
+    }
+    expect(looksLikeCss(':root { --brand: #f97316; }')).toBe(true);
+    expect(looksLikeCss('/* tokens */\n:root{--a:1px}')).toBe(true);
+  });
+
+  it('CSS terbaca tetapi semua entri dilewati: 0 token, n skipped + nomor baris sumber', () => {
+    const css = `@media (prefers-color-scheme: dark) {
+  :root { --bg: #0f0f0f; }
+}
+.dark {
+  --fg: #f2f2f2;
+}
+:root {
+  --shadow-card: 0 8px 24px #0003;
+}`;
+    const p = importPlan(doc(), css);
+    expect(p.notCss).toBeUndefined();
+    expect(p.ops).toEqual([]);
+    expect(p.counts).toEqual({ new: 0, update: 0, skipped: 3 });
+    const lines = p.rows.map((r) => (r.status === 'skipped' ? r.line : undefined));
+    expect(lines).toEqual([1, 4, 8]);
+  });
+
+  it('sourceLine: sumber terpotong "…" dicari dari awalannya; tidak ketemu → undefined', () => {
+    expect(sourceLine('a\nb\n@media (x) {', '@media (x) …')).toBe(3);
+    expect(sourceLine('a', 'zzz')).toBeUndefined();
+  });
+
+  it('label toast copy dan impor', () => {
+    expect(copiedTokensLabel(doc({ tokenModes: ['light', 'dark'], tokens: { a: { type: 'color', value: '#FFFFFF' } } }))).toBe('Copied 1 token as CSS · 2 modes');
+    expect(copiedTokensLabel(doc({ tokens: { a: { type: 'radius', value: 1 }, b: { type: 'radius', value: 2 } } }))).toBe('Copied 2 tokens as CSS');
+    expect(importedTokensLabel({ new: 18, update: 4, skipped: 0 })).toBe('Imported 22 tokens · 18 new, 4 updated');
+    expect(importedTokensLabel({ new: 0, update: 1, skipped: 0 })).toBe('Imported 1 token · 1 updated');
+    expect(importedTokensLabel({ new: 21, update: 1, skipped: 1 })).toBe('Imported 22 tokens · 1 skipped');
   });
 });

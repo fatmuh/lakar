@@ -6,6 +6,7 @@
 import { createContext, Fragment, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { gradientLayerCss } from '@lakar/render';
 import { Blend, type DocOp, type LakarDocument } from '@lakar/schema';
+import type { ToastState } from './AddLayer';
 import type { FontFamily, InspectNode } from './api';
 import { groupOverrides, instancesText, markerLabel, resetGroupOps, type ComponentInfo } from './componentModel';
 import { InstancePropsSlots, MasterComponentGroup, SlotFrameGroup, type ComponentEdit } from './ComponentPropsPanel';
@@ -31,16 +32,12 @@ import {
   effectKindsOf,
   enterGrid,
   fillRows,
-  formatRowCount,
-  GRID_TRACKS_MAX,
   keepsToken,
   layoutOf,
   moveFill,
   opsFor,
   paddingAxisState,
   paddingEdgeOf,
-  parseColumnCount,
-  parseRowCount,
   RADIUS_TYPES,
   radiusAll,
   readField,
@@ -57,7 +54,6 @@ import {
   setRadiusCorner,
   setSizing,
   setStroke,
-  setTrackCount,
   SIDES,
   solidAlpha,
   solidColor,
@@ -72,7 +68,6 @@ import {
   parseMiter,
   setVector,
   vectorValue,
-  trackCount,
   type Axis,
   type DesignTarget,
   type EffectKind,
@@ -100,6 +95,7 @@ import {
 import { CodeSection, ExportSection, type ExportSel } from './ExportSection';
 import type { CodegenTarget } from './codeExport';
 import { Menu, type Item } from './FileMenu';
+import { GridTrackList } from './GridTracks';
 import { ThemeSection } from './ThemeSection';
 import { cellOf, newTokenName, themeModeOps, TYPE_META, type TokenMap } from './themeModel';
 import {
@@ -1401,26 +1397,11 @@ function AutoLayoutGroup({ targets, ctx }: { targets: DesignTarget[]; ctx: Ctx }
           </div>
         </div>
       )}
+      {/* Editor track per sumbu (spec-design-batch item 2, desain T1eNQ8/e1lVR) menggantikan kolom jumlah Columns/Rows. */}
       {grid && (
-        <div className="dp-row">
-          <Field
-            label="Columns"
-            state={readField(targets, (n) => Math.max(1, trackCount(n, 'gridTemplateColumns')))}
-            format={num}
-            parse={parseColumnCount}
-            scrub={{ step: 0.1, min: 1, max: GRID_TRACKS_MAX, toValue: Math.round }}
-            disabled={ctx.disabled}
-            onCommit={(v) => ctx.run((ts) => setTrackCount(ts, 'gridTemplateColumns', v as number), 'Change grid columns')}
-          />
-          <Field
-            label="Rows"
-            state={readField(targets, (n) => trackCount(n, 'gridTemplateRows'))}
-            format={formatRowCount}
-            parse={parseRowCount}
-            placeholder="Auto"
-            disabled={ctx.disabled}
-            onCommit={(v) => ctx.run((ts) => setTrackCount(ts, 'gridTemplateRows', v as number), 'Change grid rows')}
-          />
+        <div className="grid-tracks-wrap">
+          <GridTrackList axis="gridTemplateColumns" targets={targets} disabled={ctx.disabled} run={ctx.run} />
+          <GridTrackList axis="gridTemplateRows" targets={targets} disabled={ctx.disabled} run={ctx.run} />
         </div>
       )}
       {(on || dir.mixed) && padRow}
@@ -2189,6 +2170,8 @@ export type DesignPanelProps = {
   onImportDtcg?: (() => void) | undefined;
   /** Dialog impor sedang terbuka (Escape di seksi tidak menelannya). */
   importOpen?: boolean;
+  /** Toast hasil aksi header seksi Theme (Copy tokens as CSS). */
+  onToast?: ((toast: ToastState) => void) | undefined;
 };
 
 /** Info komponen node primer untuk panel (dihitung Viewer dari dokumen tersimpan). */
@@ -2245,7 +2228,7 @@ function InstanceGroup({ info, disabled, edit }: { info: Extract<ComponentPanel,
   );
 }
 
-export function DesignPanel({ targets, path, editable, fonts, inspectNode, rev, onCommit, align, tokenModes, tokens, component, componentEdit, onExportCode, pathEdit, doc, slug, exportSel, onImportCss, onImportDtcg, importOpen }: DesignPanelProps) {
+export function DesignPanel({ targets, path, editable, fonts, inspectNode, rev, onCommit, align, tokenModes, tokens, component, componentEdit, onExportCode, pathEdit, doc, slug, exportSel, onImportCss, onImportDtcg, importOpen, onToast }: DesignPanelProps) {
   const [menu, setMenu] = useState<{ x: number; y: number } | undefined>(undefined);
   const [picker, setPicker] = useState<{ anchor: HTMLElement; spec: TokenSpec; trigger: HTMLElement | undefined } | undefined>(undefined);
   // Picker ditutup saat seleksi berganti, panel menjadi baca-saja (pratinjau/offline), atau field jangkarnya hilang
@@ -2305,7 +2288,7 @@ export function DesignPanel({ targets, path, editable, fonts, inspectNode, rev, 
           <strong>Nothing selected</strong>
           <span>Select a layer or a board on the canvas to edit its design.</span>
         </div>
-        <ThemeSection doc={doc} rev={rev} editable={editable} onCommit={onCommit} onImportCss={onImportCss} onImportDtcg={onImportDtcg} importOpen={importOpen} />
+        <ThemeSection doc={doc} rev={rev} editable={editable} onCommit={onCommit} onImportCss={onImportCss} onImportDtcg={onImportDtcg} importOpen={importOpen} onToast={onToast} />
         <ExportSection slug={slug} sel={undefined} />
         <CodeSection sel={undefined} onExportCode={onExportCode} />
       </div>
@@ -2449,6 +2432,7 @@ export function DesignPanel({ targets, path, editable, fonts, inspectNode, rev, 
         onImportCss={onImportCss}
         onImportDtcg={onImportDtcg}
         importOpen={importOpen}
+        onToast={onToast}
       />
       <ExportSection slug={slug} sel={exportSel} />
       <CodeSection sel={exportSel} onExportCode={onExportCode} />

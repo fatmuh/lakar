@@ -113,6 +113,8 @@ import { CodeExportDialog } from './CodeExportDialog';
 import type { CodegenTarget } from './codeExport';
 import { ShareDialog } from './ShareDialog';
 import { ImportCssDialog, ImportDtcgDialog } from './TokensCss';
+import { importedTokensLabel } from './cssImport';
+import { GridTrackOverlay } from './GridTracks';
 import { effectiveMode } from './themeModel';
 import { parentLayoutOf, type DesignTarget } from './designModel';
 import { measureLiveSize } from './liveGeometry';
@@ -362,6 +364,27 @@ export function Viewer({ slug }: { slug: string }) {
   const [toast, setToastState] = useState<ToastState | undefined>(undefined);
   const setToast = useCallback((message: string) => setToastState({ message, kind: 'error' }), []);
   const closeToast = useCallback(() => setToastState(undefined), []);
+  /** Toast beraksi dari panel (Theme: Copy tokens as CSS): aksi menutup toast dulu, lalu dijalankan. */
+  const showActionToast = useCallback(
+    (t: ToastState) =>
+      setToastState(
+        t.action
+          ? {
+              ...t,
+              action: {
+                label: t.action.label,
+                run: () => {
+                  setToastState(undefined);
+                  t.action?.run();
+                },
+              },
+            }
+          : t,
+      ),
+    [],
+  );
+  /** CSS awal dialog Import CSS variables (aksi Details toast impor membuka ringkasan yang sama). */
+  const [cssImportCss, setCssImportCss] = useState('');
   /** Sisipan Icon menunggu pilihan di pemilih ikon. */
   const [iconAsk, setIconAsk] = useState<InsertTarget | undefined>(undefined);
   /** Sisipan Image menunggu file dari pemilih file. */
@@ -1263,6 +1286,30 @@ export function Viewer({ slug }: { slug: string }) {
         setToastState({ message: plan.label.replace(/^Delete /, 'Deleted '), kind: 'info', ...(entry ? { action: { label: 'Undo', run: undoDelete } } : {}) });
       }),
     [applyEdit, stepHistory, setToast],
+  );
+  /**
+   * Toast sukses Import CSS variables (desain o5ewg kartu 5, 6 dtk): tanpa yang dilewati → Undo (undo tumpukan, hanya
+   * bila batch impor ini masih teratas: satu batch setTokenModes + setTokens = satu langkah undo); ada yang dilewati →
+   * Details membuka ringkasan dialog lagi dengan CSS yang sama.
+   */
+  const importToast = useCallback(
+    (counts: { new: number; update: number; skipped: number }, css: string) => {
+      const entry = stacks.current.undo[stacks.current.undo.length - 1];
+      const undoImport = () => {
+        if (editing.current > 0) return;
+        setToastState(undefined);
+        if (entry && stacks.current.undo[stacks.current.undo.length - 1] === entry) stepHistory('undo');
+        else setToast("Couldn't undo this import: it was already undone or newer edits were made.");
+      };
+      const details = () => {
+        setToastState(undefined);
+        setCssImportCss(css);
+        setCssImportOpen(true);
+      };
+      const action = counts.skipped ? { label: 'Details', run: details } : entry ? { label: 'Undo', run: undoImport } : undefined;
+      setToastState({ message: importedTokensLabel(counts), kind: 'info', duration: 6000, ...(action ? { action } : {}) });
+    },
+    [stepHistory, setToast],
   );
   /**
    * Copy as PNG (desain 11, layar gj8lD/BD9N7): satu node tersimpan terpilih diekspor sebagai PNG 2x lewat
@@ -2372,9 +2419,13 @@ export function Viewer({ slug }: { slug: string }) {
               slug={slug}
               doc={latestDoc}
               exportSel={exportSel}
-              onImportCss={() => setCssImportOpen(true)}
+              onImportCss={() => {
+                setCssImportCss('');
+                setCssImportOpen(true);
+              }}
               onImportDtcg={() => setDtcgImportOpen(true)}
               importOpen={cssImportOpen || dtcgImportOpen}
+              onToast={showActionToast}
             />
           )}
           {tab === 'prototype' && <PrototypePanel slug={slug} doc={latestDoc} selection={selection} editable={editable} onCommit={commitOps} />}
@@ -2404,6 +2455,8 @@ export function Viewer({ slug }: { slug: string }) {
           }}
         />
       )}
+      {/* Pita track grid di canvas saat daftar track tampil di panel Design (spec-design-batch item 2). */}
+      {!preview && <GridTrackOverlay />}
       {toast && <Toast toast={toast} onClose={closeToast} />}
       {codeExport && !preview && <CodeExportDialog doc={latestDoc} nodeId={codeExport.id} initialTarget={codeExport.target} onClose={() => setCodeExport(undefined)} />}
       {shareOpen && !preview && <ShareDialog slug={slug} onClose={() => setShareOpen(false)} />}
@@ -2411,10 +2464,14 @@ export function Viewer({ slug }: { slug: string }) {
         <ImportCssDialog
           doc={latestDoc}
           editable={editable}
+          initialCss={cssImportCss}
           onImport={async (build) => {
             const b = build(latestDoc);
             if ('error' in b) return b.error;
-            return (await commitOps(b.ops, b.label)) ? undefined : 'Import failed. Your tokens were not changed.';
+            const r = await applyEdit(b.ops, b.label);
+            if (!r) return 'Import failed. Your tokens were not changed.';
+            if (b.counts) importToast(b.counts, b.css ?? '');
+            return undefined;
           }}
           onClose={() => setCssImportOpen(false)}
         />

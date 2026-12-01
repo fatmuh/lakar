@@ -10407,3 +10407,389 @@ button.panel-tab:hover {
 .account-chip-signin {
   margin-left: auto;
 }
+
+/* ---- spec-design-batch item 1 (desain ui-polish-batch.pen o5ewg): aksi header Theme + state dialog impor ---- */
+.theme-header {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 0 12px 10px;
+}
+.theme-header-btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 0;
+  height: 28px;
+  padding: 0 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 11px;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.theme-header-btn:hover:not(:disabled) {
+  background: var(--surface-hover);
+}
+/* Fokus keyboard: cincin 2 px $accent, offset 0. */
+.theme-header-btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 0;
+}
+.theme-header-btn:disabled {
+  border-color: transparent;
+  background: var(--input);
+  color: var(--text-muted);
+  cursor: default;
+}
+/* Tooltip Import: tampil sesudah 500 ms hover (atau segera saat fokus keyboard). */
+.theme-tip {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 5;
+  padding: 5px 8px;
+  border-radius: 6px;
+  background: #0f0f0f;
+  color: #f2f2f2;
+  font-size: 11px;
+  font-weight: 400;
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    opacity 120ms linear,
+    visibility 0s linear 120ms;
+}
+.theme-header-btn:hover .theme-tip {
+  opacity: 1;
+  visibility: visible;
+  transition-delay: 500ms, 500ms;
+}
+.theme-header-btn:focus-visible .theme-tip {
+  opacity: 1;
+  visibility: visible;
+  transition-delay: 0s;
+}
+.css-import-dialog .code-body {
+  position: relative;
+}
+.css-import-drop {
+  position: absolute;
+  inset: 8px;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border: 1.5px dashed var(--accent);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--accent) 10%, var(--modal));
+  color: var(--text-primary);
+  font-size: 13px;
+  font-weight: 500;
+  pointer-events: none;
+}
+.css-import-hint {
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 32px 16px;
+  text-align: center;
+}
+.css-import-hint strong {
+  color: var(--text-primary);
+  font-size: 13px;
+  font-weight: 600;
+}
+.css-import-hint small {
+  color: var(--text-muted);
+}
+.css-import-banner {
+  display: flex;
+  gap: 10px;
+  margin: 10px 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--danger);
+  border-radius: 8px;
+  background: var(--danger-soft);
+  color: var(--text-secondary);
+  font-size: 11px;
+  line-height: 1.5;
+}
+.css-import-banner > svg {
+  flex: none;
+  margin-top: 2px;
+  color: var(--danger);
+}
+.css-import-banner strong {
+  display: block;
+  margin-bottom: 4px;
+  color: var(--text-primary);
+  font-size: 12px;
+  font-weight: 600;
+}
+.css-import-skips {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0 0 4px;
+  padding: 0;
+  list-style: none;
+}
+.css-import-skips li {
+  display: flex;
+  flex-direction: column;
+}
+.css-import-skips .mono {
+  color: var(--text-primary);
+}
+.css-import-stat.muted {
+  color: var(--text-muted);
+}
+/* Baris sumber yang dilewati di panel kode berkas: fill $danger-soft, gutter $danger. */
+.code-snippet > div.skipped {
+  background: var(--danger-soft);
+  box-shadow: inset 2px 0 0 var(--danger);
+}
+
+/* ---- spec-design-batch item 2 (desain T1eNQ8 + e1lVR): daftar track grid per sumbu + pita di canvas ---- */
+.grid-tracks-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.grid-tracks {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+.grid-tracks-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 24px;
+}
+.grid-tracks-title {
+  color: var(--text-secondary);
+  font-size: 11px;
+  font-weight: 600;
+}
+.grid-tracks-count {
+  flex: 1;
+  color: var(--text-muted);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+.grid-tracks-head .dp-icon-btn {
+  height: 24px;
+  width: 24px;
+}
+/* Daftar bergulir sesudah 8 baris (max-height 252) dengan fade 12 px atas/bawah. */
+.grid-tracks-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-height: 252px;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+  mask-image: linear-gradient(to bottom, transparent 0, #000 12px, #000 calc(100% - 12px), transparent 100%);
+}
+.grid-tracks-list:not(:has(> :nth-child(9))) {
+  mask-image: none;
+}
+.grid-track {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  border-radius: 6px;
+}
+.grid-track.hot {
+  background: var(--surface-hover);
+}
+/* Metrik baris: h 28 · indeks 14 · pemilih jenis 70 · hapus 18 · jarak dalam 6; baris max minmax menjorok 96. */
+.grid-track-main {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 2px 0 4px;
+}
+.grid-track-index {
+  flex: none;
+  width: 14px;
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.grid-track-kind {
+  flex: none;
+  width: 70px;
+  height: 24px;
+  padding: 0 4px;
+  border: 0;
+  border-radius: 5px;
+  background: var(--input);
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 11px;
+}
+.grid-track-kind:focus-visible,
+.grid-track-remove:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 0;
+}
+.grid-track-field {
+  position: relative;
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  height: 24px;
+  padding: 0 6px;
+  border: 1px solid transparent;
+  border-radius: 5px;
+  background: var(--input);
+}
+.grid-track-field:focus-within {
+  border-color: var(--accent);
+}
+.grid-track-field.invalid {
+  border-color: var(--danger);
+}
+.grid-track-input {
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--text-primary);
+  font-size: 11px;
+}
+.grid-track-suffix {
+  flex: none;
+  color: var(--text-muted);
+  font-size: 10px;
+}
+.grid-track-error {
+  position: absolute;
+  top: calc(100% + 2px);
+  left: 0;
+  right: 0;
+  z-index: 2;
+  padding: 3px 6px;
+  border-radius: 4px;
+  background: var(--modal);
+  color: var(--danger);
+  font-size: 10.5px;
+  box-shadow: 0 4px 12px rgb(0 0 0 / 0.2);
+}
+.grid-track-remove {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+.grid-track.hot .grid-track-remove:not(:disabled) {
+  color: var(--text-primary);
+}
+.grid-track-remove:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.grid-track-max {
+  display: flex;
+  padding: 0 26px 0 96px;
+}
+.grid-track-warn {
+  padding: 0 4px 2px 24px;
+  color: var(--warning);
+  font-size: 10.5px;
+  line-height: 1.4;
+}
+.grid-tracks-empty,
+.grid-tracks-mixed {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 6px 4px;
+  color: var(--text-muted);
+  font-size: 11px;
+  line-height: 1.45;
+}
+.grid-tracks-preview {
+  display: block;
+  padding: 4px 6px;
+  border-radius: 5px;
+  background: var(--input);
+  color: var(--text-secondary);
+  font-size: 10.5px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.grid-track-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 4;
+  pointer-events: none;
+}
+.grid-track-band {
+  position: fixed;
+  box-sizing: border-box;
+  border: 1px dashed var(--accent);
+  background: #3b82f610;
+}
+.grid-track-band.hot {
+  border-style: solid;
+  background: #3b82f62e;
+}
+.grid-track-chip {
+  position: absolute;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: 3px;
+  background: var(--modal);
+  color: var(--text-secondary);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  line-height: 16px;
+  white-space: nowrap;
+}
+.grid-track-chip.col {
+  bottom: calc(100% + 4px);
+  left: 50%;
+  transform: translateX(-50%);
+}
+.grid-track-chip.row {
+  top: 50%;
+  right: calc(100% + 4px);
+  transform: translateY(-50%);
+}
+.grid-track-band.hot .grid-track-chip {
+  background: var(--accent);
+  color: #ffffff;
+}
