@@ -115,11 +115,19 @@ function placeRoot(root: Record<string, unknown>, parent: ParentLike, at: { x?: 
  * Op paste clipboard internal Lakar (spec-paste-id-uniqueness): pohon node tersimpan dari envelope diberi ID baru
  * di SELURUH subtree — anak, isi slot instance, bind/slot master — lewat `remapIdsDeep` terhadap dokumen tujuan
  * `doc`, lalu di-commit sebagai SATU op `insert` (ID sudah final, jadi replika room deterministik). Instance yang
- * master-nya tidak ada di `doc` maupun di clipboard (paste antar-dokumen) ditolak jelas sebelum commit.
+ * master-nya tidak ada di `doc` maupun di clipboard (paste antar-dokumen) ditolak jelas sebelum commit. Akar board
+ * tidak pernah masuk ke board/frame tujuan: menjadi sibling di halaman (`boardPasteOps`, spec-board-drop-sibling).
  */
 export function lakarPasteOps(node: ImportedNode, parent: ParentLike, doc: LakarDocument, at: { x?: number; y?: number; center?: boolean } = {}): { ops: DocOp[]; rootId: string } {
+  if (hasBoardRoots(node)) return boardPasteOps(node, parent.id, doc, at);
   const placed: Record<string, unknown> = { ...node };
   placeRoot(placed, parent, at);
+  const root = remapPasted(placed, doc);
+  return { ops: [{ op: 'insert', parentId: parent.id, node: root }], rootId: root.id };
+}
+
+/** Subtree paste ber-ID baru (`remapIdsDeep`); instance yang master-nya tidak ada di `doc` ditolak jelas. */
+function remapPasted(placed: Record<string, unknown>, doc: LakarDocument): AnyNode {
   // Pembungkus multi-akar belum ber-id: placeholder, diganti remapIdsDeep seperti id lain.
   if (typeof placed.id !== 'string') placed.id = '';
   const { node: root, missing } = remapIdsDeep(placed as unknown as AnyNode, IdAllocator.forDocument(doc), { doc });
@@ -130,7 +138,99 @@ export function lakarPasteOps(node: ImportedNode, parent: ParentLike, doc: Lakar
       hint: 'salin master komponennya bersama instance, paste di dokumen asal, atau detach instance sebelum menyalin',
     });
   }
-  return { ops: [{ op: 'insert', parentId: parent.id, node: root }], rootId: root.id };
+  return root;
+}
+
+/** Jarak antar board saat board hasil paste ditaruh otomatis (sama dengan BOARD_GAP viewer). */
+const BOARD_PASTE_GAP = 80;
+
+const fin = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
+
+/**
+ * Akar board di clipboard (spec-board-drop-sibling): akar tunggal bertipe board, atau pembungkus multi-akar
+ * (`importLakar`, tanpa id) yang semua anaknya board. Selain itu false (jalur paste biasa).
+ */
+function hasBoardRoots(node: ImportedNode): boolean {
+  if (node.type === 'board') return true;
+  const kids = node.children ?? [];
+  return node.id === undefined && kids.length > 0 && kids.every((k) => k.type === 'board');
+}
+
+/**
+ * Halaman dan indeks board leluhur `parentId`, plus titik asal parent dalam koordinat halaman: x/y board ditambah
+ * x/y tiap leluhur absolut di bawahnya (anak flow tidak menyimpan x/y → offset flow tidak diketahui, dihitung 0).
+ */
+function boardSlot(doc: LakarDocument, parentId: string): { pageId: string; index: number; board: AnyNode & { type: 'board' }; origin: { x: number; y: number } } | undefined {
+  type Tree = { id: string; x?: unknown; y?: unknown; children?: Tree[] };
+  const chain = (n: Tree): Tree[] | undefined => {
+    if (n.id === parentId) return [n];
+    for (const c of n.children ?? []) {
+      const hit = chain(c);
+      if (hit) return [n, ...hit];
+    }
+    return undefined;
+  };
+  for (const p of doc.pages) {
+    for (let i = 0; i < p.children.length; i++) {
+      const b = p.children[i]!;
+      const path = chain(b as unknown as Tree);
+      if (!path) continue;
+      let x = b.x;
+      let y = b.y;
+      for (const n of path.slice(1)) {
+        if (fin(n.x)) x += n.x;
+        if (fin(n.y)) y += n.y;
+      }
+      return { pageId: p.id, index: i, board: b as AnyNode & { type: 'board' }, origin: { x, y } };
+    }
+  }
+  return undefined;
+}
+
+/**
+ * Paste board (spec-board-drop-sibling): board hanya boleh anak halaman, jadi parent board/frame tujuan diganti
+ * halaman board leluhurnya — board hasil paste menjadi sibling tepat sesudah board itu, tipe tidak pernah diubah.
+ * Posisi: x/y paste (relatif parent) → titik drop dalam koordinat halaman (`center`: pusat konten di titik itu);
+ * tanpa x/y → kanan board tujuan, digeser ke kanan sampai tidak menumpuk board lain di halaman.
+ */
+function boardPasteOps(node: ImportedNode, parentId: string, doc: LakarDocument, at: { x?: number; y?: number; center?: boolean }): { ops: DocOp[]; rootId: string } {
+  const slot = boardSlot(doc, parentId);
+  if (!slot) throw new LakarError('NOT_FOUND', `paste: node ${parentId} tidak ada di dokumen`, { hint: 'pakai ID board/frame dari list_boards atau seleksi' });
+  const single = node.type === 'board';
+  // Ukuran grup: board tunggal = ukurannya (tinggi hug tidak diketahui → 0); multi = bbox pembungkus importLakar.
+  const w = fin(node.width) ? node.width : 0;
+  const h = fin(node.height) ? node.height : 0;
+  let x: number;
+  let y: number;
+  if (at.x !== undefined || at.y !== undefined) {
+    x = slot.origin.x + (at.x ?? 0) - (at.center ? w / 2 : 0);
+    y = slot.origin.y + (at.y ?? 0) - (at.center ? h / 2 : 0);
+  } else {
+    const page = doc.pages.find((p) => p.id === slot.pageId)!;
+    x = slot.board.x + slot.board.width + BOARD_PASTE_GAP;
+    y = slot.board.y;
+    // Tinggi hug tidak diketahui: dianggap menumpuk secara vertikal (lebih aman daripada menindih).
+    const overlaps = (b: { x: number; y: number; width: number; height: unknown }) =>
+      x < b.x + b.width && b.x < x + Math.max(w, 1) && (!fin(b.height) || h === 0 || (y < b.y + b.height && b.y < y + h));
+    for (let k = 0; k <= page.children.length; k++) {
+      const hit = page.children.find(overlaps);
+      if (!hit) break;
+      x = hit.x + hit.width + BOARD_PASTE_GAP;
+    }
+  }
+  const placed: Record<string, unknown> = { ...node };
+  const root = remapPasted(placed, doc);
+  const roots = single ? [root] : (root as { children: AnyNode[] }).children;
+  const ops: DocOp[] = roots.map((b, i) => {
+    // Board tidak punya position/constraints (anak pembungkus multi-akar diberi position oleh importLakar).
+    const rest: Record<string, unknown> = { ...(b as unknown as Record<string, unknown>) };
+    delete rest.position;
+    delete rest.constraints;
+    const bx = single ? 0 : fin(rest.x) ? rest.x : 0;
+    const by = single ? 0 : fin(rest.y) ? rest.y : 0;
+    return { op: 'insert', parentId: slot.pageId, node: { ...rest, x: Math.round(x + bx), y: Math.round(y + by) }, index: slot.index + 1 + i };
+  });
+  return { ops, rootId: roots[0]!.id };
 }
 
 /**

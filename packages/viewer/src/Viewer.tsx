@@ -82,7 +82,7 @@ import { attachSelectionReporter } from './selectionSync';
 import { lastAgentLabel, pruneSelection, shareBadgeText, undoSkippedFor } from './liveChanges';
 import { UndoSkippedToast, type UndoSkipped } from './UndoSkippedToast';
 import { PasteToast, type PasteToastState } from './PasteToast';
-import { canUndoPaste, clipboardPaste, isLakarPropsJson, lakarEnvelope, lakarPropsEnvelope, pasteTarget, viewportTarget } from './paste';
+import { canUndoPaste, clipboardPaste, isLakarPropsJson, lakarEnvelope, lakarHasBoards, lakarPropsEnvelope, pasteTarget, viewportTarget } from './paste';
 import { ImportUrlDialog } from './ImportUrlDialog';
 import { importToastTitle } from './importUrl';
 import { activityHub, editChange, goneReason, harnessLabel, revChange, sessionsForSlug, slugAppeared, whoOf, type StreamEvent } from './activity';
@@ -1072,7 +1072,7 @@ export function Viewer({ slug }: { slug: string }) {
         const hit = view?.cam.z
           ? viewportTarget(sceneRef.current?.() ?? [], view.w > 0 && view.h > 0
               ? { x: (view.w / 2 - view.cam.x) / view.cam.z, y: (view.h / 2 - view.cam.y) / view.cam.z }
-              : { x: 0, y: 0 })
+              : { x: 0, y: 0 }, { boards: kind === 'lakar' && lakarHasBoards(content) })
           : undefined;
         if (hit) target = hit;
       }

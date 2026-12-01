@@ -98,6 +98,16 @@ describe('Viewer — paste', () => {
     expect(JSON.parse(body.content)).toEqual(JSON.parse(env));
   });
 
+  it('envelope berisi board tanpa seleksi: tujuan board teratas + titik drop (daemon menaruhnya sebagai sibling halaman)', async () => {
+    const v = await openViewer({ kind: 'lakar', layers: 1, autoLayout: 0, texts: 0, vectors: 0, dropped: [] });
+    // spec-board-drop-sibling: board tidak pernah dikirim ke frame terdalam; x/y = titik drop relatif board + center.
+    const env = JSON.stringify({ $lakar: 1, nodes: [{ id: 'Brd00009', type: 'board', name: 'Kartu', x: 900, y: 0, width: 200, height: 100, children: [] }] });
+    paste({ text: env });
+    await waitFor(() => expect(v.daemon.find('POST', `/viewer/docs/${SLUG}/paste`)).toHaveLength(1));
+    const body = v.daemon.find('POST', `/viewer/docs/${SLUG}/paste`)[0]!.body;
+    expect(body).toMatchObject({ kind: 'lakar', parentId: BOARD, x: 0, y: 0, center: true });
+  });
+
   it('teks biasa (bukan SVG/HTML) tidak dicegat', async () => {
     const v = await openViewer(HTML_REPORT);
     await v.user.click(layer(BOARD)!);

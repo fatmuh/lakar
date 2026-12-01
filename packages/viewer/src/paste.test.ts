@@ -1,7 +1,7 @@
 // Paste SVG viewer (epic paste-vektor story 3): deteksi clipboard, target parent, teks toast dan report (desain
 // G0vf1/nE6dL, r69qO, w2am0).
 import { describe, expect, it } from 'vitest';
-import { PASTE_NO_TARGET, canUndoPaste, clipboardPaste, clipboardSvg, htmlKept, htmlSource, fileLayerName, isLakarJson, isLakarPropsJson, isPenJson, isSvgFile, joinList, lakarEnvelope, lakarPropsEnvelope, pasteDescription, pasteReportDescription, pasteReportItems, pasteReportText, pasteTarget, pasteTitle, svgFromText, viewportTarget, type PasteReport } from './paste.js';
+import { PASTE_NO_TARGET, canUndoPaste, clipboardPaste, clipboardSvg, htmlKept, htmlSource, fileLayerName, isLakarJson, isLakarPropsJson, isPenJson, isSvgFile, joinList, lakarEnvelope, lakarHasBoards, lakarPropsEnvelope, pasteDescription, pasteReportDescription, pasteReportItems, pasteReportText, pasteTarget, pasteTitle, svgFromText, viewportTarget, type PasteReport } from './paste.js';
 import type { GeoNode } from './gesture.js';
 
 const doc = {
@@ -80,6 +80,27 @@ describe('viewportTarget', () => {
   it('titik di luar semua board → board terdekat tanpa posisi; scene kosong → undefined', () => {
     expect(viewportTarget(scene, { x: 700, y: 150 })).toEqual({ parentId: 'Brd00002' });
     expect(viewportTarget([], { x: 0, y: 0 })).toBeUndefined();
+  });
+
+  // spec-board-drop-sibling: clipboard berisi board → tujuan selalu board teratas (bukan frame terdalam) dengan
+  // titik drop relatif board itu, juga di luar semua board, agar daemon menaruh board sibling tepat di titik itu.
+  it('boards: titik di dalam frame board → board itu sendiri (bukan frame) dengan titik drop', () => {
+    expect(viewportTarget(scene, { x: 30, y: 30 }, { boards: true })).toEqual({ parentId: 'Brd00001', x: 30, y: 30, center: true });
+  });
+
+  it('boards: titik di luar semua board → board terdekat DENGAN titik drop (boleh di luar kotaknya)', () => {
+    expect(viewportTarget(scene, { x: 700, y: 150 }, { boards: true })).toEqual({ parentId: 'Brd00002', x: -100, y: 150, center: true });
+    expect(viewportTarget([], { x: 0, y: 0 }, { boards: true })).toBeUndefined();
+  });
+});
+
+describe('lakarHasBoards', () => {
+  it('envelope dengan akar board → true; node anak saja, bukan JSON, atau tanpa nodes → false', () => {
+    expect(lakarHasBoards(lakarEnvelope([{ id: 'B1', type: 'board', name: 'A', x: 0, y: 0, width: 10, height: 10, children: [] }]))).toBe(true);
+    expect(lakarHasBoards(lakarEnvelope([{ id: 'F1', type: 'frame', name: 'F', children: [] }, { id: 'B1', type: 'board', name: 'A' }]))).toBe(true);
+    expect(lakarHasBoards(lakarEnvelope([{ id: 'F1', type: 'frame', name: 'F', children: [] }]))).toBe(false);
+    expect(lakarHasBoards('nope')).toBe(false);
+    expect(lakarHasBoards('{"$lakar":1}')).toBe(false);
   });
 });
 

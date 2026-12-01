@@ -277,3 +277,131 @@ describe('POST /viewer/docs/:slug/paste kind lakar — ID unik (spec-paste-id-un
     }
   });
 });
+
+// spec-board-drop-sibling: board yang di-paste/di-drop ke board atau frame (bug asal: toast "board hanya boleh menjadi
+// anak halaman (insert(pageId | null, board))") menjadi sibling di halaman pada titik drop — tipe tidak pernah berubah.
+describe('POST /viewer/docs/:slug/paste kind lakar — board jadi sibling halaman (spec-board-drop-sibling)', () => {
+  /** Halaman: Asal (board mobile 0,0) + Tujuan + Kartu (board sumber yang disalin). */
+  async function boardsDoc(t: Awaited<ReturnType<typeof setup>>, name: string) {
+    const { slug, board } = await t.create(name);
+    const r = await t.ops(slug, [
+      { op: 'add', parentId: null, node: { type: 'board', name: 'Tujuan', screen: 'app', x: 1000, y: 0, width: 400, height: 300 }, ref: 'dst' },
+      { op: 'add', parentId: '@dst', node: { type: 'frame', name: 'Grup', layout: 'none', width: 200, height: 200, x: 50, y: 60, position: 'absolute' }, ref: 'g' },
+      { op: 'add', parentId: null, node: { type: 'board', name: 'Kartu', screen: 'app', x: 3000, y: 0, width: 200, height: 100 }, ref: 'card' },
+      { op: 'add', parentId: '@card', node: { type: 'text', name: 'Judul', content: 'Halo', size: 16 }, ref: 'title' },
+    ]);
+    const { dst, g, card, title } = r.refs as { dst: string; g: string; card: string; title: string };
+    return { slug, first: board, dst, g, card, title, doc: await t.doc(slug) };
+  }
+  const pageBoards = (d: LakarDocument) => d.pages[0]!.children as unknown as Raw[];
+
+  it('board di atas board dengan titik drop: sibling sesudah board tujuan, terpusat di titik drop, isi tujuan utuh', async () => {
+    const t = await setup();
+    try {
+      const f = await boardsDoc(t, 'Board Drop');
+      const r = await t.paste(f.slug, f.dst, envelope(f.doc, [f.card]), { x: 100, y: 50, center: true });
+      expect(r.statusCode, r.body).toBe(200);
+      const data = r.json().data;
+      const after = await t.doc(f.slug);
+      expectUnique(after);
+      const boards = pageBoards(after);
+      expect(boards.map((b) => b.name)).toEqual([boards[0]!.name, 'Tujuan', 'Kartu', 'Kartu']);
+      const copy = boards[2]!;
+      expect(copy.id).toBe(data.nodeId);
+      expect(copy.id).not.toBe(f.card);
+      // Titik drop halaman = Tujuan (1000,0) + (100,50); center → dikurangi setengah ukuran 200×100.
+      expect(copy).toMatchObject({ type: 'board', name: 'Kartu', x: 1000, y: 0, width: 200, height: 100 });
+      expect(copy.position).toBeUndefined();
+      expect(copy.children[0]).toMatchObject({ type: 'text', name: 'Judul', content: 'Halo' });
+      expect(copy.children[0].id).not.toBe(f.title);
+      // Tujuan tidak mendapat anak baru.
+      expect(stored(after, f.dst)!.children.map((c: Raw) => c.id)).toEqual([f.g]);
+      expect(data.inverse).toEqual([{ op: 'remove', id: copy.id }]);
+      await t.ops(f.slug, data.inverse);
+      expect((await t.doc(f.slug)).pages).toEqual(f.doc.pages);
+    } finally {
+      await t.app.close();
+    }
+  });
+
+  it('board ke frame di dalam board: titik drop dihitung dari offset frame absolut', async () => {
+    const t = await setup();
+    try {
+      const f = await boardsDoc(t, 'Board Drop Frame');
+      const r = await t.paste(f.slug, f.g, envelope(f.doc, [f.card]), { x: 10, y: 20 });
+      expect(r.statusCode, r.body).toBe(200);
+      const copy = stored(await t.doc(f.slug), r.json().data.nodeId)!;
+      // Tujuan (1000,0) + Grup (50,60) + (10,20), tanpa center = pojok kiri atas.
+      expect(copy).toMatchObject({ type: 'board', x: 1060, y: 80 });
+      expect(pageBoards(await t.doc(f.slug))[2]!.id).toBe(copy.id);
+    } finally {
+      await t.app.close();
+    }
+  });
+
+  it('tanpa titik drop (paste ke board terpilih): kanan board tujuan, melompati board yang menumpuk', async () => {
+    const t = await setup();
+    try {
+      const f = await boardsDoc(t, 'Board Drop Auto');
+      // Board penghalang tepat di slot kanan Tujuan (1400 + 80 = 1480).
+      await t.ops(f.slug, [{ op: 'add', parentId: null, node: { type: 'board', name: 'Penghalang', screen: 'app', x: 1480, y: 0, width: 300, height: 300 } }]);
+      const before = await t.doc(f.slug);
+      const r = await t.paste(f.slug, f.dst, envelope(before, [f.card]));
+      expect(r.statusCode, r.body).toBe(200);
+      const copy = stored(await t.doc(f.slug), r.json().data.nodeId)!;
+      expect(copy).toMatchObject({ type: 'board', x: 1480 + 300 + 80, y: 0 });
+    } finally {
+      await t.app.close();
+    }
+  });
+
+  it('banyak board sekaligus: masing-masing sibling berurutan, jarak relatif dipertahankan', async () => {
+    const t = await setup();
+    try {
+      const f = await boardsDoc(t, 'Board Drop Multi');
+      const r = await t.paste(f.slug, f.dst, envelope(f.doc, [f.card, f.dst]), { x: 0, y: 500 });
+      expect(r.statusCode, r.body).toBe(200);
+      const after = await t.doc(f.slug);
+      expectUnique(after);
+      const boards = pageBoards(after);
+      expect(boards.map((b) => b.name)).toEqual([boards[0]!.name, 'Tujuan', 'Kartu', 'Tujuan', 'Kartu']);
+      // bbox salinan: x min 1000 (Tujuan), y min 0 → origin titik drop (1000, 500).
+      expect(boards[2]).toMatchObject({ type: 'board', name: 'Kartu', x: 3000, y: 500 });
+      expect(boards[3]).toMatchObject({ type: 'board', name: 'Tujuan', x: 1000, y: 500 });
+      expect(boards[2]!.position).toBeUndefined();
+      expect(r.json().data.nodeId).toBe(boards[2]!.id);
+      expect(r.json().data.inverse).toHaveLength(2);
+    } finally {
+      await t.app.close();
+    }
+  });
+
+  it('frame di atas board tetap masuk ke dalam board (perilaku lama)', async () => {
+    const t = await setup();
+    try {
+      const f = await boardsDoc(t, 'Frame Drop');
+      const r = await t.paste(f.slug, f.dst, envelope(f.doc, [f.g]), { x: 5, y: 6 });
+      expect(r.statusCode, r.body).toBe(200);
+      const after = await t.doc(f.slug);
+      expect(pageBoards(after)).toHaveLength(pageBoards(f.doc).length);
+      const dst = stored(after, f.dst)!;
+      expect(dst.children.map((c: Raw) => c.name)).toEqual(['Grup', 'Grup']);
+      expect(dst.children[1]).toMatchObject({ id: r.json().data.nodeId, type: 'frame', x: 5, y: 6, position: 'absolute' });
+    } finally {
+      await t.app.close();
+    }
+  });
+
+  it('board ke area kosong (titik drop di luar board terdekat): mendarat tepat di titik itu', async () => {
+    const t = await setup();
+    try {
+      const f = await boardsDoc(t, 'Board Drop Empty');
+      const r = await t.paste(f.slug, f.dst, envelope(f.doc, [f.card]), { x: -300, y: 700, center: true });
+      expect(r.statusCode, r.body).toBe(200);
+      const copy = stored(await t.doc(f.slug), r.json().data.nodeId)!;
+      expect(copy).toMatchObject({ type: 'board', x: 1000 - 300 - 100, y: 700 - 50 });
+    } finally {
+      await t.app.close();
+    }
+  });
+});

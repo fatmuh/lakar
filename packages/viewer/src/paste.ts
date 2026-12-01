@@ -194,7 +194,9 @@ export function pasteTarget(doc: Pick<LakarDocument, 'pages'>, selection: readon
 export function viewportTarget(
   scene: readonly GeoNode[],
   p: Point,
+  opts: { boards?: boolean } = {},
 ): { parentId: string; x?: number; y?: number; center?: boolean } | undefined {
+  if (opts.boards) return boardDropTarget(scene, p);
   let found: GeoNode | undefined;
   let list: readonly GeoNode[] = scene;
   for (;;) {
@@ -221,6 +223,39 @@ export function viewportTarget(
     }
   }
   return best ? { parentId: best.id } : undefined;
+}
+
+/**
+ * Target paste board tanpa seleksi (spec-board-drop-sibling): board hanya anak halaman, jadi daemon menaruhnya
+ * sebagai sibling board tujuan pada titik drop. Tujuan = board teratas yang memuat `p` (bukan frame terdalam,
+ * karena offset anak flow tidak diketahui daemon), selain itu board terdekat; x/y SELALU dikirim relatif board itu
+ * (boleh di luar kotaknya) agar board mendarat terpusat tepat di `p`. Tanpa board → undefined.
+ */
+function boardDropTarget(scene: readonly GeoNode[], p: Point): { parentId: string; x: number; y: number; center: true } | undefined {
+  let best: GeoNode | undefined;
+  let bestD = Infinity;
+  for (let i = scene.length - 1; i >= 0; i--) {
+    const b = scene[i]!;
+    if (b.type !== 'board') continue;
+    const dx = Math.max(b.box.x - p.x, 0, p.x - (b.box.x + b.box.w));
+    const dy = Math.max(b.box.y - p.y, 0, p.y - (b.box.y + b.box.h));
+    const d = dx * dx + dy * dy;
+    if (d < bestD) {
+      best = b;
+      bestD = d;
+    }
+  }
+  return best ? { parentId: best.id, x: p.x - best.box.x, y: p.y - best.box.y, center: true } : undefined;
+}
+
+/** Envelope clipboard internal Lakar berisi akar board (paste board → sibling halaman, spec-board-drop-sibling)? */
+export function lakarHasBoards(text: string): boolean {
+  try {
+    const p = JSON.parse(text) as { nodes?: unknown };
+    return Array.isArray(p.nodes) && p.nodes.some((n) => !!n && typeof n === 'object' && (n as { type?: unknown }).type === 'board');
+  } catch {
+    return false;
+  }
 }
 
 const KEPT_LABELS: Record<string, string> = {
