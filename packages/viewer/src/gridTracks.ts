@@ -4,8 +4,8 @@
 // satu op `update` (satu langkah undo); tidak ada op per kolom. Bagian DOM ada di GridTracks.tsx.
 import { gridTrackCss } from '@lakar/render';
 import { GRID_TRACKS_MAX, type DocOp, type GridTrack } from '@lakar/schema';
-import { opsFor, type DesignTarget, type TrackAxis } from './designModel';
-import { sameValue } from './designValues';
+import { opsFor, type DesignTarget, type TrackAxis } from './designModel.js';
+import { sameValue } from './designValues.js';
 
 export type TrackKind = 'px' | 'fr' | 'auto' | 'minmax';
 export const TRACK_KINDS: readonly TrackKind[] = ['px', 'fr', 'auto', 'minmax'];
