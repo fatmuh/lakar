@@ -16,6 +16,9 @@ export const ErrorCode = z.enum([
   'VERSION_MISMATCH',
   'NOT_SUPPORTED',
   'FORBIDDEN',
+  // GET /viewer/docs/:slug/screenshot?rev=n (spec-design-batch item 3): revisi tanpa snapshot (dipangkas/lama), 404.
+  // Kode baru khusus kasus ini; route lama tetap NOT_FOUND.
+  'E_NO_SNAPSHOT',
 ]);
 export type ErrorCode = z.infer<typeof ErrorCode>;
 

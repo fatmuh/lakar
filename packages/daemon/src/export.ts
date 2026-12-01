@@ -105,6 +105,58 @@ export function registerExportRoutes(app: FastifyInstance, { docs, store, render
     return reply.code(200).send({ ok: true, data: { boardId: board.id, ...dims, mimeType: 'image/png', png: Buffer.from(png).toString('base64') } });
   });
 
+  // Screenshot revisi untuk dialog Compare History (spec-design-batch item 3, desain kT7CL/L9M0S6):
+  // `GET /viewer/docs/:slug/screenshot?rev=<n>&board=<id>` → PNG mentah (image/png). Tanpa `rev` = dokumen kini; tanpa
+  // `board` = board pertama halaman pertama. Revisi tanpa snapshot (dipangkas, atau dokumen room tanpa riwayat lokal)
+  // → 404 E_NO_SNAPSHOT; kode lain tetap (dokumen/board tidak ada → NOT_FOUND, parameter salah → SCHEMA_INVALID).
+  // Cache per (rev, board) ada di klien viewer (api.ts); respons sendiri no-store (slug bisa dipakai ulang dokumen lain).
+  app.get<{ Params: { slug: string }; Querystring: Record<string, unknown> }>('/viewer/docs/:slug/screenshot', async (req, reply) => {
+    const { slug } = req.params;
+    if (!SLUG_PATTERN.test(slug)) {
+      throw new LakarError('SCHEMA_INVALID', `slug tidak valid: ${JSON.stringify(slug)}`, { hint: `slug harus cocok pola ${SLUG_PATTERN.source}` });
+    }
+    const q = req.query ?? {};
+    const revRaw = q.rev;
+    const boardRaw = q.board;
+    if (revRaw !== undefined && typeof revRaw !== 'string') throw new LakarError('SCHEMA_INVALID', 'rev harus satu nilai', { hint: 'kirim ?rev=<n> sekali' });
+    if (boardRaw !== undefined && (typeof boardRaw !== 'string' || !boardRaw)) throw new LakarError('SCHEMA_INVALID', 'board harus id board', { hint: 'kirim ?board=<id> dari dokumen versi itu' });
+    const rev = revRaw === undefined ? undefined : parseRevParam(revRaw);
+    let stored: LakarDocument | undefined;
+    if (rev === undefined) {
+      stored = docs.get(slug) ?? rooms?.doc(slug) ?? (await peekDocument(store, slug));
+      if (!stored) throw notFound(`dokumen ${slug} tidak ada`, 'pakai slug dari GET /viewer/docs');
+    } else {
+      const noSnap = () =>
+        new LakarError('E_NO_SNAPSHOT', `revisi r${rev} dokumen ${slug} tidak punya snapshot`, { hint: 'revisi ini hanya menyimpan ops; jumlah perubahan tetap berlaku, gambar tidak tersedia' });
+      const live = rooms?.has(slug) ? rooms.doc(slug) : undefined;
+      if (rooms?.has(slug)) {
+        // Room tidak menyimpan snapshot lokal: hanya rev terkini yang punya gambar.
+        if (!live || live.rev !== rev) throw noSnap();
+        stored = live;
+      } else {
+        try {
+          stored = await readRevision(docs, store, slug, rev);
+        } catch (e) {
+          // readRevision: dokumen tidak ada → NOT_FOUND (tetap); snapshot tidak ada → E_NO_SNAPSHOT.
+          if (e instanceof LakarError && e.code === 'NOT_FOUND' && (docs.has(slug) || (await peekDocument(store, slug)))) throw noSnap();
+          throw e;
+        }
+      }
+    }
+    const doc = resolveDocument(stored);
+    const board = boardRaw === undefined ? doc.pages[0]?.children[0] : findBoard(doc, boardRaw);
+    if (!board) throw notFound(`board ${String(boardRaw ?? '(pertama)')} tidak ada di dokumen ${slug}${rev !== undefined ? ` r${rev}` : ''}`, 'pilih board dari versi itu');
+    for (const ref of iconRefs(board)) icons.canonical(ref.lib, ref.icon);
+    const png = await render.screenshot(doc, board.id);
+    return reply
+      .code(200)
+      .header('content-type', 'image/png')
+      .header('cache-control', 'no-store')
+      .header('x-lakar-board', board.id)
+      .header('x-lakar-rev', String(doc.rev))
+      .send(Buffer.from(png));
+  });
+
   // Ekspor seleksi ke berkas di disk (seksi Export tab Design, spec-viewer-merged-design-tab): PNG hasil render atau
   // SVG vektor (`vectorToSvg`, AD-14). Daemon menulis langsung (localhost satu pengguna): `dir` absolut/`~`, `name`
   // basename tanpa ekstensi (ekstensi dari `format`); konflik nama → suffix `-1`, `-2`, … Node tak bisa di-SVG-kan

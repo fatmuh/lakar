@@ -194,6 +194,63 @@ describe('GET /viewer/docs/:slug/revs/:rev dan history.snapshot', () => {
   });
 });
 
+describe('GET /viewer/docs/:slug/screenshot?rev=&board= (spec-design-batch item 3)', () => {
+  it('rev + board → PNG mentah dari snapshot; tanpa rev = dokumen kini; tanpa board = board pertama', async () => {
+    const t = await setup();
+    try {
+      const { slug, s } = await t.createOpen('Get Shot');
+      await t.addBoard(s);
+      const r1 = (await t.get(`/viewer/docs/${slug}/revs/1`)).json().data.doc as LakarDocument;
+      const first = r1.pages[0]!.children[0]!.id;
+      const cur = (await t.get(`/viewer/docs/${slug}`)).json().data.doc as LakarDocument;
+      const extra = cur.pages[0]!.children[1]!.id;
+      t.shots.length = 0;
+      const r = await t.get(`/viewer/docs/${slug}/screenshot?rev=1&board=${first}`);
+      expect(r.statusCode, r.body).toBe(200);
+      expect(r.headers['content-type']).toBe('image/png');
+      expect(r.headers['x-lakar-board']).toBe(first);
+      expect(r.headers['x-lakar-rev']).toBe('1');
+      expect(r.rawPayload.equals(PNG_1x1)).toBe(true);
+      // Snapshot r1 punya 1 board; dokumen tetap r2.
+      expect(t.shots).toEqual([{ boardId: first, boards: 1 }]);
+      const now = await t.get(`/viewer/docs/${slug}/screenshot?board=${extra}`);
+      expect(now.statusCode, now.body).toBe(200);
+      expect(now.headers['x-lakar-rev']).toBe('2');
+      const def = await t.get(`/viewer/docs/${slug}/screenshot?rev=2`);
+      expect(def.headers['x-lakar-board']).toBe(first);
+      // Board yang belum ada di r1 → NOT_FOUND (kode lama), bukan E_NO_SNAPSHOT.
+      const missingBoard = await t.get(`/viewer/docs/${slug}/screenshot?rev=1&board=${extra}`);
+      expect(missingBoard.statusCode).toBe(404);
+      expect(missingBoard.json().error.code).toBe('NOT_FOUND');
+    } finally {
+      await t.app.close();
+    }
+  });
+
+  it('revisi tanpa snapshot → 404 E_NO_SNAPSHOT; dokumen tak ada → NOT_FOUND; rev salah → SCHEMA_INVALID', async () => {
+    const t = await setup();
+    try {
+      const { slug, s } = await t.createOpen('No Snap');
+      await t.addBoard(s);
+      await t.addBoard(s);
+      await rm(join(t.snapDir(slug), 'r1.lakar.json'));
+      const pruned = await t.get(`/viewer/docs/${slug}/screenshot?rev=1`);
+      expect(pruned.statusCode).toBe(404);
+      expect(pruned.json().error.code).toBe('E_NO_SNAPSHOT');
+      const future = await t.get(`/viewer/docs/${slug}/screenshot?rev=99`);
+      expect(future.json().error.code).toBe('E_NO_SNAPSHOT');
+      const gone = await t.get(`/viewer/docs/nope-doc/screenshot?rev=1`);
+      expect(gone.statusCode).toBe(404);
+      expect(gone.json().error.code).toBe('NOT_FOUND');
+      expect((await t.get(`/viewer/docs/${slug}/screenshot?rev=abc`)).json().error.code).toBe('SCHEMA_INVALID');
+      // Route lama tidak berubah: snapshot hilang tetap NOT_FOUND.
+      expect((await t.get(`/viewer/docs/${slug}/revs/1`)).json().error.code).toBe('NOT_FOUND');
+    } finally {
+      await t.app.close();
+    }
+  });
+});
+
 describe('POST /viewer/docs/:slug/restore', () => {
   it('{rev:3}, latest r7 → r8 = isi r3; history "Restored r3" atas nama viewer; event activity running → done; agen melihat r8', async () => {
     const t = await setup();

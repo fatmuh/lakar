@@ -25,4 +25,6 @@ export const STATUS: Record<ErrorCode, number> = {
   NOT_SUPPORTED: 501,
   // Dipakai transport server (`lakar --server`) dan room: capability token room menolak aksi (mis. token view menulis).
   FORBIDDEN: 403,
+  // Revisi tanpa snapshot pada GET /viewer/docs/:slug/screenshot?rev=n (spec-design-batch item 3).
+  E_NO_SNAPSHOT: 404,
 };

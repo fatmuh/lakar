@@ -1,6 +1,6 @@
 // Pengelompokan History per hari dengan `now` tetap (waktu lokal).
 import { describe, expect, it } from 'vitest';
-import { canRestore, changedBoards, comparePair, dayLabel, fileMeta, groupByDay, hasVersion, previewLabel } from './history.ts';
+import { acrossBoards, canRestore, changedBoards, compareDocs, comparePair, dayLabel, fileMeta, groupByDay, hasVersion, previewLabel } from './history.ts';
 
 /** 1 Maret 2026 10:00 waktu lokal: hari sebelumnya melintasi batas bulan (28 Februari). */
 const NOW = new Date(2026, 2, 1, 10, 0, 0);
@@ -101,5 +101,50 @@ describe('fileMeta', () => {
     expect(fileMeta({ count: 4, top: { at: 'x', client: 'claude-code' } }, 2, 1000, ago, label)).toBe('Updated just now by Claude Code');
     expect(fileMeta({ count: 4, top: { at: 'x', client: 'lakar-viewer' } }, 2, 1000, ago, label)).toBe('Updated just now by you');
     expect(fileMeta({ count: 2, top: { at: 'x' } }, 2, 1000, ago, label)).toBe('Updated just now by an agent');
+  });
+});
+
+// spec-design-batch item 3 (desain kT7CL + L9M0S6): diff per node versi n vs dokumen kini.
+describe('compareDocs', () => {
+  const doc = (boards: unknown[]) => ({ pages: [{ children: boards }] }) as never;
+  const grid = (kids: unknown[], extra: Record<string, unknown> = {}) => ({ id: 'B1', type: 'board', name: 'Feature grid', ...extra, children: kids });
+  const text = (id: string, extra: Record<string, unknown> = {}) => ({ id, type: 'text', name: id, text: 'Hi', ...extra });
+
+  it('added / changed / removed per node, per board; board tak berubah di akhir', () => {
+    const before = doc([grid([text('T1', { letterSpacing: -0.2 }), text('T2'), { id: 'P1', type: 'rect', name: 'Placeholder' }]), { id: 'B2', type: 'board', name: 'Footer', children: [] }]);
+    const after = doc([{ id: 'B2', type: 'board', name: 'Footer', children: [] }, grid([text('T1', { letterSpacing: -0.5 }), text('T2', { text: 'Spatial design' }), text('T3')])]);
+    const d = compareDocs(before, after);
+    expect(d.counts).toEqual({ added: 1, changed: 2, removed: 1 });
+    expect(d.identical).toBe(false);
+    expect(d.invisibleOnly).toBe(false);
+    expect(d.boards.map((b) => [b.name, b.change])).toEqual([
+      ['Feature grid', 'changed'],
+      ['Footer', 'unchanged'],
+    ]);
+    const nodes = d.boards[0]!.nodes.map((n) => [n.id, n.change, n.detail]);
+    expect(nodes).toEqual([
+      ['T1', 'changed', 'letterSpacing −0.2 → −0.5'],
+      ['T2', 'changed', '"Spatial design"'],
+      ['T3', 'added', 'new text'],
+      ['P1', 'removed', 'rect removed'],
+    ]);
+    expect(acrossBoards(d)).toBe('across 1 board');
+  });
+
+  it('geser posisi saja tetap changed; board baru/terhapus menghitung semua node-nya', () => {
+    const before = doc([grid([text('T1', { x: 0 })]), { id: 'B9', type: 'board', name: 'Promo', children: [text('X1')] }]);
+    const after = doc([grid([text('T1', { x: 12 })]), { id: 'B3', type: 'board', name: 'New', children: [] }]);
+    const d = compareDocs(before, after);
+    expect(d.boards.map((b) => [b.name, b.change, b.counts])).toEqual([
+      ['Feature grid', 'changed', { added: 0, changed: 1, removed: 0 }],
+      ['New', 'added', { added: 1, changed: 0, removed: 0 }],
+      ['Promo', 'removed', { added: 0, changed: 0, removed: 2 }],
+    ]);
+  });
+
+  it('hanya name/locked berubah → invisibleOnly; tanpa perubahan → identical', () => {
+    const before = doc([grid([text('T1')])]);
+    expect(compareDocs(before, doc([grid([text('T1', { name: 'Title', locked: true })])]))).toMatchObject({ invisibleOnly: true, identical: false, counts: { changed: 1 } });
+    expect(compareDocs(before, doc([grid([text('T1')])]))).toMatchObject({ invisibleOnly: false, identical: true });
   });
 });

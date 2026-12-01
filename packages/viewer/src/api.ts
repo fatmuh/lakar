@@ -306,6 +306,36 @@ async function request<T>(method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE', p
 }
 
 /** Revoke blob URL screenshot `shot` sesudah `REVOKE_DELAY_MS` (gagal render → tidak ada URL). */
+/** Ukuran PNG dari header IHDR (byte 16–23, big-endian); bukan PNG → 0. */
+export function pngSize(bytes: Uint8Array): { width: number; height: number } {
+  if (bytes.length < 24 || bytes[0] !== 0x89 || bytes[1] !== 0x50) return { width: 0, height: 0 };
+  const v = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  return { width: v.getUint32(16), height: v.getUint32(20) };
+}
+
+/** GET PNG mentah → Screenshot (object URL). Galat AD-11 JSON → ApiError; jaringan → OfflineError. */
+async function fetchPng(path: string): Promise<Screenshot> {
+  let res: Response;
+  try {
+    res = await fetch(path, { headers: { [ORIGIN_HEADER]: ORIGIN } });
+  } catch (e) {
+    setOffline(true);
+    throw new OfflineError(e instanceof Error ? e.message : String(e));
+  }
+  if (!res.ok) {
+    let err: { code?: string; message?: string; hint?: string } | undefined;
+    try {
+      err = ((await res.json()) as { error?: typeof err }).error;
+    } catch {
+      // bukan JSON
+    }
+    throw new ApiError(err?.code ?? 'EXEC_ERROR', err?.message ?? `HTTP ${res.status}`, err?.hint ?? '', res.status);
+  }
+  const blob = await res.blob();
+  const bytes = new Uint8Array(await blob.arrayBuffer());
+  return { boardId: res.headers.get('x-lakar-board') ?? '', ...pngSize(bytes), url: URL.createObjectURL(new Blob([bytes], { type: 'image/png' })) };
+}
+
 function revokeLater(shot: Promise<Screenshot>) {
   shot.then(
     (s) => {
@@ -652,6 +682,23 @@ class ViewerClient {
         height: d.height,
         url: pngUrl(d.png),
       }));
+      hit.catch(() => this.#revShots.get(key) === hit && this.#revShots.delete(key));
+    }
+    touch(this.#revShots, key, hit);
+    trim(this.#revShots, REV_SHOTS_MAX, revokeLater);
+    return hit;
+  }
+
+  /**
+   * PNG board pada rev `rev` lewat `GET /viewer/docs/:slug/screenshot?rev=&board=` (dialog Compare History,
+   * spec-design-batch item 3). Di-cache per (rev, board) di LRU yang sama dengan `revScreenshot`. Snapshot tidak ada →
+   * ApiError `E_NO_SNAPSHOT` (404).
+   */
+  compareShot(slug: string, rev: number, boardId: string): Promise<Screenshot> {
+    const key = `get:${slug}@${rev}:${boardId}`;
+    let hit = this.#revShots.get(key);
+    if (!hit) {
+      hit = fetchPng(`/viewer/docs/${encodeURIComponent(slug)}/screenshot?rev=${rev}&board=${encodeURIComponent(boardId)}`);
       hit.catch(() => this.#revShots.get(key) === hit && this.#revShots.delete(key));
     }
     touch(this.#revShots, key, hit);

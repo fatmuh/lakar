@@ -2,12 +2,14 @@
 // tanggal) dari GET /viewer/docs/:slug/history. Klik entri → pratinjau versi itu di kanvas; Compare membuka
 // thumbnail Before/After board yang berubah; Restore memulihkan versi (konfirmasi di Viewer). Entri tanpa
 // snapshot: Compare/Restore nonaktif ("No snapshot for this version").
-// Seperti desain, tombol Compare/Restore hanya tampil pada entri terkini (Compare) dan entri yang sedang
-// dipratinjau (latar biru); entri lain cukup judul + meta (klik untuk pratinjau). Jam 24 jam ("14:32").
+// Entri terkini: Compare inline (thumbnail Before/After vs versi sebelumnya). Entri lain: aksi tampil saat di-hover,
+// terfokus, atau dipratinjau — Compare membuka dialog "Compare with current" (spec-design-batch item 3,
+// CompareDialog.tsx), Restore, Name. Jam 24 jam ("14:32").
 import { useEffect, useRef, useState } from 'react';
 import type { LakarDocument } from '@lakar/schema';
 import { harnessColor, harnessLabel, whoOf } from './activity';
 import { api, errorText, type HistoryEntry } from './api';
+import { CompareDialog } from './CompareDialog';
 import { canRestore, changedBoards, comparePair, groupByDay, hasVersion, NO_SNAPSHOT, type BoardChange } from './history';
 import { useRetry } from './hooks';
 import { Icon } from './icons';
@@ -41,6 +43,10 @@ export function HistoryPanel({
   const [loaded, setLoaded] = useState<Loaded>({ state: 'loading' });
   const [attempt, setAttempt] = useState(0);
   const [comparing, setComparing] = useState<number | undefined>(undefined);
+  // Dialog "Compare with current" (spec-design-batch item 3, desain kT7CL): entri lama vs dokumen kini.
+  const [vsCurrent, setVsCurrent] = useState<HistoryEntry | undefined>(undefined);
+  // Entri yang di-hover/terfokus: aksinya tampil (desain L9M0S6 kartu a "hover or selected").
+  const [hot, setHot] = useState<number | undefined>(undefined);
   // Versi bernama (spec-viewer-named-versions): rev yang sedang diedit labelnya (undefined = tidak ada), dan
   // label baru yang menunggu penyimpanan (anti dobel-klik).
   const [naming, setNaming] = useState<number | undefined>(undefined);
@@ -142,7 +148,16 @@ export function HistoryPanel({
               else if (readable) onPreview(e);
             };
             return (
-              <div key={e.rev} className={`history-entry${current ? ' current' : ''}${previewing ? ' previewing' : ''}`}>
+              <div
+                key={e.rev}
+                className={`history-entry${current ? ' current' : ''}${previewing ? ' previewing' : ''}${hot === e.rev ? ' hot' : ''}`}
+                onMouseEnter={() => setHot(e.rev)}
+                onMouseLeave={() => setHot((h) => (h === e.rev ? undefined : h))}
+                onFocus={() => setHot(e.rev)}
+                onBlur={(ev) => {
+                  if (!ev.currentTarget.contains(ev.relatedTarget as Node | null)) setHot((h) => (h === e.rev ? undefined : h));
+                }}
+              >
                 <div className="history-rail">
                   <i className={`history-node${current ? ` ${color}` : ''}`} />
                   <span className="history-line" />
@@ -160,6 +175,10 @@ export function HistoryPanel({
                       if (k.key === 'Enter' || k.key === ' ') {
                         k.preventDefault();
                         select();
+                      } else if ((k.key === 'c' || k.key === 'C') && !k.metaKey && !k.ctrlKey && !k.altKey && !current && readable) {
+                        // C pada entri terfokus membuka Compare with current (desain L9M0S6 spec note 4).
+                        k.preventDefault();
+                        setVsCurrent(e);
                       }
                     }}
                   >
@@ -199,20 +218,31 @@ export function HistoryPanel({
                     </div>
                   </div>
                   {open && readable && <ComparePanel slug={slug} pair={comparePair(entries, e, latest)} />}
-                  {(current || previewing || open) && (
+                  {/*
+                    Aksi entri (desain L9M0S6 kartu a): entri terkini tetap Compare inline (vs versi sebelumnya); entri lain
+                    menampilkan aksi saat di-hover/terpilih/dipratinjau — Compare (sekunder, git-compare) membuka dialog
+                    Compare with current, Restore (ghost).
+                  */}
+                  {(current || previewing || open || hot === e.rev) && (
                   <div className="history-actions">
-                    <button
-                      type="button"
-                      className={`btn small${open ? ' active' : ''}`}
-                      disabled={!readable}
-                      title={readable ? (open ? 'Hide comparison' : 'Compare with the previous version') : NO_SNAPSHOT}
-                      aria-expanded={open}
-                      onClick={() => setComparing(open ? undefined : e.rev)}
-                    >
-                      <Icon name="columns2" size={13} /> Compare
-                    </button>
+                    {current ? (
+                      <button
+                        type="button"
+                        className={`btn small${open ? ' active' : ''}`}
+                        disabled={!readable}
+                        title={readable ? (open ? 'Hide comparison' : 'Compare with the previous version') : NO_SNAPSHOT}
+                        aria-expanded={open}
+                        onClick={() => setComparing(open ? undefined : e.rev)}
+                      >
+                        <Icon name="columns2" size={13} /> Compare
+                      </button>
+                    ) : (
+                      <button type="button" className="btn small" disabled={!readable} title={readable ? 'Compare this version with the current document (C)' : NO_SNAPSHOT} aria-haspopup="dialog" onClick={() => setVsCurrent(e)}>
+                        <Icon name="gitCompare" size={13} /> Compare
+                      </button>
+                    )}
                     {!current && (
-                      <button type="button" className="btn small" disabled={!restorable} title={restorable ? 'Restore this version as a new revision' : NO_SNAPSHOT} onClick={() => onRestore(e)}>
+                      <button type="button" className="btn small ghost" disabled={!restorable} title={restorable ? 'Restore this version as a new revision' : NO_SNAPSHOT} onClick={() => onRestore(e)}>
                         <Icon name="rotateCcw" size={13} /> Restore
                       </button>
                     )}
@@ -240,6 +270,7 @@ export function HistoryPanel({
           })}
         </div>
       ))}
+      {vsCurrent && <CompareDialog slug={slug} entry={vsCurrent} latest={latest} onRestore={onRestore} onClose={() => setVsCurrent(undefined)} />}
     </div>
   );
 }
