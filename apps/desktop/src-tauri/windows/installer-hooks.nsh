@@ -49,6 +49,13 @@
   !insertmacro LAKAR_STOP_PROCESSES "$INSTDIR"
 !macroend
 
+; Setelah semua file baru tertulis: bersihkan sisa *.old dari rename stop-lakar.ps1 di upgrade ini (lock sudah
+; dilepas proses yang dihentikan; retry ~20 dtk untuk pelepasan handle yang lambat). Dulu dibersihkan hanya pada
+; instalasi berikutnya — smoke test upgrade menganggap sisa *.old = gagal.
+!macro NSIS_HOOK_POSTINSTALL
+  nsExec::ExecToLog '"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command "$deadline=(Get-Date).AddSeconds(20); do { $left = Get-ChildItem -LiteralPath ''$INSTDIR'' -Filter ''*.old'' -File -ErrorAction SilentlyContinue; foreach ($f in $left) { try { Remove-Item -LiteralPath $f.FullName -Force -ErrorAction Stop } catch {} }; if ((Get-ChildItem -LiteralPath ''$INSTDIR'' -Filter ''*.old'' -File -ErrorAction SilentlyContinue).Count -eq 0) { break }; Start-Sleep -Milliseconds 500 } while ((Get-Date) -lt $deadline)"'
+!macroend
+
 !macro NSIS_HOOK_PREUNINSTALL
   ; Uninstall juga berjalan sebagai langkah "uninstall before installing" saat upgrade: salinan Node MCP di
   ; app-data (%LOCALAPPDATA%\<bundle id>\mcp) hanya dihentikan bila app-data memang akan dihapus.
