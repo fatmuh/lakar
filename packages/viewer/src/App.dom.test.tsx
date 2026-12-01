@@ -207,7 +207,7 @@ describe('App — reporter fokus (PUT /viewer/focus)', () => {
 });
 
 describe('Dashboard — footer sidebar (lakar-ui.pen Sidebar > Footer)', () => {
-  it('footer berisi tautan What’s new → Updates dan Feedback → issues GitHub (bukan string versi daemon)', async () => {
+  it('footer berisi tautan What’s new → Changelog (spec-changelog-screen) dan Feedback → issues GitHub (bukan string versi daemon)', async () => {
     daemon();
     location.hash = '#/';
     renderUi(<App />);
@@ -215,7 +215,7 @@ describe('Dashboard — footer sidebar (lakar-ui.pen Sidebar > Footer)', () => {
     await waitFor(() => expect(document.querySelector('main.body')).not.toBeNull());
     const footer = document.querySelector('footer.sidebar-footer');
     expect(footer).not.toBeNull();
-    const whatsNew = footer!.querySelector('a[href="#/settings/updates"]');
+    const whatsNew = footer!.querySelector('a[href="#/settings/changelog"]');
     const feedback = footer!.querySelector('a[href="https://github.com/fatmuh/lakar/issues"]');
     expect(whatsNew?.textContent).toBe('What’s new');
     expect(feedback?.textContent).toBe('Feedback');

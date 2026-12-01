@@ -45,6 +45,8 @@ export interface UpdateState {
   channelSaved: boolean;
   /** `set_update_channel` gagal — pilihan dikembalikan ke channel lama. */
   channelError: 'save' | undefined;
+  /** Kapan check terakhir selesai (ms epoch; kartu status Changelog "Checked 2 minutes ago"). */
+  checkedAt: number | undefined;
 }
 
 export const UPDATE_POLICY_KEY = 'lakar.viewer.updatePolicy';
@@ -90,7 +92,7 @@ export function isDesktop(g: unknown = win()): boolean {
   return desktopInvoke(g) !== undefined;
 }
 
-let state: UpdateState = { status: 'idle', update: null, error: undefined, downloaded: 0, total: undefined, installPhase: undefined, appVersion: undefined, justUpdated: undefined, channel: undefined, channelSaved: false, channelError: undefined };
+let state: UpdateState = { status: 'idle', update: null, error: undefined, downloaded: 0, total: undefined, installPhase: undefined, appVersion: undefined, justUpdated: undefined, channel: undefined, channelSaved: false, channelError: undefined, checkedAt: undefined };
 const listeners = new Set<() => void>();
 
 function set(partial: Partial<UpdateState>) {
@@ -190,8 +192,8 @@ export async function checkForUpdate(): Promise<void> {
   set({ status: 'checking', error: undefined });
   try {
     const meta = (await call('check_update')) as UpdateInfo | null;
-    if (meta) set({ status: 'available', update: meta, downloaded: 0, total: undefined });
-    else set({ status: 'up-to-date', update: null });
+    if (meta) set({ status: 'available', update: meta, downloaded: 0, total: undefined, checkedAt: Date.now() });
+    else set({ status: 'up-to-date', update: null, checkedAt: Date.now() });
   } catch (e) {
     if (errText(e).startsWith('CHANNEL_CHANGED')) return;
     set({ status: 'failed', error: errText(e) });

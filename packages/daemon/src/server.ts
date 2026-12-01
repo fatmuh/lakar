@@ -49,6 +49,7 @@ import { registerCommentRoutes, registerViewerCommentRoutes } from './comments.j
 import { DocStore } from './store.js';
 import { ActivityBus, VIEWER_CLIENT, agentOf, modelOf, registerActivityHooks } from './events.js';
 import { RoomRegistry, registerRoomRoutes, roomCall } from './rooms.js';
+import { ChangelogService, registerChangelogRoutes } from './changelog.js';
 import { registerConnectionRoutes } from './connections.js';
 import { registerHarnessRoutes, type HarnessDeps } from './harnesses.js';
 import { FILES_LOCK, freeSlugFor, registerFileRoutes, slugClaimed, slugify } from './files.js';
@@ -278,6 +279,8 @@ export type BuildOptions = {
   harnessDeps?: Partial<HarnessDeps>;
   /** Fetch halaman impor URL (default `fetchPageHtml`; untuk tes, tanpa menyentuh validasi route). */
   pageFetch?: PageFetch;
+  /** Layanan changelog (`GET /viewer/changelog`); default mengambil GitHub Releases dengan cache di `dataDir`. Untuk tes: fetch palsu. */
+  changelog?: ChangelogService;
   /** Mode `--headless` resmi (spec-collab-cloud story 6): viewer statis `/app/` tidak disajikan; API tetap penuh. */
   headless?: boolean;
 };
@@ -314,6 +317,7 @@ export function buildServer({
   activityHeartbeatMs,
   harnessDeps,
   pageFetch,
+  changelog,
   headless = false,
 }: BuildOptions): Daemon {
   const app = Fastify({ logger: false, bodyLimit: 1024 * 1024 });
@@ -1062,6 +1066,8 @@ export function buildServer({
     ...(config.mcpEntry ? { mcpEntry: config.mcpEntry } : {}),
     ...(config.mcpNode ? { mcpNode: config.mcpNode } : {}),
   });
+  // Settings → Changelog (spec-changelog-screen): riwayat rilis GitHub per kanal, salinan terakhir di dataDir.
+  registerChangelogRoutes(app, { service: changelog ?? new ChangelogService({ dataDir: config.dataDir }) });
   // Connections → "Install in an agent" (story 8.11): deteksi + pasang entri MCP `lakar` ke config harness.
   registerHarnessRoutes(app, {
     host: config.host,

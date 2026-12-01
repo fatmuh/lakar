@@ -1,5 +1,5 @@
 // Settings (desain 02 "Settings — Dark/Light", tablet/mobile): judul (nama tab) + sub-nav General / Connections /
-// Updates (desktop: kolom 200px di kiri; ≤768px: tab horizontal di atas). General berisi Appearance (Light / Dark /
+// Updates / Changelog (desktop: kolom 200px di kiri; ≤768px: tab horizontal di atas). General berisi Appearance (Light / Dark /
 // System, theme.ts) dan "About" dari `GET /status` (versi, channel, daemon, folder data + Copy build info + lisensi
 // sumber terbuka — revisi About desain "Settings · About" section 11). Tab Updates hanya ada di aplikasi desktop
 // (updates.ts `isDesktop`). Profile, Language, Notifications sengaja tidak ada (aplikasi lokal tanpa akun, UI hanya
@@ -7,19 +7,21 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { api, type DaemonStatus } from './api';
 import { CopyButton, copyText } from './Connections';
-import { CONNECTIONS_HASH, SETTINGS_HASH, UPDATES_HASH } from './files';
+import { CHANGELOG_HASH, CONNECTIONS_HASH, SETTINGS_HASH, UPDATES_HASH } from './files';
 import { useRetry } from './hooks';
 import { Icon, type IconName } from './icons';
 import { Modal } from './NewFileDialog';
 import { THEME_PREFS, useTheme, type ThemePref } from './theme';
 import { isDesktop } from './updates';
 
-export type SettingsTab = 'general' | 'connections' | 'updates';
+export type SettingsTab = 'general' | 'connections' | 'updates' | 'changelog';
 
 const TABS: { id: SettingsTab; label: string; icon: IconName; href: string }[] = [
   { id: 'general', label: 'General', icon: 'settings', href: SETTINGS_HASH },
   { id: 'connections', label: 'Connections', icon: 'plug', href: CONNECTIONS_HASH },
   { id: 'updates', label: 'Updates', icon: 'download', href: UPDATES_HASH },
+  // Changelog (spec-changelog-screen) tampil juga di browser: datanya dari lakard, bukan updater aplikasi.
+  { id: 'changelog', label: 'Changelog', icon: 'scrollText', href: CHANGELOG_HASH },
 ];
 
 /** Kerangka halaman Settings: judul, sub-nav/tab, isi. */

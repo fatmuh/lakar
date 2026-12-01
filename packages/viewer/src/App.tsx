@@ -1,5 +1,5 @@
 // Kerangka aplikasi: title bar bertab (TitleBar.tsx), routing hash (`#/` Recents, `#/files`, `#/files/<id>` folder, `#/archive`, `#/settings`
-// General, `#/settings/connections` Connections, `#/settings/updates` Updates (hanya desktop), `#/d/<slug>` Viewer; lihat `parseRoute`
+// General, `#/settings/connections` Connections, `#/settings/updates` Updates (hanya desktop), `#/settings/changelog` Changelog, `#/d/<slug>` Viewer; lihat `parseRoute`
 // di files.ts), banner offline.
 // Tab dokumen (aplikasi 7): daftar slug di localStorage (`TABS_KEY`); membuka dokumen menambah/mengaktifkan tabnya,
 // Close lewat x / klik tengah / Ctrl/Cmd+W. Rename/archive/delete dari aplikasi (`api.onFileEvent`) ikut ke tab.
@@ -130,7 +130,7 @@ export function App() {
   }, [route]);
 
   useEffect(() => {
-    const titles: Record<Route['name'], string> = { recents: 'Lakar', files: 'Files · Lakar', archive: 'Archive · Lakar', settings: 'Settings · Lakar', connections: 'Connections · Lakar', updates: 'Updates · Lakar', join: 'Join room · Lakar', viewer: 'Lakar', present: 'Lakar' };
+    const titles: Record<Route['name'], string> = { recents: 'Lakar', files: 'Files · Lakar', archive: 'Archive · Lakar', settings: 'Settings · Lakar', connections: 'Connections · Lakar', updates: 'Updates · Lakar', changelog: 'Changelog · Lakar', join: 'Join room · Lakar', viewer: 'Lakar', present: 'Lakar' };
     // Halaman folder (`#/files/<id>`): Dashboard mengganti judul dengan nama folder setelah folder dimuat.
     document.title = route.name === 'viewer' || route.name === 'present' ? `${route.slug} · Lakar` : titles[route.name];
   }, [route]);
@@ -288,6 +288,7 @@ export function App() {
             <Dashboard
               page={route.name === 'join' ? 'recents' : route.name}
               {...(route.name === 'files' && route.folder ? { folder: route.folder } : {})}
+              {...(route.name === 'changelog' && route.channel ? { channel: route.channel } : {})}
               menuOpen={menuOpen}
               onCloseMenu={() => setMenuOpen(false)}
               onOpenMenu={() => setMenuOpen((v) => !v)}

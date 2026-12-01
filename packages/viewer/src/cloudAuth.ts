@@ -7,7 +7,7 @@ import { ApiError, OfflineError, type AuthStatus, type CloudUser } from './api.j
 // ---- Keputusan gate ----
 
 /** Route Dashboard tempat gate boleh tampil saat boot (deep link viewer/present/join tidak pernah). */
-export const GATE_BOOT_ROUTES = new Set(['recents', 'files', 'archive', 'settings', 'connections', 'updates']);
+export const GATE_BOOT_ROUTES = new Set(['recents', 'files', 'archive', 'settings', 'connections', 'updates', 'changelog']);
 
 /**
  * Gate tampil hanya bila SEMUA benar (fail-open — tabel "Kapan gate tampil" spec): status terjawab +

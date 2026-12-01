@@ -9,7 +9,7 @@ const pending: AuthStatus = { signedIn: false, configured: true, providers: ['go
 
 describe('shouldShowGate (fail-open)', () => {
   it('tampil hanya saat pending + configured + signed out + boot ke Dashboard', () => {
-    for (const r of ['recents', 'files', 'archive', 'settings', 'connections', 'updates']) {
+    for (const r of ['recents', 'files', 'archive', 'settings', 'connections', 'updates', 'changelog']) {
       expect(shouldShowGate(pending, r, false), r).toBe(true);
     }
   });

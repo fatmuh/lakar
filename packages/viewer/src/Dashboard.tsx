@@ -15,9 +15,10 @@ import { activityHub } from './activity';
 import { api, errorText, OfflineError, type DaemonStatus, type DocSummary, type FolderState } from './api';
 import { openDoc } from './App';
 import { FileMenu, Menu, SHORTCUT, type MenuTarget } from './FileMenu';
-import { CONNECTIONS_HASH, docHash, fileErrorText, folderHash, inFolder, memberOf, parseSort, SETTINGS_HASH, SORT_KEYS, SORT_LABEL, sortDocs, UPDATES_HASH, type SortKey } from './files';
+import { CHANGELOG_HASH, CONNECTIONS_HASH, docHash, fileErrorText, folderHash, inFolder, memberOf, parseSort, SETTINGS_HASH, SORT_KEYS, SORT_LABEL, sortDocs, type SortKey } from './files';
 import { isDesktop, openExternal } from './desktop';
 import { dragSource, FolderItem, FolderMenu, FolderNameDialog, useDropTarget, type FolderMenuTarget } from './Folders';
+import { Changelog } from './Changelog';
 import { Connections } from './Connections';
 import { relativeTime } from './format';
 import { useNow, useRetry } from './hooks';
@@ -54,7 +55,7 @@ function store(key: string, value: string) {
   }
 }
 
-export type DashboardPage = 'recents' | 'files' | 'archive' | 'settings' | 'connections' | 'updates';
+export type DashboardPage = 'recents' | 'files' | 'archive' | 'settings' | 'connections' | 'updates' | 'changelog';
 
 /** Tombol ke halaman Connections ("Install in an agent" memasang config; salin manual ada di sana). */
 function ConnectLink({ className = '' }: { className?: string }) {
@@ -275,7 +276,7 @@ function LiveBadge({ live }: { live: LiveDoc }) {
 
 const liveSubtitle = (live: LiveDoc | undefined, d: DocSummary) => (live?.running ? `${live.label} is editing…` : live ? `${live.label} · ${relativeTime(d.updatedAt)}` : docSubtitle(d));
 
-const TITLES: Record<Exclude<DashboardPage, 'settings' | 'connections' | 'updates'>, string> = { recents: 'Recents', files: 'Files', archive: 'Archive' };
+const TITLES: Record<Exclude<DashboardPage, 'settings' | 'connections' | 'updates' | 'changelog'>, string> = { recents: 'Recents', files: 'Files', archive: 'Archive' };
 const NO_FOLDERS: FolderState = { folders: [], membership: {} };
 
 /** Urut nama folder tanpa peka huruf besar (daemon sudah mengurutkan; dijaga juga di sini). */
@@ -364,12 +365,15 @@ function useLive(onDocChange: () => void) {
 export function Dashboard({
   page = 'recents',
   folder,
+  channel,
   menuOpen,
   onCloseMenu,
   onOpenMenu,
 }: {
   page?: DashboardPage;
   folder?: string;
+  /** Tab awal halaman Changelog dari `#/settings/changelog?channel=…`. */
+  channel?: 'stable' | 'nightly';
   menuOpen: boolean;
   onCloseMenu: () => void;
   /** Tombol menu top bar tablet/mobile (laci sidebar). */
@@ -396,7 +400,7 @@ export function Dashboard({
   const [folderError, setFolderError] = useState<string | undefined>(undefined);
   const archivedPage = page === 'archive';
   const filesPage = page === 'files';
-  const settingsPage = page === 'settings' || page === 'connections' || page === 'updates';
+  const settingsPage = page === 'settings' || page === 'connections' || page === 'updates' || page === 'changelog';
 
   const load = useCallback(() => {
     setError(undefined);
@@ -765,10 +769,10 @@ export function Dashboard({
         </nav>
         <ConnectCard />
         <div className="sidebar-spacer" />
-        {/* Footer per lakar-ui.pen: tautan What's new (halaman Updates) dan Feedback (issues GitHub,
-            dibuka di browser sistem di desktop). */}
+        {/* Footer per lakar-ui.pen: tautan What's new (halaman Changelog, spec-changelog-screen) dan Feedback
+            (issues GitHub, dibuka di browser sistem di desktop). */}
         <footer className="sidebar-footer">
-          <a href={UPDATES_HASH}>What’s new</a>
+          <a href={CHANGELOG_HASH}>What’s new</a>
           <span aria-hidden="true">•</span>
           <a
             href={FEEDBACK_URL}
@@ -787,8 +791,8 @@ export function Dashboard({
       </aside>
 
       {settingsPage ? (
-        <SettingsLayout tab={page === 'connections' ? 'connections' : page === 'updates' ? 'updates' : 'general'}>
-          {page === 'connections' ? <Connections /> : page === 'updates' ? <SettingsUpdates /> : <SettingsGeneral />}
+        <SettingsLayout tab={page === 'connections' ? 'connections' : page === 'updates' ? 'updates' : page === 'changelog' ? 'changelog' : 'general'}>
+          {page === 'connections' ? <Connections /> : page === 'updates' ? <SettingsUpdates /> : page === 'changelog' ? <Changelog key={channel ?? 'installed'} {...(channel ? { initialChannel: channel } : {})} /> : <SettingsGeneral />}
         </SettingsLayout>
       ) : (
         <section className={`main${filesPage ? ' files-page' : ''}${view === 'list' ? ' list-view' : ''}`}>

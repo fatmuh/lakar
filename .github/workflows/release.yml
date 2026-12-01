@@ -307,11 +307,19 @@ jobs:
             if [[ "$tag" != v* ]]; then tag="v$version"; fi
           fi
           # Release notes (field "notes" → "What's new" di Settings → Updates). generate-notes dipanggil
-          # dengan previous_tag_name eksplisit (tag v* terakhir): inferensi otomatis GitHub bisa memilih
-          # rilis nightly yang sudah dihapus → panggilan gagal. Fallback: daftar commit sejak tag itu.
+          # dengan previous_tag_name eksplisit: stable = tag v* sebelumnya; nightly = rilis nightly-*
+          # sebelumnya yang masih terbit (catatan per malam, bukan kumulatif sejak stable — Settings →
+          # Changelog), fallback tag v* terakhir. Tag nightly belum ada saat ini → target_commitish = SHA
+          # build. Fallback: daftar commit sejak tag itu.
           notes_args=()
-          prev_tag="$(git tag -l 'v*' --sort=-v:refname | grep -vx "$tag" | head -1)"
+          prev_tag=""
           gen_args=(-f "tag_name=$tag")
+          if [[ "${{ inputs.nightly }}" == "true" ]]; then
+            prev_tag="$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" \
+              --jq '.[] | select(.draft | not) | .tag_name' | grep '^nightly-[0-9]' | grep -vx "$tag" | sort -r | head -1 || true)"
+            gen_args+=(-f "target_commitish=$GITHUB_SHA")
+          fi
+          [ -n "$prev_tag" ] || prev_tag="$(git tag -l 'v*' --sort=-v:refname | grep -vx "$tag" | head -1)"
           [ -n "$prev_tag" ] && gen_args+=(-f "previous_tag_name=$prev_tag")
           if gh api "repos/$GITHUB_REPOSITORY/releases/generate-notes" "${gen_args[@]}" -q .body > dist/notes.txt 2>/dev/null && [ -s dist/notes.txt ]; then
             notes_args=(--notes-file dist/notes.txt)
@@ -362,8 +370,15 @@ jobs:
           if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             echo "Release $TAG already exists — skipping create"
           elif [[ "${{ inputs.nightly }}" == "true" ]]; then
+            # Catatan nightly = perubahan sejak rilis nightly-* sebelumnya (per malam, dibaca Settings →
+            # Changelog). Tanpa nightly sebelumnya → inferensi bawaan GitHub. Malam tanpa commit baru tetap
+            # terbit; catatannya hanya baris "Full Changelog" (UI: "No change notes for this build").
+            prev="$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" \
+              --jq '.[] | select(.draft | not) | .tag_name' | grep '^nightly-[0-9]' | grep -vx "$TAG" | sort -r | head -1 || true)"
+            start_args=()
+            [ -n "$prev" ] && start_args=(--notes-start-tag "$prev")
             gh release create "$TAG" installers/* --repo "$GITHUB_REPOSITORY" --target "$TARGET" \
-              --draft $prerelease --generate-notes --title "Lakar Nightly $TAG"
+              --draft $prerelease --generate-notes "${start_args[@]}" --title "Lakar Nightly $TAG"
             gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false
           else
             gh release create "$TAG" installers/* --repo "$GITHUB_REPOSITORY" --verify-tag \
@@ -397,17 +412,18 @@ jobs:
             git push origin "$FEED_BRANCH"
           fi
 
-      # Rilis `nightly-*` lama dihapus SETELAH feed menunjuk tag baru — rilis tak menumpuk
-      # dan latest.json tak pernah menunjuk aset yang sudah dihapus. Rilis `nightly` lama
-      # (immutable, namanya tak bisa dipakai ulang) sengaja dibiarkan.
+      # Simpan 30 rilis `nightly-*` terbaru (riwayat per malam untuk Settings → Changelog); yang
+      # lebih tua dihapus SETELAH feed menunjuk tag baru — rilis tak menumpuk dan latest.json tak
+      # pernah menunjuk aset yang sudah dihapus. Tag `nightly-<UTC YYYYMMDDHHmm>` urut leksikal =
+      # urut waktu. Rilis `nightly` lama (immutable, namanya tak bisa dipakai ulang) sengaja dibiarkan.
       - name: Prune old nightly releases
         if: inputs.nightly == true
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ needs.meta.outputs.nightly_tag }}
+          KEEP: 30
         run: |
-          gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '.[].tag_name' \
-            | grep '^nightly-' | grep -vx "$TAG" | while read -r old; do
+          gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" --paginate --jq '.[].tag_name' \
+            | grep '^nightly-[0-9]' | sort -r | tail -n +$((KEEP + 1)) | while read -r old; do
                 echo "Deleting old nightly release: $old"
                 gh release delete "$old" --repo "$GITHUB_REPOSITORY" --cleanup-tag -y
               done

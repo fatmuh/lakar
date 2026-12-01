@@ -69,6 +69,8 @@
   --danger: #dc2626;
   --danger-soft: #dc262614;
   --warning: #ca8a04;
+  /* Latar lembut peringatan (design/changelog.pen: banner offline "saved copy"). */
+  --warning-soft: #ca8a0414;
   --success: #16a34a;
   --success-soft: #16a34a1f;
   /* Garis tipis & bayangan panel mengambang (first-run-signin-v2: hairline, shadow). */
@@ -109,6 +111,7 @@
   --danger: #f87171;
   --danger-soft: #f871711f;
   --warning: #eab308;
+  --warning-soft: #eab3081a;
   --success: #22c55e;
   --success-soft: #22c55e26;
   --hairline: #ffffff12;

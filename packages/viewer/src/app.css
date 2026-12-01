@@ -366,6 +366,548 @@ code {
   color: var(--danger);
 }
 
+/* Tautan "View full changelog →" di Settings → Updates (spec-changelog-screen). */
+.update-changelog-link {
+  display: inline-block;
+  margin-top: 10px;
+  color: var(--accent);
+  font-size: 12px;
+  font-weight: 500;
+}
+.update-changelog-link:hover {
+  text-decoration: underline;
+}
+
+/* ---- Settings → Changelog (spec-changelog-screen; design/changelog.pen board ay0Rc "spec") ----
+ * Toolbar pin saat .main di-scroll (sentinel + IntersectionObserver → .pinned). Rail 20 + gap 14, header 22,
+ * header → kartu 10, bawah grup 28 (terlipat 18). Badge 68×20. Semua warna lewat token (gelap + terang). */
+.changelog {
+  display: flex;
+  flex-direction: column;
+}
+.cl-sentinel {
+  height: 1px;
+  margin-bottom: -1px;
+}
+.cl-toolbar {
+  position: sticky;
+  /* Chromium menyempitkan area sticky sebesar padding scroller (.main padding-top 44 / 32 / 20) — offset
+     negatif agar toolbar pin rapat di tepi atas, bukan menyisakan celah tempat isi terlihat. */
+  top: -44px;
+  z-index: 3;
+  margin-top: -12px;
+  padding: 12px 0 12px;
+  background: var(--bg);
+  border-bottom: 1px solid transparent;
+}
+.cl-toolbar.pinned {
+  border-bottom-color: var(--border);
+  box-shadow: 0 8px 12px -10px var(--shadow);
+}
+.cl-toolbar-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.cl-segmented {
+  flex: none;
+  width: 200px;
+}
+.cl-segmented .segment {
+  flex: none;
+  width: 96px;
+}
+.cl-installed {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 12px;
+  border: 1px solid var(--border);
+  border-radius: 15px;
+  color: var(--text-secondary);
+  font-size: 12px;
+  white-space: nowrap;
+}
+.cl-installed .mono {
+  color: var(--text-primary);
+  font-size: 12px;
+  font-weight: 600;
+}
+.cl-installed-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--success);
+}
+.cl-github {
+  height: 30px;
+}
+.cl-caption {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 8px 0 0;
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+.cl-caption-warn {
+  flex: none;
+  color: var(--warning);
+}
+
+/* Kartu status (reuse state updater) dan baris info kanal. */
+.cl-status {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 8px;
+  padding: 12px 16px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+}
+.cl-status-icon {
+  flex: none;
+  color: var(--success);
+}
+.cl-status.info {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+.cl-status.info .cl-status-icon {
+  color: var(--accent);
+}
+.cl-status.warn {
+  border-color: var(--warning);
+  background: var(--warning-soft);
+}
+.cl-status.warn .cl-status-icon {
+  color: var(--warning);
+}
+.cl-status-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1;
+  min-width: 0;
+}
+.cl-status-text strong {
+  font-size: 13px;
+  font-weight: 600;
+}
+.cl-status-text span {
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+.cl-status .btn {
+  flex: none;
+  height: 32px;
+}
+.cl-info {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin-top: 8px;
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 1.45;
+}
+.cl-info > svg {
+  flex: none;
+  margin-top: 1px;
+}
+.cl-info span {
+  flex: 1;
+  min-width: 0;
+}
+.cl-info a {
+  flex: none;
+  color: var(--accent);
+  font-weight: 500;
+}
+
+/* Banner offline: salinan tersimpan ditampilkan (token warning-soft). */
+.cl-offline {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin-top: 20px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: var(--warning-soft);
+  color: var(--text-primary);
+  font-size: 12px;
+  line-height: 1.45;
+}
+.cl-offline > svg {
+  flex: none;
+  margin-top: 1px;
+  color: var(--warning);
+}
+.cl-offline span {
+  flex: 1;
+  min-width: 0;
+}
+.cl-offline .link-btn {
+  flex: none;
+  color: var(--accent);
+  font-size: 12px;
+}
+
+/* Daftar rilis + rail timeline. */
+.cl-list {
+  margin-top: 20px;
+}
+.cl-item {
+  position: relative;
+}
+.cl-release {
+  position: relative;
+  padding: 0 0 28px 34px;
+}
+.cl-release.collapsed {
+  padding-bottom: 18px;
+}
+.cl-item::before {
+  content: '';
+  position: absolute;
+  left: 10px;
+  top: 22px;
+  bottom: 0;
+  width: 1px;
+  background: var(--border);
+}
+.cl-item:last-child::before,
+.cl-item:has(+ .cl-older)::before {
+  display: none;
+}
+.cl-dot {
+  position: absolute;
+  left: 5px;
+  top: 6px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--surface-hover);
+  border: 1px solid var(--border);
+}
+.cl-release.dot-installed .cl-dot,
+.cl-release.dot-newer .cl-dot {
+  left: 6px;
+  top: 7px;
+  width: 8px;
+  height: 8px;
+  border: 0;
+  background: var(--success);
+  box-shadow: 0 0 0 4px var(--success-soft);
+}
+.cl-release.dot-newer .cl-dot {
+  background: var(--accent);
+  box-shadow: 0 0 0 4px var(--accent-soft);
+}
+.cl-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 22px;
+}
+.cl-title {
+  margin: 0;
+  font: inherit;
+}
+.cl-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  color: var(--text-secondary);
+}
+.cl-toggle:hover .cl-version {
+  text-decoration: underline;
+}
+.cl-version {
+  color: var(--text-primary);
+  font-size: 15px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.cl-version.nightly {
+  font-size: 13px;
+}
+.cl-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+  height: 18px;
+  padding: 0 7px;
+  border-radius: 5px;
+  font-size: 11px;
+  font-weight: 500;
+}
+.cl-pill.latest {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.cl-pill.installed {
+  background: var(--success-soft);
+  color: var(--success);
+}
+.cl-pill.installed::before {
+  content: '';
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.cl-date {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+  color: var(--text-secondary);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.cl-date > svg {
+  color: var(--text-muted);
+}
+.cl-rel {
+  color: var(--text-muted);
+  font-size: 12px;
+}
+.cl-meta {
+  margin-top: 8px;
+  color: var(--text-muted);
+  font-size: 12px;
+}
+.cl-notes-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  color: var(--text-muted);
+}
+.cl-notes-link:hover {
+  color: var(--text-primary);
+}
+.cl-card {
+  margin-top: 10px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+  overflow: hidden;
+}
+.cl-entries {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.cl-entry {
+  display: grid;
+  grid-template-columns: 68px minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 12px;
+  padding: 9px 16px;
+}
+.cl-entry + .cl-entry {
+  border-top: 1px solid var(--border);
+}
+.cl-badge {
+  display: inline-grid;
+  place-items: center;
+  width: 68px;
+  height: 20px;
+  border-radius: 5px;
+  background: var(--surface-hover);
+  color: var(--text-secondary);
+  font-size: 11px;
+  font-weight: 500;
+}
+.cl-badge.new {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.cl-badge.improved {
+  background: var(--component-soft);
+  color: var(--component);
+}
+.cl-badge.fixed {
+  background: var(--success-soft);
+  color: var(--success);
+}
+.cl-badge.breaking {
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+.cl-text {
+  color: var(--text-primary);
+  font-size: 13px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.cl-pr {
+  color: var(--text-muted);
+  font-size: 12px;
+  line-height: 20px;
+}
+.cl-pr:hover {
+  color: var(--text-primary);
+}
+.cl-more {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  width: 100%;
+  padding: 9px 16px;
+  border-top: 1px solid var(--border);
+  color: var(--accent);
+  font-size: 12px;
+  font-weight: 500;
+  text-align: left;
+}
+.cl-no-notes {
+  margin-top: 10px;
+  padding: 12px 16px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  color: var(--text-muted);
+  font-size: 13px;
+}
+.cl-marker {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: -10px 0 18px 34px;
+  color: var(--text-muted);
+  font-size: 12px;
+}
+.cl-marker::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: var(--border);
+}
+.cl-older {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-left: 34px;
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+/* State: kosong / error (inline, bukan dialog) dan skeleton (shimmer bersama, diam saat reduced motion). */
+.cl-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  margin-top: 20px;
+  padding: 48px 24px;
+  text-align: center;
+}
+.cl-empty-icon {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  margin-bottom: 4px;
+  border-radius: 9px;
+  background: var(--surface-hover);
+  color: var(--text-secondary);
+}
+.cl-empty strong {
+  font-size: 14px;
+  font-weight: 600;
+}
+.cl-empty p {
+  max-width: 360px;
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 1.5;
+}
+.cl-empty .btn {
+  margin-top: 6px;
+}
+.cl-skeleton {
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+  margin-top: 20px;
+}
+.cl-skel-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.cl-skeleton .cl-skel-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+}
+.cl-skeleton .cl-skel-version {
+  width: 84px;
+  height: 12px;
+}
+.cl-skeleton .cl-skel-date {
+  width: 120px;
+  height: 10px;
+}
+.cl-skel-card {
+  margin: 10px 0 0 34px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+.cl-skel-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 16px;
+}
+.cl-skel-row + .cl-skel-row {
+  border-top: 1px solid var(--border);
+}
+.cl-skeleton .cl-skel-badge {
+  flex: none;
+  width: 52px;
+  height: 14px;
+}
+.cl-skeleton .cl-skel-text {
+  height: 10px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .cl-skeleton .skeleton {
+    animation: none;
+  }
+}
+@media (max-width: 768px) {
+  .cl-toolbar {
+    top: -32px;
+  }
+}
+@media (max-width: 767.98px) {
+  .cl-toolbar {
+    top: -20px;
+  }
+}
+/* Konten sempit (< ~600px): tanggal pindah ke baris sendiri di bawah versi. */
+@container settings-main (max-width: 720px) {
+  .cl-head {
+    flex-wrap: wrap;
+  }
+  .cl-head .spacer {
+    display: none;
+  }
+  .cl-date {
+    order: 5;
+    flex-basis: 100%;
+  }
+}
+
 /* ---- Skeleton / spinner ---- */
 .skeleton {
   width: 100%;

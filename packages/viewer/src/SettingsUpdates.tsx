@@ -4,6 +4,7 @@
 // Halaman ini hanya dirender di aplikasi desktop — tab Updates disembunyikan di browser (isDesktop).
 import { useState } from 'react';
 import { Icon } from './icons';
+import { CHANGELOG_HASH } from './files';
 import { SettingsSection } from './SettingsGeneral';
 import { changeUpdateChannel, checkForUpdate, displayVersion, getUpdatePolicy, installAndRelaunch, isDesktop, isNightlyVersion, setUpdatePolicy, updateErrorText, useUpdateState, type UpdateChannel, type UpdatePolicy, type UpdateState, type UpdateStatus } from './updates';
 
@@ -187,6 +188,15 @@ function UpdatePolicySelect() {
   );
 }
 
+/** "View full changelog →" (spec-changelog-screen): riwayat lengkap ada di Settings → Changelog. */
+function ChangelogLink() {
+  return (
+    <a className="update-changelog-link" href={CHANGELOG_HASH}>
+      View full changelog →
+    </a>
+  );
+}
+
 export function SettingsUpdates() {
   const s = useUpdateState();
   // Deep link `#/settings/updates` di browser biasa: halaman tidak bermakna tanpa IPC aplikasi → tidak dirender.
@@ -198,6 +208,7 @@ export function SettingsUpdates() {
     <div className="settings-sections">
       <SettingsSection title="Version" description="The version of Lakar running on this computer.">
         <VersionCard s={s} />
+        {!(notes && notesVersion) && <ChangelogLink />}
       </SettingsSection>
       {s.channel !== undefined && (
         <SettingsSection title="Update channel" description="Choose which builds this computer receives.">
@@ -207,6 +218,7 @@ export function SettingsUpdates() {
       {notes && notesVersion && (
         <SettingsSection title={`What’s new in ${displayVersion(notesVersion)}`} description="Release notes for this version.">
           <div className="update-notes">{notes}</div>
+          <ChangelogLink />
         </SettingsSection>
       )}
       <SettingsSection title="Automatic updates" description="Choose when Lakar downloads new versions. Installing always asks you first.">

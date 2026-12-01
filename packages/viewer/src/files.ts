@@ -56,6 +56,7 @@ export type Route =
   | { name: 'settings' }
   | { name: 'connections' }
   | { name: 'updates' }
+  | { name: 'changelog'; channel?: 'stable' | 'nightly' }
   | { name: 'join'; server?: string; token?: string }
   | { name: 'viewer'; slug: string }
   | { name: 'present'; slug: string; flow?: string };
@@ -66,15 +67,22 @@ export const SETTINGS_HASH = '#/settings';
 export const CONNECTIONS_HASH = '#/settings/connections';
 /** Hash Settings → Updates (hanya bermakna di aplikasi desktop). */
 export const UPDATES_HASH = '#/settings/updates';
+/** Hash Settings → Changelog (spec-changelog-screen); `?channel=nightly|stable` membuka tab tertentu. */
+export const CHANGELOG_HASH = '#/settings/changelog';
 
 /**
  * `#/` Recents, `#/files`, `#/files/<id>` folder, `#/archive`, `#/settings` (= `#/settings/general`) General,
- * `#/settings/connections`, `#/settings/updates`, `#/d/<slug>` Viewer, `#/p/<slug>` Present (mode prototipe);
+ * `#/settings/connections`, `#/settings/updates`, `#/settings/changelog[?channel=…]`, `#/d/<slug>` Viewer, `#/p/<slug>` Present (mode prototipe);
  * selain itu Recents.
  */
 export function parseRoute(hash: string): Route {
   if (/^#\/settings\/connections\/?$/.test(hash)) return { name: 'connections' };
   if (/^#\/settings\/updates\/?$/.test(hash)) return { name: 'updates' };
+  const cl = /^#\/settings\/changelog\/?(?:\?([^#]*))?$/.exec(hash);
+  if (cl) {
+    const ch = new URLSearchParams(cl[1] ?? '').get('channel');
+    return ch === 'stable' || ch === 'nightly' ? { name: 'changelog', channel: ch } : { name: 'changelog' };
+  }
   if (/^#\/settings(\/general)?\/?$/.test(hash)) return { name: 'settings' };
   if (/^#\/files\/?$/.test(hash)) return { name: 'files' };
   const f = /^#\/files\/([^/?#]+)\/?$/.exec(hash);

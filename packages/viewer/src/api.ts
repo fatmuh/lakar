@@ -76,6 +76,19 @@ export type DocSummary = {
   /** Koneksi room hidup (`remote` saja; false = menyambung ulang). */
   connected?: boolean;
 };
+/** Bentuk respons `GET /viewer/changelog` (salinan tipe daemon `changelog.ts`; viewer tidak mengimpor daemon). */
+export type ChangelogChannel = 'stable' | 'nightly';
+export type ChangeBadge = 'breaking' | 'new' | 'improved' | 'fixed' | 'other';
+export type ChangeEntry = { badge: ChangeBadge; text: string; pr?: number; url?: string };
+export type ChangelogRelease = { tag: string; version: string; publishedAt: string; url: string; commit?: string; prerelease: boolean; changes: ChangeEntry[] };
+export type ChangelogData = {
+  channel: ChangelogChannel;
+  releases: ChangelogRelease[];
+  savedAt?: string;
+  error?: { kind: 'network' | 'timeout' | 'rate-limited' | 'http'; message: string };
+  releasesUrl: string;
+};
+
 /** Status pool render (`/status` → `pool`); `lastError` mis. "Chrome atau Edge tidak ditemukan …" di aplikasi desktop. */
 export type PoolStatus = { size: number; ready: number; browserVersion?: string; lastError?: string };
 export type DaemonStatus = { version: string; host: string; port: number; dataDir: string; node?: string; pool?: PoolStatus | null };
@@ -423,6 +436,11 @@ class ViewerClient {
 
   connections() {
     return request<Connections>('GET', '/viewer/connections');
+  }
+
+  /** Riwayat rilis per kanal (`GET /viewer/changelog`, spec-changelog-screen); `refresh` melewati cache lakard. */
+  changelog(channel: ChangelogChannel, refresh = false) {
+    return request<ChangelogData>('GET', `/viewer/changelog?channel=${channel}${refresh ? '&refresh=1' : ''}`);
   }
 
   /**
