@@ -1,7 +1,7 @@
 // Canvas live (spec-canvas-agent-effects, spec-progressive-live-build, spec-vektor-5-pen-tool): wiring efek agen
 // (reveal bertahap node baru, label Generating, Follow ke seksi baru) dan Pen tool (keyboard capture, tanpa request
 // untuk path < 2 titik), diuji lewat DOM dengan board yang benar-benar di-mount oleh @lakar/render ke shadow root.
-import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import type { ComponentProps } from 'react';
 import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import { REVEAL_MS, REVEAL_SHELL_MS, REVEAL_STEP_MS, type FadePlan } from './agentEffects';
@@ -480,6 +480,60 @@ describe('Canvas — preset perangkat tool Frame (spec-viewer-device-presets)', 
     // Tool tetap aktif untuk sisip berikutnya; popover tetap terbuka.
     expect(frameTool()).toHaveAttribute('aria-pressed', 'true');
     expect(document.querySelector('.frame-presets')).not.toBeNull();
+  });
+
+  // spec-design-batch item 5 (desain c5NBC): grup CUSTOM + dialog Custom size.
+  it('Custom…: dialog W/H; Add frame menyisipkan + menyimpan (W < 600 = mobile); × menghapus dengan toast Undo', async () => {
+    localStorage.removeItem('lakar.devicePresets.custom');
+    const onToast = vi.fn();
+    const onFramePreset = vi.fn();
+    const t = renderUi(<Canvas {...baseProps({ editable: true, onInsert: vi.fn(), onFramePreset, onToast })} />);
+    await t.user.click(screen.getByRole('button', { name: 'Frame (F)' }));
+    const group = screen.getByRole('group', { name: 'Frame presets' });
+    await t.user.click(within(group).getByRole('button', { name: 'Custom…' }));
+    const dlg = screen.getByRole('dialog', { name: 'Custom size' });
+    const w = within(dlg).getByLabelText('Width');
+    expect(document.activeElement).toBe(w);
+    await t.user.clear(w);
+    await t.user.type(w, '0');
+    expect(within(dlg).getByRole('alert').textContent).toBe('Width must be 1–10000 px.');
+    expect((within(dlg).getByRole('button', { name: 'Add frame' }) as HTMLButtonElement).disabled).toBe(true);
+    await t.user.clear(w);
+    await t.user.type(w, '198');
+    const h = within(dlg).getByLabelText('Height');
+    await t.user.clear(h);
+    await t.user.type(h, '242');
+    await t.user.type(within(dlg).getByLabelText('Name'), 'Watch 45');
+    await t.user.click(within(dlg).getByRole('button', { name: 'Add frame' }));
+    expect(onFramePreset).toHaveBeenCalledWith({ name: 'Watch 45', width: 198, height: 242, screen: 'mobile' });
+    expect(screen.queryByRole('dialog', { name: 'Custom size' })).toBeNull();
+    expect(JSON.parse(localStorage.getItem('lakar.devicePresets.custom')!)).toEqual([{ name: 'Watch 45', width: 198, height: 242 }]);
+    // Baris tersimpan tampil di grup CUSTOM, sebelum "Custom…".
+    expect(within(group).getByRole('button', { name: /^Watch 45/ })).toBeTruthy();
+    await t.user.click(within(group).getByRole('button', { name: 'Remove Watch 45' }));
+    expect(localStorage.getItem('lakar.devicePresets.custom')).toBe('[]');
+    const toast = onToast.mock.calls[0]![0] as { message: string; action: { label: string; run: () => void } };
+    expect(toast.message).toBe('Removed Watch 45');
+    act(() => toast.action.run());
+    expect(within(group).getByRole('button', { name: /^Watch 45/ })).toBeTruthy();
+  });
+
+  it('Custom… sekali pakai: Save to presets mati → disisipkan tanpa disimpan; Escape menutup dialog, strip tetap', async () => {
+    localStorage.removeItem('lakar.devicePresets.custom');
+    const onFramePreset = vi.fn();
+    const t = renderUi(<Canvas {...baseProps({ editable: true, onInsert: vi.fn(), onFramePreset })} />);
+    await t.user.click(screen.getByRole('button', { name: 'Frame (F)' }));
+    await t.user.click(screen.getByRole('button', { name: 'Custom…' }));
+    let dlg = screen.getByRole('dialog', { name: 'Custom size' });
+    await t.user.keyboard('{Escape}');
+    expect(screen.queryByRole('dialog', { name: 'Custom size' })).toBeNull();
+    expect(document.querySelector('.frame-presets')).not.toBeNull();
+    await t.user.click(screen.getByRole('button', { name: 'Custom…' }));
+    dlg = screen.getByRole('dialog', { name: 'Custom size' });
+    await t.user.click(within(dlg).getByRole('checkbox', { name: 'Save to presets' }));
+    await t.user.click(within(dlg).getByRole('button', { name: 'Add frame' }));
+    expect(onFramePreset).toHaveBeenCalledWith({ name: 'Custom', width: 1080, height: 1920, screen: 'app' });
+    expect(localStorage.getItem('lakar.devicePresets.custom')).toBeNull();
   });
 
   it('kembali ke Select menutup popover; tanpa onFramePreset popover tidak dirender', async () => {

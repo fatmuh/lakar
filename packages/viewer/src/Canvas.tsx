@@ -30,6 +30,8 @@ import { CommentPin, CommentThreadCard, NewCommentCard, pinPoint, threadLocation
 import { SelectionBox, useCanvasEdit } from './canvasEdit';
 import { usePathTools, type PathEditPanel } from './pathTools';
 import { INSERT_KINDS, type BoardPreset, type InsertKind } from './codegen';
+import type { ToastState } from './AddLayer';
+import { addFromDialog, CustomPresetGroup, CustomSizeDialog, useCustomPresets } from './CustomPresets';
 import { DEVICE_PRESETS } from './devicePresets';
 import { COMPONENT_DRAG_TYPE, exitInstanceSelection, type ComponentInfo } from './componentModel';
 import { ExportButton } from './ExportPopover';
@@ -610,6 +612,7 @@ export function Canvas({
   editable = false,
   onInsert,
   onFramePreset,
+  onToast,
   camera,
   onCamera,
   stale,
@@ -715,6 +718,8 @@ export function Canvas({
   onInsert?: (kind: InsertKind, at: InsertPoint) => void;
   /** Pilih preset perangkat saat tool Frame aktif (spec-viewer-device-presets): board preset di halaman aktif. */
   onFramePreset?: (preset: BoardPreset) => void;
+  /** Toast dari canvas (hapus ukuran kustom strip Frame: "Removed <nama>" + Undo). */
+  onToast?: ((toast: ToastState) => void) | undefined;
   /** Pin komentar + popover thread/draft di halaman ini (story 9.4); `undefined` = disembunyikan. */
   comments?: CanvasComments | undefined;
   /** Klik dengan tool komentar: titik halaman + layer di bawah kursor (`nodeId`, untuk pin di layer). */
@@ -742,6 +747,12 @@ export function Canvas({
     if (fitted) onCameraRef.current?.(cam);
   }, [cam, fitted]);
   const [tool, setTool] = useState<Tool>('select');
+  // Ukuran kustom strip Frame (spec-design-batch item 5): daftar tersimpan + dialog Custom size.
+  const customPresets = useCustomPresets();
+  const [customOpen, setCustomOpen] = useState(false);
+  useEffect(() => {
+    if (tool !== 'frame') setCustomOpen(false);
+  }, [tool]);
   const canInsert = editable && !preview && onInsert !== undefined;
   // Tool komentar (story 9.4): aktif bersama tool sisip; klik di canvas membuka draft komentar baru.
   const canComment = editable && !preview && onCommentAt !== undefined;
@@ -1499,20 +1510,35 @@ export function Canvas({
       )}
 
       {tool === 'frame' && onFramePreset !== undefined && (
-        <div className="frame-presets canvas-overlay-ui" role="group" aria-label="Frame presets">
-          {DEVICE_PRESETS.map((g) => (
-            <div key={g.group} className="frame-presets-group">
-              <div className="frame-presets-label">{g.group}</div>
-              {g.presets.map((p) => (
-                <button key={p.name} type="button" className="frame-preset" onClick={() => onFramePreset?.(p)}>
-                  <span className="frame-preset-name">{p.name}</span>
-                  <span className="frame-preset-size">
-                    {p.width} × {p.height}
-                  </span>
-                </button>
-              ))}
-            </div>
-          ))}
+        // Jangkar strip + dialog Custom size 8 px di atasnya (spec-design-batch item 5, desain c5NBC); dialog di luar
+        // kontainer bergulir strip supaya tidak terpotong.
+        <div className="frame-presets-anchor canvas-overlay-ui">
+          {customOpen && (
+            <CustomSizeDialog
+              initial={customPresets.list[0]}
+              onClose={() => setCustomOpen(false)}
+              onAdd={(p, save) => {
+                setCustomOpen(false);
+                addFromDialog(customPresets.list, customPresets.commit, p, save, (preset) => onFramePreset?.(preset));
+              }}
+            />
+          )}
+          <div className="frame-presets canvas-overlay-ui" role="group" aria-label="Frame presets">
+            {DEVICE_PRESETS.map((g) => (
+              <div key={g.group} className="frame-presets-group">
+                <div className="frame-presets-label">{g.group}</div>
+                {g.presets.map((p) => (
+                  <button key={p.name} type="button" className="frame-preset" onClick={() => onFramePreset?.(p)}>
+                    <span className="frame-preset-name">{p.name}</span>
+                    <span className="frame-preset-size">
+                      {p.width} × {p.height}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            ))}
+            <CustomPresetGroup list={customPresets.list} commit={customPresets.commit} open={customOpen} onOpen={() => setCustomOpen(true)} onPick={(p) => onFramePreset?.(p)} onToast={onToast} />
+          </div>
         </div>
       )}
 

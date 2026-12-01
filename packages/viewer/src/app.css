@@ -11241,3 +11241,156 @@ button.panel-tab:hover {
     animation: agent-cursor-fade-out 120ms linear both;
   }
 }
+
+/* ---- spec-design-batch item 5 (desain c5NBC): grup CUSTOM strip frame-presets + dialog Custom size ---- */
+.frame-presets-anchor {
+  position: absolute;
+  left: 50%;
+  bottom: 76px;
+  z-index: 5;
+  transform: translateX(-50%);
+}
+.frame-presets-anchor > .frame-presets {
+  position: static;
+  transform: none;
+}
+.frame-preset-custom {
+  position: relative;
+  display: flex;
+}
+.frame-preset-custom > .frame-preset {
+  flex: 1;
+  min-width: 0;
+  padding-right: 24px;
+}
+/* × muncul saat baris di-hover/terfokus (hapus tanpa konfirmasi, toast Undo). */
+.frame-preset-remove {
+  position: absolute;
+  top: 50%;
+  right: 4px;
+  display: grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text-muted);
+  opacity: 0;
+  transform: translateY(-50%);
+  cursor: pointer;
+}
+.frame-preset-custom:hover .frame-preset-remove,
+.frame-preset-remove:focus-visible {
+  opacity: 1;
+}
+.frame-preset-remove:hover {
+  color: var(--text-primary);
+  background: var(--surface-hover);
+}
+.frame-preset-new {
+  justify-content: flex-start;
+  align-items: center;
+  gap: 6px;
+  color: var(--accent);
+}
+/* Dialog 8 px di atas strip, di tengahnya; masuk opacity + translateY 4 → 0, 150 ms. */
+.custom-size-dialog {
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + 8px);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: 260px;
+  padding: 14px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--modal);
+  box-shadow: 0 16px 40px #00000040;
+  transform: translateX(-50%);
+  animation: custom-size-in 150ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+@keyframes custom-size-in {
+  from {
+    opacity: 0;
+    translate: 0 4px;
+  }
+}
+.custom-size-title {
+  font-size: 13px;
+  font-weight: 600;
+}
+.custom-size-name,
+.custom-size-field {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 8px;
+  border: 1px solid transparent;
+  border-radius: 5px;
+  background: var(--input);
+  font-size: 12px;
+}
+.custom-size-name:focus-within,
+.custom-size-field:focus-within {
+  border-color: var(--accent);
+}
+.custom-size-field.invalid {
+  border-color: var(--danger);
+}
+.custom-size-name > span,
+.custom-size-field > span,
+.custom-size-field > small {
+  flex: none;
+  color: var(--text-muted);
+  font-size: 11px;
+}
+.custom-size-name input,
+.custom-size-field input {
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 12px;
+}
+.custom-size-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.custom-size-row > .custom-size-field {
+  flex: 1;
+  min-width: 0;
+}
+.custom-size-hint {
+  color: var(--text-muted);
+  font-size: 11px;
+}
+.custom-size-error {
+  color: var(--danger);
+  font-size: 11px;
+}
+.custom-size-save {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+.custom-size-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .custom-size-dialog {
+    animation-name: compare-fade;
+  }
+}

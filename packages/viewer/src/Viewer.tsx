@@ -2373,6 +2373,7 @@ export function Viewer({ slug }: { slug: string }) {
         editable={editable}
         onInsert={onCanvasInsert}
         onFramePreset={editable ? onFramePreset : undefined}
+        onToast={showActionToast}
         stale={offline ? relativeTime(lastSync.current, now) : undefined}
         comments={commentsHidden ? undefined : canvasComments}
         outline={outline}
