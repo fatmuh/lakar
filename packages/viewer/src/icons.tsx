@@ -1,5 +1,6 @@
 // Ikon garis gaya Lucide (24×24, stroke 2) yang dipakai desain viewer. Inline supaya tanpa dependensi tambahan.
 import type { CSSProperties, ReactElement } from 'react';
+import { PARTS, type LayerIconName } from './layerIcons';
 
 type Shape = ['path', string] | ['circle', number, number, number] | ['rect', number, number, number, number, number];
 
@@ -274,6 +275,17 @@ export function BrandIcon({ name, size = 16, className }: { name: BrandIconName;
     <svg className={className} width={size} height={size} viewBox="0 0 24 24" aria-hidden="true" focusable="false">
       {BRAND_ICONS[name].map(([fill, d], i) => (
         <path key={i} fill={fill} d={d} />
+      ))}
+    </svg>
+  );
+}
+
+/** Glyph 16×16 tipe layer untuk baris pohon Layers (path data di layerIcons.ts; slot 16px, baris 28px). */
+export function LayerIcon({ name, size = 16, className, style }: { name: LayerIconName; size?: number; className?: string; style?: CSSProperties }): ReactElement {
+  return (
+    <svg data-icon={name} className={className} style={style} width={size} height={size} viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth={1} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
+      {PARTS[name].map((p, i) => (
+        <path key={i} d={p.d} fill={p.paint === 'fill' ? 'currentColor' : 'none'} stroke={p.paint === 'fill' ? 'none' : 'currentColor'} strokeDasharray={p.dash?.join(' ')} />
       ))}
     </svg>
   );

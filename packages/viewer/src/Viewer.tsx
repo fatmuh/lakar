@@ -100,12 +100,13 @@ import { failureText, imageFileProblem, insertBoardAt, insertBoardPlaced, insert
 import { resolvePageIndex } from './pages';
 import { PagesPanel } from './PagesPanel';
 import { PrototypePanel } from './PrototypePanel';
-import { indexDocument, relativeTime, type NodeInfo, type TreeNode } from './format';
+import { groupTopLevel, indexDocument, relativeTime, sectionKey, type NodeInfo, type TopLevel, type TreeNode } from './format';
 import { HistoryPanel, timeOf } from './HistoryPanel';
 import { canRestore, fileMeta, previewLabel } from './history';
 import { FileMenu } from './FileMenu';
 import { useNow, useOffline, useRetry } from './hooks';
-import { Icon, NODE_ICON } from './icons';
+import { Icon, LayerIcon } from './icons';
+import { layerIconName } from './layerIcons';
 import { Modal } from './NewFileDialog';
 import { ShortcutsModal } from './ShortcutsModal';
 import { DesignPanel } from './DesignPanel';
@@ -547,6 +548,13 @@ export function Viewer({ slug }: { slug: string }) {
   /** Master/instance dokumen tampil (Layers, Assets, panel Design) dan terkini (penanda canvas live). */
   const components = useMemo(() => (shown ? componentInfo(shown) : undefined), [shown]);
   const latestComponents = useMemo(() => (current ? (current === shown ? components : componentInfo(current)) : undefined), [current, shown, components]);
+  /** Instance tersimpan yang `componentId`-nya tak punya master (resolve gagal → pohon tersimpan): ikon putus-putus --danger (spec-layer-type-icons). */
+  const missingMasters = useMemo(() => {
+    if (!components) return undefined;
+    const s = new Set<string>();
+    for (const [id, inst] of components.instances) if (!components.masterById.has(inst.componentId as string)) s.add(id);
+    return s.size ? s : undefined;
+  }, [components]);
   const latestIndexRef = useRef(latestIndex);
   latestIndexRef.current = latestIndex;
   /** Nama node yang pernah terlihat jendela ini (nama node yang sudah dihapus agen untuk toast Undo skipped). */
@@ -2386,7 +2394,7 @@ export function Viewer({ slug }: { slug: string }) {
             </span>
             <AddLayerButton disabled={!editable} disabledReason={preview ? 'Not available while previewing a version' : 'lakard is offline'} hasBoard={boards.length > 0} onPick={onMenuInsert} onImportUrl={() => setImportUrlOpen(true)} />
           </div>
-          {boards.length === 0 ? <div className="muted-note">No layers yet</div> : <LayerTree key={page?.id} nodes={treeBoards} kinds={components?.kinds} selectedId={selectedId} selectedIds={selection} selectedPath={selectedInfo} index={index} onSelect={select} onToggle={toggleSelect} onMenu={openLayerMenu} marks={preview ? undefined : marks} renaming={renaming} onRename={renameLayer} onRenameEnd={() => setRenaming(undefined)} />}
+          {boards.length === 0 ? <div className="muted-note">No layers yet</div> : <LayerTree key={page?.id} nodes={treeBoards} kinds={components?.kinds} missing={missingMasters} selectedId={selectedId} selectedIds={selection} selectedPath={selectedInfo} index={index} onSelect={select} onToggle={toggleSelect} onMenu={openLayerMenu} marks={preview ? undefined : marks} renaming={renaming} onRename={renameLayer} onRenameEnd={() => setRenaming(undefined)} />}
         </div>
           </>
         )}
@@ -2634,12 +2642,15 @@ function LayerTree({
   onMenu,
   marks,
   kinds,
+  missing,
   renaming,
   onRename,
   onRenameEnd,
 }: {
   /** Master/instance tersimpan (epic komponen story 4): ikon component/diamond ungu. */
   kinds?: ReadonlyMap<string, 'master' | 'instance'> | undefined;
+  /** Id instance yang masternya hilang (spec-layer-type-icons): ikon diamond putus-putus --danger. */
+  missing?: ReadonlySet<string> | undefined;
   /** Klik kanan baris: menu aksi edit (story 6) di (x, y). */
   onMenu?: (id: string, x: number, y: number) => void;
   nodes: TreeNode[];
@@ -2660,12 +2671,16 @@ function LayerTree({
   /** Tutup input rename (sesudah commit atau Escape/blur batal). */
   onRenameEnd?: (() => void) | undefined;
 }) {
-  const [open, setOpen] = useState<Set<string>>(() => new Set(nodes.map((n) => n.id)));
+  // Baris section virtual (board.section, spec-layer-type-icons): pengelompokan visual; state lipat lokal.
+  const top = useMemo(() => groupTopLevel(nodes), [nodes]);
+  const [open, setOpen] = useState<Set<string>>(() => new Set([...nodes.map((n) => n.id), ...top.filter((t): t is Extract<TopLevel, { kind: 'section' }> => t.kind === 'section').map((t) => sectionKey(t.name))]));
   // Buka leluhur node terpilih (mis. dipilih dari Checks) supaya barisnya terlihat.
   useEffect(() => {
     if (!selectedPath) return;
     const anc: string[] = [];
     for (let p = selectedPath.parentId; p; p = index.get(p)?.parentId) anc.push(p);
+    // Baris section pembungkus board terpilih ikut dibuka bila terlipat.
+    for (const t of top) if (t.kind === 'section' && t.boards.some((b) => b.id === selectedPath.boardId)) anc.push(sectionKey(t.name));
     if (anc.some((id) => !open.has(id))) setOpen((prev) => new Set([...prev, ...anc]));
   }, [selectedPath]);
   useEffect(() => {
@@ -2688,7 +2703,11 @@ function LayerTree({
     const m = marks?.get(n.id);
     const mark = m?.mark;
     const markClass = m ? ` ${m.mark}${m.color !== 'agent' ? ` ${m.color}` : ''}` : '';
-    const kind = kinds?.get(n.id.slice(n.id.lastIndexOf('/') + 1));
+    const storedId = n.id.slice(n.id.lastIndexOf('/') + 1);
+    const kind = kinds?.get(storedId);
+    const tag = (n as { tag?: unknown }).tag;
+    const iconName = layerIconName(n, kind, missing?.has(storedId) ? false : undefined);
+    const iconClass = `type-icon${kind ? (iconName === 'instance-missing' ? ' missing' : ' component') : ''}`;
     rows.push(
       <div
         key={n.id}
@@ -2697,7 +2716,7 @@ function LayerTree({
         aria-selected={selected}
         aria-expanded={kids.length ? isOpen : undefined}
         tabIndex={0}
-        className={`layer-row${selected ? ' selected' : ''}${depth === 0 ? ' top' : ''}${markClass}`}
+        className={`layer-row${selected ? ' selected' : ''}${n.type === 'board' ? ' top' : ''}${markClass}`}
         style={{ paddingLeft: 8 + depth * 16 }}
         onClick={(e) => (e.shiftKey && onToggle ? onToggle(n.id) : onSelect(n.id))}
         onContextMenu={(e) => {
@@ -2723,11 +2742,7 @@ function LayerTree({
           {kids.length > 0 && <Icon name={isOpen ? 'chevronDown' : 'chevronRight'} size={12} />}
         </span>
         {/* Instance bersarang di dalam instance tampil beralamat komposit `I/J`: segmen terakhir = id tersimpan J. */}
-        {kind ? (
-          <Icon name={kind === 'master' ? 'component' : 'diamond'} size={13} className="type-icon component" />
-        ) : (
-          <Icon name={isImageNode(n) ? 'image' : (NODE_ICON[n.type] ?? 'square')} size={13} className="type-icon" />
-        )}
+        <LayerIcon name={iconName} size={16} className={iconClass} />
         {renaming === n.id ? (
           <input
             className="layer-rename"
@@ -2747,12 +2762,47 @@ function LayerTree({
         ) : (
           <span className="layer-label">{n.name}</span>
         )}
+        {/* Tag semantik (v7, frame/text): chip mono `<tag>` di ujung baris — metadata ekspor, bukan geometri. */}
+        {typeof tag === 'string' && tag !== '' && <span className="layer-tag">{`<${tag}>`}</span>}
         {/* Kunci per execute: execute berikutnya pada node yang sama memutar ulang pudar titik. */}
         {(mark === 'agent' || mark === 'changed') && <i key={m?.key ?? mark} className="layer-agent-dot" aria-hidden="true" />}
       </div>,
     );
     if (isOpen) for (const c of kids) walk(c, depth + 1);
   };
-  for (const n of nodes) walk(n, 0);
+  for (const item of top) {
+    if (item.kind === 'section') {
+      const key = sectionKey(item.name);
+      const isOpen = open.has(key);
+      // Baris section virtual: bukan node — klik/keyboard hanya lipat/buka, tak bisa dipilih/rename/menu.
+      rows.push(
+        <div
+          key={key}
+          data-section={item.name}
+          role="treeitem"
+          aria-expanded={isOpen}
+          tabIndex={0}
+          className="layer-row section"
+          style={{ paddingLeft: 8 }}
+          onClick={() => toggle(key)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' || e.key === ' ' || (e.key === 'ArrowRight' && !isOpen) || (e.key === 'ArrowLeft' && isOpen)) {
+              e.preventDefault();
+              toggle(key);
+            }
+          }}
+        >
+          <span className="chevron">
+            <Icon name={isOpen ? 'chevronDown' : 'chevronRight'} size={12} />
+          </span>
+          <LayerIcon name="section" size={16} className="type-icon" />
+          <span className="layer-label">{item.name}</span>
+        </div>,
+      );
+      if (isOpen) for (const b of item.boards) walk(b, 1);
+    } else {
+      walk(item.node, 0);
+    }
+  }
   return <div role="tree">{rows}</div>;
 }
