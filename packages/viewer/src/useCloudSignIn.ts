@@ -3,14 +3,14 @@
 // (CTA sign-in), dan OnboardingGate — satu implementasi, bukan tiga salinan. Event SSE `auth`
 // sengaja ditangani pemanggil (masing-masing punya reaksi beda: reload status, tutup gate).
 import { useRef, useState } from 'react';
-import { api, errorText } from './api';
+import { api, errorText, type CloudUser } from './api';
 import { GATE_ERRORS } from './cloudAuth';
 import { isDesktop, openExternal } from './desktop';
 
 /** Fase alur sign-in: tombol (out) → menunggu callback browser (waiting) → magic link terkirim (sent). */
 export type SignInPhase = 'out' | 'waiting' | 'sent' | 'otp-sent';
 /** Hasil aksi sign-in — error asli tetap tersedia untuk klasifikasi UI (OTP/rate-limit/offline). */
-export type SignInResult = { ok: true } | { ok: false; error: unknown };
+export type SignInResult = { ok: true; user?: CloudUser } | { ok: false; error: unknown };
 
 export type CloudSignInOptions = {
   /** Pemetaan error → teks UI (Connections: `errorText` teknis; gate: `gateErrorText` copy). */
@@ -133,8 +133,11 @@ export function useCloudSignIn(opts: CloudSignInOptions = {}): CloudSignIn {
     setBusy('otp');
     setError(undefined);
     try {
-      await api.authOtpVerify({ email: sentTo, code });
-      return { ok: true };
+      // Respons verify sendiri sudah membawa user — teruskan ke pemanggil. Ini penting di
+      // jaringan yang menahan SSE (reverse proxy buffering): gate tidak boleh bergantung pada
+      // event `auth` semata untuk menutup layar sign-in.
+      const r = await api.authOtpVerify({ email: sentTo, code });
+      return { ok: true, user: r.user };
     } catch (e) {
       setError(formatError(e));
       return { ok: false, error: e };

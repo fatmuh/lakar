@@ -124,7 +124,12 @@ export function OnboardingGate({
   const verify = async (code: string) => {
     setOtpIssue(undefined);
     const r = await signin.verifyOtp(code);
-    if (r.ok) return;
+    if (r.ok) {
+      // SSE `auth` tetap menangani jendela lain; di jendela ini responsnya sendiri sudah final.
+      if (r.user !== undefined) setSuccessUser(r.user);
+      else setSuccessUser({ id: '', email: signin.sentTo });
+      return;
+    }
     const issue = otpIssueOf(r.error);
     setOtpIssue(issue);
     if (issue.kind === 'locked' || issue.kind === 'expired') setOtpReset((n) => n + 1);

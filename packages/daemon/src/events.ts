@@ -684,6 +684,9 @@ export function registerActivityHooks(app: FastifyInstance, { sessions, bus, hea
       'cache-control': 'no-cache, no-transform',
       connection: 'keep-alive',
       'x-content-type-options': 'nosniff',
+      // Proxy anti-buffering (spec-collab-cloud): tanpa ini reverse proxy (cloudflared/nginx) menahan
+      // stream SSE — viewer di balik tunnel tak menerima event apa pun.
+      'x-accel-buffering': 'no',
     });
     const write = (event: string, data: unknown) => {
       if (!res.writableEnded) res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
