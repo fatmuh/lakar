@@ -26,6 +26,20 @@ export function shouldShowGate(status: AuthStatus | undefined, bootRoute: string
   return GATE_BOOT_ROUTES.has(bootRoute);
 }
 
+// ---- Bus auth lokal (spec-signin-otp-choice): sign-out eksplisit di Connections harus membuka
+// gate saat itu juga. SSE `auth` tetap jalur utama lintas-jendela, tapi di jaringan yang menahan
+// stream (proxy buffering) event tidak sampai — aksi pengguna sendiri tidak boleh bergantung padanya. ----
+const signOutListeners = new Set<() => void>();
+export function onLocalSignOut(fn: () => void): () => void {
+  signOutListeners.add(fn);
+  return () => {
+    signOutListeners.delete(fn);
+  };
+}
+export function emitLocalSignOut(): void {
+  for (const fn of signOutListeners) fn();
+}
+
 // ---- Deteksi error ----
 
 /** Rate limit magic link: daemon membawa penanda `HTTP 429` di pesan (triage T5, kode tetap EXPORT_FAILED). */

@@ -31,7 +31,7 @@ import {
   type HarnessState,
   type McpServerConfig,
 } from './api';
-import { OFFLINE_SIGNIN_COPY, initialsOf, isRateLimited, otpIssueOf, otpIssueText, sessionExpired, type OtpIssue } from './cloudAuth';
+import { emitLocalSignOut, OFFLINE_SIGNIN_COPY, initialsOf, isRateLimited, otpIssueOf, otpIssueText, sessionExpired, type OtpIssue } from './cloudAuth';
 import { useCloudSignIn } from './useCloudSignIn';
 import { Menu, type Item } from './FileMenu';
 import { isDesktop, openExternal } from './desktop';
@@ -146,6 +146,7 @@ function CloudAuthCard() {
     setError(undefined);
     try {
       await api.authLogout();
+      emitLocalSignOut();
       reset();
       setEmail('');
     } catch (e) {

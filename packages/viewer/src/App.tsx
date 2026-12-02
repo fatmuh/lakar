@@ -13,7 +13,7 @@ import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from '
 import { activityHub, openTabRequest, remoteDocCall, remoteEffect } from './activity';
 import { Toast, type ToastState } from './AddLayer';
 import { api, connection, type AuthStatus } from './api';
-import { sessionExpired, shouldShowGate } from './cloudAuth';
+import { onLocalSignOut, sessionExpired, shouldShowGate } from './cloudAuth';
 import { Dashboard } from './Dashboard';
 import { CONNECTIONS_HASH, docHash, parseRoute, type Route } from './files';
 import { JoinRoomDialog } from './JoinRoomDialog';
@@ -210,6 +210,18 @@ export function App() {
         },
         // Event selama putus tidak diputar ulang: muat ulang daftar.
         onReconnect: () => api.notifyDocsChanged(),
+      }),
+    [loadAuth],
+  );
+
+  // Bus sign-out lokal (Connections): reaksi sama seperti event SSE `auth` signedIn:false —
+  // jalan meski SSE tertahan proxy buffering.
+  useEffect(
+    () =>
+      onLocalSignOut(() => {
+        setGateDone(undefined);
+        setSignedOut(true);
+        loadAuth();
       }),
     [loadAuth],
   );
