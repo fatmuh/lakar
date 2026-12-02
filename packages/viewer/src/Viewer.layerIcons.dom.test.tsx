@@ -1,0 +1,131 @@
+// Panel Layers: ikon per tipe node, chip tag semantik, dan baris section (spec-layer-type-icons).
+// Pohon dirender dari dokumen ter-resolve; dokumen dengan master hilang jatuh ke pohon tersimpan
+// (resolve SCHEMA_INVALID) dan instance tampil `instance-missing`.
+import { waitFor } from '@testing-library/react';
+import { describe, expect, it } from 'vitest';
+import type { LakarDocument } from '@lakar/schema';
+import { dom, renderUi } from './test/dom';
+import { SLUG } from './test/fixtures';
+import { Viewer } from './Viewer';
+
+const layer = (id: string) => document.querySelector<HTMLElement>(`[data-layer="${id}"]`);
+const iconOf = (id: string) => layer(id)?.querySelector('svg[data-icon]')?.getAttribute('data-icon');
+const section = (name: string) => document.querySelector<HTMLElement>(`[data-section="${name}"]`);
+
+type Node = Record<string, unknown>;
+const node = (id: string, type: string, extra: Node = {}): Node => ({ id, type, name: extra.name ?? id, ...extra });
+const board = (id: string, name: string, extra: Node = {}, children: Node[] = []): Node =>
+  node(id, 'board', { name, x: 0, y: 0, width: 400, height: 300, screen: 'landing', ...extra, children });
+
+function doc(children: Node[]): LakarDocument {
+  return { schemaVersion: 16, id: 'Doc00001', rev: 1, tokens: {}, pages: [{ id: 'Page0001', name: 'Page', children }] } as unknown as LakarDocument;
+}
+
+const MASTER = node('Mast0001', 'frame', { name: 'Chip', layout: 'column', component: { props: [], slots: [] }, children: [node('MastTxt1', 'text', { name: 'Label', content: 'x', size: 14 })] });
+
+const TREE = doc([
+  board('BdSecA01', 'Hero — Desktop', { section: 'Marketing' }, [
+    node('Nav00001', 'frame', { name: 'Nav', layout: 'row', tag: 'nav' }),
+    node('Col00001', 'frame', { name: 'Content', layout: 'column' }),
+    node('Grd00001', 'frame', { name: 'Grid', layout: 'grid', gridTemplateColumns: [100, 100] }),
+    node('Grp00001', 'frame', { name: 'Decor', layout: 'none', children: [node('InGrp001', 'text', { name: 'Inner', content: 'x', size: 14 })] }),
+    node('Crd00001', 'frame', { name: 'Card', layout: 'none', fills: [{ type: 'solid', color: '#FFFFFF' }] }),
+    node('Ell00001', 'ellipse', { name: 'Glow' }),
+    node('Ell00002', 'ellipse', { name: 'Orbit', inner: 0.4 }),
+    node('Ell00003', 'ellipse', { name: 'Arc', sweepDeg: 180 }),
+    node('Pth00001', 'path', { name: 'Squiggle', d: 'M0 0C0 0 5 10 10 10', viewBox: [0, 0, 10, 10] }),
+    node('Pth00002', 'path', { name: 'Divider', d: 'M0 10L10 0', viewBox: [0, 0, 10, 10] }),
+    node('Rct00001', 'rect', { name: 'Backdrop' }),
+    node('Rct00002', 'rect', { name: 'Photo', fills: [{ type: 'image', assetId: 'a'.repeat(64), fit: 'cover' }] }),
+    node('Ico00001', 'icon', { name: 'Logo', lib: 'lucide', icon: 'star', size: 16 }),
+    node('Txt00001', 'text', { name: 'Pricing', content: 'Pricing', size: 14 }),
+    MASTER,
+    node('Ins00001', 'instance', { name: 'Chip inst', componentId: 'Mast0001' }),
+  ]),
+  board('BdSecA02', 'Hero — Mobile', { section: 'Marketing', screen: 'mobile' }),
+  board('BdFree01', 'Loose'),
+]);
+
+async function openViewer(d: LakarDocument) {
+  dom().daemon.on('GET', `/viewer/docs/${SLUG}`, () => ({ doc: d }));
+  const view = renderUi(<Viewer slug={SLUG} />);
+  await waitFor(() => expect(document.querySelector('[role="tree"]')).not.toBeNull());
+  return view;
+}
+
+describe('Layers — ikon per tipe (spec-layer-type-icons)', () => {
+  it('kontainer: board/screen mobile, frame per layout, group dari properti', async () => {
+    await openViewer(TREE);
+    expect(iconOf('BdSecA01')).toBe('board');
+    expect(iconOf('BdSecA02')).toBe('board-mobile');
+    expect(iconOf('Nav00001')).toBe('frame-row');
+    expect(iconOf('Col00001')).toBe('frame-column');
+    expect(iconOf('Grd00001')).toBe('frame-grid');
+    expect(iconOf('Grp00001')).toBe('group');
+    expect(iconOf('Crd00001')).toBe('frame');
+  });
+
+  it('konten dan bentuk: text/icon/rect/image/ellipse/path', async () => {
+    await openViewer(TREE);
+    expect(iconOf('Txt00001')).toBe('text');
+    expect(iconOf('Ico00001')).toBe('icon');
+    expect(iconOf('Rct00001')).toBe('rect');
+    expect(iconOf('Rct00002')).toBe('image');
+    expect(iconOf('Ell00001')).toBe('ellipse');
+    expect(iconOf('Ell00002')).toBe('ellipse-ring');
+    expect(iconOf('Ell00003')).toBe('ellipse-arc');
+    expect(iconOf('Pth00001')).toBe('path');
+    expect(iconOf('Pth00002')).toBe('path-line');
+  });
+
+  it('komponen: master = component ungu, instance = diamond ungu (kelas component, bukan missing)', async () => {
+    await openViewer(TREE);
+    expect(iconOf('Mast0001')).toBe('component');
+    expect(iconOf('Ins00001')).toBe('instance');
+    expect(layer('Mast0001')?.querySelector('.type-icon.component')).not.toBeNull();
+    expect(layer('Ins00001')?.querySelector('.type-icon.component')).not.toBeNull();
+    expect(layer('Ins00001')?.querySelector('.type-icon.missing')).toBeNull();
+  });
+
+  it('chip tag: frame ber-tag nav menampilkan <nav>; tanpa tag → tanpa chip', async () => {
+    await openViewer(TREE);
+    expect(layer('Nav00001')?.querySelector('.layer-tag')?.textContent).toBe('<nav>');
+    expect(layer('Col00001')?.querySelector('.layer-tag')).toBeNull();
+  });
+});
+
+describe('Layers — baris section', () => {
+  it('board ber-section digrupkan di bawah baris section; board bebas tetap top-level', async () => {
+    await openViewer(TREE);
+    const sec = section('Marketing');
+    expect(sec).not.toBeNull();
+    expect(sec?.getAttribute('aria-expanded')).toBe('true');
+    expect(sec?.querySelector('svg[data-icon="section"]')).not.toBeNull();
+    // Urutan baris: section, dua board anggota (indent 24px), lalu board bebas (indent 8px).
+    expect(layer('BdSecA01')?.style.paddingLeft).toBe('24px');
+    expect(layer('BdSecA02')?.style.paddingLeft).toBe('24px');
+    expect(layer('BdFree01')?.style.paddingLeft).toBe('8px');
+  });
+
+  it('klik baris section melipat board anggotanya; klik lagi membuka', async () => {
+    const v = await openViewer(TREE);
+    const sec = section('Marketing')!;
+    await v.user.click(sec);
+    await waitFor(() => expect(layer('BdSecA01')).toBeNull());
+    expect(layer('BdSecA02')).toBeNull();
+    expect(sec.getAttribute('aria-expanded')).toBe('false');
+    expect(layer('BdFree01')).not.toBeNull();
+    await v.user.click(sec);
+    await waitFor(() => expect(layer('BdSecA01')).not.toBeNull());
+  });
+});
+
+describe('Layers — instance master hilang', () => {
+  it('componentId tak terselesaikan → ikon instance-missing berkelas --danger', async () => {
+    const d = doc([board('Brd00001', 'A', {}, [node('Ins00001', 'instance', { name: 'Legacy', componentId: 'MastXXXX' })])]);
+    await openViewer(d);
+    // Resolve gagal → pohon tersimpan: node instance tampil dengan glyph diamond putus-putus.
+    await waitFor(() => expect(iconOf('Ins00001')).toBe('instance-missing'));
+    expect(layer('Ins00001')?.querySelector('.type-icon.missing')).not.toBeNull();
+  });
+});

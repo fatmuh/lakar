@@ -2464,6 +2464,27 @@ button.panel-tab:hover {
 .layer-row.selected .type-icon.component {
   color: var(--component);
 }
+/* Master hilang (spec-layer-type-icons): diamond putus-putus tetap --danger, juga di baris terpilih. */
+.layer-row .type-icon.missing,
+.layer-row.selected .type-icon.missing {
+  color: var(--danger);
+}
+/* Baris section virtual (board.section): pengelompokan visual, gaya sejajar baris board. */
+.layer-row.section {
+  color: var(--text-primary);
+  font-weight: 500;
+}
+/* Chip tag semantik frame/text (v7): `<nav>` mono di ujung baris; tak mengubah ikon. */
+.layer-tag {
+  margin-left: auto;
+  flex: none;
+  font: 10px var(--font-mono);
+  color: var(--text-muted);
+}
+/* Saat chip tag ada, titik agen menempel di kanannya (margin auto ganda dihindari). */
+.layer-tag + .layer-agent-dot {
+  margin-left: 6px;
+}
 /* Assets (desain C2xbUQ): pencarian, LOCAL COMPONENTS, kartu komponen (thumb 40×32, nama, meta, tombol +), hint. */
 .assets-components {
   display: flex;
