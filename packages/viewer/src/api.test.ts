@@ -452,6 +452,45 @@ describe('exportPng (aplikasi 2)', () => {
   });
 });
 
+describe('exportDownload (spec-viewer-export-download)', () => {
+  it('zip → blob + nama dari filename*= UTF-8; body membawa semua baris; error AD-11 → ApiError', async () => {
+    const mod = await (async () => {
+      vi.resetModules();
+      return import('./api.ts');
+    })();
+    const seen: { path: string; body: unknown }[] = [];
+    vi.stubGlobal('fetch', async (path: string, init: { body: string }) => {
+      seen.push({ path, body: JSON.parse(init.body) });
+      if (JSON.parse(init.body).boardId === 'nope') {
+        return new Response(JSON.stringify({ ok: false, error: { code: 'NOT_FOUND', message: 'board nope tidak ada', hint: 'pilih board lain' } }), { status: 404 });
+      }
+      return new Response(new Uint8Array([80, 75, 3, 4]), {
+        status: 200,
+        headers: { 'content-type': 'application/zip', 'content-disposition': `attachment; filename="Ikon ?-.zip"; filename*=UTF-8''${encodeURIComponent('Ikon é-.zip')}` },
+      });
+    });
+    const body = { boardId: 'B1', nodeId: 'N1', name: 'Ikon é', exports: [{ scale: 2 as const, format: 'png' as const, suffix: '@2x' }, { scale: 1 as const, format: 'svg' as const, suffix: '' }] };
+    const r = await mod.api.exportDownload('my-landing', body);
+    expect(r.blob.size).toBe(4);
+    expect(r.filename).toBe('Ikon é-.zip');
+    expect(seen[0]).toEqual({ path: '/viewer/docs/my-landing/export-download', body });
+    await expect(mod.api.exportDownload('my-landing', { ...body, boardId: 'nope' })).rejects.toMatchObject({ code: 'NOT_FOUND', status: 404 });
+  });
+
+  it('satu berkas → fallback ekstensi format bila header tak bernama; filename* rusak → filename=', async () => {
+    const mod = await (async () => {
+      vi.resetModules();
+      return import('./api.ts');
+    })();
+    vi.stubGlobal('fetch', async () => new Response(new Uint8Array([137, 80]), { status: 200, headers: { 'content-type': 'image/png', 'content-disposition': "attachment; filename*=UTF-8''%GG; filename=\"a.png\"" } }));
+    const r = await mod.api.exportDownload('doc', { boardId: 'B1', exports: [{ scale: 1, format: 'png', suffix: '' }] });
+    expect(r.filename).toBe('a.png');
+    vi.stubGlobal('fetch', async () => new Response(new Uint8Array([137, 80]), { status: 200, headers: { 'content-type': 'image/png' } }));
+    const noName = await mod.api.exportDownload('doc', { boardId: 'B1', exports: [{ scale: 1, format: 'png', suffix: '' }] });
+    expect(noName.filename).toBe('export.png');
+  });
+});
+
 describe('layer manual (aplikasi 4)', () => {
   it('execute: /docs/open lalu POST /execute {code, description} dengan sesi viewer; gagal → ApiError berisi hint', async () => {
     let fail = false;

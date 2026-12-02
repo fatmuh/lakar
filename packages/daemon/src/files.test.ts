@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createDocument, transact } from '@lakar/core';
 import { LakarError } from '@lakar/schema';
-import { ASSET_UPLOAD_MAX, buildServer, exportFileName, loadConfig, slugify, withSuffix } from './index.js';
+import { ASSET_UPLOAD_MAX, buildServer, contentDisposition, exportFileName, loadConfig, safeFileName, slugify, withSuffix } from './index.js';
 import { solidPng } from './assets.js';
 import { readPngSize } from './png.js';
 
@@ -731,6 +731,133 @@ describe('POST /viewer/docs/:slug/export-file (seksi Export tab Design)', () => 
     const t = await fileSetup();
     const r404 = await t.post({ boardId: t.boardId, nodeId: 'nope', scale: 1, format: 'png', dir: t.outDir, name: 'x' });
     expect(r404.statusCode).toBe(404);
+  });
+});
+
+describe('POST /viewer/docs/:slug/export-download (unduhan browser, spec-viewer-export-download)', () => {
+  const pngOf = (width: number, height: number): Uint8Array => {
+    const b = Buffer.alloc(33);
+    Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]).copy(b, 0);
+    b.writeUInt32BE(13, 8);
+    b.write('IHDR', 12, 'latin1');
+    b.writeUInt32BE(width, 16);
+    b.writeUInt32BE(height, 20);
+    return new Uint8Array(b);
+  };
+  const render = {
+    screenshot: async (doc: any, boardId: string, opts: { scale?: number; nodeId?: string } = {}) => {
+      const b = doc.pages.flatMap((p: any) => p.children).find((x: any) => x.id === boardId);
+      return pngOf((opts.nodeId ? 100 : b.width) * (opts.scale ?? 1), (opts.nodeId ? 80 : b.height) * (opts.scale ?? 1));
+    },
+    measure: async () => ({}),
+  } as never;
+
+  /** Baca ZIP store lewat central directory (route mengembalikan store zip). */
+  const unzip = (buf: Uint8Array): { path: string; data: Uint8Array }[] => {
+    const v = new DataView(buf.buffer, buf.byteOffset, buf.byteLength);
+    const endAt = buf.length - 22;
+    expect(v.getUint32(endAt, true)).toBe(0x06054b50);
+    const count = v.getUint16(endAt + 10, true);
+    let at = v.getUint32(endAt + 16, true);
+    const dec = new TextDecoder();
+    const out = [];
+    for (let i = 0; i < count; i++) {
+      expect(v.getUint32(at, true)).toBe(0x02014b50);
+      const size = v.getUint32(at + 20, true);
+      const nameLen = v.getUint16(at + 28, true);
+      const local = v.getUint32(at + 42, true);
+      const path = dec.decode(buf.subarray(at + 46, at + 46 + nameLen));
+      expect(v.getUint32(local, true)).toBe(0x04034b50);
+      const dataAt = local + 30 + v.getUint16(local + 26, true) + v.getUint16(local + 28, true);
+      out.push({ path, data: new Uint8Array(buf.subarray(dataAt, dataAt + size)) });
+      at += 46 + nameLen;
+    }
+    return out;
+  };
+
+  async function dlSetup() {
+    const dataDir = await mkdtemp(join(root, 'exdl-doc-'));
+    const { app } = buildServer({ config: { ...baseConfig, port: 0, dataDir }, render });
+    const post = (payload: unknown, slug = 'my-landing') => app.inject({ method: 'POST', url: `/viewer/docs/${slug}/export-download`, payload: payload as object });
+    const committed = await transact(createDocument(), { sessionId: 'test', description: 'seed' }, (tx) => {
+      const b = tx.add(null, { type: 'board', name: 'Desktop', x: 0, y: 0, width: 1440, height: 900, screen: 'landing' });
+      tx.add(b, { type: 'frame', name: 'Card', position: 'absolute', x: 20, y: 30, width: 100, height: 80 });
+      tx.add(b, { type: 'path', name: 'Icon', position: 'absolute', x: 0, y: 0, width: 24, height: 24, d: 'M0 0h24v24z', viewBox: [0, 0, 24, 24], fills: [{ type: 'solid', color: '#000000' }] });
+      tx.add(b, { type: 'text', name: 'Label', position: 'absolute', x: 0, y: 0, width: 50, height: 12, content: 'halo', size: 12 });
+    });
+    await mkdir(join(dataDir, 'docs'), { recursive: true });
+    await writeFile(join(dataDir, 'docs', 'my-landing.lakar.json'), JSON.stringify(committed.doc));
+    const kids = committed.doc.pages[0]!.children[0]!.children!;
+    return { app, post, boardId: committed.doc.pages[0]!.children[0]!.id, cardId: kids[0]!.id, iconId: kids[1]!.id, textId: kids[2]!.id };
+  }
+
+  it('satu baris png → byte render mentah + content-type/disposition/nama dari name+suffix', async () => {
+    const t = await dlSetup();
+    const r = await t.post({ boardId: t.boardId, nodeId: t.cardId, name: 'card', exports: [{ scale: 2, format: 'png', suffix: '@2x' }] });
+    expect(r.statusCode, r.body).toBe(200);
+    expect(r.headers['content-type']).toBe('image/png');
+    expect(r.headers['content-disposition']).toBe('attachment; filename="card@2x.png"');
+    expect(r.headers['cache-control']).toBe('no-store');
+    expect(new Uint8Array(r.rawPayload)).toEqual(pngOf(200, 160));
+  });
+
+  it('multi baris → satu zip store berisi <nama><suffix>.<format> per baris; nama kembar → -2', async () => {
+    const t = await dlSetup();
+    const r = await t.post({
+      boardId: t.boardId,
+      nodeId: t.iconId,
+      name: 'icon',
+      exports: [
+        { scale: 2, format: 'png', suffix: '@2x' },
+        { scale: 1, format: 'svg', suffix: '' },
+        { scale: 1, format: 'png', suffix: '' },
+        { scale: 1, format: 'png', suffix: '' },
+      ],
+    });
+    expect(r.statusCode, r.body).toBe(200);
+    expect(r.headers['content-type']).toBe('application/zip');
+    expect(r.headers['content-disposition']).toBe('attachment; filename="icon.zip"');
+    const files = unzip(new Uint8Array(r.rawPayload));
+    expect(files.map((f) => f.path)).toEqual(['icon@2x.png', 'icon.svg', 'icon.png', 'icon-2.png']);
+    expect(files[0]!.data).toEqual(pngOf(200, 160));
+    expect(new TextDecoder().decode(files[1]!.data)).toContain('<svg');
+  });
+
+  it('svg satu baris → image/svg+xml; tanpa name → slugify nama node; nama unicode → filename* RFC 5987', async () => {
+    const t = await dlSetup();
+    const svg = await t.post({ boardId: t.boardId, nodeId: t.iconId, exports: [{ scale: 1, format: 'svg', suffix: '' }] });
+    expect(svg.statusCode).toBe(200);
+    expect(svg.headers['content-type']).toBe('image/svg+xml');
+    expect(svg.headers['content-disposition']).toBe('attachment; filename="icon.svg"');
+    const uni = await t.post({ boardId: t.boardId, nodeId: t.iconId, name: 'Ikon é/', exports: [{ scale: 1, format: 'svg', suffix: '' }] });
+    expect(uni.headers['content-disposition']).toBe(`attachment; filename="Ikon ?-.svg"; filename*=UTF-8''${encodeURIComponent('Ikon é-.svg')}`);
+  });
+
+  it('body salah (exports kosong / scale 3 / field asing) → 400 SCHEMA_INVALID; dokumen dan node hilang → 404; svg node non-vektor → 500 EXPORT_FAILED', async () => {
+    const t = await dlSetup();
+    for (const bad of [
+      { boardId: t.boardId, exports: [] },
+      { boardId: t.boardId, exports: [{ scale: 3, format: 'png', suffix: '' }] },
+      { boardId: t.boardId, dir: '/tmp', exports: [{ scale: 1, format: 'png', suffix: '' }] },
+    ]) {
+      const r = await t.post(bad);
+      expect(r.statusCode, `${JSON.stringify(bad)} → ${r.body}`).toBe(400);
+      expect(r.json().error.code).toBe('SCHEMA_INVALID');
+    }
+    expect((await t.post({ boardId: t.boardId, exports: [{ scale: 1, format: 'png', suffix: '' }] }, 'ghost')).statusCode).toBe(404);
+    expect((await t.post({ boardId: t.boardId, nodeId: 'nope', exports: [{ scale: 1, format: 'png', suffix: '' }] })).statusCode).toBe(404);
+    const r = await t.post({ boardId: t.boardId, nodeId: t.textId, exports: [{ scale: 1, format: 'svg', suffix: '' }] });
+    expect(r.statusCode).toBe(500);
+    expect(r.json().error.code).toBe('EXPORT_FAILED');
+  });
+
+  it('safeFileName + contentDisposition (unit): pemisah/ilegal → -, tepi dibersihkan, unicode dipertahankan', () => {
+    expect(safeFileName('a/b\\c:d*e?f"g<h>i|j')).toBe('a-b-c-d-e-f-g-h-i-j');
+    expect(safeFileName('..hidden.')).toBe('hidden');
+    expect(safeFileName(' kartu  saya ')).toBe('kartu  saya');
+    expect(safeFileName('///')).toBe('-');
+    expect(contentDisposition('card@2x.png')).toBe('attachment; filename="card@2x.png"');
+    expect(contentDisposition('Ikon é.svg')).toBe(`attachment; filename="Ikon ?.svg"; filename*=UTF-8''${encodeURIComponent('Ikon é.svg')}`);
   });
 });
 

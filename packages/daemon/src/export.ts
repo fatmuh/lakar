@@ -1,6 +1,9 @@
 // Export PNG dari aplikasi (aplikasi 2): `POST /viewer/docs/:slug/export` {boardId, scale} → byte PNG mentah
 // sebagai lampiran. Merender lewat RenderPort yang sama dengan `/export`, tanpa sesi dan tanpa menulis ke disk
 // (`<dataDir>/exports` tetap milik route `/export` lama).
+// Unduhan browser (spec-viewer-export-download): `POST /viewer/docs/:slug/export-download` {boardId, nodeId?, name?,
+// exports:[{scale,format,suffix}]} merender semua baris dan mengembalikan satu lampiran — berkas tunggal (ekstensi
+// asli) atau .zip store untuk multi. Tidak menulis ke disk; panel Export browser memakainya (kolom Folder hilang).
 // Screenshot versi lama (aplikasi 3): `POST /viewer/docs/:slug/revs/:rev/screenshot` {boardId} merender snapshot
 // tanpa menyimpannya ke salinan memori; bentuk respons sama dengan `/screenshot`.
 import type { FastifyInstance } from 'fastify';
@@ -17,6 +20,7 @@ import { readPngSize } from './png.js';
 import { parseRevParam, readRevision, slugify } from './files.js';
 import type { DocStore } from './store.js';
 import { peekDocument } from './viewer.js';
+import { zipFiles, type ZipEntry } from './zip.js';
 
 const ExportBody = z
   .object({ boardId: z.string().min(1), scale: z.union([z.literal(1), z.literal(2)]), nodeId: z.string().min(1).optional() })
@@ -32,9 +36,26 @@ const ExportFileBody = z
     name: z.string().min(1),
   })
   .strict();
+const ExportDownloadBody = z
+  .object({
+    boardId: z.string().min(1),
+    nodeId: z.string().min(1).optional(),
+    /** Dasar nama file unduhan (dibersihkan); kosong → nama node/board target. */
+    name: z.string().min(1).max(200).optional(),
+    exports: z
+      .array(
+        z
+          .object({ scale: z.union([z.literal(1), z.literal(2)]), format: z.enum(['png', 'svg']), suffix: z.string().max(40).default('') })
+          .strict(),
+      )
+      .min(1)
+      .max(32),
+  })
+  .strict();
 const EXPORT_HINT = 'kirim {boardId, scale}: boardId dari dokumen, scale 1 atau 2; nodeId opsional = node di dalam board itu';
 const EXPORT_FILE_HINT =
   'kirim {boardId, scale, format, dir, name}: format png|svg; dir absolut (atau ~) ke folder tujuan; name tanpa ekstensi/separator';
+const EXPORT_DOWNLOAD_HINT = 'kirim {boardId, exports:[{scale,format,suffix}]}: scale 1|2, format png|svg; nodeId + name opsional';
 
 export type ExportRoutesOptions = {
   docs: Map<string, LakarDocument>;
@@ -49,6 +70,29 @@ export type ExportRoutesOptions = {
 export function exportFileName(slug: string, board: { id: string; name: string }, scale: 1 | 2): string {
   const name = slugify(board.name) || slugify(board.id) || 'board';
   return `${slug}-${name}@${scale}x.png`;
+}
+
+/**
+ * Nama berkas yang aman untuk unduhan/entri zip (spec-viewer-export-download): pemisah path,
+ * karakter ilegal Windows, dan karakter kontrol diganti `-`; titik dan spasi di tepi dibuang;
+ * sisanya (termasuk unicode) dipertahankan. Kosong → ''.
+ */
+export function safeFileName(name: string): string {
+  const clean = name
+    .replace(/[\\/:*?"<>|\p{Cc}\p{Cf}]+/gu, '-')
+    .replace(/^[.\s]+|[.\s]+$/g, '')
+    .slice(0, 120)
+    // Slice bisa membelah pasangan surrogate → high-surrogate yatim di ujung dibuang (encodeURIComponent melempar padanya).
+    .replace(/[\uD800-\uDBFF]$/, '')
+    .replace(/[.\s]+$/, '');
+  return clean;
+}
+
+/** Header `content-disposition` lampiran: `filename=` ASCII aman; non-ASCII lewat `filename*` (RFC 5987). */
+export function contentDisposition(filename: string): string {
+  const ascii = /^[\x20-\x7e]*$/.test(filename) ? filename : filename.replace(/[^\x20-\x7e]/g, '?');
+  const quoted = `attachment; filename="${ascii.replace(/"/g, "'")}"`;
+  return ascii === filename ? quoted : `${quoted}; filename*=UTF-8''${encodeURIComponent(filename)}`;
 }
 
 export function registerExportRoutes(app: FastifyInstance, { docs, store, render, icons, rooms }: ExportRoutesOptions): void {
@@ -219,5 +263,74 @@ export function registerExportRoutes(app: FastifyInstance, { docs, store, render
     }
     await writeFile(file, bytes);
     return reply.code(200).send({ ok: true, data: { path: file, bytes: bytes.length, dropped: dropped.map((d) => `${d.nodeId}.${d.prop}`) } });
+  });
+
+  // Ekspor seleksi sebagai unduhan browser (spec-viewer-export-download): render semua baris preset lalu
+  // kembalikan byte — satu berkas langsung (ekstensi asli) untuk satu baris, satu .zip (store, zip.ts)
+  // untuk multi. Tidak menulis ke disk (kebalikan /export-file); kelas error `folder tujuan tidak ada`
+  // tidak ada di sini. Resolusi dok/board/node dan kode error mengikuti /export-file.
+  app.post<{ Params: { slug: string } }>('/viewer/docs/:slug/export-download', async (req, reply) => {
+    const { slug } = req.params;
+    if (!SLUG_PATTERN.test(slug)) {
+      throw new LakarError('SCHEMA_INVALID', `slug tidak valid: ${JSON.stringify(slug)}`, { hint: `slug harus cocok pola ${SLUG_PATTERN.source}` });
+    }
+    const r = ExportDownloadBody.safeParse(req.body);
+    if (!r.success) {
+      throw new LakarError('SCHEMA_INVALID', r.error.issues.map((i) => `${i.path.join('.') || 'body'}: ${i.message}`).join('; '), { hint: EXPORT_DOWNLOAD_HINT });
+    }
+    const { boardId, nodeId, name, exports: rows } = r.data;
+    const stored = docs.get(slug) ?? rooms?.doc(slug) ?? (await peekDocument(store, slug));
+    if (!stored) throw notFound(`dokumen ${slug} tidak ada`, 'pakai slug dari GET /viewer/docs');
+    const doc = resolveDocument(stored);
+    const board = findBoard(doc, boardId);
+    if (!board) throw notFound(`board ${boardId} tidak ada di dokumen ${slug}`, 'pilih board lain');
+    const hit = nodeId === undefined ? undefined : locateNode(doc, nodeId);
+    if (nodeId !== undefined && (!hit || hit.board.id !== board.id)) {
+      throw notFound(`node ${nodeId} tidak ada di board ${boardId} dokumen ${slug}`, 'pilih node di dalam board itu');
+    }
+    const target = hit?.node ?? board;
+    const base = safeFileName(name ?? (slugify(target.name) || 'export')) || 'export';
+    for (const ref of iconRefs(board)) icons.canonical(ref.lib, ref.icon);
+    const used = new Set<string>();
+    const files: { name: string; data: Buffer; mime: string }[] = [];
+    for (const row of rows) {
+      let bytes: Buffer;
+      let mime: string;
+      if (row.format === 'svg') {
+        const ttype = (target as { type?: string }).type;
+        if (ttype !== 'path' && ttype !== 'frame' && ttype !== 'board') {
+          throw new LakarError('EXPORT_FAILED', `node ${ttype ?? 'ini'} tidak bisa diekspor sebagai SVG`, { hint: 'SVG mendukung path dan frame; pakai format png untuk layer ini' });
+        }
+        bytes = Buffer.from(vectorToSvg(target as Parameters<typeof vectorToSvg>[0]).svg, 'utf8');
+        mime = 'image/svg+xml';
+      } else {
+        const storedHit = nodeId === undefined ? undefined : locateNode(stored, nodeId);
+        const png = await render.screenshot(doc, board.id, { scale: row.scale, ...(storedHit && storedHit.node.id !== board.id ? { nodeId: storedHit.node.id } : {}) });
+        bytes = Buffer.from(png);
+        mime = 'image/png';
+      }
+      // Nama entri: <base><suffix>.<format>; nama kembar di dalam satu zip diberi -2, -3, …
+      const stem = `${base}${safeFileName(row.suffix)}`;
+      let fileName = `${stem}.${row.format}`;
+      for (let i = 2; used.has(fileName); i++) fileName = `${stem}-${i}.${row.format}`;
+      used.add(fileName);
+      files.push({ name: fileName, data: bytes, mime });
+    }
+    if (files.length === 1) {
+      const f = files[0]!;
+      return reply
+        .code(200)
+        .header('content-type', f.mime)
+        .header('content-disposition', contentDisposition(f.name))
+        .header('cache-control', 'no-store')
+        .send(f.data);
+    }
+    const entries: ZipEntry[] = files.map((f) => ({ path: f.name, contents: f.data }));
+    return reply
+      .code(200)
+      .header('content-type', 'application/zip')
+      .header('content-disposition', contentDisposition(`${base}.zip`))
+      .header('cache-control', 'no-store')
+      .send(Buffer.from(zipFiles(entries)));
   });
 }

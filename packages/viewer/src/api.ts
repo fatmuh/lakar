@@ -958,6 +958,49 @@ class ViewerClient {
     throw new ApiError(code, message, hint, res.status, extra);
   }
 
+  /**
+   * Ekspor seleksi sebagai unduhan browser (seksi Export tab Design, spec-viewer-export-download):
+   * POST /viewer/docs/:slug/export-download merender semua baris `exports` dan mengembalikan byte —
+   * satu berkas (ekstensi asli) untuk satu baris, satu `.zip` untuk multi. Nama file dari
+   * `content-disposition`. Tanpa sesi; error tetap AD-11 (JSON).
+   */
+  async exportDownload(
+    slug: string,
+    body: { boardId: string; nodeId?: string; name?: string; exports: readonly { scale: 1 | 2; format: 'png' | 'svg'; suffix: string }[] },
+  ): Promise<{ blob: Blob; filename: string }> {
+    let res: Response;
+    try {
+      res = await fetch(`/viewer/docs/${encodeURIComponent(slug)}/export-download`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+    } catch (e) {
+      setOffline(true);
+      throw new OfflineError(e instanceof Error ? e.message : String(e));
+    }
+    const type = res.headers.get('content-type') ?? '';
+    if (res.ok && !type.startsWith('application/json')) {
+      setOffline(false);
+      const fallback = body.exports.length === 1 ? `export.${body.exports[0]!.format}` : 'export.zip';
+      return { blob: await res.blob(), filename: exportFileName(res.headers.get('content-disposition'), fallback) };
+    }
+    let json: { ok?: boolean; error?: { code: string; message: string; hint: string } } | undefined;
+    try {
+      json = await res.json();
+    } catch {
+      json = undefined;
+    }
+    if (!json && (res.status === 502 || res.status === 504)) {
+      setOffline(true);
+      throw new OfflineError(`HTTP ${res.status}`);
+    }
+    setOffline(false);
+    const err = json?.error ?? { code: 'EXPORT_FAILED', message: `HTTP ${res.status}`, hint: '' };
+    const { code, message, hint, ...extra } = err;
+    throw new ApiError(code, message, hint, res.status, extra);
+  }
+
   #sessionId(): Promise<string> {
     this.#session ??= request<{ sessionId: string }>('POST', '/sessions', { client: CLIENT }).then(
       (d) => d.sessionId,
@@ -1194,8 +1237,17 @@ function pngUrl(base64: string): string {
   return URL.createObjectURL(new Blob([bytes], { type: 'image/png' }));
 }
 
-/** Nama file dari header `content-disposition` (`filename="…"`); tanpa nama → `fallback`. */
+/** Nama file dari header `content-disposition` (`filename*="UTF-8''…"` lebih dulu, lalu `filename="…"`); tanpa nama → `fallback`. */
 export function exportFileName(disposition: string | null, fallback: string): string {
+  const star = /filename\*=UTF-8''([^;]+)/i.exec(disposition ?? '')?.[1]?.trim();
+  if (star) {
+    try {
+      const decoded = decodeURIComponent(star);
+      if (decoded && !/[\\/]/.test(decoded)) return decoded;
+    } catch {
+      // persen-encoding rusak → jatuh ke filename=
+    }
+  }
   const m = /filename="([^"]+)"/i.exec(disposition ?? '') ?? /filename=([^;]+)/i.exec(disposition ?? '');
   const name = m?.[1]?.trim();
   return name && !/[\\/]/.test(name) ? name : fallback;

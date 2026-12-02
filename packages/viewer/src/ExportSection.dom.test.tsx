@@ -1,14 +1,23 @@
 // Seksi Export di tab Design (spec-design-panel-figma): baris preset ala Figma (skala ▾ + format ▾ + sufiks + −),
-// tujuan = folder + nama (akhiran ekstensi redup dari format), tombol Export sekunder, dan seksi Code terpisah
+// dua mode tujuan (spec-viewer-export-download) — browser: tanpa kolom Folder, satu POST /export-download lalu
+// unduhan `<a download>`; desktop (`__TAURI__`): kolom Folder + loop POST /export-file. Seksi Code terpisah
 // (select target + tombol "Export…" → onExportCode dengan target pilihan).
 import { waitFor } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { CodeSection, ExportSection } from './ExportSection';
 import { dom, renderUi } from './test/dom';
 
 const SEL = { boardId: 'Board001', nodeId: 'Frame01', name: 'Card Item' };
 
-describe('ExportSection — preset + save ke path', () => {
+/** Browser = tanpa __TAURI__; desktop = stub invoke. isDesktop dibaca saat render, jadi pasang sebelum renderUi. */
+const setTauri = () => {
+  (window as unknown as Record<string, unknown>).__TAURI__ = { core: { invoke: () => Promise.resolve() } };
+};
+afterEach(() => {
+  delete (window as unknown as Record<string, unknown>).__TAURI__;
+});
+
+describe('ExportSection — preset + unduhan browser (tanpa __TAURI__)', () => {
   it('tanpa seleksi: tombol Export nonaktif; dengan seleksi: dua preset default (PNG 2x, SVG 1x)', () => {
     const off = renderUi(<ExportSection slug="doc" sel={undefined} />);
     expect((off.getByRole('button', { name: /Export selection/ }) as HTMLButtonElement).disabled).toBe(true);
@@ -31,8 +40,50 @@ describe('ExportSection — preset + save ke path', () => {
     expect(t.getByRole('button', { name: /Export Card Item/ }).className).not.toContain('primary');
   });
 
-  it('klik Export → POST /export-file per preset dengan dir+name+scale+format; status menampilkan path tersimpan', async () => {
+  it('tanpa kolom Folder; klik Export → satu POST /export-download berisi semua preset; byte diunduh dengan nama dari content-disposition', async () => {
     const t = renderUi(<ExportSection slug="doc" sel={SEL} />);
+    expect(t.queryByLabelText('Save folder')).toBeNull();
+    dom().daemon.on('POST', /^\/viewer\/docs\/doc\/export-download$/, () => {
+      return new Response(new Uint8Array([80, 75, 3, 4]), {
+        status: 200,
+        headers: { 'content-type': 'application/zip', 'content-disposition': 'attachment; filename="card-item.zip"' },
+      });
+    });
+    const downloads: string[] = [];
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
+      downloads.push(this.download);
+    });
+    await t.user.click(t.getByRole('button', { name: /Export Card Item/ }));
+    await waitFor(() => expect(dom().daemon.find('POST', '/viewer/docs/doc/export-download')).toHaveLength(1));
+    const body = dom().daemon.find('POST', '/viewer/docs/doc/export-download')[0]!.body as Record<string, unknown>;
+    expect(body).toMatchObject({
+      boardId: 'Board001',
+      nodeId: 'Frame01',
+      name: 'card-item',
+      exports: [
+        { scale: 2, format: 'png', suffix: '@2x' },
+        { scale: 1, format: 'svg', suffix: '' },
+      ],
+    });
+    // Tidak ada pemanggilan route lama; unduhan dipicu dengan nama dari header; status tampil.
+    expect(dom().daemon.find('POST', '/viewer/docs/doc/export-file')).toHaveLength(0);
+    await waitFor(() => expect(downloads).toEqual(['card-item.zip']));
+    expect(await t.findByRole('status')).toHaveTextContent('Download started: card-item.zip');
+  });
+
+  it('error route → pesan AD-11 tampil; akhiran ".png" redup hanya bila semua preset satu format', async () => {
+    const t = renderUi(<ExportSection slug="doc" sel={SEL} />);
+    expect(t.container.querySelector('.export-ext')).toBeNull();
+    await t.user.click(t.getByRole('button', { name: /Export Card Item/ }));
+    await t.findByRole('alert');
+  });
+});
+
+describe('ExportSection — mode desktop (folder + export-file)', () => {
+  it('kolom Folder tampil; klik Export → POST /export-file per preset dengan dir+name+scale+format; status menampilkan path tersimpan', async () => {
+    setTauri();
+    const t = renderUi(<ExportSection slug="doc" sel={SEL} />);
+    expect(t.getByLabelText('Save folder')).toBeInTheDocument();
     dom().daemon.on('POST', /^\/viewer\/docs\/doc\/export-file$/, (req) => {
       const b = req.body as { name: string };
       return { path: `/home/u/Downloads/${b.name}.x`, bytes: 1, dropped: [] };
@@ -45,12 +96,14 @@ describe('ExportSection — preset + save ke path', () => {
     const bodies = dom().daemon.find('POST', '/viewer/docs/doc/export-file').map((r) => r.body as Record<string, unknown>);
     expect(bodies[0]).toMatchObject({ boardId: 'Board001', nodeId: 'Frame01', scale: 2, format: 'png', dir: '/tmp/out', name: 'card-item@2x' });
     expect(bodies[1]).toMatchObject({ boardId: 'Board001', nodeId: 'Frame01', scale: 1, format: 'svg', dir: '/tmp/out', name: 'card-item' });
+    // Jalur unduhan browser tidak dipakai.
+    expect(dom().daemon.find('POST', '/viewer/docs/doc/export-download')).toHaveLength(0);
     await t.findByRole('status');
   });
 
-  it('error route → pesan AD-11 tampil; akhiran ".png" redup hanya bila semua preset satu format', async () => {
+  it('error route → pesan AD-11 tampil', async () => {
+    setTauri();
     const t = renderUi(<ExportSection slug="doc" sel={SEL} />);
-    expect(t.container.querySelector('.export-ext')).toBeNull();
     await t.user.click(t.getByRole('button', { name: /Export Card Item/ }));
     await t.findByRole('alert');
   });

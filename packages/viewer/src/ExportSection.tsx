@@ -1,12 +1,16 @@
 // Seksi "Export" dan "Code" di tab Design (spec-design-panel-figma, desain design-panel-figma.pen): preset baris
 // ala Figma (skala ▾ + format ▾ + sufiks + −, "+" tambah preset), kolom tujuan (folder + nama; sufiks ekstensi
-// redup dari format), tombol "Export <nama>" sekunder penuh yang menulis ke disk lewat POST /viewer/docs/:slug/
-// export-file, row "Preview" (thumbnail lewat export PNG), dan seksi Code (select target + tombol "Export…" →
-// dialog Export code). Bekerja pada layer terpilih (seleksi tunggal); tanpa seleksi → dinonaktifkan.
-// Menu "···" pada baris preset FIGMA-ONLY (tak ada aksi nyata) — dihilangkan.
+// redup dari format), tombol "Export <nama>" sekunder penuh, row "Preview" (thumbnail lewat export PNG), dan
+// seksi Code (select target + tombol "Export…" → dialog Export code). Bekerja pada layer terpilih (seleksi
+// tunggal); tanpa seleksi → dinonaktifkan. Menu "···" FIGMA-ONLY (tak ada aksi nyata) — dihilangkan.
+// Dua mode tujuan (spec-viewer-export-download): desktop (`__TAURI__`) menulis ke disk lewat loop POST
+// /viewer/docs/:slug/export-file per preset (kolom Folder tampil); browser mengunduh lewat satu POST
+// /viewer/docs/:slug/export-download (tanpa kolom Folder — zip untuk multi) dan `<a download>`.
 import { useEffect, useState } from 'react';
 import { api, errorText } from './api';
 import { TARGET_LABEL, type CodegenTarget } from './codeExport';
+import { isDesktop } from './desktop';
+import { download } from './ExportPopover';
 import { Icon } from './icons';
 
 export type ExportSel = { boardId: string; nodeId: string; name: string };
@@ -22,7 +26,12 @@ const slugifyName = (s: string) =>
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-+|-+$/g, '') || 'export';
 
-type Status = { state: 'idle' } | { state: 'busy' } | { state: 'saved'; path: string } | { state: 'error'; message: string };
+type Status =
+  | { state: 'idle' }
+  | { state: 'busy' }
+  | { state: 'saved'; path: string }
+  | { state: 'downloaded'; filename: string }
+  | { state: 'error'; message: string };
 
 export function ExportSection({
   slug,
@@ -50,14 +59,28 @@ export function ExportSection({
     });
   }, [sel?.nodeId, sel?.name]);
 
+  // Mode tujuan tetap selama hidup jendela: __TAURI__ disuntik sebelum skrip jalan.
+  const desktop = isDesktop();
+
   const run = async () => {
-    if (!sel || !name.trim() || !dir.trim() || status.state === 'busy') return;
+    if (!sel || !name.trim() || (desktop && !dir.trim()) || status.state === 'busy') return;
     setStatus({ state: 'busy' });
     try {
-      for (const p of presets) {
-        const fileName = `${name.trim()}${p.suffix}`;
-        const r = await api.exportFile(slug, { boardId: sel.boardId, nodeId: sel.nodeId, scale: p.scale, format: p.format, dir: dir.trim(), name: fileName });
-        setStatus({ state: 'saved', path: r.path });
+      if (desktop) {
+        for (const p of presets) {
+          const fileName = `${name.trim()}${p.suffix}`;
+          const r = await api.exportFile(slug, { boardId: sel.boardId, nodeId: sel.nodeId, scale: p.scale, format: p.format, dir: dir.trim(), name: fileName });
+          setStatus({ state: 'saved', path: r.path });
+        }
+      } else {
+        const { blob, filename } = await api.exportDownload(slug, {
+          boardId: sel.boardId,
+          nodeId: sel.nodeId,
+          name: name.trim(),
+          exports: presets.map((p) => ({ scale: p.scale, format: p.format, suffix: p.suffix })),
+        });
+        download(blob, filename);
+        setStatus({ state: 'downloaded', filename });
       }
     } catch (e) {
       setStatus({ state: 'error', message: errorText(e) });
@@ -150,10 +173,12 @@ export function ExportSection({
             </div>
           ))}
           <div className="export-dest">
-            <label className="export-dest-row">
-              <span className="export-dest-label">Folder</span>
-              <input className="input" value={dir} spellCheck={false} aria-label="Save folder" onChange={(e) => setDir(e.currentTarget.value)} />
-            </label>
+            {desktop && (
+              <label className="export-dest-row">
+                <span className="export-dest-label">Folder</span>
+                <input className="input" value={dir} spellCheck={false} aria-label="Save folder" onChange={(e) => setDir(e.currentTarget.value)} />
+              </label>
+            )}
             <label className="export-dest-row">
               <span className="export-dest-label">Name</span>
               <span className="export-dest-input">
@@ -166,7 +191,7 @@ export function ExportSection({
           <button
             type="button"
             className="btn export-run"
-            disabled={!sel || !name.trim() || !dir.trim() || status.state === 'busy'}
+            disabled={!sel || !name.trim() || (desktop && !dir.trim()) || status.state === 'busy'}
             onClick={run}
             title={!sel ? 'Select a layer to export' : undefined}
           >
@@ -183,6 +208,14 @@ export function ExportSection({
               <Icon name="circleCheck" size={13} />
               <span>
                 Saved: <span className="mono">{status.path}</span>
+              </span>
+            </div>
+          )}
+          {status.state === 'downloaded' && (
+            <div className="export-note" role="status">
+              <Icon name="circleCheck" size={13} />
+              <span>
+                Download started: <span className="mono">{status.filename}</span>
               </span>
             </div>
           )}
