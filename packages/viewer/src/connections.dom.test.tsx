@@ -468,11 +468,10 @@ describe('Lakar Cloud — alur', () => {
     expect(cloudCard().querySelectorAll('.cloud-btn')).toHaveLength(0);
     const input = cloudCard().querySelector<HTMLInputElement>('.cloud-email input')!;
     await user.type(input, 'adi@example.com');
-    await user.click(cloudButtons().find((b) => b.textContent === 'Email me a sign-in link')!);
+    await user.click(cloudButtons().find((b) => b.textContent === 'Prefer a link? Email me a link instead')!);
     await waitFor(() => expect(cloudCard().textContent).toContain('Check your email — link sent to adi@example.com'));
-    expect(dom().daemon.find('POST', '/viewer/auth/start')[0]!.body).toEqual({ provider: 'email', email: 'adi@example.com' });
-    await user.click(cloudButtons().find((b) => b.textContent === 'Resend')!);
-    await waitFor(() => expect(dom().daemon.find('POST', '/viewer/auth/start')).toHaveLength(2));
+    expect(dom().daemon.find('POST', '/viewer/auth/start')[0]!.body).toEqual({ provider: 'email', email: 'adi@example.com', method: 'link' });
+    expect(cloudButtons().find((b) => b.textContent?.startsWith('Resend in '))?.disabled).toBe(true);
   });
 
   it('sent → "Use a different email" kembali ke tombol dengan email terisi', async () => {
@@ -483,7 +482,7 @@ describe('Lakar Cloud — alur', () => {
     await cloudLoaded();
     const input = cloudCard().querySelector<HTMLInputElement>('.cloud-email input')!;
     await user.type(input, 'salah@example.com');
-    await user.click(cloudButtons().find((b) => b.textContent === 'Email me a sign-in link')!);
+    await user.click(cloudButtons().find((b) => b.textContent === 'Prefer a link? Email me a link instead')!);
     await waitFor(() => expect(cloudCard().textContent).toContain('Check your email'));
     await user.click(cloudButtons().find((b) => b.textContent === 'Use a different email')!);
     // Kembali ke fase `out`: form + tombol provider lagi, email lama tetap terisi.
@@ -504,5 +503,67 @@ describe('Lakar Cloud — alur', () => {
     await user.click(cloudButtons().find((b) => b.textContent === 'Sign out')!);
     await waitFor(() => expect(dom().daemon.find('POST', '/viewer/auth/logout')).toHaveLength(1));
     await waitFor(() => expect(cloudCard().querySelector('.cloud-providers')).not.toBeNull());
+  });
+});
+
+describe('Lakar Cloud — OTP compact', () => {
+  const typeEmailAndSendCode = async (user: ReturnType<typeof renderUi>['user'], email = 'adi@example.com') => {
+    const input = cloudCard().querySelector<HTMLInputElement>('.cloud-email input')!;
+    await user.type(input, email);
+    await user.click(cloudButtons().find((b) => b.textContent === 'Email me a code')!);
+    await waitFor(() => expect(cloudCard().textContent).toContain(`Enter the 6-digit code sent to ${email}`));
+  };
+
+  it('Send code → method otp, pill Code sent, kotak compact 36×40; digit ke-6 memanggil verify in-place', async () => {
+    daemon();
+    cloudStatus(() => ({ signedIn: false, configured: true, providers: ['email'] }));
+    dom().daemon.on('POST', '/viewer/auth/start', () => ({ sent: true }));
+    dom().daemon.on('POST', '/viewer/auth/otp/verify', () => ({ signedIn: true, user: CLOUD_USER }));
+    const { user } = renderUi(<Connections />);
+    await cloudLoaded();
+    expect(cloudCard().querySelector('.status-pill')!.textContent).toBe('Signed out');
+    await typeEmailAndSendCode(user);
+    expect(dom().daemon.find('POST', '/viewer/auth/start')[0]!.body).toEqual({ provider: 'email', email: 'adi@example.com', method: 'otp' });
+    expect(cloudCard().querySelector('.status-pill')!.textContent).toBe('Code sent');
+    expect(cloudCard().querySelector('.otp-input.compact')).not.toBeNull();
+    await user.type(cloudCard().querySelector<HTMLInputElement>('input[aria-label="Sign-in code"]')!, '482913');
+    await waitFor(() => expect(dom().daemon.find('POST', '/viewer/auth/otp/verify')).toHaveLength(1));
+    expect(dom().daemon.find('POST', '/viewer/auth/otp/verify')[0]!.body).toEqual({ email: 'adi@example.com', code: '482913' });
+  });
+
+  it('wrong-code compact → strip error kartu berisi copy tries-left dan kotak danger; edit membersihkan state', async () => {
+    daemon();
+    cloudStatus(() => ({ signedIn: false, configured: true, providers: ['email'] }));
+    dom().daemon.on('POST', '/viewer/auth/start', () => ({ sent: true }));
+    dom().daemon.on(
+      'POST',
+      '/viewer/auth/otp/verify',
+      () =>
+        new Response(JSON.stringify({ ok: false, error: { code: 'OTP_INVALID', message: 'wrong', hint: '', retryable: false, triesLeft: 4 } }), {
+          status: 401,
+          headers: { 'content-type': 'application/json' },
+        }),
+    );
+    const { user } = renderUi(<Connections />);
+    await cloudLoaded();
+    await typeEmailAndSendCode(user);
+    await user.type(cloudCard().querySelector<HTMLInputElement>('input[aria-label="Sign-in code"]')!, '000000');
+    await waitFor(() => expect(cloudCard().querySelector('[role="alert"]')!.textContent).toContain('That code didn’t work. Check the email and try again — 4 tries left'));
+    expect(cloudCard().querySelector('.otp-input')!.className).toContain('error');
+  });
+
+  it('Use the link instead berpindah ke state Link sent tanpa POST ulang; Enter a code instead kembali', async () => {
+    daemon();
+    cloudStatus(() => ({ signedIn: false, configured: true, providers: ['email'] }));
+    dom().daemon.on('POST', '/viewer/auth/start', () => ({ sent: true }));
+    const { user } = renderUi(<Connections />);
+    await cloudLoaded();
+    await typeEmailAndSendCode(user);
+    await user.click(cloudButtons().find((b) => b.textContent === 'Use the link instead')!);
+    await waitFor(() => expect(cloudCard().querySelector('.status-pill')!.textContent).toBe('Link sent'));
+    expect(dom().daemon.find('POST', '/viewer/auth/start')).toHaveLength(1);
+    await user.click(cloudButtons().find((b) => b.textContent === 'Enter a code instead')!);
+    await waitFor(() => expect(cloudCard().querySelector('.status-pill')!.textContent).toBe('Code sent'));
+    expect(dom().daemon.find('POST', '/viewer/auth/start')).toHaveLength(1);
   });
 });

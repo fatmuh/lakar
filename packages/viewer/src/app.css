@@ -12097,3 +12097,165 @@ button.panel-tab:hover {
     animation-name: compare-fade;
   }
 }
+
+/* ---- OTP sign-in (spec-signin-otp-choice): satu input asli tak terlihat di atas enam kotak.
+   Kotak gate 44×52, compact 36×40, gap 8px dan pemisah 3·3. Shake dimatikan oleh reduced-motion. ---- */
+.otp-input {
+  position: relative;
+  width: max-content;
+  max-width: 100%;
+}
+.otp-input input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  border: 0;
+  padding: 0;
+  cursor: text;
+}
+.otp-input input:disabled {
+  cursor: default;
+}
+.otp-boxes {
+  display: flex;
+  gap: 8px;
+  pointer-events: none;
+}
+.otp-box {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 52px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--input);
+  color: var(--text-primary);
+  font: 600 22px/1 var(--font-mono);
+  transition: border-color 120ms ease, background 120ms ease, color 150ms ease, opacity 120ms ease;
+}
+.otp-box.split {
+  margin-right: 8px;
+}
+.otp-input:focus-within .otp-box {
+  border-color: var(--accent);
+}
+.otp-input.error .otp-box {
+  border: 1.5px solid var(--danger);
+  background: var(--danger-soft);
+  color: var(--danger);
+  animation: otp-shake 180ms ease;
+}
+.otp-input.success .otp-box {
+  border-color: var(--success);
+  background: var(--success-soft);
+  color: var(--success);
+}
+.otp-input.verifying .otp-boxes {
+  opacity: 0.6;
+}
+.otp-input.disabled .otp-box {
+  opacity: 0.55;
+}
+.otp-input.compact .otp-box {
+  width: 36px;
+  height: 40px;
+  border-radius: 7px;
+  font-size: 18px;
+}
+@keyframes otp-shake {
+  0%, 100% { transform: translateX(0); }
+  25% { transform: translateX(-6px); }
+  75% { transform: translateX(6px); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .otp-input.error .otp-box { animation: none; }
+}
+/* Text button 28px (label 12px) — aksi sekunder method email. */
+.text-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 28px;
+  padding: 0 4px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--accent);
+  font: 500 12px var(--font-ui);
+  cursor: pointer;
+}
+.text-btn:hover:not(:disabled) {
+  background: var(--accent-soft);
+}
+.text-btn:disabled {
+  color: var(--text-muted);
+  cursor: default;
+  opacity: 0.45;
+}
+.onboarding-email-hintrow {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+.onboarding-email-hintrow .onboarding-hint {
+  flex: 1;
+}
+.onboarding-email-hintrow .text-btn {
+  flex: none;
+  margin-top: -4px;
+}
+.onboarding-otp-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 28px;
+}
+.onboarding-otp-expiry {
+  color: var(--text-muted);
+  font-size: 12px;
+}
+.onboarding-otp-expiry.warning {
+  color: var(--warning);
+}
+.onboarding-otp-expiry.danger {
+  color: var(--danger);
+}
+.onboarding-text-link {
+  align-self: flex-start;
+}
+
+/* Compact OTP di kartu Connections: expiry duduk di kanan baris kode; aksi dibungkus rapat. */
+.cloud-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.cloud-otp-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.cloud-otp-expiry {
+  margin-left: auto;
+  color: var(--text-muted);
+  font-size: 11px;
+  white-space: nowrap;
+}
+.cloud-otp-expiry.warning {
+  color: var(--warning);
+}
+.cloud-otp-expiry.danger {
+  color: var(--danger);
+}
+.cloud-email {
+  flex-wrap: wrap;
+}
+.cloud-email .text-btn {
+  flex-basis: 100%;
+  justify-content: flex-start;
+}

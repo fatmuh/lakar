@@ -124,3 +124,39 @@ export const sessionExpired = {
     }
   },
 };
+
+// ---- OTP 6 digit (spec-signin-otp-choice) ----
+
+/** Copy offline berbasis navigator.onLine — metode dinonaktifkan, bukan dihilangkan. */
+export const OFFLINE_SIGNIN_COPY = 'You’re offline. Connect to the internet to get a sign-in code or link.';
+
+export type OtpIssueKind = 'wrong' | 'locked' | 'expired' | 'rate-limited' | 'network' | 'generic';
+export type OtpIssue = { kind: OtpIssueKind; triesLeft?: number };
+
+/** Klasifikasi error verify OTP yang diteruskan daemon dari cloud (shape error tetap utuh). */
+export function otpIssueOf(e: unknown): OtpIssue {
+  if (e instanceof ApiError) {
+    if (e.code === 'OTP_INVALID') {
+      const n = e.extra.triesLeft;
+      return { kind: 'wrong', ...(typeof n === 'number' ? { triesLeft: n } : {}) };
+    }
+    if (e.code === 'OTP_LOCKED') return { kind: 'locked' };
+    if (e.code === 'OTP_EXPIRED') return { kind: 'expired' };
+  }
+  if (isRateLimited(e) || (e instanceof ApiError && e.status === 429)) return { kind: 'rate-limited' };
+  if (isNetworkError(e)) return { kind: 'network' };
+  return { kind: 'generic' };
+}
+
+/** Copy layar OTP — detail teknis tidak pernah mentah; wrong-code membawa sisa percobaan. */
+export function otpIssueText(issue: OtpIssue): string {
+  if (issue.kind === 'wrong') {
+    const left = issue.triesLeft ?? 0;
+    return `That code didn’t work. Check the email and try again — ${left} ${left === 1 ? 'try' : 'tries'} left`;
+  }
+  if (issue.kind === 'locked') return 'Too many wrong tries. That code and link no longer work.';
+  if (issue.kind === 'expired') return 'That code expired. Email yourself a new code to continue.';
+  if (issue.kind === 'rate-limited') return `${GATE_ERRORS.ratelimit} The code you already have still works until it expires.`;
+  if (issue.kind === 'network') return GATE_ERRORS.network;
+  return 'That code couldn’t be verified. Try again.';
+}

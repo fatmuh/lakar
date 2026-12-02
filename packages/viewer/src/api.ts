@@ -169,8 +169,10 @@ export type AuthStatus = {
   onboarding?: { signin: 'pending' | 'skipped' | 'completed' | 'disabled' };
 };
 /** Body `POST /viewer/auth/start`: OAuth (`google`/`github`) → `{url}` untuk dibuka di browser sistem; magic link (`email`) → `{sent:true}`. */
-export type AuthStartBody = { provider: 'google' | 'github' } | { provider: 'email'; email: string };
+export type AuthStartBody = { provider: 'google' | 'github' } | { provider: 'email'; email: string; method?: 'otp' | 'link' };
 export type AuthStartResult = { url: string } | { sent: true };
+/** Hasil verifikasi OTP daemon — session sudah tersimpan di daemon saat promise ini resolve. */
+export type AuthOtpVerifyResult = { signedIn: true; user: CloudUser };
 
 // ---- Share link (plan-share-link-ui): proxy daemon → @lakar/api; kunci cloud hanya di daemon. ----
 
@@ -245,6 +247,8 @@ export class ApiError extends Error {
     message: string,
     readonly hint: string,
     readonly status: number,
+    /** Field error tambahan dari daemon/cloud (mis. `triesLeft` OTP) — tidak pernah diperlukan ada. */
+    readonly extra: Record<string, unknown> = {},
   ) {
     super(message);
   }
@@ -300,7 +304,7 @@ async function request<T>(method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE', p
     setOffline(true);
     throw new OfflineError(e instanceof Error ? e.message : String(e));
   }
-  let json: { ok: boolean; data?: T; error?: { code: string; message: string; hint: string } };
+  let json: { ok: boolean; data?: T; error?: { code: string; message: string; hint: string } & Record<string, unknown> };
   try {
     json = await res.json();
   } catch {
@@ -315,7 +319,8 @@ async function request<T>(method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE', p
   setOffline(false);
   if (!json.ok) {
     const err = json.error ?? { code: 'EXEC_ERROR', message: `HTTP ${res.status}`, hint: '' };
-    throw new ApiError(err.code, err.message, err.hint, res.status);
+    const { code, message, hint, ...extra } = err;
+    throw new ApiError(code, message, hint, res.status, extra);
   }
   return json.data as T;
 }
@@ -910,7 +915,8 @@ class ViewerClient {
     }
     setOffline(false);
     const err = json?.error ?? { code: 'EXPORT_FAILED', message: `HTTP ${res.status}`, hint: '' };
-    throw new ApiError(err.code, err.message, err.hint, res.status);
+    const { code, message, hint, ...extra } = err;
+    throw new ApiError(code, message, hint, res.status, extra);
   }
 
   /**
@@ -948,7 +954,8 @@ class ViewerClient {
     }
     setOffline(false);
     const err = json?.error ?? { code: 'EXPORT_FAILED', message: `HTTP ${res.status}`, hint: '' };
-    throw new ApiError(err.code, err.message, err.hint, res.status);
+    const { code, message, hint, ...extra } = err;
+    throw new ApiError(code, message, hint, res.status, extra);
   }
 
   #sessionId(): Promise<string> {
@@ -1099,7 +1106,8 @@ class ViewerClient {
     setOffline(false);
     if (json?.ok && json.data) return json.data;
     const err = json?.error ?? { code: res.status === 413 ? 'SCHEMA_INVALID' : 'EXEC_ERROR', message: res.status === 413 ? 'Image is larger than 20 MB' : `HTTP ${res.status}`, hint: '' };
-    throw new ApiError(err.code, err.message, err.hint, res.status);
+    const { code, message, hint, ...extra } = err;
+    throw new ApiError(code, message, hint, res.status, extra);
   }
 
   /** Cari ikon katalog (POST /icons/search, butuh sesi; tanpa dokumen aktif). Sesi hilang → buat ulang sekali. */
@@ -1138,6 +1146,11 @@ class ViewerClient {
    */
   authStart(body: AuthStartBody): Promise<AuthStartResult> {
     return request<AuthStartResult>('POST', '/viewer/auth/start', body);
+  }
+
+  /** Verifikasi kode OTP 6 digit (POST /viewer/auth/otp/verify); berhasil = sign-in selesai di tempat. */
+  authOtpVerify(body: { email: string; code: string }): Promise<AuthOtpVerifyResult> {
+    return request<AuthOtpVerifyResult>('POST', '/viewer/auth/otp/verify', body);
   }
 
   /** Sign out (POST /viewer/auth/logout): hapus session lokal + revoke di service. Idempoten. */

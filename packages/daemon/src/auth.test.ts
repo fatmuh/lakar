@@ -355,6 +355,115 @@ describe('POST /viewer/auth/start', () => {
   });
 });
 
+
+describe('POST /viewer/auth/otp/verify', () => {
+  const failBody = (status: number, error: Record<string, unknown>) =>
+    new Response(JSON.stringify({ ok: false, error }), { status, headers: { 'content-type': 'application/json' } });
+
+  /** Start OTP tiruan; mengembalikan calls cloud supaya state/nonce bisa diperiksa. */
+  const startOtp = async (t: Ctx, calls: { url: string; init?: RequestInit }[]) => {
+    const r = await t.post('/viewer/auth/start', { provider: 'email', email: 'adi@example.com', method: 'otp' });
+    expect(r.statusCode, r.body).toBe(200);
+    expect(r.json().data).toEqual({ sent: true });
+    const send = calls.find((c) => c.url.endsWith('/api/auth/otp'))!;
+    const body = JSON.parse(send.init!.body as string);
+    expect(body.email).toBe('adi@example.com');
+    const returnTo = new URL(body.return_to);
+    expect(body.state).toBe(returnTo.searchParams.get('state'));
+    return body.state as string;
+  };
+
+  it('method otp memakai /api/auth/otp; verify {email,code} meneruskan state yang sama lalu menyimpan session tanpa browser round-trip', async () => {
+    const t = await setup();
+    vi.stubEnv('LAKAR_CLOUD_URL', 'https://api.example');
+    const calls: { url: string; init?: RequestInit }[] = [];
+    vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+      calls.push({ url, init });
+      if (url.endsWith('/api/auth/providers')) return okJson({ providers: ['email'] });
+      if (url.endsWith('/api/auth/otp/verify')) return okJson({ token: 'sess-token-otp', expiresAt: new Date(Date.now() + 60_000).toISOString() });
+      if (url.endsWith('/api/auth/me')) return okJson({ user: USER });
+      return okJson({ sent: true });
+    });
+    const state = await startOtp(t, calls);
+    const r = await t.post('/viewer/auth/otp/verify', { email: 'adi@example.com', code: '482913' });
+    expect(r.statusCode, r.body).toBe(200);
+    expect(r.json().data).toEqual({ signedIn: true, user: USER });
+    const verify = calls.find((c) => c.url.endsWith('/api/auth/otp/verify'))!;
+    expect(JSON.parse(verify.init!.body as string)).toEqual({ email: 'adi@example.com', code: '482913', state });
+    const me = calls.find((c) => c.url.endsWith('/api/auth/me'))!;
+    expect((me.init!.headers as Record<string, string>).authorization).toBe('Bearer sess-token-otp');
+    expect(await t.daemon.cloudSession.load()).toEqual({ token: 'sess-token-otp', user: USER });
+    expect(await t.daemon.onboarding.load()).toMatchObject({ signin: 'completed', via: 'email' });
+    expect(t.events.filter((e) => e.type === 'auth')).toEqual([expect.objectContaining({ type: 'auth', auth: { signedIn: true, user: USER, onboarding: 'completed' } })]);
+  });
+
+  it('OTP_INVALID cloud diteruskan utuh (code+triesLeft+status 401) dan TIDAK membakar nonce — percobaan berikut masih bisa sukses', async () => {
+    const t = await setup();
+    vi.stubEnv('LAKAR_CLOUD_URL', 'https://api.example');
+    let failures = 1;
+    vi.stubGlobal('fetch', async (url: string) => {
+      if (url.endsWith('/api/auth/providers')) return okJson({ providers: ['email'] });
+      if (url.endsWith('/api/auth/otp/verify') && failures-- > 0) {
+        return failBody(401, { code: 'OTP_INVALID', message: 'kode salah', hint: 'coba lagi', retryable: false, triesLeft: 4 });
+      }
+      if (url.endsWith('/api/auth/otp/verify')) return okJson({ token: 'sess-token-otp' });
+      if (url.endsWith('/api/auth/me')) return okJson({ user: USER });
+      return okJson({ sent: true });
+    });
+    const calls: { url: string; init?: RequestInit }[] = [];
+    // calls dibuat ulang manual lewat wrapper di atas tidak diperlukan — cukup start.
+    vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+      calls.push({ url, init });
+      if (url.endsWith('/api/auth/providers')) return okJson({ providers: ['email'] });
+      if (url.endsWith('/api/auth/otp/verify') && failures-- > 0) {
+        return failBody(401, { code: 'OTP_INVALID', message: 'kode salah', hint: 'coba lagi', retryable: false, triesLeft: 4 });
+      }
+      if (url.endsWith('/api/auth/otp/verify')) return okJson({ token: 'sess-token-otp' });
+      if (url.endsWith('/api/auth/me')) return okJson({ user: USER });
+      return okJson({ sent: true });
+    });
+    await startOtp(t, calls);
+    const bad = await t.post('/viewer/auth/otp/verify', { email: 'adi@example.com', code: '000000' });
+    expect(bad.statusCode).toBe(401);
+    expect(bad.json().error).toMatchObject({ code: 'OTP_INVALID', message: 'kode salah', hint: 'coba lagi', retryable: false, triesLeft: 4 });
+    const good = await t.post('/viewer/auth/otp/verify', { email: 'adi@example.com', code: '482913' });
+    expect(good.statusCode, good.body).toBe(200);
+  });
+
+  it('OTP_LOCKED/OTP_EXPIRED/rate-limit cloud tetap terbedakan; tanpa start untuk email → 401 lokal', async () => {
+    const t = await setup();
+    vi.stubEnv('LAKAR_CLOUD_URL', 'https://api.example');
+    vi.stubGlobal('fetch', async (url: string) => {
+      if (url.endsWith('/api/auth/providers')) return okJson({ providers: ['email'] });
+      if (url.endsWith('/api/auth/otp/verify')) return failBody(401, { code: 'OTP_LOCKED', message: 'locked', hint: 'resend', retryable: false, triesLeft: 0 });
+      return okJson({ sent: true });
+    });
+    const missing = await t.post('/viewer/auth/otp/verify', { email: 'belum@mulai.test', code: '123456' });
+    expect(missing.statusCode).toBe(401);
+    expect(missing.json().error.code).toBe('UNAUTHORIZED');
+
+    const r = await t.post('/viewer/auth/start', { provider: 'email', email: 'adi@example.com', method: 'otp' });
+    expect(r.statusCode).toBe(200);
+    const locked = await t.post('/viewer/auth/otp/verify', { email: 'adi@example.com', code: '123456' });
+    expect(locked.statusCode).toBe(401);
+    expect(locked.json().error).toMatchObject({ code: 'OTP_LOCKED', triesLeft: 0 });
+  });
+
+  it('method default link tetap memakai /api/auth/magic (kompatibel mundur)', async () => {
+    const t = await setup();
+    vi.stubEnv('LAKAR_CLOUD_URL', 'https://api.example');
+    const calls: string[] = [];
+    vi.stubGlobal('fetch', async (url: string) => {
+      calls.push(url);
+      return url.endsWith('/api/auth/providers') ? okJson({ providers: ['email'] }) : okJson({ sent: true });
+    });
+    const r = await t.post('/viewer/auth/start', { provider: 'email', email: 'adi@example.com' });
+    expect(r.statusCode).toBe(200);
+    expect(calls.some((u) => u.endsWith('/api/auth/magic'))).toBe(true);
+    expect(calls.some((u) => u.endsWith('/api/auth/otp'))).toBe(false);
+  });
+});
+
 describe('GET /viewer/auth/callback', () => {
   it('HTML kecil: JS membaca #token + ?state, replaceState membersihkan URL, lalu POST /viewer/auth/session; token tidak ada di markup', async () => {
     const t = await setup();

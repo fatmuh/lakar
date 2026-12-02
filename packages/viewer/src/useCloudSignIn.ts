@@ -8,7 +8,9 @@ import { GATE_ERRORS } from './cloudAuth';
 import { isDesktop, openExternal } from './desktop';
 
 /** Fase alur sign-in: tombol (out) → menunggu callback browser (waiting) → magic link terkirim (sent). */
-export type SignInPhase = 'out' | 'waiting' | 'sent';
+export type SignInPhase = 'out' | 'waiting' | 'sent' | 'otp-sent';
+/** Hasil aksi sign-in — error asli tetap tersedia untuk klasifikasi UI (OTP/rate-limit/offline). */
+export type SignInResult = { ok: true } | { ok: false; error: unknown };
 
 export type CloudSignInOptions = {
   /** Pemetaan error → teks UI (Connections: `errorText` teknis; gate: `gateErrorText` copy). */
@@ -34,8 +36,12 @@ export type CloudSignIn = {
   start: (provider: 'google' | 'github') => Promise<void>;
   /** Buka ulang URL OAuth terakhir ("Open browser again" — nonce valid 15 menit). */
   reopen: () => Promise<void>;
-  /** Kirim magic link ke alamat; fase → `sent` saat berhasil. */
-  sendLink: (to: string) => Promise<void>;
+  /** Kirim email sign-in lalu tampilkan layar magic link; fase → `sent` saat berhasil. */
+  sendLink: (to: string) => Promise<SignInResult>;
+  /** Kirim email sign-in yang sama lalu tampilkan layar kode; fase → `otp-sent` saat berhasil. */
+  sendCode: (to: string) => Promise<SignInResult>;
+  /** Verifikasi kode OTP; berhasil = daemon sudah menyimpan session (SSE auth menyusul). */
+  verifyOtp: (code: string) => Promise<SignInResult>;
   /** Kembali ke fase `out` (Cancel waiting / "Use a different email"). */
   cancel: () => void;
   /** Bersihkan semua state (sign-out selesai). */
@@ -98,18 +104,40 @@ export function useCloudSignIn(opts: CloudSignInOptions = {}): CloudSignIn {
     else window.open(url, '_blank');
   };
 
-  /** Magic link: `{sent:true}` → fase `sent` (email tujuan disimpan untuk Resend — tanpa polling). */
-  const sendLink = async (to: string) => {
+  /** Email sign-in: SATU email service selalu membawa kode + magic link. `method` hanya memilih
+   *  layar yang dibuka dulu; berpindah "Use the link instead"/"Enter a code instead" tidak mengirim ulang. */
+  const sendEmail = async (to: string, method: 'link' | 'otp'): Promise<SignInResult> => {
     const target = to.trim();
-    if (busy || !target) return;
+    if (busy || !target) return { ok: false, error: new Error('empty email') };
     setBusy('email');
     setError(undefined);
     try {
-      await api.authStart({ provider: 'email', email: target });
+      await api.authStart({ provider: 'email', email: target, method });
       setSentTo(target);
-      setPhase('sent');
+      setPhase(method === 'otp' ? 'otp-sent' : 'sent');
+      return { ok: true };
     } catch (e) {
       setError(formatError(e));
+      return { ok: false, error: e };
+    } finally {
+      setBusy(undefined);
+    }
+  };
+
+  const sendLink = (to: string) => sendEmail(to, 'link');
+  const sendCode = (to: string) => sendEmail(to, 'otp');
+
+  /** Verify in-place: respons sukses berarti session sudah dibuat daemon — tanpa callback browser. */
+  const verifyOtp = async (code: string): Promise<SignInResult> => {
+    if (busy || !sentTo) return { ok: false, error: new Error('no otp sign-in pending') };
+    setBusy('otp');
+    setError(undefined);
+    try {
+      await api.authOtpVerify({ email: sentTo, code });
+      return { ok: true };
+    } catch (e) {
+      setError(formatError(e));
+      return { ok: false, error: e };
     } finally {
       setBusy(undefined);
     }
@@ -125,5 +153,5 @@ export function useCloudSignIn(opts: CloudSignInOptions = {}): CloudSignIn {
     setError(undefined);
   };
 
-  return { phase, setPhase, busy, error, setError, sentTo, waitingProvider, start, reopen, sendLink, cancel, reset };
+  return { phase, setPhase, busy, error, setError, sentTo, waitingProvider, start, reopen, sendLink, sendCode, verifyOtp, cancel, reset };
 }

@@ -31,14 +31,15 @@ import {
   type HarnessState,
   type McpServerConfig,
 } from './api';
-import { initialsOf, sessionExpired } from './cloudAuth';
+import { OFFLINE_SIGNIN_COPY, initialsOf, isRateLimited, otpIssueOf, otpIssueText, sessionExpired, type OtpIssue } from './cloudAuth';
 import { useCloudSignIn } from './useCloudSignIn';
 import { Menu, type Item } from './FileMenu';
 import { isDesktop, openExternal } from './desktop';
 import { HARNESSES, groupHarnesses, nonDefaultPort } from './harnesses';
 import { HARNESS_LOGOS } from './harnessLogos';
-import { useNow, useRetry } from './hooks';
+import { useNow, useOnline, useRetry } from './hooks';
 import { Icon } from './icons';
+import { OtpCodeInput } from './OtpCodeInput';
 import { agentRows } from './live';
 import { Modal } from './NewFileDialog';
 
@@ -106,7 +107,12 @@ function CloudAuthCard() {
   const [loadError, setLoadError] = useState<string | undefined>(undefined);
   const [email, setEmail] = useState('');
   const [signingOut, setSigningOut] = useState(false);
-  const { phase, busy, error, setError, sentTo, start, sendLink, cancel, reset } = useCloudSignIn();
+  const { phase, busy, error, setError, sentTo, start, sendLink, sendCode, verifyOtp, cancel, reset, setPhase } = useCloudSignIn();
+  const online = useOnline();
+  const [otpIssue, setOtpIssue] = useState<OtpIssue | undefined>(undefined);
+  const [otpReset, setOtpReset] = useState(0);
+  const [lastSentAt, setLastSentAt] = useState(0);
+  const [resendLockedUntil, setResendLockedUntil] = useState(0);
 
   const load = useCallback(() => {
     api.authStatus().then(
@@ -148,6 +154,39 @@ function CloudAuthCard() {
       setSigningOut(false);
       load();
     }
+  };
+
+  const now = useNow(phase === 'otp-sent' || phase === 'sent' ? 1000 : 60_000);
+  const resendIn = Math.max(0, resendLockedUntil - now);
+  const otpLeft = Math.max(0, 10 * 60_000 - (now - lastSentAt));
+  const otpClockExpired = phase === 'otp-sent' && lastSentAt > 0 && otpLeft === 0;
+  const mmss = (ms: number) => {
+  const total = Math.ceil(ms / 1000);
+  return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, '0')}`;
+};
+
+  /** Kirim ulang dari kartu compact — method menentukan layar yang tetap ditampilkan. */
+  const sendEmail = async (method: 'otp' | 'link') => {
+    const r = method === 'otp' ? await sendCode(email) : await sendLink(email);
+    if (r.ok) {
+      const at = Date.now();
+      setLastSentAt(at);
+      setResendLockedUntil(at + 30_000);
+      setOtpIssue(undefined);
+      setOtpReset((n) => n + 1);
+    } else if (isRateLimited(r.error)) {
+      setResendLockedUntil(Date.now() + 60_000);
+    }
+  };
+
+  const verify = async (code: string) => {
+    setOtpIssue(undefined);
+    const r = await verifyOtp(code);
+    if (r.ok) return;
+    const issue = otpIssueOf(r.error);
+    setOtpIssue(issue);
+    setError(otpIssueText(issue));
+    if (issue.kind === 'locked' || issue.kind === 'expired') setOtpReset((n) => n + 1);
   };
 
   const providers = status?.providers;
@@ -225,17 +264,20 @@ function CloudAuthCard() {
         </div>
       );
     } else if (phase === 'sent') {
+      pill = <span className={`status-pill ${online ? 'info' : 'muted'}`}>{online ? 'Link sent' : 'Offline'}</span>;
       body = (
         <div className="cloud-body">
           <p className="cloud-note">
             <Icon name="mail" size={14} />
             Check your email — link sent to {sentTo}.
           </p>
-          <div>
-            <button type="button" className="btn small" disabled={busy !== undefined} onClick={() => void sendLink(sentTo)}>
-              {busy === 'email' ? 'Sending…' : 'Resend'}
+          <div className="cloud-actions">
+            <button type="button" className="btn small" disabled={!online || busy !== undefined || resendIn > 0} onClick={() => void sendEmail('link')}>
+              {busy === 'email' ? 'Sending…' : resendIn > 0 ? `Resend in ${mmss(resendIn)}` : 'Resend'}
             </button>
-            {/* Jalan keluar fase `sent`: salah ketik alamat tidak membuat pengguna mentok di sini. */}
+            <button type="button" className="text-btn" onClick={() => setPhase('otp-sent')}>
+              Enter a code instead
+            </button>
             <button
               type="button"
               className="btn small"
@@ -250,7 +292,57 @@ function CloudAuthCard() {
           </div>
         </div>
       );
+    } else if (phase === 'otp-sent') {
+      const terminal = otpIssue?.kind === 'locked' || otpIssue?.kind === 'expired' || otpClockExpired;
+      const wrong = otpIssue?.kind === 'wrong' && !terminal;
+      pill = <span className={`status-pill ${online ? 'info' : 'muted'}`}>{online ? 'Code sent' : 'Offline'}</span>;
+      body = (
+        <div className="cloud-body">
+          <p className="cloud-note">Enter the 6-digit code sent to {sentTo}</p>
+          <div className="cloud-otp-row">
+            <OtpCodeInput
+              compact
+              resetKey={otpReset}
+              error={wrong}
+              verifying={busy === 'otp'}
+              disabled={terminal || !online}
+              onEdit={() => setOtpIssue(undefined)}
+              onSubmit={(code) => void verify(code)}
+            />
+            <span className={`cloud-otp-expiry${otpLeft < 60_000 ? ' warning' : ''}${otpLeft === 0 ? ' danger' : ''}`}>{otpLeft === 0 ? 'Expired' : mmss(otpLeft)}</span>
+          </div>
+          {busy === 'otp' && <p className="cloud-note">Verifying code…</p>}
+          {terminal ? (
+            <button type="button" className="btn small primary" disabled={!online || busy !== undefined || resendIn > 0} onClick={() => void sendEmail('otp')}>
+              Email me a new code
+            </button>
+          ) : (
+            <div className="cloud-actions">
+              <button type="button" className="btn small" disabled={!online || busy !== undefined || resendIn > 0} onClick={() => void sendEmail('otp')}>
+                {resendIn > 0 ? `Resend in ${mmss(resendIn)}` : 'Resend'}
+              </button>
+              <button type="button" className="text-btn" onClick={() => setPhase('sent')}>
+                Use the link instead
+              </button>
+              <button
+                type="button"
+                className="btn small"
+                disabled={busy !== undefined}
+                onClick={() => {
+                  setEmail(sentTo);
+                  setOtpIssue(undefined);
+                  cancel();
+                }}
+              >
+                Use a different email
+              </button>
+            </div>
+          )}
+          {!online && <p className="cloud-note">{OFFLINE_SIGNIN_COPY}</p>}
+        </div>
+      );
     } else {
+      pill = <span className={`status-pill ${online ? 'muted' : 'error'}`}>{online ? 'Signed out' : 'Offline'}</span>;
       body = (
         <div className="cloud-body">
           {noProviders ? (
@@ -259,12 +351,12 @@ function CloudAuthCard() {
             <>
               <div className="cloud-providers">
                 {offered('google') && (
-                  <button type="button" className="btn cloud-btn" disabled={busy !== undefined} onClick={() => void start('google')}>
+                  <button type="button" className="btn cloud-btn" disabled={!online || busy !== undefined} onClick={() => void start('google')}>
                     {busy === 'google' ? 'Opening…' : OAUTH_LABEL.google}
                   </button>
                 )}
                 {offered('github') && (
-                  <button type="button" className="btn cloud-btn" disabled={busy !== undefined} onClick={() => void start('github')}>
+                  <button type="button" className="btn cloud-btn" disabled={!online || busy !== undefined} onClick={() => void start('github')}>
                     {busy === 'github' ? 'Opening…' : OAUTH_LABEL.github}
                   </button>
                 )}
@@ -274,7 +366,7 @@ function CloudAuthCard() {
                   className="cloud-email"
                   onSubmit={(e) => {
                     e.preventDefault();
-                    void sendLink(email);
+                    void sendEmail('otp');
                   }}
                 >
                   <input
@@ -284,13 +376,17 @@ function CloudAuthCard() {
                     aria-label="Email address"
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
-                    disabled={busy !== undefined}
+                    disabled={!online || busy !== undefined}
                   />
-                  <button type="submit" className="btn primary" disabled={busy !== undefined || !EMAIL_OK.test(email.trim())}>
-                    {busy === 'email' ? 'Sending…' : 'Email me a sign-in link'}
+                  <button type="submit" className="btn primary" disabled={!online || busy !== undefined || !EMAIL_OK.test(email.trim())}>
+                    {busy === 'email' ? 'Sending…' : 'Email me a code'}
+                  </button>
+                  <button type="button" className="text-btn" disabled={!online || busy !== undefined || !EMAIL_OK.test(email.trim())} onClick={() => void sendEmail('link')}>
+                    Prefer a link? Email me a link instead
                   </button>
                 </form>
               )}
+              {!online && <p className="cloud-note">{OFFLINE_SIGNIN_COPY}</p>}
             </>
           )}
         </div>

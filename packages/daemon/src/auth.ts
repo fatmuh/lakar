@@ -37,10 +37,13 @@ const StartBody = z
     provider: z.enum(['google', 'github', 'email']),
     email: z.email().optional(),
     return_to: z.string().min(1).optional(),
+    method: z.enum(['otp', 'link']).optional(),
   })
   .strict();
-const START_HINT = 'kirim {provider:"google"|"github"} atau {provider:"email", email}; return_to opsional (default callback lakard)';
+const START_HINT = 'kirim {provider:"google"|"github"} atau {provider:"email", email, method?}; method otp|link default link; return_to opsional (default callback lakard)';
+const OTP_VERIFY_HINT = 'kirim {email, code} — code 6 digit dari email sign-in; state opsional untuk klien baru';
 const SessionBody = z.object({ token: z.string().min(1), state: z.string().min(1) }).strict();
+const OtpVerifyBody = z.object({ email: z.email(), code: z.string().regex(/^\d{6}$/), state: z.string().min(1).optional() }).strict();
 // Skip gate hanya boleh menulis `skipped` — upgrade ke `completed` eksklusif milik alur sign-in
 // (`/viewer/auth/session`) dan `existing-session` di effective().
 const OnboardingBody = z.object({ signin: z.literal('skipped') }).strict();
@@ -78,7 +81,7 @@ const resolveReturnTo = (raw: string | undefined, port: number): string => {
   return callbackUrl(port);
 };
 
-type CloudReply = { status: number; ok: boolean; data: Record<string, unknown> | undefined; message?: string };
+type CloudReply = { status: number; ok: boolean; data: Record<string, unknown> | undefined; message?: string; error?: Record<string, unknown> };
 
 /**
  * Panggil JSON ke service auth `${base}<path>` dengan timeout. Error jaringan → EXPORT_FAILED
@@ -107,13 +110,19 @@ async function call(
       { hint: 'periksa service @lakar/api dan LAKAR_CLOUD_URL, lalu coba lagi', retryable: true },
     );
   }
-  let payload: { ok?: boolean; data?: Record<string, unknown>; error?: { message?: string } };
+  let payload: { ok?: boolean; data?: Record<string, unknown>; error?: Record<string, unknown> };
   try {
     payload = (await res.json()) as typeof payload;
   } catch {
     payload = {};
   }
-  return { status: res.status, ok: res.ok && payload.ok === true, data: payload.data, ...(payload.error?.message ? { message: payload.error.message } : {}) };
+  return {
+    status: res.status,
+    ok: res.ok && payload.ok === true,
+    data: payload.data,
+    ...(payload.error?.message && typeof payload.error.message === 'string' ? { message: payload.error.message } : {}),
+    ...(payload.error ? { error: payload.error } : {}),
+  };
 }
 
 /** Error route untuk respons service non-ok yang bukan 401. */
@@ -122,6 +131,20 @@ const rejected = (what: string, r: CloudReply) =>
     hint: 'periksa log service @lakar/api, lalu coba lagi',
     retryable: r.status >= 500,
   });
+
+/** Respons error cloud OTP diteruskan dengan bentuk utuh (code/hint/triesLeft tetap terbedakan
+ *  untuk viewer); field inti dinormalisasi supaya selalu valid meski service menjawab aneh. */
+const cloudErrorBody = (r: CloudReply): Record<string, unknown> => {
+  const raw = r.error ?? {};
+  const { code, message, hint, retryable, ...extra } = raw;
+  return {
+    ...extra,
+    code: typeof code === 'string' ? code : 'EXPORT_FAILED',
+    message: typeof message === 'string' ? message : `HTTP ${r.status}`,
+    hint: typeof hint === 'string' ? hint : 'periksa email sign-in lalu coba lagi',
+    retryable: typeof retryable === 'boolean' ? retryable : r.status >= 500,
+  };
+};
 
 /**
  * HTML callback OAuth/magic (~30 baris): token tiba di `#token=` (fragment — tidak sampai server),
@@ -170,15 +193,15 @@ export function registerAuthRoutes(app: FastifyInstance, opts: AuthRoutesOptions
   // lebih dulu kedaluwarsa dari link yang masih valid; disapu malas di tiap akses — tanpa timer.
   // Provider ikut disimpan per nonce supaya penanda onboarding tahu `via` yang sah.
   const NONCE_TTL_MS = 15 * 60 * 1000;
-  const pending = new Map<string, { exp: number; provider: string }>();
+  const pending = new Map<string, { exp: number; provider: string; email?: string }>();
   const sweep = () => {
     const now = Date.now();
     for (const [nonce, p] of pending) if (p.exp <= now) pending.delete(nonce);
   };
-  const mintNonce = (provider: string): string => {
+  const mintNonce = (provider: string, email?: string): string => {
     sweep();
     const nonce = randomBytes(24).toString('base64url');
-    pending.set(nonce, { exp: Date.now() + NONCE_TTL_MS, provider });
+    pending.set(nonce, { exp: Date.now() + NONCE_TTL_MS, provider, ...(email ? { email: email.toLowerCase() } : {}) });
     return nonce;
   };
   /** Konsumsi nonce: ada & belum kedaluwarsa → provider-nya (langsung dihapus — sekali pakai); else undefined. */
@@ -188,6 +211,17 @@ export function registerAuthRoutes(app: FastifyInstance, opts: AuthRoutesOptions
     if (p === undefined) return undefined;
     pending.delete(nonce);
     return p.exp > Date.now() ? p.provider : undefined;
+  };
+  /** Nonce OTP TERBARU untuk email ini. Tidak dikonsumsi di sini: tebakan kode salah harus bisa
+   *  diulang; nonce baru hangus hanya setelah verifikasi cloud berhasil membuat session. */
+  const otpNonceFor = (email: string): string | undefined => {
+    sweep();
+    const lower = email.toLowerCase();
+    let found: string | undefined;
+    for (const [nonce, p] of pending) {
+      if (p.provider === 'email' && p.email === lower && p.exp > Date.now()) found = nonce;
+    }
+    return found;
   };
 
   // Cache pendek `/api/auth/providers` (~30s, per base): `/viewer/auth/status` dipanggil viewer
@@ -319,7 +353,8 @@ export function registerAuthRoutes(app: FastifyInstance, opts: AuthRoutesOptions
     if (body.provider === 'email' && !body.email) {
       throw new LakarError('SCHEMA_INVALID', 'email wajib untuk provider "email"', { hint: START_HINT });
     }
-    const returnTo = `${resolveReturnTo(body.return_to, opts.port())}?state=${mintNonce(body.provider)}`;
+    const nonce = mintNonce(body.provider, body.provider === 'email' ? body.email : undefined);
+    const returnTo = `${resolveReturnTo(body.return_to, opts.port())}?state=${nonce}`;
     const providers = await cloudProviders(fetchFn(), base);
     if (!providers.includes(body.provider)) {
       throw new LakarError('SCHEMA_INVALID', `provider ${body.provider} tidak tersedia di service`, {
@@ -327,7 +362,8 @@ export function registerAuthRoutes(app: FastifyInstance, opts: AuthRoutesOptions
       });
     }
     if (body.provider === 'email') {
-      const res = await call(opts, base, '/api/auth/magic', { method: 'POST', body: JSON.stringify({ email: body.email, return_to: returnTo }) });
+      const method = body.method ?? 'link';
+      const res = await call(opts, base, method === 'otp' ? '/api/auth/otp' : '/api/auth/magic', { method: 'POST', body: JSON.stringify({ email: body.email, return_to: returnTo, state: nonce }) });
       // 429 (rate limit magic link) membawa penanda `HTTP 429` di pesan — kode & status HTTP tetap
       // EXPORT_FAILED (AD-4, triage T5); viewer mendeteksinya lewat teks untuk copy khusus.
       if (!res.ok) {
@@ -342,6 +378,49 @@ export function registerAuthRoutes(app: FastifyInstance, opts: AuthRoutesOptions
       return reply.code(200).send({ ok: true, data: { sent: true } });
     }
     return reply.code(200).send({ ok: true, data: { url: `${base}/api/auth/oauth/${body.provider}/start?return_to=${encodeURIComponent(returnTo)}` } });
+  });
+
+  // `POST /viewer/auth/otp/verify {email,code,state?}` — verifikasi kode 6 digit tanpa browser
+  // round-trip. Daemon mengikat percobaan ke nonce `state` yang sama dengan magic link di email
+  // (disimpan server-side saat start; state eksplisit opsional untuk klien baru). Error cloud
+  // OTP_INVALID/OTP_LOCKED/OTP_EXPIRED/429 diteruskan dengan bentuk utuh agar viewer dapat
+  // menampilkan keadaan yang tepat. Hanya keberhasilan yang mengkonsumsi nonce.
+  app.post('/viewer/auth/otp/verify', async (req, reply) => {
+    const r = OtpVerifyBody.safeParse(req.body ?? {});
+    if (!r.success) {
+      throw new LakarError('SCHEMA_INVALID', r.error.issues.map((i) => `${i.path.join('.') || 'body'}: ${i.message}`).join('; '), { hint: OTP_VERIFY_HINT });
+    }
+    const base = cloudBase(env());
+    if (!base) throw cloudMissing();
+    const nonce = r.data.state ?? otpNonceFor(r.data.email);
+    const attempt = nonce === undefined ? undefined : pending.get(nonce);
+    if (nonce === undefined || attempt === undefined || attempt.provider !== 'email' || attempt.email !== r.data.email.toLowerCase()) {
+      return reply.code(401).send({ ok: false, error: { code: 'UNAUTHORIZED', message: 'state sign-in tidak dikenal atau sudah dipakai', hint: 'ulangi sign-in dari aplikasi Lakar — verifikasi kode hanya sah untuk percobaan dari /viewer/auth/start', retryable: false } });
+    }
+    const res = await call(opts, base, '/api/auth/otp/verify', { method: 'POST', body: JSON.stringify({ email: r.data.email, code: r.data.code, state: nonce }) });
+    if (!res.ok) return reply.code(res.status).send({ ok: false, error: cloudErrorBody(res) });
+    const token = typeof res.data?.token === 'string' ? res.data.token : undefined;
+    if (!token) {
+      throw new LakarError('EXPORT_FAILED', 'service auth menjawab OTP tanpa token session', { hint: 'periksa versi service @lakar/api, lalu coba lagi', retryable: true });
+    }
+    // Token tetap divalidasi ke /me seperti callback magic: profil+proof menjadi sumber session.json.
+    const me = await call(opts, base, '/api/auth/me', { method: 'GET', authorization: `Bearer ${token}` });
+    if (me.status === 401) {
+      return reply.code(401).send({ ok: false, error: { code: 'UNAUTHORIZED', message: 'session tidak valid atau kedaluwarsa', hint: 'ulangi sign-in dari aplikasi Lakar', retryable: false } });
+    }
+    if (!me.ok) throw rejected('validasi session', me);
+    const user = cloudUserOf(me.data?.user);
+    if (!user) {
+      throw new LakarError('EXPORT_FAILED', 'service auth menjawab /api/auth/me tanpa profil user', { hint: 'periksa versi service @lakar/api, lalu coba lagi', retryable: true });
+    }
+    consumeNonce(nonce);
+    const proof = proofOf(me.data?.proof);
+    await store.save({ token, user, ...(proof ? { proof } : {}) });
+    trustedTokens.add(token);
+    revalidated = true;
+    if (opts.onboarding) await opts.onboarding.save('completed', 'email').catch(() => {});
+    opts.activity?.auth({ signedIn: true, user, onboarding: 'completed' });
+    return reply.code(200).send({ ok: true, data: { signedIn: true, user } });
   });
 
   // `GET /viewer/auth/callback` — target redirect service (`return_to#token=`). GET baca-saja:
