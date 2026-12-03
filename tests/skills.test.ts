@@ -7,7 +7,7 @@ import { renderApiMarkdown } from '../packages/exec/src/api-md.ts';
 import { HELPER_GLOBALS } from '../packages/exec/src/helpers.ts';
 import { IconCatalog } from '../packages/icons/src/index.ts';
 import { FontRegistry } from '../packages/daemon/src/fonts.ts';
-import { DOMAIN_SKILLS, OPTIONAL_SKILLS, SCREEN_SKILLS, SKILL_NAMES, SKILLS_DIR, estimateTokens, splitCode } from '../packages/skills/src/index.ts';
+import { DOMAIN_SKILLS, OPTIONAL_SKILLS, PROCESS_SKILLS, SCREEN_SKILLS, SKILL_NAMES, SKILLS_DIR, estimateTokens, splitCode } from '../packages/skills/src/index.ts';
 import { testLog } from './support/log.ts';
 
 const read = (name: string) => readFileSync(join(SKILLS_DIR, `${name}.md`), 'utf8');
@@ -16,11 +16,13 @@ const REGEN = 'regenerasi: /opt/node-26/bin/pnpm build && /opt/node-26/bin/node 
 /**
  * Batas token (DESIGN.md §Turunan): core total; delapan domain total (ui juga prosa: memuat contoh); landing/mobile/webapp
  * prosa + total. Total muat per jenis layar (core + 8 domain + 1 jenis layar) ≤ LOAD_LIMIT; lewat batas → padatkan.
+ * design-process (sekali per sesi, di luar muat per layar): spec-design-process-skill.
  * selection (dibaca hanya saat kerja dari seleksi, di luar muat per layar): spec-agen-4-variant-flow.
  * break-ui dan variants (opsional, di luar muat per layar): spec-design-skills-emil.
  */
 const LIMITS = {
   core: { total: 2600 },
+  'design-process': { total: 2800 },
   layout: { total: 600 },
   typography: { total: 400 },
   color: { total: 550 },
@@ -50,8 +52,8 @@ describe('skill: batas token (estimateTokens = karakter / 3.2)', () => {
     if ('prose' in lim) expect(prose, `${name}.md prosa ${prose} > ${lim.prose}`).toBeLessThanOrEqual(lim.prose);
   });
 
-  it('setiap skill domain, jenis layar, selection, dan skill opsional punya batas', () => {
-    expect(Object.keys(LIMITS).sort()).toEqual(['core', ...DOMAIN_SKILLS, ...SCREEN_SKILLS, 'selection', ...OPTIONAL_SKILLS].sort());
+  it('setiap skill proses, domain, jenis layar, selection, dan skill opsional punya batas', () => {
+    expect(Object.keys(LIMITS).sort()).toEqual(['core', ...PROCESS_SKILLS, ...DOMAIN_SKILLS, ...SCREEN_SKILLS, 'selection', ...OPTIONAL_SKILLS].sort());
   });
 
   it('skill opsional di luar muat per jenis layar, berjudul "# Lakar: <nama>"', () => {
@@ -68,10 +70,10 @@ describe('skill: batas token (estimateTokens = karakter / 3.2)', () => {
     expect(total, `muat ${screen} ${total} > ${LOAD_LIMIT}`).toBeLessThanOrEqual(LOAD_LIMIT);
   });
 
-  it('daftar skill: 17 nama, tanpa polish; domain berjudul "# Lakar: <nama>"', () => {
-    expect(SKILL_NAMES).toHaveLength(18);
+  it('daftar skill: 19 nama, tanpa polish; proses/domain berjudul "# Lakar: <nama>"', () => {
+    expect(SKILL_NAMES).toHaveLength(19);
     expect(SKILL_NAMES).not.toContain('polish');
-    for (const n of DOMAIN_SKILLS) expect(read(n).split('\n')[0], n).toBe(`# Lakar: ${n}`);
+    for (const n of [...PROCESS_SKILLS, ...DOMAIN_SKILLS]) expect(read(n).split('\n')[0], n).toBe(`# Lakar: ${n}`);
   });
 });
 
@@ -89,6 +91,31 @@ describe('skill: review memakai visual_diff (spec-agent-visual-diff)', () => {
     const step = read('review').split(/\r?\n/).find((l) => l.startsWith('3. '))!;
     expect(step).toContain('`visual_diff`');
     expect(estimateTokens(read('review'))).toBeLessThanOrEqual(LIMITS.review.total);
+  });
+});
+
+describe('skill: design-process (spec-design-process-skill)', () => {
+  it('memuat brief-first, orientasi murah, nilai eksak, enam lensa, perbaiki di tempat, craft, dan instruksi baca ulang', () => {
+    const md = read('design-process');
+    expect(md).toContain('Baca sekali per sesi');
+    expect(md).toContain('baca ulang `design-process`');
+    expect(md).toContain('`get_page_tree` depth 2');
+    expect(md).toContain('`list_fonts` sebelum memilih');
+    expect(md).toContain('Sebelum mutasi desain pertama');
+    expect(md).toContain('Palet 5–6 hex');
+    expect(md).toContain('Skala huruf');
+    expect(md).toContain('satu kelompok visual per execute');
+    expect(md).toContain('`duplicate`/instance dari master');
+    expect(md).toContain('Tidak ada “sepertinya 24 px” dari gambar');
+    for (const lens of ['Space', 'Type', 'Contrast', 'Alignment', 'Fit', 'Variety']) expect(md).toContain(`| ${lens} |`);
+    expect(md).toContain('Jangan membangun ulang dari nol');
+    expect(md).toContain('Kontras teks normal ≥ 4,5:1');
+    expect(md).toContain('Copy nyata');
+    expect(md).toContain('emoji/glyph Unicode bukan ikon');
+    expect(md).toContain('Jalankan langkah skill `review`');
+    const core = read('core');
+    expect(core).toContain('`design-process` sekali per sesi');
+    expect(core).toContain('brief desain pendek');
   });
 });
 

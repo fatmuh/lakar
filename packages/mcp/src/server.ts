@@ -208,25 +208,26 @@ export const STATUS_DESCRIPTION =
 
 /** Deskripsi tool `read_skill`. */
 export const READ_SKILL_DESCRIPTION =
-  'Baca panduan skill Lakar (Markdown). Baca core (alur kerja, prelude helper, token, konvensi) + delapan skill domain ' +
+  'Baca panduan skill Lakar (Markdown). Baca design-process sekali per sesi sebelum pekerjaan desain pertama (brief, langkah kecil, review berjalan, perbaiki di tempat) + ' +
+  'core (alur kerja, prelude helper, token, konvensi) + delapan skill domain ' +
   '(layout, typography, color, accessibility, ui, interface, writing, review) + skill jenis layar (landing, mobile, atau webapp; ' +
-  'aplikasi desktop/dashboard → webapp; berisi contoh teruji) di giliran yang sama (10 panggilan paralel); icons bila ragu nama ikon; api hanya untuk referensi lengkap; ' +
+  'aplikasi desktop/dashboard → webapp; berisi contoh teruji) di giliran yang sama (11 panggilan paralel); icons bila ragu nama ikon; api hanya untuk referensi lengkap; ' +
   'selection bila permintaan merujuk node yang dipilih pengguna di viewer (varian responsif, cek konsistensi); ' +
   'opsional: break-ui bila diminta uji data terburuk/edge case, variants bila diminta beberapa variasi/alternatif beda arah, ' +
   'export-code bila diminta mengimplementasikan desain sebagai kode/proyek (design → code, Next.js/React) atau mengekspor token. ' +
   'Tanpa name → daftar {skills:[{name, available}]}; dengan name → isi skill. ' +
-  'Nama: core, landing, mobile, webapp, layout, typography, color, accessibility, ui, interface, writing, review, icons, api, selection, break-ui, variants, export-code. ' +
+  'Nama: core, design-process, landing, mobile, webapp, layout, typography, color, accessibility, ui, interface, writing, review, icons, api, selection, break-ui, variants, export-code. ' +
   'Nama lain atau skill yang belum tersedia → NOT_FOUND dengan daftar yang tersedia (polish sudah dipecah ke delapan skill domain).';
 
 /** Instruksi server MCP (dikirim saat initialize): urutan kerja singkat. */
 export const SERVER_INSTRUCTIONS =
   'Lakar: canvas desain lewat kode. Prompt singkat (mis. "buatkan landing page menggunakan lakar") cukup: jalankan alur lengkap ini tanpa bertanya. ' +
-  'Sebelum menggambar, read_skill core + layout + typography + color + accessibility + ui + interface + writing + review ' +
+  'Sebelum menggambar, read_skill design-process (sekali per sesi) + core + layout + typography + color + accessibility + ui + interface + writing + review ' +
   '+ landing/mobile/webapp di giliran yang sama (paralel); aplikasi desktop/dashboard → webapp. ' +
   'Lalu open_doc {} tanpa slug (dokumen yang terbuka di aplikasi Lakar; tidak ada → dokumen baru yang terbuka sendiri sebagai tab) dan get_selection: ' +
   'bangun di board terpilih, atau board kosong (ubah ukuran dan nama sesuai jenis layar), atau board baru lewat place; ' +
   'open_doc {slug} hanya bila pengguna meminta file tertentu atau file baru. ' +
-  'Lalu rencana singkat, dan langsung bangun bertahap supaya pengguna melihat canvas tumbuh live: execute pertama = board + semua seksi/area rencana ' +
+  'Lalu rencana singkat, posting brief desain pendek sebelum execute pertama, dan langsung bangun bertahap supaya pengguna melihat canvas tumbuh live: execute pertama = board + semua seksi/area rencana ' +
   "sebagai placeholder Skel (skeleton), lalu satu blok kecil per execute (navbar, teks hero, visual hero, header seksi, satu baris kartu) yang mengisi placeholder di tempat lewat Build, " +
   "untuk landing dan webapp (board landing height:'hug' mengikuti isi, jangan isi atau naikkan tingginya; [WIP] sampai execute penutup); satu board utuh untuk mobile; " +
   'helper prelude skill core sudah bawaan di setiap execute: jangan ditulis ulang, palet arketipe sekali per dokumen lewat Palette(c, font); ' +
@@ -604,7 +605,7 @@ export function createLakarMcpServer(backend: string | LakarTransport, opts: Lak
     {
       annotations: toolAnnotations('read_skill'),
       description: READ_SKILL_DESCRIPTION,
-      inputSchema: z.object({ name: z.string().optional().describe('core | landing | mobile | webapp | layout | typography | color | accessibility | ui | interface | writing | review | icons | api | selection | break-ui | variants | export-code; kosongkan untuk daftar') }).strict(),
+      inputSchema: z.object({ name: z.string().optional().describe('core | design-process | landing | mobile | webapp | layout | typography | color | accessibility | ui | interface | writing | review | icons | api | selection | break-ui | variants | export-code; kosongkan untuk daftar') }).strict(),
     },
     ({ name }) =>
       guarded(async () => {

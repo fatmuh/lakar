@@ -459,14 +459,14 @@ describe.skipIf(!browserInstalled)('pool render (AD-18) + endpoint story 12, Chr
     const list = await c.call('/skills/read', {}, s);
     expect(list.body.data.skills).toEqual([
       { name: 'core', available: true },
-      ...['landing', 'mobile', 'webapp', 'layout', 'typography', 'color', 'accessibility', 'ui', 'interface', 'writing', 'review', 'icons', 'api', 'selection', 'break-ui', 'variants', 'export-code'].map((name) => ({ name, available: false })),
+      ...['design-process', 'landing', 'mobile', 'webapp', 'layout', 'typography', 'color', 'accessibility', 'ui', 'interface', 'writing', 'review', 'icons', 'api', 'selection', 'break-ui', 'variants', 'export-code'].map((name) => ({ name, available: false })),
     ]);
     expect((await c.call('/skills/read', { name: 'core' }, s)).body.data).toEqual({ name: 'core', content: '# Lakar core\nisi uji' });
     for (const name of ['landing', 'x']) {
       const r = await c.call('/skills/read', { name }, s);
       expect(r.status).toBe(404);
       expect(r.body.error!.code).toBe('NOT_FOUND');
-      expect(r.body.error!.hint).toContain('core, landing, mobile, webapp, layout, typography, color, accessibility, ui, interface, writing, review, icons, api');
+      expect(r.body.error!.hint).toContain('core, design-process, landing, mobile, webapp, layout, typography, color, accessibility, ui, interface, writing, review, icons, api');
       expect(r.body.error!.hint).toContain('tersedia: core');
     }
     // Nama lama `polish` (story 2.16): NOT_FOUND dengan pesan pemecahannya, bukan alias.

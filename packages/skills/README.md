@@ -4,6 +4,8 @@ Mekanisme baca skill Lakar: file Markdown `skills/<name>.md` untuk tool `read_sk
 dihasilkan dari `@lakar/exec`.
 
 - **Inti:** `core` (alur kerja hemat waktu, prelude, prinsip, ringkasan + blok `proses:`, arketipe, token ringkas, struktur).
+- **Proses:** `design-process` (orientasi murah, brief sebelum mutasi, langkah kecil, nilai eksak, review enam lensa,
+  perbaiki di tempat); dibaca sekali per sesi sebelum pekerjaan desain pertama, di luar muat per jenis layar.
 - **Jenis layar:** `landing`, `mobile`, `webapp` (masing-masing berisi contoh teruji).
 - **Domain (story 2.16):** `layout`, `typography`, `color`, `accessibility`, `ui` (berisi contoh teruji), `interface`,
   `writing`, `review`. Menggantikan `polish` (dihapus; `read_skill('polish')` → NOT_FOUND dengan pesan pemecahannya).
@@ -11,18 +13,19 @@ dihasilkan dari `@lakar/exec`.
 - **Alur seleksi:** `selection` (kerja dari node yang dipilih pengguna di viewer: varian responsif, cek konsistensi); dibaca
   hanya bila permintaan merujuk seleksi, di luar muat per jenis layar.
 - **Opsional** (`OPTIONAL_SKILLS`, di luar muat per jenis layar): `break-ui` (isi salinan board dengan data terburuk, laporkan
-  yang pecah) dan `variants` (N variasi beda arah). Aturan saja, tanpa contoh teruji.
+  yang pecah), `variants` (N variasi beda arah), dan `export-code` (design → code/token). Aturan saja, tanpa contoh teruji.
 
-Aturan muat (instruksi MCP + deskripsi `read_skill`): core + 8 domain + 1 jenis layar dibaca paralel di satu giliran; total per
-jenis layar ≤ 9.600 token (iterasi 6; dulu 11.500; lewat batas → padatkan, jangan naikkan). Setiap aturan diajarkan di tepat
-satu skill; angka yang dilaporkan `check` beserta perbaikannya tidak diulang di skill.
+Aturan muat (instruksi MCP + deskripsi `read_skill`): `design-process` sekali per sesi + core + 8 domain + 1 jenis layar dibaca
+paralel di satu giliran; total per jenis layar (tanpa `design-process`) ≤ 9.600 token (iterasi 6; dulu 11.500; lewat batas →
+padatkan, jangan naikkan). Setiap aturan diajarkan di tepat satu skill; angka yang dilaporkan `check` beserta perbaikannya
+tidak diulang di skill.
 
 - **AD terkait:** AD-11 (`read_skill`), AD-12 (api.md dari kode).
 - **Arah dependensi:** tidak bergantung pada paket `@lakar/*` lain.
 
 ## Ekspor utama
 
-- `SKILL_NAMES`, `DOMAIN_SKILLS`, `SCREEN_SKILLS`, `OPTIONAL_SKILLS`, `RETIRED_SKILLS`, `SKILLS_DIR`, `listSkills`, `readSkill`, `splitCode`,
+- `SKILL_NAMES`, `PROCESS_SKILLS`, `DOMAIN_SKILLS`, `SCREEN_SKILLS`, `OPTIONAL_SKILLS`, `RETIRED_SKILLS`, `SKILLS_DIR`, `listSkills`, `readSkill`, `splitCode`,
   `estimateTokens`.
 
 ## Batasan
@@ -36,6 +39,8 @@ satu skill; angka yang dilaporkan `check` beserta perbaikannya tidak diulang di 
 Teks skill ditulis dengan kata sendiri dari DESIGN.md Lakar dan prinsip publik; atribusi sengaja hanya di README ini, bukan di
 teks skill yang dibaca agen.
 
+- `design-process.md`: ditulis dari nol untuk alat dan nama tool Lakar dari pola proses umum hasil riset; bukan parafrase
+  atau salinan teks guide produk lain.
 - `layout.md`, `typography.md`, `color.md`, `ui.md`, `interface.md`, `review.md` (disiplin spacing, komponen, tipografi,
   warna, kritik diri; dulu `polish.md`): parafrase (tanpa salinan teks) dari prinsip skill UI publik berikut:
   - [pbakaus/impeccable](https://github.com/pbakaus/impeccable) (layout, polish, typeset, colorize, bolder, quieter,

@@ -7,9 +7,10 @@ import { fileURLToPath } from 'node:url';
 
 export const PACKAGE = '@lakar/skills';
 
-/** Nama skill yang dikenal (tertutup): inti, jenis layar, delapan domain desain, rujukan, alur seleksi, lalu skill opsional. */
+/** Nama skill yang dikenal (tertutup): inti, proses sekali per sesi, jenis layar, delapan domain desain, rujukan, alur seleksi, lalu skill opsional. */
 export const SKILL_NAMES = [
   'core',
+  'design-process',
   'landing',
   'mobile',
   'webapp',
@@ -29,6 +30,9 @@ export const SKILL_NAMES = [
   'export-code',
 ] as const;
 export type SkillName = (typeof SKILL_NAMES)[number];
+
+/** Skill proses yang dibaca sekali per sesi sebelum pekerjaan desain pertama (di luar muat per jenis layar). */
+export const PROCESS_SKILLS = ['design-process'] as const satisfies readonly SkillName[];
 
 /** Skill domain yang dibaca bersama `core` dan satu skill jenis layar (story 2.16). */
 export const DOMAIN_SKILLS = ['layout', 'typography', 'color', 'accessibility', 'ui', 'interface', 'writing', 'review'] as const satisfies readonly SkillName[];

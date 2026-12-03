@@ -14,7 +14,7 @@ import { chromiumInstalled, DEFAULT_BROWSERS_PATH } from '../../../tests/support
 import { testLog } from '../../../tests/support/log.ts';
 
 /** Skill v1 (packages/skills; mcp tidak bergantung pada paket itu, hanya membaca file untuk perbandingan). */
-const SKILL_NAMES = ['core', 'landing', 'mobile', 'webapp', 'layout', 'typography', 'color', 'accessibility', 'ui', 'interface', 'writing', 'review', 'icons', 'api', 'selection', 'break-ui', 'variants', 'export-code'] as const;
+const SKILL_NAMES = ['core', 'design-process', 'landing', 'mobile', 'webapp', 'layout', 'typography', 'color', 'accessibility', 'ui', 'interface', 'writing', 'review', 'icons', 'api', 'selection', 'break-ui', 'variants', 'export-code'] as const;
 const readSkill = (name: string) => readFile(fileURLToPath(new URL(`../../skills/skills/${name}.md`, import.meta.url)), 'utf8');
 
 const PNG_B64 = Buffer.from('fake-png').toString('base64');
@@ -249,7 +249,7 @@ function fakeDaemon() {
     if (req.url === '/skills/read') {
       if (body.name === undefined) return send(200, { ok: true, data: { skills: [{ name: 'core', available: true }] } });
       if (body.name === 'core') return send(200, { ok: true, data: { name: 'core', content: '# core\nisi' } });
-      return send(404, { ok: false, error: { code: 'NOT_FOUND', message: `skill "${body.name}" tidak ada`, hint: 'skill dikenal: core, landing, mobile, webapp, layout, typography, color, accessibility, ui, interface, writing, review, icons, api; tersedia: core', retryable: false } });
+      return send(404, { ok: false, error: { code: 'NOT_FOUND', message: `skill "${body.name}" tidak ada`, hint: 'skill dikenal: core, design-process, landing, mobile, webapp, layout, typography, color, accessibility, ui, interface, writing, review, icons, api; tersedia: core', retryable: false } });
     }
     if (req.url === '/screenshot') {
       if (body.boardId === 'ZZZZZZZZ') return send(404, { ok: false, error: { code: 'NOT_FOUND', message: 'board tidak ada', hint: 'pakai id', retryable: false } });
@@ -628,14 +628,14 @@ describe('@lakar/mcp', () => {
     expect(r2.isError).toBeFalsy();
   });
 
-  it('instructions server: read_skill core + 8 domain + skill jenis layar di giliran yang sama, rencana singkat lalu bangun bertahap per seksi, zoom review; deskripsi read_skill tanpa polish', async () => {
+  it('instructions server: read_skill design-process + core + 8 domain + skill jenis layar di giliran yang sama, rencana singkat lalu bangun bertahap per seksi, zoom review; deskripsi read_skill tanpa polish', async () => {
     const c = await connect(url);
     const ins = c.getInstructions() ?? '';
     expect(ins).toBe(SERVER_INSTRUCTIONS);
-    expect(ins).toContain('read_skill core + layout + typography + color + accessibility + ui + interface + writing + review + landing/mobile/webapp di giliran yang sama (paralel)');
+    expect(ins).toContain('read_skill design-process (sekali per sesi) + core + layout + typography + color + accessibility + ui + interface + writing + review + landing/mobile/webapp di giliran yang sama (paralel)');
     expect(ins).toMatch(/aplikasi desktop\/dashboard → webapp/);
     // spec-progressive-live-build: canvas tumbuh live, satu execute per seksi landing.
-    expect(ins).toContain('rencana singkat, dan langsung bangun bertahap supaya pengguna melihat canvas tumbuh live');
+    expect(ins).toContain('rencana singkat, posting brief desain pendek sebelum execute pertama, dan langsung bangun bertahap supaya pengguna melihat canvas tumbuh live');
     // spec-skeleton-live-build: skeleton dulu, lalu satu blok kecil per execute; prelude bawaan (tidak ditulis ulang).
     expect(ins).toContain('execute pertama = board + semua seksi/area rencana');
     expect(ins).toContain('satu blok kecil per execute');
@@ -653,12 +653,13 @@ describe('@lakar/mcp', () => {
     expect(ins).toContain('get_selection');
     expect(ins).toMatch(/board terpilih, atau board kosong \(ubah ukuran dan nama/);
     expect(ins).toContain('open_doc {slug} hanya bila pengguna meminta file tertentu atau file baru');
-    expect(ins.indexOf('read_skill core')).toBeLessThan(ins.indexOf('open_doc {}'));
+    expect(ins.indexOf('read_skill design-process')).toBeLessThan(ins.indexOf('open_doc {}'));
     expect(ins).not.toMatch(/\bpolish\b/);
     // spec-design-skills-emil: skill opsional disebut singkat, di luar muat wajib.
     expect(ins).toContain('Opsional: read_skill break-ui bila diminta uji data terburuk');
     expect(ins).toContain('variants bila diminta beberapa variasi');
     expect(READ_SKILL_DESCRIPTION).toMatch(/opsional: break-ui .*variants/);
+    expect(READ_SKILL_DESCRIPTION).toMatch(/design-process sekali per sesi sebelum pekerjaan desain pertama/);
     expect(READ_SKILL_DESCRIPTION).toMatch(/core .*\+ delapan skill domain \(layout, typography, color, accessibility, ui, interface, writing, review\) \+ skill jenis layar \(landing, mobile, atau webapp.*giliran yang sama/);
     expect(READ_SKILL_DESCRIPTION).toMatch(/aplikasi desktop\/dashboard → webapp/);
     expect(READ_SKILL_DESCRIPTION).toContain(`Nama: ${SKILL_NAMES.join(', ')}.`);
@@ -775,7 +776,7 @@ describe('@lakar/mcp', () => {
     expect((core.content as any)[0].text).toBe('# core\nisi');
     const none = await c.callTool({ name: 'read_skill', arguments: { name: 'landing' } });
     expect(none.isError).toBe(true);
-    expect((none.content as any)[0].text).toMatch(/^NOT_FOUND: .*\nhint: skill dikenal: core, landing, mobile, webapp, layout, typography, color, accessibility, ui, interface, writing, review, icons, api/);
+    expect((none.content as any)[0].text).toMatch(/^NOT_FOUND: .*\nhint: skill dikenal: core, design-process, landing, mobile, webapp, layout, typography, color, accessibility, ui, interface, writing, review, icons, api/);
     const boards = await c.callTool({ name: 'list_boards', arguments: {} });
     expect(JSON.parse((boards.content as any)[0].text).boards[0]).toMatchObject({ wip: true });
     const ins = await c.callTool({ name: 'inspect', arguments: { id: 'Tttttttt', depth: 1 } });
@@ -1101,7 +1102,7 @@ describe.skipIf(!browserInstalled)('layout_check dengan respons lakard asli', ()
     testLog(`[mcp] layout_check:\n${text}`);
   }, 60_000);
 
-  it('read_skill terhadap lakard asli: ketujuh belas skill (8 domain + selection + break-ui + variants) tersedia, isi sama dengan file skill; polish NOT_FOUND', async () => {
+  it('read_skill terhadap lakard asli: 19 skill tersedia, isi sama dengan file skill; polish NOT_FOUND', async () => {
     const c = await connect(proxyUrl);
     const list = await c.callTool({ name: 'read_skill', arguments: {} });
     expect(list.isError).toBeFalsy();
