@@ -20,6 +20,7 @@ import { writeAsset } from './assets.js';
 import type { IconCatalogPort } from '@lakar/ports';
 import { iconRefs, parseCssVariables } from '@lakar/render';
 import {
+  ANIMATION_PRESETS,
   LAKAR_VERSION,
   LakarError,
   SCHEMA_VERSION,
@@ -56,6 +57,7 @@ import {
 import { notFound } from './errors.js';
 import { INSPECT_DEPTH_DEFAULT, WIP_PREFIX, inspectFit, locateNode, openCommentCounts } from './inspect.js';
 import { defaultPageName } from './pages.js';
+import { ANIMATION_DESCRIPTION, ANIMATION_HINT, AnimationBody, AnimationPresetsBody, KEYFRAMES_DESCRIPTION, KEYFRAMES_HINT, KeyframesBody, animationOps, keyframesOps } from './animation-ops.js';
 import {
   BoardsBody,
   DESCRIPTION_EXAMPLE,
@@ -357,6 +359,12 @@ export class FileTransport {
         return this.#iconSearch(body);
       case '/skills/read':
         return this.#skillRead(body);
+      case '/viewer/animation-presets':
+        return this.#animationPresets(body);
+      case '/viewer/keyframes':
+        return this.#keyframes(body);
+      case '/viewer/animation':
+        return this.#animation(body);
       case '/viewer/export-code':
         return this.#exportCode(body);
       case '/viewer/export-svg':
@@ -794,6 +802,43 @@ export class FileTransport {
         target: targetOf(slug, committed.doc),
       };
     });
+  }
+
+  // -------------------------------------------------------------------------
+  // Animasi v17 (murni; paritas route `/viewer/*`)
+  // -------------------------------------------------------------------------
+
+  #animationPresets(rawBody: unknown): unknown {
+    this.#parse(AnimationPresetsBody, rawBody ?? {}, 'kirim {} (tanpa argumen)');
+    return { presets: Object.values(ANIMATION_PRESETS) };
+  }
+
+  async #commitOps(slug: string, ops: import('@lakar/schema').DocOp[], description: string): Promise<LakarDocument> {
+    return this.#locks.run(slug, async () => {
+      const doc = await this.#guardExternal();
+      const committed = await transact(doc, { sessionId: this.#session.id, description }, (tx) => applyOps(tx, ops));
+      await this.#write(slug, committed.doc, { ...committed.entry!, ...this.#author() });
+      this.#cached = committed.doc;
+      this.#mtimeMs = await this.#fileMtime();
+      noteWrite(this.#session, committed.doc.id, doc.rev);
+      return committed.doc;
+    });
+  }
+
+  async #keyframes(rawBody: unknown): Promise<unknown> {
+    const slug = this.#active();
+    const body = this.#parse(KeyframesBody, rawBody, KEYFRAMES_HINT);
+    const { ops, changed } = keyframesOps(body);
+    const doc = await this.#commitOps(slug, ops, body.description ?? KEYFRAMES_DESCRIPTION);
+    return { docId: doc.id, slug, rev: doc.rev, keyframes: Object.keys(doc.keyframes ?? {}), changed, target: targetOf(slug, doc) };
+  }
+
+  async #animation(rawBody: unknown): Promise<unknown> {
+    const slug = this.#active();
+    const body = this.#parse(AnimationBody, rawBody, ANIMATION_HINT);
+    const { ops, updated } = animationOps(body);
+    const doc = await this.#commitOps(slug, ops, body.description ?? ANIMATION_DESCRIPTION);
+    return { docId: doc.id, slug, rev: doc.rev, updated, target: targetOf(slug, doc) };
   }
 
   // -------------------------------------------------------------------------

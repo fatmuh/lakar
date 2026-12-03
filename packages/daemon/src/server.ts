@@ -1,7 +1,7 @@
 // HTTP API lakard (fastify, 127.0.0.1). Bentuk respons AD-11: {ok:true,data} | {ok:false,error}.
 import Fastify, { type FastifyInstance, type FastifyReply } from 'fastify';
 import { changedNodeIds, touchedBoards, boundsOf, glyphScan } from '@lakar/check';
-import { DocumentLocks, createDocument, transact } from '@lakar/core';
+import { DocumentLocks, applyOps, createDocument, transact } from '@lakar/core';
 import { photoRefsInCode, runSnippet } from '@lakar/exec';
 import { parseDtcgTokens } from '@lakar/codegen';
 import { IconCatalog } from '@lakar/icons';
@@ -9,6 +9,7 @@ import type { IconCatalogPort, RenderPort } from '@lakar/ports';
 import { iconRefs, parseCssVariables } from '@lakar/render';
 import { RETIRED_SKILLS, SKILL_NAMES, SKILLS_DIR, listSkills, readSkill } from '@lakar/skills';
 import {
+  ANIMATION_PRESETS,
   ICON_LIBS,
   ICON_SEARCH_MAX_LIMIT,
   LAKAR_VERSION,
@@ -73,6 +74,7 @@ import { registerShareRoutes, revokeSharesForSlug, type ShareRoutesOptions } fro
 import { registerVisualDiffRoutes } from './visual-diff.js';
 import { HugHeights } from './hug-heights.js';
 import { registerCodeExportRoutes } from './code-export.js';
+import { ANIMATION_DESCRIPTION, ANIMATION_HINT, AnimationBody, AnimationPresetsBody, KEYFRAMES_DESCRIPTION, KEYFRAMES_HINT, KeyframesBody, animationOps, keyframesOps } from './animation-ops.js';
 import { VIEWER_DIST_DIR, peekDocument, registerViewerRoutes } from './viewer.js';
 
 /** Parser impor CSS variables (@lakar/render) untuk `importCssVariables` di execute (exec tidak bergantung pada render, AD-17). */
@@ -791,6 +793,53 @@ export function buildServer({
       };
     });
     return ok(reply, data);
+  });
+
+  app.post('/viewer/animation-presets', async (req, reply) => {
+    parse(AnimationPresetsBody, req.body ?? {}, 'kirim {} (tanpa argumen)');
+    return ok(reply, { presets: Object.values(ANIMATION_PRESETS) });
+  });
+
+  /** Commit ops animasi murni pada dokumen aktif (lokal atau room), lalu pancarkan event edit seperti route ops. */
+  const commitViewerOps = async (session: { id: string }, slug: string, ops: import('@lakar/schema').DocOp[], description: string) => {
+    const room = rooms.get(slug);
+    if (room) {
+      const r = await room.client.commitOps(ops as never, description);
+      return { doc: r.doc, inverse: r.inverse, created: r.created, refs: r.refs };
+    }
+    const data = await docLocks.run(slug, async () => {
+      const current = docOf(slug) ?? (await store.read(slug));
+      if (!current) throw notFound(`dokumen ${slug} tidak ada`, 'pakai slug dari GET /viewer/docs');
+      const committed = await transact(current, { sessionId: session.id, description }, (tx) => applyOps(tx, ops));
+      const entry = committed.entry!;
+      await store.commit(slug, committed.doc, { ...entry, ...authorOf(session as never) });
+      docs.set(slug, committed.doc);
+      return { doc: committed.doc, inverse: committed.inverse, created: committed.created, refs: committed.value.refs, boards: touchedBoards(resolveDocument(current), resolveDocument(committed.doc)) };
+    });
+    const { boards, ...out } = data;
+    if (boards?.length) activity.change({ kind: 'edit', slug, rev: out.doc.rev, boards });
+    return out;
+  };
+
+  app.post('/viewer/keyframes', async (req, reply) => {
+    const { session, slug } = activeDoc(req.headers[SESSION_HEADER]);
+    const body = parse(KeyframesBody, req.body, KEYFRAMES_HINT);
+    const { ops, changed } = keyframesOps(body);
+    const r = await commitViewerOps(session, slug, ops, body.description ?? KEYFRAMES_DESCRIPTION);
+    return ok(reply, { docId: r.doc.id, slug, rev: r.doc.rev, keyframes: Object.keys(r.doc.keyframes ?? {}), changed, target: targetOf(slug, r.doc) });
+  });
+
+  app.post('/viewer/animation', async (req, reply) => {
+    const { session, slug } = activeDoc(req.headers[SESSION_HEADER]);
+    const body = parse(AnimationBody, req.body, ANIMATION_HINT);
+    let built: ReturnType<typeof animationOps>;
+    try {
+      built = animationOps(body);
+    } catch (e) {
+      throw new LakarError('SCHEMA_INVALID', errorMessage(e), { hint: ANIMATION_HINT });
+    }
+    const r = await commitViewerOps(session, slug, built.ops, body.description ?? ANIMATION_DESCRIPTION);
+    return ok(reply, { docId: r.doc.id, slug, rev: r.doc.rev, updated: built.updated, target: targetOf(slug, r.doc) });
   });
 
   app.post('/screenshot', async (req, reply) => {

@@ -82,7 +82,7 @@ import { attachSelectionReporter } from './selectionSync';
 import { lastAgentLabel, pruneSelection, shareBadgeText, undoSkippedFor } from './liveChanges';
 import { UndoSkippedToast, type UndoSkipped } from './UndoSkippedToast';
 import { PasteToast, type PasteToastState } from './PasteToast';
-import { canUndoPaste, clipboardPaste, isLakarPropsJson, lakarEnvelope, lakarHasBoards, lakarPropsEnvelope, pasteTarget, silentPaste, viewportTarget } from './paste';
+import { canUndoPaste, clipboardPaste, isLakarPropsJson, keyframesForNodes, lakarEnvelope, lakarHasBoards, lakarPropsEnvelope, pasteTarget, silentPaste, viewportTarget } from './paste';
 import { ImportUrlDialog } from './ImportUrlDialog';
 import { importToastTitle } from './importUrl';
 import { activityHub, editChange, goneReason, harnessLabel, revChange, sessionsForSlug, slugAppeared, whoOf, type StreamEvent } from './activity';
@@ -1431,7 +1431,7 @@ export function Viewer({ slug }: { slug: string }) {
       if (!d || !ids.length) return;
       const nodes = ids.map((id) => findNode(d, id)).filter((n): n is RawNode => !!n);
       if (!nodes.length) return;
-      const text = lakarEnvelope(nodes);
+      const text = lakarEnvelope(nodes, keyframesForNodes(nodes, d.keyframes as Record<string, unknown> | undefined));
       const seq = ++copySeq.current;
       const textItem = () => ({ 'text/plain': new Blob([text], { type: 'text/plain' }) });
       // Target PNG dihitung sekarang (geometri kanvas saat copy), hanya untuk satu node terpilih (aturan Copy as PNG).

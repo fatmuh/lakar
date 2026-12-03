@@ -48,8 +48,22 @@ export const isFigmaEnvelope = (html: string | undefined): boolean => !!html && 
  * `nodes` = pohon node Lakar mentah (id ikut; daemon yang membuang). Ditulis `copySelection` sebagai
  * ClipboardItem text/plain + image/png (aplikasi lain menerima gambarnya).
  */
-export function lakarEnvelope(nodes: readonly unknown[]): string {
-  return JSON.stringify({ $lakar: 1, nodes });
+export function lakarEnvelope(nodes: readonly unknown[], keyframes?: Record<string, unknown>): string {
+  return keyframes && Object.keys(keyframes).length ? JSON.stringify({ $lakar: 2, nodes, keyframes }) : JSON.stringify({ $lakar: 1, nodes });
+}
+
+/** Kumpulkan definisi keyframes custom yang dirujuk node salinan (node, anak, slot, overrides). */
+export function keyframesForNodes(nodes: readonly unknown[], all: Record<string, unknown> | undefined): Record<string, unknown> {
+  const used = new Set<string>();
+  const scan = (v: unknown): void => {
+    if (Array.isArray(v)) return v.forEach(scan);
+    if (!v || typeof v !== 'object') return;
+    const o = v as Record<string, unknown>;
+    if (typeof o.keyframesRef === 'string') used.add(o.keyframesRef);
+    for (const x of Object.values(o)) scan(x);
+  };
+  scan(nodes);
+  return Object.fromEntries([...used].filter((k) => all?.[k] !== undefined).map((k) => [k, all![k]]));
 }
 
 /** text/plain = envelope clipboard internal Lakar? Cek marker tanpa parse penuh, lalu validasi struktur. */
@@ -58,7 +72,7 @@ export function isLakarJson(text: string | undefined): boolean {
   if (!s || !s.startsWith('{"$lakar"')) return false;
   try {
     const p = JSON.parse(s) as { $lakar?: unknown; nodes?: unknown };
-    return p.$lakar === 1 && Array.isArray(p.nodes) && p.nodes.length > 0;
+    return (p.$lakar === 1 || p.$lakar === 2) && Array.isArray(p.nodes) && p.nodes.length > 0;
   } catch {
     return false;
   }

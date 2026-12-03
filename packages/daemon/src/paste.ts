@@ -67,7 +67,7 @@ const SVG_HINT = 'content harus dokumen SVG utuh berakar <svg> berisi path/rect/
 const HTML_HINT = 'content harus potongan HTML dengan elemen atau teks yang terlihat (skrip tidak dijalankan, jaringan diblokir)';
 const FIGMA_HINT = 'content harus HTML clipboard Figma (span data-buffer base64 fig-kiwi) atau base64 buffer x-figma-design';
 const PEN_HINT = 'content harus JSON pohon node .pen (objek/array dengan properti type)';
-const LAKAR_HINT = 'content harus envelope clipboard Lakar {"$lakar":1,"nodes":[…]}';
+const LAKAR_HINT = 'content harus envelope clipboard Lakar {"$lakar":1,"nodes":[…]} atau {"$lakar":2,"nodes":[…],"keyframes":{…}}';
 
 export type SvgPasteReport = { kind: 'svg'; paths: number; kept: KeptAttr[]; dropped: PasteDropped[] };
 export type PasteReport = SvgPasteReport | HtmlReport | FigmaReport | PenReport | LakarReport;
@@ -292,7 +292,7 @@ export type PasteRoutesOptions = {
   rooms?: { doc(slug: string): LakarDocument | undefined; get(slug: string): { client: { commitOps(ops: DocOp[], description: string): Promise<{ doc: LakarDocument; created: unknown[]; inverse: DocOp[]; refs: Record<string, string> }> } } | undefined };
 };
 
-export type Imported = { node: ImportedNode; report: PasteReport; assets: { sha: string; bytes: Buffer }[]; size?: { width: number; height: number } };
+export type Imported = { node: ImportedNode; report: PasteReport; assets: { sha: string; bytes: Buffer }[]; size?: { width: number; height: number }; keyframes?: Record<string, unknown> };
 
 /** Parent paste di `doc`: board atau frame biasa; selain itu error yang sama untuk pra-cek dan cek di bawah kunci. */
 function pasteParent(doc: LakarDocument | undefined, slug: string, parentId: string, onMissing: () => LakarError): ParentLike {
@@ -323,7 +323,7 @@ async function importContent(opts: PasteRoutesOptions, slug: string, body: Paste
       if (n > OPS_MAX) {
         throw new LakarError('SCHEMA_INVALID', `clipboard ${body.kind} menghasilkan ${n} layer; maks ${OPS_MAX} per paste`, { hint: 'paste seleksi yang lebih kecil' });
       }
-      return { node: imported.node, report: imported.report, assets: [] };
+      return { node: imported.node, report: imported.report, assets: [], ...('keyframes' in imported && imported.keyframes ? { keyframes: imported.keyframes } : {}) };
     } catch (e) {
       if (e instanceof LakarError) throw e;
       if (e instanceof FigmaImportError) throw new LakarError('SCHEMA_INVALID', e.message, { hint: FIGMA_HINT });
@@ -373,13 +373,53 @@ async function importContent(opts: PasteRoutesOptions, slug: string, body: Paste
   return { node: imported.node, report: imported.report, assets: imported.assets, size: { width: imported.width, height: imported.height } };
 }
 
+const sameJson = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+
+/** Tulis ulang setiap keyframesRef pada node tempelan sesuai peta rename konflik. */
+function rewriteKeyframeRefs(v: unknown, map: ReadonlyMap<string, string>): void {
+  if (Array.isArray(v)) return v.forEach((x) => rewriteKeyframeRefs(x, map));
+  if (!v || typeof v !== 'object') return;
+  const o = v as Record<string, unknown>;
+  if (typeof o.keyframesRef === 'string' && map.has(o.keyframesRef)) o.keyframesRef = map.get(o.keyframesRef);
+  for (const x of Object.values(o)) rewriteKeyframeRefs(x, map);
+}
+
+/**
+ * Upsert dependensi keyframes v2 dalam commit paste yang sama. Nama sama+definisi identik dipakai bersama;
+ * nama sama+definisi beda digeser deterministik ke `<nama>-2`, `-3`, … dan referensi node tempelan ditulis ulang.
+ */
+function keyframePasteOps(node: ImportedNode, pasted: Record<string, unknown> | undefined, doc: LakarDocument): DocOp[] {
+  if (!pasted || !Object.keys(pasted).length) return [];
+  const existing = doc.keyframes ?? {};
+  const patch: Record<string, unknown> = {};
+  const renamed = new Map<string, string>();
+  for (const [name, def] of Object.entries(pasted)) {
+    if (existing[name] === undefined) {
+      patch[name] = def;
+      continue;
+    }
+    if (sameJson(existing[name], def)) continue;
+    let n = 2;
+    while (existing[`${name}-${n}`] !== undefined || patch[`${name}-${n}`] !== undefined) n++;
+    const target = `${name}-${n}`;
+    patch[target] = def;
+    renamed.set(name, target);
+  }
+  if (renamed.size) rewriteKeyframeRefs(node, renamed);
+  return Object.keys(patch).length ? [{ op: 'setKeyframes', keyframes: patch }] : [];
+}
+
 /**
  * Op paste sesuai jenis: clipboard internal Lakar → satu `insert` subtree ber-ID baru (`rootId` = akar; ref `paste`
  * disintesis untuk respons); selain itu `add` berantai dari importer (ID dibuat op, `rootId` dari ref `paste`).
  */
 function buildPasteOps(body: PasteBody, imported: Imported, parent: ParentLike, doc: LakarDocument): { ops: DocOp[]; rootId?: string } {
   const at = { ...(body.x !== undefined ? { x: body.x } : {}), ...(body.y !== undefined ? { y: body.y } : {}), ...(body.center ? { center: true } : {}) };
-  if (body.kind === 'lakar') return lakarPasteOps(imported.node, parent, doc, at);
+  if (body.kind === 'lakar') {
+    const deps = keyframePasteOps(imported.node, imported.keyframes, doc);
+    const pasted = lakarPasteOps(imported.node, parent, doc, at);
+    return { ops: [...deps, ...pasted.ops], rootId: pasted.rootId };
+  }
   return { ops: pasteOps(imported.node, parent, at, imported.size) };
 }
 

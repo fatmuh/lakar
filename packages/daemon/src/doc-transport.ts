@@ -16,6 +16,7 @@ import { IconCatalog } from '@lakar/icons';
 import type { IconCatalogPort } from '@lakar/ports';
 import { iconRefs, parseCssVariables } from '@lakar/render';
 import {
+  ANIMATION_PRESETS,
   LAKAR_VERSION,
   LakarError,
   SCHEMA_VERSION,
@@ -53,6 +54,7 @@ import {
 import { notFound } from './errors.js';
 import { INSPECT_DEPTH_DEFAULT, WIP_PREFIX, inspectFit, locateNode, openCommentCounts } from './inspect.js';
 import { defaultPageName } from './pages.js';
+import { ANIMATION_DESCRIPTION, ANIMATION_HINT, AnimationBody, AnimationPresetsBody, KEYFRAMES_DESCRIPTION, KEYFRAMES_HINT, KeyframesBody, animationOps, keyframesOps } from './animation-ops.js';
 import {
   BoardsBody,
   DESCRIPTION_EXAMPLE,
@@ -258,6 +260,12 @@ export class DocTransport {
         return this.#iconSearch(body);
       case '/skills/read':
         return this.#skillRead(body);
+      case '/viewer/animation-presets':
+        return this.#animationPresets(body);
+      case '/viewer/keyframes':
+        return this.#keyframes(body);
+      case '/viewer/animation':
+        return this.#animation(body);
       case '/viewer/export-code':
         return this.#exportCode(body);
       case '/viewer/export-svg':
@@ -421,6 +429,41 @@ export class DocTransport {
       return r.node;
     });
     return { docId: doc.id, rev: doc.rev, page: pageSummary(page, index), children, ...(truncated ? { truncated: true, depth } : {}) };
+  }
+
+  // -------------------------------------------------------------------------
+  // Animasi v17 (ops dibangun ulang pada replika terkini oleh backend.commit)
+  // -------------------------------------------------------------------------
+
+  #animationPresets(rawBody: unknown): unknown {
+    this.#parse(AnimationPresetsBody, rawBody ?? {}, 'kirim {} (tanpa argumen)');
+    return { presets: Object.values(ANIMATION_PRESETS) };
+  }
+
+  async #commitAnimation(slug: string, make: () => { ops: import('@lakar/schema').DocOp[]; description: string }, beforeRev: number): Promise<ReturnType<DocTransportBackend['doc']>> {
+    return this.#locks.run(slug, async () => {
+      const outcome = await this.#backend.commit(() => make());
+      noteWrite(this.#session, outcome.doc.id, beforeRev);
+      return outcome.doc;
+    });
+  }
+
+  async #keyframes(rawBody: unknown): Promise<unknown> {
+    const slug = this.#active();
+    const body = this.#parse(KeyframesBody, rawBody, KEYFRAMES_HINT);
+    const { ops, changed } = keyframesOps(body);
+    const before = this.#doc().rev;
+    const doc = await this.#commitAnimation(slug, () => ({ ops, description: body.description ?? KEYFRAMES_DESCRIPTION }), before);
+    return { docId: doc.id, slug, rev: doc.rev, keyframes: Object.keys(doc.keyframes ?? {}), changed, target: targetOf(slug, doc) };
+  }
+
+  async #animation(rawBody: unknown): Promise<unknown> {
+    const slug = this.#active();
+    const body = this.#parse(AnimationBody, rawBody, ANIMATION_HINT);
+    const { ops, updated } = animationOps(body);
+    const before = this.#doc().rev;
+    const doc = await this.#commitAnimation(slug, () => ({ ops, description: body.description ?? ANIMATION_DESCRIPTION }), before);
+    return { docId: doc.id, slug, rev: doc.rev, updated, target: targetOf(slug, doc) };
   }
 
   // -------------------------------------------------------------------------

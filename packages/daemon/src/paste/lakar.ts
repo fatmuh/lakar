@@ -13,7 +13,7 @@ import type { PasteDropped } from './svg.js';
 export class LakarImportError extends Error {}
 
 export type LakarReport = { kind: 'lakar'; layers: number; autoLayout: number; texts: number; vectors: number; dropped: PasteDropped[] };
-export type LakarImport = { node: ImportedNode; report: LakarReport };
+export type LakarImport = { node: ImportedNode; report: LakarReport; keyframes?: Record<string, unknown> };
 
 /** Kunci penanda envelope clipboard internal. */
 export const LAKAR_MARKER = '$lakar';
@@ -43,7 +43,7 @@ export function importLakar(content: string, opts: { name?: string } = {}): Laka
     throw new LakarImportError('content bukan JSON');
   }
   const env = parsed as Record<string, unknown> | null;
-  if (!env || env[LAKAR_MARKER] !== 1 || !Array.isArray(env.nodes)) throw new LakarImportError('content bukan envelope clipboard Lakar');
+  if (!env || (env[LAKAR_MARKER] !== 1 && env[LAKAR_MARKER] !== 2) || !Array.isArray(env.nodes)) throw new LakarImportError('content bukan envelope clipboard Lakar');
   const roots = env.nodes.filter(isNode);
   if (!roots.length) throw new LakarImportError('envelope Lakar tanpa node sah (perlu type+name)');
   const kids = roots.map(sanitize);
@@ -82,5 +82,6 @@ export function importLakar(content: string, opts: { name?: string } = {}): Laka
     for (const c of n.children ?? []) count(c);
   };
   count(root);
-  return { node: root, report: { kind: 'lakar', layers, autoLayout, texts, vectors, dropped: [] } };
+  const keyframes = env[LAKAR_MARKER] === 2 && env.keyframes && typeof env.keyframes === 'object' && !Array.isArray(env.keyframes) ? (env.keyframes as Record<string, unknown>) : undefined;
+  return { node: root, report: { kind: 'lakar', layers, autoLayout, texts, vectors, dropped: [] }, ...(keyframes ? { keyframes } : {}) };
 }
