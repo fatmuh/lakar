@@ -293,7 +293,7 @@ function expected({ n, layout, scrollY, negativeGap }: Walked): { decls: CssDecl
   }
   // Tag semantik (v7): reset UA mendahului deklarasi node.
   const reset = n.type === 'frame' || n.type === 'text' ? tagResetDecls(n.tag) : [];
-  return { decls: mergeDecls([...reset, ...own, ...childLayoutDecls(n, layout, { negativeGap }), ...effectDecls(n, scrollY, filters)]), after };
+  return { decls: mergeDecls([...reset, ...own, ...childLayoutDecls(n, layout, { negativeGap }), ...effectDecls(n, scrollY, filters, (n.animations ?? []).map((a) => a.perspective).find((v): v is number => typeof v === 'number'))]), after };
 }
 
 describe('codegen: deklarasi per properti sama dengan css.ts', () => {

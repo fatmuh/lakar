@@ -224,8 +224,12 @@ export function evalNodes(nodes: readonly JChild[], env: Env = { props: {}, slot
 // ---------------------------------------------------------------------------
 
 const normAttr = (v: string) => v.replace(/[A-Za-z0-9-]+-stroke\b/g, '#stroke');
-const attrsEq = (a: readonly [string, string][], b: readonly [string, string][]) =>
-  a.length === b.length && a.every(([k, v], i) => b[i]![0] === k && normAttr(b[i]![1]) === normAttr(v));
+const semanticAttrs = (a: readonly [string, string][]) => a.filter(([k]) => k !== 'data-lakar-id');
+const attrsEq = (a: readonly [string, string][], b: readonly [string, string][]) => {
+  const aa = semanticAttrs(a);
+  const bb = semanticAttrs(b);
+  return aa.length === bb.length && aa.every(([k, v], i) => bb[i]![0] === k && normAttr(bb[i]![1]) === normAttr(v));
+};
 
 /**
  * `a` sama dengan `s`? `root` = deklarasi akar tidak dibandingkan. Frame slot `s` (di `slotEls`) hanya dibandingkan

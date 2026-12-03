@@ -43,6 +43,7 @@ import {
   type LakarDocument,
 } from '@lakar/schema';
 import { camelName, pascalName, words } from './names.js';
+import { animationPerspective } from './animation.js';
 
 /** Peringatan ekspor (bukan error). Pesan dalam bahasa Inggris (tampil di UI/agen); `nodeId` tidak ada untuk peringatan tingkat dokumen (token). */
 export type CodegenWarning = {
@@ -132,16 +133,18 @@ export type TreeCtx = {
   glyphs: Map<string, IconGlyph>;
   requested: Map<string, { lib: string; icon: string }>;
   stored: StoredIndex | undefined;
+  doc?: import('@lakar/schema').LakarDocument | undefined;
 };
 
 /** Konteks baru; `name` = nama komponen/berkas (prefiks id SVG). */
-export function makeCtx(name: string, opts: { icons?: readonly IconGlyph[] | undefined; assetBase?: string | undefined }, stored: StoredIndex | undefined, requested?: TreeCtx['requested']): TreeCtx {
+export function makeCtx(name: string, opts: { icons?: readonly IconGlyph[] | undefined; assetBase?: string | undefined }, stored: StoredIndex | undefined, requested?: TreeCtx['requested'], doc?: import('@lakar/schema').LakarDocument): TreeCtx {
   return {
     idPrefix: words(name).join('-'),
     assetBase: opts.assetBase,
     glyphs: new Map((opts.icons ?? []).map((g) => [iconKey(g.lib, g.icon), g])),
     requested: requested ?? new Map(),
     stored,
+    doc,
   };
 }
 
@@ -203,7 +206,7 @@ export function buildTree(doc: LakarDocument, opts: TreeOptions, warnings: Codeg
   const hit = locate(expanded, opts.nodeId);
   if (!hit) throw new LakarError('NOT_FOUND', `node ${opts.nodeId} tidak ada`, { hint: 'nodeId harus id board atau node anak di dokumen ini' });
   const name = pascalName(opts.componentName ?? hit.node.name);
-  const ctx = makeCtx(name, opts, storedIndex(doc), requested);
+  const ctx = makeCtx(name, opts, storedIndex(doc), requested, doc);
   let root: CodeElement;
   if (hit.node.type === 'board') {
     const b = hit.node;
@@ -343,7 +346,8 @@ export function nodeElement(ctx: TreeCtx, n: ExpandedChildNode, parent: ParentLa
       break;
     }
   }
-  e.decls.push(...childLayoutDecls(n, parent, { negativeGap }), ...effectDecls(n, scrollY, filters));
+  e.decls.push(...childLayoutDecls(n, parent, { negativeGap }), ...effectDecls(n, scrollY, filters, animationPerspective(ctx.doc!, n as never)));
+  if (n.animations?.length && !e.attrs.some(([k]) => k === 'data-lakar-id')) e.attrs.push(['data-lakar-id', n.id]);
   e.decls = mergeDecls(e.decls);
   const mark = instanceMark(ctx, n);
   if (mark) e.instance = mark;

@@ -88,6 +88,7 @@ function frameSize(f: ResolvedFrameNode, parent: { w: number; h: number } | unde
  * dilaporkan. Stroke inside → clipPath bentuk; outside → elemen stroke terpisah ber-mask (fill tidak ikut termask).
  */
 function pathElements(ctx: Ctx, n: ResolvedPathNode, k: [number, number]): string {
+  if (n.animations?.length) drop(ctx, n.id, 'animations');
   // Kotak berukuran 0 tidak tergambar (render juga tidak); skala 0 tidak boleh membagi panjang stroke.
   if (!(k[0] > 0) || !(k[1] > 0)) return '';
   const v = vectorSvgAttrs(n);
@@ -197,6 +198,7 @@ function frameChildren(ctx: Ctx, f: ResolvedFrameNode, size: { w: number; h: num
 }
 
 function frameDrops(ctx: Ctx, f: ResolvedFrameNode) {
+  if (f.animations?.length) drop(ctx, f.id, 'animations');
   for (const k of [...FRAME_PAINT, ...EFFECTS]) if ((f as Record<string, unknown>)[k] !== undefined) drop(ctx, f.id, k);
 }
 
