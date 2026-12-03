@@ -336,7 +336,6 @@ export function registerExportRoutes(app: FastifyInstance, { docs, store, render
         unfinished.push({ index, scale: row.scale, format: row.format, suffix: row.suffix }, ...restRows(index + 1));
         break;
       }
-      }
       // Nama entri: <base><suffix>.<format>; nama kembar di dalam satu zip diberi -2, -3, …
       const stem = `${base}${safeFileName(row.suffix)}`;
       let fileName = `${stem}.${row.format}`;
