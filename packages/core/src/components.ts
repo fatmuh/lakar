@@ -1,8 +1,77 @@
 // Logika murni op komponen (AD-12): alamat slot, pencarian instance per master, node hasil detach, dan
 // pemetaan ulang kunci override/bind sesudah detach. Ekspansi tetap di @lakar/schema (AD-10). Tanpa IO.
-import { ID_PATTERN, LakarError, NODE_ADDRESS_PATTERN, type AnyNode, type ChildNode, type DocOp, type ExpandedChildNode, type InstanceNode, type LakarDocument as Doc } from '@lakar/schema';
+import { ID_PATTERN, LakarError, NODE_ADDRESS_PATTERN, carryOverridesByNamePath, subtreeLayerKeys, type AnyNode, type ChildNode, type DocOp, type ExpandedChildNode, type InstanceNode, type LakarDocument as Doc, type OverrideMap, type VariantCarryResult } from '@lakar/schema';
 import { host } from './host.js';
 import { findMaster, locate, subtree, type Location } from './tree.js';
+
+
+/** Kunci kombinasi axis variant (entri diurut; sama dengan pemetaan ekspansi schema). */
+const variantCombo = (props: Record<string, unknown>): string => Object.keys(props).sort().map((k) => `${k}=${String(props[k])}`).join('\n');
+
+/** Master efektif untuk `(componentId, variant)`; undefined bila anchor/kombinasi tidak ada. */
+export function resolveComponentMaster(doc: Doc, componentId: string, variant: Record<string, string> | undefined): ChildNode | undefined {
+  const anchor = findMaster(doc, componentId);
+  if (!anchor) return undefined;
+  const vo = (anchor as { variantOf?: { set: string; props: Record<string, string> } }).variantOf;
+  if (!variant || !vo) return anchor;
+  const wanted = variantCombo(variant);
+  for (const n of allStored(doc)) {
+    if (n.type === 'board' || n.type === 'instance' || n.component === undefined) continue;
+    const v = (n as { variantOf?: { set: string; props: Record<string, string> } }).variantOf;
+    if (v?.set === vo.set && variantCombo(v.props) === wanted) return n as ChildNode;
+  }
+  // Ekspansi jatuh kembali ke anchor bila kombinasi variant tidak ada (LC-32); resolver harus sama.
+  return anchor;
+}
+
+/** Resolver master efektif instance tersimpan (dipakai carry variant dan reset subtree). */
+export const instanceMasterResolver = (doc: Doc) => (inst: InstanceNode) => resolveComponentMaster(doc, inst.componentId, inst.variant as Record<string, string> | undefined);
+
+/**
+ * Carry override instance `before` ke koordinat master target `after` bila keduanya master dalam satu variant
+ * set yang sama. `undefined` = tidak ada carry (tidak ada override, master sama dan anchor sama, atau swap di luar set).
+ */
+export function carryOverridesForVariant(
+  doc: Doc,
+  before: Pick<InstanceNode, 'componentId' | 'variant' | 'overrides'>,
+  after: Pick<InstanceNode, 'componentId' | 'variant'>,
+): VariantCarryResult | undefined {
+  if (!before.overrides || Object.keys(before.overrides).length === 0) return undefined;
+  const source = resolveComponentMaster(doc, before.componentId, before.variant as Record<string, string> | undefined);
+  const target = resolveComponentMaster(doc, after.componentId, after.variant as Record<string, string> | undefined);
+  if (!source || !target) return undefined;
+  if (source.id === target.id && before.componentId === after.componentId) return undefined;
+  const ss = (source as { variantOf?: { set?: string } }).variantOf?.set;
+  const ts = (target as { variantOf?: { set?: string } }).variantOf?.set;
+  if (!ss || ss !== ts) return undefined;
+  return carryOverridesByNamePath({
+    sourceMaster: source,
+    targetMaster: target,
+    sourceAnchorId: before.componentId,
+    targetAnchorId: after.componentId,
+    overrides: before.overrides as OverrideMap,
+    resolveInstance: instanceMasterResolver(doc),
+  });
+}
+
+/**
+ * Kunci override yang termasuk reset subtree pada `key` dalam master efektif instance. Root mengenali kedua
+ * alias lama (`componentId` anchor dan id master ter-resolve); kunci yatim jatuh kembali ke dirinya sendiri
+ * supaya pembersihan override basi yang sudah ada tetap mungkin.
+ */
+export function overrideSubtreeResetKeys(doc: Doc, inst: InstanceNode, key: string): Set<string> {
+  const master = resolveComponentMaster(doc, inst.componentId, inst.variant as Record<string, string> | undefined);
+  if (!master) return new Set([key]);
+  if (key === inst.componentId || key === master.id) {
+    const out = subtreeLayerKeys(master, master.id, instanceMasterResolver(doc));
+    out.add(inst.componentId);
+    out.add(master.id);
+    return out;
+  }
+  const out = subtreeLayerKeys(master, key, instanceMasterResolver(doc));
+  return out.size ? out : new Set([key]);
+}
+
 
 /** Alamat komposit (`I/…`, minimal dua segmen ID). */
 export const isComposite = (v: unknown): v is string => typeof v === 'string' && v.includes('/') && NODE_ADDRESS_PATTERN.test(v);

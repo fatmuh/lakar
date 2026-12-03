@@ -18,6 +18,7 @@ import {
   NodeInput,
   OVERRIDABLE_PROPS,
   Page,
+  RESET_OVERRIDE_SCOPES,
   TokenDef,
   TokenModes,
   TokenName,
@@ -39,9 +40,10 @@ import {
   type HistoryEntry,
   type InstanceNode,
   type LakarDocument as Doc,
+  type ResetOverrideScope,
   type TokenDef as TokenDefT,
 } from '@lakar/schema';
-import { detachedNode, instancesOf, isComposite, mastersIn, pruneSlots, remapAfterDetach, remapComponentIds, slotList, slotTarget } from './components.js';
+import { carryOverridesForVariant, detachedNode, instancesOf, isComposite, mastersIn, overrideSubtreeResetKeys, pruneSlots, remapAfterDetach, remapComponentIds, slotList, slotTarget } from './components.js';
 import { remapIdsDeep } from './copy.js';
 import { host } from './host.js';
 import { isPlainObject } from './object.js';
@@ -135,8 +137,8 @@ export interface Transaction {
    * itu di-detach di op yang sama. Bind/slot harus menunjuk node di dalam master (slot: frame turunan).
    */
   setComponent(id: string, component: unknown): void;
-  /** Hapus override pada `address` (ID instance = akar, atau komposit); `props` = hanya properti itu. */
-  resetOverride(address: string, props?: unknown): void;
+  /** Hapus override pada `address`; `props` = hanya properti itu, `scope` = self/subtree/owner. */
+  resetOverride(address: string, props?: unknown, scope?: unknown): void;
   /** Ganti instance dengan node biasa ber-ID baru; `null` bila akarnya disembunyikan prop sendiri (instance dihapus). */
   detach(id: string): string | null;
   /** Ganti seluruh daftar komentar dokumen; `null` menghapus field `comments`. Tiap entri divalidasi `CommentThread`. */
@@ -702,6 +704,21 @@ export function beginTransaction(doc: Doc, opts: TransactionOptions): Transactio
           }
         }
         const input = mergePatch('update', loc.node, implicitAbsolute(loc.parent, own));
+        // Carry variant (spec-override-engine): penukaran `variant` atau anchor `componentId` dalam satu set
+        // menerjemahkan override lama by name-path. Patch overrides eksplisit tetap menang (mekanisme escape hatch).
+        if (loc.node.type === 'instance' && isPlainObject(patch)) {
+          const before = loc.node;
+          const after = input as InstanceNode;
+          const componentChanged = Object.hasOwn(patch, 'componentId') && after.componentId !== before.componentId;
+          const variantChanged = Object.hasOwn(patch, 'variant') && !sameValue(after.variant, before.variant);
+          if ((componentChanged || variantChanged) && patch.overrides === undefined) {
+            const carried = carryOverridesForVariant(w, before, { componentId: after.componentId, variant: after.variant });
+            if (carried) {
+              if (Object.keys(carried.overrides).length) (input as { overrides?: unknown }).overrides = carried.overrides;
+              else delete (input as { overrides?: unknown }).overrides;
+            }
+          }
+        }
         const vanishing = loc.node.type !== 'board' && loc.node.type !== 'instance' && loc.node.component !== undefined && (input as { component?: unknown }).component === undefined;
         const apply = (steps: DocOp[][]) => {
           const at = steps.length ? mustLocate(live(), 'update', loc.node.id) : loc;
@@ -1152,13 +1169,16 @@ export function beginTransaction(doc: Doc, opts: TransactionOptions): Transactio
       });
     },
 
-    resetOverride(address, props) {
+    resetOverride(address, props, scope) {
       op('resetOverride', (w, undo) => {
         if (typeof address !== 'string' || !(ID_PATTERN.test(address) || isComposite(address))) {
           throw new LakarError('SCHEMA_INVALID', `resetOverride: alamat harus ID instance atau alamat komposit "<instanceId>/<idNodeMaster>", bukan ${JSON.stringify(address) ?? 'undefined'}`, { hint: RESET_HINT });
         }
         if (props !== undefined && (!Array.isArray(props) || props.length === 0 || props.some((p) => typeof p !== 'string' || !p))) {
           throw new LakarError('SCHEMA_INVALID', `resetOverride: props harus array nama properti tak kosong, bukan ${JSON.stringify(props) ?? 'undefined'}`, { hint: RESET_HINT });
+        }
+        if (scope !== undefined && (typeof scope !== 'string' || !RESET_OVERRIDE_SCOPES.includes(scope as ResetOverrideScope))) {
+          throw new LakarError('SCHEMA_INVALID', `resetOverride: scope harus 'self', 'subtree', atau 'owner', bukan ${JSON.stringify(scope)}`, { hint: RESET_HINT });
         }
         const iid = address.split('/')[0]!;
         const loc = mustLocate(w, 'resetOverride', iid, 'instance');
@@ -1168,14 +1188,27 @@ export function beginTransaction(doc: Doc, opts: TransactionOptions): Transactio
         const inst = loc.node;
         const key = address === iid ? inst.componentId : address.slice(iid.length + 1);
         const old = inst.overrides;
-        const entry = old?.[key];
-        if (!old || !entry) return;
-        const next = { ...entry };
-        for (const p of (props as string[] | undefined) ?? Object.keys(entry)) delete next[p];
-        if (Object.keys(next).length === Object.keys(entry).length) return;
+        if (!old) return;
+        const resetScope = (scope ?? 'self') as ResetOverrideScope;
+        const keys =
+          resetScope === 'owner'
+            ? new Set(Object.keys(old))
+            : resetScope === 'subtree'
+              ? overrideSubtreeResetKeys(w, inst, key)
+              : new Set([key]);
         const overrides = { ...old };
-        if (Object.keys(next).length) overrides[key] = next;
-        else delete overrides[key];
+        let changed = false;
+        for (const k of keys) {
+          const entry = overrides[k];
+          if (!entry) continue;
+          const next = { ...entry };
+          for (const p of (props as string[] | undefined) ?? Object.keys(entry)) delete next[p];
+          if (Object.keys(next).length === Object.keys(entry).length) continue;
+          changed = true;
+          if (Object.keys(next).length) overrides[k] = next;
+          else delete overrides[k];
+        }
+        if (!changed) return;
         if (Object.keys(overrides).length) inst.overrides = overrides;
         else delete inst.overrides;
         // Peta lama utuh: selalu bisa diterapkan, juga untuk kunci yatim atau nilai yang sudah basi.

@@ -4,6 +4,10 @@
 /** Batas jumlah op per permintaan `POST /viewer/docs/:slug/ops`. */
 export const OPS_MAX = 1000;
 
+/** Lingkup reset override (spec-override-engine fase 1). */
+export const RESET_OVERRIDE_SCOPES = Object.freeze(['self', 'subtree', 'owner'] as const);
+export type ResetOverrideScope = (typeof RESET_OVERRIDE_SCOPES)[number];
+
 /** Pola nama ref lokal (`ref` pada add/duplicate, dipakai op berikutnya sebagai `"@<ref>"`). */
 export const OP_REF_PATTERN = /^[A-Za-z0-9_-]{1,32}$/;
 
@@ -37,8 +41,8 @@ export type DocOp =
   | { op: 'renameKeyframe'; from: string; to: string }
   /** Jadikan node master (`component` = `{props, slots}`) atau lepas status master (`null`, instance di-detach). */
   | { op: 'setComponent'; id: string; component: Props | null }
-  /** Hapus override pada alamat (ID instance = akar, atau komposit `I/…`); tanpa `props` = seluruh entri. */
-  | { op: 'resetOverride'; id: string; props?: string[] }
+  /** Hapus override pada alamat; tanpa `props` = seluruh entri. `scope` opsional: self (lama), subtree, owner. */
+  | { op: 'resetOverride'; id: string; props?: string[]; scope?: ResetOverrideScope }
   /** Ganti instance dengan node biasa ber-ID baru (props, override, slot diterapkan); `ref` → ID akar baru. */
   | { op: 'detach'; id: string; ref?: string }
   /** Ganti seluruh daftar komentar dokumen (tiap entri = `CommentThread`); `null` menghapus field `comments`. */

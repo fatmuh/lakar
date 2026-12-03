@@ -647,17 +647,18 @@ export const API: { readonly [K in keyof LakarApi]: ApiFunction } = {
   },
   resetOverride: {
     kind: 'op',
-    signature: 'resetOverride(address: string, props?: string[]): void',
+    signature: "resetOverride(address: string, props?: string[], scope?: 'self'|'subtree'|'owner'): void",
     doc:
       "Hapus override isi instance: address = '<instanceId>/<idNodeMaster>' (atau ID instance untuk override akar, mis. fills); props = hanya properti itu, tanpa props = semua. " +
-      'Properti kembali mengikuti master. Override yatim (LC-32) juga bisa dibersihkan dengan ini.',
+      "scope 'self' (default) hanya entri alamat; 'subtree' entri itu + turunannya dalam master (bukan prefix string); 'owner' semua override instance itu termasuk kunci yatim. " +
+      'Properti kembali mengikuti master. Override yatim (LC-32) juga bisa dibersihkan dengan scope owner atau alamat persisnya.',
     returns: 'undefined',
     errors: ['SCHEMA_INVALID', 'NOT_FOUND'],
     example:
       `${BOARD}\nconst k = add(b, {type:'frame', name:'Kartu', layout:'column'});\nconst t = add(k, {type:'text', name:'Judul', content:'Judul', size:16});\nsetComponent(k);\n` +
       "const i = add(b, {type:'instance', name:'Kartu A', componentId:k});\nupdate(i + '/' + t, {content:'Promo', color:'#B42318'});\nresetOverride(i + '/' + t, ['color']);",
-    call(ctx, [address, props]) {
-      mutation(ctx, () => ctx.tx.resetOverride(address as string, props));
+    call(ctx, [address, props, scope]) {
+      mutation(ctx, () => ctx.tx.resetOverride(address as string, props, scope));
       return undefined;
     },
   },

@@ -16,6 +16,7 @@ export * from './glyphs.js';
 export * from './icons.js';
 export * from './nodes.js';
 export * from './ops.js';
+export * from './override-map.js';
 export * from './random.js';
 export * from './resolve.js';
 export * from './selection.js';

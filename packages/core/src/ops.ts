@@ -1,7 +1,7 @@
 // Op JSON route ops viewer (AD-7): validasi bentuk tiap op lalu jalankan lewat `Transaction` yang sama dengan
 // API `execute`, sehingga isi node/patch/token divalidasi dengan pesan dan kode yang sama. Op dialamati dengan
 // ID; node yang dibuat op sebelumnya di daftar yang sama dialamati dengan `"@<ref>"`. Tanpa IO.
-import { LakarError, OPS_MAX, OP_REF_PATTERN, type DocOp, type DocOpKind } from '@lakar/schema';
+import { LakarError, OPS_MAX, OP_REF_PATTERN, type DocOp, type DocOpKind, type ResetOverrideScope } from '@lakar/schema';
 import { isPlainObject } from './object.js';
 import type { Transaction } from './transaction.js';
 
@@ -20,7 +20,7 @@ const OP_KEYS: Record<DocOpKind, { required: readonly string[]; optional: readon
   setKeyframes: { required: ['keyframes'], optional: [] },
   renameKeyframe: { required: ['from', 'to'], optional: [] },
   setComponent: { required: ['id', 'component'], optional: [] },
-  resetOverride: { required: ['id'], optional: ['props'] },
+  resetOverride: { required: ['id'], optional: ['props', 'scope'] },
   detach: { required: ['id'], optional: ['ref'] },
   // Op level-dokumen (bukan node): dipakai klien sync untuk mutasi komentar/halaman.
   setComments: { required: ['comments'], optional: [] },
@@ -138,7 +138,7 @@ export function applyOps(tx: Transaction, ops: unknown): ApplyOpsResult {
           tx.setComponent(addr(o.id) as string, o.component);
           break;
         case 'resetOverride':
-          tx.resetOverride(addr(o.id) as string, o.props);
+          tx.resetOverride(addr(o.id) as string, o.props, o.scope);
           break;
         case 'detach':
           id = tx.detach(addr(o.id) as string) ?? undefined;
@@ -258,9 +258,9 @@ export function recordOps(tx: Transaction): { tx: Transaction; ops: DocOp[]; loc
       tx.setComponent(id, component);
       ops.push({ op: 'setComponent', id: remap(id), component: component as Record<string, unknown> | null });
     },
-    resetOverride(address, props) {
-      tx.resetOverride(address, props);
-      ops.push({ op: 'resetOverride', id: remap(address), ...opt('props', props as string[] | undefined) });
+    resetOverride(address, props, scope) {
+      tx.resetOverride(address, props, scope);
+      ops.push({ op: 'resetOverride', id: remap(address), ...opt('props', props as string[] | undefined), ...opt('scope', scope as ResetOverrideScope | undefined) });
     },
     detach(id) {
       const nid = tx.detach(id);

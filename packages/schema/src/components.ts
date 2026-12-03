@@ -3,6 +3,7 @@
 // (kecuali codegen nanti). Murni: input tidak dimutasi, deterministik, tanpa IO.
 import { componentIssues, hasComponents, hasInstances, visitStored } from './component-issues.js';
 import { LakarError } from './errors.js';
+import { flattenOverrides, splitFlatOverrideKey } from './override-map.js';
 import {
   EXPANDED_NODE_SHALLOW,
   ExpandedLakarDocument,
@@ -254,8 +255,21 @@ function expander(doc: Doc): Expander {
       }
     }
 
-    // Override: merge dangkal per node; null menghapus properti master. Properti yang tidak lagi sah diabaikan.
-    for (const [key, patch] of Object.entries(inst.overrides ?? {})) {
+    // Override: aljabar internal pipih per properti (null menghapus properti master), lalu dikelompokkan
+    // per layer hanya untuk validasi lenient terhadap node efektif. Properti yang tidak lagi sah diabaikan.
+    const flat = flattenOverrides(inst.overrides);
+    const patches = new Map<string, Record<string, unknown>>();
+    for (const [flatKey, value] of flat) {
+      const { layerKey, prop } = splitFlatOverrideKey(flatKey);
+      let patch = patches.get(layerKey);
+      if (!patch) patches.set(layerKey, (patch = {}));
+      patch[prop] = value;
+    }
+    // Entri kosong warisan tetap ikut diperiksa keberadaannya: pipih per properti tidak bisa mewakilinya,
+    // tetapi diagnosa override yatim lama tidak boleh hilang.
+    const overrideKeys = new Set([...Object.keys(inst.overrides ?? {}), ...patches.keys()]);
+    for (const key of overrideKeys) {
+      const patch = patches.get(key) ?? {};
       const target = at(key);
       if (!target) {
         if (!gone(key)) issue('override', key, `node master tidak ada lagi di ${mid}; override diabaikan`);
