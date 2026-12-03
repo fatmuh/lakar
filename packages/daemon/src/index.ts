@@ -9,6 +9,7 @@ export {
   RENDER_PAGES_DEFAULT,
   RENDER_PAGES_MAX,
   RENDER_PAGES_MIN,
+  EXPORT_DEADLINE_DEFAULT_MS,
   BROWSER_CHANNELS,
   type BrowserChannel,
   type DaemonConfig,
@@ -21,6 +22,10 @@ export {
   RENDER_MODULE_PATH,
   RENDER_DIST_DIR,
   DAEMON_BROWSER_ARGS,
+  RENDER_PAGE_BOOTSTRAP_JS,
+  RENDER_PAGE_CSP,
+  RENDER_PAGE_HTML,
+  renderRequestAllowed,
   BROWSER_NOT_FOUND,
   LINUX_SYSTEM_CHROMIUM,
   browserCandidates,
@@ -34,7 +39,7 @@ export { SafeNet, NetError, isBlockedIp, DEFAULT_ALLOWLIST, type HostAllowlist, 
 export { DocStore } from './store.js';
 export { ASSET_UPLOAD_MAX, BOARD_PRESETS, SLUG_MAX, registerFileRoutes, slugify, withSuffix, type FileRoutesOptions } from './files.js';
 export { FOLDER_ID_PATTERN, FOLDER_NAME_MAX, FOLDERS_FILE, FolderStore, folderName, memberOf, newFolderId, type Folder } from './folders.js';
-export { contentDisposition, exportFileName, registerExportRoutes, safeFileName, type ExportRoutesOptions } from './export.js';
+export { EXPORT_OUT_OF_TIME_HEADER, EXPORT_UNFINISHED_HEADER, contentDisposition, encodeUnfinishedRows, exportFileName, registerExportRoutes, safeFileName, type ExportRoutesOptions, type UnfinishedExportRow } from './export.js';
 export { FocusStore, registerFocusRoutes, type FocusRoutesOptions } from './focus.js';
 export { VIEWER_DIST_DIR, registerViewerRoutes, type ViewerDocSummary, type ViewerHistoryEntry } from './viewer.js';
 export {

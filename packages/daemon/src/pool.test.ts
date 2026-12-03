@@ -80,14 +80,15 @@ describe('config.toml (kunci datar, env menang)', () => {
 
   it('loadConfig: file dipakai, env LAKAR_* menang, default pool 2 / 15000 ms, batas 2..8', async () => {
     const f = join(dir, 'config.toml');
-    await writeFile(f, 'port = 7467\nrender_pages = 4\nrender_timeout_ms = 9000\ndata_dir = "/tmp/lakar-x"\n', 'utf8');
-    expect(loadConfig({ LAKAR_CONFIG: f })).toMatchObject({ port: 7467, renderPages: 4, renderTimeoutMs: 9000, dataDir: '/tmp/lakar-x', configPath: f, host: '127.0.0.1' });
-    expect(loadConfig({ LAKAR_CONFIG: f, LAKAR_PORT: '7468', LAKAR_RENDER_PAGES: '2' })).toMatchObject({ port: 7468, renderPages: 2 });
+    await writeFile(f, 'port = 7467\nrender_pages = 4\nrender_timeout_ms = 9000\nexport_deadline_ms = 7000\ndata_dir = "/tmp/lakar-x"\n', 'utf8');
+    expect(loadConfig({ LAKAR_CONFIG: f })).toMatchObject({ port: 7467, renderPages: 4, renderTimeoutMs: 9000, exportDeadlineMs: 7000, dataDir: '/tmp/lakar-x', configPath: f, host: '127.0.0.1' });
+    expect(loadConfig({ LAKAR_CONFIG: f, LAKAR_PORT: '7468', LAKAR_RENDER_PAGES: '2', LAKAR_EXPORT_DEADLINE_MS: '8000' })).toMatchObject({ port: 7468, renderPages: 2, exportDeadlineMs: 8000 });
     const none = loadConfig({ LAKAR_CONFIG: '' });
-    expect(none).toMatchObject({ renderPages: 2, renderTimeoutMs: 15000 });
+    expect(none).toMatchObject({ renderPages: 2, renderTimeoutMs: 15000, exportDeadlineMs: 25000 });
     expect(() => loadConfig({ LAKAR_RENDER_PAGES: '1' })).toThrow(/LAKAR_RENDER_PAGES tidak valid.*2\.\.8/);
     expect(() => loadConfig({ LAKAR_RENDER_PAGES: '9' })).toThrow(/LAKAR_RENDER_PAGES/);
     expect(() => loadConfig({ LAKAR_RENDER_TIMEOUT_MS: 'x' })).toThrow(/LAKAR_RENDER_TIMEOUT_MS/);
+    expect(() => loadConfig({ LAKAR_EXPORT_DEADLINE_MS: '99' })).toThrow(/LAKAR_EXPORT_DEADLINE_MS tidak valid/);
     expect(() => loadConfig({ LAKAR_CONFIG: join(dir, 'tidak-ada.toml') })).toThrow(/LAKAR_CONFIG menunjuk file yang tidak ada/);
     // Key Unsplash: default ~/.config/lakar/unsplash-access-key; config/env menimpa; utm_source divalidasi.
     expect(none.unsplashKeyFile).toMatch(/\/\.config\/lakar\/unsplash-access-key$/);

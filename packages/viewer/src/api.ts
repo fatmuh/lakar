@@ -122,6 +122,8 @@ export type HarnessResult = { id: string; state: HarnessState | 'failed'; messag
 export type HarnessRevertResult = { id: string; restored: boolean };
 export type HarnessRevealResult = { id: string; opened: boolean };
 export type Screenshot = { boardId: string; width: number; height: number; url: string };
+/** Baris export-download yang tidak selesai dalam deadline daemon (header aditif yang sudah didekode). */
+export type ExportDownloadUnfinished = { index: number; scale: 1 | 2; format: 'png' | 'svg'; suffix: string };
 export type InspectNode = Record<string, unknown> & { id: string; name: string; type?: string; bounds?: [number, number, number, number]; children?: InspectNode[]; childCount?: number };
 export type InspectResult = { docId: string; rev: number; boardId: string; node: InspectNode; truncated?: boolean };
 export type HistoryEntry = { rev: number; description: string; opsSummary: string; opCount: number; at: string; session: string; client?: string; agent?: string; snapshot?: boolean; label?: string };
@@ -967,7 +969,7 @@ class ViewerClient {
   async exportDownload(
     slug: string,
     body: { boardId: string; nodeId?: string; name?: string; exports: readonly { scale: 1 | 2; format: 'png' | 'svg'; suffix: string }[] },
-  ): Promise<{ blob: Blob; filename: string }> {
+  ): Promise<{ blob: Blob; filename: string; outOfTime: boolean; unfinished: ExportDownloadUnfinished[] }> {
     let res: Response;
     try {
       res = await fetch(`/viewer/docs/${encodeURIComponent(slug)}/export-download`, {
@@ -983,7 +985,12 @@ class ViewerClient {
     if (res.ok && !type.startsWith('application/json')) {
       setOffline(false);
       const fallback = body.exports.length === 1 ? `export.${body.exports[0]!.format}` : 'export.zip';
-      return { blob: await res.blob(), filename: exportFileName(res.headers.get('content-disposition'), fallback) };
+      return {
+        blob: await res.blob(),
+        filename: exportFileName(res.headers.get('content-disposition'), fallback),
+        outOfTime: res.headers.get('x-lakar-export-out-of-time') === 'true',
+        unfinished: decodeUnfinishedRows(res.headers.get('x-lakar-export-unfinished')),
+      };
     }
     let json: { ok?: boolean; error?: { code: string; message: string; hint: string } } | undefined;
     try {
@@ -1235,6 +1242,23 @@ function pngUrl(base64: string): string {
   const bytes = new Uint8Array(bin.length);
   for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
   return URL.createObjectURL(new Blob([bytes], { type: 'image/png' }));
+}
+
+/** Dekode header unfinished daemon; header rusak/absen dianggap kosong agar unduhan tidak gagal karena metadata. */
+function decodeUnfinishedRows(raw: string | null): ExportDownloadUnfinished[] {
+  if (!raw) return [];
+  try {
+    const parsed = JSON.parse(decodeURIComponent(raw)) as unknown;
+    if (!Array.isArray(parsed)) return [];
+    return parsed.flatMap((row) => {
+      const r = row as Partial<ExportDownloadUnfinished>;
+      return typeof r.index === 'number' && (r.scale === 1 || r.scale === 2) && (r.format === 'png' || r.format === 'svg') && typeof r.suffix === 'string'
+        ? [{ index: r.index, scale: r.scale, format: r.format, suffix: r.suffix }]
+        : [];
+    });
+  } catch {
+    return [];
+  }
 }
 
 /** Nama file dari header `content-disposition` (`filename*="UTF-8''…"` lebih dulu, lalu `filename="…"`); tanpa nama → `fallback`. */

@@ -477,6 +477,47 @@ describe('exportDownload (spec-viewer-export-download)', () => {
     await expect(mod.api.exportDownload('my-landing', { ...body, boardId: 'nope' })).rejects.toMatchObject({ code: 'NOT_FOUND', status: 404 });
   });
 
+  it('header deadline daemon didekode menjadi outOfTime + unfinished; respons biasa default false/[]', async () => {
+    const mod = await (async () => {
+      vi.resetModules();
+      return import('./api.ts');
+    })();
+    const rows = [
+      { index: 1, scale: 2, format: 'png', suffix: '@2x' },
+      { index: 2, scale: 1, format: 'svg', suffix: '-é' },
+    ];
+    vi.stubGlobal('fetch', async () =>
+      new Response(new Uint8Array([80, 75, 3, 4]), {
+        status: 200,
+        headers: {
+          'content-type': 'application/zip',
+          'content-disposition': 'attachment; filename="card.zip"',
+          'x-lakar-export-out-of-time': 'true',
+          'x-lakar-export-unfinished': encodeURIComponent(JSON.stringify(rows)),
+        },
+      }),
+    );
+    const body = { boardId: 'B1', exports: [{ scale: 1 as const, format: 'png' as const, suffix: '' }] };
+    const partial = await mod.api.exportDownload('doc', body);
+    expect(partial.outOfTime).toBe(true);
+    expect(partial.unfinished).toEqual(rows);
+
+    vi.stubGlobal('fetch', async () => new Response(new Uint8Array([1]), { status: 200, headers: { 'content-type': 'application/zip' } }));
+    const complete = await mod.api.exportDownload('doc', body);
+    expect(complete.outOfTime).toBe(false);
+    expect(complete.unfinished).toEqual([]);
+
+    vi.stubGlobal('fetch', async () =>
+      new Response(new Uint8Array([1]), {
+        status: 200,
+        headers: { 'content-type': 'application/zip', 'x-lakar-export-out-of-time': 'true', 'x-lakar-export-unfinished': '%GG' },
+      }),
+    );
+    const malformed = await mod.api.exportDownload('doc', body);
+    expect(malformed.outOfTime).toBe(true);
+    expect(malformed.unfinished).toEqual([]);
+  });
+
   it('satu berkas → fallback ekstensi format bila header tak bernama; filename* rusak → filename=', async () => {
     const mod = await (async () => {
       vi.resetModules();

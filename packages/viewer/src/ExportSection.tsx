@@ -30,7 +30,7 @@ type Status =
   | { state: 'idle' }
   | { state: 'busy' }
   | { state: 'saved'; path: string }
-  | { state: 'downloaded'; filename: string }
+  | { state: 'downloaded'; filename: string; unfinished?: number; total?: number }
   | { state: 'error'; message: string };
 
 export function ExportSection({
@@ -73,14 +73,14 @@ export function ExportSection({
           setStatus({ state: 'saved', path: r.path });
         }
       } else {
-        const { blob, filename } = await api.exportDownload(slug, {
+        const { blob, filename, outOfTime, unfinished } = await api.exportDownload(slug, {
           boardId: sel.boardId,
           nodeId: sel.nodeId,
           name: name.trim(),
           exports: presets.map((p) => ({ scale: p.scale, format: p.format, suffix: p.suffix })),
         });
         download(blob, filename);
-        setStatus({ state: 'downloaded', filename });
+        setStatus({ state: 'downloaded', filename, ...(outOfTime ? { unfinished: unfinished.length, total: presets.length } : {}) });
       }
     } catch (e) {
       setStatus({ state: 'error', message: errorText(e) });
@@ -211,11 +211,20 @@ export function ExportSection({
               </span>
             </div>
           )}
-          {status.state === 'downloaded' && (
+          {status.state === 'downloaded' && status.unfinished === undefined && (
             <div className="export-note" role="status">
               <Icon name="circleCheck" size={13} />
               <span>
                 Download started: <span className="mono">{status.filename}</span>
+              </span>
+            </div>
+          )}
+          {status.state === 'downloaded' && status.unfinished !== undefined && (
+            <div className="export-note warning" role="status">
+              <Icon name="alert" size={13} />
+              <span>
+                Partial download started: <span className="mono">{status.filename}</span>
+                {status.unfinished} of {status.total} presets ran out of time; export them again in a smaller batch.
               </span>
             </div>
           )}

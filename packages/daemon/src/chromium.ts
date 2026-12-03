@@ -24,12 +24,8 @@ export const RENDER_MODULE_PATH = fileURLToPath(import.meta.resolve('@lakar/rend
 export const RENDER_DIST_DIR = dirname(RENDER_MODULE_PATH);
 const RENDER_FILE = /^[a-z0-9-]+\.js$/;
 
-export const RENDER_PAGE_HTML = `<!doctype html>
-<html><head><meta charset="utf-8"><title>lakar render</title>
-<style>html,body{margin:0;padding:0;background:transparent}</style></head>
-<body><div id="root"></div>
-<script type="module">
-import { renderBoard } from '/render/index.js';
+/** Bootstrap halaman render sebagai file same-origin: CSP bisa melarang inline script sepenuhnya. */
+export const RENDER_PAGE_BOOTSTRAP_JS = `import { renderBoard } from '/render/index.js';
 // AD-5/AD-6: render memuat face yang diberikan, ukur setelah fonts.ready + dua rAF.
 // Aset gambar disajikan daemon di /assets/<sha256> (store aset <dataDir>/assets).
 // Glyph ikon (AD-9) di-resolve daemon dari katalog @lakar/icons dan dikirim sebagai data JSON.
@@ -37,8 +33,44 @@ import { renderBoard } from '/render/index.js';
 window.__lakarRender = (doc, boardId, fonts, icons, allowGlyphs) =>
   renderBoard(doc, boardId, document.getElementById('root'), { fonts, icons, allowGlyphs, assetBase: '/assets/' });
 window.__lakarReady = true;
-</script></body></html>
 `;
+
+export const RENDER_PAGE_HTML = `<!doctype html>
+<html><head><meta charset="utf-8"><title>lakar render</title>
+<style>html,body{margin:0;padding:0;background:transparent}</style></head>
+<body><div id="root"></div>
+<script type="module" src="/render/page.js"></script></body></html>
+`;
+
+/**
+ * CSP halaman render dokumen (spec-daemon-render-hardening): tanpa inline script/object/frame/form/navigasi base,
+ * tanpa koneksi keluar. Hanya modul same-origin, style inline render, font internal/data, dan image internal/data.
+ */
+export const RENDER_PAGE_CSP =
+  "default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'none'; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'";
+
+/** Path internal daemon yang boleh diminta halaman render dokumen. */
+const RENDER_ALLOWED_PATH = /^\/(?:render\/|assets\/|fonts\/)/;
+
+/**
+ * Penjaga SSRF defense-in-depth halaman render. Internal loopback tidak dipercaya hanya karena loopback:
+ * request harus GET same-origin dan menuju path resource render. Konten dokumen tidak punya fill URL eksternal
+ * (fill image hanya assetId), jadi semua origin eksternal — termasuk IP literal yang melewati host-resolver —
+ * dibatalkan di sini dan di CSP.
+ */
+export function renderRequestAllowed(rawUrl: string, pageUrl: string, method = 'GET'): boolean {
+  if (method !== 'GET' && method !== 'HEAD') return false;
+  let url: URL;
+  let base: URL;
+  try {
+    url = new URL(rawUrl);
+    base = new URL(pageUrl);
+  } catch {
+    return false;
+  }
+  if (url.origin !== base.origin) return false;
+  return url.pathname === '/render/page' || RENDER_ALLOWED_PATH.test(url.pathname);
+}
 
 /** Isi modul dist render `file` (hanya `^[a-z0-9-]+\.js$`), atau undefined. */
 export async function readRenderModule(file: string): Promise<string | undefined> {
@@ -149,6 +181,11 @@ export class ChromiumRenderer implements RenderPort<ResolvedDocument> {
         const page = await browser.newPage({ deviceScaleFactor: dpr });
         try {
           page.setDefaultTimeout(this.#opts.timeoutMs);
+          await page.route('**/*', (route) => {
+            const req = route.request();
+            if (renderRequestAllowed(req.url(), this.#opts.pageUrl(), req.method())) return route.continue();
+            return route.abort('blockedbyclient');
+          });
           await page.goto(this.#opts.pageUrl());
           await page.waitForFunction('window.__lakarReady === true');
           return page;

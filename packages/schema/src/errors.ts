@@ -23,7 +23,15 @@ export const ErrorCode = z.enum([
 export type ErrorCode = z.infer<typeof ErrorCode>;
 
 /** `editId` (AD-7): ada hanya bila snippet gagal dan bisa diperbaiki lewat `execute({editId, edits})`. */
-export type ApiErrorBody = { code: ErrorCode; message: string; hint: string; retryable: boolean; editId?: string };
+export type ApiErrorBody = {
+  code: ErrorCode;
+  message: string;
+  hint: string;
+  retryable: boolean;
+  editId?: string;
+  /** Pembeda aditif di dalam satu `code` lama (mis. URL_BLOCKED untuk input SSRF); tidak mengganti `code`. */
+  detailCode?: string;
+};
 export type ApiResult<T> = { ok: true; data: T } | { ok: false; error: ApiErrorBody };
 
 /** Error berkode AD-11. Dilempar lintas paket, dipetakan ke `{ok:false,error}` di tepi HTTP. */
@@ -32,17 +40,20 @@ export class LakarError extends Error {
   readonly hint: string;
   readonly retryable: boolean;
   readonly editId: string | undefined;
-  constructor(code: ErrorCode, message: string, opts: { hint?: string; retryable?: boolean; editId?: string } = {}) {
+  readonly detailCode: string | undefined;
+  constructor(code: ErrorCode, message: string, opts: { hint?: string; retryable?: boolean; editId?: string; detailCode?: string } = {}) {
     super(message);
     this.name = 'LakarError';
     this.code = code;
     this.hint = opts.hint ?? '';
     this.retryable = opts.retryable ?? false;
     this.editId = opts.editId;
+    this.detailCode = opts.detailCode;
   }
   toBody(): ApiErrorBody {
     const body: ApiErrorBody = { code: this.code, message: this.message, hint: this.hint, retryable: this.retryable };
     if (this.editId !== undefined) body.editId = this.editId;
+    if (this.detailCode !== undefined) body.detailCode = this.detailCode;
     return body;
   }
 }

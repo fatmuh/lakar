@@ -37,7 +37,7 @@ import { PhotoService, SEARCH_LIMIT_MAX } from './photos/service.js';
 import { STATUS, notFound } from './errors.js';
 import { runCheck } from './check.js';
 import { CheckLedger } from './checks.js';
-import { readRenderModule, RENDER_PAGE_HTML } from './chromium.js';
+import { RENDER_PAGE_BOOTSTRAP_JS, RENDER_PAGE_CSP, RENDER_PAGE_HTML, readRenderModule } from './chromium.js';
 import type { DaemonConfig } from './config.js';
 import { FontRegistry } from './fonts.js';
 import { INSPECT_DEPTH_DEFAULT, INSPECT_DEPTH_MAX, WIP_PREFIX, boundsMap, inspectFit, locateNode, openCommentCounts } from './inspect.js';
@@ -981,7 +981,10 @@ export function buildServer({
   });
 
   // Halaman render untuk Chromium (dimuat oleh adaptor ChromiumRenderer).
-  app.get('/render/page', async (_req, reply) => reply.type('text/html; charset=utf-8').send(RENDER_PAGE_HTML));
+  app.get('/render/page', async (_req, reply) =>
+    reply.type('text/html; charset=utf-8').header('content-security-policy', RENDER_PAGE_CSP).send(RENDER_PAGE_HTML),
+  );
+  app.get('/render/page.js', async (_req, reply) => reply.type('text/javascript; charset=utf-8').header('cache-control', 'no-store').send(RENDER_PAGE_BOOTSTRAP_JS));
   app.get<{ Params: { file: string } }>('/render/:file', async (req, reply) => {
     const js = await readRenderModule(req.params.file);
     if (js === undefined) throw fileNotFound(`modul render ${req.params.file}`);
@@ -1053,7 +1056,7 @@ export function buildServer({
   registerAgentUndoRoutes(app, { docs, store, docLocks, sessions, steps: agentSteps, icons, rooms });
   registerSelectionRoutes(app, { docs, store, sessions, selections, focus, activity, render, assertIcons, rooms });
   registerRenderDepsRoutes(app, { fonts, icons });
-  registerExportRoutes(app, { docs, store, render, icons, rooms });
+  registerExportRoutes(app, { docs, store, render, icons, rooms, exportDeadlineMs: config.exportDeadlineMs });
   // Sign-in cloud (spec-cloud-auth story C): `/viewer/auth/*` — session.json dipakai panggilan cloud share.
   registerAuthRoutes(app, { store: cloudSession, onboarding, activity, port: boundPort });
   // Share-link snapshot v1 (spec-collab-cloud story 1): upload doc + PNG per board ke @lakar/api.

@@ -71,6 +71,28 @@ describe('ExportSection — preset + unduhan browser (tanpa __TAURI__)', () => {
     expect(await t.findByRole('status')).toHaveTextContent('Download started: card-item.zip');
   });
 
+  it('indikator deadline daemon → unduhan tetap dimulai dan status menjelaskan batch parsial', async () => {
+    const t = renderUi(<ExportSection slug="doc" sel={SEL} />);
+    const rows = [{ index: 1, scale: 1, format: 'svg', suffix: '' }];
+    dom().daemon.on('POST', /^\/viewer\/docs\/doc\/export-download$/, () => {
+      return new Response(new Uint8Array([80, 75, 3, 4]), {
+        status: 200,
+        headers: {
+          'content-type': 'application/zip',
+          'content-disposition': 'attachment; filename="card-item.zip"',
+          'x-lakar-export-out-of-time': 'true',
+          'x-lakar-export-unfinished': encodeURIComponent(JSON.stringify(rows)),
+        },
+      });
+    });
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+    await t.user.click(t.getByRole('button', { name: /Export Card Item/ }));
+    const note = await t.findByRole('status');
+    expect(note).toHaveTextContent('Partial download started: card-item.zip');
+    expect(note).toHaveTextContent('1 of 2 presets ran out of time; export them again in a smaller batch.');
+    expect(note.className).toContain('warning');
+  });
+
   it('error route → pesan AD-11 tampil; akhiran ".png" redup hanya bila semua preset satu format', async () => {
     const t = renderUi(<ExportSection slug="doc" sel={SEL} />);
     expect(t.container.querySelector('.export-ext')).toBeNull();

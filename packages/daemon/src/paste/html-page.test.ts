@@ -3,7 +3,7 @@
 // Playwright: operasi tertunda ditolak "Target closed"). Tanpa Chromium.
 import { describe, expect, it } from 'vitest';
 import type { Browser } from 'playwright-core';
-import { snapshotHtml } from './html-page.js';
+import { PASTE_RENDER_CSP, snapshotHtml } from './html-page.js';
 
 const noFonts = { families: () => [], entry: () => undefined, filePath: () => undefined } as never;
 
@@ -17,7 +17,7 @@ function hangingBrowser() {
   const context = {
     setDefaultTimeout: (ms: number) => calls.timeouts.push(ms),
     route: async () => {},
-    newPage: async () => ({ goto: async () => null, evaluate: hang, screenshot: hang }),
+    newPage: async () => ({ goto: async () => null, evaluate: hang, screenshot: hang, on: () => {} }),
     close: async () => {
       calls.close++;
       const pending = rejectPending;
@@ -37,5 +37,16 @@ describe('snapshotHtml: batas waktu', () => {
     expect(Date.now() - t0).toBeLessThan(5000);
     expect(calls.close).toBeGreaterThanOrEqual(1);
     expect(calls.timeouts).toEqual([50]);
+  });
+});
+
+describe('CSP halaman paste', () => {
+  it('script-src none dan tanpa origin eksternal; hanya style inline, font internal/data, image data', () => {
+    expect(PASTE_RENDER_CSP).toContain("default-src 'none'");
+    expect(PASTE_RENDER_CSP).toContain("script-src 'none'");
+    expect(PASTE_RENDER_CSP).not.toContain("script-src 'unsafe-inline'");
+    expect(PASTE_RENDER_CSP).toContain("connect-src 'none'");
+    expect(PASTE_RENDER_CSP).toContain('img-src data:');
+    expect(PASTE_RENDER_CSP).toContain("font-src 'self' data:");
   });
 });

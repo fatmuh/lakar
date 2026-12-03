@@ -19,6 +19,7 @@ import { PASTE_NAME_MAX } from './paste/svg.js';
 import { PASTE_DESCRIPTION_MAX, PASTE_WIDTH_MAX, countNodes, pasteOps, type Imported, type PasteRoutesOptions } from './paste.js';
 import { NO_ACTIVE_DOC_HINT, authorOf, type Session } from './sessions.js';
 import { URL_FETCH_URL_MAX, checkPageUrl, fetchPageHtml, type PageFetch } from './url-fetch.js';
+import { URL_BLOCKED_DETAIL } from './url-security.js';
 
 /** Lebar board+viewport default bila `width` tidak dikirim (preset Desktop desain section 11). */
 export const URL_IMPORT_DEFAULT_WIDTH = 1440;
@@ -73,6 +74,8 @@ function netToLakar(e: NetError): LakarError {
   return new LakarError(e.retryable ? 'EXEC_ERROR' : 'SCHEMA_INVALID', e.message, {
     hint: 'pakai URL http(s) publik; alamat lokal/privat ditolak, halaman >10 MB atau >15 detik dibatasi',
     retryable: e.retryable,
+    // AD-4: `code` tetap SCHEMA_INVALID; detailCode aditif memberi penyebab SSRF yang jelas.
+    ...(e.kind === 'blocked' ? { detailCode: URL_BLOCKED_DETAIL } : {}),
   });
 }
 

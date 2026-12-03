@@ -12,6 +12,10 @@ import type { FontRegistry } from '../fonts.js';
 export const PASTE_ORIGIN = 'http://paste.lakar.invalid';
 /** Tinggi viewport halaman paste. */
 export const PASTE_VIEWPORT_HEIGHT = 800;
+/** CSP dokumen paste yang dirakit daemon: script selalu mati, resource hanya font internal dan image data. */
+export const PASTE_RENDER_CSP =
+  "default-src 'none'; script-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src 'self' data:; connect-src 'none'; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'";
+
 /** Batas elemen dan kedalaman snapshot (sisanya dipotong, `truncated`). */
 export const SNAPSHOT_ELEMENTS_MAX = 5000;
 export const SNAPSHOT_DEPTH_MAX = 256;
@@ -334,6 +338,13 @@ export async function snapshotHtml(browser: Browser, html: string, opts: Snapsho
   const width = Math.max(1, Math.round(opts.width));
   const context = await browser.newContext({ javaScriptEnabled: false, viewport: { width, height: PASTE_VIEWPORT_HEIGHT }, deviceScaleFactor: 1, serviceWorkers: 'block', offline: false });
   const requests: BlockedRequest[] = [];
+  const seenRequests = new Set<string>();
+  const recordRequest = (type: string, url: string) => {
+    const key = `${type}\0${url}`;
+    if (seenRequests.has(key)) return;
+    seenRequests.add(key);
+    requests.push({ type, url });
+  };
   let served = false;
   const timer = opts.timeoutMs ? setTimeout(() => void context.close().catch(() => {}), opts.timeoutMs) : undefined;
   try {
@@ -344,15 +355,17 @@ export async function snapshotHtml(browser: Browser, html: string, opts: Snapsho
       const url = req.url();
       if (url === `${PASTE_ORIGIN}/` && !served && req.isNavigationRequest()) {
         served = true;
-        return route.fulfill({ status: 200, contentType: 'text/html; charset=utf-8', body });
+        return route.fulfill({ status: 200, contentType: 'text/html; charset=utf-8', headers: { 'content-security-policy': PASTE_RENDER_CSP }, body });
       }
       const font = url.startsWith(`${PASTE_ORIGIN}/fonts/`) ? /^\/fonts\/([a-z0-9-]+)\/([^/?#]+)$/.exec(new URL(url).pathname) : null;
       const path = font ? opts.fonts.filePath(font[1]!, font[2]!) : undefined;
       if (path) return route.fulfill({ status: 200, contentType: 'font/woff2', path });
-      requests.push({ type: req.resourceType(), url });
+      recordRequest(req.resourceType(), url);
       return route.abort('blockedbyclient');
     });
     const page = await context.newPage();
+    // CSP dapat menolak resource sebelum network route dipanggil; requestfailed tetap melaporkan URL+jenisnya.
+    page.on('requestfailed', (req) => recordRequest(req.resourceType(), req.url()));
     await page.goto(`${PASTE_ORIGIN}/`, { waitUntil: 'load' });
     await page.evaluate('document.fonts.ready.then(() => true)');
     const snap = (await page.evaluate(

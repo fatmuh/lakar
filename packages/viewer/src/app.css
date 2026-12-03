@@ -3415,6 +3415,9 @@ button.panel-tab:hover {
   color: var(--text-muted);
   font-size: 11px;
 }
+.export-note.warning {
+  color: var(--warning);
+}
 .export-note.danger {
   color: var(--danger);
 }

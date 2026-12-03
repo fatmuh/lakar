@@ -14,6 +14,8 @@ export const RENDER_PAGES_DEFAULT = 2;
 export const RENDER_PAGES_MIN = 2;
 export const RENDER_PAGES_MAX = 8;
 const RENDER_TIMEOUT_DEFAULT_MS = 15000;
+/** Anggaran waktu default satu permintaan ekspor unduhan batch. */
+export const EXPORT_DEADLINE_DEFAULT_MS = 25_000;
 
 export type DaemonConfig = {
   host: typeof HOST;
@@ -24,6 +26,8 @@ export type DaemonConfig = {
   execMemoryBytes: number;
   /** Batas waktu host per sewa halaman (render + screenshot); antrean dibatasi 2× nilai ini. */
   renderTimeoutMs: number;
+  /** Anggaran waktu total satu batch export-download; baris yang tidak muat dilaporkan aditif. */
+  exportDeadlineMs: number;
   /** Jumlah halaman pool render (2..8). */
   renderPages: number;
   /** File key Pexels lama (satu baris key; mode 600, milik uid daemon): hanya lookup ref `pexels:` lama. */
@@ -62,6 +66,7 @@ const KEYS = {
   browsers_path: 'LAKAR_BROWSERS_PATH',
   render_pages: 'LAKAR_RENDER_PAGES',
   render_timeout_ms: 'LAKAR_RENDER_TIMEOUT_MS',
+  export_deadline_ms: 'LAKAR_EXPORT_DEADLINE_MS',
   pexels_key_file: 'LAKAR_PEXELS_KEY_FILE',
   unsplash_key_file: 'LAKAR_UNSPLASH_KEY_FILE',
   unsplash_app_name: 'LAKAR_UNSPLASH_APP_NAME',
@@ -152,6 +157,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): DaemonConfig {
   const port = pick('port');
   const pages = pick('render_pages');
   const timeout = pick('render_timeout_ms');
+  const exportDeadline = pick('export_deadline_ms');
   const channel = browserChannel(pick('browser_channel'));
   const viewerDir = pick('viewer_dir')?.raw;
   const mcpEntry = pick('mcp_entry')?.raw;
@@ -164,6 +170,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): DaemonConfig {
     execTimeoutMs: EXEC_TIMEOUT_DEFAULT_MS,
     execMemoryBytes: EXEC_MEMORY_DEFAULT_BYTES,
     renderTimeoutMs: timeout ? intIn(timeout.name, timeout.raw, 100, 600_000) : RENDER_TIMEOUT_DEFAULT_MS,
+    exportDeadlineMs: exportDeadline ? intIn(exportDeadline.name, exportDeadline.raw, 100, 600_000) : EXPORT_DEADLINE_DEFAULT_MS,
     renderPages: pages ? intIn(pages.name, pages.raw, RENDER_PAGES_MIN, RENDER_PAGES_MAX) : RENDER_PAGES_DEFAULT,
     pexelsKeyFile: pick('pexels_key_file')?.raw || defaultPexelsKeyFile(home),
     unsplashKeyFile: pick('unsplash_key_file')?.raw || defaultUnsplashKeyFile(home),

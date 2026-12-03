@@ -21,6 +21,8 @@ import { parseRevParam, readRevision, slugify } from './files.js';
 import type { DocStore } from './store.js';
 import { peekDocument } from './viewer.js';
 import { zipFiles, type ZipEntry } from './zip.js';
+import { EXPORT_DEADLINE_DEFAULT_MS } from './config.js';
+import { OutOfTimeError, createDeadline } from './deadline.js';
 
 const ExportBody = z
   .object({ boardId: z.string().min(1), scale: z.union([z.literal(1), z.literal(2)]), nodeId: z.string().min(1).optional() })
@@ -64,7 +66,19 @@ export type ExportRoutesOptions = {
   icons: IconCatalogPort<string, IconGlyph>;
   /** Room `@lakar/sync` yang digabung: slug room mengekspor replika (tanpa snapshot revisi). */
   rooms?: { doc(slug: string): LakarDocument | undefined; has(slug: string): boolean };
+  /** Anggaran waktu batch export-download (default 25 detik). */
+  exportDeadlineMs?: number;
 };
+
+/** Baris batch yang tidak sempat dirender; index menunjuk posisi input agar duplikat preset tetap dapat dipetakan. */
+export type UnfinishedExportRow = { index: number; scale: 1 | 2; format: 'png' | 'svg'; suffix: string };
+export const EXPORT_OUT_OF_TIME_HEADER = 'x-lakar-export-out-of-time';
+export const EXPORT_UNFINISHED_HEADER = 'x-lakar-export-unfinished';
+
+/** JSON baris sisa di- percent-encode agar nilai header tetap ASCII walau suffix unicode. */
+export function encodeUnfinishedRows(rows: readonly UnfinishedExportRow[]): string {
+  return encodeURIComponent(JSON.stringify(rows));
+}
 
 /** Nama file unduhan `<slug>-<board-name>@<scale>x.png`; nama board di-slugify (kosong → id board). */
 export function exportFileName(slug: string, board: { id: string; name: string }, scale: 1 | 2): string {
@@ -95,7 +109,7 @@ export function contentDisposition(filename: string): string {
   return ascii === filename ? quoted : `${quoted}; filename*=UTF-8''${encodeURIComponent(filename)}`;
 }
 
-export function registerExportRoutes(app: FastifyInstance, { docs, store, render, icons, rooms }: ExportRoutesOptions): void {
+export function registerExportRoutes(app: FastifyInstance, { docs, store, render, icons, rooms, exportDeadlineMs = EXPORT_DEADLINE_DEFAULT_MS }: ExportRoutesOptions): void {
   app.post<{ Params: { slug: string } }>('/viewer/docs/:slug/export', async (req, reply) => {
     const { slug } = req.params;
     if (!SLUG_PATTERN.test(slug)) {
@@ -293,21 +307,34 @@ export function registerExportRoutes(app: FastifyInstance, { docs, store, render
     for (const ref of iconRefs(board)) icons.canonical(ref.lib, ref.icon);
     const used = new Set<string>();
     const files: { name: string; data: Buffer; mime: string }[] = [];
-    for (const row of rows) {
+    const deadline = createDeadline(exportDeadlineMs);
+    const unfinished: UnfinishedExportRow[] = [];
+    const restRows = (from: number) => rows.slice(from).map((row, offset) => ({ index: from + offset, scale: row.scale, format: row.format, suffix: row.suffix }));
+    for (const [index, row] of rows.entries()) {
+      if (deadline.expired()) {
+        unfinished.push(...restRows(index));
+        break;
+      }
       let bytes: Buffer;
       let mime: string;
-      if (row.format === 'svg') {
-        const ttype = (target as { type?: string }).type;
-        if (ttype !== 'path' && ttype !== 'frame' && ttype !== 'board') {
-          throw new LakarError('EXPORT_FAILED', `node ${ttype ?? 'ini'} tidak bisa diekspor sebagai SVG`, { hint: 'SVG mendukung path dan frame; pakai format png untuk layer ini' });
+      try {
+        if (row.format === 'svg') {
+          const ttype = (target as { type?: string }).type;
+          if (ttype !== 'path' && ttype !== 'frame' && ttype !== 'board') {
+            throw new LakarError('EXPORT_FAILED', `node ${ttype ?? 'ini'} tidak bisa diekspor sebagai SVG`, { hint: 'SVG mendukung path dan frame; pakai format png untuk layer ini' });
+          }
+          bytes = Buffer.from(vectorToSvg(target as Parameters<typeof vectorToSvg>[0]).svg, 'utf8');
+          mime = 'image/svg+xml';
+        } else {
+          const storedHit = nodeId === undefined ? undefined : locateNode(stored, nodeId);
+          const png = deadline.race(render.screenshot(doc, board.id, { scale: row.scale, ...(storedHit && storedHit.node.id !== board.id ? { nodeId: storedHit.node.id } : {}) }));
+          bytes = Buffer.from(await png);
+          mime = 'image/png';
         }
-        bytes = Buffer.from(vectorToSvg(target as Parameters<typeof vectorToSvg>[0]).svg, 'utf8');
-        mime = 'image/svg+xml';
-      } else {
-        const storedHit = nodeId === undefined ? undefined : locateNode(stored, nodeId);
-        const png = await render.screenshot(doc, board.id, { scale: row.scale, ...(storedHit && storedHit.node.id !== board.id ? { nodeId: storedHit.node.id } : {}) });
-        bytes = Buffer.from(png);
-        mime = 'image/png';
+      } catch (e) {
+        if (!(e instanceof OutOfTimeError)) throw e;
+        unfinished.push({ index, scale: row.scale, format: row.format, suffix: row.suffix }, ...restRows(index + 1));
+        break;
       }
       // Nama entri: <base><suffix>.<format>; nama kembar di dalam satu zip diberi -2, -3, …
       const stem = `${base}${safeFileName(row.suffix)}`;
@@ -316,7 +343,15 @@ export function registerExportRoutes(app: FastifyInstance, { docs, store, render
       used.add(fileName);
       files.push({ name: fileName, data: bytes, mime });
     }
-    if (files.length === 1) {
+    const outOfTime = unfinished.length > 0;
+    const deadlineHeaders = outOfTime
+      ? {
+          [EXPORT_OUT_OF_TIME_HEADER]: 'true',
+          [EXPORT_UNFINISHED_HEADER]: encodeUnfinishedRows(unfinished),
+        }
+      : {};
+    // Batch parsial selalu zip (meski kosong/satu file) supaya indikator tidak mengubah bentuk berkas tunggal sukses.
+    if (!outOfTime && files.length === 1) {
       const f = files[0]!;
       return reply
         .code(200)
@@ -331,6 +366,7 @@ export function registerExportRoutes(app: FastifyInstance, { docs, store, render
       .header('content-type', 'application/zip')
       .header('content-disposition', contentDisposition(`${base}.zip`))
       .header('cache-control', 'no-store')
+      .headers(deadlineHeaders)
       .send(Buffer.from(zipFiles(entries)));
   });
 }

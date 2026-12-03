@@ -7,7 +7,20 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createDocument, transact } from '@lakar/core';
 import { LakarError } from '@lakar/schema';
-import { ASSET_UPLOAD_MAX, buildServer, contentDisposition, exportFileName, loadConfig, safeFileName, slugify, withSuffix } from './index.js';
+import {
+  ASSET_UPLOAD_MAX,
+  EXPORT_OUT_OF_TIME_HEADER,
+  EXPORT_UNFINISHED_HEADER,
+  RENDER_PAGE_HTML,
+  buildServer,
+  contentDisposition,
+  exportFileName,
+  loadConfig,
+  renderRequestAllowed,
+  safeFileName,
+  slugify,
+  withSuffix,
+} from './index.js';
 import { solidPng } from './assets.js';
 import { readPngSize } from './png.js';
 
@@ -514,6 +527,49 @@ describe('execute antre di belakang kelola file', () => {
   });
 });
 
+describe('hardening halaman render daemon (spec-daemon-render-hardening)', () => {
+  it('GET /render/page memakai bootstrap eksternal dan CSP tanpa inline script; page.js same-origin tersaji', async () => {
+    const t = await setup();
+    const r = await t.get('/render/page');
+    expect(r.statusCode).toBe(200);
+    expect(r.headers['content-security-policy']).toContain("default-src 'none'");
+    expect(r.headers['content-security-policy']).toContain("script-src 'self'");
+    expect(r.headers['content-security-policy']).toContain("connect-src 'none'");
+    expect(r.body).toBe(RENDER_PAGE_HTML);
+    expect(r.body).toContain('<script type="module" src="/render/page.js"></script>');
+    expect(r.body).not.toContain('window.__lakarRender =');
+    const js = await t.get('/render/page.js');
+    expect(js.statusCode).toBe(200);
+    expect(js.headers['content-type']).toContain('text/javascript');
+    expect(js.body).toContain('window.__lakarRender');
+    await t.app.close();
+  });
+
+  it('penjaga request render: hanya GET same-origin ke /render//assets//fonts; loopback path lain dan eksternal dibatalkan', () => {
+    const base = 'http://127.0.0.1:7466/render/page';
+    for (const url of [
+      'http://127.0.0.1:7466/render/index.js',
+      'http://127.0.0.1:7466/assets/0123456789abcdef',
+      'http://127.0.0.1:7466/fonts/inter/x.woff2',
+    ]) {
+      expect(renderRequestAllowed(url, base), url).toBe(true);
+    }
+    // Query/fragment tidak mengubah path resource yang diizinkan.
+    expect(renderRequestAllowed('http://127.0.0.1:7466/render/page.js?x=1#y', base)).toBe(true);
+    for (const url of [
+      'http://127.0.0.1:7466/viewer/docs',
+      'http://127.0.0.1:7466/status',
+      'http://localhost:7466/render/index.js',
+      'http://10.0.0.5:7466/render/index.js',
+      'https://example.com/render/index.js',
+      'http://169.254.169.254/latest/meta-data',
+    ]) {
+      expect(renderRequestAllowed(url, base), url).toBe(false);
+    }
+    expect(renderRequestAllowed('http://127.0.0.1:7466/render/index.js', base, 'POST')).toBe(false);
+  });
+});
+
 describe('Origin route tulis /viewer/*', () => {
   it('Origin asing → 403; origin daemon sendiri dan tanpa Origin → boleh; GET tidak diperiksa', async () => {
     const dataDir = await mkdtemp(join(root, 'origin-'));
@@ -775,9 +831,10 @@ describe('POST /viewer/docs/:slug/export-download (unduhan browser, spec-viewer-
     return out;
   };
 
-  async function dlSetup() {
+  async function dlSetup(renderPort = render, exportDeadlineMs?: number) {
     const dataDir = await mkdtemp(join(root, 'exdl-doc-'));
-    const { app } = buildServer({ config: { ...baseConfig, port: 0, dataDir }, render });
+    const config = { ...baseConfig, port: 0, dataDir, ...(exportDeadlineMs !== undefined ? { exportDeadlineMs } : {}) };
+    const { app } = buildServer({ config, render: renderPort });
     const post = (payload: unknown, slug = 'my-landing') => app.inject({ method: 'POST', url: `/viewer/docs/${slug}/export-download`, payload: payload as object });
     const committed = await transact(createDocument(), { sessionId: 'test', description: 'seed' }, (tx) => {
       const b = tx.add(null, { type: 'board', name: 'Desktop', x: 0, y: 0, width: 1440, height: 900, screen: 'landing' });
@@ -849,6 +906,60 @@ describe('POST /viewer/docs/:slug/export-download (unduhan browser, spec-viewer-
     const r = await t.post({ boardId: t.boardId, nodeId: t.textId, exports: [{ scale: 1, format: 'svg', suffix: '' }] });
     expect(r.statusCode).toBe(500);
     expect(r.json().error.code).toBe('EXPORT_FAILED');
+  });
+
+  it('deadline batch: baris selesai tetap di zip parsial; header unfinished memuat index baris sisa', async () => {
+    const slowScale2 = {
+      screenshot: async (doc: any, boardId: string, opts: { scale?: number; nodeId?: string } = {}) => {
+        if ((opts.scale ?? 1) === 2) await new Promise((r) => setTimeout(r, 120));
+        const b = doc.pages.flatMap((p: any) => p.children).find((x: any) => x.id === boardId);
+        return pngOf((opts.nodeId ? 100 : b.width) * (opts.scale ?? 1), (opts.nodeId ? 80 : b.height) * (opts.scale ?? 1));
+      },
+      measure: async () => ({}),
+    } as never;
+    const t = await dlSetup(slowScale2, 45);
+    const r = await t.post({
+      boardId: t.boardId,
+      nodeId: t.cardId,
+      name: 'card',
+      exports: [
+        { scale: 1, format: 'png', suffix: '' },
+        { scale: 2, format: 'png', suffix: '@2x' },
+        { scale: 1, format: 'svg', suffix: '-vector' },
+      ],
+    });
+    expect(r.statusCode, r.body).toBe(200);
+    expect(r.headers['content-type']).toBe('application/zip');
+    expect(r.headers[EXPORT_OUT_OF_TIME_HEADER]).toBe('true');
+    const unfinished = JSON.parse(decodeURIComponent(String(r.headers[EXPORT_UNFINISHED_HEADER]))) as unknown[];
+    expect(unfinished).toEqual([
+      { index: 1, scale: 2, format: 'png', suffix: '@2x' },
+      { index: 2, scale: 1, format: 'svg', suffix: '-vector' },
+    ]);
+    const files = unzip(new Uint8Array(r.rawPayload));
+    expect(files.map((f) => f.path)).toEqual(['card.png']);
+    expect(files[0]!.data).toEqual(pngOf(100, 80));
+    await t.app.close();
+  });
+
+  it('deadline sebelum baris pertama selesai → zip valid kosong + indikator; batch cepat tidak membawa header baru', async () => {
+    const hanging = {
+      screenshot: async () => new Promise<Uint8Array>(() => {}),
+      measure: async () => ({}),
+    } as never;
+    const t = await dlSetup(hanging, 25);
+    const r = await t.post({ boardId: t.boardId, nodeId: t.cardId, name: 'empty', exports: [{ scale: 1, format: 'png', suffix: '' }] });
+    expect(r.statusCode, r.body).toBe(200);
+    expect(r.headers[EXPORT_OUT_OF_TIME_HEADER]).toBe('true');
+    expect(unzip(new Uint8Array(r.rawPayload))).toEqual([]);
+    await t.app.close();
+
+    const fast = await dlSetup();
+    const ok = await fast.post({ boardId: fast.boardId, nodeId: fast.cardId, name: 'fast', exports: [{ scale: 1, format: 'png', suffix: '' }] });
+    expect(ok.statusCode).toBe(200);
+    expect(ok.headers[EXPORT_OUT_OF_TIME_HEADER]).toBeUndefined();
+    expect(ok.headers[EXPORT_UNFINISHED_HEADER]).toBeUndefined();
+    await fast.app.close();
   });
 
   it('safeFileName + contentDisposition (unit): pemisah/ilegal → -, tepi dibersihkan, unicode dipertahankan', () => {

@@ -123,7 +123,7 @@ describe('POST /viewer/docs/:slug/import-url', () => {
       for (const url of ['http://127.0.0.1/', 'file:///etc/passwd', 'http://user:pass@example.com/']) {
         const r = await t.post(`/viewer/docs/${slug}/import-url`, { url });
         expect(r.statusCode, `${url} → ${r.body}`).toBe(400);
-        expect(r.json().error.code).toBe('SCHEMA_INVALID');
+        expect(r.json().error).toMatchObject({ code: 'SCHEMA_INVALID', detailCode: 'URL_BLOCKED' });
       }
       expect(called).toBe(0);
     } finally {
@@ -152,11 +152,15 @@ describe('POST /viewer/docs/:slug/import-url', () => {
         'http://[fe80::1]/',
         'http://[::ffff:127.0.0.1]/',
         'http://user:pass@example.com/',
+        'http://localhost:7466/status',
+        'http://printer.local/',
+        'http://metadata.google.internal/',
+        'http://intranet/',
         'bukan-url',
       ]) {
         const r = await t.post(`/viewer/docs/${slug}/import-url`, { url });
         expect(r.statusCode, `${url} → ${r.body}`).toBe(400);
-        expect(r.json().error.code).toBe('SCHEMA_INVALID');
+        expect(r.json().error).toMatchObject({ code: 'SCHEMA_INVALID', detailCode: 'URL_BLOCKED' });
       }
       expect((await t.doc(slug)).rev).toBe(rev);
     } finally {

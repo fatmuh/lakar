@@ -621,7 +621,8 @@ describe.skipIf(!browserInstalled)('render properti visual (Chromium, tanpa daem
         await p.close();
       }
     }
-  });
+    // Tiga render berat diulang di halaman bersih; mesin CI yang sedang padat bisa melewati timeout default.
+  }, 15_000);
 
   it('bitmap efek (mesh PNG + ubin noise SVG) dikumpulkan dari background inline dan ter-decode sebelum ukur', async () => {
     const { doc, boardId } = boardDoc([rect(abs(0, 0, { width: 200, height: 100, fills: [{ type: 'solid', color: '#334155' }, grain(11, 0.1)] }))], { width: 640, height: 400 }, [
@@ -678,5 +679,6 @@ describe.skipIf(!browserInstalled)('render properti visual (Chromium, tanpa daem
         `screenshot PNG median polos ${plain.shot.toFixed(0)} ms, efek ${fx.shot.toFixed(0)} ms (encode PNG, di luar batas)`,
     );
     expect(delta).toBeLessThanOrEqual(150);
-  });
+    // 15 render besar (pemanasan + polos + efek) melebihi timeout default 5 detik di mesin CI yang lebih lambat.
+  }, 20_000);
 });
