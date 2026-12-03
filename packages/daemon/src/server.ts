@@ -38,7 +38,7 @@ import { PhotoService, SEARCH_LIMIT_MAX } from './photos/service.js';
 import { STATUS, notFound } from './errors.js';
 import { runCheck } from './check.js';
 import { CheckLedger } from './checks.js';
-import { RENDER_PAGE_BOOTSTRAP_JS, RENDER_PAGE_CSP, RENDER_PAGE_HTML, readRenderModule } from './chromium.js';
+import { RENDER_PAGE_BOOTSTRAP_JS, RENDER_PAGE_CSP, RENDER_PAGE_HTML, readMediabunnyBundle, readRenderModule } from './chromium.js';
 import type { DaemonConfig } from './config.js';
 import { FontRegistry } from './fonts.js';
 import { INSPECT_DEPTH_DEFAULT, INSPECT_DEPTH_MAX, WIP_PREFIX, boundsMap, inspectFit, locateNode, openCommentCounts } from './inspect.js';
@@ -73,6 +73,7 @@ import { OnboardingStore } from './onboarding.js';
 import { SessionStore } from './session.js';
 import { registerShareRoutes, revokeSharesForSlug, type ShareRoutesOptions } from './share.js';
 import { registerVisualDiffRoutes } from './visual-diff.js';
+import { VideoTimingShape, videoSettings } from './video.js';
 import { HugHeights } from './hug-heights.js';
 import { registerCodeExportRoutes } from './code-export.js';
 import { ANIMATION_DESCRIPTION, ANIMATION_HINT, AnimationBody, AnimationPresetsBody, KEYFRAMES_DESCRIPTION, KEYFRAMES_HINT, KeyframesBody, animationOps, keyframesOps } from './animation-ops.js';
@@ -231,7 +232,16 @@ const ScreenshotBody = z
 const SCREENSHOT_HINT = 'kirim {boardId?} (board; kosong = board pertama) ATAU {nodeId} (potret satu node), bukan keduanya; scale 1 atau 2 (default 1), time ms opsional untuk poster animasi';
 const SessionBody = z.object({ client: z.string().max(64).optional(), version: z.string().max(64).optional(), schemaVersion: z.number().int().optional() }).strict().optional();
 export const InspectBody = z.object({ id: z.string().min(1), depth: z.number().int().min(0).max(INSPECT_DEPTH_MAX).optional() }).strict();
-const ExportBody = z.object({ id: z.string().min(1).optional(), scale: z.union([z.literal(1), z.literal(2)]).optional() }).strict().optional();
+const ExportBody = z
+  .object({
+    id: z.string().min(1).optional(),
+    scale: z.union([z.literal(1), z.literal(2)]).optional(),
+    type: z.enum(['image', 'video']).optional(),
+    format: z.enum(['png', 'mp4', 'webm']).optional(),
+    ...VideoTimingShape,
+  })
+  .strict()
+  .optional();
 export const BoardsBody = z.object({}).strict().optional();
 export const SkillBody = z.object({ name: z.string().optional() }).strict().optional();
 /** Maks sesi yang ditampilkan di `/status`. */
@@ -932,14 +942,40 @@ export function buildServer({
     if (!hit) throw nodeNotFound(id, slug);
     assertIcons(hit.board);
     const scale = body?.scale ?? 1;
-    const png = await render.screenshot(doc, hit.board.id, { scale, ...(hit.node.id !== hit.board.id ? { nodeId: hit.node.id } : {}) });
-    const { width, height } = readPngSize(png);
+    const wantsVideo = body?.type === 'video' || body?.format === 'mp4' || body?.format === 'webm';
+    const badVideoCombination =
+      (body?.type === 'video' && body?.format === 'png') ||
+      (body?.type === 'image' && (body?.format === 'mp4' || body?.format === 'webm')) ||
+      (!wantsVideo && (body?.durationSeconds !== undefined || body?.fps !== undefined));
+    if (badVideoCombination) {
+      throw new LakarError('SCHEMA_INVALID', 'kombinasi type/format video tidak valid', { hint: 'gambar: format png tanpa durationSeconds/fps; video: type video atau format mp4/webm' });
+    }
+    const nodeOpts = hit.node.id !== hit.board.id ? { nodeId: hit.node.id } : {};
+    let data: Uint8Array;
+    let width: number;
+    let height: number;
+    let ext = 'png';
+    let videoMeta: Record<string, number | string> = {};
+    if (wantsVideo) {
+      if (!render.video) throw new LakarError('EXPORT_FAILED', 'renderer tidak mendukung export video', { hint: 'gunakan daemon dengan renderer Chromium WebCodecs', retryable: false });
+      const settings = videoSettings({ format: body?.format === 'webm' ? 'webm' : 'mp4', durationSeconds: body?.durationSeconds, fps: body?.fps });
+      const video = await render.video(doc, hit.board.id, { scale, ...nodeOpts, format: settings.format, durationSeconds: body?.durationSeconds, fps: body?.fps });
+      data = video.data;
+      width = video.width;
+      height = video.height;
+      ext = settings.format;
+      videoMeta = { type: 'video', format: video.format, codec: video.codec, fps: video.fps, frames: video.frames, durationSeconds: video.durationSeconds };
+    } else {
+      const png = await render.screenshot(doc, hit.board.id, { scale, ...nodeOpts });
+      data = png;
+      ({ width, height } = readPngSize(png));
+    }
     const dir = join(config.dataDir, 'exports', slug);
-    const path = join(dir, `${id}-r${stored.rev}@${scale}x.png`);
+    const path = join(dir, `${id}-r${stored.rev}@${scale}x.${ext}`);
     const tmp = `${path}.${randomBytes(4).toString('hex')}.tmp`;
     try {
       await mkdir(dir, { recursive: true });
-      await writeFile(tmp, png);
+      await writeFile(tmp, data);
       await rename(tmp, path);
     } catch (e) {
       await rm(tmp, { force: true }).catch(() => {});
@@ -948,7 +984,7 @@ export function buildServer({
         retryable: true,
       });
     }
-    return ok(reply, { path, id, name: hit.node.name, rev: stored.rev, scale, width, height, bytes: png.byteLength, ...placeholderNote(hit.node) });
+    return ok(reply, { path, id, name: hit.node.name, rev: stored.rev, scale, width, height, bytes: data.byteLength, ...videoMeta, ...placeholderNote(hit.node) });
   });
 
   // Skill (AD-11 `read_skill`): tanpa name → daftar; nama di luar daftar / file belum ada → NOT_FOUND.
@@ -1040,6 +1076,11 @@ export function buildServer({
     reply.type('text/html; charset=utf-8').header('content-security-policy', RENDER_PAGE_CSP).send(RENDER_PAGE_HTML),
   );
   app.get('/render/page.js', async (_req, reply) => reply.type('text/javascript; charset=utf-8').header('cache-control', 'no-store').send(RENDER_PAGE_BOOTSTRAP_JS));
+  app.get('/render/mediabunny.js', async (_req, reply) => {
+    const js = await readMediabunnyBundle();
+    if (js === undefined) throw fileNotFound('bundle mediabunny');
+    return reply.type('text/javascript; charset=utf-8').header('cache-control', 'no-store').send(js);
+  });
   app.get<{ Params: { file: string } }>('/render/:file', async (req, reply) => {
     const js = await readRenderModule(req.params.file);
     if (js === undefined) throw fileNotFound(`modul render ${req.params.file}`);

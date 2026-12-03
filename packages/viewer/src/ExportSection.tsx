@@ -7,7 +7,7 @@
 // /viewer/docs/:slug/export-file per preset (kolom Folder tampil); browser mengunduh lewat satu POST
 // /viewer/docs/:slug/export-download (tanpa kolom Folder — zip untuk multi) dan `<a download>`.
 import { useEffect, useState } from 'react';
-import { api, errorText } from './api';
+import { api, errorText, type ExportFormat } from './api';
 import { TARGET_LABEL, type CodegenTarget } from './codeExport';
 import { isDesktop } from './desktop';
 import { download } from './ExportPopover';
@@ -15,10 +15,11 @@ import { Icon } from './icons';
 
 export type ExportSel = { boardId: string; nodeId: string; name: string };
 
-type Preset = { id: number; scale: 1 | 2; format: 'png' | 'svg'; suffix: string };
+type Preset = { id: number; scale: 1 | 2; format: ExportFormat; suffix: string };
 
 let presetSeq = 0;
-const newPreset = (format: 'png' | 'svg'): Preset => ({ id: ++presetSeq, scale: format === 'svg' ? 1 : 2, format, suffix: format === 'svg' ? '' : '@2x' });
+const newPreset = (format: ExportFormat): Preset => ({ id: ++presetSeq, scale: format === 'svg' ? 1 : 2, format, suffix: format === 'svg' ? '' : '@2x' });
+const isVideoFormat = (format: ExportFormat) => format === 'mp4' || format === 'webm';
 
 const slugifyName = (s: string) =>
   s
@@ -46,6 +47,8 @@ export function ExportSection({
   const [dir, setDir] = useState('~/Downloads');
   const [name, setName] = useState('');
   const [status, setStatus] = useState<Status>({ state: 'idle' });
+  const [durationText, setDurationText] = useState('10');
+  const [fpsText, setFpsText] = useState('30');
   const [previewUrl, setPreviewUrl] = useState<string | undefined>(undefined);
   const [previewOpen, setPreviewOpen] = useState(false);
 
@@ -61,15 +64,20 @@ export function ExportSection({
 
   // Mode tujuan tetap selama hidup jendela: __TAURI__ disuntik sebelum skrip jalan.
   const desktop = isDesktop();
+  const hasVideo = presets.some((p) => isVideoFormat(p.format));
+  const durationSeconds = Number(durationText);
+  const fps = Number(fpsText);
+  const videoValid = !hasVideo || (Number.isFinite(durationSeconds) && durationSeconds >= 1 && durationSeconds <= 150 && Number.isInteger(fps) && fps >= 1 && fps <= 60);
+  const videoTiming = () => ({ durationSeconds, fps });
 
   const run = async () => {
-    if (!sel || !name.trim() || (desktop && !dir.trim()) || status.state === 'busy') return;
+    if (!sel || !name.trim() || (desktop && !dir.trim()) || !videoValid || status.state === 'busy') return;
     setStatus({ state: 'busy' });
     try {
       if (desktop) {
         for (const p of presets) {
           const fileName = `${name.trim()}${p.suffix}`;
-          const r = await api.exportFile(slug, { boardId: sel.boardId, nodeId: sel.nodeId, scale: p.scale, format: p.format, dir: dir.trim(), name: fileName });
+          const r = await api.exportFile(slug, { boardId: sel.boardId, nodeId: sel.nodeId, scale: p.scale, format: p.format, dir: dir.trim(), name: fileName, ...(isVideoFormat(p.format) ? videoTiming() : {}) });
           setStatus({ state: 'saved', path: r.path });
         }
       } else {
@@ -77,7 +85,7 @@ export function ExportSection({
           boardId: sel.boardId,
           nodeId: sel.nodeId,
           name: name.trim(),
-          exports: presets.map((p) => ({ scale: p.scale, format: p.format, suffix: p.suffix })),
+          exports: presets.map((p) => ({ scale: p.scale, format: p.format, suffix: p.suffix, ...(isVideoFormat(p.format) ? videoTiming() : {}) })),
         });
         download(blob, filename);
         setStatus({ state: 'downloaded', filename, ...(outOfTime ? { unfinished: unfinished.length, total: presets.length } : {}) });
@@ -146,9 +154,18 @@ export function ExportSection({
                 <Icon name="chevronDown" size={12} className="dp-select-chevron" />
               </label>
               <label className="dp-select export-format">
-                <select aria-label="Format" value={p.format} onChange={(e) => setPresets((ps) => ps.map((q) => (q.id === p.id ? { ...q, format: e.currentTarget.value as 'png' | 'svg' } : q)))}>
+                <select
+                  aria-label="Format"
+                  value={p.format}
+                  onChange={(e) => {
+                    const format = e.currentTarget.value as ExportFormat;
+                    setPresets((ps) => ps.map((q) => (q.id === p.id ? { ...q, format } : q)));
+                  }}
+                >
                   <option value="png">PNG</option>
                   <option value="svg">SVG</option>
+                  <option value="mp4">MP4</option>
+                  <option value="webm">WebM</option>
                 </select>
                 <Icon name="chevronDown" size={12} className="dp-select-chevron" />
               </label>
@@ -186,12 +203,25 @@ export function ExportSection({
                 {ext && <span className="export-ext">{ext}</span>}
               </span>
             </label>
+            {hasVideo && (
+              <div className="export-dest-row">
+                <span className="export-dest-label">Video</span>
+                <span className="export-dest-input">
+                  <input className="input" type="number" min={1} max={150} step={0.1} value={durationText} aria-label="Video duration in seconds" onChange={(e) => setDurationText(e.currentTarget.value)} />
+                  <span className="export-ext">sec</span>
+                </span>
+                <span className="export-dest-input">
+                  <input className="input" type="number" min={1} max={60} step={1} value={fpsText} aria-label="Video frames per second" onChange={(e) => setFpsText(e.currentTarget.value)} />
+                  <span className="export-ext">fps</span>
+                </span>
+              </div>
+            )}
           </div>
           {/* Tombol Export (desain: sekunder netral penuh, bukan primary putih). */}
           <button
             type="button"
             className="btn export-run"
-            disabled={!sel || !name.trim() || (desktop && !dir.trim()) || status.state === 'busy'}
+            disabled={!sel || !name.trim() || (desktop && !dir.trim()) || !videoValid || status.state === 'busy'}
             onClick={run}
             title={!sel ? 'Select a layer to export' : undefined}
           >

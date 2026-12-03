@@ -26,6 +26,8 @@ export {
   RENDER_PAGE_CSP,
   RENDER_PAGE_HTML,
   renderRequestAllowed,
+  readMediabunnyBundle,
+  MEDIABUNNY_BUNDLE_PATH,
   BROWSER_NOT_FOUND,
   LINUX_SYSTEM_CHROMIUM,
   browserCandidates,
@@ -83,6 +85,7 @@ export {
   type HarnessState,
 } from './harnesses.js';
 export { startDaemon, type RunningDaemon, type StartOptions } from './start.js';
+export { VIDEO_DEFAULT_DURATION_SECONDS, VIDEO_DEFAULT_FPS, VIDEO_DURATION_MAX_SECONDS, VIDEO_DURATION_MIN_SECONDS, VIDEO_FORMATS, VIDEO_FPS_MAX, VIDEO_FPS_MIN, VideoFormatSchema, VideoTimingShape, videoBitrate, videoLeaseTimeoutMs, videoSettings } from './video.js';
 export { FileTransport, type FileTransportOptions } from './file-transport.js';
 export { DocTransport, applySeeded, type CommitBuild, type CommitPayload, type DocCommitOutcome, type DocTransportBackend, type DocTransportOptions } from './doc-transport.js';
 export { RoomClient, maskToken, sanitizePeerName, type RoomClientHooks, type RoomClientOptions, type RoomFatal, type RoomPeer, type ServerMessage } from './room-client.js';

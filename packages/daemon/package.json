@@ -38,6 +38,7 @@
     "@lakar/schema": "workspace:*",
     "@lakar/skills": "workspace:*",
     "fastify": "5.12.8",
+    "mediabunny": "1.61.6",
     "parse5": "8.1.1",
     "pixelmatch": "8.0.0",
     "playwright-core": "1.65.1",

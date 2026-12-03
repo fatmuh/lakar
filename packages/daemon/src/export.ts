@@ -22,6 +22,7 @@ import type { DocStore } from './store.js';
 import { peekDocument } from './viewer.js';
 import { zipFiles, type ZipEntry } from './zip.js';
 import { EXPORT_DEADLINE_DEFAULT_MS } from './config.js';
+import { VideoTimingShape, videoSettings } from './video.js';
 import { OutOfTimeError, createDeadline } from './deadline.js';
 
 const ExportBody = z
@@ -33,7 +34,8 @@ const ExportFileBody = z
     boardId: z.string().min(1),
     nodeId: z.string().min(1).optional(),
     scale: z.union([z.literal(1), z.literal(2)]),
-    format: z.enum(['png', 'svg']),
+    format: z.enum(['png', 'svg', 'mp4', 'webm']),
+    ...VideoTimingShape,
     dir: z.string().min(1),
     name: z.string().min(1),
   })
@@ -47,7 +49,7 @@ const ExportDownloadBody = z
     exports: z
       .array(
         z
-          .object({ scale: z.union([z.literal(1), z.literal(2)]), format: z.enum(['png', 'svg']), suffix: z.string().max(40).default('') })
+          .object({ scale: z.union([z.literal(1), z.literal(2)]), format: z.enum(['png', 'svg', 'mp4', 'webm']), suffix: z.string().max(40).default(''), ...VideoTimingShape })
           .strict(),
       )
       .min(1)
@@ -56,8 +58,8 @@ const ExportDownloadBody = z
   .strict();
 const EXPORT_HINT = 'kirim {boardId, scale}: boardId dari dokumen, scale 1 atau 2; nodeId opsional = node di dalam board itu';
 const EXPORT_FILE_HINT =
-  'kirim {boardId, scale, format, dir, name}: format png|svg; dir absolut (atau ~) ke folder tujuan; name tanpa ekstensi/separator';
-const EXPORT_DOWNLOAD_HINT = 'kirim {boardId, exports:[{scale,format,suffix}]}: scale 1|2, format png|svg; nodeId + name opsional';
+  'kirim {boardId, scale, format, dir, name}: format png|svg|mp4|webm; dir absolut (atau ~) ke folder tujuan; name tanpa ekstensi/separator';
+const EXPORT_DOWNLOAD_HINT = 'kirim {boardId, exports:[{scale,format,suffix}]}: scale 1|2, format png|svg|mp4|webm; nodeId + name opsional';
 
 export type ExportRoutesOptions = {
   docs: Map<string, LakarDocument>;
@@ -71,7 +73,7 @@ export type ExportRoutesOptions = {
 };
 
 /** Baris batch yang tidak sempat dirender; index menunjuk posisi input agar duplikat preset tetap dapat dipetakan. */
-export type UnfinishedExportRow = { index: number; scale: 1 | 2; format: 'png' | 'svg'; suffix: string };
+export type UnfinishedExportRow = { index: number; scale: 1 | 2; format: 'png' | 'svg' | 'mp4' | 'webm'; suffix: string };
 export const EXPORT_OUT_OF_TIME_HEADER = 'x-lakar-export-out-of-time';
 export const EXPORT_UNFINISHED_HEADER = 'x-lakar-export-unfinished';
 
@@ -243,6 +245,9 @@ export function registerExportRoutes(app: FastifyInstance, { docs, store, render
     if (!isAbsolute(dir) && dir !== '~' && !dir.startsWith('~/')) {
       throw new LakarError('SCHEMA_INVALID', `dir harus path absolut atau ~: ${JSON.stringify(dir)}`, { hint: EXPORT_FILE_HINT });
     }
+    if ((format === 'png' || format === 'svg') && (r.data.durationSeconds !== undefined || r.data.fps !== undefined)) {
+      throw new LakarError('SCHEMA_INVALID', 'durationSeconds/fps hanya berlaku untuk format video mp4/webm', { hint: EXPORT_FILE_HINT });
+    }
     const dirAbs = resolve(dir === '~' ? homedir() : dir.startsWith('~/') ? join(homedir(), dir.slice(2)) : dir);
     if (name !== basename(name) || name === '.' || name === '..' || name.startsWith('.')) {
       throw new LakarError('SCHEMA_INVALID', `name harus nama berkas polos: ${JSON.stringify(name)}`, { hint: EXPORT_FILE_HINT });
@@ -263,6 +268,13 @@ export function registerExportRoutes(app: FastifyInstance, { docs, store, render
       const out = vectorToSvg(target as Parameters<typeof vectorToSvg>[0], { keyframes: stored.keyframes, presets: ANIMATION_PRESETS });
       bytes = Buffer.from(out.svg, 'utf8');
       dropped = out.dropped;
+    } else if (format === 'mp4' || format === 'webm') {
+      if (!render.video) throw new LakarError('EXPORT_FAILED', 'renderer tidak mendukung export video', { hint: 'gunakan daemon dengan renderer Chromium WebCodecs', retryable: false });
+      const storedHit = nodeId === undefined ? undefined : locateNode(stored, nodeId);
+      for (const ref of iconRefs(board)) icons.canonical(ref.lib, ref.icon);
+      const settings = videoSettings({ format, durationSeconds: r.data.durationSeconds, fps: r.data.fps });
+      const video = await render.video(doc, board.id, { scale, ...(storedHit && storedHit.node.id !== board.id ? { nodeId: storedHit.node.id } : {}), format, durationSeconds: settings.durationSeconds, fps: settings.fps });
+      bytes = Buffer.from(video.data);
     } else {
       const storedHit = nodeId === undefined ? undefined : locateNode(stored, nodeId);
       for (const ref of iconRefs(board)) icons.canonical(ref.lib, ref.icon);
@@ -293,6 +305,10 @@ export function registerExportRoutes(app: FastifyInstance, { docs, store, render
       throw new LakarError('SCHEMA_INVALID', r.error.issues.map((i) => `${i.path.join('.') || 'body'}: ${i.message}`).join('; '), { hint: EXPORT_DOWNLOAD_HINT });
     }
     const { boardId, nodeId, name, exports: rows } = r.data;
+    const badRow = rows.find((row) => (row.format === 'png' || row.format === 'svg') && (row.durationSeconds !== undefined || row.fps !== undefined));
+    if (badRow) {
+      throw new LakarError('SCHEMA_INVALID', 'durationSeconds/fps hanya berlaku untuk baris video mp4/webm', { hint: EXPORT_DOWNLOAD_HINT });
+    }
     const stored = docs.get(slug) ?? rooms?.doc(slug) ?? (await peekDocument(store, slug));
     if (!stored) throw notFound(`dokumen ${slug} tidak ada`, 'pakai slug dari GET /viewer/docs');
     const doc = resolveDocument(stored);
@@ -325,6 +341,18 @@ export function registerExportRoutes(app: FastifyInstance, { docs, store, render
           }
           bytes = Buffer.from(vectorToSvg(target as Parameters<typeof vectorToSvg>[0], { keyframes: stored.keyframes, presets: ANIMATION_PRESETS }).svg, 'utf8');
           mime = 'image/svg+xml';
+        } else if (row.format === 'mp4' || row.format === 'webm') {
+          if (!render.video) throw new LakarError('EXPORT_FAILED', 'renderer tidak mendukung export video', { hint: 'gunakan daemon dengan renderer Chromium WebCodecs', retryable: false });
+          const storedHit = nodeId === undefined ? undefined : locateNode(stored, nodeId);
+          const settings = videoSettings({ format: row.format, durationSeconds: row.durationSeconds, fps: row.fps });
+          const abort = new AbortController();
+          const work = render.video(doc, board.id, { scale: row.scale, ...(storedHit && storedHit.node.id !== board.id ? { nodeId: storedHit.node.id } : {}), format: row.format, durationSeconds: settings.durationSeconds, fps: settings.fps, signal: abort.signal });
+          const out = await deadline.race(work).catch((e: unknown) => {
+            if (e instanceof OutOfTimeError) abort.abort();
+            throw e;
+          });
+          bytes = Buffer.from(out.data);
+          mime = settings.mime;
         } else {
           const storedHit = nodeId === undefined ? undefined : locateNode(stored, nodeId);
           const png = deadline.race(render.screenshot(doc, board.id, { scale: row.scale, ...(storedHit && storedHit.node.id !== board.id ? { nodeId: storedHit.node.id } : {}) }));

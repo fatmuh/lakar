@@ -257,9 +257,10 @@ export const INSPECT_DESCRIPTION =
 
 /** Deskripsi tool `export`. */
 export const EXPORT_DESCRIPTION =
-  'Ekspor board/node dokumen aktif ke file PNG di disk daemon: <dataDir>/exports/<slug>/<id>-r<rev>@<scale>x.png. ' +
+  'Ekspor board/node dokumen aktif ke file PNG atau video di disk daemon: <dataDir>/exports/<slug>/<id>-r<rev>@<scale>x.<png|mp4|webm>. ' +
   'id = board atau node (default board pertama); scale 1 atau 2 (default 1; 2 = render asli 2× piksel). ' +
-  'Mengembalikan {path, id, name, rev, scale, width, height, bytes} (width/height = piksel PNG). Gagal menulis → EXPORT_FAILED.';
+  "Default tetap PNG. type:'video' + format mp4/webm membuat video frame-stepped deterministik dari animasi: durasi default 10 detik (1–150), fps default 30 (1–60); mp4 = H.264 opaque, webm = VP9 alpha. " +
+  'Dokumen tanpa animasi menghasilkan video statis. Mengembalikan {path, id, name, rev, scale, width, height, bytes} plus metadata video bila diminta. Gagal menulis/encode → EXPORT_FAILED.';
 
 /** Deskripsi tool `export_code` (epic kode story 5). */
 export const EXPORT_CODE_DESCRIPTION =
@@ -691,13 +692,21 @@ export function createLakarMcpServer(backend: string | LakarTransport, opts: Lak
       inputSchema: z.object({
         id: z.string().optional().describe('ID board/node; kosongkan untuk board pertama'),
         scale: z.number().int().optional().describe('1 atau 2 (default 1)'),
+        type: z.enum(['image', 'video']).optional().describe("'image' PNG (default) atau 'video' frame-stepped"),
+        format: z.enum(['png', 'mp4', 'webm']).optional().describe("png untuk image; mp4/webm untuk video (default video mp4)"),
+        durationSeconds: z.number().optional().describe('durasi video 1–150 detik (default 10)'),
+        fps: z.number().int().optional().describe('fps video 1–60 (default 30)'),
       }).strict(),
     },
-    ({ id, scale }) =>
+    ({ id, scale, type, format, durationSeconds, fps }) =>
       guarded(async () => {
         const body: Record<string, unknown> = {};
         if (id !== undefined) body.id = id;
         if (scale !== undefined) body.scale = scale;
+        if (type !== undefined) body.type = type;
+        if (format !== undefined) body.format = format;
+        if (durationSeconds !== undefined) body.durationSeconds = durationSeconds;
+        if (fps !== undefined) body.fps = fps;
         return asText(await client.call('/export', body));
       }),
   );

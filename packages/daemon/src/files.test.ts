@@ -737,10 +737,10 @@ describe('POST /viewer/docs/:slug/export-file (seksi Export tab Design)', () => 
     measure: async () => ({}),
   } as never;
 
-  async function fileSetup() {
+  async function fileSetup(renderPort = render) {
     const dataDir = await mkdtemp(join(root, 'exfile-doc-'));
     const outDir = await mkdtemp(join(root, 'exfile-out-'));
-    const { app } = buildServer({ config: { ...baseConfig, port: 0, dataDir }, render });
+    const { app } = buildServer({ config: { ...baseConfig, port: 0, dataDir }, render: renderPort });
     const post = (payload: unknown) => app.inject({ method: 'POST', url: '/viewer/docs/my-landing/export-file', payload: payload as object });
     const committed = await transact(createDocument(), { sessionId: 'test', description: 'seed' }, (tx) => {
       const b = tx.add(null, { type: 'board', name: 'Desktop', x: 0, y: 0, width: 1440, height: 900, screen: 'landing' });
@@ -787,6 +787,28 @@ describe('POST /viewer/docs/:slug/export-file (seksi Export tab Design)', () => 
     const t = await fileSetup();
     const r404 = await t.post({ boardId: t.boardId, nodeId: 'nope', scale: 1, format: 'png', dir: t.outDir, name: 'x' });
     expect(r404.statusCode).toBe(404);
+  });
+
+  it('mp4: parameter video diteruskan ke RenderPort dan byte ditulis; timing pada png → 400', async () => {
+    const videoBytes = new Uint8Array([0, 0, 0, 24, 102, 116, 121, 112]);
+    let seen: Record<string, unknown> | undefined;
+    const videoRender = {
+      screenshot: async () => pngOf(1, 1),
+      measure: async () => ({}),
+      video: async (_doc: unknown, _boardId: string, opts: Record<string, unknown>) => {
+        seen = opts;
+        return { data: videoBytes, width: 100, height: 80, format: 'mp4', codec: 'avc', fps: 12, frames: 18, durationSeconds: 1.5 };
+      },
+    } as never;
+    const t = await fileSetup(videoRender);
+    const bad = await t.post({ boardId: t.boardId, nodeId: t.cardId, scale: 1, format: 'png', fps: 30, dir: t.outDir, name: 'bad' });
+    expect(bad.statusCode).toBe(400);
+    const r = await t.post({ boardId: t.boardId, nodeId: t.cardId, scale: 2, format: 'mp4', durationSeconds: 1.5, fps: 12, dir: t.outDir, name: 'card-video' });
+    expect(r.statusCode, r.body).toBe(200);
+    expect(seen).toMatchObject({ nodeId: t.cardId, scale: 2, format: 'mp4', durationSeconds: 1.5, fps: 12 });
+    expect(r.json().data.path).toBe(join(t.outDir, 'card-video.mp4'));
+    expect(new Uint8Array(readFileSync(r.json().data.path))).toEqual(videoBytes);
+    await t.app.close();
   });
 });
 
@@ -906,6 +928,53 @@ describe('POST /viewer/docs/:slug/export-download (unduhan browser, spec-viewer-
     const r = await t.post({ boardId: t.boardId, nodeId: t.textId, exports: [{ scale: 1, format: 'svg', suffix: '' }] });
     expect(r.statusCode).toBe(500);
     expect(r.json().error.code).toBe('EXPORT_FAILED');
+  });
+
+  it('baris mp4 tunggal → video/mp4 mentah dengan nama .mp4; timing pada png → 400', async () => {
+    const videoBytes = new Uint8Array([0, 0, 0, 24, 102, 116, 121, 112]);
+    const videoRender = {
+      screenshot: async () => pngOf(1, 1),
+      measure: async () => ({}),
+      video: async () => ({ data: videoBytes, width: 100, height: 80, format: 'mp4', codec: 'avc', fps: 30, frames: 30, durationSeconds: 1 }),
+    } as never;
+    const t = await dlSetup(videoRender);
+    const bad = await t.post({ boardId: t.boardId, nodeId: t.cardId, exports: [{ scale: 1, format: 'png', suffix: '', fps: 30 }] });
+    expect(bad.statusCode).toBe(400);
+    const r = await t.post({ boardId: t.boardId, nodeId: t.cardId, name: 'card', exports: [{ scale: 1, format: 'mp4', suffix: '-anim', durationSeconds: 1, fps: 30 }] });
+    expect(r.statusCode, r.body).toBe(200);
+    expect(r.headers['content-type']).toBe('video/mp4');
+    expect(r.headers['content-disposition']).toBe('attachment; filename="card-anim.mp4"');
+    expect(new Uint8Array(r.rawPayload)).toEqual(videoBytes);
+    await t.app.close();
+  });
+
+  it('deadline video: row atomik masuk unfinished, zip parsial valid, dan render menerima abort kooperatif', async () => {
+    let signal: { aborted: boolean } | undefined;
+    const hangingVideo = {
+      screenshot: async () => pngOf(1, 1),
+      measure: async () => ({}),
+      video: async (_doc: unknown, _boardId: string, opts: { signal?: { aborted: boolean } }) => {
+        signal = opts.signal;
+        return new Promise(() => {});
+      },
+    } as never;
+    const t = await dlSetup(hangingVideo, 25);
+    const r = await t.post({
+      boardId: t.boardId,
+      nodeId: t.cardId,
+      name: 'card',
+      exports: [
+        { scale: 1, format: 'png', suffix: '' },
+        { scale: 1, format: 'webm', suffix: '-anim', durationSeconds: 2, fps: 30 },
+      ],
+    });
+    expect(r.statusCode, r.body).toBe(200);
+    expect(r.headers[EXPORT_OUT_OF_TIME_HEADER]).toBe('true');
+    const unfinished = JSON.parse(decodeURIComponent(String(r.headers[EXPORT_UNFINISHED_HEADER]))) as unknown[];
+    expect(unfinished).toEqual([{ index: 1, scale: 1, format: 'webm', suffix: '-anim' }]);
+    expect(unzip(new Uint8Array(r.rawPayload)).map((f) => f.path)).toEqual(['card.png']);
+    expect(signal?.aborted).toBe(true);
+    await t.app.close();
   });
 
   it('deadline batch: baris selesai tetap di zip parsial; header unfinished memuat index baris sisa', async () => {

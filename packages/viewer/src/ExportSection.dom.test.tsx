@@ -71,6 +71,32 @@ describe('ExportSection — preset + unduhan browser (tanpa __TAURI__)', () => {
     expect(await t.findByRole('status')).toHaveTextContent('Download started: card-item.zip');
   });
 
+  it('preset video: pilihan MP4/WebM + duration/fps global ikut body export-download; nilai tidak valid menonaktifkan Export', async () => {
+    const t = renderUi(<ExportSection slug="doc" sel={SEL} />);
+    const format = t.getAllByLabelText('Format')[0]!;
+    expect(format).toHaveTextContent('MP4');
+    expect(format).toHaveTextContent('WebM');
+    await t.user.selectOptions(format, 'mp4');
+    const duration = t.getByLabelText('Video duration in seconds');
+    const fps = t.getByLabelText('Video frames per second');
+    await t.user.clear(duration);
+    await t.user.type(duration, '1.5');
+    await t.user.clear(fps);
+    await t.user.type(fps, '12');
+    dom().daemon.on('POST', /^\/viewer\/docs\/doc\/export-download$/, () => new Response(new Uint8Array([80, 75, 3, 4]), { status: 200, headers: { 'content-type': 'application/zip' } }));
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+    await t.user.click(t.getByRole('button', { name: /Export Card Item/ }));
+    await waitFor(() => expect(dom().daemon.find('POST', '/viewer/docs/doc/export-download')).toHaveLength(1));
+    const body = dom().daemon.find('POST', '/viewer/docs/doc/export-download')[0]!.body as { exports: Record<string, unknown>[] };
+    expect(body.exports[0]).toMatchObject({ format: 'mp4', durationSeconds: 1.5, fps: 12 });
+    expect(body.exports[1]).toMatchObject({ format: 'svg' });
+    expect(body.exports[1]!.durationSeconds).toBeUndefined();
+
+    await t.user.clear(duration);
+    await t.user.type(duration, '0');
+    expect((t.getByRole('button', { name: /Export Card Item/ }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
   it('indikator deadline daemon → unduhan tetap dimulai dan status menjelaskan batch parsial', async () => {
     const t = renderUi(<ExportSection slug="doc" sel={SEL} />);
     const rows = [{ index: 1, scale: 1, format: 'svg', suffix: '' }];

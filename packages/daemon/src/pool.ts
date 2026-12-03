@@ -110,13 +110,14 @@ export class RenderPool {
    * Sewa satu halaman eksklusif untuk `fn`. Batas waktu host `timeoutMs` mencakup penyiapan halaman + `fn`.
    * Error non-LakarError atau lewat batas waktu → slot dibuang (dibuat ulang di latar) dan RENDER_FAILED retryable.
    */
-  async lease<T>(fn: (lease: Lease) => Promise<T>): Promise<T> {
+  async lease<T>(fn: (lease: Lease) => Promise<T>, opts: { timeoutMs?: number } = {}): Promise<T> {
     if (this.#closed) throw renderFailed('pool render sudah ditutup');
     const slot = await this.#acquire();
     const gen = slot.gen;
+    const timeoutMs = opts.timeoutMs ?? this.#opts.timeoutMs;
     let timer: NodeJS.Timeout | undefined;
     const timeout = new Promise<never>((_, reject) => {
-      timer = setTimeout(() => reject(new LeaseTimeout(this.#opts.timeoutMs)), this.#opts.timeoutMs);
+      timer = setTimeout(() => reject(new LeaseTimeout(timeoutMs)), timeoutMs);
     });
     const work = (async () => {
       const page = await this.#ensurePage(slot);
@@ -135,7 +136,7 @@ export class RenderPool {
       if (e instanceof LakarError && e.code !== 'RENDER_FAILED') throw e;
       const message =
         e instanceof LeaseTimeout
-          ? `render melewati batas waktu ${this.#opts.timeoutMs} ms; halaman dibuat ulang`
+          ? `render melewati batas waktu ${timeoutMs} ms; halaman dibuat ulang`
           : e instanceof BrowserLaunchError
             ? e.message
             : `render Chromium gagal: ${firstLine(e)}`;

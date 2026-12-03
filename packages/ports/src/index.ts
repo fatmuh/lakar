@@ -24,6 +24,37 @@ export type MeasureOptions = { allowGlyphs?: readonly number[] };
  */
 export type ScreenshotOptions = { nodeId?: string; scale?: 1 | 2; /** Seek animasi ms untuk poster deterministik (v17); tanpa nilai = poster default. */ time?: number };
 
+/** Kontainer video export. mp4 = H.264 opaque; webm = VP9 dengan alpha. */
+export type VideoFormat = 'mp4' | 'webm';
+
+/** Sinyal batal minimal (struktural; cocok dengan AbortSignal DOM/Node tanpa menarik lib DOM ke ports). */
+export type VideoAbortSignal = { readonly aborted: boolean };
+
+/** Opsi video: frame ke-i dibekukan pada waktu i/fps memakai mekanisme yang sama dengan screenshot(time). */
+export type VideoOptions = {
+  nodeId?: string;
+  scale?: 1 | 2;
+  format?: VideoFormat;
+  /** Detik, finite 1..150 (default 10). */
+  durationSeconds?: number;
+  /** Frame per detik, integer 1..60 (default 30). */
+  fps?: number;
+  /** Pembatalan kooperatif internal (mis. deadline batch); tidak dipetakan langsung sebagai parameter HTTP. */
+  signal?: VideoAbortSignal;
+};
+
+/** Video hasil render+encode; `durationSeconds` adalah durasi grid frame aktual (frames/fps). */
+export type VideoResult = {
+  data: Uint8Array;
+  width: number;
+  height: number;
+  format: VideoFormat;
+  codec: 'avc' | 'vp9';
+  fps: number;
+  frames: number;
+  durationSeconds: number;
+};
+
 /** Statistik pool render (AD-18) untuk `status`. `ready` = halaman hidup siap disewa. */
 export type RenderStatus = {
   size: number;
@@ -46,6 +77,8 @@ export interface RenderPort<Doc = unknown> {
    * (FONT_MISSING / NOT_FOUND / ICON_UNKNOWN / RENDER_FAILED).
    */
   measure(doc: Doc, boardId: string, opts?: MeasureOptions): Promise<BoardMeasure>;
+  /** Video frame-stepped (opsional; adaptor/fake lama boleh tidak mendukungnya). */
+  video?(doc: Doc, boardId: string, opts?: VideoOptions): Promise<VideoResult>;
   /** Statistik pool (opsional; adaptor tanpa pool / tiruan tes boleh tidak punya). */
   status?(): RenderStatus;
 }

@@ -1,3 +1,4 @@
+/// <reference lib="dom" />
 // Adaptor RenderPort: satu chromium-headless-shell + pool halaman hangat sewa eksklusif (AD-18, `pool.ts`).
 // Setiap screenshot/measure menyewa satu halaman sampai selesai; tidak ada mutex global.
 // Opsi `browserChannel` (aplikasi desktop): Chrome/Edge sistem sebagai ganti headless-shell.
@@ -5,10 +6,12 @@ import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import type { BoardMeasure, IconCatalogPort, MeasureOptions, RenderPort, RenderStatus, ScreenshotOptions } from '@lakar/ports';
+import type { BoardMeasure, IconCatalogPort, MeasureOptions, RenderPort, RenderStatus, ScreenshotOptions, VideoOptions, VideoResult } from '@lakar/ports';
 import { CHROMIUM_ARGS, NODE_ATTR, boardViewport, fontRequests, iconRefs, type FontFaceSource, type RenderResult } from '@lakar/render';
 import { ANIMATION_PRESETS, LakarError, errorMessage, findBoard, type IconGlyph, type ResolvedDocument } from '@lakar/schema';
 import { notFound } from './errors.js';
+import { readPngSize } from './png.js';
+import { videoBitrate, videoLeaseTimeoutMs, videoSettings } from './video.js';
 import type { Browser, LaunchOptions, Page } from 'playwright-core';
 import type { BrowserChannel } from './config.js';
 import type { FontRegistry } from './fonts.js';
@@ -22,6 +25,9 @@ export const HUG_SCREENSHOT_MIN_HEIGHT = 1;
 export const RENDER_MODULE_PATH = fileURLToPath(import.meta.resolve('@lakar/render'));
 /** Direktori dist render: semua modul `./x.js` disajikan dari sini. */
 export const RENDER_DIST_DIR = dirname(RENDER_MODULE_PATH);
+/** Bundle ESM Mediabunny yang disajikan apa adanya ke halaman encode (MPL-2.0, tidak dimodifikasi). */
+export const MEDIABUNNY_ENTRY_PATH = fileURLToPath(import.meta.resolve('mediabunny'));
+export const MEDIABUNNY_BUNDLE_PATH = join(dirname(dirname(dirname(MEDIABUNNY_ENTRY_PATH))), 'bundles', 'mediabunny.min.mjs');
 const RENDER_FILE = /^[a-z0-9-]+\.js$/;
 
 /** Bootstrap halaman render sebagai file same-origin: CSP bisa melarang inline script sepenuhnya. */
@@ -32,6 +38,7 @@ export const RENDER_PAGE_BOOTSTRAP_JS = `import { renderBoard } from '/render/in
 // allowGlyphs (AD-8): code point temuan LC-01a/b yang boleh di luar cakupan font, hanya untuk ukur check.
 window.__lakarRender = (doc, boardId, fonts, icons, allowGlyphs, motion) =>
   renderBoard(doc, boardId, document.getElementById('root'), { fonts, icons, allowGlyphs, ...(motion ?? {}), assetBase: '/assets/' });
+window.__lakarMediabunny = () => import('/render/mediabunny.js');
 window.__lakarReady = true;
 `;
 
@@ -76,6 +83,11 @@ export function renderRequestAllowed(rawUrl: string, pageUrl: string, method = '
 export async function readRenderModule(file: string): Promise<string | undefined> {
   if (!RENDER_FILE.test(file)) return undefined;
   return readFile(join(RENDER_DIST_DIR, file), 'utf8').catch(() => undefined);
+}
+
+/** Isi bundle Mediabunny untuk `/render/mediabunny.js`; undefined bila paket tidak terpasang/rusak. */
+export async function readMediabunnyBundle(): Promise<string | undefined> {
+  return readFile(MEDIABUNNY_BUNDLE_PATH, 'utf8').catch(() => undefined);
 }
 
 /**
@@ -250,6 +262,43 @@ export class ChromiumRenderer implements RenderPort<ResolvedDocument> {
     if (this.#opts.onLease) await this.#opts.onLease(lease.page);
   }
 
+  /** Potret target pada DOM yang sudah dirender/dibekukan; validasi nol-size sama untuk screenshot dan frame video. */
+  async #captureTarget(page: Page, doc: ResolvedDocument, boardId: string, target: string, scale: 1 | 2): Promise<Uint8Array> {
+    const el = page.locator(`[${NODE_ATTR}="${target}"]`);
+    // Elemen tidak ada / tanpa luas: kesalahan permintaan, bukan kerusakan halaman (locator akan menunggu sampai timeout).
+    const box = (await el.count()) === 1 ? await el.boundingBox() : null;
+    if (!box) throw notFound(`node ${target} tidak ada di board ${boardId}`, 'pakai ID dari created[] execute atau inspect');
+    // Board `height:'hug'` tanpa anak flow terukur 0 px: potret dengan lantai tinggi 1 px (model tidak diubah —
+    // board kosong tetap 0 secara semantik; hanya screenshot/video yang diberi lantai). Viewport sudah ≥ 1 px (boardViewport).
+    if (target === boardId && box.width >= 0.5 && box.height < 0.5 && findBoard(doc, boardId)?.height === 'hug') {
+      const clip = { x: box.x, y: box.y, width: box.width, height: HUG_SCREENSHOT_MIN_HEIGHT };
+      const buf = await page.screenshot({ type: 'png', clip, scale: scale === 2 ? 'device' : 'css', animations: 'allow', caret: 'hide' });
+      return new Uint8Array(buf);
+    }
+    if (box.width < 0.5 || box.height < 0.5) {
+      throw new LakarError('SCHEMA_INVALID', `node ${target} berukuran ${box.width}×${box.height}, tidak bisa dipotret`, { hint: 'potret parent-nya atau board' });
+    }
+    const buf = await el.screenshot({ type: 'png', scale: scale === 2 ? 'device' : 'css', animations: 'allow', caret: 'hide' });
+    return new Uint8Array(buf);
+  }
+
+  /**
+   * Potret frame video pada viewport layout yang stabil. Berbeda dengan screenshot tunggal (mengikuti bounding box
+   * visual setelah transform), video harus berdimensi tetap: clip memakai bounds hasil pass `measure` sebelum animasi
+   * diaktifkan. Akibatnya transform translate/rotate/scale terlihat sebagai gerakan di dalam kamera tetap.
+   */
+  async #captureVideoFrame(page: Page, measure: BoardMeasure, doc: ResolvedDocument, boardId: string, target: string, scale: 1 | 2): Promise<Uint8Array> {
+    const bounds = target === boardId ? { x: 0, y: 0, width: measure.width, height: measure.height } : measure.nodes.find((n) => n.id === target);
+    if (!bounds) throw notFound(`node ${target} tidak ada di board ${boardId}`, 'pakai ID dari created[] execute atau inspect');
+    const height = target === boardId && bounds.height < 0.5 && findBoard(doc, boardId)?.height === 'hug' ? HUG_SCREENSHOT_MIN_HEIGHT : bounds.height;
+    if (bounds.width < 0.5 || height < 0.5) {
+      throw new LakarError('SCHEMA_INVALID', `node ${target} berukuran ${bounds.width}×${bounds.height}, tidak bisa dipotret`, { hint: 'potret parent-nya atau board' });
+    }
+    const clip = { x: bounds.x, y: bounds.y, width: bounds.width, height };
+    const buf = await page.screenshot({ type: 'png', clip, scale: scale === 2 ? 'device' : 'css', animations: 'allow', caret: 'hide' });
+    return new Uint8Array(buf);
+  }
+
   screenshot(doc: ResolvedDocument, boardId: string, opts: ScreenshotOptions = {}): Promise<Uint8Array> {
     const scale = opts.scale ?? 1;
     const target = opts.nodeId ?? boardId;
@@ -258,24 +307,130 @@ export class ChromiumRenderer implements RenderPort<ResolvedDocument> {
       const page = scale === 2 ? await lease.page2() : lease.page;
       // Screenshot tidak pernah memakai allowGlyphs: glyph di luar font tetap FONT_MISSING (AD-6).
       await this.#renderOnPage(page, doc, boardId, [], { presets: ANIMATION_PRESETS, animationMode: 'static', ...(opts.time !== undefined ? { animationTimeMs: opts.time } : {}) });
-      const el = page.locator(`[${NODE_ATTR}="${target}"]`);
-      // Elemen tidak ada / tanpa luas: kesalahan permintaan, bukan kerusakan halaman (locator akan menunggu sampai timeout).
-      const box = (await el.count()) === 1 ? await el.boundingBox() : null;
-      if (!box) throw notFound(`node ${target} tidak ada di board ${boardId}`, 'pakai ID dari created[] execute atau inspect');
-      // Board `height:'hug'` tanpa anak flow terukur 0 px: potret dengan lantai tinggi 1 px (model tidak diubah —
-      // board kosong tetap 0 secara semantik; hanya screenshot yang diberi lantai). Viewport sudah ≥ 1 px (boardViewport).
-      if (target === boardId && box.width >= 0.5 && box.height < 0.5 && findBoard(doc, boardId)?.height === 'hug') {
-        const clip = { x: box.x, y: box.y, width: box.width, height: HUG_SCREENSHOT_MIN_HEIGHT };
-        const buf = await page.screenshot({ type: 'png', clip, scale: scale === 2 ? 'device' : 'css', animations: 'allow', caret: 'hide' });
-        return new Uint8Array(buf);
-      }
-      if (box.width < 0.5 || box.height < 0.5) {
-        throw new LakarError('SCHEMA_INVALID', `node ${target} berukuran ${box.width}×${box.height}, tidak bisa dipotret`, { hint: 'potret parent-nya atau board' });
-      }
-      const buf = await el.screenshot({ type: 'png', scale: scale === 2 ? 'device' : 'css', animations: 'allow', caret: 'hide' });
-      return new Uint8Array(buf);
+      return this.#captureTarget(page, doc, boardId, target, scale);
     });
   }
+
+  /**
+   * Render video frame-stepped. Setiap frame memakai pass static yang sama dengan screenshot(time), lalu PNG hasil
+   * kompositor dikirim kembali ke halaman yang sama untuk diencode WebCodecs+Mediabunny. Encode incremental menjaga
+   * memori tetap kecil; output dibatalkan bila salah satu frame gagal.
+   */
+  video(doc: ResolvedDocument, boardId: string, opts: VideoOptions = {}): Promise<VideoResult> {
+    const settings = videoSettings(opts);
+    const scale = opts.scale ?? 1;
+    const target = opts.nodeId ?? boardId;
+    const timeoutMs = videoLeaseTimeoutMs(this.#opts.timeoutMs, settings.frames);
+    return this.#pool.lease(async (lease) => {
+      await this.#hook(lease);
+      const page = scale === 2 ? await lease.page2() : lease.page;
+      let width = 0;
+      let height = 0;
+      let encoderStarted = false;
+      const cancelEncoder = async () => {
+        if (!encoderStarted) return;
+        await page
+          .evaluate(async () => {
+            const enc = (globalThis as unknown as { __lakarVideoEncoder?: { output: { cancel(): Promise<void> } } }).__lakarVideoEncoder;
+            delete (globalThis as unknown as { __lakarVideoEncoder?: unknown }).__lakarVideoEncoder;
+            if (enc) await enc.output.cancel().catch(() => {});
+          })
+          .catch(() => {});
+      };
+      try {
+        for (let frame = 0; frame < settings.frames; frame++) {
+          const timeMs = (frame * 1000) / settings.fps;
+          const measure = await this.#renderOnPage(page, doc, boardId, [], { presets: ANIMATION_PRESETS, animationMode: 'static', animationTimeMs: timeMs });
+          if (opts.signal?.aborted) throw new LakarError('EXPORT_FAILED', 'export video dibatalkan', { hint: 'permintaan batch sudah melewati deadline', retryable: true });
+          const png = await this.#captureVideoFrame(page, measure, doc, boardId, target, scale);
+          const pngSize = readPngSize(png);
+          if (frame > 0 && (pngSize.width !== width || pngSize.height !== height)) {
+            throw new LakarError('EXPORT_FAILED', `dimensi frame video berubah: ${width}×${height} → ${pngSize.width}×${pngSize.height}`, { hint: 'video memakai viewport layout tetap; ini indikasi bug render — laporkan dokumennya', retryable: true });
+          }
+          if (frame === 0) {
+            width = pngSize.width;
+            height = pngSize.height;
+            await page.evaluate(async ({ format, codec, fps, bitrate }) => {
+              const loadMediabunny = (globalThis as unknown as { __lakarMediabunny: () => Promise<any> }).__lakarMediabunny;
+              const M = await loadMediabunny();
+              if (typeof VideoFrame === 'undefined') throw new Error('WebCodecs VideoFrame tidak tersedia di browser render');
+              const output = new M.Output({ format: format === 'mp4' ? new M.Mp4OutputFormat() : new M.WebMOutputFormat(), target: new M.BufferTarget() });
+              const source = new M.VideoSampleSource({
+                codec,
+                quality: new M.Quality({ bitrate }),
+                alpha: format === 'webm' ? 'keep' : 'discard',
+                keyFrameInterval: 2,
+              });
+              output.addVideoTrack(source, { frameRate: fps });
+              await output.start();
+              (globalThis as unknown as { __lakarVideoEncoder: unknown }).__lakarVideoEncoder = { M, output, source };
+            }, { format: settings.format, codec: settings.codec, fps: settings.fps, bitrate: videoBitrate(width, height, settings.fps) });
+            encoderStarted = true;
+          }
+          await page.evaluate(async ({ png, timestamp, duration, format }) => {
+            const enc = (globalThis as unknown as {
+              __lakarVideoEncoder?: {
+                M: { VideoSample: new (source: CanvasImageSource, init: { timestamp: number; duration: number }) => { close(): void } };
+                source: { add(sample: { close(): void }): Promise<void> };
+              };
+            }).__lakarVideoEncoder;
+            if (!enc) throw new Error('encoder video belum dimulai');
+            const bitmap = await createImageBitmap(new Blob([png as unknown as BlobPart], { type: 'image/png' }));
+            let sourceCanvas: OffscreenCanvas | undefined;
+            let input: CanvasImageSource = bitmap;
+            if (format === 'mp4') {
+              // H.264 tidak membawa alpha: komposisikan eksplisit di atas putih agar hasil opaque tidak bergantung
+              // pada detail konversi alpha decoder/encoder browser.
+              sourceCanvas = new OffscreenCanvas(bitmap.width, bitmap.height);
+              const ctx = sourceCanvas.getContext('2d');
+              if (!ctx) throw new Error('canvas 2D tidak tersedia untuk komposit mp4');
+              ctx.fillStyle = '#FFFFFF';
+              ctx.fillRect(0, 0, bitmap.width, bitmap.height);
+              ctx.drawImage(bitmap, 0, 0);
+              input = sourceCanvas;
+            }
+            const sample = new enc.M.VideoSample(input, { timestamp, duration });
+            try {
+              await enc.source.add(sample);
+            } finally {
+              sample.close();
+              bitmap.close();
+            }
+          }, { png, timestamp: frame / settings.fps, duration: 1 / settings.fps, format: settings.format });
+          if (opts.signal?.aborted) throw new LakarError('EXPORT_FAILED', 'export video dibatalkan', { hint: 'permintaan batch sudah melewati deadline', retryable: true });
+        }
+        const data = await page.evaluate(async () => {
+          const enc = (globalThis as unknown as {
+            __lakarVideoEncoder?: {
+              output: { finalize(): Promise<void>; target: { buffer: ArrayBuffer | Uint8Array } };
+              source: { close(): void };
+            };
+          }).__lakarVideoEncoder;
+          delete (globalThis as unknown as { __lakarVideoEncoder?: unknown }).__lakarVideoEncoder;
+          if (!enc) throw new Error('encoder video belum dimulai');
+          enc.source.close();
+          await enc.output.finalize();
+          const buffer = enc.output.target.buffer;
+          return buffer instanceof Uint8Array ? buffer : new Uint8Array(buffer);
+        });
+        encoderStarted = false;
+        return {
+          data,
+          width,
+          height,
+          format: settings.format,
+          codec: settings.codec,
+          fps: settings.fps,
+          frames: settings.frames,
+          durationSeconds: settings.frames / settings.fps,
+        };
+      } catch (e) {
+        await cancelEncoder();
+        throw e;
+      }
+    }, { timeoutMs });
+  }
+
 
   measure(doc: ResolvedDocument, boardId: string, opts: MeasureOptions = {}): Promise<BoardMeasure> {
     return this.#pool.lease(async (lease) => {

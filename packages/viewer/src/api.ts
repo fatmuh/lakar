@@ -123,7 +123,9 @@ export type HarnessRevertResult = { id: string; restored: boolean };
 export type HarnessRevealResult = { id: string; opened: boolean };
 export type Screenshot = { boardId: string; width: number; height: number; url: string };
 /** Baris export-download yang tidak selesai dalam deadline daemon (header aditif yang sudah didekode). */
-export type ExportDownloadUnfinished = { index: number; scale: 1 | 2; format: 'png' | 'svg'; suffix: string };
+export type ExportFormat = 'png' | 'svg' | 'mp4' | 'webm';
+export type ExportVideoTiming = { durationSeconds?: number; fps?: number };
+export type ExportDownloadUnfinished = { index: number; scale: 1 | 2; format: ExportFormat; suffix: string };
 export type InspectNode = Record<string, unknown> & { id: string; name: string; type?: string; bounds?: [number, number, number, number]; children?: InspectNode[]; childCount?: number };
 export type InspectResult = { docId: string; rev: number; boardId: string; node: InspectNode; truncated?: boolean };
 export type HistoryEntry = { rev: number; description: string; opsSummary: string; opCount: number; at: string; session: string; client?: string; agent?: string; snapshot?: boolean; label?: string };
@@ -927,7 +929,7 @@ class ViewerClient {
    */
   async exportFile(
     slug: string,
-    body: { boardId: string; nodeId?: string; scale: 1 | 2; format: 'png' | 'svg'; dir: string; name: string },
+    body: { boardId: string; nodeId?: string; scale: 1 | 2; format: ExportFormat; dir: string; name: string } & ExportVideoTiming,
   ): Promise<{ path: string; bytes: number; dropped: string[] }> {
     let res: Response;
     try {
@@ -968,7 +970,7 @@ class ViewerClient {
    */
   async exportDownload(
     slug: string,
-    body: { boardId: string; nodeId?: string; name?: string; exports: readonly { scale: 1 | 2; format: 'png' | 'svg'; suffix: string }[] },
+    body: { boardId: string; nodeId?: string; name?: string; exports: readonly ({ scale: 1 | 2; format: ExportFormat; suffix: string } & ExportVideoTiming)[] },
   ): Promise<{ blob: Blob; filename: string; outOfTime: boolean; unfinished: ExportDownloadUnfinished[] }> {
     let res: Response;
     try {
@@ -1252,7 +1254,7 @@ function decodeUnfinishedRows(raw: string | null): ExportDownloadUnfinished[] {
     if (!Array.isArray(parsed)) return [];
     return parsed.flatMap((row) => {
       const r = row as Partial<ExportDownloadUnfinished>;
-      return typeof r.index === 'number' && (r.scale === 1 || r.scale === 2) && (r.format === 'png' || r.format === 'svg') && typeof r.suffix === 'string'
+      return typeof r.index === 'number' && (r.scale === 1 || r.scale === 2) && (r.format === 'png' || r.format === 'svg' || r.format === 'mp4' || r.format === 'webm') && typeof r.suffix === 'string'
         ? [{ index: r.index, scale: r.scale, format: r.format, suffix: r.suffix }]
         : [];
     });
