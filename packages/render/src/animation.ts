@@ -4,7 +4,7 @@
 import type { AnyNode, KeyframeStep, KeyframesDef, LayerAnimation } from '@lakar/schema';
 
 export type AnimationCompileMode = 'canvas' | 'present' | 'static' | 'measure';
-export type PresetDef = KeyframesDef & { durationMs?: number; perspective?: number };
+export type PresetDef = { steps: readonly KeyframeStep[]; durationMs?: number; perspective?: number };
 export type PresetTable = Readonly<Record<string, PresetDef>>;
 export type ResolvedAnimation = {
   keyframesName: string;
