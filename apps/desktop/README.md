@@ -31,7 +31,7 @@ pnpm --filter @lakar/desktop tauri dev              # mode pengembangan
 
 ## Rilis (`.github/workflows/release.yml`)
 
-- **Push tag `v*`.** Workflow membangun installer `.msi`/`-setup.exe` (Windows x64), `.dmg` (macOS arm64 dan x64), serta `.AppImage`/`.deb` (Linux x64), lalu mengunggahnya ke GitHub Release bersama `SHA256SUMS.txt`. Tag yang mengandung `-` menjadi pre-release. Versi aplikasi diambil dari tag bila berbentuk `x.y.z`.
+- **Push tag `v*`.** Workflow membangun installer `.msi`/`-setup.exe` (Windows x64), `.dmg` (macOS arm64 dan x64, minimum macOS 13.5), serta `.AppImage`/`.deb` (Linux x64), lalu mengunggahnya ke GitHub Release bersama `SHA256SUMS.txt`. Tag yang mengandung `-` menjadi pre-release. Versi aplikasi diambil dari tag bila berbentuk `x.y.z`.
 - **Smoke test.** Setiap target menjalankan `scripts/smoke-sidecar.mjs`: daemon + MCP hasil bundel dijalankan seperti di aplikasi (status, connections, `/app/`, `read_skill`, `icon_search`, berhenti saat stdin ditutup).
 - **Smoke test installer (Windows).** `scripts/smoke-installer.mjs` memasang installer rilis terakhir (bila ada) dan installer build ini secara senyap (`/S`). Script lalu menjalankan `lakar.exe`, server MCP dari config lama, server MCP dari salinan stabil, dan proses decoy, kemudian memasang ulang di atasnya. Upgrade harus sukses; hanya proses dari direktori instalasi yang berhenti. Terakhir script menguji uninstall senyap saat server MCP berjalan.
 - **`workflow_dispatch`.** Workflow hanya membangun; installer tersedia sebagai artefak run.

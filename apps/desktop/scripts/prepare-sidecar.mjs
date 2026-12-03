@@ -11,7 +11,9 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const NODE_VERSION = process.env.LAKAR_DESKTOP_NODE_VERSION || '26.13.1';
+// macOS minimum aplikasi (bundle.macOS.minimumSystemVersion di tauri.conf.json) harus >= minos binary Node ini
+// (`otool -l <node> | grep minos`; Node 26.13.1 darwin-arm64 dan darwin-x64 = 13.5). Naikkan keduanya bersama.
+const NODE_VERSION =process.env.LAKAR_DESKTOP_NODE_VERSION || '26.13.1';
 
 /** Rust target triple → nama distribusi Node resmi. */
 const NODE_DIST = {

@@ -44,7 +44,7 @@
     "externalBin": ["binaries/lakar-node"],
     "resources": ["resources/sidecar/**/*"],
     "macOS": {
-      "minimumSystemVersion": "11.0",
+      "minimumSystemVersion": "13.5",
       "signingIdentity": "-",
       "entitlements": "Entitlements.plist"
     },
