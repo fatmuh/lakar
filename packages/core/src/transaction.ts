@@ -13,6 +13,7 @@ import {
   CONSTRAINTS_HINT,
   Flow,
   ID_PATTERN,
+  Interaction,
   INSTANCE_KEYS,
   LakarError,
   NodeInput,
@@ -62,6 +63,7 @@ export type OpKind =
   | 'setTokens'
   | 'setTokenModes'
   | 'setFlows'
+  | 'setInteractions'
   | 'renameToken'
   | 'setKeyframes'
   | 'renameKeyframe'
@@ -120,6 +122,8 @@ export interface Transaction {
    * board yang ada) atau `null` untuk menghapus `flows`. Bukan patch per-flow — kirim daftar utuh.
    */
   setFlows(flows: unknown): void;
+  /** Ganti daftar interactions satu node/board; `null` menghapus kunci. Alamat komposit menjadi override instance. */
+  setInteractions(id: string, interactions: unknown): void;
   /**
    * Ganti nama token `from` → `to`: definisi pindah (posisi kunci tetap) dan setiap ref `{$token: from}` di semua
    * halaman ikut berganti. `from` tidak ada → TOKEN_UNKNOWN; `to` sudah ada → CONFLICT; `from === to` tanpa efek.
@@ -1065,6 +1069,33 @@ export function beginTransaction(doc: Doc, opts: TransactionOptions): Transactio
         if (!r.success) throw new LakarError('SCHEMA_INVALID', zodToLakarError(r.error, 'setTokenModes').message, { hint: TOKEN_MODES_HINT });
         if (!sameValue(w.tokenModes, r.data)) undo(revert);
         w.tokenModes = r.data;
+      });
+    },
+
+    setInteractions(id, raw) {
+      op('setInteractions', (w, undo) => {
+        const r = raw === null ? { success: true as const, data: null } : Interaction.array().safeParse(raw);
+        if (!r.success) throw new LakarError('SCHEMA_INVALID', zodToLakarError(r.error, 'setInteractions').message, { hint: 'setInteractions(id, interactions|null): interactions berisi objek Interaction v18; null menghapus kunci' });
+        const value = r.data;
+        const patch = { interactions: value };
+        if (isComposite(id)) {
+          const iid = id.split('/')[0]!;
+          const loc = mustLocate(w, 'setInteractions', iid, 'instance');
+          if (loc.node.type !== 'instance') throw new LakarError('NOT_FOUND', `setInteractions: isi instance ${id} tidak ada (${iid} bukan instance)`, { hint: CONTENT_HINT });
+          const prep = prepareOverride(w, 'setInteractions', loc.node, id, patch);
+          prep.apply();
+          prep.inv.forEach(undo);
+          recordUpdate(id, patch);
+          return;
+        }
+        const loc = mustLocate(w, 'setInteractions', requireId('setInteractions', 'id', id));
+        // Untuk instance, interactions adalah properti instance sendiri (bukan override root), sama seperti update.
+        const input = mergePatch('setInteractions', loc.node, patch);
+        const next = buildNode(input, loc.node.id, 'children' in loc.node ? loc.node.children : undefined);
+        const revert = revertPatch(loc.node, next);
+        loc.siblings[loc.index] = next;
+        if (revert) undo({ op: 'update', id: next.id, patch: revert });
+        recordUpdate(id, patch);
       });
     },
 

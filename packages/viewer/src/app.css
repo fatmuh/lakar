@@ -10022,7 +10022,9 @@ button.panel-tab:hover {
   overflow: hidden;
 }
 .present-board {
-  position: relative;
+  position: absolute;
+  left: 50%;
+  top: 50%;
   flex: none;
   transform-origin: center;
   box-shadow: 0 8px 40px rgba(0, 0, 0, 0.5);

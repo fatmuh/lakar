@@ -111,5 +111,7 @@ describe('skema v17: keyframes bertipe', () => {
   it('animations overridable tetapi tidak bindable sebagai prop komponen', () => {
     expect(OVERRIDABLE_PROPS).toContain('animations');
     expect(BINDABLE_PROPS).not.toContain('animations');
+    expect(BINDABLE_PROPS).not.toContain('interactions');
+    expect(OVERRIDABLE_PROPS).toContain('interactions');
   });
 });

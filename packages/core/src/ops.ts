@@ -16,6 +16,7 @@ const OP_KEYS: Record<DocOpKind, { required: readonly string[]; optional: readon
   setTokens: { required: ['tokens'], optional: [] },
   setTokenModes: { required: ['modes'], optional: [] },
   setFlows: { required: ['flows'], optional: [] },
+  setInteractions: { required: ['id', 'interactions'], optional: [] },
   renameToken: { required: ['from', 'to'], optional: [] },
   setKeyframes: { required: ['keyframes'], optional: [] },
   renameKeyframe: { required: ['from', 'to'], optional: [] },
@@ -124,6 +125,9 @@ export function applyOps(tx: Transaction, ops: unknown): ApplyOpsResult {
           break;
         case 'setFlows':
           tx.setFlows(o.flows);
+          break;
+        case 'setInteractions':
+          tx.setInteractions(addr(o.id) as string, o.interactions);
           break;
         case 'renameToken':
           tx.renameToken(o.from, o.to);
@@ -274,6 +278,10 @@ export function recordOps(tx: Transaction): { tx: Transaction; ops: DocOp[]; loc
     setFlows(flows) {
       tx.setFlows(flows);
       ops.push({ op: 'setFlows', flows: flows as Record<string, unknown>[] | null });
+    },
+    setInteractions(id, interactions) {
+      tx.setInteractions(id, interactions);
+      ops.push({ op: 'setInteractions', id: remap(id), interactions: interactions as Record<string, unknown>[] | null });
     },
     insertPage(page, index) {
       const id = tx.insertPage(page, index);

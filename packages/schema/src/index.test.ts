@@ -75,8 +75,8 @@ describe('@lakar/schema', () => {
     expect(BoardNode.safeParse({ ...node, id: 'short' }).success).toBe(false);
   });
 
-  it('LakarDocument: schemaVersion = SCHEMA_VERSION (17) dan minimal 1 halaman; v1..v16 hanya lewat migrasi (@lakar/core)', () => {
-    expect(SCHEMA_VERSION).toBe(17);
+  it('LakarDocument: schemaVersion = SCHEMA_VERSION (18) dan minimal 1 halaman; v1..v17 hanya lewat migrasi (@lakar/core)', () => {
+    expect(SCHEMA_VERSION).toBe(18);
     const doc = { schemaVersion: SCHEMA_VERSION, id: 'Dddddddd', rev: 0, pages: [{ id: 'Pppppppp', name: 'Page 1', children: [] }] };
     expect(LakarDocument.safeParse(doc).success).toBe(true);
     expect(LakarDocument.safeParse({ ...doc, schemaVersion: 16 }).success).toBe(false);
@@ -138,7 +138,8 @@ describe('@lakar/schema', () => {
     expect(LakarDocument.safeParse(docWith([{ ...board, id: 'Bbbbbbb1', children: [node([{ ...tap, transition: { kind: 'slide', direction: 'left', durationMs: 250, easing: 'ease-out' } }])] }])).success).toBe(true);
     expect(LakarDocument.safeParse(docWith([{ ...board, id: 'Bbbbbbb1', children: [node([{ ...tap, action: { kind: 'openLink', url: 'https://example.com' } }])] }])).success).toBe(true);
     // Trigger/aksi/kunci asing dan id pendek ditolak.
-    expect(LakarDocument.safeParse(docWith([{ ...board, id: 'Bbbbbbb1', children: [node([{ ...tap, trigger: 'click' }])] }])).success).toBe(false);
+    expect(LakarDocument.safeParse(docWith([{ ...board, id: 'Bbbbbbb1', children: [node([{ ...tap, trigger: 'click' }])] }])).success).toBe(true);
+    expect(LakarDocument.safeParse(docWith([{ ...board, id: 'Bbbbbbb1', children: [node([{ ...tap, trigger: 'wheel' }])] }])).success).toBe(false);
     expect(LakarDocument.safeParse(docWith([{ ...board, id: 'Bbbbbbb1', children: [node([{ ...tap, action: { kind: 'scrollTo', nodeId: 'Rrrrrrr1' } }])] }])).success).toBe(false);
     expect(LakarDocument.safeParse(docWith([{ ...board, id: 'Bbbbbbb1', children: [node([{ ...tap, id: 'pendek' }])] }])).success).toBe(false);
     expect(LakarDocument.safeParse(docWith([{ ...board, id: 'Bbbbbbb1', children: [node([{ ...tap, foo: 1 }])] }])).success).toBe(false);

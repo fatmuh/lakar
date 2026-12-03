@@ -33,6 +33,8 @@ export type DocOp =
   | { op: 'setTokenModes'; modes: string[] | null }
   /** Ganti seluruh daftar flow prototipe (v13); `null` menghapus kunci `flows`. */
   | { op: 'setFlows'; flows: Props[] | null }
+  /** Ganti daftar interaksi satu node/board (v18); `null` menghapus kunci `interactions`. */
+  | { op: 'setInteractions'; id: string; interactions: Props[] | null }
   /** Ganti nama token beserta semua ref `{$token}` (epic token-tema story 2); inversnya rename balik. */
   | { op: 'renameToken'; from: string; to: string }
   /** Patch tabel keyframes dokumen (v17): definisi mengganti/menambah, `null` menghapus. */

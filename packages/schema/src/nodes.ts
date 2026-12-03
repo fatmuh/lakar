@@ -7,7 +7,7 @@ import { z } from 'zod';
 import { LakarError } from './errors.js';
 import { ICON_LIBS, ICON_NAME_PATTERN } from './icons.js';
 import { componentIssues } from './component-issues.js';
-import { KeyframesTable, LayerAnimations } from './animation.js';
+import { AnimationEasing, KeyframesTable, LayerAnimations } from './animation.js';
 import { NODE_ADDRESS_PATTERN } from './selection.js';
 
 // v4 (epic editor-canvas story 7, AD-13) menambah `layout:'grid'` + track bertipe, `columnGap`/`rowGap`, dan
@@ -37,7 +37,10 @@ import { NODE_ADDRESS_PATTERN } from './selection.js';
 // dokumen v15 dimigrasi identitas (`@lakar/core` MIGRATIONS[15]).
 // v17 (spec-animation) menambah tabel `keyframes` level dokumen, `animations` pada node anak dan board,
 // serta properti perspective typed; dokumen v16 dimigrasi identitas (`@lakar/core` MIGRATIONS[16]).
-export const SCHEMA_VERSION = 17 as const;
+// v18 (spec-prototype-interactions) memperluas trigger/transisi prototype typed (`click`, `afterDelay`, `key`,
+// smartAnimate/move/push/slideIn/slideOut) sambil mempertahankan alias input v13 (`tap`, `drag`, `slide`);
+// dokumen v17 dimigrasi identitas (`@lakar/core` MIGRATIONS[17]).
+export const SCHEMA_VERSION = 18 as const;
 
 // ---------------------------------------------------------------------------
 // Primitif
@@ -368,17 +371,25 @@ const gridItemShape = {
 // Prototipe (v13): interaksi pada node anak/board dan flow di root dokumen (spec-prototype-mode).
 // ---------------------------------------------------------------------------
 
-/** Trigger interaksi. `tap` didukung penuh di v1; sisanya diterima skema untuk pemakaian mendatang. */
-export const INTERACTION_TRIGGERS = ['tap', 'press', 'hover', 'drag'] as const;
+/** Trigger interaksi prototype. `tap`/`drag` adalah alias kompatibilitas v13; trigger kanonik baru adalah
+ * click/hover/press/afterDelay/key. */
+export const INTERACTION_TRIGGERS = ['click', 'hover', 'press', 'afterDelay', 'key', 'tap', 'drag'] as const;
 export type InteractionTrigger = (typeof INTERACTION_TRIGGERS)[number];
 
-/** Transisi antar board (mode Present). `direction`/`durationMs`/`easing` opsional dan hanya bermakna untuk `slide`. */
+/** Kind transisi antar board (mode Present). `slide` adalah alias kompatibilitas v13 untuk slideIn. */
+export const PROTOTYPE_TRANSITION_KINDS = ['instant', 'dissolve', 'smartAnimate', 'moveIn', 'moveOut', 'push', 'slideIn', 'slideOut', 'slide'] as const;
+export type PrototypeTransitionKind = (typeof PROTOTYPE_TRANSITION_KINDS)[number];
+
+/**
+ * Transisi antar board. v18 memakai easing typed v17; `string` tetap diterima khusus kompatibilitas input
+ * v13 yang membolehkan easing CSS bebas. Nilai legacy tidak dinormalisasi diam-diam di dokumen.
+ */
 export const Transition = z
   .object({
-    kind: z.enum(['instant', 'dissolve', 'slide']),
+    kind: z.enum(PROTOTYPE_TRANSITION_KINDS),
     direction: z.enum(['left', 'right', 'up', 'down']).optional(),
     durationMs: Positive.optional(),
-    easing: z.string().min(1).optional(),
+    easing: z.union([AnimationEasing, z.string().min(1)]).optional(),
   })
   .strict();
 export type Transition = z.infer<typeof Transition>;
@@ -398,8 +409,18 @@ export const Interaction = z
     trigger: z.enum(INTERACTION_TRIGGERS),
     action: InteractionAction,
     transition: Transition.optional(),
+    /** Wajib untuk trigger `afterDelay`: tunda sejak board aktif, ms. */
+    delayMs: z.number().int().min(1).max(600000).optional(),
+    /** Wajib untuk trigger `key`: nilai `KeyboardEvent.key` (1–64 karakter). */
+    key: z.string().min(1).max(64).optional(),
   })
-  .strict();
+  .strict()
+  .superRefine((i, ctx) => {
+    if (i.trigger === 'afterDelay' && i.delayMs === undefined) ctx.addIssue({ code: 'custom', path: ['delayMs'], message: 'trigger afterDelay memerlukan delayMs integer 1..600000' });
+    if (i.trigger !== 'afterDelay' && i.delayMs !== undefined) ctx.addIssue({ code: 'custom', path: ['delayMs'], message: 'delayMs hanya untuk trigger afterDelay' });
+    if (i.trigger === 'key' && i.key === undefined) ctx.addIssue({ code: 'custom', path: ['key'], message: 'trigger key memerlukan key (nilai KeyboardEvent.key)' });
+    if (i.trigger !== 'key' && i.key !== undefined) ctx.addIssue({ code: 'custom', path: ['key'], message: 'key hanya untuk trigger key' });
+  });
 export type Interaction = z.infer<typeof Interaction>;
 
 /** Flow prototipe: titik masuk mode Present. `startBoardId` wajib id board (divalidasi saat commit `setFlows`). */
@@ -450,7 +471,7 @@ export const VISIBLE_BIND = 'visible';
 const ComponentName = z.string().regex(COMPONENT_NAME_PATTERN, `nama prop/slot komponen harus cocok ${COMPONENT_NAME_PATTERN.source} (mis. "title", "showBadge")`);
 /** Properti node yang boleh di-override/di-bind (diisi setelah semua shape didefinisikan; dipakai saat parse). */
 const overridableSet = new Set<string>();
-/** Subset yang boleh menjadi target bind prop komponen; `animations` sengaja tidak bindable di v1. */
+/** Subset yang boleh menjadi target bind prop komponen; array runtime `animations`/`interactions` tidak bindable. */
 const bindableSet = new Set<string>();
 const OverridableKey = z.string().refine((p) => overridableSet.has(p), {
   message: 'properti tidak bisa di-override/di-bind (type, id, children, dan component dilarang; pakai nama properti node)',
@@ -807,12 +828,12 @@ for (const shape of [frameShape, textShape, rectShape, ellipseShape, pathShape, 
   for (const k of Object.keys(shape)) {
     if (k === 'type' || k === 'component') continue;
     overridableSet.add(k);
-    if (k !== 'animations') bindableSet.add(k);
+    if (k !== 'animations' && k !== 'interactions') bindableSet.add(k);
   }
 }
 /** Properti yang boleh menjadi kunci override instance (urut abjad). */
 export const OVERRIDABLE_PROPS: readonly string[] = Object.freeze([...overridableSet].sort());
-/** Properti yang boleh menjadi target bind prop komponen (urut abjad; `animations` tidak termasuk di v17). */
+/** Properti yang boleh menjadi target bind prop komponen (urut abjad; `animations`/`interactions` tidak termasuk). */
 export const BINDABLE_PROPS: readonly string[] = Object.freeze([...bindableSet].sort());
 
 // ---------------------------------------------------------------------------

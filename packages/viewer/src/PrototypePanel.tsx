@@ -1,5 +1,5 @@
 // Panel Prototype (spec-prototype-mode): tombol Present ke route `#/p/<slug>`, daftar flow (titik masuk), dan
-// editor interaksi `tap` untuk node terpilih. Interaksi ditulis via op `update` (`patch.interactions`, `null`
+// editor interaksi untuk node terpilih. v18 menambah trigger click/afterDelay/key dan transisi smart-animate/move/push; tap/drag tetap dibaca sebagai data lama. Interaksi ditulis via op `update` (`patch.interactions`, `null`
 // menghapus kunci); flow via `setFlows` (ganti seluruh array). Pada instance, interaksi dibaca dari node tersimpan
 // (segmen pertama) sehingga yang tertulis cocok dengan hit-test mode Present.
 import { useMemo } from 'react';
@@ -20,10 +20,13 @@ type Raw = { id: string; name: string; type: string; interactions?: Interaction[
 type Commit = (ops: DocOp[], description: string) => Promise<boolean>;
 
 const TRIGGERS: { value: Interaction['trigger']; label: string }[] = [
-  { value: 'tap', label: 'Tap' },
-  { value: 'press', label: 'Press' },
+  { value: 'click', label: 'Click' },
   { value: 'hover', label: 'Hover' },
-  { value: 'drag', label: 'Drag' },
+  { value: 'press', label: 'Press' },
+  { value: 'afterDelay', label: 'After delay' },
+  { value: 'key', label: 'Key' },
+  { value: 'tap', label: 'Tap (legacy)' },
+  { value: 'drag', label: 'Drag (legacy)' },
 ];
 const ACTIONS: { value: Interaction['action']['kind']; label: string }[] = [
   { value: 'navigate', label: 'Navigate to' },
@@ -33,8 +36,16 @@ const ACTIONS: { value: Interaction['action']['kind']; label: string }[] = [
 const TRANSITIONS: { value: Transition['kind']; label: string }[] = [
   { value: 'instant', label: 'Instant' },
   { value: 'dissolve', label: 'Dissolve' },
-  { value: 'slide', label: 'Slide' },
+  { value: 'smartAnimate', label: 'Smart animate' },
+  { value: 'moveIn', label: 'Move in' },
+  { value: 'moveOut', label: 'Move out' },
+  { value: 'push', label: 'Push' },
+  { value: 'slideIn', label: 'Slide in' },
+  { value: 'slideOut', label: 'Slide out' },
+  { value: 'slide', label: 'Slide (legacy)' },
 ];
+const EASINGS = ['linear', 'easeIn', 'easeOut', 'easeInOut', 'easeInBack', 'easeOutBack', 'easeInOutBack'] as const;
+const DIRECTIONAL = new Set<Transition['kind']>(['moveIn', 'moveOut', 'push', 'slideIn', 'slideOut', 'slide']);
 const DIRECTIONS: { value: NonNullable<Transition['direction']>; label: string }[] = [
   { value: 'left', label: 'Left' },
   { value: 'right', label: 'Right' },
@@ -77,6 +88,17 @@ export function PrototypePanel({ slug, doc, selection, editable, onCommit }: { s
   const setInteractions = (next: Interaction[]) =>
     selectedId && void onCommit([{ op: 'update', id: selectedId, patch: { interactions: next.length ? next : null } }], 'Edit interactions');
   const patchInteraction = (id: string, p: Partial<Interaction>) => setInteractions(interactions.map((i) => (i.id === id ? { ...i, ...p } : i)));
+  // Trigger conditional membawa field wajibnya; field trigger lain dibuang agar dokumen tetap valid v18.
+  const changeTrigger = (id: string, trigger: Interaction['trigger']) =>
+    setInteractions(
+      interactions.map((i) => {
+        if (i.id !== id) return i;
+        const clean: Interaction = { id: i.id, trigger, action: i.action, ...(i.transition ? { transition: i.transition } : {}) };
+        if (trigger === 'afterDelay') clean.delayMs = i.delayMs ?? 800;
+        if (trigger === 'key') clean.key = i.key ?? 'Enter';
+        return clean;
+      }),
+    );
   const patchTransition = (id: string, p: Partial<Transition> | null) =>
     patchInteraction(id, { transition: p === null ? undefined : { ...(interactions.find((i) => i.id === id)?.transition ?? { kind: 'instant' }), ...p } });
 
@@ -123,7 +145,7 @@ export function PrototypePanel({ slug, doc, selection, editable, onCommit }: { s
             {interactions.map((i) => (
               <div key={i.id} className="proto-interaction">
                 <div className="proto-row">
-                  {select(i.trigger, TRIGGERS, (v) => patchInteraction(i.id, { trigger: v as Interaction['trigger'] }), 'Trigger', !editable)}
+                  {select(i.trigger, TRIGGERS, (v) => changeTrigger(i.id, v as Interaction['trigger']), 'Trigger', !editable)}
                   {select(
                     i.action.kind,
                     ACTIONS,
@@ -144,9 +166,11 @@ export function PrototypePanel({ slug, doc, selection, editable, onCommit }: { s
                     {select(i.transition?.kind ?? 'instant', TRANSITIONS, (v) => patchTransition(i.id, v === 'instant' ? null : { kind: v as Transition['kind'] }), 'Transition', !editable)}
                   </div>
                 )}
-                {i.action.kind === 'navigate' && i.transition?.kind === 'slide' && (
+                {i.action.kind === 'navigate' && i.transition && i.transition.kind !== 'instant' && (
                   <div className="proto-row">
-                    {select(i.transition.direction ?? 'left', DIRECTIONS, (v) => patchTransition(i.id, { direction: v as Transition['direction'] }), 'Direction', !editable)}
+                    {DIRECTIONAL.has(i.transition.kind)
+                      ? select(i.transition.direction ?? 'left', DIRECTIONS, (v) => patchTransition(i.id, { direction: v as Transition['direction'] }), 'Direction', !editable)
+                      : null}
                     <input
                       key={`${i.id}:${i.transition.durationMs ?? 300}`}
                       className="proto-num"
@@ -159,6 +183,18 @@ export function PrototypePanel({ slug, doc, selection, editable, onCommit }: { s
                       disabled={!editable}
                       onBlur={(e) => Number(e.currentTarget.value) > 0 && patchTransition(i.id, { durationMs: Number(e.currentTarget.value) })}
                     />
+                    {typeof i.transition.easing !== 'object' &&
+                      select(i.transition.easing ?? 'easeInOut', EASINGS.map((e) => ({ value: e, label: e })), (v) => patchTransition(i.id, { easing: v as Transition['easing'] }), 'Easing', !editable)}
+                  </div>
+                )}
+                {i.trigger === 'afterDelay' && (
+                  <div className="proto-row">
+                    <input key={`${i.id}:delay:${i.delayMs ?? 800}`} className="proto-num" type="number" min={1} step={100} aria-label="Delay (ms)" title="Delay (ms)" defaultValue={i.delayMs ?? 800} disabled={!editable} onBlur={(e) => Number(e.currentTarget.value) > 0 && patchInteraction(i.id, { delayMs: Math.round(Number(e.currentTarget.value)) })} />
+                  </div>
+                )}
+                {i.trigger === 'key' && (
+                  <div className="proto-row">
+                    <input key={`${i.id}:key:${i.key ?? 'Enter'}`} className="proto-url" defaultValue={i.key ?? 'Enter'} aria-label="Keyboard key" placeholder="Enter" disabled={!editable} onBlur={(e) => e.currentTarget.value.trim() && patchInteraction(i.id, { key: e.currentTarget.value.trim() })} />
                   </div>
                 )}
                 {i.action.kind === 'openLink' && (
@@ -176,7 +212,7 @@ export function PrototypePanel({ slug, doc, selection, editable, onCommit }: { s
                 )}
               </div>
             ))}
-            <button type="button" className="proto-add" disabled={!editable || !boards.length} onClick={() => setInteractions([...interactions, { id: newId(), trigger: 'tap', action: { kind: 'navigate', boardId: boards[0]!.id } }])}>
+            <button type="button" className="proto-add" disabled={!editable || !boards.length} onClick={() => setInteractions([...interactions, { id: newId(), trigger: 'click', action: { kind: 'navigate', boardId: boards[0]!.id } }])}>
               <Icon name="plus" size={12} /> Add interaction
             </button>
             {selected.type === 'board' && interactions.length === 0 && <p className="proto-hint">Board-level interactions apply to taps anywhere on the board.</p>}

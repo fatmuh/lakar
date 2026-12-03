@@ -385,7 +385,7 @@ export const EXECUTE_DESCRIPTION =
   'detach(instanceId) → id node biasa, get(alamat) node efektif; hapus master men-detach instancenya; ' +
   "setTokens({'colors.primary':'#0F62FE','spacing.4':16}) merge token, null menghapus (bertipe: {type, value, modes?}); " +
   "setTokenModes(['light','dark']) mode tema, board themeMode; " +
-  "setFlows([{id, name, startBoardId}]|null) daftar flow prototipe (titik masuk Present), null menghapus; interaksi lewat update(id, {interactions:[{id, trigger:'tap', action:{kind:'navigate',boardId}|{kind:'back'}|{kind:'openLink',url}, transition?}]}); " +
+  "setFlows([{id, name, startBoardId}]|null) daftar flow prototipe (titik masuk Present), null menghapus; setInteractions(id, interactions|null) ganti interaksi node/board (trigger click/hover/press/afterDelay/key; tap/drag alias lama; transition smartAnimate/moveIn/moveOut/push/slideIn/slideOut/dissolve/instant), getInteractions(id?) baca interaksi, listFlows() analisis starting point/reachable/dead end/cycle; update(id,{interactions:[...]}) lama tetap valid; " +
   'getTokens() → {tokens, modes} baca token dan mode; renameToken(from, to) ganti nama token + semua ref; ' +
   'animasi v17: getKeyframes() baca definisi custom, setKeyframes({nama:{steps:[{offset,props}]}}) tulis/hapus (null), renameKeyframe(from, to) ganti nama + semua keyframesRef; pasang pada node lewat update(id,{animations:[{presetId:\'fade\'}|{keyframesRef:\'nama\'}]}); ' +
   'importCssVariables(css) → {tokens, modes, skipped} token bertipe dari isi file CSS variables (:root + [data-theme="dark"]); ' +
@@ -1223,6 +1223,54 @@ export function createLakarMcpServer(backend: string | LakarTransport, opts: Lak
       const code = nodeIds.map((id) => `update(${JSON.stringify(id)}, {animations:${JSON.stringify(value)}});`).join('\n');
       return asText(await client.call('/execute', { code, description: 'set layer animations' }));
     }),
+  );
+
+  const InteractionInput = z.object({
+    id: z.string().length(8),
+    trigger: z.enum(['click','hover','press','afterDelay','key','tap','drag']),
+    action: z.discriminatedUnion('kind', [
+      z.object({ kind: z.literal('navigate'), boardId: z.string().length(8) }).strict(),
+      z.object({ kind: z.literal('back') }).strict(),
+      z.object({ kind: z.literal('openLink'), url: z.string().min(1) }).strict(),
+    ]),
+    transition: z.object({
+      kind: z.enum(['instant','dissolve','smartAnimate','moveIn','moveOut','push','slideIn','slideOut','slide']),
+      direction: z.enum(['left','right','up','down']).optional(),
+      durationMs: z.number().positive().optional(),
+      easing: z.unknown().optional(),
+    }).strict().optional(),
+    delayMs: z.number().int().min(1).max(600000).optional(),
+    key: z.string().min(1).max(64).optional(),
+  }).strict();
+
+  server.registerTool(
+    'set_interactions',
+    {
+      annotations: toolAnnotations('set_interactions'),
+      description: 'Ganti daftar interactions prototype pada satu node/board. Trigger: click/hover/press/afterDelay/key (tap/drag alias lama). Untuk smartAnimate, beri layer nama konsisten antar-screen karena matching memakai name-path.',
+      inputSchema: z.object({ id: z.string().min(1), interactions: z.array(InteractionInput).nullable() }).strict(),
+    },
+    ({ id, interactions }) => guarded(async () => asText(await client.call('/execute', { code: `setInteractions(${JSON.stringify(id)}, ${JSON.stringify(interactions)});`, description: 'set prototype interactions' }))),
+  );
+
+  server.registerTool(
+    'get_interactions',
+    {
+      annotations: toolAnnotations('get_interactions'),
+      description: 'Baca interactions prototype pada satu node/board, atau semua pemilik interactions bila id dikosongkan.',
+      inputSchema: z.object({ id: z.string().min(1).optional() }).strict(),
+    },
+    ({ id }) => guarded(async () => asText(await client.call('/execute', { code: `getInteractions(${id === undefined ? '' : JSON.stringify(id)});`, description: 'read prototype interactions' }))),
+  );
+
+  server.registerTool(
+    'list_flows',
+    {
+      annotations: toolAnnotations('list_flows'),
+      description: 'Analisis graf prototype: starting points, reachable/unreachable frames, dead ends, cycles (SCC), dan target navigate yang hilang. Pakai untuk memeriksa flow setelah set_interactions.',
+      inputSchema: z.object({}).strict(),
+    },
+    () => guarded(async () => asText(await client.call('/execute', { code: 'listFlows();', description: 'analyze prototype flows' }))),
   );
 
   server.registerTool(

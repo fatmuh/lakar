@@ -1,0 +1,110 @@
+{
+  "schemaVersion": 18,
+  "id": "DocProto",
+  "rev": 1,
+  "tokens": {},
+  "flows": [
+    { "id": "Flow0001", "name": "Main flow", "startBoardId": "BrdHome1" }
+  ],
+  "pages": [
+    {
+      "id": "PageProt",
+      "name": "Prototype",
+      "children": [
+        {
+          "type": "board",
+          "id": "BrdHome1",
+          "name": "Home",
+          "x": 0,
+          "y": 0,
+          "width": 390,
+          "height": 844,
+          "screen": "mobile",
+          "interactions": [
+            {
+              "id": "Intr0001",
+              "trigger": "afterDelay",
+              "delayMs": 1200,
+              "action": { "kind": "navigate", "boardId": "BrdDetl1" },
+              "transition": { "kind": "smartAnimate", "durationMs": 320, "easing": "easeInOut" }
+            },
+            {
+              "id": "Intr0002",
+              "trigger": "key",
+              "key": "ArrowRight",
+              "action": { "kind": "navigate", "boardId": "BrdDetl1" },
+              "transition": { "kind": "push", "direction": "left", "durationMs": 280, "easing": { "cubicBezier": [0.42, 0, 0.58, 1] } }
+            }
+          ],
+          "children": [
+            {
+              "type": "frame",
+              "id": "FrmCard1",
+              "name": "Card",
+              "x": 24,
+              "y": 80,
+              "width": 342,
+              "height": 180,
+              "position": "absolute",
+              "fills": [{ "type": "solid", "color": "#FFFFFF" }],
+              "interactions": [
+                {
+                  "id": "Intr0003",
+                  "trigger": "click",
+                  "action": { "kind": "navigate", "boardId": "BrdDetl1" },
+                  "transition": { "kind": "moveIn", "direction": "left", "durationMs": 300, "easing": "easeOut" }
+                }
+              ],
+              "children": []
+            },
+            {
+              "type": "rect",
+              "id": "RctLegcy",
+              "name": "Legacy hotspot",
+              "x": 24,
+              "y": 300,
+              "width": 120,
+              "height": 48,
+              "position": "absolute",
+              "interactions": [
+                {
+                  "id": "Intr0004",
+                  "trigger": "tap",
+                  "action": { "kind": "navigate", "boardId": "BrdDetl1" },
+                  "transition": { "kind": "slide", "direction": "left", "durationMs": 250, "easing": "ease-out" }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "board",
+          "id": "BrdDetl1",
+          "name": "Detail",
+          "x": 480,
+          "y": 0,
+          "width": 390,
+          "height": 844,
+          "screen": "mobile",
+          "children": [
+            {
+              "type": "frame",
+              "id": "FrmCard2",
+              "name": "Card",
+              "x": 24,
+              "y": 60,
+              "width": 342,
+              "height": 260,
+              "position": "absolute",
+              "fills": [{ "type": "solid", "color": "#F8FAFC" }],
+              "interactions": [
+                { "id": "Intr0005", "trigger": "press", "action": { "kind": "back" }, "transition": { "kind": "moveOut", "direction": "right", "durationMs": 240 } }
+              ],
+              "children": []
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

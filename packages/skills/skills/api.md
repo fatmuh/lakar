@@ -215,6 +215,55 @@ add(card, {type:'rect', name:'Tombol', width:120, height:40, interactions:[{id:'
 setFlows([{id:'Flow0001', name:'Alur utama', startBoardId:b}]);
 ```
 
+### setInteractions
+
+`setInteractions(id, interactions: Interaction[] | null): void`
+
+Ganti daftar interactions prototype pada satu node/board. Trigger kanonik click/hover/press/afterDelay/key; tap/drag adalah alias kompatibilitas. smartAnimate mencocokkan layer lintas board berdasarkan name-path, jadi beri nama konsisten untuk layer yang harus morph.
+
+- Mengembalikan: undefined
+- Error: SCHEMA_INVALID, NOT_FOUND
+
+```js
+const b = add(null, {type:'board', name:'Beranda', x:0, y:0, width:390, height:844, screen:'mobile'});
+const c = add(null, {type:'board', name:'Detail', x:480, y:0, width:390, height:844, screen:'mobile'});
+const card = add(b, {type:'frame', name:'Kartu', width:342, height:64});
+add(card, {type:'text', name:'Label', content:'Detail', size:16, lineHeight:24});
+setInteractions(card, [{id:'Intr0001', trigger:'click', action:{kind:'navigate', boardId:c}, transition:{kind:'smartAnimate', durationMs:300, easing:'easeInOut'}}]);
+```
+
+### getInteractions
+
+`getInteractions(id?): {owners} | {id, interactions}`
+
+Baca interactions prototype. Tanpa id: semua pemilik interactions di dokumen. Dengan id: interactions node/board itu (array kosong bila tidak ada).
+
+- Mengembalikan: {owners: [{id,name,type,interactions}]} | {id, interactions}
+- Error: NOT_FOUND, EXEC_ERROR
+
+```js
+const b = add(null, {type:'board', name:'Beranda', x:0, y:0, width:390, height:844, screen:'mobile'});
+const c = add(null, {type:'board', name:'Detail', x:480, y:0, width:390, height:844, screen:'mobile'});
+update(b, {interactions:[{id:'Intr0001', trigger:'afterDelay', delayMs:800, action:{kind:'navigate', boardId:c}, transition:{kind:'dissolve'}}]});
+getInteractions(b);
+```
+
+### listFlows
+
+`listFlows(): PrototypeFlowAnalysis`
+
+Analisis graf prototype antar-board: starting points, reachable/unreachable, dead ends, SCC cycles, dan edge navigate yang targetnya hilang (dangling).
+
+- Mengembalikan: {boards, edges, startingPoints, reachable, unreachable, deadEnds, cycles, flows, dangling}
+- Error: EXEC_ERROR
+
+```js
+const b = add(null, {type:'board', name:'Beranda', x:0, y:0, width:390, height:844, screen:'mobile'});
+const c = add(null, {type:'board', name:'Detail', x:480, y:0, width:390, height:844, screen:'mobile'});
+update(b, {interactions:[{id:'Intr0001', trigger:'click', action:{kind:'navigate', boardId:c}}]});
+listFlows();
+```
+
 ### renameToken
 
 `renameToken(from: string, to: string): void`

@@ -46,6 +46,8 @@ export type MigrationRegistry = Readonly<Record<number, Migration>>;
  *   instance; dokumen v15 valid apa adanya, jadi langkahnya identitas yang menaikkan versi.
  * - 16 → 17 (spec-animation): v17 hanya menambah `keyframes`/`animations`/perspective opsional; dokumen v16
  *   valid apa adanya, jadi langkahnya identitas yang menaikkan versi.
+ * - 17 → 18 (spec-prototype-interactions): v18 hanya memperluas bentuk interaction/transition opsional;
+ *   dokumen v17 valid apa adanya, jadi langkahnya identitas yang menaikkan versi.
  */
 export const MIGRATIONS: MigrationRegistry = Object.freeze({
   1: (d: RawDocument): RawDocument => ({ ...d, schemaVersion: 2 }),
@@ -75,6 +77,8 @@ export const MIGRATIONS: MigrationRegistry = Object.freeze({
   15: (d: RawDocument): RawDocument => ({ ...d, schemaVersion: 16 }),
   // 16 → 17 (spec-animation): v17 hanya menambah animasi opsional; dokumen v16 valid apa adanya.
   16: (d: RawDocument): RawDocument => ({ ...d, schemaVersion: 17 }),
+  // 17 → 18 (spec-prototype-interactions): v18 hanya memperluas interactions/transition opsional; dokumen v17 valid apa adanya.
+  17: (d: RawDocument): RawDocument => ({ ...d, schemaVersion: 18 }),
 });
 
 export type MigrateOptions = { migrations?: MigrationRegistry; target?: number };

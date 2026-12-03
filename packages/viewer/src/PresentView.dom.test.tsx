@@ -30,7 +30,7 @@ const node = (id: string, interactions: Interaction[], x = 10): Record<string, u
   children: [],
 });
 
-function makeDoc(): LakarDocument {
+function makeDoc(boardInteractions: Interaction[] = []): LakarDocument {
   return {
     schemaVersion: SCHEMA_VERSION,
     id: 'Doc00001',
@@ -50,15 +50,18 @@ function makeDoc(): LakarDocument {
             width: 400,
             height: 300,
             screen: 'landing',
+            ...(boardInteractions.length ? { interactions: boardInteractions } : {}),
             children: [
               node('TapNode1', [inter('IntTap01', 'tap', NAV_B)], 10),
               node('PressNd1', [inter('IntPress', 'press', NAV_B)], 70),
               node('HoverNd1', [inter('IntHover', 'hover', LINK)], 130),
               node('DragNd01', [inter('IntDrag1', 'drag', NAV_B)], 190),
               node('LnkDrag1', [inter('IntDrLk1', 'drag', LINK), inter('IntDrLk2', 'tap', LINK)], 250),
+              node('SmartNd1', [{ id: 'IntSmart', trigger: 'click', action: NAV_B, transition: { kind: 'smartAnimate', durationMs: 800, easing: 'easeInOut' } }], 310),
+              node('ShrA0001', [], 370),
             ],
           },
-          { type: 'board', id: B, name: 'Screen B', x: 600, y: 0, width: 400, height: 300, screen: 'landing', children: [] },
+          { type: 'board', id: B, name: 'Screen B', x: 600, y: 0, width: 400, height: 300, screen: 'landing', children: [node('ShrB0001', [], 80)] },
         ],
       },
     ],
@@ -70,8 +73,8 @@ const host = () => document.querySelector<HTMLElement>('.present-host')!;
 const el = async (id: string) => waitFor(() => expect(host().shadowRoot?.querySelector(`[data-lakar-id="${id}"]`) ?? null).not.toBeNull()).then(() => host().shadowRoot!.querySelector<HTMLElement>(`[data-lakar-id="${id}"]`)!);
 const onBoard = (name: string) => waitFor(() => expect(screen.getByText(name)).toBeInTheDocument());
 
-async function present() {
-  dom().daemon.on('GET', '/viewer/docs/demo', () => ({ doc: makeDoc() }));
+async function present(doc = makeDoc()) {
+  dom().daemon.on('GET', '/viewer/docs/demo', () => ({ doc }));
   const open = vi.fn();
   vi.stubGlobal('open', open);
   renderUi(<PresentView slug={SLUG} onExit={() => {}} />);
@@ -124,5 +127,35 @@ describe('PresentView — trigger interaksi', () => {
     fireEvent.pointerUp(d);
     fireEvent.click(d);
     expect(open).toHaveBeenCalledTimes(1);
+  });
+
+  it('key: interaksi keyboard dokumen menang sebelum shortcut bawaan Present', async () => {
+    const key = { id: 'IntKey01', trigger: 'key', key: 'x', action: NAV_B } as Interaction;
+    await present(makeDoc([key]));
+    fireEvent.keyDown(document.body, { key: 'x' });
+    await onBoard('Screen B');
+  });
+
+  it('afterDelay: timer board aktif menavigasi sekali tanpa input pengguna', async () => {
+    const delay = { id: 'IntDelay', trigger: 'afterDelay', delayMs: 1, action: NAV_B } as Interaction;
+    await present(makeDoc([delay]));
+    await onBoard('Screen B');
+  });
+
+  it('smartAnimate: board keluar dan masuk hidup bersama selama transisi lalu board keluar dibersihkan', async () => {
+    const animate = vi.fn(function (this: Element) {
+      return { finished: Promise.resolve(), cancel: () => undefined } as unknown as Animation;
+    });
+    vi.stubGlobal('Element', Object.getPrototypeOf(document.body).constructor);
+    Object.defineProperty(HTMLElement.prototype, 'animate', { configurable: true, value: animate });
+    try {
+      await present();
+      fireEvent.click(await el('SmartNd1'));
+      await waitFor(() => expect(document.querySelectorAll('.present-board').length).toBe(2));
+      await waitFor(() => expect(animate).toHaveBeenCalled(), { timeout: 1500 });
+      await waitFor(() => expect(document.querySelectorAll('.present-board').length).toBe(1), { timeout: 1800 });
+    } finally {
+      delete (HTMLElement.prototype as { animate?: unknown }).animate;
+    }
   });
 });

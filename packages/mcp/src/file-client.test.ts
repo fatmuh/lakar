@@ -108,6 +108,42 @@ describe('FileClient: LakarTransport', () => {
 });
 
 describe('lakar --file: server MCP di atas FileClient', () => {
+  it('set_interactions/get_interactions/list_flows end-to-end menulis dan membaca file yang sama', async () => {
+    const file = await fixture('proto-flow');
+    const c = await mcpClient(file);
+    try {
+      const setup = await c.callTool({
+        name: 'execute',
+        arguments: {
+          code: "const a=add(null,{type:'board',name:'Home',x:0,y:0,width:390,height:844,screen:'mobile'}); const b=add(null,{type:'board',name:'Detail',x:480,y:0,width:390,height:844,screen:'mobile'}); const hot=add(a,{type:'frame',name:'Card',width:300,height:120}); keep.proto={a,b,hot};",
+          description: 'buat dua screen prototype',
+        },
+      });
+      expect(setup.isError).not.toBe(true);
+      const created = (JSON.parse(textOf(setup).split('\n')[0]!).created as { id: string; type: string }[]).map((x) => x.id);
+      const [a, b, hot] = created;
+      expect(a).toMatch(/^.{8}$/);
+      const interaction = { id: 'Intr0001', trigger: 'click', action: { kind: 'navigate', boardId: b }, transition: { kind: 'smartAnimate', durationMs: 300, easing: 'easeInOut' } };
+      const set = await c.callTool({ name: 'set_interactions', arguments: { id: hot, interactions: [interaction] } });
+      expect(set.isError).not.toBe(true);
+      const get = await c.callTool({ name: 'get_interactions', arguments: { id: hot } });
+      expect(get.isError).not.toBe(true);
+      const got = JSON.parse(textOf(get).split('\n')[0]!).value;
+      expect(got).toEqual({ id: hot, interactions: [interaction] });
+      const flows = await c.callTool({ name: 'list_flows', arguments: {} });
+      expect(flows.isError).not.toBe(true);
+      const graph = JSON.parse(textOf(flows).split('\n')[0]!).value;
+      expect(graph.edges).toEqual([{ id: 'Intr0001', fromBoardId: a, toBoardId: b, trigger: 'click', nodeId: hot, nodeName: 'Card' }]);
+      expect(graph.startingPoints[0]).toMatchObject({ boardId: a, source: 'inferred' });
+      expect(graph.reachable).toEqual([a, b]);
+      expect(graph.deadEnds).toEqual([b]);
+      const onDisk = JSON.parse(await readFile(file, 'utf8')) as { pages: { children: { children?: { interactions?: unknown[] }[] }[] }[] };
+      expect(onDisk.pages[0]!.children[0]!.children?.[0]?.interactions).toEqual([interaction]);
+    } finally {
+      await c.close();
+    }
+  });
+
   it('execute + list_boards + undo lewat tool MCP; screenshot → NOT_SUPPORTED', async () => {
     const file = await fixture('mcp-doc');
     const c = await mcpClient(file);

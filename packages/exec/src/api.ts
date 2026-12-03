@@ -10,6 +10,7 @@ import {
   LakarError,
   NODE_ADDRESS_PATTERN,
   NODE_TYPES,
+  analyzePrototypeFlows,
   expandedNodeAt,
   type AnyNode,
   type ErrorCode,
@@ -224,6 +225,12 @@ export interface LakarApi {
   setTokenModes(modes: string[] | null): void;
   /** Ganti seluruh daftar flow prototipe (`{id, name, startBoardId}`; daftar utuh, bukan patch); `null` menghapus `flows`. */
   setFlows(flows: { id: string; name: string; startBoardId: string }[] | null): void;
+  /** Ganti daftar interactions satu node/board; `null` menghapus kunci. Alamat komposit instance didukung. */
+  setInteractions(id: string, interactions: Record<string, unknown>[] | null): void;
+  /** Baca interactions satu node/board, atau semua pemilik interactions bila `id` tidak diisi. */
+  getInteractions(id?: string): unknown;
+  /** Analisis graf prototype: starting points, reachable, dead ends, SCC cycles, dangling targets. */
+  listFlows(): unknown;
   /** Ganti nama token beserta semua ref `{$token}` di dokumen (satu commit). */
   renameToken(from: string, to: string): void;
   /** Tabel keyframes dokumen (v17), apa adanya. */
@@ -523,6 +530,26 @@ const clash = (a: Rect, b: Rect, gap: number) => a.x < b.x + b.w + gap && b.x < 
 
 const CSS_IMPORT_HINT = "contoh: importCssVariables(':root { --colors-bg: #ffffff; } [data-theme=\"dark\"] { --colors-bg: #0f0f0f; }'); hanya custom property (--nama) di :root/html dan [data-theme=\"…\"]";
 const DTCG_IMPORT_HINT = 'contoh: importDtcgTokens(\'{"colors":{"bg":{"$type":"color","$value":"#FFFFFF","$extensions":{"mode":{"dark":"#0B0C0F"}}}}}\'); nama token = path grup digabung ".", mode di $extensions.mode, alias "{a.b}" menunjuk token lain di file yang sama';
+
+
+type InteractionOwner = { id: string; name?: string; type?: string; interactions?: unknown[]; children?: unknown[]; slots?: Record<string, unknown[]> };
+
+/** Baca interactions tersimpan tanpa mengekspansi instance; bentuk ini yang ditulis agen dan viewer. */
+function getInteractionsValue(doc: Doc, id?: string): unknown {
+  const owners: { id: string; name: string; type: string; interactions: unknown[] }[] = [];
+  let found: InteractionOwner | undefined;
+  const walk = (n: InteractionOwner) => {
+    if (id !== undefined && n.id === id) found = n;
+    if (id === undefined && Array.isArray(n.interactions) && n.interactions.length) owners.push({ id: n.id, name: String(n.name ?? n.id), type: String(n.type ?? 'node'), interactions: JSON.parse(JSON.stringify(n.interactions)) as unknown[] });
+    for (const c of n.children ?? []) walk(c as InteractionOwner);
+    for (const list of Object.values(n.slots ?? {})) for (const c of list) walk(c as InteractionOwner);
+  };
+  for (const p of doc.pages) for (const b of p.children) walk(b as unknown as InteractionOwner);
+  if (id === undefined) return { owners };
+  if (!found) throw new LakarError('NOT_FOUND', `getInteractions: node ${id} tidak ada`, { hint: 'pakai ID node/board dari get_page_tree atau created[] execute' });
+  const f = found as InteractionOwner;
+  return { id, interactions: JSON.parse(JSON.stringify(f.interactions ?? [])) as unknown[] };
+}
 
 const BOARD = "const b = add(null, {type:'board', name:'Beranda', x:0, y:0, width:390, height:844, screen:'mobile'});";
 
@@ -852,6 +879,51 @@ export const API: { readonly [K in keyof LakarApi]: ApiFunction } = {
       return undefined;
     },
   },
+  setInteractions: {
+    kind: 'op',
+    signature: 'setInteractions(id, interactions: Interaction[] | null): void',
+    doc: 'Ganti daftar interactions prototype pada satu node/board. Trigger kanonik click/hover/press/afterDelay/key; tap/drag adalah alias kompatibilitas. smartAnimate mencocokkan layer lintas board berdasarkan name-path, jadi beri nama konsisten untuk layer yang harus morph.',
+    returns: 'undefined',
+    errors: ['SCHEMA_INVALID', 'NOT_FOUND'],
+    example:
+      `${BOARD}\nconst c = add(null, {type:'board', name:'Detail', x:480, y:0, width:390, height:844, screen:'mobile'});\n` +
+      "const card = add(b, {type:'frame', name:'Kartu', width:342, height:64});\n" +
+      "add(card, {type:'text', name:'Label', content:'Detail', size:16, lineHeight:24});\n" +
+      "setInteractions(card, [{id:'Intr0001', trigger:'click', action:{kind:'navigate', boardId:c}, transition:{kind:'smartAnimate', durationMs:300, easing:'easeInOut'}}]);",
+    call(ctx, [id, interactions]) {
+      mutation(ctx, () => ctx.tx.setInteractions(String(id), interactions));
+      return undefined;
+    },
+  },
+  getInteractions: {
+    kind: 'read',
+    signature: 'getInteractions(id?): {owners} | {id, interactions}',
+    doc: 'Baca interactions prototype. Tanpa id: semua pemilik interactions di dokumen. Dengan id: interactions node/board itu (array kosong bila tidak ada).',
+    returns: '{owners: [{id,name,type,interactions}]} | {id, interactions}',
+    errors: ['NOT_FOUND', 'EXEC_ERROR'],
+    example:
+      `${BOARD}\nconst c = add(null, {type:'board', name:'Detail', x:480, y:0, width:390, height:844, screen:'mobile'});\n` +
+      "update(b, {interactions:[{id:'Intr0001', trigger:'afterDelay', delayMs:800, action:{kind:'navigate', boardId:c}, transition:{kind:'dissolve'}}]});\n" +
+      'getInteractions(b);',
+    call(ctx, [id]) {
+      return getInteractionsValue(ctx.view(), id === undefined ? undefined : String(id));
+    },
+  },
+  listFlows: {
+    kind: 'read',
+    signature: 'listFlows(): PrototypeFlowAnalysis',
+    doc: 'Analisis graf prototype antar-board: starting points, reachable/unreachable, dead ends, SCC cycles, dan edge navigate yang targetnya hilang (dangling).',
+    returns: '{boards, edges, startingPoints, reachable, unreachable, deadEnds, cycles, flows, dangling}',
+    errors: ['EXEC_ERROR'],
+    example:
+      `${BOARD}\nconst c = add(null, {type:'board', name:'Detail', x:480, y:0, width:390, height:844, screen:'mobile'});\n` +
+      "update(b, {interactions:[{id:'Intr0001', trigger:'click', action:{kind:'navigate', boardId:c}}]});\n" +
+      'listFlows();',
+    call(ctx) {
+      return analyzePrototypeFlows(ctx.view()) as unknown;
+    },
+  },
+
   renameToken: {
     kind: 'op',
     signature: 'renameToken(from: string, to: string): void',
