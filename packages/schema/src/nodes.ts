@@ -7,6 +7,7 @@ import { z } from 'zod';
 import { LakarError } from './errors.js';
 import { ICON_LIBS, ICON_NAME_PATTERN } from './icons.js';
 import { componentIssues } from './component-issues.js';
+import { KeyframesTable, LayerAnimations } from './animation.js';
 import { NODE_ADDRESS_PATTERN } from './selection.js';
 
 // v4 (epic editor-canvas story 7, AD-13) menambah `layout:'grid'` + track bertipe, `columnGap`/`rowGap`, dan
@@ -34,7 +35,9 @@ import { NODE_ADDRESS_PATTERN } from './selection.js';
 // dokumen v14 dimigrasi identitas (`@lakar/core` MIGRATIONS[14]).
 // v16 (spec-variant-set) menambah `variantOf` opsional pada master dan `variant` opsional pada instance;
 // dokumen v15 dimigrasi identitas (`@lakar/core` MIGRATIONS[15]).
-export const SCHEMA_VERSION = 16 as const;
+// v17 (spec-animation) menambah tabel `keyframes` level dokumen, `animations` pada node anak dan board,
+// serta properti perspective typed; dokumen v16 dimigrasi identitas (`@lakar/core` MIGRATIONS[16]).
+export const SCHEMA_VERSION = 17 as const;
 
 // ---------------------------------------------------------------------------
 // Primitif
@@ -417,7 +420,10 @@ const interactionShape = {
     .optional(),
 };
 
-const childBase = { name: Name, ...positionShape, ...gridItemShape, ...interactionShape };
+/** Animasi per-layer (v17): dipakai semua childShape lewat childBase dan board root (amandemen spec-animation). */
+const animationShape = { animations: LayerAnimations.optional() };
+
+const childBase = { name: Name, ...positionShape, ...gridItemShape, ...interactionShape, ...animationShape };
 
 /**
  * Tag semantik HTML untuk ekspor (v7, AD-1): hanya tag yang reset UA-nya ditulis codegen (`tagResetDecls` di render
@@ -444,11 +450,13 @@ export const VISIBLE_BIND = 'visible';
 const ComponentName = z.string().regex(COMPONENT_NAME_PATTERN, `nama prop/slot komponen harus cocok ${COMPONENT_NAME_PATTERN.source} (mis. "title", "showBadge")`);
 /** Properti node yang boleh di-override/di-bind (diisi setelah semua shape didefinisikan; dipakai saat parse). */
 const overridableSet = new Set<string>();
+/** Subset yang boleh menjadi target bind prop komponen; `animations` sengaja tidak bindable di v1. */
+const bindableSet = new Set<string>();
 const OverridableKey = z.string().refine((p) => overridableSet.has(p), {
   message: 'properti tidak bisa di-override/di-bind (type, id, children, dan component dilarang; pakai nama properti node)',
 });
-const BindProp = z.string().refine((p) => p === VISIBLE_BIND || overridableSet.has(p), {
-  message: `bind.prop harus properti node (mis. "content", "fills") atau "${VISIBLE_BIND}"`,
+const BindProp = z.string().refine((p) => p === VISIBLE_BIND || bindableSet.has(p), {
+  message: `bind.prop harus properti node bindable (mis. "content", "fills") atau "${VISIBLE_BIND}"`,
 });
 export const ComponentBind = z.object({ nodeId: Id, prop: BindProp }).strict();
 export type ComponentBind = z.infer<typeof ComponentBind>;
@@ -569,6 +577,8 @@ const boardShape = {
   section: z.string().min(1).max(120).optional(),
   /** Interaksi prototipe level board (v13); bentuk sama dengan `childBase.interactions`. */
   ...interactionShape,
+  /** Animasi board root (v17, amandemen: board boleh beranimasi). */
+  ...animationShape,
 };
 
 const frameShape = {
@@ -794,10 +804,16 @@ export type InstanceInput = InstanceFields & { slots?: Record<string, ChildNode[
 
 // Kunci yang boleh di-override/di-bind: semua kunci shape node anak kecuali type/id/children/component.
 for (const shape of [frameShape, textShape, rectShape, ellipseShape, pathShape, iconShape]) {
-  for (const k of Object.keys(shape)) if (k !== 'type' && k !== 'component') overridableSet.add(k);
+  for (const k of Object.keys(shape)) {
+    if (k === 'type' || k === 'component') continue;
+    overridableSet.add(k);
+    if (k !== 'animations') bindableSet.add(k);
+  }
 }
-/** Properti yang boleh menjadi kunci override instance dan target bind prop (urut abjad). */
+/** Properti yang boleh menjadi kunci override instance (urut abjad). */
 export const OVERRIDABLE_PROPS: readonly string[] = Object.freeze([...overridableSet].sort());
+/** Properti yang boleh menjadi target bind prop komponen (urut abjad; `animations` tidak termasuk di v17). */
+export const BINDABLE_PROPS: readonly string[] = Object.freeze([...bindableSet].sort());
 
 // ---------------------------------------------------------------------------
 // Node tersimpan: input + id (+ children untuk kontainer, + slots untuk instance).
@@ -959,6 +975,8 @@ const documentShape = {
   comments: z.array(CommentThread).optional(),
   /** Flow prototipe (v13); `startBoardId` board dihapus tidak dibersihkan otomatis (Present jatuh ke board pertama). */
   flows: z.array(Flow).optional(),
+  /** Tabel keyframes bersama level dokumen (v17); referensi node memakai `keyframesRef`. */
+  keyframes: KeyframesTable.optional(),
 };
 
 export const LakarDocument = z

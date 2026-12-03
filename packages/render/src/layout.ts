@@ -18,6 +18,7 @@ import { boardDecls, BOARD_DEFAULT_BACKGROUND, boxPaintDecls, childLayoutDecls, 
 import { applyDecls, applyEffects, DEFAULT_ASSET_BASE, dropShadowFilters, applyFills, strokeOverlay } from './paint.js';
 import { ellipseShape, fillLayer, pathShape, strokeSvg, type Shape } from './shape.js';
 import { iconKey, renderIconElement } from './icon.js';
+import { compileAnimationCss, type AnimationCompileMode, type PresetTable } from './animation.js';
 
 /** Atribut penanda node di DOM; daemon memakainya untuk screenshot elemen board. */
 export const NODE_ATTR = 'data-lakar-id';
@@ -28,7 +29,7 @@ type Dim = number | 'hug' | 'fill' | undefined;
 type Parent = { layout: ParentLayout; scrollY: number };
 
 /** Konteks render: prefiks URL aset gambar dan glyph ikon (kunci `lib/icon`). */
-export type RenderContext = { assetBase: string; icons: ReadonlyMap<string, IconGlyph> };
+export type RenderContext = { assetBase: string; icons: ReadonlyMap<string, IconGlyph>; keyframes?: Readonly<Record<string, any>>; presets?: PresetTable; animationMode?: AnimationCompileMode; animationTimeMs?: number; prototypeAnimations?: boolean };
 const DEFAULT_CTX: RenderContext = { assetBase: DEFAULT_ASSET_BASE, icons: new Map() };
 
 /** Mount board ke `root` (ganti isinya). Board: kolom flex dari kiri atas, ukuran fixed (atau tinggi hug), selalu clip. */
@@ -39,7 +40,19 @@ export function mountBoardNode(board: BoardNode, root: HTMLElement, ctx: RenderC
   applyDecls(el.style, boardDecls(board));
   if (!applyFills(el.style, board.fills, { assetBase: ctx.assetBase, doc: d, width: board.width, height: typeof board.height === 'number' ? board.height : undefined })) el.style.background = BOARD_DEFAULT_BACKGROUND;
   appendChildren(d, el, board.children.map((c) => hugBoardChild(board, c)), { layout: 'column', scrollY: 0 }, undefined, ctx);
-  root.replaceChildren(el);
+  const animated = compileAnimationCss(board, {
+    keyframes: ctx.keyframes,
+    presets: ctx.presets ?? {},
+    mode: ctx.animationMode ?? 'canvas',
+    ...(ctx.animationTimeMs !== undefined ? { timeMs: ctx.animationTimeMs } : {}),
+    ...(ctx.prototypeAnimations !== undefined ? { prototype: ctx.prototypeAnimations } : {}),
+  });
+  if (animated.css) {
+    const style = d.createElement('style');
+    style.setAttribute('data-lakar-animations', '');
+    style.textContent = animated.css;
+    root.replaceChildren(style, el);
+  } else root.replaceChildren(el);
   return el;
 }
 

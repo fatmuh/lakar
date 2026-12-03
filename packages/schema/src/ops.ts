@@ -31,6 +31,10 @@ export type DocOp =
   | { op: 'setFlows'; flows: Props[] | null }
   /** Ganti nama token beserta semua ref `{$token}` (epic token-tema story 2); inversnya rename balik. */
   | { op: 'renameToken'; from: string; to: string }
+  /** Patch tabel keyframes dokumen (v17): definisi mengganti/menambah, `null` menghapus. */
+  | { op: 'setKeyframes'; keyframes: Record<string, unknown> }
+  /** Ganti nama keyframes beserta semua `keyframesRef` (v17); inversnya rename balik. */
+  | { op: 'renameKeyframe'; from: string; to: string }
   /** Jadikan node master (`component` = `{props, slots}`) atau lepas status master (`null`, instance di-detach). */
   | { op: 'setComponent'; id: string; component: Props | null }
   /** Hapus override pada alamat (ID instance = akar, atau komposit `I/…`); tanpa `props` = seluruh entri. */

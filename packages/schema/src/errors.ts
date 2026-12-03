@@ -10,6 +10,7 @@ export const ErrorCode = z.enum([
   'EXEC_ERROR',
   'ICON_UNKNOWN',
   'TOKEN_UNKNOWN',
+  'KEYFRAME_UNKNOWN',
   'FONT_MISSING',
   'RENDER_FAILED',
   'EXPORT_FAILED',

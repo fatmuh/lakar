@@ -7,6 +7,9 @@
 import {
   CommentThread,
   ComponentDef,
+  KEYFRAMES_MAX,
+  KeyframeName,
+  KeyframesDef,
   CONSTRAINTS_HINT,
   Flow,
   ID_PATTERN,
@@ -22,7 +25,9 @@ import {
   XY_HINT,
   expandInstanceAt,
   expandedNodeAt,
+  findKeyframeUses,
   isTokenValueOf,
+  renameKeyframeRefs,
   resolveDocument,
   suggestTokens,
   zodToLakarError,
@@ -56,6 +61,8 @@ export type OpKind =
   | 'setTokenModes'
   | 'setFlows'
   | 'renameToken'
+  | 'setKeyframes'
+  | 'renameKeyframe'
   | 'setComponent'
   | 'resetOverride'
   | 'detach'
@@ -116,6 +123,13 @@ export interface Transaction {
    * halaman ikut berganti. `from` tidak ada → TOKEN_UNKNOWN; `to` sudah ada → CONFLICT; `from === to` tanpa efek.
    */
   renameToken(from: unknown, to: unknown): void;
+  /**
+   * Patch tabel keyframes dokumen (v17): `null` menghapus; objek mengganti/menambah. Seluruh peta divalidasi
+   * lebih dulu; menghapus definisi yang masih dirujuk animations mana pun → CONFLICT.
+   */
+  setKeyframes(map: unknown): void;
+  /** Ganti nama keyframes `from` → `to` beserta semua `keyframesRef` di node/slot/override secara atomik. */
+  renameKeyframe(from: unknown, to: unknown): void;
   /**
    * Jadikan node anak master (`component` = `{props, slots}`) atau lepas status master (`null`): instance master
    * itu di-detach di op yang sama. Bind/slot harus menunjuk node di dalam master (slot: frame turunan).
@@ -346,6 +360,41 @@ function requireTokenName(what: string, v: unknown): string {
   }
   return v;
 }
+
+const KEYFRAMES_HINT =
+  'setKeyframes({rise:{steps:[{offset:0,props:{opacity:0}}]}, old:null}): nama [a-z0-9-] (maks 64), steps 1..100 dengan offset 0..1 urut naik; null menghapus definisi';
+const KEYFRAME_RENAME_HINT = "renameKeyframe('rise', 'enter'): nama lama harus ada, nama baru belum dipakai; nama keyframes cocok [a-z0-9-]";
+
+function requireKeyframeName(op: OpKind, what: string, v: unknown): string {
+  if (typeof v !== 'string' || !KeyframeName.safeParse(v).success) {
+    throw new LakarError('SCHEMA_INVALID', `${op}: ${what} harus nama keyframes [a-z0-9-] (maks 64), bukan ${JSON.stringify(v) ?? 'undefined'}`, { hint: op === 'renameKeyframe' ? KEYFRAME_RENAME_HINT : KEYFRAMES_HINT });
+  }
+  return v;
+}
+
+type KeyframePatchEntry = { name: string } & ({ kind: 'delete' } | { kind: 'def'; def: KeyframesDef });
+
+/** Validasi seluruh patch keyframes sebelum tabel disentuh; satu entri salah → seluruh op ditolak. */
+function parseKeyframePatch(map: unknown): KeyframePatchEntry[] {
+  if (!isPlainObject(map)) {
+    throw new LakarError('SCHEMA_INVALID', `setKeyframes: argumen harus objek {nama: definisi|null}, bukan ${Array.isArray(map) ? 'array' : JSON.stringify(map) ?? 'undefined'}`, { hint: KEYFRAMES_HINT });
+  }
+  const problems: string[] = [];
+  const out: KeyframePatchEntry[] = [];
+  for (const [name, value] of Object.entries(map)) {
+    if (!KeyframeName.safeParse(name).success) problems.push(`nama keyframes tidak valid: ${JSON.stringify(name)}`);
+    if (value === null) out.push({ name, kind: 'delete' });
+    else {
+      const d = KeyframesDef.safeParse(value);
+      if (d.success) out.push({ name, kind: 'def', def: d.data });
+      else problems.push(zodToLakarError(d.error, name).message);
+    }
+  }
+  if (problems.length) throw new LakarError('SCHEMA_INVALID', `setKeyframes: ${problems.join('; ')}`, { hint: KEYFRAMES_HINT });
+  return out;
+}
+
+const keyframeUseLabel = (u: ReturnType<typeof findKeyframeUses>[number]): string => `${u.nodeId ?? 'node'} (${u.path.join('.')})`;
 
 /** Ganti setiap ref `{$token: from}` di dalam nilai JSON (in place); mengembalikan jumlah ref yang diganti. */
 function renameRefs(value: unknown, from: string, to: string): number {
@@ -646,7 +695,7 @@ export function beginTransaction(doc: Doc, opts: TransactionOptions): Transactio
           // Kunci non-instance pada instance = override akar (kunci componentId), mis. fills dari panel Design.
           const mine: Record<string, unknown> = {};
           const rest: Record<string, unknown> = {};
-          for (const [k, v] of Object.entries(patch)) (INSTANCE_KEYS.includes(k) || Object.hasOwn(FORBIDDEN_PATCH_KEYS, k) ? mine : rest)[k] = v;
+          for (const [k, v] of Object.entries(patch)) ((INSTANCE_KEYS.includes(k) && k !== 'animations') || Object.hasOwn(FORBIDDEN_PATCH_KEYS, k) ? mine : rest)[k] = v;
           if (Object.keys(rest).length) {
             over = prepareOverride(w, 'update', loc.node, loc.node.id, rest);
             own = mine;
@@ -929,6 +978,61 @@ export function beginTransaction(doc: Doc, opts: TransactionOptions): Transactio
           revert[e.name] = Object.hasOwn(prev, e.name) ? host.structuredClone(prev[e.name]) : null;
         }
         if (Object.keys(revert).length) undo({ op: 'setTokens', tokens: revert });
+      });
+    },
+
+    setKeyframes(map) {
+      op('setKeyframes', (w, undo) => {
+        const entries = parseKeyframePatch(map);
+        const current = { ...(w.keyframes ?? {}) };
+        const next = { ...current };
+        for (const e of entries) {
+          if (e.kind === 'delete') delete next[e.name];
+          else next[e.name] = e.def;
+        }
+        if (Object.keys(next).length > KEYFRAMES_MAX) {
+          throw new LakarError('SCHEMA_INVALID', `setKeyframes: hasilnya ${Object.keys(next).length} definisi; maksimum ${KEYFRAMES_MAX} per dokumen`, { hint: KEYFRAMES_HINT });
+        }
+        // Delete yang masih dirujuk ditolak sebelum tabel berubah; hint menyebut maksimal 5 pemakai pertama.
+        const deleted = new Set(entries.filter((e) => e.kind === 'delete' && Object.hasOwn(current, e.name)).map((e) => e.name));
+        if (deleted.size) {
+          const uses = findKeyframeUses(w).filter((u) => deleted.has(u.name));
+          if (uses.length) {
+            const names = [...new Set(uses.map((u) => u.name))].join(', ');
+            throw new LakarError('CONFLICT', `setKeyframes: keyframes ${names} masih dirujuk animations`, {
+              hint: `pemakaian: ${uses.slice(0, 5).map(keyframeUseLabel).join('; ')}${uses.length > 5 ? '; …' : ''}. Hapus atau ganti keyframesRef pada node itu dulu`,
+            });
+          }
+        }
+        const revert: Record<string, unknown> = {};
+        for (const e of entries) {
+          if (sameValue(current[e.name], next[e.name])) continue;
+          revert[e.name] = Object.hasOwn(current, e.name) ? host.structuredClone(current[e.name]) : null;
+        }
+        if (!Object.keys(revert).length) return;
+        w.keyframes = next;
+        undo({ op: 'setKeyframes', keyframes: revert });
+      });
+    },
+
+    renameKeyframe(fromRaw, toRaw) {
+      op('renameKeyframe', (w, undo) => {
+        const from = requireKeyframeName('renameKeyframe', 'from', fromRaw);
+        const to = requireKeyframeName('renameKeyframe', 'to', toRaw);
+        const table = w.keyframes ?? {};
+        if (!Object.hasOwn(table, from)) {
+          throw new LakarError('KEYFRAME_UNKNOWN', `renameKeyframe: keyframes ${from} tidak ada`, { hint: KEYFRAME_RENAME_HINT });
+        }
+        if (from === to) return;
+        if (Object.hasOwn(table, to)) {
+          throw new LakarError('CONFLICT', `renameKeyframe: nama ${to} sudah dipakai keyframes lain`, {
+            hint: 'pilih nama baru yang belum ada, atau hapus keyframes itu dulu dengan setKeyframes({nama: null})',
+          });
+        }
+        // Posisi kunci dipertahankan; semua referensi tersimpan/slot/override pindah dalam op yang sama.
+        w.keyframes = Object.fromEntries(Object.entries(table).map(([k, v]) => [k === from ? to : k, v]));
+        renameKeyframeRefs(w.pages, from, to);
+        undo({ op: 'renameKeyframe', from: to, to: from });
       });
     },
 

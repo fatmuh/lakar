@@ -17,6 +17,8 @@ const OP_KEYS: Record<DocOpKind, { required: readonly string[]; optional: readon
   setTokenModes: { required: ['modes'], optional: [] },
   setFlows: { required: ['flows'], optional: [] },
   renameToken: { required: ['from', 'to'], optional: [] },
+  setKeyframes: { required: ['keyframes'], optional: [] },
+  renameKeyframe: { required: ['from', 'to'], optional: [] },
   setComponent: { required: ['id', 'component'], optional: [] },
   resetOverride: { required: ['id'], optional: ['props'] },
   detach: { required: ['id'], optional: ['ref'] },
@@ -125,6 +127,12 @@ export function applyOps(tx: Transaction, ops: unknown): ApplyOpsResult {
           break;
         case 'renameToken':
           tx.renameToken(o.from, o.to);
+          break;
+        case 'setKeyframes':
+          tx.setKeyframes(o.keyframes);
+          break;
+        case 'renameKeyframe':
+          tx.renameKeyframe(o.from, o.to);
           break;
         case 'setComponent':
           tx.setComponent(addr(o.id) as string, o.component);
@@ -237,6 +245,14 @@ export function recordOps(tx: Transaction): { tx: Transaction; ops: DocOp[]; loc
     renameToken(from, to) {
       tx.renameToken(from, to);
       ops.push({ op: 'renameToken', from: String(from), to: String(to) });
+    },
+    setKeyframes(map) {
+      tx.setKeyframes(map);
+      ops.push({ op: 'setKeyframes', keyframes: map as Record<string, unknown> });
+    },
+    renameKeyframe(from, to) {
+      tx.renameKeyframe(from, to);
+      ops.push({ op: 'renameKeyframe', from: String(from), to: String(to) });
     },
     setComponent(id, component) {
       tx.setComponent(id, component);

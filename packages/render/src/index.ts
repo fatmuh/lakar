@@ -10,6 +10,7 @@ import { mountBoardNode } from './layout.js';
 import { glyphMap, iconKey, iconRefs } from './icon.js';
 import { DEFAULT_ASSET_BASE } from './paint.js';
 import { measureBoard, type BoardMeasure } from './measure.js';
+import type { AnimationCompileMode, PresetTable } from './animation.js';
 
 export const PACKAGE = '@lakar/render';
 export { NODE_ATTR } from './layout.js';
@@ -132,6 +133,20 @@ export {
   type TrackValue,
 } from './css-reverse.js';
 export { measureBoard, type BoardMeasure, type NodeBounds, type TextMeasure } from './measure.js';
+export {
+  animationPosterTime,
+  compileAnimationCss,
+  evaluateAnimation,
+  evaluateAnimations,
+  hasInViewAnimations,
+  resolveAnimation,
+  type AnimationCompileMode,
+  type AnimationCompileOptions,
+  type AnimationIndexEntry,
+  type CompiledAnimations,
+  type PresetTable,
+  type ResolvedAnimation,
+} from './animation.js';
 
 /** Argumen Chromium bersama daemon dan harness tes (stabilitas golden). */
 export const CHROMIUM_ARGS: readonly string[] = ['--font-render-hinting=none', '--force-color-profile=srgb', '--disable-lcd-text'];
@@ -167,11 +182,11 @@ export function mountBoard(
   doc: LakarDocument,
   boardId: string,
   root: HTMLElement,
-  opts: { assetBase?: string; icons?: readonly IconGlyph[] } = {},
+  opts: { assetBase?: string; icons?: readonly IconGlyph[]; presets?: PresetTable; animationMode?: AnimationCompileMode; animationTimeMs?: number; prototypeAnimations?: boolean } = {},
 ): HTMLElement {
   const board = findBoard(doc, boardId);
   if (!board) throw new Error(`board ${boardId} tidak ada`);
-  return mountBoardNode(board, root, { assetBase: opts.assetBase ?? DEFAULT_ASSET_BASE, icons: glyphMap(opts.icons) });
+  return mountBoardNode(board, root, { assetBase: opts.assetBase ?? DEFAULT_ASSET_BASE, icons: glyphMap(opts.icons), keyframes: doc.keyframes ?? {}, ...(opts.presets ? { presets: opts.presets } : {}), ...(opts.animationMode ? { animationMode: opts.animationMode } : {}), ...(opts.animationTimeMs !== undefined ? { animationTimeMs: opts.animationTimeMs } : {}), ...(opts.prototypeAnimations !== undefined ? { prototypeAnimations: opts.prototypeAnimations } : {}) });
 }
 
 const describe = (r: FontRequest) => `${r.family} ${r.weight} ${r.style}`;
@@ -201,6 +216,10 @@ export async function renderBoard(
     icons?: readonly IconGlyph[] | undefined;
     /** Code point yang boleh di luar cakupan font (langkah 1b). Hanya untuk ukur check; PNG tidak memakainya. */
     allowGlyphs?: readonly number[] | undefined;
+    presets?: PresetTable | undefined;
+    animationMode?: AnimationCompileMode | undefined;
+    animationTimeMs?: number | undefined;
+    prototypeAnimations?: boolean | undefined;
   },
 ): Promise<RenderResult> {
   const board = findBoard(doc, boardId);
@@ -231,7 +250,7 @@ export async function renderBoard(
   if (absentAssets.length) {
     return { ok: false, code: 'NOT_FOUND', assets: absentAssets, message: `aset gambar tidak bisa dimuat: ${absentAssets.join(', ')}` };
   }
-  const el = mountBoardNode(board, root, { assetBase, icons });
+  const el = mountBoardNode(board, root, { assetBase, icons, keyframes: doc.keyframes ?? {}, ...(opts.presets ? { presets: opts.presets } : {}), ...(opts.animationMode ? { animationMode: opts.animationMode } : {}), ...(opts.animationTimeMs !== undefined ? { animationTimeMs: opts.animationTimeMs } : {}), ...(opts.prototypeAnimations !== undefined ? { prototypeAnimations: opts.prototypeAnimations } : {}) });
   // Bitmap efek (mesh PNG, ubin noise SVG) di-decode sebelum 2 rAF dan ukur; dipegang sampai ukur selesai.
   const effectImages = await decodeDataUrls(d, inlineDataUrls(el));
   await d.fonts.ready;

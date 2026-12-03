@@ -4,6 +4,7 @@ import { LakarDocument, NodeInput } from './nodes.js';
 
 export const PACKAGE = '@lakar/schema';
 
+export * from './animation.js';
 export * from './component-issues.js';
 export * from './components.js';
 export * from './content-rules.js';

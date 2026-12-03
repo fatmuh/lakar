@@ -22,7 +22,7 @@ export type MeasureOptions = { allowGlyphs?: readonly number[] };
  * Opsi screenshot: `nodeId` = potret elemen node itu saja (di dalam board `boardId`);
  * `scale` = rasio piksel perangkat (2 = render asli DPR 2, bukan upscale). Default skala 1, seluruh board.
  */
-export type ScreenshotOptions = { nodeId?: string; scale?: 1 | 2 };
+export type ScreenshotOptions = { nodeId?: string; scale?: 1 | 2; /** Seek animasi ms untuk poster deterministik (v17); tanpa nilai = poster default. */ time?: number };
 
 /** Statistik pool render (AD-18) untuk `status`. `ready` = halaman hidup siap disewa. */
 export type RenderStatus = {

@@ -179,6 +179,9 @@ function expander(doc: Doc): Expander {
       delete root[k];
       if (inst[k] !== undefined) root[k] = inst[k];
     }
+    // v17: `animations` langsung pada instance mengganti daftar akar master; ketiadaan berarti animasi master
+    // tetap berlaku. Override root `<instanceId>` masih dapat menghapus/menggantinya setelah ini.
+    if (inst.animations !== undefined) root.animations = inst.animations;
     const index = new Map<string, Mut>();
     const walk = (n: Mut) => {
       index.set(n.id, n);

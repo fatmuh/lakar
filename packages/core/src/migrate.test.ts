@@ -25,7 +25,7 @@ const chain: MigrationRegistry = {
 
 describe('migrateDocument', () => {
   it('registri resmi: 1→2 identitas, 2→3 token bertipe, 3→4 identitas (grid), 4→5 identitas (komponen), 5→6 identitas (vektor), 6→7 identitas (tag), 7→8 identitas (board hug), 8→9 identitas (frame wrap), 9→10 identitas (komentar), 10→11 identitas (section), 11→12 identitas (fixRequest), 12→13 identitas (prototipe), 13→14 identitas (constraints), 14→15 identitas (rich text), 15→16 identitas (variant set); versi kini → apa adanya (objek yang sama)', () => {
-    expect(Object.keys(MIGRATIONS)).toEqual(['1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11', '12', '13', '14', '15']);
+    expect(Object.keys(MIGRATIONS)).toEqual(['1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11', '12', '13', '14', '15', '16']);
     const doc = JSON.parse(JSON.stringify(createDocument()));
     expect(doc.schemaVersion).toBe(SCHEMA_VERSION);
     expect(migrateDocument(doc)).toBe(doc);

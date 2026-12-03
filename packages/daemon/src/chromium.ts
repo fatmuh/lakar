@@ -7,7 +7,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { BoardMeasure, IconCatalogPort, MeasureOptions, RenderPort, RenderStatus, ScreenshotOptions } from '@lakar/ports';
 import { CHROMIUM_ARGS, NODE_ATTR, boardViewport, fontRequests, iconRefs, type FontFaceSource, type RenderResult } from '@lakar/render';
-import { LakarError, errorMessage, findBoard, type IconGlyph, type ResolvedDocument } from '@lakar/schema';
+import { ANIMATION_PRESETS, LakarError, errorMessage, findBoard, type IconGlyph, type ResolvedDocument } from '@lakar/schema';
 import { notFound } from './errors.js';
 import type { Browser, LaunchOptions, Page } from 'playwright-core';
 import type { BrowserChannel } from './config.js';
@@ -30,8 +30,8 @@ export const RENDER_PAGE_BOOTSTRAP_JS = `import { renderBoard } from '/render/in
 // Aset gambar disajikan daemon di /assets/<sha256> (store aset <dataDir>/assets).
 // Glyph ikon (AD-9) di-resolve daemon dari katalog @lakar/icons dan dikirim sebagai data JSON.
 // allowGlyphs (AD-8): code point temuan LC-01a/b yang boleh di luar cakupan font, hanya untuk ukur check.
-window.__lakarRender = (doc, boardId, fonts, icons, allowGlyphs) =>
-  renderBoard(doc, boardId, document.getElementById('root'), { fonts, icons, allowGlyphs, assetBase: '/assets/' });
+window.__lakarRender = (doc, boardId, fonts, icons, allowGlyphs, motion) =>
+  renderBoard(doc, boardId, document.getElementById('root'), { fonts, icons, allowGlyphs, ...(motion ?? {}), assetBase: '/assets/' });
 window.__lakarReady = true;
 `;
 
@@ -210,7 +210,7 @@ export class ChromiumRenderer implements RenderPort<ResolvedDocument> {
    * Render board di halaman sewaan. Error dokumen → LakarError non-retryable (FONT_MISSING / NOT_FOUND /
    * ICON_UNKNOWN; halaman tetap dipakai); kegagalan Playwright dilempar mentah → pool membuang halaman itu.
    */
-  async #renderOnPage(page: Page, doc: ResolvedDocument, boardId: string, allowGlyphs: readonly number[]): Promise<BoardMeasure> {
+  async #renderOnPage(page: Page, doc: ResolvedDocument, boardId: string, allowGlyphs: readonly number[], motion: Record<string, unknown> = {}): Promise<BoardMeasure> {
     const board = findBoard(doc, boardId);
     const fonts: FontFaceSource[] = board ? this.#opts.fonts.resolveFaces(fontRequests(board)) : [];
     const icons: IconGlyph[] = board ? iconRefs(board).flatMap((r) => this.#opts.icons.glyph(r.lib, r.icon) ?? []) : [];
@@ -218,11 +218,11 @@ export class ChromiumRenderer implements RenderPort<ResolvedDocument> {
     if (board) await page.setViewportSize(boardViewport(board));
     // Fungsi ini berjalan di halaman Chromium (lihat RENDER_PAGE_HTML), bukan di Node.
     const result: RenderResult = await page.evaluate(
-      ({ doc, boardId, fonts, icons, allowGlyphs }) =>
+      ({ doc, boardId, fonts, icons, allowGlyphs, motion }) =>
         (
-          globalThis as unknown as { __lakarRender(d: unknown, id: string, f: unknown, i: unknown, a: unknown): Promise<RenderResult> }
-        ).__lakarRender(doc, boardId, fonts, icons, allowGlyphs),
-      { doc, boardId, fonts, icons, allowGlyphs: [...allowGlyphs] },
+          globalThis as unknown as { __lakarRender(d: unknown, id: string, f: unknown, i: unknown, a: unknown, m: unknown): Promise<RenderResult> }
+        ).__lakarRender(doc, boardId, fonts, icons, allowGlyphs, motion),
+      { doc, boardId, fonts, icons, allowGlyphs: [...allowGlyphs], motion },
     );
     if (!result.ok && result.code === 'NOT_FOUND') {
       throw notFound(result.message, ASSET_HINT);
@@ -257,7 +257,7 @@ export class ChromiumRenderer implements RenderPort<ResolvedDocument> {
       await this.#hook(lease);
       const page = scale === 2 ? await lease.page2() : lease.page;
       // Screenshot tidak pernah memakai allowGlyphs: glyph di luar font tetap FONT_MISSING (AD-6).
-      await this.#renderOnPage(page, doc, boardId, []);
+      await this.#renderOnPage(page, doc, boardId, [], { presets: ANIMATION_PRESETS, animationMode: 'static', ...(opts.time !== undefined ? { animationTimeMs: opts.time } : {}) });
       const el = page.locator(`[${NODE_ATTR}="${target}"]`);
       // Elemen tidak ada / tanpa luas: kesalahan permintaan, bukan kerusakan halaman (locator akan menunggu sampai timeout).
       const box = (await el.count()) === 1 ? await el.boundingBox() : null;
@@ -266,13 +266,13 @@ export class ChromiumRenderer implements RenderPort<ResolvedDocument> {
       // board kosong tetap 0 secara semantik; hanya screenshot yang diberi lantai). Viewport sudah ≥ 1 px (boardViewport).
       if (target === boardId && box.width >= 0.5 && box.height < 0.5 && findBoard(doc, boardId)?.height === 'hug') {
         const clip = { x: box.x, y: box.y, width: box.width, height: HUG_SCREENSHOT_MIN_HEIGHT };
-        const buf = await page.screenshot({ type: 'png', clip, scale: scale === 2 ? 'device' : 'css', animations: 'disabled', caret: 'hide' });
+        const buf = await page.screenshot({ type: 'png', clip, scale: scale === 2 ? 'device' : 'css', animations: 'allow', caret: 'hide' });
         return new Uint8Array(buf);
       }
       if (box.width < 0.5 || box.height < 0.5) {
         throw new LakarError('SCHEMA_INVALID', `node ${target} berukuran ${box.width}×${box.height}, tidak bisa dipotret`, { hint: 'potret parent-nya atau board' });
       }
-      const buf = await el.screenshot({ type: 'png', scale: scale === 2 ? 'device' : 'css', animations: 'disabled', caret: 'hide' });
+      const buf = await el.screenshot({ type: 'png', scale: scale === 2 ? 'device' : 'css', animations: 'allow', caret: 'hide' });
       return new Uint8Array(buf);
     });
   }
@@ -280,7 +280,7 @@ export class ChromiumRenderer implements RenderPort<ResolvedDocument> {
   measure(doc: ResolvedDocument, boardId: string, opts: MeasureOptions = {}): Promise<BoardMeasure> {
     return this.#pool.lease(async (lease) => {
       await this.#hook(lease);
-      return this.#renderOnPage(lease.page, doc, boardId, opts.allowGlyphs ?? []);
+      return this.#renderOnPage(lease.page, doc, boardId, opts.allowGlyphs ?? [], { presets: ANIMATION_PRESETS, animationMode: 'measure' });
     });
   }
 

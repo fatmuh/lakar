@@ -226,6 +226,12 @@ export interface LakarApi {
   setFlows(flows: { id: string; name: string; startBoardId: string }[] | null): void;
   /** Ganti nama token beserta semua ref `{$token}` di dokumen (satu commit). */
   renameToken(from: string, to: string): void;
+  /** Tabel keyframes dokumen (v17), apa adanya. */
+  getKeyframes(): Record<string, unknown>;
+  /** Merge/replace definisi keyframes; null menghapus (bila tak dirujuk). */
+  setKeyframes(map: Record<string, unknown>): void;
+  /** Ganti nama keyframes + semua referensi atomically. */
+  renameKeyframe(from: string, to: string): void;
   /**
    * Buat token bertipe dari stylesheet CSS variables (`:root` = nilai default, `[data-theme="dark"]` = mode `dark`);
    * mode baru didaftarkan, token bernama sama diperbarui (mode yang tidak disebut CSS tetap). Variabel yang tak terpetakan dilaporkan di `skipped`.
@@ -860,6 +866,43 @@ export const API: { readonly [K in keyof LakarApi]: ApiFunction } = {
       return undefined;
     },
   },
+
+  getKeyframes: {
+    kind: 'read',
+    signature: 'getKeyframes(): {[name: string]: KeyframesDef}',
+    doc: 'Baca tabel keyframes animasi custom v17 apa adanya. Preset bawaan tidak tercantum; pakai presetId pada properti animations node.',
+    returns: '{[name: string]: KeyframesDef}',
+    errors: [],
+    example: "setKeyframes({rise:{steps:[{offset:0,props:{opacity:0}},{offset:1,props:{opacity:1}}]}});\ngetKeyframes();",
+    call(ctx) {
+      return JSON.parse(JSON.stringify(ctx.view().keyframes ?? {})) as unknown;
+    },
+  },
+  setKeyframes: {
+    kind: 'op',
+    signature: 'setKeyframes(map: {[name: string]: KeyframesDef | null}): void',
+    doc: 'Merge definisi keyframes v17; null menghapus. Seluruh map divalidasi atomically; nama masih dirujuk tidak bisa dihapus (CONFLICT).',
+    returns: 'undefined',
+    errors: ['SCHEMA_INVALID', 'CONFLICT'],
+    example: "setKeyframes({rise:{steps:[{offset:0,props:{opacity:0,translate:[0,24]}},{offset:1,props:{opacity:1,translate:[0,0]}}]}});",
+    call(ctx, [map]) {
+      mutation(ctx, () => ctx.tx.setKeyframes(map));
+      return undefined;
+    },
+  },
+  renameKeyframe: {
+    kind: 'op',
+    signature: 'renameKeyframe(from: string, to: string): void',
+    doc: 'Rename definisi keyframes dan update semua referensi pada node, slot, serta override instance dalam satu transaksi.',
+    returns: 'undefined',
+    errors: ['SCHEMA_INVALID', 'KEYFRAME_UNKNOWN', 'CONFLICT'],
+    example: "renameKeyframe('rise', 'enter');",
+    call(ctx, [from, to]) {
+      mutation(ctx, () => ctx.tx.renameKeyframe(from, to));
+      return undefined;
+    },
+  },
+
   importCssVariables: {
     kind: 'op',
     signature: 'importCssVariables(css: string): {tokens: {variable, token, type, status}[], modes: string[], skipped: {source, reason, detail}[]}',
