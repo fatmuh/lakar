@@ -12280,3 +12280,46 @@ button.panel-tab:hover {
   flex-basis: 100%;
   justify-content: flex-start;
 }
+
+/* ---- Indikator "agent is working" berbasis mutasi (spec-agent-working-indicator) ----
+   Halo statis + denyut opacity saja; seluruh lapisan induk pointer-events:none. Warna sesi sama dengan kursor agen. */
+.agent-working {
+  --who: var(--agent);
+}
+.agent-working.codex {
+  --who: var(--codex);
+}
+.agent-working.violet {
+  --who: var(--agent-violet);
+}
+.agent-working.emerald {
+  --who: var(--agent-emerald);
+}
+.agent-working.pink {
+  --who: var(--agent-pink);
+}
+.agent-working-board,
+.agent-working-node {
+  position: absolute;
+  box-sizing: border-box;
+  border: 1.5px solid var(--who);
+  pointer-events: none;
+  box-shadow:
+    0 0 0 3px color-mix(in srgb, var(--who) 13%, transparent),
+    0 0 16px color-mix(in srgb, var(--who) 28%, transparent);
+  animation: agent-pulse 1.6s ease-in-out infinite;
+  will-change: opacity;
+}
+.agent-working-board {
+  border-width: 2px;
+  border-radius: 5px;
+}
+.agent-working-node {
+  background: color-mix(in srgb, var(--who) 5%, transparent);
+}
+@media (prefers-reduced-motion: reduce) {
+  .agent-working-board,
+  .agent-working-node {
+    animation: none;
+  }
+}

@@ -40,6 +40,7 @@ import { hitPath, indexGeo, SECTION_PAD, unionBox, type GeoNode } from './gestur
 import { useOffline, useRetry } from './hooks';
 import { Icon, type IconName } from './icons';
 import type { AgentPresence, PendingAgent, Rect } from './presence';
+import type { WorkingMark } from './agentWorking';
 import { FadeQueue, followCamera, followWait, generatingBoards, generatingText, regionInView, regionTouchesView, regionVisible, withExiting, type FadePlan, type Shown } from './agentEffects';
 import { animateReveal, applySkeletonStyle, hasNode } from './agentFx';
 import { filledSince, skeletonCss, skeletonEntries } from './skeleton';
@@ -246,10 +247,24 @@ function SectionLayer({ boards, cam }: { boards: readonly CanvasBoard[]; cam: Ca
   );
 }
 
-function AgentLayer({ presence, boardById, cam }: { presence: readonly AgentPresence[]; boardById: ReadonlyMap<string, CanvasBoard>; cam: Camera }) {
+function AgentLayer({ presence, working, boardById, cam }: { presence: readonly AgentPresence[]; working: readonly WorkingMark[]; boardById: ReadonlyMap<string, CanvasBoard>; cam: Camera }) {
   const cursors = useExitingCursors(presence);
   return (
     <div className="agent-layer" aria-hidden="true">
+      {working.map((m) => {
+        const b = boardById.get(m.boardId);
+        if (!b) return null;
+        if (m.rect) {
+          return <div key={`working:${m.key}`} className={`agent-working-node agent-working ${m.color}`} style={nodeBox(b, m.rect, cam)} />;
+        }
+        return (
+          <div
+            key={`working:${m.key}`}
+            className={`agent-working-board agent-working ${m.color}`}
+            style={{ left: cam.x + b.x * cam.z - 5, top: cam.y + b.y * cam.z - 5, width: b.width * cam.z + 10, height: b.height * cam.z + 10 }}
+          />
+        );
+      })}
       {presence.map((p) => {
         const b = boardById.get(p.boardId);
         if (!b) return null;
@@ -598,6 +613,7 @@ export function Canvas({
   boards,
   onHugHeight,
   presence,
+  working = [],
   peers,
   onCursor,
   pending,
@@ -694,6 +710,8 @@ export function Canvas({
   onHugHeight?: ((boardId: string, height: number) => void) | undefined;
   /** Kehadiran agen per sesi Live (disembunyikan saat pratinjau versi). */
   presence?: readonly AgentPresence[];
+  /** Penanda working berbasis mutasi agen (spec-agent-working-indicator). */
+  working?: readonly WorkingMark[];
   /** Peer room lain (collab story 5): kursor berlabel di canvas; kosong/undefined = lapisan peer disembunyikan. */
   peers?: readonly CanvasPeer[];
   /** Kursor lokal bergerak/keluar canvas (koordinat dokumen): pemanggil meneruskannya sebagai presence room ber-throttle. */
@@ -1419,7 +1437,7 @@ export function Canvas({
 
 
       {!preview && <SectionLayer boards={boards} cam={cam} />}
-      {!preview && presence && <AgentLayer presence={presence} boardById={boardById} cam={cam} />}
+      {!preview && (presence || working.length > 0) && <AgentLayer presence={presence ?? []} working={working} boardById={boardById} cam={cam} />}
 
       {/* Kursor peer room (collab story 5): terpisah dari lapisan agen (sumber event berbeda). */}
       {!preview && peers && peers.length > 0 && <PeerLayer peers={peers} cam={cam} />}

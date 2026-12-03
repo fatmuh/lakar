@@ -119,6 +119,14 @@ export type CallSummary = { error: number; warning: number };
 
 export type CallStatus = 'running' | 'done' | 'warning' | 'error';
 
+/** Target mutasi dokumen yang berhasil di-commit satu call (spec-agent-working-indicator). */
+export type CallMutation = {
+  /** Board yang tersentuh commit. */
+  boards?: string[];
+  /** Id node non-board yang terpengaruh bila diketahui (posisi tetap dari `bounds` bila ada). */
+  nodes?: string[];
+};
+
 export type ActivityCall = {
   callId: string;
   /** Id sesi publik. */
@@ -147,6 +155,8 @@ export type ActivityCall = {
    * target). Dipakai viewer untuk kursor dan outline agen.
    */
   bounds?: Record<string, BoundsTuple>;
+  /** Commit dokumen yang dilakukan call ini (hanya tool tulis, bukan dry-run; spec-agent-working-indicator). */
+  mutation?: CallMutation;
   summary?: CallSummary;
   error?: { code: string; message: string };
   /** Jendela viewer pengirim (hanya call dari aplikasi: restore, pages). */
@@ -385,6 +395,51 @@ const ids = (v: unknown): string[] | undefined => {
   return out;
 };
 
+const uniq = (list: readonly string[]): string[] => [...new Set(list.filter((x) => x.length > 0))];
+
+/**
+ * Target commit untuk indikator "agent is working" (spec-agent-working-indicator). Dry-run dan call baca-saja tidak
+ * menghasilkan field. Posisi node tidak diduplikasi di sini: `bounds` lama tetap menjadi sumbernya bila tersedia.
+ */
+function mutationOf(tool: string, data: Record<string, unknown>): CallMutation | undefined {
+  if (data.dryRun === true) return undefined;
+  let boards: string[] = [];
+  let nodes: string[] = [];
+  switch (tool) {
+    case 'execute': {
+      boards = ids(obj(data.check)?.boards) ?? [];
+      const boardSet = new Set(boards);
+      nodes = Object.keys(obj(data.bounds) ?? {}).filter((id) => !boardSet.has(id));
+      break;
+    }
+    case 'paste':
+    case 'import_url': {
+      boards = ids(data.boards) ?? [];
+      const boardSet = new Set(boards);
+      nodes = (ids(data.created) ?? []).filter((id) => !boardSet.has(id));
+      break;
+    }
+    case 'fix_check': {
+      const applied = Array.isArray(data.applied) ? data.applied : [];
+      nodes = applied.map((x) => str(obj(x)?.nodeId)).filter((x): x is string => x !== undefined);
+      // fix_check selalu mengembalikan ringkasan board yang dicek; tanpa fix yang diterapkan bukan mutasi.
+      if (!nodes.length) return undefined;
+      boards = ids(data.boards) ?? [];
+      break;
+    }
+    case 'undo':
+    case 'redo':
+      boards = ids(data.boards) ?? [];
+      break;
+    default:
+      return undefined;
+  }
+  boards = uniq(boards);
+  nodes = uniq(nodes);
+  if (!boards.length && !nodes.length) return undefined;
+  return { ...(boards.length ? { boards } : {}), ...(nodes.length ? { nodes } : {}) };
+}
+
 /** URL untuk target Activity: host + path saja (query, fragment, dan kredensial dibuang). */
 const urlTarget = (raw: string | undefined): string | undefined => {
   if (!raw) return undefined;
@@ -512,8 +567,9 @@ function finish(call: ActivityCall, statusCode: number, json: unknown): Activity
     case 'list_documents':
       if (Array.isArray(data.documents)) out.nodes = data.documents.length;
       break;
-    case 'paste': {
-      // Paste agen (epic paste-vektor story 3): node baru dan board tersentuh, seperti execute.
+    case 'paste':
+    case 'import_url': {
+      // Paste/impor agen: node baru dan board tersentuh, seperti execute.
       const created = ids(data.created);
       if (created) {
         out.created = created;
@@ -534,6 +590,8 @@ function finish(call: ActivityCall, statusCode: number, json: unknown): Activity
       break;
     }
   }
+  const mutation = mutationOf(call.tool, data);
+  if (mutation) out.mutation = mutation;
   if (out.summary && out.summary.error + out.summary.warning > 0) out.status = 'warning';
   return out;
 }

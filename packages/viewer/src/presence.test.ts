@@ -85,6 +85,13 @@ describe('agentPresence', () => {
     expect(presence(run(ev({ callId: 'x1', status: 'running' })), T0 + 100)).toEqual([]);
   });
 
+  it('running lebih dari 40 dtk tanpa event selesai → state working bersih sendiri', () => {
+    const now = T0 + 45_000;
+    const [p] = presence(run(execDone(), ev({ callId: 'x2', status: 'running', startedAt: iso(T0 + 4_000), description: 'Long running edit' })), now);
+    expect(p).toMatchObject({ boardId: 'B1', nodeId: 'c1', working: false });
+    expect(p!.action).toBeUndefined();
+  });
+
   it('execute gagal → lokasi tidak berubah, tanpa sorotan', () => {
     const now = T0 + 4000;
     const s = run(

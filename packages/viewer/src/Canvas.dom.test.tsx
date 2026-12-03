@@ -7,6 +7,7 @@ import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import { REVEAL_MS, REVEAL_SHELL_MS, REVEAL_STEP_MS, type FadePlan } from './agentEffects';
 import { Canvas } from './Canvas';
 import type { AgentPresence, PendingAgent } from './presence';
+import type { WorkingMark } from './agentWorking';
 import { dom, reducedMotion, renderUi } from './test/dom';
 import { BOARD, BOARDS, CARD, makeDoc, SLUG, type Extra } from './test/fixtures';
 
@@ -72,6 +73,40 @@ describe('Canvas — fade-in node baru dari agen', () => {
     rerender(<Canvas {...baseProps({ doc: makeDoc(2, [NEW]), fades: [plan(Date.now())] })} />);
     await mounted(NEW.id);
     expect(dom().animate).not.toHaveBeenCalled();
+  });
+});
+
+describe('Canvas — indikator agent is working', () => {
+  const mark = (over: Partial<WorkingMark>): WorkingMark => ({
+    key: 'board:B1',
+    session: 'sess0001',
+    color: 'violet',
+    tool: 'execute',
+    boardId: BOARD,
+    created: false,
+    lastAt: Date.now(),
+    expiresAt: Date.now() + 40_000,
+    ...over,
+  });
+
+  it('node dan artboard mutasi digambar sebagai halo visual, tanpa interaksi pointer; preview menyembunyikannya', () => {
+    const marks = [
+      mark({ key: `board:${BOARD}` }),
+      mark({ key: 'node:Card0001', nodeId: CARD, rect: [8, 16, 100, 40] }),
+    ];
+    const { rerender } = renderUi(<Canvas {...baseProps({ working: marks })} />);
+    const layer = document.querySelector('.agent-layer');
+    expect(layer).toHaveAttribute('aria-hidden', 'true');
+    expect(layer).toHaveClass('agent-layer');
+    expect(document.querySelector('.agent-working-board')).toHaveClass('agent-working', 'violet');
+    const node = document.querySelector('.agent-working-node');
+    expect(node).toHaveClass('agent-working', 'violet');
+    expect(node).toHaveStyle({ left: '8px', top: '16px', width: '100px', height: '40px' });
+
+    const preview = { rev: 1, label: 'Version 1', canRestore: true, onBack: vi.fn(), onRestore: vi.fn() };
+    rerender(<Canvas {...baseProps({ working: marks, preview })} />);
+    expect(document.querySelector('.agent-working-board')).toBeNull();
+    expect(document.querySelector('.agent-working-node')).toBeNull();
   });
 });
 

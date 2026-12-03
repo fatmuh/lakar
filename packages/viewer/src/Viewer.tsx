@@ -120,6 +120,7 @@ import { effectiveMode } from './themeModel';
 import { parentLayoutOf, type DesignTarget } from './designModel';
 import { measureLiveSize } from './liveGeometry';
 import { agentPresence, fadePlans, followRect, layerMarks, pendingAgents, type LayerMarkInfo } from './presence';
+import { nextWorkingExpiry, workingMarks } from './agentWorking';
 import { sheetForTab, type SheetState } from './sheet';
 import { requestCloseTab } from './tabs';
 import { getCamera, getViewState, saveCamera, saveViewState, type Camera, type PanelTab } from './viewState';
@@ -791,6 +792,16 @@ export function Viewer({ slug }: { slug: string }) {
    */
   const presence = useMemo(() => agentPresence(views, index, now), [views, index, now]);
   const marks = useMemo(() => layerMarks(presence), [presence]);
+  // Penanda working berbasis commit agen. Date.now dibaca saat event/muat dokumen memicu render; timer di bawah
+  // me-render ulang tepat pada deadline terdekat, jadi tidak ada interval permanen.
+  const [workingTick, setWorkingTick] = useState(0);
+  const working = useMemo(() => workingMarks(views, index, Date.now()), [views, index, workingTick]);
+  const workingExpiry = nextWorkingExpiry(working);
+  useEffect(() => {
+    if (workingExpiry === undefined) return;
+    const t = setTimeout(() => setWorkingTick((x) => x + 1), Math.max(1, workingExpiry - Date.now()) + 20);
+    return () => clearTimeout(t);
+  }, [workingExpiry]);
 
   // Peer room `@lakar/sync` (collab story 5): `joined` = dokumen ini memang room (slug `room-*` lokal → false).
   const room = useRoomPeers(slug);
@@ -2417,6 +2428,7 @@ export function Viewer({ slug }: { slug: string }) {
         boards={boards}
         onHugHeight={onHugHeight}
         presence={presence}
+        working={working}
         peers={roomPeers.length > 0 && !cursorsHidden ? canvasPeers : undefined}
         onCursor={room.joined ? publishPresence : undefined}
         pending={pending}

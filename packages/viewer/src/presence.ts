@@ -3,6 +3,7 @@
 // Target execute yang masih berjalan tidak ditebak dari kode: kursor tetap di lokasi terakhir dengan state working.
 import { callEndMs, callTitle, harnessLabel, whoOf, type ActivityCall, type SessionView } from './activity.js';
 import { liveSessionColors, type AgentColor, type FadePlan } from './agentEffects.js';
+import { WORKING_INDICATOR_MS } from './agentWorking.js';
 import type { NodeInfo } from './format.js';
 
 /** `[x, y, w, h]` relatif board. */
@@ -114,7 +115,9 @@ export function agentPresence(views: readonly SessionView[], index: Index, now: 
       if (loc) break;
     }
     if (!loc) continue;
-    const running = v.calls.find((c) => c.status === 'running');
+    // Running tanpa kabar tidak boleh menyala selamanya: sama seperti penanda mutasi, state working
+    // kedaluwarsa setelah WORKING_INDICATOR_MS meskipun event selesai tidak pernah tiba.
+    const running = v.calls.find((c) => c.status === 'running' && now - Date.parse(c.startedAt) < WORKING_INDICATOR_MS);
     const p: AgentPresence = {
       session: v.session.id,
       label: harnessLabel(whoOf(v.session)),

@@ -17,6 +17,8 @@ export const CALLS_MAX = 300;
 /** `model` (opsional, spec-design-batch item 4) = model agen dari header `x-lakar-model` sesi. */
 export type ActivitySession = { id: string; client?: string; agent?: string; model?: string; activeSlug?: string; createdAt: string; lastAt?: string; executes: number };
 export type CallStatus = 'running' | 'done' | 'warning' | 'error';
+/** Target mutasi dokumen yang berhasil di-commit satu call (spec-agent-working-indicator). */
+export type CallMutation = { boards?: string[]; nodes?: string[] };
 export type ActivityCall = {
   callId: string;
   session: string;
@@ -36,6 +38,8 @@ export type ActivityCall = {
   nodes?: number;
   /** Posisi `[x, y, w, h]` relatif board per id node (execute dan inspect selesai). */
   bounds?: Record<string, [number, number, number, number]>;
+  /** Commit dokumen oleh call ini (bukan dry-run); target untuk indikator agent-working. */
+  mutation?: CallMutation;
   summary?: { error: number; warning: number };
   error?: { code: string; message: string };
   /** Jendela viewer pengirim (restore, pages). */
