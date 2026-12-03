@@ -2,7 +2,7 @@
 // React (TSX) dengan modul CSS atau kelas Tailwind v4, plus file token. Master menjadi komponen React tersendiri dan
 // instance menjadi pemakaiannya (story 3). Deps hanya `@lakar/schema`, `@lakar/render`, dan tipe `@lakar/ports` (AD-17); tanpa IO.
 // Deterministik: input sama → byte sama.
-import { type IconGlyph, type LakarDocument } from '@lakar/schema';
+import { breakpointBoards, type IconGlyph, type LakarDocument } from '@lakar/schema';
 import { componentsOf, Exporter, warningsOf } from './components.js';
 import { assignClassNames, emitCssModule, emitJsx, type CodegenTarget } from './emit.js';
 import { writeComponent, writeMain, type JChild, type JComponent } from './jsx.js';
@@ -213,6 +213,9 @@ export function iconRefs(doc: LakarDocument, opts: Omit<CodegenOptions, 'target'
   const requested: TreeCtx['requested'] = new Map();
   if (opts.components === false) buildTree(doc, { nodeId: opts.nodeId }, [], requested);
   else exportModel(doc, { nodeId: opts.nodeId, componentName: opts.componentName, assetBase: opts.assetBase }, requested);
+  // Ikon hasil override breakpoint tidak tampak pada pohon base. Pindai setiap breakpoint base agar daemon/viewer
+  // me-resolve glyph yang dibutuhkan media query, bukan hanya glyph width dasar.
+  for (const bp of breakpointBoards(doc, opts.nodeId)) buildTree(doc, { nodeId: bp.id }, [], requested);
   return [...requested.values()].sort((a, b) => (a.lib === b.lib ? (a.icon < b.icon ? -1 : a.icon > b.icon ? 1 : 0) : a.lib < b.lib ? -1 : 1));
 }
 

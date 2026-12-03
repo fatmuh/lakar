@@ -1,7 +1,7 @@
 // Tes unit @lakar/codegen (matriks spec kode-2): murni, tanpa IO. Golden korpus + typecheck ada di tests/codegen.test.ts.
 import { describe, expect, it } from 'vitest';
 import { SCHEMA_VERSION, type IconGlyph, type LakarDocument } from '@lakar/schema';
-import { buildTree, declToTailwind, generateCode, tailwindThemeCss, tokensCss, type CodeElement } from './index.js';
+import { buildTree, declToTailwind, generateCode, iconRefs, tailwindThemeCss, tokensCss, type CodeElement } from './index.js';
 import { camelName, pascalName } from './names.js';
 
 type AnyNode = Record<string, unknown>;
@@ -363,6 +363,19 @@ describe('breakpoint v19: media query react-css', () => {
     expect(css).toMatch(/@media \(max-width: 390px\)[\s\S]*?padding: 32px;/);
     expect(css).toMatch(/@media \(max-width: 390px\)[\s\S]*?gap: 8px;/);
     expect(r.warnings).toContainEqual(expect.objectContaining({ code: 'breakpoint-text-override', nodeId: 'Bp390001/Text0001' }));
+  });
+
+  it('iconRefs menyertakan ikon yang hanya muncul lewat override breakpoint', () => {
+    const d = doc([{ type: 'icon', id: 'Icon0001', name: 'Star', lib: 'lucide', icon: 'star', size: 20 }]);
+    d.pages[0]!.children.push({ type: 'board', id: 'Bp390001', name: 'Phone', x: 500, y: 0, width: 390, height: 300, screen: 'landing', children: [], breakpoint: { baseId: BOARD, overrides: { Icon0001: { icon: 'heart' } } } } as never);
+    expect(iconRefs(d, { nodeId: BOARD, components: false })).toEqual([
+      { lib: 'lucide', icon: 'heart' },
+      { lib: 'lucide', icon: 'star' },
+    ]);
+    expect(iconRefs(d, { nodeId: BOARD })).toEqual([
+      { lib: 'lucide', icon: 'heart' },
+      { lib: 'lucide', icon: 'star' },
+    ]);
   });
 
   it('tanpa perubahan deklarasi tidak ada media kosong; target tailwind/komponen mendapat warning parsial jujur', () => {
