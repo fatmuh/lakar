@@ -26,6 +26,10 @@ const ident = (s: string) => {
   for (let i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) >>> 0;
   return `lk-${s.replace(/[^A-Za-z0-9_-]/g, '-')}-${h.toString(36)}`;
 };
+const cssName = (keyframesName: string) => {
+  const raw = keyframesName.startsWith('preset-') ? `lakar-${keyframesName}` : `lakar-kf-${keyframesName}`;
+  return raw.replace(/[^A-Za-z0-9_-]/g, '-');
+};
 const finite = (n: unknown): n is number => typeof n === 'number' && Number.isFinite(n);
 
 /** Satukan definisi custom/preset dengan default v17. Keyframes custom menang atas nama yang sama. */
@@ -132,7 +136,7 @@ export function compileAnimationCss(board: AnyNode, opts: AnimationCompileOption
   if (!entries.length) return { css: '', entries: [], nodes };
   const chunks: string[] = [];
   for (const [name, steps] of [...used.entries()].sort(([a], [b]) => a.localeCompare(b))) {
-    chunks.push(`@keyframes ${ident(name)}{${steps.map((s: KeyframeStep) => `${s.offset * 100}%{${stepPropsCss(s.props).join(';')}}`).join('')}}`);
+    chunks.push(`@keyframes ${cssName(name)}{${steps.map((s: KeyframeStep) => `${s.offset * 100}%{${stepPropsCss(s.props).join(';')}}`).join('')}}`);
   }
   const byNode = new Map<string, AnimationIndexEntry[]>();
   for (const e of entries) byNode.set(e.nodeId, [...(byNode.get(e.nodeId) ?? []), e]);
@@ -145,7 +149,7 @@ export function compileAnimationCss(board: AnyNode, opts: AnimationCompileOption
     };
     const rules: string[] = [];
     for (const e of list) rules.push(`--${e.hash}:${playState(e.animation, opts)}`);
-    rules.push(`animation-name:${prop((a) => ident(a.keyframesName))}`);
+    rules.push(`animation-name:${prop((a) => cssName(a.keyframesName))}`);
     rules.push(`animation-duration:${prop((a) => `${a.durationMs}ms`)}`);
     rules.push(`animation-delay:${prop(delay)}`);
     rules.push(`animation-timing-function:${prop((a) => easingCss(a.easing))}`);

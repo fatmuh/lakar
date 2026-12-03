@@ -231,6 +231,47 @@ add(b, {type:'rect', name:'Aksen', width:40, height:40, fills:[{type:'solid', co
 renameToken('colors.primary', 'colors.brand');
 ```
 
+### getKeyframes
+
+`getKeyframes(): {[name: string]: KeyframesDef}`
+
+Baca tabel keyframes animasi custom v17 apa adanya. Preset bawaan tidak tercantum; pakai presetId pada properti animations node.
+
+- Mengembalikan: {[name: string]: KeyframesDef}
+- Error: EXEC_ERROR
+
+```js
+setKeyframes({rise:{steps:[{offset:0,props:{opacity:0}},{offset:1,props:{opacity:1}}]}});
+getKeyframes();
+```
+
+### setKeyframes
+
+`setKeyframes(map: {[name: string]: KeyframesDef | null}): void`
+
+Merge definisi keyframes v17; null menghapus. Seluruh map divalidasi atomically; nama masih dirujuk tidak bisa dihapus (CONFLICT).
+
+- Mengembalikan: undefined
+- Error: SCHEMA_INVALID, CONFLICT
+
+```js
+setKeyframes({rise:{steps:[{offset:0,props:{opacity:0,translate:[0,24]}},{offset:1,props:{opacity:1,translate:[0,0]}}]}});
+```
+
+### renameKeyframe
+
+`renameKeyframe(from: string, to: string): void`
+
+Rename definisi keyframes dan update semua referensi pada node, slot, serta override instance dalam satu transaksi.
+
+- Mengembalikan: undefined
+- Error: SCHEMA_INVALID, KEYFRAME_UNKNOWN, CONFLICT
+
+```js
+setKeyframes({rise:{steps:[{offset:0,props:{opacity:0}},{offset:1,props:{opacity:1}}]}});
+renameKeyframe('rise', 'enter');
+```
+
 ### importCssVariables
 
 `importCssVariables(css: string): {tokens: {variable, token, type, status}[], modes: string[], skipped: {source, reason, detail}[]}`

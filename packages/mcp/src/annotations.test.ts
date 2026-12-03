@@ -47,9 +47,9 @@ describe('anotasi tool MCP', () => {
 
   it('pemetaan efek terkunci: baca → readOnlyHint true; tulis → destructiveHint hanya bila menghapus/menimpa isi pengguna', async () => {
     const byName = Object.fromEntries((await listTools()).map((t) => [t.name, t.annotations]));
-    const read = ['status', 'read_skill', 'list_fonts', 'list_boards', 'list_documents', 'inspect', 'screenshot', 'layout_check', 'get_selection', 'icon_search', 'photo_search', 'export_code', 'export_svg', 'visual_diff', 'list_pages', 'get_current_page', 'get_page_tree', 'list_comments', 'analyze_colors', 'analyze_typography', 'analyze_clusters'];
+    const read = ['status', 'read_skill', 'list_fonts', 'list_boards', 'list_documents', 'inspect', 'screenshot', 'list_animation_presets', 'layout_check', 'get_selection', 'icon_search', 'photo_search', 'export_code', 'export_svg', 'visual_diff', 'list_pages', 'get_current_page', 'get_page_tree', 'list_comments', 'analyze_colors', 'analyze_typography', 'analyze_clusters'];
     const write = ['open_doc', 'paste', 'import_url', 'import_image', 'export', 'undo', 'switch_page', 'create_page', 'add_comment', 'reply_to_comment', 'resolve_comment', 'fix_comment', 'set_selection'];
-    const destructive = ['execute', 'redo', 'fix_check', 'delete_comment', 'write_html'];
+    const destructive = ['execute', 'redo', 'fix_check', 'delete_comment', 'write_html', 'set_keyframes', 'set_animation'];
     expect([...read, ...write, ...destructive].sort()).toEqual(Object.keys(byName).sort());
     for (const n of read) expect(byName[n], n).toEqual({ readOnlyHint: true });
     for (const n of write) expect(byName[n], n).toEqual({ readOnlyHint: false, destructiveHint: false });

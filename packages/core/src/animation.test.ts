@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { LakarError, resolveDocument, type LakarDocument } from '@lakar/schema';
+import { LakarError, resolveDocument, type KeyframesDef, type LakarDocument } from '@lakar/schema';
 import { applyOps, beginTransaction, createDocument, recordOps, transact } from './index.js';
 
 const boardIn = () => ({ type: 'board', name: 'Home', x: 0, y: 0, width: 390, height: 844, screen: 'mobile' });
-const rise = { steps: [{ offset: 0, props: { opacity: 0, translate: [0, 24] } }, { offset: 1, props: { opacity: 1, translate: [0, 0] } }] };
+const rise: KeyframesDef = { steps: [{ offset: 0, props: { opacity: 0, translate: [0, 24] } }, { offset: 1, props: { opacity: 1, translate: [0, 0] } }] };
 const code = (fn: () => unknown): string => {
   try { fn(); } catch (e) { expect(e).toBeInstanceOf(LakarError); return (e as LakarError).code; }
   return expect.unreachable('op seharusnya melempar') as never;

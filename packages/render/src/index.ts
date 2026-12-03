@@ -250,7 +250,9 @@ export async function renderBoard(
   if (absentAssets.length) {
     return { ok: false, code: 'NOT_FOUND', assets: absentAssets, message: `aset gambar tidak bisa dimuat: ${absentAssets.join(', ')}` };
   }
-  const el = mountBoardNode(board, root, { assetBase, icons, keyframes: doc.keyframes ?? {}, ...(opts.presets ? { presets: opts.presets } : {}), ...(opts.animationMode ? { animationMode: opts.animationMode } : {}), ...(opts.animationTimeMs !== undefined ? { animationTimeMs: opts.animationTimeMs } : {}), ...(opts.prototypeAnimations !== undefined ? { prototypeAnimations: opts.prototypeAnimations } : {}) });
+  const mountOpts = { assetBase, icons, keyframes: doc.keyframes ?? {}, ...(opts.presets ? { presets: opts.presets } : {}), ...(opts.animationTimeMs !== undefined ? { animationTimeMs: opts.animationTimeMs } : {}), ...(opts.prototypeAnimations !== undefined ? { prototypeAnimations: opts.prototypeAnimations } : {}) };
+  const measureMode = opts.animationMode === 'static' ? 'measure' : opts.animationMode;
+  const el = mountBoardNode(board, root, { ...mountOpts, ...(measureMode ? { animationMode: measureMode } : {}) });
   // Bitmap efek (mesh PNG, ubin noise SVG) di-decode sebelum 2 rAF dan ukur; dipegang sampai ukur selesai.
   const effectImages = await decodeDataUrls(d, inlineDataUrls(el));
   await d.fonts.ready;
@@ -260,6 +262,13 @@ export async function renderBoard(
   const notLoaded = requests.filter((r) => (byRequest.get(fontKey(r)) ?? []).some((f) => f.status !== 'loaded' || !d.fonts.has(f)));
   if (notLoaded.length) return fontMissing(notLoaded, 'font tidak berstatus loaded');
   const measure = measureBoard(el);
+  // Mode static: ukur dulu geometri dasar, baru aktifkan style freeze/poster di pass kedua.
+  if (opts.animationMode === 'static') {
+    mountBoardNode(board, root, { ...mountOpts, animationMode: 'static' });
+    await decodeDataUrls(d, inlineDataUrls(root));
+    await nextFrame(w);
+    await nextFrame(w);
+  }
   images.length = 0;
   effectImages.length = 0;
   return { ok: true, measure };

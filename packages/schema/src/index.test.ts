@@ -20,8 +20,8 @@ describe('@lakar/schema', () => {
     expect(PACKAGE).toBe('@lakar/schema');
   });
 
-  it('enum ErrorCode AD-11 berisi 14 kode (NOT_SUPPORTED transport file, FORBIDDEN sync server)', () => {
-    expect(ErrorCode.options).toHaveLength(15);
+  it('enum ErrorCode AD-11 berisi 16 kode (NOT_SUPPORTED transport file, FORBIDDEN sync server)', () => {
+    expect(ErrorCode.options).toHaveLength(16);
     expect(ErrorCode.options).toContain('E_NO_SNAPSHOT');
     expect(ErrorCode.options).toContain('VERSION_MISMATCH');
     expect(ErrorCode.options).toContain('NOT_SUPPORTED');
@@ -79,7 +79,7 @@ describe('@lakar/schema', () => {
     expect(SCHEMA_VERSION).toBe(17);
     const doc = { schemaVersion: SCHEMA_VERSION, id: 'Dddddddd', rev: 0, pages: [{ id: 'Pppppppp', name: 'Page 1', children: [] }] };
     expect(LakarDocument.safeParse(doc).success).toBe(true);
-    expect(LakarDocument.safeParse({ ...doc, schemaVersion: 17 }).success).toBe(false);
+    expect(LakarDocument.safeParse({ ...doc, schemaVersion: 16 }).success).toBe(false);
     expect(LakarDocument.safeParse({ ...doc, schemaVersion: 10 }).success).toBe(false);
     expect(LakarDocument.safeParse({ ...doc, schemaVersion: 9 }).success).toBe(false);
     expect(LakarDocument.safeParse({ ...doc, schemaVersion: 8 }).success).toBe(false);

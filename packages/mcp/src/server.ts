@@ -387,6 +387,7 @@ export const EXECUTE_DESCRIPTION =
   "setTokenModes(['light','dark']) mode tema, board themeMode; " +
   "setFlows([{id, name, startBoardId}]|null) daftar flow prototipe (titik masuk Present), null menghapus; interaksi lewat update(id, {interactions:[{id, trigger:'tap', action:{kind:'navigate',boardId}|{kind:'back'}|{kind:'openLink',url}, transition?}]}); " +
   'getTokens() → {tokens, modes} baca token dan mode; renameToken(from, to) ganti nama token + semua ref; ' +
+  'animasi v17: getKeyframes() baca definisi custom, setKeyframes({nama:{steps:[{offset,props}]}}) tulis/hapus (null), renameKeyframe(from, to) ganti nama + semua keyframesRef; pasang pada node lewat update(id,{animations:[{presetId:\'fade\'}|{keyframesRef:\'nama\'}]}); ' +
   'importCssVariables(css) → {tokens, modes, skipped} token bertipe dari isi file CSS variables (:root + [data-theme="dark"]); ' +
   'importDtcgTokens(json) → {tokens, modes, skipped} token bertipe dari JSON W3C DTCG (grup bersarang = nama dipisah ".", mode di $extensions.mode, alias "{a.b}"); ' +
   'get(id) → NodeView; find({type?, name?: string|RegExp, within?}) → NodeView[] urutan dokumen; children(id|null) → NodeView[] anak langsung (null = board); ' +

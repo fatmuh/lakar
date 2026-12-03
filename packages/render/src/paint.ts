@@ -71,6 +71,6 @@ export function strokeOverlay(d: Document, s: StrokeLike, radius: string | undef
 export type Effects = EffectsLike;
 
 /** Terapkan `effectDecls` (opacity, blend, filter, backdrop, transform). */
-export function applyEffects(st: CSSStyleDeclaration, e: Effects, scrollY: number, filters: readonly string[] = []): void {
-  applyDecls(st, effectDecls(e, scrollY, filters));
+export function applyEffects(st: CSSStyleDeclaration, e: Effects, scrollY: number, filters: readonly string[] = [], perspective?: number): void {
+  applyDecls(st, effectDecls(e, scrollY, filters, perspective));
 }

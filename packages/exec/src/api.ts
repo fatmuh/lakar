@@ -872,7 +872,7 @@ export const API: { readonly [K in keyof LakarApi]: ApiFunction } = {
     signature: 'getKeyframes(): {[name: string]: KeyframesDef}',
     doc: 'Baca tabel keyframes animasi custom v17 apa adanya. Preset bawaan tidak tercantum; pakai presetId pada properti animations node.',
     returns: '{[name: string]: KeyframesDef}',
-    errors: [],
+    errors: ['EXEC_ERROR'],
     example: "setKeyframes({rise:{steps:[{offset:0,props:{opacity:0}},{offset:1,props:{opacity:1}}]}});\ngetKeyframes();",
     call(ctx) {
       return JSON.parse(JSON.stringify(ctx.view().keyframes ?? {})) as unknown;
@@ -896,7 +896,7 @@ export const API: { readonly [K in keyof LakarApi]: ApiFunction } = {
     doc: 'Rename definisi keyframes dan update semua referensi pada node, slot, serta override instance dalam satu transaksi.',
     returns: 'undefined',
     errors: ['SCHEMA_INVALID', 'KEYFRAME_UNKNOWN', 'CONFLICT'],
-    example: "renameKeyframe('rise', 'enter');",
+    example: "setKeyframes({rise:{steps:[{offset:0,props:{opacity:0}},{offset:1,props:{opacity:1}}]}});\nrenameKeyframe('rise', 'enter');",
     call(ctx, [from, to]) {
       mutation(ctx, () => ctx.tx.renameKeyframe(from, to));
       return undefined;

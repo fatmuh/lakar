@@ -596,7 +596,7 @@ export type EffectsLike = {
  * Efek bersama node anak: opacity (< 1), blend, filter (`filters` awal seperti drop-shadow mendahului blur;
  * σ = blur/2), backdropBlur, dan transform `translateY(-scrollY) rotate(r)` (origin tengah).
  */
-export function effectDecls(e: EffectsLike, scrollY = 0, filters: readonly string[] = []): CssDecl[] {
+export function effectDecls(e: EffectsLike, scrollY = 0, filters: readonly string[] = [], perspective?: number): CssDecl[] {
   const out: CssDecl[] = [];
   if (isNum(e.opacity) && e.opacity < 1) out.push(['opacity', String(e.opacity)]);
   if (typeof e.blend === 'string' && e.blend !== 'normal') out.push(['mix-blend-mode', e.blend]);
@@ -605,6 +605,7 @@ export function effectDecls(e: EffectsLike, scrollY = 0, filters: readonly strin
   if (filter.length) out.push(['filter', filter.join(' ')]);
   if (isNum(e.backdropBlur) && e.backdropBlur) out.push(['backdrop-filter', `blur(${e.backdropBlur / 2}px)`]);
   const transform: string[] = [];
+  if (perspective !== undefined) transform.push(`perspective(${perspective}px)`);
   if (scrollY) transform.push(`translateY(${-scrollY}px)`);
   if (isNum(e.rotation) && e.rotation) transform.push(`rotate(${e.rotation}deg)`);
   if (transform.length) out.push(['transform', transform.join(' ')], ['transform-origin', '50% 50%']);

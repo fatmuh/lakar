@@ -18,7 +18,7 @@ import { boardDecls, BOARD_DEFAULT_BACKGROUND, boxPaintDecls, childLayoutDecls, 
 import { applyDecls, applyEffects, DEFAULT_ASSET_BASE, dropShadowFilters, applyFills, strokeOverlay } from './paint.js';
 import { ellipseShape, fillLayer, pathShape, strokeSvg, type Shape } from './shape.js';
 import { iconKey, renderIconElement } from './icon.js';
-import { compileAnimationCss, type AnimationCompileMode, type PresetTable } from './animation.js';
+import { compileAnimationCss, resolveAnimation, type AnimationCompileMode, type PresetTable } from './animation.js';
 
 /** Atribut penanda node di DOM; daemon memakainya untuk screenshot elemen board. */
 export const NODE_ATTR = 'data-lakar-id';
@@ -112,7 +112,10 @@ function renderChild(d: Document, n: ChildNode, parent: Parent, ctx: RenderConte
   }
   applyDecls(el.style, childLayoutDecls(n, parent.layout, { negativeGap }));
   // Efek bersama (termasuk text/icon) + geser scrollY parent di depan rotasi.
-  applyEffects(el.style, n, parent.scrollY, filters);
+  const perspective = (n.animations ?? [])
+    .map((a) => resolveAnimation(a, ctx.keyframes, ctx.presets ?? {})?.perspective)
+    .find((v): v is number => typeof v === 'number');
+  applyEffects(el.style, n, parent.scrollY, filters, perspective);
   return el;
 }
 
