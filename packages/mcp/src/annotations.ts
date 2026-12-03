@@ -22,6 +22,7 @@ export const TOOL_EFFECTS = {
   list_documents: 'read',
   inspect: 'read',
   screenshot: 'read',
+  list_animation_presets: 'read',
   layout_check: 'read',
   get_selection: 'read',
   // Hanya mengubah seleksi canvas (state memori; dokumen tidak disentuh). Pengguna bisa menimpanya.
@@ -49,6 +50,8 @@ export const TOOL_EFFECTS = {
   // terhapus hanya node tambahan sesi ini, dan isi yang diubah langkah itu kembali ke versi sebelumnya.
   undo: 'write',
   // JS bebas: bisa menghapus atau mengubah node mana pun.
+  set_keyframes: 'destructive',
+  set_animation: 'destructive',
   execute: 'destructive',
   // Mengulang langkah execute/paste; langkah execute bisa menghapus atau menimpa node pengguna (beda dengan undo).
   redo: 'destructive',

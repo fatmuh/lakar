@@ -222,10 +222,10 @@ export function applyEdits(code: string, edits: { find: string; replace: string 
   return out;
 }
 const ScreenshotBody = z
-  .object({ boardId: z.string().optional(), nodeId: z.string().optional(), scale: z.union([z.literal(1), z.literal(2)]).optional() })
+  .object({ boardId: z.string().optional(), nodeId: z.string().optional(), scale: z.union([z.literal(1), z.literal(2)]).optional(), time: z.number().finite().min(0).max(600000).optional() })
   .strict()
   .optional();
-const SCREENSHOT_HINT = 'kirim {boardId?} (board; kosong = board pertama) ATAU {nodeId} (potret satu node), bukan keduanya; scale 1 atau 2 (default 1)';
+const SCREENSHOT_HINT = 'kirim {boardId?} (board; kosong = board pertama) ATAU {nodeId} (potret satu node), bukan keduanya; scale 1 atau 2 (default 1), time ms opsional untuk poster animasi';
 const SessionBody = z.object({ client: z.string().max(64).optional(), version: z.string().max(64).optional(), schemaVersion: z.number().int().optional() }).strict().optional();
 export const InspectBody = z.object({ id: z.string().min(1), depth: z.number().int().min(0).max(INSPECT_DEPTH_MAX).optional() }).strict();
 const ExportBody = z.object({ id: z.string().min(1).optional(), scale: z.union([z.literal(1), z.literal(2)]).optional() }).strict().optional();
@@ -802,7 +802,7 @@ export function buildServer({
     // AD-6/AD-16: render hanya menerima dokumen ter-resolve; token diselesaikan di daemon.
     const doc = resolveDocument(docOf(slug)!);
     // scale 2 = zoom review (piksel 2× bounds); default 1 = perilaku lama.
-    const scaleOpt = body?.scale === 2 ? { scale: 2 as const } : {};
+    const scaleOpt = { ...(body?.scale === 2 ? { scale: 2 as const } : {}), ...(body?.time !== undefined ? { time: body.time } : {}) };
     if (body?.nodeId !== undefined) {
       const hit = locateNode(doc, body.nodeId);
       if (!hit) throw nodeNotFound(body.nodeId, slug);
@@ -873,7 +873,7 @@ export function buildServer({
   // Export PNG ke disk (AD-11 `export`): `<dataDir>/exports/<slug>/<id>-r<rev>@<scale>x.png`, tulis atomik.
   app.post('/export', async (req, reply) => {
     const { slug } = activeDoc(req.headers[SESSION_HEADER]);
-    const body = parse(ExportBody, req.body ?? undefined, 'kirim {id?, scale?}: id board/node (default board pertama), scale 1 atau 2 (default 1)');
+    const body = parse(ExportBody, req.body ?? undefined, 'kirim {id?, scale?}: id board/node (default board pertama), scale 1 atau 2 (default 1), time ms opsional untuk poster animasi');
     const stored = docOf(slug)!;
     const doc = resolveDocument(stored);
     const id = body?.id ?? firstBoardId(doc);

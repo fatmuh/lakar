@@ -17,6 +17,7 @@ import {
   SCRIM_MIN_ALPHA,
   SPACING_VALUES,
   TOUCH_MIN,
+  ANIMATION_PRESETS,
   LAKAR_VERSION, SCHEMA_VERSION, VERSION_HINT, errorMessage, findingLine, summaryText, type ApiResult, type Finding, type FindingSummary } from '@lakar/schema';
 import { DaemonClient, formatError, type LakarTransport } from './client.js';
 import { registerFixCheckTool } from './fix-check.js';
@@ -1058,6 +1059,68 @@ export function createLakarMcpServer(backend: string | LakarTransport, opts: Lak
     },
   );
 
+
+  server.registerTool(
+    'list_animation_presets',
+    {
+      annotations: toolAnnotations('list_animation_presets'),
+      description: 'Daftar 12 preset animasi typed v17 (id, label, timing default, langkah keyframes). Preset immutable; pakai id di set_animation atau properti animations node.',
+      inputSchema: z.object({}).strict(),
+    },
+    () => guarded(async () => asText({ ok: true, data: { presets: Object.values(ANIMATION_PRESETS) } } as never)),
+  );
+
+  const AnimationTiming = z.object({
+    durationMs: z.number().int().min(1).max(600000).optional(),
+    delayMs: z.number().int().min(0).max(600000).optional(),
+    easing: z.unknown().optional(),
+    iterations: z.union([z.number().finite().min(0.01).max(1000), z.literal('infinite')]).optional(),
+    direction: z.enum(['normal', 'reverse', 'alternate', 'alternate-reverse']).optional(),
+    fillMode: z.enum(['none', 'forwards', 'backwards', 'both']).optional(),
+    trigger: z.enum(['load', 'hover', 'inView', 'prototype']).optional(),
+    posterTimeMs: z.number().finite().min(0).max(600000).optional(),
+    perspective: z.number().finite().positive().optional(),
+  }).strict();
+
+  server.registerTool(
+    'set_keyframes',
+    {
+      annotations: toolAnnotations('set_keyframes'),
+      description: 'Tulis tabel keyframes animasi custom v17: set untuk tambah/ubah definisi, null untuk hapus; rename opsional dijalankan sebelum set. Seluruh perubahan atomically.',
+      inputSchema: z.object({
+        set: z.record(z.string(), z.unknown()).optional().describe('map nama → KeyframesDef atau null'),
+        rename: z.object({ from: z.string(), to: z.string() }).strict().optional(),
+      }).strict(),
+    },
+    ({ set, rename }) => guarded(async () => {
+      const parts: string[] = [];
+      if (rename) parts.push(`renameKeyframe(${JSON.stringify(rename.from)},${JSON.stringify(rename.to)});`);
+      if (set) parts.push(`setKeyframes(${JSON.stringify(set)});`);
+      if (!parts.length) throw new Error('kirim set dan/atau rename');
+      return asText(await client.call('/execute', { code: parts.join('\n'), description: 'update animation keyframes' }));
+    }),
+  );
+
+  server.registerTool(
+    'set_animation',
+    {
+      annotations: toolAnnotations('set_animation'),
+      description: 'Ganti daftar animations pada 1–100 layer: kirim animations (array lengkap atau null) ATAU presetId+timing, bukan keduanya. Alamat komposit instance didukung.',
+      inputSchema: z.object({
+        nodeIds: z.array(z.string().min(1)).min(1).max(100),
+        animations: z.array(z.unknown()).max(8).nullable().optional(),
+        presetId: z.enum(['fade','slide-up','slide-down','slide-left','slide-right','scale','spin','float','pulse','shake','flip3d','tilt3d']).optional(),
+        timing: AnimationTiming.optional(),
+      }).strict(),
+    },
+    ({ nodeIds, animations, presetId, timing }) => guarded(async () => {
+      if ((animations !== undefined) === (presetId !== undefined)) throw new Error('kirim tepat satu: animations ATAU presetId');
+      const value = animations !== undefined ? animations : [{ presetId, ...(timing ?? {}) }];
+      const code = nodeIds.map((id) => `update(${JSON.stringify(id)}, {animations:${JSON.stringify(value)}});`).join('\n');
+      return asText(await client.call('/execute', { code, description: 'set layer animations' }));
+    }),
+  );
+
   server.registerTool(
     'screenshot',
     {
@@ -1070,14 +1133,17 @@ export function createLakarMcpServer(backend: string | LakarTransport, opts: Lak
         boardId: z.string().optional().describe('ID board dari created[] execute atau list_boards'),
         nodeId: z.string().optional().describe('ID node yang dipotret sendiri (bukan bersama boardId)'),
         scale: z.number().int().optional().describe('1 (default) atau 2 (zoom review: 2× piksel)'),
+        time: z.number().finite().min(0).max(600000).optional().describe('seek animasi ms; tanpa nilai = poster default akhir animasi'),
       }).strict(),
     },
-    ({ boardId, nodeId, scale }) =>
+    ({ boardId, nodeId, scale, time }) =>
       guarded(async () => {
         const body: Record<string, unknown> = {};
         if (boardId !== undefined) body.boardId = boardId;
         if (nodeId !== undefined) body.nodeId = nodeId;
         if (scale !== undefined) body.scale = scale;
+        if (time !== undefined) body.time = time;
+        if (time !== undefined) body.time = time;
         const r = await client.call<{ boardId: string; nodeId?: string; width: number; height: number; mimeType: string; png: string }>('/screenshot', body);
         return asResult(r, ({ png, ...meta }) => [
           { type: 'image', data: png, mimeType: 'image/png' },
