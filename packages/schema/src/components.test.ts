@@ -228,6 +228,11 @@ describe('expandInstances', () => {
     expect((at.get('Iiiiiii2/Ffffffs1')!.children as Raw[]).map((c) => c.id)).toEqual(['Iiiiiii2/Tttttt02']);
   });
 
+  it('entri override kosong warisan tetap dilaporkan yatim bila kuncinya tidak ada (kompatibilitas diagnosa)', () => {
+    const out = expandInstances(parse(docOf([master(), inst({ overrides: { Gone1234: {} } })])));
+    expect(instanceIssues(out).map((i) => [i.kind, i.key])).toEqual([['override', 'Gone1234']]);
+  });
+
   it('override yatim dan referensi basi: diabaikan dan dilaporkan sekali per instance tersimpan', () => {
     const component = {
       props: [

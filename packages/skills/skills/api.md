@@ -100,7 +100,7 @@ remove(t);
 
 `setComponent(id: string, component?: {props: [{name, type:'text'|'boolean'|'enum', default, options?, binds:[{nodeId, prop}]}], slots: [{name, nodeId}]} | null): void`
 
-Jadikan node anak (frame/text/rect/ellipse/path/icon) master komponen; tanpa component = {props:[], slots:[]} (master yang sudah ada tidak berubah). props: nama [a-z][A-Za-z0-9]*, binds menulis nilai prop ke properti node di dalam master (prop boolean + prop:'visible' menyembunyikan node). slots: frame turunan master yang isinya diganti per instance. null melepas status master: semua instancenya di-detach di commit yang sama. Sisipkan instance dengan add(parentId, {type:'instance', name, componentId: id, props?}). Variant set: update(master, {variantOf:{set, props:{axis→nilai}}}) menandai master sebagai varian (axis = prop enum-nya; satu set wajib axis sama + kombinasi unik); instance memilih lewat field variant saat add atau update(inst, {variant:{axis→nilai}}).
+Jadikan node anak (frame/text/rect/ellipse/path/icon) master komponen; tanpa component = {props:[], slots:[]} (master yang sudah ada tidak berubah). props: nama [a-z][A-Za-z0-9]*, binds menulis nilai prop ke properti node di dalam master (prop boolean + prop:'visible' menyembunyikan node). slots: frame turunan master yang isinya diganti per instance. null melepas status master: semua instancenya di-detach di commit yang sama. Sisipkan instance dengan add(parentId, {type:'instance', name, componentId: id, props?}). Variant set: update(master, {variantOf:{set, props:{axis→nilai}}}) menandai master sebagai varian (axis = prop enum-nya; satu set wajib axis sama + kombinasi unik); instance memilih lewat field variant saat add atau update(inst, {variant:{axis→nilai}}); override ikut by name-path saat berpindah dalam satu set.
 
 - Mengembalikan: undefined
 - Error: SCHEMA_INVALID, NOT_FOUND
@@ -115,9 +115,9 @@ add(b, {type:'instance', name:'Kartu promo', componentId:k, props:{title:'Promo'
 
 ### resetOverride
 
-`resetOverride(address: string, props?: string[]): void`
+`resetOverride(address: string, props?: string[], scope?: 'self'|'subtree'|'owner'): void`
 
-Hapus override isi instance: address = '<instanceId>/<idNodeMaster>' (atau ID instance untuk override akar, mis. fills); props = hanya properti itu, tanpa props = semua. Properti kembali mengikuti master. Override yatim (LC-32) juga bisa dibersihkan dengan ini.
+Hapus override isi instance: address = '<instanceId>/<idNodeMaster>' (atau ID instance untuk override akar, mis. fills); props = hanya properti itu, tanpa props = semua. scope 'self' (default) hanya entri alamat; 'subtree' entri itu + turunannya dalam master (bukan prefix string); 'owner' semua override instance itu termasuk kunci yatim. Properti kembali mengikuti master. Override yatim (LC-32) juga bisa dibersihkan dengan scope owner atau alamat persisnya.
 
 - Mengembalikan: undefined
 - Error: SCHEMA_INVALID, NOT_FOUND
@@ -551,8 +551,8 @@ add(b, {type:'frame', name:'Kartu terangkat', width:200, height:120, radius:12, 
 ## Komponen
 
 - Master = node anak biasa ber-`component` (`setComponent(id, def?)`). Instance = `{type:'instance', name, componentId, props?, position?, x?, y?}`: isinya tidak disimpan, selalu mengikuti master (ubah master → semua instance berubah, override tetap).
-- Isi instance dialamati `'<instanceId>/<idNodeMaster>'` (bersarang: `I/J/x`). `get(alamat)` = node efektif; `update(alamat, patch)` = override di instance terluar; `resetOverride(alamat, props?)` mengembalikan ke master. move/remove/replace pada isi instance → SCHEMA_INVALID.
-- Props `{name, type:'text'|'boolean'|'enum', default, options?, binds:[{nodeId, prop}]}`; nilai per instance di `props`. Slot `{name, nodeId:<frame>}`: `add('<instanceId>/<idFrameSlot>', node)` mengisi slot (isi slot = node tersimpan biasa, ID sendiri).
+- Isi instance dialamati `'<instanceId>/<idNodeMaster>'` (bersarang: `I/J/x`). `get(alamat)` = node efektif; `update(alamat, patch)` = override di instance terluar; `resetOverride(alamat, props?, scope?)` mengembalikan ke master (`'self'` default, `'subtree'` termasuk turunan layer, `'owner'` semua override instance). move/remove/replace pada isi instance → SCHEMA_INVALID.
+- Props `{name, type:'text'|'boolean'|'enum', default, options?, binds:[{nodeId, prop}]}`; nilai per instance di `props`. Slot `{name, nodeId:<frame>}`: `add('<instanceId>/<idFrameSlot>', node)` mengisi slot (isi slot = node tersimpan biasa, ID sendiri). Saat `variant`/`componentId` berpindah dalam satu variant set, override dipindah by name-path; layer tanpa padanan (mis. direname) dibuang dari peta aktif, sedang props dan isi slot tidak berubah. Kirim `overrides` eksplisit di patch yang sama untuk menimpa carry.
 - `detach(instanceId)` → node biasa ber-ID baru. Menghapus master men-detach semua instancenya di commit yang sama. Override/prop yang tidak lagi cocok dengan master diabaikan dan dilaporkan check LC-32.
 
 ```js

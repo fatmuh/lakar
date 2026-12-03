@@ -422,13 +422,15 @@ describe('carry override saat variant berpindah', () => {
       const row = tx.add(m, { type: 'frame', name: 'Row', layout: 'row' });
       const caption = tx.add(row, { type: 'text', name: 'Label', content: `${toneValue} caption`, size: 10 });
       const part = tx.add(m, { type: 'instance', name: 'Part', componentId: c });
-      tx.setComponent(m, { props: [tone], slots: [] });
+      const body = tx.add(m, { type: 'frame', name: 'Body', layout: 'column' });
+      const label = { name: 'label', type: 'text', default: `${toneValue} utama`, binds: [{ nodeId: title, prop: 'content' }] };
+      tx.setComponent(m, { props: [tone, label], slots: [{ name: 'body', nodeId: body }] });
       tx.update(m, { variantOf: { set: 'tombol', props: { tone: toneValue } } });
-      return { m, title, second, row, caption, part };
+      return { m, title, second, row, caption, part, body };
     };
     const solid = make('Tombol solid', 'solid');
     const ghost = make('Tombol ghost', 'ghost');
-    const i = tx.add(home, { type: 'instance', name: 'Tombol', componentId: solid.m });
+    const i = tx.add(home, { type: 'instance', name: 'Tombol', componentId: solid.m, props: { label: 'Keep me' } });
     const doc = tx.commit('variant fixture').doc;
     return { doc, home, c, x, solid, ghost, i };
   }
@@ -442,8 +444,10 @@ describe('carry override saat variant berpindah', () => {
       { op: 'update', id: `${f.i}/${f.solid.second}`, patch: { color: '#FF0000' } },
       { op: 'update', id: `${f.i}/${f.solid.caption}`, patch: { size: 13 } },
       { op: 'update', id: `${f.i}/${f.solid.part}/${f.x}`, patch: { content: 'nested override' } },
+      { op: 'add', parentId: `${f.i}/${f.solid.body}`, node: { type: 'text', name: 'Isi slot', content: 'slot tetap', size: 12 }, ref: 'slotText' },
     ]);
     const before = content(withOverrides.doc);
+    const slotsBefore = stored(withOverrides.doc, f.i)!.slots;
     const { done, undone, redone } = await roundTrip(withOverrides.doc, [{ op: 'update', id: f.i, patch: { variant: { tone: 'ghost' } } }]);
     expect(stored(done.doc, f.i)!.overrides).toEqual({
       [f.solid.m]: { fills: rootFill },
@@ -454,8 +458,21 @@ describe('carry override saat variant berpindah', () => {
     });
     expect(effective(done.doc, `${f.i}/${f.ghost.title}`)!.content).toBe('Judul override');
     expect(effective(done.doc, `${f.i}/${f.ghost.part}/${f.x}`)!.content).toBe('nested override');
+    // Props dan isi slot bukan override: tidak diterjemahkan, tidak dibuang.
+    expect(stored(done.doc, f.i)!.props).toEqual({ label: 'Keep me' });
+    expect(stored(done.doc, f.i)!.slots).toEqual(slotsBefore);
     expect(content(undone.doc)).toEqual(before);
     expect(content(redone.doc)).toEqual(content(done.doc));
+
+    // variant:null membawa override kembali dari master ghost ke anchor solid dengan aturan yang sama.
+    const back = await roundTrip(done.doc, [{ op: 'update', id: f.i, patch: { variant: null } }]);
+    expect(stored(back.done.doc, f.i)!.overrides).toEqual({
+      [f.solid.m]: { fills: rootFill },
+      [f.solid.title]: { content: 'Judul override' },
+      [f.solid.second]: { color: '#FF0000' },
+      [f.solid.caption]: { size: 13 },
+      [`${f.solid.part}/${f.x}`]: { content: 'nested override' },
+    });
   });
 
   it('layer yang direname di target tidak kebawa dan tetap dipulihkan persis oleh undo', async () => {
