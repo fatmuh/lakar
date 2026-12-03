@@ -75,8 +75,8 @@ describe('@lakar/schema', () => {
     expect(BoardNode.safeParse({ ...node, id: 'short' }).success).toBe(false);
   });
 
-  it('LakarDocument: schemaVersion = SCHEMA_VERSION (18) dan minimal 1 halaman; v1..v17 hanya lewat migrasi (@lakar/core)', () => {
-    expect(SCHEMA_VERSION).toBe(18);
+  it('LakarDocument: schemaVersion = SCHEMA_VERSION (19) dan minimal 1 halaman; v1..v18 hanya lewat migrasi (@lakar/core)', () => {
+    expect(SCHEMA_VERSION).toBe(19);
     const doc = { schemaVersion: SCHEMA_VERSION, id: 'Dddddddd', rev: 0, pages: [{ id: 'Pppppppp', name: 'Page 1', children: [] }] };
     expect(LakarDocument.safeParse(doc).success).toBe(true);
     expect(LakarDocument.safeParse({ ...doc, schemaVersion: 16 }).success).toBe(false);

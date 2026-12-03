@@ -23,7 +23,7 @@ add(b, {type:'icon', lib:'lucide', icon:'home', size:24, color:'#1A1A1A'});
 
 `update(id: string, patch: {...}): void`
 
-Merge dangkal properti ke node; null menghapus properti opsional. type/id/children tidak bisa diubah (ganti tipe → replace). id '<instanceId>/<idNodeMaster>' (isi instance) atau properti node pada instance (mis. fills) menjadi override instance itu; master tetap. Properti tambahan per tipe: anak position:'absolute' boleh membawa constraints:{h,v} (start|end|center|stretch|scale — perilaku saat parent di-resize lewat update); teks boleh membawa decoration:'underline'|'strikethrough'|'none' dan runs:[{start,length,style}] — gaya per rentang karakter (style subset: family/weight/style/size/lineHeight/letterSpacing/color/decoration, rentang terurut di dalam content). Patch content tanpa runs mereset rentang lama. Master boleh membawa variantOf:{set, props:{axis→nilai}} (axis = prop enum master) dan instance variant:{axis→nilai} untuk memilih varian lain dalam set componentId-nya.
+Merge dangkal properti ke node; null menghapus properti opsional. type/id/children tidak bisa diubah (ganti tipe → replace). id '<instanceId>/<idNodeMaster>' (isi instance) atau properti node pada instance (mis. fills) menjadi override instance itu; master tetap. id '<breakpointBoardId>/<idLayerBase>' menjadi override breakpoint board itu; base dan breakpoint wider tetap. Properti tambahan per tipe: anak position:'absolute' boleh membawa constraints:{h,v} (start|end|center|stretch|scale — perilaku saat parent di-resize lewat update); teks boleh membawa decoration:'underline'|'strikethrough'|'none' dan runs:[{start,length,style}] — gaya per rentang karakter (style subset: family/weight/style/size/lineHeight/letterSpacing/color/decoration, rentang terurut di dalam content). Patch content tanpa runs mereset rentang lama. Master boleh membawa variantOf:{set, props:{axis→nilai}} (axis = prop enum master) dan instance variant:{axis→nilai} untuk memilih varian lain dalam set componentId-nya.
 
 - Mengembalikan: undefined
 - Error: SCHEMA_INVALID, NOT_FOUND, ICON_UNKNOWN
@@ -117,7 +117,7 @@ add(b, {type:'instance', name:'Kartu promo', componentId:k, props:{title:'Promo'
 
 `resetOverride(address: string, props?: string[], scope?: 'self'|'subtree'|'owner'): void`
 
-Hapus override isi instance: address = '<instanceId>/<idNodeMaster>' (atau ID instance untuk override akar, mis. fills); props = hanya properti itu, tanpa props = semua. scope 'self' (default) hanya entri alamat; 'subtree' entri itu + turunannya dalam master (bukan prefix string); 'owner' semua override instance itu termasuk kunci yatim. Properti kembali mengikuti master. Override yatim (LC-32) juga bisa dibersihkan dengan scope owner atau alamat persisnya.
+Hapus override isi instance/breakpoint: address = '<instanceId>/<idNodeMaster>' (atau ID instance untuk override akar) atau '<breakpointBoardId>/<idLayerBase>'; props = hanya properti itu, tanpa props = semua. scope 'self' (default) hanya entri alamat; 'subtree' entri itu + turunannya dalam master (bukan prefix string); 'owner' semua override instance itu termasuk kunci yatim. Properti kembali mengikuti master/base+cascade wider. Override yatim (LC-32) juga bisa dibersihkan dengan scope owner atau alamat persisnya.
 
 - Mengembalikan: undefined
 - Error: SCHEMA_INVALID, NOT_FOUND
@@ -357,7 +357,7 @@ add(b, {type:'rect', name:'Kartu', width:120, height:80, radius:{$token:'radius-
 
 `get(id: string): NodeView`
 
-Baca satu node sebagai salinan datar: properti tersimpan (token apa adanya) + parentId, path (nama board→node), childIds (board/frame), measuredHeight (board height:"hug", render terakhir sebelum snippet). Melihat perubahan snippet ini. Instance dibaca tersimpan (componentId, props, overrides, slots; tanpa childIds, isi slot lewat children(instanceId)); isinya lewat alamat '<instanceId>/<idNodeMaster>' = node efektif (props/override diterapkan, id/parentId/childIds beralamat komposit).
+Baca satu node sebagai salinan datar: properti tersimpan (token apa adanya) + parentId, path (nama board→node), childIds (board/frame), measuredHeight (board height:"hug", render terakhir sebelum snippet). Melihat perubahan snippet ini. Instance dibaca tersimpan (componentId, props, overrides, slots; tanpa childIds, isi slot lewat children(instanceId)); isinya lewat alamat '<instanceId>/<idNodeMaster>' = node efektif. Layer breakpoint dibaca lewat '<breakpointBoardId>/<idLayerBase>' (override cascade diterapkan; id/parentId/childIds beralamat komposit).
 
 - Mengembalikan: NodeView
 - Error: SCHEMA_INVALID, NOT_FOUND
@@ -617,6 +617,12 @@ add(a + '/' + isi, {type:'text', name:'Catatan', content:'Diskon 20%', size:14, 
 update(k, {fills:[{type:'solid', color:'#FFFFFF'}]});
 get(a + '/' + t).content;
 ```
+
+## Breakpoint
+
+- Breakpoint board = board biasa ber-metadata `breakpoint:{baseId,overrides?}`; children tersimpan tetap kosong dan isi base digambar live pada width breakpoint. Buat lewat tool MCP create_breakpoint atau add(null,{type:'board',...,breakpoint:{baseId}}) (width unik per base, satu halaman, base bukan breakpoint).
+- Layer efektifnya dialamati `'<breakpointBoardId>/<idLayerBase>'` (lanjutan instance: `'<bp>/<instanceId>/<masterLayer>'`). `get` membaca nilai cascade; `update` menulis override ke breakpoint itu saja; `resetOverride` mengembalikan warisan base+wider. Struktur (add/move/remove/replace/duplicate di alamat virtual atau board breakpoint) ditolak — ubah struktur di base.
+- Cascade desktop-first mengikuti max-width: breakpoint lebih sempit mewarisi properti override breakpoint lebih lebar satu base, lalu menimpanya per properti. `null` pada override menghapus properti base.
 
 ## Respons execute
 

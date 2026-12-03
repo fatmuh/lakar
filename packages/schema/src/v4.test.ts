@@ -19,8 +19,8 @@ const parse = (raw: unknown): Doc => LakarDocument.parse(raw);
 const ok = (raw: unknown) => LakarDocument.safeParse(raw).success;
 
 describe('skema v4: grid', () => {
-  it('SCHEMA_VERSION 18 (v4 + … + variant set + animasi)', () => {
-    expect(SCHEMA_VERSION).toBe(18);
+  it('SCHEMA_VERSION 19 (v4 + … + variant set + animasi)', () => {
+    expect(SCHEMA_VERSION).toBe(19);
   });
 
   it('frame grid dengan semua jenis track, rows, gap sumbu, dan anak berpenempatan valid', () => {

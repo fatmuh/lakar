@@ -79,7 +79,7 @@ function invalidKeys(node: Mut, candidates: readonly string[]): string[] | 'all'
  * Terapkan `patch` (null menghapus) ke `target`. Properti yang membuat node tidak sah dikembalikan ke nilai
  * sebelumnya dan dikembalikan sebagai daftar; atribusi gagal → seluruh patch dikembalikan (AD-12: diabaikan).
  */
-function applyLenient(target: Mut, patch: Readonly<Record<string, unknown>>): string[] {
+export function applyLenient(target: Mut, patch: Readonly<Record<string, unknown>>): string[] {
   const before = new Map<string, unknown>();
   for (const [prop, value] of Object.entries(patch)) {
     if (value === undefined) continue;

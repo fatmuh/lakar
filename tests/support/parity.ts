@@ -13,7 +13,7 @@ export const withinParity = (ratio: number): boolean => Number.isFinite(ratio) &
 export type ExportFile = { path: string; contents: string };
 
 /** Baris aturan modul CSS keluaran codegen: `.kelas {` atau `.kelas::after {`. */
-const RULE_LINE = /^\.([A-Za-z_][\w-]*)(::after)? \{$/;
+const RULE_LINE = /^(\s*)\.([A-Za-z_][\w-]*)(::after)? \{$/;
 
 /**
  * Scoping CSS modules seperti bundler: setiap selektor kelas `.nama` diganti `.<scoped(nama)>`. Hanya baris
@@ -25,9 +25,10 @@ export function scopeCssModule(css: string, scoped: (name: string) => string): s
     .split('\n')
     .map((line) => {
       if (!line.endsWith('{')) return line;
+      if (/^@media \(max-width: \d+(?:\.\d+)?px\) \{$/.test(line)) return line;
       const m = RULE_LINE.exec(line);
       if (!m) throw new Error(`scopeCssModule: selektor tak dikenal ${JSON.stringify(line)}`);
-      return `.${scoped(m[1]!)}${m[2] ?? ''} {`;
+      return `${m[1]}.${scoped(m[2]!)}${m[3] ?? ''} {`;
     })
     .join('\n');
 }
@@ -37,7 +38,7 @@ export function cssModuleClasses(css: string): string[] {
   const out = new Set<string>();
   for (const line of css.split('\n')) {
     const m = RULE_LINE.exec(line);
-    if (m) out.add(m[1]!);
+    if (m) out.add(m[2]!);
   }
   return [...out];
 }

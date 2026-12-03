@@ -341,3 +341,40 @@ describe('declToTailwind dan nama', () => {
     expect(pascalName('3 cards')).toBe('Frame3Cards');
   });
 });
+
+describe('breakpoint v19: media query react-css', () => {
+  const baseChildren = [frame('Frame001', { name: 'Hero Card', layout: 'column', gap: 16, padding: 16, width: 320, fills: [{ type: 'solid', color: '#FFFFFF' }] }, [text('Text0001', 'Base title')])];
+  const responsiveDoc = () => {
+    const d = doc(baseChildren);
+    d.pages[0]!.children.push(
+      { type: 'board', id: 'Bp768001', name: 'Tablet', x: 500, y: 0, width: 768, height: 300, screen: 'landing', children: [], breakpoint: { baseId: BOARD, overrides: { Frame001: { padding: 32 } } } } as never,
+      { type: 'board', id: 'Bp390001', name: 'Phone', x: 900, y: 0, width: 390, height: 300, screen: 'landing', children: [], breakpoint: { baseId: BOARD, overrides: { Frame001: { gap: 8 }, Text0001: { content: 'Mobile title' } } } } as never,
+    );
+    return d;
+  };
+
+  it('react-css inline: aturan max-width wider→narrower, override cascade ikut di narrow, teks membuat warning', () => {
+    const r = generateCode(responsiveDoc(), { nodeId: BOARD, target: 'react-css', components: false });
+    const css = file(r, 'LandingHero.module.css');
+    expect(css).toContain('@media (max-width: 768px)');
+    expect(css).toContain('@media (max-width: 390px)');
+    expect(css.indexOf('@media (max-width: 768px)')).toBeLessThan(css.indexOf('@media (max-width: 390px)'));
+    expect(css).toMatch(/@media \(max-width: 768px\)[\s\S]*?padding: 32px;/);
+    expect(css).toMatch(/@media \(max-width: 390px\)[\s\S]*?padding: 32px;/);
+    expect(css).toMatch(/@media \(max-width: 390px\)[\s\S]*?gap: 8px;/);
+    expect(r.warnings).toContainEqual(expect.objectContaining({ code: 'breakpoint-text-override', nodeId: 'Bp390001/Text0001' }));
+  });
+
+  it('tanpa perubahan deklarasi tidak ada media kosong; target tailwind/komponen mendapat warning parsial jujur', () => {
+    const plain = doc(baseChildren);
+    plain.pages[0]!.children.push({ type: 'board', id: 'Bp390001', name: 'Phone', x: 500, y: 0, width: 390, height: 300, screen: 'landing', children: [], breakpoint: { baseId: BOARD } } as never);
+    const cssOut = file(generateCode(plain, { nodeId: BOARD, target: 'react-css', components: false }), 'LandingHero.module.css');
+    expect(cssOut).toMatch(/@media \(max-width: 390px\) \{\n  \.landingHero \{\n    width: 390px;\n  \}\n\}/);
+    expect(cssOut).not.toMatch(/@media \(max-width: 390px\)[\s\S]*?gap:/);
+    const tw = generateCode(responsiveDoc(), { nodeId: BOARD, target: 'react-tailwind', components: false });
+    expect(tw.warnings).toContainEqual(expect.objectContaining({ code: 'breakpoint-partial', nodeId: BOARD }));
+    const comps = generateCode(responsiveDoc(), { nodeId: BOARD, target: 'react-css' });
+    expect(file(comps, 'LandingHero.module.css')).toContain('@media (max-width: 390px)');
+    expect(comps.warnings).toContainEqual(expect.objectContaining({ code: 'breakpoint-text-override', nodeId: 'Bp390001/Text0001' }));
+  });
+});

@@ -1,5 +1,6 @@
 // Pipa resolusi dokumen (AD-10): satu-satunya pintu dari dokumen tersimpan ke dokumen ter-resolve.
 import { assertKeyframesKnown } from './animation.js';
+import { attachBreakpointIssues, breakpointOverrideIssues, expandBreakpoints } from './breakpoints.js';
 import { attachInstanceIssues, expandInstances, instanceIssues } from './components.js';
 import type { ExpandedDocument, LakarDocument } from './nodes.js';
 import { assertTokensKnown, resolveTokens, type ResolvedDocument } from './tokens.js';
@@ -14,7 +15,9 @@ export type ResolveDocumentOptions = {
  * 0. referensi keyframes custom dicek (KEYFRAME_UNKNOWN, v17) di dokumen tersimpan, termasuk slot/override;
  * 1. ekspansi instance (AD-12) lewat `expandInstances`: instance diurai menjadi salinan master beralamat komposit;
  *    referensi basi (override yatim dsb.) dilaporkan lewat `instanceIssues(hasil)`;
- * 2. resolve token untuk mode aktif (AD-11) lewat `resolveTokens`.
+ * 2. ekspansi breakpoint (v19) lewat `expandBreakpoints`: breakpoint board menyalin live isi base yang sudah
+ *    diekspansi, lalu menerapkan cascade override width menurun;
+ * 3. resolve token untuk mode aktif (AD-11) lewat `resolveTokens`.
  * Sebelum tahap 1, ref token di seluruh dokumen tersimpan dicek (TOKEN_UNKNOWN), termasuk di override yatim.
  *
  * Render, check, daemon, dan canvas viewer wajib memakai fungsi ini. Konsumen tidak boleh menulis ulang atau
@@ -41,7 +44,9 @@ export type ResolvedStages = {
 export function resolveDocumentStages(doc: LakarDocument, opts: ResolveDocumentOptions = {}): ResolvedStages {
   assertKeyframesKnown(doc);
   assertTokensKnown(doc);
-  const expanded = expandInstances(doc);
-  const resolved = attachInstanceIssues(resolveTokens(expanded, opts), instanceIssues(expanded));
+  const instances = expandInstances(doc);
+  const expanded = expandBreakpoints(instances);
+  const resolved = attachInstanceIssues(resolveTokens(expanded, opts), instanceIssues(instances));
+  attachBreakpointIssues(resolved, breakpointOverrideIssues(expanded));
   return { expanded, resolved };
 }

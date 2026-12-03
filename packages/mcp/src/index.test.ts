@@ -241,7 +241,11 @@ function fakeDaemon() {
       if (body.url === 'http://127.0.0.1/') return send(400, { ok: false, error: { code: 'SCHEMA_INVALID', message: 'alamat non-publik ditolak (127.0.0.1)', hint: 'pakai URL http(s) publik', retryable: false } });
       return send(200, { ok: true, data: { docId: 'Dddddddd', slug: 'a', rev: 6, created: [{ id: 'Iiiiiiii', name: 'Cool Site', path: ['Cool Site'] }], nodeId: 'Pppppppp', boardId: 'Iiiiiiii', boards: ['Iiiiiiii'], report: { kind: 'html', layers: 3, scripts: 0, dropped: [] }, page: { url: body.url, finalUrl: body.url, title: 'Cool Site' }, target: { slug: 'a', name: 'a', boardIds: ['Iiiiiiii'] } } });
     }
-    if (req.url === '/boards') return send(200, { ok: true, data: { docId: 'Dddddddd', slug: 'a', rev: 1, boards: [{ id: 'Bbbbbbbb', name: '[WIP] Home', wip: true }] } });
+    if (req.url === '/boards') return send(200, { ok: true, data: { docId: 'Dddddddd', slug: 'a', rev: 1, boards: [
+      { id: 'Bbbbbbbb', name: '[WIP] Home', page: 'Pppppppp', width: 1440, height: 900, wip: true },
+      { id: 'Bp768001', name: 'Home · 768px', page: 'Pppppppp', width: 768, height: 900, breakpoint: { baseId: 'Bbbbbbbb', overrides: { Hero00001: { padding: 24 } } } },
+      { id: 'Bp390001', name: 'Home · 390px', page: 'Pppppppp', width: 390, height: 900, breakpoint: { baseId: 'Bbbbbbbb', overrides: { Hero00001: { gap: 8 }, Text00001: { size: 14 } } } },
+    ] } });
     if (req.url === '/inspect') {
       if (body.id === 'Zzzzzzzz') return send(404, { ok: false, error: { code: 'NOT_FOUND', message: 'node Zzzzzzzz tidak ada', hint: 'pakai ID', retryable: false } });
       return send(200, { ok: true, data: { docId: 'Dddddddd', rev: 1, boardId: 'Bbbbbbbb', node: { id: body.id, bounds: [0, 0, 10, 10] } } });
@@ -297,7 +301,7 @@ describe('@lakar/mcp', () => {
     const c = await connect(url);
     const { tools } = await c.listTools();
     expect(tools.map((t) => t.name).sort()).toEqual(
-      ['execute', 'export', 'export_code', 'export_svg', 'get_selection', 'icon_search', 'import_url', 'inspect', 'layout_check', 'list_animation_presets', 'list_boards', 'list_documents', 'list_fonts', 'import_image', 'set_selection', 'open_doc', 'paste', 'write_html', 'photo_search', 'read_skill', 'redo', 'screenshot', 'status', 'undo', 'visual_diff', 'fix_check', 'list_pages', 'get_current_page', 'switch_page', 'create_page', 'get_page_tree', 'list_comments', 'add_comment', 'reply_to_comment', 'resolve_comment', 'delete_comment', 'fix_comment', 'analyze_colors', 'analyze_typography', 'analyze_clusters', 'set_keyframes', 'set_animation', 'set_interactions', 'get_interactions', 'list_flows', 'get_computed_styles', 'find_nodes', 'list_tokens'].sort(),
+      ['create_breakpoint', 'execute', 'export', 'export_code', 'export_svg', 'get_selection', 'icon_search', 'import_url', 'inspect', 'layout_check', 'list_animation_presets', 'list_boards', 'list_breakpoints', 'list_documents', 'list_fonts', 'import_image', 'set_selection', 'open_doc', 'paste', 'write_html', 'photo_search', 'read_skill', 'redo', 'screenshot', 'status', 'undo', 'visual_diff', 'fix_check', 'list_pages', 'get_current_page', 'switch_page', 'create_page', 'get_page_tree', 'list_comments', 'add_comment', 'reply_to_comment', 'resolve_comment', 'delete_comment', 'fix_comment', 'analyze_colors', 'analyze_typography', 'analyze_clusters', 'set_breakpoint_overrides', 'set_keyframes', 'set_animation', 'set_interactions', 'get_interactions', 'list_flows', 'get_computed_styles', 'find_nodes', 'list_tokens'].sort(),
     );
     expect(SERVER_VERSION).toBe(LAKAR_VERSION);
     expect(c.getServerVersion()?.version).toBe(LAKAR_VERSION);
@@ -823,6 +827,32 @@ describe('@lakar/mcp', () => {
     expect(Object.keys((shot.inputSchema as any).properties).sort()).toEqual(['boardId', 'nodeId', 'scale', 'time']);
   });
 
+  it('breakpoint tools: create menyusun execute lewat add board; set overrides merge; list merangkum cascade', async () => {
+    fake.seen.length = 0;
+    const c = await connect(url);
+    const made = await c.callTool({ name: 'create_breakpoint', arguments: { baseId: 'Bbbbbbbb', width: 390, height: 844 } });
+    expect(made.isError).toBeFalsy();
+    const createBody = fake.seen.find((x) => x.path === '/execute')!.body;
+    expect(createBody.description).toBe('Create breakpoint 390px');
+    expect(createBody.code).toContain("const baseId=\"Bbbbbbbb\"");
+    expect(createBody.code).toContain("breakpoint:{baseId}");
+    expect(createBody.code).toContain('const width=390');
+
+    fake.seen.length = 0;
+    await c.callTool({ name: 'set_breakpoint_overrides', arguments: { boardId: 'Bp390001', overrides: { Hero00001: { gap: 8, fills: null } }, merge: false } });
+    const setBody = fake.seen.find((x) => x.path === '/execute')!.body;
+    expect(setBody.code).toContain('const incoming={"Hero00001":{"gap":8,"fills":null}}');
+    expect(setBody.code).toContain('const merge=false');
+    expect(setBody.code).toContain('update(boardId,{breakpoint:meta})');
+
+    const list = await c.callTool({ name: 'list_breakpoints', arguments: {} });
+    const data = JSON.parse((list.content as any)[0].text);
+    expect(data.breakpoints).toHaveLength(2);
+    expect(data.breakpoints.find((x: any) => x.id === 'Bp390001')).toMatchObject({ baseId: 'Bbbbbbbb', baseName: '[WIP] Home', overrideCount: 2, inheritedOverrideCount: 1 });
+    expect(data.breakpoints.find((x: any) => x.id === 'Bp768001').cascade).toEqual([{ id: 'Bp768001', width: 768 }]);
+    await c.close();
+  });
+
   it('execute dengan check → JSON field lain + ringkasan + maks 20 baris temuan + baris sisa', async () => {
     const c = await connect(url);
     const r = await c.callTool({ name: 'execute', arguments: { code: 'check', description: 'uji baris temuan check' } });
@@ -1015,7 +1045,7 @@ describe('@lakar/mcp', () => {
       const r = await c2.callTool({ name: 'execute', arguments: { code: '1' } });
       expect(r.isError).toBe(true);
       expect((r.content as any)[0].text).toContain('http://127.0.0.1:1');
-      expect((await c2.listTools()).tools).toHaveLength(48);
+      expect((await c2.listTools()).tools).toHaveLength(51);
     } finally {
       await c2.close();
       await deadTransport.close();

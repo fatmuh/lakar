@@ -33,6 +33,7 @@ import {
   type SvgSpec,
 } from '@lakar/render';
 import {
+  expandBreakpoints,
   expandInstances,
   LakarError,
   visitStored,
@@ -57,7 +58,11 @@ export type CodegenWarning = {
     /** Target flutter: properti tanpa padanan, dilewati. */
     | 'flutter-unsupported'
     /** Target flutter: dipetakan mendekati (hasil bisa berbeda dari canvas). */
-    | 'flutter-approximated';
+    | 'flutter-approximated'
+    /** Override teks breakpoint tidak dapat direpresentasikan media query CSS murni. */
+    | 'breakpoint-text-override'
+    /** Sebagian breakpoint tidak dapat direpresentasikan target/lingkup codegen saat ini. */
+    | 'breakpoint-partial';
   nodeId?: string;
   message: string;
 };
@@ -202,7 +207,7 @@ export function unpositioned(n: ExpandedChildNode): ExpandedChildNode {
 
 /** Bangun pohon kode untuk board atau node `opts.nodeId`. Node tidak ada → `NOT_FOUND`. */
 export function buildTree(doc: LakarDocument, opts: TreeOptions, warnings: CodegenWarning[], requested?: TreeCtx['requested']): CodeTree {
-  const expanded = expandInstances(doc);
+  const expanded = expandBreakpoints(expandInstances(doc));
   const hit = locate(expanded, opts.nodeId);
   if (!hit) throw new LakarError('NOT_FOUND', `node ${opts.nodeId} tidak ada`, { hint: 'nodeId harus id board atau node anak di dokumen ini' });
   const name = pascalName(opts.componentName ?? hit.node.name);

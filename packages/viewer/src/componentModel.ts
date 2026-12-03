@@ -2,7 +2,7 @@
 // tersimpan (termasuk isi slot), kunci override per alamat (AD-12), props yang di-override per grup panel Design,
 // ringkasan override, op reset, label header, dan target sisip instance. Murni: tanpa DOM dan tanpa IO; semua tulis
 // tetap berupa `DocOp` untuk route ops viewer (AD-7) dengan invers dari core (AD-8).
-import { expandedNodeAt, type DocOp, type LakarDocument } from '@lakar/schema';
+import { expandedDocumentNodeAt, type DocOp, type LakarDocument } from '@lakar/schema';
 import type { Group } from './designModel.js';
 import { containsPoint, type GeoNode, type Point } from './gesture.js';
 
@@ -25,6 +25,8 @@ export type ComponentInfo = {
   instances: ReadonlyMap<string, Raw>;
   /** Semua node tersimpan (termasuk isi slot) → info. */
   stored: ReadonlyMap<string, StoredInfo>;
+  /** id board breakpoint tersimpan → node board-nya (metadata `breakpoint`). */
+  breakpoints: ReadonlyMap<string, Raw>;
 };
 
 /** Alamat komposit (`I/…`, AD-12): isi instance hasil ekspansi, bukan node tersimpan. */
@@ -47,9 +49,11 @@ export function componentInfo(doc: LakarDocument): ComponentInfo {
   const masters: MasterInfo[] = [];
   const masterById = new Map<string, MasterInfo>();
   const instances = new Map<string, Raw>();
+  const breakpoints = new Map<string, Raw>();
   const stored = new Map<string, StoredInfo>();
   doc.pages.forEach((page, pageIndex) => {
     for (const board of page.children as unknown as Raw[]) {
+      if (board.breakpoint !== undefined) breakpoints.set(board.id, board);
       const walk = (n: Raw, parentId: string | undefined) => {
         stored.set(n.id, { id: n.id, name: n.name, type: n.type, parentId, boardId: board.id });
         if (n.type === 'instance') {
@@ -79,7 +83,7 @@ export function componentInfo(doc: LakarDocument): ComponentInfo {
     }
   }
   for (const inst of instances.values()) masterById.get(inst.componentId as string)?.instances.push(inst.id);
-  return { kinds, masters, masterById, instances, stored };
+  return { kinds, masters, masterById, instances, breakpoints, stored };
 }
 const slotParent = (inst: Raw, name: string) => `?slot:${inst.id}:${name}`;
 function masterNode(doc: LakarDocument, id: string | undefined): Raw | undefined {
@@ -111,18 +115,24 @@ export function overrideKey(address: string, componentId: string): string {
   return i < 0 ? componentId : address.slice(i + 1);
 }
 
-/** Entri override (properti → nilai) instance terluar untuk alamat; undefined bila bukan instance/isi instance. */
+/** Entri override milik pemilik alamat (instance terluar atau board breakpoint); undefined untuk node biasa. */
 export function overrideEntry(info: ComponentInfo, address: string): Record<string, unknown> | undefined {
-  const inst = info.instances.get(instanceRootOf(address));
+  const root = instanceRootOf(address);
+  const bp = info.breakpoints.get(root);
+  if (bp && address !== root) {
+    const meta = (bp.breakpoint ?? {}) as { overrides?: Record<string, Record<string, unknown>> };
+    return meta.overrides?.[address.slice(root.length + 1)] ?? {};
+  }
+  const inst = info.instances.get(root);
   if (!inst) return undefined;
   const overrides = (inst.overrides ?? {}) as Record<string, Record<string, unknown>>;
   return overrides[overrideKey(address, inst.componentId as string)] ?? {};
 }
 
-/** Node efektif instance/isi instance (ref token utuh, AD-12); undefined bila alamat tidak ada atau ekspansi gagal. */
+/** Node efektif instance/isi instance/breakpoint (ref token utuh); undefined bila alamat tidak ada/ekspansi gagal. */
 export function effectiveNode(doc: LakarDocument, address: string): Raw | undefined {
   try {
-    return expandedNodeAt(doc, address)?.node as unknown as Raw | undefined;
+    return expandedDocumentNodeAt(doc, address)?.node as unknown as Raw | undefined;
   } catch {
     return undefined;
   }
@@ -134,7 +144,8 @@ export function effectiveNode(doc: LakarDocument, address: string): Raw | undefi
  * (pemanggil memakai node tersimpan) atau alamat yang tidak ada.
  */
 export function componentTarget(doc: LakarDocument, info: ComponentInfo, address: string): { stored: Raw; overrides: Record<string, unknown> | undefined } | undefined {
-  if (!isComposite(address) && info.kinds.get(address) !== 'instance') return undefined;
+  const breakpointVirtual = isComposite(address) && info.breakpoints.has(instanceRootOf(address));
+  if (!breakpointVirtual && !isComposite(address) && info.kinds.get(address) !== 'instance') return undefined;
   const stored = effectiveNode(doc, address);
   return stored ? { stored, overrides: overrideEntry(info, address) } : undefined;
 }

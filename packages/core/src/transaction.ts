@@ -25,7 +25,9 @@ import {
   TokenName,
   TokenValue,
   XY_HINT,
+  breakpointBoards,
   expandInstanceAt,
+  expandedDocumentNodeAt,
   expandedNodeAt,
   findKeyframeUses,
   isTokenValueOf,
@@ -179,6 +181,20 @@ const FORBIDDEN_PATCH_KEYS: Record<string, string> = {
 
 const CONTENT_HINT =
   'isi instance diubah lewat update(alamat, patch) (menjadi override) atau resetOverride(alamat); untuk mengubah strukturnya ubah master atau detach(instanceId); slot diisi lewat parent "<instanceId>/<frameSlot>"';
+
+const BREAKPOINT_CONTENT_HINT =
+  'Layer breakpoint berasal dari board dasar. Tambah, pindah, atau hapus layer di board dasar; di breakpoint hanya style, teks, ukuran, dan visibility yang bisa diubah sebagai override. Gunakan resetOverride untuk kembali mewarisi.';
+
+/** Board breakpoint pemilik alamat komposit (`<boardBreakpoint>/<layerBase>`), bila ada. */
+function breakpointRoot(doc: Doc, address: unknown): BoardNode | undefined {
+  if (typeof address !== 'string' || !address.includes('/')) return undefined;
+  const loc = locate(doc, address.split('/')[0]!);
+  return loc?.node.type === 'board' && loc.node.breakpoint !== undefined ? loc.node : undefined;
+}
+
+function refuseBreakpointStructure(op: string): never {
+  throw new LakarError('SCHEMA_INVALID', `${op}: struktur layer breakpoint tidak bisa diubah langsung`, { hint: BREAKPOINT_CONTENT_HINT });
+}
 
 function requireId(op: OpKind, what: string, v: unknown): string {
   if (isComposite(v)) {
@@ -618,6 +634,67 @@ export function beginTransaction(doc: Doc, opts: TransactionOptions): Transactio
     return { apply, inv };
   };
 
+  /**
+   * Siapkan override breakpoint pada alamat `<boardBreakpoint>/<layerBase>` tanpa memutasi: validasi terhadap
+   * node efektif hasil cascade, lalu tulis hanya ke map milik breakpoint board itu (bukan base/wider).
+   */
+  const prepareBreakpointOverride = (w: Doc, opName: OpKind, board: BoardNode, address: string, patch: Record<string, unknown>) => {
+    for (const key of Object.keys(patch)) {
+      if (Object.hasOwn(FORBIDDEN_PATCH_KEYS, key) || key === 'component') {
+        throw new LakarError('SCHEMA_INVALID', `${opName}: properti ${key} pada layer breakpoint ${address} tidak bisa di-override`, { hint: OVERRIDE_HINT });
+      }
+      if (!OVERRIDABLE_PROPS.includes(key)) {
+        throw new LakarError('SCHEMA_INVALID', `${opName}: properti ${key} tidak dikenal untuk override`, { hint: OVERRIDE_HINT });
+      }
+    }
+    const hit = expandedDocumentNodeAt(w, address);
+    if (!hit) {
+      throw new LakarError('NOT_FOUND', `${opName}: layer breakpoint ${address} tidak ada`, {
+        hint: 'alamat = <breakpointBoardId>/<idLayerBase> dari seleksi/inspect; layer yang dihapus di base tidak bisa dialamati',
+      });
+    }
+    const norm = implicitAbsolute(hit.parent as AnyNode | null, patch) as Record<string, unknown>;
+    mergePatch(opName, hit.node as unknown as AnyNode, norm);
+    const key = address.slice(board.id.length + 1);
+    const old = board.breakpoint?.overrides?.[key] ?? {};
+    const restore: Record<string, unknown> = {};
+    const fresh: string[] = [];
+    for (const [prop, value] of Object.entries(norm)) {
+      if (value === undefined) continue;
+      if (!Object.hasOwn(old, prop)) fresh.push(prop);
+      else if (!sameValue(old[prop], value)) restore[prop] = host.structuredClone(old[prop]);
+    }
+    const inv: DocOp[] = [];
+    if (Object.keys(restore).length) inv.push({ op: 'update', id: address, patch: restore });
+    if (fresh.length) inv.push({ op: 'resetOverride', id: address, props: fresh });
+    const apply = () => {
+      const target = locate(live(), board.id)!.node as BoardNode;
+      const meta = { ...(target.breakpoint ?? { baseId: board.breakpoint!.baseId }) };
+      const entry: Record<string, unknown> = { ...(meta.overrides?.[key] ?? {}) };
+      for (const [prop, value] of Object.entries(norm)) if (value !== undefined) entry[prop] = value;
+      meta.overrides = { ...(meta.overrides ?? {}), [key]: entry };
+      target.breakpoint = meta;
+    };
+    return { apply, inv };
+  };
+
+  /** Kunci override breakpoint yang termasuk subtree alamat efektif `key` (fallback key sendiri untuk yatim). */
+  const breakpointSubtreeKeys = (w: Doc, board: BoardNode, key: string): Set<string> => {
+    const hit = expandedDocumentNodeAt(w, `${board.id}/${key}`);
+    if (!hit) return new Set([key]);
+    const prefix = `${board.id}/`;
+    const out = new Set<string>([key]);
+    const walk = (n: { id: string; type: string; children?: readonly unknown[] }) => {
+      if (n.type !== 'frame') return;
+      for (const c of n.children as { id: string; type: string; children?: readonly unknown[] }[]) {
+        if (c.id.startsWith(prefix)) out.add(c.id.slice(prefix.length));
+        walk(c);
+      }
+    };
+    walk(hit.node as never);
+    return out;
+  };
+
   return {
     get open() {
       return work !== undefined;
@@ -630,6 +707,7 @@ export function beginTransaction(doc: Doc, opts: TransactionOptions): Transactio
     add(parentId, raw) {
       return op('add', (w, undo) => {
         if (isComposite(parentId)) {
+          if (breakpointRoot(w, parentId)) refuseBreakpointStructure('add');
           // Isi slot instance (AD-12): parent = "<instanceId>/<frameSlot>".
           const t = slotTarget(w, 'add', parentId);
           const input = parseInput('add', implicitAbsolute(t.frame, raw));
@@ -663,6 +741,7 @@ export function beginTransaction(doc: Doc, opts: TransactionOptions): Transactio
           if (input.type === 'board') {
             throw new LakarError('SCHEMA_INVALID', 'board hanya boleh menjadi anak halaman', { hint: 'pakai add(null, {type:"board",...})' });
           }
+          if (parent.node.type === 'board' && parent.node.breakpoint !== undefined) refuseBreakpointStructure('add');
           if (!isContainer(parent.node)) {
             throw new LakarError('SCHEMA_INVALID', `node ${parent.node.type} ${pid} tidak bisa punya anak`, {
               hint: 'hanya board dan frame yang bisa punya anak; tambahkan ke board atau frame',
@@ -683,6 +762,15 @@ export function beginTransaction(doc: Doc, opts: TransactionOptions): Transactio
     update(id, patch) {
       op('update', (w, undo) => {
         if (isComposite(id)) {
+          const bp = breakpointRoot(w, id);
+          if (bp) {
+            if (!isPlainObject(patch)) mergePatch('update', bp, patch);
+            const prep = prepareBreakpointOverride(w, 'update', bp, id, patch as Record<string, unknown>);
+            prep.apply();
+            prep.inv.forEach(undo);
+            recordUpdate(id, patch);
+            return;
+          }
           // Alamat komposit (AD-12) → override pada instance terluar (segmen pertama).
           const iid = id.split('/')[0]!;
           const loc = mustLocate(w, 'update', iid, 'instance');
@@ -757,6 +845,7 @@ export function beginTransaction(doc: Doc, opts: TransactionOptions): Transactio
 
     replace(id, raw) {
       op('replace', (w, undo) => {
+        if (breakpointRoot(w, id)) refuseBreakpointStructure('replace');
         const loc = mustLocate(w, 'replace', requireId('replace', 'id', id));
         if (isPlainObject(raw) && (Object.hasOwn(raw, 'id') || Object.hasOwn(raw, 'children'))) {
           throw new LakarError('SCHEMA_INVALID', 'replace: node pengganti tidak boleh membawa id atau children', {
@@ -801,6 +890,7 @@ export function beginTransaction(doc: Doc, opts: TransactionOptions): Transactio
 
     move(id, parentId, index) {
       op('move', (w, undo) => {
+        if (breakpointRoot(w, id) || breakpointRoot(w, parentId)) refuseBreakpointStructure('move');
         const loc = mustLocate(w, 'move', requireId('move', 'id', id));
         const node = loc.node;
         let dest: AnyNode[];
@@ -833,6 +923,7 @@ export function beginTransaction(doc: Doc, opts: TransactionOptions): Transactio
               hint: 'pilih parent di luar subtree node yang dipindah',
             });
           }
+          if (target.node.type === 'board' && target.node.breakpoint !== undefined) refuseBreakpointStructure('move');
           if (!isContainer(target.node)) {
             throw new LakarError('SCHEMA_INVALID', `move: node ${target.node.type} ${pid} tidak bisa punya anak`, {
               hint: 'hanya board dan frame yang bisa punya anak; pindahkan ke board atau frame',
@@ -864,6 +955,7 @@ export function beginTransaction(doc: Doc, opts: TransactionOptions): Transactio
 
     duplicate(id, patch) {
       return op('duplicate', (w, undo) => {
+        if (breakpointRoot(w, id)) refuseBreakpointStructure('duplicate');
         const loc = mustLocate(w, 'duplicate', requireId('duplicate', 'id', id));
         // Satu pintu salinan (spec-paste-id-uniqueness): ID baru untuk seluruh subtree termasuk isi slot instance;
         // bind/slot master salinan menunjuk node salinan; varian yang kombinasinya sudah dipakai dilepas dari set.
@@ -885,7 +977,13 @@ export function beginTransaction(doc: Doc, opts: TransactionOptions): Transactio
 
     remove(id) {
       op('remove', (w, undo) => {
+        if (breakpointRoot(w, id)) refuseBreakpointStructure('remove');
         const loc = mustLocate(w, 'remove', requireId('remove', 'id', id));
+        if (loc.node.type === 'board' && breakpointBoards(w, loc.node.id).length) {
+          throw new LakarError('CONFLICT', `remove: base board ${loc.node.id} masih dirujuk breakpoint`, {
+            hint: 'hapus breakpoint board yang merujuknya lebih dulu (boleh dalam transaksi yang sama), atau ubah baseId breakpoint itu',
+          });
+        }
         const masters = mastersIn(loc.node);
         const removeAt = (at: Location) => {
           // Board: parent = ID halamannya (bisa bukan halaman pertama); isi slot: alamat slot.
@@ -907,6 +1005,7 @@ export function beginTransaction(doc: Doc, opts: TransactionOptions): Transactio
 
     insert(parentId, raw, index) {
       return op('insert', (w, undo) => {
+        if (breakpointRoot(w, parentId)) refuseBreakpointStructure('insert');
         const slot = isComposite(parentId) ? slotTarget(w, 'insert', parentId) : undefined;
         const pid = parentId === null || slot ? null : requireId('insert', 'parentId', parentId);
         if (!isPlainObject(raw)) {
@@ -936,6 +1035,7 @@ export function beginTransaction(doc: Doc, opts: TransactionOptions): Transactio
         } else {
           const parent = mustLocate(w, 'insert', pid!, 'parent');
           if (raw.type === 'board') throw new LakarError('SCHEMA_INVALID', 'board hanya boleh menjadi anak halaman', { hint: 'insert(pageId | null, board)' });
+          if (parent.node.type === 'board' && parent.node.breakpoint !== undefined) refuseBreakpointStructure('insert');
           if (!isContainer(parent.node)) {
             throw new LakarError('SCHEMA_INVALID', `node ${parent.node.type} ${pid} tidak bisa punya anak`, {
               hint: 'hanya board dan frame yang bisa punya anak; sisipkan ke board atau frame',
@@ -1079,6 +1179,14 @@ export function beginTransaction(doc: Doc, opts: TransactionOptions): Transactio
         const value = r.data;
         const patch = { interactions: value };
         if (isComposite(id)) {
+          const bp = breakpointRoot(w, id);
+          if (bp) {
+            const prep = prepareBreakpointOverride(w, 'setInteractions', bp, id, patch);
+            prep.apply();
+            prep.inv.forEach(undo);
+            recordUpdate(id, patch);
+            return;
+          }
           const iid = id.split('/')[0]!;
           const loc = mustLocate(w, 'setInteractions', iid, 'instance');
           if (loc.node.type !== 'instance') throw new LakarError('NOT_FOUND', `setInteractions: isi instance ${id} tidak ada (${iid} bukan instance)`, { hint: CONTENT_HINT });
@@ -1210,6 +1318,35 @@ export function beginTransaction(doc: Doc, opts: TransactionOptions): Transactio
         }
         if (scope !== undefined && (typeof scope !== 'string' || !RESET_OVERRIDE_SCOPES.includes(scope as ResetOverrideScope))) {
           throw new LakarError('SCHEMA_INVALID', `resetOverride: scope harus 'self', 'subtree', atau 'owner', bukan ${JSON.stringify(scope)}`, { hint: RESET_HINT });
+        }
+        const bp = breakpointRoot(w, address);
+        if (bp) {
+          const key = address.slice(bp.id.length + 1);
+          const old = bp.breakpoint?.overrides;
+          if (!old) return;
+          const resetScope = (scope ?? 'self') as ResetOverrideScope;
+          const keys = resetScope === 'owner' ? new Set(Object.keys(old)) : resetScope === 'subtree' ? breakpointSubtreeKeys(w, bp, key) : new Set([key]);
+          const overrides = { ...old };
+          let changed = false;
+          for (const k of keys) {
+            const entry = overrides[k];
+            if (!entry) continue;
+            const next = { ...entry };
+            for (const prop of (props as string[] | undefined) ?? Object.keys(entry)) delete next[prop];
+            if (Object.keys(next).length === Object.keys(entry).length) continue;
+            changed = true;
+            if (Object.keys(next).length) overrides[k] = next;
+            else delete overrides[k];
+          }
+          if (!changed) return;
+          const beforeMeta = host.structuredClone(bp.breakpoint);
+          const target = locate(live(), bp.id)!.node as BoardNode;
+          const meta = { ...(target.breakpoint ?? { baseId: bp.breakpoint!.baseId }) };
+          if (Object.keys(overrides).length) meta.overrides = overrides;
+          else delete meta.overrides;
+          target.breakpoint = meta;
+          undo({ op: 'update', id: bp.id, patch: { breakpoint: beforeMeta } });
+          return;
         }
         const iid = address.split('/')[0]!;
         const loc = mustLocate(w, 'resetOverride', iid, 'instance');

@@ -19,6 +19,11 @@ export const TOOL_EFFECTS = {
   list_fonts: 'read',
   read_skill: 'read',
   list_boards: 'read',
+  list_breakpoints: 'read',
+  // Menambah satu breakpoint board baru; isi pengguna tidak ditimpa.
+  create_breakpoint: 'write',
+  // Menimpa/menghapus override pada breakpoint yang sudah ada.
+  set_breakpoint_overrides: 'destructive',
   list_documents: 'read',
   inspect: 'read',
   screenshot: 'read',

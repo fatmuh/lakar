@@ -69,3 +69,65 @@ resetOverride(i, undefined, 'owner');
     }
   }, 90_000);
 });
+
+
+describe.skipIf(!browserInstalled)('MCP breakpoint tools end-to-end', () => {
+  let d: RunningDaemon;
+  let dataDir: string;
+
+  beforeAll(async () => {
+    dataDir = await mkdtemp(join(tmpdir(), 'lakar-breakpoint-flow-'));
+    d = await startDaemon({ ...baseConfig, port: 0, dataDir, browsersPath });
+    await d.warmed;
+  }, 60_000);
+
+  afterAll(async () => {
+    await d?.close();
+    if (dataDir) await rm(dataDir, { recursive: true, force: true });
+  });
+
+  it('create_breakpoint, set_breakpoint_overrides, dan list_breakpoints bekerja di dokumen nyata', async () => {
+    const agent = new Client({ name: 'agen-breakpoint', version: '0' });
+    try {
+      const [ct, st] = InMemoryTransport.createLinkedPair();
+      await createLakarMcpServer(d.url).connect(st);
+      await agent.connect(ct);
+      expect((await agent.callTool({ name: 'open_doc', arguments: { slug: 'breakpoint-flow' } })).isError).toBeFalsy();
+      const setup = await agent.callTool({
+        name: 'execute',
+        arguments: {
+          description: 'base untuk breakpoint flow',
+          code: `const b=add(null,{type:'board',name:'Home',x:0,y:0,width:1440,height:800,screen:'landing'});
+const h=add(b,{type:'frame',name:'Hero',width:'fill',layout:'column',gap:24,padding:32});
+const t=add(h,{type:'text',name:'Title',content:'Responsive',size:48});
+({board:b,title:t});`,
+        },
+      });
+      expect(setup.isError, text(setup)).toBeFalsy();
+      const first = JSON.parse(text(setup).split('\n')[0]!);
+      const baseId = first.created.find((x: any) => x.name === 'Home').id;
+      const titleId = first.created.find((x: any) => x.name === 'Title').id;
+
+      const made = await agent.callTool({ name: 'create_breakpoint', arguments: { baseId, width: 390, height: 844 } });
+      expect(made.isError, text(made)).toBeFalsy();
+      const madeOut = JSON.parse(text(made).split('\n')[0]!);
+      const bp = madeOut.created.find((x: any) => x.name === 'Home · 390px').id;
+
+      const patched = await agent.callTool({ name: 'set_breakpoint_overrides', arguments: { boardId: bp, overrides: { [titleId]: { size: 28 } } } });
+      expect(patched.isError, text(patched)).toBeFalsy();
+      const verify = await agent.callTool({
+        name: 'execute',
+        arguments: { description: 'verifikasi override breakpoint', code: `({mobile:get('${bp}/${titleId}').size, base:get('${titleId}').size})` },
+      });
+      expect(verify.isError, text(verify)).toBeFalsy();
+      expect(JSON.parse(text(verify).split('\n')[0]!).value).toEqual({ mobile: 28, base: 48 });
+
+      const listed = await agent.callTool({ name: 'list_breakpoints', arguments: {} });
+      expect(listed.isError, text(listed)).toBeFalsy();
+      const data = JSON.parse(text(listed));
+      expect(data.breakpoints).toEqual([expect.objectContaining({ id: bp, baseId, baseName: 'Home', width: 390, overrideCount: 1, inheritedOverrideCount: 0 })]);
+    } finally {
+      await agent.close();
+    }
+  }, 90_000);
+});

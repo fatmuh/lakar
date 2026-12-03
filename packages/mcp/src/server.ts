@@ -1,4 +1,4 @@
-// Server MCP Lakar: 34 tool → HTTP lakard. Daftar lengkap dipaku di tests (daftar tool + anotasi read/write).
+// Server MCP Lakar: tool → HTTP lakard. Daftar lengkap dipaku di tests (daftar tool + anotasi read/write).
 // import_url, undo, redo, visual_diff, fix_check.
 import { McpServer, type CallToolResult } from '@modelcontextprotocol/server';
 import { z } from 'zod';
@@ -669,6 +669,119 @@ export function createLakarMcpServer(backend: string | LakarTransport, opts: Lak
     'list_boards',
     { annotations: toolAnnotations('list_boards'), description: LIST_BOARDS_DESCRIPTION, inputSchema: z.object({}).strict() },
     () => guarded(async () => asText(await client.call('/boards', {}))),
+  );
+
+
+  type BoardsData = { rev: number; boards: { id: string; name: string; page: string; width: number; height: number; breakpoint?: { baseId: string; overrides?: Record<string, Record<string, unknown>> } }[] };
+  const flatCount = (overrides: Record<string, Record<string, unknown>> | undefined) => Object.values(overrides ?? {}).reduce((n, patch) => n + Object.keys(patch).length, 0);
+
+  server.registerTool(
+    'create_breakpoint',
+    {
+      annotations: toolAnnotations('create_breakpoint'),
+      description:
+        'Buat breakpoint board baru untuk base board di dokumen aktif. Breakpoint tidak menggandakan layer: isi base digambar live pada width ini dan perubahan di dalamnya disimpan sebagai override. ' +
+        'width wajib dan unik per base; height default mengikuti base (angka atau "hug"); name default "<base> · <width>px"; x/y default place() di dekat base; page opsional = ID halaman tujuan. ' +
+        'Mengembalikan respons execute dengan created[] berisi board breakpoint baru. Cascade bersifat desktop-first (max-width): breakpoint lebih sempit mewarisi override breakpoint lebih lebar per properti.',
+      inputSchema: z
+        .object({
+          baseId: z.string().describe('ID base board biasa (bukan breakpoint)'),
+          width: z.number().positive().describe('lebar breakpoint sekaligus ambang max-width'),
+          height: z.union([z.number().nonnegative(), z.literal('hug')]).optional().describe('tinggi board; default mengikuti base'),
+          name: z.string().optional().describe('nama board; default "<base> · <width>px"'),
+          screen: z.enum(['landing', 'app', 'mobile']).optional().describe('screen board; default mengikuti base'),
+          x: z.number().optional().describe('posisi x eksplisit'),
+          y: z.number().optional().describe('posisi y eksplisit'),
+          page: z.string().optional().describe('ID halaman tujuan; default halaman aktif'),
+        })
+        .strict(),
+    },
+    (args) =>
+      guarded(async () => {
+        const js = JSON.stringify;
+        const code =
+          `const baseId=${js(args.baseId)}; const base=get(baseId);` +
+          `if (!base || base.type !== 'board') throw new Error('baseId harus ID board');` +
+          `if (base.breakpoint) throw new Error('base breakpoint harus board biasa, bukan breakpoint');` +
+          `const width=${js(args.width)}; const height=${js(args.height)} ?? base.height ?? 800;` +
+          `const pos=place(width, height, {near:baseId});` +
+          `const node={type:'board', name:${js(args.name)} ?? (base.name + ' · ' + width + 'px'), x:${js(args.x)} ?? pos.x, y:${js(args.y)} ?? pos.y, width, height, screen:${js(args.screen)} ?? base.screen ?? 'app', breakpoint:{baseId}};` +
+          `const id=add(${js(args.page)} ?? null, node);` +
+          `({id, baseId, width, name:node.name})`;
+        return asText(await client.call('/execute', { code, description: `Create breakpoint ${args.width}px` }));
+      }),
+  );
+
+  server.registerTool(
+    'set_breakpoint_overrides',
+    {
+      annotations: toolAnnotations('set_breakpoint_overrides'),
+      description:
+        'Tulis override breakpoint pada board yang sudah ada. overrides berbentuk {layerBase: {properti: nilai|null}} memakai ID layer base efektif (mis. Hero0001 atau Inst0001/Txt00001); null menghapus properti base. ' +
+        'merge true (default) menggabung per layer+properti dengan map lama; false mengganti seluruh map. Untuk menghapus satu properti override kirim properti itu lalu gunakan resetOverride lewat execute bila perlu. ' +
+        'Struktur layer tidak bisa diubah di breakpoint; tambah/pindah/hapus dilakukan di base board.',
+      inputSchema: z
+        .object({
+          boardId: z.string().describe('ID breakpoint board'),
+          overrides: z.record(z.string(), z.record(z.string(), z.unknown())).describe('map override nested'),
+          merge: z.boolean().optional().describe('gabung per layer+properti (default true); false mengganti seluruh map'),
+        })
+        .strict(),
+    },
+    (args) =>
+      guarded(async () => {
+        const code =
+          `const boardId=${JSON.stringify(args.boardId)}; const b=get(boardId);` +
+          `if (!b || b.type !== 'board' || !b.breakpoint) throw new Error('boardId harus breakpoint board');` +
+          `const incoming=${JSON.stringify(args.overrides)}; const merge=${args.merge === false ? 'false' : 'true'};` +
+          'const meta={...b.breakpoint}; const old=meta.overrides ?? {}; const next={};' +
+          'if (merge) for (const [k,p] of Object.entries(old)) next[k]={...p};' +
+          'for (const [k,p] of Object.entries(incoming)) next[k]=merge ? {...(next[k] ?? {}), ...p} : {...p};' +
+          'if (Object.keys(next).length) meta.overrides=next; else delete meta.overrides;' +
+          'update(boardId,{breakpoint:meta}); ({boardId, keys:Object.keys(next), properties:Object.values(next).reduce((n,p)=>n+Object.keys(p).length,0)})';
+        return asText(await client.call('/execute', { code, description: `Set breakpoint overrides` }));
+      }),
+  );
+
+  server.registerTool(
+    'list_breakpoints',
+    {
+      annotations: toolAnnotations('list_breakpoints'),
+      description:
+        'Daftar breakpoint board dokumen aktif: id, nama, page, width/height, baseId/baseName, jumlah override milik sendiri, jumlah override warisan wider, dan cascade width yang berlaku. ' +
+        'Kosong berarti dokumen belum punya breakpoint. Ini adalah tampilan ringkas dari field breakpoint aditif list_boards.',
+      inputSchema: z.object({}).strict(),
+    },
+    () =>
+      guarded(async () =>
+        asText(await client.call<BoardsData>('/boards', {}), (data) => {
+          const byId = new Map(data.boards.map((b) => [b.id, b] as const));
+          const bps = data.boards.filter((b) => b.breakpoint);
+          const out = bps.map((b) => {
+            const width = b.width;
+            const wider = bps.filter((x) => x.breakpoint!.baseId === b.breakpoint!.baseId && x.width >= width).sort((a, z) => z.width - a.width);
+            const inheritedKeys = new Set<string>();
+            for (const x of wider) {
+              if (x.id === b.id) continue;
+              for (const [layer, patch] of Object.entries(x.breakpoint?.overrides ?? {})) for (const prop of Object.keys(patch)) inheritedKeys.add(`${layer}|${prop}`);
+            }
+            const inherited = inheritedKeys.size;
+            return {
+              id: b.id,
+              name: b.name,
+              page: b.page,
+              width: b.width,
+              height: b.height,
+              baseId: b.breakpoint!.baseId,
+              baseName: byId.get(b.breakpoint!.baseId)?.name,
+              overrideCount: flatCount(b.breakpoint?.overrides),
+              inheritedOverrideCount: inherited,
+              cascade: wider.map((x) => ({ id: x.id, width: x.width })),
+            };
+          });
+          return JSON.stringify({ docRev: data.rev, breakpoints: out });
+        }),
+      ),
   );
 
   server.registerTool(

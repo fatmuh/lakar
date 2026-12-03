@@ -10,7 +10,7 @@ const rect = (id: string, name: string, children: N[] = [], interactions: unknow
 const nav = (id: string, boardId: string, trigger = 'click') => ({ id, trigger, action: { kind: 'navigate', boardId } });
 const board = (id: string, name: string, children: N[] = [], interactions: unknown[] = []): N => ({ type: 'board', id, name, x: 0, y: 0, width: 390, height: 844, screen: 'mobile', children, ...(interactions.length ? { interactions } : {}) });
 const doc = (boards: N[], flows?: unknown[]): LakarDocument => ({
-  schemaVersion: 18,
+  schemaVersion: 19,
   id: 'DocProto',
   rev: 0,
   tokens: {},

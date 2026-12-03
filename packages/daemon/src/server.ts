@@ -906,6 +906,8 @@ export function buildServer({
         height: HugHeights.heightOf(b, heights) ?? 0,
         ...(b.height === 'hug' ? { heightMode: 'hug' as const } : {}),
         ...(b.expectedSize ? { expectedSize: b.expectedSize } : {}),
+        // v19 aditif: provenance breakpoint untuk agen/viewer (map override ikut apa adanya).
+        ...(b.breakpoint ? { breakpoint: b.breakpoint } : {}),
         wip: b.name.startsWith(WIP_PREFIX),
         childCount: b.children.length,
       })),

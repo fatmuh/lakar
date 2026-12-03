@@ -7,6 +7,7 @@ import { z } from 'zod';
 import { LakarError } from './errors.js';
 import { ICON_LIBS, ICON_NAME_PATTERN } from './icons.js';
 import { componentIssues } from './component-issues.js';
+import { breakpointIssues } from './breakpoint-issues.js';
 import { AnimationEasing, KeyframesTable, LayerAnimations } from './animation.js';
 import { NODE_ADDRESS_PATTERN } from './selection.js';
 
@@ -40,7 +41,9 @@ import { NODE_ADDRESS_PATTERN } from './selection.js';
 // v18 (spec-prototype-interactions) memperluas trigger/transisi prototype typed (`click`, `afterDelay`, `key`,
 // smartAnimate/move/push/slideIn/slideOut) sambil mempertahankan alias input v13 (`tap`, `drag`, `slide`);
 // dokumen v17 dimigrasi identitas (`@lakar/core` MIGRATIONS[17]).
-export const SCHEMA_VERSION = 18 as const;
+// v19 (spec-breakpoints) menambah `breakpoint` opsional pada board: varian responsif overrides-only yang
+// menggambar live base board pada lebar sendiri; dokumen v18 dimigrasi identitas (`@lakar/core` MIGRATIONS[18]).
+export const SCHEMA_VERSION = 19 as const;
 
 // ---------------------------------------------------------------------------
 // Primitif
@@ -580,6 +583,17 @@ export type BoardHeight = z.infer<typeof BoardHeight>;
 /** Board ber-`height:'hug'`? (struktural: dipakai juga untuk board ter-resolve dan view). */
 export const isHugBoard = (b: { readonly height?: unknown }): boolean => b.height === 'hug';
 
+/** Metadata breakpoint board (v19): board ini menggambar isi base board live dan hanya menyimpan override. */
+export const BreakpointDef = z
+  .object({
+    /** ID base board biasa di halaman yang sama. */
+    baseId: Id,
+    /** `{layerBaseEfektif: {properti: nilai}}`; format nested sama dengan override instance. */
+    overrides: z.record(OverrideKey, z.record(OverridableKey, z.unknown())).optional(),
+  })
+  .strict();
+export type BreakpointDef = z.infer<typeof BreakpointDef>;
+
 const boardShape = {
   type: z.literal('board'),
   name: Name,
@@ -600,6 +614,8 @@ const boardShape = {
   ...interactionShape,
   /** Animasi board root (v17, amandemen: board boleh beranimasi). */
   ...animationShape,
+  /** v19: metadata breakpoint; ketiadaan = base/board biasa. */
+  breakpoint: BreakpointDef.optional(),
 };
 
 const frameShape = {
@@ -1006,6 +1022,7 @@ export const LakarDocument = z
   .superRefine((d, ctx) => {
     for (const i of tokenModeIssues(d)) ctx.addIssue({ code: 'custom', path: i.path, message: i.message });
     for (const i of componentIssues(d)) ctx.addIssue({ code: 'custom', path: i.path, message: i.message });
+    for (const i of breakpointIssues(d)) ctx.addIssue({ code: 'custom', path: i.path, message: i.message });
   });
 export type LakarDocument = z.infer<typeof LakarDocument>;
 export type ExpandedDocument = Omit<LakarDocument, 'pages'> & { pages: ExpandedPage[] };

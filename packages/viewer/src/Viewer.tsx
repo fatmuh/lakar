@@ -2012,7 +2012,7 @@ export function Viewer({ slug }: { slug: string }) {
     : undefined;
   const page = d.pages[pageIndex] ?? d.pages[0];
   // Board hug: tinggi = ukuran terukur canvas (bingkai, seleksi, ekspor), bukan `'hug'`.
-  const boards = measuredBoards((page?.children ?? []) as unknown as (TreeNode & { x: number; y: number; width: number; height: number | 'hug' })[], hugHeights);
+  const boards = measuredBoards((page?.children ?? []) as unknown as (TreeNode & { x: number; y: number; width: number; height: number | 'hug'; breakpoint?: { baseId: string } })[], hugHeights);
   const selectedInfo = selectedId ? index.get(selectedId) : undefined;
   const highlight: Highlight | undefined =
     selectedInfo && inspect?.state === 'ok' && inspect.value.node.id === selectedId && inspect.value.node.bounds

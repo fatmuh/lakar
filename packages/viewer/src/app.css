@@ -2246,6 +2246,13 @@ button.panel-tab:hover {
 .board-label.active {
   color: var(--accent);
 }
+.board-breakpoint-badge {
+  margin-left: 6px;
+  padding-left: 6px;
+  border-left: 1px solid var(--border);
+  color: var(--text-tertiary);
+  font-size: 10px;
+}
 .board {
   position: absolute;
   background: #ffffff;

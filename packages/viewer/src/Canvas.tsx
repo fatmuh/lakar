@@ -48,7 +48,7 @@ import { pinchCamera, pointerIntent, TAP_SLOP, type Point } from './sheet';
 import type { Camera } from './viewState';
 
 /** Board kanvas: `height` selalu angka (board `height:'hug'` = tinggi terukur, `hug: true`; boardHeight.ts). */
-export type CanvasBoard = { id: string; name: string; x: number; y: number; width: number; height: number; hug?: true | undefined; section?: string | undefined };
+export type CanvasBoard = { id: string; name: string; x: number; y: number; width: number; height: number; hug?: true | undefined; section?: string | undefined; breakpoint?: { baseId: string } | undefined };
 export type Highlight = { boardId: string; bounds?: [number, number, number, number] };
 /**
  * Permintaan Follow agent: geser kamera ke board ini (sekali per `nonce`). `rect` (relatif board) = wilayah node baru
@@ -1413,6 +1413,11 @@ export function Canvas({
               style={{ left, top: top - 18, maxWidth: Math.max(40, bw * cam.z) }}
             >
               {b.name}
+              {b.breakpoint && (
+                <span className="board-breakpoint-badge" title={`Breakpoint of ${boards.find((x) => x.id === b.breakpoint!.baseId)?.name ?? b.breakpoint.baseId} at ${b.width}px`}>
+                  ↳ {boards.find((x) => x.id === b.breakpoint!.baseId)?.name ?? b.breakpoint.baseId} · {b.width}px
+                </span>
+              )}
             </div>
             {genBy && (
               <div key={`gen:${genBy.session}`} className={`agent-generating ${genBy.color}`} aria-hidden="true" style={{ left: left - 2, top: top - 22, maxWidth: Math.max(80, bw * cam.z + 4) }}>

@@ -213,3 +213,72 @@ describe('target sisip instance', () => {
     expect(instanceNode({ id: 'TagAAAAA', name: 'Tag' })).toEqual({ type: 'instance', name: 'Tag', componentId: 'TagAAAAA' });
   });
 });
+
+
+describe('breakpoint board virtual editing', () => {
+  function responsiveDoc(): LakarDocument {
+    return {
+      schemaVersion: 19,
+      id: 'DocBkpt1',
+      rev: 0,
+      pages: [
+        {
+          id: 'PageAAAA',
+          name: 'Page 1',
+          children: [
+            {
+              id: 'Base0001',
+              type: 'board',
+              name: 'Home',
+              x: 0,
+              y: 0,
+              width: 1440,
+              height: 800,
+              screen: 'app',
+              children: [
+                {
+                  id: 'CardAAAA',
+                  type: 'frame',
+                  name: 'Card',
+                  component: { props: [], slots: [] },
+                  children: [{ id: 'TitleAAA', type: 'text', name: 'Title', content: 'Hi', size: 12 }],
+                },
+                {
+                  id: 'RowAAAAA',
+                  type: 'frame',
+                  name: 'Row',
+                  layout: 'row',
+                  children: [{ id: 'InstAAAA', type: 'instance', name: 'Digital products', componentId: 'CardAAAA' }],
+                },
+              ],
+            },
+            {
+              id: 'Bp390001',
+              type: 'board',
+              name: 'Home phone',
+              x: 900,
+              y: 0,
+              width: 390,
+              height: 400,
+              screen: 'mobile',
+              breakpoint: { baseId: 'Base0001', overrides: { RowAAAAA: { gap: 8 }, 'InstAAAA/TitleAAA': { content: 'Phone' } } },
+              children: [],
+            },
+          ],
+        },
+      ],
+    } as unknown as LakarDocument;
+  }
+
+  it('componentTarget membaca node virtual breakpoint dan override milik board breakpoint', () => {
+    const d = responsiveDoc();
+    const info = componentInfo(d);
+    expect(info.breakpoints.has('Bp390001')).toBe(true);
+    const row = componentTarget(d, info, 'Bp390001/RowAAAAA');
+    expect(row?.stored).toMatchObject({ id: 'Bp390001/RowAAAAA', type: 'frame', gap: 8 });
+    expect(row?.overrides).toEqual({ gap: 8 });
+    const nested = componentTarget(d, info, 'Bp390001/InstAAAA/TitleAAA');
+    expect(nested?.stored).toMatchObject({ content: 'Phone' });
+    expect(nested?.overrides).toEqual({ content: 'Phone' });
+  });
+});
