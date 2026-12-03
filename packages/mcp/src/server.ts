@@ -526,7 +526,37 @@ export const CREATE_PAGE_DESCRIPTION =
 export const PAGE_TREE_DESCRIPTION =
   'Outline ringkas pohon node sebuah halaman (default halaman aktif sesi; page = nama/id): per node {id, type, name, x?, y?, width?, height?, content?, commentCount?} ' +
   `lalu children sampai depth (0–6, default 2); lebih dalam → childCount + truncated:true. Lebih hemat token daripada inspect per board — ` +
-  'pakai untuk melihat struktur halaman, lalu inspect/screenshot board tertentu untuk detail. commentCount = thread komentar terbuka di node (list_comments).';
+  'pakai untuk melihat struktur halaman, lalu inspect/screenshot board tertentu untuk detail. commentCount = thread komentar terbuka di node (list_comments). ' +
+  'Ekspansi instance terlihat: root instance diberi instance:{componentId, componentName?, variant?, propCount?} dan node hasil ekspansi virtual:true. ' +
+  "format:'outline' (pilihan) menghasilkan teks indentasi dua spasi yang jauh lebih hemat token — pakai untuk orientasi cepat; " +
+  'maxNodes (1–5000, default 1000) membatasi emisi depth-first dengan truncatedReasons; stats selalu menyertakan total nodeCount.';
+
+/** Deskripsi tool `get_computed_styles` (spec-perceptual-parity P0). */
+export const GET_COMPUTED_STYLES_DESCRIPTION =
+  'Nilai efektif (computed) 1–20 node sekaligus setelah ekspansi instance (props/overrides/slot) dan resolusi token: ' +
+  '{docId, slug, rev, nodes:[{requestedId, address, id, type, name, pageId, boardId, mode, path, virtual?, bounds?, node, tokenSources?, component?}], missing?, truncated?, truncatedFields?}. ' +
+  'tokenSources = provenance per properti: token + nilai mentah per mode, sehingga agen tidak perlu menebak token apa yang dipakai node. ' +
+  'ids menerima alamat komposit <instanceId>/<idNodeMaster> untuk isi instance; mode opsional memaksa satu mode token. ' +
+  'includeBounds:false = tanpa render-measure (jauh lebih cepat) — pakai saat hanya butuh style/warna/font, bukan geometri terukur. ' +
+  'id yang tidak ada masuk missing (bukan error); error hanya bila semua id tidak ada.';
+
+/** Deskripsi tool `find_nodes` (spec-perceptual-parity P0). */
+export const FIND_NODES_DESCRIPTION =
+  'Cari node di seluruh dokumen aktif (atau dalam scope within) berdasarkan kombinasi kriteria AND: type, name, text (substring case-insensitive), ' +
+  'token (nama token yang direferensikan), props (dot-path → nilai eksak pada node terekspansi sebelum token di-resolve — {$token} terlihat), ' +
+  'styles (dot-path → nilai eksak pada nilai efektif setelah token di-resolve). ' +
+  'Hasil: {docId, slug, rev, query, total, truncated, nodes:[{address, id, type, name, pageId, boardId, mode, path, virtual?, matched, preview?, bounds?}]} — ' +
+  'total = jumlah penuh walau limit memotong (truncated:true). Tanpa kriteria apa pun → error VALIDATION. ' +
+  'Bedanya dari execute("find(...)"): lintas halaman, lintas board, alamat komposit instance, dan kriteria token/style — execute.find tetap untuk kueri in-page cepat.';
+
+/** Deskripsi tool `list_tokens` (spec-perceptual-parity P1). */
+export const LIST_TOKENS_DESCRIPTION =
+  'Introspeksi token desain dokumen aktif: {docId, slug, rev, modes, count, tokens:[{name, type, value, effective, uses?}]}. ' +
+  'value = nilai mentah per mode (modes = daftar mode dokumen; effective = nilai mode pertama — pembanding cepat). ' +
+  'includeUses:true menambah uses:{count, nodes:[{id, type, name, props, virtual?}]} — node yang mereferensikan token lewat properti, override instance, props, atau isi slot; ' +
+  'token tak terpakai tetap muncul dengan count 0. Pakai untuk audit konsistensi desain dan menemukan token yatim sebelum refactor.';
+
+
 
 /** Deskripsi tool `list_comments` (story 9.3). */
 export const LIST_COMMENTS_DESCRIPTION =
@@ -850,12 +880,85 @@ export function createLakarMcpServer(backend: string | LakarTransport, opts: Lak
       inputSchema: z.object({
         page: z.string().optional().describe('nama atau id halaman; kosongkan untuk halaman aktif sesi'),
         depth: z.number().int().min(0).max(6).optional().describe('kedalaman anak 0–6 (default 2)'),
+        format: z.enum(['json', 'outline']).optional().describe("json (default) atau 'outline' — teks indentasi hemat token untuk orientasi cepat"),
+        maxNodes: z.number().int().min(1).max(5000).optional().describe('budget node depth-first 1–5000 (default 1000); sisanya truncated dengan truncatedReasons'),
       }).strict(),
     },
-    ({ page, depth }) =>
+    (args) =>
       guarded(async () => {
-        const body = Object.fromEntries(Object.entries({ page, depth }).filter(([, v]) => v !== undefined));
-        return asText(await client.call('/pages/tree', body));
+        const body = Object.fromEntries(Object.entries(args).filter(([, v]) => v !== undefined));
+        type TreeData = { outline?: string } & Record<string, unknown>;
+        const r = await client.call<TreeData>('/pages/tree', body);
+        // Format outline: JSON meta (tanpa field outline) lalu teks outline mentah — indentasi tetap terbaca.
+        return asResult(r, ({ outline, ...rest }) =>
+          outline !== undefined
+            ? [
+                { type: 'text' as const, text: JSON.stringify(rest) },
+                { type: 'text' as const, text: outline },
+              ]
+            : [{ type: 'text' as const, text: JSON.stringify(rest) }],
+        );
+      }),
+  );
+
+  // Persepsi baca-saja (spec-perceptual-parity): nilai efektif node, query, dan introspeksi token.
+  server.registerTool(
+    'get_computed_styles',
+    {
+      annotations: toolAnnotations('get_computed_styles'),
+      description: GET_COMPUTED_STYLES_DESCRIPTION,
+      inputSchema: z.object({
+        ids: z.array(z.string()).min(1).max(20).describe('1–20 id node/board atau alamat komposit <instanceId>/<idNodeMaster>'),
+        mode: z.string().optional().describe('paksa satu mode token untuk semua hasil (default themeMode board / mode pertama dokumen)'),
+        includeBounds: z.boolean().optional().describe('false = tanpa render-measure: hanya style statis, jauh lebih cepat (default true)'),
+      }).strict(),
+    },
+    (args) =>
+      guarded(async () => {
+        const body = Object.fromEntries(Object.entries(args).filter(([, v]) => v !== undefined));
+        return asText(await client.call('/viewer/computed-styles', body));
+      }),
+  );
+
+  server.registerTool(
+    'find_nodes',
+    {
+      annotations: toolAnnotations('find_nodes'),
+      description: FIND_NODES_DESCRIPTION,
+      inputSchema: z.object({
+        type: z.union([z.enum(['board', 'frame', 'text', 'rect', 'ellipse', 'path', 'icon', 'instance']), z.array(z.enum(['board', 'frame', 'text', 'rect', 'ellipse', 'path', 'icon', 'instance'])).min(1)]).optional().describe('tipe node (atau array); instance cocok dengan root instance'),
+        name: z.string().optional().describe('substring nama node, case-insensitive'),
+        text: z.string().optional().describe('substring text content, case-insensitive'),
+        token: z.string().optional().describe('nama token, mis. colors.brand — node yang mereferensikannya (matched menyebut propertinya)'),
+        props: z.record(z.string(), z.unknown()).optional().describe('dot-path → nilai eksak pada node setelah ekspansi instance SEBELUM token di-resolve ({$token} terlihat)'),
+        styles: z.record(z.string(), z.unknown()).optional().describe('dot-path → nilai eksak pada nilai resolved/effective, mis. {"fills.0.color":"#0057FF"}'),
+        within: z.string().optional().describe('id page/board/node atau alamat instance; default seluruh dokumen aktif'),
+        includeBounds: z.boolean().optional().describe('true = ukur bounds (measure sekali per board); default false tetap murah'),
+        limit: z.number().int().min(1).max(200).optional().describe('maks hasil 1–200 (default 50); total tetap jumlah penuh'),
+      }).strict(),
+    },
+    (args) =>
+      guarded(async () => {
+        const body = Object.fromEntries(Object.entries(args).filter(([, v]) => v !== undefined));
+        return asText(await client.call('/viewer/find-nodes', body));
+      }),
+  );
+
+  server.registerTool(
+    'list_tokens',
+    {
+      annotations: toolAnnotations('list_tokens'),
+      description: LIST_TOKENS_DESCRIPTION,
+      inputSchema: z.object({
+        type: z.enum(['color', 'radius', 'spacing', 'container', 'breakpoint', 'fontFamily', 'fontWeight', 'fontSize', 'lineHeight', 'letterSpacing']).optional().describe('batasi satu tipe token'),
+        includeUses: z.boolean().optional().describe('true = scan usage token → node/properti (default false: sangat murah)'),
+        maxUses: z.number().int().min(1).max(100).optional().describe('maks entri uses.nodes per token 1–100 (default 20; count tetap total)'),
+      }).strict(),
+    },
+    (args) =>
+      guarded(async () => {
+        const body = Object.fromEntries(Object.entries(args).filter(([, v]) => v !== undefined));
+        return asText(await client.call('/viewer/tokens', body));
       }),
   );
 

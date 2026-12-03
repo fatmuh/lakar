@@ -22,6 +22,7 @@ import { iconRefs, parseCssVariables } from '@lakar/render';
 import {
   ANIMATION_PRESETS,
   LAKAR_VERSION,
+  type AnyNode,
   LakarError,
   SCHEMA_VERSION,
   SLUG_PATTERN,
@@ -36,7 +37,7 @@ import {
 import { RETIRED_SKILLS, SKILL_NAMES, SKILLS_DIR, listSkills, readSkill } from '@lakar/skills';
 import { z } from 'zod';
 import { CLUSTERS_HINT, ClustersBody, SCOPE_HINT, ScopeBody, analyzeClusters, analyzeColors, analyzeTypography, requireBoard } from './analyze.js';
-import { CreateBody as PageCreateBody, SwitchBody, TreeBody, outlineNode, pageSummary, resolvePageRef } from './agent-pages.js';
+import { CreateBody as PageCreateBody, SwitchBody, TREE_MAXNODES_DEFAULT, TreeBody, buildPageTree, pageSummary, resolvePageRef } from './agent-pages.js';
 import { AgentSteps, BODY_HINT as STEPS_HINT, FIX_FORWARD, StepsBody, laterAuthor } from './agent-undo.js';
 import { EXPORT_CODE_HINT, EXPORT_SVG_HINT, ExportCodeBody, ExportSvgBody, exportGlyphs, exportSvgNode, type CodeExportOptions } from './code-export.js';
 import { slugify } from './files.js';
@@ -530,14 +531,18 @@ export class FileTransport {
             return { page: resolved.pages[i]!, index: i };
           })();
     const depth = body.depth ?? INSPECT_DEPTH_DEFAULT;
-    let truncated = false;
-    const comments = openCommentCounts(doc);
-    const children = page.children.map((b) => {
-      const r = outlineNode(b, depth, comments);
-      truncated ||= r.truncated;
-      return r.node;
-    });
-    return { docId: doc.id, rev: doc.rev, page: pageSummary(page, index), children, ...(truncated ? { truncated: true, depth } : {}) };
+    const maxNodes = body.maxNodes ?? TREE_MAXNODES_DEFAULT;
+    const format = body.format ?? 'json';
+    const tree = buildPageTree({ stored: doc, page: page as unknown as { id: string; name: string; children: readonly AnyNode[] }, depth, format, maxNodes, comments: openCommentCounts(doc) });
+    return {
+      docId: doc.id,
+      rev: doc.rev,
+      page: pageSummary(page, index),
+      children: tree.children,
+      stats: tree.stats,
+      ...(tree.outline !== undefined ? { outline: tree.outline } : {}),
+      ...(tree.truncated ? { truncated: true, depth, truncatedReasons: tree.truncatedReasons } : {}),
+    };
   }
 
   // -------------------------------------------------------------------------

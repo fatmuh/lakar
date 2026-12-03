@@ -109,22 +109,53 @@ type Expander = {
   setBoard(id: string): void;
 };
 
-/** Pabrik ekspansi untuk satu dokumen yang lolos `componentIssues`. */
-function expander(doc: Doc): Expander {
-  const masters = new Map<string, ChildNode & { component: ComponentDef }>();
+type MasterNode = ChildNode & { component: ComponentDef };
+
+type MasterIndex = {
+  masters: Map<string, MasterNode>;
+  /** v16: indeks variant set → kombinasi axis → master (kunci = entri diurut, sama seperti comboKey di component-issues). */
+  variantSets: Map<string, Map<string, MasterNode>>;
+};
+
+/** Kunci kombinasi axis varian: entri diurut supaya {a:1,b:2} ≡ {b:2,a:1}. */
+const variantKey = (props: Record<string, string>) => Object.keys(props).sort().map((k) => `${k}=${props[k]}`).join('\n');
+
+/** Indeks master dokumen (id → node) + variant set-nya; dipakai ekspansi dan introspeksi baca-saja. */
+function masterIndex(doc: Doc): MasterIndex {
+  const masters = new Map<string, MasterNode>();
   visitStored(doc, ({ node }) => {
-    if (node.component !== undefined) masters.set(node.id as string, node as unknown as ChildNode & { component: ComponentDef });
+    if (node.component !== undefined) masters.set(node.id as string, node as unknown as MasterNode);
   });
-  // v16: indeks variant set → kombinasi axis → master (kunci = entri diurut, sama seperti comboKey di component-issues).
-  const variantSets = new Map<string, Map<string, ChildNode & { component: ComponentDef }>>();
+  const variantSets = new Map<string, Map<string, MasterNode>>();
   for (const m of masters.values()) {
     const vo = (m as { variantOf?: { set: string; props: Record<string, string> } }).variantOf;
     if (!vo) continue;
-    const key = Object.keys(vo.props).sort().map((k) => `${k}=${vo.props[k]}`).join('\n');
-    const s = variantSets.get(vo.set) ?? new Map<string, ChildNode & { component: ComponentDef }>();
+    const key = variantKey(vo.props);
+    const s = variantSets.get(vo.set) ?? new Map<string, MasterNode>();
     if (!variantSets.has(vo.set)) variantSets.set(vo.set, s);
     s.set(key, m);
   }
+  return { masters, variantSets };
+}
+
+/**
+ * Master yang dipakai instance `inst` sesudah pemilihan varian (v16) — persis langkah pemilihan master di
+ * ekspansi: anchor = master `componentId`; bila instance menyebut `variant` dan anchor bagian variant set,
+ * master yang kombinasi axis-nya cocok menggantikannya (fallback anchor). `undefined` bila `componentId`
+ * tidak merujuk master. Baca-saja untuk introspeksi (spec-perceptual-parity); tanpa validasi struktural.
+ */
+export function masterForInstance(doc: Doc, inst: { componentId: string; variant?: Record<string, string> | undefined }): MasterNode | undefined {
+  const { masters, variantSets } = masterIndex(doc);
+  const anchor = masters.get(inst.componentId);
+  if (!anchor) return undefined;
+  const vo = (anchor as { variantOf?: { set: string } }).variantOf;
+  if (inst.variant && vo) return variantSets.get(vo.set)?.get(variantKey(inst.variant)) ?? anchor;
+  return anchor;
+}
+
+/** Pabrik ekspansi untuk satu dokumen yang lolos `componentIssues`. */
+function expander(doc: Doc): Expander {
+  const { masters, variantSets } = masterIndex(doc);
   const issues: InstanceIssue[] = [];
   let count = 0;
   let boardId = '';

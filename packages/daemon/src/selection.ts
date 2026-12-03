@@ -92,17 +92,20 @@ type AnyNode = { id: string; name: string; type?: string; children?: readonly An
 
 /**
  * Ringkasan murni: alamat yang ditemukan di dokumen tersimpan → node (tipe, nama, board, bounds dari `measured`
- * per board bila ada); sisanya (node terhapus, alamat komposit yang belum bisa diurai) → `missing`.
+ * per board bila ada); sisanya (node terhapus) → `missing`. Alamat komposit (`/`) dicari di `expanded`
+ * (dokumen ter-resolve/ekspansi, spec-perceptual-parity) sehingga deep-selection isi instance tidak lagi
+ * dilaporkan missing; tipe/nama node komposit berasal dari salinan hasil ekspansi.
  */
 export function summarizeSelection(
   doc: { pages: readonly { id: string; name: string; children: readonly AnyNode[] }[] },
   addresses: readonly string[],
   measured: ReadonlyMap<string, ReadonlyMap<string, BoundsTuple>> = new Map(),
+  expanded?: { pages: readonly { id: string; name: string; children: readonly AnyNode[] }[] },
 ): SelectionSummary {
   const nodes: SelectedNode[] = [];
   const missing: string[] = [];
   for (const address of addresses) {
-    const hit = address.includes('/') ? undefined : locateNode(doc, address);
+    const hit = address.includes('/') ? (expanded ? locateNode(expanded, address) : undefined) : locateNode(doc, address);
     if (!hit) {
       missing.push(address);
       continue;
@@ -204,17 +207,19 @@ export function registerSelectionRoutes(app: FastifyInstance, { docs, store, ses
     const stored = await loadDoc(slug);
     const e = selections.get(slug);
     const addresses = e?.addresses ?? [];
-    const first = summarizeSelection(stored, addresses);
+    // Dokumen ter-resolve untuk alamat komposit isi instance (spec-perceptual-parity F3): deep-selection valid.
+    const resolved = addresses.some((a) => a.includes('/')) ? resolveDocument(stored) : undefined;
+    const first = summarizeSelection(stored, addresses, new Map(), resolved);
     const measured = new Map<string, Map<string, BoundsTuple>>();
     const unmeasured: Unmeasured[] = [];
     if (first.nodes.length) {
-      const resolved = resolveDocument(stored);
+      const forMeasure = resolved ?? resolveDocument(stored);
       for (const boardId of new Set(first.nodes.map((n) => n.boardId))) {
-        const board = findBoard(resolved, boardId);
+        const board = findBoard(forMeasure, boardId);
         if (!board) continue;
         try {
           assertIcons(board);
-          const m = await render.measure(resolved, boardId, { allowGlyphs: glyphScan(board).allowGlyphs });
+          const m = await render.measure(forMeasure, boardId, { allowGlyphs: glyphScan(board).allowGlyphs });
           measured.set(boardId, boundsMap(boardId, m));
         } catch (err) {
           const code = err instanceof LakarError ? err.code : 'EXEC_ERROR';
@@ -222,7 +227,7 @@ export function registerSelectionRoutes(app: FastifyInstance, { docs, store, ses
         }
       }
     }
-    const { nodes, missing } = summarizeSelection(stored, addresses, measured);
+    const { nodes, missing } = summarizeSelection(stored, addresses, measured, resolved);
     return reply.code(200).send({
       ok: true,
       data: {

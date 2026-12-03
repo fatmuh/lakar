@@ -1,7 +1,7 @@
 // Pipa resolusi dokumen (AD-10): satu-satunya pintu dari dokumen tersimpan ke dokumen ter-resolve.
 import { assertKeyframesKnown } from './animation.js';
 import { attachInstanceIssues, expandInstances, instanceIssues } from './components.js';
-import type { LakarDocument } from './nodes.js';
+import type { ExpandedDocument, LakarDocument } from './nodes.js';
 import { assertTokensKnown, resolveTokens, type ResolvedDocument } from './tokens.js';
 
 export type ResolveDocumentOptions = {
@@ -22,8 +22,26 @@ export type ResolveDocumentOptions = {
  * terpisah hanya untuk codegen (AD-10). Murni: input tidak dimutasi; error sama dengan tahap yang melemparnya.
  */
 export function resolveDocument(doc: LakarDocument, opts: ResolveDocumentOptions = {}): ResolvedDocument {
+  return resolveDocumentStages(doc, opts).resolved;
+}
+
+/** Dua tahap pipa resolusi berdampingan: `expanded` (instance diurai, ref token utuh) dan `resolved` (nilai efektif). */
+export type ResolvedStages = {
+  /** Hasil tahap ekspansi instance sebelum token diganti — satu-satunya sumber provenance `{$token}` per node. */
+  expanded: ExpandedDocument;
+  /** Hasil pipa penuh; identik dengan `resolveDocument` untuk argumen yang sama. */
+  resolved: ResolvedDocument;
+};
+
+/**
+ * `resolveDocument` yang juga mengembalikan dokumen antar-ekspansi (spec-perceptual-parity): provenance token
+ * hanya bisa dibaca sebelum ref diganti nilai, tetapi konsumen di luar schema tetap tidak memanggil tahap
+ * sendiri-sendiri — fungsi ini satu pintu yang sama dengan `resolveDocument` (urutan tahap identik, error sama).
+ */
+export function resolveDocumentStages(doc: LakarDocument, opts: ResolveDocumentOptions = {}): ResolvedStages {
   assertKeyframesKnown(doc);
   assertTokensKnown(doc);
   const expanded = expandInstances(doc);
-  return attachInstanceIssues(resolveTokens(expanded, opts), instanceIssues(expanded));
+  const resolved = attachInstanceIssues(resolveTokens(expanded, opts), instanceIssues(expanded));
+  return { expanded, resolved };
 }

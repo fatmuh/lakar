@@ -459,3 +459,31 @@ describe('variant set (v16)', () => {
     expect(at.get('Iiiiiii1/Tttttt02')!.content).toBe('Cari');
   });
 });
+
+// ---------------------------------------------------------------------------
+// masterForInstance (spec-perceptual-parity): pemilihan master sadar variant, dipakai introspeksi read-only.
+// ---------------------------------------------------------------------------
+describe('masterForInstance', () => {
+  it('mengembalikan master anchor saat tanpa variant; undefined bila komponen tidak ada', async () => {
+    const { masterForInstance } = await import('./index.js');
+    const doc = parse(docOf([master()]));
+    const hit = masterForInstance(doc, { componentId: 'Mmmmmmm1' });
+    expect(hit?.id).toBe('Mmmmmmm1');
+    expect(masterForInstance(doc, { componentId: 'Xxxxxxx1' })).toBeUndefined();
+  });
+
+  it('memilih master variant-set yang cocok; fallback anchor bila tidak ada kecocokan', async () => {
+    const { masterForInstance } = await import('./index.js');
+    const variants = [
+      { type: 'frame', id: 'Mmmmmmm1', name: 'Button/primary', layout: 'row', component: { props: [{ name: 'kind', type: 'enum', options: ['primary', 'ghost'], default: 'primary', binds: [] }], slots: [] }, variantOf: { set: 'Button', props: { kind: 'primary' } }, children: [] },
+      { type: 'frame', id: 'Mmmmmmm2', name: 'Button/ghost', layout: 'row', component: { props: [{ name: 'kind', type: 'enum', options: ['primary', 'ghost'], default: 'primary', binds: [] }], slots: [] }, variantOf: { set: 'Button', props: { kind: 'ghost' } }, children: [] },
+    ];
+    const doc = parse(docOf(variants));
+    // Kecocokan penuh → master variant ghost.
+    const ghost = masterForInstance(doc, { componentId: 'Mmmmmmm1', variant: { kind: 'ghost' } });
+    expect(ghost?.id).toBe('Mmmmmmm2');
+    // Tanpa variant / tidak cocok → anchor Mmmmmmm1.
+    expect(masterForInstance(doc, { componentId: 'Mmmmmmm1' })?.id).toBe('Mmmmmmm1');
+    expect(masterForInstance(doc, { componentId: 'Mmmmmmm1', variant: { kind: 'nope' } })?.id).toBe('Mmmmmmm1');
+  });
+});

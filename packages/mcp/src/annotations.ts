@@ -60,6 +60,10 @@ export const TOOL_EFFECTS = {
   list_pages: 'read',
   get_current_page: 'read',
   get_page_tree: 'read',
+  // Persepsi baca-saja (spec-perceptual-parity): nilai efektif node, query lintas dokumen, introspeksi token.
+  get_computed_styles: 'read',
+  find_nodes: 'read',
+  list_tokens: 'read',
   // Hanya mengubah state sesi (halaman aktif), bukan dokumen.
   switch_page: 'write',
   // Menambah halaman baru; isi pengguna tidak dihapus/ditimpa.

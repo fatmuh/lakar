@@ -46,6 +46,7 @@ import { readPngSize } from './png.js';
 import { NO_ACTIVE_DOC_HINT, Sessions, UnknownSessionError, activePageIndex, authorOf, logExecute, recallFailed, rememberFailed, setActiveDoc } from './sessions.js';
 import { registerAgentPageRoutes } from './agent-pages.js';
 import { registerAnalyzeRoutes } from './analyze.js';
+import { registerPerceptionRoutes } from './perception.js';
 import { registerCommentRoutes, registerViewerCommentRoutes } from './comments.js';
 import { DocStore } from './store.js';
 import { ActivityBus, VIEWER_CLIENT, agentOf, modelOf, registerActivityHooks } from './events.js';
@@ -1076,6 +1077,8 @@ export function buildServer({
   // Komentar dari aplikasi (story 9.4): penulis pengguna + event `change` untuk jendela lain.
   registerViewerCommentRoutes(app, { docs, store, docLocks, activity, rooms });
   registerAnalyzeRoutes(app, { docs, activeDoc, rooms });
+  // Persepsi baca-saja (spec-perceptual-parity): computed-styles, find-nodes, tokens.
+  registerPerceptionRoutes(app, { docs, activeDoc, rooms, render, assertIcons, hugs });
   registerOpsRoutes(app, { docs, store, docLocks, activity, icons, rooms });
   registerRoomRoutes(app, { rooms });
   registerFixCheckRoutes(app, { docs, store, docLocks, sessions, render, hugs, checks, agentSteps, icons, rooms });
