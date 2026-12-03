@@ -15,6 +15,7 @@ export {
   beginTransaction,
   transact,
   type CommitResult,
+  type RecordedUpdate,
   type OpKind,
   type TransactOptions,
   type Transaction,

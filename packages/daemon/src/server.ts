@@ -63,6 +63,7 @@ import { registerUrlImportRoutes } from './url-import.js';
 import type { PageFetch } from './url-fetch.js';
 import { SelectionStore, registerSelectionRoutes } from './selection.js';
 import { registerRenderDepsRoutes } from './render-deps.js';
+import { ignoredStylesAfter } from './ignored-styles.js';
 import { registerExportRoutes } from './export.js';
 import { registerAuthRoutes } from './auth.js';
 import { OnboardingStore } from './onboarding.js';
@@ -703,6 +704,7 @@ export function buildServer({
         throw e;
       }
       const run = committed.value;
+      const ignoredStyles = ignoredStylesAfter(committed.doc, committed.updates);
       let result = { docId: doc.id, rev: doc.rev, created: committed.created };
       let checked: { check: unknown; bounds: unknown; boundsTruncated?: number; checkMs: number; summary: ReturnType<typeof summarizeFindings> } | undefined;
       // Tanpa op sukses (snippet baca-saja): tidak ada revisi baru, file dan riwayat tidak disentuh, tanpa check.
@@ -758,6 +760,7 @@ export function buildServer({
           changes: committed.entry !== null ? nodeChanges(doc, committed.doc) : EMPTY_CHANGES,
           created: committed.created,
           target: targetOf(slug, doc),
+          ...(ignoredStyles.length ? { ignoredStyles } : {}),
           ...(run.value !== undefined ? { value: run.value } : {}),
           ...(run.valueTruncated ? { valueTruncated: true } : {}),
           ...(run.logs.length ? { logs: run.logs.join('\n') } : {}),
@@ -776,6 +779,7 @@ export function buildServer({
       });
       return {
         ...result,
+        ...(ignoredStyles.length ? { ignoredStyles } : {}),
         target: targetOf(slug, docs.get(slug)!),
         ...(run.value !== undefined ? { value: run.value } : {}),
         ...(run.valueTruncated ? { valueTruncated: true } : {}),

@@ -30,6 +30,7 @@ import type { HugHeights } from './hug-heights.js';
 import { locateNode } from './inspect.js';
 import { NO_ACTIVE_DOC_HINT, authorOf, type Sessions } from './sessions.js';
 import type { DocStore } from './store.js';
+import { ignoredStylesAfter } from './ignored-styles.js';
 
 /** Label riwayat commit fix_check. */
 export const FIX_CHECK_DESCRIPTION = 'Apply check fixes';
@@ -57,7 +58,7 @@ export type FixCheckRoutesOptions = {
   agentSteps: AgentSteps;
   icons: { canonical(lib: string, icon: string): unknown };
   /** Room `@lakar/sync` yang digabung: fix di-commit sebagai ops lewat klien room (tanpa snapshot/undo lokal). */
-  rooms?: { doc(slug: string): LakarDocument | undefined; get(slug: string): { client: { commitOps(ops: unknown[], description?: string): Promise<{ doc: LakarDocument }> } } | undefined };
+  rooms?: { doc(slug: string): LakarDocument | undefined; get(slug: string): { client: { commitOps(ops: unknown[], description?: string): Promise<{ doc: LakarDocument; refs: Record<string, string> }> } } | undefined };
 };
 
 /** Properti yang di-patch op masih menyimpan ref token (`{$token}`) di dokumen tersimpan → fix memutus token. */
@@ -141,6 +142,7 @@ export function registerFixCheckRoutes(app: FastifyInstance, opts: FixCheckRoute
       // Room: ops yang sama di-commit ke sequencer; isi sama dengan preview deterministik, rev dari broadcast.
       const roomOutcome = room && !dryRun ? await room.client.commitOps(flatOps, FIX_CHECK_DESCRIPTION) : undefined;
       const committedDoc = roomOutcome?.doc ?? committed.doc;
+      const ignoredStyles = ignoredStylesAfter(committedDoc, committed.updates, committed.value.refs, roomOutcome?.refs);
       const after = resolveDocument(committedDoc);
       // Review 33-4: kunci dipegang selama render, jadi hanya board yang berubah sejak check (fix ini atau tulis lain)
       // dirender ulang; board lain memakai hasil check awal. Fix pada board itu sendiri (posisi/ukuran, LC-12) mengubah
@@ -175,7 +177,7 @@ export function registerFixCheckRoutes(app: FastifyInstance, opts: FixCheckRoute
           agentSteps.onAgentWrite(session, committedDoc.id, current.rev, committedDoc.rev, committed.inverse, FIX_CHECK_DESCRIPTION);
         }
       }
-      return { rev: dryRun ? current.rev : committedDoc.rev, applied, skipped, boards, remaining, newFindings };
+      return { rev: dryRun ? current.rev : committedDoc.rev, applied, skipped, boards, remaining, newFindings, ...(ignoredStyles.length ? { ignoredStyles } : {}) };
     });
 
     const all = [...out.remaining, ...out.newFindings];
@@ -192,6 +194,7 @@ export function registerFixCheckRoutes(app: FastifyInstance, opts: FixCheckRoute
         skipped: out.skipped,
         remaining: out.remaining,
         newFindings: out.newFindings,
+        ...(out.ignoredStyles ? { ignoredStyles: out.ignoredStyles } : {}),
       },
     });
   });

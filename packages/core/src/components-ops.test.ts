@@ -134,6 +134,7 @@ describe('override lewat alamat komposit', () => {
     const { done } = await roundTrip(f.doc, [{ op: 'update', id: addr, patch: { content: 'Promo' } }]);
     expect(stored(done.doc, f.i1)!.overrides).toEqual({ [f.t]: { content: 'Promo' } });
     expect(done.inverse).toEqual([{ op: 'resetOverride', id: addr, props: ['content'] }]);
+    expect(done.updates).toEqual([{ id: addr, patch: { content: 'Promo' } }]);
     const edited = await run(done.doc, [{ op: 'update', id: f.t, patch: { content: 'Baru', color: '#FF0000' } }]);
     expect(effective(edited.doc, addr)).toMatchObject({ content: 'Promo', color: '#FF0000' });
     expect(effective(edited.doc, `${f.i2}/${f.t}`)).toMatchObject({ content: 'Halo', color: '#FF0000' });

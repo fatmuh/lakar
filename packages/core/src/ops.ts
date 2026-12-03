@@ -170,8 +170,10 @@ export function applyOps(tx: Transaction, ops: unknown): ApplyOpsResult {
  * `component` (mis. `componentId`, `binds[].nodeId`) dan ID node dalam yang di-mint `duplicate`/`detach`/
  * ekspansi tidak bisa dialamatkan `"@<ref>"` — op seperti itu gagal `SCHEMA_INVALID` saat replay.
  */
-export function recordOps(tx: Transaction): { tx: Transaction; ops: DocOp[] } {
+export function recordOps(tx: Transaction): { tx: Transaction; ops: DocOp[]; localRefs: Record<string, string> } {
   const ops: DocOp[] = [];
+  /** Ref op (`r1`, …) → ID preview lokal; dipakai daemon memetakan feedback ke ID final room. */
+  const localRefs: Record<string, string> = Object.create(null) as Record<string, string>;
   /** ID minted (nilai kembali add/duplicate/detach) → nama ref lokal. */
   const minted = new Map<string, string>();
   let n = 0;
@@ -188,6 +190,7 @@ export function recordOps(tx: Transaction): { tx: Transaction; ops: DocOp[] } {
     if (id === null || id === undefined) return undefined;
     const r = `r${++n}`;
     minted.set(id, r);
+    localRefs[r] = id;
     return r;
   };
   const opt = <K extends string, V>(key: K, v: V | undefined): Record<K, V> => (v === undefined ? {} : { [key]: v }) as Record<K, V>;
@@ -280,5 +283,5 @@ export function recordOps(tx: Transaction): { tx: Transaction; ops: DocOp[] } {
       return tx.open;
     },
   };
-  return { tx: rec, ops };
+  return { tx: rec, ops, localRefs };
 }

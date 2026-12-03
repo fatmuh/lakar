@@ -28,7 +28,7 @@ afterAll(async () => {
   await rm(root, { recursive: true, force: true });
 });
 
-type OpsData = { slug: string; rev: number; created: { id: string; name: string; path: string[] }[]; inverse: DocOp[]; refs: Record<string, string> };
+type OpsData = { slug: string; rev: number; created: { id: string; name: string; path: string[] }[]; inverse: DocOp[]; refs: Record<string, string>; ignoredStyles?: { nodeId: string; property: string; reason: string; hint: string }[] };
 
 async function setup() {
   const dataDir = await mkdtemp(join(root, 'data-'));
@@ -94,6 +94,7 @@ describe('POST /viewer/docs/:slug/ops', () => {
       expect(data).toMatchObject({ slug, rev: before.rev + 1 });
       expect(data.created.map((c) => c.name)).toEqual(['Kartu', 'Judul']);
       expect(data.refs).toEqual({ k: data.created[0]!.id, t: data.created[1]!.id });
+      expect(data.ignoredStyles).toBeUndefined();
       expect(data.inverse).toEqual([
         { op: 'update', id: board, patch: { name: before.pages[0]!.children[0]!.name } },
         { op: 'remove', id: data.refs.t },
@@ -111,6 +112,53 @@ describe('POST /viewer/docs/:slug/ops', () => {
       // Tanpa description → default.
       await t.ops(slug, { ops: [{ op: 'update', id: board, patch: { name: 'Lagi' } }] });
       expect((await t.history(slug)).at(-1)).toMatchObject({ description: 'Edited in app', opsSummary: 'update×1' });
+    } finally {
+      await t.app.close();
+    }
+  });
+
+  it('update yang tidak berpengaruh → ignoredStyles aditif; node baru dipetakan ke id final refs', async () => {
+    const t = await setup();
+    try {
+      const { slug, board } = await t.create('Ops Ignored');
+      const data = await t.ops(slug, {
+        ops: [
+          { op: 'add', parentId: board, node: { type: 'frame', name: 'Baris', layout: 'row', gap: 8 }, ref: 'f' },
+          { op: 'add', parentId: '@f', node: { type: 'rect', name: 'Kotak', width: 20, height: 20 }, ref: 'c' },
+          { op: 'update', id: '@c', patch: { gridColumn: { span: 2 }, width: 24 } },
+          { op: 'update', id: '@f', patch: { gridTemplateColumns: [20, 20] } },
+        ],
+      });
+      expect(data.ignoredStyles).toEqual([
+        expect.objectContaining({ nodeId: data.refs.c, property: 'gridColumn', reason: 'parent-not-grid' }),
+        expect.objectContaining({ nodeId: data.refs.f, property: 'gridTemplateColumns', reason: 'container-not-grid' }),
+      ]);
+      expect(data.ignoredStyles![0]!.hint).toContain('parent layout is "row"');
+    } finally {
+      await t.app.close();
+    }
+  });
+
+  it('update alamat komposit dievaluasi pada node hasil ekspansi instance', async () => {
+    const t = await setup();
+    try {
+      const { slug, board } = await t.create('Ops Instance');
+      const setupOps = await t.ops(slug, {
+        ops: [
+          { op: 'add', parentId: board, node: { type: 'frame', name: 'Master', layout: 'row' }, ref: 'm' },
+          { op: 'add', parentId: '@m', node: { type: 'text', name: 'Judul', content: 'Halo', size: 16 }, ref: 't' },
+        ],
+      });
+      const withInst = await t.ops(slug, {
+        ops: [
+          { op: 'setComponent', id: setupOps.refs.m, component: { props: [], slots: [] } },
+          { op: 'add', parentId: board, node: { type: 'instance', name: 'Inst', componentId: setupOps.refs.m }, ref: 'i' },
+        ],
+      });
+      const inst = withInst.refs.i;
+      const addr = `${inst}/${setupOps.refs.t}`;
+      const data = await t.ops(slug, { ops: [{ op: 'update', id: addr, patch: { gridColumn: { span: 2 } } }] });
+      expect(data.ignoredStyles).toEqual([expect.objectContaining({ nodeId: addr, property: 'gridColumn', reason: 'parent-not-grid' })]);
     } finally {
       await t.app.close();
     }

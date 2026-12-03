@@ -72,6 +72,7 @@ import {
   nodeChanges,
 } from './server.js';
 import { activePageIndex, logExecute, noteWrite, recallFailed, rememberFailed, setActiveDoc, type Session } from './sessions.js';
+import { ignoredStylesAfter } from './ignored-styles.js';
 
 /** Parser impor CSS variables / DTCG untuk `importCssVariables`/`importDtcgTokens` di execute (sama dengan daemon). */
 const CSS_VARIABLES = { parse: parseCssVariables };
@@ -570,7 +571,7 @@ export class DocTransport {
       const buildOne = async (fresh: LakarDocument) => {
         const activePageId = fresh.pages[activePageIndex(session, fresh)]!.id;
         const preview = await transact(fresh, { sessionId: session.id, description: label }, async (tx) => {
-          const { tx: rtx, ops } = recordOps(tx);
+          const { tx: rtx, ops, localRefs } = recordOps(tx);
           const run = await runSnippet(code, rtx, {
             timeoutMs: this.#execTimeoutMs,
             memoryBytes: this.#execMemoryBytes,
@@ -581,9 +582,9 @@ export class DocTransport {
             activePageId,
           });
           if (!run.ok) throw run.error;
-          return { run, ops };
+          return { run, ops, localRefs };
         });
-        const { run, ops } = preview.value;
+        const { run, ops, localRefs } = preview.value;
         // Gerbang pra-commit tanpa render: ikon di board tersentuh harus dikenal katalog (sama dengan daemon).
         if (ops.length) {
           const before = resolveDocument(fresh);
@@ -597,7 +598,7 @@ export class DocTransport {
             throw e;
           }
         }
-        return { run, ops, preview };
+        return { run, ops, localRefs, preview, ignoredStyles: ignoredStylesAfter(preview.doc, preview.updates) };
       };
       // Cache per objek replika (WeakMap: replika diganti utuh saat apply/welcome). Broadcast yang
       // mendarat selama preview/commit memindahkan replika ke objek baru → build ulang di sana
@@ -656,6 +657,7 @@ export class DocTransport {
           changes: nodeChanges(doc, preview.doc),
           created: preview.created,
           target: targetOf(slug, preview.doc),
+          ...(first.ignoredStyles.length ? { ignoredStyles: first.ignoredStyles } : {}),
           ...(run.value !== undefined ? { value: run.value } : {}),
           ...(run.valueTruncated ? { valueTruncated: true } : {}),
           ...(run.logs.length ? { logs: run.logs.join('\n') } : {}),
@@ -675,6 +677,7 @@ export class DocTransport {
         throw e;
       }
       const sentRun = sent.run;
+      const ignoredStyles = ignoredStylesAfter(outcome.doc, sent.preview.updates, sent.localRefs, outcome.refs);
       // Hook tulis agen tunggal: langkah undo (invers ber-ID final) + dasar visual_diff (sama dengan route daemon).
       this.#steps.onAgentWrite(session, outcome.doc.id, doc.rev, outcome.doc.rev, outcome.inverse, label);
       session.keep = sentRun.keep;
@@ -684,6 +687,7 @@ export class DocTransport {
         rev: outcome.doc.rev,
         created: outcome.created,
         target: targetOf(slug, outcome.doc),
+        ...(ignoredStyles.length ? { ignoredStyles } : {}),
         ...(sentRun.value !== undefined ? { value: sentRun.value } : {}),
         ...(sentRun.valueTruncated ? { valueTruncated: true } : {}),
         ...(sentRun.logs.length ? { logs: sentRun.logs.join('\n') } : {}),

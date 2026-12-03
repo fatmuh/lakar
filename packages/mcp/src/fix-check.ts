@@ -16,7 +16,7 @@ export const FIX_CHECK_DESCRIPTION =
   'Semua fix = satu rev (satu langkah undo: undo membatalkannya; visual_diff {} membandingkan dengan rev sebelumnya). Dilewati (skipped): board target berubah sejak check (stale), properti terikat token (token), ' +
   'bentrok dengan fix lain (conflict), ditolak op core (invalid). Board dirender dan dicek ulang. ' +
   'Mengembalikan {docId, slug, rev, dryRun, boards, summary, applied:[{rule, nodeId, nodeName, kind: fix|suggestion, label, ops}], skipped:[{…, reason, detail}], ' +
-  'remaining:[temuan tersisa], newFindings:[temuan baru akibat fix]}; ditampilkan sebagai baris ringkas. ' +
+  'remaining:[temuan tersisa], newFindings:[temuan baru akibat fix], ignoredStyles?:[{nodeId,property,reason,hint}]}; ditampilkan sebagai baris ringkas. ' +
   'Board tidak ada → NOT_FOUND; dokumen yang tidak bisa dirender → error yang sama dengan screenshot (tidak di-commit).';
 
 type Applied = { rule: string; nodeId: string; nodeName: string; kind: 'fix' | 'suggestion'; label: string; ops: DocOp[] };
@@ -29,6 +29,7 @@ export type FixCheckData = {
   skipped: (Applied & { reason: string; detail?: string })[];
   remaining: Finding[];
   newFindings: Finding[];
+  ignoredStyles?: { nodeId: string; property: string; reason: string; hint: string }[];
 };
 
 /** Batas baris temuan per bagian (sisa, baru) di output MCP. */
@@ -46,7 +47,8 @@ export function formatFixCheck(d: FixCheckData): string {
   const skipped = d.skipped.map((s) => `dilewati · ${s.reason} · ${s.rule} · ${s.nodeName} (${s.nodeId}) · ${s.label}${s.detail ? ` · ${s.detail}` : ''}`);
   const remaining = d.remaining.map((f) => `sisa · ${findingLine(f)}${f.suggestions?.length ? ` · saran: ${f.suggestions.map((x) => x.label).join(' | ')}` : ''}`);
   const fresh = d.newFindings.map((f) => `baru · ${findingLine(f)}`);
-  return [head, ...cut(applied, 60, 'diterapkan'), ...cut(skipped, 30, 'dilewati'), ...cut(remaining, FIX_CHECK_FINDING_LINES, 'sisa'), ...cut(fresh, FIX_CHECK_FINDING_LINES, 'baru')].join('\n');
+  const ignored = (d.ignoredStyles ?? []).map((i) => `ignoredStyles · ${i.property} · ${i.nodeId} · ${i.reason} · ${i.hint}`);
+  return [head, ...cut(applied, 60, 'diterapkan'), ...cut(skipped, 30, 'dilewati'), ...ignored, ...cut(remaining, FIX_CHECK_FINDING_LINES, 'sisa'), ...cut(fresh, FIX_CHECK_FINDING_LINES, 'baru')].join('\n');
 }
 
 const errorResult = (text: string): CallToolResult => ({ isError: true, content: [{ type: 'text', text }] });

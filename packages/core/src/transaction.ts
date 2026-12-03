@@ -71,7 +71,10 @@ export type OpKind =
  * sebagai transaksi baru pada `doc`, mengembalikan `pages`/`tokens`/`tokenModes` seperti sebelum commit ini
  * (ID node sama); kosong bila tidak ada op yang berefek.
  */
-export type CommitResult = { doc: Doc; entry: HistoryEntry | null; created: CreatedEntry[]; inverse: DocOp[] };
+/** Patch op `update` yang sukses (nilai `undefined` tidak dicatat); dipakai feedback pasca-commit. */
+export type RecordedUpdate = { id: string; patch: Record<string, unknown> };
+
+export type CommitResult = { doc: Doc; entry: HistoryEntry | null; created: CreatedEntry[]; inverse: DocOp[]; updates: RecordedUpdate[] };
 
 export interface Transaction {
   /**
@@ -444,7 +447,17 @@ export function beginTransaction(doc: Doc, opts: TransactionOptions): Transactio
   const inverses: DocOp[][] = [];
   /** Token baru dari nilai datar di transaksi ini: tipenya diinferensi saat commit (AD-11, seperti migrasi). */
   const pendingFlat = new Set<string>();
+  /** Patch update yang sukses, urut pemanggilan; bukan invers/internal (cascade constraints tidak ikut). */
+  const updates: RecordedUpdate[] = [];
   const now = opts.now ?? (() => new Date());
+
+  /** Catat patch mentah op update yang sudah lolos dan diterapkan; kunci `undefined` bukan tulisan. */
+  const recordUpdate = (id: string, patch: unknown): void => {
+    if (!isPlainObject(patch)) return;
+    const clean: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(patch)) if (v !== undefined) clean[k] = host.structuredClone(v);
+    if (Object.keys(clean).length) updates.push({ id, patch: clean });
+  };
 
   const live = (): Doc => {
     if (!work) throw new Error('transaksi sudah ditutup (commit/rollback)');
@@ -623,6 +636,7 @@ export function beginTransaction(doc: Doc, opts: TransactionOptions): Transactio
           const prep = prepareOverride(w, 'update', loc.node, id, patch as Record<string, unknown>);
           prep.apply();
           prep.inv.forEach(undo);
+          recordUpdate(id, patch);
           return;
         }
         const loc = mustLocate(w, 'update', requireId('update', 'id', id));
@@ -667,6 +681,7 @@ export function beginTransaction(doc: Doc, opts: TransactionOptions): Transactio
         // Lepas status master lewat patch component:null → instancenya di-detach dulu (AD-12).
         if (vanishing) withRollback(() => apply(detachAll(live(), 'update', new Set([loc.node.id]))));
         else apply([]);
+        recordUpdate(id, patch);
       });
     },
 
@@ -1201,7 +1216,7 @@ export function beginTransaction(doc: Doc, opts: TransactionOptions): Transactio
     commit(description) {
       const w = live();
       work = undefined;
-      if (ops.size === 0) return { doc, entry: null, created: [], inverse: [] };
+      if (ops.size === 0) return { doc, entry: null, created: [], inverse: [], updates: [] };
       const inverse = inverses.reverse().flat();
       // AD-11: token baru dari nilai datar mendapat tipe dari pemakaiannya (ref slot lain di-detach), seperti migrasi.
       const fresh = [...pendingFlat].filter((n) => Object.hasOwn(w.tokens ?? {}, n));
@@ -1237,7 +1252,7 @@ export function beginTransaction(doc: Doc, opts: TransactionOptions): Transactio
         const hit = index.get(cid);
         if (hit) created.push({ id: cid, name: hit.node.name, path: hit.path });
       }
-      return { doc: w, entry, created, inverse };
+      return { doc: w, entry, created, inverse, updates };
     },
 
     rollback() {

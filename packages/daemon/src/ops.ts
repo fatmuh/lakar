@@ -13,6 +13,7 @@ import { z } from 'zod';
 import { VIEWER_CLIENT, originOf, type ActivityBus } from './events.js';
 import type { RoomRegistry } from './rooms.js';
 import type { DocStore } from './store.js';
+import { ignoredStylesAfter } from './ignored-styles.js';
 
 /** Deskripsi riwayat bila klien tidak mengirim `description`. */
 export const OPS_DEFAULT_DESCRIPTION = 'Edited in app';
@@ -67,7 +68,8 @@ export function registerOpsRoutes(app: FastifyInstance, { docs, store, docLocks,
       const boards = touchedBoards(resolveDocument(base), after);
       for (const id of boards) for (const r of iconRefs(findBoard(after, id)!)) icons.canonical(r.lib, r.icon);
       const r = await room.client.commitOps(ops as DocOp[], description);
-      return reply.code(200).send({ ok: true, data: { slug, rev: r.doc.rev, created: r.created, inverse: r.inverse, refs: r.refs } });
+      const ignoredStyles = ignoredStylesAfter(r.doc, preview.updates, preview.value.refs, r.refs);
+      return reply.code(200).send({ ok: true, data: { slug, rev: r.doc.rev, created: r.created, inverse: r.inverse, refs: r.refs, ...(ignoredStyles.length ? { ignoredStyles } : {}) } });
     }
     const data = await docLocks.run(slug, async () => {
       // Dokumen belum dimuat (belum dibuka siapa pun): muat dari disk seperti open_doc.
@@ -81,7 +83,8 @@ export function registerOpsRoutes(app: FastifyInstance, { docs, store, docLocks,
       for (const id of boards) for (const r of iconRefs(findBoard(after, id)!)) icons.canonical(r.lib, r.icon);
       await store.commit(slug, committed.doc, { ...entry, client: VIEWER_CLIENT });
       docs.set(slug, committed.doc);
-      return { slug, rev: committed.doc.rev, created: committed.created, inverse: committed.inverse, refs: committed.value.refs, boards };
+      const ignoredStyles = ignoredStylesAfter(committed.doc, committed.updates);
+      return { slug, rev: committed.doc.rev, created: committed.created, inverse: committed.inverse, refs: committed.value.refs, boards, ...(ignoredStyles.length ? { ignoredStyles } : {}) };
     });
     const { boards, ...out } = data;
     const origin = originOf(req.headers);

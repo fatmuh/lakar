@@ -104,6 +104,24 @@ describe('update', () => {
     expect(r.entry!.opsSummary).toBe('update×1');
   });
 
+  it('updates metadata: patch sukses dicatat mentah, undefined dibuang, op gagal tidak ikut', () => {
+    const { doc, home, isi, judul } = fixture();
+    const tx = beginTransaction(doc, { sessionId: 's' });
+    tx.update(isi, { gap: 12, padding: undefined });
+    expect(code(() => tx.update(judul, { x: 1 }))).toBe('SCHEMA_INVALID');
+    tx.update(judul, { content: 'Baru' });
+    const none = tx.add(home, { type: 'frame', name: 'Bebas', layout: 'none', width: 100, height: 100 });
+    const c = tx.add(none, { type: 'text', name: 'Label', content: 'A', size: 12 });
+    tx.update(c, { x: 5 });
+    const r = tx.commit('updates');
+    expect(r.updates).toEqual([
+      { id: isi, patch: { gap: 12 } },
+      { id: judul, patch: { content: 'Baru' } },
+      // implicitAbsolute menambah position di dokumen, tetapi feedback menilai patch yang diminta agen.
+      { id: c, patch: { x: 5 } },
+    ]);
+  });
+
   it.each([
     ['type', { type: 'rect' }, /replace/],
     ['id', { id: 'AAAAAAAA' }, /ID tidak bisa diubah/],
@@ -516,7 +534,7 @@ describe('commit', () => {
       tx.update(judul, { x: 1 });
     } catch {}
     const r = tx.commit('baca saja');
-    expect(r).toEqual({ doc, entry: null, created: [], inverse: [] });
+    expect(r).toEqual({ doc, entry: null, created: [], inverse: [], updates: [] });
     expect(r.doc).toBe(doc);
     expect(tx.open).toBe(false);
   });
@@ -616,7 +634,7 @@ describe('transact', () => {
   it('tanpa op → entry null, dokumen asli', async () => {
     const doc = createDocument();
     const r = await transact(doc, { sessionId: 's', description: 'baca' }, () => 2);
-    expect(r).toEqual({ value: 2, doc, entry: null, created: [], inverse: [] });
+    expect(r).toEqual({ value: 2, doc, entry: null, created: [], inverse: [], updates: [] });
   });
 
   it('commit gagal (TOKEN_UNKNOWN) dilempar, dokumen utuh', async () => {

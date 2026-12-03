@@ -59,9 +59,11 @@ export function findingLines(findings: readonly Finding[], max: number): string[
 
 type ChangeRef = { id: string; type: string; name?: string; props?: string[] };
 type ExecuteChanges = { added: ChangeRef[]; updated: ChangeRef[]; deleted: ChangeRef[]; moved?: ChangeRef[]; other?: string[]; counts: { added: number; updated: number; deleted: number; moved?: number } };
+type IgnoredStyleLine = { nodeId: string; property: string; reason: string; hint: string };
 type ExecuteData = {
   check?: { boards: string[]; summary: FindingSummary; findings: Finding[] };
   changes?: ExecuteChanges;
+  ignoredStyles?: IgnoredStyleLine[];
 } & Record<string, unknown>;
 
 /** Maks entri per daftar changes di output execute (sisanya satu baris "… N lagi"). */
@@ -78,8 +80,10 @@ const changeLines = (sign: string, items: readonly ChangeRef[] | undefined): str
 /** Output execute: field lain sebagai JSON, lalu ringkasan changes (dry-run) + ringkasan check + baris temuan (maks 20). */
 export function formatExecute(data: ExecuteData): string {
   const { check, changes, ...rest } = data;
-  if (!check && !changes) return JSON.stringify(data);
+  const ignored = Array.isArray(data.ignoredStyles) ? data.ignoredStyles : [];
+  if (!check && !changes && !ignored.length) return JSON.stringify(data);
   const lines = [JSON.stringify(rest)];
+  if (ignored.length) lines.push('ignoredStyles:', ...ignored.map((i) => `- ${i.hint} (${i.nodeId}, ${i.reason})`));
   if (changes) {
     const c = changes.counts;
     lines.push(`changes: +${c.added} ~${c.updated} -${c.deleted}${c.moved ? ` →${c.moved}` : ''}${changes.other?.length ? ` · ${changes.other.join(', ')}` : ''}`);
@@ -396,12 +400,13 @@ export const EXECUTE_DESCRIPTION =
   "stroke {color, width, align:'inside'|'center'|'outside', sides?}, radius (n atau [tl,tr,br,bl]). " +
   "Warna: '#RRGGBB' atau '#RRGGBBAA'. Nilai boleh referensi token {$token:'colors.nama'} (token harus ada di dokumen). " +
   "x/y hanya untuk board, node anak dengan position:'absolute', atau anak frame layout:'none' (position:'absolute' ditambahkan otomatis). Kunci di luar skema ditolak (SCHEMA_INVALID). " +
-  'Mengembalikan {docId, rev, created:[{id,name,path}], value?, valueTruncated?, logs?, check?, bounds?}: path = list nama dari board ke node (mis. [\'Home\',\'Hero / Card\',\'Judul\']), hanya untuk dibaca; alamati node lewat id. ' +
+  'Mengembalikan {docId, rev, created:[{id,name,path}], value?, valueTruncated?, logs?, check?, bounds?, ignoredStyles?}: path = list nama dari board ke node (mis. [\'Home\',\'Hero / Card\',\'Judul\']), hanya untuk dibaca; alamati node lewat id. ' +
   'Snippet tanpa op yang sukses tidak menambah rev (tanpa check/bounds). ' +
   'Setelah snippet sukses, board yang tersentuh dirender dan dicek gerbang G0 sebelum commit (aturan: lihat tool layout_check): ' +
   'check {boards, summary:{error, warning, gate, info (selalu 0: temuan info hanya di layout_check)}, findings:[{level, rule, nodeId, nodeName, detail, expected}]} ditampilkan sebagai baris ringkas (maks 20), ' +
   'bounds {id:[x,y,w,h]} dibulatkan relatif board (board tersentuh, node baru, node berubah; maks 60, sisanya boundsTruncated). ' +
   'Temuan tidak membatalkan commit; perbaiki lalu execute lagi (daftar penuh: layout_check). ' +
+  'ignoredStyles (bila ada) = [{nodeId, property, reason, hint}] kunci update yang pasti tidak berpengaruh dalam konteks layout akhir; baca hint dan perbaiki pendekatan layoutnya, jangan mengulang patch yang sama. ' +
   'Board tersentuh yang tidak bisa dirender (FONT_MISSING: keluarga tak terdaftar atau karakter di luar font; aset NOT_FOUND; ICON_UNKNOWN) → dokumen tidak di-commit, error membawa editId. ' +
   'Error menyebut baris:kolom snippet dan membawa editId: perbaiki tanpa mengirim ulang kode dengan execute({editId, edits:[{find, replace}]}) ' +
   '(find harus muncul tepat sekali; description diwarisi; edits kosong = jalankan ulang; editId hilang saat daemon restart → kirim code lengkap). ' +
