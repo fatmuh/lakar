@@ -957,7 +957,7 @@ export function Viewer({ slug }: { slug: string }) {
   }, []);
   /** Satu permintaan ops (AD-7): sukses → invers ke tumpukan undo, dokumen dimuat ulang; gagal → toast, undefined. */
   const applyEdit = useCallback(
-    (ops: DocOp[], description: string) => {
+    (ops: DocOp[], description: string, onError?: (error: unknown) => void) => {
       editing.current++;
       return api.applyOps(slug, ops, description).then(
         (r) => {
@@ -968,6 +968,7 @@ export function Viewer({ slug }: { slug: string }) {
         },
         (e) => {
           editing.current--;
+          onError?.(e);
           setToast(e instanceof ApiError ? failureText(e.message, e.hint) : errorText(e));
           loadDoc(true);
           return undefined;
@@ -976,7 +977,14 @@ export function Viewer({ slug }: { slug: string }) {
     },
     [slug, loadDoc, setToast, setStacks],
   );
-  const commitOps = useCallback((ops: DocOp[], description: string): Promise<boolean> => applyEdit(ops, description).then((r) => r !== undefined), [applyEdit]);
+  const commitOps = useCallback(
+    (ops: DocOp[], description: string, onError?: (error: unknown) => void, onSuccess?: (rev: number) => void): Promise<boolean> =>
+      applyEdit(ops, description, onError).then((r) => {
+        if (r !== undefined) onSuccess?.(r.rev);
+        return r !== undefined;
+      }),
+    [applyEdit],
+  );
   /** Commit gestur canvas: rev commit (pratinjau ditahan sampai board di-mount dari rev itu), undefined bila gagal. */
   const commitGesture = useCallback((ops: DocOp[], description: string): Promise<number | undefined> => applyEdit(ops, description).then((r) => r?.rev), [applyEdit]);
   /** Commit yang membuat node (Pen tool, paste-vektor story 5): node baru terpilih begitu ada di dokumen. */

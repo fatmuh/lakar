@@ -139,6 +139,7 @@ const PAUSES = new Set<HTMLStyleElement>();
 const PAUSE_RULE = '[data-lakar-id]{animation-play-state:paused!important}';
 let userMotion = true;
 let editSuppressed = false;
+const MOTION_LISTENERS = new Set<() => void>();
 const syncMotionPause = () => {
   for (const st of [...PAUSES]) {
     if (!st.isConnected) PAUSES.delete(st);
@@ -150,8 +151,16 @@ export const getPlayMotion = () => userMotion;
 
 /** Toggle Play motion sesi viewer (tidak dipersist). */
 export function setPlayMotion(play: boolean): void {
+  if (userMotion === play) return;
   userMotion = play;
   syncMotionPause();
+  for (const listener of MOTION_LISTENERS) listener();
+}
+
+/** Langganan state Play motion (dipakai menu zoom dan seksi Animation inspector). */
+export function subscribePlayMotion(listener: () => void): () => void {
+  MOTION_LISTENERS.add(listener);
+  return () => MOTION_LISTENERS.delete(listener);
 }
 
 /** Suppress animasi layer selama gestur edit agar transform sementara tidak melawan input pointer. */
@@ -205,5 +214,31 @@ function installAnimationPlayback(host: HTMLElement, shadow: ShadowRoot, boardEl
  */
 export const boardSource = (hasDoc: boolean, previewing: boolean): 'live' | 'snapshot' => (hasDoc && !previewing ? 'live' : 'snapshot');
 
-/** Tanda tangan isi board ter-resolve: board di-mount ulang hanya bila berubah. */
+/** Nama keyframes custom yang direferensikan board (rekursif; urutan dokumen, unik). */
+export function boardKeyframeRefs(board: ResolvedBoardNode | undefined): string[] {
+  const out: string[] = [];
+  const seen = new Set<string>();
+  const walk = (n: ResolvedBoardNode | ResolvedChildNode) => {
+    for (const a of n.animations ?? []) {
+      if (a.keyframesRef && !seen.has(a.keyframesRef)) {
+        seen.add(a.keyframesRef);
+        out.push(a.keyframesRef);
+      }
+    }
+    if ('children' in n) for (const c of n.children) walk(c);
+  };
+  if (board) walk(board);
+  return out;
+}
+
+/** Subset tabel keyframes yang memengaruhi board; edit keyframes lain tidak memicu mount ulang. */
+export function boardKeyframeDeps(board: ResolvedBoardNode | undefined, keyframes: unknown): unknown {
+  if (!board || typeof keyframes !== 'object' || keyframes === null) return null;
+  const table = keyframes as Record<string, unknown>;
+  const deps: Record<string, unknown> = {};
+  for (const name of boardKeyframeRefs(board)) if (Object.hasOwn(table, name)) deps[name] = table[name];
+  return deps;
+}
+
+/** Tanda tangan isi board ter-resolve: board di-mount ulang hanya bila board/keyframes dependensinya berubah. */
 export const boardSignature = (board: ResolvedBoardNode | undefined, keyframes?: unknown): string => (board ? JSON.stringify([board, keyframes ?? null]) : '');

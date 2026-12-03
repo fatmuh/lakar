@@ -205,6 +205,7 @@ const ICONS = {
   ],
   // Prototipe (spec-prototype-mode): tombol Present dan bendera awal flow di canvas.
   play: [['path', 'm6 4 14 8-14 8V4z']],
+  pause: [['rect', 6, 4, 4, 16, 1], ['rect', 14, 4, 4, 16, 1]],
   flag: [['path', 'M4 22V4c4-2 8 2 16 0v12c-8 2-12-2-16 0']],
   // Panel Design ala Figma (spec-design-panel-figma): ikon baris field, toggle, dan efek.
   gripVertical: [['circle', 9, 5, 1], ['circle', 9, 12, 1], ['circle', 9, 19, 1], ['circle', 15, 5, 1], ['circle', 15, 12, 1], ['circle', 15, 19, 1]],

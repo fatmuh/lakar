@@ -1,5 +1,5 @@
 // Panel Design — struktur spec-design-panel-figma (desain design-panel-figma.pen): seksi urut Position →
-// Auto layout → Appearance → Fill → Stroke → Effects → Theme → Export → Code; bilah align di atas Position,
+// Auto layout → Appearance → Fill → Stroke → Effects → Animation → Theme → Export → Code; bilah align di atas Position,
 // chip sizing di field W/H, arah 3 ikon + toggle Wrap/Stretch, grid alignment 3×3, padding sumbu/4 sisi,
 // Appearance (Opacity + Radius + blend di header), dan Effects sebagai daftar baris bertipe.
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
@@ -36,10 +36,10 @@ function panel(targets: DesignTarget[], editable = true, extra: Partial<DesignPa
 }
 
 describe('DesignPanel — struktur seksi (spec-design-panel-figma)', () => {
-  it('frame: urutan judul Position → Auto layout → Appearance → Fill → Stroke → Effects, lalu Theme/Export/Code', () => {
+  it('frame: urutan judul Position → Auto layout → Appearance → Fill → Stroke → Effects → Animation, lalu Theme/Export/Code', () => {
     panel([t('a', {})], true, { onExportCode: vi.fn() });
     const headings = screen.getAllByRole('heading').map((h) => h.textContent);
-    expect(headings).toEqual(['Position', 'Auto layout', 'Appearance', 'Fill', 'Stroke', 'Effects', 'Code']);
+    expect(headings).toEqual(['Position', 'Auto layout', 'Appearance', 'Fill', 'Stroke', 'Effects', 'Animation', 'Code']);
     screen.getByRole('button', { name: /^Theme\d+ tokens/ });
     screen.getByRole('button', { name: /^Export[A-Z]/ });
   });

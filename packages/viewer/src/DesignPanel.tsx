@@ -92,6 +92,7 @@ import {
   splitHex,
   WEIGHT_NAMES,
 } from './designValues';
+import { AnimationSection } from './AnimationSection';
 import { CodeSection, ExportSection, type ExportSel } from './ExportSection';
 import type { CodegenTarget } from './codeExport';
 import { Menu, type Item } from './FileMenu';
@@ -124,7 +125,7 @@ import { Icon, NODE_ICON, type IconName } from './icons';
 import type { PathEditPanel } from './pathTools';
 import type { PointType } from './pathEdit';
 
-type Commit = (ops: DocOp[], description: string) => Promise<boolean>;
+type Commit = (ops: DocOp[], description: string, onError?: (error: unknown) => void, onSuccess?: (rev: number) => void) => Promise<boolean>;
 
 const TYPE_LABEL: Record<string, string> = { board: 'Board', frame: 'Frame', text: 'Text', rect: 'Rectangle', ellipse: 'Ellipse', path: 'Path', icon: 'Icon' };
 // Copy as CSS/Tailwind per node digantikan dialog Export code (epic kode story 5); JSON tetap untuk debug.
@@ -2288,6 +2289,7 @@ export function DesignPanel({ targets, path, editable, fonts, inspectNode, rev, 
           <strong>Nothing selected</strong>
           <span>Select a layer or a board on the canvas to edit its design.</span>
         </div>
+        <AnimationSection targets={[]} doc={doc} rev={rev} editable={editable} onCommit={onCommit} />
         <ThemeSection doc={doc} rev={rev} editable={editable} onCommit={onCommit} onImportCss={onImportCss} onImportDtcg={onImportDtcg} importOpen={importOpen} onToast={onToast} />
         <ExportSection slug={slug} sel={undefined} />
         <CodeSection sel={undefined} onExportCode={onExportCode} />
@@ -2419,6 +2421,7 @@ export function DesignPanel({ targets, path, editable, fonts, inspectNode, rev, 
           {groups.includes('effects') && <EffectsGroup targets={targets} ctx={ctx} />}
         </Fragment>
       </OverrideContext.Provider>
+      <AnimationSection targets={targets} doc={doc} rev={rev} editable={editable} onCommit={onCommit} />
       <ThemeSection
         doc={doc}
         rev={rev}

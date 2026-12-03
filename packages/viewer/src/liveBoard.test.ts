@@ -1,7 +1,7 @@
 // Board hidup canvas (editor-canvas story 3): kunci deps dan cache deps render. Tanpa DOM.
 import { describe, expect, it, vi } from 'vitest';
 import type { ResolvedBoardNode } from '@lakar/schema';
-import { boardDepKeys, boardSignature, boardSource, fontDepKey, RenderDepsCache, type DepKeys, type RenderDepsResult } from './liveBoard.ts';
+import { boardDepKeys, boardKeyframeDeps, boardKeyframeRefs, boardSignature, boardSource, fontDepKey, getPlayMotion, RenderDepsCache, setPlayMotion, subscribePlayMotion, type DepKeys, type RenderDepsResult } from './liveBoard.ts';
 
 const board = {
   type: 'board',
@@ -58,6 +58,38 @@ describe('boardDepKeys', () => {
     expect(boardSignature(same)).toBe(boardSignature(board));
     expect(boardSignature({ ...board, name: 'Lain' })).not.toBe(boardSignature(board));
     expect(boardSignature(undefined)).toBe('');
+  });
+
+  it('dependensi keyframes hanya nama yang dipakai board (rekursif), sehingga edit relevan memicu mount ulang', () => {
+    const animated = {
+      ...board,
+      animations: [{ keyframesRef: 'rise' }],
+      children: [...board.children, { type: 'rect', id: 'R1', animations: [{ keyframesRef: 'pulse' }, { keyframesRef: 'rise' }] }],
+    } as unknown as ResolvedBoardNode;
+    expect(boardKeyframeRefs(animated)).toEqual(['rise', 'pulse']);
+    const table = { rise: { steps: [{ offset: 0, props: { opacity: 0 } }] }, pulse: { steps: [{ offset: 0, props: { scale: 0.8 } }] }, unused: { steps: [{ offset: 0, props: { opacity: 1 } }] } };
+    expect(boardKeyframeDeps(animated, table)).toEqual({ rise: table.rise, pulse: table.pulse });
+    const base = boardSignature(animated, boardKeyframeDeps(animated, table));
+    expect(boardSignature(animated, boardKeyframeDeps(animated, { ...table, unused: { steps: [{ offset: 1, props: { opacity: 0 } }] } }))).toBe(base);
+    expect(boardSignature(animated, boardKeyframeDeps(animated, { ...table, rise: { steps: [{ offset: 0, props: { opacity: 0.2 } }] } }))).not.toBe(base);
+  });
+
+  it('setPlayMotion memberi tahu subscriber sekali per perubahan dan unsubscribe berhenti', () => {
+    const listener = vi.fn();
+    const unsubscribe = subscribePlayMotion(listener);
+    try {
+      setPlayMotion(true);
+      expect(listener).not.toHaveBeenCalled();
+      setPlayMotion(false);
+      expect(getPlayMotion()).toBe(false);
+      expect(listener).toHaveBeenCalledTimes(1);
+      unsubscribe();
+      setPlayMotion(true);
+      expect(listener).toHaveBeenCalledTimes(1);
+    } finally {
+      unsubscribe();
+      setPlayMotion(true);
+    }
   });
 });
 

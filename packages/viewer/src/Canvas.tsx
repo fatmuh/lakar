@@ -21,10 +21,10 @@
 // "Last synced …"), dan slot `overlay` untuk toast rollback / chip Follow dari Viewer. Jalur PNG (pratinjau versi,
 // atau tanpa `doc`): PNG board lama tetap tampil sampai PNG rev baru selesai dimuat (tanpa kedip skeleton); jalur
 // live: DOM lama tetap tampil sampai mount baru siap.
-import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MutableRefObject, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type MutableRefObject, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import { findBoard } from '@lakar/render';
 import { resolveDocument, type DocOp, type Interaction, type LakarDocument, type ResolvedDocument } from '@lakar/schema';
-import { boardDepKeys, boardSignature, boardSource, ensureFaces, getPlayMotion, mountLive, RenderDepsCache, setEditMotionSuppressed, setPlayMotion } from './liveBoard';
+import { boardDepKeys, boardKeyframeDeps, boardSignature, boardSource, ensureFaces, getPlayMotion, mountLive, RenderDepsCache, setEditMotionSuppressed, setPlayMotion, subscribePlayMotion } from './liveBoard';
 import { api, errorText } from './api';
 import { CommentPin, CommentThreadCard, NewCommentCard, pinPoint, threadLocation, type CanvasComments } from './comments';
 import { SelectionBox, useCanvasEdit } from './canvasEdit';
@@ -544,7 +544,7 @@ const BoardLive = memo(function BoardLive({
   }, [offline]);
   const resolved = live.ok ? findBoard(live.doc, board.id) : undefined;
   // Resolve gagal: pesan error ikut tanda tangan supaya error baru menggantikan yang lama.
-  const signature = useMemo(() => (live.ok ? boardSignature(resolved) : `error:${live.error}`), [live, resolved]);
+  const signature = useMemo(() => (live.ok ? boardSignature(resolved, boardKeyframeDeps(resolved, live.doc.keyframes)) : `error:${live.error}`), [live, resolved]);
   const liveRef = useRef(live);
   liveRef.current = live;
   const onMountedRef = useRef(onMounted);
@@ -784,7 +784,7 @@ export function Canvas({
   /** Jangkar menu zoom (indikator zoom `.view-controls`, desain "Zoom menu" pSUKZ). */
   const [zoomMenuAt, setZoomMenuAt] = useState<{ x: number; y: number } | undefined>(undefined);
   /** Toggle animasi layer sesi ini saja (spec-animation); tidak disimpan ke dokumen/localStorage. */
-  const [playMotion, setPlayMotionState] = useState(getPlayMotion());
+  const playMotion = useSyncExternalStore(subscribePlayMotion, getPlayMotion, getPlayMotion);
   // Seleksi + gestur editor di canvas live (canvasEdit.tsx); jalur PNG (pratinjau versi) memakai klik board lama.
   const liveActive = live?.ok === true && !preview;
   const selectIds = useCallback((ids: string[]) => (onSelectIds ? onSelectIds(ids) : onSelect(ids[ids.length - 1])), [onSelectIds, onSelect]);
@@ -1331,9 +1331,7 @@ export function Canvas({
     { label: 'Zoom to selection', icon: 'squareDashed', shortcut: 'Shift 2', keys: 'Shift+Digit2', disabled: selection.length === 0, run: zrun(zoomToSelection) },
     {
       label: 'Play motion', key: 'play-motion', separator: true, checked: playMotion, title: 'Pause or resume layer animations in this window', run: zrun(() => {
-        const next = !playMotion;
-        setPlayMotion(next);
-        setPlayMotionState(next);
+        setPlayMotion(!playMotion);
       }),
     },
   ];
