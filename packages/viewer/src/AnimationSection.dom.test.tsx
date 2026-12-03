@@ -95,6 +95,24 @@ describe('AnimationSection — daftar animasi layer', () => {
     expect(screen.getByRole('button', { name: 'Add keyframes' })).toBeEnabled();
   });
 
+  it('edit cepat berikutnya menunggu rev commit pertama lalu dibangun dari dokumen terbaru', async () => {
+    const onCommit = vi.fn(async (_ops: DocOp[], _label: string, _onError?: (error: unknown) => void, onSuccess?: (rev: number) => void) => {
+      onSuccess?.(2);
+      return true;
+    });
+    const ui = (targets: DesignTarget[], rev: number) => <AnimationSection targets={targets} doc={doc()} rev={rev} editable onCommit={onCommit} />;
+    const t = renderUi(ui([target('a')], 1));
+    fireEvent.click(screen.getByRole('button', { name: 'Add animation' }));
+    await waitFor(() => expect(onCommit).toHaveBeenCalledTimes(1));
+    // Dokumen belum tampil di React (rev masih 1): klik kedua harus mengantre, bukan membaca daftar basi.
+    fireEvent.click(screen.getByRole('button', { name: 'Add animation' }));
+    await new Promise((r) => setTimeout(r, 90));
+    expect(onCommit).toHaveBeenCalledTimes(1);
+    t.rerender(ui([target('a', [fade])], 2));
+    await waitFor(() => expect(onCommit).toHaveBeenCalledTimes(2), { timeout: 1000 });
+    expect(onCommit.mock.calls[1]![0]).toEqual([{ op: 'update', id: 'a', patch: { animations: [fade, fade] } }]);
+  });
+
   it('toggle Preview motion memakai state playback bersama', () => {
     section([target('a', [fade])]);
     const toggle = screen.getByRole('button', { name: /Preview motion/ });

@@ -85,7 +85,7 @@ function useCommitQueue(targets: DesignTarget[], doc: LakarDocument, rev: number
           },
         );
         if (!ok) queue.current = [];
-        else if (queue.current.length) waitRev.current = committedRev ?? before + 1;
+        else waitRev.current = committedRev ?? before + 1;
       }
     } finally {
       running.current = false;
@@ -219,7 +219,8 @@ export function AnimationSection({ targets, doc, rev, editable, onCommit }: { ta
         disabled={!editable}
         onCommit={(text) => {
           const t = text.trim();
-          const parsed = !t ? null : parseTiming(t, key, min);
+          let parsed = !t ? null : parseTiming(t, key, min);
+          if (key === 'perspective' && parsed !== null && parsed !== undefined && parsed <= 0) parsed = undefined;
           if (parsed === undefined) {
             setError(key === 'perspective' ? `${label} must be a positive number.` : `${label} must be ${min}–600000 ms.`);
             return false;
@@ -314,7 +315,7 @@ export function AnimationSection({ targets, doc, rev, editable, onCommit }: { ta
                 }}
               />
               {numberField(index, 'posterTimeMs', 'Poster ms', 0, entries)}
-              {numberField(index, 'perspective', 'Perspective', 1, entries)}
+              {numberField(index, 'perspective', 'Perspective', 0, entries)}
               <SelectEdit
                 label="Trigger"
                 value={triggerState.mixed ? '' : (triggerState.value ?? '')}
