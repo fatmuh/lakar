@@ -761,9 +761,13 @@ export function createLakarMcpServer(backend: string | LakarTransport, opts: Lak
             const width = b.width;
             const wider = bps.filter((x) => x.breakpoint!.baseId === b.breakpoint!.baseId && x.width >= width).sort((a, z) => z.width - a.width);
             const inheritedKeys = new Set<string>();
+            const own = b.breakpoint?.overrides ?? {};
             for (const x of wider) {
               if (x.id === b.id) continue;
-              for (const [layer, patch] of Object.entries(x.breakpoint?.overrides ?? {})) for (const prop of Object.keys(patch)) inheritedKeys.add(`${layer}|${prop}`);
+              // Properti yang dioverride lokal tidak lagi diwarisi, walau wider juga menulis properti yang sama.
+              for (const [layer, patch] of Object.entries(x.breakpoint?.overrides ?? {})) {
+                for (const prop of Object.keys(patch)) if (!Object.hasOwn(own[layer] ?? {}, prop)) inheritedKeys.add(`${layer}|${prop}`);
+              }
             }
             const inherited = inheritedKeys.size;
             return {

@@ -243,7 +243,7 @@ function fakeDaemon() {
     }
     if (req.url === '/boards') return send(200, { ok: true, data: { docId: 'Dddddddd', slug: 'a', rev: 1, boards: [
       { id: 'Bbbbbbbb', name: '[WIP] Home', page: 'Pppppppp', width: 1440, height: 900, wip: true },
-      { id: 'Bp768001', name: 'Home · 768px', page: 'Pppppppp', width: 768, height: 900, breakpoint: { baseId: 'Bbbbbbbb', overrides: { Hero00001: { padding: 24 } } } },
+      { id: 'Bp768001', name: 'Home · 768px', page: 'Pppppppp', width: 768, height: 900, breakpoint: { baseId: 'Bbbbbbbb', overrides: { Hero00001: { padding: 24, gap: 8 } } } },
       { id: 'Bp390001', name: 'Home · 390px', page: 'Pppppppp', width: 390, height: 900, breakpoint: { baseId: 'Bbbbbbbb', overrides: { Hero00001: { gap: 8 }, Text00001: { size: 14 } } } },
     ] } });
     if (req.url === '/inspect') {
