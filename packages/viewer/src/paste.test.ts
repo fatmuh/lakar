@@ -242,7 +242,8 @@ describe('clipboard internal lakar (spec-clipboard-internal)', () => {
   });
   it('bukan envelope: pen polos tetap pen, JSON tanpa nodes ditolak', () => {
     expect(isLakarJson('{"$lakar":1,"nodes":[]}')).toBe(false);
-    expect(isLakarJson('{"$lakar":2,"nodes":[{"type":"rect"}]}')).toBe(false);
+    expect(isLakarJson('{"$lakar":2,"nodes":[{"type":"rect"}]}')).toBe(true);
+    expect(isLakarJson('{"$lakar":3,"nodes":[{"type":"rect"}]}')).toBe(false);
     expect(isLakarJson('{"type":"frame"}')).toBe(false);
     expect(isLakarJson('teks biasa')).toBe(false);
     expect(isLakarJson(undefined)).toBe(false);
