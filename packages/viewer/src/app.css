@@ -12455,7 +12455,7 @@ button.panel-tab:hover {
   width: 100%;
 }
 .anim-field.anim-mono input {
-  font-family: var(--mono);
+  font-family: var(--font-mono);
   font-size: 11px;
 }
 .anim-keyframes {
