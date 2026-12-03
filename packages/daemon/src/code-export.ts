@@ -7,7 +7,7 @@ import type { FastifyInstance } from 'fastify';
 import { dtcgTokensJson, generateCode, iconRefs, type CodegenOptions } from '@lakar/codegen';
 import type { IconCatalogPort } from '@lakar/ports';
 import { vectorToSvg } from '@lakar/render';
-import { ICON_LIBS, LakarError, SESSION_HEADER, resolveDocument, type IconGlyph, type IconLib, type LakarDocument } from '@lakar/schema';
+import { ANIMATION_PRESETS, ICON_LIBS, LakarError, SESSION_HEADER, resolveDocument, type IconGlyph, type IconLib, type LakarDocument } from '@lakar/schema';
 import { z } from 'zod';
 import { notFound } from './errors.js';
 import type { FontRegistry } from './fonts.js';
@@ -63,7 +63,7 @@ export function exportSvgNode(stored: LakarDocument, slug: string, id: string | 
       hint: 'SVG mendukung path, frame, dan board; pakai export/screenshot untuk PNG pada layer ini',
     });
   }
-  const out = vectorToSvg(node as Parameters<typeof vectorToSvg>[0]);
+  const out = vectorToSvg(node as Parameters<typeof vectorToSvg>[0], { keyframes: stored.keyframes, presets: ANIMATION_PRESETS });
   return {
     docId: stored.id,
     slug,

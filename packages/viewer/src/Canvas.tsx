@@ -24,7 +24,7 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MutableRefObject, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import { findBoard } from '@lakar/render';
 import { resolveDocument, type DocOp, type Interaction, type LakarDocument, type ResolvedDocument } from '@lakar/schema';
-import { boardDepKeys, boardSignature, boardSource, ensureFaces, mountLive, RenderDepsCache } from './liveBoard';
+import { boardDepKeys, boardSignature, boardSource, ensureFaces, getPlayMotion, mountLive, RenderDepsCache, setEditMotionSuppressed, setPlayMotion } from './liveBoard';
 import { api, errorText } from './api';
 import { CommentPin, CommentThreadCard, NewCommentCard, pinPoint, threadLocation, type CanvasComments } from './comments';
 import { SelectionBox, useCanvasEdit } from './canvasEdit';
@@ -783,6 +783,8 @@ export function Canvas({
   const [altHeld, setAltHeld] = useState(false);
   /** Jangkar menu zoom (indikator zoom `.view-controls`, desain "Zoom menu" pSUKZ). */
   const [zoomMenuAt, setZoomMenuAt] = useState<{ x: number; y: number } | undefined>(undefined);
+  /** Toggle animasi layer sesi ini saja (spec-animation); tidak disimpan ke dokumen/localStorage. */
+  const [playMotion, setPlayMotionState] = useState(getPlayMotion());
   // Seleksi + gestur editor di canvas live (canvasEdit.tsx); jalur PNG (pratinjau versi) memakai klik board lama.
   const liveActive = live?.ok === true && !preview;
   const selectIds = useCallback((ids: string[]) => (onSelectIds ? onSelectIds(ids) : onSelect(ids[ids.length - 1])), [onSelectIds, onSelect]);
@@ -825,6 +827,10 @@ export function Canvas({
     spaceHeld,
   });
   editRef.current = edit;
+  useEffect(() => {
+    setEditMotionSuppressed(edit.dragging);
+    return () => setEditMotionSuppressed(false);
+  }, [edit.dragging]);
   // Indeks interaksi (spec-prototype-mode): node ter-resolve untuk isi instance + node tersimpan (instance sendiri).
   const connIndex = useMemo(() => {
     if (!doc || live?.ok !== true) return undefined;
@@ -1323,6 +1329,13 @@ export function Canvas({
     { label: 'Zoom to 100%', icon: 'crosshair', shortcut: 'Shift 0', keys: 'Shift+Digit0', separator: true, run: zrun(() => zoomTo(1)) },
     { label: 'Zoom to fit', icon: 'fit', shortcut: 'Shift 1', keys: 'Shift+Digit1', run: zrun(fit) },
     { label: 'Zoom to selection', icon: 'squareDashed', shortcut: 'Shift 2', keys: 'Shift+Digit2', disabled: selection.length === 0, run: zrun(zoomToSelection) },
+    {
+      label: 'Play motion', key: 'play-motion', separator: true, checked: playMotion, title: 'Pause or resume layer animations in this window', run: zrun(() => {
+        const next = !playMotion;
+        setPlayMotion(next);
+        setPlayMotionState(next);
+      }),
+    },
   ];
   const boardById = new Map(boards.map((b) => [b.id, b]));
   const generating = generatingBoards(presence ?? []);

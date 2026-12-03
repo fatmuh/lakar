@@ -5,12 +5,13 @@
 // sumbernya), bila tidak seragam tetap px + `vector-effect="non-scaling-stroke"`.
 import type { ResolvedChildNode, ResolvedFrameNode, ResolvedPathNode } from '@lakar/schema';
 import { effectiveSizing, frameLayout, vectorSvgAttrs, type SvgAttr } from './css.js';
+import { evaluateAnimations, resolveAnimation, type PresetTable } from './animation.js';
 
 export type SvgDropped = { nodeId: string; prop: string };
 export type SvgExport = { svg: string; dropped: SvgDropped[] };
 
 type Box = { x: number; y: number; w: number; h: number };
-type Ctx = { dropped: SvgDropped[]; defs: string[]; seq: number };
+type Ctx = { dropped: SvgDropped[]; defs: string[]; seq: number; keyframes?: Readonly<Record<string, import('@lakar/schema').KeyframesDef>> | undefined; presets?: PresetTable | undefined };
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 const num = (n: number) => String(+n.toFixed(6));
@@ -18,6 +19,37 @@ const isNum = (v: unknown): v is number => typeof v === 'number' && Number.isFin
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 const attrs = (list: readonly SvgAttr[]) => list.map(([k, v]) => ` ${k}="${esc(v)}"`).join('');
 const drop = (ctx: Ctx, nodeId: string, prop: string) => ctx.dropped.push({ nodeId, prop });
+
+/** Pose poster SVG untuk satu node; 3D/perspective dilaporkan dropped karena tak terwakili transform 2D SVG. */
+function animationPose(ctx: Ctx, n: { id: string; animations?: readonly import('@lakar/schema').LayerAnimation[] }, center: { x: number; y: number }): { opacity?: number; transform: string[] } {
+  const list = (n.animations ?? []).map((a) => resolveAnimation(a, ctx.keyframes, ctx.presets ?? {})).filter((a): a is NonNullable<typeof a> => !!a);
+  if (!list.length) return { transform: [] };
+  if (list.some((a) => a.perspective !== undefined)) drop(ctx, n.id, 'animations.perspective');
+  const pose = evaluateAnimations(list);
+  const out: { opacity?: number; transform: string[] } = { transform: [] };
+  if (typeof pose.opacity === 'number') out.opacity = pose.opacity;
+  const tr = Array.isArray(pose.translate) ? pose.translate : undefined;
+  if (tr) out.transform.push(`translate(${num(tr[0])} ${num(tr[1])})`);
+  const rot = pose.rotate;
+  if (typeof rot === 'number') out.transform.push(`rotate(${num(rot)} ${num(center.x)} ${num(center.y)})`);
+  else if (rot && typeof rot === 'object') {
+    if (rot.x !== 0 || rot.y !== 0) drop(ctx, n.id, 'animations.rotate3d');
+    if (rot.z !== 0 && rot.angle !== 0) out.transform.push(`rotate(${num(rot.angle)} ${num(center.x)} ${num(center.y)})`);
+  }
+  const sc = pose.scale;
+  if (sc !== undefined) {
+    const xy = typeof sc === 'number' ? [sc, sc] : Array.isArray(sc) ? sc : [1, 1];
+    out.transform.push(`translate(${num(center.x)} ${num(center.y)}) scale(${num(xy[0])} ${num(xy[1])}) translate(${num(-center.x)} ${num(-center.y)})`);
+  }
+  return out;
+}
+
+/** Gabungkan opacity dasar node dengan opacity pose animasi. */
+const bakedOpacity = (base: unknown, animated: number | undefined) => {
+  const b = isNum(base) ? base : 1;
+  const v = +(b * (animated ?? 1)).toFixed(6);
+  return v === 1 ? undefined : v;
+};
 
 /** Efek tanpa padanan SVG di ekspor ini. */
 const EFFECTS = ['rotation', 'blur', 'backdropBlur', 'shadows', 'blend'] as const;
@@ -88,7 +120,6 @@ function frameSize(f: ResolvedFrameNode, parent: { w: number; h: number } | unde
  * dilaporkan. Stroke inside → clipPath bentuk; outside → elemen stroke terpisah ber-mask (fill tidak ikut termask).
  */
 function pathElements(ctx: Ctx, n: ResolvedPathNode, k: [number, number]): string {
-  if (n.animations?.length) drop(ctx, n.id, 'animations');
   // Kotak berukuran 0 tidak tergambar (render juga tidak); skala 0 tidak boleh membagi panjang stroke.
   if (!(k[0] > 0) || !(k[1] > 0)) return '';
   const v = vectorSvgAttrs(n);
@@ -172,7 +203,8 @@ function pathElements(ctx: Ctx, n: ResolvedPathNode, k: [number, number]): strin
   }
   // Opacity node berlaku untuk seluruh node (seperti render): satu `<g>` membungkus semua elemennya.
   const body = out.join('');
-  return isNum(n.opacity) && out.length ? `<g${attrs([['opacity', num(n.opacity)]])}>${body}</g>` : body;
+  const animatedOpacity = bakedOpacity(n.opacity, undefined);
+  return animatedOpacity !== undefined && out.length ? `<g${attrs([['opacity', num(animatedOpacity)]])}>${body}</g>` : body;
 }
 
 /** Transformasi viewBox path → kotak `b` di ruang user parent. */
@@ -189,7 +221,13 @@ function frameChildren(ctx: Ctx, f: ResolvedFrameNode, size: { w: number; h: num
     const pos = childPos(ctx, f, c);
     if (c.type === 'path') {
       const s = pathSize(c, size, pos.x, pos.y);
-      out += `<g transform="${vbMatrix(c.viewBox, { ...pos, ...s })}">${pathElements(ctx, c, [s.w / c.viewBox[2], s.h / c.viewBox[3]])}</g>`;
+      const pose = animationPose(ctx, c, { x: pos.x + s.w / 2, y: pos.y + s.h / 2 });
+      const body = `<g transform="${vbMatrix(c.viewBox, { ...pos, ...s })}">${pathElements(ctx, c, [s.w / c.viewBox[2], s.h / c.viewBox[3]])}</g>`;
+      const wrapAttrs: SvgAttr[] = [];
+      if (pose.transform.length) wrapAttrs.push(['transform', pose.transform.join(' ')]);
+      const op = bakedOpacity(undefined, pose.opacity);
+      if (op !== undefined) wrapAttrs.push(['opacity', num(op)]);
+      out += wrapAttrs.length ? `<g${attrs(wrapAttrs)}>${body}</g>` : body;
     } else if (c.type === 'frame') {
       out += frameGroup(ctx, c, frameSize(c, size, pos.x, pos.y), pos);
     } else drop(ctx, c.id, 'type');
@@ -198,15 +236,17 @@ function frameChildren(ctx: Ctx, f: ResolvedFrameNode, size: { w: number; h: num
 }
 
 function frameDrops(ctx: Ctx, f: ResolvedFrameNode) {
-  if (f.animations?.length) drop(ctx, f.id, 'animations');
   for (const k of [...FRAME_PAINT, ...EFFECTS]) if ((f as Record<string, unknown>)[k] !== undefined) drop(ctx, f.id, k);
 }
 
 function frameGroup(ctx: Ctx, f: ResolvedFrameNode, size: { w: number; h: number }, pos: { x: number; y: number }): string {
   frameDrops(ctx, f);
+  const pose = animationPose(ctx, f, { x: pos.x + size.w / 2, y: pos.y + size.h / 2 });
   const list: SvgAttr[] = [];
-  if (pos.x !== 0 || pos.y !== 0) list.push(['transform', `translate(${num(pos.x)} ${num(pos.y)})`]);
-  if (isNum(f.opacity)) list.push(['opacity', num(f.opacity)]);
+  const transforms = [...(pos.x !== 0 || pos.y !== 0 ? [`translate(${num(pos.x)} ${num(pos.y)})`] : []), ...pose.transform];
+  if (transforms.length) list.push(['transform', transforms.join(' ')]);
+  const op = bakedOpacity(f.opacity, pose.opacity);
+  if (op !== undefined) list.push(['opacity', num(op)]);
   return `<g${attrs(list)}>${frameChildren(ctx, f, size)}</g>`;
 }
 
@@ -215,7 +255,7 @@ function sharedViewBox(f: ResolvedFrameNode, size: { w: number; h: number }): re
   if (!f.children.length || (frameLayout(f) !== 'none' && f.children.some((c) => (c as { position?: unknown }).position !== 'absolute'))) return undefined;
   let vb: readonly number[] | undefined;
   for (const c of f.children) {
-    if (c.type !== 'path') return undefined;
+    if (c.type !== 'path' || c.animations?.length) return undefined;
     const x = isNum(c.x) ? c.x : 0;
     const y = isNum(c.y) ? c.y : 0;
     const s = pathSize(c, size, x, y);
@@ -244,8 +284,8 @@ function svgDocument(ctx: Ctx, size: { w: number; h: number }, vb: readonly numb
  * viewBox sama, menutupi frame) memakai viewBox itu dengan `<path>` polos; frame lain memakai `0 0 W H` dan matriks
  * per path. Node harus sudah ter-resolve (`resolveDocument`); ref token dilaporkan.
  */
-export function vectorToSvg(node: ResolvedPathNode | ResolvedFrameNode): SvgExport {
-  const ctx: Ctx = { dropped: [], defs: [], seq: 0 };
+export function vectorToSvg(node: ResolvedPathNode | ResolvedFrameNode, opts: { keyframes?: Readonly<Record<string, import('@lakar/schema').KeyframesDef>> | undefined; presets?: PresetTable | undefined } = {}): SvgExport {
+  const ctx: Ctx = { dropped: [], defs: [], seq: 0, keyframes: opts.keyframes, presets: opts.presets };
   if (node.type === 'path') {
     const s = pathSize(node, undefined, 0, 0);
     const body = pathElements(ctx, node, [s.w / node.viewBox[2], s.h / node.viewBox[3]]);
@@ -253,7 +293,9 @@ export function vectorToSvg(node: ResolvedPathNode | ResolvedFrameNode): SvgExpo
   }
   const size = frameSize(node, undefined, 0, 0);
   frameDrops(ctx, node);
-  const opacity: SvgAttr[] = isNum(node.opacity) ? [['opacity', num(node.opacity)]] : [];
+  const rootPose = animationPose(ctx, node, { x: size.w / 2, y: size.h / 2 });
+  const rootOpacity = bakedOpacity(node.opacity, rootPose.opacity);
+  const opacity: SvgAttr[] = rootOpacity !== undefined ? [['opacity', num(rootOpacity)]] : [];
   const vb = sharedViewBox(node, size);
   if (vb) {
     const body = node.children.map((c) => pathElements(ctx, c as ResolvedPathNode, [size.w / vb[2]!, size.h / vb[3]!])).join('');

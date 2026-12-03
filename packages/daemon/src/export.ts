@@ -12,7 +12,7 @@ import { iconRefs, vectorToSvg } from '@lakar/render';
 import { homedir } from 'node:os';
 import { stat, writeFile } from 'node:fs/promises';
 import { basename, isAbsolute, join, resolve } from 'node:path';
-import { LakarError, SLUG_PATTERN, findBoard, resolveDocument, type IconGlyph, type LakarDocument, type ResolvedDocument } from '@lakar/schema';
+import { ANIMATION_PRESETS, LakarError, SLUG_PATTERN, findBoard, resolveDocument, type IconGlyph, type LakarDocument, type ResolvedDocument } from '@lakar/schema';
 import { z } from 'zod';
 import { notFound } from './errors.js';
 import { locateNode } from './inspect.js';
@@ -260,7 +260,7 @@ export function registerExportRoutes(app: FastifyInstance, { docs, store, render
         throw new LakarError('EXPORT_FAILED', `node ${ttype ?? 'ini'} tidak bisa diekspor sebagai SVG`, { hint: 'SVG mendukung path dan frame; pakai format png untuk layer ini' });
       }
       for (const ref of iconRefs(board)) icons.canonical(ref.lib, ref.icon);
-      const out = vectorToSvg(target as Parameters<typeof vectorToSvg>[0]);
+      const out = vectorToSvg(target as Parameters<typeof vectorToSvg>[0], { keyframes: stored.keyframes, presets: ANIMATION_PRESETS });
       bytes = Buffer.from(out.svg, 'utf8');
       dropped = out.dropped;
     } else {
@@ -323,7 +323,7 @@ export function registerExportRoutes(app: FastifyInstance, { docs, store, render
           if (ttype !== 'path' && ttype !== 'frame' && ttype !== 'board') {
             throw new LakarError('EXPORT_FAILED', `node ${ttype ?? 'ini'} tidak bisa diekspor sebagai SVG`, { hint: 'SVG mendukung path dan frame; pakai format png untuk layer ini' });
           }
-          bytes = Buffer.from(vectorToSvg(target as Parameters<typeof vectorToSvg>[0]).svg, 'utf8');
+          bytes = Buffer.from(vectorToSvg(target as Parameters<typeof vectorToSvg>[0], { keyframes: stored.keyframes, presets: ANIMATION_PRESETS }).svg, 'utf8');
           mime = 'image/svg+xml';
         } else {
           const storedHit = nodeId === undefined ? undefined : locateNode(stored, nodeId);
@@ -335,6 +335,7 @@ export function registerExportRoutes(app: FastifyInstance, { docs, store, render
         if (!(e instanceof OutOfTimeError)) throw e;
         unfinished.push({ index, scale: row.scale, format: row.format, suffix: row.suffix }, ...restRows(index + 1));
         break;
+      }
       }
       // Nama entri: <base><suffix>.<format>; nama kembar di dalam satu zip diberi -2, -3, …
       const stem = `${base}${safeFileName(row.suffix)}`;

@@ -115,7 +115,7 @@ const SHADOW_CSS = ':host{all:initial;display:block;contain:layout paint}.root{p
  * Mount board `boardId` dari dokumen ter-resolve ke shadow root `host` (dibuat sekali, open). Isi lama diganti.
  * Mengembalikan elemen board (`[data-lakar-id=boardId]`). Board tidak ada → exception dari `mountBoard`.
  */
-export function mountLive(host: HTMLElement, doc: ResolvedDocument, boardId: string, deps: RenderDeps): HTMLElement {
+export function mountLive(host: HTMLElement, doc: ResolvedDocument, boardId: string, deps: RenderDeps, opts: { animationMode?: 'canvas' | 'present' } = {}): HTMLElement {
   const d = host.ownerDocument;
   const shadow = host.shadowRoot ?? host.attachShadow({ mode: 'open' });
   let root = shadow.querySelector<HTMLElement>('.root');
@@ -126,7 +126,7 @@ export function mountLive(host: HTMLElement, doc: ResolvedDocument, boardId: str
     root.className = 'root';
     shadow.replaceChildren(style, root);
   }
-  const el = mountBoard(doc, boardId, root, { assetBase: LIVE_ASSET_BASE, icons: deps.icons, presets: ANIMATION_PRESETS, animationMode: 'canvas' });
+  const el = mountBoard(doc, boardId, root, { assetBase: LIVE_ASSET_BASE, icons: deps.icons, presets: ANIMATION_PRESETS, animationMode: opts.animationMode ?? 'canvas' });
   installAnimationPlayback(host, shadow, el, doc, boardId);
   return el;
 }
@@ -135,6 +135,30 @@ export function mountLive(host: HTMLElement, doc: ResolvedDocument, boardId: str
 // Pemutar animasi live: compiler CSS menangani load/hover/prototype; inView memakai satu observer per board.
 const OBSERVER = Symbol('lakarAnimationObserver');
 const VISIBILITY_HOOK = Symbol('lakarAnimationVisibility');
+const PAUSES = new Set<HTMLStyleElement>();
+const PAUSE_RULE = '[data-lakar-id]{animation-play-state:paused!important}';
+let userMotion = true;
+let editSuppressed = false;
+const syncMotionPause = () => {
+  for (const st of [...PAUSES]) {
+    if (!st.isConnected) PAUSES.delete(st);
+    else st.textContent = !userMotion || editSuppressed || st.ownerDocument.hidden ? PAUSE_RULE : '';
+  }
+};
+
+export const getPlayMotion = () => userMotion;
+
+/** Toggle Play motion sesi viewer (tidak dipersist). */
+export function setPlayMotion(play: boolean): void {
+  userMotion = play;
+  syncMotionPause();
+}
+
+/** Suppress animasi layer selama gestur edit agar transform sementara tidak melawan input pointer. */
+export function setEditMotionSuppressed(suppressed: boolean): void {
+  editSuppressed = suppressed;
+  syncMotionPause();
+}
 
 function animatedNodes(board: ResolvedBoardNode): Array<[string, string[]]> {
   const out: Array<[string, string[]]> = [];
@@ -166,13 +190,12 @@ function installAnimationPlayback(host: HTMLElement, shadow: ShadowRoot, boardEl
   if (!anyHost[VISIBILITY_HOOK]) {
     anyHost[VISIBILITY_HOOK] = true;
     const style = host.ownerDocument.createElement('style');
-    style.textContent = '[data-lakar-id]{animation-play-state:paused!important}';
-    const sync = () => {
-      if (host.ownerDocument.hidden) shadow.appendChild(style);
-      else style.remove();
-    };
-    host.ownerDocument.addEventListener('visibilitychange', sync);
-    sync();
+    shadow.appendChild(style);
+    PAUSES.add(style);
+    host.ownerDocument.addEventListener('visibilitychange', syncMotionPause);
+    syncMotionPause();
+  } else {
+    syncMotionPause();
   }
 }
 

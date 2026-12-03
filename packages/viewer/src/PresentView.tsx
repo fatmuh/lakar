@@ -89,7 +89,7 @@ function PresentBoard({ doc, boardId, enter, zoom = 'fit', onReady }: { doc: Res
       .then(async (d) => {
         await ensureFaces(host.ownerDocument, d.fonts);
         if (!live) return;
-        const el = mountLive(host, doc, boardId, d);
+        const el = mountLive(host, doc, boardId, d, { animationMode: 'present' });
         if (!isNum(board.height)) setMeasured(el.offsetHeight || undefined);
         setReady(true);
         onReady?.();
