@@ -1481,7 +1481,7 @@ describe('video export (spec-video-export)', () => {
     s = await newSession();
     await call('/docs/open', { slug: 'video-export' }, s);
     const r = await call('/execute', {
-      code: `const b=add(null,{type:'board',name:'Video',x:0,y:0,width:120,height:80,screen:'app',fills:[{type:'solid',color:'#FFFFFF'}]}); add(b,{type:'rect',name:'Kotak',x:10,y:10,width:40,height:30,position:'absolute',fills:[{type:'solid',color:'#FF0000'}]}); b`,
+      code: `const b=add(null,{type:'board',name:'Video',x:0,y:0,width:121,height:81,screen:'app',fills:[{type:'solid',color:'#FFFFFF'}]}); add(b,{type:'rect',name:'Kotak',x:10,y:10,width:40,height:30,position:'absolute',fills:[{type:'solid',color:'#FF0000'}]}); b`,
     }, s);
     expect(r.status, JSON.stringify(r.body.error)).toBe(200);
     boardId = r.body.data.created[0].id;
@@ -1506,7 +1506,7 @@ describe('video export (spec-video-export)', () => {
     }
     const png = await call('/export', { id: boardId }, s);
     expect(png.status, JSON.stringify(png.body.error)).toBe(200);
-    expect(png.body.data).toMatchObject({ scale: 1, width: 120, height: 80 });
+    expect(png.body.data).toMatchObject({ scale: 1, width: 121, height: 81 });
     expect(png.body.data.path).toMatch(/\.png$/);
     expect(png.body.data.type).toBeUndefined();
   });
@@ -1515,7 +1515,7 @@ describe('video export (spec-video-export)', () => {
     for (const format of ['mp4', 'webm'] as const) {
       const r = await call('/export', { id: boardId, type: 'video', format, durationSeconds: 1, fps: 1 }, s);
       expect(r.status, JSON.stringify(r.body.error)).toBe(200);
-      expect(r.body.data).toMatchObject({ type: 'video', format, codec: format === 'mp4' ? 'avc' : 'vp9', fps: 1, frames: 1, durationSeconds: 1, width: 120, height: 80 });
+      expect(r.body.data).toMatchObject({ type: 'video', format, codec: format === 'mp4' ? 'avc' : 'vp9', fps: 1, frames: 1, durationSeconds: 1, width: format === 'mp4' ? 122 : 121, height: format === 'mp4' ? 82 : 81 });
       const bytes = await readFile(r.body.data.path);
       expect(bytes.byteLength).toBe(r.body.data.bytes);
       if (format === 'mp4') expect(bytes.subarray(4, 8).toString('latin1')).toBe('ftyp');
@@ -1525,8 +1525,8 @@ describe('video export (spec-video-export)', () => {
       const track = await input.getPrimaryVideoTrack();
       expect(track).not.toBeNull();
       expect(await track!.getCodec()).toBe(format === 'mp4' ? 'avc' : 'vp9');
-      expect(await track!.getCodedWidth()).toBe(120);
-      expect(await track!.getCodedHeight()).toBe(80);
+      expect(await track!.getCodedWidth()).toBe(format === 'mp4' ? 122 : 121);
+      expect(await track!.getCodedHeight()).toBe(format === 'mp4' ? 82 : 81);
       expect(await input.computeDuration()).toBeCloseTo(1, 5);
       input.dispose();
     }
@@ -1542,7 +1542,7 @@ describe('video export (spec-video-export)', () => {
       schemaVersion: SCHEMA_VERSION,
       id: 'Dddddddd',
       rev: 0,
-      keyframes: { move: { steps: [{ offset: 0, props: { translate: [0, 0] } }, { offset: 1, props: { translate: [80, 0] } }] } },
+      keyframes: { move: { steps: [{ offset: 0, props: { translate: [0, 0] as [number, number] } }, { offset: 1, props: { translate: [80, 0] as [number, number] } }] } },
       pages: [
         {
           id: 'Pppppppp',

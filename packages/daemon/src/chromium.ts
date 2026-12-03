@@ -295,7 +295,7 @@ export class ChromiumRenderer implements RenderPort<ResolvedDocument> {
       throw new LakarError('SCHEMA_INVALID', `node ${target} berukuran ${bounds.width}×${bounds.height}, tidak bisa dipotret`, { hint: 'potret parent-nya atau board' });
     }
     const clip = { x: bounds.x, y: bounds.y, width: bounds.width, height };
-    const buf = await page.screenshot({ type: 'png', clip, scale: scale === 2 ? 'device' : 'css', animations: 'allow', caret: 'hide' });
+    const buf = await page.screenshot({ type: 'png', clip, scale: scale === 2 ? 'device' : 'css', animations: 'allow', caret: 'hide', omitBackground: true });
     return new Uint8Array(buf);
   }
 
@@ -324,6 +324,8 @@ export class ChromiumRenderer implements RenderPort<ResolvedDocument> {
     return this.#pool.lease(async (lease) => {
       await this.#hook(lease);
       const page = scale === 2 ? await lease.page2() : lease.page;
+      let captureWidth = 0;
+      let captureHeight = 0;
       let width = 0;
       let height = 0;
       let encoderStarted = false;
@@ -344,12 +346,16 @@ export class ChromiumRenderer implements RenderPort<ResolvedDocument> {
           if (opts.signal?.aborted) throw new LakarError('EXPORT_FAILED', 'export video dibatalkan', { hint: 'permintaan batch sudah melewati deadline', retryable: true });
           const png = await this.#captureVideoFrame(page, measure, doc, boardId, target, scale);
           const pngSize = readPngSize(png);
-          if (frame > 0 && (pngSize.width !== width || pngSize.height !== height)) {
-            throw new LakarError('EXPORT_FAILED', `dimensi frame video berubah: ${width}×${height} → ${pngSize.width}×${pngSize.height}`, { hint: 'video memakai viewport layout tetap; ini indikasi bug render — laporkan dokumennya', retryable: true });
+          if (frame > 0 && (pngSize.width !== captureWidth || pngSize.height !== captureHeight)) {
+            throw new LakarError('EXPORT_FAILED', `dimensi frame video berubah: ${captureWidth}×${captureHeight} → ${pngSize.width}×${pngSize.height}`, { hint: 'video memakai viewport layout tetap; ini indikasi bug render — laporkan dokumennya', retryable: true });
           }
           if (frame === 0) {
-            width = pngSize.width;
-            height = pngSize.height;
+            captureWidth = pngSize.width;
+            captureHeight = pngSize.height;
+            // H.264 4:2:0 mensyaratkan dimensi genap. MP4 diberi padding putih satu px bila perlu;
+            // WebM/VP9 dapat mempertahankan dimensi ganjil apa adanya.
+            width = settings.format === 'mp4' && captureWidth % 2 ? captureWidth + 1 : captureWidth;
+            height = settings.format === 'mp4' && captureHeight % 2 ? captureHeight + 1 : captureHeight;
             await page.evaluate(async ({ format, codec, fps, bitrate }) => {
               const loadMediabunny = (globalThis as unknown as { __lakarMediabunny: () => Promise<any> }).__lakarMediabunny;
               const M = await loadMediabunny();
@@ -367,7 +373,7 @@ export class ChromiumRenderer implements RenderPort<ResolvedDocument> {
             }, { format: settings.format, codec: settings.codec, fps: settings.fps, bitrate: videoBitrate(width, height, settings.fps) });
             encoderStarted = true;
           }
-          await page.evaluate(async ({ png, timestamp, duration, format }) => {
+          await page.evaluate(async ({ png, timestamp, duration, format, outWidth, outHeight }) => {
             const enc = (globalThis as unknown as {
               __lakarVideoEncoder?: {
                 M: { VideoSample: new (source: CanvasImageSource, init: { timestamp: number; duration: number }) => { close(): void } };
@@ -381,11 +387,11 @@ export class ChromiumRenderer implements RenderPort<ResolvedDocument> {
             if (format === 'mp4') {
               // H.264 tidak membawa alpha: komposisikan eksplisit di atas putih agar hasil opaque tidak bergantung
               // pada detail konversi alpha decoder/encoder browser.
-              sourceCanvas = new OffscreenCanvas(bitmap.width, bitmap.height);
+              sourceCanvas = new OffscreenCanvas(outWidth, outHeight);
               const ctx = sourceCanvas.getContext('2d');
               if (!ctx) throw new Error('canvas 2D tidak tersedia untuk komposit mp4');
               ctx.fillStyle = '#FFFFFF';
-              ctx.fillRect(0, 0, bitmap.width, bitmap.height);
+              ctx.fillRect(0, 0, outWidth, outHeight);
               ctx.drawImage(bitmap, 0, 0);
               input = sourceCanvas;
             }
@@ -396,7 +402,7 @@ export class ChromiumRenderer implements RenderPort<ResolvedDocument> {
               sample.close();
               bitmap.close();
             }
-          }, { png, timestamp: frame / settings.fps, duration: 1 / settings.fps, format: settings.format });
+          }, { png, timestamp: frame / settings.fps, duration: 1 / settings.fps, format: settings.format, outWidth: width, outHeight: height });
           if (opts.signal?.aborted) throw new LakarError('EXPORT_FAILED', 'export video dibatalkan', { hint: 'permintaan batch sudah melewati deadline', retryable: true });
         }
         const data = await page.evaluate(async () => {
