@@ -39,6 +39,8 @@ export const TOOL_EFFECTS = {
   open_doc: 'write',
   // Hanya menambah node baru.
   paste: 'write',
+  // Menulis HTML sebagai layer baru; mode replace dapat menghapus node yang dipilih.
+  write_html: 'destructive',
   // Menambah satu board berisi hasil impor; fetch http(s) hanya atas permintaan eksplisit (anti-SSRF di daemon).
   import_url: 'write',
   // Menulis PNG di <dataDir>/exports/, bukan isi desain.

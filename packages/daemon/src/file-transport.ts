@@ -16,6 +16,7 @@ import { dtcgTokensJson, generateCode, parseDtcgTokens } from '@lakar/codegen';
 import { IconCatalog } from '@lakar/icons';
 import { FontRegistry } from './fonts.js';
 import { writeFlutterBundle } from './flutter-bundle.js';
+import { writeAsset } from './assets.js';
 import type { IconCatalogPort } from '@lakar/ports';
 import { iconRefs, parseCssVariables } from '@lakar/render';
 import {
@@ -75,6 +76,7 @@ import {
 } from './server.js';
 import { activePageIndex, authorOf, logExecute, noteWrite, recallFailed, rememberFailed, setActiveDoc, type Session } from './sessions.js';
 import { DocStore } from './store.js';
+import { parseWriteHtmlBody, prepareWriteHtml, writeHtmlResponseParts } from './write-html.js';
 
 const DOC_SUFFIX = '.lakar.json';
 
@@ -363,6 +365,8 @@ export class FileTransport {
         return this.#undoRedo('undo', body);
       case '/viewer/redo':
         return this.#undoRedo('redo', body);
+      case '/viewer/write-html':
+        return this.#writeHtml(body);
       default:
         throw notSupported(`route ${path}`);
     }
@@ -757,6 +761,37 @@ export class FileTransport {
         ...(run.value !== undefined ? { value: run.value } : {}),
         ...(run.valueTruncated ? { valueTruncated: true } : {}),
         ...(run.logs.length ? { logs: run.logs.join('\n') } : {}),
+      };
+    });
+  }
+
+
+  /** write_html: parser murni tanpa renderer; aset data URI disimpan di `<dir file>/assets/` agar tetap content-addressed. */
+  async #writeHtml(rawBody: unknown): Promise<unknown> {
+    const slug = this.#active();
+    const body = parseWriteHtmlBody(rawBody);
+    const description = body.description ?? 'Write HTML';
+    return this.#locks.run(slug, async () => {
+      const doc = await this.#guardExternal();
+      this.#fonts ??= FontRegistry.load();
+      const activePageId = doc.pages[activePageIndex(this.#session, doc)]!.id;
+      const prepared = prepareWriteHtml(doc, body, (family) => this.#fonts!.entry(family), activePageId);
+      for (const asset of prepared.imported.assets) await writeAsset(dirname(this.file), asset.bytes);
+      const committed = await transact(doc, { sessionId: this.#session.id, description }, (tx) => applyOps(tx, prepared.ops));
+      if (committed.entry === null) throw new LakarError('SCHEMA_INVALID', 'write_html tidak menghasilkan perubahan', { hint: 'periksa html dan targetId' });
+      await this.#write(slug, committed.doc, { ...committed.entry, ...this.#author() });
+      this.#cached = committed.doc;
+      this.#steps.onAgentWrite(this.#session, committed.doc.id, doc.rev, committed.doc.rev, committed.inverse, description);
+      const parts = writeHtmlResponseParts(prepared, committed.doc, committed.value.refs);
+      return {
+        docId: committed.doc.id,
+        slug,
+        rev: committed.doc.rev,
+        created: committed.created,
+        ...parts,
+        boards: touchedBoards(resolveDocument(doc), resolveDocument(committed.doc)),
+        report: prepared.imported.report,
+        target: targetOf(slug, committed.doc),
       };
     });
   }

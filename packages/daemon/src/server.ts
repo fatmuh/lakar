@@ -59,6 +59,7 @@ import { registerOpsRoutes } from './ops.js';
 import { AgentSteps, registerAgentUndoRoutes } from './agent-undo.js';
 import { registerFixCheckRoutes } from './fix-check.js';
 import { registerPasteRoutes, type HtmlSnapshotter } from './paste.js';
+import { registerWriteHtmlRoutes } from './write-html.js';
 import { registerUrlImportRoutes } from './url-import.js';
 import type { PageFetch } from './url-fetch.js';
 import { SelectionStore, registerSelectionRoutes } from './selection.js';
@@ -1032,6 +1033,17 @@ export function buildServer({
     activity,
     rooms,
     ...(snapshotter ? { html: snapshotter } : {}),
+    fonts: (family) => fonts.entry(family),
+    dataDir: config.dataDir,
+    agentSteps,
+  });
+  // write_html agen: parser inline-style murni (tanpa Chromium) → op core.
+  registerWriteHtmlRoutes(app, {
+    docs,
+    store,
+    docLocks,
+    sessions,
+    rooms,
     fonts: (family) => fonts.entry(family),
     dataDir: config.dataDir,
     agentSteps,

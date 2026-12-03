@@ -185,6 +185,32 @@ describe('FileTransport: execute menulis file', () => {
   });
 });
 
+describe('FileTransport: write_html', () => {
+  it('menulis HTML tanpa renderer: board/layer nyata, laporan dropped, undo hook, file berubah', async () => {
+    const { file, slug } = await fixture('write-html-file');
+    const t = transport(file);
+    const r = await t.call<{ rev: number; rootIds: string[]; createdNodes: { type: string }[]; report: { kind: string; dropped: unknown[] } }>('/viewer/write-html', {
+      html: '<div style="display:flex;flex-direction:column;padding:16px"><h1>Hello</h1><p style="margin:0 auto">Body</p></div>',
+      name: 'HTML board',
+    });
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.data.rev).toBe(1);
+    expect(r.data.rootIds).toHaveLength(1);
+    expect(r.data.createdNodes[0]).toMatchObject({ type: 'frame' });
+    expect(r.data.report).toMatchObject({ kind: 'write-html', layers: 3, texts: 2 });
+    expect(r.data.report.dropped).toEqual([expect.objectContaining({ kind: 'property', name: 'margin' })]);
+    const onDisk = JSON.parse(await readFile(file, 'utf8')) as { rev: number; pages: { children: { name: string; children?: { layout?: string }[] }[] }[] };
+    expect(onDisk.rev).toBe(1);
+    expect(onDisk.pages[0]!.children[0]!.name).toBe('HTML board');
+    expect(onDisk.pages[0]!.children[0]!.children?.[0]?.layout).toBe('column');
+    const undo = await t.call<{ rev: number }>('/viewer/undo', {});
+    expect(undo.ok).toBe(true);
+    expect((JSON.parse(await readFile(file, 'utf8')) as { rev: number }).rev).toBe(2);
+    void slug;
+  });
+});
+
 describe('FileTransport: route NOT_SUPPORTED', () => {
   it.each(['/screenshot', '/export', '/layout-check', '/viewer/fix-check', '/viewer/paste', '/viewer/import-url', '/viewer/visual-diff', '/viewer/selection', '/photos/search', '/photos/import', '/route/ngawur'])(
     '%s → NOT_SUPPORTED dengan hint lakard',

@@ -302,6 +302,9 @@ importers:
       fastify:
         specifier: 5.12.8
         version: 5.12.8
+      parse5:
+        specifier: 8.1.1
+        version: 8.1.1
       pixelmatch:
         specifier: 8.0.0
         version: 8.0.0

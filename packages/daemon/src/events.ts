@@ -78,6 +78,7 @@ export const TOOL_ROUTES: Readonly<Record<string, string>> = {
   '/viewer/export-code': 'export_code',
   '/viewer/export-svg': 'export_svg',
   '/viewer/paste': 'paste',
+  '/viewer/write-html': 'write_html',
   '/viewer/import-url': 'import_url',
   '/viewer/documents': 'list_documents',
   '/viewer/undo': 'undo',

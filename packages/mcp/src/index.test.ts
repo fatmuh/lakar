@@ -233,6 +233,10 @@ function fakeDaemon() {
       if (body.parentId === 'Zzzzzzzz') return send(404, { ok: false, error: { code: 'NOT_FOUND', message: 'paste: node Zzzzzzzz tidak ada di dokumen a', hint: 'pakai ID', retryable: false } });
       return send(200, { ok: true, data: { docId: 'Dddddddd', slug: 'a', rev: 5, created: [{ id: 'Pppppppp', name: 'SVG', path: ['Home', 'SVG'] }], nodeId: 'Pppppppp', boards: ['Bbbbbbbb'], report: { kind: 'svg', paths: 1, kept: [], dropped: [] } } });
     }
+    if (req.url === '/viewer/write-html') {
+      if (body.targetId === 'Zzzzzzzz') return send(404, { ok: false, error: { code: 'NOT_FOUND', message: 'target Zzzzzzzz tidak ada', hint: 'pakai ID dari list_boards', retryable: false } });
+      return send(200, { ok: true, data: { docId: 'Dddddddd', slug: 'a', rev: 7, created: [{ id: 'Wwwwwwww', name: 'Frame', path: ['Home', 'Frame'] }], rootIds: ['Wwwwwwww'], createdNodes: [{ id: 'Wwwwwwww', type: 'frame', name: 'Frame' }], boards: ['Bbbbbbbb'], report: { kind: 'write-html', layers: 1, autoLayout: 1, texts: 0, images: 0, vectors: 0, clones: 0, dropped: [{ kind: 'property', name: 'margin', value: '0 auto', path: '/div[1]', reason: 'individual margins are not represented' }] }, target: { slug: 'a', name: 'a', boardIds: ['Bbbbbbbb'] } } });
+    }
     if (req.url === '/viewer/import-url') {
       if (body.url === 'http://127.0.0.1/') return send(400, { ok: false, error: { code: 'SCHEMA_INVALID', message: 'alamat non-publik ditolak (127.0.0.1)', hint: 'pakai URL http(s) publik', retryable: false } });
       return send(200, { ok: true, data: { docId: 'Dddddddd', slug: 'a', rev: 6, created: [{ id: 'Iiiiiiii', name: 'Cool Site', path: ['Cool Site'] }], nodeId: 'Pppppppp', boardId: 'Iiiiiiii', boards: ['Iiiiiiii'], report: { kind: 'html', layers: 3, scripts: 0, dropped: [] }, page: { url: body.url, finalUrl: body.url, title: 'Cool Site' }, target: { slug: 'a', name: 'a', boardIds: ['Iiiiiiii'] } } });
@@ -293,7 +297,7 @@ describe('@lakar/mcp', () => {
     const c = await connect(url);
     const { tools } = await c.listTools();
     expect(tools.map((t) => t.name).sort()).toEqual(
-      ['execute', 'export', 'export_code', 'export_svg', 'get_selection', 'icon_search', 'import_url', 'inspect', 'layout_check', 'list_boards', 'list_documents', 'list_fonts', 'import_image', 'set_selection', 'open_doc', 'paste', 'photo_search', 'read_skill', 'redo', 'screenshot', 'status', 'undo', 'visual_diff', 'fix_check', 'list_pages', 'get_current_page', 'switch_page', 'create_page', 'get_page_tree', 'list_comments', 'add_comment', 'reply_to_comment', 'resolve_comment', 'delete_comment', 'fix_comment', 'analyze_colors', 'analyze_typography', 'analyze_clusters'].sort(),
+      ['execute', 'export', 'export_code', 'export_svg', 'get_selection', 'icon_search', 'import_url', 'inspect', 'layout_check', 'list_boards', 'list_documents', 'list_fonts', 'import_image', 'set_selection', 'open_doc', 'paste', 'write_html', 'photo_search', 'read_skill', 'redo', 'screenshot', 'status', 'undo', 'visual_diff', 'fix_check', 'list_pages', 'get_current_page', 'switch_page', 'create_page', 'get_page_tree', 'list_comments', 'add_comment', 'reply_to_comment', 'resolve_comment', 'delete_comment', 'fix_comment', 'analyze_colors', 'analyze_typography', 'analyze_clusters'].sort(),
     );
     expect(SERVER_VERSION).toBe(LAKAR_VERSION);
     expect(c.getServerVersion()?.version).toBe(LAKAR_VERSION);
@@ -569,6 +573,20 @@ describe('@lakar/mcp', () => {
     await c.callTool({ name: 'paste', arguments: { content: '<nav>x</nav>', parentId: 'Bbbbbbbb', kind: 'html', width: 640 } });
     expect(fake.seen.find((s) => s.path === '/viewer/paste')!.body).toEqual({ content: '<nav>x</nav>', parentId: 'Bbbbbbbb', kind: 'html', width: 640 });
     expect(PASTE_DESCRIPTION).toContain('kind "html"');
+  });
+
+  it('write_html → POST /viewer/write-html dalam sesi; argumen diteruskan dan laporan dropped terbaca agen', async () => {
+    const c = await connect(url);
+    const html = '<div style="margin:0 auto"><p>Hello</p></div>';
+    const r = await c.callTool({ name: 'write_html', arguments: { html, targetId: 'Bbbbbbbb', mode: 'children', description: 'Build hero' } });
+    expect(r.isError).toBeFalsy();
+    const call = fake.seen.find((s) => s.path === '/viewer/write-html')!;
+    expect(call.body).toEqual({ html, targetId: 'Bbbbbbbb', mode: 'children', description: 'Build hero' });
+    const out = JSON.parse((r.content as any)[0].text);
+    expect(out).toMatchObject({ rootIds: ['Wwwwwwww'], createdNodes: [{ id: 'Wwwwwwww', type: 'frame' }], report: { kind: 'write-html', dropped: [{ kind: 'property', name: 'margin' }] } });
+    const bad = await c.callTool({ name: 'write_html', arguments: { html, targetId: 'Zzzzzzzz' } });
+    expect(bad.isError).toBe(true);
+    expect((bad.content as any)[0].text).toContain('target Zzzzzzzz tidak ada');
   });
 
   it('import_url → POST /viewer/import-url dalam sesi; argumen diteruskan tanpa undefined; teks JSON; error terformat (epic adopsi open-pencil story 8)', async () => {
@@ -996,7 +1014,7 @@ describe('@lakar/mcp', () => {
       const r = await c2.callTool({ name: 'execute', arguments: { code: '1' } });
       expect(r.isError).toBe(true);
       expect((r.content as any)[0].text).toContain('http://127.0.0.1:1');
-      expect((await c2.listTools()).tools).toHaveLength(38);
+      expect((await c2.listTools()).tools).toHaveLength(39);
     } finally {
       await c2.close();
       await deadTransport.close();

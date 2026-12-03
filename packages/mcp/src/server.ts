@@ -301,6 +301,19 @@ export const PASTE_DESCRIPTION =
   'Mengembalikan {docId, slug, rev, created, nodeId, boards, report:{kind, paths, kept:[atribut], dropped:[{kind: element|attribute|value, name, count}]}}. ' +
   'SVG rusak/tanpa bentuk, HTML tanpa isi terlihat, atau parent bukan board/frame → SCHEMA_INVALID; ID tidak ada → NOT_FOUND; belum open_doc → NO_ACTIVE_DOC; daemon tanpa Chromium (HTML) → RENDER_FAILED.';
 
+
+/** Deskripsi tool `write_html` (spec-write-html). */
+export const WRITE_HTML_DESCRIPTION =
+  'Write agent-authored HTML with inline styles into the active document as real editable Lakar layers — the lowest-friction way to build UI. ' +
+  'html is a forgiving HTML fragment (full documents are also accepted); JavaScript never runs, network is never fetched, and no raw HTML/CSS is stored. ' +
+  'targetId omitted/document/page creates a new board (name/x/y/width/height/screen apply; defaults width 1440 or the single root width, height hug, placed right of existing boards). ' +
+  'targetId board/frame with mode children (default) appends the HTML roots inside it. targetId child node with mode replace atomically replaces that node at its old index. ' +
+  'Supported v1 CSS: flex/grid basics (direction, gap, align-items, justify-content, wrap, numeric grid tracks/placement), block containers as column layout, absolute left/top, padding, width/height/min/max, colors, simple gradients, data-URI image fills, solid borders/radius/shadows, typography and inline rich text, opacity, rotation, limited absolute px translate, overflow clipping. ' +
+  'Use var(--token-name) to reference existing document tokens (CSS variable name = token dots replaced by dashes). ' +
+  'Use <x-lakar-clone node-id="abcdefgh" style="…" layer-name="…"> to duplicate an existing node subtree and optionally patch the clone root. ' +
+  'Everything unsupported is returned explicitly in report.dropped[] as {kind, name, value?, path?, reason}; nothing is silently dropped. Margins are only translated when the whole sibling pattern safely becomes parent gap, otherwise reported. Scripts/iframes are refused, style blocks/class selectors are not applied, tables/forms/media controls/fixed/sticky/floats/scale/skew transforms are reported. ' +
+  'Returns {docId, slug, rev, created, rootIds, createdNodes, boardId?, boards, report, target}. createdNodes is the input-shaped tree of real IDs for follow-up execute/update calls. One call = one undoable revision. Empty/unimportable HTML or a missing clone source fails atomically with no commit.';
+
 /** Deskripsi tool `import_url` (epic adopsi open-pencil story 8). */
 export const IMPORT_URL_DESCRIPTION =
   'Impor halaman web dari URL sebagai board baru berisi layer yang bisa diedit (importer HTML yang sama dengan paste kind "html"). ' +
@@ -707,6 +720,32 @@ export function createLakarMcpServer(backend: string | LakarTransport, opts: Lak
       guarded(async () => {
         const body = Object.fromEntries(Object.entries(args).filter(([, v]) => v !== undefined));
         return asText(await client.call('/viewer/paste', body));
+      }),
+  );
+
+
+  server.registerTool(
+    'write_html',
+    {
+      annotations: toolAnnotations('write_html'),
+      description: WRITE_HTML_DESCRIPTION,
+      inputSchema: z.object({
+        html: z.string().describe('HTML fragment or document; use inline style attributes for CSS'),
+        targetId: z.string().optional().describe('ID of document/page (new board), board/frame (children), or node to replace; omitted = active page'),
+        mode: z.enum(['children', 'replace']).optional().describe('children (default) inserts inside target; replace atomically replaces targetId node'),
+        name: z.string().optional().describe('board name when target is a document/page'),
+        x: z.number().optional().describe('board x position when creating a board'),
+        y: z.number().optional().describe('board y position when creating a board'),
+        width: z.number().optional().describe('board width when creating a board (default root width or 1440)'),
+        height: z.union([z.number(), z.literal('hug')]).optional().describe('board height when creating a board (default root height or hug)'),
+        screen: z.enum(['landing', 'app', 'mobile']).optional().describe('board screen preset when creating a board'),
+        description: z.string().optional().describe('history label (default "Write HTML")'),
+      }).strict(),
+    },
+    (args) =>
+      guarded(async () => {
+        const body = Object.fromEntries(Object.entries(args).filter(([, v]) => v !== undefined));
+        return asText(await client.call('/viewer/write-html', body));
       }),
   );
 
