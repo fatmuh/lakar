@@ -15,13 +15,16 @@ export function resolveComponentMaster(doc: Doc, componentId: string, variant: R
   const vo = (anchor as { variantOf?: { set: string; props: Record<string, string> } }).variantOf;
   if (!variant || !vo) return anchor;
   const wanted = variantCombo(variant);
+  let found: ChildNode | undefined;
   for (const n of allStored(doc)) {
     if (n.type === 'board' || n.type === 'instance' || n.component === undefined) continue;
     const v = (n as { variantOf?: { set: string; props: Record<string, string> } }).variantOf;
-    if (v?.set === vo.set && variantCombo(v.props) === wanted) return n as ChildNode;
+    // Duplikat kombinasi adalah dokumen tidak sehat (LC-32), tetapi ekspansi memakai entri terakhir di map;
+    // resolver core harus persis sama agar carry/reset tidak berbeda dari render.
+    if (v?.set === vo.set && variantCombo(v.props) === wanted) found = n as ChildNode;
   }
   // Ekspansi jatuh kembali ke anchor bila kombinasi variant tidak ada (LC-32); resolver harus sama.
-  return anchor;
+  return found ?? anchor;
 }
 
 /** Resolver master efektif instance tersimpan (dipakai carry variant dan reset subtree). */
