@@ -19,8 +19,9 @@ concurrency:
   group: release-${{ github.ref }}
   cancel-in-progress: false
 
-permissions:
-  contents: read
+# Sengaja TANPA blok `permissions` top-level: di workflow terpanggil (reusable), workflow-level
+# read akan membatasi job-level write (permissions dihitung workflow dulu baru job, dan rantai
+# caller hanya bisa menurunkan) — publish release gagal 403. Job yang butuh akses menyatakan sendiri.
 
 jobs:
   # Versi nightly dan SHA tip `dev` dihitung SEKALI di sini (<stable tertinggi +1 patch>-nightly.<UTC YYYYMMDDHHmm>),
