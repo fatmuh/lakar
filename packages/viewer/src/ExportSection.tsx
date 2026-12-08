@@ -1,13 +1,13 @@
 // Seksi "Export" dan "Code" di tab Design (spec-design-panel-figma, desain design-panel-figma.pen): preset baris
-// ala Figma (skala ▾ + format ▾ + sufiks + −, "+" tambah preset), kolom tujuan (folder + nama; sufiks ekstensi
-// redup dari format), tombol "Export <nama>" sekunder penuh, row "Preview" (thumbnail lewat export PNG), dan
-// seksi Code (select target + tombol "Export…" → dialog Export code). Bekerja pada layer terpilih (seleksi
-// tunggal); tanpa seleksi → dinonaktifkan. Menu "···" FIGMA-ONLY (tak ada aksi nyata) — dihilangkan.
-// Dua mode tujuan (spec-viewer-export-download): desktop (`__TAURI__`) menulis ke disk lewat loop POST
-// /viewer/docs/:slug/export-file per preset (kolom Folder tampil, dengan Browse… lewat dialog native OS);
-// browser mengunduh lewat satu POST /viewer/docs/:slug/export-download (tanpa kolom Folder — zip untuk multi)
-// dan `<a download>`.
-import { useEffect, useState } from 'react';
+// ala Figma (skala ▾ + format ▾ + sufiks + −, "+" tambah preset). Desktop tanpa form Folder/Name — nama file disusun
+// otomatis dari nama layer + timestamp; browser mempertahankan field Name sebagai override basis, dengan timestamp
+// tetap ditambahkan saat Export. Tombol "Export" sekunder penuh, row "Preview" (thumbnail lewat export PNG), dan
+// seksi Code (select target + tombol "Export…" → dialog Export code). Bekerja pada layer terpilih (seleksi tunggal);
+// tanpa seleksi → dinonaktifkan. Menu "···" FIGMA-ONLY (tak ada aksi nyata) — dihilangkan.
+// Dua mode tujuan (spec-viewer-export-download): desktop (`__TAURI__`) langsung membuka picker direktori native OS
+// lalu menulis ke disk lewat loop POST /viewer/docs/:slug/export-file per preset; browser mengunduh lewat satu POST
+// /viewer/docs/:slug/export-download (zip untuk multi) dan `<a download>`.
+import { useEffect, useRef, useState } from 'react';
 import { api, errorText, type ExportFormat } from './api';
 import { TARGET_LABEL, type CodegenTarget } from './codeExport';
 import { isDesktop, pickDirectory } from './desktop';
@@ -28,21 +28,29 @@ const slugifyName = (s: string) =>
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-+|-+$/g, '') || 'export';
 
-/** Folder export desktop terakhir yang dipilih/dipakai berhasil; teks polos mengikuti pola updatePolicy/theme. */
-export const EXPORT_DIR_KEY = 'lakar.viewer.exportDir';
-const DEFAULT_EXPORT_DIR = '~/Downloads';
+/** Timestamp kompak lokal untuk nama file otomatis: `YYYYMMDD-HHmmss`. */
+const compactTimestamp = (at: Date) => {
+  const p = (n: number) => String(n).padStart(2, '0');
+  return `${String(at.getFullYear()).padStart(4, '0')}${p(at.getMonth() + 1)}${p(at.getDate())}-${p(at.getHours())}${p(at.getMinutes())}${p(at.getSeconds())}`;
+};
 
-/** Baca folder awal; storage kosong/rusak/tidak tersedia → default lama `~/Downloads`. */
-function loadExportDir(): string {
+/** Basis nama bersama untuk semua preset dalam satu klik Export. */
+const exportBaseName = (baseName: string, at: Date) => `${baseName}-${compactTimestamp(at)}`;
+
+/** Folder export desktop terakhir yang dipilih lewat picker; teks polos mengikuti pola updatePolicy/theme. */
+export const EXPORT_DIR_KEY = 'lakar.viewer.exportDir';
+
+/** Baca folder picker terakhir; storage kosong/rusak/tidak tersedia → dialog memakai default OS. */
+function loadExportDir(): string | undefined {
   try {
     const saved = localStorage.getItem(EXPORT_DIR_KEY);
-    return saved?.trim() ? saved : DEFAULT_EXPORT_DIR;
+    return saved?.trim() ? saved : undefined;
   } catch {
-    return DEFAULT_EXPORT_DIR;
+    return undefined;
   }
 }
 
-/** Simpan folder pilihan/pemakaian berhasil; storage diblokir → diabaikan (export tetap jalan). */
+/** Simpan folder pilihan picker; storage diblokir → diabaikan (export tetap jalan). */
 function saveExportDir(dir: string): void {
   try {
     const clean = dir.trim();
@@ -55,7 +63,7 @@ function saveExportDir(dir: string): void {
 type Status =
   | { state: 'idle' }
   | { state: 'busy' }
-  | { state: 'saved'; path: string }
+  | { state: 'saved'; count: number; dir: string }
   | { state: 'downloaded'; filename: string; unfinished?: number; total?: number }
   | { state: 'error'; message: string };
 
@@ -69,16 +77,17 @@ export function ExportSection({
 }) {
   const [open, setOpen] = useState(true);
   const [presets, setPresets] = useState<readonly Preset[]>([newPreset('png'), newPreset('svg')]);
-  const [dir, setDir] = useState(loadExportDir);
-  const [browseBusy, setBrowseBusy] = useState(false);
   const [name, setName] = useState('');
+  const [pickerBusy, setPickerBusy] = useState(false);
   const [status, setStatus] = useState<Status>({ state: 'idle' });
   const [durationText, setDurationText] = useState('10');
   const [fpsText, setFpsText] = useState('30');
   const [previewUrl, setPreviewUrl] = useState<string | undefined>(undefined);
   const [previewOpen, setPreviewOpen] = useState(false);
+  // Ref karena state React belum tentu ter-render sebelum klik kedua; picker native tidak boleh re-entrant.
+  const pickerOpen = useRef(false);
 
-  // Nama default mengikuti layer terpilih; perubahan seleksi mereset status.
+  // Nama default browser mengikuti layer terpilih; perubahan seleksi mereset status dan pratinjau.
   useEffect(() => {
     setName(sel ? slugifyName(sel.name) : '');
     setStatus({ state: 'idle' });
@@ -96,42 +105,48 @@ export function ExportSection({
   const videoValid = !hasVideo || (Number.isFinite(durationSeconds) && durationSeconds >= 1 && durationSeconds <= 150 && Number.isInteger(fps) && fps >= 1 && fps <= 60);
   const videoTiming = () => ({ durationSeconds, fps });
 
-  // Folder default dialog native: path `~` tidak bisa diperluas viewer, jadi dibiarkan ke OS; path absolut
-  // (hasil picker atau ketikan) menjadi lokasi awal dialog berikutnya.
-  const browse = async () => {
-    if (!desktop || browseBusy) return;
-    setBrowseBusy(true);
-    try {
-      const current = dir.trim();
-      const picked = await pickDirectory({ title: 'Choose export folder', ...(current && current !== '~' && !current.startsWith('~/') ? { defaultPath: current } : {}) });
-      if (picked) {
-        setDir(picked);
-        saveExportDir(picked);
-      }
-    } catch (e) {
-      setStatus({ state: 'error', message: errorText(e) });
-    } finally {
-      setBrowseBusy(false);
-    }
-  };
-
   const run = async () => {
-    if (!sel || !name.trim() || (desktop && !dir.trim()) || !videoValid || status.state === 'busy') return;
+    if (!sel || (!desktop && !name.trim()) || !videoValid || status.state === 'busy' || pickerOpen.current) return;
+
+    // Desktop: klik Export langsung membuka picker direktori native. Batal → no-op sunyi; status lama tidak disentuh.
+    let destination: string | undefined;
+    if (desktop) {
+      pickerOpen.current = true;
+      setPickerBusy(true);
+      try {
+        const remembered = loadExportDir();
+        // Memori dari versi sebelumnya bisa berisi `~/Downloads` ketikan manual; viewer tidak memperluas `~`,
+        // jadi hanya path non-tilde yang menjadi defaultPath native.
+        destination = await pickDirectory({ title: 'Choose export folder', ...(remembered && remembered !== '~' && !remembered.startsWith('~/') ? { defaultPath: remembered } : {}) });
+      } catch (e) {
+        setStatus({ state: 'error', message: errorText(e) });
+        return;
+      } finally {
+        pickerOpen.current = false;
+        setPickerBusy(false);
+      }
+      if (!destination) return;
+      saveExportDir(destination);
+    }
+
     setStatus({ state: 'busy' });
     try {
-      if (desktop) {
-        const destination = dir.trim();
+      // Satu timestamp untuk seluruh batch, sehingga semua file dari klik ini terlihat sebagai satu kumpulan.
+      // Desktop selalu memakai slug layer; browser memakai field Name (default slug layer) sebagai override basis lama.
+      const at = new Date();
+      const base = exportBaseName(desktop ? slugifyName(sel.name) : name.trim(), at);
+      if (desktop && destination) {
+        let saved = 0;
         for (const p of presets) {
-          const fileName = `${name.trim()}${p.suffix}`;
-          const r = await api.exportFile(slug, { boardId: sel.boardId, nodeId: sel.nodeId, scale: p.scale, format: p.format, dir: destination, name: fileName, ...(isVideoFormat(p.format) ? videoTiming() : {}) });
-          setStatus({ state: 'saved', path: r.path });
+          await api.exportFile(slug, { boardId: sel.boardId, nodeId: sel.nodeId, scale: p.scale, format: p.format, dir: destination, name: `${base}${p.suffix}`, ...(isVideoFormat(p.format) ? videoTiming() : {}) });
+          saved += 1;
         }
-        saveExportDir(destination);
+        setStatus({ state: 'saved', count: saved, dir: destination });
       } else {
         const { blob, filename, outOfTime, unfinished } = await api.exportDownload(slug, {
           boardId: sel.boardId,
           nodeId: sel.nodeId,
-          name: name.trim(),
+          name: base,
           exports: presets.map((p) => ({ scale: p.scale, format: p.format, suffix: p.suffix, ...(isVideoFormat(p.format) ? videoTiming() : {}) })),
         });
         download(blob, filename);
@@ -158,7 +173,7 @@ export function ExportSection({
   };
 
   const summary = presets.map((p) => `${p.format.toUpperCase()} ${p.scale}x`).join(' · ');
-  // Sufiks ekstensi redup pada kolom Name (desain: ".png"); campuran format → tanpa sufiks.
+  // Browser mempertahankan kolom Name lama, termasuk sufiks ekstensi redup; campuran format → tanpa sufiks.
   const ext = presets.every((p) => p.format === presets[0]?.format) ? `.${presets[0]?.format ?? 'png'}` : undefined;
   return (
     <div className="export-section">
@@ -236,47 +251,42 @@ export function ExportSection({
               </button>
             </div>
           ))}
-          <div className="export-dest">
-            {desktop && (
-              <div className="export-dest-row export-folder-row">
-                <span className="export-dest-label">Folder</span>
-                <input className="input" value={dir} spellCheck={false} aria-label="Save folder" title={dir} onChange={(e) => setDir(e.currentTarget.value)} />
-                <button type="button" className="btn small export-browse" disabled={browseBusy} title="Choose export folder" onClick={browse}>
-                  Browse…
-                </button>
-              </div>
-            )}
-            <label className="export-dest-row">
-              <span className="export-dest-label">Name</span>
-              <span className="export-dest-input">
-                <input className="input" value={name} placeholder="file name" spellCheck={false} aria-label="File name" onChange={(e) => setName(e.currentTarget.value)} />
-                {ext && <span className="export-ext">{ext}</span>}
-              </span>
-            </label>
-            {hasVideo && (
-              <div className="export-dest-row">
-                <span className="export-dest-label">Video</span>
-                <span className="export-dest-input">
-                  <input className="input" type="number" min={1} max={150} step={0.1} value={durationText} aria-label="Video duration in seconds" onChange={(e) => setDurationText(e.currentTarget.value)} />
-                  <span className="export-ext">sec</span>
-                </span>
-                <span className="export-dest-input">
-                  <input className="input" type="number" min={1} max={60} step={1} value={fpsText} aria-label="Video frames per second" onChange={(e) => setFpsText(e.currentTarget.value)} />
-                  <span className="export-ext">fps</span>
-                </span>
-              </div>
-            )}
-          </div>
+          {(!desktop || hasVideo) && (
+            <div className="export-dest">
+              {!desktop && (
+                <label className="export-dest-row">
+                  <span className="export-dest-label">Name</span>
+                  <span className="export-dest-input">
+                    <input className="input" value={name} placeholder="file name" spellCheck={false} aria-label="File name" onChange={(e) => setName(e.currentTarget.value)} />
+                    {ext && <span className="export-ext">{ext}</span>}
+                  </span>
+                </label>
+              )}
+              {hasVideo && (
+                <div className="export-dest-row">
+                  <span className="export-dest-label">Video</span>
+                  <span className="export-dest-input">
+                    <input className="input" type="number" min={1} max={150} step={0.1} value={durationText} aria-label="Video duration in seconds" onChange={(e) => setDurationText(e.currentTarget.value)} />
+                    <span className="export-ext">sec</span>
+                  </span>
+                  <span className="export-dest-input">
+                    <input className="input" type="number" min={1} max={60} step={1} value={fpsText} aria-label="Video frames per second" onChange={(e) => setFpsText(e.currentTarget.value)} />
+                    <span className="export-ext">fps</span>
+                  </span>
+                </div>
+              )}
+            </div>
+          )}
           {/* Tombol Export (desain: sekunder netral penuh, bukan primary putih). */}
           <button
             type="button"
             className="btn export-run"
-            disabled={!sel || !name.trim() || (desktop && !dir.trim()) || !videoValid || status.state === 'busy'}
+            disabled={!sel || (!desktop && !name.trim()) || !videoValid || status.state === 'busy' || pickerBusy}
             onClick={run}
             title={!sel ? 'Select a layer to export' : undefined}
           >
             {status.state === 'busy' ? <div className="spinner small" /> : <Icon name="download" size={14} />}
-            {status.state === 'busy' ? 'Exporting…' : `Export ${sel?.name ?? 'selection'}`}
+            {status.state === 'busy' ? 'Exporting…' : 'Export'}
           </button>
           <button type="button" className="export-preview-toggle" aria-expanded={previewOpen} onClick={showPreview} disabled={!sel}>
             <Icon name="chevronDown" size={11} className={`dp-section-caret${previewOpen ? ' open' : ''}`} />
@@ -287,7 +297,7 @@ export function ExportSection({
             <div className="export-note" role="status">
               <Icon name="circleCheck" size={13} />
               <span>
-                Saved: <span className="mono">{status.path}</span>
+                Saved {status.count === 1 ? '1 file' : `${status.count} files`} to <span className="mono">{status.dir}</span>
               </span>
             </div>
           )}

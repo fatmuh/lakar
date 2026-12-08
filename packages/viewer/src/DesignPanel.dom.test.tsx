@@ -353,14 +353,17 @@ describe('DesignPanel — Fill & Effects', () => {
 });
 
 describe('DesignPanel — seksi bawah + read-only', () => {
-  it('Export: baris preset select+select+input+−; Name menampilkan akhiran ".png" redup; tombol netral', async () => {
+  it('Export: baris preset select+select+input+−; Name browser menampilkan akhiran ".png" redup; tombol statis netral', async () => {
     panel([t('a', {})], true, { exportSel: { boardId: 'B1', nodeId: 'a', name: 'Card' } });
     expect(document.querySelectorAll('.export-preset .dp-select').length).toBeGreaterThanOrEqual(4);
+    expect(screen.queryByLabelText('Save folder')).toBeNull();
+    expect((screen.getByLabelText('File name') as HTMLInputElement).value).toBe('card');
     // Format campuran (PNG+SVG) → tanpa akhiran; hapus preset SVG → ".png" tampil.
     expect(document.querySelector('.export-ext')).toBeNull();
     fireEvent.click(screen.getAllByRole('button', { name: 'Remove preset' })[1]!);
     await waitFor(() => expect(document.querySelector('.export-ext')?.textContent).toBe('.png'));
-    const run = screen.getByRole('button', { name: /Export Card/ });
+    const run = screen.getByRole('button', { name: 'Export' });
+    expect(run).toHaveTextContent('Export');
     expect(run.className.includes('primary')).toBe(false);
   });
 
