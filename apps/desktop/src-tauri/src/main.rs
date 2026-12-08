@@ -744,6 +744,9 @@ fn main() {
         // Opener: `window.open` diabaikan webview — URL eksternal (sign-in OAuth viewer) dibuka di
         // browser sistem lewat `plugin:opener|open_url` (izin `opener:default` di viewer-window.json).
         .plugin(tauri_plugin_opener::init())
+        // Dialog native OS: viewer memilih folder tujuan export lewat `plugin:dialog|open`
+        // (hanya `dialog:allow-open` di viewer-window.json; save/message tidak diberikan).
+        .plugin(tauri_plugin_dialog::init())
         .manage(DaemonState::default())
         .manage(updates::PendingUpdate::default())
         .invoke_handler(tauri::generate_handler![
@@ -838,8 +841,8 @@ mod tests {
         assert_eq!(cap["windows"], json!(["main"]));
         // Command aplikasi untuk halaman remote: sinkron tema + updater + opener URL default
         // (sign-in OAuth; `window.open` no-op di webview) + setFocus untuk gate first-run
-        // (kembali fokus sesudah sign-in di browser, spec-first-run-signin);
-        // daemon_state/restart_daemon tidak.
+        // (kembali fokus sesudah sign-in di browser, spec-first-run-signin) + dialog open untuk
+        // memilih folder export native; daemon_state/restart_daemon tidak.
         let mut expected: Vec<&str> = WINDOW_PERMISSIONS.to_vec();
         expected.extend([
             "core:window:allow-set-focus",
@@ -852,6 +855,7 @@ mod tests {
             "allow-update-channel",
             "allow-set-update-channel",
             "opener:default",
+            "dialog:allow-open",
         ]);
         assert_eq!(cap["permissions"], json!(expected));
     }

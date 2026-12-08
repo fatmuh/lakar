@@ -26,6 +26,21 @@ export async function openExternal(url: string): Promise<void> {
 }
 
 /**
+ * Pilih satu folder lewat dialog native OS (tauri-plugin-dialog). Perintah dipanggil mentah lewat
+ * `__TAURI__.core.invoke` karena viewer adalah origin remote dan tidak memakai paket JS `@tauri-apps/*`.
+ * Batal/dialog menutup tanpa pilihan → `undefined`; error izin/plugin tetap dilempar ke pemanggil.
+ */
+export async function pickDirectory(options: { title?: string; defaultPath?: string } = {}): Promise<string | undefined> {
+  const invoke = tauriInvoke();
+  if (!invoke) return undefined;
+  const openOptions: Record<string, unknown> = { directory: true, multiple: false };
+  if (options.title) openOptions.title = options.title;
+  if (options.defaultPath) openOptions.defaultPath = options.defaultPath;
+  const picked = await invoke('plugin:dialog|open', { options: openOptions });
+  return typeof picked === 'string' && picked.trim() ? picked : undefined;
+}
+
+/**
  * Kembalikan fokus ke jendela Lakar sesudah sign-in OAuth selesai di browser (spec-first-run-signin
  * S5) — pengguna tidak perlu mencari jendela sendiri. Best-effort: tanpa `__TAURI__` atau izin
  * `core:window:allow-set-focus` tidak ada → no-op, error diabaikan.

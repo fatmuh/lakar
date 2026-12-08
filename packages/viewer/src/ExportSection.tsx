@@ -4,12 +4,13 @@
 // seksi Code (select target + tombol "Export…" → dialog Export code). Bekerja pada layer terpilih (seleksi
 // tunggal); tanpa seleksi → dinonaktifkan. Menu "···" FIGMA-ONLY (tak ada aksi nyata) — dihilangkan.
 // Dua mode tujuan (spec-viewer-export-download): desktop (`__TAURI__`) menulis ke disk lewat loop POST
-// /viewer/docs/:slug/export-file per preset (kolom Folder tampil); browser mengunduh lewat satu POST
-// /viewer/docs/:slug/export-download (tanpa kolom Folder — zip untuk multi) dan `<a download>`.
+// /viewer/docs/:slug/export-file per preset (kolom Folder tampil, dengan Browse… lewat dialog native OS);
+// browser mengunduh lewat satu POST /viewer/docs/:slug/export-download (tanpa kolom Folder — zip untuk multi)
+// dan `<a download>`.
 import { useEffect, useState } from 'react';
 import { api, errorText, type ExportFormat } from './api';
 import { TARGET_LABEL, type CodegenTarget } from './codeExport';
-import { isDesktop } from './desktop';
+import { isDesktop, pickDirectory } from './desktop';
 import { download } from './ExportPopover';
 import { Icon } from './icons';
 
@@ -26,6 +27,30 @@ const slugifyName = (s: string) =>
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-+|-+$/g, '') || 'export';
+
+/** Folder export desktop terakhir yang dipilih/dipakai berhasil; teks polos mengikuti pola updatePolicy/theme. */
+export const EXPORT_DIR_KEY = 'lakar.viewer.exportDir';
+const DEFAULT_EXPORT_DIR = '~/Downloads';
+
+/** Baca folder awal; storage kosong/rusak/tidak tersedia → default lama `~/Downloads`. */
+function loadExportDir(): string {
+  try {
+    const saved = localStorage.getItem(EXPORT_DIR_KEY);
+    return saved?.trim() ? saved : DEFAULT_EXPORT_DIR;
+  } catch {
+    return DEFAULT_EXPORT_DIR;
+  }
+}
+
+/** Simpan folder pilihan/pemakaian berhasil; storage diblokir → diabaikan (export tetap jalan). */
+function saveExportDir(dir: string): void {
+  try {
+    const clean = dir.trim();
+    if (clean) localStorage.setItem(EXPORT_DIR_KEY, clean);
+  } catch {
+    // penyimpanan tidak tersedia
+  }
+}
 
 type Status =
   | { state: 'idle' }
@@ -44,7 +69,8 @@ export function ExportSection({
 }) {
   const [open, setOpen] = useState(true);
   const [presets, setPresets] = useState<readonly Preset[]>([newPreset('png'), newPreset('svg')]);
-  const [dir, setDir] = useState('~/Downloads');
+  const [dir, setDir] = useState(loadExportDir);
+  const [browseBusy, setBrowseBusy] = useState(false);
   const [name, setName] = useState('');
   const [status, setStatus] = useState<Status>({ state: 'idle' });
   const [durationText, setDurationText] = useState('10');
@@ -70,16 +96,37 @@ export function ExportSection({
   const videoValid = !hasVideo || (Number.isFinite(durationSeconds) && durationSeconds >= 1 && durationSeconds <= 150 && Number.isInteger(fps) && fps >= 1 && fps <= 60);
   const videoTiming = () => ({ durationSeconds, fps });
 
+  // Folder default dialog native: path `~` tidak bisa diperluas viewer, jadi dibiarkan ke OS; path absolut
+  // (hasil picker atau ketikan) menjadi lokasi awal dialog berikutnya.
+  const browse = async () => {
+    if (!desktop || browseBusy) return;
+    setBrowseBusy(true);
+    try {
+      const current = dir.trim();
+      const picked = await pickDirectory({ title: 'Choose export folder', ...(current && current !== '~' && !current.startsWith('~/') ? { defaultPath: current } : {}) });
+      if (picked) {
+        setDir(picked);
+        saveExportDir(picked);
+      }
+    } catch (e) {
+      setStatus({ state: 'error', message: errorText(e) });
+    } finally {
+      setBrowseBusy(false);
+    }
+  };
+
   const run = async () => {
     if (!sel || !name.trim() || (desktop && !dir.trim()) || !videoValid || status.state === 'busy') return;
     setStatus({ state: 'busy' });
     try {
       if (desktop) {
+        const destination = dir.trim();
         for (const p of presets) {
           const fileName = `${name.trim()}${p.suffix}`;
-          const r = await api.exportFile(slug, { boardId: sel.boardId, nodeId: sel.nodeId, scale: p.scale, format: p.format, dir: dir.trim(), name: fileName, ...(isVideoFormat(p.format) ? videoTiming() : {}) });
+          const r = await api.exportFile(slug, { boardId: sel.boardId, nodeId: sel.nodeId, scale: p.scale, format: p.format, dir: destination, name: fileName, ...(isVideoFormat(p.format) ? videoTiming() : {}) });
           setStatus({ state: 'saved', path: r.path });
         }
+        saveExportDir(destination);
       } else {
         const { blob, filename, outOfTime, unfinished } = await api.exportDownload(slug, {
           boardId: sel.boardId,
@@ -191,10 +238,13 @@ export function ExportSection({
           ))}
           <div className="export-dest">
             {desktop && (
-              <label className="export-dest-row">
+              <div className="export-dest-row export-folder-row">
                 <span className="export-dest-label">Folder</span>
-                <input className="input" value={dir} spellCheck={false} aria-label="Save folder" onChange={(e) => setDir(e.currentTarget.value)} />
-              </label>
+                <input className="input" value={dir} spellCheck={false} aria-label="Save folder" title={dir} onChange={(e) => setDir(e.currentTarget.value)} />
+                <button type="button" className="btn small export-browse" disabled={browseBusy} title="Choose export folder" onClick={browse}>
+                  Browse…
+                </button>
+              </div>
             )}
             <label className="export-dest-row">
               <span className="export-dest-label">Name</span>

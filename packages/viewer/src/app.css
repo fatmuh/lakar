@@ -9642,6 +9642,12 @@ button.panel-tab:hover {
   height: 28px;
   font-size: 12px;
 }
+.export-browse {
+  flex: none;
+  height: 28px;
+  padding: 0 10px;
+  font-size: 12px;
+}
 /* Field Name dengan akhiran ekstensi redup (".png") di dalam kotak yang sama. */
 .export-dest-input {
   flex: 1;
