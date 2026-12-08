@@ -77,6 +77,15 @@ describe('viewportTarget', () => {
     expect(viewportTarget(scene, { x: 210, y: 110 })).toEqual({ parentId: 'Brd00001', x: 210, y: 110, center: true });
   });
 
+  it('frame bersarang: x/y relatif parent tujuan dalam koordinat halaman', () => {
+    const nested = [
+      geo('Brd00009', 'board', { x: 100, y: 100, w: 400, h: 300 }, [
+        geo('Out00001', 'frame', { x: 150, y: 150, w: 120, h: 100 }, [geo('Inn00001', 'frame', { x: 180, y: 180, w: 50, h: 40 })]),
+      ]),
+    ];
+    expect(viewportTarget(nested, { x: 200, y: 205 })).toEqual({ parentId: 'Inn00001', x: 20, y: 25, center: true });
+  });
+
   it('titik di luar semua board → board terdekat tanpa posisi; scene kosong → undefined', () => {
     expect(viewportTarget(scene, { x: 700, y: 150 })).toEqual({ parentId: 'Brd00002' });
     expect(viewportTarget([], { x: 0, y: 0 })).toBeUndefined();
@@ -306,10 +315,12 @@ describe('clipboard raster image fallback', () => {
 });
 
 
-describe('silentPaste (spec-shortcut-latency)', () => {
-  it('hanya paste layer Lakar tanpa yang dibuang yang senyap; impor lintas alat/ada yang dibuang tetap bertoast', () => {
+describe('silentPaste (spec-shortcut-latency + spec-paste-raster-image)', () => {
+  it('paste layer Lakar/raster bersih senyap; impor lintas alat/ada yang dibuang tetap bertoast', () => {
     expect(silentPaste({ kind: 'lakar', layers: 2, autoLayout: 0, texts: 0, dropped: [] })).toBe(true);
     expect(silentPaste({ kind: 'lakar', layers: 2, autoLayout: 0, texts: 0, dropped: [{ kind: 'property', name: 'blend', count: 1 }] })).toBe(false);
+    expect(silentPaste({ kind: 'image', layers: 1, images: 1, dropped: [] })).toBe(true);
+    expect(silentPaste({ kind: 'image', layers: 1, images: 1, dropped: [{ kind: 'element', name: 'photo.heic', count: 1, reason: 'unsupported image format' }] })).toBe(false);
     expect(silentPaste({ kind: 'figma', layers: 2, autoLayout: 0, texts: 0, dropped: [] })).toBe(false);
     expect(silentPaste({ kind: 'pen', layers: 2, autoLayout: 0, texts: 0, dropped: [] })).toBe(false);
     expect(silentPaste({ kind: 'svg', paths: 1, kept: [], dropped: [] })).toBe(false);

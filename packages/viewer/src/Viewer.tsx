@@ -51,7 +51,7 @@ import type { ComponentPanel } from './DesignPanel';
 import { instanceModel, masterModel, slotFrameInfo } from './componentProps';
 import type { ComponentEdit } from './ComponentPropsPanel';
 import { createActionQueue } from './componentQueue';
-import { indexGeo, toggleSelection, type GeoNode } from './gesture';
+import { indexGeo, toggleSelection, type GeoNode, type Point } from './gesture';
 import {
   actionState,
   EDIT_ACTIONS,
@@ -92,7 +92,7 @@ import { SidebarToggle, useSidebars } from './SidebarToggle';
 import { sidebarShortcut } from './sidebars';
 import { AddLayerButton, IconPicker, Toast, type ToastState } from './AddLayer';
 import { api, ApiError, errorText, OfflineError, type FontFamily, type HistoryEntry, type ImportUrlBody, type InspectResult } from './api';
-import { Canvas, type CanvasPeer, type CanvasPreview, type Focus, type Highlight, type InsertPoint } from './Canvas';
+import { Canvas, type CanvasPeer, type CanvasPreview, type CanvasView, type Focus, type Highlight, type InsertPoint } from './Canvas';
 import { peerViews, useRoomPeers, type RoomPresencePayload } from './rooms';
 import type { PathEditPanel } from './pathTools';
 import { measuredBoards, withHeight } from './boardHeight';
@@ -123,7 +123,7 @@ import { agentPresence, fadePlans, followRect, layerMarks, pendingAgents, type L
 import { nextWorkingExpiry, workingMarks } from './agentWorking';
 import { sheetForTab, type SheetState } from './sheet';
 import { requestCloseTab } from './tabs';
-import { getCamera, getViewState, saveCamera, saveViewState, type Camera, type PanelTab } from './viewState';
+import { getCamera, getViewState, saveCamera, saveViewState, type PanelTab } from './viewState';
 import { CommentsPanel, fixPromptText, type CanvasComments } from './comments';
 import type { CommentThread } from './api';
 
@@ -1103,15 +1103,16 @@ export function Viewer({ slug }: { slug: string }) {
     [runEdit],
   );
 
-  // ---- Paste SVG/HTML (epic paste-vektor story 3–4; desain G0vf1/nE6dL, rkIyP/GXHxW) ----
-  // Ctrl+V dengan teks/file SVG atau text/html → importer daemon (AD-15) lewat route paste: satu commit, invers ke
-  // tumpukan undo jendela ini (AD-8), node baru dipilih, toast r69qO (SVG) atau Paste Report w2am0 + Pasted Tag (HTML).
+  // ---- Paste SVG/HTML/raster (epic paste-vektor story 3–4 + spec-paste-raster-image) ----
+  // Ctrl+V → importer daemon (AD-15) lewat route paste: satu commit, invers ke tumpukan undo jendela ini (AD-8), node
+  // baru dipilih. Paste eksternal memakai kursor canvas sebagai titik "paste here" bila ada; clipboard internal Lakar
+  // dan paste-over/replace memakai semantik target lama. Toast r69qO/Paste Report hanya untuk laporan yang informatif.
   const [pasteToast, setPasteToast] = useState<PasteToastState | undefined>(undefined);
   const closePasteToast = useCallback(() => setPasteToast(undefined), []);
   /** Entri undo milik paste yang toast-nya tampil ("Undo paste" hanya bila entri ini masih teratas). */
   const pasteEntry = useRef<unknown>(undefined);
   const pasteContent = useCallback(
-    (content: string, kind: 'svg' | 'html' | 'figma' | 'pen' | 'lakar' | 'image', name?: string, at?: { parentId: string; x?: number; y?: number; center?: boolean }, after?: () => void, extraDropped?: PasteDrop[]) => {
+    (content: string, kind: 'svg' | 'html' | 'figma' | 'pen' | 'lakar' | 'image', name?: string, at?: { parentId: string; x?: number; y?: number; center?: boolean }, after?: () => void, extraDropped?: PasteDrop[], cursor?: Point) => {
       const d = docRef.current;
       if (!editableRef.current || !d) return;
       // Satu tulis viewer sekaligus: paste tidak dibuang diam-diam (preventDefault sudah dipanggil).
@@ -1120,6 +1121,11 @@ export function Viewer({ slug }: { slug: string }) {
         return;
       }
       let target: { parentId: string; x?: number; y?: number; center?: boolean } | { error: string } = at ?? pasteTarget(d, selectionRef.current);
+      if (!at && kind !== 'lakar') {
+        const point = cursor ?? viewRef.current?.().cursor;
+        const hit = point ? viewportTarget(sceneRef.current?.() ?? [], point) : undefined;
+        if (hit?.x !== undefined && hit.y !== undefined) target = hit;
+      }
       if ('error' in target && selectionRef.current.length === 0) {
         // Tanpa seleksi (Figma): kontainer terdalam di bawah pusat viewport, atau board terdekat.
         const view = viewRef.current?.();
@@ -1144,9 +1150,9 @@ export function Viewer({ slug }: { slug: string }) {
           pendingSelect.current = r.nodeId;
           setSelectedId(r.nodeId);
           loadDoc(true);
-          // Paste layer Lakar sendiri tanpa yang dibuang = senyap (spec-shortcut-latency): hasilnya sudah tampil dan
-          // terpilih, undo lewat Ctrl/⌘+Z. Toast lama ditutup supaya "Undo paste"-nya tidak menunjuk paste ini.
-          // Impor lintas alat (SVG/HTML/Figma/Pencil) atau ada yang dibuang → toast + laporan tetap (informatif).
+          // Paste layer Lakar sendiri/raster bersih tanpa yang dibuang = senyap: hasilnya sudah tampil dan terpilih,
+          // undo lewat Ctrl/⌘+Z. Toast lama ditutup supaya "Undo paste"-nya tidak menunjuk paste ini. Impor lintas alat
+          // (SVG/HTML/Figma/Pencil) atau ada yang dibuang → toast + laporan tetap (informatif).
           const report = extraDropped?.length ? { ...r.report, dropped: [...r.report.dropped, ...extraDropped] } : r.report;
           if (silentPaste(report)) setPasteToast(undefined);
           else setPasteToast({ key: Date.now(), report, layer: r.created.find((c) => c.id === r.nodeId)?.name ?? name ?? (kind === 'html' ? 'HTML' : kind === 'svg' ? 'SVG' : kind === 'image' ? 'image' : 'layers'), nodeId: r.nodeId });
@@ -1212,6 +1218,7 @@ export function Viewer({ slug }: { slug: string }) {
       }
       internalClip.current = undefined;
       e.preventDefault();
+      const cursorAt = viewRef.current?.().cursor;
       if ('html' in pick) pasteContent(pick.html, 'html');
       else if ('images' in pick) {
         const files = pick.images;
@@ -1239,7 +1246,7 @@ export function Viewer({ slug }: { slug: string }) {
             setToast(`Couldn't paste image: ${dropped[0]?.reason ?? 'clipboard image could not be read'}.`);
             return;
           }
-          pasteContent(JSON.stringify({ images }), 'image', undefined, undefined, undefined, dropped);
+          pasteContent(JSON.stringify({ images }), 'image', undefined, undefined, undefined, dropped, cursorAt);
         })();
       } else if ('figma' in pick) pasteContent(pick.figma, 'figma');
       else if ('pen' in pick) pasteContent(pick.pen, 'pen');
@@ -1247,7 +1254,7 @@ export function Viewer({ slug }: { slug: string }) {
       else if ('text' in pick) pasteContent(pick.text, 'svg');
       else
         void pick.file.text().then(
-          (text) => pasteContent(text, 'svg', pick.name),
+          (text) => pasteContent(text, 'svg', pick.name, undefined, undefined, undefined, cursorAt),
           () => setToast("Couldn't read the pasted file."),
         );
     };
@@ -1350,8 +1357,8 @@ export function Viewer({ slug }: { slug: string }) {
   // Plan murni dari editActions.ts atas geometri halaman (Canvas mengisi `sceneRef`), satu permintaan ops per aksi,
   // invers ke tumpukan undo jendela ini (AD-7, AD-8). Hapus tidak lagi memakai execute + restore rev.
   const sceneRef = useRef<(() => GeoNode[]) | null>(null);
-  /** Kamera + ukuran viewport canvas terkini (diisi Canvas): paste tanpa seleksi mendarat di pusat viewport. */
-  const viewRef = useRef<(() => { cam: Camera; w: number; h: number }) | null>(null);
+  /** Kamera, ukuran viewport, dan kursor canvas terkini (diisi Canvas): paste viewport/kursor. */
+  const viewRef = useRef<(() => CanvasView) | null>(null);
   /** Render ulang saat geometri canvas berubah (ketersediaan Align & distribute di panel Design). */
   const [, setSceneTick] = useState(0);
   const onSceneChange = useCallback(() => setSceneTick((v) => v + 1), []);

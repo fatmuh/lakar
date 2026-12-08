@@ -49,6 +49,7 @@ import type { Camera } from './viewState';
 
 /** Board kanvas: `height` selalu angka (board `height:'hug'` = tinggi terukur, `hug: true`; boardHeight.ts). */
 export type CanvasBoard = { id: string; name: string; x: number; y: number; width: number; height: number; hug?: true | undefined; section?: string | undefined; breakpoint?: { baseId: string } | undefined };
+export type CanvasView = { cam: Camera; w: number; h: number; cursor: Point | undefined };
 export type Highlight = { boardId: string; bounds?: [number, number, number, number] };
 /**
  * Permintaan Follow agent: geser kamera ke board ini (sekali per `nonce`). `rect` (relatif board) = wilayah node baru
@@ -669,8 +670,8 @@ export function Canvas({
   onDropComponent?: (componentId: string, at: Point) => void;
   /** Diisi Canvas: pohon geometri halaman untuk aksi edit (story 6). */
   sceneRef?: MutableRefObject<(() => GeoNode[]) | null>;
-  /** Diisi Canvas: kamera + ukuran viewport terkini (paste di pusat viewport tanpa seleksi). */
-  viewRef?: MutableRefObject<(() => { cam: Camera; w: number; h: number }) | null>;
+  /** Diisi Canvas: kamera, ukuran viewport, dan kursor dalam koordinat halaman (paste viewport/kursor). */
+  viewRef?: MutableRefObject<(() => CanvasView) | null>;
   /** Geometri `sceneRef` berubah (board di-mount ulang): pemanggil menghitung ulang ketersediaan aksi. */
   onSceneChange?: () => void;
   /** Klik kanan di canvas live: target dipilih seperti klik (`ids` = seleksi menu); pemanggil membuka menu di (x, y). */
@@ -903,7 +904,23 @@ export function Canvas({
   const pinch = useRef<{ ids: [number, number]; a0: Point; b0: Point; cam: Camera; left: number; top: number } | null>(null);
   const camRef = useRef(cam);
   camRef.current = cam;
-  if (viewRef) viewRef.current = () => ({ cam: camRef.current, w: ref.current?.clientWidth ?? 0, h: ref.current?.clientHeight ?? 0 });
+  const cursorClient = useRef<Point | undefined>(undefined);
+  const pagePoint = (clientX: number, clientY: number): Point | undefined => {
+    const el = ref.current;
+    const c = camRef.current;
+    if (!el || !c.z) return undefined;
+    const r = el.getBoundingClientRect();
+    return { x: (clientX - r.left - c.x) / c.z, y: (clientY - r.top - c.y) / c.z };
+  };
+  const cursorPoint = (): Point | undefined => {
+    const el = ref.current;
+    const p = cursorClient.current;
+    if (!el || !p) return undefined;
+    const r = el.getBoundingClientRect();
+    if (p.x < r.left || p.x > r.right || p.y < r.top || p.y > r.bottom) return undefined;
+    return pagePoint(p.x, p.y);
+  };
+  if (viewRef) viewRef.current = () => ({ cam: camRef.current, w: ref.current?.clientWidth ?? 0, h: ref.current?.clientHeight ?? 0, cursor: cursorPoint() });
   const anim = useRef<number | undefined>(undefined);
   const stopAnim = useCallback(() => {
     if (anim.current !== undefined) cancelAnimationFrame(anim.current);
@@ -1176,6 +1193,7 @@ export function Canvas({
   }, [fit, zoomAt, zoomTo, zoomToSelection, size, onSelect, selectIds, canInsert, canPen, canComment, cancelEdit]);
 
   const onPointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
+    cursorClient.current = { x: e.clientX, y: e.clientY };
     if ((e.target as HTMLElement).closest('.canvas-overlay-ui')) return;
     // Di dalam teks yang sedang diedit inline: caret/seleksi bawaan, bukan gestur kanvas.
     if (e.nativeEvent.composedPath().some((n) => n instanceof HTMLElement && n.isContentEditable)) return;
@@ -1208,11 +1226,11 @@ export function Canvas({
     if (pan && !touch) setPanning(true);
   };
   const onPointerMove = (e: ReactPointerEvent<HTMLDivElement>) => {
+    cursorClient.current = { x: e.clientX, y: e.clientY };
     // Presence room (collab story 5): koordinat dokumen kursor (rumus sama dengan `insertAt`); pemanggil ber-throttle.
     if (onCursor) {
-      const r = e.currentTarget.getBoundingClientRect();
-      const c = camRef.current;
-      onCursor({ x: (e.clientX - r.left - c.x) / c.z, y: (e.clientY - r.top - c.y) / c.z });
+      const at = pagePoint(e.clientX, e.clientY);
+      if (at) onCursor(at);
     }
     if (touches.current.has(e.pointerId)) touches.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
     const p = pinch.current;
@@ -1366,6 +1384,7 @@ export function Canvas({
       onPointerUp={onPointerUp}
       onPointerCancel={onPointerCancel}
       onPointerLeave={() => {
+        cursorClient.current = undefined;
         edit.onPointerLeave();
         paths.pen.onPointerLeave();
         onCursor?.(undefined);

@@ -1,7 +1,7 @@
 // Wiring paste Viewer (spec-vektor-3/4): Ctrl+V text/html atau SVG → POST /viewer/docs/:slug/paste dengan parent dari
 // seleksi; HTML langsung membuka Paste Report, SVG menampilkan toast; node baru terpilih sesudah dokumen dimuat ulang.
-import { act, screen, waitFor, within } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { describe, expect, it, onTestFinished } from 'vitest';
 import type { PasteReport } from './paste';
 import { dom, renderUi } from './test/dom';
 import { BOARD, CARD, makeDoc, SLUG } from './test/fixtures';
@@ -35,6 +35,39 @@ function paste(data: { html?: string; text?: string; files?: File[] }) {
 }
 
 const layer = (id: string) => document.querySelector<HTMLElement>(`[data-layer="${id}"]`);
+const mountedLive = (id: string) => waitFor(() => expect(document.querySelector<HTMLElement>(`[data-live-board="${BOARD}"]`)?.shadowRoot?.querySelector(`[data-lakar-id="${id}"]`) ?? null).not.toBeNull());
+const PNG_B64 = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+
+function pngFile(name = 'screenshot.png') {
+  const bytes = Uint8Array.from(atob(PNG_B64), (c) => c.charCodeAt(0));
+  return new File([bytes], name, { type: 'image/png' });
+}
+
+function sizeCanvas(canvas: HTMLElement) {
+  canvas.getBoundingClientRect = () => ({ x: 0, y: 0, left: 0, top: 0, width: 800, height: 600, right: 800, bottom: 600, toJSON: () => ({}) }) as DOMRect;
+}
+
+function clickCanvas(x: number, y: number) {
+  const canvas = document.querySelector<HTMLElement>('section.canvas')!;
+  sizeCanvas(canvas);
+  fireEvent.pointerDown(canvas, { clientX: x, clientY: y, button: 0, buttons: 1, pointerId: 1, pointerType: 'mouse' });
+  fireEvent.pointerUp(canvas, { clientX: x, clientY: y, button: 0, pointerId: 1, pointerType: 'mouse' });
+  return canvas;
+}
+
+function mockLiveRects() {
+  const original = Element.prototype.getBoundingClientRect;
+  const rect = (left: number, top: number, width: number, height: number) => ({ x: left, y: top, left, top, width, height, right: left + width, bottom: top + height, toJSON: () => ({}) }) as DOMRect;
+  Element.prototype.getBoundingClientRect = function (this: Element) {
+    const id = this.getAttribute('data-lakar-id');
+    if (id === BOARD) return rect(0, 0, 400, 300);
+    if (id === CARD) return rect(20, 20, 120, 80);
+    return original.call(this);
+  };
+  onTestFinished(() => {
+    Element.prototype.getBoundingClientRect = original;
+  });
+}
 
 async function openViewer(report: PasteReport) {
   const d = daemon(report);
@@ -110,20 +143,113 @@ describe('Viewer — paste', () => {
   });
 
 
-  it('PNG clipboard: kind image berisi byte base64, layer terpilih, dan Undo paste memakai inverse', async () => {
+  it('PNG clipboard bersih: kind image berisi byte base64, layer terpilih, tanpa toast; Ctrl+Z memakai inverse', async () => {
     const v = await openViewer({ kind: 'image', layers: 1, images: 1, dropped: [] });
     await v.user.click(layer(CARD)!);
-    const bytes = Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='), (c) => c.charCodeAt(0));
-    const ev = paste({ files: [new File([bytes], 'screenshot.png', { type: 'image/png' })] });
+    const ev = paste({ files: [pngFile()] });
     expect(ev.defaultPrevented).toBe(true);
     await waitFor(() => expect(v.daemon.find('POST', `/viewer/docs/${SLUG}/paste`)).toHaveLength(1));
     const body = v.daemon.find('POST', `/viewer/docs/${SLUG}/paste`)[0]!.body as { content: string; kind: string; parentId: string };
     expect(body).toMatchObject({ kind: 'image', parentId: CARD });
-    expect(JSON.parse(body.content)).toEqual({ images: [{ name: 'screenshot.png', type: 'image/png', dataBase64: 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==' }] });
-    const undoPaste = await screen.findByRole('button', { name: 'Undo paste' });
-    await v.user.click(undoPaste);
+    expect(JSON.parse(body.content)).toEqual({ images: [{ name: 'screenshot.png', type: 'image/png', dataBase64: PNG_B64 }] });
+    await waitFor(() => expect(layer(PASTED.id)).toHaveAttribute('aria-selected', 'true'));
+    expect(document.querySelector('.paste-toast')).toBeNull();
+    expect(screen.queryByText('Undo paste')).toBeNull();
+    await v.user.keyboard('{Control>}z{/Control}');
     await waitFor(() => expect(v.daemon.find('POST', `/viewer/docs/${SLUG}/ops`)).toHaveLength(1));
     expect(v.daemon.find('POST', `/viewer/docs/${SLUG}/ops`)[0]!.body).toMatchObject({ ops: [{ op: 'remove', id: PASTED.id }] });
+  });
+
+  it('PNG dengan item dropped: Paste Toast tetap tampil', async () => {
+    const v = await openViewer({ kind: 'image', layers: 1, images: 1, dropped: [{ kind: 'element', name: 'photo.heic', count: 1, reason: 'unsupported image format' }] });
+    paste({ files: [pngFile()] });
+    await waitFor(() => expect(v.daemon.find('POST', `/viewer/docs/${SLUG}/paste`)).toHaveLength(1));
+    const toast = await screen.findByText('Undo paste');
+    expect(toast.closest('.paste-toast')).not.toBeNull();
+    expect(screen.getByText('Pasted image')).toBeInTheDocument();
+  });
+
+  it('klik canvas di luar frame: paste image terpusat di titik klik pada board, bukan menunggu pusat viewport', async () => {
+    const v = await openViewer({ kind: 'image', layers: 1, images: 1, dropped: [] });
+    await mountedLive(CARD);
+    clickCanvas(200, 120);
+    paste({ files: [pngFile()] });
+    await waitFor(() => expect(v.daemon.find('POST', `/viewer/docs/${SLUG}/paste`)).toHaveLength(1));
+    expect(v.daemon.find('POST', `/viewer/docs/${SLUG}/paste`)[0]!.body).toMatchObject({ kind: 'image', parentId: BOARD, x: 200, y: 120, center: true });
+  });
+
+  it('klik canvas di dalam frame: paste image memakai koordinat lokal frame itu', async () => {
+    mockLiveRects();
+    const v = await openViewer({ kind: 'image', layers: 1, images: 1, dropped: [] });
+    await mountedLive(CARD);
+    clickCanvas(50, 55);
+    paste({ files: [pngFile()] });
+    await waitFor(() => expect(v.daemon.find('POST', `/viewer/docs/${SLUG}/paste`)).toHaveLength(1));
+    expect(v.daemon.find('POST', `/viewer/docs/${SLUG}/paste`)[0]!.body).toMatchObject({ kind: 'image', parentId: CARD, x: 30, y: 35, center: true });
+  });
+
+  it('multi-PNG dengan satu file terlalu besar: image valid terpasang dan dropped viewer tetap bertoast', async () => {
+    const v = await openViewer({ kind: 'image', layers: 1, images: 1, dropped: [] });
+    const big = pngFile('too-big.png');
+    Object.defineProperty(big, 'size', { value: 20 * 1024 * 1024 + 1 });
+    paste({ files: [big, pngFile()] });
+    await waitFor(() => expect(v.daemon.find('POST', `/viewer/docs/${SLUG}/paste`)).toHaveLength(1));
+    const body = v.daemon.find('POST', `/viewer/docs/${SLUG}/paste`)[0]!.body as { content: string };
+    expect(JSON.parse(body.content)).toEqual({ images: [{ name: 'screenshot.png', type: 'image/png', dataBase64: PNG_B64 }] });
+    const undoPaste = await screen.findByText('Undo paste');
+    expect(undoPaste.closest('.paste-toast')).not.toBeNull();
+    await v.user.click(screen.getByRole('button', { name: 'Details' }));
+    expect(within(screen.getByRole('region', { name: 'Paste report' })).getByText('Not imported (1)')).toBeInTheDocument();
+  });
+
+  it('kursor canvas menang atas seleksi untuk paste eksternal (paste here)', async () => {
+    const v = await openViewer({ kind: 'image', layers: 1, images: 1, dropped: [] });
+    await v.user.click(layer(CARD)!);
+    const canvas = document.querySelector<HTMLElement>('section.canvas')!;
+    sizeCanvas(canvas);
+    fireEvent.pointerMove(canvas, { clientX: 200, clientY: 120, pointerId: 1, pointerType: 'mouse' });
+    paste({ files: [pngFile()] });
+    await waitFor(() => expect(v.daemon.find('POST', `/viewer/docs/${SLUG}/paste`)).toHaveLength(1));
+    expect(v.daemon.find('POST', `/viewer/docs/${SLUG}/paste`)[0]!.body).toMatchObject({ kind: 'image', parentId: BOARD, x: 200, y: 120, center: true });
+  });
+
+  it('HTML juga memakai titik kursor; clipboard internal Lakar mengabaikannya', async () => {
+    const v = await openViewer(HTML_REPORT);
+    clickCanvas(200, 120);
+    paste({ html: '<p>Hi</p>' });
+    await waitFor(() => expect(v.daemon.find('POST', `/viewer/docs/${SLUG}/paste`)).toHaveLength(1));
+    expect(v.daemon.find('POST', `/viewer/docs/${SLUG}/paste`)[0]!.body).toMatchObject({ kind: 'html', parentId: BOARD, x: 200, y: 120, center: true });
+  });
+
+  it('clipboard internal Lakar tetap memakai pasteTarget seleksi meski kursor di canvas', async () => {
+    const v = await openViewer({ kind: 'lakar', layers: 1, autoLayout: 0, texts: 0, dropped: [] });
+    await v.user.click(layer(CARD)!);
+    const canvas = document.querySelector<HTMLElement>('section.canvas')!;
+    sizeCanvas(canvas);
+    fireEvent.pointerMove(canvas, { clientX: 200, clientY: 120, pointerId: 1, pointerType: 'mouse' });
+    const env = JSON.stringify({ $lakar: 1, nodes: [{ id: 'Rct00001', type: 'rect', name: 'R', x: 0, y: 0, width: 10, height: 10 }] });
+    paste({ text: env });
+    await waitFor(() => expect(v.daemon.find('POST', `/viewer/docs/${SLUG}/paste`)).toHaveLength(1));
+    const body = v.daemon.find('POST', `/viewer/docs/${SLUG}/paste`)[0]!.body as Record<string, unknown>;
+    expect(body).toMatchObject({ kind: 'lakar', parentId: CARD });
+    expect(body.x).toBeUndefined();
+    expect(body.y).toBeUndefined();
+  });
+
+  it('kursor keluar canvas: paste image kembali ke pasteTarget seleksi tanpa posisi kursor', async () => {
+    const v = await openViewer({ kind: 'image', layers: 1, images: 1, dropped: [] });
+    await v.user.click(layer(CARD)!);
+    await mountedLive(CARD);
+    const canvas = document.querySelector<HTMLElement>('section.canvas')!;
+    sizeCanvas(canvas);
+    fireEvent.pointerMove(canvas, { clientX: 200, clientY: 120, pointerId: 1, pointerType: 'mouse' });
+    fireEvent.pointerLeave(canvas);
+    paste({ files: [pngFile()] });
+    await waitFor(() => expect(v.daemon.find('POST', `/viewer/docs/${SLUG}/paste`)).toHaveLength(1));
+    const body = v.daemon.find('POST', `/viewer/docs/${SLUG}/paste`)[0]!.body as Record<string, unknown>;
+    expect(body).toMatchObject({ kind: 'image', parentId: CARD });
+    expect(body.x).toBeUndefined();
+    expect(body.y).toBeUndefined();
   });
 
   it('copy-internal Lakar tetap menang atas PNG yang ikut di clipboard', async () => {

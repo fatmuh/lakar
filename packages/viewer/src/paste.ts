@@ -161,11 +161,11 @@ const isImageOnly = (html: string): boolean =>
 export const canUndoPaste = (undo: readonly unknown[], entry: unknown): boolean => entry !== undefined && undo[undo.length - 1] === entry;
 
 /**
- * Paste tanpa toast (spec-shortcut-latency): layer Lakar sendiri (copy/paste di dalam aplikasi) yang tidak membuang
- * apa pun. Hasilnya sudah tampil dan terpilih; undo lewat Ctrl/⌘+Z. Impor lintas alat dan laporan berisi yang
- * dibuang tetap memakai toast karena laporannya informatif.
+ * Paste tanpa toast (spec-shortcut-latency + spec-paste-raster-image): layer Lakar sendiri atau raster bersih yang
+ * tidak membuang apa pun. Hasilnya sudah tampil dan terpilih; undo lewat Ctrl/⌘+Z. Impor lintas alat dan laporan
+ * berisi yang dibuang tetap memakai toast karena laporannya informatif.
  */
-export const silentPaste = (r: PasteReport): boolean => r.kind === 'lakar' && r.dropped.length === 0;
+export const silentPaste = (r: PasteReport): boolean => (r.kind === 'lakar' || r.kind === 'image') && r.dropped.length === 0;
 
 /** File SVG dari clipboard/drop. */
 export const isSvgFile = (f: { type: string; name: string }): boolean => f.type === 'image/svg+xml' || /\.svg$/i.test(f.name);
