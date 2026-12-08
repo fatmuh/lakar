@@ -119,6 +119,30 @@ describe('POST /viewer/docs (New file)', () => {
     expect(doc.pages[0].children[0]).toMatchObject(expected);
   });
 
+  it('blank → rev 1 dengan satu halaman tanpa board; riwayat dan ringkasan tetap ada', async () => {
+    const t = await setup();
+    const r = await t.post('/viewer/docs', { name: 'Blank Canvas', board: { preset: 'blank' } });
+    expect(r.statusCode, r.body).toBe(200);
+    expect(r.json()).toEqual({ ok: true, data: { slug: 'blank-canvas', rev: 1 } });
+    const doc = JSON.parse(await readFile(t.docFile('blank-canvas'), 'utf8'));
+    expect(doc.rev).toBe(1);
+    expect(doc.pages).toHaveLength(1);
+    expect(doc.pages[0].children).toEqual([]);
+    const h = await t.history('blank-canvas');
+    expect(h).toHaveLength(1);
+    expect(h[0]).toMatchObject({ rev: 1, description: 'Created file', sessionId: 'lakar-viewer', opsSummary: '' });
+    const summary = (await t.get('/viewer/docs')).json().data.docs[0];
+    expect(summary).toMatchObject({ slug: 'blank-canvas', rev: 1, boardCount: 0, firstBoardId: null });
+  });
+
+  it('board dihilangkan → tetap desktop (kompatibilitas klien lama)', async () => {
+    const t = await setup();
+    const r = await t.post('/viewer/docs', { name: 'Legacy Default' });
+    expect(r.statusCode, r.body).toBe(200);
+    const doc = (await t.get('/viewer/docs/legacy-default')).json().data.doc;
+    expect(doc.pages[0].children[0]).toMatchObject({ type: 'board', name: 'Desktop', width: 1440, height: 900 });
+  });
+
   it('nama bentrok → -2, -3 (termasuk slug yang hanya ada di memori agen)', async () => {
     const t = await setup();
     expect((await t.create('My Landing')).slug).toBe('my-landing');
@@ -128,7 +152,15 @@ describe('POST /viewer/docs (New file)', () => {
 
   it('nama tidak valid / body salah → 400 SCHEMA_INVALID, file tidak dibuat', async () => {
     const t = await setup();
-    for (const body of [{ name: '!!!' }, { name: '' }, { name: 'ok', board: { preset: 'custom', width: 0, height: 10 } }, { name: 'ok', board: { preset: 'custom', width: 10001, height: 10 } }, { name: 'ok', board: { preset: 'watch' } }, { name: 'ok', extra: 1 }]) {
+    for (const body of [
+      { name: '!!!' },
+      { name: '' },
+      { name: 'ok', board: { preset: 'custom', width: 0, height: 10 } },
+      { name: 'ok', board: { preset: 'custom', width: 10001, height: 10 } },
+      { name: 'ok', board: { preset: 'blank', width: 100, height: 100 } },
+      { name: 'ok', board: { preset: 'watch' } },
+      { name: 'ok', extra: 1 },
+    ]) {
       const r = await t.post('/viewer/docs', body);
       expect(r.statusCode, JSON.stringify(body)).toBe(400);
       expect(r.json().error.code).toBe('SCHEMA_INVALID');

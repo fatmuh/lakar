@@ -88,12 +88,13 @@ const CreateBody = z
         z.object({ preset: z.literal('desktop') }).strict(),
         z.object({ preset: z.literal('tablet') }).strict(),
         z.object({ preset: z.literal('mobile') }).strict(),
+        z.object({ preset: z.literal('blank') }).strict(),
         z.object({ preset: z.literal('custom'), width: z.number().int().min(1).max(10000), height: z.number().int().min(1).max(10000) }).strict(),
       ])
       .optional(),
   })
   .strict();
-const CREATE_HINT = "kirim {name, board?:{preset:'desktop'|'tablet'|'mobile'} | {preset:'custom', width, height}} (width/height 1–10000)";
+const CREATE_HINT = "kirim {name, board?:{preset:'desktop'|'tablet'|'mobile'|'blank'} | {preset:'custom', width, height}} (width/height 1–10000)";
 const RenameBody = z.object({ name: NameField }).strict();
 const DeleteQuery = z.object({ archived: z.enum(['true', 'false']).optional() }).strict();
 const RestoreBody = z.object({ rev: z.number().int().nonnegative(), baseRev: z.number().int().nonnegative().optional() }).strict();
@@ -239,26 +240,35 @@ export function registerFileRoutes(
     }
   };
 
-  // New file: dokumen baru dengan satu board preset (fill putih), satu entri riwayat "Created file", rev 1.
+  // New file: dokumen baru dengan satu board preset (fill putih) atau tanpa board (blank), satu entri riwayat "Created file", rev 1.
   app.post('/viewer/docs', async (req, reply) => {
     const body = parse(CreateBody, req.body, CREATE_HINT);
     const base = slugOf(body.name);
     const board = body.board ?? { preset: 'desktop' as const };
-    const spec = board.preset === 'custom' ? { name: 'Custom', width: board.width, height: board.height, screen: 'app' as const } : BOARD_PRESETS[board.preset];
+    const spec = board.preset === 'blank' ? undefined : board.preset === 'custom' ? { name: 'Custom', width: board.width, height: board.height, screen: 'app' as const } : BOARD_PRESETS[board.preset];
     const data = await docLocks.run(FILES_LOCK, async () => {
       const slug = await freeSlug(base);
       return docLocks.run(slug, async () => {
         // Agen bisa membuka slug ini di antara pemeriksaan dan kunci (open tidak memegang `#files`).
         if (await claimed(slug)) throw new LakarError('CONFLICT', `dokumen ${slug} baru saja dibuat`, { hint: 'coba lagi', retryable: true });
-        const committed = await transact(createDocument(), { sessionId: VIEWER_CLIENT, description: 'Created file' }, (tx) => {
-          tx.add(null, { type: 'board', name: spec.name, x: 0, y: 0, width: spec.width, height: spec.height, screen: spec.screen, fills: [{ type: 'solid', color: '#FFFFFF' }] });
-        });
+        let doc: LakarDocument;
+        let entry: HistoryEntry;
+        if (spec) {
+          const committed = await transact(createDocument(), { sessionId: VIEWER_CLIENT, description: 'Created file' }, (tx) => {
+            tx.add(null, { type: 'board', name: spec.name, x: 0, y: 0, width: spec.width, height: spec.height, screen: spec.screen, fills: [{ type: 'solid', color: '#FFFFFF' }] });
+          });
+          doc = committed.doc;
+          entry = committed.entry!;
+        } else {
+          doc = { ...createDocument(), rev: 1 };
+          entry = historyEntry(1, 'Created file');
+        }
         await store.dropOrphanHistory(slug);
-        await store.commit(slug, committed.doc, committed.entry!);
-        docs.set(slug, committed.doc);
+        await store.commit(slug, doc, entry);
+        docs.set(slug, doc);
         // Keanggotaan sisa file lama yang dihapus dari luar tidak boleh menempel ke file baru.
         await keepFolders(`create ${slug}`, (f) => f.onRemoved(slug));
-        return { slug, rev: committed.doc.rev };
+        return { slug, rev: doc.rev };
       });
     });
     notify(req.headers, { kind: 'create', slug: data.slug, rev: data.rev });

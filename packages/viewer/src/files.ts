@@ -33,8 +33,9 @@ export function previewSlug(name: string, taken: ReadonlySet<string>): string {
   }
 }
 
-export type PresetId = 'desktop' | 'tablet' | 'mobile' | 'custom';
-export const PRESETS: { id: PresetId; label: string; width?: number; height?: number }[] = [
+export type PresetId = 'blank' | 'desktop' | 'tablet' | 'mobile' | 'custom';
+export const PRESETS: { id: PresetId; label: string; width?: number; height?: number; detail?: string }[] = [
+  { id: 'blank', label: 'Blank', detail: 'Empty canvas' },
   { id: 'desktop', label: 'Desktop', width: 1440, height: 900 },
   { id: 'tablet', label: 'Tablet', width: 768, height: 1024 },
   { id: 'mobile', label: 'Mobile', width: 375, height: 812 },

@@ -42,8 +42,8 @@ export const REV_SHOTS_MAX = 60;
 /** Jeda sebelum blob URL yang dibuang dari cache di-revoke (<img> lama sempat diganti PNG baru). */
 export const REVOKE_DELAY_MS = 30_000;
 
-/** Board awal New file (sama dengan `BoardChoice` di files.ts; tanpa impor relatif agar api.ts bisa dites di Node). */
-export type BoardChoice = { preset: 'desktop' | 'tablet' | 'mobile' } | { preset: 'custom'; width: number; height: number };
+/** Awal kanvas New file (sama dengan `BoardChoice` di files.ts; tanpa impor relatif agar api.ts bisa dites di Node). */
+export type BoardChoice = { preset: 'blank' | 'desktop' | 'tablet' | 'mobile' } | { preset: 'custom'; width: number; height: number };
 /** Kelola file dari aplikasi yang memengaruhi tab title bar (dipancarkan setelah tulis sukses). */
 export type FileEvent = ({ type: 'rename'; from: string; to: string } | { type: 'archive'; slug: string } | { type: 'delete'; slug: string; archived: boolean }) & {
   /** Terjadi di jendela lain (diterima lewat stream). */

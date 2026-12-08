@@ -1903,6 +1903,9 @@ code {
   gap: 8px;
   margin-top: 2px;
 }
+.new-file .presets {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
 /* Desain "Board Options": kotak 83px, padding 12, jarak 6; aktif = garis + latar accent-soft, ikon accent. */
 .preset {
   display: flex;
@@ -5542,7 +5545,8 @@ button.panel-tab:hover {
   .modal {
     width: calc(100vw - 32px);
   }
-  .presets {
+  .presets,
+  .new-file .presets {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .offline-banner {

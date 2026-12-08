@@ -227,6 +227,17 @@ describe('kelola file', () => {
     expect(calls.filter((c) => c.path === '/screenshot')).toHaveLength(1);
   });
 
+  it('createFile mengirim preset blank apa adanya', async () => {
+    const calls = fakeFetch((c) => {
+      if (c.path === '/viewer/docs' && c.method === 'POST') return ok({ slug: 'empty-canvas', rev: 1 });
+      throw new Error(`tak terduga ${c.method} ${c.path}`);
+    });
+    const api = await freshApi();
+    await expect(api.createFile('Empty Canvas', { preset: 'blank' })).resolves.toEqual({ slug: 'empty-canvas', rev: 1 });
+    expect(calls).toHaveLength(1);
+    expect(calls[0]!.body).toEqual({ name: 'Empty Canvas', board: { preset: 'blank' } });
+  });
+
   it('gagal → ApiError, pendengar tidak dipanggil', async () => {
     fakeFetch(() => ({ status: 409, body: { ok: false, error: { code: 'CONFLICT', message: 'dokumen b sudah ada', hint: 'pilih nama lain', retryable: false } } }));
     const api = await freshApi();
