@@ -6,11 +6,12 @@ import { containsPoint, type GeoNode, type Point } from './gesture.js';
 
 /** Laporan importer (bentuk respons route paste daemon). */
 export type PasteDropKind = 'element' | 'attribute' | 'value' | 'request' | 'property' | 'font' | 'layout';
-export type PasteDrop = { kind: PasteDropKind; name: string; count: number };
+export type PasteDrop = { kind: PasteDropKind; name: string; count: number; reason?: string };
 export type SvgPasteReport = { kind: 'svg'; paths: number; kept: string[]; dropped: PasteDrop[] };
 export type HtmlPasteReport = { kind: 'html'; layers: number; autoLayout: number; texts: number; images: number; vectors: number; dropped: PasteDrop[] };
 export type ToolPasteReport = { kind: 'figma' | 'pen' | 'lakar'; layers: number; autoLayout: number; texts: number; images?: number; vectors?: number; dropped: PasteDrop[] };
-export type PasteReport = SvgPasteReport | HtmlPasteReport | ToolPasteReport;
+export type ImagePasteReport = { kind: 'image'; layers: number; images: number; dropped: PasteDrop[] };
+export type PasteReport = SvgPasteReport | HtmlPasteReport | ToolPasteReport | ImagePasteReport;
 
 /**
  * Teks yang dianggap SVG: elemen pertama `<svg` sesudah BOM, spasi, komentar, prolog `<?xml …?>`, dan DOCTYPE.
@@ -108,6 +109,9 @@ export function isPenJson(text: string | undefined): boolean {
   }
 }
 
+/** File clipboard kandidat raster: MIME image/* atau ekstensi raster umum. Format final diputus daemon dari magic bytes. */
+export const isRasterFile = (f: { type: string; name: string }): boolean => f.type.startsWith('image/') || /\.(png|jpe?g|webp|gif|avif|bmp|tiff?|heic|heif)$/i.test(f.name);
+
 /**
  * Pilihan paste dari clipboard (story 4 + spec-paste-design-tools): SVG lebih dulu (file, lalu teks), lalu
  * envelope Figma (`data-buffer` kiwi), JSON .pen, lalu `text/html` yang berisi markup; selain itu undefined.
@@ -118,7 +122,7 @@ export function clipboardPaste<F extends { type: string; name: string }>(input: 
   html: string | undefined;
   /** Base64 buffer dari MIME kustom (application/x-figma-design, dst.) bila viewer membacanya. */
   toolBuffer?: string | undefined;
-}): { file: F; name: string | undefined } | { text: string } | { html: string } | { figma: string } | { pen: string } | { lakar: string } | undefined {
+}): { file: F; name: string | undefined } | { images: readonly F[] } | { text: string } | { html: string } | { figma: string } | { pen: string } | { lakar: string } | undefined {
   if (input.toolBuffer) return { figma: input.toolBuffer };
   const svg = clipboardSvg(input);
   if (svg) return svg;
@@ -131,10 +135,11 @@ export function clipboardPaste<F extends { type: string; name: string }>(input: 
   // Kode HTML disalin dari editor/chat: text/plain berisi markup (text/html, bila ada, hanya pewarnaan sintaks).
   if (htmlSource(input.text)) return { html: input.text! };
   const html = input.html?.trim() ? input.html : undefined;
-  if (!html || !/<[a-z!]/i.test(html)) return undefined;
-  // Salin gambar dari browser: file gambar + text/html berisi satu <img> saja → bukan potongan HTML (dibiarkan).
-  if (input.files.some((f) => f.type.startsWith('image/')) && isImageOnly(html)) return undefined;
-  return { html };
+  const images = input.files.filter(isRasterFile);
+  // Salin gambar dari browser: file gambar + text/html satu <img>. HTML itu hanya pembungkus file — paste sebagai image.
+  if (html && /<[a-z!]/i.test(html) && !(images.length && isImageOnly(html))) return { html };
+  if (images.length) return { images };
+  return undefined;
 }
 
 /** text/plain yang berupa kode HTML: diawali tag/DOCTYPE/komentar dan memuat tag penutup atau tag kosong. */
@@ -306,9 +311,13 @@ const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 export const pasteTitle = (r: PasteReport): string =>
   r.kind === 'svg'
     ? `Pasted SVG as ${plural(r.paths, 'path')}`
-    : r.kind === 'lakar'
-      ? `Pasted ${plural(r.layers, 'layer')}`
-      : `Pasted ${plural(r.layers, 'layer')} from ${r.kind === 'html' ? 'HTML' : r.kind === 'figma' ? 'Figma' : 'a design tool'}`;
+    : r.kind === 'image'
+      ? r.layers === 1
+        ? 'Pasted image'
+        : `Pasted ${plural(r.layers, 'image')}`
+      : r.kind === 'lakar'
+        ? `Pasted ${plural(r.layers, 'layer')}`
+        : `Pasted ${plural(r.layers, 'layer')} from ${r.kind === 'html' ? 'HTML' : r.kind === 'figma' ? 'Figma' : 'a design tool'}`;
 
 const dropName = (d: PasteReport['dropped'][number]) => (d.kind === 'value' ? `${d.name} value` : d.name);
 /** Maks nama yang disebut di toast; sisanya diringkas menjadi "N more". */
@@ -331,7 +340,7 @@ export function pasteDescription(r: PasteReport): string {
 }
 
 /** "Auto layout, text and 2 images kept as layers" (desain rkIyP); tanpa rincian → "Layers kept". */
-export function htmlKept(r: Pick<HtmlPasteReport, 'autoLayout' | 'texts'> & { images?: number; vectors?: number }): string {
+export function htmlKept(r: { autoLayout?: number; texts?: number; images?: number; vectors?: number }): string {
   const parts = [r.autoLayout ? 'auto layout' : '', r.texts ? 'text' : '', r.images ? plural(r.images, 'image') : '', r.vectors ? plural(r.vectors, 'vector') : ''].filter(Boolean);
   if (!parts.length) return 'Layers kept';
   const s = `${joinList(parts)} kept as layers`;
@@ -390,6 +399,12 @@ function htmlItems(r: HtmlPasteReport): PasteReportItem[] {
 /** Baris "Not imported" Paste Report (w2am0). */
 export function pasteReportItems(r: PasteReport): PasteReportItem[] {
   if (r.kind === 'html') return htmlItems(r);
+  if (r.kind === 'image')
+    return r.dropped.map((d) => ({
+      icon: 'imageOff' as const,
+      what: d.count > 1 ? `${d.count} × ${dropName(d)}` : dropName(d),
+      why: d.reason ? `${d.reason[0]!.toUpperCase()}${d.reason.slice(1)}` : 'Unsupported image format',
+    }));
   if (r.kind === 'figma' || r.kind === 'pen')
     return r.dropped.map((d) => ({
       icon: 'code' as const,

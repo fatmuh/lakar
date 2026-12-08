@@ -9,7 +9,7 @@ import { join } from 'node:path';
 import { SESSION_HEADER, type LakarDocument } from '@lakar/schema';
 import { buildServer, loadConfig } from './index.js';
 import type { DocChange } from './events.js';
-import { PASTE_CONTENT_MAX, htmlViewportWidth } from './paste.js';
+import { PASTE_CONTENT_MAX, PASTE_IMAGE_CONTENT_MAX, htmlViewportWidth, parsePasteBody } from './paste.js';
 import { solidPng } from './assets.js';
 import type { HtmlSnapshot } from './paste/html-page.js';
 
@@ -203,6 +203,118 @@ describe('POST /viewer/paste (tool MCP paste)', () => {
       expect(hist.find((e: any) => e.rev === data.rev)).toMatchObject({ description: 'Paste SVG', client: 'claude-code' });
       const calls = t.activity.recent().filter((e) => e.type === 'call' && e.call.tool === 'paste' && e.call.status !== 'running');
       expect(calls.find((e) => e.type === 'call' && e.call.rev === data.rev)).toMatchObject({ call: { tool: 'paste', status: 'done', slug, rev: data.rev, target: board, boards: [board], nodes: 4 } });
+    } finally {
+      await t.app.close();
+    }
+  });
+});
+
+
+describe('paste raster image', () => {
+  const JPEG_3x2 = '/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0aHBwgJC4nICIsIxwcKDcpLDAxNDQ0Hyc5PTgyPC4zNDL/2wBDAQkJCQwLDBgNDRgyIRwhMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjL/wAARCAACAAMDASIAAhEBAxEB/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/8QAHwEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREAAgECBAQDBAcFBAQAAQJ3AAECAxEEBSExBhJBUQdhcRMiMoEIFEKRobHBCSMzUvAVYnLRChYkNOEl8RcYGRomJygpKjU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6goOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq8vP09fb3+Pn6/9oADAMBAAIRAxEAPwDkaKKK8o/Sz//Z';
+  const envelope = (images: { name?: string; type?: string; dataBase64: string }[]) => JSON.stringify({ images });
+  const image = (dataBase64: string, name = 'screenshot.png', type = 'image/png') => ({ name, type, dataBase64 });
+
+  it('PNG → rect fill image di target, aset content-addressed, satu rev, undo mengembalikan dokumen', async () => {
+    const t = await setup();
+    try {
+      const { slug, board } = await t.create('Paste Image');
+      const before = await t.doc(slug);
+      const png = solidPng(1200, 800, [200, 100, 50]);
+      const r = await t.post(`/viewer/docs/${slug}/paste`, { kind: 'image', content: envelope([image(png.toString('base64'))]), parentId: board, x: 20, y: 30 });
+      expect(r.statusCode, r.body).toBe(200);
+      const data = r.json().data;
+      expect(data.report).toEqual({ kind: 'image', layers: 1, images: 1, dropped: [] });
+      const pasted = node(await t.doc(slug), data.nodeId);
+      expect(pasted).toMatchObject({ type: 'rect', name: 'screenshot', position: 'absolute', x: 20, y: 30, width: 400, height: 267 });
+      const assetId = pasted.fills[0].assetId as string;
+      expect(pasted.fills).toEqual([{ type: 'image', assetId, fit: 'cover' }]);
+      expect(readFileSync(join(t.dataDir, 'assets', assetId))).toEqual(png);
+      expect((await t.history(slug)).at(-1)).toMatchObject({ description: 'Paste image', rev: before.rev + 1 });
+      const undo = await t.post(`/viewer/docs/${slug}/ops`, { ops: data.inverse });
+      expect(undo.statusCode, undo.body).toBe(200);
+      expect(content(await t.doc(slug))).toEqual(content(before));
+    } finally {
+      await t.app.close();
+    }
+  });
+
+  it('JPEG → layer image dengan ukuran intrinsik bila di bawah 400px', async () => {
+    const t = await setup();
+    try {
+      const { slug, board } = await t.create('Paste JPEG');
+      const r = await t.post(`/viewer/docs/${slug}/paste`, { kind: 'image', content: envelope([image(JPEG_3x2, 'photo.jpg', 'image/jpeg')]), parentId: board });
+      expect(r.statusCode, r.body).toBe(200);
+      const pasted = node(await t.doc(slug), r.json().data.nodeId);
+      expect(pasted).toMatchObject({ type: 'rect', name: 'photo', width: 3, height: 2 });
+      expect(r.json().data.report).toMatchObject({ kind: 'image', images: 1, dropped: [] });
+    } finally {
+      await t.app.close();
+    }
+  });
+
+  it('multi-image → beberapa layer akar dalam satu commit; cascade 16px dan grup terpusat pada titik target', async () => {
+    const t = await setup();
+    try {
+      const { slug, board } = await t.create('Paste Images');
+      const wide = solidPng(1200, 800, [1, 2, 3]).toString('base64');
+      const tall = solidPng(800, 1200, [4, 5, 6]).toString('base64');
+      const r = await t.post(`/viewer/docs/${slug}/paste`, {
+        kind: 'image',
+        content: envelope([image(wide, 'wide.png'), image(tall, 'tall.png')]),
+        parentId: board,
+        x: 500,
+        y: 500,
+        center: true,
+      });
+      expect(r.statusCode, r.body).toBe(200);
+      const data = r.json().data;
+      expect(data.report).toMatchObject({ kind: 'image', layers: 2, images: 2, dropped: [] });
+      expect(data.created).toHaveLength(2);
+      const d = await t.doc(slug);
+      const wideNode = node(d, data.created.find((c: any) => c.name === 'wide').id);
+      const tallNode = node(d, data.created.find((c: any) => c.name === 'tall').id);
+      // Grup 416×616 (wide 400×267 + tall 400×600 digeser 16) dipusatkan pada (500,500).
+      expect(wideNode).toMatchObject({ x: 292, y: 192, width: 400, height: 267 });
+      expect(tallNode).toMatchObject({ x: 308, y: 208, width: 400, height: 600 });
+      expect(data.inverse.length).toBeGreaterThan(0);
+    } finally {
+      await t.app.close();
+    }
+  });
+
+  it('format tak didukung dilaporkan jujur saat ada image valid; semua invalid → 400 tanpa commit', async () => {
+    const t = await setup();
+    try {
+      const { slug, board } = await t.create('Paste Image Mixed');
+      const png = solidPng(2, 2, [1, 2, 3]).toString('base64');
+      const mixed = await t.post(`/viewer/docs/${slug}/paste`, {
+        kind: 'image',
+        content: envelope([image(png, 'ok.png'), image('bm90LWludWw=', 'photo.heic', 'image/heic')]),
+        parentId: board,
+      });
+      expect(mixed.statusCode, mixed.body).toBe(200);
+      expect(mixed.json().data.report).toMatchObject({ layers: 1, images: 1, dropped: [{ kind: 'element', name: 'photo.heic', count: 1, reason: 'unsupported image format' }] });
+      const rev = (await t.doc(slug)).rev;
+      const bad = await t.post(`/viewer/docs/${slug}/paste`, { kind: 'image', content: envelope([image('bm90LWludWw=', 'photo.heic', 'image/heic')]), parentId: board });
+      expect(bad.statusCode).toBe(400);
+      expect(bad.json().error.code).toBe('SCHEMA_INVALID');
+      expect((await t.doc(slug)).rev).toBe(rev);
+    } finally {
+      await t.app.close();
+    }
+  });
+
+  it('batas ukuran image paste ditolak schema; envelope rusak/base64 rusak → 400', async () => {
+    expect(() => parsePasteBody({ kind: 'image', content: 'x'.repeat(PASTE_IMAGE_CONTENT_MAX + 1), parentId: 'Bbbbbbbb' })).toThrowError(/maks/);
+    const t = await setup();
+    try {
+      const { slug, board } = await t.create('Paste Image Invalid');
+      for (const content of ['{}', '{"images":[]}', JSON.stringify({ images: [{ dataBase64: 'not base64!' }] })]) {
+        const r = await t.post(`/viewer/docs/${slug}/paste`, { kind: 'image', content, parentId: board });
+        expect(r.statusCode, r.body.slice(0, 240)).toBe(400);
+        expect(r.json().error.code).toBe('SCHEMA_INVALID');
+      }
     } finally {
       await t.app.close();
     }

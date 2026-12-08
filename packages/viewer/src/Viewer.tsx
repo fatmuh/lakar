@@ -82,7 +82,7 @@ import { attachSelectionReporter } from './selectionSync';
 import { lastAgentLabel, pruneSelection, shareBadgeText, undoSkippedFor } from './liveChanges';
 import { UndoSkippedToast, type UndoSkipped } from './UndoSkippedToast';
 import { PasteToast, type PasteToastState } from './PasteToast';
-import { canUndoPaste, clipboardPaste, isLakarPropsJson, keyframesForNodes, lakarEnvelope, lakarHasBoards, lakarPropsEnvelope, pasteTarget, silentPaste, viewportTarget } from './paste';
+import { canUndoPaste, clipboardPaste, isLakarPropsJson, keyframesForNodes, lakarEnvelope, lakarHasBoards, lakarPropsEnvelope, pasteTarget, silentPaste, viewportTarget, type PasteDrop } from './paste';
 import { ImportUrlDialog } from './ImportUrlDialog';
 import { importToastTitle } from './importUrl';
 import { activityHub, editChange, goneReason, harnessLabel, revChange, sessionsForSlug, slugAppeared, whoOf, type StreamEvent } from './activity';
@@ -1111,7 +1111,7 @@ export function Viewer({ slug }: { slug: string }) {
   /** Entri undo milik paste yang toast-nya tampil ("Undo paste" hanya bila entri ini masih teratas). */
   const pasteEntry = useRef<unknown>(undefined);
   const pasteContent = useCallback(
-    (content: string, kind: 'svg' | 'html' | 'figma' | 'pen' | 'lakar', name?: string, at?: { parentId: string; x?: number; y?: number; center?: boolean }, after?: () => void) => {
+    (content: string, kind: 'svg' | 'html' | 'figma' | 'pen' | 'lakar' | 'image', name?: string, at?: { parentId: string; x?: number; y?: number; center?: boolean }, after?: () => void, extraDropped?: PasteDrop[]) => {
       const d = docRef.current;
       if (!editableRef.current || !d) return;
       // Satu tulis viewer sekaligus: paste tidak dibuang diam-diam (preventDefault sudah dipanggil).
@@ -1139,7 +1139,7 @@ export function Viewer({ slug }: { slug: string }) {
       api.paste(slug, { content, parentId: target.parentId, ...(kind !== 'svg' ? { kind } : {}), ...(name ? { name } : {}), ...(target.x !== undefined ? { x: target.x } : {}), ...(target.y !== undefined ? { y: target.y } : {}), ...(target.center ? { center: true } : {}) }).then(
         (r) => {
           editing.current--;
-          setStacks(recordCommit(stacks.current, r.inverse, kind === 'html' ? 'Paste HTML' : kind === 'svg' ? 'Paste SVG' : 'Paste layers', Date.now()));
+          setStacks(recordCommit(stacks.current, r.inverse, kind === 'html' ? 'Paste HTML' : kind === 'svg' ? 'Paste SVG' : kind === 'image' ? 'Paste image' : 'Paste layers', Date.now()));
           pasteEntry.current = stacks.current.undo[stacks.current.undo.length - 1];
           pendingSelect.current = r.nodeId;
           setSelectedId(r.nodeId);
@@ -1147,8 +1147,9 @@ export function Viewer({ slug }: { slug: string }) {
           // Paste layer Lakar sendiri tanpa yang dibuang = senyap (spec-shortcut-latency): hasilnya sudah tampil dan
           // terpilih, undo lewat Ctrl/⌘+Z. Toast lama ditutup supaya "Undo paste"-nya tidak menunjuk paste ini.
           // Impor lintas alat (SVG/HTML/Figma/Pencil) atau ada yang dibuang → toast + laporan tetap (informatif).
-          if (silentPaste(r.report)) setPasteToast(undefined);
-          else setPasteToast({ key: Date.now(), report: r.report, layer: r.created.find((c) => c.id === r.nodeId)?.name ?? name ?? (kind === 'html' ? 'HTML' : kind === 'svg' ? 'SVG' : 'layers'), nodeId: r.nodeId });
+          const report = extraDropped?.length ? { ...r.report, dropped: [...r.report.dropped, ...extraDropped] } : r.report;
+          if (silentPaste(report)) setPasteToast(undefined);
+          else setPasteToast({ key: Date.now(), report, layer: r.created.find((c) => c.id === r.nodeId)?.name ?? name ?? (kind === 'html' ? 'HTML' : kind === 'svg' ? 'SVG' : kind === 'image' ? 'image' : 'layers'), nodeId: r.nodeId });
           after?.();
         },
         (e) => {
@@ -1212,7 +1213,35 @@ export function Viewer({ slug }: { slug: string }) {
       internalClip.current = undefined;
       e.preventDefault();
       if ('html' in pick) pasteContent(pick.html, 'html');
-      else if ('figma' in pick) pasteContent(pick.figma, 'figma');
+      else if ('images' in pick) {
+        const files = pick.images;
+        void (async () => {
+          const max = 20 * 1024 * 1024;
+          const images: { name?: string; type?: string; dataBase64: string }[] = [];
+          const dropped: PasteDrop[] = [];
+          let total = 0;
+          for (const file of files) {
+            if (total + file.size > max) {
+              dropped.push({ kind: 'element', name: file.name || 'Pasted image', count: 1, reason: 'image data exceeds 20 MB' });
+              continue;
+            }
+            try {
+              const bytes = new Uint8Array(await file.arrayBuffer());
+              let binary = '';
+              for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+              total += bytes.byteLength;
+              images.push({ ...(file.name ? { name: file.name } : {}), ...(file.type ? { type: file.type } : {}), dataBase64: btoa(binary) });
+            } catch {
+              dropped.push({ kind: 'element', name: file.name || 'Pasted image', count: 1, reason: 'clipboard image could not be read' });
+            }
+          }
+          if (!images.length) {
+            setToast(`Couldn't paste image: ${dropped[0]?.reason ?? 'clipboard image could not be read'}.`);
+            return;
+          }
+          pasteContent(JSON.stringify({ images }), 'image', undefined, undefined, undefined, dropped);
+        })();
+      } else if ('figma' in pick) pasteContent(pick.figma, 'figma');
       else if ('pen' in pick) pasteContent(pick.pen, 'pen');
       else if ('lakar' in pick) pasteContent(pick.lakar, 'lakar');
       else if ('text' in pick) pasteContent(pick.text, 'svg');
@@ -1547,7 +1576,7 @@ export function Viewer({ slug }: { slug: string }) {
     void runPlan({ ops, label: 'Paste properties' }, false);
   }, [runPlan, setToast]);
   /** Baca clipboard OS sebagai pick paste (event paste tidak ada untuk Ctrl/⌘+Shift+V/R). */
-  const readClipboardPick = useCallback(async (): Promise<Exclude<ReturnType<typeof clipboardPaste>, { file: unknown }> | undefined> => {
+  const readClipboardPick = useCallback(async (): Promise<Exclude<ReturnType<typeof clipboardPaste>, { file: unknown } | { images: unknown }> | undefined> => {
     if (internalClip.current) return { lakar: internalClip.current };
     try {
       const items = await navigator.clipboard.read();
@@ -1555,14 +1584,14 @@ export function Viewer({ slug }: { slug: string }) {
         const text = it.types.includes('text/plain') ? await (await it.getType('text/plain')).text() : undefined;
         const html = it.types.includes('text/html') ? await (await it.getType('text/html')).text() : undefined;
         const pick = clipboardPaste({ files: [], text, html });
-        if (pick && !('file' in pick)) return pick;
+        if (pick && !('file' in pick) && !('images' in pick)) return pick;
       }
     } catch {
       // navigator.clipboard.read tidak tersedia/ditolak — coba readText.
     }
     try {
       const pick = clipboardPaste({ files: [], text: await navigator.clipboard.readText(), html: undefined });
-      if (pick && !('file' in pick)) return pick;
+      if (pick && !('file' in pick) && !('images' in pick)) return pick;
     } catch {
       // Ditolak.
     }

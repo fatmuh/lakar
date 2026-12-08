@@ -18,14 +18,15 @@ function daemon(report: PasteReport) {
     rev = 2;
     return { slug: SLUG, rev: 2, created: [{ id: PASTED.id, name: PASTED.name, path: [] }], inverse: [{ op: 'remove', id: PASTED.id }], refs: {}, nodeId: PASTED.id, report };
   });
+  d.on('POST', `/viewer/docs/${SLUG}/ops`, () => ({ slug: SLUG, rev: 3, created: [], inverse: [], refs: {} }));
   return d;
 }
 
 /** Event `paste` jendela dengan isi clipboard (jsdom tidak punya ClipboardEvent/DataTransfer). */
-function paste(data: { html?: string; text?: string }) {
+function paste(data: { html?: string; text?: string; files?: File[] }) {
   const ev = new Event('paste', { bubbles: true, cancelable: true });
   Object.defineProperty(ev, 'clipboardData', {
-    value: { files: [], getData: (t: string) => (t === 'text/html' ? (data.html ?? '') : t === 'text/plain' ? (data.text ?? '') : '') },
+    value: { files: data.files ?? [], getData: (t: string) => (t === 'text/html' ? (data.html ?? '') : t === 'text/plain' ? (data.text ?? '') : '') },
   });
   act(() => {
     document.body.dispatchEvent(ev);
@@ -107,6 +108,33 @@ describe('Viewer — paste', () => {
     const body = v.daemon.find('POST', `/viewer/docs/${SLUG}/paste`)[0]!.body;
     expect(body).toMatchObject({ kind: 'lakar', parentId: BOARD, x: 0, y: 0, center: true });
   });
+
+
+  it('PNG clipboard: kind image berisi byte base64, layer terpilih, dan Undo paste memakai inverse', async () => {
+    const v = await openViewer({ kind: 'image', layers: 1, images: 1, dropped: [] });
+    await v.user.click(layer(CARD)!);
+    const bytes = Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='), (c) => c.charCodeAt(0));
+    const ev = paste({ files: [new File([bytes], 'screenshot.png', { type: 'image/png' })] });
+    expect(ev.defaultPrevented).toBe(true);
+    await waitFor(() => expect(v.daemon.find('POST', `/viewer/docs/${SLUG}/paste`)).toHaveLength(1));
+    const body = v.daemon.find('POST', `/viewer/docs/${SLUG}/paste`)[0]!.body as { content: string; kind: string; parentId: string };
+    expect(body).toMatchObject({ kind: 'image', parentId: CARD });
+    expect(JSON.parse(body.content)).toEqual({ images: [{ name: 'screenshot.png', type: 'image/png', dataBase64: 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==' }] });
+    const undoPaste = await screen.findByRole('button', { name: 'Undo paste' });
+    await v.user.click(undoPaste);
+    await waitFor(() => expect(v.daemon.find('POST', `/viewer/docs/${SLUG}/ops`)).toHaveLength(1));
+    expect(v.daemon.find('POST', `/viewer/docs/${SLUG}/ops`)[0]!.body).toMatchObject({ ops: [{ op: 'remove', id: PASTED.id }] });
+  });
+
+  it('copy-internal Lakar tetap menang atas PNG yang ikut di clipboard', async () => {
+    const v = await openViewer({ kind: 'lakar', layers: 1, autoLayout: 0, texts: 0, dropped: [] });
+    await v.user.click(layer(CARD)!);
+    const env = JSON.stringify({ $lakar: 1, nodes: [{ id: 'Rct00001', type: 'rect', name: 'R', x: 0, y: 0, width: 10, height: 10 }] });
+    paste({ text: env, files: [new File(['x'], 'image.png', { type: 'image/png' })] });
+    await waitFor(() => expect(v.daemon.find('POST', `/viewer/docs/${SLUG}/paste`)).toHaveLength(1));
+    expect(v.daemon.find('POST', `/viewer/docs/${SLUG}/paste`)[0]!.body).toMatchObject({ kind: 'lakar', parentId: CARD });
+  });
+
 
   it('teks biasa (bukan SVG/HTML) tidak dicegat', async () => {
     const v = await openViewer(HTML_REPORT);

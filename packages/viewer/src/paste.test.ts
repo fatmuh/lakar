@@ -189,9 +189,9 @@ describe('paste HTML (story 4, desain rkIyP/GXHxW)', () => {
     expect(clipboardPaste({ files: [], text: code, html: '<pre><span>&lt;div</span></pre>' })).toEqual({ html: code });
     expect(htmlSource('<a < b')).toBe(false);
     expect(htmlSource('<img src="data:x" />')).toBe(true);
-    // Salin gambar dari browser: file gambar + text/html satu <img> → dibiarkan.
+    // Salin gambar dari browser: file gambar + text/html satu <img> → file gambar itu yang ditempel.
     const png = { type: 'image/png', name: 'image.png' };
-    expect(clipboardPaste({ files: [png], text: '', html: '<meta charset="utf-8"><img src="https://x/a.png" alt="">' })).toBeUndefined();
+    expect(clipboardPaste({ files: [png], text: '', html: '<meta charset="utf-8"><img src="https://x/a.png" alt="">' })).toEqual({ images: [png] });
     expect(clipboardPaste({ files: [png], text: '', html: '<div><img src="https://x/a.png"> Caption</div>' })).toEqual({ html: '<div><img src="https://x/a.png"> Caption</div>' });
   });
 
@@ -268,6 +268,43 @@ describe('clipboard internal lakar (spec-clipboard-internal)', () => {
     expect(clipboardPaste({ files: [], text: lakarPropsEnvelope({ type: 'frame' }), html: undefined })).toBeUndefined();
   });
 });
+
+describe('clipboard raster image fallback', () => {
+  it('file raster clipboard → kind image; banyak file dipertahankan berurutan', () => {
+    const png = { type: 'image/png', name: 'screenshot.png' };
+    const jpg = { type: 'image/jpeg', name: 'photo.jpg' };
+    expect(clipboardPaste({ files: [png], text: '', html: undefined })).toEqual({ images: [png] });
+    expect(clipboardPaste({ files: [png, jpg], text: '', html: undefined })).toEqual({ images: [png, jpg] });
+    // Tipe kosong tetap dikenali dari ekstensi; format image/* lain ikut agar daemon bisa melaporkannya.
+    const unnamed = { type: '', name: 'clipboard.webp' };
+    const heic = { type: 'image/heic', name: 'photo.heic' };
+    expect(clipboardPaste({ files: [unnamed, heic], text: '', html: undefined })).toEqual({ images: [unnamed, heic] });
+    // File non-gambar sendirian bukan paste yang dikenali.
+    expect(clipboardPaste({ files: [{ type: 'application/pdf', name: 'a.pdf' }], text: '', html: undefined })).toBeUndefined();
+  });
+
+  it('format yang lebih kaya menang atas raster: lakar, SVG, Figma, Pen, dan HTML kompleks', () => {
+    const png = { type: 'image/png', name: 'image.png' };
+    const env = lakarEnvelope([{ id: 'A1', type: 'rect', name: 'R', x: 0, y: 0, width: 10, height: 10 }]);
+    expect(clipboardPaste({ files: [png], text: env, html: undefined })).toEqual({ lakar: env });
+    expect(clipboardPaste({ files: [png], text: '<svg viewBox="0 0 1 1"/>', html: undefined })).toEqual({ text: '<svg viewBox="0 0 1 1"/>' });
+    const figmaHtml = '<meta charset="utf-8"><span data-buffer="<!--(figma)ZmlnLWtpd2kAAAAABAAAAA==(/figma)-->"></span>';
+    expect(clipboardPaste({ files: [png], text: 'Frame', html: figmaHtml })).toEqual({ figma: figmaHtml });
+    const pen = '{"type":"frame","name":"S"}';
+    expect(clipboardPaste({ files: [png], text: pen, html: undefined })).toEqual({ pen });
+    expect(clipboardPaste({ files: [png], text: 'Caption', html: '<div><img src="https://x/a.png"> Caption</div>' })).toEqual({ html: '<div><img src="https://x/a.png"> Caption</div>' });
+  });
+
+  it('teks toast/report image dan alasan dropped', () => {
+    const r: PasteReport = { kind: 'image', layers: 2, images: 2, dropped: [{ kind: 'element', name: 'photo.heic', count: 1, reason: 'unsupported image format' }] };
+    expect(pasteTitle(r)).toBe('Pasted 2 images');
+    expect(pasteTitle({ ...r, layers: 1, images: 1 })).toBe('Pasted image');
+    expect(pasteDescription(r)).toBe('2 images kept as layers');
+    expect(pasteReportItems(r)).toEqual([{ icon: 'imageOff', what: 'photo.heic', why: 'Unsupported image format' }]);
+    expect(pasteReportText(r, 'Pasted image')).toContain('- photo.heic: Unsupported image format');
+  });
+});
+
 
 describe('silentPaste (spec-shortcut-latency)', () => {
   it('hanya paste layer Lakar tanpa yang dibuang yang senyap; impor lintas alat/ada yang dibuang tetap bertoast', () => {
