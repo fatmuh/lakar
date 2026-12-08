@@ -23,17 +23,32 @@ permissions:
   contents: read
 
 jobs:
-  # Versi nightly dihitung SEKALI di sini (<stable tertinggi +1 patch>-nightly.<UTC YYYYMMDDHHmm>),
-  # lalu dipakai bersama oleh build (LAKAR_APP_VERSION) dan latest-json. Output kosong untuk
-  # non-nightly. Tag diambil dari remote (rilis ada di main, nightly dibangun dari dev).
+  # Versi nightly dan SHA tip `dev` dihitung SEKALI di sini (<stable tertinggi +1 patch>-nightly.<UTC YYYYMMDDHHmm>),
+  # lalu dipakai bersama oleh build (LAKAR_APP_VERSION), latest-json, dan publish. Output kosong untuk
+  # non-nightly. Tag diambil dari remote; checkout job ini dipin ke SHA yang sama supaya script versi
+  # berasal dari commit dev yang dibangun.
   meta:
     name: nightly version
     runs-on: ubuntu-latest
     outputs:
       version: ${{ steps.version.outputs.version }}
       nightly_tag: ${{ steps.version.outputs.nightly_tag }}
+      nightly_sha: ${{ steps.devtip.outputs.nightly_sha }}
     steps:
+      - name: Resolve dev tip
+        id: devtip
+        if: inputs.nightly == true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sha="$(gh api "repos/$GITHUB_REPOSITORY/commits/dev" --jq .sha)"
+          echo "nightly_sha=$sha" >> "$GITHUB_OUTPUT"
+          echo "Nightly target: $sha"
+
       - uses: actions/checkout@v6
+        with:
+          ref: ${{ inputs.nightly == true && steps.devtip.outputs.nightly_sha || '' }}
+
       - name: Compute nightly version
         id: version
         if: inputs.nightly == true
@@ -88,6 +103,8 @@ jobs:
       HAS_UPDATER_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY != '' }}
     steps:
       - uses: actions/checkout@v6
+        with:
+          ref: ${{ inputs.nightly == true && needs.meta.outputs.nightly_sha || '' }}
 
       - uses: pnpm/action-setup@v4
 
@@ -267,6 +284,7 @@ jobs:
     steps:
       - uses: actions/checkout@v6
         with:
+          ref: ${{ inputs.nightly == true && needs.meta.outputs.nightly_sha || '' }}
           # Riwayat + tag diperlukan fallback release notes (git log sejak tag v* terakhir).
           fetch-depth: 0
 
@@ -293,6 +311,7 @@ jobs:
         if: steps.sigs.outputs.count != '0'
         env:
           GH_TOKEN: ${{ github.token }}
+          NIGHTLY_SHA: ${{ needs.meta.outputs.nightly_sha }}
         run: |
           # Versi dari tag bila x.y.z, selain itu versi di tauri.conf.json; tag rilis = ref, fallback v<versi>
           # untuk dry run (URL platform hanya benar di rilis bertanda nyata).
@@ -319,7 +338,7 @@ jobs:
           if [[ "${{ inputs.nightly }}" == "true" ]]; then
             prev_tag="$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" \
               --jq '.[] | select(.draft | not) | .tag_name' | grep '^nightly-[0-9]' | grep -vx "$tag" | sort -r | head -1 || true)"
-            gen_args+=(-f "target_commitish=$GITHUB_SHA")
+            gen_args+=(-f "target_commitish=$NIGHTLY_SHA")
           fi
           [ -n "$prev_tag" ] || prev_tag="$(git tag -l 'v*' --sort=-v:refname | grep -vx "$tag" | head -1)"
           [ -n "$prev_tag" ] && gen_args+=(-f "previous_tag_name=$prev_tag")
@@ -349,6 +368,8 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@v6
+        with:
+          ref: ${{ inputs.nightly == true && needs.meta.outputs.nightly_sha || '' }}
 
       # Semua artefak (installer + sig + latest.json bila ada) digabung; ikut SHA256SUMS dan unggahan rilis.
       - uses: actions/download-artifact@v4
@@ -364,7 +385,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ inputs.nightly && needs.meta.outputs.nightly_tag || github.ref_name }}
-          TARGET: ${{ github.sha }}
+          TARGET: ${{ inputs.nightly == true && needs.meta.outputs.nightly_sha || github.sha }}
         run: |
           (cd installers && sha256sum * > SHA256SUMS.txt && cat SHA256SUMS.txt)
           prerelease=""
