@@ -1,0 +1,226 @@
+// Tes spec-paste-empty-target: parentId halaman (additive) menaruh paste di kanvas kosong/luar board sebagai board
+// top-level. Konten non-board dibungkus board transparan seukuran konten; akar board internal tetap board langsung.
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import type { LakarDocument } from '@lakar/schema';
+import { buildServer, loadConfig } from './index.js';
+import { solidPng } from './assets.js';
+import type { HtmlSnapshot } from './paste/html-page.js';
+import { figKiwiBuffer, guid, WH, XY } from '../../../tests/fixtures/figma-encoder.js';
+
+const baseConfig = { ...loadConfig({}), unsplashKeyFile: '/nonexistent/lakar-test/unsplash-access-key', pexelsKeyFile: '/nonexistent/lakar-test/pexels-api-key' };
+const fakeRender = { screenshot: async () => new Uint8Array(), measure: async () => ({ width: 1, height: 1, nodes: [], texts: [] }) } as never;
+const ICON = readFileSync(new URL('../../../tests/fixtures/svg/ikon-vektor/lonceng.svg', import.meta.url), 'utf8');
+
+let root: string;
+beforeAll(async () => {
+  root = await mkdtemp(join(tmpdir(), 'lakar-paste-page-test-'));
+});
+afterAll(async () => {
+  await rm(root, { recursive: true, force: true });
+});
+
+async function setup(render: unknown = fakeRender) {
+  const dataDir = await mkdtemp(join(root, 'data-'));
+  const daemon = buildServer({ config: { ...baseConfig, port: 7466, dataDir }, render: render as never });
+  const docsDir = join(dataDir, 'docs');
+  const post = (url: string, payload?: unknown) => daemon.app.inject({ method: 'POST', url, ...(payload !== undefined ? { payload: payload as object } : {}) });
+  const doc = async (slug: string) => JSON.parse(await readFile(join(docsDir, `${slug}.lakar.json`), 'utf8')) as LakarDocument;
+  const createEmpty = async (name: string) => {
+    const r = await post('/viewer/docs', { name, board: { preset: 'mobile' } });
+    expect(r.statusCode, r.body).toBe(200);
+    const slug = r.json().data.slug as string;
+    const first = (await doc(slug)).pages[0]!.children[0]!.id;
+    const del = await post(`/viewer/docs/${slug}/ops`, { ops: [{ op: 'remove', id: first }] });
+    expect(del.statusCode, del.body).toBe(200);
+    const d = await doc(slug);
+    expect(d.pages[0]!.children).toEqual([]);
+    return { slug, page: d.pages[0]!.id, before: d };
+  };
+  return { ...daemon, dataDir, post, doc, createEmpty };
+}
+
+const content = (d: LakarDocument) => ({ pages: d.pages, tokens: d.tokens ?? {}, tokenModes: d.tokenModes });
+const pageBoard = (d: LakarDocument, id: string) => d.pages[0]!.children.find((b) => b.id === id) as any;
+
+describe('paste parentId halaman (spec-paste-empty-target)', () => {
+  it('SVG di dokumen kosong → board pembungkus transparan seukuran konten di titik center; undo mengosongkan lagi', async () => {
+    const t = await setup();
+    try {
+      const e = await t.createEmpty('Paste Empty SVG');
+      const r = await t.post(`/viewer/docs/${e.slug}/paste`, { content: ICON, parentId: e.page, x: 500, y: 300, center: true, name: 'Bell' });
+      expect(r.statusCode, r.body).toBe(200);
+      const data = r.json().data;
+      expect(data.refs.paste).toBe(data.nodeId);
+      const board = pageBoard(await t.doc(e.slug), data.nodeId);
+      expect(board).toMatchObject({ type: 'board', name: 'Bell', x: 452, y: 252, width: 96, height: 96, screen: 'app', fills: [{ type: 'solid', color: '#00000000' }] });
+      expect(board.children).toHaveLength(1);
+      expect(board.children[0]).toMatchObject({ type: 'frame', name: 'Bell', position: 'absolute', x: 0, y: 0, width: 96, height: 96 });
+      const undo = await t.post(`/viewer/docs/${e.slug}/ops`, { ops: data.inverse });
+      expect(undo.statusCode, undo.body).toBe(200);
+      expect(content(await t.doc(e.slug))).toEqual(content(e.before));
+    } finally {
+      await t.app.close();
+    }
+  });
+
+  it('Pen bare rectangle di titik halaman → rect terbungkus tanpa tambahan latar, pojok kiri tepat x/y', async () => {
+    const t = await setup();
+    try {
+      const e = await t.createEmpty('Paste Empty Pen');
+      const pen = JSON.stringify({ type: 'rectangle', name: 'Badge', width: 120, height: 40, fill: '#0066ff' });
+      const r = await t.post(`/viewer/docs/${e.slug}/paste`, { kind: 'pen', content: pen, parentId: e.page, x: 100, y: 50 });
+      expect(r.statusCode, r.body).toBe(200);
+      const board = pageBoard(await t.doc(e.slug), r.json().data.nodeId);
+      expect(board).toMatchObject({ type: 'board', name: 'Badge', x: 100, y: 50, width: 120, height: 40 });
+      expect(board.children[0]).toMatchObject({ type: 'rect', name: 'Badge', position: 'absolute', x: 0, y: 0, width: 120, height: 40 });
+    } finally {
+      await t.app.close();
+    }
+  });
+
+  it('Figma frame di dokumen kosong → frame sumber dibungkus board seukurannya', async () => {
+    const t = await setup();
+    try {
+      const e = await t.createEmpty('Paste Empty Figma');
+      const figma = figKiwiBuffer([{ guid: guid(1, 1), type: 'FRAME', name: 'Card', transform: XY(900, 700), size: WH(180, 90) }]);
+      const r = await t.post(`/viewer/docs/${e.slug}/paste`, { kind: 'figma', content: figma, parentId: e.page, x: 240, y: 120, center: true });
+      expect(r.statusCode, r.body).toBe(200);
+      const board = pageBoard(await t.doc(e.slug), r.json().data.nodeId);
+      expect(board).toMatchObject({ type: 'board', name: 'Card', x: 150, y: 75, width: 180, height: 90 });
+      expect(board.children[0]).toMatchObject({ type: 'frame', name: 'Card', position: 'absolute', x: 0, y: 0, width: 180, height: 90 });
+    } finally {
+      await t.app.close();
+    }
+  });
+
+  it('Pen multi-akar: bbox sumber dinormalisasi ke 0,0 dengan jarak relatif utuh', async () => {
+    const t = await setup();
+    try {
+      const e = await t.createEmpty('Paste Empty Pen Multi');
+      const pen = JSON.stringify([
+        { type: 'rectangle', name: 'A', x: 1000, y: 500, width: 40, height: 10 },
+        { type: 'rectangle', name: 'B', x: 1040, y: 520, width: 30, height: 20 },
+      ]);
+      const r = await t.post(`/viewer/docs/${e.slug}/paste`, { kind: 'pen', content: pen, parentId: e.page, x: 100, y: 50 });
+      expect(r.statusCode, r.body).toBe(200);
+      const board = pageBoard(await t.doc(e.slug), r.json().data.nodeId);
+      expect(board).toMatchObject({ type: 'board', x: 100, y: 50, width: 70, height: 40 });
+      expect(board.children[0].children[0]).toMatchObject({ name: 'A', x: 0, y: 0 });
+      expect(board.children[0].children[1]).toMatchObject({ name: 'B', x: 40, y: 20 });
+    } finally {
+      await t.app.close();
+    }
+  });
+
+  it('raster image di dokumen kosong → board seukuran image terpusat; format dropped tetap dilaporkan apa adanya', async () => {
+    const t = await setup();
+    try {
+      const e = await t.createEmpty('Paste Empty Image');
+      const png = solidPng(1200, 800, [200, 100, 50]).toString('base64');
+      const envelope = JSON.stringify({ images: [{ name: 'screenshot.png', type: 'image/png', dataBase64: png }] });
+      const r = await t.post(`/viewer/docs/${e.slug}/paste`, { kind: 'image', content: envelope, parentId: e.page, x: 500, y: 300, center: true });
+      expect(r.statusCode, r.body).toBe(200);
+      expect(r.json().data.report).toEqual({ kind: 'image', layers: 1, images: 1, dropped: [] });
+      const board = pageBoard(await t.doc(e.slug), r.json().data.nodeId);
+      expect(board).toMatchObject({ type: 'board', x: 300, y: 167, width: 400, height: 267 });
+      expect(board.children[0]).toMatchObject({ type: 'rect', name: 'screenshot', position: 'absolute', x: 0, y: 0, width: 400, height: 267 });
+    } finally {
+      await t.app.close();
+    }
+  });
+
+  it('clipboard internal non-board tanpa target → board pembungkus dalam satu insert ber-ID baru', async () => {
+    const t = await setup();
+    try {
+      const e = await t.createEmpty('Paste Empty Lakar');
+      const env = JSON.stringify({ $lakar: 1, nodes: [{ id: 'Frm00001', type: 'frame', name: 'Card', x: 900, y: 700, width: 80, height: 60, children: [{ id: 'Rct00001', type: 'rect', name: 'R', position: 'absolute', x: 8, y: 8, width: 20, height: 10 }] }] });
+      const r = await t.post(`/viewer/docs/${e.slug}/paste`, { kind: 'lakar', content: env, parentId: e.page, x: 200, y: 100, center: true });
+      expect(r.statusCode, r.body).toBe(200);
+      const board = pageBoard(await t.doc(e.slug), r.json().data.nodeId);
+      expect(board).toMatchObject({ type: 'board', name: 'Card', x: 160, y: 70, width: 80, height: 60 });
+      expect(board.id).not.toBe('Frm00001');
+      expect(board.children[0]).toMatchObject({ type: 'frame', name: 'Card', position: 'absolute', x: 0, y: 0, width: 80, height: 60 });
+      expect(board.children[0].id).not.toBe('Frm00001');
+      expect(board.children[0].children[0].id).not.toBe('Rct00001');
+    } finally {
+      await t.app.close();
+    }
+  });
+
+  it('clipboard internal multi-akar flow hug → tinggi board pembungkus menjumlahkan anak kolom', async () => {
+    const t = await setup();
+    try {
+      const e = await t.createEmpty('Paste Empty Lakar Multi');
+      const env = JSON.stringify({
+        $lakar: 1,
+        nodes: [
+          { id: 'Rct00001', type: 'rect', name: 'A', width: 40, height: 10 },
+          { id: 'Rct00002', type: 'rect', name: 'B', width: 30, height: 20 },
+        ],
+      });
+      const r = await t.post(`/viewer/docs/${e.slug}/paste`, { kind: 'lakar', content: env, parentId: e.page, x: 0, y: 0 });
+      expect(r.statusCode, r.body).toBe(200);
+      const board = pageBoard(await t.doc(e.slug), r.json().data.nodeId);
+      expect(board).toMatchObject({ type: 'board', width: 40, height: 30 });
+      expect(board.children[0]).toMatchObject({ type: 'frame', layout: 'column', position: 'absolute', x: 0, y: 0 });
+    } finally {
+      await t.app.close();
+    }
+  });
+
+  it('clipboard internal berisi board → board langsung anak halaman, bukan dibungkus lagi', async () => {
+    const t = await setup();
+    try {
+      const e = await t.createEmpty('Paste Empty Board');
+      const env = JSON.stringify({ $lakar: 1, nodes: [{ id: 'Brd00009', type: 'board', name: 'Kartu', screen: 'app', x: 900, y: 0, width: 200, height: 100, children: [] }] });
+      const r = await t.post(`/viewer/docs/${e.slug}/paste`, { kind: 'lakar', content: env, parentId: e.page, x: 500, y: 300, center: true });
+      expect(r.statusCode, r.body).toBe(200);
+      const board = pageBoard(await t.doc(e.slug), r.json().data.nodeId);
+      expect(board).toMatchObject({ type: 'board', name: 'Kartu', x: 400, y: 250, width: 200, height: 100, children: [] });
+      expect(board.fills).toBeUndefined();
+    } finally {
+      await t.app.close();
+    }
+  });
+
+  it('HTML di halaman memakai lebar viewport default dan tetap dibungkus seukuran akar impor', async () => {
+    const style = (s: Record<string, string>) => ({ display: 'block', 'background-color': 'rgba(0, 0, 0, 0)', 'background-image': 'none', 'box-shadow': 'none', color: 'rgb(0, 0, 0)', 'font-size': '16px', 'font-family': 'Inter', 'font-weight': '400', ...s });
+    const snapshot = (width: number): HtmlSnapshot => ({
+      width,
+      scripts: 0,
+      requests: [],
+      truncated: false,
+      body: { k: 'el', tag: 'body', box: [0, 0, width, 40], style: style({}), spec: {}, children: [{ k: 'el', tag: 'nav', box: [0, 0, 200, 40], style: style({ display: 'flex' }), spec: {}, children: [] }] },
+    });
+    const widths: number[] = [];
+    const t = await setup({ ...(fakeRender as object), snapshotHtml: async (_h: string, o: { width: number }) => (widths.push(o.width), snapshot(o.width)) });
+    try {
+      const e = await t.createEmpty('Paste Empty HTML');
+      const r = await t.post(`/viewer/docs/${e.slug}/paste`, { kind: 'html', content: '<nav>x</nav>', parentId: e.page, x: 300, y: 100 });
+      expect(r.statusCode, r.body).toBe(200);
+      expect(widths).toEqual([1280]);
+      const board = pageBoard(await t.doc(e.slug), r.json().data.nodeId);
+      expect(board).toMatchObject({ type: 'board', x: 300, y: 100, width: 200, height: 40 });
+      expect(board.children[0]).toMatchObject({ type: 'frame', tag: 'nav', position: 'absolute', x: 0, y: 0, width: 200, height: 40 });
+    } finally {
+      await t.app.close();
+    }
+  });
+
+  it('tanpa x/y di halaman kosong → 0,0; parent halaman yang tidak ada tetap 404', async () => {
+    const t = await setup();
+    try {
+      const e = await t.createEmpty('Paste Page Auto');
+      const r = await t.post(`/viewer/docs/${e.slug}/paste`, { content: ICON, parentId: e.page });
+      expect(r.statusCode, r.body).toBe(200);
+      expect(pageBoard(await t.doc(e.slug), r.json().data.nodeId)).toMatchObject({ x: 0, y: 0 });
+      expect((await t.post(`/viewer/docs/${e.slug}/paste`, { content: ICON, parentId: 'Pg999999' })).statusCode).toBe(404);
+    } finally {
+      await t.app.close();
+    }
+  });
+});

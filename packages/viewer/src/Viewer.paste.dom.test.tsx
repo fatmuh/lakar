@@ -9,10 +9,10 @@ import { Viewer } from './Viewer';
 
 const PASTED = { id: 'Html0001', name: 'Pricing', x: 10, y: 10, width: 80, height: 40 };
 
-function daemon(report: PasteReport) {
+function daemon(report: PasteReport, doc1 = makeDoc(1), doc2 = makeDoc(2, [PASTED])) {
   const d = dom().daemon;
   let rev = 1;
-  d.on('GET', `/viewer/docs/${SLUG}`, () => ({ doc: rev === 1 ? makeDoc(1) : makeDoc(2, [PASTED]) }));
+  d.on('GET', `/viewer/docs/${SLUG}`, () => ({ doc: rev === 1 ? doc1 : doc2 }));
   d.on('GET', `/viewer/docs/${SLUG}/history`, () => ({ entries: [] }));
   d.on('POST', `/viewer/docs/${SLUG}/paste`, () => {
     rev = 2;
@@ -77,6 +77,27 @@ async function openViewer(report: PasteReport) {
 }
 
 const HTML_REPORT: PasteReport = { kind: 'html', layers: 3, autoLayout: 1, texts: 1, images: 0, vectors: 0, dropped: [{ kind: 'element', name: 'script', count: 1 }] };
+
+function emptyDoc(rev = 1) {
+  const d = makeDoc(rev) as unknown as { pages: { children: unknown[] }[] };
+  d.pages[0]!.children = [];
+  return d;
+}
+
+function emptyDaemon(report: PasteReport) {
+  const d = dom().daemon;
+  d.on('GET', `/viewer/docs/${SLUG}`, () => ({ doc: emptyDoc(1) }));
+  d.on('GET', `/viewer/docs/${SLUG}/history`, () => ({ entries: [] }));
+  d.on('POST', `/viewer/docs/${SLUG}/paste`, () => ({ slug: SLUG, rev: 2, created: [{ id: PASTED.id, name: PASTED.name, path: [] }], inverse: [{ op: 'remove', id: PASTED.id }], refs: {}, nodeId: PASTED.id, report }));
+  return d;
+}
+
+async function openEmptyViewer(report: PasteReport) {
+  const d = emptyDaemon(report);
+  const view = renderUi(<Viewer slug={SLUG} />);
+  await waitFor(() => expect(document.querySelector('section.canvas')).not.toBeNull());
+  return { ...view, daemon: d };
+}
 
 describe('Viewer — paste', () => {
   it('HTML ke frame terpilih: body kind html + parent frame, Paste Report terbuka, node baru terpilih', async () => {
@@ -261,6 +282,52 @@ describe('Viewer — paste', () => {
     expect(v.daemon.find('POST', `/viewer/docs/${SLUG}/paste`)[0]!.body).toMatchObject({ kind: 'lakar', parentId: CARD });
   });
 
+
+  it('dokumen kosong: paste HTML tanpa seleksi menargetkan halaman di pusat viewport', async () => {
+    const v = await openEmptyViewer(HTML_REPORT);
+    paste({ html: '<p>Hi</p>' });
+    await waitFor(() => expect(v.daemon.find('POST', `/viewer/docs/${SLUG}/paste`)).toHaveLength(1));
+    expect(v.daemon.find('POST', `/viewer/docs/${SLUG}/paste`)[0]!.body).toEqual({ content: '<p>Hi</p>', parentId: 'Page0001', kind: 'html', x: 0, y: 0, center: true });
+  });
+
+  it('dokumen kosong: kursor canvas menjadi titik paste image di halaman', async () => {
+    const v = await openEmptyViewer({ kind: 'image', layers: 1, images: 1, dropped: [] });
+    clickCanvas(200, 120);
+    paste({ files: [pngFile()] });
+    await waitFor(() => expect(v.daemon.find('POST', `/viewer/docs/${SLUG}/paste`)).toHaveLength(1));
+    expect(v.daemon.find('POST', `/viewer/docs/${SLUG}/paste`)[0]!.body).toMatchObject({ kind: 'image', parentId: 'Page0001', x: 200, y: 120, center: true });
+  });
+
+  it('tanpa seleksi dengan board di tempat lain: kursor di luar board membuat target halaman, bukan board terdekat', async () => {
+    const v = await openViewer({ kind: 'image', layers: 1, images: 1, dropped: [] });
+    clickCanvas(600, 500);
+    paste({ files: [pngFile()] });
+    await waitFor(() => expect(v.daemon.find('POST', `/viewer/docs/${SLUG}/paste`)).toHaveLength(1));
+    expect(v.daemon.find('POST', `/viewer/docs/${SLUG}/paste`)[0]!.body).toMatchObject({ kind: 'image', parentId: 'Page0001', x: 600, y: 500, center: true });
+  });
+
+  it('tanpa kursor dengan board jauh dari pusat viewport: fallback viewport menargetkan halaman', async () => {
+    const away = makeDoc(1) as unknown as { pages: { children: { x: number; y: number }[] }[] };
+    away.pages[0]!.children[0]!.x = 1000;
+    away.pages[0]!.children[0]!.y = 800;
+    const report: PasteReport = { kind: 'image', layers: 1, images: 1, dropped: [] };
+    const d = daemon(report, away as never, away as never);
+    renderUi(<Viewer slug={SLUG} />);
+    await waitFor(() => expect(document.querySelector('section.canvas')).not.toBeNull());
+    paste({ files: [pngFile()] });
+    await waitFor(() => expect(d.find('POST', `/viewer/docs/${SLUG}/paste`)).toHaveLength(1));
+    // jsdom tanpa layout: pusat viewport = (0,0), jauh di luar board pada (1000,800).
+    expect(d.find('POST', `/viewer/docs/${SLUG}/paste`)[0]!.body).toMatchObject({ kind: 'image', parentId: 'Page0001', x: 0, y: 0, center: true });
+  });
+
+  it('clipboard internal non-board tanpa seleksi memakai titik kursor halaman pada dokumen kosong', async () => {
+    const v = await openEmptyViewer({ kind: 'lakar', layers: 1, autoLayout: 0, texts: 0, dropped: [] });
+    clickCanvas(220, 140);
+    const env = JSON.stringify({ $lakar: 1, nodes: [{ id: 'Rct00001', type: 'rect', name: 'R', x: 0, y: 0, width: 10, height: 10 }] });
+    paste({ text: env });
+    await waitFor(() => expect(v.daemon.find('POST', `/viewer/docs/${SLUG}/paste`)).toHaveLength(1));
+    expect(v.daemon.find('POST', `/viewer/docs/${SLUG}/paste`)[0]!.body).toMatchObject({ kind: 'lakar', parentId: 'Page0001', x: 220, y: 140, center: true });
+  });
 
   it('teks biasa (bukan SVG/HTML) tidak dicegat', async () => {
     const v = await openViewer(HTML_REPORT);

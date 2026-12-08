@@ -1,7 +1,7 @@
 // Paste SVG viewer (epic paste-vektor story 3): deteksi clipboard, target parent, teks toast dan report (desain
 // G0vf1/nE6dL, r69qO, w2am0).
 import { describe, expect, it } from 'vitest';
-import { PASTE_NO_TARGET, canUndoPaste, clipboardPaste, clipboardSvg, htmlKept, htmlSource, fileLayerName, isLakarJson, isLakarPropsJson, isPenJson, isSvgFile, joinList, lakarEnvelope, lakarHasBoards, lakarPropsEnvelope, pasteDescription, pasteReportDescription, pasteReportItems, pasteReportText, pasteTarget, pasteTitle, silentPaste, svgFromText, viewportTarget, type PasteReport } from './paste.js';
+import { PASTE_NO_TARGET, canUndoPaste, canvasPasteTarget, clipboardPaste, clipboardSvg, htmlKept, htmlSource, fileLayerName, isLakarJson, isLakarPropsJson, isPenJson, isSvgFile, joinList, lakarEnvelope, lakarHasBoards, lakarPropsEnvelope, pasteDescription, pasteReportDescription, pasteReportItems, pasteReportText, pasteTarget, pasteTitle, silentPaste, svgFromText, type PasteReport } from './paste.js';
 import type { GeoNode } from './gesture.js';
 
 const doc = {
@@ -57,49 +57,27 @@ describe('pasteTarget', () => {
   });
 });
 
-describe('viewportTarget', () => {
+describe('canvasPasteTarget (spec-paste-empty-target)', () => {
   const geo = (id: string, type: string, box: GeoNode['box'], children: GeoNode[] = [], extra: Partial<GeoNode> = {}) =>
     ({ id, type, name: id, box, parentId: undefined, absolute: true, x: box.x, y: box.y, layout: undefined, children, ...extra }) as GeoNode;
   const scene = [
-    geo('Brd00001', 'board', { x: 0, y: 0, w: 400, h: 300 }, [
-      geo('Frm00001', 'frame', { x: 10, y: 10, w: 80, h: 60 }),
-      geo('Ins00001', 'instance', { x: 200, y: 100, w: 50, h: 50 }, [], { component: 'instance' }),
-    ]),
+    geo('Brd00001', 'board', { x: 0, y: 0, w: 400, h: 300 }, [geo('Frm00001', 'frame', { x: 10, y: 10, w: 80, h: 60 })]),
     geo('Brd00002', 'board', { x: 800, y: 0, w: 400, h: 300 }),
   ];
 
-  it('titik di dalam frame → kontainer terdalam, posisi lokal + center', () => {
-    expect(viewportTarget(scene, { x: 30, y: 30 })).toEqual({ parentId: 'Frm00001', x: 20, y: 20, center: true });
-    expect(viewportTarget(scene, { x: 120, y: 30 })).toEqual({ parentId: 'Brd00001', x: 120, y: 30, center: true });
+  it('titik di dalam kontainer tetap memakai kontainer terdalam dengan koordinat lokal', () => {
+    expect(canvasPasteTarget(scene, { x: 30, y: 30 }, 'Pg000001')).toEqual({ parentId: 'Frm00001', x: 20, y: 20, center: true });
+    expect(canvasPasteTarget(scene, { x: 120, y: 30 }, 'Pg000001')).toEqual({ parentId: 'Brd00001', x: 120, y: 30, center: true });
   });
 
-  it('titik di dalam instance → kontainer leluhur (isi instance tidak diisi)', () => {
-    expect(viewportTarget(scene, { x: 210, y: 110 })).toEqual({ parentId: 'Brd00001', x: 210, y: 110, center: true });
+  it('titik di luar semua board atau scene kosong → halaman dengan koordinat halaman, bukan board terdekat', () => {
+    expect(canvasPasteTarget(scene, { x: 700, y: 150 }, 'Pg000001')).toEqual({ parentId: 'Pg000001', x: 700, y: 150, center: true });
+    expect(canvasPasteTarget([], { x: 240, y: 180 }, 'Pg000001')).toEqual({ parentId: 'Pg000001', x: 240, y: 180, center: true });
   });
 
-  it('frame bersarang: x/y relatif parent tujuan dalam koordinat halaman', () => {
-    const nested = [
-      geo('Brd00009', 'board', { x: 100, y: 100, w: 400, h: 300 }, [
-        geo('Out00001', 'frame', { x: 150, y: 150, w: 120, h: 100 }, [geo('Inn00001', 'frame', { x: 180, y: 180, w: 50, h: 40 })]),
-      ]),
-    ];
-    expect(viewportTarget(nested, { x: 200, y: 205 })).toEqual({ parentId: 'Inn00001', x: 20, y: 25, center: true });
-  });
-
-  it('titik di luar semua board → board terdekat tanpa posisi; scene kosong → undefined', () => {
-    expect(viewportTarget(scene, { x: 700, y: 150 })).toEqual({ parentId: 'Brd00002' });
-    expect(viewportTarget([], { x: 0, y: 0 })).toBeUndefined();
-  });
-
-  // spec-board-drop-sibling: clipboard berisi board → tujuan selalu board teratas (bukan frame terdalam) dengan
-  // titik drop relatif board itu, juga di luar semua board, agar daemon menaruh board sibling tepat di titik itu.
-  it('boards: titik di dalam frame board → board itu sendiri (bukan frame) dengan titik drop', () => {
-    expect(viewportTarget(scene, { x: 30, y: 30 }, { boards: true })).toEqual({ parentId: 'Brd00001', x: 30, y: 30, center: true });
-  });
-
-  it('boards: titik di luar semua board → board terdekat DENGAN titik drop (boleh di luar kotaknya)', () => {
-    expect(viewportTarget(scene, { x: 700, y: 150 }, { boards: true })).toEqual({ parentId: 'Brd00002', x: -100, y: 150, center: true });
-    expect(viewportTarget([], { x: 0, y: 0 }, { boards: true })).toBeUndefined();
+  it('boards: titik di dalam board memakai board jangkar; di luar board memakai halaman', () => {
+    expect(canvasPasteTarget(scene, { x: 30, y: 30 }, 'Pg000001', { boards: true })).toEqual({ parentId: 'Brd00001', x: 30, y: 30, center: true });
+    expect(canvasPasteTarget(scene, { x: 700, y: 150 }, 'Pg000001', { boards: true })).toEqual({ parentId: 'Pg000001', x: 700, y: 150, center: true });
   });
 });
 

@@ -21,7 +21,7 @@ export type FigmaReport = {
   dropped: PasteDropped[];
 };
 
-export type FigmaImport = { node: ImportedNode; report: FigmaReport };
+export type FigmaImport = { node: ImportedNode; report: FigmaReport; multiRoot?: boolean };
 
 /** `data-buffer="<!--(figma)BASE64(/figma)-->"` atau `data-buffer="BASE64"` dari HTML clipboard. */
 export function figmaBufferBase64(html: string): string | undefined {
@@ -263,5 +263,5 @@ export function importFigma(bufferB64: string, opts: { name?: string } = {}): Fi
     vectors,
     dropped: [...dropped].map(([name, count]) => ({ kind: 'element' as const, name, count })),
   };
-  return { node: root, report };
+  return { node: root, report, ...(built.length > 1 ? { multiRoot: true } : {}) };
 }

@@ -82,7 +82,7 @@ import { attachSelectionReporter } from './selectionSync';
 import { lastAgentLabel, pruneSelection, shareBadgeText, undoSkippedFor } from './liveChanges';
 import { UndoSkippedToast, type UndoSkipped } from './UndoSkippedToast';
 import { PasteToast, type PasteToastState } from './PasteToast';
-import { canUndoPaste, clipboardPaste, isLakarPropsJson, keyframesForNodes, lakarEnvelope, lakarHasBoards, lakarPropsEnvelope, pasteTarget, silentPaste, viewportTarget, type PasteDrop } from './paste';
+import { canUndoPaste, canvasPasteTarget, clipboardPaste, isLakarPropsJson, keyframesForNodes, lakarEnvelope, lakarHasBoards, lakarPropsEnvelope, pasteTarget, silentPaste, type PasteDrop } from './paste';
 import { ImportUrlDialog } from './ImportUrlDialog';
 import { importToastTitle } from './importUrl';
 import { activityHub, editChange, goneReason, harnessLabel, revChange, sessionsForSlug, slugAppeared, whoOf, type StreamEvent } from './activity';
@@ -1121,20 +1121,22 @@ export function Viewer({ slug }: { slug: string }) {
         return;
       }
       let target: { parentId: string; x?: number; y?: number; center?: boolean } | { error: string } = at ?? pasteTarget(d, selectionRef.current);
-      if (!at && kind !== 'lakar') {
+      const page = d.pages.find((p) => p.id === pageId) ?? d.pages[0];
+      const boards = kind === 'lakar' && lakarHasBoards(content);
+      const noSelection = selectionRef.current.length === 0;
+      const scene = () => sceneRef.current?.() ?? [];
+      if (!at && (kind !== 'lakar' || noSelection) && page) {
+        // Kursor = "paste here": kontainer di bawahnya menang; di luar semua kontainer, halaman menjadi tujuan
+        // (board baru di titik itu). Dengan seleksi, clipboard internal tetap memakai target seleksi lama.
         const point = cursor ?? viewRef.current?.().cursor;
-        const hit = point ? viewportTarget(sceneRef.current?.() ?? [], point) : undefined;
-        if (hit?.x !== undefined && hit.y !== undefined) target = hit;
+        const hit = point ? canvasPasteTarget(scene(), point, page.id, { boards }) : undefined;
+        if (hit && (noSelection || hit.parentId !== page.id)) target = hit;
       }
-      if ('error' in target && selectionRef.current.length === 0) {
-        // Tanpa seleksi (Figma): kontainer terdalam di bawah pusat viewport, atau board terdekat.
+      if ('error' in target && noSelection && page) {
+        // Tanpa seleksi dan tanpa kursor: pusat viewport. Di luar kontainer/halaman kosong → parent halaman.
         const view = viewRef.current?.();
-        // Viewport degenerate (jsdom/ukuran 0): tak ada "pusat" bermakna — pakai titik (0,0) scene agar deterministik.
-        const hit = view?.cam.z
-          ? viewportTarget(sceneRef.current?.() ?? [], view.w > 0 && view.h > 0
-              ? { x: (view.w / 2 - view.cam.x) / view.cam.z, y: (view.h / 2 - view.cam.y) / view.cam.z }
-              : { x: 0, y: 0 }, { boards: kind === 'lakar' && lakarHasBoards(content) })
-          : undefined;
+        const point = view?.cam.z && view.w > 0 && view.h > 0 ? { x: (view.w / 2 - view.cam.x) / view.cam.z, y: (view.h / 2 - view.cam.y) / view.cam.z } : { x: 0, y: 0 };
+        const hit = canvasPasteTarget(scene(), point, page.id, { boards });
         if (hit) target = hit;
       }
       if ('error' in target) {
@@ -1164,7 +1166,7 @@ export function Viewer({ slug }: { slug: string }) {
         },
       );
     },
-    [slug, loadDoc, setToast, setStacks, setSelectedId],
+    [slug, pageId, loadDoc, setToast, setStacks, setSelectedId],
   );
   const undoPaste = useCallback(() => {
     if (editing.current > 0) setToast("Couldn't undo the paste while another edit is saving. Try again in a moment.");

@@ -71,7 +71,7 @@ const PasteBody = z
     }
   });
 export type PasteBody = z.infer<typeof PasteBody>;
-const PASTE_HINT = `kirim {content: '<svg …>' atau HTML, parentId: ID board/frame, x?, y?, center?, name?, description?, kind?: 'svg'|'html'|'figma'|'pen'|'lakar'|'image', width?} (content maks ${PASTE_CONTENT_MAX} karakter; kind image maks ${PASTE_IMAGE_CONTENT_MAX} karakter)`;
+const PASTE_HINT = `kirim {content: '<svg …>' atau HTML, parentId: ID board/frame/halaman, x?, y?, center?, name?, description?, kind?: 'svg'|'html'|'figma'|'pen'|'lakar'|'image', width?} (content maks ${PASTE_CONTENT_MAX} karakter; kind image maks ${PASTE_IMAGE_CONTENT_MAX} karakter)`;
 const SVG_HINT = 'content harus dokumen SVG utuh berakar <svg> berisi path/rect/circle/ellipse/line/polyline/polygon';
 const HTML_HINT = 'content harus potongan HTML dengan elemen atau teks yang terlihat (skrip tidak dijalankan, jaringan diblokir)';
 const FIGMA_HINT = 'content harus HTML clipboard Figma (span data-buffer base64 fig-kiwi) atau base64 buffer x-figma-design';
@@ -170,7 +170,10 @@ function hasBoardRoots(node: ImportedNode): boolean {
  * Halaman dan indeks board leluhur `parentId`, plus titik asal parent dalam koordinat halaman: x/y board ditambah
  * x/y tiap leluhur absolut di bawahnya (anak flow tidak menyimpan x/y → offset flow tidak diketahui, dihitung 0).
  */
-function boardSlot(doc: LakarDocument, parentId: string): { pageId: string; index: number; board: AnyNode & { type: 'board' }; origin: { x: number; y: number } } | undefined {
+function boardSlot(doc: LakarDocument, parentId: string): { pageId: string; index: number; board?: AnyNode & { type: 'board' }; origin: { x: number; y: number } } | undefined {
+  // Halaman sebagai parent berarti titik paste sudah dalam koordinat halaman (origin 0,0).
+  const direct = doc.pages.find((p) => p.id === parentId);
+  if (direct) return { pageId: direct.id, index: direct.children.length - 1, board: direct.children.at(-1) as (AnyNode & { type: 'board' }) | undefined, origin: { x: 0, y: 0 } };
   type Tree = { id: string; x?: unknown; y?: unknown; children?: Tree[] };
   const chain = (n: Tree): Tree[] | undefined => {
     if (n.id === parentId) return [n];
@@ -205,7 +208,7 @@ function boardSlot(doc: LakarDocument, parentId: string): { pageId: string; inde
  */
 function boardPasteOps(node: ImportedNode, parentId: string, doc: LakarDocument, at: { x?: number; y?: number; center?: boolean }): { ops: DocOp[]; rootId: string } {
   const slot = boardSlot(doc, parentId);
-  if (!slot) throw new LakarError('NOT_FOUND', `paste: node ${parentId} tidak ada di dokumen`, { hint: 'pakai ID board/frame dari list_boards atau seleksi' });
+  if (!slot) throw new LakarError('NOT_FOUND', `paste: node ${parentId} tidak ada di dokumen`, { hint: 'pakai ID board/frame/halaman dari list_boards/list_pages atau seleksi' });
   const single = node.type === 'board';
   // Ukuran grup: board tunggal = ukurannya (tinggi hug tidak diketahui → 0); multi = bbox pembungkus importLakar.
   const w = fin(node.width) ? node.width : 0;
@@ -217,8 +220,8 @@ function boardPasteOps(node: ImportedNode, parentId: string, doc: LakarDocument,
     y = slot.origin.y + (at.y ?? 0) - (at.center ? h / 2 : 0);
   } else {
     const page = doc.pages.find((p) => p.id === slot.pageId)!;
-    x = slot.board.x + slot.board.width + BOARD_PASTE_GAP;
-    y = slot.board.y;
+    x = slot.board ? slot.board.x + slot.board.width + BOARD_PASTE_GAP : 0;
+    y = slot.board?.y ?? 0;
     // Tinggi hug tidak diketahui: dianggap menumpuk secara vertikal (lebih aman daripada menindih).
     const overlaps = (b: { x: number; y: number; width: number; height: unknown }) =>
       x < b.x + b.width && b.x < x + Math.max(w, 1) && (!fin(b.height) || h === 0 || (y < b.y + b.height && b.y < y + h));
@@ -302,16 +305,18 @@ export type PasteRoutesOptions = {
   rooms?: { doc(slug: string): LakarDocument | undefined; get(slug: string): { client: { commitOps(ops: DocOp[], description: string): Promise<{ doc: LakarDocument; created: unknown[]; inverse: DocOp[]; refs: Record<string, string> }> } } | undefined };
 };
 
-export type Imported = { node: ImportedNode; nodes?: ImportedNode[]; report: PasteReport; assets: { sha: string; bytes: Buffer }[]; size?: { width: number; height: number }; keyframes?: Record<string, unknown> };
+export type Imported = { node: ImportedNode; nodes?: ImportedNode[]; report: PasteReport; assets: { sha: string; bytes: Buffer }[]; size?: { width: number; height: number }; keyframes?: Record<string, unknown>; multiRoot?: boolean };
 
 /** Parent paste di `doc`: board atau frame biasa; selain itu error yang sama untuk pra-cek dan cek di bawah kunci. */
 function pasteParent(doc: LakarDocument | undefined, slug: string, parentId: string, onMissing: () => LakarError): ParentLike {
   if (!doc) throw onMissing();
+  // Halaman adalah tujuan sah (additive): konten non-board dibungkus board baru; board clipboard mendarat langsung.
+  if (doc.pages.some((p) => p.id === parentId)) return { id: parentId, type: 'page' };
   if (parentId.includes('/')) {
     throw new LakarError('SCHEMA_INVALID', `paste: parent ${parentId} adalah isi instance`, { hint: 'paste ke board atau frame biasa (bukan instance/isi instance)' });
   }
   const hit = locateNode(doc, parentId);
-  if (!hit) throw new LakarError('NOT_FOUND', `paste: node ${parentId} tidak ada di dokumen ${slug}`, { hint: 'pakai ID board/frame dari list_boards atau seleksi' });
+  if (!hit) throw new LakarError('NOT_FOUND', `paste: node ${parentId} tidak ada di dokumen ${slug}`, { hint: 'pakai ID board/frame/halaman dari list_boards/list_pages atau seleksi' });
   const parent = hit.node as unknown as ParentLike;
   if (parent.type !== 'board' && parent.type !== 'frame') {
     throw new LakarError('SCHEMA_INVALID', `paste: parent ${parentId} bertipe ${parent.type}; harus board atau frame`, { hint: 'pilih board atau frame sebagai tujuan paste' });
@@ -342,7 +347,7 @@ async function importContent(opts: PasteRoutesOptions, slug: string, body: Paste
       if (n > OPS_MAX) {
         throw new LakarError('SCHEMA_INVALID', `clipboard ${body.kind} menghasilkan ${n} layer; maks ${OPS_MAX} per paste`, { hint: 'paste seleksi yang lebih kecil' });
       }
-      return { node: imported.node, report: imported.report, assets: [], ...('keyframes' in imported && imported.keyframes ? { keyframes: imported.keyframes } : {}) };
+      return { node: imported.node, report: imported.report, assets: [], ...('keyframes' in imported && imported.keyframes ? { keyframes: imported.keyframes } : {}), ...('multiRoot' in imported && imported.multiRoot ? { multiRoot: true } : {}) };
     } catch (e) {
       if (e instanceof LakarError) throw e;
       if (e instanceof FigmaImportError) throw new LakarError('SCHEMA_INVALID', e.message, { hint: FIGMA_HINT });
@@ -428,6 +433,190 @@ function keyframePasteOps(node: ImportedNode, pasted: Record<string, unknown> | 
   return Object.keys(patch).length ? [{ op: 'setKeyframes', keyframes: patch }] : [];
 }
 
+/** Ukuran papan pembungkus bila importer tidak punya ukuran sama sekali (mis. teks hug tanpa anak terukur). */
+const PASTE_SHELL_WIDTH = 400;
+const PASTE_SHELL_HEIGHT = 300;
+/** Board pembungkus paste transparan: ukuran/posisi top-level tanpa menambah latar putih ke konten. */
+const PASTE_SHELL_FILL = { type: 'solid', color: '#00000000' };
+const SHELL_CONTENT_REF = 'paste-content';
+
+/** Padding angka [atas,kanan,bawah,kiri]; token/ukuran non-angka dihitung 0 karena tidak bisa di-resolve di sini. */
+function paddingNumbers(p: unknown): [number, number, number, number] {
+  const n = (v: unknown) => (fin(v) ? v : 0);
+  if (Array.isArray(p)) return p.length === 2 ? [n(p[0]), n(p[1]), n(p[0]), n(p[1])] : [n(p[0]), n(p[1]), n(p[2]), n(p[3])];
+  const v = n(p);
+  return [v, v, v, v];
+}
+
+/**
+ * Rentang anak dalam koordinat lokal node, dipakai hanya bila ukuran akar hug/tidak diketahui. Layout row/column
+ * dijumlahkan per sumbu utama (perkiraan tanpa wrap/teks max-content); layout none memakai bbox x/y absolut.
+ */
+function childExtent(node: ImportedNode): { width?: number; height?: number } {
+  let width = fin(node.width) ? node.width : undefined;
+  let height = fin(node.height) ? node.height : undefined;
+  const kids = node.children ?? [];
+  const extents = kids.map((c) => childExtent(c));
+  const layout = node.layout ?? 'none';
+  if ((layout === 'row' || layout === 'column') && kids.length) {
+    const [pt, pr, pb, pl] = paddingNumbers(node.padding);
+    const gap = fin(node.gap) ? node.gap : 0;
+    const main = extents.reduce((a, e) => a + (layout === 'row' ? (e.width ?? 0) : (e.height ?? 0)), 0) + gap * (kids.length - 1);
+    const cross = Math.max(0, ...extents.map((e) => (layout === 'row' ? (e.height ?? 0) : (e.width ?? 0))));
+    if (layout === 'row') {
+      if (extents.every((e) => e.width !== undefined)) width = Math.max(width ?? 0, main + pl + pr);
+      if (extents.some((e) => e.height !== undefined)) height = Math.max(height ?? 0, cross + pt + pb);
+    } else {
+      if (extents.some((e) => e.width !== undefined)) width = Math.max(width ?? 0, cross + pl + pr);
+      if (extents.every((e) => e.height !== undefined)) height = Math.max(height ?? 0, main + pt + pb);
+    }
+  }
+  for (const [i, c] of kids.entries()) {
+    const e = extents[i]!;
+    const x = fin(c.x) ? c.x : 0;
+    const y = fin(c.y) ? c.y : 0;
+    if (e.width !== undefined) width = Math.max(width ?? 0, x + e.width);
+    if (e.height !== undefined) height = Math.max(height ?? 0, y + e.height);
+  }
+  return { ...(width !== undefined ? { width } : {}), ...(height !== undefined ? { height } : {}) };
+}
+
+function shellSize(node: ImportedNode, importedSize?: { width: number; height: number }): { width: number; height: number } {
+  const extent = childExtent(node);
+  const dim = (own: unknown, imported: number | undefined, estimated: number | undefined, fallback: number) =>
+    Math.max(1, Math.round(fin(own) ? own : (imported ?? estimated ?? fallback)));
+  return {
+    width: dim(node.width, importedSize?.width, extent.width, PASTE_SHELL_WIDTH),
+    height: dim(node.height, importedSize?.height, extent.height, PASTE_SHELL_HEIGHT),
+  };
+}
+
+/** Posisi otomatis board baru: kanan board terakhir, digeser sampai tidak menumpuk; halaman kosong mulai di 0,0. */
+function shellAutoPosition(doc: LakarDocument, pageId: string, width: number, height: number): { x: number; y: number } {
+  const page = doc.pages.find((p) => p.id === pageId)!;
+  const last = page.children.at(-1);
+  if (!last) return { x: 0, y: 0 };
+  let x = last.x + last.width + BOARD_PASTE_GAP;
+  const y = last.y;
+  const overlaps = (b: { x: number; y: number; width: number; height: unknown }) =>
+    x < b.x + b.width && b.x < x + width && (!fin(b.height) || (y < b.y + b.height && b.y < y + height));
+  for (let k = 0; k <= page.children.length; k++) {
+    const hit = page.children.find(overlaps);
+    if (!hit) break;
+    x = hit.x + hit.width + BOARD_PASTE_GAP;
+  }
+  return { x, y };
+}
+
+type PasteAt = { x?: number; y?: number; center?: boolean };
+
+/**
+ * Pembungkus multi-akar lintas alat membawa x/y kanvas sumber. Untuk board baru, bbox dinormalisasi ke (0,0)
+ * dengan geometri relatif utuh — sama seperti artinya "paste di titik ini" di Figma/pen.dev. Wrapper layout flow
+ * tidak dinormalisasi karena x/y bukan sistem posisinya.
+ */
+function normalizeMultiRootChildren(node: ImportedNode): void {
+  if ((node.layout ?? 'none') !== 'none') return;
+  const kids = node.children ?? [];
+  if (!kids.length) return;
+  const xs = kids.map((k) => (fin(k.x) ? k.x : 0));
+  const ys = kids.map((k) => (fin(k.y) ? k.y : 0));
+  const minX = Math.min(...xs);
+  const minY = Math.min(...ys);
+  if (!minX && !minY) return;
+  for (const k of kids) {
+    k.x = Math.round((fin(k.x) ? k.x : 0) - minX);
+    k.y = Math.round((fin(k.y) ? k.y : 0) - minY);
+  }
+}
+
+
+function shellBoardInput(body: PasteBody, imported: Imported, doc: LakarDocument, pageId: string, at: PasteAt, sizeOverride?: { width: number; height: number }): Record<string, unknown> {
+  const size = sizeOverride ?? shellSize(imported.node, imported.size);
+  const auto = shellAutoPosition(doc, pageId, size.width, size.height);
+  const x = at.x ?? auto.x;
+  const y = at.y ?? auto.y;
+  const name = typeof imported.node.name === 'string' && imported.node.name.trim() ? imported.node.name : body.kind === 'image' ? 'Pasted image' : 'Pasted layers';
+  return {
+    type: 'board',
+    name,
+    screen: 'app',
+    fills: [PASTE_SHELL_FILL],
+    width: size.width,
+    height: size.height,
+    x: Math.round(x - (at.center ? size.width / 2 : 0)),
+    y: Math.round(y - (at.center ? size.height / 2 : 0)),
+  };
+}
+
+/** Akar paste di dalam board pembungkus selalu absolut di 0,0; koordinat sumber/titik paste dipegang board. */
+function placeShellRoot(root: Record<string, unknown>): void {
+  root.position = 'absolute';
+  root.x = 0;
+  root.y = 0;
+}
+
+/** Op `add` berantai untuk satu pohon impor ke dalam board pembungkus yang sudah memakai ref `paste`. */
+function appendShellTreeOps(ops: DocOp[], node: ImportedNode): void {
+  const { children = [], ...rest } = node;
+  const root: Record<string, unknown> = { ...rest };
+  placeShellRoot(root);
+  ops.push({ op: 'add', parentId: `@${ROOT_REF}`, node: root, ref: SHELL_CONTENT_REF });
+  let seq = 0;
+  const walk = (kids: readonly ImportedNode[], parentRef: string) => {
+    for (const c of kids) {
+      const { children: sub, ...child } = c;
+      if (sub?.length) {
+        const ref = `${SHELL_CONTENT_REF}-${++seq}`;
+        ops.push({ op: 'add', parentId: `@${parentRef}`, node: { ...child }, ref });
+        walk(sub, ref);
+      } else ops.push({ op: 'add', parentId: `@${parentRef}`, node: { ...child } });
+    }
+  };
+  walk(children, SHELL_CONTENT_REF);
+}
+
+/** Paste non-Lakar ke halaman: board pembungkus baru (ref `paste`) berisi pohon impor pada 0,0. */
+function shellPasteOps(body: PasteBody, imported: Imported, parent: ParentLike, doc: LakarDocument, at: PasteAt): DocOp[] {
+  const board = shellBoardInput(body, imported, doc, parent.id, at);
+  const ops: DocOp[] = [{ op: 'add', parentId: parent.id, node: board, ref: ROOT_REF }];
+  appendShellTreeOps(ops, imported.node);
+  return ops;
+}
+
+/** Paste raster ke halaman: satu board pembungkus berisi cascade image, tetap satu commit. */
+function imageShellPasteOps(body: PasteBody, imported: Imported, parent: ParentLike, doc: LakarDocument, at: PasteAt): DocOp[] {
+  const board = shellBoardInput(body, imported, doc, parent.id, at, imported.size);
+  const ops: DocOp[] = [{ op: 'add', parentId: parent.id, node: board, ref: ROOT_REF }];
+  for (const [i, node] of (imported.nodes ?? [imported.node]).entries()) {
+    const { children: _children, ...rest } = node;
+    const root: Record<string, unknown> = { ...rest };
+    placeShellRoot(root);
+    root.x = i * IMAGE_PASTE_OFFSET;
+    root.y = i * IMAGE_PASTE_OFFSET;
+    ops.push({ op: 'add', parentId: `@${ROOT_REF}`, node: root });
+  }
+  return ops;
+}
+
+/** Semua node tanpa id mendapat kunci sementara unik sebelum `remapIdsDeep` (khusus pembungkus multi-akar). */
+function ensureTemporaryIds(node: Record<string, unknown>, prefix: string): void {
+  if (typeof node.id !== 'string') node.id = prefix;
+  (node.children as Record<string, unknown>[] | undefined)?.forEach((c, i) => ensureTemporaryIds(c, `${prefix}-${i}`));
+}
+
+/** Paste clipboard internal non-board ke halaman: board pembungkus dan isinya di-remap dalam satu `insert`. */
+function lakarShellPasteOps(body: PasteBody, imported: Imported, parent: ParentLike, doc: LakarDocument, at: PasteAt): { ops: DocOp[]; rootId: string } {
+  const board = shellBoardInput(body, imported, doc, parent.id, at);
+  const content: Record<string, unknown> = structuredClone(imported.node) as Record<string, unknown>;
+  placeShellRoot(content);
+  ensureTemporaryIds(content, 'paste-wrapper');
+  const shell: Record<string, unknown> = { ...board, children: [content] };
+  const root = remapPasted(shell, doc);
+  return { ops: [{ op: 'insert', parentId: parent.id, node: root }], rootId: root.id };
+}
+
+
 function imagePasteOps(nodes: readonly ImportedNode[], parent: ParentLike, at: { x?: number; y?: number; center?: boolean }, size: { width: number; height: number }): DocOp[] {
   const absolute = parent.type === 'board' || (parent.type === 'frame' && (parent.layout ?? 'none') === 'none');
   return nodes.map((node, i) => {
@@ -455,10 +644,15 @@ function imagePasteOps(nodes: readonly ImportedNode[], parent: ParentLike, at: {
  */
 function buildPasteOps(body: PasteBody, imported: Imported, parent: ParentLike, doc: LakarDocument): { ops: DocOp[]; rootId?: string } {
   const at = { ...(body.x !== undefined ? { x: body.x } : {}), ...(body.y !== undefined ? { y: body.y } : {}), ...(body.center ? { center: true } : {}) };
+  if (parent.type === 'page' && imported.multiRoot) normalizeMultiRootChildren(imported.node);
   if (body.kind === 'lakar') {
     const deps = keyframePasteOps(imported.node, imported.keyframes, doc);
-    const pasted = lakarPasteOps(imported.node, parent, doc, at);
+    const pasted = parent.type === 'page' && !hasBoardRoots(imported.node) ? lakarShellPasteOps(body, imported, parent, doc, at) : lakarPasteOps(imported.node, parent, doc, at);
     return { ops: [...deps, ...pasted.ops], rootId: pasted.rootId };
+  }
+  if (parent.type === 'page') {
+    if (body.kind === 'image') return { ops: imageShellPasteOps(body, imported, parent, doc, at) };
+    return { ops: shellPasteOps(body, imported, parent, doc, at) };
   }
   if (body.kind === 'image') return { ops: imagePasteOps(imported.nodes ?? [imported.node], parent, at, imported.size ?? { width: 0, height: 0 }) };
   return { ops: pasteOps(imported.node, parent, at, imported.size) };

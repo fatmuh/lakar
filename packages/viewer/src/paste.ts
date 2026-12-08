@@ -210,19 +210,8 @@ export function pasteTarget(doc: Pick<LakarDocument, 'pages'>, selection: readon
   return { error: PASTE_NO_TARGET };
 }
 
-/**
- * Target paste saat tak ada seleksi (Figma: tempel di pusat viewport): kontainer board/frame terdalam yang
- * memuat titik `p` dalam koordinat halaman — isi instance dan alamat komposit dilewati seperti drop komponen.
- * `x`/`y` = `p` dalam koordinat parent (pemanggil mengirim `center: true` agar konten terpusat di titik, bukan
- * pojok kirinya). Tak ada kontainer yang memuat → board terdekat tanpa posisi (daemon menengahkan di board);
- * tak ada board sama sekali → undefined.
- */
-export function viewportTarget(
-  scene: readonly GeoNode[],
-  p: Point,
-  opts: { boards?: boolean } = {},
-): { parentId: string; x?: number; y?: number; center?: boolean } | undefined {
-  if (opts.boards) return boardDropTarget(scene, p);
+/** Kontainer board/frame terdalam yang memuat titik; isi instance/alamat komposit dilewati. */
+function containerAt(scene: readonly GeoNode[], p: Point): GeoNode | undefined {
   let found: GeoNode | undefined;
   let list: readonly GeoNode[] = scene;
   for (;;) {
@@ -235,43 +224,27 @@ export function viewportTarget(
     if (hit.type === 'board' || hit.type === 'frame') found = hit;
     list = hit.children;
   }
-  if (found) return { parentId: found.id, x: p.x - found.box.x, y: p.y - found.box.y, center: true };
-  let best: GeoNode | undefined;
-  let bestD = Infinity;
-  for (const b of scene) {
-    if (b.type !== 'board') continue;
-    const dx = Math.max(b.box.x - p.x, 0, p.x - (b.box.x + b.box.w));
-    const dy = Math.max(b.box.y - p.y, 0, p.y - (b.box.y + b.box.h));
-    const d = dx * dx + dy * dy;
-    if (d < bestD) {
-      best = b;
-      bestD = d;
-    }
-  }
-  return best ? { parentId: best.id } : undefined;
+  return found;
 }
 
 /**
- * Target paste board tanpa seleksi (spec-board-drop-sibling): board hanya anak halaman, jadi daemon menaruhnya
- * sebagai sibling board tujuan pada titik drop. Tujuan = board teratas yang memuat `p` (bukan frame terdalam,
- * karena offset anak flow tidak diketahui daemon), selain itu board terdekat; x/y SELALU dikirim relatif board itu
- * (boleh di luar kotaknya) agar board mendarat terpusat tepat di `p`. Tanpa board → undefined.
+ * Tujuan paste kanvas pada titik halaman saat tidak ada seleksi (spec-paste-empty-target): kontainer valid di bawah
+ * titik itu bila ada; bila titik berada di luar semua kontainer (atau halaman masih kosong), tujuan adalah halaman
+ * itu sendiri dengan koordinat halaman — daemon membuat/menaruh board baru tepat di titik tersebut. Mode `boards`
+ * (clipboard berisi board) memilih board teratas sebagai jangkar koordinat, bukan frame terdalam.
  */
-function boardDropTarget(scene: readonly GeoNode[], p: Point): { parentId: string; x: number; y: number; center: true } | undefined {
-  let best: GeoNode | undefined;
-  let bestD = Infinity;
-  for (let i = scene.length - 1; i >= 0; i--) {
-    const b = scene[i]!;
-    if (b.type !== 'board') continue;
-    const dx = Math.max(b.box.x - p.x, 0, p.x - (b.box.x + b.box.w));
-    const dy = Math.max(b.box.y - p.y, 0, p.y - (b.box.y + b.box.h));
-    const d = dx * dx + dy * dy;
-    if (d < bestD) {
-      best = b;
-      bestD = d;
+export function canvasPasteTarget(scene: readonly GeoNode[], p: Point, pageId: string, opts: { boards?: boolean } = {}): { parentId: string; x: number; y: number; center: true } | undefined {
+  if (!pageId) return undefined;
+  if (opts.boards) {
+    for (let i = scene.length - 1; i >= 0; i--) {
+      const b = scene[i]!;
+      if (b.type === 'board' && containsPoint(b.box, p)) return { parentId: b.id, x: p.x - b.box.x, y: p.y - b.box.y, center: true };
     }
+    return { parentId: pageId, x: p.x, y: p.y, center: true };
   }
-  return best ? { parentId: best.id, x: p.x - best.box.x, y: p.y - best.box.y, center: true } : undefined;
+  const found = containerAt(scene, p);
+  if (found) return { parentId: found.id, x: p.x - found.box.x, y: p.y - found.box.y, center: true };
+  return { parentId: pageId, x: p.x, y: p.y, center: true };
 }
 
 /** Envelope clipboard internal Lakar berisi akar board (paste board → sibling halaman, spec-board-drop-sibling)? */

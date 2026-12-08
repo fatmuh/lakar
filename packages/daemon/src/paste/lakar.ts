@@ -13,7 +13,7 @@ import type { PasteDropped } from './svg.js';
 export class LakarImportError extends Error {}
 
 export type LakarReport = { kind: 'lakar'; layers: number; autoLayout: number; texts: number; vectors: number; dropped: PasteDropped[] };
-export type LakarImport = { node: ImportedNode; report: LakarReport; keyframes?: Record<string, unknown> };
+export type LakarImport = { node: ImportedNode; report: LakarReport; keyframes?: Record<string, unknown>; multiRoot?: boolean };
 
 /** Kunci penanda envelope clipboard internal. */
 export const LAKAR_MARKER = '$lakar';
@@ -83,5 +83,5 @@ export function importLakar(content: string, opts: { name?: string } = {}): Laka
   };
   count(root);
   const keyframes = env[LAKAR_MARKER] === 2 && env.keyframes && typeof env.keyframes === 'object' && !Array.isArray(env.keyframes) ? (env.keyframes as Record<string, unknown>) : undefined;
-  return { node: root, report: { kind: 'lakar', layers, autoLayout, texts, vectors, dropped: [] }, ...(keyframes ? { keyframes } : {}) };
+  return { node: root, report: { kind: 'lakar', layers, autoLayout, texts, vectors, dropped: [] }, ...(keyframes ? { keyframes } : {}), ...(kids.length > 1 ? { multiRoot: true } : {}) };
 }

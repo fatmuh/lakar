@@ -9,7 +9,7 @@ import type { PasteDropped } from './svg.js';
 export class PenImportError extends Error {}
 
 export type PenReport = { kind: 'pen'; layers: number; autoLayout: number; texts: number; dropped: PasteDropped[] };
-export type PenImport = { node: ImportedNode; report: PenReport };
+export type PenImport = { node: ImportedNode; report: PenReport; multiRoot?: boolean };
 
 const PEN_TYPE: Record<string, string> = {
   frame: 'frame',
@@ -127,5 +127,6 @@ export function importPen(jsonText: string, opts: { name?: string } = {}): PenIm
   return {
     node: root,
     report: { kind: 'pen', layers, autoLayout, texts, dropped: [...dropped].map(([name, count]) => ({ kind: 'element' as const, name, count })) },
+    ...(built.length > 1 ? { multiRoot: true } : {}),
   };
 }
