@@ -3097,7 +3097,7 @@ button.panel-tab:hover {
 }
 /* Panel Design sebagai query container (desain E5 "shrink, don't scroll" di bawah 280px):
    - ikon distribute pindah ke menu "···",
-   - baris Folder/Name & Code bertumpuk vertikal. */
+   - baris tujuan/timing video & Code bertumpuk vertikal. */
 .design-panel {
   container-type: inline-size;
 }
@@ -9593,7 +9593,8 @@ button.panel-tab:hover {
 }
 
 /* Seksi Export (spec-design-panel-figma): preset "scale ▾, format ▾, suffix, −" setinggi 28px,
-   Folder/Name label 44px, ekstensi redup di dalam field Name, tombol Export netral penuh 32px. */
+   kontrol timing video kondisional, tombol Export netral penuh 32px. Desktop tanpa form Folder/Name;
+   browser mempertahankan Name sebagai override basis nama. */
 .export-section-body {
   display: flex;
   flex-direction: column;
@@ -9636,19 +9637,7 @@ button.panel-tab:hover {
   color: var(--text-muted);
   font-size: 11px;
 }
-.export-dest-row > .input {
-  flex: 1;
-  min-width: 0;
-  height: 28px;
-  font-size: 12px;
-}
-.export-browse {
-  flex: none;
-  height: 28px;
-  padding: 0 10px;
-  font-size: 12px;
-}
-/* Field Name dengan akhiran ekstensi redup (".png") di dalam kotak yang sama. */
+/* Input Name browser/timing video dengan satuan redup (".png"/"sec"/"fps") di dalam kotak yang sama. */
 .export-dest-input {
   flex: 1;
   min-width: 0;
