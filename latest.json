@@ -1,23 +1,23 @@
 {
-  "version": "0.1.9-nightly.202612081057",
-  "notes": "## What's Changed\n* Simplify desktop export destination flow by @fatmuh in https://github.com/fatmuh/lakar/pull/158\n* Paste external clipboard content at the canvas cursor by @fatmuh in https://github.com/fatmuh/lakar/pull/159\n* Add blank canvas option to new files by @fatmuh in https://github.com/fatmuh/lakar/pull/160\n* Support paste targets on empty pages by @fatmuh in https://github.com/fatmuh/lakar/pull/161\n\n\n**Full Changelog**: https://github.com/fatmuh/lakar/compare/nightly-202612080822...nightly-202612081057",
-  "pub_date": "2026-12-08T11:23:28.804Z",
+  "version": "0.1.9-nightly.202612090310",
+  "notes": "## What's Changed\n* Flatten pasted raster images into single image boards by @fatmuh in https://github.com/fatmuh/lakar/pull/162\n\n\n**Full Changelog**: https://github.com/fatmuh/lakar/compare/nightly-202612081057...nightly-202612090310",
+  "pub_date": "2026-12-09T03:33:55.657Z",
   "platforms": {
     "windows-x86_64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUenVZd3gyS0hSL2tIdVVCcmVPQ05yUThnVVlIZWxVMFh0b3Z2V2FXZVp1NnFLS3lUZjlYakwxWlA4WENjRkMycjVlMUJIVjFOY0NBUncrU1lkbjh5eTM3ampMN1hNcGd3PQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2NzI3NzkyCWZpbGU6TGFrYXJfMC4xLjktbmlnaHRseS4yMDI2MTIwODEwNTdfeDY0LXNldHVwLmV4ZQl2ZXJzaW9uOjAuMS45LW5pZ2h0bHkuMjAyNjEyMDgxMDU3CnZEd1dRU2huN2dvaXhzMWRPZU44RWJQUUtwQUtXY0x4TXpyMmNwVGFwR3d3RHVSb09kNmp6TDZNZGRwRG81YUxhT2JKNi9hYS9VOXRYb2cweEZaMER3PT0K",
-      "url": "https://github.com/fatmuh/lakar/releases/download/nightly-202612081057/Lakar_0.1.9-nightly.202612081057_x64-setup.exe"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUenVZd3gyS0hSL3NsL1hpVEFYUlhYOUFqcEswdU9MbEFhR3E3QkYwMEZrSkVzanUyR1VYejc5dXk3c0pLdkpLVTNJN1JLSVBpR0ZRRTR5TFBIV0hOcGZWbXlZUXhQYXdFPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2Nzg2MjU0CWZpbGU6TGFrYXJfMC4xLjktbmlnaHRseS4yMDI2MTIwOTAzMTBfeDY0LXNldHVwLmV4ZQl2ZXJzaW9uOjAuMS45LW5pZ2h0bHkuMjAyNjEyMDkwMzEwClBkTm9YV2QwcVJtVDJtM0ZqTm1yYXREVWlKbXJieVJzTkwwM09VcU56bVRYR3ZwUzVCT2xOUUgxODZUZ1JEdUU4SGE0ZGwyZkd0ai84anVHYUVMZEJBPT0K",
+      "url": "https://github.com/fatmuh/lakar/releases/download/nightly-202612090310/Lakar_0.1.9-nightly.202612090310_x64-setup.exe"
     },
     "darwin-x86_64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUenVZd3gyS0hSL3VMV2o3N1ZmR25zU05ua3A1cnpaWVVzdkdDVWtnWVo1SFphS0VZVlRZRC96allwRUk3UUhabnoxSWFnZjlFVkF6OTlWNTN4K1JXZ2RHVXRYUVp0elFjPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2NzI4OTY0CWZpbGU6TGFrYXIuYXBwLnRhci5negl2ZXJzaW9uOjAuMS45LW5pZ2h0bHkuMjAyNjEyMDgxMDU3CnFFWk90azhsVWNaeXlHNWdKQ0x1eWwxTUpPMGpwVlNIck1OMDU3dUFxVFhRWEx4a1pLb2tGSkg4UkhBMENPTktGb0tFV1lxWFB1Q3A0aDdzK04rbkFnPT0K",
-      "url": "https://github.com/fatmuh/lakar/releases/download/nightly-202612081057/Lakar_0.1.9-nightly.202612081057_x64.app.tar.gz"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUenVZd3gyS0hSL2kydFpyREJKL1pLK0R2cFhvWkVBT1g2UXRLU3ZEVUxKMEVHR3hDOUVVMTYrRlZSUnd1c05SYUtCcU44aC9GZjVVTmU1ci9QME9DR2VwUzA1STJ3d0FZPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2Nzg3MTk3CWZpbGU6TGFrYXIuYXBwLnRhci5negl2ZXJzaW9uOjAuMS45LW5pZ2h0bHkuMjAyNjEyMDkwMzEwCnY4VzBqUkNhL3plcENNRzZSNjJTdlBFdjgyc3A5WENqQXVNV1RHV29XTEVKMFBzTVRONXBoRTNUdE04Y3BSU25sTGhzcDY0a2tkbWtPdEZuY2lpVUFRPT0K",
+      "url": "https://github.com/fatmuh/lakar/releases/download/nightly-202612090310/Lakar_0.1.9-nightly.202612090310_x64.app.tar.gz"
     },
     "darwin-aarch64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUenVZd3gyS0hSL3NLWkxKZ2FRRzJRdHB3T0xLR0RiUmZIaDQ3NVJKV1RyRjIrR0I3K05FeWN2WU1rYjNXdG54U0NMbU5lRnI1d2F4YzN5RlIzY1RUZzdQS0NaODUxSGdjPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2NzI3Nzk5CWZpbGU6TGFrYXIuYXBwLnRhci5negl2ZXJzaW9uOjAuMS45LW5pZ2h0bHkuMjAyNjEyMDgxMDU3CkJXQll0eE5EZktVOTlLaEU2VFRISk96eDZnSE9ZNFU0RW14Zk1kUWNVSEhNZTlzdEplYzlnL1RmdTF4Wm1VcWgzZTRHcnhsVjRMZ1hreWxYT2xyMEF3PT0K",
-      "url": "https://github.com/fatmuh/lakar/releases/download/nightly-202612081057/Lakar_0.1.9-nightly.202612081057_aarch64.app.tar.gz"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUenVZd3gyS0hSL3A3UFkzK0E3dE4xVlRQNEtGUXNuVHZqSmlSWGVDY1dzdjNPb3hwL2VxVWU2YSszTlNSbXo0bHp2OG9IQ204UkZrNGg2SlI5TG9uK3B0NnVjK0treHcwPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2Nzg2Mzg2CWZpbGU6TGFrYXIuYXBwLnRhci5negl2ZXJzaW9uOjAuMS45LW5pZ2h0bHkuMjAyNjEyMDkwMzEwCm5wS2k2dDY1dEpNUGNrVG9yRTlJcEdGbU1EZ05ScjE3akUvb0NPNFdDU3A4WnNrNTNXem9GWGVhVi9adXBqUlRnSU9UZkNvbHhGRXhiWE0vbkFnbkRnPT0K",
+      "url": "https://github.com/fatmuh/lakar/releases/download/nightly-202612090310/Lakar_0.1.9-nightly.202612090310_aarch64.app.tar.gz"
     },
     "linux-x86_64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUenVZd3gyS0hSL3JFNWo5dXk4UklzTzU0TTUzTnNqL280S1BCd3kxWHJvRFB5RG1zZzJmYlVvdmtPUDk0TUNubGhRbCtsU3BXaUhFcjFTbE9jQmJPT3VuT0FIOVFYT1FFPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2NzI3Nzc3CWZpbGU6TGFrYXJfMC4xLjktbmlnaHRseS4yMDI2MTIwODEwNTdfYW1kNjQuQXBwSW1hZ2UJdmVyc2lvbjowLjEuOS1uaWdodGx5LjIwMjYxMjA4MTA1NwpZN2pXOVFib0ljVTNRSGpja0t6L3dzVm5tYTRKcEJ0OXVRbTNSZjgrQnJoVTJ1OTZRb1dmdWV2YjU0NUdocE1Uc0hta3R3UkJ5RU8rcGtYK3NJYUREQT09Cg==",
-      "url": "https://github.com/fatmuh/lakar/releases/download/nightly-202612081057/Lakar_0.1.9-nightly.202612081057_amd64.AppImage"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUenVZd3gyS0hSL29RRk0zVW9welpYSjkwd2ZiYUpLZjN4eU9jdlBkODRpWnR4ZklyL1VyN05IejRVY2hVN3E3QnFaRXlMY2pXcGZXOUI3NUlQM1IwKy9HLzFNSFExK1FjPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2Nzg2MTEyCWZpbGU6TGFrYXJfMC4xLjktbmlnaHRseS4yMDI2MTIwOTAzMTBfYW1kNjQuQXBwSW1hZ2UJdmVyc2lvbjowLjEuOS1uaWdodGx5LjIwMjYxMjA5MDMxMApUWmNGMUR6N0t4MTRrOWlEVW1SdzZ5UzVuUURIQ2ZvaFBJYTRPNm54UEg3Y1Y5YlJJTUpkU1FwNDdQMUhvYy9GZk8zS2psMEY2TWs4NTBWOGZFZUlEdz09Cg==",
+      "url": "https://github.com/fatmuh/lakar/releases/download/nightly-202612090310/Lakar_0.1.9-nightly.202612090310_amd64.AppImage"
     }
   }
 }
