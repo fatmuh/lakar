@@ -14,6 +14,16 @@ describe('layerIconName — kontainer', () => {
     expect(layerIconName(n('board'))).toBe('board');
   });
 
+  it('board + image fill: leaf → image; children membuatnya tetap board/board-mobile', () => {
+    const fill = { type: 'image', assetId: 'a'.repeat(64), fit: 'cover' };
+    expect(layerIconName(n('board', { fills: [fill] }))).toBe('image');
+    expect(layerIconName(n('board', { fills: [fill], children: [] }))).toBe('image');
+    expect(layerIconName(n('board', { fills: [fill], screen: 'mobile', children: [] }))).toBe('image');
+    expect(layerIconName(n('board', { fills: [fill], children: [n('rect')] }))).toBe('board');
+    expect(layerIconName(n('board', { fills: [fill], screen: 'mobile', children: [n('rect')] }))).toBe('board-mobile');
+    expect(layerIconName(n('board', { fills: [{ type: 'solid', color: '#fff' }], children: [] }))).toBe('board');
+  });
+
   it('frame: layout row/column/grid → glyph alirnya (wrap ikut row/column)', () => {
     expect(layerIconName(n('frame', { layout: 'row' }))).toBe('frame-row');
     expect(layerIconName(n('frame', { layout: 'row', wrap: true }))).toBe('frame-row');

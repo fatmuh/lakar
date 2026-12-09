@@ -3,7 +3,7 @@
 // (resolve SCHEMA_INVALID) dan instance tampil `instance-missing`.
 import { waitFor } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
-import type { LakarDocument } from '@lakar/schema';
+import { SCHEMA_VERSION, type LakarDocument } from '@lakar/schema';
 import { dom, renderUi } from './test/dom';
 import { SLUG } from './test/fixtures';
 import { Viewer } from './Viewer';
@@ -18,8 +18,10 @@ const board = (id: string, name: string, extra: Node = {}, children: Node[] = []
   node(id, 'board', { name, x: 0, y: 0, width: 400, height: 300, screen: 'landing', ...extra, children });
 
 function doc(children: Node[]): LakarDocument {
-  return { schemaVersion: 16, id: 'Doc00001', rev: 1, tokens: {}, pages: [{ id: 'Page0001', name: 'Page', children }] } as unknown as LakarDocument;
+  return { schemaVersion: SCHEMA_VERSION, id: 'Doc00001', rev: 1, tokens: {}, pages: [{ id: 'Page0001', name: 'Page', children }] } as unknown as LakarDocument;
 }
+
+const imageFill = { type: 'image', assetId: 'a'.repeat(64), fit: 'cover' };
 
 const MASTER = node('Mast0001', 'frame', { name: 'Chip', layout: 'column', component: { props: [], slots: [] }, children: [node('MastTxt1', 'text', { name: 'Label', content: 'x', size: 14 })] });
 
@@ -36,7 +38,7 @@ const TREE = doc([
     node('Pth00001', 'path', { name: 'Squiggle', d: 'M0 0C0 0 5 10 10 10', viewBox: [0, 0, 10, 10] }),
     node('Pth00002', 'path', { name: 'Divider', d: 'M0 10L10 0', viewBox: [0, 0, 10, 10] }),
     node('Rct00001', 'rect', { name: 'Backdrop' }),
-    node('Rct00002', 'rect', { name: 'Photo', fills: [{ type: 'image', assetId: 'a'.repeat(64), fit: 'cover' }] }),
+    node('Rct00002', 'rect', { name: 'Photo', fills: [imageFill] }),
     node('Ico00001', 'icon', { name: 'Logo', lib: 'lucide', icon: 'star', size: 16 }),
     node('Txt00001', 'text', { name: 'Pricing', content: 'Pricing', size: 14 }),
     MASTER,
@@ -76,6 +78,30 @@ describe('Layers — ikon per tipe (spec-layer-type-icons)', () => {
     expect(iconOf('Ell00003')).toBe('ellipse-arc');
     expect(iconOf('Pth00001')).toBe('path');
     expect(iconOf('Pth00002')).toBe('path-line');
+  });
+
+  it('board image leaf: fill image tanpa children → image, termasuk screen mobile; container tetap board', async () => {
+    const d = doc([
+      board('ImgLeaf1', 'Pasted image', { fills: [imageFill], screen: 'app' }),
+      board('ImgLeaf2', 'Pasted mobile', { fills: [imageFill], screen: 'mobile' }),
+      board('ImgNest1', 'Image container', { fills: [imageFill] }, [node('RctInImg', 'rect', { name: 'Inside' })]),
+      board('Solid001', 'Solid empty', { fills: [{ type: 'solid', color: '#FFFFFF' }] }),
+    ]);
+    await openViewer(d);
+    expect(iconOf('ImgLeaf1')).toBe('image');
+    expect(iconOf('ImgLeaf2')).toBe('image');
+    expect(iconOf('ImgNest1')).toBe('board');
+    expect(iconOf('Solid001')).toBe('board');
+  });
+
+  it('breakpoint board dengan children virtual tetap board meski mewarisi image fill base', async () => {
+    const d = doc([
+      board('BaseImg1', 'Base image', { width: 1440, fills: [imageFill] }, [node('RctBase1', 'rect', { name: 'Base content' })]),
+      board('Bp390001', 'Base image · 390px', { width: 390, screen: 'mobile', breakpoint: { baseId: 'BaseImg1' } }),
+    ]);
+    await openViewer(d);
+    expect(iconOf('BaseImg1')).toBe('board');
+    expect(iconOf('Bp390001')).toBe('board-mobile');
   });
 
   it('komponen: master = component ungu, instance = diamond ungu (kelas component, bukan missing)', async () => {

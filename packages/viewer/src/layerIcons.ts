@@ -76,6 +76,7 @@ export type LayerIconNode = {
   sweepDeg?: unknown;
   d?: unknown;
   component?: unknown;
+  children?: unknown;
 };
 
 /** Rect (atau node lain) dengan fill gambar: ikon `image` (predikat sama dengan isImageNode di Viewer). */
@@ -139,6 +140,7 @@ export function layerIconName(n: LayerIconNode, kind?: 'master' | 'instance' | u
   if (k === 'instance') return masterExists === false ? 'instance-missing' : 'instance';
   switch (n.type) {
     case 'board':
+      if (hasImageFill(n) && !present(n.children)) return 'image';
       return n.screen === 'mobile' ? 'board-mobile' : 'board';
     case 'frame':
       if (n.layout === 'row') return 'frame-row';
