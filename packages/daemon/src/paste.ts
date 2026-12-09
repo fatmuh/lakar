@@ -584,19 +584,40 @@ function shellPasteOps(body: PasteBody, imported: Imported, parent: ParentLike, 
   return ops;
 }
 
-/** Paste raster ke halaman: satu board pembungkus berisi cascade image, tetap satu commit. */
-function imageShellPasteOps(body: PasteBody, imported: Imported, parent: ParentLike, doc: LakarDocument, at: PasteAt): DocOp[] {
-  const board = shellBoardInput(body, imported, doc, parent.id, at, imported.size);
-  const ops: DocOp[] = [{ op: 'add', parentId: parent.id, node: board, ref: ROOT_REF }];
-  for (const [i, node] of (imported.nodes ?? [imported.node]).entries()) {
-    const { children: _children, ...rest } = node;
-    const root: Record<string, unknown> = { ...rest };
-    placeShellRoot(root);
-    root.x = i * IMAGE_PASTE_OFFSET;
-    root.y = i * IMAGE_PASTE_OFFSET;
-    ops.push({ op: 'add', parentId: `@${ROOT_REF}`, node: root });
-  }
-  return ops;
+/**
+ * Raster di halaman menjadi board yang langsung berisi image fill. Ini sah tanpa perubahan skema karena board memang
+ * punya `fills`; importer raster hanya mengeluarkan name/width/height/fills, jadi proyeksi rect→board tidak membuang
+ * properti. Format lain tidak digeneralisasi: frame/shape/text membawa properti typed yang tidak dimiliki board.
+ */
+function imageBoardInput(node: ImportedNode, x: number, y: number): Record<string, unknown> {
+  return {
+    type: 'board',
+    name: node.name,
+    screen: 'app',
+    fills: node.fills,
+    width: node.width,
+    height: node.height,
+    x: Math.round(x),
+    y: Math.round(y),
+  };
+}
+
+/** Paste raster ke halaman: tiap image adalah board top-level independen; cascade/grup sama seperti wrapper lama. */
+function imagePagePasteOps(imported: Imported, parent: ParentLike, doc: LakarDocument, at: PasteAt): DocOp[] {
+  const nodes = imported.nodes ?? [imported.node];
+  const size = imported.size ?? {
+    width: Math.max(1, ...nodes.map((n, i) => (fin(n.width) ? n.width : 0) + i * IMAGE_PASTE_OFFSET)),
+    height: Math.max(1, ...nodes.map((n, i) => (fin(n.height) ? n.height : 0) + i * IMAGE_PASTE_OFFSET)),
+  };
+  const auto = shellAutoPosition(doc, parent.id, size.width, size.height);
+  const x = (at.x ?? auto.x) - (at.center ? size.width / 2 : 0);
+  const y = (at.y ?? auto.y) - (at.center ? size.height / 2 : 0);
+  return nodes.map((node, i): DocOp => ({
+    op: 'add',
+    parentId: parent.id,
+    node: imageBoardInput(node, x + i * IMAGE_PASTE_OFFSET, y + i * IMAGE_PASTE_OFFSET),
+    ...(i === 0 ? { ref: ROOT_REF } : {}),
+  }));
 }
 
 /** Semua node tanpa id mendapat kunci sementara unik sebelum `remapIdsDeep` (khusus pembungkus multi-akar). */
@@ -651,7 +672,7 @@ function buildPasteOps(body: PasteBody, imported: Imported, parent: ParentLike, 
     return { ops: [...deps, ...pasted.ops], rootId: pasted.rootId };
   }
   if (parent.type === 'page') {
-    if (body.kind === 'image') return { ops: imageShellPasteOps(body, imported, parent, doc, at) };
+    if (body.kind === 'image') return { ops: imagePagePasteOps(imported, parent, doc, at) };
     return { ops: shellPasteOps(body, imported, parent, doc, at) };
   }
   if (body.kind === 'image') return { ops: imagePasteOps(imported.nodes ?? [imported.node], parent, at, imported.size ?? { width: 0, height: 0 }) };

@@ -116,7 +116,7 @@ describe('paste parentId halaman (spec-paste-empty-target)', () => {
     }
   });
 
-  it('raster image di dokumen kosong → board seukuran image terpusat; format dropped tetap dilaporkan apa adanya', async () => {
+  it('raster image di dokumen kosong → satu board ber-fill image tanpa children; tidak ada wrapper tertinggal', async () => {
     const t = await setup();
     try {
       const e = await t.createEmpty('Paste Empty Image');
@@ -125,9 +125,62 @@ describe('paste parentId halaman (spec-paste-empty-target)', () => {
       const r = await t.post(`/viewer/docs/${e.slug}/paste`, { kind: 'image', content: envelope, parentId: e.page, x: 500, y: 300, center: true });
       expect(r.statusCode, r.body).toBe(200);
       expect(r.json().data.report).toEqual({ kind: 'image', layers: 1, images: 1, dropped: [] });
-      const board = pageBoard(await t.doc(e.slug), r.json().data.nodeId);
-      expect(board).toMatchObject({ type: 'board', x: 300, y: 167, width: 400, height: 267 });
-      expect(board.children[0]).toMatchObject({ type: 'rect', name: 'screenshot', position: 'absolute', x: 0, y: 0, width: 400, height: 267 });
+      const after = await t.doc(e.slug);
+      expect(after.pages[0]!.children).toHaveLength(1);
+      const board = pageBoard(after, r.json().data.nodeId);
+      expect(board).toMatchObject({ type: 'board', name: 'screenshot', x: 300, y: 167, width: 400, height: 267, screen: 'app', children: [] });
+      expect(board.fills).toEqual([{ type: 'image', assetId: expect.stringMatching(/^[a-f0-9]{64}$/), fit: 'cover' }]);
+    } finally {
+      await t.app.close();
+    }
+  });
+
+  it('raster tanpa x/y memakai auto-position grup yang sama: di kanan board terakhir tanpa overlap', async () => {
+    const t = await setup();
+    try {
+      const cr = await t.post('/viewer/docs', { name: 'Paste Raster Auto', board: { preset: 'mobile' } });
+      expect(cr.statusCode, cr.body).toBe(200);
+      const slug = cr.json().data.slug as string;
+      const before = await t.doc(slug);
+      const initial = before.pages[0]!.children[0] as any;
+      const png = solidPng(1200, 800, [200, 100, 50]).toString('base64');
+      const envelope = JSON.stringify({ images: [{ name: 'screenshot.png', type: 'image/png', dataBase64: png }] });
+      const r = await t.post(`/viewer/docs/${slug}/paste`, { kind: 'image', content: envelope, parentId: before.pages[0]!.id });
+      expect(r.statusCode, r.body).toBe(200);
+      const pasted = pageBoard(await t.doc(slug), r.json().data.nodeId);
+      expect(pasted).toMatchObject({ type: 'board', x: initial.x + initial.width + 80, y: initial.y, width: 400, height: 267, children: [] });
+      expect(pasted.fills[0]).toMatchObject({ type: 'image', fit: 'cover' });
+    } finally {
+      await t.app.close();
+    }
+  });
+
+  it('multi-image di halaman → board top-level independen per image, cascade 16px, satu undo menghapus semuanya', async () => {
+    const t = await setup();
+    try {
+      const e = await t.createEmpty('Paste Empty Images');
+      const wide = solidPng(1200, 800, [1, 2, 3]).toString('base64');
+      const tall = solidPng(800, 1200, [4, 5, 6]).toString('base64');
+      const envelope = JSON.stringify({ images: [
+        { name: 'wide.png', type: 'image/png', dataBase64: wide },
+        { name: 'tall.png', type: 'image/png', dataBase64: tall },
+      ] });
+      const r = await t.post(`/viewer/docs/${e.slug}/paste`, { kind: 'image', content: envelope, parentId: e.page, x: 500, y: 500, center: true });
+      expect(r.statusCode, r.body).toBe(200);
+      const data = r.json().data;
+      expect(data.report).toMatchObject({ kind: 'image', layers: 2, images: 2, dropped: [] });
+      expect(data.created).toHaveLength(2);
+      const after = await t.doc(e.slug);
+      expect(after.pages[0]!.children).toHaveLength(2);
+      const wideNode = pageBoard(after, data.created.find((c: any) => c.name === 'wide').id);
+      const tallNode = pageBoard(after, data.created.find((c: any) => c.name === 'tall').id);
+      expect(wideNode).toMatchObject({ type: 'board', name: 'wide', x: 292, y: 192, width: 400, height: 267, children: [] });
+      expect(tallNode).toMatchObject({ type: 'board', name: 'tall', x: 308, y: 208, width: 400, height: 600, children: [] });
+      expect(wideNode.fills[0]).toMatchObject({ type: 'image', fit: 'cover' });
+      expect(tallNode.fills[0]).toMatchObject({ type: 'image', fit: 'cover' });
+      const undo = await t.post(`/viewer/docs/${e.slug}/ops`, { ops: data.inverse });
+      expect(undo.statusCode, undo.body).toBe(200);
+      expect(content(await t.doc(e.slug))).toEqual(content(e.before));
     } finally {
       await t.app.close();
     }

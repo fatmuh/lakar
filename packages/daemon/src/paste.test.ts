@@ -225,8 +225,12 @@ describe('paste raster image', () => {
       expect(r.statusCode, r.body).toBe(200);
       const data = r.json().data;
       expect(data.report).toEqual({ kind: 'image', layers: 1, images: 1, dropped: [] });
-      const pasted = node(await t.doc(slug), data.nodeId);
+      const after = await t.doc(slug);
+      const pasted = node(after, data.nodeId);
       expect(pasted).toMatchObject({ type: 'rect', name: 'screenshot', position: 'absolute', x: 20, y: 30, width: 400, height: 267 });
+      // Paste-into-selection memang tidak pernah dibungkus: rect image adalah child langsung board dan tidak punya anak.
+      expect(pasted.children).toBeUndefined();
+      expect(node(after, board).children.map((c: any) => c.id)).toContain(data.nodeId);
       const assetId = pasted.fills[0].assetId as string;
       expect(pasted.fills).toEqual([{ type: 'image', assetId, fit: 'cover' }]);
       expect(readFileSync(join(t.dataDir, 'assets', assetId))).toEqual(png);
@@ -277,7 +281,33 @@ describe('paste raster image', () => {
       // Grup 416×616 (wide 400×267 + tall 400×600 digeser 16) dipusatkan pada (500,500).
       expect(wideNode).toMatchObject({ x: 292, y: 192, width: 400, height: 267 });
       expect(tallNode).toMatchObject({ x: 308, y: 208, width: 400, height: 600 });
+      expect(wideNode.children).toBeUndefined();
+      expect(tallNode.children).toBeUndefined();
+      expect(node(d, board).children.map((c: any) => c.id)).toEqual(expect.arrayContaining([wideNode.id, tallNode.id]));
       expect(data.inverse.length).toBeGreaterThan(0);
+    } finally {
+      await t.app.close();
+    }
+  });
+
+  it('tool MCP paste kind image ke halaman memakai struktur board image yang sama', async () => {
+    const t = await setup();
+    try {
+      const { slug } = await t.create('Paste Image MCP Page');
+      const page = (await t.doc(slug)).pages[0]!.id;
+      const s = await t.post('/sessions', { client: 'claude-code' });
+      const session = s.json().data.sessionId as string;
+      const h = { [SESSION_HEADER]: session };
+      expect((await t.post('/docs/open', { slug }, h)).statusCode).toBe(200);
+      const png = solidPng(1200, 800, [200, 100, 50]).toString('base64');
+      const r = await t.post('/viewer/paste', { kind: 'image', content: envelope([image(png)]), parentId: page, x: 500, y: 300, center: true }, h);
+      expect(r.statusCode, r.body).toBe(200);
+      const data = r.json().data;
+      const d = await t.doc(slug);
+      const pasted = node(d, data.nodeId);
+      expect(pasted).toMatchObject({ type: 'board', name: 'screenshot', x: 300, y: 167, width: 400, height: 267, screen: 'app', children: [] });
+      expect(pasted.fills[0]).toMatchObject({ type: 'image', fit: 'cover' });
+      expect(d.pages[0]!.children.some((b) => b.id === data.nodeId)).toBe(true);
     } finally {
       await t.app.close();
     }
