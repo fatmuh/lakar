@@ -4,6 +4,7 @@
 // "⋯" (Import CSS/DTCG, Copy tokens as CSS, Export/Copy DTCG JSON, tambah/rename mode).
 // Setiap aksi = satu permintaan ops lewat `onCommit` Viewer (History + undo per jendela, AD-7/AD-8); pembangun op di
 // themeModel.ts (murni). Edit mengantre sampai rev commit sebelumnya tampil (antrean sama seperti ThemePanel lama).
+import { Select } from './Select';
 import { ColorPicker } from './ColorPicker';
 import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { TOKEN_TYPES, type DocOp, type LakarDocument, type TokenType } from '@lakar/schema';
@@ -244,7 +245,7 @@ export function ThemeSection({
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return;
       const t = e.target;
-      if (t instanceof HTMLInputElement || t instanceof HTMLTextAreaElement || t instanceof HTMLSelectElement) return;
+      if (t instanceof HTMLInputElement || t instanceof HTMLTextAreaElement || t instanceof HTMLSelectElement || (t instanceof HTMLElement && t.getAttribute('role') === 'combobox')) return;
       const el = root.current;
       if (!el || !(t instanceof Node) || (t !== document.body && !el.contains(t))) return;
       e.stopPropagation();
@@ -494,18 +495,16 @@ export function ThemeSection({
                 ))}
               </div>
             ) : (
-              <select className="input select dp-grow" aria-label="Board theme" value={boardMode ?? '__mixed'} disabled={!editable} onChange={(e) => boardTheme.onPick(e.currentTarget.value)}>
-                {boardMode === undefined && (
-                  <option value="__mixed" disabled>
-                    Mixed
-                  </option>
-                )}
-                {boardTheme.modes.map((m) => (
-                  <option key={m} value={m}>
-                    {modeLabel(m)}
-                  </option>
-                ))}
-              </select>
+              <Select
+                size="sm"
+                className="dp-grow"
+                aria-label="Board theme"
+                value={boardMode}
+                placeholder="Mixed"
+                disabled={!editable}
+                onChange={(m) => boardTheme.onPick(m)}
+                options={boardTheme.modes.map((m) => ({ value: m, label: modeLabel(m), icon: modeIcon(m) }))}
+              />
             )}
           </div>
           <span className="dp-helper">Applies to every layer on this board, including instances.</span>
@@ -537,13 +536,7 @@ export function ThemeSection({
                   ))}
                 </div>
               ) : (
-                <select className="input select" aria-label="Token mode" value={active} onChange={(e) => setMode(e.currentTarget.value)}>
-                  {modes.map((m) => (
-                    <option key={m} value={m}>
-                      {modeLabel(m)}
-                    </option>
-                  ))}
-                </select>
+                <Select size="sm" aria-label="Token mode" value={active} onChange={setMode} options={modes.map((m) => ({ value: m, label: modeLabel(m), icon: modeIcon(m) }))} />
               )}
             </div>
           )}

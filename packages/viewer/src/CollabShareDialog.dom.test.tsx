@@ -4,7 +4,7 @@ import { fireEvent, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { CollabShareDialog, REOPEN_SHARE_KEY } from './CollabShareDialog';
 import { joinLink } from './files';
-import { dom, fail, renderUi } from './test/dom';
+import { dom, fail, pickOption, renderUi, selectValue } from './test/dom';
 
 const SERVER = 'wss://sync.example.com';
 
@@ -17,7 +17,7 @@ describe('CollabShareDialog', () => {
   it('local file: Create link moves it to a room and reopens Share there with the chosen access', async () => {
     dom().daemon.on('POST', '/viewer/rooms/create', () => ({ slug: 'room-abc123', server: SERVER, access: 'edit', editToken: 'edit-tok', viewToken: 'view-tok' }));
     renderUi(<CollabShareDialog slug="my-file" isRoom={false} people={[]} onTab={vi.fn()} onClose={vi.fn()} />);
-    fireEvent.change(screen.getByLabelText('Link access'), { target: { value: 'view' } });
+    pickOption(screen.getByLabelText('Link access'), 'view');
     expect(screen.getByText(/without editing/)).toBeInTheDocument();
     expect(screen.getByText(/Rooms don’t keep version history yet/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Create link' }));
@@ -52,7 +52,7 @@ describe('CollabShareDialog', () => {
     );
     const input = await screen.findByLabelText<HTMLInputElement>('Invite link');
     await waitFor(() => expect(input.value).toBe(joinLink(SERVER, 'edit-tok')));
-    fireEvent.change(screen.getByLabelText('Link access'), { target: { value: 'view' } });
+    pickOption(screen.getByLabelText('Link access'), 'view');
     expect(input.value).toBe(joinLink(SERVER, 'view-tok'));
     expect(screen.getByText('Rina')).toBeInTheDocument();
     expect(screen.getAllByText('can view').length).toBeGreaterThan(0);
@@ -63,8 +63,9 @@ describe('CollabShareDialog', () => {
     renderUi(<CollabShareDialog slug="room-v" isRoom people={[]} onTab={vi.fn()} onClose={vi.fn()} />);
     const input = await screen.findByLabelText<HTMLInputElement>('Invite link');
     await waitFor(() => expect(input.value).toBe(joinLink(SERVER, 'view-tok')));
-    expect(screen.getByLabelText<HTMLSelectElement>('Link access').value).toBe('view');
-    expect(screen.getByRole<HTMLOptionElement>('option', { name: 'can edit' }).disabled).toBe(true);
+    expect(selectValue(screen.getByLabelText('Link access'))).toBe('view');
+    fireEvent.click(screen.getByRole('combobox', { name: 'Link access' }));
+    expect(screen.getByRole('option', { name: /can edit/ })).toHaveAttribute('aria-disabled', 'true');
     expect(screen.getByText(/you can only share a view link/)).toBeInTheDocument();
   });
 

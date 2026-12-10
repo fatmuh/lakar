@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { ANIMATION_PRESETS, ANIMATION_PRESET_IDS, KEYFRAMES_MAX, KEYFRAME_STEPS_MAX, type AnimationEasing, type AnimationPresetId, type DocOp, type KeyframeProps, type KeyframeStep, type KeyframesDef, type LakarDocument, type LayerAnimation } from '@lakar/schema';
 import { ApiError } from './api';
+import { Select } from './Select';
 import {
   across,
   addAnimationOps,
@@ -143,19 +144,16 @@ function SelectEdit({ label, value, mixed, options, onPick, disabled }: { label:
   return (
     <label className={`dp-select anim-select${disabled ? ' disabled' : ''}`}>
       <span className="dp-field-label">{label}</span>
-      <select value={cur} disabled={disabled} onChange={(e) => !e.currentTarget.value.startsWith('__') && onPick(e.currentTarget.value)}>
-        {mixed && (
-          <option value="__mixed" disabled>
-            Mixed
-          </option>
-        )}
-        {!options.some(([v]) => v === cur) && !cur.startsWith('__') && <option value={cur}>{cur}</option>}
-        {options.map(([v, l]) => (
-          <option key={v} value={v}>
-            {l}
-          </option>
-        ))}
-      </select>
+      <Select
+        size="sm"
+        className="bare"
+        aria-label={label}
+        value={cur.startsWith('__') ? undefined : cur}
+        placeholder="Mixed"
+        disabled={disabled}
+        onChange={onPick}
+        options={[...(!options.some(([v]) => v === cur) && !cur.startsWith('__') ? [{ value: cur, label: cur }] : []), ...options.map(([v, l]) => ({ value: v, label: l }))]}
+      />
       <Icon name="chevronDown" size={12} className="dp-select-chevron" />
     </label>
   );

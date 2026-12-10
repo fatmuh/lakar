@@ -7,6 +7,7 @@ import type { DocOp, Flow, Interaction, LakarDocument, Transition } from '@lakar
 import { effectiveNode, isComposite } from './componentModel';
 import { presentHash } from './files';
 import { Icon } from './icons';
+import { Select } from './Select';
 
 /** Id 8 karakter `[A-Za-z0-9]` untuk interaksi/flow baru (bentuk sama dengan id node). */
 function newId(): string {
@@ -54,13 +55,7 @@ const DIRECTIONS: { value: NonNullable<Transition['direction']>; label: string }
 ];
 
 const select = (v: string, opts: readonly { value: string; label: string }[], onChange: (v: string) => void, label: string, disabled = false) => (
-  <select className="proto-select" aria-label={label} value={v} disabled={disabled} onChange={(e) => onChange(e.target.value)}>
-    {opts.map((o) => (
-      <option key={o.value} value={o.value}>
-        {o.label}
-      </option>
-    ))}
-  </select>
+  <Select size="sm" className="proto-select" aria-label={label} value={v} disabled={disabled} onChange={onChange} options={opts} />
 );
 
 export function PrototypePanel({ slug, doc, selection, editable, onCommit }: { slug: string; doc: LakarDocument; selection: readonly string[]; editable: boolean; onCommit: Commit }) {

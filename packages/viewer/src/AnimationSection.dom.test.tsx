@@ -6,7 +6,7 @@ import type { DocOp, LakarDocument, LayerAnimation } from '@lakar/schema';
 import { AnimationSection } from './AnimationSection';
 import type { DesignTarget, Raw } from './designModel.js';
 import { getPlayMotion, setPlayMotion } from './liveBoard';
-import { renderUi } from './test/dom';
+import { pickOption, renderUi, selectValue } from './test/dom';
 
 const target = (id: string, animations?: LayerAnimation[]): DesignTarget => ({
   id,
@@ -66,12 +66,12 @@ describe('AnimationSection — daftar animasi layer', () => {
   it('trigger, direction, fill, dan easing custom tersedia; pilih hover menulis satu field', async () => {
     const onCommit = section([target('a', [fade])]);
     fireEvent.click(screen.getByRole('button', { name: /Fade/ }));
-    fireEvent.change(screen.getByLabelText('Trigger'), { target: { value: 'hover' } });
+    pickOption(screen.getByLabelText('Trigger'), 'hover');
     await waitFor(() => expect(onCommit).toHaveBeenCalled());
     expect(onCommit.mock.calls[0]![0]).toEqual([{ op: 'update', id: 'a', patch: { animations: [{ ...fade, trigger: 'hover' }] } }]);
-    expect((screen.getByLabelText('Direction') as HTMLSelectElement).value).toBe('normal');
-    expect((screen.getByLabelText('Fill mode') as HTMLSelectElement).value).toBe('both');
-    expect((screen.getByLabelText('Easing') as HTMLSelectElement).value).toBe('easeOut');
+    expect(selectValue(screen.getByLabelText('Direction'))).toBe('normal');
+    expect(selectValue(screen.getByLabelText('Fill mode'))).toBe('both');
+    expect(selectValue(screen.getByLabelText('Easing'))).toBe('easeOut');
   });
 
   it('remove/reorder menulis array satu commit; sumber keyframes hilang tampil eksplisit', () => {

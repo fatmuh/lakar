@@ -3680,24 +3680,6 @@ button.panel-tab:hover {
 .dp-inline::placeholder {
   color: var(--text-muted);
 }
-.dp-select select {
-  flex: 1;
-  min-width: 0;
-  height: 100%;
-  padding: 0 14px 0 0;
-  border: 0;
-  outline: 0;
-  appearance: none;
-  background: transparent;
-  color: var(--text-primary);
-  font: inherit;
-  font-size: 12px;
-  cursor: pointer;
-}
-.dp-select select option {
-  background: var(--modal);
-  color: var(--text-primary);
-}
 .dp-select-chevron {
   position: absolute;
   right: 8px;
@@ -10564,15 +10546,6 @@ button.peer-chip:focus-visible {
   color: var(--text-secondary);
   font-size: 12px;
 }
-.share-expires select {
-  height: 28px;
-  padding: 0 8px;
-  border-radius: 6px;
-  border: 1px solid var(--border);
-  background: var(--input);
-  color: var(--text-primary);
-  font: 400 12px var(--font-ui);
-}
 .perm-list {
   display: flex;
   flex-direction: column;
@@ -13517,7 +13490,7 @@ button.peer-chip:focus-visible {
 }
 .panel-body .dp-field-value,
 .panel-body .dp-inline,
-.panel-body .dp-select select,
+.panel-body .dp-select .select-trigger,
 .panel-body .dp-paint-value {
   font-size: 11px;
 }
@@ -14133,15 +14106,6 @@ button.peer-chip:focus-visible {
   font-size: 13px;
   font-weight: 500;
 }
-.share-access select {
-  height: 30px;
-  padding: 0 8px;
-  border-radius: 6px;
-  border: 1px solid var(--border);
-  background: var(--input);
-  color: var(--text-primary);
-  font: 500 12.5px var(--font-ui);
-}
 .share-access-desc {
   margin: -10px 0 0;
   color: var(--text-secondary);
@@ -14365,4 +14329,218 @@ button.peer-chip:focus-visible {
 }
 .panel-tabs:has(.panel-tabs-close) {
   align-items: center;
+}
+
+/* Dialog Join room satu kolom (spec-cloud-share-polish): status link di bawah input. */
+.join-link-hint {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 16px;
+  margin: 0;
+}
+.join-link-hint:not(.danger) svg {
+  color: var(--success, var(--accent));
+}
+
+/* ------------------------------------------------------------------------------------------------
+   Select kustom (Select.tsx) — nilai dari komponen "Select" di lakar-meta/design/lakar-ui.pen.
+   Pemicu: md 32px (dialog/pengaturan), sm 24px (panel Design). `.bare` = pemicu transparan di dalam
+   kotak `.dp-select` yang sudah ada (label + chevron + fokus milik kotak). Menu: portal fixed di <body>.
+   ------------------------------------------------------------------------------------------------ */
+.select-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  height: 32px;
+  padding: 0 8px 0 10px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: var(--input);
+  color: var(--text-primary);
+  font: 400 13px var(--font-ui);
+  text-align: left;
+  cursor: pointer;
+  outline: 0;
+  transition: background-color 120ms ease, border-color 120ms ease;
+}
+.select-trigger:hover:not(:disabled) {
+  background: var(--surface-hover);
+  border-color: var(--text-muted);
+}
+.select-trigger:focus-visible,
+.select-trigger.open {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+.select-trigger.open {
+  background: var(--input);
+}
+.select-trigger:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.select-trigger.sm {
+  height: 24px;
+  padding: 0 6px 0 8px;
+  border: 0;
+  border-radius: 5px;
+  font-size: 12px;
+}
+.select-trigger.sm:focus-visible {
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+.select-trigger.sm.open {
+  background: var(--surface-hover);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+.select-value {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.select-trigger.placeholder .select-value {
+  color: var(--text-muted);
+}
+.select-lead,
+.select-chevron {
+  flex: none;
+  color: var(--text-secondary);
+}
+.select-chevron {
+  transition: transform 120ms ease;
+}
+.select-trigger.open .select-chevron {
+  transform: rotate(180deg);
+}
+@media (prefers-reduced-motion: reduce) {
+  .select-trigger,
+  .select-chevron {
+    transition: none;
+  }
+}
+/* Di dalam kotak .dp-select: kotak yang menggambar latar/fokus/chevron, pemicu hanya mengisi ruang. */
+.select-trigger.bare,
+.select-trigger.bare:hover:not(:disabled),
+.select-trigger.bare:focus-visible,
+.select-trigger.bare.open {
+  flex: 1;
+  height: 100%;
+  padding: 0 14px 0 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  font: inherit;
+  font-size: inherit;
+}
+.select-trigger.bare .select-chevron {
+  display: none;
+}
+.dp-select:has(.select-trigger.open) {
+  background: var(--surface-hover);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+.dp-select:has(.select-trigger:hover:not(:disabled)) {
+  background: var(--surface-hover);
+}
+/* Pemakaian lama berukuran tetap. */
+.select-trigger.grid-track-kind {
+  flex: none;
+  width: 70px;
+  font-size: 11px;
+}
+.select-trigger.proto-select {
+  flex: 1;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--bg);
+  font-size: 11px;
+}
+
+.select-menu {
+  position: fixed;
+  z-index: 80;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  max-width: min(360px, calc(100vw - 16px));
+  padding: 5px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border-radius: 9px;
+  border: 1px solid var(--border);
+  background: var(--modal);
+  box-shadow: 0 12px 32px #00000052;
+  color: var(--text-primary);
+  font: 400 13px var(--font-ui);
+}
+.select-option {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 6px;
+  line-height: 16px;
+  cursor: pointer;
+  user-select: none;
+}
+.select-option.active:not(.disabled) {
+  background: var(--surface-hover);
+}
+.select-option.disabled {
+  cursor: default;
+}
+.select-option.disabled,
+.select-option.disabled .select-option-desc,
+.select-option.disabled .select-option-icon {
+  color: var(--text-muted);
+}
+.select-check {
+  flex: none;
+  height: 16px;
+  color: var(--text-primary);
+  visibility: hidden;
+}
+.select-option.selected .select-check {
+  visibility: visible;
+}
+.select-option-icon {
+  flex: none;
+  height: 16px;
+  color: var(--text-secondary);
+}
+.select-option-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.select-option-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.select-option-desc {
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 1.35;
+  white-space: normal;
+}
+.select-section {
+  padding: 6px 10px 4px;
+  color: var(--text-muted);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.4px;
+  text-transform: uppercase;
+}
+.select-section:not(:first-child) {
+  margin-top: 4px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
 }
