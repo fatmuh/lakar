@@ -246,18 +246,28 @@ export async function comparePngs(
 }
 
 /**
- * Tulis `test/out/<name>.png`, bandingkan dengan `test/golden/<name>.png` di halaman.
- * Golden tidak ada → gagal (kecuali LAKAR_UPDATE_GOLDEN=1, yang menulis golden).
+ * Golden khusus platform non-Linux (`test/golden/<platform>/`), mis. `darwin`: rasterisasi glyph Chromium di macOS
+ * berbeda dari Linux di tepi antialias. Golden utama `test/golden/` = Linux, acuan CI; golden platform hanya ada untuk
+ * gambar yang memang berbeda dan hanya dipakai di platform itu.
+ */
+export const PLATFORM_GOLDEN_DIR = process.platform === 'linux' ? undefined : join(GOLDEN_DIR, process.platform);
+
+/**
+ * Tulis `test/out/<name>.png`, bandingkan dengan golden di halaman: `test/golden/<platform>/<name>.png` bila ada
+ * (non-Linux), selain itu `test/golden/<name>.png`. Golden tidak ada → gagal (kecuali LAKAR_UPDATE_GOLDEN=1, yang
+ * menulis golden; di non-Linux ke folder platform supaya golden Linux acuan CI tidak tertimpa).
  */
 export async function compareGolden(name: string, png: Buffer): Promise<void> {
   await mkdir(OUT_DIR, { recursive: true });
   await writeFile(join(OUT_DIR, `${name}.png`), png);
   // Diff lama dari run gagal sebelumnya tidak boleh tertinggal saat golden kini lulus.
   await rm(join(OUT_DIR, `${name}.diff.png`), { force: true });
-  const goldenPath = join(GOLDEN_DIR, `${name}.png`);
+  const platformPath = PLATFORM_GOLDEN_DIR ? join(PLATFORM_GOLDEN_DIR, `${name}.png`) : undefined;
+  const goldenPath = platformPath && existsSync(platformPath) ? platformPath : join(GOLDEN_DIR, `${name}.png`);
   if (process.env.LAKAR_UPDATE_GOLDEN === '1') {
-    await mkdir(GOLDEN_DIR, { recursive: true });
-    await writeFile(goldenPath, png);
+    const target = platformPath ?? goldenPath;
+    await mkdir(dirname(target), { recursive: true });
+    await writeFile(target, png);
     return;
   }
   if (!existsSync(goldenPath)) throw new Error(`golden ${goldenPath} tidak ada (buat dengan LAKAR_UPDATE_GOLDEN=1, periksa visual, commit)`);

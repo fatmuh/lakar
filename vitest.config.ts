@@ -4,6 +4,9 @@ import { defineConfig } from 'vitest/config';
 // jsdom, config di packages/viewer/vitest.config.ts). Opsi CLI (mis. `--testTimeout`) berlaku untuk keduanya.
 export default defineConfig({
   test: {
+    // Hook beforeAll/afterAll membuka/menutup Chromium dan menghapus folder sementara besar; saat seluruh suite
+    // berjalan paralel (terutama di macOS) itu bisa lewat dari default 10 detik.
+    hookTimeout: 60_000,
     projects: [
       {
         extends: true,

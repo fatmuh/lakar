@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { buildArgs, buildEnv, runClaude, shellQuote } from './claude-runner.js';
@@ -63,6 +63,29 @@ setTimeout(()=>{w('ult","subtype":"success"}\\n');process.stderr.write('err');},
       expect(initCwd).toBe(r.cwd);
       expect(existsSync(r.cwd)).toBe(false);
     } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it.skipIf(process.platform === 'win32')('cwd tmp di balik symlink TMPDIR sama dengan cwd init (kasus /var macOS)', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'bench-runner-test-'));
+    const oldTmpdir = process.env.TMPDIR;
+    try {
+      const real = join(dir, 'real');
+      mkdirSync(real);
+      symlinkSync(real, join(dir, 'link'), 'dir');
+      process.env.TMPDIR = join(dir, 'link');
+      const fake = join(dir, 'fake.mjs');
+      writeFileSync(fake, `process.stdout.write(JSON.stringify({type:'system',subtype:'init',cwd:process.cwd()})+'\\n');`);
+      const out = join(dir, 'out');
+      mkdirSync(out);
+      const r = await runClaude({ prompt: 'p', mcpConfig: 'm', allowedTools: 'a', config: { ...protocol.config, timeoutMs: 10_000 }, outDir: out, command: process.execPath, prefixArgs: [fake] });
+      const initCwd = JSON.parse(r.lines[0]!.line).cwd;
+      expect(initCwd).toBe(r.cwd);
+      expect(r.cwd.startsWith(`${realpathSync(real)}/`)).toBe(true);
+    } finally {
+      if (oldTmpdir === undefined) delete process.env.TMPDIR;
+      else process.env.TMPDIR = oldTmpdir;
       rmSync(dir, { recursive: true, force: true });
     }
   });

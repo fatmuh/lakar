@@ -32,7 +32,7 @@ say "versi $VERSION (tag $TAG), HEAD ${HEAD:0:12}$([[ $DRY == 1 ]] && echo ', DR
 # Cek 1: tree bersih.
 dirty="$(git status --porcelain)"
 if [[ -n "$dirty" ]]; then
-  n="$(wc -l <<<"$dirty")"
+  n="$(wc -l <<<"$dirty" | tr -d " ")"  # BSD wc (macOS) menambahkan spasi di depan angka
   if [[ $DRY == 1 ]]; then say "cek tree: KOTOR ($n path) — rilis nyata akan ditolak"; else die "tree kotor ($n path); commit atau stash dulu"; fi
 else
   say "cek tree: bersih"
