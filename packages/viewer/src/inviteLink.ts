@@ -62,8 +62,26 @@ export function webJoinLink(server: string, token: string, name?: string, origin
   return `${origin.replace(/\/+$/, '')}/r/${slug ? `${encodeURIComponent(slug)}` : ''}#${q.toString()}`;
 }
 
-/** Deep link aplikasi desktop (`tauri-plugin-deep-link`, skema `lakar`): dialog Join room terisi, user tetap klik Join. */
-export const appDeepLink = (server: string, token: string): string => `lakar://join?${new URLSearchParams({ server, token }).toString()}`;
+/**
+ * Deep link aplikasi desktop (`tauri-plugin-deep-link`, skema `lakar`): dialog Join room terisi, user tetap klik Join.
+ * `name` (opsional, kosmetik) menjadi judul room di aplikasi — protokol sync belum membawa judul untuk joiner.
+ */
+export const appDeepLink = (server: string, token: string, name?: string): string => {
+  const q = new URLSearchParams({ server, token });
+  const n = name?.trim();
+  if (n) q.set('name', n.slice(0, NAME_MAX));
+  return `lakar://join?${q.toString()}`;
+};
+
+/** Batas panjang nama file di deep link (selaras `MAX_NAME_CHARS` di deeplink.rs). */
+const NAME_MAX = 120;
+
+/** Nama kosmetik dari parameter query: dipangkas, tanpa karakter kontrol; kosong → undefined. */
+function cleanName(raw: string | null): string | undefined {
+  // eslint-disable-next-line no-control-regex
+  const n = raw?.replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, NAME_MAX).trim();
+  return n || undefined;
+}
 
 /** Server undangan valid: http(s)/ws(s) tanpa path dan tanpa kredensial. */
 function validServer(raw: string | null | undefined): string | undefined {
@@ -108,7 +126,8 @@ export function parseInvite(link: string): Invite | undefined {
     if (target !== 'join') return undefined;
     const server = validServer(u.searchParams.get('server'));
     const token = u.searchParams.get('token') ?? '';
-    return server && TOKEN_PATTERN.test(token) ? { server, token } : undefined;
+    const name = cleanName(u.searchParams.get('name'));
+    return server && TOKEN_PATTERN.test(token) ? { server, token, ...(name ? { name } : {}) } : undefined;
   }
   if (u.protocol !== 'https:' && u.protocol !== 'http:') return undefined;
   const legacy = /^#\/join\?(.*)$/.exec(u.hash);
@@ -116,7 +135,8 @@ export function parseInvite(link: string): Invite | undefined {
     const q = new URLSearchParams(legacy[1]);
     const server = validServer(q.get('server'));
     const token = q.get('token') ?? '';
-    return server && TOKEN_PATTERN.test(token) ? { server, token } : undefined;
+    const name = cleanName(q.get('name'));
+    return server && TOKEN_PATTERN.test(token) ? { server, token, ...(name ? { name } : {}) } : undefined;
   }
   const path = /^\/r(?:\/([^/]*))?\/?$/.exec(u.pathname);
   if (!path || !u.hash.startsWith('#')) return undefined;
@@ -128,4 +148,14 @@ export function parseInvite(link: string): Invite | undefined {
   if (!server) return undefined;
   const name = nameFromPath(path[1]);
   return { server, token, ...(name ? { name } : {}) };
+}
+
+/**
+ * Isi kolom Join: link undangan apa pun yang dikenal, atau token room polos (room di sync server default).
+ * Tidak dikenal → undefined.
+ */
+export function parseJoinInput(text: string): Invite | undefined {
+  const v = text.trim();
+  if (TOKEN_PATTERN.test(v)) return { server: DEFAULT_SYNC_SERVER, token: v };
+  return parseInvite(v);
 }

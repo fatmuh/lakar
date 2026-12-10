@@ -1,42 +1,57 @@
-// Dialog "Join room" (spec-collab-cloud story 5): `{server, token}` → `POST /viewer/rooms/join` →
-// dokumen remote muncul sebagai slug `room-*` dan langsung dibuka. Dibuka lewat hash `#/join`
-// (query `?server=&token=` mengisi awal dari tautan undangan) atau tombol Join di Dashboard. Menempel link undangan
-// utuh (web `app.lakar.dev/r/…#t=…`, link lama, atau `lakar://join?…`) di kolom Server/Token mengisi keduanya.
+// Dialog "Join room" (spec-collab-cloud story 5, disederhanakan di spec-cloud-share-polish): satu kolom — tempel link
+// undangan (web `app.lakar.dev/r/…#t=…`, link lama `…/app/#/join?…`, `lakar://join?…`) atau token polos (server
+// default `sync.lakar.dev`). Server dan token diambil otomatis dari link; nama peserta = akun cloud yang sign-in
+// (diisi lakard), judul room = nama file dari link. `POST /viewer/rooms/join` → dokumen `room-*` langsung dibuka.
+// Dibuka lewat hash `#/join` (query `?server=&token=&name=` dari deep link mengisi awal) atau tombol Join di Dashboard.
 import { useState, type FormEvent } from 'react';
 import { ApiError, api } from './api';
 import { docHash } from './files';
-import { parseInvite } from './inviteLink';
+import { Icon } from './icons';
+import { DEFAULT_SYNC_SERVER, appDeepLink, parseJoinInput, webJoinLink } from './inviteLink';
 import { Modal } from './NewFileDialog';
 
-const SERVER_PATTERN = /^(https?|wss?):\/\/.+/;
+/** Nilai awal kolom dari prefill deep link/hash: link web bila server-nya hosted, selain itu deep link. */
+function initialLink(server: string, token: string, title?: string): string {
+  if (!server || !token) return token;
+  return webJoinLink(server, token, title) ?? appDeepLink(server, token, title);
+}
 
-export function JoinRoomDialog({ initialServer = '', initialToken = '', onClose }: { initialServer?: string; initialToken?: string; onClose: () => void }) {
-  const [server, setServer] = useState(initialServer);
-  const [token, setToken] = useState(initialToken);
-  const [name, setName] = useState('');
+const hostOf = (server: string): string => {
+  try {
+    return new URL(server).host;
+  } catch {
+    return server;
+  }
+};
+
+export function JoinRoomDialog({
+  initialServer = '',
+  initialToken = '',
+  initialTitle,
+  onClose,
+}: {
+  initialServer?: string;
+  initialToken?: string;
+  /** Nama file dari deep link (`&name=`). */
+  initialTitle?: string;
+  onClose: () => void;
+}) {
+  const [link, setLink] = useState(() => initialLink(initialServer, initialToken, initialTitle));
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  /** Kolom berisi link undangan utuh → isi server + token dari link itu; selain itu nilai apa adanya. */
-  const fill = (value: string, set: (v: string) => void) => {
-    const invite = parseInvite(value);
-    if (invite) {
-      setServer(invite.server);
-      setToken(invite.token);
-      return;
-    }
-    set(value);
-  };
-
-  const canSubmit = !submitting && SERVER_PATTERN.test(server.trim()) && token.trim().length > 0;
+  const invite = parseJoinInput(link);
+  const title = invite?.name ?? initialTitle;
+  const invalid = link.trim().length > 0 && !invite;
+  const canSubmit = !submitting && invite !== undefined;
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    if (!canSubmit) return;
+    if (!invite || submitting) return;
     setSubmitting(true);
     setError(null);
     void api
-      .joinRoom(server.trim(), token.trim(), name.trim() || undefined)
+      .joinRoom(invite.server, invite.token, title ? { title } : {})
       .then((r) => {
         onClose();
         location.hash = docHash(r.slug);
@@ -51,44 +66,44 @@ export function JoinRoomDialog({ initialServer = '', initialToken = '', onClose 
     <Modal label="Join room" onClose={() => !submitting && onClose()}>
       <form onSubmit={submit}>
         <div className="modal-text">
-          <h2>Join room</h2>
-          <p>Open a shared document hosted on a Lakar sync server. It shows up as a remote file and stays in sync live.</p>
+          <h2>Join a shared file</h2>
+          <p>Paste the invite link someone shared with you. The file opens here and stays in sync live.</p>
         </div>
         <div className="field">
-          <label className="field-label" htmlFor="join-server">
-            Server
+          <label className="field-label" htmlFor="join-link">
+            Invite link
           </label>
           <input
-            id="join-server"
+            id="join-link"
             className="input"
-            type="url"
-            placeholder="https://sync.example.com"
-            value={server}
-            onChange={(e) => fill(e.target.value, setServer)}
-            autoFocus={!initialServer}
+            type="text"
+            inputMode="url"
+            autoComplete="off"
+            spellCheck={false}
+            placeholder="https://app.lakar.dev/r/…"
+            value={link}
+            onChange={(e) => {
+              setLink(e.target.value);
+              setError(null);
+            }}
+            autoFocus
             disabled={submitting}
+            aria-invalid={invalid || undefined}
+            aria-describedby="join-link-hint"
           />
-        </div>
-        <div className="field">
-          <label className="field-label" htmlFor="join-token">
-            Token
-          </label>
-          <input
-            id="join-token"
-            className="input"
-            type="password"
-            placeholder="Room token or invite link"
-            value={token}
-            onChange={(e) => fill(e.target.value, setToken)}
-            autoFocus={!!initialServer}
-            disabled={submitting}
-          />
-        </div>
-        <div className="field">
-          <label className="field-label" htmlFor="join-name">
-            Your name <span className="field-optional">(optional)</span>
-          </label>
-          <input id="join-name" className="input" type="text" maxLength={64} placeholder="Shown to other people in the room" value={name} onChange={(e) => setName(e.target.value)} disabled={submitting} />
+          <p id="join-link-hint" className={`field-hint join-link-hint${invalid ? ' danger' : ''}`} aria-live="polite">
+            {invalid ? (
+              'This doesn’t look like a Lakar invite link.'
+            ) : invite ? (
+              <>
+                <Icon name="check" size={12} />
+                {title ? `“${title}”` : 'Shared file'}
+                {invite.server.replace(/\/+$/, '') !== DEFAULT_SYNC_SERVER && ` · ${hostOf(invite.server)}`}
+              </>
+            ) : (
+              'You’ll join with your Lakar account name.'
+            )}
+          </p>
         </div>
         {error && (
           <p className="modal-error" role="alert">

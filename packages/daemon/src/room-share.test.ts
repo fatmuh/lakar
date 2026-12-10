@@ -2,7 +2,7 @@
 // room di sync server + join token edit) dan `GET /viewer/rooms/:slug/share` (token edit/view per akses). Sync server
 // tiruan melayani HTTP `/api/rooms` dan WS `/room/:token` di satu port, mengikuti protokol yang dicerminkan room-client.
 import { createServer, type IncomingMessage, type Server } from 'node:http';
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -33,6 +33,8 @@ type Mock = {
   created: { auth: string | undefined; body: { title?: string; doc?: { schemaVersion?: number } } }[];
   meta: string[];
   deleted: string[];
+  /** Nama peer (`?name=`) tiap koneksi WS. */
+  names: string[];
   closeBadToken: boolean;
   deleteStatus: number;
   close: () => Promise<void>;
@@ -42,7 +44,7 @@ type Mock = {
 async function mockSync(): Promise<Mock> {
   const docs = new Map<string, unknown>();
   const created: Mock['created'] = [];
-  const out = { meta: [] as string[], deleted: [] as string[], closeBadToken: false, deleteStatus: 200 };
+  const out = { meta: [] as string[], deleted: [] as string[], names: [] as string[], closeBadToken: false, deleteStatus: 200 };
   const read = (req: IncomingMessage) => new Promise<string>((r) => {
     let s = '';
     req.on('data', (c) => (s += c));
@@ -75,6 +77,7 @@ async function mockSync(): Promise<Mock> {
   const wss = new WebSocketServer({ server });
   wss.on('connection', (ws, req) => {
     const token = decodeURIComponent(/\/room\/([^?]+)/.exec(req.url ?? '')?.[1] ?? '');
+    out.names.push(new URL(req.url ?? '/', 'http://x').searchParams.get('name') ?? '');
     if (out.closeBadToken) {
       ws.close(4001, 'bad token');
       return;
@@ -90,6 +93,7 @@ async function mockSync(): Promise<Mock> {
     created,
     meta: out.meta,
     deleted: out.deleted,
+    names: out.names,
     get closeBadToken() { return out.closeBadToken; },
     set closeBadToken(v: boolean) { out.closeBadToken = v; },
     get deleteStatus() { return out.deleteStatus; },
@@ -116,11 +120,11 @@ afterEach(async () => {
   for (const c of cleanup.splice(0)) await c();
 });
 
-async function setup() {
+async function setup(render: never = fakeRender) {
   const sync = await mockSync();
   vi.stubEnv('LAKAR_SYNC_URL', sync.base);
   const dataDir = await mkdtemp(join(root, 'data-'));
-  const { app } = buildServer({ config: { ...baseConfig, port: 0, dataDir }, render: fakeRender });
+  const { app } = buildServer({ config: { ...baseConfig, port: 0, dataDir }, render });
   cleanup.push(async () => {
     await app.close();
     await sync.close();
@@ -259,5 +263,73 @@ describe('GET /viewer/rooms/:slug/share', () => {
     const t = await setup();
     const r = await t.app.inject({ method: 'GET', url: `/viewer/rooms/${t.slug}/share` });
     expect(r.statusCode).toBe(404);
+  });
+});
+
+describe('POST /viewer/rooms/join (link undangan)', () => {
+  it('uses the file name from the invite link as the room title', async () => {
+    const t = await setup();
+    vi.stubEnv('LAKAR_CLOUD_KEY', 'admin-key');
+    await t.app.inject({ method: 'POST', url: '/viewer/rooms/create', payload: { slug: t.slug } });
+    const joined = await t.app.inject({ method: 'POST', url: '/viewer/rooms/join', payload: { server: t.sync.base, token: 'view-tok-5678', title: ' Rimbun Kopi ' } });
+    expect(joined.statusCode, joined.body).toBe(200);
+    expect(joined.json().data.name).toBe('Rimbun Kopi');
+    const listed = await t.app.inject({ method: 'GET', url: '/viewer/docs' });
+    expect(listed.json().data.docs.find((d: { slug: string }) => d.slug === joined.json().data.slug)).toMatchObject({ remote: true, name: 'Rimbun Kopi' });
+  });
+
+  it('joins under the signed-in account name when no name is sent', async () => {
+    const t = await setup();
+    vi.stubEnv('LAKAR_CLOUD_KEY', 'admin-key');
+    await t.app.inject({ method: 'POST', url: '/viewer/rooms/create', payload: { slug: t.slug } });
+    await writeFile(join(t.dataDir, 'session.json'), JSON.stringify({ token: 's', user: { id: 'u1', email: 'dewi@example.com', name: 'Dewi' } }));
+    const joined = await t.app.inject({ method: 'POST', url: '/viewer/rooms/join', payload: { server: t.sync.base, token: 'view-tok-5678' } });
+    expect(joined.statusCode, joined.body).toBe(200);
+    expect(t.sync.names.at(-1)).toBe('Dewi');
+  });
+
+  it('falls back to the email name, and keeps an explicit name', async () => {
+    const t = await setup();
+    vi.stubEnv('LAKAR_CLOUD_KEY', 'admin-key');
+    await t.app.inject({ method: 'POST', url: '/viewer/rooms/create', payload: { slug: t.slug } });
+    await writeFile(join(t.dataDir, 'session.json'), JSON.stringify({ token: 's', user: { id: 'u1', email: 'dewi@example.com' } }));
+    await t.app.inject({ method: 'POST', url: '/viewer/rooms/join', payload: { server: t.sync.base, token: 'view-tok-5678' } });
+    expect(t.sync.names.at(-1)).toBe('dewi');
+    await t.app.inject({ method: 'POST', url: '/viewer/rooms/join', payload: { server: t.sync.base, token: 'edit-tok-1234-x', name: 'Explicit' } });
+    expect(t.sync.names.at(-1)).toBe('Explicit');
+  });
+});
+
+describe('snapshot share untuk file room', () => {
+  const PNG_1x1 = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
+  const pngRender = {
+    screenshot: async () => new Uint8Array(PNG_1x1),
+    measure: async (doc: { pages: { children: { id: string; width: number; height: number }[] }[] }, boardId: string) => {
+      const b = doc.pages.flatMap((p) => p.children).find((x) => x.id === boardId)!;
+      return { width: b.width, height: b.height, nodes: [], texts: [] };
+    },
+  } as never;
+
+  it('renders the room replica instead of failing with NOT_FOUND', async () => {
+    const t = await setup(pngRender);
+    vi.stubEnv('LAKAR_CLOUD_KEY', 'admin-key');
+    const created = await t.app.inject({ method: 'POST', url: '/viewer/rooms/create', payload: { slug: t.slug } });
+    const roomSlug = created.json().data.slug as string;
+    vi.stubEnv('LAKAR_CLOUD_URL', 'https://api.example');
+    const realFetch = globalThis.fetch;
+    const sent: string[] = [];
+    vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+      if (!String(url).startsWith('https://api.example')) return realFetch(url, init);
+      sent.push(init?.body as string);
+      return new Response(JSON.stringify({ ok: true, data: { token: 'tok_s', url: 'https://share.example/s/tok_s' } }), { status: 200, headers: { 'content-type': 'application/json' } });
+    });
+    try {
+      const r = await t.app.inject({ method: 'POST', url: `/viewer/docs/${roomSlug}/share`, payload: {} });
+      expect(r.statusCode, r.body).toBe(200);
+      expect(r.json().data).toMatchObject({ token: 'tok_s', boards: 1 });
+      expect(JSON.parse(sent[0]!).slug).toBe(roomSlug);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });

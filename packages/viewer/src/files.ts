@@ -61,7 +61,7 @@ export type Route =
   | { name: 'connections' }
   | { name: 'updates' }
   | { name: 'changelog'; channel?: 'stable' | 'nightly' }
-  | { name: 'join'; server?: string; token?: string }
+  | { name: 'join'; server?: string; token?: string; title?: string }
   | { name: 'viewer'; slug: string }
   | { name: 'present'; slug: string; flow?: string };
 
@@ -98,11 +98,13 @@ export function parseRoute(hash: string): Route {
     }
   }
   if (/^#\/archive\/?$/.test(hash)) return { name: 'archive' };
-  // `#/join?server=<url>&token=<token>` — dialog gabung room (query opsional: prefill dari tautan undangan).
+  // `#/join?server=<url>&token=<token>[&name=<nama file>]` — dialog gabung room (query opsional: prefill dari tautan
+  // undangan; `name` dari deep link desktop menjadi judul room).
   const j = /^#\/join(?:\?([^#]*))?\/?$/.exec(hash);
   if (j) {
     const q = new URLSearchParams(j[1] ?? '');
-    return { name: 'join', ...(q.get('server') ? { server: q.get('server')! } : {}), ...(q.get('token') ? { token: q.get('token')! } : {}) };
+    const title = q.get('name')?.trim();
+    return { name: 'join', ...(q.get('server') ? { server: q.get('server')! } : {}), ...(q.get('token') ? { token: q.get('token')! } : {}), ...(title ? { title } : {}) };
   }
   const m = /^#\/d\/([^/?#]+)/.exec(hash);
   if (m) {

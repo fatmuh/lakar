@@ -52,6 +52,8 @@ export type RoomRegistryOptions = {
   transport?: DocTransportOptions;
   /** Nama peer kita di room (default 'Lakar'). */
   name?: string;
+  /** Nama peer dinamis (mis. akun cloud yang sign-in); dipakai bila join tidak membawa `name`, sebelum `name`. */
+  peerName?: () => Promise<string | undefined>;
   /** Jenis peer yang dilaporkan (default 'human'). */
   kind?: 'human' | 'agent';
   /** Nama klien sesi `DocTransport` (default 'lakar-viewer'). */
@@ -152,6 +154,7 @@ export class RoomRegistry {
 
   /** Join satu kali per percobaan; slug yang terklaim file lokal selama jeda welcome → coba slug berikutnya. */
   async #join(server: string, token: string, peerName?: string, roomTitle?: string): Promise<RoomJoinResult> {
+    const name = peerName ?? (await this.#opts.peerName?.().catch(() => undefined)) ?? this.#opts.name;
     for (let attempt = 1; ; attempt++) {
       const slug = await this.#freeSlug(token);
       const entry: RoomEntry = {
@@ -166,7 +169,7 @@ export class RoomRegistry {
       let client: RoomClient;
       try {
         client = new RoomClient(server, token, {
-          name: peerName ?? this.#opts.name,
+          name,
           kind: this.#opts.kind ?? 'human',
           client: this.#opts.client,
           slug,
@@ -333,14 +336,15 @@ export async function roomCall(room: RoomEntry, path: string, body: unknown, rep
 // Route `/viewer/rooms/*` (guard Origin /viewer/* di server.ts berlaku otomatis untuk non-GET)
 // ---------------------------------------------------------------------------
 
-const JoinBody = z.object({ server: z.string().min(1), token: z.string().min(1), name: z.string().max(64).optional() }).strict();
+// `title` (aditif): nama file dari link undangan (`/r/<nama>`) — protokol WS belum membawa judul room untuk joiner.
+const JoinBody = z.object({ server: z.string().min(1), token: z.string().min(1), name: z.string().max(64).optional(), title: z.string().max(200).optional() }).strict();
 const JOIN_HINT = 'kirim {server, token} (server = origin http(s)/ws(s) sync server, token = capability token room)';
 const PresenceBody = z.object({ presence: z.unknown() }).strict();
 
 type RoomRoutesOptions = { rooms: RoomRegistry };
 
 /**
- * `POST /viewer/rooms/join {server, token, name?}` → `{slug, server, name, rev, peers, connected}`.
+ * `POST /viewer/rooms/join {server, token, name?, title?}` → `{slug, server, name, rev, peers, connected}`.
  * `POST /viewer/rooms/:slug/leave` → `{slug, server}`.
  * `PUT /viewer/rooms/:slug/presence {presence}` → siarkan presence klien ini ke peer (kursor/seleksi).
  * `GET /viewer/rooms/:slug/peers` → daftar peer + status koneksi (polling awal; sisanya event `peers`).
@@ -351,8 +355,8 @@ export function registerRoomRoutes(app: import('fastify').FastifyInstance, { roo
     if (!parsed.success) {
       throw new LakarError('SCHEMA_INVALID', parsed.error.issues.map((i) => `${i.path.join('.') || 'body'}: ${i.message}`).join('; '), { hint: JOIN_HINT });
     }
-    const { server, token, name } = parsed.data;
-    const r = await rooms.join(server, token, name);
+    const { server, token, name, title } = parsed.data;
+    const r = await rooms.join(server, token, name, title?.trim() || undefined);
     return reply.code(200).send({ ok: true, data: r });
   });
 

@@ -187,7 +187,7 @@ function WebTitleBar({ title, invite }: { title: string; invite: Invite }) {
         {title}
       </span>
       <div className="titlebar-spacer" />
-      <a className="btn web-open-app" href={appDeepLink(invite.server, invite.token)}>
+      <a className="btn web-open-app" href={appDeepLink(invite.server, invite.token, invite.name)}>
         Open in app
       </a>
     </header>
@@ -223,7 +223,7 @@ export function WebApp({ href = location.href }: { href?: string }) {
   const inviteHash = useRef(typeof location !== 'undefined' ? location.hash : '');
 
   const openApp = useCallback(() => {
-    if (invite) location.href = appDeepLink(invite.server, invite.token);
+    if (invite) location.href = appDeepLink(invite.server, invite.token, invite.name);
   }, [invite]);
 
   // Pilihan "app" tersimpan: deep link langsung dicoba saat halaman dibuka.
