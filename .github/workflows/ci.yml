@@ -49,6 +49,10 @@ jobs:
       - name: Build
         run: pnpm build
 
+      # Web client app.lakar.dev: bundle penuh + aset statis (font/ikon) — di luar `pnpm build` karena lambat.
+      - name: Build web client
+        run: pnpm --filter @lakar/web build
+
       # GitHub runners are slower than the VPS; render latency tests need more than vitest's 5 s default.
       - name: Test
         run: pnpm test --testTimeout=30000
