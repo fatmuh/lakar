@@ -1,0 +1,151 @@
+/* Shell web client app.lakar.dev (spec-web-client). Token warna dari viewer tokens.css. */
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+}
+body {
+  background: var(--bg);
+  color: var(--text-primary);
+  font-family: var(--font-ui);
+}
+
+.web-logo {
+  display: block;
+  flex: none;
+}
+
+/* Title bar: logo, nama file, tombol buka di aplikasi. */
+.web-titlebar {
+  gap: 10px;
+}
+.web-home {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 6px;
+}
+.web-home:hover {
+  background: var(--surface-hover);
+}
+.web-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+  font-weight: 500;
+}
+.web-open-app {
+  flex: none;
+  text-decoration: none;
+}
+
+/* Layar penuh sebelum editor (opening/joining/error) dan latar modal undangan. */
+.web-center,
+.web-backdrop {
+  min-height: 100%;
+  display: grid;
+  place-items: center;
+  padding: 24px 16px;
+  box-sizing: border-box;
+  background: var(--canvas);
+}
+.web-card {
+  width: min(400px, 100%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding: 32px 24px;
+  border-radius: 14px;
+  background: var(--modal);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow);
+  text-align: center;
+  box-sizing: border-box;
+}
+.web-card h1 {
+  margin: 4px 0 0;
+  font-size: 17px;
+  font-weight: 600;
+  text-wrap: balance;
+}
+.web-card p {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: 13px;
+  line-height: 1.5;
+  text-wrap: pretty;
+}
+
+.web-choice .modal-text {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+}
+.web-choice-buttons {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 100%;
+  margin-top: 8px;
+}
+.web-choice-buttons .btn {
+  width: 100%;
+  justify-content: center;
+  text-align: center;
+  text-decoration: none;
+  box-sizing: border-box;
+}
+.web-remember {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 12px;
+  font-size: 13px;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+.web-choice-foot {
+  margin: 12px 0 0;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+.web-choice-foot a,
+.web-link-btn {
+  color: var(--accent);
+}
+.web-link-btn {
+  border: 0;
+  background: none;
+  padding: 4px;
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.web-spinner {
+  width: 20px;
+  height: 20px;
+  margin-top: 4px;
+  border-radius: 50%;
+  border: 2px solid var(--border);
+  border-top-color: var(--accent);
+  animation: web-spin 0.8s linear infinite;
+}
+@keyframes web-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .web-spinner {
+    animation-duration: 2.4s;
+  }
+}

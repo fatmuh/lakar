@@ -6,6 +6,7 @@
 // EventSource per jendela untuk App (daftar, tab) dan Viewer (state Activity, muat ulang dokumen).
 
 import { api, type CloudUser } from './api.js';
+import { viewerHost } from './host.js';
 
 export const VIEWER_CLIENT = 'lakar-viewer';
 /** Sesi dianggap Live bila ada call running atau call terakhir lebih baru dari ini. */
@@ -425,7 +426,7 @@ export const BACKOFF_MS = [1000, 2000, 4000, 8000, 15000] as const;
  */
 export function connectActivity(handlers: StreamHandlers, opts: { url?: string; EventSource?: EventSourceCtor; setTimeout?: (fn: () => void, ms: number) => unknown; clearTimeout?: (h: unknown) => void } = {}): () => void {
   const url = opts.url ?? '/viewer/events';
-  const ES = opts.EventSource ?? (globalThis as unknown as { EventSource?: EventSourceCtor }).EventSource;
+  const ES = opts.EventSource ?? (viewerHost().EventSource as EventSourceCtor | undefined) ?? (globalThis as unknown as { EventSource?: EventSourceCtor }).EventSource;
   const set = opts.setTimeout ?? ((fn, ms) => globalThis.setTimeout(fn, ms));
   const clear = opts.clearTimeout ?? ((h) => globalThis.clearTimeout(h as ReturnType<typeof setTimeout>));
   if (!ES) return () => {};

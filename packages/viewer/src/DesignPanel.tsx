@@ -96,6 +96,7 @@ import {
   WEIGHT_NAMES,
 } from './designValues';
 import { AnimationSection } from './AnimationSection';
+import { isWebHost } from './host';
 import { CodeSection, ExportSection, type ExportSel } from './ExportSection';
 import type { CodegenTarget } from './codeExport';
 import { Menu, type Item } from './FileMenu';
@@ -2396,7 +2397,7 @@ function DesignPanelBody({ targets, path, editable, fonts, inspectNode, rev, onC
       <div className="inspect design-panel">
         {page && <PageSection page={page} editable={editable} onCommit={onCommit} />}
         <ThemeSection doc={doc} rev={rev} editable={editable} onCommit={onCommit} onImportCss={onImportCss} onImportDtcg={onImportDtcg} importOpen={importOpen} onToast={onToast} />
-        <ExportSection slug={slug} sel={undefined} />
+        {!isWebHost() && <ExportSection slug={slug} sel={undefined} />}
         <AnimationSection targets={[]} doc={doc} rev={rev} editable={editable} onCommit={onCommit} />
         <CodeSection sel={undefined} onExportCode={onExportCode} />
       </div>
@@ -2551,7 +2552,8 @@ function DesignPanelBody({ targets, path, editable, fonts, inspectNode, rev, onC
         importOpen={importOpen}
         onToast={onToast}
       />
-      <ExportSection slug={slug} sel={exportSel} />
+      {/* Export dirender lakard — belum ada di web client. */}
+      {!isWebHost() && <ExportSection slug={slug} sel={exportSel} />}
       <CodeSection sel={exportSel} onExportCode={onExportCode} />
       {!editable && (
         <div className="read-only-note">

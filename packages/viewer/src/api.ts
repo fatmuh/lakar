@@ -19,6 +19,7 @@
 import type { FontFaceSource } from '@lakar/render';
 import type { DocOp, Finding, FindingSummary, IconGlyph, LakarDocument } from '@lakar/schema';
 import type { PasteReport } from './paste.js';
+import { viewerHost } from './host.js';
 
 /** Respons GET /viewer/render-deps (dipakai liveBoard.ts; tanpa impor relatif agar api.ts bisa dites di Node). */
 export type RenderDepsResult = { fonts: FontFaceSource[]; icons: IconGlyph[]; missing: { fonts: string[]; icons: string[] } };
@@ -308,7 +309,7 @@ export const connection = {
 async function request<T>(method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE', path: string, body?: unknown, session?: string, keepalive?: boolean): Promise<T> {
   let res: Response;
   try {
-    res = await fetch(path, {
+    res = await viewerHost().fetch(path, {
       method,
       headers: {
         ...(body !== undefined ? { 'content-type': 'application/json' } : {}),
@@ -356,7 +357,7 @@ export function pngSize(bytes: Uint8Array): { width: number; height: number } {
 async function fetchPng(path: string): Promise<Screenshot> {
   let res: Response;
   try {
-    res = await fetch(path, { headers: { [ORIGIN_HEADER]: ORIGIN } });
+    res = await viewerHost().fetch(path, { headers: { [ORIGIN_HEADER]: ORIGIN } });
   } catch (e) {
     setOffline(true);
     throw new OfflineError(e instanceof Error ? e.message : String(e));
@@ -919,7 +920,7 @@ class ViewerClient {
   async exportPng(slug: string, boardId: string, scale: 1 | 2, nodeId?: string): Promise<{ blob: Blob; filename: string }> {
     let res: Response;
     try {
-      res = await fetch(`/viewer/docs/${encodeURIComponent(slug)}/export`, {
+      res = await viewerHost().fetch(`/viewer/docs/${encodeURIComponent(slug)}/export`, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ boardId, scale, ...(nodeId !== undefined ? { nodeId } : {}) }),
@@ -958,7 +959,7 @@ class ViewerClient {
   ): Promise<{ path: string; bytes: number; dropped: string[] }> {
     let res: Response;
     try {
-      res = await fetch(`/viewer/docs/${encodeURIComponent(slug)}/export-file`, {
+      res = await viewerHost().fetch(`/viewer/docs/${encodeURIComponent(slug)}/export-file`, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify(body),
@@ -999,7 +1000,7 @@ class ViewerClient {
   ): Promise<{ blob: Blob; filename: string; outOfTime: boolean; unfinished: ExportDownloadUnfinished[] }> {
     let res: Response;
     try {
-      res = await fetch(`/viewer/docs/${encodeURIComponent(slug)}/export-download`, {
+      res = await viewerHost().fetch(`/viewer/docs/${encodeURIComponent(slug)}/export-download`, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify(body),
@@ -1165,7 +1166,7 @@ class ViewerClient {
   async uploadAsset(file: Blob): Promise<UploadedAsset> {
     let res: Response;
     try {
-      res = await fetch('/viewer/assets', { method: 'POST', headers: { 'content-type': file.type || 'application/octet-stream' }, body: file });
+      res = await viewerHost().fetch('/viewer/assets', { method: 'POST', headers: { 'content-type': file.type || 'application/octet-stream' }, body: file });
     } catch (e) {
       setOffline(true);
       throw new OfflineError(e instanceof Error ? e.message : String(e));
@@ -1307,7 +1308,7 @@ export function exportFileName(disposition: string | null, fallback: string): st
 export const api = new ViewerClient();
 
 /** URL pratinjau SVG ikon katalog (GET /viewer/icons/:lib/:icon). */
-export const iconPreviewUrl = (lib: string, icon: string) => `/viewer/icons/${encodeURIComponent(lib)}/${encodeURIComponent(icon)}`;
+export const iconPreviewUrl = (lib: string, icon: string) => viewerHost().iconPreviewUrl?.(lib, icon) ?? `/viewer/icons/${encodeURIComponent(lib)}/${encodeURIComponent(icon)}`;
 
 export function errorText(e: unknown): string {
   if (e instanceof OfflineError) return "Can't reach lakard";

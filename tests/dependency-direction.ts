@@ -20,6 +20,8 @@ export const EDGES: Readonly<Record<string, readonly string[]>> = {
   mcp: ['schema', 'daemon'],
   bench: ['schema'],
   viewer: ['schema', 'render', 'codegen'],
+  // Web client app.lakar.dev (spec-web-client): viewer + backend in-browser (core) — icons hanya untuk build aset statis.
+  web: ['viewer', 'core', 'schema', 'render', 'icons'],
 };
 
 /** Paket yang tidak boleh menyentuh IO (builtin Node atau pustaka IO). */

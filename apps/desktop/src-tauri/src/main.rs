@@ -14,14 +14,16 @@ use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
 
+mod deeplink;
 mod updates;
 
 use serde::Serialize;
 use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
-use tauri::webview::DownloadEvent;
+use tauri::webview::{DownloadEvent, PageLoadEvent};
 use tauri::utils::config::{Color, LogicalPosition, WindowConfig};
 use tauri::{AppHandle, Manager, RunEvent, Theme, TitleBarStyle, WebviewWindowBuilder, WindowEvent};
+use tauri_plugin_deep_link::DeepLinkExt;
 
 /// Port default lakard (sama dengan DEFAULT_LAKARD_PORT @lakar/schema) agar config MCP stabil.
 const DEFAULT_PORT: u16 = 7466;
@@ -530,6 +532,71 @@ fn show_main(app: &AppHandle) {
     }
 }
 
+/// Undangan `lakar://join` yang menunggu viewer tampil di jendela utama (lihat deeplink::JoinQueue).
+#[derive(Default)]
+struct JoinState(Mutex<deeplink::JoinQueue>);
+
+/// Arahkan jendela utama ke dialog Join viewer (terisi; pengguna tetap menekan Join sendiri).
+fn navigate_join(app: &AppHandle, port: u16, link: &deeplink::JoinLink) {
+    let Some(win) = app.get_webview_window("main") else { return };
+    if let Ok(url) = tauri::Url::parse(&deeplink::join_url(&daemon_url(port), link)) {
+        let _ = win.navigate(url);
+    }
+}
+
+/// Deep link dari OS (cold start, instance kedua lewat single-instance, atau event macOS). Jendela utama selalu
+/// dimunculkan; link yang tidak lolos validasi hanya dicatat (tanpa isi URL — token adalah capability).
+fn open_deep_link(app: &AppHandle, raw: &str) {
+    show_main(app);
+    let link = match deeplink::parse_join_link(raw) {
+        Ok(link) => link,
+        Err(reason) => {
+            eprintln!("lakar desktop: deep link diabaikan ({reason})");
+            return;
+        }
+    };
+    let daemon = app.state::<DaemonState>();
+    let (port, usable) = {
+        let g = daemon.inner.lock().unwrap();
+        (g.port, matches!(g.phase, Phase::Ready | Phase::NoBrowser))
+    };
+    // Viewer belum tampil (layar mulai, lakard start/gagal/restart): antre sampai viewer selesai dimuat.
+    let now = app.state::<JoinState>().0.lock().unwrap().offer(link, usable);
+    if let Some(link) = now {
+        navigate_join(app, port, &link);
+    }
+}
+
+/// Instalasi (NSIS/MSI, deb/rpm, bundle macOS) mendaftarkan skema lewat `plugins.deep-link` di tauri.conf.json.
+/// Build debug dan AppImage (tanpa langkah instalasi) mendaftar saat runtime, sesuai saran plugin.
+#[cfg(any(windows, target_os = "linux"))]
+fn register_deep_links(app: &AppHandle) {
+    let appimage = cfg!(target_os = "linux") && std::env::var_os("APPIMAGE").is_some();
+    if cfg!(debug_assertions) || appimage {
+        if let Err(e) = app.deep_link().register_all() {
+            eprintln!("lakar desktop: gagal mendaftarkan skema {}://: {e}", deeplink::SCHEME);
+        }
+    }
+}
+
+fn setup_deep_links(app: &AppHandle) {
+    #[cfg(any(windows, target_os = "linux"))]
+    register_deep_links(app);
+    let handle = app.clone();
+    app.deep_link().on_open_url(move |event| {
+        for url in event.urls() {
+            open_deep_link(&handle, url.as_str());
+        }
+    });
+    // Windows/Linux: link cold start ada di argv dan dibaca plugin sebelum listener di atas terpasang.
+    // macOS mengirimnya lewat event (RunEvent::Opened) setelah setup, jadi tertangkap listener.
+    if let Ok(Some(urls)) = app.deep_link().get_current() {
+        for url in urls {
+            open_deep_link(app, url.as_str());
+        }
+    }
+}
+
 #[tauri::command]
 fn daemon_state(app: AppHandle, state: tauri::State<'_, DaemonState>) -> StatusDto {
     let g = state.inner.lock().unwrap();
@@ -731,14 +798,28 @@ fn build_main_window(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> 
             }
             true
         })
+        .on_page_load(|win, payload| {
+            // Undangan tertunda dibuka begitu viewer lakard (port sekarang) selesai dimuat.
+            let finished = matches!(payload.event(), PageLoadEvent::Finished);
+            let app = win.app_handle().clone();
+            let port = app.state::<DaemonState>().inner.lock().unwrap().port;
+            let ready = app.state::<JoinState>().0.lock().unwrap().page_load(payload.url(), finished, port);
+            if let Some(link) = ready {
+                // Navigasi di luar callback muat halaman (callback ini berjalan di thread utama webview).
+                thread::spawn(move || navigate_join(&app, port, &link));
+            }
+        })
         .build()?;
     Ok(())
 }
 
 fn main() {
     let app = tauri::Builder::default()
-        // Instance kedua hanya memunculkan jendela yang ada (satu daemon per data dir).
+        // Instance kedua hanya memunculkan jendela yang ada (satu daemon per data dir). Fitur `deep-link`
+        // meneruskan `lakar://…` di argv instance kedua (Windows/Linux) ke plugin deep-link sebelum callback ini.
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| show_main(app)))
+        // Skema `lakar://` (plugins.deep-link di tauri.conf.json); harus didaftarkan setelah single-instance.
+        .plugin(tauri_plugin_deep_link::init())
         // Updater otomatis (endpoint latest.json GitHub Release; command di modul updates).
         .plugin(tauri_plugin_updater::Builder::new().build())
         // Opener: `window.open` diabaikan webview — URL eksternal (sign-in OAuth viewer) dibuka di
@@ -749,6 +830,7 @@ fn main() {
         .plugin(tauri_plugin_dialog::init())
         .manage(DaemonState::default())
         .manage(updates::PendingUpdate::default())
+        .manage(JoinState::default())
         .invoke_handler(tauri::generate_handler![
             daemon_state,
             restart_daemon,
@@ -765,6 +847,7 @@ fn main() {
             build_main_window(app.handle())?;
             build_tray(app.handle())?;
             start_daemon(app.handle());
+            setup_deep_links(app.handle());
             Ok(())
         })
         .on_window_event(|window, event| {
@@ -877,6 +960,12 @@ mod tests {
         for cmd in ["daemon_state", "restart_daemon", "set_ui_theme", "app_version", "check_update", "download_update", "install_update", "relaunch_app", "update_channel", "set_update_channel"] {
             assert!(build.contains(&format!("\"{cmd}\"")), "{cmd} tidak ada di manifest build.rs");
         }
+    }
+
+    #[test]
+    fn deep_link_scheme_is_configured() {
+        let conf: serde_json::Value = serde_json::from_str(include_str!("../tauri.conf.json")).unwrap();
+        assert_eq!(conf["plugins"]["deep-link"]["desktop"]["schemes"], json!([deeplink::SCHEME]));
     }
 
     #[test]

@@ -1,9 +1,11 @@
 // Dialog "Join room" (spec-collab-cloud story 5): `{server, token}` → `POST /viewer/rooms/join` →
 // dokumen remote muncul sebagai slug `room-*` dan langsung dibuka. Dibuka lewat hash `#/join`
-// (query `?server=&token=` mengisi awal dari tautan undangan) atau tombol Join di Dashboard.
+// (query `?server=&token=` mengisi awal dari tautan undangan) atau tombol Join di Dashboard. Menempel link undangan
+// utuh (web `app.lakar.dev/r/…#t=…`, link lama, atau `lakar://join?…`) di kolom Server/Token mengisi keduanya.
 import { useState, type FormEvent } from 'react';
 import { ApiError, api } from './api';
 import { docHash } from './files';
+import { parseInvite } from './inviteLink';
 import { Modal } from './NewFileDialog';
 
 const SERVER_PATTERN = /^(https?|wss?):\/\/.+/;
@@ -14,6 +16,17 @@ export function JoinRoomDialog({ initialServer = '', initialToken = '', onClose 
   const [name, setName] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  /** Kolom berisi link undangan utuh → isi server + token dari link itu; selain itu nilai apa adanya. */
+  const fill = (value: string, set: (v: string) => void) => {
+    const invite = parseInvite(value);
+    if (invite) {
+      setServer(invite.server);
+      setToken(invite.token);
+      return;
+    }
+    set(value);
+  };
 
   const canSubmit = !submitting && SERVER_PATTERN.test(server.trim()) && token.trim().length > 0;
 
@@ -51,7 +64,7 @@ export function JoinRoomDialog({ initialServer = '', initialToken = '', onClose 
             type="url"
             placeholder="https://sync.example.com"
             value={server}
-            onChange={(e) => setServer(e.target.value)}
+            onChange={(e) => fill(e.target.value, setServer)}
             autoFocus={!initialServer}
             disabled={submitting}
           />
@@ -64,9 +77,9 @@ export function JoinRoomDialog({ initialServer = '', initialToken = '', onClose 
             id="join-token"
             className="input"
             type="password"
-            placeholder="Room token"
+            placeholder="Room token or invite link"
             value={token}
-            onChange={(e) => setToken(e.target.value)}
+            onChange={(e) => fill(e.target.value, setToken)}
             autoFocus={!!initialServer}
             disabled={submitting}
           />

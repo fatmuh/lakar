@@ -1,7 +1,7 @@
 // Logika murni kelola file + routing hash viewer. Slugify viewer harus sama dengan daemon (sumber kebenaran).
 import { describe, expect, it } from 'vitest';
 import { slugify as daemonSlugify, withSuffix as daemonWithSuffix } from '../../daemon/src/files.ts';
-import { byEdited, byName, CONNECTIONS_HASH, docHash, docLink, joinLink, fileErrorText, folderHash, folderMeta, inFolder, parseRoute, parseSort, presentHash, previewSlug, searchDocs, SETTINGS_HASH, slugify, sortDocs, UPDATES_HASH, validSize, withSuffix, wrapIndex } from './files.ts';
+import { byEdited, byName, CONNECTIONS_HASH, docHash, docLink, joinLink, localJoinLink, fileErrorText, folderHash, folderMeta, inFolder, parseRoute, parseSort, presentHash, previewSlug, searchDocs, SETTINGS_HASH, slugify, sortDocs, UPDATES_HASH, validSize, withSuffix, wrapIndex } from './files.ts';
 
 describe('slugify (pratinjau = daemon)', () => {
   const names = ['My Landing', '  Café — Menu 2  ', '--a__b--', '!!!', '', 'Ünïcödé Ñame', 'x'.repeat(80), `a${'-'.repeat(70)}b`, 'Landing 2026 / v2'];
@@ -88,7 +88,12 @@ describe('parseRoute', () => {
 describe('docLink / byName', () => {
   it('tautan loopback ke viewer', () => {
     expect(docLink(7466, 'my-landing')).toBe('http://127.0.0.1:7466/app/#/d/my-landing');
-    expect(joinLink('wss://sync.example.com', 'tok en', 'http://127.0.0.1:7777/')).toBe('http://127.0.0.1:7777/app/#/join?server=wss%3A%2F%2Fsync.example.com&token=tok%20en');
+    expect(localJoinLink('wss://sync.example.com', 'tok en', 'http://127.0.0.1:7777/')).toBe('http://127.0.0.1:7777/app/#/join?server=wss%3A%2F%2Fsync.example.com&token=tok%20en');
+  });
+  it('joinLink: room Lakar Cloud → link web app.lakar.dev; server self-host → link lokal', () => {
+    expect(joinLink('wss://sync.lakar.dev', 'AbC_12-x', 'My Landing Page')).toBe('https://app.lakar.dev/r/My-Landing-Page#t=AbC_12-x');
+    expect(joinLink('https://sync.lakar.dev', 'AbC_12-x')).toBe('https://app.lakar.dev/r/#t=AbC_12-x');
+    expect(joinLink('wss://sync.example.com', 'tok', 'X')).toMatch(/\/app\/#\/join\?server=wss%3A%2F%2Fsync\.example\.com&token=tok$/);
   });
   it('urut nama', () => {
     expect(byName([{ slug: 'b' }, { slug: 'a' }, { slug: 'a-2' }]).map((d) => d.slug)).toEqual(['a', 'a-2', 'b']);
