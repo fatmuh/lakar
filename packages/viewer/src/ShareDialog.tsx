@@ -11,6 +11,7 @@ import { CONNECTIONS_HASH } from './files';
 import { Icon, type IconName } from './icons';
 import { Modal } from './NewFileDialog';
 import { useCloudSignIn } from './useCloudSignIn';
+import { ShareTabs, type ShareTab } from './CollabShareDialog';
 
 type Phase = 'loading' | 'creating' | 'ready' | 'unconfigured' | 'signin';
 
@@ -89,7 +90,8 @@ function PermToggle({ on, disabled, label, onChange }: { on: boolean; disabled?:
   );
 }
 
-export function ShareDialog({ slug, onClose }: { slug: string; onClose: () => void }): ReactElement {
+export function ShareDialog({ slug, onClose, onTab }: { slug: string; onClose: () => void; /** Tab atas (Collaborate / Snapshot link); tanpa ini dialog tampil seperti dulu. */ onTab?: (t: ShareTab) => void }): ReactElement {
+  const tabs = onTab ? <ShareTabs tab="snapshot" onChange={onTab} /> : null;
   const [phase, setPhase] = useState<Phase>('loading');
   const [list, setList] = useState<ShareList>({ configured: false, shares: [] });
   const [auth, setAuth] = useState<AuthStatus | undefined>(undefined); // undefined = route tak ada/daemon lama
@@ -317,6 +319,7 @@ export function ShareDialog({ slug, onClose }: { slug: string; onClose: () => vo
           <h2>Share “{slug}”</h2>
           <p>Sharing is disabled on this machine (LAKAR_CLOUD_URL=off). Clear that variable on lakard to use Lakar Cloud, then reopen this dialog.</p>
         </div>
+        {tabs}
         <div className="modal-buttons">
           <button type="button" data-autofocus className="btn primary" onClick={onClose}>
             Done
@@ -338,6 +341,7 @@ export function ShareDialog({ slug, onClose }: { slug: string; onClose: () => vo
           <h2>Share “{slug}”</h2>
           <p>Sign in to create share links{auth?.host ? ` on ${auth.host}` : ''}. Guests still open links without an account.</p>
         </div>
+        {tabs}
         {(error ?? signinError) && (
           <div className="modal-error" role="alert">
             {error ?? signinError}
@@ -408,6 +412,7 @@ export function ShareDialog({ slug, onClose }: { slug: string; onClose: () => vo
           <Icon name="x" size={16} />
         </button>
       </div>
+      {tabs}
       {phase === 'loading' || phase === 'creating' ? (
         <div className="share-loading">
           <Icon name="loaderCircle" size={18} className="spin" />

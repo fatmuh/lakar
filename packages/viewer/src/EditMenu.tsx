@@ -96,9 +96,12 @@ export function EditMenu({
   onAction,
   onClose,
   onExportCode,
+  onAddComment,
   onSection,
   clipboard,
 }: {
+  /** Klik kanan → Add comment (C): komposer komentar di titik klik; undefined = item disembunyikan. */
+  onAddComment?: (() => void) | undefined;
   x: number;
   y: number;
   enabled: Record<EditAction, boolean>;
@@ -308,6 +311,25 @@ export function EditMenu({
                 )}
               </>
             )}
+          </div>
+        )}
+        {onAddComment && (
+          <div className="menu-group" role="none">
+            <div className="menu-separator" role="separator" />
+            <button
+              type="button"
+              role="menuitem"
+              className="menu-item"
+              onMouseEnter={() => setSub(undefined)}
+              onClick={() => {
+                onClose();
+                onAddComment();
+              }}
+            >
+              <Icon name="messageCircle" size={15} />
+              <span className="menu-label">Add comment</span>
+              <span className="menu-shortcut">C</span>
+            </button>
           </div>
         )}
         {onExportCode !== undefined && (

@@ -79,7 +79,8 @@ import {
 } from './editActions';
 import { ACTION_META, EditMenu } from './EditMenu';
 import { QuickActions, type QuickItem } from './QuickActions';
-import { presentHash } from './files';
+import { useDocName } from './docNames';
+import { DRAFTS_NAME, fileErrorText, memberOf, presentHash, slugify } from './files';
 import { EMPTY_STACKS, recordCommit, settleStep, takeStep, type UndoStacks } from './undoHistory';
 import { attachSelectionReporter } from './selectionSync';
 import { lastAgentLabel, pruneSelection, shareBadgeText, undoSkippedFor } from './liveChanges';
@@ -97,8 +98,8 @@ import { draggableLayer, dropZone, layerDropOps, type LayerDropZone } from './la
 import { AddLayerButton, IconPicker, Toast, type ToastState } from './AddLayer';
 import { api, ApiError, errorText, OfflineError, type FontFamily, type HistoryEntry, type ImportUrlBody, type InspectResult } from './api';
 import { Canvas, type CanvasPeer, type CanvasTool, type CanvasPreview, type CanvasView, type Focus, type Highlight, type InsertPoint } from './Canvas';
-import { peerViews, useRoomPeers } from './rooms';
-import { lockConflict, lockedText, lockOwners, onPage, parsePresence, spotlightPeer, type LockOwner, type ViewRect } from './collab';
+import { peerViews, ROOM_PREFIX, useRoomPeers, type PeerView } from './rooms';
+import { followersOf, followersText, layerPeers, lockConflict, lockedText, lockOwners, onPage, parsePresence, spotlightPeer, type LayerPeer, type LockOwner, type PeerPresence, type ViewRect } from './collab';
 import type { PathEditPanel } from './pathTools';
 import { measuredBoards, withHeight } from './boardHeight';
 import { nextLayerName, layerNamer, renameEnvelope } from './layerNames';
@@ -120,6 +121,7 @@ import { DesignPanel } from './DesignPanel';
 import { CodeExportDialog } from './CodeExportDialog';
 import type { CodegenTarget } from './codeExport';
 import { ShareDialog } from './ShareDialog';
+import { CollabShareDialog, REOPEN_SHARE_KEY, type LinkAccess, type SharePerson, type ShareTab } from './CollabShareDialog';
 import { ImportCssDialog, ImportDtcgDialog } from './TokensCss';
 import { importedTokensLabel } from './cssImport';
 import { GridTrackOverlay } from './GridTracks';
@@ -149,6 +151,85 @@ const PEER_CHIPS_MAX = 3;
 function peerInitials(name: string): string {
   const parts = name.trim().split(/\s+/).filter(Boolean);
   return (parts.length > 1 ? parts[0]![0]! + parts[1]![0]! : (parts[0] ?? '?').slice(0, 2)).toUpperCase();
+}
+
+/**
+ * Daftar semua peer room (klik "+N"): inisial warna peer, nama, halaman tempat peer berada, penanda "Following you",
+ * dan tombol Follow. Escape atau klik di luar menutupnya.
+ */
+function PeerList({
+  peers,
+  presence,
+  pages,
+  pageId,
+  followers,
+  following,
+  onFollow,
+  onClose,
+}: {
+  peers: readonly PeerView[];
+  presence: ReadonlyMap<string, PeerPresence>;
+  pages: readonly { id: string; name: string }[];
+  pageId: string | undefined;
+  followers: readonly PeerView[];
+  following: string | undefined;
+  onFollow: (peerId: string) => void;
+  onClose: () => void;
+}) {
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+  useEffect(() => {
+    const down = (e: PointerEvent) => {
+      const t = e.target as Element | null;
+      // Tombol "+N" sendiri men-toggle; klik di luar popover dan tombol itu menutup. Chip dirender di topbar
+      // (mobile) dan pojok canvas (desktop), jadi popover bisa ada dua: klik di salah satunya bukan "di luar".
+      if (t && !t.closest('.peer-list, .peer-chip.more')) onCloseRef.current();
+    };
+    const key = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      e.stopPropagation();
+      onCloseRef.current();
+    };
+    document.addEventListener('pointerdown', down, true);
+    window.addEventListener('keydown', key, true);
+    return () => {
+      document.removeEventListener('pointerdown', down, true);
+      window.removeEventListener('keydown', key, true);
+    };
+  }, []);
+  const followerIds = new Set(followers.map((p) => p.peerId));
+  return (
+    <div className="peer-list" role="dialog" aria-label="People in this room">
+      <div className="peer-list-head">{peers.length === 1 ? '1 other person here' : `${peers.length} other people here`}</div>
+      <ul>
+        {peers.map((p) => {
+          const pr = presence.get(p.peerId) ?? {};
+          const page = pr.page !== undefined && pr.page !== pageId ? pages.find((x) => x.id === pr.page)?.name : undefined;
+          const on = following === p.peerId;
+          return (
+            <li key={p.peerId} className="peer-list-row">
+              <span className={`peer-chip ${p.kind} ${p.color}`} aria-hidden="true">
+                {peerInitials(p.name)}
+              </span>
+              <span className="peer-list-text">
+                <span className="peer-list-name">
+                  {p.name}
+                  {p.kind === 'agent' && <span className="peer-list-badge">Agent</span>}
+                </span>
+                <span className="peer-list-meta">
+                  {page ? `On ${page}` : 'On this page'}
+                  {followerIds.has(p.peerId) && ' · Following you'}
+                </span>
+              </span>
+              <button type="button" className={`peer-list-follow${on ? ' on' : ''}`} aria-pressed={on} onClick={() => onFollow(p.peerId)}>
+                {on ? 'Stop following' : 'Follow'}
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+    </div>
+  );
 }
 
 const FOLLOW_KEY = 'lakar.viewer.followAgent';
@@ -192,14 +273,16 @@ const TABS: { id: Tab; label: string }[] = [
   { id: 'activity', label: 'Activity' },
   { id: 'design', label: 'Design' },
   { id: 'prototype', label: 'Prototype' },
-  { id: 'history', label: 'History' },
+  { id: 'history', label: 'Version history' },
+  { id: 'comments', label: 'Comments' },
 ];
 /**
- * Tab panel kanan (paritas Figma): Design | Prototype. Activity dan History dibuka dari menu panah judul file
- * (FileMenu `panels`) dan hanya tampil di strip selama aktif; klik Design/Prototype kembali.
+ * Tab panel kanan (paritas Figma): Design | Prototype. Activity, Version history, dan Comments dibuka dari menu panah
+ * judul file / tombol C dan menjadi panel fokus: hanya tab itu yang tampil (Design/Prototype disembunyikan), tutup
+ * lewat × atau Esc.
  */
-const MENU_PANELS: ReadonlySet<Tab> = new Set(['activity', 'history']);
-const panelTabs = (active: Tab) => [...TABS.filter((t) => !MENU_PANELS.has(t.id)), ...TABS.filter((t) => MENU_PANELS.has(t.id) && t.id === active)];
+const MENU_PANELS: ReadonlySet<Tab> = new Set(['activity', 'history', 'comments']);
+const panelTabs = (active: Tab) => (MENU_PANELS.has(active) ? TABS.filter((t) => t.id === active) : TABS.filter((t) => !MENU_PANELS.has(t.id)));
 
 
 /**
@@ -352,7 +435,8 @@ export function Viewer({ slug }: { slug: string }) {
     });
   }, []);
   const [inspect, setInspect] = useState<Loaded<InspectResult> | undefined>(undefined);
-  const [tab, setTab] = useState<Tab>(saved?.panel ?? 'design');
+  // Tab Comments hanya hidup selama mode komentar (tool C) — tidak dipulihkan dari state tersimpan.
+  const [tab, setTab] = useState<Tab>(saved?.panel && saved.panel !== 'comments' ? saved.panel : 'design');
   const [attempt, setAttempt] = useState(0);
   const activity = useSyncExternalStore(activityHub.subscribeState, activityHub.getState);
   /** Dokumen diarsip/dihapus di jendela lain selagi terbuka. */
@@ -374,7 +458,27 @@ export function Viewer({ slug }: { slug: string }) {
   const [codeExport, setCodeExport] = useState<{ id: string; target?: CodegenTarget } | undefined>(undefined);
   const openCodeExport = (id: string, target?: CodegenTarget) => setCodeExport({ id, target });
   /** Dialog Share link (plan-share-link-ui): tombol di topbar; ditutup saat pratinjau versi. */
-  const [shareOpen, setShareOpen] = useState(false);
+  const [shareTab, setShareTab] = useState<ShareTab | undefined>(undefined);
+  /** Akses link awal dialog Share (dibawa dari file lokal yang baru dipindah ke room). */
+  const [shareAccess, setShareAccess] = useState<LinkAccess>('edit');
+  // File baru saja dipindah ke room (CollabShareDialog → slug room): buka lagi dialog Share di room itu.
+  useEffect(() => {
+    let raw: string | null = null;
+    try {
+      raw = sessionStorage.getItem(REOPEN_SHARE_KEY);
+    } catch {
+      return;
+    }
+    const [target, acc] = (raw ?? '').split('\n');
+    if (target !== slug) return;
+    try {
+      sessionStorage.removeItem(REOPEN_SHARE_KEY);
+    } catch {
+      // abaikan
+    }
+    setShareAccess(acc === 'view' ? 'view' : 'edit');
+    setShareTab('collab');
+  }, [slug]);
   /** Dialog Import (panel Theme): CSS variables (epic kode story 5) dan DTCG tokens (story 9). */
   const [cssImportOpen, setCssImportOpen] = useState(false);
   const [dtcgImportOpen, setDtcgImportOpen] = useState(false);
@@ -423,6 +527,42 @@ export function Viewer({ slug }: { slug: string }) {
   const pendingSelectAll = useRef<string[] | undefined>(undefined);
   /** Tool Frame aktif di kanvas: sidebar kanan menampilkan panel preset ukuran (paritas Figma). */
   const [frameTool, setFrameTool] = useState(false);
+  // Mode komentar (tool C / toolbar / klik kanan "Add comment"): daftar komentar tampil di panel kanan (paritas Figma);
+  // keluar dari mode komentar mengembalikan tab sebelumnya.
+  const [commentMode, setCommentMode] = useState(false);
+  const [exitComment, setExitComment] = useState<number | undefined>(undefined);
+  // Nama tampilan file (case-sensitive); slug bila belum ada nama tersimpan.
+  const fileName = useDocName(slug);
+  // ⌥⌘S (paritas Figma "Save to version history"): buka tab History lalu dialog Save version.
+  const [saveVersionRequest, setSaveVersionRequest] = useState<number | undefined>(undefined);
+  // `useRoomPeers` dideklarasikan lebih bawah; ref membuat handler keyboard tetap membaca status room terkini.
+  const roomJoinedRef = useRef(false);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!(e.metaKey || e.ctrlKey) || !e.altKey || e.shiftKey || e.code !== 'KeyS') return;
+      // Simpan versi hanya ada untuk file lokal online; jangan menelan shortcut saat mengetik atau saat
+      // menu/layer modal lain sedang terbuka.
+      if (typingTarget(e) || preview || offline || roomJoinedRef.current || document.querySelector('.modal-scrim, .menu-layer')) return;
+      e.preventDefault();
+      setTab('history');
+      setSheet((s) => (s === 'collapsed' ? 'half' : s));
+      setSaveVersionRequest(Date.now());
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [offline, preview]);
+  const tabBeforeComments = useRef<Tab>('design');
+  useEffect(() => {
+    if (commentMode) {
+      setTab((t) => {
+        if (t !== 'comments') tabBeforeComments.current = t;
+        return 'comments';
+      });
+      setSheet((s) => (s === 'collapsed' ? 'half' : s));
+    } else setTab((t) => (t === 'comments' ? tabBeforeComments.current : t));
+  }, [commentMode]);
+  /** Klik kanan → Add comment: komposer komentar dibuka di titik klik (koordinat layar). */
+  const [commentRequest, setCommentRequest] = useState<{ x: number; y: number; n: number } | undefined>(undefined);
   const canvasTool = useRef<((tool: CanvasTool) => void) | undefined>(undefined);
   /** Teks baru dari alat Text yang menunggu mount untuk langsung diedit inline. */
   const [editText, setEditText] = useState<string | undefined>(undefined);
@@ -457,7 +597,7 @@ export function Viewer({ slug }: { slug: string }) {
     return () => window.removeEventListener('keydown', onKey);
   }, [toggleSidebar]);
   /** Tab panel kiri (desain "Panel Tabs": Layers | Assets | Comments). */
-  const [leftTab, setLeftTab] = useState<'layers' | 'assets' | 'comments'>('layers');
+  const [leftTab, setLeftTab] = useState<'layers' | 'assets'>('layers');
   /** Komentar (story 9.4): draft pin baru di kanvas, thread yang popover-nya terbuka, dan toggle Show resolved. */
   const [commentDraft, setCommentDraft] = useState<{ x: number; y: number; nodeId?: string; pageId?: string } | undefined>(undefined);
   const [openThreadId, setOpenThreadId] = useState<string | undefined>(undefined);
@@ -481,6 +621,30 @@ export function Viewer({ slug }: { slug: string }) {
   const [assetQuery, setAssetQuery] = useState('');
   /** Menu file dari chevron di header file. */
   const [fileMenu, setFileMenu] = useState<{ x: number; y: number } | undefined>(undefined);
+  /** Nama baru yang sedang diketik di judul file (undefined = tidak sedang rename). */
+  const [titleEdit, setTitleEdit] = useState<string | undefined>(undefined);
+  const [titleBusy, setTitleBusy] = useState(false);
+  // Nama project file ini (folder; tanpa folder = Drafts). Dimuat ulang saat file/folder berubah.
+  const [projectName, setProjectName] = useState('Drafts');
+  useEffect(() => {
+    if (slug.startsWith(ROOM_PREFIX)) return;
+    let alive = true;
+    const load = () =>
+      api.listFolders().then(
+        (st) => {
+          if (!alive) return;
+          const id = memberOf(st.membership, slug);
+          setProjectName(st.folders.find((f) => f.id === id)?.name ?? DRAFTS_NAME);
+        },
+        () => undefined,
+      );
+    void load();
+    const off = api.onDocsChanged(() => void load());
+    return () => {
+      alive = false;
+      off();
+    };
+  }, [slug]);
   /** Ringkasan History untuk keterangan header file. */
   const [histInfo, setHistInfo] = useState<{ count: number; top?: HistoryEntry } | undefined>(undefined);
   /** Toast rollback: execute agen pada dokumen ini gagal (perubahan tidak diterapkan). */
@@ -858,7 +1022,21 @@ export function Viewer({ slug }: { slug: string }) {
 
   // Peer room `@lakar/sync` (collab story 5): `joined` = dokumen ini memang room (slug `room-*` lokal → false).
   const room = useRoomPeers(slug);
+  roomJoinedRef.current = room.joined;
   const roomPeers = useMemo(() => peerViews(room), [room]);
+  /** Akses kita di room ini (undefined = bukan room). */
+  const selfAccess = room.joined ? room.peers.find((p) => p.peerId === room.self)?.access : undefined;
+  /** Daftar "People in this file" di dialog Share: kita dulu, lalu peer. */
+  const sharePeople = useMemo<SharePerson[]>(
+    () =>
+      room.joined
+        ? [
+            { key: 'self', name: 'You', access: selfAccess ?? 'edit', kind: 'human', self: true },
+            ...roomPeers.map((p) => ({ key: p.peerId, name: p.name, access: p.access, kind: p.kind, color: p.color })),
+          ]
+        : [],
+    [room.joined, roomPeers, selfAccess],
+  );
   // Presence peer datang dari jaringan: selalu disanitasi (`parsePresence`) sebelum dipakai UI.
   const peerPresence = useMemo(() => new Map(roomPeers.map((p) => [p.peerId, parsePresence(room.presence[p.peerId])])), [roomPeers, room.presence]);
   // Kursor, seleksi, dan chat peer hanya tampil bila peer melihat halaman yang sama dengan kita.
@@ -874,12 +1052,14 @@ export function Viewer({ slug }: { slug: string }) {
     [roomPeers, peerPresence, pageId],
   );
   // Lock node milik peer (sync server): edit lokal pada node itu ditahan sebelum dikirim, dengan toast nama editornya.
+  // Titik peer di panel Layers: node yang dipilih/diedit peer di halaman ini (lock lintas halaman ikut).
+  const peerLayers = useMemo(() => layerPeers(canvasPeers), [canvasPeers]);
   const lockOwnersRef = useRef<ReadonlyMap<string, LockOwner>>(new Map());
   lockOwnersRef.current = useMemo(() => lockOwners(roomPeers), [roomPeers]);
   // Presence lokal (kursor, seleksi, halaman, area tampil, chat, spotlight) disiarkan maks. ~20 Hz; timer
   // trailing menjamin keadaan terakhir terkirim. `push` menggabungkan patch ke keadaan terakhir.
-  type LocalPresence = { cursor: { x: number; y: number } | undefined; view: ViewRect | undefined; chat: string | undefined; spotlight: boolean };
-  const presenceRef = useRef<{ t: number; timer: ReturnType<typeof setTimeout> | undefined; state: LocalPresence }>({ t: 0, timer: undefined, state: { cursor: undefined, view: undefined, chat: undefined, spotlight: false } });
+  type LocalPresence = { cursor: { x: number; y: number } | undefined; view: ViewRect | undefined; chat: string | undefined; spotlight: boolean; following: string | undefined };
+  const presenceRef = useRef<{ t: number; timer: ReturnType<typeof setTimeout> | undefined; state: LocalPresence }>({ t: 0, timer: undefined, state: { cursor: undefined, view: undefined, chat: undefined, spotlight: false, following: undefined } });
   const selRef = useRef<readonly string[]>(selection);
   selRef.current = selection;
   const pageRef = useRef(pageId);
@@ -900,6 +1080,7 @@ export function Viewer({ slug }: { slug: string }) {
             ...(st.view ? { view: st.view } : {}),
             ...(st.chat ? { chat: st.chat } : {}),
             ...(st.spotlight ? { spotlight: true } : {}),
+            ...(st.following ? { following: st.following } : {}),
           })
           .catch(() => {});
       };
@@ -958,7 +1139,9 @@ export function Viewer({ slug }: { slug: string }) {
   // Kamera digerakkan sendiri → berhenti; spotlight yang dihentikan tidak menarik lagi sampai peer itu mematikannya.
   const [following, setFollowing] = useState<{ peerId: string; spotlight: boolean } | undefined>(undefined);
   const dismissedSpot = useRef<string | undefined>(undefined);
-  const spot = room.joined && !spotlighting ? spotlightPeer(roomPeers.map((p) => p.peerId), room.presence, room.self) : undefined;
+  // Pertahanan klien: peer yang diiklankan view-only tidak boleh memulai Spotlight untuk editor
+  // (filter otoritatif di sisi server adalah pekerjaan cloud paralel). Akses tak dikenal → perilaku lama.
+  const spot = room.joined && !spotlighting ? spotlightPeer(roomPeers.map((p) => p.peerId), room.presence, room.self, Object.fromEntries(roomPeers.map((p) => [p.peerId, p.access]))) : undefined;
   useEffect(() => {
     if (!spot) {
       dismissedSpot.current = undefined;
@@ -979,6 +1162,19 @@ export function Viewer({ slug }: { slug: string }) {
     if (f.spotlight) dismissedSpot.current = f.peerId;
     setFollowing(undefined);
   }, []);
+  // Siarkan siapa yang kita ikuti (presence `following`) supaya peer itu tahu sedang diikuti.
+  const followingId = following?.peerId;
+  useEffect(() => {
+    if (room.joined) pushPresence({ following: followingId });
+  }, [followingId, room.joined, pushPresence]);
+  /** Peer yang sedang mengikuti kita (Follow atau Spotlight). */
+  const followers = useMemo(() => followersOf(roomPeers, peerPresence, room.self), [roomPeers, peerPresence, room.self]);
+  const followersNote = followersText(followers.map((p) => p.name));
+  // Daftar peer (klik "+N"): semua peer room beserta halamannya, Follow, dan penanda "Following you".
+  const [peerListOpen, setPeerListOpen] = useState(false);
+  useEffect(() => {
+    if (roomPeers.length === 0) setPeerListOpen(false);
+  }, [roomPeers.length]);
   const followedPeer = following ? roomPeers.find((p) => p.peerId === following.peerId) : undefined;
   const followed = following ? peerPresence.get(following.peerId) : undefined;
   // Peer pindah halaman → kita ikut (bila halaman itu ada di dokumen kita).
@@ -1056,7 +1252,9 @@ export function Viewer({ slug }: { slug: string }) {
     }
   }, [index, select]);
 
-  const editable = doc.state === 'ok' && !preview && !offline;
+  // Peserta room lewat link view: tidak ada edit sama sekali (server menolak commit dari viewToken).
+  const viewOnly = selfAccess === 'view';
+  const editable = doc.state === 'ok' && !preview && !offline && !viewOnly;
 
   /** Jalankan snippet viewer; sukses → muat ulang (board tersentuh saja) dan pilih node baru. */
   const runEdit = useCallback(
@@ -2209,9 +2407,11 @@ export function Viewer({ slug }: { slug: string }) {
       if (typingTarget(e) || document.querySelector('.modal-scrim, .menu-layer')) return;
       const v = viewShortcut(e);
       if (!v) return;
+      // Sidebar kiri hanya Page + Assets: ⌥3 (dulu Comments) tidak melakukan apa-apa.
+      if (v.view === 'tab' && (v.tab ?? 0) > 1) return;
       e.preventDefault();
       if (v.view === 'tab') {
-        setLeftTab((['layers', 'assets', 'comments'] as const)[v.tab ?? 0] ?? 'layers');
+        setLeftTab((['layers', 'assets'] as const)[v.tab ?? 0] ?? 'layers');
         // Sidebar kiri terlipat/drawer tertutup → buka dulu supaya tab terlihat (paritas Figma ⌥1/2/3).
         if (sidebars.collapsed.left) toggleSidebar('left', true);
         setLayersOpen(true);
@@ -2317,6 +2517,21 @@ export function Viewer({ slug }: { slug: string }) {
     }),
   );
   const componentEdit = useCallback<ComponentEdit>((label, build, select) => void enqueueComponent(label, build, select), [enqueueComponent]);
+
+  // Esc menutup Version history / Activity (Comments: Esc ditangani kanvas, keluar dari mode komentar).
+  // Hook di atas early return; `closeMenuPanelRef` diisi sesudah closeMenuPanel didefinisikan.
+  const closeMenuPanelRef = useRef<() => void>(() => {});
+  useEffect(() => {
+    if (tab !== 'history' && tab !== 'activity') return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || e.defaultPrevented) return;
+      if (document.querySelector('.modal-scrim, .menu-layer, .peer-list')) return;
+      if (typingTarget(e)) return;
+      closeMenuPanelRef.current();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [tab]);
 
   if (gone || (doc.state === 'error' && doc.notFound)) {
     const archived = gone === 'archived' || (!gone && inArchive);
@@ -2449,6 +2664,25 @@ export function Viewer({ slug }: { slug: string }) {
           return info ? { boardId: info.boardId, nodeId: selectedId, name: info.name } : undefined;
         })()
       : undefined;
+  // Rename file inline (klik dua kali judul di kiri atas). Room bersama tidak bisa di-rename dari sini.
+  const canRenameFile = !room.joined && !preview && !offline;
+  // `fileName` (nama tampilan case-sensitive) dideklarasikan di atas lewat useDocName.
+  const commitTitle = async () => {
+    if (titleEdit === undefined || titleBusy) return;
+    const name = titleEdit.trim();
+    // Nama sama persis (termasuk huruf besar/kecil) → tidak ada yang diubah; beda huruf saja tetap disimpan.
+    if (!name || name === fileName) return setTitleEdit(undefined);
+    setTitleBusy(true);
+    try {
+      await api.renameFile(slug, name);
+      setTitleEdit(undefined);
+    } catch (e) {
+      setToast(fileErrorText(e, 'rename', slugify(name), errorText));
+      setTitleEdit(undefined);
+    } finally {
+      setTitleBusy(false);
+    }
+  };
   const meta = previewDoc
     ? `Previewing rev ${d.rev} · latest ${latestDoc.rev}`
     : fileMeta(histInfo, latestDoc.pages.reduce((n, p) => n + p.children.length, 0), loadedAt, (t) => relativeTime(t, now), harnessLabel);
@@ -2646,7 +2880,6 @@ export function Viewer({ slug }: { slug: string }) {
         onDraftSubmit: submitComment,
         onDraftCancel: () => setCommentDraft(undefined),
       };
-  const openCommentCount = commentThreads.reduce((n, t) => n + (t.status === 'open' ? 1 : 0), 0);
   const pageNameOf = (id: string) => latestDoc.pages.find((p) => p.id === id)?.name;
 
   /** Pilih tab panel; sheet mobile yang collapsed terbuka ke half. */
@@ -2654,10 +2887,22 @@ export function Viewer({ slug }: { slug: string }) {
     setTab(t);
     setSheet(sheetForTab);
   };
+  /** Tutup panel fokus (Comments/Version history/Activity) → kembali ke Design; pratinjau versi ikut berakhir. */
+  const closeMenuPanel = () => {
+    if (tab === 'comments') {
+      // Keluar dari mode komentar: Canvas kembali ke Select → onToolChange mengembalikan tab sebelumnya.
+      setExitComment(Date.now());
+      setCommentMode(false);
+      return;
+    }
+    if (tab === 'history') setPreview(undefined);
+    setTab('design');
+  };
+  closeMenuPanelRef.current = closeMenuPanel;
 
   // Chip peer room (collab story 5): klik = Follow; tombol Spotlight di ujung. Topbar (mobile) dan pojok canvas (desktop).
   const peerChips =
-    roomPeers.length > 0 ? (
+    roomPeers.length > 0 || viewOnly ? (
           <div className="viewer-peer-chips canvas-overlay-ui" title={room.connected ? 'Room peers' : 'Reconnecting to room…'}>
             {roomPeers.slice(0, PEER_CHIPS_MAX).map((p) => {
               const on = following?.peerId === p.peerId;
@@ -2675,17 +2920,60 @@ export function Viewer({ slug }: { slug: string }) {
                 </button>
               );
             })}
-            {roomPeers.length > PEER_CHIPS_MAX && <span className="peer-chip more">+{roomPeers.length - PEER_CHIPS_MAX}</span>}
-            <button
-              type="button"
-              className={`peer-spotlight${spotlighting ? ' on' : ''}`}
-              aria-pressed={spotlighting}
-              title={spotlighting ? 'Stop spotlight' : 'Spotlight me: ask everyone to follow your view'}
-              onClick={() => setSpotlighting((v) => !v)}
-            >
-              <Icon name="radio" size={14} />
-              {spotlighting && <span>Spotlighting</span>}
-            </button>
+            {roomPeers.length > PEER_CHIPS_MAX && (
+              <button
+                type="button"
+                className="peer-chip more"
+                aria-haspopup="dialog"
+                aria-expanded={peerListOpen}
+                title="Everyone in this room"
+                aria-label={`Show all ${roomPeers.length} people in this room`}
+                onClick={() => setPeerListOpen((v) => !v)}
+              >
+                +{roomPeers.length - PEER_CHIPS_MAX}
+              </button>
+            )}
+            {viewOnly && (
+              <span className="peer-view-only" title="You joined with a view link. Ask for an edit link to make changes.">
+                <Icon name="eye" size={12} />
+                View only
+              </span>
+            )}
+            {followersNote && (
+              <span className="peer-followers" role="status" aria-label={followersNote} title={followersNote}>
+                <Icon name="eye" size={12} />
+                {/* Desktop: kalimat; mobile (topbar sempit): jumlah saja. */}
+                <span className="peer-followers-text">{followers.length === 1 ? followersNote : `${followers.length} following`}</span>
+                <span className="peer-followers-count">{followers.length}</span>
+              </span>
+            )}
+            {!viewOnly && (
+              <button
+                type="button"
+                className={`peer-spotlight${spotlighting ? ' on' : ''}`}
+                aria-pressed={spotlighting}
+                title={spotlighting ? 'Stop spotlight' : 'Spotlight me: ask everyone to follow your view'}
+                onClick={() => setSpotlighting((v) => !v)}
+              >
+                <Icon name="radio" size={14} />
+                {spotlighting && <span>Spotlighting</span>}
+              </button>
+            )}
+            {peerListOpen && (
+              <PeerList
+                peers={roomPeers}
+                presence={peerPresence}
+                pages={current?.pages ?? []}
+                pageId={pageId}
+                followers={followers}
+                following={following?.peerId}
+                onFollow={(id) => {
+                  if (following?.peerId === id) stopFollowing();
+                  else setFollowing({ peerId: id, spotlight: false });
+                }}
+                onClose={() => setPeerListOpen(false)}
+              />
+            )}
           </div>
     ) : null;
 
@@ -2696,15 +2984,15 @@ export function Viewer({ slug }: { slug: string }) {
           <Icon name="chevronLeft" size={18} />
         </a>
         <button type="button" className="viewer-topbar-file" aria-label="Layers and pages" aria-expanded={layersOpen} onClick={() => setLayersOpen((v) => !v)}>
-          <span className="viewer-topbar-title">{slug}</span>
+          <span className="viewer-topbar-title">{fileName}</span>
           <span className="viewer-topbar-page">{previewDoc ? `Previewing rev ${d.rev}` : page?.name}</span>
         </button>
         {/* Chip peer room (collab story 5): bulat = manusia, kotak = agen; maks. 3 lalu "+N". */}
         {peerChips}
-        <button type="button" className={`viewer-topbar-btn${tab === 'history' ? ' active' : ''}`} aria-label="History" title="History" onClick={() => openTab('history')}>
+        <button type="button" className={`viewer-topbar-btn${tab === 'history' ? ' active' : ''}`} aria-label="Version history" title="Version history" onClick={() => openTab('history')}>
           <Icon name="history" size={18} />
         </button>
-        <button type="button" className="viewer-topbar-share" onClick={() => setShareOpen(true)} disabled={preview !== undefined}>
+        <button type="button" className="viewer-topbar-share" onClick={() => setShareTab('collab')} disabled={preview !== undefined}>
           <Icon name="link" size={14} />
           Share
         </button>
@@ -2712,9 +3000,31 @@ export function Viewer({ slug }: { slug: string }) {
       <aside className="layers-panel" tabIndex={-1}>
         <div className="file-header">
           <div className="file-row">
-            <div className="file-title" title={slug}>
-              {slug}
-            </div>
+            {titleEdit !== undefined ? (
+              <input
+                className="file-title-input"
+                aria-label="File name"
+                value={titleEdit}
+                autoFocus
+                onFocus={(e) => e.currentTarget.select()}
+                onChange={(e) => setTitleEdit(e.currentTarget.value)}
+                onKeyDown={(e) => {
+                  e.stopPropagation();
+                  if (e.key === 'Enter') void commitTitle();
+                  else if (e.key === 'Escape') setTitleEdit(undefined);
+                }}
+                onBlur={() => void commitTitle()}
+                disabled={titleBusy}
+              />
+            ) : (
+              <div
+                className="file-title"
+                title={canRenameFile ? `${fileName} · Double-click to rename` : fileName}
+                onDoubleClick={() => canRenameFile && setTitleEdit(fileName)}
+              >
+                {fileName}
+              </div>
+            )}
             <button
               type="button"
               className="file-menu-btn"
@@ -2729,24 +3039,27 @@ export function Viewer({ slug }: { slug: string }) {
               <Icon name="chevronDown" size={13} />
             </button>
           </div>
-          <div className="file-meta" title={`Rev ${latestDoc.rev}`}>
-            {meta}
+          {/* Project tempat file ini berada (file tanpa project = Drafts); room bersama → host sync server. */}
+          <div className="file-meta" title={previewDoc ? meta : room.joined ? 'Shared room' : `Project: ${projectName}`}>
+            {previewDoc ? (
+              meta
+            ) : (
+              <>
+                <Icon name={room.joined ? 'radio' : 'folder'} size={11} />
+                <span>{room.joined ? 'Shared room' : projectName}</span>
+              </>
+            )}
           </div>
         </div>
         <div className="panel-tabs" role="tablist">
           <button type="button" role="tab" aria-selected={leftTab === 'layers'} className={`panel-tab${leftTab === 'layers' ? ' active' : ''}`} onClick={() => setLeftTab('layers')}>
-            Layers
+            Page
           </button>
           <button type="button" role="tab" aria-selected={leftTab === 'assets'} className={`panel-tab${leftTab === 'assets' ? ' active' : ''}`} onClick={() => setLeftTab('assets')}>
             Assets
           </button>
-          <button type="button" role="tab" aria-selected={leftTab === 'comments'} className={`panel-tab${leftTab === 'comments' ? ' active' : ''}`} onClick={() => setLeftTab('comments')}>
-            Comments {openCommentCount > 0 && <span className="tab-badge">{openCommentCount}</span>}
-          </button>
         </div>
-        {leftTab === 'comments' ? (
-          <CommentsPanel threads={commentThreads} currentPageId={page?.id ?? ''} showResolved={showResolved} onShowResolved={setShowResolved} onOpen={openCommentThread} nameOf={nameOf} pageNameOf={pageNameOf} disabled={preview !== undefined} />
-        ) : leftTab === 'assets' ? (
+        {leftTab === 'assets' ? (
           <div className="layer-tree assets">
             {/* Komponen lokal (epic komponen story 4, desain C2xbUQ): klik = pilih master, + = sisip instance, drag = drop ke canvas. */}
             <div className="assets-components">
@@ -2866,7 +3179,7 @@ export function Viewer({ slug }: { slug: string }) {
             </span>
             <AddLayerButton disabled={!editable} disabledReason={preview ? 'Not available while previewing a version' : 'lakard is offline'} hasBoard={realBoards.length > 0} onPick={onMenuInsert} onImportUrl={() => setImportUrlOpen(true)} />
           </div>
-          {pageKids.length === 0 ? <div className="muted-note">No layers yet</div> : <LayerTree key={page?.id} nodes={treeBoards} kinds={components?.kinds} missing={missingMasters} selectedId={selectedId} selectedIds={selection} selectedPath={selectedInfo} index={index} onSelect={select} onToggle={toggleSelect} onMenu={openLayerMenu} marks={preview ? undefined : marks} renaming={renaming} onRename={renameLayer} onRenameEnd={() => setRenaming(undefined)} onStartRename={editable && !preview ? setRenaming : undefined} onHover={setLayerHover} onDropLayer={editable && !preview ? dropLayer : undefined} onLayerState={editable && !preview ? toggleLayerState : undefined} />}
+          {pageKids.length === 0 ? <div className="muted-note">No layers yet</div> : <LayerTree key={page?.id} nodes={treeBoards} kinds={components?.kinds} missing={missingMasters} selectedId={selectedId} selectedIds={selection} selectedPath={selectedInfo} index={index} onSelect={select} onToggle={toggleSelect} onMenu={openLayerMenu} marks={preview ? undefined : marks} renaming={renaming} onRename={renameLayer} onRenameEnd={() => setRenaming(undefined)} onStartRename={editable && !preview ? setRenaming : undefined} onHover={setLayerHover} onDropLayer={editable && !preview ? dropLayer : undefined} onLayerState={editable && !preview ? toggleLayerState : undefined} peers={preview ? undefined : peerLayers} />}
         </div>
           </>
         )}
@@ -2917,6 +3230,11 @@ export function Viewer({ slug }: { slug: string }) {
         shareBadge={shareBadge}
         leadingActions={<SidebarToggle side="right" collapsed={sidebars.collapsed.right} onToggle={() => toggleSidebar('right')} />}
         actions={peerChips}
+        trailingActions={
+          <button type="button" className="canvas-share-btn canvas-overlay-ui" onClick={() => setShareTab('collab')} title="Invite people to this file">
+            Share
+          </button>
+        }
         canUndo={editable && undoDepth.undo > 0}
         canRedo={editable && undoDepth.redo > 0}
         onUndo={undo}
@@ -2933,7 +3251,12 @@ export function Viewer({ slug }: { slug: string }) {
         preview={canvasPreview}
         editable={editable}
         onInsert={onCanvasInsert}
-        onToolChange={(t) => setFrameTool(t === 'frame')}
+        onToolChange={(t) => {
+          setFrameTool(t === 'frame');
+          setCommentMode(t === 'comment');
+        }}
+        commentRequest={commentRequest}
+        exitComment={exitComment}
         toolRef={canvasTool}
         onToast={showActionToast}
         stale={offline ? relativeTime(lastSync.current, now) : undefined}
@@ -2973,7 +3296,14 @@ export function Viewer({ slug }: { slug: string }) {
         }
       />
 
-      <BottomSheet state={sheet} onState={setSheet} tabs={panelTabs(tab)} tab={tab} onTab={openTab}>
+      <BottomSheet
+        state={sheet}
+        onState={setSheet}
+        tabs={panelTabs(tab)}
+        tab={tab}
+        onTab={openTab}
+        {...(MENU_PANELS.has(tab) ? { onClose: closeMenuPanel, closeLabel: `Close ${tab === 'history' ? 'version history' : tab}` } : {})}
+      >
         <div className="panel-body" tabIndex={-1}>
           {tab === 'design' && frameTool && editable && <FramePresetsPanel onPick={onFramePreset} onToast={showActionToast} />}
           {tab === 'design' && !(frameTool && editable) && (
@@ -3005,6 +3335,9 @@ export function Viewer({ slug }: { slug: string }) {
               onToast={showActionToast}
             />
           )}
+          {tab === 'comments' && (
+            <CommentsPanel threads={commentThreads} currentPageId={page?.id ?? ''} showResolved={showResolved} onShowResolved={setShowResolved} onOpen={openCommentThread} nameOf={nameOf} pageNameOf={pageNameOf} disabled={preview !== undefined} />
+          )}
           {tab === 'prototype' && <PrototypePanel slug={slug} doc={latestDoc} selection={selection} editable={editable} onCommit={commitOps} />}
           {tab === 'activity' && <ActivityPanel views={views} connected={activity.connected} offline={offline} follow={follow} onFollow={setFollow} nameOf={nameOf} onLocate={locate} />}
           {tab === 'history' && (
@@ -3017,6 +3350,8 @@ export function Viewer({ slug }: { slug: string }) {
                 setRestoreError(undefined);
                 setRestoreAsk(entry);
               }}
+              canSave={!preview && !offline && !room.joined}
+              saveRequest={saveVersionRequest}
             />
           )}
         </div>
@@ -3036,7 +3371,10 @@ export function Viewer({ slug }: { slug: string }) {
       {!preview && <GridTrackOverlay />}
       {toast && <Toast toast={toast} onClose={closeToast} />}
       {codeExport && !preview && <CodeExportDialog doc={latestDoc} nodeId={codeExport.id} initialTarget={codeExport.target} onClose={() => setCodeExport(undefined)} />}
-      {shareOpen && !preview && <ShareDialog slug={slug} onClose={() => setShareOpen(false)} />}
+      {shareTab === 'snapshot' && !preview && <ShareDialog slug={slug} onTab={setShareTab} onClose={() => setShareTab(undefined)} />}
+      {shareTab === 'collab' && !preview && (
+        <CollabShareDialog key={slug} slug={slug} isRoom={room.joined} people={sharePeople} initialAccess={shareAccess} onTab={setShareTab} onClose={() => setShareTab(undefined)} />
+      )}
       {cssImportOpen && !preview && (
         <ImportCssDialog
           doc={latestDoc}
@@ -3083,6 +3421,7 @@ export function Viewer({ slug }: { slug: string }) {
                 }
           }
           onExportCode={preview ? undefined : editMenu.ids.length === 1 ? () => editMenu.ids[0] !== undefined && openCodeExport(editMenu.ids[0]) : null}
+          onAddComment={editable && !preview ? () => setCommentRequest({ x: editMenu.x, y: editMenu.y, n: Date.now() }) : undefined}
           onSection={
             preview || !editable || !editMenu.ids.some((id) => realBoards.some((b) => b.id === id))
               ? undefined
@@ -3173,7 +3512,10 @@ function LayerTree({
   onHover,
   onDropLayer,
   onLayerState,
+  peers,
 }: {
+  /** Peer room yang memilih/mengedit tiap node (titik warna peer di ujung baris, ala Figma). */
+  peers?: ReadonlyMap<string, readonly LayerPeer[]> | undefined;
   /** Tombol mata/gembok saat hover baris (Figma): toggle hidden/locked node tersimpan. */
   onLayerState?: ((id: string, kind: 'hide' | 'lock') => void) | undefined;
   /** Dobel-klik nama baris (Figma): mulai rename inline baris itu. */
@@ -3381,6 +3723,18 @@ function LayerTree({
         {typeof tag === 'string' && tag !== '' && <span className="layer-tag">{`<${tag}>`}</span>}
         {/* Kunci per execute: execute berikutnya pada node yang sama memutar ulang pudar titik. */}
         {(mark === 'agent' || mark === 'changed') && <i key={m?.key ?? mark} className="layer-agent-dot" aria-hidden="true" />}
+        {(() => {
+          const here = peers?.get(n.id);
+          if (!here?.length) return null;
+          const label = here.map((p) => `${p.name} is ${p.editing ? 'editing' : 'selecting'} this layer`).join('. ');
+          return (
+            <span className="layer-peers" role="img" aria-label={label} title={label}>
+              {here.slice(0, 3).map((p) => (
+                <i key={p.peerId} className={`layer-peer ${p.color}${p.editing ? ' editing' : ''}`} />
+              ))}
+            </span>
+          );
+        })()}
         {onLayerState && n.type !== 'board' && !n.id.includes('/') && (
           <span className="layer-state">
             <button type="button" className={`layer-state-btn${isLocked ? ' on' : ''}`} aria-label={isLocked ? `Unlock ${n.name}` : `Lock ${n.name}`} title={isLocked ? 'Unlock' : 'Lock'} onClick={(e) => (e.stopPropagation(), onLayerState(n.id, 'lock'))}>

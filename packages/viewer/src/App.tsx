@@ -16,6 +16,7 @@ import { api, connection, type AuthStatus } from './api';
 import { onLocalSignOut, sessionExpired, shouldShowGate } from './cloudAuth';
 import { Dashboard } from './Dashboard';
 import { CONNECTIONS_HASH, docHash, parseRoute, type Route } from './files';
+import { useDocName } from './docNames';
 import { JoinRoomDialog } from './JoinRoomDialog';
 import { attachFocusReporter, windowActivate } from './focusSync';
 import { NewFileDialog } from './NewFileDialog';
@@ -129,11 +130,13 @@ export function App() {
     if (route.name === 'join' && (route.server !== undefined || route.token !== undefined)) replaceHash('#/join');
   }, [route]);
 
+  // Judul jendela memakai nama tampilan file (case-sensitive), bukan slug.
+  const routeDocName = useDocName(route.name === 'viewer' || route.name === 'present' ? route.slug : '');
   useEffect(() => {
-    const titles: Record<Route['name'], string> = { recents: 'Lakar', files: 'Files · Lakar', archive: 'Archive · Lakar', settings: 'Settings · Lakar', connections: 'Connections · Lakar', updates: 'Updates · Lakar', changelog: 'Changelog · Lakar', join: 'Join room · Lakar', viewer: 'Lakar', present: 'Lakar' };
+    const titles: Record<Route['name'], string> = { recents: 'Lakar', files: 'Projects · Lakar', archive: 'Archive · Lakar', settings: 'Settings · Lakar', connections: 'Connections · Lakar', updates: 'Updates · Lakar', changelog: 'Changelog · Lakar', join: 'Join room · Lakar', viewer: 'Lakar', present: 'Lakar' };
     // Halaman folder (`#/files/<id>`): Dashboard mengganti judul dengan nama folder setelah folder dimuat.
-    document.title = route.name === 'viewer' || route.name === 'present' ? `${route.slug} · Lakar` : titles[route.name];
-  }, [route]);
+    document.title = route.name === 'viewer' || route.name === 'present' ? `${routeDocName} · Lakar` : titles[route.name];
+  }, [route, routeDocName]);
 
   /** Terapkan daftar tab baru; `navigate` → tampilkan `next` (Dashboard bila undefined) tanpa entri history baru. */
   const apply = useCallback((next: string[], navigate: boolean, slug: string | undefined) => {

@@ -1040,6 +1040,8 @@ export function useCanvasEdit({
   const overlay: ReactNode[] = [];
   // Seleksi peer digambar lebih dulu (di bawah seleksi kita). Satu outline per node, tag nama di node pertama.
   // Node yang di-lock peer (sedang diedit) didahulukan: outline tebal dan tag "editing" menempel di sana.
+  // Beberapa peer menandai node yang sama → tag mereka berderet di satu baris (yang mengedit di depan), tidak menumpuk.
+  const peerTags = new Map<string, { s: { left: number; top: number }; tags: { key: string; color: string; text: string; editing: boolean }[] }>();
   for (const p of peerSelections ?? []) {
     const locked = new Set(p.locks ?? []);
     const ids = [...locked, ...p.ids.filter((id) => !locked.has(id))];
@@ -1052,13 +1054,23 @@ export function useCanvasEdit({
       overlay.push(<div key={`peer:${p.key}:${id}`} className={`peer-selection ${p.color}${isLocked ? ' locked' : ''}`} style={s} aria-hidden="true" />);
       if (!tagged) {
         tagged = true;
-        overlay.push(
-          <span key={`peer-tag:${p.key}`} className={`peer-selection-tag ${p.color}`} style={{ left: s.left, top: s.top }} aria-hidden="true">
-            {isLocked ? `${p.name} · editing` : p.name}
-          </span>,
-        );
+        const at = peerTags.get(id) ?? { s: { left: s.left, top: s.top }, tags: [] };
+        at.tags.push({ key: p.key, color: p.color, text: isLocked ? `${p.name} · editing` : p.name, editing: isLocked });
+        peerTags.set(id, at);
       }
     }
+  }
+  for (const [id, { s, tags }] of peerTags) {
+    tags.sort((a, b) => Number(b.editing) - Number(a.editing));
+    overlay.push(
+      <span key={`peer-tags:${id}`} className="peer-selection-tags" style={{ left: s.left, top: s.top }} aria-hidden="true">
+        {tags.map((t) => (
+          <span key={t.key} className={`peer-selection-tag ${t.color}`}>
+            {t.text}
+          </span>
+        ))}
+      </span>,
+    );
   }
   if (active && !pathEditing) {
     const reorder = gesture?.kind === 'reorder' ? gesture : undefined;

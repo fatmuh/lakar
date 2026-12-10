@@ -74,6 +74,7 @@ import { registerAuthRoutes } from './auth.js';
 import { OnboardingStore } from './onboarding.js';
 import { SessionStore } from './session.js';
 import { registerShareRoutes, revokeSharesForSlug, type ShareRoutesOptions } from './share.js';
+import { registerRoomShareRoutes } from './room-share.js';
 import { registerVisualDiffRoutes } from './visual-diff.js';
 import { VideoTimingShape, videoSettings } from './video.js';
 import { HugHeights } from './hug-heights.js';
@@ -1177,6 +1178,8 @@ export function buildServer({
   registerAuthRoutes(app, { store: cloudSession, onboarding, activity, port: boundPort });
   // Share-link snapshot v1 (spec-collab-cloud story 1): upload doc + PNG per board ke @lakar/api.
   registerShareRoutes(app, shareOpts);
+  // Share kolaborasi live (tombol Share): file lokal → room @lakar/sync, link undangan edit/view.
+  registerRoomShareRoutes(app, { docs, store, rooms, session: cloudSession, activity, dataDir: config.dataDir });
   registerVisualDiffRoutes(app, { docs, store, render, activeDoc, assertIcons, rooms });
   registerCodeExportRoutes(app, { docs, sessions, icons, rooms, bundle: { dataDir: config.dataDir, fonts } });
   registerConnectionRoutes(app, {

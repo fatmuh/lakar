@@ -229,7 +229,8 @@ describe('Viewer — Copy as PNG', () => {
     d.on('GET', `/viewer/docs/${SLUG}/history`, () => ({
       entries: [
         { rev: 2, description: 'Add card', opsSummary: '', opCount: 1, at: new Date().toISOString(), session: 's1', snapshot: true },
-        { rev: 1, description: 'Seed', opsSummary: '', opCount: 1, at: new Date().toISOString(), session: 's1', snapshot: true },
+        // Satu jam sebelumnya: checkpoint autosave tersendiri (jeda ≥ 30 menit), jadi bisa dipratinjau.
+        { rev: 1, description: 'Seed', opsSummary: '', opCount: 1, at: new Date(Date.now() - 3_600_000).toISOString(), session: 's1', snapshot: true },
       ],
     }));
     d.on('GET', `/viewer/docs/${SLUG}/revs/1`, () => ({ doc: makeDoc(1) }));

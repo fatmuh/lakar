@@ -4,6 +4,7 @@
 // snap ke state terdekat, pointercancel → kembali ke state semula; tap grabber → collapsed ↔ half (full → half). Tinggi yang tampil ditulis ke `--sheet-h` pada
 // elemen induk (.viewer) supaya toolbar kanvas dan toast duduk di atas sheet.
 import { useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
+import { Icon } from './icons';
 import { grabberTap, sheetHeights, snapSheet, type SheetState } from './sheet';
 
 /** Sama dengan media query mobile di app.css (lihat juga konstanta tinggi di sheet.ts). */
@@ -20,6 +21,8 @@ export function BottomSheet<T extends string>({
   tabs,
   tab,
   onTab,
+  onClose,
+  closeLabel = 'Close',
   children,
 }: {
   state: SheetState;
@@ -27,6 +30,9 @@ export function BottomSheet<T extends string>({
   tabs: readonly SheetTab<T>[];
   tab: T;
   onTab: (t: T) => void;
+  /** Ada → tombol × di ujung strip tab (panel fokus seperti Comments/Version history; Esc juga menutup). */
+  onClose?: (() => void) | undefined;
+  closeLabel?: string;
   children: ReactNode;
 }) {
   const ref = useRef<HTMLElement>(null);
@@ -117,6 +123,11 @@ export function BottomSheet<T extends string>({
             {t.label}
           </button>
         ))}
+        {onClose && (
+          <button type="button" className="icon-btn panel-tabs-close" aria-label={closeLabel} title={`${closeLabel} (Esc)`} onClick={onClose}>
+            <Icon name="x" size={14} />
+          </button>
+        )}
       </div>
       {children}
     </aside>

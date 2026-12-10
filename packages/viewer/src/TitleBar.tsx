@@ -3,6 +3,7 @@
 // dependensi @tauri-apps/api); macOS memakai traffic lights native (titleBarStyle Overlay) → padding kiri.
 // Nama file TitleBar.tsx (bukan Tabs.tsx): tabs.ts sudah ada dan sistem file Windows/macOS tidak membedakan huruf besar.
 import { useEffect, useRef, useState, type MouseEvent } from 'react';
+import { useDocName } from './docNames';
 import { docHash } from './files';
 import { Icon } from './icons';
 
@@ -62,6 +63,28 @@ function WindowControls({ win }: { win: TauriWindow }) {
   );
 }
 
+/** Tab dokumen: label = nama tampilan file (case-sensitive), slug sebagai cadangan. */
+function DocTab({ slug, active, onClose, onAuxClick }: { slug: string; active: boolean; onClose: (slug: string) => void; onAuxClick: (e: MouseEvent<HTMLElement>) => void }) {
+  const name = useDocName(slug);
+  return (
+    <span
+      className={`tab doc${active ? ' active' : ''}`}
+      title={name}
+      // Klik tengah: cegah autoscroll di mousedown, tutup di auxclick.
+      onMouseDown={(e) => e.button === 1 && e.preventDefault()}
+      onAuxClick={onAuxClick}
+    >
+      <a className="tab-link" href={docHash(slug)} aria-current={active ? 'page' : undefined}>
+        <Icon name="file" size={14} />
+        <span className="tab-label">{name}</span>
+      </a>
+      <button type="button" className="tab-close" aria-label={`Close ${name}`} onClick={() => onClose(slug)}>
+        <Icon name="x" size={12} />
+      </button>
+    </span>
+  );
+}
+
 export function TitleBar({
   tabs,
   active,
@@ -104,22 +127,7 @@ export function TitleBar({
             <span>Dashboard</span>
           </a>
           {tabs.map((slug) => (
-            <span
-              key={slug}
-              className={`tab doc${slug === active ? ' active' : ''}`}
-              title={slug}
-              // Klik tengah: cegah autoscroll di mousedown, tutup di auxclick.
-              onMouseDown={(e) => e.button === 1 && e.preventDefault()}
-              onAuxClick={middleClose(slug)}
-            >
-              <a className="tab-link" href={docHash(slug)} aria-current={slug === active ? 'page' : undefined}>
-                <Icon name="file" size={14} />
-                <span className="tab-label">{slug}</span>
-              </a>
-              <button type="button" className="tab-close" aria-label={`Close ${slug}`} onClick={() => onClose(slug)}>
-                <Icon name="x" size={12} />
-              </button>
-            </span>
+            <DocTab key={slug} slug={slug} active={slug === active} onClose={onClose} onAuxClick={middleClose(slug)} />
           ))}
         </nav>
       )}

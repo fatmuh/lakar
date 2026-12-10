@@ -99,9 +99,14 @@ const RenameBody = z.object({ name: NameField }).strict();
 const DeleteQuery = z.object({ archived: z.enum(['true', 'false']).optional() }).strict();
 const RestoreBody = z.object({ rev: z.number().int().nonnegative(), baseRev: z.number().int().nonnegative().optional() }).strict();
 const VersionBody = z
-  .object({ name: z.string().trim().min(1, 'name wajib').max(100, 'name maks 100 karakter'), rev: z.number().int().min(1).optional() })
+  .object({
+    name: z.string().trim().min(1, 'name wajib').max(100, 'name maks 100 karakter'),
+    // Deskripsi versi (paritas Figma "Save to version history"): opsional; kosong = tanpa deskripsi.
+    description: z.string().trim().max(1000, 'description maks 1000 karakter').optional(),
+    rev: z.number().int().min(1).optional(),
+  })
   .strict();
-const VERSION_HINT = "kirim {name, rev?} — rev default = revisi terkini; nama menempel ke satu rev dan mem-pin snapshotnya";
+const VERSION_HINT = "kirim {name, description?, rev?} — rev default = revisi terkini; nama menempel ke satu rev dan mem-pin snapshotnya";
 const REV_PARAM = /^(0|[1-9]\d{0,9})$/;
 const FolderNameBody = z.object({ name: z.string().max(200, 'name maks 200 karakter') }).strict();
 const MoveBody = z.object({ slug: z.string(), folder: z.string().nullable() }).strict();
@@ -265,6 +270,8 @@ export function registerFileRoutes(
         }
         await store.dropOrphanHistory(slug);
         await store.commit(slug, doc, entry);
+        // Nama tampilan apa adanya (case-sensitive, mis. "My Landing"); slug tetap kebab-case huruf kecil.
+        await store.writeName(slug, body.name);
         docs.set(slug, doc);
         // Keanggotaan sisa file lama yang dihapus dari luar tidak boleh menempel ke file baru.
         await keepFolders(`create ${slug}`, (f) => f.onRemoved(slug));
@@ -280,10 +287,17 @@ export function registerFileRoutes(
     const from = req.params.slug;
     checkSlug(from);
     roomGuard(from);
-    const to = slugOf(parse(RenameBody, req.body, 'kirim {name}').name);
+    const name = parse(RenameBody, req.body, 'kirim {name}').name;
+    const to = slugOf(name);
     const data = await locked([from, to], async () => {
       await mustExist(from);
-      if (to === from) return { slug: to, from };
+      if (to === from) {
+        // Slug sama (mis. hanya beda huruf besar/kecil): cukup nama tampilannya yang berubah.
+        await writeBackMemoryOnly(from);
+        const before = await store.readName(from);
+        await store.writeName(from, name);
+        return { slug: to, from, renamed: before !== (await store.readName(from)) };
+      }
       if (await taken(to)) throw new LakarError('CONFLICT', `dokumen ${to} sudah ada`, { hint: 'pilih nama lain' });
       if (await store.exists(to, true)) throw new LakarError('CONFLICT', `dokumen ${to} sudah ada di arsip`, { hint: 'pilih nama lain, atau hapus file arsip itu dulu' });
       await writeBackMemoryOnly(from);
@@ -292,11 +306,12 @@ export function registerFileRoutes(
       docs.delete(from);
       if (mem) docs.set(to, mem);
       sessions.retarget(from, to);
+      await store.writeName(to, name);
       await keepFolders(`rename ${from}→${to}`, (f) => f.onRenamed(from, to));
-      return { slug: to, from };
+      return { slug: to, from, renamed: true };
     });
-    if (data.slug !== data.from) notify(req.headers, { kind: 'rename', slug: data.slug, from: data.from });
-    return reply.code(200).send({ ok: true, data });
+    if (data.renamed) notify(req.headers, { kind: 'rename', slug: data.slug, from: data.from });
+    return reply.code(200).send({ ok: true, data: { slug: data.slug, from: data.from } });
   });
 
   // Duplicate: `<slug>-copy` (atau `-copy-2`, …), id dokumen baru, rev 0, riwayat baru "Duplicated from <slug>".
@@ -313,6 +328,8 @@ export function registerFileRoutes(
         const copy: LakarDocument = { ...structuredClone(src), id: IdAllocator.forDocument(src).next(), rev: 0 };
         await store.dropOrphanHistory(slug);
         await store.commit(slug, copy, historyEntry(0, `Duplicated from ${from}`));
+        const srcName = await store.readName(from);
+        if (srcName) await store.writeName(slug, `${srcName} copy`);
         await keepFolders(`duplicate ${from}→${slug}`, (f) => f.onDuplicated(from, slug));
         return { slug, rev: 0 };
       });
@@ -443,14 +460,14 @@ export function registerFileRoutes(
   app.post<{ Params: { slug: string } }>('/viewer/docs/:slug/versions', async (req, reply) => {
     const { slug } = req.params;
     checkSlug(slug);
-    const { name, rev } = parse(VersionBody, req.body, VERSION_HINT);
+    const { name, description, rev } = parse(VersionBody, req.body, VERSION_HINT);
     const doc = docs.get(slug) ?? (await peekDocument(store, slug));
     if (!doc) throw notFound(`dokumen ${slug} tidak ada`, 'pakai slug dari GET /viewer/docs');
     const target = rev ?? doc.rev;
     if (target > doc.rev) {
       throw new LakarError('SCHEMA_INVALID', `rev ${target} belum ada (rev terkini ${doc.rev})`, { hint: 'tag hanya bisa menempel ke rev yang sudah ada' });
     }
-    const tag = await docLocks.run(slug, () => store.addVersionTag(slug, target, name));
+    const tag = await docLocks.run(slug, () => store.addVersionTag(slug, target, name, description || undefined));
     return reply.code(200).send({ ok: true, data: tag });
   });
 
@@ -564,7 +581,10 @@ export function registerFileRoutes(
     for (const { slug, mtimeMs } of await store.listArchive()) {
       try {
         const doc = await peekDocument(store, slug, true);
-        if (doc) out.push(summarize(slug, doc, mtimeMs));
+        if (doc) {
+          const name = await store.readName(slug, true);
+          out.push({ ...summarize(slug, doc, mtimeMs), ...(name ? { name } : {}) });
+        }
       } catch (e) {
         log(`lakard: arsip melewati ${slug}.lakar.json: ${errorMessage(e)}`);
       }

@@ -4,7 +4,7 @@
 import { useEffect, useRef, useState, type DragEvent, type MouseEvent } from 'react';
 import { api, ApiError, errorText, type Folder } from './api';
 import { Menu, type Item } from './FileMenu';
-import { fileErrorText, folderHash, folderMeta, memberOf } from './files';
+import { DRAFTS_NAME, fileErrorText, folderHash, folderMeta, memberOf } from './files';
 import { Icon } from './icons';
 import { Modal } from './NewFileDialog';
 
@@ -59,12 +59,15 @@ export function FolderItem({
   menuOpen,
   onMenu,
   onDropFile,
+  icon = 'folder',
 }: {
   folder: Folder;
   count: number;
   menuOpen: boolean;
-  onMenu: (x: number, y: number) => void;
+  /** Tanpa ini (project Drafts bawaan) kartu tidak punya menu: tidak bisa di-rename atau dihapus. */
+  onMenu?: ((x: number, y: number) => void) | undefined;
   onDropFile: (slug: string) => void;
+  icon?: 'folder' | 'file';
 }) {
   const drop = useDropTarget(onDropFile);
   // Kartu folder bukan tombol: tautan nama memegang fokus (Enter membuka, Shift F10 menu); tombol "…" saudaranya.
@@ -76,22 +79,22 @@ export function FolderItem({
       }}
       onContextMenu={(e) => {
         e.preventDefault();
-        onMenu(e.clientX, e.clientY);
+        onMenu?.(e.clientX, e.clientY);
       }}
       {...drop.props}
     >
       <span className="folder-icon">
-        <Icon name="folder" size={16} />
+        <Icon name={icon} size={16} />
       </span>
       <span className="folder-info">
         <a
           className="folder-name folder-link"
           href={folderHash(folder.id)}
-          aria-label={`Folder ${folder.name}, ${folderMeta(count)}`}
-          aria-keyshortcuts="Enter Shift+F10"
+          aria-label={`Project ${folder.name}, ${folderMeta(count)}`}
+          aria-keyshortcuts={onMenu ? 'Enter Shift+F10' : 'Enter'}
           onClick={(e) => e.stopPropagation()}
           onKeyDown={(e) => {
-            if (e.key === 'ContextMenu' || (e.key === 'F10' && e.shiftKey)) {
+            if (onMenu && (e.key === 'ContextMenu' || (e.key === 'F10' && e.shiftKey))) {
               e.preventDefault();
               const r = (e.currentTarget.closest('.folder-item') ?? e.currentTarget).getBoundingClientRect();
               onMenu(r.left + 16, r.top + 16);
@@ -104,20 +107,22 @@ export function FolderItem({
           {folderMeta(count)}
         </span>
       </span>
-      <button
-        type="button"
-        className="icon-btn more-btn"
-        aria-label={`Actions for folder ${folder.name}`}
-        aria-haspopup="menu"
-        title="Folder actions (Shift+F10)"
-        onClick={(e: MouseEvent<HTMLElement>) => {
-          e.stopPropagation();
-          const r = e.currentTarget.getBoundingClientRect();
-          onMenu(r.left, r.bottom + 4);
-        }}
-      >
-        <Icon name="ellipsis" size={15} />
-      </button>
+      {onMenu && (
+        <button
+          type="button"
+          className="icon-btn more-btn"
+          aria-label={`Actions for project ${folder.name}`}
+          aria-haspopup="menu"
+          title="Project actions (Shift+F10)"
+          onClick={(e: MouseEvent<HTMLElement>) => {
+            e.stopPropagation();
+            const r = e.currentTarget.getBoundingClientRect();
+            onMenu(r.left, r.bottom + 4);
+          }}
+        >
+          <Icon name="ellipsis" size={15} />
+        </button>
+      )}
     </div>
   );
 }
@@ -130,13 +135,13 @@ export const validFolderName = (name: string) => {
 
 /** Dialog New folder / Rename folder. Nama bentrok (tanpa peka huruf besar) ditolak sebelum dikirim. */
 export function FolderNameDialog({ folder, folders, onClose }: { folder?: Folder; folders: readonly Folder[]; onClose: () => void }) {
-  const [name, setName] = useState(folder?.name ?? 'Untitled folder');
+  const [name, setName] = useState(folder?.name ?? 'Untitled project');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | undefined>(undefined);
   const trimmed = name.trim();
   const clash = folders.find((f) => f.id !== folder?.id && f.name.toLowerCase() === trimmed.toLowerCase());
   const ok = validFolderName(name) && !clash && !busy;
-  const title = folder ? 'Rename folder' : 'New folder';
+  const title = folder ? 'Rename project' : 'New project';
   const submit = async () => {
     if (!ok) return;
     if (folder && trimmed === folder.name) return onClose();
@@ -147,7 +152,7 @@ export function FolderNameDialog({ folder, folders, onClose }: { folder?: Folder
       else await api.createFolder(trimmed);
       onClose();
     } catch (e) {
-      setError(e instanceof ApiError && e.code === 'CONFLICT' ? `A folder named “${trimmed}” already exists.` : fileErrorText(e, 'folder', undefined, errorText));
+      setError(e instanceof ApiError && e.code === 'CONFLICT' ? `A project named “${trimmed}” already exists.` : fileErrorText(e, 'folder', undefined, errorText));
       setBusy(false);
     }
   };
@@ -165,7 +170,7 @@ export function FolderNameDialog({ folder, folders, onClose }: { folder?: Folder
         <label className="field">
           <span className="field-label">Name</span>
           <input data-autofocus className="input" value={name} maxLength={FOLDER_NAME_MAX} onChange={(e) => setName(e.target.value)} />
-          {(clash || !trimmed) && <span className="field-hint danger">{clash ? `A folder named “${clash.name}” already exists.` : 'Enter a folder name.'}</span>}
+          {(clash || !trimmed) && <span className="field-hint danger">{clash ? `A project named “${clash.name}” already exists.` : 'Enter a project name.'}</span>}
         </label>
         {error && <div className="modal-error">{error}</div>}
         <div className="modal-buttons">
@@ -173,7 +178,7 @@ export function FolderNameDialog({ folder, folders, onClose }: { folder?: Folder
             Cancel
           </button>
           <button type="submit" className="btn primary" disabled={!ok}>
-            {folder ? 'Rename' : 'Create folder'}
+            {folder ? 'Rename' : 'Create project'}
           </button>
         </div>
       </form>
@@ -196,13 +201,13 @@ function DeleteFolderDialog({ folder, count, onClose, onDeleted }: { folder: Fol
     }
   };
   return (
-    <Modal label="Delete folder" onClose={onClose} className="small confirm" role="alertdialog">
+    <Modal label="Delete project" onClose={onClose} className="small confirm" role="alertdialog">
       <span className="confirm-icon">
         <Icon name="trash" size={18} />
       </span>
       <div className="modal-text">
-        <h2>Delete folder “{folder.name}”?</h2>
-        <p>{count > 0 ? `The ${folderMeta(count)} in this folder will move back to Files. No files are deleted.` : 'This folder is empty. No files are deleted.'}</p>
+        <h2>Delete project “{folder.name}”?</h2>
+        <p>{count > 0 ? `The ${folderMeta(count)} in this project will move to Drafts. No files are deleted.` : 'This project is empty. No files are deleted.'}</p>
       </div>
       {error && <div className="modal-error">{error}</div>}
       <div className="modal-buttons">
@@ -210,7 +215,7 @@ function DeleteFolderDialog({ folder, count, onClose, onDeleted }: { folder: Fol
           Cancel
         </button>
         <button type="button" className="btn danger" disabled={busy} onClick={() => void confirm()}>
-          Delete folder
+          Delete project
         </button>
       </div>
     </Modal>
@@ -279,7 +284,7 @@ export function MoveToDialog({ slug, folders: given, current: givenCurrent, onCl
     onClose();
     api.moveToFolder(slug, folder).catch((e: unknown) => onError(fileErrorText(e, 'move', slug, errorText)));
   };
-  const options: { id: string | null; name: string; icon: 'file' | 'folder' }[] = [{ id: null, name: 'Files', icon: 'file' }, ...(state?.folders ?? []).map((f) => ({ id: f.id, name: f.name, icon: 'folder' as const }))];
+  const options: { id: string | null; name: string; icon: 'file' | 'folder' }[] = [{ id: null, name: DRAFTS_NAME, icon: 'folder' }, ...(state?.folders ?? []).map((f) => ({ id: f.id, name: f.name, icon: 'folder' as const }))];
   /** Fokus awal: pilihan aktif pertama; tidak ada → Cancel. */
   const first = state ? options.findIndex((o) => o.id !== state.current) : -1;
   const listRef = useRef<HTMLDivElement>(null);
@@ -320,7 +325,7 @@ export function MoveToDialog({ slug, folders: given, current: givenCurrent, onCl
               </button>
             );
           })}
-          {state.folders.length === 0 && <span className="move-empty">No folders yet. Create one with New folder on the Files page.</span>}
+          {state.folders.length === 0 && <span className="move-empty">No other projects yet. Create one with New project on the Projects page.</span>}
         </div>
       )}
       <div className="modal-buttons">

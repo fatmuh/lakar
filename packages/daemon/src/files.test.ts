@@ -1131,6 +1131,49 @@ describe('POST /viewer/docs/:slug/export-download (unduhan browser, spec-viewer-
   });
 });
 
+describe('Nama tampilan file case-sensitive', () => {
+  type Listed = { slug: string; name?: string };
+  const nameOf = async (t: Awaited<ReturnType<typeof setup>>, slug: string, url = '/viewer/docs') =>
+    ((await t.get(url)).json().data.docs as Listed[]).find((d) => d.slug === slug)?.name;
+
+  it('create menyimpan nama apa adanya; slug tetap kebab-case; nama = slug → tanpa field name', async () => {
+    const t = await setup();
+    const { slug } = await t.create('My Landing Page');
+    expect(slug).toBe('my-landing-page');
+    expect(await nameOf(t, slug)).toBe('My Landing Page');
+    const plain = await t.create('plain');
+    expect(await nameOf(t, plain.slug)).toBeUndefined();
+  });
+
+  it('rename beda huruf saja (slug sama) mengubah nama; rename ke slug baru membawa nama; ikut archive/unarchive/duplicate', async () => {
+    const t = await setup();
+    const { slug } = await t.create('my landing');
+    const same = await t.post(`/viewer/docs/${slug}/rename`, { name: 'My Landing' });
+    expect(same.statusCode, same.body).toBe(200);
+    expect(same.json().data).toEqual({ slug, from: slug });
+    expect(await nameOf(t, slug)).toBe('My Landing');
+
+    const moved = await t.post(`/viewer/docs/${slug}/rename`, { name: 'Checkout Flow' });
+    const slug2 = moved.json().data.slug as string;
+    expect(slug2).toBe('checkout-flow');
+    expect(await nameOf(t, slug2)).toBe('Checkout Flow');
+
+    const dup = (await t.post(`/viewer/docs/${slug2}/duplicate`)).json().data.slug as string;
+    expect(await nameOf(t, dup)).toBe('Checkout Flow copy');
+
+    await t.post(`/viewer/docs/${slug2}/archive`);
+    expect(await nameOf(t, slug2, '/viewer/archive')).toBe('Checkout Flow');
+    await t.post(`/viewer/docs/${slug2}/unarchive`);
+    expect(await nameOf(t, slug2)).toBe('Checkout Flow');
+
+    // Delete → sidecar nama ikut hilang; slug dipakai ulang tanpa nama lama.
+    await t.del(`/viewer/docs/${slug2}`);
+    const again = await t.create('checkout flow');
+    expect(again.slug).toBe(slug2);
+    expect(await nameOf(t, slug2)).toBe('checkout flow');
+  });
+});
+
 describe('Versi bernama — POST/DELETE /viewer/docs/:slug/versions (spec-viewer-named-versions)', () => {
   it('tag rev terkini (tanpa rev); riwayat membawa label; rename menimpa nama', async () => {
     const t = await setup();
@@ -1148,6 +1191,22 @@ describe('Versi bernama — POST/DELETE /viewer/docs/:slug/versions (spec-viewer
     expect(rename.statusCode).toBe(200);
     const after = (await t.get(`/viewer/docs/${slug}/history`)).json().data.entries as { rev: number; label?: string }[];
     expect(after.find((e) => e.rev === 1)?.label).toBe('v1 final');
+  });
+
+  it('deskripsi versi (paritas Figma): tersimpan dan ikut riwayat sebagai versionDescription; terlalu panjang → 400', async () => {
+    const t = await setup();
+    const { slug } = await t.create('Described');
+    const ok = await t.post(`/viewer/docs/${slug}/versions`, { name: 'Ready', description: '  Hero and pricing done  ' });
+    expect(ok.statusCode, ok.body).toBe(200);
+    expect(ok.json().data).toMatchObject({ rev: 1, name: 'Ready', description: 'Hero and pricing done' });
+    const entries = (await t.get(`/viewer/docs/${slug}/history`)).json().data.entries as { rev: number; label?: string; versionDescription?: string }[];
+    expect(entries.find((e) => e.rev === 1)).toMatchObject({ label: 'Ready', versionDescription: 'Hero and pricing done' });
+    // Tanpa deskripsi → field tidak ada (aditif).
+    await t.post(`/viewer/docs/${slug}/versions`, { name: 'Plain', rev: 1 });
+    const plain = (await t.get(`/viewer/docs/${slug}/history`)).json().data.entries as { rev: number; versionDescription?: string }[];
+    expect(plain.find((e) => e.rev === 1)?.versionDescription).toBeUndefined();
+    const long = await t.post(`/viewer/docs/${slug}/versions`, { name: 'x', description: 'a'.repeat(1001) });
+    expect(long.statusCode).toBe(400);
   });
 
   it('validasi: rev di atas terkini/nama kosong → 400; slug tak dikenal → 404', async () => {

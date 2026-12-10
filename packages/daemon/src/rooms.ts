@@ -27,6 +27,8 @@ export type RoomEntry = {
   joinedAt: string;
   /** Perubahan replika terakhir (diperbarui hook onDoc) — `updatedAt` di daftar dokumen. */
   updatedAt: string;
+  /** Judul room yang diketahui saat create di daemon ini (protokol WS belum membawa title untuk joiner lain). */
+  title?: string;
 };
 
 /** Ringkasan satu room untuk `GET /viewer/docs` dan `/viewer/documents` (field `remote`/`server`/`peers` additive). */
@@ -131,7 +133,7 @@ export class RoomRegistry {
    * ulang — serial maupun konkuren — mengembalikan entri/promise yang sama.
    * Gagal → LakarError AD-11 (token salah → FORBIDDEN; tak terjangkau → EXEC_ERROR retryable).
    */
-  async join(server: string, token: string, peerName?: string): Promise<RoomJoinResult> {
+  async join(server: string, token: string, peerName?: string, roomTitle?: string): Promise<RoomJoinResult> {
     let normalized: string;
     try {
       normalized = normalizeRoomServer(server);
@@ -143,13 +145,13 @@ export class RoomRegistry {
     const key = `${normalized} ${token}`;
     const pending = this.#joining.get(key);
     if (pending) return pending;
-    const p = this.#join(normalized, token, peerName).finally(() => this.#joining.delete(key));
+    const p = this.#join(normalized, token, peerName, roomTitle).finally(() => this.#joining.delete(key));
     this.#joining.set(key, p);
     return p;
   }
 
   /** Join satu kali per percobaan; slug yang terklaim file lokal selama jeda welcome → coba slug berikutnya. */
-  async #join(server: string, token: string, peerName?: string): Promise<RoomJoinResult> {
+  async #join(server: string, token: string, peerName?: string, roomTitle?: string): Promise<RoomJoinResult> {
     for (let attempt = 1; ; attempt++) {
       const slug = await this.#freeSlug(token);
       const entry: RoomEntry = {
@@ -159,6 +161,7 @@ export class RoomRegistry {
         transport: undefined as unknown as DocTransport,
         joinedAt: new Date().toISOString(),
         updatedAt: new Date().toISOString(),
+        ...(roomTitle ? { title: roomTitle } : {}),
       };
       let client: RoomClient;
       try {
@@ -257,7 +260,7 @@ export class RoomRegistry {
     return {
       slug: entry.slug,
       server: entry.server,
-      name: doc?.id ?? entry.slug,
+      name: entry.title ?? doc?.id ?? entry.slug,
       rev: entry.client.rev ?? 0,
       peers: entry.client.peers,
       connected: entry.client.connected,
@@ -288,7 +291,7 @@ export class RoomRegistry {
     for (const entry of this.#rooms.values()) {
       out.push({
         slug: entry.slug,
-        name: entry.client.replica?.id ?? entry.slug,
+        name: entry.title ?? entry.client.replica?.id ?? entry.slug,
         rev: entry.client.rev ?? 0,
         updatedAt: entry.updatedAt,
         remote: true,

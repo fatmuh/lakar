@@ -7,6 +7,7 @@ import { useLayoutEffect, useRef, useState } from 'react';
 import { api, errorText, type Folder } from './api';
 import { copyText } from './Connections';
 import { docHash, docLink, fileErrorText, slugify, type FileOp } from './files';
+import { useDocName } from './docNames';
 import { MoveToDialog } from './Folders';
 import { Icon, type IconName } from './icons';
 import { Modal } from './NewFileDialog';
@@ -37,7 +38,7 @@ export const SHORTCUT = {
 /** `heading` = judul bagian di atas item; `key` = kunci React bila label bisa kembar (mis. nama layer). */
 export type Item = { label: string; key?: string; heading?: string; icon?: IconName; shortcut?: string; keys?: string; checked?: boolean; danger?: boolean; separator?: boolean; disabled?: boolean; title?: string; run: () => void };
 
-export function Menu({ x, y, items, onClose, up }: { x: number; y: number; items: Item[]; onClose: () => void; /** `up` = jangkar tepi bawah di `y` (menu membuka ke atas, mis. toolbar di bawah kanvas). */ up?: boolean }) {
+export function Menu({ x, y, items, onClose, up, compact }: { x: number; y: number; items: Item[]; onClose: () => void; /** `up` = jangkar tepi bawah di `y` (menu membuka ke atas, mis. toolbar di bawah kanvas). */ up?: boolean; /** Varian ringkas (menu judul file di editor): huruf dan baris lebih kecil. */ compact?: boolean }) {
   const ref = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState<{ left: number; top?: number; bottom?: number }>(() => (up ? { left: x, bottom: window.innerHeight - y } : { left: x, top: y }));
   // Menu ditutup → fokus kembali ke pemicu (tautan kartu, tombol "…") bila masih ada.
@@ -72,7 +73,7 @@ export function Menu({ x, y, items, onClose, up }: { x: number; y: number; items
     >
       <div
         ref={ref}
-        className="menu"
+        className={compact ? 'menu compact' : 'menu'}
         role="menu"
         style={pos}
         onKeyDown={(e) => {
@@ -123,14 +124,16 @@ export function Menu({ x, y, items, onClose, up }: { x: number; y: number; items
 
 /** `taken`: slug aktif + arsip yang sudah dimuat; bentrok ditolak sebelum dikirim (daemon tetap memeriksa). */
 function RenameDialog({ slug, taken, onClose }: { slug: string; taken: ReadonlySet<string>; onClose: () => void }) {
-  const [name, setName] = useState(slug);
+  // Nama tampilan case-sensitive (mis. "My Landing"); slug hanya untuk alamat file.
+  const current = useDocName(slug);
+  const [name, setName] = useState(current);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | undefined>(undefined);
   const next = slugify(name);
   const clash = !!next && next !== slug && taken.has(next);
   const submit = async () => {
     if (!next || busy || clash) return;
-    if (next === slug) return onClose();
+    if (name.trim() === current) return onClose();
     setBusy(true);
     setError(undefined);
     try {
@@ -361,7 +364,7 @@ export function FileMenu({
       ];
   const panelItems: Item[] = panels
     ? (['activity', 'history'] as const).map((id) => ({
-        label: id === 'activity' ? 'Activity' : 'History',
+        label: id === 'activity' ? 'Activity' : 'Version history',
         icon: id,
         checked: panels.active === id,
         run: () => {
@@ -372,7 +375,7 @@ export function FileMenu({
     : [];
   // Item file pertama sesudah panel diberi pemisah.
   const all = panelItems.length ? [...panelItems, ...items.map((it, i) => (i === 0 ? { ...it, separator: true } : it))] : items;
-  return <Menu x={target.x} y={target.y} items={all} onClose={onClose} />;
+  return <Menu x={target.x} y={target.y} items={all} onClose={onClose} compact={panels !== undefined} />;
 }
 
 const EMPTY: ReadonlySet<string> = new Set();

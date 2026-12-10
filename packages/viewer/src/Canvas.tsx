@@ -682,6 +682,8 @@ const BoardLive = memo(function BoardLive({
 
 export function Canvas({
   onToolChange,
+  commentRequest,
+  exitComment,
   toolRef,
   background,
   editText,
@@ -730,6 +732,7 @@ export function Canvas({
   shareBadge,
   actions,
   leadingActions,
+  trailingActions,
   components,
   onDropComponent,
   pastedTag,
@@ -784,6 +787,8 @@ export function Canvas({
   actions?: ReactNode;
   /** Tombol paling kiri grup kanan atas yang tetap tampil saat pratinjau versi (toggle sidebar kanan). */
   leadingActions?: ReactNode;
+  /** Tombol paling kanan grup kanan atas, sesudah Export (mis. Share ala Figma); disembunyikan saat pratinjau. */
+  trailingActions?: ReactNode;
   canUndo?: boolean;
   canRedo?: boolean;
   onUndo?: () => void;
@@ -843,6 +848,10 @@ export function Canvas({
   onInsert?: (kind: InsertKind, at: InsertPoint) => void;
   /** Tool aktif berubah (Viewer menampilkan panel preset Frame di sidebar kanan selama tool Frame aktif). */
   onToolChange?: ((tool: CanvasTool) => void) | undefined;
+  /** Permintaan komentar dari luar (klik kanan → Add comment): tool Comment + komposer di titik layar (x, y); `n` unik per permintaan. */
+  commentRequest?: { x: number; y: number; n: number } | undefined;
+  /** Berubah → keluar dari mode komentar (panel Comments ditutup dari luar, mis. tombol × atau Esc). */
+  exitComment?: number | undefined;
   /** Diisi Canvas: pengganti tool dari luar (Viewer mengembalikan ke Select sesudah preset Frame dipilih). */
   toolRef?: MutableRefObject<((tool: CanvasTool) => void) | undefined> | undefined;
   /** Toast dari canvas (hapus ukuran kustom strip Frame: "Removed <nama>" + Undo). */
@@ -1602,8 +1611,21 @@ export function Canvas({
     const path = liveActive ? hitPath(edit.scene(), { x: px, y: py }) : [];
     const node = [...path].reverse().find((n) => n.type !== 'board' && !n.id.includes('/'));
     onCommentAt?.({ x: px, y: py, ...(node ? { nodeId: node.id } : {}) });
-    setTool('select');
+    // Mode komentar tetap aktif sesudah menaruh komentar (paritas Figma); keluar lewat V, Escape, atau tool lain.
   };
+  const commentAtRef = useRef(commentAt);
+  commentAtRef.current = commentAt;
+  useEffect(() => {
+    if (!commentRequest || !canComment) return;
+    setTool('comment');
+    commentAtRef.current(commentRequest.x, commentRequest.y);
+    // Hanya permintaan baru (`n`) yang memicu; perubahan canComment tidak mengulang permintaan lama.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [commentRequest?.n]);
+  useEffect(() => {
+    if (exitComment === undefined) return;
+    setTool((t) => (t === 'comment' ? 'select' : t));
+  }, [exitComment]);
   /** Gestur dibatalkan (mis. sistem mengambil alih pointer): jari pinch → jari tersisa lanjut menggeser; selain itu bersihkan tanpa memilih. */
   const onPointerCancel = (e: ReactPointerEvent<HTMLDivElement>) => {
     if (releaseTouch(e.pointerId)) return;
@@ -1906,6 +1928,7 @@ export function Canvas({
             <>
               {actions}
               <ExportButton slug={slug} boards={boards} selectedBoardId={highlight?.boardId} onExportCode={onExportCode} />
+              {trailingActions}
             </>
           )}
         </div>

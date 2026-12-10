@@ -928,6 +928,11 @@ export class RoomClient implements DocTransportBackend {
     return this.#peerId;
   }
 
+  /** Akses klien ini di room (`edit` = token edit, `view` = viewToken); dikenal sesudah welcome. */
+  get access(): 'edit' | 'view' | undefined {
+    return this.#peerId !== undefined ? this.#peers.get(this.#peerId)?.access : undefined;
+  }
+
   /** Jumlah peer di room termasuk klien ini. */
   get peers(): number {
     return this.#peers.size;

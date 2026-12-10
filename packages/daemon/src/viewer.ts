@@ -19,6 +19,8 @@ export const VIEWER_DIST_DIR = fileURLToPath(new URL('../../viewer/dist/', impor
 
 export type ViewerDocSummary = {
   slug: string;
+  /** Nama tampilan file (case-sensitive, mis. `My Landing`); tidak ada → tampilkan slug. Aditif. */
+  name?: string;
   rev: number;
   updatedAt: string;
   boardCount: number;
@@ -57,6 +59,8 @@ export type ViewerHistoryEntry = {
   snapshot?: boolean;
   /** Nama versi bernama yang menempel ke rev ini (spec-viewer-named-versions); snapshotnya di-pin. */
   label?: string;
+  /** Deskripsi versi bernama (opsional, aditif). */
+  versionDescription?: string;
 };
 
 export type ViewerRoutesOptions = {
@@ -257,6 +261,7 @@ export function registerViewerRoutes(app: FastifyInstance, { docs, store, sessio
       const doc = rooms?.doc(r.slug);
       out.push({
         slug: r.slug,
+        name: r.name,
         rev: r.rev,
         updatedAt: r.updatedAt,
         boardCount: doc?.pages.reduce((n, p) => n + p.children.filter((c) => c.type === 'board').length, 0) ?? 0,
@@ -266,6 +271,12 @@ export function registerViewerRoutes(app: FastifyInstance, { docs, store, sessio
         peers: r.peers,
         connected: r.connected,
       });
+    }
+    // Nama tampilan dibaca per permintaan (sidecar kecil; rename nama saja tidak mengubah mtime dokumen).
+    for (const [i, d] of out.entries()) {
+      if (d.remote) continue;
+      const name = await store.readName(d.slug);
+      if (name) out[i] = { ...d, name };
     }
     out.sort((a, b) => (a.updatedAt < b.updatedAt ? 1 : a.updatedAt > b.updatedAt ? -1 : a.slug.localeCompare(b.slug)));
     return reply.code(200).send({ ok: true, data: { docs: out } });
@@ -297,7 +308,9 @@ export function registerViewerRoutes(app: FastifyInstance, { docs, store, sessio
     const history = await store.readHistory(slug);
     const snapshots = await store.snapshotRevs(slug);
     // Versi bernama (spec-viewer-named-versions): entri bertag membawa `label`.
-    const labels = new Map((await store.readVersions(slug)).map((t) => [t.rev, t.name]));
+    const tags = await store.readVersions(slug);
+    const labels = new Map(tags.map((t) => [t.rev, t.name]));
+    const notes = new Map(tags.filter((t) => t.description).map((t) => [t.rev, t.description!]));
     const entries: ViewerHistoryEntry[] = history
       // `isHistoryEntry` store hanya memeriksa rev/opsSummary: lewati baris tanpa field yang dipakai di sini.
       .filter((h) => typeof h.sessionId === 'string' && typeof h.at === 'string' && typeof h.description === 'string')
@@ -317,6 +330,7 @@ export function registerViewerRoutes(app: FastifyInstance, { docs, store, sessio
           // Opsional: hanya ditulis bila ada (bentuk entri lama tidak berubah).
           ...(snapshots.has(h.rev) ? { snapshot: true } : {}),
           ...(labels.has(h.rev) ? { label: labels.get(h.rev) } : {}),
+          ...(notes.has(h.rev) ? { versionDescription: notes.get(h.rev) } : {}),
         };
       })
       .sort((a, b) => b.rev - a.rev);

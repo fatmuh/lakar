@@ -142,19 +142,37 @@ export function inFolder<T extends { slug: string }>(docs: readonly T[], members
   return docs.filter((d) => memberOf(membership, d.slug) === folder);
 }
 
+/**
+ * Link undangan room untuk dibagikan: `<origin viewer>/app/#/join?server=…&token=…`. Viewer disajikan daemon,
+ * jadi origin saat ini membawa port yang benar juga ketika desktop jatuh ke port cadangan. Link loopback hanya
+ * hidup untuk join di mesin yang sama; pemakaian lintas mesin memerlukan host/reverse proxy yang bisa dicapai.
+ */
+export const joinLink = (server: string, token: string, origin = typeof location !== 'undefined' && location.origin ? location.origin : 'http://127.0.0.1:7466') =>
+  `${origin.replace(/\/+$/, '')}/app/#/join?server=${encodeURIComponent(server)}&token=${encodeURIComponent(token)}`;
+
+/** Project bawaan untuk file tanpa folder: semua file selalu berada di sebuah project (folder atau Drafts). */
+export const DRAFTS_NAME = 'Drafts';
+/** Id route halaman project Drafts (`#/files/drafts`); bukan id folder sungguhan. */
+export const DRAFTS_ID = 'drafts';
+
 /** Tautan file untuk Copy link: `http://127.0.0.1:<port>/app/#/d/<slug>`. */
 export const docLink = (port: number, slug: string) => `http://127.0.0.1:${port}/app/${docHash(slug)}`;
 
-/** Urut nama (halaman Files). */
-export const byName = <T extends { slug: string }>(docs: readonly T[]): T[] => [...docs].sort((a, b) => a.slug.localeCompare(b.slug));
+/** Label urut/filter: nama tampilan case-sensitive bila ada, slug sebagai fallback. */
+const sortLabel = (d: { slug: string; name?: string }) => d.name ?? d.slug;
+
+/** Urut nama tampilan (halaman Files); seri/persis → slug supaya deterministik. */
+export const byName = <T extends { slug: string; name?: string }>(docs: readonly T[]): T[] =>
+  [...docs].sort((a, b) => sortLabel(a).localeCompare(sortLabel(b)) || a.slug.localeCompare(b.slug));
 
 /** Hasil Search sidebar: file yang slug-nya memuat `query` (tanpa peka huruf besar), urutan daftar dipertahankan, ≤ `limit`. Query kosong → []. */
-export function searchDocs<T extends { slug: string }>(docs: readonly T[], query: string, limit = 8): T[] {
+export function searchDocs<T extends { slug: string; name?: string }>(docs: readonly T[], query: string, limit = 8): T[] {
   const q = query.trim().toLowerCase();
   if (!q) return [];
   const out: T[] = [];
   for (const d of docs) {
-    if (!d.slug.toLowerCase().includes(q)) continue;
+    // Cocokkan slug atau nama tampilan (mis. "My Landing" ketemu lewat "landing" maupun "my landing").
+    if (!d.slug.toLowerCase().includes(q) && !d.name?.toLowerCase().includes(q)) continue;
     out.push(d);
     if (out.length >= limit) break;
   }
@@ -175,11 +193,11 @@ export const SORT_KEYS: readonly SortKey[] = ['edited', 'name'];
 /** Nilai simpanan → kunci urut; tidak dikenal → `edited` (bawaan desain "Files": "Last edited"). */
 export const parseSort = (v: string | null | undefined): SortKey => (v === 'name' ? 'name' : 'edited');
 
-/** Terbaru diedit dulu (seri: nama). */
-export const byEdited = <T extends { slug: string; updatedAt: string }>(docs: readonly T[]): T[] =>
-  [...docs].sort((a, b) => (a.updatedAt < b.updatedAt ? 1 : a.updatedAt > b.updatedAt ? -1 : a.slug.localeCompare(b.slug)));
+/** Terbaru diedit dulu (seri: nama tampilan, lalu slug). */
+export const byEdited = <T extends { slug: string; name?: string; updatedAt: string }>(docs: readonly T[]): T[] =>
+  [...docs].sort((a, b) => (a.updatedAt < b.updatedAt ? 1 : a.updatedAt > b.updatedAt ? -1 : sortLabel(a).localeCompare(sortLabel(b)) || a.slug.localeCompare(b.slug)));
 
-export const sortDocs = <T extends { slug: string; updatedAt: string }>(docs: readonly T[], key: SortKey): T[] => (key === 'name' ? byName(docs) : byEdited(docs));
+export const sortDocs = <T extends { slug: string; name?: string; updatedAt: string }>(docs: readonly T[], key: SortKey): T[] => (key === 'name' ? byName(docs) : byEdited(docs));
 
 // ---- Pesan error kelola file ----
 

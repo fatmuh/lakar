@@ -59,6 +59,8 @@ export type FolderState = { folders: Folder[]; membership: Record<string, string
  */
 export type DocSummary = {
   slug: string;
+  /** Nama tampilan case-sensitive (mis. `My Landing`); tidak ada → tampilkan slug. */
+  name?: string;
   rev: number;
   updatedAt: string;
   boardCount: number;
@@ -128,7 +130,7 @@ export type ExportVideoTiming = { durationSeconds?: number; fps?: number };
 export type ExportDownloadUnfinished = { index: number; scale: 1 | 2; format: ExportFormat; suffix: string };
 export type InspectNode = Record<string, unknown> & { id: string; name: string; type?: string; bounds?: [number, number, number, number]; children?: InspectNode[]; childCount?: number };
 export type InspectResult = { docId: string; rev: number; boardId: string; node: InspectNode; truncated?: boolean };
-export type HistoryEntry = { rev: number; description: string; opsSummary: string; opCount: number; at: string; session: string; client?: string; agent?: string; snapshot?: boolean; label?: string };
+export type HistoryEntry = { rev: number; description: string; opsSummary: string; opCount: number; at: string; session: string; client?: string; agent?: string; snapshot?: boolean; label?: string; versionDescription?: string };
 /** Hasil execute dari viewer (subset respons `/execute`). */
 export type ExecuteResult = { docId: string; rev: number; created: { id: string; name: string }[]; check?: { boards?: string[] } };
 export type UploadedAsset = { assetId: string; mime: string; width: number; height: number };
@@ -149,6 +151,11 @@ export type RoomPeer = {
 export type RoomJoin = { slug: string; server: string; name: string; rev: number; peers: number; connected: boolean };
 /** Hasil `GET /viewer/rooms/:slug/peers`. */
 export type RoomPeers = { slug: string; connected: boolean; peers: RoomPeer[]; self?: string };
+/**
+ * Link room untuk dialog Share (`GET /viewer/rooms/:slug/share`, `POST /viewer/rooms/create`): `server` = origin sync
+ * (ws/wss), `access` = akses klien ini; token hanya ada untuk akses yang boleh dibagikan klien ini.
+ */
+export type RoomShare = { slug: string; server: string; access: 'edit' | 'view'; editToken?: string; viewToken?: string };
 /**
  * Hasil `POST /viewer/docs/:slug/ops`: `inverse` = op yang membatalkan commit ini (kosong bila tanpa efek). ID node baru
  * per op diketahui lewat `refs` (ref lokal → ID; kirim `ref` pada add/duplicate). `created` = semua node yang muncul
@@ -508,6 +515,16 @@ class ViewerClient {
     return request<RoomJoin>('POST', '/viewer/rooms/join', { server, token, ...(name !== undefined ? { name } : {}) });
   }
 
+  /** Pindahkan dokumen lokal ke room baru di sync server (dokumen lokal tetap) dan gabung dengan akses edit. */
+  createRoom(slug: string): Promise<RoomShare> {
+    return request('POST', '/viewer/rooms/create', { slug });
+  }
+
+  /** Link undangan room yang sedang digabung (token edit/view yang boleh dibagikan). */
+  roomShare(slug: string): Promise<RoomShare> {
+    return request('GET', `/viewer/rooms/${encodeURIComponent(slug)}/share`);
+  }
+
   /** Keluar room (koneksi WS ditutup; dokumen tidak disimpan lokal). */
   leaveRoom(slug: string): Promise<{ slug: string; server: string }> {
     return request('POST', `/viewer/rooms/${encodeURIComponent(slug)}/leave`);
@@ -547,9 +564,9 @@ class ViewerClient {
     return entries;
   }
 
-  /** Versi bernama (spec-viewer-named-versions): tag `rev` (default terkini) dengan `name`; snapshot rev itu di-pin. */
-  async nameVersion(slug: string, name: string, rev?: number): Promise<{ rev: number; name: string; at: string }> {
-    return request('POST', `/viewer/docs/${encodeURIComponent(slug)}/versions`, { name, ...(rev !== undefined ? { rev } : {}) });
+  /** Versi bernama (spec-viewer-named-versions): tag `rev` (default terkini) dengan judul `name` + deskripsi; snapshot rev itu di-pin. */
+  async nameVersion(slug: string, name: string, rev?: number, description?: string): Promise<{ rev: number; name: string; at: string; description?: string }> {
+    return request('POST', `/viewer/docs/${encodeURIComponent(slug)}/versions`, { name, ...(description ? { description } : {}), ...(rev !== undefined ? { rev } : {}) });
   }
 
   /** Hapus label versi bernama di `rev` (snapshot kembali masuk retensi biasa). */

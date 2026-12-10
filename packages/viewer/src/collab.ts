@@ -21,6 +21,8 @@ export type PeerPresence = {
   chat?: string;
   /** Peer meminta semua orang mengikuti layarnya. */
   spotlight?: boolean;
+  /** peerId yang sedang diikuti peer ini (Follow atau Spotlight) — untuk penanda "following you". */
+  following?: string;
 };
 
 /** Batas ukuran field presence supaya peer nakal tidak bisa membanjiri UI. */
@@ -49,6 +51,7 @@ export function parsePresence(raw: unknown): PeerPresence {
     if (t) out.chat = t;
   }
   if (raw.spotlight === true) out.spotlight = true;
+  if (typeof raw.following === 'string' && raw.following.length > 0 && raw.following.length <= ID_MAX) out.following = raw.following;
   return out;
 }
 
@@ -79,8 +82,13 @@ export const sameCam = (a: { x: number; y: number; z: number }, b: { x: number; 
  * Peer yang sedang Spotlight (selain diri sendiri). Beberapa sekaligus → yang paling awal di daftar peer
  * (urutan join) menang, supaya semua klien sepakat tanpa koordinasi.
  */
-export function spotlightPeer(peerIds: readonly string[], presence: Readonly<Record<string, unknown>>, self: string | undefined): string | undefined {
-  return peerIds.find((id) => id !== self && parsePresence(presence[id]).spotlight === true);
+export function spotlightPeer(
+  peerIds: readonly string[],
+  presence: Readonly<Record<string, unknown>>,
+  self: string | undefined,
+  access?: Readonly<Record<string, 'edit' | 'view' | undefined>>,
+): string | undefined {
+  return peerIds.find((id) => id !== self && access?.[id] !== 'view' && parsePresence(presence[id]).spotlight === true);
 }
 
 /** Pemilik lock satu node: peer lain yang sedang mengedit node itu (lock advisory sync server, TTL pendek). */
@@ -128,3 +136,45 @@ export function lockConflict(ops: readonly DocOp[], owners: ReadonlyMap<string, 
 
 /** Teks toast saat edit ditahan karena node sedang diedit peer lain (nama tak dikenal → "Someone"). */
 export const lockedText = (name: string | undefined): string => `${name?.trim() || 'Someone'} is editing this layer. Try again in a moment.`;
+
+/** Peer ringkas untuk UI kolaborasi (chip, daftar peer, penanda layer). */
+export type PeerRef = { peerId: string; name: string; color: string };
+
+/** Peer lain yang sedang mengikuti `self` (presence `following`), urut daftar peer. */
+export function followersOf<P extends PeerRef>(peers: readonly P[], presence: ReadonlyMap<string, PeerPresence>, self: string | undefined): P[] {
+  if (!self) return [];
+  return peers.filter((p) => p.peerId !== self && presence.get(p.peerId)?.following === self);
+}
+
+/** Teks penanda pengikut: satu nama, dua nama, atau jumlah. */
+export function followersText(names: readonly string[]): string | undefined {
+  if (names.length === 0) return undefined;
+  if (names.length === 1) return `${names[0]} is following you`;
+  if (names.length === 2) return `${names[0]} and ${names[1]} are following you`;
+  return `${names.length} people are following you`;
+}
+
+/** Peer pada satu baris Layers: `editing` = node di-lock peer itu (sedang diedit), selain itu sekadar dipilih. */
+export type LayerPeer = PeerRef & { editing: boolean };
+
+/**
+ * Peta node → peer yang memilih atau mengeditnya (untuk titik warna di panel Layers). Satu peer muncul sekali per
+ * node; yang mengedit didahulukan, lalu urut daftar peer.
+ */
+export function layerPeers(peers: readonly (PeerRef & { selection?: readonly string[] | undefined; locks?: readonly string[] | undefined })[]): Map<string, LayerPeer[]> {
+  const out = new Map<string, LayerPeer[]>();
+  const add = (id: string, p: PeerRef, editing: boolean) => {
+    const list = out.get(id) ?? [];
+    const at = list.findIndex((x) => x.peerId === p.peerId);
+    if (at >= 0) {
+      if (editing) list[at] = { ...list[at]!, editing: true };
+    } else list.push({ peerId: p.peerId, name: p.name, color: p.color, editing });
+    out.set(id, list);
+  };
+  for (const p of peers) {
+    for (const id of p.locks ?? []) add(id, p, true);
+    for (const id of p.selection ?? []) add(id, p, false);
+  }
+  for (const list of out.values()) list.sort((a, b) => Number(b.editing) - Number(a.editing));
+  return out;
+}

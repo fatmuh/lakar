@@ -1,18 +1,17 @@
-// Tab History (desain bagian 03, frame "Viewer — Desktop — History"): timeline revisi per hari (Today, Yesterday,
-// tanggal) dari GET /viewer/docs/:slug/history. Klik entri → pratinjau versi itu di kanvas; Compare membuka
-// thumbnail Before/After board yang berubah; Restore memulihkan versi (konfirmasi di Viewer). Entri tanpa
-// snapshot: Compare/Restore nonaktif ("No snapshot for this version").
-// Entri terkini: Compare inline (thumbnail Before/After vs versi sebelumnya). Entri lain: aksi tampil saat di-hover,
-// terfokus, atau dipratinjau — Compare membuka dialog "Compare with current" (spec-design-batch item 3,
-// CompareDialog.tsx), Restore, Name. Jam 24 jam ("14:32").
-import { useEffect, useRef, useState } from 'react';
+// Version history (paritas Figma): daftar versi, bukan setiap revisi. Tampil: Current version, versi bernama (judul +
+// deskripsi, dibuat lewat "Save version" atau dari autosave), dan checkpoint autosave — revisi terakhir sebelum jeda
+// diam AUTOSAVE_IDLE_MS (30 menit); revisi lain digabung ke versi di atasnya ("N changes"). Data dari
+// GET /viewer/docs/:slug/history. Klik versi → pratinjau di kanvas; Compare (versi terkini: inline vs versi sebelumnya;
+// lainnya: dialog Compare with current), Restore (konfirmasi di Viewer), Name/Edit info, Delete version.
+import { useEffect, useState } from 'react';
 import type { LakarDocument } from '@lakar/schema';
 import { harnessColor, harnessLabel, whoOf } from './activity';
 import { api, errorText, type HistoryEntry } from './api';
 import { CompareDialog } from './CompareDialog';
-import { canRestore, changedBoards, comparePair, groupByDay, hasVersion, NO_SNAPSHOT, type BoardChange } from './history';
+import { canRestore, changedBoards, groupByDay, hasVersion, NO_SNAPSHOT, versionItems, type BoardChange, type VersionItem } from './history';
 import { useRetry } from './hooks';
 import { Icon } from './icons';
+import { Modal } from './NewFileDialog';
 
 type Loaded = { state: 'loading' } | { state: 'ok'; entries: HistoryEntry[] } | { state: 'error'; message: string };
 
@@ -24,12 +23,96 @@ export const timeOf = (at: string) => {
 /** Jumlah pasangan Before/After yang ditampilkan per Compare. */
 const COMPARE_MAX = 3;
 
+/** Penulis unik sebuah versi (label harness, atau sesi) dalam urutan kemunculan. */
+function authorsOf(revs: readonly HistoryEntry[]): { label: string; color: string }[] {
+  const seen = new Map<string, string>();
+  for (const e of revs) {
+    const a = whoOf(e);
+    const label = a ? harnessLabel(a) : `Session ${e.session}`;
+    if (!seen.has(label)) seen.set(label, harnessColor(a));
+  }
+  return [...seen].map(([label, color]) => ({ label, color }));
+}
+
+/** Dialog Save version / Edit version info: judul wajib (≤100) + deskripsi opsional (≤1000). */
+export function VersionDialog({
+  heading,
+  initialTitle = '',
+  initialDescription = '',
+  busy,
+  error,
+  onSave,
+  onClose,
+}: {
+  heading: string;
+  initialTitle?: string;
+  initialDescription?: string;
+  busy: boolean;
+  error?: string | undefined;
+  onSave: (title: string, description: string) => void;
+  onClose: () => void;
+}) {
+  const [title, setTitle] = useState(initialTitle);
+  const [description, setDescription] = useState(initialDescription);
+  const ok = title.trim().length > 0 && !busy;
+  return (
+    <Modal label={heading} onClose={() => !busy && onClose()} className="small version-dialog">
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (ok) onSave(title.trim(), description.trim());
+        }}
+      >
+        <div className="modal-text">
+          <h2>{heading}</h2>
+        </div>
+        <div className="field">
+          <label className="field-label" htmlFor="version-title">
+            Title
+          </label>
+          <input id="version-title" className="input" data-autofocus value={title} maxLength={100} placeholder="e.g. Ready for review" disabled={busy} onChange={(e) => setTitle(e.currentTarget.value)} />
+        </div>
+        <div className="field">
+          <label className="field-label" htmlFor="version-description">
+            Description
+          </label>
+          <textarea
+            id="version-description"
+            className="input version-description"
+            value={description}
+            maxLength={1000}
+            rows={4}
+            placeholder="What changed in this version?"
+            disabled={busy}
+            onChange={(e) => setDescription(e.currentTarget.value)}
+          />
+        </div>
+        {error && (
+          <div className="modal-error" role="alert">
+            {error}
+          </div>
+        )}
+        <div className="modal-buttons">
+          <button type="button" className="btn" disabled={busy} onClick={onClose}>
+            Cancel
+          </button>
+          <button type="submit" className="btn primary" disabled={!ok}>
+            {busy ? 'Saving…' : 'Save'}
+          </button>
+        </div>
+      </form>
+    </Modal>
+  );
+}
+
 export function HistoryPanel({
   slug,
   rev,
   previewRev,
   onPreview,
   onRestore,
+  canSave = true,
+  saveRequest,
 }: {
   slug: string;
   /** Rev dokumen terkini. */
@@ -39,19 +122,23 @@ export function HistoryPanel({
   /** Pratinjau entri (versi lama) atau kembali ke terkini (`undefined`). */
   onPreview: (entry: HistoryEntry | undefined) => void;
   onRestore: (entry: HistoryEntry) => void;
+  /** Tombol Save version aktif (false: pratinjau/offline/read-only). */
+  canSave?: boolean;
+  /** Berubah → buka dialog Save version (pintasan ⌥⌘S dari Viewer). */
+  saveRequest?: number | undefined;
 }) {
   const [loaded, setLoaded] = useState<Loaded>({ state: 'loading' });
   const [attempt, setAttempt] = useState(0);
   const [comparing, setComparing] = useState<number | undefined>(undefined);
-  // Dialog "Compare with current" (spec-design-batch item 3, desain kT7CL): entri lama vs dokumen kini.
+  // Dialog "Compare with current" (spec-design-batch item 3): versi lama vs dokumen kini.
   const [vsCurrent, setVsCurrent] = useState<HistoryEntry | undefined>(undefined);
-  // Entri yang di-hover/terfokus: aksinya tampil (desain L9M0S6 kartu a "hover or selected").
+  // Versi yang di-hover/terfokus: aksinya tampil.
   const [hot, setHot] = useState<number | undefined>(undefined);
-  // Versi bernama (spec-viewer-named-versions): rev yang sedang diedit labelnya (undefined = tidak ada), dan
-  // label baru yang menunggu penyimpanan (anti dobel-klik).
-  const [naming, setNaming] = useState<number | undefined>(undefined);
-  const [namingBusy, setNamingBusy] = useState(false);
-  const [namingError, setNamingError] = useState<string | undefined>(undefined);
+  // Dialog judul + deskripsi: `save` = versi baru di rev terkini; `edit` = beri/ubah info versi di rev itu.
+  const [dialog, setDialog] = useState<{ mode: 'save' } | { mode: 'edit'; entry: HistoryEntry } | undefined>(undefined);
+  const [busy, setBusy] = useState(false);
+  const [dialogError, setDialogError] = useState<string | undefined>(undefined);
+  const [actionError, setActionError] = useState<string | undefined>(undefined);
   useRetry(() => setAttempt((a) => a + 1));
   useEffect(() => {
     let live = true;
@@ -63,6 +150,67 @@ export function HistoryPanel({
       live = false;
     };
   }, [slug, rev, attempt]);
+  useEffect(() => {
+    if (saveRequest === undefined || !canSave) return;
+    setDialogError(undefined);
+    setDialog({ mode: 'save' });
+    // Hanya permintaan baru yang membuka dialog.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [saveRequest]);
+
+  const saveInfo = async (title: string, description: string) => {
+    if (!dialog || busy) return;
+    setBusy(true);
+    setDialogError(undefined);
+    try {
+      await api.nameVersion(slug, title, dialog.mode === 'edit' ? dialog.entry.rev : undefined, description || undefined);
+      setDialog(undefined);
+      setAttempt((a) => a + 1);
+    } catch (err) {
+      setDialogError(errorText(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+  const removeInfo = async (e: HistoryEntry) => {
+    if (busy) return;
+    setBusy(true);
+    setActionError(undefined);
+    try {
+      await api.unnameVersion(slug, e.rev);
+      setAttempt((a) => a + 1);
+    } catch (err) {
+      setActionError(errorText(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const saveButton = (
+    <button
+      type="button"
+      className="btn small primary history-save"
+      disabled={!canSave}
+      title={canSave ? 'Save this version with a title and description (⌥⌘S)' : 'Not available while previewing or offline'}
+      onClick={() => {
+        setDialogError(undefined);
+        setDialog({ mode: 'save' });
+      }}
+    >
+      <Icon name="plus" size={13} /> Save version
+    </button>
+  );
+  const dialogEl = dialog && (
+    <VersionDialog
+      heading={dialog.mode === 'save' ? 'Save version' : dialog.entry.label ? 'Edit version info' : 'Name this version'}
+      initialTitle={dialog.mode === 'edit' ? (dialog.entry.label ?? '') : ''}
+      initialDescription={dialog.mode === 'edit' ? (dialog.entry.versionDescription ?? '') : ''}
+      busy={busy}
+      error={dialogError}
+      onSave={(t, d) => void saveInfo(t, d)}
+      onClose={() => setDialog(undefined)}
+    />
+  );
 
   if (loaded.state === 'loading')
     return (
@@ -85,64 +233,44 @@ export function HistoryPanel({
     return (
       <div className="panel-empty">
         <Icon name="clock" size={20} />
-        <strong>No history yet</strong>
-        <span>Each execute that changes the document adds a revision here.</span>
+        <strong>No versions yet</strong>
+        <span>Lakar saves a version automatically after 30 minutes without changes. Use Save version to mark a milestone.</span>
       </div>
     );
-
-  const saveName = async (e: HistoryEntry, name: string) => {
-    const trimmed = name.trim();
-    if (namingBusy || !trimmed) return;
-    setNamingBusy(true);
-    setNamingError(undefined);
-    try {
-      if (trimmed === e.label) {
-        // tidak berubah
-      } else {
-        await api.nameVersion(slug, trimmed, e.rev);
-      }
-      setNaming(undefined);
-      setAttempt((a) => a + 1);
-    } catch (err) {
-      setNamingError(errorText(err));
-    } finally {
-      setNamingBusy(false);
-    }
-  };
-  const removeName = async (e: HistoryEntry) => {
-    if (namingBusy) return;
-    setNamingBusy(true);
-    setNamingError(undefined);
-    try {
-      await api.unnameVersion(slug, e.rev);
-      setNaming(undefined);
-      setAttempt((a) => a + 1);
-    } catch (err) {
-      setNamingError(errorText(err));
-    } finally {
-      setNamingBusy(false);
-    }
-  };
 
   const entries = loaded.entries;
   const top = entries[0]!.rev;
   const latest = Math.max(rev, top);
+  const items = versionItems(entries);
+  const groups = groupByDay(items.map((it) => ({ ...it, at: it.entry.at })));
   return (
     <div className="history">
-      {groupByDay(entries).map((g, i) => (
+      <div className="history-toolbar">
+        {/* Judul "Version history" sudah ada di tab panel; toolbar cukup jumlah versi + Save version. */}
+        <span className="history-toolbar-title">
+          {items.length} {items.length === 1 ? 'version' : 'versions'}
+        </span>
+        {saveButton}
+      </div>
+      {actionError && (
+        <div className="export-note danger" role="alert">
+          <span>{actionError}</span>
+        </div>
+      )}
+      {groups.map((g, i) => (
         <div key={`${i}:${g.label}`} className="history-group">
           <div className="history-day">{g.label.toUpperCase()}</div>
-          {g.entries.map((e) => {
-            const current = e.rev === top;
+          {g.entries.map((item: VersionItem<HistoryEntry>) => {
+            const e = item.entry;
+            const current = item.kind === 'current';
             const previewing = previewRev === e.rev;
-            // Warna harness, bukan warna sesi (assignAgentColors): entri riwayat umumnya dari sesi yang sudah
-            // berakhir, jadi warna per sesi Live tidak berlaku (spec-agent-identity-history).
-            const author = whoOf(e);
-            const color = harnessColor(author);
-            const who = author ? harnessLabel(author) : `Session ${e.session}`;
+            const authors = authorsOf(item.revs);
+            const color = authors[0]?.color ?? '';
             const readable = hasVersion(e, latest);
             const restorable = canRestore(e, latest);
             const open = comparing === e.rev;
+            const older = items[items.indexOf(item) + 1]?.entry;
+            const title = e.label ?? (current ? 'Current version' : 'Autosave');
             const select = () => {
               if (current || previewing) onPreview(undefined);
               else if (readable) onPreview(e);
@@ -150,7 +278,7 @@ export function HistoryPanel({
             return (
               <div
                 key={e.rev}
-                className={`history-entry${current ? ' current' : ''}${previewing ? ' previewing' : ''}${hot === e.rev ? ' hot' : ''}`}
+                className={`history-entry ${item.kind}${e.label ? ' named' : ''}${previewing ? ' previewing' : ''}${hot === e.rev ? ' hot' : ''}`}
                 onMouseEnter={() => setHot(e.rev)}
                 onMouseLeave={() => setHot((h) => (h === e.rev ? undefined : h))}
                 onFocus={() => setHot(e.rev)}
@@ -176,93 +304,86 @@ export function HistoryPanel({
                         k.preventDefault();
                         select();
                       } else if ((k.key === 'c' || k.key === 'C') && !k.metaKey && !k.ctrlKey && !k.altKey && !current && readable) {
-                        // C pada entri terfokus membuka Compare with current (desain L9M0S6 spec note 4).
+                        // C pada versi terfokus membuka Compare with current.
                         k.preventDefault();
                         setVsCurrent(e);
                       }
                     }}
                   >
                     <div className="history-head">
-                      <span className={`history-agent ${color}`}>{(author ? harnessLabel(author) : 'A').charAt(0).toUpperCase()}</span>
-                      <span className="history-who">{who}</span>
-                      <span className="history-dot">·</span>
+                      {e.label !== undefined && <Icon name="tag" size={12} className="history-tag" />}
+                      <span className="history-version-title">{title}</span>
+                      {current && e.label !== undefined && <span className={`history-current ${color}`}>Current</span>}
+                      {previewing && <span className="history-previewing">Previewing</span>}
                       <span className="history-time" title={e.at}>
                         {timeOf(e.at)}
                       </span>
-                      {current && <span className={`history-current ${color}`}>Current</span>}
-                      {previewing && <span className="history-previewing">Previewing</span>}
-                      {e.label !== undefined && (
-                        <span className="history-version" title={`Named version — rev ${e.rev}`}>
-                          <Icon name="tag" size={11} />
-                          {e.label}
-                          <button
-                            type="button"
-                            className="history-version-remove"
-                            aria-label={`Remove version name ${e.label}`}
-                            title="Remove version name"
-                            disabled={namingBusy}
-                            onClick={(ev) => {
-                              ev.stopPropagation();
-                              void removeName(e);
-                            }}
-                          >
-                            ×
-                          </button>
-                        </span>
-                      )}
                     </div>
-                    <div className="history-title">{e.description}</div>
+                    {e.versionDescription ? (
+                      <div className="history-description">{e.versionDescription}</div>
+                    ) : (
+                      // Versi tanpa deskripsi: ringkasan perubahan terakhir (deskripsi revisi dari agen/editor).
+                      <div className="history-summary" title={item.revs.map((r) => r.description).join('\n')}>
+                        {e.description}
+                      </div>
+                    )}
                     <div className="history-meta">
-                      rev {e.rev} · {e.opCount} op{e.opCount === 1 ? '' : 's'}
-                      {e.opsSummary ? ` · ${e.opsSummary}` : ''}
+                      {authors.map((a) => a.label).join(', ')} · {item.revs.length} {item.revs.length === 1 ? 'change' : 'changes'}
                     </div>
                   </div>
-                  {open && readable && <ComparePanel slug={slug} pair={comparePair(entries, e, latest)} />}
-                  {/*
-                    Aksi entri (desain L9M0S6 kartu a): entri terkini tetap Compare inline (vs versi sebelumnya); entri lain
-                    menampilkan aksi saat di-hover/terpilih/dipratinjau — Compare (sekunder, git-compare) membuka dialog
-                    Compare with current, Restore (ghost).
-                  */}
+                  {open && readable && <ComparePanel slug={slug} pair={older && hasVersion(older, latest) ? { before: older.rev, after: e.rev } : { after: e.rev }} />}
                   {(current || previewing || open || hot === e.rev) && (
-                  <div className="history-actions">
-                    {current ? (
+                    <div className="history-actions">
+                      {current ? (
+                        <button
+                          type="button"
+                          className={`btn small${open ? ' active' : ''}`}
+                          disabled={!readable}
+                          title={readable ? (open ? 'Hide comparison' : 'Compare with the previous version') : NO_SNAPSHOT}
+                          aria-expanded={open}
+                          onClick={() => setComparing(open ? undefined : e.rev)}
+                        >
+                          <Icon name="columns2" size={13} /> Compare
+                        </button>
+                      ) : (
+                        <button type="button" className="btn small" disabled={!readable} title={readable ? 'Compare this version with the current document (C)' : NO_SNAPSHOT} aria-haspopup="dialog" onClick={() => setVsCurrent(e)}>
+                          <Icon name="gitCompare" size={13} /> Compare
+                        </button>
+                      )}
+                      {!current && (
+                        <button type="button" className="btn small ghost" disabled={!restorable} title={restorable ? 'Restore this version as a new revision' : NO_SNAPSHOT} onClick={() => onRestore(e)}>
+                          <Icon name="rotateCcw" size={13} /> Restore
+                        </button>
+                      )}
                       <button
                         type="button"
-                        className={`btn small${open ? ' active' : ''}`}
-                        disabled={!readable}
-                        title={readable ? (open ? 'Hide comparison' : 'Compare with the previous version') : NO_SNAPSHOT}
-                        aria-expanded={open}
-                        onClick={() => setComparing(open ? undefined : e.rev)}
+                        className="btn small"
+                        disabled={busy}
+                        title={e.label ? 'Edit the title and description' : 'Give this version a title and description'}
+                        onClick={(ev) => {
+                          ev.stopPropagation();
+                          setDialogError(undefined);
+                          setDialog({ mode: 'edit', entry: e });
+                        }}
                       >
-                        <Icon name="columns2" size={13} /> Compare
+                        <Icon name="tag" size={13} /> {e.label ? 'Edit info' : 'Name'}
                       </button>
-                    ) : (
-                      <button type="button" className="btn small" disabled={!readable} title={readable ? 'Compare this version with the current document (C)' : NO_SNAPSHOT} aria-haspopup="dialog" onClick={() => setVsCurrent(e)}>
-                        <Icon name="gitCompare" size={13} /> Compare
-                      </button>
-                    )}
-                    {!current && (
-                      <button type="button" className="btn small ghost" disabled={!restorable} title={restorable ? 'Restore this version as a new revision' : NO_SNAPSHOT} onClick={() => onRestore(e)}>
-                        <Icon name="rotateCcw" size={13} /> Restore
-                      </button>
-                    )}
-                    <button
-                      type="button"
-                      className={`btn small${naming === e.rev ? ' active' : ''}`}
-                      title={e.label ? 'Rename this version' : 'Name this version'}
-                      aria-expanded={naming === e.rev}
-                      onClick={(ev) => {
-                        ev.stopPropagation();
-                        setNamingError(undefined);
-                        setNaming(naming === e.rev ? undefined : e.rev);
-                      }}
-                    >
-                      <Icon name="tag" size={13} /> {e.label ? 'Rename' : 'Name'}
-                    </button>
-                  </div>
-                  )}
-                  {naming === e.rev && (
-                    <VersionNameInput busy={namingBusy} error={naming === e.rev ? namingError : undefined} initial={e.label ?? ''} onSave={(name) => void saveName(e, name)} onCancel={() => setNaming(undefined)} />
+                      {e.label !== undefined && (
+                        <button
+                          type="button"
+                          className="btn small ghost"
+                          disabled={busy}
+                          title="Remove the title and description. Autosaved versions stay in the list."
+                          aria-label={`Delete version ${e.label}`}
+                          onClick={(ev) => {
+                            ev.stopPropagation();
+                            void removeInfo(e);
+                          }}
+                        >
+                          <Icon name="trash" size={13} />
+                        </button>
+                      )}
+                    </div>
                   )}
                 </div>
               </div>
@@ -271,6 +392,7 @@ export function HistoryPanel({
         </div>
       ))}
       {vsCurrent && <CompareDialog slug={slug} entry={vsCurrent} latest={latest} onRestore={onRestore} onClose={() => setVsCurrent(undefined)} />}
+      {dialogEl}
     </div>
   );
 }
@@ -349,33 +471,3 @@ function Thumb({ slug, rev, boardId, empty }: { slug: string; rev: number | unde
   return <div className="compare-thumb skeleton" />;
 }
 
-/** Input inline nama versi (spec-viewer-named-versions): Enter menyimpan, Escape membatalkan; autoFocus. */
-function VersionNameInput({ busy, error, initial, onSave, onCancel }: { busy: boolean; error?: string | undefined; initial: string; onSave: (name: string) => void; onCancel: () => void }) {
-  const ref = useRef<HTMLInputElement>(null);
-  useEffect(() => ref.current?.focus(), []);
-  return (
-    <div className="history-naming" onClick={(e) => e.stopPropagation()}>
-      <input
-        ref={ref}
-        className="input"
-        defaultValue={initial}
-        placeholder="Version name (e.g. v1 — ready for review)"
-        maxLength={100}
-        disabled={busy}
-        aria-label="Version name"
-        onKeyDown={(e) => {
-          if (e.key === 'Enter') onSave(e.currentTarget.value);
-          else if (e.key === 'Escape') onCancel();
-        }}
-      />
-      <button type="button" className="btn small primary" disabled={busy} onClick={() => ref.current && onSave(ref.current.value)}>
-        Save
-      </button>
-      {error && (
-        <div className="export-note danger" role="alert">
-          <span>{error}</span>
-        </div>
-      )}
-    </div>
-  );
-}

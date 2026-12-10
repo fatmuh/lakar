@@ -10180,27 +10180,33 @@ button.panel-tab:hover {
 /* ---- Peer room @lakar/sync (collab story 5): chip inisial di topbar viewer + kursor berlabel di canvas.
    Warna per peer (rooms.ts PEER_COLORS) memakai token --who yang sama dengan sesi agen. */
 .peer-chip,
-.peer-cursor {
+.peer-cursor,
+.layer-peer {
   --who: var(--agent);
 }
 .peer-chip.codex,
-.peer-cursor.codex {
+.peer-cursor.codex,
+.layer-peer.codex {
   --who: var(--codex);
 }
 .peer-chip.violet,
-.peer-cursor.violet {
+.peer-cursor.violet,
+.layer-peer.violet {
   --who: var(--agent-violet);
 }
 .peer-chip.emerald,
-.peer-cursor.emerald {
+.peer-cursor.emerald,
+.layer-peer.emerald {
   --who: var(--agent-emerald);
 }
 .peer-chip.pink,
-.peer-cursor.pink {
+.peer-cursor.pink,
+.layer-peer.pink {
   --who: var(--agent-pink);
 }
 /* Grup chip di topbar viewer: manusia bulat, agen kotak membulat (desain BXo7d). */
 .viewer-peer-chips {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 4px;
@@ -10229,7 +10235,7 @@ button.panel-tab:hover {
   border-radius: 6px;
 }
 .peer-chip.more {
-  background: var(--surface-alt, #ececf2);
+  background: var(--surface-hover);
   color: var(--text-secondary);
 }
 .peer-chip.offline {
@@ -10368,7 +10374,7 @@ button.peer-chip:focus-visible {
   cursor: pointer;
 }
 .peer-spotlight:hover {
-  background: var(--surface-alt, #ececf2);
+  background: var(--surface-hover);
   color: var(--text);
 }
 .peer-spotlight.on {
@@ -10391,10 +10397,17 @@ button.peer-chip:focus-visible {
   outline-width: 2px;
   background: color-mix(in srgb, var(--who) 8%, transparent);
 }
-.peer-selection-tag {
+/* Deret tag peer di sudut kiri atas node: satu baris, tidak menumpuk saat beberapa peer menandai node yang sama. */
+.peer-selection-tags {
   position: absolute;
+  display: flex;
+  gap: 2px;
   transform: translateY(-100%);
   margin-top: -2px;
+  pointer-events: none;
+}
+.peer-selection-tag {
+  flex: none;
   max-width: 160px;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -13872,4 +13885,484 @@ button.peer-chip:focus-visible {
   padding: 16px 10px;
   font-size: 12px;
   color: var(--text-muted);
+}
+
+/* ---- Daftar peer ("+N"), penanda pengikut, dan titik peer di panel Layers. ---- */
+.peer-list {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 40;
+  width: 288px;
+  max-width: calc(100vw - 24px);
+  max-height: 320px;
+  overflow-y: auto;
+  padding: 6px;
+  border-radius: 9px;
+  border: 1px solid var(--border);
+  background: var(--modal);
+  box-shadow: 0 12px 32px #00000052;
+}
+.peer-list-head {
+  padding: 4px 6px 6px;
+  color: var(--text-secondary);
+  font-size: 11px;
+  font-weight: 600;
+}
+.peer-list ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.peer-list-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px;
+  border-radius: 6px;
+}
+.peer-list-row:hover {
+  background: var(--surface-hover);
+}
+.peer-list-row .peer-chip {
+  flex: none;
+  box-shadow: none;
+}
+.peer-list-text {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  flex-direction: column;
+  gap: 1px;
+}
+.peer-list-name {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  overflow: hidden;
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.peer-list-badge {
+  padding: 0 4px;
+  border-radius: 3px;
+  background: var(--surface-hover);
+  color: var(--text-secondary);
+  font-size: 10px;
+  font-weight: 600;
+}
+.peer-list-meta {
+  overflow: hidden;
+  color: var(--text-secondary);
+  font-size: 11px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.peer-list-follow {
+  flex: none;
+  height: 24px;
+  padding: 0 8px;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.peer-list-follow:hover {
+  background: var(--surface-hover);
+}
+.peer-list-follow.on {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: #ffffff;
+}
+.peer-list-follow:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+/* Penanda "Rina is following you" di samping chip. */
+.peer-followers {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 180px;
+  height: 22px;
+  padding: 0 6px;
+  overflow: hidden;
+  border-radius: 11px;
+  background: var(--surface-hover);
+  color: var(--text-secondary);
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.peer-followers-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.peer-followers-count {
+  display: none;
+}
+@media (max-width: 767.98px) {
+  .peer-followers-text {
+    display: none;
+  }
+  .peer-followers-count {
+    display: inline;
+  }
+}
+/* Titik peer di ujung baris Layers: dipilih = titik penuh; diedit (lock) = cincin tebal warna peer. */
+.layer-peers {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 2px;
+  margin-left: auto;
+}
+.layer-tag + .layer-peers,
+.layer-agent-dot + .layer-peers {
+  margin-left: 4px;
+}
+.layer-peer {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--who);
+}
+.layer-peer.editing {
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--who) 35%, transparent);
+}
+
+/* ---- Share kolaborasi live (tombol Share ala Figma, CollabShareDialog) ---- */
+/* Tombol Share desktop: paling kanan grup kanan atas canvas, aksen seperti Figma. */
+.canvas-share-btn {
+  display: inline-flex;
+  align-items: center;
+  height: 32px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 6px;
+  background: var(--accent);
+  color: #ffffff;
+  font: 600 12.5px var(--font-ui);
+  cursor: pointer;
+}
+.canvas-share-btn:hover {
+  opacity: 0.9;
+}
+.canvas-share-btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+@media (max-width: 767.98px) {
+  .canvas-share-btn {
+    display: none;
+  }
+}
+.share-tabs {
+  display: flex;
+  gap: 4px;
+  margin-top: -6px;
+  border-bottom: 1px solid var(--border);
+}
+.share-tabs button {
+  height: 32px;
+  margin-bottom: -1px;
+  padding: 0 10px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: var(--text-secondary);
+  font: 600 12.5px var(--font-ui);
+  cursor: pointer;
+}
+.share-tabs button:hover {
+  color: var(--text-primary);
+}
+.share-tabs button.on {
+  border-bottom-color: var(--accent);
+  color: var(--text-primary);
+}
+.share-tabs button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+.collab-intro {
+  display: flex;
+  gap: 12px;
+  padding: 12px 14px;
+  border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent);
+  border-radius: 8px;
+  background: var(--accent-soft);
+}
+.collab-intro-icon {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  background: var(--accent);
+  color: #ffffff;
+}
+.collab-intro-text {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  color: var(--text-primary);
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+.collab-intro-text strong {
+  color: var(--text-primary);
+  font-size: 13px;
+}
+.share-access {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  color: var(--text-primary);
+  font-size: 13px;
+  font-weight: 500;
+}
+.share-access select {
+  height: 30px;
+  padding: 0 8px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: var(--input);
+  color: var(--text-primary);
+  font: 500 12.5px var(--font-ui);
+}
+.share-access-desc {
+  margin: -10px 0 0;
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 1.45;
+}
+.collab-people {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.collab-people ul {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-height: 180px;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+.collab-people li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 5px 0;
+}
+.collab-people .peer-chip {
+  flex: none;
+  box-shadow: none;
+}
+.peer-chip.self {
+  --who: var(--accent);
+}
+.collab-people-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text-primary);
+  font-size: 12.5px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.collab-people-you {
+  color: var(--text-muted);
+}
+.collab-people-access {
+  flex: none;
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+/* Peserta lewat link view: badge di samping chip peer. */
+.peer-view-only {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 22px;
+  padding: 0 7px;
+  border-radius: 11px;
+  background: var(--surface-hover);
+  color: var(--text-secondary);
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+/* ---- Header file editor ringkas (kiri atas): judul kecil, rename klik dua kali, project di bawahnya. ---- */
+.layers-panel .file-header {
+  padding: 10px 12px 9px;
+}
+.layers-panel .file-row .file-title {
+  font-size: 12px;
+  line-height: 18px;
+  cursor: default;
+}
+.file-title-input {
+  flex: 1;
+  min-width: 0;
+  height: 22px;
+  margin: -2px 0 -2px -5px;
+  padding: 0 4px;
+  border: 1px solid var(--accent);
+  border-radius: 4px;
+  outline: none;
+  background: var(--input);
+  color: var(--text-primary);
+  font: 600 12px var(--font-ui);
+}
+.layers-panel .file-meta {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 1px;
+  color: var(--text-secondary);
+  font-size: 11px;
+  line-height: 15px;
+}
+.layers-panel .file-meta > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.layers-panel .file-meta svg {
+  flex: none;
+  color: var(--text-muted);
+}
+/* Menu judul file (editor): varian ringkas. */
+.menu.compact {
+  min-width: 196px;
+  padding: 4px;
+  border-radius: 8px;
+}
+.menu.compact .menu-item {
+  gap: 8px;
+  height: 26px;
+  padding: 0 8px;
+  border-radius: 5px;
+  font-size: 12px;
+}
+.menu.compact .menu-item svg {
+  width: 13px;
+  height: 13px;
+}
+.menu.compact .menu-shortcut {
+  font-size: 11px;
+}
+.menu.compact .menu-heading {
+  padding: 4px 8px 2px;
+  font-size: 10.5px;
+}
+.menu.compact .menu-separator {
+  margin: 3px 0;
+}
+
+/* ---- Version history (paritas Figma): toolbar Save version, judul versi, deskripsi, dialog judul + deskripsi. ---- */
+.history-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 0 6px;
+}
+.history-toolbar-title {
+  flex: 1;
+  color: var(--text-primary);
+  font-size: 12px;
+  font-weight: 600;
+}
+.history-save {
+  gap: 4px;
+}
+.history-version-title {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text-primary);
+  font-size: 12.5px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.history-entry.autosave .history-version-title {
+  color: var(--text-secondary);
+  font-weight: 500;
+}
+.history-head .history-time {
+  margin-left: auto;
+  flex: none;
+  color: var(--text-muted);
+  font-size: 11px;
+}
+.history-tag {
+  flex: none;
+  color: var(--accent);
+}
+.history-entry.named .history-node {
+  border-color: var(--accent);
+  background: var(--accent);
+}
+.history-description {
+  margin-top: 2px;
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 17px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.version-dialog form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.version-dialog .field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.version-description {
+  min-height: 84px;
+  padding: 8px 10px;
+  resize: vertical;
+  font: inherit;
+  line-height: 18px;
+}
+.history-summary {
+  margin-top: 2px;
+  overflow: hidden;
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 17px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* Panel fokus (Comments/Version history/Activity): tombol × di ujung strip tab. */
+.panel-tabs-close {
+  margin-left: auto;
+  flex: none;
+  width: 24px;
+  height: 24px;
+}
+.history-toolbar-title {
+  color: var(--text-muted);
+  font-weight: 500;
+}
+.panel-tabs:has(.panel-tabs-close) {
+  align-items: center;
 }

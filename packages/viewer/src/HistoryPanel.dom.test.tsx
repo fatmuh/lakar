@@ -1,39 +1,87 @@
-// Tab History — versi bernama (spec-viewer-named-versions): tombol "Name" membuka input inline → POST /versions;
-// chip label tampil di entri bertag dan ×-nya → DELETE /versions/:rev.
-import { screen, waitFor } from '@testing-library/react';
+// Version history (paritas Figma): hanya versi terkini, versi bernama, dan checkpoint autosave (jeda diam ≥ 30 menit)
+// yang tampil; Save version / Name membuka dialog judul + deskripsi → POST /versions; Delete → DELETE /versions/:rev.
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { HistoryPanel } from './HistoryPanel';
 import { dom, renderUi } from './test/dom';
 import type { HistoryEntry } from './api';
 
 const SLUG = 'doc';
-const ENTRIES = [
+const ENTRIES: HistoryEntry[] = [
   { rev: 3, description: 'Add cards', opsSummary: 'add×3', opCount: 3, at: '2026-01-02T10:00:00Z', session: 'sess-111', snapshot: true },
   { rev: 2, description: 'Rename board', opsSummary: 'rename×1', opCount: 1, at: '2026-01-02T09:00:00Z', session: 'sess-111', snapshot: true },
 ];
 
-function panel(entries: HistoryEntry[] = ENTRIES) {
+function panel(entries: HistoryEntry[] = ENTRIES, props: { saveRequest?: number } = {}) {
   dom().daemon.on('GET', `/viewer/docs/${SLUG}/history`, () => ({ entries }));
-  return renderUi(<HistoryPanel slug={SLUG} rev={3} onPreview={vi.fn()} onRestore={vi.fn()} />);
+  dom().daemon.on('POST', `/viewer/docs/${SLUG}/versions`, () => ({ rev: entries[0]!.rev, name: 'v', at: '2026-01-02T12:00:00Z' }));
+  return renderUi(<HistoryPanel slug={SLUG} rev={entries[0]!.rev} onPreview={vi.fn()} onRestore={vi.fn()} {...props} />);
 }
 
-describe('HistoryPanel — versi bernama', () => {
-  it('entri terkini → "Name" membuka input; simpan → POST /versions dengan nama; daftar dimuat ulang', async () => {
+describe('HistoryPanel — version history', () => {
+  it('Save version → dialog judul + deskripsi → POST /versions tanpa rev (rev terkini); daftar dimuat ulang', async () => {
     const t = panel();
     await t.findByText('Add cards');
-    await t.user.click(screen.getByRole('button', { name: /^Name$/ }));
-    const input = screen.getByRole('textbox', { name: 'Version name' });
-    await t.user.type(input, 'v1 — ready{Enter}');
+    await t.user.click(screen.getByRole('button', { name: /Save version/ }));
+    const dlg = await screen.findByRole('dialog', { name: 'Save version' });
+    await t.user.type(within(dlg).getByLabelText('Title'), 'Ready for review');
+    await t.user.type(within(dlg).getByLabelText('Description'), 'Hero and pricing done');
+    await t.user.click(within(dlg).getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(dom().daemon.find('POST', `/viewer/docs/${SLUG}/versions`)).toHaveLength(1));
-    expect(dom().daemon.find('POST', `/viewer/docs/${SLUG}/versions`)[0]!.body).toEqual({ name: 'v1 — ready', rev: 3 });
+    expect(dom().daemon.find('POST', `/viewer/docs/${SLUG}/versions`)[0]!.body).toEqual({ name: 'Ready for review', description: 'Hero and pricing done' });
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   });
 
-  it('entri bertag → chip label tampil; klik × → DELETE /versions/:rev', async () => {
-    const t = panel([{ ...ENTRIES[0]!, label: 'v1 final' }, ENTRIES[1]!]);
+  it('saveRequest (⌥⌘S) membuka dialog Save version; judul kosong → Save nonaktif', async () => {
+    const t = panel(ENTRIES, { saveRequest: 1 });
+    await t.findByText('Add cards');
+    const dlg = await screen.findByRole('dialog', { name: 'Save version' });
+    expect(within(dlg).getByRole('button', { name: 'Save' }).hasAttribute('disabled')).toBe(true);
+  });
+
+  it('revisi berdekatan (< 30 menit) digabung jadi satu versi; jeda ≥ 30 menit = checkpoint autosave', async () => {
+    const entries: HistoryEntry[] = [
+      { ...ENTRIES[0]!, rev: 5, description: 'Latest tweak', at: '2026-01-02T12:10:00Z' },
+      { ...ENTRIES[0]!, rev: 4, description: 'Tweak 2', at: '2026-01-02T12:05:00Z' },
+      { ...ENTRIES[0]!, rev: 3, description: 'Before lunch', at: '2026-01-02T11:00:00Z' },
+      { ...ENTRIES[0]!, rev: 2, description: 'Tweak 1', at: '2026-01-02T10:50:00Z' },
+      { ...ENTRIES[0]!, rev: 1, description: 'Create file', at: '2026-01-02T10:45:00Z' },
+    ];
+    const t = panel(entries);
+    await t.findByText('Latest tweak');
+    expect(screen.getByText('Current version')).toBeTruthy();
+    // rev 3 (jeda 65 menit sesudahnya) = Autosave yang memuat rev 3, 2, 1.
+    expect(screen.getAllByText('Autosave')).toHaveLength(1);
+    expect(screen.getByText('Before lunch')).toBeTruthy();
+    expect(screen.queryByText('Tweak 1')).toBeNull();
+    expect(screen.queryByText('Tweak 2')).toBeNull();
+    expect(screen.getAllByText(/3 changes$/)).toHaveLength(1);
+    expect(screen.getAllByText(/2 changes$/)).toHaveLength(1);
+  });
+
+  it('versi bernama: judul + deskripsi tampil; Edit info mengisi dialog; Delete → DELETE /versions/:rev', async () => {
+    const t = panel([{ ...ENTRIES[0]!, label: 'v1 final', versionDescription: 'Signed off by design' }, ENTRIES[1]!]);
     await t.findByText('v1 final');
-    await t.user.click(screen.getByRole('button', { name: 'Remove version name v1 final' }));
+    expect(screen.getByText('Signed off by design')).toBeTruthy();
+    await t.user.click(screen.getByRole('button', { name: /Edit info/ }));
+    const dlg = await screen.findByRole('dialog', { name: 'Edit version info' });
+    expect((within(dlg).getByLabelText('Title') as HTMLInputElement).value).toBe('v1 final');
+    expect((within(dlg).getByLabelText('Description') as HTMLTextAreaElement).value).toBe('Signed off by design');
+    await t.user.click(within(dlg).getByRole('button', { name: 'Cancel' }));
+    await t.user.click(screen.getByRole('button', { name: 'Delete version v1 final' }));
     await waitFor(() => expect(dom().daemon.find('DELETE', `/viewer/docs/${SLUG}/versions/3`)).toHaveLength(1));
-    // Entri bertag menampilkan "Rename", bukan "Name".
-    expect(screen.getByRole('button', { name: 'Rename' })).toBeTruthy();
+  });
+
+  it('versi lama → Name membuka dialog untuk rev itu → POST /versions dengan rev', async () => {
+    const t = panel();
+    await t.findByText('Rename board');
+    const row = screen.getByText('Rename board').closest('.history-entry') as HTMLElement;
+    // Aksi versi lama tampil saat di-hover; fireEvent (tanpa gerak pointer user-event yang memicu mouseleave di jsdom).
+    fireEvent.mouseEnter(row);
+    fireEvent.click(await within(row).findByRole('button', { name: /^Name$/ }));
+    const dlg = await screen.findByRole('dialog', { name: 'Name this version' });
+    await t.user.type(within(dlg).getByLabelText('Title'), 'Old milestone{Enter}');
+    await waitFor(() => expect(dom().daemon.find('POST', `/viewer/docs/${SLUG}/versions`)).toHaveLength(1));
+    expect(dom().daemon.find('POST', `/viewer/docs/${SLUG}/versions`)[0]!.body).toEqual({ name: 'Old milestone', rev: 2 });
   });
 });

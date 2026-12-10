@@ -51,6 +51,40 @@ export function comparePair(entries: readonly RevEntry[], entry: RevEntry, lates
   return older && hasVersion(older, latestRev) ? { before: older.rev, after: entry.rev } : { after: entry.rev };
 }
 
+/**
+ * Jeda diam yang menutup satu checkpoint autosave (paritas Figma): perubahan di antara dua jeda digabung menjadi satu
+ * versi di riwayat. Sama dengan `AUTOSAVE_IDLE_MS` daemon (store.ts), yang mem-pin snapshot checkpoint ini.
+ */
+export const AUTOSAVE_IDLE_MS = 30 * 60_000;
+
+/** Satu baris version history: versi terkini, versi bernama (judul + deskripsi), atau checkpoint autosave. */
+export type VersionItem<E> = {
+  kind: 'current' | 'named' | 'autosave';
+  /** Revisi yang diwakili (terbaru di kelompoknya): dipratinjau, dibandingkan, dan dipulihkan. */
+  entry: E;
+  /** Revisi yang digabung ke versi ini (termasuk `entry`), terbaru dulu. */
+  revs: E[];
+};
+
+/**
+ * Susun version history dari entri revisi (urut bebas): hanya versi terkini, versi bernama, dan checkpoint autosave
+ * (revisi terakhir sebelum jeda diam ≥ `idleMs`) yang tampil; revisi lain digabung ke versi di atasnya.
+ */
+export function versionItems<E extends RevEntry & { label?: string }>(entries: readonly E[], idleMs = AUTOSAVE_IDLE_MS, now = Date.now()): VersionItem<E>[] {
+  const desc = [...entries].sort((a, b) => b.rev - a.rev);
+  const time = (e: E) => new Date(e.at).getTime();
+  const out: VersionItem<E>[] = [];
+  for (const [i, e] of desc.entries()) {
+    // Jeda sampai revisi berikutnya (lebih baru); revisi terbaru dibandingkan dengan sekarang.
+    const newer = desc[i - 1];
+    const checkpoint = (newer ? time(newer) : now) - time(e) >= idleMs;
+    const kind = i === 0 ? 'current' : e.label !== undefined ? 'named' : checkpoint ? 'autosave' : undefined;
+    if (kind) out.push({ kind, entry: e, revs: [e] });
+    else out.at(-1)?.revs.push(e);
+  }
+  return out;
+}
+
 /** Teks banner pratinjau: `Previewing 14:29 · Tightened headline tracking`. */
 export function previewLabel(entry: RevEntry, time: (at: string) => string): string {
   const t = time(entry.at);

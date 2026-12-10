@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CHAT_MAX, followCam, lockConflict, lockedText, lockOwners, onPage, opTargets, parsePresence, PRESENCE_SELECTION_MAX, sameCam, spotlightPeer, viewOf } from './collab.js';
+import { CHAT_MAX, followCam, followersOf, followersText, layerPeers, lockConflict, lockedText, lockOwners, onPage, opTargets, parsePresence, PRESENCE_SELECTION_MAX, sameCam, spotlightPeer, viewOf, type PeerPresence } from './collab.js';
 
 const clamp = (z: number) => Math.min(8, Math.max(0.05, z));
 
@@ -71,6 +71,8 @@ describe('spotlightPeer', () => {
     expect(spotlightPeer(['c', 'b', 'a'], presence, undefined)).toBe('b');
     expect(spotlightPeer(['b', 'a'], presence, 'b')).toBe('a');
     expect(spotlightPeer(['c'], presence, undefined)).toBeUndefined();
+    expect(spotlightPeer(['b', 'a'], presence, undefined, { b: 'view' })).toBe('a');
+    expect(spotlightPeer(['b'], presence, undefined, { b: 'view' })).toBeUndefined();
   });
 });
 
@@ -137,5 +139,52 @@ describe('opTargets parentId dan sanitasi presence', () => {
 
   it('sanitizes cursor chat control/bidi characters and whitespace', () => {
     expect(parsePresence({ chat: '  hi\u202e\u0007  there  ' }).chat).toBe('hi there');
+  });
+});
+
+describe('followers and layer peers', () => {
+  const rina = { peerId: 'p1', name: 'Rina', color: 'pink' };
+  const budi = { peerId: 'p2', name: 'Budi', color: 'violet' };
+  const sari = { peerId: 'p3', name: 'Sari', color: 'emerald' };
+
+  it('keeps a valid following id and drops a malformed one', () => {
+    expect(parsePresence({ following: 'me1' })).toEqual({ following: 'me1' });
+    expect(parsePresence({ following: '' })).toEqual({});
+    expect(parsePresence({ following: 7 })).toEqual({});
+    expect(parsePresence({ following: 'x'.repeat(201) })).toEqual({});
+  });
+
+  it('lists the peers following us', () => {
+    const presence = new Map<string, PeerPresence>([
+      ['p1', { following: 'me' }],
+      ['p2', { following: 'p1' }],
+      ['p3', { following: 'me' }],
+    ]);
+    expect(followersOf([rina, budi, sari], presence, 'me').map((p) => p.name)).toEqual(['Rina', 'Sari']);
+    expect(followersOf([rina], presence, undefined)).toEqual([]);
+  });
+
+  it('words the followers note', () => {
+    expect(followersText([])).toBeUndefined();
+    expect(followersText(['Rina'])).toBe('Rina is following you');
+    expect(followersText(['Rina', 'Sari'])).toBe('Rina and Sari are following you');
+    expect(followersText(['Rina', 'Sari', 'Budi'])).toBe('3 people are following you');
+  });
+
+  it('maps layers to the peers selecting or editing them, editors first', () => {
+    const map = layerPeers([
+      { ...rina, selection: ['A', 'B'] },
+      { ...budi, selection: ['A'], locks: ['A'] },
+      { ...sari, locks: ['B'], selection: ['B'] },
+    ]);
+    expect(map.get('A')).toEqual([
+      { ...budi, editing: true },
+      { ...rina, editing: false },
+    ]);
+    expect(map.get('B')?.map((p) => [p.name, p.editing])).toEqual([
+      ['Sari', true],
+      ['Rina', false],
+    ]);
+    expect(map.has('C')).toBe(false);
   });
 });
