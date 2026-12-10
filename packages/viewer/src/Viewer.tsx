@@ -122,6 +122,7 @@ import { CodeExportDialog } from './CodeExportDialog';
 import type { CodegenTarget } from './codeExport';
 import { ShareDialog } from './ShareDialog';
 import { CollabShareDialog, REOPEN_SHARE_KEY, type LinkAccess, type SharePerson, type ShareTab } from './CollabShareDialog';
+import { isWebHost } from './host';
 import { ImportCssDialog, ImportDtcgDialog } from './TokensCss';
 import { importedTokensLabel } from './cssImport';
 import { GridTrackOverlay } from './GridTracks';
@@ -2618,14 +2619,20 @@ export function Viewer({ slug }: { slug: string }) {
   /** Board saja (tanpa node bebas): tujuan sisip menu, instance, section. */
   const realBoards = boards.filter((b) => !(b as { free?: string }).free);
   const selectedInfo = selectedId ? index.get(selectedId) : undefined;
+  /** Inspect node terpilih sudah tiba tapi tanpa ukuran (dokumen room/web client: bounds butuh render). */
+  const inspectUnmeasured = inspect?.state === 'ok' && inspect.value.node.id === selectedId && !inspect.value.node.bounds;
+  const liveBounds = selectedId && inspectUnmeasured ? sceneBounds(sceneRef.current?.() ?? [], selectedId, boards) : undefined;
   const highlight: Highlight | undefined =
     selectedInfo && inspect?.state === 'ok' && inspect.value.node.id === selectedId && inspect.value.node.bounds
       ? { boardId: inspect.value.boardId, bounds: inspect.value.node.bounds }
       : selectedInfo && selectedId && (isComposite(selectedId) || selectedInSlot)
         ? { boardId: selectedInfo.boardId, bounds: sceneBounds(sceneRef.current?.() ?? [], selectedId, boards) ?? [0, 0, 0, 0] }
-        : selectedInfo
-          ? { boardId: selectedInfo.boardId }
-          : undefined;
+        : selectedInfo && liveBounds
+          ? // Tanpa ukuran inspect → geometri canvas live (node tidak terukur → highlight board seperti sebelumnya).
+            { boardId: selectedInfo.boardId, bounds: liveBounds }
+          : selectedInfo
+            ? { boardId: selectedInfo.boardId }
+            : undefined;
   /**
    * Target panel Design (story 5): node tersimpan + pasangan ter-resolve + layout induk + ukuran terukur DOM live, urut
    * seleksi (terakhir = primer). Hanya dihitung saat tab Design terbuka.
@@ -3025,6 +3032,8 @@ export function Viewer({ slug }: { slug: string }) {
                 {fileName}
               </div>
             )}
+            {/* Web client: menu file (Open/Copy link/Leave room) milik aplikasi desktop — tidak ditampilkan. */}
+            {!isWebHost() && (
             <button
               type="button"
               className="file-menu-btn"
@@ -3038,6 +3047,7 @@ export function Viewer({ slug }: { slug: string }) {
             >
               <Icon name="chevronDown" size={13} />
             </button>
+            )}
           </div>
           {/* Project tempat file ini berada (file tanpa project = Drafts); room bersama → host sync server. */}
           <div className="file-meta" title={previewDoc ? meta : room.joined ? 'Shared room' : `Project: ${projectName}`}>
@@ -3262,7 +3272,8 @@ export function Viewer({ slug }: { slug: string }) {
         stale={offline ? relativeTime(lastSync.current, now) : undefined}
         comments={commentsHidden ? undefined : canvasComments}
         outline={outline}
-        onCommentAt={onCommentAt}
+        // Web client (app.lakar.dev): komentar belum didukung backend in-browser — tool Comment disembunyikan.
+        onCommentAt={isWebHost() ? undefined : onCommentAt}
         overlay={
           <>
             <SidebarToggle side="left" collapsed={sidebars.collapsed.left} onToggle={() => toggleSidebar('left')} />

@@ -1,6 +1,9 @@
-// Logika murni kelola file dan routing hash (tanpa React, tanpa impor relatif: dites langsung di Node).
+// Logika murni kelola file dan routing hash (tanpa React; satu-satunya impor relatif adalah modul murni
+// inviteLink.ts, jadi tetap dites langsung di Node).
 // `slugify`/`withSuffix` salinan packages/daemon/src/files.ts (disalin agar bundle tidak menarik zod);
 // daemon tetap sumber kebenaran, pratinjau di dialog hanya perkiraan.
+
+import { webJoinLink } from './inviteLink.js';
 
 export const SLUG_MAX = 64;
 
@@ -143,12 +146,18 @@ export function inFolder<T extends { slug: string }>(docs: readonly T[], members
 }
 
 /**
- * Link undangan room untuk dibagikan: `<origin viewer>/app/#/join?server=…&token=…`. Viewer disajikan daemon,
- * jadi origin saat ini membawa port yang benar juga ketika desktop jatuh ke port cadangan. Link loopback hanya
- * hidup untuk join di mesin yang sama; pemakaian lintas mesin memerlukan host/reverse proxy yang bisa dicapai.
+ * Link undangan room lama: `<origin viewer>/app/#/join?server=…&token=…`. Viewer disajikan daemon, jadi origin saat
+ * ini membawa port yang benar juga ketika desktop jatuh ke port cadangan. Link loopback hanya hidup untuk join di
+ * mesin yang sama — dipakai untuk sync server self-host yang tidak punya web client.
  */
-export const joinLink = (server: string, token: string, origin = typeof location !== 'undefined' && location.origin ? location.origin : 'http://127.0.0.1:7466') =>
+export const localJoinLink = (server: string, token: string, origin = typeof location !== 'undefined' && location.origin ? location.origin : 'http://127.0.0.1:7466') =>
   `${origin.replace(/\/+$/, '')}/app/#/join?server=${encodeURIComponent(server)}&token=${encodeURIComponent(token)}`;
+
+/**
+ * Link undangan room untuk dibagikan (spec-web-client): room di Lakar Cloud → `https://app.lakar.dev/r/<nama>#t=…`
+ * (bisa dibuka siapa saja di browser, dengan tawaran buka di aplikasi); server self-host → link lokal lama.
+ */
+export const joinLink = (server: string, token: string, name?: string) => webJoinLink(server, token, name) ?? localJoinLink(server, token);
 
 /** Project bawaan untuk file tanpa folder: semua file selalu berada di sebuah project (folder atau Drafts). */
 export const DRAFTS_NAME = 'Drafts';

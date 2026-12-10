@@ -33,6 +33,7 @@ import { INSERT_KINDS, SIZED_INSERT_KINDS, type InsertKind, type InsertSize } fr
 import type { ToastState } from './AddLayer';
 import { COMPONENT_DRAG_TYPE, exitInstanceSelection, type ComponentInfo } from './componentModel';
 import { ExportButton } from './ExportPopover';
+import { isWebHost } from './host';
 import { Menu, type Item } from './FileMenu';
 import { hitPath, indexGeo, SECTION_PAD, unionBox, type GeoNode } from './gesture';
 import { useOffline, useRetry } from './hooks';
@@ -1927,7 +1928,8 @@ export function Canvas({
           {!preview && (
             <>
               {actions}
-              <ExportButton slug={slug} boards={boards} selectedBoardId={highlight?.boardId} onExportCode={onExportCode} />
+              {/* Export PNG/SVG dirender lakard — belum ada di web client (Code export tetap lewat panel Design). */}
+              {!isWebHost() && <ExportButton slug={slug} boards={boards} selectedBoardId={highlight?.boardId} onExportCode={onExportCode} />}
               {trailingActions}
             </>
           )}

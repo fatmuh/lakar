@@ -89,6 +89,14 @@ export class IconCatalog {
     return lib === 'lucide' ? Object.keys(this.#lucide.nodes).length : this.#simple.icons.size;
   }
 
+  /**
+   * Indeks pencarian lengkap (salinan): satu entri per ikon kanonik dengan nama (kanonik lalu alias), tag, dan
+   * judul brand. Dipakai build web client (packages/web) untuk aset ikon statis + pencarian di browser.
+   */
+  index(): { lib: IconLib; icon: string; names: string[]; tags: string[]; title?: string }[] {
+    return this.#entries.map((e) => ({ lib: e.lib, icon: e.icon, names: [...e.names], tags: [...e.tags], ...(e.title !== undefined ? { title: e.title } : {}) }));
+  }
+
   /** Alias lucide → nama kanonik (salinan). */
   aliases(): Map<string, string> {
     return new Map(this.#lucide.aliases);

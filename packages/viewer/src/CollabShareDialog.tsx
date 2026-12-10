@@ -3,6 +3,7 @@
 // dari `GET /viewer/rooms/:slug/share`. Tab "Snapshot link" berpindah ke dialog share snapshot read-only (ShareDialog).
 import { useEffect, useRef, useState, type ReactElement } from 'react';
 import { api, ApiError, errorText, type RoomShare } from './api';
+import { useDocName } from './docNames';
 import { CONNECTIONS_HASH, docHash, joinLink } from './files';
 import { Icon } from './icons';
 import { Modal } from './NewFileDialog';
@@ -120,7 +121,9 @@ export function CollabShareDialog({
   };
 
   const token = share ? (access === 'edit' ? share.editToken : share.viewToken) : undefined;
-  const link = share && token ? joinLink(share.server, token) : undefined;
+  // Nama tampilan file room → segmen path kosmetik link web (`/r/My-Landing-Page#t=…`).
+  const docName = useDocName(share?.slug ?? slug);
+  const link = share && token ? joinLink(share.server, token, docName) : undefined;
   const canEditLink = share?.editToken !== undefined;
   const canViewLink = share?.viewToken !== undefined;
 
