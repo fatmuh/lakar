@@ -210,6 +210,71 @@ describe('POST /viewer/rooms/create', () => {
   });
 });
 
+describe('file pindah ke room (tanpa duplikat)', () => {
+  it('archives the local copy so the file is listed once, as the room', async () => {
+    const t = await setup();
+    vi.stubEnv('LAKAR_CLOUD_KEY', 'admin-key');
+    const r = await t.app.inject({ method: 'POST', url: '/viewer/rooms/create', payload: { slug: t.slug } });
+    expect(r.statusCode, r.body).toBe(200);
+    const roomSlug = r.json().data.slug as string;
+    const listed = (await t.app.inject({ method: 'GET', url: '/viewer/docs' })).json().data.docs as { slug: string; name: string }[];
+    expect(listed.filter((d) => d.name === 'Team file').map((d) => d.slug)).toEqual([roomSlug]);
+    const archived = (await t.app.inject({ method: 'GET', url: '/viewer/archive' })).json().data.docs as { slug: string }[];
+    expect(archived.map((d) => d.slug)).toContain(t.slug);
+  });
+
+  it('remembers joined rooms across restarts and forgets the ones you leave', async () => {
+    const t = await setup();
+    vi.stubEnv('LAKAR_CLOUD_KEY', 'admin-key');
+    const r = await t.app.inject({ method: 'POST', url: '/viewer/rooms/create', payload: { slug: t.slug } });
+    const roomSlug = r.json().data.slug as string;
+    const file = join(t.dataDir, 'rooms.json');
+    await vi.waitFor(async () => expect(JSON.parse(await readFile(file, 'utf8')).rooms).toEqual([{ server: t.sync.base.replace('http', 'ws'), token: 'edit-tok-1234', title: 'Team file' }]));
+    // Daemon kedua di dataDir yang sama (restart): room digabung ulang tanpa aksi pengguna.
+    const again = buildServer({ config: { ...baseConfig, port: 0, dataDir: t.dataDir }, render: fakeRender });
+    cleanup.push(() => again.app.close());
+    await vi.waitFor(async () => {
+      const docs = (await again.app.inject({ method: 'GET', url: '/viewer/docs' })).json().data.docs as { slug: string; remote?: boolean; name: string }[];
+      expect(docs.find((d) => d.slug === roomSlug)).toMatchObject({ remote: true, name: 'Team file' });
+    });
+    const left = await again.app.inject({ method: 'POST', url: `/viewer/rooms/${roomSlug}/leave` });
+    expect(left.statusCode, left.body).toBe(200);
+    await vi.waitFor(async () => expect(JSON.parse(await readFile(file, 'utf8')).rooms).toEqual([]));
+  });
+
+  it('forgets a saved room the server no longer accepts', async () => {
+    const t = await setup();
+    await writeFile(join(t.dataDir, 'rooms.json'), JSON.stringify({ version: 1, rooms: [{ server: t.sync.base.replace('http', 'ws'), token: 'gone-tok', title: 'Old' }] }));
+    t.sync.closeBadToken = true;
+    const again = buildServer({ config: { ...baseConfig, port: 0, dataDir: t.dataDir }, render: fakeRender });
+    cleanup.push(() => again.app.close());
+    await vi.waitFor(async () => expect(JSON.parse(await readFile(join(t.dataDir, 'rooms.json'), 'utf8')).rooms).toEqual([]));
+  });
+});
+
+describe('penulis komentar dari aplikasi', () => {
+  const comment = (app: Awaited<ReturnType<typeof setup>>['app'], slug: string) =>
+    app.inject({ method: 'POST', url: `/viewer/docs/${slug}/comments/create`, payload: { text: 'Halo', x: 1, y: 2 } });
+
+  it('writes under the signed-in account name so peers can tell authors apart', async () => {
+    const t = await setup();
+    await writeFile(join(t.dataDir, 'session.json'), JSON.stringify({ token: 's', user: { id: 'u1', email: 'dewi@example.com', name: 'Dewi' } }));
+    const r = await comment(t.app, t.slug);
+    expect(r.statusCode, r.body).toBe(200);
+    expect(r.json().data.thread.messages[0].author).toEqual({ kind: 'user', name: 'Dewi' });
+    const threadId = r.json().data.thread.id as string;
+    await writeFile(join(t.dataDir, 'session.json'), JSON.stringify({ token: 's', user: { id: 'u2', email: 'budi@example.com' } }));
+    const reply = await t.app.inject({ method: 'POST', url: `/viewer/docs/${t.slug}/comments/reply`, payload: { threadId, text: 'Siap' } });
+    expect(reply.json().data.message.author).toEqual({ kind: 'user', name: 'budi' });
+  });
+
+  it('keeps "You" when no one is signed in', async () => {
+    const t = await setup();
+    const r = await comment(t.app, t.slug);
+    expect(r.json().data.thread.messages[0].author).toEqual({ kind: 'user', name: 'You' });
+  });
+});
+
 describe('GET /viewer/rooms/:slug/share', () => {
   it('gives only the view link to a peer who joined with view access', async () => {
     const t = await setup();

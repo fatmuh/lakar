@@ -190,10 +190,16 @@ const historyEntry = (rev: number, description: string, opsSummary = ''): Histor
   at: new Date().toISOString(),
 });
 
+/** Operasi file untuk modul lain (room-share). */
+export type FileRoutes = {
+  /** Arsipkan file lokal `slug` yang baru dipindah ke room `roomSlug` (best-effort, tidak melempar). */
+  moveToRoom: (slug: string, roomSlug: string) => Promise<void>;
+};
+
 export function registerFileRoutes(
   app: FastifyInstance,
   { docs, store, sessions, docLocks, activity, dataDir, rooms, log = (m) => console.warn(m), onChange, revokeShares }: FileRoutesOptions,
-): void {
+): FileRoutes {
   /** Dokumen room tidak punya file lokal: operasi kelola file → NOT_SUPPORTED (hint: leave). */
   const roomGuard = (slug: string) => {
     if (!rooms?.has(slug)) return;
@@ -592,4 +598,31 @@ export function registerFileRoutes(
     out.sort((a, b) => (a.updatedAt < b.updatedAt ? 1 : a.updatedAt > b.updatedAt ? -1 : a.slug.localeCompare(b.slug)));
     return reply.code(200).send({ ok: true, data: { docs: out } });
   });
+
+  /**
+   * File lokal baru saja dipindah ke room (Share): salinan lokal diarsipkan (bisa dipulihkan dari Archive),
+   * sesi agen yang terpaku ke file ikut pindah ke room, dan keanggotaan folder diwariskan ke slug room.
+   * Best-effort — Share sudah berhasil, jadi kegagalan di sini hanya dicatat.
+   */
+  const moveToRoom = async (slug: string, roomSlug: string): Promise<void> => {
+    try {
+      if (!(await docLocks.run(FILES_LOCK, () => lockSlugs([slug], async () => {
+        if (!docs.has(slug) && !(await store.exists(slug))) return false;
+        await writeBackMemoryOnly(slug);
+        await store.archive(slug);
+        docs.delete(slug);
+        sessions.retarget(slug, roomSlug);
+        await keepFolders(`share ${slug}`, (f) => f.onRenamed(slug, roomSlug));
+        return true;
+      })))) return;
+    } catch (e) {
+      log(`lakard: gagal mengarsipkan ${slug} sesudah dipindah ke room: ${errorMessage(e)}`);
+      return;
+    }
+    const change: DocChange = { kind: 'archive', slug };
+    onChange?.(change);
+    activity?.change(change);
+  };
+
+  return { moveToRoom };
 }

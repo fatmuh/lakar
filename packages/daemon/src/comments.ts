@@ -4,7 +4,8 @@
 // Komentar bukan node — ops `execute` tidak menyentuhnya; ikut rev/snapshot jadi Restore mengembalikan
 // komentar saat itu. Route viewer untuk menulis/membalas komentar dari aplikasi (story 9.4) ada di
 // `registerViewerCommentRoutes` di bawah: `/viewer/docs/:slug/comments*`, penulis `{kind:'user', name:'You'}`,
-// riwayat atas nama `lakar-viewer`, dan event `change` edit manual (preHandler butuh sesi).
+// riwayat atas nama `lakar-viewer`, dan event `change` edit manual (preHandler butuh sesi). Penulis memakai nama
+// akun cloud bila sign-in (`userName`), supaya di room pesan tiap orang tidak tampil sebagai 'You'.
 import type { FastifyInstance, FastifyReply } from 'fastify';
 import { IdAllocator, type DocumentLocks } from '@lakar/core';
 import { COMMENT_TEXT_MAX, ID_PATTERN, LakarError, SESSION_HEADER, SLUG_PATTERN, type AnyNode, type CommentAuthor, type CommentThread, type HistoryEntry, type LakarDocument } from '@lakar/schema';
@@ -338,6 +339,17 @@ export type ViewerCommentRoutesOptions = {
   activity?: ActivityBus;
   /** Room `@lakar/sync` yang digabung: komentar di slug room menjadi op `setComments`. */
   rooms?: RoomRegistry;
+  /**
+   * Nama akun cloud yang sedang sign-in. Bila ada, pesan dari aplikasi ditulis atas nama itu (bukan 'You') —
+   * di room, peer lain harus melihat siapa yang menulis. Tanpa akun → `{kind:'user', name:'You'}` seperti dulu.
+   */
+  userName?: () => Promise<string | undefined>;
+};
+
+/** Penulis pesan dari aplikasi: nama akun (dipotong ke batas skema) atau 'You'. */
+const viewerAuthor = async (userName: ViewerCommentRoutesOptions['userName']): Promise<CommentAuthor> => {
+  const name = (await userName?.().catch(() => undefined))?.trim().slice(0, 80);
+  return name ? { kind: 'user', name } : authorFor(undefined);
 };
 
 /** Thread di respons list viewer: nama halaman/layer untuk panel komentar (aditif; dokumen tersimpan tidak berubah). */
@@ -346,10 +358,10 @@ export type ViewerCommentThread = CommentThread & { pageName?: string; nodeName?
 /**
  * Route komentar aplikasi (`/viewer/docs/:slug/comments*`, story 9.4). Mutasi dan validasi sama dengan route
  * agen (`mutateCreate`/`mutateReply`/`mutateResolve`); bedanya dokumen dari param `slug` (bukan sesi), penulis
- * selalu pengguna (`authorFor(undefined)` = `{kind:'user', name:'You'}`), riwayat `lakar-viewer` seperti kelola
+ * selalu pengguna (nama akun cloud bila sign-in, selain itu `{kind:'user', name:'You'}`), riwayat `lakar-viewer` seperti kelola
  * file, pageId default halaman pertama, dan event `change` edit dipancarkan manual (preHandler butuh sesi).
  */
-export function registerViewerCommentRoutes(app: FastifyInstance, { docs, store, docLocks, activity, rooms }: ViewerCommentRoutesOptions): void {
+export function registerViewerCommentRoutes(app: FastifyInstance, { docs, store, docLocks, activity, rooms, userName }: ViewerCommentRoutesOptions): void {
   const checkSlug = (slug: string) => {
     if (!SLUG_PATTERN.test(slug)) {
       throw new LakarError('SCHEMA_INVALID', `slug tidak valid: ${JSON.stringify(slug)}`, {
@@ -421,7 +433,7 @@ export function registerViewerCommentRoutes(app: FastifyInstance, { docs, store,
     const { slug } = req.params;
     checkSlug(slug);
     const body = parse(CreateBody, req.body, 'kirim {text, nodeId} (pin di layer) atau {text, x, y, pageId?} (titik bebas)');
-    const data = await run(slug, mutateCreate(slug, body, authorFor(undefined), () => 0));
+    const data = await run(slug, mutateCreate(slug, body, await viewerAuthor(userName), () => 0));
     notify(req.headers, data);
     return ok(reply, { slug: data.slug, rev: data.rev, thread: data.thread });
   });
@@ -431,7 +443,7 @@ export function registerViewerCommentRoutes(app: FastifyInstance, { docs, store,
     const { slug } = req.params;
     checkSlug(slug);
     const body = parse(ReplyBody, req.body, 'kirim {threadId, text}');
-    const data = await run(slug, mutateReply(slug, body, authorFor(undefined)));
+    const data = await run(slug, mutateReply(slug, body, await viewerAuthor(userName)));
     notify(req.headers, data);
     return ok(reply, { slug: data.slug, rev: data.rev, threadId: data.threadId, message: data.message, thread: data.thread });
   });
@@ -462,7 +474,7 @@ export function registerViewerCommentRoutes(app: FastifyInstance, { docs, store,
     const { slug, id } = req.params;
     checkSlug(slug);
     const body = parse(ViewerFixBody, req.body, 'kirim {agent?} untuk minta fix atau {outcome:"cancelled"} untuk batal');
-    const data = body.outcome === 'cancelled' ? await run(slug, mutateFixCancel(slug, id)) : await run(slug, mutateFixRequest(slug, id, body.agent, authorFor(undefined)));
+    const data = body.outcome === 'cancelled' ? await run(slug, mutateFixCancel(slug, id)) : await run(slug, mutateFixRequest(slug, id, body.agent, await viewerAuthor(userName)));
     notify(req.headers, data);
     return ok(reply, { slug: data.slug, rev: data.rev, threadId: data.threadId, fixRequest: data.fixRequest, thread: data.thread });
   });
