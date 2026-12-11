@@ -238,6 +238,7 @@ export function registerRoomShareRoutes(app: FastifyInstance, opts: RoomShareOpt
   const finishCreate = async (pending: PendingCreate): Promise<RoomShareInfo> => {
     if (pending.viewToken) viewTokens.set(pending.token, pending.viewToken);
     const joined = await opts.rooms.join(pending.server, pending.token, undefined, pending.title);
+    if (pending.viewToken) opts.rooms.setViewToken(joined.slug, pending.viewToken);
     await dropPending(pending.server, pending.slug);
     await opts.onShared?.(pending.slug, joined.slug).catch(() => {});
     const entry = opts.rooms.get(joined.slug);
@@ -319,7 +320,7 @@ export function registerRoomShareRoutes(app: FastifyInstance, opts: RoomShareOpt
     const { token } = entry.client;
     const access = entry.client.access ?? 'view';
     if (access === 'view') return reply.code(200).send({ ok: true, data: { slug, server: entry.server, access, viewToken: token } satisfies RoomShareInfo });
-    let viewToken = viewTokens.get(token);
+    let viewToken = viewTokens.get(token) ?? entry.viewToken;
     // Pemilik (atau admin key) boleh membaca meta room yang membawa viewToken; editor lain hanya bisa
     // membagikan link edit yang ia pegang — 401/403/404 di sini bukan error untuk dialog.
     // PENTING: basis HTTP selalu server room yang digabung. Jangan memakai syncBase(env) di sini — daemon yang
@@ -334,6 +335,7 @@ export function registerRoomShareRoutes(app: FastifyInstance, opts: RoomShareOpt
         viewTokens.set(token, v);
       }
     }
+    if (viewToken) opts.rooms.setViewToken(slug, viewToken);
     return reply.code(200).send({ ok: true, data: { slug, server: entry.server, access, editToken: token, ...(viewToken ? { viewToken } : {}) } satisfies RoomShareInfo });
   });
 }
