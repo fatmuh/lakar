@@ -1,15 +1,17 @@
 // Dialog Share (plan-share-link-ui, mockup KxNaI): daftar share aktif dokumen lewat proxy daemon
 // (`api.*Share`), link field + Copy, toggle izin (view selalu on), select Expires 7/30/90/Never,
-// "Update snapshot" (re-render + PUT; URL & komentar tetap), footer "Stored on <host>".
+// "Update snapshot" (re-render + PUT; URL & komentar tetap), footer "Only people with the link can open it".
 // Cloud env belum diset di lakard → pesan "not configured" saja (tak ada aksi); cloud terkonfigurasi
 // tapi belum sign-in (spec-cloud-auth story D) → CTA "Sign in to create share links" (OAuth langsung
 // di sini, provider lain → Settings → Connections). Event SSE `auth` me-refresh fase itu.
 import { useEffect, useRef, useState, type ReactElement } from 'react';
 import { activityHub } from './activity';
 import { api, ApiError, errorText, type AuthStatus, type ShareLink, type ShareList } from './api';
+import { useDocName } from './docNames';
 import { CONNECTIONS_HASH } from './files';
 import { Icon, type IconName } from './icons';
 import { Modal } from './NewFileDialog';
+import { Select } from './Select';
 import { useCloudSignIn } from './useCloudSignIn';
 import { ShareTabs, type ShareTab } from './CollabShareDialog';
 
@@ -92,6 +94,7 @@ function PermToggle({ on, disabled, label, onChange }: { on: boolean; disabled?:
 
 export function ShareDialog({ slug, onClose, onTab }: { slug: string; onClose: () => void; /** Tab atas (Collaborate / Snapshot link); tanpa ini dialog tampil seperti dulu. */ onTab?: (t: ShareTab) => void }): ReactElement {
   const tabs = onTab ? <ShareTabs tab="snapshot" onChange={onTab} /> : null;
+  const docName = useDocName(slug);
   const [phase, setPhase] = useState<Phase>('loading');
   const [list, setList] = useState<ShareList>({ configured: false, shares: [] });
   const [auth, setAuth] = useState<AuthStatus | undefined>(undefined); // undefined = route tak ada/daemon lama
@@ -316,7 +319,7 @@ export function ShareDialog({ slug, onClose, onTab }: { slug: string; onClose: (
     return (
       <Modal label="Share" onClose={onClose} className="share-dialog">
         <div className="modal-text">
-          <h2>Share “{slug}”</h2>
+          <h2>Share “{docName}”</h2>
           <p>Sharing is disabled on this machine (LAKAR_CLOUD_URL=off). Clear that variable on lakard to use Lakar Cloud, then reopen this dialog.</p>
         </div>
         {tabs}
@@ -338,7 +341,7 @@ export function ShareDialog({ slug, onClose, onTab }: { slug: string; onClose: (
     return (
       <Modal label="Share" onClose={onClose} className="share-dialog">
         <div className="modal-text">
-          <h2>Share “{slug}”</h2>
+          <h2>Share “{docName}”</h2>
           <p>Sign in to create share links{auth?.host ? ` on ${auth.host}` : ''}. Guests still open links without an account.</p>
         </div>
         {tabs}
@@ -405,7 +408,7 @@ export function ShareDialog({ slug, onClose, onTab }: { slug: string; onClose: (
     <Modal label="Share" onClose={onClose} className="share-dialog">
       <div className="share-head">
         <div className="modal-text">
-          <h2>Share “{slug}”</h2>
+          <h2>Share “{docName}”</h2>
           <p>Anyone with the link opens a read-only snapshot in a browser. No account needed.</p>
         </div>
         <button type="button" className="icon-btn share-close" aria-label="Close" onClick={onClose}>
@@ -443,27 +446,21 @@ export function ShareDialog({ slug, onClose, onTab }: { slug: string; onClose: (
               </div>
               <div className="share-sec-head">
                 <span className="field-label">Guests with this link can</span>
-                <label className="share-expires">
+                <div className="share-expires">
                   Expires
                   {/* Link kedaluwarsa menampilkan state "Expired" (disabled) — bukan bucket
                       terdekat yang menyesatkan; memilih durasi lain menghidupkan link lagi. */}
-                  <select
+                  <Select<ExpireId | 'expired'>
+                    align="end"
                     value={expired(current) ? 'expired' : expireBucket(current.expiresAt)}
-                    onChange={(e) => setExpires(current, e.currentTarget.value as ExpireId)}
+                    onChange={(v) => v !== 'expired' && setExpires(current, v)}
                     aria-label="Link expiry"
-                  >
-                    {expired(current) && (
-                      <option value="expired" disabled>
-                        Expired
-                      </option>
-                    )}
-                    {EXPIRE_OPTIONS.map((o) => (
-                      <option key={o.id} value={o.id}>
-                        {o.id === 'never' ? 'Never' : `In ${o.label}`}
-                      </option>
-                    ))}
-                  </select>
-                </label>
+                    options={[
+                      ...(expired(current) ? [{ value: 'expired' as const, label: 'Expired', disabled: true }] : []),
+                      ...EXPIRE_OPTIONS.map((o) => ({ value: o.id, label: o.id === 'never' ? 'Never' : `In ${o.label}` })),
+                    ]}
+                  />
+                </div>
               </div>
               <div className="perm-list">
                 <div className="perm-row">
@@ -578,7 +575,7 @@ export function ShareDialog({ slug, onClose, onTab }: { slug: string; onClose: (
           <div className="share-foot">
             <span className="share-foot-note">
               <Icon name="lock" size={12} />
-              Stored on {list.host ?? 'the share service'} · only people with a link
+              Only people with the link can open it
             </span>
             <button type="button" className="btn primary" data-autofocus onClick={onClose}>
               Done

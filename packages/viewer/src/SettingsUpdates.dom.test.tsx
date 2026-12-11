@@ -4,7 +4,7 @@
 import { act, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { renderUi } from './test/dom';
+import { pickOption, renderUi } from './test/dom';
 
 const META = { version: '0.10.0', currentVersion: '0.9.0', notes: 'Catatan rilis\n- Fitur baru', pubDate: '2026-11-23T00:00:00Z' };
 const NIGHTLY_META = { version: '0.1.9-nightly.202611251800', currentVersion: '0.1.8', notes: 'Catatan nightly', pubDate: '2026-11-25T00:00:00Z' };
@@ -85,9 +85,7 @@ describe('Settings — Updates', () => {
     setTauri({ check_update: null });
     const { SettingsUpdates } = await setup();
     const { getByLabelText } = renderUi(<SettingsUpdates />);
-    const select = getByLabelText('Download updates');
-    const user = userEvent.setup();
-    await user.selectOptions(select, 'ask');
+    pickOption(getByLabelText('Download updates'), 'ask');
     expect(localStorage.getItem('lakar.viewer.updatePolicy')).toBe('ask');
   });
 });

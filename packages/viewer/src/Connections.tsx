@@ -19,6 +19,7 @@ import {
   type ReactElement,
   type ReactNode,
 } from 'react';
+import { Select } from './Select';
 import { activityHub, shortAgo } from './activity';
 import { Toast, type ToastState } from './AddLayer';
 import {
@@ -483,7 +484,7 @@ function ConnectedAgents() {
   );
 }
 
-/** Kartu snippet config per harness (dipakai dialog Manual setup). Pemilih harness = `<select>` (17 entri). */
+/** Kartu snippet config per harness (dipakai dialog Manual setup). Pemilih harness = `Select` (17 entri). */
 function SetupCard({ mcp, url, initial, paths }: { mcp: McpServerConfig | null; url: string; initial?: string; paths?: ReadonlyMap<string, string> }) {
   const [id, setId] = useState(initial && HARNESS_BY_ID.has(initial) ? initial : HARNESSES[0]!.id);
   const harness = HARNESS_BY_ID.get(id) ?? HARNESSES[0]!;
@@ -492,13 +493,7 @@ function SetupCard({ mcp, url, initial, paths }: { mcp: McpServerConfig | null; 
   return (
     <div className="conn-card conn-code-card">
       <div className="conn-harness-pick">
-        <select className="input select" aria-label="Harness" value={harness.id} onChange={(e) => setId(e.currentTarget.value)}>
-          {HARNESSES.map((h) => (
-            <option key={h.id} value={h.id}>
-              {h.label}
-            </option>
-          ))}
-        </select>
+        <Select value={harness.id} aria-label="Harness" onChange={setId} options={HARNESSES.map((h) => ({ value: h.id, label: h.label }))} />
       </div>
       {mcp ? (
         <>

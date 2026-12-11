@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { GRID_TRACKS_MAX, type DocOp } from '@lakar/schema';
 import type { DesignTarget, Raw } from './designModel.js';
 import { getGridFocus, GridTrackList } from './GridTracks';
-import { renderUi } from './test/dom';
+import { pickOption, renderUi, selectValue } from './test/dom';
 
 const t = (id: string, stored: Raw): DesignTarget => ({ id, type: 'frame', name: id, stored: { id, type: 'frame', layout: 'grid', ...stored }, resolved: { id, ...stored }, parentLayout: 'column' });
 
@@ -22,7 +22,7 @@ describe('GridTrackList', () => {
     const rows = screen.getAllByRole('listitem');
     expect(rows).toHaveLength(3);
     expect(within(rows[0]!).getByText('1')).toBeTruthy();
-    expect((screen.getByLabelText('Columns 2 type') as HTMLSelectElement).value).toBe('px');
+    expect(selectValue(screen.getByLabelText('Columns 2 type'))).toBe('px');
     expect((screen.getByLabelText('Columns 2 size') as HTMLInputElement).value).toBe('200');
     expect((screen.getByLabelText('Columns 3 min') as HTMLInputElement).value).toBe('120');
     expect((screen.getByLabelText('Columns 3 max') as HTMLInputElement).value).toBe('1fr');
@@ -51,7 +51,7 @@ describe('GridTrackList', () => {
 
   it('pemilih jenis menulis track baru; ↑ menaikkan px', () => {
     const { calls } = list([t('g', { gridTemplateColumns: [200, { fr: 1 }] })]);
-    fireEvent.change(screen.getByLabelText('Columns 1 type'), { target: { value: 'auto' } });
+    pickOption(screen.getByLabelText('Columns 1 type'), 'auto');
     fireEvent.keyDown(screen.getByLabelText('Columns 1 size'), { key: 'ArrowUp', shiftKey: true });
     expect(calls.map((c) => c.ops[0])).toEqual([
       { op: 'update', id: 'g', patch: { gridTemplateColumns: ['auto', { fr: 1 }] } },

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { appDeepLink, nameSlug, parseInvite, servedByWebApp, webJoinLink } from './inviteLink.ts';
+import { appDeepLink, nameSlug, parseInvite, parseJoinInput, servedByWebApp, webJoinLink } from './inviteLink.ts';
 
 const TOKEN = 'q8R_2xYz-9AbCdEfGhIjKlMnOpQrStUv';
 
@@ -58,5 +58,21 @@ describe('parseInvite', () => {
 describe('appDeepLink', () => {
   it('query ter-encode', () => {
     expect(appDeepLink('wss://sync.lakar.dev', TOKEN)).toBe(`lakar://join?server=wss%3A%2F%2Fsync.lakar.dev&token=${TOKEN}`);
+  });
+  it('nama file opsional ikut sebagai judul room, dan terbaca balik', () => {
+    const link = appDeepLink('wss://sync.lakar.dev', TOKEN, ' Rimbun Kopi ');
+    expect(link).toBe(`lakar://join?server=wss%3A%2F%2Fsync.lakar.dev&token=${TOKEN}&name=Rimbun+Kopi`);
+    expect(parseInvite(link)).toEqual({ server: 'wss://sync.lakar.dev', token: TOKEN, name: 'Rimbun Kopi' });
+    expect(appDeepLink('wss://sync.lakar.dev', TOKEN, '   ')).not.toContain('name=');
+  });
+});
+
+describe('parseJoinInput', () => {
+  it('link undangan apa pun atau token polos (server default)', () => {
+    expect(parseJoinInput(`https://app.lakar.dev/r/Rimbun-Kopi#t=${TOKEN}`)).toEqual({ server: 'wss://sync.lakar.dev', token: TOKEN, name: 'Rimbun Kopi' });
+    expect(parseJoinInput(`  ${TOKEN}  `)).toEqual({ server: 'wss://sync.lakar.dev', token: TOKEN });
+    expect(parseJoinInput(`http://127.0.0.1:7466/app/#/join?server=wss%3A%2F%2Fsync.example.com&token=${TOKEN}`)).toEqual({ server: 'wss://sync.example.com', token: TOKEN });
+    expect(parseJoinInput('bukan link')).toBeUndefined();
+    expect(parseJoinInput('')).toBeUndefined();
   });
 });

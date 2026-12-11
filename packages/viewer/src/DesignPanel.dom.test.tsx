@@ -8,7 +8,7 @@ import type { DocOp, LakarDocument } from '@lakar/schema';
 import type { DesignTarget, Raw } from './designModel.js';
 import type { EditAction } from './editActions';
 import { DesignPanel, type DesignPanelProps } from './DesignPanel';
-import { renderUi } from './test/dom';
+import { pickOption, renderUi, selectValue } from './test/dom';
 
 const t = (id: string, stored: Raw, extra: Partial<DesignTarget> = {}): DesignTarget => ({
   id,
@@ -248,8 +248,8 @@ describe('DesignPanel — Stroke', () => {
 
   it('select posisi Inside/Center/Outside; tombol sides menu; settings disembunyikan pada non-vektor', async () => {
     panel([t('a', { stroke })]);
-    const pos = screen.getByLabelText('Stroke position') as HTMLSelectElement;
-    expect(pos.value).toBe('inside');
+    const pos = screen.getByLabelText('Stroke position');
+    expect(selectValue(pos)).toBe('inside');
     // Non-vektor: blok lanjutan tidak relevan — tombol settings tidak digambar (temuan review).
     expect(screen.queryByRole('button', { name: 'Stroke settings' })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Stroke sides' }));
@@ -303,9 +303,9 @@ describe('DesignPanel — Fill & Effects', () => {
 
   it('baris efek bertipe: select jenis mengubah tipe shadow di tempat', async () => {
     const onCommit = panel([t('a', { shadows: [{ type: 'drop', x: 0, y: 4, blur: 12, color: '#00000033' }] })]);
-    const select = screen.getByLabelText('Effect type 1') as HTMLSelectElement;
-    expect(select.value).toBe('drop');
-    fireEvent.change(select, { target: { value: 'inner' } });
+    const select = screen.getByLabelText('Effect type 1');
+    expect(selectValue(select)).toBe('drop');
+    pickOption(select, 'inner');
     await waitFor(() => expect(onCommit).toHaveBeenCalledWith([{ op: 'update', id: 'a', patch: { shadows: [{ type: 'inner', x: 0, y: 4, blur: 12, color: '#00000033' }] } }], 'Change effect type'));
   });
 
@@ -324,8 +324,8 @@ describe('DesignPanel — Fill & Effects', () => {
 
   it('baris blur skalar: select jenis + petunjuk nilai + settings membuka field Blur', () => {
     panel([t('a', { blur: 6 })]);
-    const select = screen.getByLabelText('Effect type 1') as HTMLSelectElement;
-    expect(select.value).toBe('blur');
+    const select = screen.getByLabelText('Effect type 1');
+    expect(selectValue(select)).toBe('blur');
     expect(select.closest('.dp-select')?.querySelector('.dp-select-hint')?.textContent).toBe('6');
     fireEvent.click(screen.getByRole('button', { name: 'Layer blur settings' }));
     expect((screen.getByLabelText('Blur') as HTMLInputElement).value).toBe('6');
@@ -333,8 +333,8 @@ describe('DesignPanel — Fill & Effects', () => {
 
   it('blur campuran antar target: baris "Mixed" tampil dan bisa dihapus (temuan review)', async () => {
     const onCommit = panel([t('a', { blur: 4 }), t('b', { blur: 8 })]);
-    const select = screen.getByLabelText('Effect type 1') as HTMLSelectElement;
-    expect(select.value).toBe('blur');
+    const select = screen.getByLabelText('Effect type 1');
+    expect(selectValue(select)).toBe('blur');
     expect(select.closest('.dp-select')?.querySelector('.dp-select-hint')?.textContent).toBe('Mixed');
     fireEvent.click(screen.getByRole('button', { name: 'Remove layer blur' }));
     await waitFor(() => expect(onCommit).toHaveBeenCalledWith([{ op: 'update', id: 'a', patch: { blur: null } }, { op: 'update', id: 'b', patch: { blur: null } }], 'Remove layer blur on 2 layers'));
@@ -372,8 +372,8 @@ describe('DesignPanel — seksi bawah + read-only', () => {
   it('Code: select target + tombol Export… memanggil onExportCode(id, target)', async () => {
     const onExportCode = vi.fn();
     panel([t('a', {})], true, { exportSel: { boardId: 'B1', nodeId: 'a', name: 'Card' }, onExportCode });
-    const sel = screen.getByLabelText('Code target') as HTMLSelectElement;
-    fireEvent.change(sel, { target: { value: 'react-css' } });
+    const sel = screen.getByLabelText('Code target');
+    pickOption(sel, 'react-css');
     fireEvent.click(screen.getByRole('button', { name: 'Export…' }));
     expect(onExportCode).toHaveBeenCalledWith('a', 'react-css');
   });

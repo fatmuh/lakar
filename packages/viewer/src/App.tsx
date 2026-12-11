@@ -311,7 +311,7 @@ export function App() {
           )}
         </main>
       )}
-      {!gate && route.name === 'join' && <JoinRoomDialog initialServer={route.server} initialToken={route.token} onClose={() => (location.hash = '#/')} />}
+      {!gate && route.name === 'join' && <JoinRoomDialog initialServer={route.server} initialToken={route.token} initialTitle={route.title} onClose={() => (location.hash = '#/')} />}
       {!gate && creating && <NewFileDialog taken={creating} onClose={() => setCreating(undefined)} />}
       {toast && <Toast toast={toast} onClose={() => setToast(undefined)} />}
     </div>

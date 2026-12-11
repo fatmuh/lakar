@@ -97,6 +97,7 @@ import {
 } from './designValues';
 import { AnimationSection } from './AnimationSection';
 import { isWebHost } from './host';
+import { Select } from './Select';
 import { CodeSection, ExportSection, type ExportSel } from './ExportSection';
 import type { CodegenTarget } from './codeExport';
 import { Menu, type Item } from './FileMenu';
@@ -719,7 +720,7 @@ function Segmented<T extends string>({
   );
 }
 
-/** Select Field: label + nilai + chevron di atas `<select>` native. Mixed/token tampil sebagai opsi non-aktif. */
+/** Select Field: label + nilai + chevron dengan menu `Select` kustom. Mixed/token/default tampil sebagai placeholder pemicu. */
 function SelectField({
   label,
   ariaLabel,
@@ -748,37 +749,16 @@ function SelectField({
   return (
     <label className={`dp-select${disabled ? ' disabled' : ''}${className ? ` ${className}` : ''}`}>
       {label && <span className="dp-field-label">{label}</span>}
-      <select
-        value={cur}
+      <Select
+        size="sm"
+        className="bare"
+        value={cur.startsWith('__') ? undefined : cur}
+        placeholder={state.mixed ? 'Mixed' : token ? `$${token}` : 'Default'}
         disabled={disabled}
         aria-label={label ?? ariaLabel}
-        onChange={(e) => {
-          const v = e.currentTarget.value;
-          if (!v.startsWith('__')) onPick(v);
-        }}
-      >
-        {state.mixed && (
-          <option value="__mixed" disabled>
-            Mixed
-          </option>
-        )}
-        {token && (
-          <option value="__token" disabled>
-            {`$${token}`}
-          </option>
-        )}
-        {cur === '__unset' && (
-          <option value="__unset" disabled>
-            Default
-          </option>
-        )}
-        {!known && !cur.startsWith('__') && <option value={cur}>{cur}</option>}
-        {options.map(([v, l]) => (
-          <option key={v} value={v}>
-            {l}
-          </option>
-        ))}
-      </select>
+        onChange={onPick}
+        options={[...(!known && !cur.startsWith('__') ? [{ value: cur, label: cur }] : []), ...options.map(([v, l]) => ({ value: v, label: l }))]}
+      />
       <Icon name="chevronDown" size={12} className="dp-select-chevron" />
       {slot && !token && <TokenButton spec={slot.spec} ctx={slot.ctx} disabled={disabled} />}
     </label>
@@ -2157,18 +2137,15 @@ function EffectsGroup({ targets, ctx }: { targets: DesignTarget[]; ctx: Ctx }) {
                 <Icon name="settings2" size={13} />
               </button>
               <label className="dp-select dp-grow">
-                <select
+                <Select<EffectKind>
+                  size="sm"
+                  className="bare"
                   aria-label={`Effect type ${ri + 1}`}
                   value={row.kind}
                   disabled={ctx.disabled}
-                  onChange={(e) => ctx.run((ts) => convertEffect(ts, row.index >= 0 ? { index: row.index } : (row.kind as 'blur' | 'backdropBlur'), e.currentTarget.value as EffectKind), 'Change effect type')}
-                >
-                  {EFFECT_KINDS.map((k) => (
-                    <option key={k} value={k} disabled={k !== row.kind && SCALAR_KIND.has(k) && used.has(k)}>
-                      {EFFECT_LABEL[k]}
-                    </option>
-                  ))}
-                </select>
+                  onChange={(k) => ctx.run((ts) => convertEffect(ts, row.index >= 0 ? { index: row.index } : (row.kind as 'blur' | 'backdropBlur'), k), 'Change effect type')}
+                  options={EFFECT_KINDS.map((k) => ({ value: k, label: EFFECT_LABEL[k], disabled: k !== row.kind && SCALAR_KIND.has(k) && used.has(k) }))}
+                />
                 {/* Petunjuk nilai skalar di select (desain E3: "8"/"24" sebelum chevron); Mixed saat nilai beda. */}
                 {scalar && <span className="dp-select-hint">{scalar.mixed ? 'Mixed' : num(scalar.value)}</span>}
                 <Icon name="chevronDown" size={12} className="dp-select-chevron" />

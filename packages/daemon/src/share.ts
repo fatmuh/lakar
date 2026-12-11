@@ -37,6 +37,11 @@ export type ShareRoutesOptions = {
   store: DocStore;
   render: RenderPort<ResolvedDocument>;
   icons: IconCatalogPort<string, IconGlyph>;
+  /**
+   * Replika dokumen room yang sedang digabung (slug `room-*`). Room tidak tinggal di DocStore, jadi tanpa
+   * ini snapshot share untuk file room gagal NOT_FOUND. Opsional — tes lama tanpa room tetap berlaku.
+   */
+  roomDoc?: (slug: string) => LakarDocument | undefined;
   /** Sumber konfigurasi cloud (default `process.env`); untuk tes. */
   env?: NodeJS.ProcessEnv;
   /** Fetch ke service (default `fetch` global); untuk tes. */
@@ -71,8 +76,8 @@ type Snapshot = {
 };
 
 /** Resolve + render PNG per board `slug` — bahan bersama untuk upload (POST) dan refresh (PUT). */
-async function renderSnapshot({ docs, store, render, icons }: ShareRoutesOptions, slug: string): Promise<Snapshot> {
-  const stored = docs.get(slug) ?? (await peekDocument(store, slug));
+async function renderSnapshot({ docs, store, render, icons, roomDoc }: ShareRoutesOptions, slug: string): Promise<Snapshot> {
+  const stored = docs.get(slug) ?? roomDoc?.(slug) ?? (await peekDocument(store, slug));
   if (!stored) throw notFound(`dokumen ${slug} tidak ada`, 'pakai slug dari GET /viewer/docs');
   const doc = resolveDocument(stored);
   const boards = doc.pages.flatMap((p) => p.children);

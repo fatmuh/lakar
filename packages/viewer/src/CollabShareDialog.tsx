@@ -7,6 +7,7 @@ import { useDocName } from './docNames';
 import { CONNECTIONS_HASH, docHash, joinLink } from './files';
 import { Icon } from './icons';
 import { Modal } from './NewFileDialog';
+import { Select } from './Select';
 
 export type ShareTab = 'collab' | 'snapshot';
 export type LinkAccess = 'edit' | 'view';
@@ -41,14 +42,6 @@ function needsSignIn(e: unknown): boolean {
   if (!(e instanceof ApiError)) return false;
   if (e.status === 401 || e.code === 'UNAUTHORIZED') return true;
   return e.code === 'EXPORT_FAILED' && /auth|cloud_key|sign.?in/i.test(`${e.message} ${e.hint}`);
-}
-
-function hostOf(server: string): string {
-  try {
-    return new URL(server).host;
-  } catch {
-    return server;
-  }
 }
 
 export function CollabShareDialog({
@@ -140,31 +133,32 @@ export function CollabShareDialog({
   };
 
   const accessPicker = (
-    <label className="share-access">
+    <div className="share-access">
       <span>Anyone with the link</span>
-      <select
+      <Select<LinkAccess>
         value={access}
         aria-label="Link access"
-        onChange={(e) => {
-          setAccess(e.currentTarget.value as LinkAccess);
+        align="end"
+        menuWidth={264}
+        onChange={(v) => {
+          setAccess(v);
           setCopied(false);
         }}
-      >
-        <option value="edit" disabled={share !== undefined && !canEditLink}>
-          {ACCESS_TEXT.edit.label}
-        </option>
-        <option value="view" disabled={share !== undefined && !canViewLink}>
-          {ACCESS_TEXT.view.label}
-        </option>
-      </select>
-    </label>
+        options={(['edit', 'view'] as const).map((v) => ({
+          value: v,
+          label: ACCESS_TEXT[v].label,
+          description: ACCESS_TEXT[v].desc,
+          disabled: share !== undefined && !(v === 'edit' ? canEditLink : canViewLink),
+        }))}
+      />
+    </div>
   );
 
   return (
     <Modal label="Share" onClose={onClose} className="share-dialog collab-share">
       <div className="share-head">
         <div className="modal-text">
-          <h2>Share “{slug}”</h2>
+          <h2>Share “{docName}”</h2>
         </div>
         <button type="button" className="icon-btn share-close" aria-label="Close" onClick={onClose}>
           <Icon name="x" size={16} />
@@ -197,7 +191,7 @@ export function CollabShareDialog({
           <div className="share-foot">
             <span className="share-foot-note">
               <Icon name="lock" size={12} />
-              Only people with a link can join
+              Only people with the link can join
             </span>
             {error?.signIn ? (
               <button
@@ -256,7 +250,7 @@ export function CollabShareDialog({
           <div className="share-foot">
             <span className="share-foot-note">
               <Icon name="lock" size={12} />
-              Hosted on {hostOf(share.server)} · only people with a link
+              Only people with the link can join
             </span>
             <button type="button" className="btn" onClick={onClose}>
               Done

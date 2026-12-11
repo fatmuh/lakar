@@ -6,7 +6,7 @@
 import { act, fireEvent, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { CodeSection, ExportSection, EXPORT_DIR_KEY } from './ExportSection';
-import { dom, renderUi } from './test/dom';
+import { dom, pickOption, renderUi, selectValue } from './test/dom';
 
 const SEL = { boardId: 'Board001', nodeId: 'Frame01', name: 'Card Item' };
 const AUTO_BASE = /^card-item-(\d{8}-\d{6})/;
@@ -58,7 +58,7 @@ describe('ExportSection — preset + unduhan browser (tanpa __TAURI__)', () => {
     expect(run.disabled).toBe(false);
     expect(run).toHaveTextContent('Export');
     expect(t.queryByRole('button', { name: /Export Card Item/ })).toBeNull();
-    expect(t.getAllByLabelText('Format').map((s) => (s as HTMLSelectElement).value)).toEqual(['png', 'svg']);
+    expect(t.getAllByLabelText('Format').map((s) => selectValue(s))).toEqual(['png', 'svg']);
     expect(t.queryByLabelText('Save folder')).toBeNull();
     expect((t.getByLabelText('File name') as HTMLInputElement).value).toBe('card-item');
   });
@@ -68,7 +68,7 @@ describe('ExportSection — preset + unduhan browser (tanpa __TAURI__)', () => {
     const row = t.container.querySelector('.export-preset')!;
     expect(row.querySelectorAll('.dp-select').length).toBe(2);
     expect(row.querySelectorAll('input').length).toBe(1);
-    expect(row.querySelectorAll('button').length).toBe(1);
+    expect(row.querySelectorAll('button:not([role="combobox"])').length).toBe(1);
     // Tombol Export netral (bukan primary putih) dan labelnya statis.
     const run = t.getByRole('button', { name: 'Export' });
     expect(run.className).not.toContain('primary');
@@ -123,9 +123,11 @@ describe('ExportSection — preset + unduhan browser (tanpa __TAURI__)', () => {
   it('preset video: pilihan MP4/WebM + duration/fps global ikut body export-download; nilai tidak valid menonaktifkan Export', async () => {
     const t = renderUi(<ExportSection slug="doc" sel={SEL} />);
     const format = t.getAllByLabelText('Format')[0]!;
-    expect(format).toHaveTextContent('MP4');
-    expect(format).toHaveTextContent('WebM');
-    await t.user.selectOptions(format, 'mp4');
+    await t.user.click(format);
+    t.getByRole('option', { name: 'MP4' });
+    t.getByRole('option', { name: 'WebM' });
+    await t.user.click(format);
+    pickOption(format, 'mp4');
     const duration = t.getByLabelText('Video duration in seconds');
     const fps = t.getByLabelText('Video frames per second');
     await t.user.clear(duration);
@@ -271,7 +273,7 @@ describe('ExportSection — mode desktop (picker native + export-file)', () => {
     setTauri(() => '/picked/out');
     const t = renderUi(<ExportSection slug="doc" sel={SEL} />);
     // Preset kedua awalnya SVG 1x suffix kosong; ubah ke PNG agar ada dua nama PNG yang hanya dibedakan suffix.
-    await t.user.selectOptions(t.getAllByLabelText('Format')[1]!, 'png');
+    pickOption(t.getAllByLabelText('Format')[1]!, 'png');
     dom().daemon.on('POST', /^\/viewer\/docs\/doc\/export-file$/, (req) => {
       const b = req.body as { name: string };
       return { path: `/picked/out/${b.name}.png`, bytes: 1, dropped: [] };
@@ -290,7 +292,7 @@ describe('ExportSection — mode desktop (picker native + export-file)', () => {
   it('preset video desktop tetap membawa duration/fps dalam nama otomatis yang sama', async () => {
     setTauri(() => '/picked/out');
     const t = renderUi(<ExportSection slug="doc" sel={SEL} />);
-    await t.user.selectOptions(t.getAllByLabelText('Format')[0]!, 'mp4');
+    pickOption(t.getAllByLabelText('Format')[0]!, 'mp4');
     expect(t.getByLabelText('Video duration in seconds')).toBeInTheDocument();
     dom().daemon.on('POST', /^\/viewer\/docs\/doc\/export-file$/, (req) => {
       const b = req.body as { name: string; format: string };
@@ -333,9 +335,11 @@ describe('CodeSection — target + Export…', () => {
     t.unmount();
 
     const u = renderUi(<CodeSection sel={SEL} onExportCode={onCode} />);
-    expect((u.getByLabelText('Code target') as HTMLSelectElement).value).toBe('react-tailwind');
+    expect(selectValue(u.getByLabelText('Code target'))).toBe('react-tailwind');
+    await u.user.click(u.getByLabelText('Code target'));
     u.getByRole('option', { name: 'React + CSS' });
-    await u.user.selectOptions(u.getByLabelText('Code target'), 'react-css');
+    await u.user.click(u.getByLabelText('Code target'));
+    pickOption(u.getByLabelText('Code target'), 'react-css');
     await u.user.click(u.getByRole('button', { name: 'Export…' }));
     expect(onCode).toHaveBeenCalledWith('Frame01', 'react-css');
   });

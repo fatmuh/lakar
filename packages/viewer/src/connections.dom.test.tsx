@@ -3,10 +3,10 @@
 // state baris A–K board pe7T3 (Installed, just-now, Not installed, will be created, Installing, Failed, Not found
 // + "Get <app>", Other, header grup, skeleton), state kosong/gagal muat, dialog Confirm → POST install → toast
 // Undo, menu More, dan dialog Manual setup. Daemon diganti `dom().daemon` (FakeDaemon) per route.
-import { waitFor } from '@testing-library/react';
+import { fireEvent, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { Connections } from './Connections';
-import { dom, fail, renderUi, stream } from './test/dom';
+import { dom, fail, pickOption, renderUi, selectValue, stream } from './test/dom';
 
 const MCP = { command: '/fake/node', args: ['/mcp/main.js'], env: { LAKAR_URL: 'http://127.0.0.1:7466' } };
 
@@ -257,7 +257,7 @@ describe('Install in an agent — alur', () => {
     expect([...r.querySelectorAll('button')].map((b) => b.textContent)).toEqual(['Set up manually', 'Try again']);
     await user.click(buttonIn(r, 'Set up manually'));
     const manual = await waitFor(() => document.querySelector('[role="dialog"][aria-label="Manual setup"]'));
-    expect(manual!.querySelector<HTMLSelectElement>('select')!.value).toBe('claude-code');
+    expect(selectValue(manual!.querySelector<HTMLElement>('[role="combobox"]')!)).toBe('claude-code');
     expect(manual!.querySelector('.conn-code-file')!.textContent).toBe('/home/u/.config/claude-code.json');
   });
 
@@ -284,12 +284,14 @@ describe('Install in an agent — alur', () => {
     await user.click(rowOf('other').querySelector('button')!);
     const dialog = await waitFor(() => document.querySelector('[role="dialog"]'));
     expect(dialog!.getAttribute('aria-label')).toBe('Manual setup');
-    const select = dialog!.querySelector<HTMLSelectElement>('select[aria-label="Harness"]')!;
-    const options = [...select.options].map((o) => o.textContent);
+    const select = dialog!.querySelector<HTMLElement>('[role="combobox"][aria-label="Harness"]')!;
+    fireEvent.click(select);
+    const options = [...document.querySelectorAll('[role="option"]')].map((o) => o.textContent);
+    fireEvent.click(select);
     expect(options).toHaveLength(17);
     expect(options[options.length - 1]).toBe('Other MCP client');
     expect(dialog!.querySelector('code')!.textContent).toContain('amp.mcpServers');
-    await user.selectOptions(select, 'goose');
+    pickOption(select, 'goose');
     expect(dialog!.querySelector('code')!.textContent).toContain('extensions:');
     expect(dialog!.querySelector('code')!.textContent).toContain('LAKAR_URL');
   });

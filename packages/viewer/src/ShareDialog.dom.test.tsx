@@ -1,10 +1,10 @@
 // ShareDialog (plan-share-link-ui): alur mount (list→auto-create), toggle izin → PATCH optimistic
 // (gagal → revert + error), Expires select → expiresAt, Revoke dua langkah, Update snapshot → refresh.
 // Daemon diganti `dom().daemon` (FakeDaemon) per route `/viewer/*`.
-import { screen, waitFor } from '@testing-library/react';
+import { fireEvent, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { ShareDialog } from './ShareDialog';
-import { dom, fail, renderUi, stream } from './test/dom';
+import { dom, fail, pickOption, renderUi, selectValue, stream } from './test/dom';
 import type { ShareLink } from './api';
 
 const SLUG = 'my-landing';
@@ -39,14 +39,15 @@ describe('ShareDialog', () => {
     expect(dom().daemon.find('POST', /^\/viewer\/docs\//)).toHaveLength(0);
   });
 
-  it('share aktif: URL di field, "This link", meta views/boards, footer Stored on', async () => {
+  it('share aktif: URL di field, "This link", meta views/boards, footer tanpa nama host', async () => {
     stubList(() => link());
     renderUi(<ShareDialog slug={SLUG} onClose={vi.fn()} />);
     const input = await screen.findByLabelText<HTMLInputElement>('Share link');
     expect(input.value).toBe('https://share.example/s/tok_a');
     expect(screen.getByText('This link')).toBeInTheDocument();
     expect(screen.getByText(/1 link · 12 views/)).toBeInTheDocument();
-    expect(screen.getByText(/Stored on share\.example/)).toBeInTheDocument();
+    expect(screen.getByText(/Only people with the link can open it/)).toBeInTheDocument();
+    expect(screen.queryByText(/Stored on/)).toBeNull();
   });
 
   it('tanpa link: auto POST share lalu list ulang → link baru tampil', async () => {
@@ -89,18 +90,20 @@ describe('ShareDialog', () => {
     stubList(() => link());
     dom()
       .daemon.on('PATCH', /^\/viewer\/shares\//, () => ({}));
-    const { user } = renderUi(<ShareDialog slug={SLUG} onClose={vi.fn()} />);
-    const sel = await screen.findByLabelText<HTMLSelectElement>('Link expiry');
-    await user.selectOptions(sel, 'never');
+    renderUi(<ShareDialog slug={SLUG} onClose={vi.fn()} />);
+    const sel = await screen.findByLabelText('Link expiry');
+    pickOption(sel, 'never');
     await waitFor(() => expect(dom().daemon.find('PATCH', /^\/viewer\/shares\//)[0]?.body).toEqual({ expiresAt: null }));
   });
 
   it('link kedaluwarsa → select Expires menampilkan "Expired" (bukan bucket menyesatkan)', async () => {
     stubList(() => link({ expiresAt: new Date(Date.now() - 1000).toISOString() }));
     renderUi(<ShareDialog slug={SLUG} onClose={vi.fn()} />);
-    const sel = await screen.findByLabelText<HTMLSelectElement>('Link expiry');
-    expect(sel.value).toBe('expired');
-    expect(screen.getByRole('option', { name: 'Expired' })).toBeInTheDocument();
+    const sel = await screen.findByLabelText('Link expiry');
+    expect(selectValue(sel)).toBe('expired');
+    expect(sel).toHaveTextContent('Expired');
+    fireEvent.click(sel);
+    expect(screen.getByRole('option', { name: 'Expired' })).toHaveAttribute('aria-disabled', 'true');
     // Chip "Expired" di baris link tetap tampil.
     expect(screen.getAllByText('Expired').length).toBeGreaterThan(0);
   });

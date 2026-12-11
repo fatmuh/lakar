@@ -3,6 +3,7 @@
 // "Automatic updates" (komponen Input mode select "Download updates": Automatically / Ask me first).
 // Halaman ini hanya dirender di aplikasi desktop — tab Updates disembunyikan di browser (isDesktop).
 import { useState } from 'react';
+import { Select } from './Select';
 import { Icon } from './icons';
 import { CHANGELOG_HASH } from './files';
 import { SettingsSection } from './SettingsGeneral';
@@ -170,21 +171,23 @@ function UpdateChannelPicker({ s }: { s: UpdateState }) {
 function UpdatePolicySelect() {
   const [policy, setPolicy] = useState<UpdatePolicy>(() => getUpdatePolicy());
   return (
-    <label className="field">
-      <span className="field-label">Download updates</span>
-      <select
-        className="input select"
+    <div className="field">
+      <label className="field-label" htmlFor="update-policy">
+        Download updates
+      </label>
+      <Select<UpdatePolicy>
+        id="update-policy"
         value={policy}
-        onChange={(e) => {
-          const p = e.target.value === 'ask' ? 'ask' : 'auto';
+        onChange={(p) => {
           setPolicy(p);
           setUpdatePolicy(p);
         }}
-      >
-        <option value="auto">Automatically</option>
-        <option value="ask">Ask me first</option>
-      </select>
-    </label>
+        options={[
+          { value: 'auto', label: 'Automatically' },
+          { value: 'ask', label: 'Ask me first' },
+        ]}
+      />
+    </div>
   );
 }
 

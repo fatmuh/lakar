@@ -6,6 +6,7 @@
 // (`GridTrackOverlay`): pita setiap track dari ukuran terhitung browser di board live.
 import { useEffect, useLayoutEffect, useState, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
+import { Select } from './Select';
 import { GRID_TRACKS_MAX, type DocOp, type GridTrack } from '@lakar/schema';
 import type { DesignTarget, TrackAxis } from './designModel';
 import {
@@ -317,7 +318,8 @@ export function GridTrackList({ axis, targets, disabled, run }: { axis: TrackAxi
                 <div className="grid-track-main">
                   {/* Fase 1: nomor track di posisi handle drag (fase 2: grip + drag urut ulang). */}
                   <span className="grid-track-index">{i + 1}</span>
-                  <select
+                  <Select<TrackKind>
+                    size="sm"
                     className="grid-track-kind"
                     aria-label={`${title} ${i + 1} type`}
                     value={kind ?? 'px'}
@@ -325,18 +327,12 @@ export function GridTrackList({ axis, targets, disabled, run }: { axis: TrackAxi
                     title={kind ? TRACK_KIND_HINT[kind] : undefined}
                     onFocus={() => onFocusChange(true)}
                     onBlur={() => onFocusChange(false)}
-                    onChange={(e) => {
-                      const next = e.currentTarget.value as TrackKind;
+                    onChange={(next) => {
                       const rendered = single ? measuredSizes(single.id, axis)[i] : undefined;
                       setAt(i, switchKind(t, next, rendered));
                     }}
-                  >
-                    {TRACK_KINDS.map((k) => (
-                      <option key={k} value={k} title={TRACK_KIND_HINT[k]}>
-                        {k}
-                      </option>
-                    ))}
-                  </select>
+                    options={TRACK_KINDS.map((k) => ({ value: k, label: k, description: TRACK_KIND_HINT[k] }))}
+                  />
                   {kind === 'px' || kind === 'fr' ? (
                     <TrackInput
                       value={valueText(t)}

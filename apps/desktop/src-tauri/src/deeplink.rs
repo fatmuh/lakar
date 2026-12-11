@@ -14,6 +14,8 @@ const MAX_LINK_LEN: usize = 4096;
 const MAX_SERVER_LEN: usize = 2048;
 /// Batas panjang token room.
 const MAX_TOKEN_LEN: usize = 200;
+/// Batas panjang nama file (karakter) dari parameter `name`.
+const MAX_NAME_CHARS: usize = 120;
 
 /// Undangan room yang lolos validasi.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -22,6 +24,8 @@ pub struct JoinLink {
     pub server: String,
     /// Token capability room (`[A-Za-z0-9_-]{1,200}`).
     pub token: String,
+    /// Nama file (kosmetik, dari link web `/r/<nama>`) untuk judul room di aplikasi. Tidak valid → diabaikan.
+    pub name: Option<String>,
 }
 
 /// Alasan deep link ditolak. Sengaja tanpa isi URL: token adalah capability dan tidak boleh masuk log.
@@ -79,11 +83,18 @@ pub fn parse_join_link(raw: &str) -> Result<JoinLink, Reject> {
     if !url.username().is_empty() || url.password().is_some() || url.port().is_some() || url.fragment().is_some() {
         return Err(Reject::UnexpectedPart);
     }
-    let (mut server, mut token) = (None, None);
+    let (mut server, mut token, mut name) = (None, None, None);
     for (key, value) in url.query_pairs() {
         let slot = match key.as_ref() {
             "server" => &mut server,
             "token" => &mut token,
+            "name" => {
+                // Opsional dan kosmetik: nama ganda/tidak valid tidak menolak undangan.
+                if name.is_none() {
+                    name = parse_name(&value);
+                }
+                continue;
+            }
             _ => continue,
         };
         if slot.replace(value.into_owned()).is_some() {
@@ -92,7 +103,14 @@ pub fn parse_join_link(raw: &str) -> Result<JoinLink, Reject> {
     }
     let server = server.filter(|s| !s.is_empty()).ok_or(Reject::MissingServer)?;
     let token = token.filter(|t| !t.is_empty()).ok_or(Reject::MissingToken)?;
-    Ok(JoinLink { server: parse_server(&server)?, token: parse_token(token)? })
+    Ok(JoinLink { server: parse_server(&server)?, token: parse_token(token)?, name })
+}
+
+/// Nama file kosmetik: dipangkas, tanpa karakter kontrol, maksimal `MAX_NAME_CHARS`; kosong → None.
+fn parse_name(raw: &str) -> Option<String> {
+    let clean: String = raw.trim().chars().filter(|c| !c.is_control()).take(MAX_NAME_CHARS).collect();
+    let clean = clean.trim().to_string();
+    (!clean.is_empty()).then_some(clean)
 }
 
 /// Origin server sync: ws/wss/http/https, tanpa userinfo, path selain `/`, query, atau fragment.
@@ -137,10 +155,11 @@ fn encode_component(value: &str) -> String {
     out
 }
 
-/// URL viewer untuk undangan: `<daemon>/app/#/join?server=<enc>&token=<enc>` (route `join` viewer, files.ts).
+/// URL viewer untuk undangan: `<daemon>/app/#/join?server=<enc>&token=<enc>[&name=<enc>]` (route `join` viewer, files.ts).
 pub fn join_url(daemon_base: &str, link: &JoinLink) -> String {
+    let name = link.name.as_deref().map(|n| format!("&name={}", encode_component(n))).unwrap_or_default();
     format!(
-        "{daemon_base}/app/#/join?server={}&token={}",
+        "{daemon_base}/app/#/join?server={}&token={}{name}",
         encode_component(&link.server),
         encode_component(&link.token)
     )
@@ -198,7 +217,7 @@ mod tests {
 
     #[test]
     fn accepts_valid_invite() {
-        let want = JoinLink { server: "wss://sync.lakar.dev".into(), token: TOKEN.into() };
+        let want = JoinLink { server: "wss://sync.lakar.dev".into(), token: TOKEN.into(), name: None };
         assert_eq!(parse_join_link(&link("wss://sync.lakar.dev")), Ok(want.clone()));
         // Server tidak di-encode, `/` di akhir server, `/` setelah host, bentuk tanpa `//`, skema huruf besar.
         assert_eq!(parse_join_link(&format!("lakar://join?server=wss://sync.lakar.dev/&token={TOKEN}")), Ok(want.clone()));
@@ -272,6 +291,17 @@ mod tests {
     }
 
     #[test]
+    fn name_is_optional_and_sanitized() {
+        let base = format!("lakar://join?server=wss://a.dev&token={TOKEN}");
+        assert_eq!(parse_join_link(&format!("{base}&name=Rimbun%20Kopi")).unwrap().name.as_deref(), Some("Rimbun Kopi"));
+        assert_eq!(parse_join_link(&format!("{base}&name=%20%20")).unwrap().name, None);
+        assert_eq!(parse_join_link(&format!("{base}&name=a%00b%0A")).unwrap().name.as_deref(), Some("ab"));
+        assert_eq!(parse_join_link(&format!("{base}&name=one&name=two")).unwrap().name.as_deref(), Some("one"));
+        let long = "x".repeat(MAX_NAME_CHARS + 10);
+        assert_eq!(parse_join_link(&format!("{base}&name={long}")).unwrap().name.map(|n| n.len()), Some(MAX_NAME_CHARS));
+    }
+
+    #[test]
     fn rejects_server_userinfo() {
         for server in ["wss://user@a.dev", "wss://user:pass@a.dev", "https://:pass@a.dev"] {
             assert_eq!(parse_join_link(&link(server)), Err(Reject::BadServer), "{server}");
@@ -293,12 +323,17 @@ mod tests {
 
     #[test]
     fn join_url_percent_encodes_hash_query() {
-        let link = JoinLink { server: "wss://sync.lakar.dev:8443".into(), token: TOKEN.into() };
+        let link = JoinLink { server: "wss://sync.lakar.dev:8443".into(), token: TOKEN.into(), name: None };
         assert_eq!(
             join_url("http://127.0.0.1:7466", &link),
             format!("http://127.0.0.1:7466/app/#/join?server=wss%3A%2F%2Fsync.lakar.dev%3A8443&token={TOKEN}")
         );
         assert_eq!(encode_component("a b&c=d#e/é~._-"), "a%20b%26c%3Dd%23e%2F%C3%A9~._-");
+        let named = JoinLink { name: Some("Rimbun Kopi & Co".into()), ..link.clone() };
+        assert_eq!(
+            join_url("http://127.0.0.1:7466", &named),
+            format!("http://127.0.0.1:7466/app/#/join?server=wss%3A%2F%2Fsync.lakar.dev%3A8443&token={TOKEN}&name=Rimbun%20Kopi%20%26%20Co")
+        );
         // Hasilnya bisa diurai kembali (URLSearchParams viewer) ke nilai yang sama.
         let url = Url::parse(&join_url("http://127.0.0.1:7466", &link).replacen("#/join", "join", 1)).unwrap();
         let pairs: Vec<(String, String)> = url.query_pairs().map(|(k, v)| (k.into_owned(), v.into_owned())).collect();
@@ -320,8 +355,8 @@ mod tests {
     #[test]
     fn queue_waits_for_viewer_then_flushes_once() {
         let u = |s: &str| Url::parse(s).unwrap();
-        let a = JoinLink { server: "wss://a.dev".into(), token: "a".into() };
-        let b = JoinLink { server: "wss://b.dev".into(), token: "b".into() };
+        let a = JoinLink { server: "wss://a.dev".into(), token: "a".into(), name: None };
+        let b = JoinLink { server: "wss://b.dev".into(), token: "b".into(), name: None };
         let mut q = JoinQueue::default();
         // Cold start: layar mulai tampil → antre; undangan terbaru menang.
         assert_eq!(q.page_load(&u("tauri://localhost/index.html"), true, 0), None);

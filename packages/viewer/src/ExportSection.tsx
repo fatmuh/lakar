@@ -9,6 +9,7 @@
 // /viewer/docs/:slug/export-download (zip untuk multi) dan `<a download>`.
 import { useEffect, useRef, useState } from 'react';
 import { api, errorText, type ExportFormat } from './api';
+import { Select } from './Select';
 import { TARGET_LABEL, type CodegenTarget } from './codeExport';
 import { isDesktop, pickDirectory } from './desktop';
 import { download } from './ExportPopover';
@@ -201,34 +202,37 @@ export function ExportSection({
           {presets.map((p) => (
             <div key={p.id} className="export-preset">
               <label className="dp-select export-scale">
-                <select
+                <Select<'1' | '2'>
+                  size="sm"
+                  className="bare"
                   aria-label="Scale"
-                  value={p.scale}
+                  value={p.scale === 2 ? '2' : '1'}
                   disabled={p.format === 'svg'}
-                  onChange={(e) => {
-                    const scale = Number(e.currentTarget.value) as 1 | 2;
+                  onChange={(v) => {
+                    const scale = v === '2' ? 2 : 1;
                     setPresets((ps) => ps.map((q) => (q.id === p.id ? { ...q, scale, suffix: scale === 1 ? '' : '@2x' } : q)));
                   }}
-                >
-                  <option value={1}>1x</option>
-                  <option value={2}>2x</option>
-                </select>
+                  options={[
+                    { value: '1', label: '1x' },
+                    { value: '2', label: '2x' },
+                  ]}
+                />
                 <Icon name="chevronDown" size={12} className="dp-select-chevron" />
               </label>
               <label className="dp-select export-format">
-                <select
+                <Select<ExportFormat>
+                  size="sm"
+                  className="bare"
                   aria-label="Format"
                   value={p.format}
-                  onChange={(e) => {
-                    const format = e.currentTarget.value as ExportFormat;
-                    setPresets((ps) => ps.map((q) => (q.id === p.id ? { ...q, format } : q)));
-                  }}
-                >
-                  <option value="png">PNG</option>
-                  <option value="svg">SVG</option>
-                  <option value="mp4">MP4</option>
-                  <option value="webm">WebM</option>
-                </select>
+                  onChange={(format) => setPresets((ps) => ps.map((q) => (q.id === p.id ? { ...q, format } : q)))}
+                  options={[
+                    { value: 'png', label: 'PNG' },
+                    { value: 'svg', label: 'SVG' },
+                    { value: 'mp4', label: 'MP4' },
+                    { value: 'webm', label: 'WebM' },
+                  ]}
+                />
                 <Icon name="chevronDown" size={12} className="dp-select-chevron" />
               </label>
               <input
@@ -346,13 +350,7 @@ export function CodeSection({ sel, onExportCode }: { sel: ExportSel | undefined;
       </div>
       <div className="dp-row code-row">
         <label className="dp-select dp-grow">
-          <select aria-label="Code target" value={target} onChange={(e) => setTarget(e.currentTarget.value as CodegenTarget)}>
-            {CODE_TARGETS.map((t) => (
-              <option key={t} value={t}>
-                {TARGET_LABEL[t]}
-              </option>
-            ))}
-          </select>
+          <Select<CodegenTarget> size="sm" className="bare" aria-label="Code target" value={target} onChange={setTarget} options={CODE_TARGETS.map((t) => ({ value: t, label: TARGET_LABEL[t] }))} />
           <Icon name="chevronDown" size={12} className="dp-select-chevron" />
         </label>
         <button type="button" className="btn code-export-btn" disabled={!sel} title={!sel ? 'Select a layer to export code' : undefined} onClick={() => sel && onExportCode(sel.nodeId, target)}>

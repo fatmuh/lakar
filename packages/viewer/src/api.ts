@@ -512,8 +512,14 @@ class ViewerClient {
   // ---- Room `@lakar/sync` (story 5) ----
 
   /** Gabung room: `{server, token}` → slug `room-<token6>` yang tampil di Dashboard sebagai remote. */
-  joinRoom(server: string, token: string, name?: string): Promise<RoomJoin> {
-    return request<RoomJoin>('POST', '/viewer/rooms/join', { server, token, ...(name !== undefined ? { name } : {}) });
+  /** Gabung room. `title` = nama file dari link undangan (judul room lokal); nama peer default = akun cloud di lakard. */
+  joinRoom(server: string, token: string, opts: { name?: string; title?: string } = {}): Promise<RoomJoin> {
+    return request<RoomJoin>('POST', '/viewer/rooms/join', {
+      server,
+      token,
+      ...(opts.name !== undefined ? { name: opts.name } : {}),
+      ...(opts.title !== undefined ? { title: opts.title } : {}),
+    });
   }
 
   /** Pindahkan dokumen lokal ke room baru di sync server (dokumen lokal tetap) dan gabung dengan akses edit. */
