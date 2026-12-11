@@ -1,4 +1,5 @@
-// Share kolaborasi live (tombol Share ala Figma): file lokal dipindah ke room `@lakar/sync` dan link
+// Share kolaborasi live (tombol Share ala Figma): file lokal dipindah ke room `@lakar/sync` (salinan lokal
+// diarsipkan lewat `onShared`) dan link
 // undangan dibagikan dengan akses edit atau view. Room punya dua capability token dari sync server:
 // `token` (edit) dan `viewToken` (lihat saja) — `POST {sync}/api/rooms` dengan Bearer session sign-in
 // (atau `LAKAR_CLOUD_KEY`, sama dengan share snapshot). Route di bawah `/viewer/*` → guard Origin otomatis.
@@ -67,6 +68,11 @@ export type RoomShareOptions = {
   env?: NodeJS.ProcessEnv;
   /** Fetch ke sync server (default `fetch` global); untuk tes. */
   fetchFn?: typeof fetch;
+  /**
+   * Dipanggil sesudah file lokal `slug` berhasil dipindah ke room `roomSlug` (join sukses). Server memakainya
+   * untuk mengarsipkan salinan lokal supaya daftar file tidak dobel. Tidak boleh melempar.
+   */
+  onShared?: (slug: string, roomSlug: string) => Promise<void>;
 };
 
 /** Link room untuk dialog Share: token per akses yang boleh dibagikan klien ini. */
@@ -187,7 +193,8 @@ async function writePendingCreates(file: string, pending: readonly PendingCreate
 
 /**
  * `POST /viewer/rooms/create {slug}` → buat room dari dokumen lokal `slug` di sync server, gabung dengan token edit,
- *   dan kembalikan {@link RoomShareInfo} untuk slug room baru (dokumen lokal tidak diubah).
+ *   dan kembalikan {@link RoomShareInfo} untuk slug room baru. Isi dokumen lokal tidak diubah; `onShared` (server)
+ *   mengarsipkannya supaya file hanya tampil sekali — sebagai room.
  * `GET /viewer/rooms/:slug/share` → link room yang sedang digabung (token edit/view yang boleh dibagikan).
  */
 export function registerRoomShareRoutes(app: FastifyInstance, opts: RoomShareOptions): void {
@@ -232,6 +239,7 @@ export function registerRoomShareRoutes(app: FastifyInstance, opts: RoomShareOpt
     if (pending.viewToken) viewTokens.set(pending.token, pending.viewToken);
     const joined = await opts.rooms.join(pending.server, pending.token, undefined, pending.title);
     await dropPending(pending.server, pending.slug);
+    await opts.onShared?.(pending.slug, joined.slug).catch(() => {});
     const entry = opts.rooms.get(joined.slug);
     return { slug: joined.slug, server: entry?.server ?? pending.server.replace(/^http(s?):\/\//i, 'ws$1://'), access: 'edit', editToken: pending.token, ...(pending.viewToken ? { viewToken: pending.viewToken } : {}) };
   };

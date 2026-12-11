@@ -15,8 +15,11 @@ import { Icon } from './icons.js';
 export type CommentColor = AgentColor | 'user';
 export const authorColor = (a: CommentAuthor): CommentColor => (a.kind === 'user' ? 'user' : preferredColor(a.name));
 
-/** Nama tampilan penulis: pengguna = "You"; agen = label harness (claude-code → Claude Code). */
-export const authorName = (a: CommentAuthor): string => (a.kind === 'user' ? 'You' : harnessLabel(a.name));
+/**
+ * Nama tampilan penulis: pengguna = nama akun yang tersimpan di pesan (pesan lama/tanpa akun menyimpan "You");
+ * agen = label harness (claude-code → Claude Code). Di room, nama inilah yang membedakan penulis antar-peer.
+ */
+export const authorName = (a: CommentAuthor): string => (a.kind === 'user' ? a.name : harnessLabel(a.name));
 
 const initial = (name: string) => (name.trim()[0] ?? '?').toUpperCase();
 

@@ -22,6 +22,12 @@ describe('parsePresence', () => {
     expect(parsePresence({ cursor: { x: Infinity, y: 0 } })).toEqual({});
   });
 
+  it('reads the one-level `presence` carrier that daemon and web clients send through the sync server', () => {
+    const view = { x: 10, y: 20, w: 300, h: 200 };
+    expect(parsePresence({ presence: { cursor: { x: 1, y: 2 }, page: 'p1', view, following: 'peer-a' } })).toEqual({ cursor: { x: 1, y: 2 }, page: 'p1', view, following: 'peer-a' });
+    expect(parsePresence({ presence: { cursor: null, selection: [] } })).toEqual({ cursor: null, selection: [] });
+  });
+
   it('keeps an explicit null cursor', () => {
     expect(parsePresence({ cursor: null })).toEqual({ cursor: null });
   });

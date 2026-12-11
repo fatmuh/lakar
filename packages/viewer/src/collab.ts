@@ -34,8 +34,12 @@ const finite = (v: unknown): v is number => typeof v === 'number' && Number.isFi
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 
 /** Bersihkan presence mentah peer: field berbentuk salah dibuang, string/array dipotong ke batas. */
-export function parsePresence(raw: unknown): PeerPresence {
-  if (!isObj(raw)) return {};
+export function parsePresence(input: unknown): PeerPresence {
+  if (!isObj(input)) return {};
+  // Daemon dan web client mengirim `{type:'presence', presence:{…}}`; sync server meneruskan sisa pesan apa adanya,
+  // jadi peer menerima payload terbungkus satu level `presence`. Isi pembungkus itu yang dibaca (field datar klien
+  // lain tetap berlaku sebagai cadangan).
+  const raw: Record<string, unknown> = isObj(input.presence) ? { ...input, ...input.presence } : input;
   const out: PeerPresence = {};
   const c = raw.cursor;
   if (c === null) out.cursor = null;

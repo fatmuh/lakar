@@ -362,15 +362,19 @@ export function buildServer({
 
   // Room cloud (spec-collab-cloud story 5): dokumen `@lakar/sync` yang digabung dipetakan sebagai slug
   // `room-<token6>` — replika lokal di memori (tanpa DocStore), tulis sebagai ops ke sequencer room.
+  /** Nama tampilan akun cloud yang sedang sign-in (nama, atau bagian lokal email); undefined bila belum sign-in. */
+  const accountName = async (): Promise<string | undefined> => {
+    const user = (await cloudSession.load().catch(() => undefined))?.user;
+    return user ? (user.name ?? user.email.split('@')[0]) : undefined;
+  };
   const rooms = new RoomRegistry({
     activity,
     transport: { icons },
     client: VIEWER_CLIENT,
     // Nama peer default = akun cloud yang sedang sign-in (bukan 'Lakar'), supaya Join tidak perlu kolom nama.
-    peerName: async () => {
-      const user = (await cloudSession.load().catch(() => undefined))?.user;
-      return user ? (user.name ?? user.email.split('@')[0]) : undefined;
-    },
+    peerName: accountName,
+    // Room yang digabung diingat lintas restart (file yang dipindah ke room tidak boleh hilang dari daftar).
+    stateFile: join(config.dataDir, 'rooms.json'),
     // Cek dua arah anti-tabrakan slug: join tidak menempel di atas file lokal (memori/disk/arsip),
     // dan helper slug files.ts sebaliknya menghindari slug room yang sedang ter-mount.
     claimed: (slug) => slugClaimed(docs, store, slug),
@@ -1110,7 +1114,7 @@ export function buildServer({
   registerViewerRoutes(app, { docs, store, sessions, checks, distDir: config.viewerDir ?? VIEWER_DIST_DIR, serveStatic: !headless, rooms });
   // Opsi share bersama: route share dan revoke-on-delete file memakai kredensial/session cloud yang sama.
   const shareOpts: ShareRoutesOptions = { docs, store, render, icons, roomDoc: (slug) => rooms.doc(slug), session: cloudSession, activity };
-  registerFileRoutes(app, {
+  const files = registerFileRoutes(app, {
     docs,
     store,
     sessions,
@@ -1129,7 +1133,7 @@ export function buildServer({
   registerAgentPageRoutes(app, { docs, store, docLocks, activeDoc, rooms });
   registerCommentRoutes(app, { docs, store, docLocks, sessions, activeDoc, rooms });
   // Komentar dari aplikasi (story 9.4): penulis pengguna + event `change` untuk jendela lain.
-  registerViewerCommentRoutes(app, { docs, store, docLocks, activity, rooms });
+  registerViewerCommentRoutes(app, { docs, store, docLocks, activity, rooms, userName: accountName });
   registerAnalyzeRoutes(app, { docs, activeDoc, rooms });
   // Persepsi baca-saja (spec-perceptual-parity): computed-styles, find-nodes, tokens.
   registerPerceptionRoutes(app, { docs, activeDoc, rooms, render, assertIcons, hugs });
@@ -1184,7 +1188,8 @@ export function buildServer({
   // Share-link snapshot v1 (spec-collab-cloud story 1): upload doc + PNG per board ke @lakar/api.
   registerShareRoutes(app, shareOpts);
   // Share kolaborasi live (tombol Share): file lokal → room @lakar/sync, link undangan edit/view.
-  registerRoomShareRoutes(app, { docs, store, rooms, session: cloudSession, activity, dataDir: config.dataDir });
+  // Share memindahkan file ke room: salinan lokal diarsipkan (bisa dipulihkan dari Archive) supaya daftar tidak dobel.
+  registerRoomShareRoutes(app, { docs, store, rooms, session: cloudSession, activity, dataDir: config.dataDir, onShared: files.moveToRoom });
   registerVisualDiffRoutes(app, { docs, store, render, activeDoc, assertIcons, rooms });
   registerCodeExportRoutes(app, { docs, sessions, icons, rooms, bundle: { dataDir: config.dataDir, fonts } });
   registerConnectionRoutes(app, {
@@ -1228,5 +1233,7 @@ export function buildServer({
     return reply.type(remote.type).header('cache-control', remote.placeholder ? 'no-store' : 'no-cache').send(remote.body);
   });
 
+  // Gabung ulang room yang diingat (latar belakang; server tak terjangkau tidak menahan start).
+  void rooms.restore();
   return { app, store, sessions, fonts, icons, photos, activity, rooms, cloudSession, onboarding, selections, focus, startedAt: startedAt.toISOString() };
 }

@@ -7,6 +7,8 @@
 // Peristiwa klien diteruskan ke `ActivityBus` (event `change` untuk rev baru, `peers`/`presence`
 // untuk chip dan kursor peer di viewer) — stream `/viewer/events` yang sama, tanpa EventSource baru.
 import type { FastifyReply } from 'fastify';
+import { chmod, mkdir, open, readFile, rename, rm } from 'node:fs/promises';
+import { dirname } from 'node:path';
 import { LakarError, SLUG_PATTERN, type LakarDocument } from '@lakar/schema';
 import { z } from 'zod';
 import type { DocTransport, DocTransportOptions } from './doc-transport.js';
@@ -69,7 +71,56 @@ export type RoomRegistryOptions = {
   claimed?: (slug: string) => boolean | Promise<boolean>;
   /** Dipanggil sesudah `leave` berhasil (pemilik registry melepas pin sesi/fokus/seleksi). */
   onLeave?: (slug: string) => void;
+  /**
+   * Sidecar keanggotaan room (`<dataDir>/rooms.json`, mode 0600 — isinya capability token). Join sukses
+   * menambah entri, `leave` membuangnya, dan `restore()` menggabung ulang semuanya saat daemon mulai —
+   * tanpa ini file yang sudah dipindah ke room hilang dari daftar setiap kali aplikasi ditutup.
+   */
+  stateFile?: string;
+  /** Log peringatan (default console.warn). */
+  log?: (message: string) => void;
 };
+
+/** Satu room yang diingat lintas restart daemon. */
+type SavedRoom = { server: string; token: string; title?: string };
+
+const isSavedRoom = (v: unknown): v is SavedRoom => {
+  const r = v as SavedRoom;
+  return typeof r === 'object' && r !== null && typeof r.server === 'string' && typeof r.token === 'string' && (r.title === undefined || typeof r.title === 'string');
+};
+
+/** Baca sidecar room; file hilang/rusak → kosong (tidak pernah menggagalkan start daemon). */
+async function readSavedRooms(file: string): Promise<SavedRoom[]> {
+  try {
+    const v = JSON.parse(await readFile(file, 'utf8')) as { rooms?: unknown };
+    return Array.isArray(v.rooms) ? v.rooms.filter(isSavedRoom) : [];
+  } catch {
+    return [];
+  }
+}
+
+/** Tulis sidecar atomik mode 0600 (tmp → fsync → rename). */
+async function writeSavedRooms(file: string, rooms: readonly SavedRoom[]): Promise<void> {
+  await mkdir(dirname(file), { recursive: true });
+  const tmp = `${file}.${process.pid}.tmp`;
+  const h = await open(tmp, 'w');
+  try {
+    await h.writeFile(`${JSON.stringify({ version: 1, rooms }, null, 2)}\n`, 'utf8');
+    await h.sync();
+  } finally {
+    await h.close();
+  }
+  await chmod(tmp, 0o600);
+  try {
+    await rename(tmp, file);
+  } catch (e) {
+    await rm(tmp, { force: true }).catch(() => {});
+    throw e;
+  }
+}
+
+/** Kode error join yang berarti room tidak akan pernah bisa digabung lagi (token dicabut/room diarsip). */
+const GONE_CODES = new Set(['FORBIDDEN', 'NOT_FOUND', 'SCHEMA_INVALID']);
 
 /** Waktu tunggu welcome pertama saat join (server tidak merespons → EXEC_ERROR, bukan hang). */
 export const ROOM_JOIN_TIMEOUT_MS = 15_000;
@@ -95,6 +146,10 @@ export class RoomRegistry {
   readonly #joining = new Map<string, Promise<RoomJoinResult>>();
   /** `close()` sudah dipanggil: join yang selesai terlambat tidak boleh mendaftarkan room bocor. */
   #closed = false;
+  /** Room tersimpan yang gagal digabung ulang karena gangguan sementara: tetap ditulis ke sidecar. */
+  readonly #unrestored = new Map<string, SavedRoom>();
+  /** Serialisasi tulis sidecar. */
+  #saveChain: Promise<void> = Promise.resolve();
 
   constructor(opts: RoomRegistryOptions = {}) {
     this.#opts = opts;
@@ -253,6 +308,8 @@ export class RoomRegistry {
         continue;
       }
       this.#rooms.set(slug, entry);
+      this.#unrestored.delete(`${server} ${token}`);
+      void this.#persist();
       this.#opts.activity?.change({ kind: 'create', slug });
       return this.#result(entry);
     }
@@ -278,9 +335,53 @@ export class RoomRegistry {
     }
     this.#rooms.delete(slug);
     entry.client.close();
+    void this.#persist();
     this.#opts.onLeave?.(slug);
     this.#opts.activity?.change({ kind: 'delete', slug });
     return { slug, server: entry.server };
+  }
+
+  /**
+   * Tulis keanggotaan room terkini ke sidecar (best-effort, dicatat bila gagal). Tidak berjalan sesudah
+   * `close()` — shutdown mengosongkan registry tetapi room tetap harus diingat untuk start berikutnya.
+   */
+  #persist(): Promise<void> {
+    const file = this.#opts.stateFile;
+    if (!file || this.#closed) return this.#saveChain;
+    const list: SavedRoom[] = [
+      ...[...this.#rooms.values()].map((e) => ({ server: e.server, token: e.client.token, ...(e.title ? { title: e.title } : {}) })),
+      ...this.#unrestored.values(),
+    ];
+    this.#saveChain = this.#saveChain
+      .then(() => writeSavedRooms(file, list))
+      .catch((e: unknown) => (this.#opts.log ?? console.warn)(`lakard: gagal menyimpan daftar room: ${e instanceof Error ? e.message : String(e)}`));
+    return this.#saveChain;
+  }
+
+  /**
+   * Gabung ulang semua room di sidecar (start daemon). Room yang ditolak permanen (token dicabut, room
+   * diarsip) dibuang dari sidecar; gangguan sementara (server tak terjangkau) tetap diingat untuk start
+   * berikutnya. Tidak pernah melempar.
+   */
+  async restore(): Promise<void> {
+    const file = this.#opts.stateFile;
+    if (!file) return;
+    const saved = await readSavedRooms(file);
+    if (saved.length === 0) return;
+    await Promise.all(
+      saved.map(async (r) => {
+        try {
+          await this.join(r.server, r.token, undefined, r.title);
+        } catch (e) {
+          if (this.#closed) return;
+          const code = e instanceof LakarError ? e.code : undefined;
+          if (code !== undefined && GONE_CODES.has(code)) return;
+          this.#unrestored.set(`${r.server} ${r.token}`, r);
+          (this.#opts.log ?? console.warn)(`lakard: gagal menggabung ulang room ${r.title ?? ''} (${r.server}): ${e instanceof Error ? e.message : String(e)}`);
+        }
+      }),
+    );
+    await this.#persist();
   }
 
   /** Kirim presence klien ini ke peer room (kursor/seleksi viewer). No-op bila slug bukan room. */
