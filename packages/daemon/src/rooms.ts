@@ -407,11 +407,15 @@ export class RoomRegistry {
     return out;
   }
 
-  /** Tutup semua klien (shutdown daemon). */
-  close(): void {
+  /**
+   * Tutup semua klien (shutdown daemon). Promise selesai sesudah tulis `rooms.json` yang masih berjalan
+   * tuntas — pemanggil yang lalu menghapus/memindah dataDir (tes, shutdown) tidak bertabrakan dengan file tmp.
+   */
+  close(): Promise<void> {
     this.#closed = true;
     for (const entry of this.#rooms.values()) entry.client.close();
     this.#rooms.clear();
+    return this.#saveChain;
   }
 }
 
