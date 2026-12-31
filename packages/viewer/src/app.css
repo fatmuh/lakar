@@ -5971,7 +5971,7 @@ button.panel-tab:hover {
   border-radius: 6px;
 }
 .tool-call.running {
-  background: var(--agent-soft);
+  background: var(--agent-lakar-soft);
 }
 .tool-call-status {
   padding-top: 1px;
@@ -5982,7 +5982,7 @@ button.panel-tab:hover {
   color: var(--success);
 }
 .tool-call.running .tool-call-status {
-  color: var(--agent);
+  color: var(--agent-lakar);
 }
 .tool-call.warning .tool-call-status {
   color: var(--warning);
@@ -6094,55 +6094,48 @@ button.panel-tab:hover {
 }
 .agent-outline,
 .agent-node-outline,
-.agent-cursor {
+.agent-cursor,
+.agent-build {
   --who: var(--agent);
 }
 .agent-outline.codex,
 .agent-node-outline.codex,
-.agent-cursor.codex {
+.agent-cursor.codex,
+.agent-build.codex {
   --who: var(--codex);
 }
-/* Agent Outline: putus-putus 2px radius 3; berdenyut saat working, idle → 0.45. */
+/* Agent Outline: putus-putus 1px (seleksi pengguna solid 1.5px + handle, warnanya sama); terang saat bekerja,
+   idle → 0.45. Gerak dibawa garis scan, bukan denyut. */
 .agent-outline {
   position: absolute;
-  border: 2px dashed var(--who);
-  border-radius: 3px;
+  overflow: hidden;
+  box-sizing: border-box;
+  border: 1px dashed var(--who);
+  border-radius: 4px;
   opacity: 0.45;
 }
 .agent-outline.working {
   opacity: 1;
-  animation: agent-pulse 1.6s ease-in-out infinite;
 }
-/* Agent Node Outline: fill agen 6%, garis 1.5px, radius 8 (4 untuk node rendah, dari inline style). */
+/* Agent Node Outline: node lokasi saat working; radius 8 (4 untuk node rendah, dari inline style). */
 .agent-node-outline {
   position: absolute;
+  overflow: hidden;
   box-sizing: border-box;
-  border: 1.5px solid var(--who);
-  background: color-mix(in srgb, var(--who) 6%, transparent);
-}
-.agent-node-outline.working {
-  animation: agent-pulse 1.6s ease-in-out infinite;
+  border: 1px dashed var(--who);
+  background: color-mix(in srgb, var(--who) 4%, transparent);
 }
 /*
- * Sorotan perubahan agen (story 3, motion card c8ILCm bagian 06): outline node berubah solid 2px + fill 8%, lalu pudar
- * 1.5 dtk ease-out; node baru fade + naik 8px (180ms, stagger 40ms dari inline delay) lalu pudar.
+ * Sorotan perubahan agen: outline node berubah solid 1px, lalu pudar 1.5 dtk ease-out; node baru fade + naik 8px
+ * (180ms, stagger 40ms dari inline delay) lalu pudar.
  */
 .agent-node-outline.changed {
-  border-width: 2px;
-  background: color-mix(in srgb, var(--who) 8%, transparent);
+  overflow: visible;
+  border-style: solid;
   animation: agent-changed-fade 1.5s ease-out both;
 }
 .agent-node-outline.changed.created {
   animation: agent-changed 1.68s ease-out both;
-}
-@keyframes agent-pulse {
-  0%,
-  100% {
-    opacity: 1;
-  }
-  50% {
-    opacity: 0.4;
-  }
 }
 @keyframes agent-changed-fade {
   from {
@@ -6184,56 +6177,6 @@ button.panel-tab:hover {
   stroke-linejoin: round;
   filter: drop-shadow(0 1px 2px rgb(0 0 0 / 0.35));
 }
-.agent-cursor-tag {
-  position: absolute;
-  left: 12px;
-  top: 16px;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  max-width: 260px;
-  padding: 4px 8px;
-  border-radius: 6px;
-  background: var(--who);
-  color: #ffffff;
-  box-shadow: 0 2px 8px rgb(0 0 0 / 0.25);
-  white-space: nowrap;
-}
-.agent-cursor-name {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 11px;
-  font-weight: 600;
-  line-height: 14px;
-}
-.agent-cursor-spinner {
-  width: 10px;
-  height: 10px;
-  flex: none;
-  border-radius: 50%;
-  border: 1.5px solid rgb(255 255 255 / 0.4);
-  border-top-color: #ffffff;
-  animation: spin 0.9s linear infinite;
-}
-.agent-cursor-action {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  font-family: var(--font-mono);
-  font-size: 10px;
-  line-height: 14px;
-  opacity: 0.9;
-  animation: agent-text-in 150ms linear;
-}
-@keyframes agent-text-in {
-  from {
-    opacity: 0;
-  }
-  to {
-    opacity: 0.9;
-  }
-}
-
 /* ---- State agen pada baris Layers (Layer Row/agent, node baru, node berubah) ---- */
 .layer-row.agent,
 .layer-row.created,
@@ -6613,16 +6556,8 @@ button.panel-tab:hover {
 
 @media (prefers-reduced-motion: reduce) {
   .spin,
-  .agent-outline.working,
-  .agent-node-outline.working,
-  .agent-cursor-spinner,
-  .agent-cursor-action,
   .layer-row.agent .layer-agent-dot::after {
     animation: none;
-  }
-  /* Outline solid tanpa denyut. */
-  .agent-outline {
-    border-style: solid;
   }
   /* Tanpa fade/rise/slide: sorotan kanvas tampil diam 1.5 dtk lalu hilang sekaligus (story 3); titik Layers 3 dtk. */
   .agent-node-outline.changed,
@@ -8806,9 +8741,20 @@ button.panel-tab:hover {
 /* ---- Efek canvas saat agen bekerja (spec-canvas-agent-effects, desain bagian 04 "Agents at work") ----
    Warna per sesi agen (agentEffects.ts AGENT_COLORS), label "✦ Generating", board scan, reveal/exit kursor, baris
    Activity baru. Hanya opacity/transform/filter yang dianimasikan. */
+.agent-outline.lakar,
+.agent-node-outline.lakar,
+.agent-cursor.lakar,
+.agent-build.lakar,
+.layer-row.lakar,
+.change-tag.lakar,
+.agent-node-outline.lakar .change-tag,
+.agent-generating.lakar {
+  --who: var(--agent-lakar);
+}
 .agent-outline.violet,
 .agent-node-outline.violet,
 .agent-cursor.violet,
+.agent-build.violet,
 .layer-row.violet,
 .change-tag.violet,
 .agent-node-outline.violet .change-tag,
@@ -8818,6 +8764,7 @@ button.panel-tab:hover {
 .agent-outline.emerald,
 .agent-node-outline.emerald,
 .agent-cursor.emerald,
+.agent-build.emerald,
 .layer-row.emerald,
 .change-tag.emerald,
 .agent-node-outline.emerald .change-tag,
@@ -8827,6 +8774,7 @@ button.panel-tab:hover {
 .agent-outline.pink,
 .agent-node-outline.pink,
 .agent-cursor.pink,
+.agent-build.pink,
 .layer-row.pink,
 .change-tag.pink,
 .agent-node-outline.pink .change-tag,
@@ -8835,6 +8783,14 @@ button.panel-tab:hover {
 }
 /* Warna sesi di panel Activity, badge Live Dashboard, dan Settings → Connections (spec-agent-identity-history):
    sama dengan kursor canvas dan Layers. History tetap memakai warna harness (agent/codex). */
+.harness-icon.lakar,
+.live-badge.lakar,
+.agent-commit.lakar,
+.conn-agent-icon.lakar,
+.conn-agent-status.live.lakar {
+  --who: var(--agent-lakar);
+  --who-soft: var(--agent-lakar-soft);
+}
 .harness-icon.violet,
 .live-badge.violet,
 .agent-commit.violet,
@@ -8859,37 +8815,64 @@ button.panel-tab:hover {
   --who: var(--agent-pink);
   --who-soft: var(--agent-pink-soft);
 }
-.harness-icon:is(.violet, .emerald, .pink),
-.live-badge:is(.violet, .emerald, .pink) {
+.harness-icon:is(.lakar, .violet, .emerald, .pink),
+.live-badge:is(.lakar, .violet, .emerald, .pink) {
   background: var(--who-soft);
   color: var(--who);
 }
-.conn-agent-icon:is(.violet, .emerald, .pink) {
+.conn-agent-icon:is(.lakar, .violet, .emerald, .pink) {
   background: var(--who);
 }
-.conn-agent-status.live:is(.violet, .emerald, .pink) {
+.conn-agent-status.live:is(.lakar, .violet, .emerald, .pink) {
   color: var(--who);
 }
-/* Board yang sedang dikerjakan: border solid 2px warna agen (menggantikan denyut putus-putus) + scan. */
-.agent-outline.working {
-  overflow: hidden;
-  border-style: solid;
-  animation: none;
-}
-.agent-scan {
+/* Garis scan (spec-agent-scan-build): garis 1px + jejak 96px menyapu atas → bawah, jeda, lalu ulang. Elemen setinggi
+   wilayah dengan garis di tepi bawahnya, jadi cukup `transform`. Lama putaran dari inline style (scanMs). */
+.agent-scan,
+.agent-build-line {
   position: absolute;
   inset: 0;
-  background: linear-gradient(90deg, transparent 0%, transparent 70%, color-mix(in srgb, var(--who) 14%, transparent) 99%, color-mix(in srgb, var(--who) 70%, transparent) 99.5%, transparent 100%);
-  transform: translateX(-100%);
-  animation: agent-scan 3s linear infinite;
-  will-change: transform;
+  border-bottom: 1px solid var(--who);
+  background: linear-gradient(to top, color-mix(in srgb, var(--who) 13%, transparent), transparent min(96px, 60%));
+  transform: translateY(-101%);
+  will-change: transform, opacity;
+}
+.agent-scan {
+  animation: agent-scan 2.4s linear infinite;
 }
 @keyframes agent-scan {
-  from {
-    transform: translateX(-100%);
+  0% {
+    transform: translateY(-101%);
+    opacity: 0.8;
   }
+  72% {
+    transform: translateY(0);
+    opacity: 0.8;
+  }
+  80%,
+  100% {
+    transform: translateY(0);
+    opacity: 0;
+  }
+}
+/* Garis build: sekali turun di wilayah node baru (linear, sama dengan jeda unit di agentFx), lalu pudar. */
+.agent-build {
+  position: absolute;
+  overflow: hidden;
+}
+.agent-build-line {
+  animation:
+    agent-build linear forwards,
+    agent-build-out linear forwards;
+}
+@keyframes agent-build {
   to {
-    transform: translateX(100%);
+    transform: translateY(0);
+  }
+}
+@keyframes agent-build-out {
+  to {
+    opacity: 0;
   }
 }
 /* Label "✦ Generating · nama" di atas board (menggantikan label board). */
@@ -8977,7 +8960,8 @@ button.panel-tab:hover {
   .tool-call.chunk-in {
     animation: none;
   }
-  .agent-scan {
+  .agent-scan,
+  .agent-build {
     display: none;
   }
   .agent-cursor.exiting {
@@ -12312,21 +12296,6 @@ button.peer-chip:focus-visible {
   }
 }
 
-/* ---- spec-design-batch item 4 (desain YQarT + faoGf): tag kursor harness + model, kontras Codex, reduced motion ---- */
-.agent-cursor-who {
-  flex: none;
-}
-.agent-cursor-model {
-  min-width: 0;
-  overflow: hidden;
-  color: rgb(255 255 255 / 0.8);
-  font-weight: 500;
-  text-overflow: ellipsis;
-}
-/* Tag Codex: putih 11 px di #0EA5E9 ≈ 2.8:1 → fill tag #0284C7 (≈ 4.1:1) hanya di balik teks; pointer tetap $codex. */
-.agent-cursor.codex .agent-cursor-tag {
-  background: #0284c7;
-}
 /* Reduced motion: kursor masuk/keluar hanya opacity, 120 ms linear (bukan tanpa animasi); luncur tetap lompat. */
 @keyframes agent-cursor-fade-in {
   from {
@@ -12760,12 +12729,15 @@ button.peer-chip:focus-visible {
 }
 
 /* ---- Indikator "agent is working" berbasis mutasi (spec-agent-working-indicator) ----
-   Halo statis + denyut opacity saja; seluruh lapisan induk pointer-events:none. Warna sesi sama dengan kursor agen. */
+   Garis 1px statis (spec-agent-scan-build), hanya di board tanpa outline kehadiran sesi itu; seluruh lapisan induk pointer-events:none. Warna sesi sama dengan kursor agen. */
 .agent-working {
   --who: var(--agent);
 }
 .agent-working.codex {
   --who: var(--codex);
+}
+.agent-working.lakar {
+  --who: var(--agent-lakar);
 }
 .agent-working.violet {
   --who: var(--agent-violet);
@@ -12780,26 +12752,14 @@ button.peer-chip:focus-visible {
 .agent-working-node {
   position: absolute;
   box-sizing: border-box;
-  border: 1.5px solid var(--who);
+  border: 1px dashed var(--who);
   pointer-events: none;
-  box-shadow:
-    0 0 0 3px color-mix(in srgb, var(--who) 13%, transparent),
-    0 0 16px color-mix(in srgb, var(--who) 28%, transparent);
-  animation: agent-pulse 1.6s ease-in-out infinite;
-  will-change: opacity;
 }
 .agent-working-board {
-  border-width: 2px;
   border-radius: 5px;
 }
 .agent-working-node {
-  background: color-mix(in srgb, var(--who) 5%, transparent);
-}
-@media (prefers-reduced-motion: reduce) {
-  .agent-working-board,
-  .agent-working-node {
-    animation: none;
-  }
+  background: color-mix(in srgb, var(--who) 4%, transparent);
 }
 
 /* Seksi Animation inspector (spec-animation-inspector): row ringkas 28px, editor keyframes bersarang ringan. */

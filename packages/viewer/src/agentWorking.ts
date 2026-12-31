@@ -3,7 +3,7 @@
 // dan kedaluwarsa 40 detik setelah aktivitas terakhir. Posisi node memakai `bounds` bila daemon mengukurnya;
 // target tanpa bounds jatuh ke artboard pemilik (tidak menebak geometri).
 import { callEndMs, type ActivityCall, type SessionView } from './activity.js';
-import { liveSessionColors, preferredColor, type AgentColor } from './agentEffects.js';
+import { liveSessionColors, sessionColor, type AgentColor } from './agentEffects.js';
 import type { NodeInfo } from './format.js';
 import type { Rect } from './presence.js';
 
@@ -46,7 +46,7 @@ export function workingMarks(views: readonly SessionView[], index: ReadonlyMap<s
   const targets = new Map<string, Target>();
   const colors = liveSessionColors(views);
   for (const v of views) {
-    const color = colors.get(v.session.id) ?? preferredColor(v.session.agent ?? v.session.client);
+    const color = sessionColor(colors, v.session);
     for (const c of v.calls) {
       if (!done(c)) continue;
       const lastAt = callEndMs(c);

@@ -53,7 +53,7 @@ describe('agentPresence', () => {
   it('execute selesai membuat kartu → idle di c1, sorotan c1 (utama, created) + node berubah lain', () => {
     const now = T0 + 2000;
     const [p] = presence(run(ev({ callId: 'x1', status: 'running' }), execDone()), now);
-    expect(p).toMatchObject({ session: 'sess0001', label: 'Claude Code', color: 'agent', working: false, boardId: 'B1', nodeId: 'c1', rect: [16, 40, 120, 80], primary: 'c1', changedKey: 'x1' });
+    expect(p).toMatchObject({ session: 'sess0001', label: 'Claude Code', color: 'lakar', working: false, boardId: 'B1', nodeId: 'c1', rect: [16, 40, 120, 80], primary: 'c1', changedKey: 'x1' });
     expect(p!.action).toBeUndefined();
     // Board tidak disorot; node utama dulu.
     expect(p!.changed).toEqual([
@@ -135,10 +135,10 @@ describe('agentPresence', () => {
     expect(p!.changed).toHaveLength(CHANGED_MAX);
   });
 
-  it('Codex → warna codex; layout_check dengan board target → seluruh board', () => {
+  it('agen tunggal Codex → warna Lakar; layout_check dengan board target → seluruh board', () => {
     const s = run(ev({ callId: 'l1', session: 'sess0002', client: 'codex-cli', tool: 'layout_check', target: 'B2', boards: ['B2'], status: 'warning', durationMs: 50 }));
     const [p] = presence(s, T0 + 1000);
-    expect(p).toMatchObject({ label: 'Codex', color: 'codex', boardId: 'B2', working: false });
+    expect(p).toMatchObject({ label: 'Codex', color: 'lakar', boardId: 'B2', working: false });
     expect(p!.nodeId).toBeUndefined();
   });
 });
@@ -149,15 +149,15 @@ describe('layerMarks', () => {
     const working = presence(run(execDone(), ev({ callId: 'x2', status: 'running', startedAt: iso(T0 + 2500) })), now);
     expect(layerMarks(working)).toEqual(
       new Map([
-        ['c1', { mark: 'agent', color: 'agent' }],
-        ['f1', { mark: 'changed', color: 'agent', key: 'x1' }],
+        ['c1', { mark: 'agent', color: 'lakar' }],
+        ['f1', { mark: 'changed', color: 'lakar', key: 'x1' }],
       ]),
     );
     const idle = presence(run(execDone()), T0 + 1000);
     expect(layerMarks(idle)).toEqual(
       new Map([
-        ['c1', { mark: 'created', color: 'agent', key: 'x1' }],
-        ['f1', { mark: 'changed', color: 'agent', key: 'x1' }],
+        ['c1', { mark: 'created', color: 'lakar', key: 'x1' }],
+        ['f1', { mark: 'changed', color: 'lakar', key: 'x1' }],
       ]),
     );
   });
@@ -171,20 +171,20 @@ describe('layerMarks', () => {
       ev({ callId: 'x9', session: 'sess0002', client: 'codex-cli', status: 'running', startedAt: iso(T0 + 1000) }),
     );
     const marks = layerMarks(presence(s, T0 + 1500));
-    expect(marks.get('t1')).toEqual({ mark: 'agent', color: 'codex' });
+    expect(marks.get('t1')).toEqual({ mark: 'agent', color: 'violet' });
     // Kebalikannya: Codex execute membuat t1 (created) mengalahkan changed dari Claude Code.
     const s2 = run(
       execDone({ created: [], bounds: { t1: [0, 0, 10, 10] } }),
       ev({ callId: 'x8', session: 'sess0002', client: 'codex-cli', status: 'done', durationMs: 5, created: ['t1'], bounds: { t1: [0, 0, 10, 10] } }),
     );
-    expect(layerMarks(presence(s2, T0 + 1500)).get('t1')).toEqual({ mark: 'created', color: 'codex', key: 'x8' });
+    expect(layerMarks(presence(s2, T0 + 1500)).get('t1')).toEqual({ mark: 'created', color: 'violet', key: 'x8' });
   });
 
   it('board yang dibuat execute → baris created, tanpa outline node', () => {
     const [p] = presence(run(execDone({ created: ['B2', 'g1'], boards: ['B2'], bounds: { B2: [0, 0, 390, 844], g1: [0, 0, 10, 10] } })), T0 + 1000);
     expect(p!.changed.map((c) => c.id)).toEqual(['g1']);
     expect(p!.createdBoards).toEqual(['B2']);
-    expect(layerMarks([p!]).get('B2')).toEqual({ mark: 'created', color: 'agent', key: 'x1' });
+    expect(layerMarks([p!]).get('B2')).toEqual({ mark: 'created', color: 'lakar', key: 'x1' });
   });
 });
 

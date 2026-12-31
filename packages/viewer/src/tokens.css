@@ -54,11 +54,13 @@
   --agent-soft: #f9731618;
   --codex: #0ea5e9;
   --codex-soft: #0ea5e918;
-  /* Warna agen tambahan (spec-canvas-agent-effects): sesi agen kedua dst. pada dokumen yang sama. */
+  /* Warna sesi agen: `lakar` = agen pertama (spec-agent-scan-build), sisanya agen kedua dst. pada dokumen yang sama. */
+  --agent-lakar: var(--accent);
   --agent-violet: #8b5cf6;
   --agent-emerald: #10b981;
   --agent-pink: #ec4899;
   /* Latar lembut warna sesi (spec-agent-identity-history): panel Activity, badge Live. */
+  --agent-lakar-soft: var(--accent-soft);
   --agent-violet-soft: #8b5cf618;
   --agent-emerald-soft: #10b98118;
   --agent-pink-soft: #ec489918;

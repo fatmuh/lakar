@@ -4,7 +4,7 @@
 import { act, createEvent, fireEvent, screen, waitFor } from '@testing-library/react';
 import type { ComponentProps } from 'react';
 import { describe, expect, it, onTestFinished, vi } from 'vitest';
-import { REVEAL_MS, REVEAL_SHELL_MS, REVEAL_STEP_MS, type FadePlan } from './agentEffects';
+import { buildSweepMs, REVEAL_MS, REVEAL_SHELL_MS, REVEAL_STEP_MS, type FadePlan } from './agentEffects';
 import { Canvas, type CanvasTool, wheelZoomFactor, wheelZoomStep } from './Canvas';
 import type { AgentPresence, PendingAgent } from './presence';
 import type { WorkingMark } from './agentWorking';
@@ -124,19 +124,42 @@ describe('Canvas — label Generating', () => {
     expect(document.querySelector(`[data-board-label="${BOARD}"]`)).not.toHaveClass('generating');
   });
 
-  // spec-design-batch item 4 (desain faoGf "Cursor · harness + model").
-  it('tag kursor: "harness · model" bila sesi mengirim model; tanpa model → harness saja', () => {
-    const { rerender } = renderUi(<Canvas {...baseProps({ presence: [{ ...presence(true), model: 'Opus 5.5' }] })} />);
-    expect(document.querySelector('.agent-cursor-who')).toHaveTextContent('Claude Code');
-    expect(document.querySelector('.agent-cursor-model')).toHaveTextContent('· Opus 5.5');
+  it('kursor hanya pointer: tanpa nama harness, model, atau aksi (spec-agent-scan-build)', () => {
+    renderUi(<Canvas {...baseProps({ presence: [{ ...presence(true), model: 'Opus 5.5', action: 'execute · Hero' }] })} />);
+    const cursor = document.querySelector('.agent-cursor')!;
+    expect(cursor).toHaveClass('violet', 'working');
+    expect(cursor.querySelector('svg.agent-cursor-pointer')).not.toBeNull();
+    expect(cursor).toHaveTextContent(/^$/);
+  });
+
+  it('scan: seluruh board saat dibangun (juga di antara execute), hanya node lokasi pada edit kecil, berhenti saat idle', () => {
+    const rect: [number, number, number, number] = [8, 16, 100, 40];
+    const scans = () => [...document.querySelectorAll('.agent-scan')].map((e) => e.parentElement!.className.split(' ')[0]);
+    const { rerender } = renderUi(<Canvas {...baseProps({ presence: [{ ...presence(true), drafting: true, rect }] })} />);
+    expect(scans()).toEqual(['agent-outline']);
+    rerender(<Canvas {...baseProps({ presence: [{ ...presence(false), drafting: true, building: true, rect }] })} />);
+    expect(scans()).toEqual(['agent-outline']);
+    rerender(<Canvas {...baseProps({ presence: [{ ...presence(true), rect }] })} />);
+    expect(scans()).toEqual(['agent-node-outline']);
     rerender(<Canvas {...baseProps({ presence: [presence(true)] })} />);
-    expect(document.querySelector('.agent-cursor-model')).toBeNull();
+    expect(scans()).toEqual(['agent-outline']);
+    rerender(<Canvas {...baseProps({ presence: [{ ...presence(false), rect }] })} />);
+    expect(scans()).toEqual([]);
+    expect(document.querySelector('.agent-outline')).not.toHaveClass('working');
+  });
+
+  it('penanda mutasi di board beroutline sesi yang sama tidak digambar dobel; outline tetap terang', () => {
+    const mark: WorkingMark = { key: `board:${BOARD}`, session: 's1', color: 'violet', tool: 'execute', boardId: BOARD, created: false, lastAt: Date.now(), expiresAt: Date.now() + 40_000 };
+    const { rerender } = renderUi(<Canvas {...baseProps({ presence: [presence(false)], working: [mark] })} />);
+    expect(document.querySelector('.agent-working-board')).toBeNull();
+    expect(document.querySelector('.agent-outline')).toHaveClass('working');
+    rerender(<Canvas {...baseProps({ presence: [presence(false)], working: [{ ...mark, session: 's2' }] })} />);
+    expect(document.querySelector('.agent-working-board')).not.toBeNull();
   });
 
   it('kursor agen yang hilang dari presence keluar dengan animasi lalu dilepas', async () => {
     const { rerender } = renderUi(<Canvas {...baseProps({ presence: [presence(true)] })} />);
     expect(document.querySelector('.agent-cursor')).not.toHaveClass('exiting');
-    expect(screen.getByText('Claude Code')).toBeInTheDocument();
     rerender(<Canvas {...baseProps({ presence: [] })} />);
     expect(document.querySelector('.agent-cursor')).toHaveClass('exiting');
     await waitFor(() => expect(document.querySelector('.agent-cursor')).toBeNull());
@@ -193,6 +216,25 @@ describe('Canvas — reveal bertahap (spec-progressive-live-build)', () => {
     expect(shells[0]!.opts.duration).toBe(REVEAL_SHELL_MS);
     // Hanya opacity/translate/filter yang dianimasikan.
     for (const c of all) for (const k of c.keyframes) for (const p of Object.keys(k)) expect(['opacity', 'translate', 'filter']).toContain(p);
+  });
+
+  it('geometri terukur: garis build turun di wilayah node baru dan tiap unit masuk saat dilewati, lalu garis dilepas', async () => {
+    const boxes: Record<string, [number, number, number, number]> = { Judu0001: [0, 120, 200, 30], Kart0001: [0, 160, 110, 80], Kart0002: [120, 160, 110, 80], Kart0003: [240, 160, 110, 80] };
+    const spy = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+      const [x, y, w, h] = boxes[this.getAttribute('data-lakar-id') ?? ''] ?? [0, 0, 0, 0];
+      return DOMRect.fromRect({ x, y, width: w, height: h });
+    });
+    onTestFinished(() => spy.mockRestore());
+    const { rerender } = renderUi(<Canvas {...baseProps({ fades: [] })} />);
+    await mounted(CARD);
+    rerender(<Canvas {...baseProps({ doc: makeDoc(2, [SECTION]), fades: [{ key: 'call-b', rev: 2, endMs: Date.now(), ids: created }] })} />);
+    await waitFor(() => expect(document.querySelector('.agent-build')).not.toBeNull());
+    expect(document.querySelector('.agent-build')).toHaveClass('lakar');
+    expect(document.querySelector('.agent-build')).toHaveStyle({ left: '0px', top: '120px', width: '350px', height: '120px' });
+    const sweep = buildSweepMs(120);
+    const units = calls().filter((c) => 'translate' in c.keyframes[0]!);
+    expect(units.map((u) => u.opts.delay)).toEqual([15, 80, 80, 80].map((y) => Math.round((y / 120) * sweep)));
+    await waitFor(() => expect(document.querySelector('.agent-build')).toBeNull(), { timeout: 2000 });
   });
 
   it('execute baru tiba di tengah reveal: reveal lama diselesaikan dulu, lalu node baru di-reveal', async () => {
@@ -283,7 +325,7 @@ describe('Canvas — label Generating execute pertama', () => {
   });
 
   it('board [WIP] di antara execute (building): label Generating tetap pada board', () => {
-    const p: AgentPresence = { session: 's1', label: 'Claude Code', color: 'agent', working: false, building: true, boardId: BOARD, changed: [], createdBoards: [], changedBoards: [] };
+    const p: AgentPresence = { session: 's1', label: 'Claude Code', color: 'lakar', working: false, building: true, boardId: BOARD, changed: [], createdBoards: [], changedBoards: [] };
     renderUi(<Canvas {...baseProps({ presence: [p] })} />);
     expect(screen.getByText('✦ Generating · Hero')).toHaveClass('agent-generating');
   });
@@ -397,32 +439,31 @@ describe('Canvas — Pen tool', () => {
 describe('Canvas — placeholder skeleton (spec-skeleton-live-build)', () => {
   const SKEL: Extra = { id: 'Skel0001', name: '[Skeleton] Seksi / Menu', x: 0, y: 120, width: 400, height: 160 };
   const style = () => host().shadowRoot?.querySelector('style[data-lakar-skeleton]')?.textContent ?? '';
-  const working = (on: boolean): AgentPresence => ({ session: 's1', label: 'Claude Code', color: 'agent', working: on, boardId: BOARD, changed: [], createdBoards: [], changedBoards: [] });
+  const working = (on: boolean): AgentPresence => ({ session: 's1', label: 'Claude Code', color: 'lakar', working: on, boardId: BOARD, changed: [], createdBoards: [], changedBoards: [] });
 
-  it('placeholder: tint + label nama seksi di shadow root; sapuan shimmer hanya saat board Generating', async () => {
-    const { rerender } = renderUi(<Canvas {...baseProps({ doc: makeDoc(2, [SKEL]), presence: [working(true)] })} />);
+  it('placeholder: kerangka + label nama seksi di shadow root; warna agen dan skala garis hanya saat board Generating', async () => {
+    const { rerender } = renderUi(<Canvas {...baseProps({ doc: makeDoc(2, [SKEL]), presence: [{ ...working(true), color: 'violet' }] })} />);
     await mounted(SKEL.id);
     await waitFor(() => expect(style()).toContain('[data-lakar-id="Skel0001"]::before'));
     expect(style()).toContain('content:"Menu"');
-    expect(style()).toMatch(/:host\(\[data-generating\]\) \[data-lakar-id="Skel0001"\]::after\{[^}]*animation:lakar-skel-sweep 2400ms linear 0ms infinite/);
-    // Sapuan hanya transform; reduced motion mematikannya.
-    expect(style()).toMatch(/@keyframes lakar-skel-sweep\{0%\{transform:translateX\(-100%\)\}70%,100%\{transform:translateX\(100%\)\}\}/);
-    expect(style()).toMatch(/@media \(prefers-reduced-motion:reduce\)\{\[data-lakar-id="Skel0001"\]::after\{display:none/);
     expect(host()).toHaveAttribute('data-generating');
+    expect(host().style.getPropertyValue('--lakar-skel')).toBe('var(--agent-violet)');
+    expect(host().style.getPropertyValue('--lakar-skel-k')).toBe('1');
     rerender(<Canvas {...baseProps({ doc: makeDoc(2, [SKEL]), presence: [working(false)] })} />);
     expect(host()).not.toHaveAttribute('data-generating');
+    expect(host().style.getPropertyValue('--lakar-skel')).toBe('');
     // Board tanpa placeholder: tanpa gaya skeleton.
     rerender(<Canvas {...baseProps({ doc: makeDoc(3), presence: [] })} />);
     await waitFor(() => expect(host().shadowRoot?.querySelector('style[data-lakar-skeleton]')).toBeNull());
   });
 
-  it('diisi di tempat (nama tanpa prefiks, id sama): tint memudar sekali 240ms; isi baru di-reveal', async () => {
+  it('diisi di tempat (nama tanpa prefiks, id sama): kerangka memudar sekali; isi baru di-reveal', async () => {
     const { rerender } = renderUi(<Canvas {...baseProps({ doc: makeDoc(2, [SKEL]), fades: [] })} />);
     await mounted(SKEL.id);
     const filled: Extra = { ...SKEL, name: 'Seksi / Menu', children: [{ id: 'Judu0009', name: 'Judul', x: 0, y: 0, width: 200, height: 30 }] };
     rerender(<Canvas {...baseProps({ doc: makeDoc(3, [filled]), fades: [{ key: 'fill', rev: 3, endMs: Date.now(), ids: ['Judu0009'] }] })} />);
     await mounted('Judu0009');
-    await waitFor(() => expect(style()).toMatch(/\[data-lakar-id="Skel0001"\]::before\{[^}]*animation:lakar-skel-out 240ms cubic-bezier\(\.16,1,\.3,1\) forwards/));
+    await waitFor(() => expect(style()).toMatch(/\[data-lakar-id="Skel0001"\]::before\{[^}]*animation:lakar-skel-out 600ms cubic-bezier\(\.16,1,\.3,1\) forwards/));
     expect(style()).not.toContain('content:"Menu"');
     await waitFor(() => expect(animatedIds()).toEqual(['Judu0009']));
   });

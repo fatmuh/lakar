@@ -23,7 +23,7 @@ function state(sessions: ActivitySession[], calls: Partial<ActivityCall>[]): Act
   return s;
 }
 
-// Dua sesi Claude Code di dokumen `a` (yang lebih tua oranye, kedua violet) + Codex di dokumen `b`.
+// Dua sesi Claude Code di dokumen `a` (yang lebih tua warna Lakar, kedua violet) + Codex di dokumen `b`.
 const first: ActivitySession = { id: 's1', client: 'lakar-mcp', agent: 'claude-code', activeSlug: 'a', createdAt: iso(T0 - 2000), executes: 0 };
 const second: ActivitySession = { id: 's2', client: 'lakar-mcp', agent: 'claude-code', activeSlug: 'a', createdAt: iso(T0 - 1000), executes: 0 };
 const codex: ActivitySession = { id: 's3', client: 'lakar-mcp', agent: 'codex-mcp-client', activeSlug: 'b', createdAt: iso(T0), executes: 0 };
@@ -50,20 +50,20 @@ const finished = () =>
   );
 
 describe('liveSessionColors / sessionColor', () => {
-  it('sesi Claude kedua violet; sesi idle tidak dibagi dan memakai warna pilihan harness', () => {
+  it('sesi Claude kedua violet; sesi idle tidak dibagi dan memakai warna Lakar', () => {
     const s = twoClaudes();
     const colors = liveSessionColors(sessionsForSlug(s, 'a', T0 + 1000));
     expect(colors).toEqual(
       new Map([
-        ['s1', 'agent'],
+        ['s1', 'lakar'],
         ['s2', 'violet'],
       ]),
     );
-    // Codex bukan sesi dokumen `a`: warna pilihan harness.
-    expect(sessionColor(colors, codex)).toBe('codex');
-    // Semua idle → peta kosong; sesi tetap mendapat warna pilihan (sesi lama "MCP agent" tanpa `agent` → oranye).
+    // Codex bukan sesi dokumen `a`: warna Lakar.
+    expect(sessionColor(colors, codex)).toBe('lakar');
+    // Semua idle → peta kosong; sesi tetap mendapat warna Lakar.
     expect(liveSessionColors(sessionsForSlug(finished(), 'a', T0 + 3_600_000)).size).toBe(0);
-    expect(sessionColor(new Map(), { id: 'x', client: 'lakar-mcp' })).toBe('agent');
+    expect(sessionColor(new Map(), { id: 'x' })).toBe('lakar');
   });
 
   it('warna panel/badge sama dengan kursor canvas', () => {
@@ -76,14 +76,14 @@ describe('liveSessionColors / sessionColor', () => {
     expect(byId.get('s2')).toBe('violet');
     // Badge Live dokumen `a` = sesi yang sedang berjalan (s2), warnanya sama dengan kursornya.
     expect(live.get('a')).toEqual({ label: 'Claude Code', color: byId.get('s2'), running: true });
-    expect(live.get('b')).toEqual({ label: 'Codex', color: 'codex', running: false });
+    expect(live.get('b')).toEqual({ label: 'Codex', color: 'lakar', running: false });
   });
 
-  it('Connections: sesi Live memakai warna sesi dokumennya, sesi idle warna harness', () => {
+  it('Connections: sesi Live memakai warna sesi dokumennya, sesi idle warna Lakar', () => {
     const rows = agentRows(twoClaudes(), T0 + 1000);
-    expect(Object.fromEntries(rows.map((r) => [r.id, r.color]))).toEqual({ s1: 'agent', s2: 'violet', s3: 'codex' });
+    expect(Object.fromEntries(rows.map((r) => [r.id, r.color]))).toEqual({ s1: 'lakar', s2: 'violet', s3: 'lakar' });
     const idle = agentRows(finished(), T0 + 3_600_000);
-    expect(Object.fromEntries(idle.map((r) => [r.id, r.color]))).toEqual({ s1: 'agent', s2: 'agent', s3: 'codex' });
+    expect(Object.fromEntries(idle.map((r) => [r.id, r.color]))).toEqual({ s1: 'lakar', s2: 'lakar', s3: 'lakar' });
   });
 });
 

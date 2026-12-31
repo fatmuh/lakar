@@ -3,12 +3,8 @@
 // dokumen, render daemon, ekspor PNG, dan codegen memperlakukan placeholder sebagai frame biasa tanpa gaya tambahan.
 import { isSkeletonName, SKELETON_PREFIX, type ResolvedBoardNode, type ResolvedChildNode } from '@lakar/schema';
 
-/** Satu sapuan shimmer (≤ 3 dtk, riset §2 g-scan), lalu jeda; hanya `transform`. */
-export const SKELETON_SWEEP_MS = 2400;
-/** Jeda awal sapuan per placeholder (atas → bawah). */
-export const SKELETON_STAGGER_MS = 120;
-/** Tint placeholder memudar saat diisi di tempat (sama dengan cangkang reveal). */
-export const SKELETON_FILL_MS = 240;
+/** Kerangka memudar saat diisi di tempat, bersamaan dengan garis build menuruni wilayahnya (spec-agent-scan-build). */
+export const SKELETON_FILL_MS = 600;
 const EASE = 'cubic-bezier(.16,1,.3,1)';
 
 export type SkeletonEntry = { id: string; label: string };
@@ -33,35 +29,31 @@ export function skeletonEntries(board: ResolvedBoardNode | undefined): SkeletonE
 const cssString = (s: string): string => `"${s.replace(/\\/g, '\\\\').replace(/"/g, '\\"').replace(/[\r\n]+/g, ' ')}"`;
 const sel = (id: string): string => `[data-lakar-id=${cssString(id)}]`;
 
+/** Skala balik zoom untuk garis dan label kerangka (host ber-`transform: scale(zoom)`): tetap ± ukuran layar. */
+export const skeletonScale = (zoom: number): number => Math.min(4, Math.max(1, Math.round(1 / zoom)));
+
 /**
- * CSS shadow root board: placeholder = tint + garis putus-putus + label nama seksi (`::before`), sapuan shimmer
- * (`::after`, `translateX` saja) hanya saat host berlabel Generating (`:host([data-generating])`). `filled` = id yang
- * pada mount sebelumnya masih placeholder dan kini sudah diisi: tint-nya memudar sekali (240ms). Reduced motion →
- * tanpa sapuan dan tanpa pudar. Kosong bila tidak ada yang perlu digambar.
+ * CSS shadow root board: placeholder = tint + garis putus-putus + label nama seksi (`::before`). Warnanya
+ * `--lakar-skel` dan skalanya `--lakar-skel-k` (diset Canvas di host selama Generating: warna sesi agen dan
+ * `skeletonScale`); tanpa itu kerangka yang tertinggal abu-abu netral. Gerak scan digambar AgentLayer, bukan di sini.
+ * `filled` = id yang pada mount sebelumnya masih placeholder dan kini sudah diisi: kerangkanya memudar sekali.
+ * Reduced motion → tanpa pudar. Kosong bila tidak ada yang perlu digambar.
  */
 export function skeletonCss(entries: readonly SkeletonEntry[], filled: readonly string[] = []): string {
   if (!entries.length && !filled.length) return '';
+  const ink = 'var(--lakar-skel,#667085)';
+  const px = (n: number) => `calc(${n}px*var(--lakar-skel-k,1))`;
+  // Masuk 5px dari tepi node: seksi yang bersebelahan tidak menumpuk dua garis.
   const base =
-    'content:"";position:absolute;inset:0;box-sizing:border-box;border:1px dashed rgba(16,24,40,.16);border-radius:inherit;' +
-    'background:rgba(16,24,40,.04);pointer-events:none';
-  const rules: string[] = [
-    `@keyframes lakar-skel-sweep{0%{transform:translateX(-100%)}70%,100%{transform:translateX(100%)}}`,
-    `@keyframes lakar-skel-out{from{opacity:1}to{opacity:0}}`,
-  ];
-  entries.forEach((e, i) => {
+    `content:"";position:absolute;inset:${px(5)};box-sizing:border-box;border:${px(1)} dashed color-mix(in srgb,${ink} 55%,transparent);border-radius:${px(4)};` +
+    `background:color-mix(in srgb,${ink} 5%,transparent);pointer-events:none`;
+  const rules: string[] = ['@keyframes lakar-skel-out{from{opacity:1}to{opacity:0}}'];
+  for (const e of entries) {
     const s = sel(e.id);
-    rules.push(
-      `${s}{overflow:hidden}`,
-      `${s}::before{${base};content:${cssString(e.label)};padding:12px 16px;font:600 13px/16px Inter,system-ui,sans-serif;color:#667085}`,
-      `:host([data-generating]) ${s}::after{content:"";position:absolute;inset:0;pointer-events:none;` +
-        `background:linear-gradient(90deg,rgba(255,255,255,0) 0%,rgba(255,255,255,.55) 50%,rgba(255,255,255,0) 100%);` +
-        `transform:translateX(-100%);animation:lakar-skel-sweep ${SKELETON_SWEEP_MS}ms linear ${i * SKELETON_STAGGER_MS}ms infinite}`,
-    );
-  });
+    rules.push(`${s}{overflow:hidden}`, `${s}::before{${base};content:${cssString(e.label)};padding:${px(6)} ${px(8)};font:500 ${px(11)}/1.3 Inter,system-ui,sans-serif;color:${ink}}`);
+  }
   for (const id of filled) rules.push(`${sel(id)}::before{${base};animation:lakar-skel-out ${SKELETON_FILL_MS}ms ${EASE} forwards}`);
-  rules.push(
-    `@media (prefers-reduced-motion:reduce){${[...entries.map((e) => `${sel(e.id)}::after`), ...filled.map((id) => `${sel(id)}::before`)].join(',') || ':host'}{display:none;animation:none}}`,
-  );
+  if (filled.length) rules.push(`@media (prefers-reduced-motion:reduce){${filled.map((id) => `${sel(id)}::before`).join(',')}{display:none;animation:none}}`);
   return rules.join('\n');
 }
 
