@@ -26,7 +26,8 @@ export class VersionMismatchError extends Error {
   }
 }
 
-export type SessionInfo = { sessionId: string; version?: string; schemaVersion?: number };
+/** Respons `POST /sessions`; `publicOrigin` hanya ada di workspace cloud (`LAKAR_PUBLIC_ORIGIN`, AD-C6). */
+export type SessionInfo = { sessionId: string; version?: string; schemaVersion?: number; publicOrigin?: string };
 
 /**
  * Harness agen di balik server MCP (`clientInfo` dari initialize), mis. `{name: 'claude-code', version: '2.1.0'}`.
@@ -73,6 +74,11 @@ export type LakarTransport = {
   call<T>(path: string, body?: unknown): Promise<ApiResult<T>>;
   status<T>(): Promise<ApiResult<T>>;
   setAgent(provider: () => AgentInfo | undefined): void;
+  /**
+   * Origin publik workspace cloud (AD-C6) bila backend mengenalnya, dasar link viewer "Open in Lakar".
+   * Opsional: backend tanpa origin publik (`FileClient`, lakard lokal) → tanpa link.
+   */
+  publicOrigin?(): string | undefined;
 };
 
 export class DaemonClient {
@@ -81,11 +87,18 @@ export class DaemonClient {
   #sessionPromise: Promise<string> | undefined;
   #agent: (() => AgentInfo | undefined) | undefined;
   readonly #auth: Record<string, string>;
+  /** `publicOrigin` dari respons `/sessions` terakhir (diperbarui setiap sesi baru, mis. sesudah daemon restart). */
+  #publicOrigin: string | undefined;
 
   constructor(url: string, options: DaemonClientOptions = {}) {
     this.url = url.replace(/\/+$/, '');
     this.#agent = options.agent;
     this.#auth = options.token ? { authorization: `Bearer ${options.token}` } : {};
+  }
+
+  /** Origin publik workspace cloud dari sesi terakhir; undefined sebelum sesi pertama atau di lakard lokal. */
+  publicOrigin(): string | undefined {
+    return this.#publicOrigin;
   }
 
   /** Ganti penyedia info agen (backend lain: FileClient menyalurkan ke FileTransport). */
@@ -172,6 +185,9 @@ export class DaemonClient {
             retryable: false,
           });
         }
+        // Origin publik ikut respons sesi (tanpa GET /status tambahan); hanya string http(s) yang dipakai.
+        const origin = result.data.publicOrigin;
+        this.#publicOrigin = typeof origin === 'string' && /^https?:\/\//.test(origin) ? origin : undefined;
         return result.data.sessionId;
       })();
       this.#sessionPromise = p;

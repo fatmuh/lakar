@@ -1,8 +1,9 @@
 // Logika murni kelola file dan routing hash (tanpa React; satu-satunya impor relatif adalah modul murni
-// inviteLink.ts, jadi tetap dites langsung di Node).
+// inviteLink.ts, plus helper murni @lakar/schema, jadi tetap dites langsung di Node).
 // `slugify`/`withSuffix` salinan packages/daemon/src/files.ts (disalin agar bundle tidak menarik zod);
 // daemon tetap sumber kebenaran, pratinjau di dialog hanya perkiraan.
 
+import { viewerDocHash } from '@lakar/schema';
 import { webJoinLink } from './inviteLink.js';
 
 export const SLUG_MAX = 64;
@@ -126,7 +127,8 @@ export function parseRoute(hash: string): Route {
   return { name: 'recents' };
 }
 
-export const docHash = (slug: string) => `#/d/${encodeURIComponent(slug)}`;
+/** Hash Viewer `#/d/<slug>`: satu sumber dengan link "Open in Lakar" MCP (`viewerDocUrl` @lakar/schema). */
+export const docHash = viewerDocHash;
 
 /** Hash mode Present (`#/p/<slug>`, `?f=<flowId>` memilih flow awal; spec-prototype-mode). */
 export const presentHash = (slug: string, flowId?: string) => `#/p/${encodeURIComponent(slug)}${flowId ? `?f=${encodeURIComponent(flowId)}` : ''}`;

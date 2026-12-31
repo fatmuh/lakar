@@ -21,7 +21,7 @@ dengan desktop; satu-satunya tambahan default adalah `GET /healthz` (`{ok:true,d
 | --- | --- |
 | `LAKAR_HOST` | Alamat bind: IP literal atau `localhost` saja (default `127.0.0.1`; nama host lain ditolak karena pool render tidak bisa me-resolve-nya). Alamat non-loopback (selain `127.0.0.0/8`, `::1`, `localhost`) ditolak saat start kecuali `LAKAR_WORKSPACE_TOKEN` diset. |
 | `LAKAR_WORKSPACE_TOKEN` | Minimal 16 karakter ASCII terlihat. Bila diset, setiap route kecuali `GET`/`HEAD /healthz` mewajibkan `Authorization: Bearer <token>` (constant-time); tanpa/beda → 401 `UNAUTHORIZED`. Pool render ikut mengirim token ke daemon sendiri. |
-| `LAKAR_PUBLIC_ORIGIN` | Origin publik (mis. `https://app.lakar.dev`, http/https tanpa path) yang diterima guard Origin tulis `/viewer/*`, di samping origin loopback. |
+| `LAKAR_PUBLIC_ORIGIN` | Origin publik (mis. `https://app.lakar.dev`, http/https tanpa path) yang diterima guard Origin tulis `/viewer/*`, di samping origin loopback. Dilaporkan `/status` dan respons `POST /sessions` sebagai `publicOrigin`; MCP memakainya untuk baris `Open in Lakar: <origin>/app/#/d/<slug>` di hasil tool tulis (AD-C6). |
 | `LAKAR_CLOUD_WORKSPACE` | `1`/`true`: `/status` menambah `cloud:true`, dan route khusus desktop (pasang MCP ke harness lokal, sign-in lewat browser lokal, `export-file` ke folder lokal) menjawab 501 `NOT_SUPPORTED`. Daftarnya di `src/cloud.ts` (`DESKTOP_ONLY_ROUTES`). Viewer menyembunyikan kontrolnya. |
 | `LAKAR_MCP_PUBLIC_URL` | URL http(s) server MCP remote; dilaporkan `/status` sebagai `mcpUrl`. |
 

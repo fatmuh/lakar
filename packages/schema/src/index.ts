@@ -17,6 +17,7 @@ export * from './errors.js';
 export * from './findings.js';
 export * from './glyphs.js';
 export * from './icons.js';
+export * from './links.js';
 export * from './nodes.js';
 export * from './ops.js';
 export * from './prototype.js';
