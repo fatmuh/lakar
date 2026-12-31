@@ -569,3 +569,68 @@ describe('Lakar Cloud — OTP compact', () => {
     expect(dom().daemon.find('POST', '/viewer/auth/start')).toHaveLength(1);
   });
 });
+
+// ---- Workspace cloud (AD-C3, spec-lakard-cloud-mode): `/status` `cloud:true` menyembunyikan kontrol khusus desktop. ----
+
+/** Daemon tiruan workspace cloud: `/status` `cloud:true` (route harness tetap terdaftar untuk membuktikan tidak dipanggil). */
+function cloudDaemon() {
+  const d = daemon();
+  d.on('GET', '/status', () => ({ version: '0.0.0-test', host: '0.0.0.0', port: 7466, dataDir: '/data', cloud: true, mcpUrl: 'https://mcp.lakar.dev/mcp' }));
+  return d;
+}
+const statusCalls = () => dom().daemon.find('GET', '/status');
+const connectionCalls = () => dom().daemon.requests.filter((r) => r.path.startsWith('/viewer/connections'));
+
+describe('Workspace cloud — Connections', () => {
+  it('cloud:true → tanpa "Install in an agent" dan tanpa request /viewer/connections*', async () => {
+    cloudDaemon();
+    cloudStatus(() => ({ signedIn: true, configured: true, host: 'api.lakar.dev', user: CLOUD_USER }));
+    renderUi(<Connections />);
+    await waitFor(() => expect(statusCalls()).toHaveLength(1));
+    await waitFor(() => expect(cloudCard().querySelector('.cloud-user')).not.toBeNull());
+    // Beri kesempatan effect/promise lain berjalan sebelum memastikan tidak ada yang dimuat.
+    await new Promise((r) => setTimeout(r, 20));
+    expect([...document.querySelectorAll('.conn-section h2')].map((h) => h.textContent)).not.toContain('Install in an agent');
+    expect(document.querySelector('.conn-installs')).toBeNull();
+    expect(connectionCalls()).toEqual([]);
+  });
+
+  it('signed in → kartu akun tanpa tombol Sign out', async () => {
+    cloudDaemon();
+    cloudStatus(() => ({ signedIn: true, configured: true, host: 'api.lakar.dev', user: CLOUD_USER }));
+    renderUi(<Connections />);
+    await waitFor(() => expect(cloudCard().querySelector('.cloud-user')).not.toBeNull());
+    await waitFor(() => expect(statusCalls()).toHaveLength(1));
+    await new Promise((r) => setTimeout(r, 20));
+    expect(cloudCard().querySelector('.cloud-user-title')!.textContent).toBe('Adi Nugraha');
+    expect(cloudButtons().map((b) => b.textContent)).not.toContain('Sign out');
+  });
+
+  it('signed out → catatan web app, tanpa tombol provider dan form email', async () => {
+    cloudDaemon();
+    cloudStatus(() => ({ signedIn: false, configured: true, host: 'api.lakar.dev', providers: ['google', 'github', 'email'] }));
+    renderUi(<Connections />);
+    await waitFor(() => expect(cloudCard().querySelector('.cloud-workspace-note')).not.toBeNull());
+    expect(cloudCard().querySelector('.cloud-workspace-note')!.textContent).toContain('signed in with on the web');
+    expect(cloudCard().querySelector('.cloud-providers')).toBeNull();
+    expect(cloudCard().querySelector('.cloud-email')).toBeNull();
+    expect(cloudButtons()).toEqual([]);
+  });
+
+  it('Connected agents kosong → copy tanpa rujukan install', async () => {
+    cloudDaemon();
+    renderUi(<Connections />);
+    stream.hello();
+    await waitFor(() => expect(document.querySelector('.conn-agent.empty .conn-agent-sub')!.textContent).toBe('Connect an AI agent to this workspace to see it here.'));
+  });
+
+  it('/status gagal → dianggap bukan cloud: Install in an agent tetap dimuat', async () => {
+    const d = daemon();
+    d.on('GET', '/status', () => {
+      throw fail('INTERNAL', 500, 'boom');
+    });
+    renderUi(<Connections />);
+    await loaded();
+    expect(dom().daemon.find('GET', '/viewer/connections')).toHaveLength(1);
+  });
+});

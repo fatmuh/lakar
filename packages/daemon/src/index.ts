@@ -11,9 +11,13 @@ export {
   RENDER_PAGES_MIN,
   EXPORT_DEADLINE_DEFAULT_MS,
   BROWSER_CHANNELS,
+  WORKSPACE_TOKEN_MIN,
+  isLoopbackHost,
+  assertBindAllowed,
   type BrowserChannel,
   type DaemonConfig,
 } from './config.js';
+export { HEALTHZ_PATH, DESKTOP_ONLY_ROUTES, bearerToken, tokenMatches, connectHost, registerWorkspaceAuth, registerCloudGate } from './cloud.js';
 export { buildServer, STATUS_SESSIONS_MAX, type Daemon, type BuildOptions } from './server.js';
 export { RenderPool, BrowserLaunchError, type Lease, type PoolOptions } from './pool.js';
 export { INSPECT_MAX_BYTES, inspectFit, locateNode } from './inspect.js';

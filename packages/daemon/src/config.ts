@@ -1,13 +1,19 @@
 // Konfigurasi lakard: `~/.config/lakar/config.toml` (path `LAKAR_CONFIG`, opsional) + env `LAKAR_*` (env menang).
 // TOML yang didukung sengaja datar: `kunci = nilai` (string berkutip atau bilangan bulat), komentar `#`.
 import { existsSync, readFileSync } from 'node:fs';
+import { isIP } from 'node:net';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { DEFAULT_TIMEOUT_MS as EXEC_TIMEOUT_DEFAULT_MS, DEFAULT_MEMORY_BYTES as EXEC_MEMORY_DEFAULT_BYTES } from '@lakar/exec';
 import { DEFAULT_LAKARD_PORT } from '@lakar/schema';
 
-/** AD-14: daemon hanya bind ke loopback. Sengaja tidak bisa diubah. */
+/**
+ * Alamat bind default (AD-14, diubah AD-C3): loopback tetap default. `LAKAR_HOST` non-loopback hanya sah bersama
+ * `LAKAR_WORKSPACE_TOKEN` (ditolak saat start bila tidak, lihat `assertBindAllowed`).
+ */
 export const HOST = '127.0.0.1' as const;
+/** Panjang minimal `LAKAR_WORKSPACE_TOKEN` (AD-C3). Runner workspace memakai 32 byte acak. */
+export const WORKSPACE_TOKEN_MIN = 16;
 export const DEFAULT_PORT = DEFAULT_LAKARD_PORT;
 /** Pool render AD-18: jumlah halaman hangat (default, min, maks). */
 export const RENDER_PAGES_DEFAULT = 2;
@@ -18,7 +24,8 @@ const RENDER_TIMEOUT_DEFAULT_MS = 15000;
 export const EXPORT_DEADLINE_DEFAULT_MS = 25_000;
 
 export type DaemonConfig = {
-  host: typeof HOST;
+  /** Alamat bind (default `HOST`). Non-loopback wajib bersama `workspaceToken` (AD-C3). */
+  host: string;
   port: number;
   dataDir: string;
   browsersPath: string;
@@ -53,6 +60,17 @@ export type DaemonConfig = {
   mcpNode?: string;
   /** File config yang dibaca (undefined bila tidak ada). */
   configPath?: string;
+  /**
+   * Token workspace cloud (`LAKAR_WORKSPACE_TOKEN`, AD-C3; env saja): bila diset, setiap route kecuali `GET /healthz`
+   * mewajibkan `Authorization: Bearer <token>`. Tidak pernah ditulis ke log atau pesan error.
+   */
+  workspaceToken?: string;
+  /** Origin publik (`LAKAR_PUBLIC_ORIGIN`, mis. `https://app.lakar.dev`) yang diterima guard Origin tulis `/viewer/*`. */
+  publicOrigin?: string;
+  /** Mode workspace cloud (`LAKAR_CLOUD_WORKSPACE=1`): `/status` `cloud:true`, route khusus desktop → NOT_SUPPORTED. */
+  cloudWorkspace?: boolean;
+  /** URL server MCP remote (`LAKAR_MCP_PUBLIC_URL`) yang dilaporkan `/status` sebagai `mcpUrl`. */
+  mcpPublicUrl?: string;
 };
 
 /** Nilai `browser_channel` yang valid. */
@@ -132,6 +150,82 @@ function browserChannel(v: { name: string; raw: string } | undefined): BrowserCh
   return v.raw as BrowserChannel;
 }
 
+/** Loopback: `127.0.0.0/8`, `::1` (juga bentuk panjang/berkurung), `localhost`. */
+export function isLoopbackHost(host: string): boolean {
+  const h = host.trim().toLowerCase().replace(/^\[(.*)\]$/, '$1');
+  if (h === 'localhost' || h === '::1' || h === '0:0:0:0:0:0:0:1') return true;
+  const m = /^127\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(h);
+  return m !== null && m.slice(1).every((o) => Number(o) <= 255);
+}
+
+/**
+ * Penjaga bind AD-C3 (dipakai `loadConfig` dan `startDaemon`): bind non-loopback tanpa token workspace → Error;
+ * token yang diset harus ≥ `WORKSPACE_TOKEN_MIN` karakter ASCII terlihat. Nilai token tidak pernah dicetak.
+ */
+export function assertBindAllowed(config: { host: string; workspaceToken?: string | undefined }): void {
+  const token = config.workspaceToken;
+  if (token !== undefined) {
+    if (token.length < WORKSPACE_TOKEN_MIN) throw new Error(`LAKAR_WORKSPACE_TOKEN terlalu pendek (minimal ${WORKSPACE_TOKEN_MIN} karakter; isi token tidak dicetak)`);
+    if (!/^[\x21-\x7e]+$/.test(token)) throw new Error('LAKAR_WORKSPACE_TOKEN tidak valid (hanya karakter ASCII terlihat, tanpa spasi; isi token tidak dicetak)');
+  }
+  if (!config.host.trim()) throw new Error('LAKAR_HOST kosong (default 127.0.0.1)');
+  if (!isLoopbackHost(config.host) && token === undefined) {
+    throw new Error(
+      `bind ke ${config.host} (bukan loopback) ditolak: set LAKAR_WORKSPACE_TOKEN (minimal ${WORKSPACE_TOKEN_MIN} karakter) supaya setiap request wajib Bearer, atau pakai LAKAR_HOST=127.0.0.1`,
+    );
+  }
+}
+
+/** Env opsional yang dibaca hanya dari environment (bukan config.toml). */
+const envValue = (env: NodeJS.ProcessEnv, name: string): string | undefined => {
+  const v = env[name];
+  return v !== undefined && v !== '' ? v : undefined;
+};
+
+/**
+ * `LAKAR_HOST`: hanya alamat IP literal atau `localhost`; kurung IPv6 (`[::1]`) dilepas untuk `listen`. Nama host lain
+ * ditolak: URL internal pool render akan memakai nama itu, padahal host-resolver render (`DAEMON_BROWSER_ARGS`)
+ * memetakan semua nama selain localhost ke NOTFOUND sehingga pool tidak pernah siap.
+ */
+function bindHost(raw: string | undefined): string {
+  if (raw === undefined) return HOST;
+  const h = raw.trim().replace(/^\[(.*)\]$/, '$1');
+  if (h.toLowerCase() === 'localhost') return 'localhost';
+  if (isIP(h) === 0) throw new Error(`LAKAR_HOST tidak valid: ${JSON.stringify(raw)} (hanya alamat IP atau localhost, mis. 127.0.0.1, ::1, 0.0.0.0)`);
+  return h;
+}
+
+/** URL http(s) mutlak, atau Error `name tidak valid`. */
+function httpUrl(name: string, raw: string): URL {
+  let url: URL;
+  try {
+    url = new URL(raw);
+  } catch {
+    throw new Error(`${name} tidak valid: ${JSON.stringify(raw)} (harus URL http:// atau https://)`);
+  }
+  if (url.protocol !== 'http:' && url.protocol !== 'https:') throw new Error(`${name} tidak valid: ${JSON.stringify(raw)} (harus URL http:// atau https://)`);
+  return url;
+}
+
+/** `LAKAR_PUBLIC_ORIGIN`: origin persis (skema+host+port, tanpa path/query/kredensial) → bentuk kanonik `URL.origin`. */
+function publicOrigin(raw: string | undefined): string | undefined {
+  if (raw === undefined) return undefined;
+  const url = httpUrl('LAKAR_PUBLIC_ORIGIN', raw);
+  if (url.pathname !== '/' || url.search || url.hash || url.username || url.password) {
+    throw new Error(`LAKAR_PUBLIC_ORIGIN tidak valid: ${JSON.stringify(raw)} (hanya origin, mis. https://app.lakar.dev — tanpa path, query, atau kredensial)`);
+  }
+  return url.origin;
+}
+
+/** `LAKAR_CLOUD_WORKSPACE`: `1`/`true` → aktif, `0`/`false` → mati; nilai lain → Error. */
+function cloudWorkspace(raw: string | undefined): boolean {
+  if (raw === undefined) return false;
+  const v = raw.trim().toLowerCase();
+  if (v === '1' || v === 'true') return true;
+  if (v === '0' || v === 'false') return false;
+  throw new Error(`LAKAR_CLOUD_WORKSPACE tidak valid: ${JSON.stringify(raw)} (nilai valid: 1, 0, true, false)`);
+}
+
 /**
  * Baca config. `LAKAR_CONFIG` menunjuk file config (bila diset, file wajib ada); default
  * `~/.config/lakar/config.toml` opsional. Nilai salah atau kunci tak dikenal → Error (gagal start yang jelas).
@@ -162,8 +256,18 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): DaemonConfig {
   const viewerDir = pick('viewer_dir')?.raw;
   const mcpEntry = pick('mcp_entry')?.raw;
   const mcpNode = pick('mcp_node')?.raw;
+  // Cloud mode AD-C3: env saja (bukan kunci config.toml), semuanya opsional; tanpa env = perilaku lama.
+  const workspaceToken = envValue(env, 'LAKAR_WORKSPACE_TOKEN');
+  // Kompatibel mundur (AD-14): tanpa token workspace, LAKAR_HOST diabaikan seperti dulu (host terkunci loopback),
+  // jadi config lama yang kebetulan menyetelnya tetap start. LAKAR_HOST hanya berlaku bersama LAKAR_WORKSPACE_TOKEN.
+  const host = workspaceToken === undefined ? HOST : bindHost(envValue(env, 'LAKAR_HOST'));
+  const origin = publicOrigin(envValue(env, 'LAKAR_PUBLIC_ORIGIN'));
+  const cloud = cloudWorkspace(envValue(env, 'LAKAR_CLOUD_WORKSPACE'));
+  const mcpPublicUrl = envValue(env, 'LAKAR_MCP_PUBLIC_URL');
+  if (mcpPublicUrl !== undefined) httpUrl('LAKAR_MCP_PUBLIC_URL', mcpPublicUrl);
+  assertBindAllowed({ host, workspaceToken });
   return {
-    host: HOST,
+    host,
     port: port ? intIn(port.name, port.raw, 0, 65535) : DEFAULT_PORT,
     dataDir: pick('data_dir')?.raw || join(home, '.local', 'share', 'lakar'),
     browsersPath: pick('browsers_path')?.raw || join(home, '.cache', 'lakar', 'ms-playwright'),
@@ -180,5 +284,9 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): DaemonConfig {
     ...(mcpEntry ? { mcpEntry } : {}),
     ...(mcpNode ? { mcpNode } : {}),
     ...(configPath ? { configPath } : {}),
+    ...(workspaceToken !== undefined ? { workspaceToken } : {}),
+    ...(origin ? { publicOrigin: origin } : {}),
+    ...(cloud ? { cloudWorkspace: true } : {}),
+    ...(mcpPublicUrl !== undefined ? { mcpPublicUrl } : {}),
   };
 }

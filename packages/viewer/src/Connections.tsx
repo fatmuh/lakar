@@ -7,6 +7,8 @@
 // manually" membuka Setup Card (pemilih harness + blok kode + Copy).
 // Data dari `GET /viewer/connections` (URL lakard + entri MCP),
 // `GET /viewer/connections/harnesses` (Rescan), dan `GET /viewer/events` (sesi).
+// Workspace cloud (AD-C3, `/status` `cloud:true`): tanpa "Install in an agent" (tanpa request `/viewer/connections*`),
+// tanpa Sign out dan form sign-in — akun workspace dikelola web app.
 import {
   useCallback,
   useEffect,
@@ -34,6 +36,7 @@ import {
 } from './api';
 import { emitLocalSignOut, OFFLINE_SIGNIN_COPY, initialsOf, isRateLimited, otpIssueOf, otpIssueText, sessionExpired, type OtpIssue } from './cloudAuth';
 import { useCloudSignIn } from './useCloudSignIn';
+import { useCloudWorkspace } from './cloudWorkspace';
 import { Menu, type Item } from './FileMenu';
 import { isDesktop, openExternal } from './desktop';
 import { HARNESSES, groupHarnesses, nonDefaultPort } from './harnesses';
@@ -102,8 +105,10 @@ const OAUTH_LABEL: Record<'google' | 'github', string> = { google: 'Continue wit
  * `waiting` → menunggu callback browser; `sent` → link terkirim + Resend; signed-in → akun + Sign out.
  * Event SSE `auth` (sign-in/out dari callback browser atau jendela lain) memicu muat ulang status.
  * Alur OAuth/magic link dibagi lewat `useCloudSignIn` (spec-first-run-signin task C).
+ * `cloud` (AD-C3): Sign out dan form sign-in hanya bila `cloud === false`; workspace cloud → catatan web app;
+ * `/status` belum terjawab (undefined) + signed-out → skeleton (kontrol desktop tidak sempat berkedip).
  */
-function CloudAuthCard() {
+function CloudAuthCard({ cloud }: { cloud: boolean | undefined }) {
   const [status, setStatus] = useState<AuthStatus | undefined>(undefined);
   const [loadError, setLoadError] = useState<string | undefined>(undefined);
   const [email, setEmail] = useState('');
@@ -243,10 +248,32 @@ function CloudAuthCard() {
           </span>
           <span className="cloud-user-sub">{u.name?.trim() ? u.email : 'Signed in'}</span>
         </span>
-        <button type="button" className="btn small" disabled={busy !== undefined || signingOut} onClick={() => void signOut()}>
-          <Icon name="logOut" size={13} />
-          {signingOut ? 'Signing out…' : 'Sign out'}
-        </button>
+        {cloud === false && (
+          <button type="button" className="btn small" disabled={busy !== undefined || signingOut} onClick={() => void signOut()}>
+            <Icon name="logOut" size={13} />
+            {signingOut ? 'Signing out…' : 'Sign out'}
+          </button>
+        )}
+      </div>
+    );
+  } else if (cloud === undefined) {
+    body = (
+      <div className="cloud-body" aria-busy="true">
+        <div className="skeleton line" />
+        <div className="skeleton line short" />
+      </div>
+    );
+    pill = <span className="status-pill">Checking…</span>;
+  } else if (cloud === true) {
+    // Workspace cloud: sign-in lewat web app (runner menulis session akun), bukan browser lokal daemon.
+    sub = status.host ?? 'configured';
+    pill = <span className="status-pill muted">Signed out</span>;
+    body = (
+      <div className="cloud-body">
+        <p className="cloud-note cloud-workspace-note" role="note">
+          <Icon name="info" size={14} />
+          This workspace uses the Lakar account you signed in with on the web. Reload the page if your account doesn’t appear.
+        </p>
       </div>
     );
   } else {
@@ -399,7 +426,7 @@ function CloudAuthCard() {
   return (
     <section className="conn-section">
       <h2>Lakar Cloud</h2>
-      <p>Sign in to share snapshots and create rooms with your account. Guests never need one.</p>
+      <p>{cloud === true ? 'Your account shares snapshots and creates rooms. Guests never need one.' : 'Sign in to share snapshots and create rooms with your account. Guests never need one.'}</p>
       <div className="conn-card conn-cloud">
         {!(status?.signedIn && status.user) && (
           <div className="conn-daemon cloud-head">
@@ -434,7 +461,7 @@ function lastCall(at: string | undefined, now: number): string {
 }
 
 /** "Connected agents" (desain "Agents Card"): sesi MCP yang dikenal lakard sejak mulai, Live dulu. */
-function ConnectedAgents() {
+function ConnectedAgents({ cloud }: { cloud: boolean | undefined }) {
   // Stream dibagi lewat `activityHub` (satu koneksi per jendela).
   const activity = useSyncExternalStore(activityHub.subscribeState, activityHub.getState);
   const now = useNow(10_000);
@@ -453,7 +480,7 @@ function ConnectedAgents() {
               <span className="conn-agent-title">
                 <strong>No agents yet</strong>
               </span>
-              <span className="conn-agent-sub">{activity.connected ? 'Install Lakar in a harness below to connect one.' : 'Waiting for lakard…'}</span>
+              <span className="conn-agent-sub">{!activity.connected ? 'Waiting for lakard…' : cloud === true ? 'Connect an AI agent to this workspace to see it here.' : 'Install Lakar in a harness below to connect one.'}</span>
             </span>
           </div>
         ) : (
@@ -1000,19 +1027,22 @@ function InstallAgents({ mcp, url }: { mcp: McpServerConfig | null | undefined; 
 export function Connections() {
   const [info, setInfo] = useState<ConnectionsInfo | undefined>(undefined);
   const [error, setError] = useState<string | undefined>(undefined);
+  // Workspace cloud (AD-C3): bagian install dan `/viewer/connections*` baru dimuat setelah `/status` bilang bukan cloud.
+  const cloud = useCloudWorkspace();
 
   const load = useCallback(() => {
+    if (cloud !== false) return;
     setError(undefined);
     api.connections().then(setInfo, (e) => setError(errorText(e)));
-  }, []);
+  }, [cloud]);
   useEffect(load, [load]);
   useRetry(load);
 
   return (
     <div className="connections">
-      <CloudAuthCard />
+      <CloudAuthCard cloud={cloud} />
 
-      <ConnectedAgents />
+      <ConnectedAgents cloud={cloud} />
 
       {error && (
         <div className="conn-render error" role="alert">
@@ -1024,7 +1054,7 @@ export function Connections() {
         </div>
       )}
 
-      <InstallAgents mcp={info?.mcp} url={info?.url} />
+      {cloud === false && <InstallAgents mcp={info?.mcp} url={info?.url} />}
     </div>
   );
 }

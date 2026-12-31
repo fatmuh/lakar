@@ -220,6 +220,19 @@ describe('ShareDialog — sign-in CTA', () => {
     expect(screen.getByRole('button', { name: 'Continue with GitHub' })).toBeInTheDocument();
   });
 
+  it('workspace cloud (/status cloud:true) → catatan web app, tanpa CTA sign-in / tombol provider', async () => {
+    dom().daemon.on('GET', `/viewer/docs/${SLUG}/shares`, () => {
+      throw AUTH_FAIL();
+    });
+    dom().daemon.on('GET', '/status', () => ({ version: '0.0.0-test', host: '0.0.0.0', port: 7466, dataDir: '/data', cloud: true }));
+    authStatus(() => ({ signedIn: false, configured: true, providers: ['google', 'github', 'email'] }));
+    renderUi(<ShareDialog slug={SLUG} onClose={vi.fn()} />);
+    expect(await screen.findByText(/signed in with on the web/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Sign in/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Continue with/ })).toBeNull();
+    expect(dom().daemon.find('POST', '/viewer/auth/start')).toHaveLength(0);
+  });
+
   it('tanpa OAuth diiklankan (hanya email) → CTA mengarahkan ke Settings → Connections', async () => {
     dom().daemon.on('GET', `/viewer/docs/${SLUG}/shares`, () => {
       throw AUTH_FAIL();

@@ -13,6 +13,7 @@ import { Icon, type IconName } from './icons';
 import { Modal } from './NewFileDialog';
 import { Select } from './Select';
 import { useCloudSignIn } from './useCloudSignIn';
+import { useCloudWorkspace } from './cloudWorkspace';
 import { ShareTabs, type ShareTab } from './CollabShareDialog';
 
 type Phase = 'loading' | 'creating' | 'ready' | 'unconfigured' | 'signin';
@@ -95,6 +96,8 @@ function PermToggle({ on, disabled, label, onChange }: { on: boolean; disabled?:
 export function ShareDialog({ slug, onClose, onTab }: { slug: string; onClose: () => void; /** Tab atas (Collaborate / Snapshot link); tanpa ini dialog tampil seperti dulu. */ onTab?: (t: ShareTab) => void }): ReactElement {
   const tabs = onTab ? <ShareTabs tab="snapshot" onChange={onTab} /> : null;
   const docName = useDocName(slug);
+  // Workspace cloud (AD-C3): sign-in lewat web app, jadi fase `signin` tanpa CTA sign-in (route auth → 501).
+  const cloud = useCloudWorkspace();
   const [phase, setPhase] = useState<Phase>('loading');
   const [list, setList] = useState<ShareList>({ configured: false, shares: [] });
   const [auth, setAuth] = useState<AuthStatus | undefined>(undefined); // undefined = route tak ada/daemon lama
@@ -342,7 +345,10 @@ export function ShareDialog({ slug, onClose, onTab }: { slug: string; onClose: (
       <Modal label="Share" onClose={onClose} className="share-dialog">
         <div className="modal-text">
           <h2>Share “{docName}”</h2>
-          <p>Sign in to create share links{auth?.host ? ` on ${auth.host}` : ''}. Guests still open links without an account.</p>
+          <p>
+            {cloud === true ? 'Share links need your Lakar account' : 'Sign in to create share links'}
+            {auth?.host ? ` on ${auth.host}` : ''}. Guests still open links without an account.
+          </p>
         </div>
         {tabs}
         {(error ?? signinError) && (
@@ -350,7 +356,13 @@ export function ShareDialog({ slug, onClose, onTab }: { slug: string; onClose: (
             {error ?? signinError}
           </div>
         )}
-        {waiting ? (
+        {cloud === true ? (
+          <div className="share-signin">
+            <p className="share-signin-note share-cloud-note" role="note">
+              This workspace uses the Lakar account you signed in with on the web. Reload the page if your account doesn’t appear.
+            </p>
+          </div>
+        ) : waiting ? (
           <div className="share-signin">
             <p className="share-signin-note">
               <Icon name="loaderCircle" size={14} className="spin" /> Waiting for sign-in in your browser…

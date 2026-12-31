@@ -175,6 +175,52 @@ describe('App — session expired (E4)', () => {
   });
 });
 
+// ---- Workspace cloud (AD-C3, spec-lakard-cloud-mode): `/status` `cloud:true` → tanpa gate onboarding. ----
+
+/** Daemon + auth status + `/status` `cloud:true`. */
+function cloudDaemon(status: Record<string, unknown>) {
+  const d = daemonAuth(status);
+  d.on('GET', '/status', () => ({ version: '0.0.0-test', host: '0.0.0.0', port: 7466, dataDir: '/data', cloud: true }));
+  return d;
+}
+const settle = () => act(() => new Promise<void>((r) => setTimeout(r, 20)));
+
+describe('App — workspace cloud', () => {
+  it('cloud:true + onboarding pending → gate tidak tampil, Dashboard langsung', async () => {
+    const d = cloudDaemon(AUTH_PENDING);
+    location.hash = '#/';
+    renderUi(<App />);
+    await waitFor(() => expect(d.find('GET', '/status').length).toBeGreaterThan(0));
+    await waitFor(() => expect(d.find('GET', '/viewer/auth/status').length).toBeGreaterThan(0));
+    await settle();
+    expect(document.querySelector('.onboarding')).toBeNull();
+    expect(document.querySelector('main.body')).not.toBeNull();
+  });
+
+  it('cloud:true + event auth signedIn:false → tetap tanpa gate', async () => {
+    cloudDaemon({ signedIn: true, configured: true, user: { id: 'u1', email: 'ana@studio.id' }, onboarding: { signin: 'completed' } });
+    location.hash = '#/';
+    renderUi(<App />);
+    stream.hello();
+    await settle();
+    stream.event('auth', { auth: { signedIn: false } });
+    await settle();
+    expect(document.querySelector('.onboarding')).toBeNull();
+    expect(document.querySelector('main.body')).not.toBeNull();
+  });
+
+  it('cloud:true + session expired → toast tanpa aksi Sign in', async () => {
+    cloudDaemon({ signedIn: true, configured: true, user: { id: 'u1', email: 'ana@studio.id' } });
+    location.hash = '#/';
+    renderUi(<App />);
+    stream.hello();
+    await settle();
+    stream.event('auth', { auth: { signedIn: false, reason: 'expired' } });
+    await waitFor(() => expect(document.querySelector('.toast')?.textContent).toContain('session expired'));
+    expect(screen.queryByRole('button', { name: 'Sign in' })).not.toBeInTheDocument();
+  });
+});
+
 describe('App — reporter fokus (PUT /viewer/focus)', () => {
   it('melapor null di Dashboard, slug saat dokumen dibuka, dan ulang sesudah stream tersambung lagi', async () => {
     daemon();

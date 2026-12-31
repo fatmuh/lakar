@@ -1,4 +1,4 @@
-// HTTP API lakard (fastify, 127.0.0.1). Bentuk respons AD-11: {ok:true,data} | {ok:false,error}.
+// HTTP API lakard (fastify, default 127.0.0.1; cloud mode AD-C3 di cloud.ts). Bentuk respons AD-11: {ok:true,data} | {ok:false,error}.
 import Fastify, { type FastifyInstance, type FastifyReply } from 'fastify';
 import { changedNodeIds, touchedRoots, boundsOf, glyphScan } from '@lakar/check';
 import { DocumentLocks, applyOps, createDocument, transact } from '@lakar/core';
@@ -71,6 +71,7 @@ import { registerRenderDepsRoutes } from './render-deps.js';
 import { ignoredStylesAfter } from './ignored-styles.js';
 import { registerExportRoutes } from './export.js';
 import { registerAuthRoutes } from './auth.js';
+import { connectHost, registerCloudGate, registerWorkspaceAuth } from './cloud.js';
 import { OnboardingStore } from './onboarding.js';
 import { SessionStore } from './session.js';
 import { registerShareRoutes, revokeSharesForSlug, type ShareRoutesOptions } from './share.js';
@@ -339,6 +340,10 @@ export function buildServer({
   headless = false,
 }: BuildOptions): Daemon {
   const app = Fastify({ logger: false, bodyLimit: 1024 * 1024 });
+  // Cloud mode AD-C3: token workspace = hook onRequest PALING AWAL (+ `GET /healthz` yang selalu ada), lalu gerbang
+  // route khusus desktop bila workspace cloud. Tanpa env cloud keduanya tidak memasang hook.
+  registerWorkspaceAuth(app, config.workspaceToken);
+  if (config.cloudWorkspace) registerCloudGate(app);
   const startedAt = new Date();
   const store = new DocStore(config.dataDir);
   /** Session sign-in cloud (spec-cloud-auth story C): `dataDir/session.json`, Bearer di panggilan share. */
@@ -429,10 +434,12 @@ export function buildServer({
 
   // Route tulis `/viewer/*` tanpa sesi: tolak permintaan lintas situs. Browser selalu mengirim `Origin` pada POST/DELETE
   // (juga `mode:'no-cors'` tanpa preflight); origin selain daemon sendiri → 403. Tanpa Origin (CLI, tes, MCP) tetap boleh.
+  // `LAKAR_PUBLIC_ORIGIN` (AD-C3) diterima persis (skema+host+port) di samping origin loopback.
   app.addHook('onRequest', async (req, reply) => {
     if (req.method === 'GET' || req.method === 'HEAD' || req.method === 'OPTIONS' || !req.url.startsWith('/viewer/')) return;
     const origin = req.headers.origin;
     if (origin === undefined) return;
+    if (config.publicOrigin !== undefined && origin === config.publicOrigin) return;
     const port = boundPort();
     let host: string | undefined;
     try {
@@ -484,6 +491,9 @@ export function buildServer({
       port,
       dataDir: config.dataDir,
       ...(headless ? { headless: true } : {}),
+      // Cloud mode AD-C3 (aditif): hanya ada bila env-nya diset.
+      ...(config.cloudWorkspace ? { cloud: true } : {}),
+      ...(config.mcpPublicUrl !== undefined ? { mcpUrl: config.mcpPublicUrl } : {}),
       pool: render.status?.() ?? null,
       fonts: { families: fonts.families(), entries: fonts.entries(), missing: [...fonts.missing] },
       icons: { ...icons.versions },
@@ -1193,7 +1203,7 @@ export function buildServer({
   registerVisualDiffRoutes(app, { docs, store, render, activeDoc, assertIcons, rooms });
   registerCodeExportRoutes(app, { docs, sessions, icons, rooms, bundle: { dataDir: config.dataDir, fonts } });
   registerConnectionRoutes(app, {
-    host: config.host,
+    host: connectHost(config.host),
     port: config.port,
     ...(config.mcpEntry ? { mcpEntry: config.mcpEntry } : {}),
     ...(config.mcpNode ? { mcpNode: config.mcpNode } : {}),
@@ -1202,7 +1212,7 @@ export function buildServer({
   registerChangelogRoutes(app, { service: changelog ?? new ChangelogService({ dataDir: config.dataDir }) });
   // Connections → "Install in an agent" (story 8.11): deteksi + pasang entri MCP `lakar` ke config harness.
   registerHarnessRoutes(app, {
-    host: config.host,
+    host: connectHost(config.host),
     port: config.port,
     ...(config.mcpEntry ? { mcpEntry: config.mcpEntry } : {}),
     ...(config.mcpNode ? { mcpNode: config.mcpNode } : {}),
