@@ -1,0 +1,31 @@
+{
+  "name": "lakar",
+  "version": "0.1.0",
+  "description": "Design screens on a live Lakar canvas from your AI agent. Connects to the hosted Lakar MCP server and signs in with your Lakar account.",
+  "author": {
+    "name": "Lakar",
+    "url": "https://lakar.dev"
+  },
+  "homepage": "https://lakar.dev",
+  "repository": "https://github.com/fatmuh/lakar",
+  "license": "MIT",
+  "keywords": ["design", "ui", "canvas", "mcp", "prototyping"],
+  "skills": "./skills/",
+  "mcpServers": "./.mcp.json",
+  "interface": {
+    "displayName": "Lakar",
+    "shortDescription": "Design screens on a live canvas",
+    "longDescription": "Lakar is a design canvas your agent draws on. Ask for a landing page, a mobile screen or a dashboard, and the agent builds it section by section in your Lakar workspace while you watch. Every file opens in the browser at app.lakar.dev, and you can export PNG, SVG or code.",
+    "developerName": "Lakar",
+    "category": "Design",
+    "capabilities": ["Interactive", "Read", "Write"],
+    "websiteURL": "https://lakar.dev",
+    "supportURL": "https://github.com/fatmuh/lakar",
+    "privacyPolicyURL": "https://lakar.dev/privacy",
+    "defaultPrompt": ["Design a landing page for my product with Lakar"],
+    "brandColor": "#2563EB",
+    "composerIcon": "./assets/icon.png",
+    "logo": "./assets/icon.png",
+    "screenshots": []
+  }
+}

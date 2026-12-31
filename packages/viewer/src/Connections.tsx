@@ -8,7 +8,8 @@
 // Data dari `GET /viewer/connections` (URL lakard + entri MCP),
 // `GET /viewer/connections/harnesses` (Rescan), dan `GET /viewer/events` (sesi).
 // Workspace cloud (AD-C3, `/status` `cloud:true`): tanpa "Install in an agent" (tanpa request `/viewer/connections*`),
-// tanpa Sign out dan form sign-in — akun workspace dikelola web app.
+// tanpa Sign out dan form sign-in — akun workspace dikelola web app. Sebagai gantinya "Connect to AI" + "Personal
+// access tokens" (AD-C8, `ConnectToAI.tsx`) memakai `/status` `mcpUrl`.
 import {
   useCallback,
   useEffect,
@@ -36,7 +37,8 @@ import {
 } from './api';
 import { emitLocalSignOut, OFFLINE_SIGNIN_COPY, initialsOf, isRateLimited, otpIssueOf, otpIssueText, sessionExpired, type OtpIssue } from './cloudAuth';
 import { useCloudSignIn } from './useCloudSignIn';
-import { useCloudWorkspace } from './cloudWorkspace';
+import { useCloudStatus } from './cloudWorkspace';
+import { ConnectToAI, PersonalTokens } from './ConnectToAI';
 import { Menu, type Item } from './FileMenu';
 import { isDesktop, openExternal } from './desktop';
 import { HARNESSES, groupHarnesses, nonDefaultPort } from './harnesses';
@@ -631,7 +633,7 @@ function ManualSetupDialog({ mcp, url, initial, paths, onClose }: { mcp: McpServ
 }
 
 /** Tile logo 36×36 (board pe7T3): logo produk 20px, mark monokrom dua varian tema; `other` = ikon plug. */
-function HarnessLogoTile({ id, dim }: { id: string; dim?: boolean }) {
+export function HarnessLogoTile({ id, dim }: { id: string; dim?: boolean }) {
   const logo = HARNESS_LOGOS[id];
   return (
     <span className={`conn-install-icon${dim ? ' dim' : ''}`} aria-hidden="true">
@@ -1028,7 +1030,8 @@ export function Connections() {
   const [info, setInfo] = useState<ConnectionsInfo | undefined>(undefined);
   const [error, setError] = useState<string | undefined>(undefined);
   // Workspace cloud (AD-C3): bagian install dan `/viewer/connections*` baru dimuat setelah `/status` bilang bukan cloud.
-  const cloud = useCloudWorkspace();
+  const cloudStatus = useCloudStatus();
+  const cloud = cloudStatus?.cloud;
 
   const load = useCallback(() => {
     if (cloud !== false) return;
@@ -1053,6 +1056,9 @@ export function Connections() {
           </button>
         </div>
       )}
+
+      {cloud === true && <ConnectToAI mcpUrl={cloudStatus?.mcpUrl} />}
+      {cloud === true && <PersonalTokens />}
 
       {cloud === false && <InstallAgents mcp={info?.mcp} url={info?.url} />}
     </div>

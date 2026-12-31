@@ -96,6 +96,11 @@ export type ChangelogData = {
 export type PoolStatus = { size: number; ready: number; browserVersion?: string; lastError?: string };
 /** `cloud`/`mcpUrl` aditif (AD-C3): hanya ada di workspace cloud (`LAKAR_CLOUD_WORKSPACE=1`, `LAKAR_MCP_PUBLIC_URL`). */
 export type DaemonStatus = { version: string; host: string; port: number; dataDir: string; node?: string; pool?: PoolStatus | null; cloud?: boolean; mcpUrl?: string };
+
+/** Personal access token gateway workspace cloud (AD-C5, `GET /gateway/tokens`); token mentah tidak pernah ada di sini. */
+export type GatewayToken = { id: string; name: string; createdAt: string; expiresAt: string; lastUsedAt?: string | null };
+/** Hasil `POST /gateway/tokens`: `token` mentah hanya ditampilkan sekali. */
+export type CreatedGatewayToken = { id: string; token: string; expiresAt: string };
 /** Config server MCP stdio dari `GET /viewer/connections`; `null` bila entry MCP tidak ditemukan. */
 export type McpServerConfig = { command: string; args: string[]; env: { LAKAR_URL: string } };
 export type Connections = { url: string; mcp: McpServerConfig | null };
@@ -460,6 +465,24 @@ class ViewerClient {
 
   status() {
     return request<DaemonStatus>('GET', '/status');
+  }
+
+  // ---- Personal access token (AD-C5/AD-C8): route gateway workspace cloud, bukan route lakard. Di luar cloud
+  // (atau sebelum gateway ada) route ini 404 — pemanggil menyembunyikan bagiannya. ----
+
+  /** Daftar PAT akun (`GET /gateway/tokens`). */
+  gatewayTokens() {
+    return request<{ tokens: GatewayToken[] }>('GET', '/gateway/tokens').then((d) => d.tokens);
+  }
+
+  /** Buat PAT (`POST /gateway/tokens`); token mentah hanya ada di respons ini. */
+  createGatewayToken(name: string, expiresInDays: number) {
+    return request<CreatedGatewayToken>('POST', '/gateway/tokens', { name, expiresInDays });
+  }
+
+  /** Cabut PAT (`DELETE /gateway/tokens/:id`). */
+  revokeGatewayToken(id: string) {
+    return request<Record<string, never>>('DELETE', `/gateway/tokens/${encodeURIComponent(id)}`);
   }
 
   connections() {
