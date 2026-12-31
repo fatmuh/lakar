@@ -3,9 +3,10 @@
 import type { ReactElement, ReactNode } from 'react';
 import { Icon, LakarMark } from '../icons';
 
-export function SignInShell({ children, pane }: { children: ReactNode; pane: ReactElement | string }): ReactElement {
+/** `className` opsional ditambahkan ke `<main class="onboarding">` (mis. halaman MCP dengan kolom lebih lebar). */
+export function SignInShell({ children, pane, className }: { children: ReactNode; pane: ReactElement | string; className?: string }): ReactElement {
   return (
-    <main className="onboarding" aria-labelledby="onboarding-title">
+    <main className={className ? `onboarding ${className}` : 'onboarding'} aria-labelledby="onboarding-title">
       <div className="onboarding-panel">
         <div className="onboarding-column">
           <div className="onboarding-brand">

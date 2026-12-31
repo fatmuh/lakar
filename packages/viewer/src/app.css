@@ -12644,6 +12644,88 @@ button.peer-chip:focus-visible {
 .onboarding-consent-id {
   overflow-wrap: anywhere;
 }
+/* Halaman MCP login web (amandemen AD-C10): URL + tab klien 3×2 (pola .segmented) di atas satu panel.
+   Konten rata atas supaya judul/URL/tab tidak bergeser saat tinggi panel berubah antar tab. */
+.onboarding-mcp .onboarding-content {
+  justify-content: flex-start;
+}
+/* Kolom sedikit lebih lebar dari gate (420px) supaya label tab ("Claude Code") dan perintah tidak terpotong. */
+@media (min-width: 900px) {
+  .onboarding-mcp .onboarding-column {
+    flex-basis: 460px;
+  }
+}
+.mcp-url {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.mcp-tabs {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 2px;
+  padding: 3px;
+  border-radius: 8px;
+  background: var(--input);
+}
+.mcp-tab {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  height: 30px;
+  padding: 0 8px;
+  border-radius: 6px;
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 500;
+}
+.mcp-tab:hover {
+  color: var(--text-primary);
+}
+.mcp-tab.active {
+  background: var(--surface-hover);
+  color: var(--text-primary);
+}
+.mcp-tab:focus-visible {
+  outline-offset: -2px;
+}
+.mcp-tab-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.conn-install-icon.mcp-tab-logo {
+  width: 16px;
+  height: 16px;
+  border-radius: 0;
+  background: none;
+}
+.mcp-tab-logo .conn-logo {
+  width: 16px;
+  height: 16px;
+}
+.mcp-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.mcp-panel[hidden] {
+  display: none;
+}
+.mcp-note {
+  padding: 12px;
+}
+.onboarding-note-icon.mcp-note-icon {
+  color: var(--text-muted);
+}
+/* Layar sempit: grid tab 2×3 supaya label tetap utuh. */
+@media (max-width: 480px) {
+  .mcp-tabs {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
 
 /* Compact OTP di kartu Connections: expiry duduk di kanan baris kode; aksi dibungkus rapat. */
 .cloud-actions {
