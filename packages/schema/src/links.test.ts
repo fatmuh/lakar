@@ -7,9 +7,10 @@ describe('link viewer (AD-C6)', () => {
     expect(viewerDocHash('a b/c')).toBe('#/d/a%20b%2Fc');
   });
 
-  it('URL lengkap: <origin>/app/#/d/<slug>, garis miring akhir origin dibuang', () => {
-    expect(viewerDocUrl('https://ws.example', 'landing-kopi')).toBe('https://ws.example/app/#/d/landing-kopi');
-    expect(viewerDocUrl('https://ws.example/', 'x')).toBe('https://ws.example/app/#/d/x');
-    expect(viewerDocUrl('http://127.0.0.1:7466', 'x')).toBe('http://127.0.0.1:7466/app/#/d/x');
+  it('URL lengkap: <origin>/#/d/<slug> (viewer cloud di root), garis miring akhir origin dibuang', () => {
+    expect(viewerDocUrl('https://ws.example', 'landing-kopi')).toBe('https://ws.example/#/d/landing-kopi');
+    expect(viewerDocUrl('https://ws.example/', 'x')).toBe('https://ws.example/#/d/x');
+    expect(viewerDocUrl('https://app.lakar.dev', 'a b')).toBe('https://app.lakar.dev/#/d/a%20b');
+    expect(viewerDocUrl('https://ws.example//', 'x')).toBe('https://ws.example/#/d/x');
   });
 });

@@ -62,8 +62,8 @@ const CALLS: [string, Record<string, unknown>][] = [
 
 describe('openInLakarLine', () => {
   it('target.slug didahulukan, lalu slug; tanpa origin/slug → undefined', () => {
-    expect(openInLakarLine('https://ws.example', { slug: 'a', target: { slug: 'b' } })).toBe(`${OPEN_IN_LAKAR_PREFIX}https://ws.example/app/#/d/b`);
-    expect(openInLakarLine('https://ws.example', { slug: 'a' })).toBe('Open in Lakar: https://ws.example/app/#/d/a');
+    expect(openInLakarLine('https://ws.example', { slug: 'a', target: { slug: 'b' } })).toBe(`${OPEN_IN_LAKAR_PREFIX}https://ws.example/#/d/b`);
+    expect(openInLakarLine('https://ws.example', { slug: 'a' })).toBe('Open in Lakar: https://ws.example/#/d/a');
     expect(openInLakarLine(undefined, { slug: 'a' })).toBeUndefined();
     expect(openInLakarLine('https://ws.example', { rev: 1 })).toBeUndefined();
     expect(openInLakarLine('https://ws.example', null)).toBeUndefined();
@@ -85,7 +85,7 @@ describe('tool tulis + origin publik (AD-C6)', () => {
       const lines = texts(r).at(-1)!.split('\n');
       // execute: baris jumlah execute tetap paling akhir, link tepat sebelumnya.
       const link = name === 'execute' ? lines.at(-2) : lines.at(-1);
-      expect(link, name).toBe('Open in Lakar: https://ws.example/app/#/d/landing-kopi');
+      expect(link, name).toBe('Open in Lakar: https://ws.example/#/d/landing-kopi');
     }
     // dryRun: pratinjau tanpa perubahan → tanpa link.
     const dry = await c.callTool({ name: 'execute', arguments: { code: '1', description: 'pratinjau board landing kopi', dryRun: true } });

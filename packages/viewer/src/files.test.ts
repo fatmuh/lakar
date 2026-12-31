@@ -2,6 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { slugify as daemonSlugify, withSuffix as daemonWithSuffix } from '../../daemon/src/files.ts';
 import { byEdited, byName, cloudDocLink, CONNECTIONS_HASH, docHash, docLink, joinLink, localJoinLink, fileErrorText, folderHash, folderMeta, inFolder, parseRoute, parseSort, presentHash, previewSlug, searchDocs, SETTINGS_HASH, slugify, sortDocs, UPDATES_HASH, validSize, withSuffix, wrapIndex } from './files.ts';
+import { parseInvite } from './inviteLink.ts';
 
 describe('slugify (pratinjau = daemon)', () => {
   const names = ['My Landing', '  Café — Menu 2  ', '--a__b--', '!!!', '', 'Ünïcödé Ñame', 'x'.repeat(80), `a${'-'.repeat(70)}b`, 'Landing 2026 / v2'];
@@ -90,9 +91,28 @@ describe('parseRoute', () => {
 describe('docLink / byName', () => {
   it('tautan loopback ke viewer', () => {
     expect(docLink(7466, 'my-landing')).toBe('http://127.0.0.1:7466/app/#/d/my-landing');
-    expect(cloudDocLink('https://app.lakar.dev', 'my-landing')).toBe('https://app.lakar.dev/app/#/d/my-landing');
-    expect(cloudDocLink('https://app.lakar.dev/', 'a b')).toBe(`https://app.lakar.dev/app/${docHash('a b')}`);
-    expect(localJoinLink('wss://sync.example.com', 'tok en', 'http://127.0.0.1:7777/')).toBe('http://127.0.0.1:7777/app/#/join?server=wss%3A%2F%2Fsync.example.com&token=tok%20en');
+    expect(cloudDocLink('https://app.lakar.dev', 'my-landing')).toBe('https://app.lakar.dev/#/d/my-landing');
+    expect(cloudDocLink('https://app.lakar.dev/', 'a b')).toBe(`https://app.lakar.dev/${docHash('a b')}`);
+    expect(cloudDocLink('https://app.lakar.dev/', 'a b')).toBe('https://app.lakar.dev/#/d/a%20b');
+  });
+
+  it('localJoinLink: relatif ke dokumen viewer saat ini (desktop /app/, web root /)', () => {
+    const q = '#/join?server=wss%3A%2F%2Fsync.example.com&token=tok%20en';
+    // Desktop: lakard menyajikan viewer di /app/ (port cadangan ikut terbawa).
+    expect(localJoinLink('wss://sync.example.com', 'tok en', 'http://127.0.0.1:7777/app/')).toBe(`http://127.0.0.1:7777/app/${q}`);
+    expect(localJoinLink('wss://sync.example.com', 'tok en', 'http://127.0.0.1:7777/app/index.html?x=1#/d/a')).toBe(`http://127.0.0.1:7777/app/${q}`);
+    // Web: gateway cloud menyajikan viewer di root.
+    expect(localJoinLink('wss://sync.example.com', 'tok en', 'https://app.lakar.dev/')).toBe(`https://app.lakar.dev/${q}`);
+    expect(localJoinLink('wss://sync.example.com', 'tok en', 'https://app.lakar.dev/?x=1#/d/a')).toBe(`https://app.lakar.dev/${q}`);
+    // Web client `/r/<nama>` (Share room self-host): direktori dokumen `/r/`; parseInvite tetap membacanya.
+    expect(localJoinLink('wss://sync.example.com', 'tok en', 'https://app.lakar.dev/r/My-Room#t=x')).toBe(`https://app.lakar.dev/r/${q}`);
+    // Token berspasi tidak lolos TOKEN_PATTERN parseInvite; round-trip memakai token sah.
+    expect(parseInvite(localJoinLink('wss://sync.example.com', 'AbC_12-x', 'https://app.lakar.dev/r/My-Room#t=x'))).toEqual({ server: 'wss://sync.example.com', token: 'AbC_12-x' });
+  });
+
+  it('localJoinLink tanpa location → viewer lakard default', () => {
+    expect(typeof location).toBe('undefined');
+    expect(localJoinLink('wss://s', 't')).toBe('http://127.0.0.1:7466/app/#/join?server=wss%3A%2F%2Fs&token=t');
   });
   it('joinLink: room Lakar Cloud → link web app.lakar.dev; server self-host → link lokal', () => {
     expect(joinLink('wss://sync.lakar.dev', 'AbC_12-x', 'My Landing Page')).toBe('https://app.lakar.dev/r/My-Landing-Page#t=AbC_12-x');
