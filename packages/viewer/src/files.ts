@@ -3,7 +3,7 @@
 // `slugify`/`withSuffix` salinan packages/daemon/src/files.ts (disalin agar bundle tidak menarik zod);
 // daemon tetap sumber kebenaran, pratinjau di dialog hanya perkiraan.
 
-import { viewerDocHash } from '@lakar/schema';
+import { viewerDocHash, viewerDocUrl } from '@lakar/schema';
 import { webJoinLink } from './inviteLink.js';
 
 export const SLUG_MAX = 64;
@@ -149,13 +149,18 @@ export function inFolder<T extends { slug: string }>(docs: readonly T[], members
   return docs.filter((d) => memberOf(membership, d.slug) === folder);
 }
 
+/** URL dokumen viewer saat ini (basis link relatif); tanpa `location` (tes/SSR) → viewer lakard default. */
+const currentViewerUrl = () => (typeof location !== 'undefined' && location.href ? location.href : 'http://127.0.0.1:7466/app/');
+
 /**
- * Link undangan room lama: `<origin viewer>/app/#/join?server=…&token=…`. Viewer disajikan daemon, jadi origin saat
- * ini membawa port yang benar juga ketika desktop jatuh ke port cadangan. Link loopback hanya hidup untuk join di
- * mesin yang sama — dipakai untuk sync server self-host yang tidak punya web client.
+ * Link undangan room lama: `<direktori dokumen viewer saat ini>#/join?server=…&token=…` — `…/app/#/join?…` di lakard
+ * lokal (desktop), `<origin>/#/join?…` bila viewer disajikan di root (gateway cloud, spec-web-root-url), dan
+ * `<origin>/r/#/join?…` di web client `/r/<nama>` (`parseInvite` membaca `#/join?` di path mana pun). Dibangun relatif ke
+ * dokumen saat ini (query/hash dibuang), jadi port yang benar terbawa juga ketika desktop jatuh ke port cadangan. Link
+ * loopback hanya hidup untuk join di mesin yang sama — dipakai untuk sync server self-host yang tidak punya web client.
  */
-export const localJoinLink = (server: string, token: string, origin = typeof location !== 'undefined' && location.origin ? location.origin : 'http://127.0.0.1:7466') =>
-  `${origin.replace(/\/+$/, '')}/app/#/join?server=${encodeURIComponent(server)}&token=${encodeURIComponent(token)}`;
+export const localJoinLink = (server: string, token: string, viewerUrl = currentViewerUrl()) =>
+  `${new URL('.', viewerUrl).href}#/join?server=${encodeURIComponent(server)}&token=${encodeURIComponent(token)}`;
 
 /**
  * Link undangan room untuk dibagikan (spec-web-client): room di Lakar Cloud → `https://app.lakar.dev/r/<nama>#t=…`
@@ -171,8 +176,8 @@ export const DRAFTS_ID = 'drafts';
 /** Tautan file untuk Copy link: `http://127.0.0.1:<port>/app/#/d/<slug>`. */
 export const docLink = (port: number, slug: string) => `http://127.0.0.1:${port}/app/${docHash(slug)}`;
 
-/** Tautan file workspace cloud untuk Copy link: `<origin>/app/#/d/<slug>` (mis. `https://app.lakar.dev`). */
-export const cloudDocLink = (origin: string, slug: string) => `${origin.replace(/\/+$/, '')}/app/${docHash(slug)}`;
+/** Tautan file workspace cloud untuk Copy link: `<origin>/#/d/<slug>` (mis. `https://app.lakar.dev`; viewer cloud di root). */
+export const cloudDocLink = viewerDocUrl;
 
 /** Label urut/filter: nama tampilan case-sensitive bila ada, slug sebagai fallback. */
 const sortLabel = (d: { slug: string; name?: string }) => d.name ?? d.slug;
