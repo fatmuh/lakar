@@ -494,6 +494,8 @@ export function buildServer({
       // Cloud mode AD-C3 (aditif): hanya ada bila env-nya diset.
       ...(config.cloudWorkspace ? { cloud: true } : {}),
       ...(config.mcpPublicUrl !== undefined ? { mcpUrl: config.mcpPublicUrl } : {}),
+      // AD-C6 (aditif): origin publik workspace cloud, dasar link viewer "Open in Lakar" di hasil tool MCP.
+      ...(config.publicOrigin !== undefined ? { publicOrigin: config.publicOrigin } : {}),
       pool: render.status?.() ?? null,
       fonts: { families: fonts.families(), entries: fonts.entries(), missing: [...fonts.missing] },
       icons: { ...icons.versions },
@@ -524,7 +526,13 @@ export function buildServer({
         { hint: VERSION_HINT },
       );
     }
-    return ok(reply, { sessionId: sessions.create(body?.client, agentOf(req.headers), modelOf(req.headers)).id, version: LAKAR_VERSION, schemaVersion: SCHEMA_VERSION });
+    return ok(reply, {
+      sessionId: sessions.create(body?.client, agentOf(req.headers), modelOf(req.headers)).id,
+      version: LAKAR_VERSION,
+      schemaVersion: SCHEMA_VERSION,
+      // AD-C6 (aditif): sama dengan `/status`; MCP membacanya di sini supaya link viewer tidak butuh request tambahan.
+      ...(config.publicOrigin !== undefined ? { publicOrigin: config.publicOrigin } : {}),
+    });
   });
 
   /** Target respons tulis: dokumen yang benar-benar diubah (pin sesi), supaya agen tahu di mana ia bekerja. */

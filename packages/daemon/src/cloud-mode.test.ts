@@ -234,6 +234,19 @@ describe('origin publik', () => {
     }
   });
 
+  it('publicOrigin aditif di /status dan POST /sessions (AD-C6); tanpa env field tidak ada', async () => {
+    const a = await server({ publicOrigin: 'https://app.lakar.dev' });
+    const b = await server();
+    try {
+      expect((await a.app.inject({ method: 'GET', url: '/status' })).json().data.publicOrigin).toBe('https://app.lakar.dev');
+      expect((await a.app.inject({ method: 'POST', url: '/sessions', payload: {} })).json().data).toMatchObject({ publicOrigin: 'https://app.lakar.dev' });
+      expect((await b.app.inject({ method: 'GET', url: '/status' })).json().data).not.toHaveProperty('publicOrigin');
+      expect((await b.app.inject({ method: 'POST', url: '/sessions', payload: {} })).json().data).not.toHaveProperty('publicOrigin');
+    } finally {
+      await Promise.all([a.app.close(), b.app.close()]);
+    }
+  });
+
   it('origin publik + token: gateway (Bearer + Origin publik) lolos keduanya', async () => {
     const { app } = await server({ publicOrigin: 'https://app.lakar.dev', workspaceToken: TOKEN });
     try {

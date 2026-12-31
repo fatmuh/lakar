@@ -18,7 +18,7 @@ import {
   SPACING_VALUES,
   TOUCH_MIN,
   ANIMATION_PRESETS,
-  LAKAR_VERSION, SCHEMA_VERSION, VERSION_HINT, errorMessage, findingLine, summaryText, type ApiResult, type Finding, type FindingSummary } from '@lakar/schema';
+  LAKAR_VERSION, SCHEMA_VERSION, VERSION_HINT, errorMessage, findingLine, summaryText, viewerDocUrl, type ApiResult, type Finding, type FindingSummary } from '@lakar/schema';
 import { DaemonClient, formatError, type LakarTransport } from './client.js';
 import { registerFixCheckTool } from './fix-check.js';
 import { TOOL_EFFECTS, toolAnnotations, type ToolName } from './annotations.js';
@@ -45,6 +45,22 @@ function asResult<T>(r: ApiResult<T>, content: (data: T) => CallToolResult['cont
 /** Seperti `asResult` dengan satu blok teks `format(data)` (default JSON). */
 function asText<T>(r: ApiResult<T>, format: (data: T) => string = JSON.stringify): CallToolResult {
   return asResult(r, (data) => [{ type: 'text', text: format(data) }]);
+}
+
+/** Awalan baris link viewer di hasil tool tulis (AD-C6). */
+export const OPEN_IN_LAKAR_PREFIX = 'Open in Lakar: ';
+
+/**
+ * Baris `Open in Lakar: <url>` untuk data respons tulis daemon: slug dari `target.slug` (dokumen yang benar-benar
+ * diubah) lalu `slug`. Tanpa origin publik (lakard lokal, `--file`), tanpa slug, atau dryRun → undefined (output tidak berubah).
+ */
+export function openInLakarLine(origin: string | undefined, data: unknown): string | undefined {
+  if (!origin || typeof data !== 'object' || data === null) return undefined;
+  const d = data as { slug?: unknown; dryRun?: unknown; target?: { slug?: unknown } };
+  // Pratinjau execute dryRun tidak mengubah apa pun: tanpa link supaya agen tidak menyiratkan ada perubahan.
+  if (d.dryRun === true) return undefined;
+  const slug = typeof d.target?.slug === 'string' ? d.target.slug : typeof d.slug === 'string' ? d.slug : undefined;
+  return slug ? `${OPEN_IN_LAKAR_PREFIX}${viewerDocUrl(origin, slug)}` : undefined;
 }
 
 /** Batas baris temuan di output MCP. */
@@ -161,6 +177,8 @@ export type StatusData = {
   connected?: boolean;
   peers?: number;
   hint?: string;
+  /** Workspace cloud (AD-C6): origin publik dasar link viewer. */
+  publicOrigin?: string;
 };
 
 const uptime = (sec: number) => (sec < 60 ? `${sec}d` : sec < 3600 ? `${Math.floor(sec / 60)}m` : `${Math.floor(sec / 3600)}j ${Math.floor((sec % 3600) / 60)}m`);
@@ -241,7 +259,8 @@ export const SERVER_INSTRUCTIONS =
   'visual_diff untuk memastikan hanya area yang dimaksud berubah, lalu export PNG. ' +
   'Langkah sendiri yang salah (execute/paste/fix_check): undo {steps?} (redo mengulang); ditolak bila ada edit lain sesudahnya, maka perbaiki maju lewat execute. ' +
   'Opsional: read_skill break-ui bila diminta uji data terburuk/edge case; variants bila diminta beberapa variasi/alternatif; ' +
-  'export-code bila diminta mengimplementasikan desain sebagai kode/proyek (design → code) atau mengekspor token.';
+  'export-code bila diminta mengimplementasikan desain sebagai kode/proyek (design → code) atau mengekspor token. ' +
+  'Bila hasil tool memuat baris "Open in Lakar: <url>" (workspace cloud), bagikan link itu ke pengguna setelah perubahan.';
 
 /** Deskripsi tool `list_boards`. */
 export const LIST_BOARDS_DESCRIPTION =
@@ -638,6 +657,13 @@ export function createLakarMcpServer(backend: string | LakarTransport, opts: Lak
   const client: LakarTransport = typeof backend === 'string' ? new DaemonClient(backend) : backend;
   client.setAgent(() => server.server.getClientVersion());
   let executes = 0;
+  /** Seperti `asText`, plus baris `Open in Lakar: <url>` bila backend punya origin publik (AD-C6). */
+  const asLinkedText = <T>(r: ApiResult<T>, format: (data: T) => string = JSON.stringify): CallToolResult =>
+    asText(r, (data) => {
+      const line = openInLakarLine(client.publicOrigin?.(), data);
+      const text = format(data);
+      return line ? `${text}\n${line}` : text;
+    });
 
   server.registerTool(
     'status',
@@ -883,7 +909,7 @@ export function createLakarMcpServer(backend: string | LakarTransport, opts: Lak
     (args) =>
       guarded(async () => {
         const body = Object.fromEntries(Object.entries(args).filter(([, v]) => v !== undefined));
-        return asText(await client.call('/viewer/paste', body));
+        return asLinkedText(await client.call('/viewer/paste', body));
       }),
   );
 
@@ -909,7 +935,7 @@ export function createLakarMcpServer(backend: string | LakarTransport, opts: Lak
     (args) =>
       guarded(async () => {
         const body = Object.fromEntries(Object.entries(args).filter(([, v]) => v !== undefined));
-        return asText(await client.call('/viewer/write-html', body));
+        return asLinkedText(await client.call('/viewer/write-html', body));
       }),
   );
 
@@ -932,7 +958,7 @@ export function createLakarMcpServer(backend: string | LakarTransport, opts: Lak
     (args) =>
       guarded(async () => {
         const body = Object.fromEntries(Object.entries(args).filter(([, v]) => v !== undefined));
-        return asText(await client.call('/viewer/import-url', body));
+        return asLinkedText(await client.call('/viewer/import-url', body));
       }),
   );
 
@@ -951,7 +977,7 @@ export function createLakarMcpServer(backend: string | LakarTransport, opts: Lak
         const body: Record<string, unknown> = {};
         if (slug !== undefined) body.slug = slug;
         if (name !== undefined) body.name = name;
-        return asText(await client.call('/docs/open', body));
+        return asLinkedText(await client.call('/docs/open', body));
       }),
   );
 
@@ -1282,7 +1308,7 @@ export function createLakarMcpServer(backend: string | LakarTransport, opts: Lak
           if (editId !== undefined) body.editId = editId;
           if (edits !== undefined) body.edits = edits;
           if (dryRun !== undefined) body.dryRun = dryRun;
-          return asText(await client.call<ExecuteData>('/execute', body), formatExecute);
+          return asLinkedText(await client.call<ExecuteData>('/execute', body), formatExecute);
         }),
         n,
       );
