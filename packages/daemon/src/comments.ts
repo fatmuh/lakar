@@ -8,7 +8,7 @@
 // akun cloud bila sign-in (`userName`), supaya di room pesan tiap orang tidak tampil sebagai 'You'.
 import type { FastifyInstance, FastifyReply } from 'fastify';
 import { IdAllocator, type DocumentLocks } from '@lakar/core';
-import { COMMENT_TEXT_MAX, ID_PATTERN, LakarError, SESSION_HEADER, SLUG_PATTERN, type AnyNode, type CommentAuthor, type CommentThread, type HistoryEntry, type LakarDocument } from '@lakar/schema';
+import { COMMENT_TEXT_MAX, CommentPrototype, ID_PATTERN, LakarError, SESSION_HEADER, SLUG_PATTERN, type AnyNode, type CommentAuthor, type CommentThread, type HistoryEntry, type LakarDocument } from '@lakar/schema';
 import { z } from 'zod';
 import { VIEWER_CLIENT, originOf, type ActivityBus } from './events.js';
 import type { RoomRegistry } from './rooms.js';
@@ -42,8 +42,9 @@ export const ListBody = z
   .object({ status: z.enum(['open', 'resolved', 'all']).optional(), pageId: ThreadId.optional(), kind: z.enum(['user', 'agent']).optional() })
   .strict();
 export const CreateBody = z
-  .object({ text: Text, nodeId: ThreadId.optional(), pageId: ThreadId.optional(), x: Coord.optional(), y: Coord.optional() })
-  .strict();
+  .object({ text: Text, nodeId: ThreadId.optional(), prototype: CommentPrototype.optional(), pageId: ThreadId.optional(), x: Coord.optional(), y: Coord.optional() })
+  .strict()
+  .refine((b) => !(b.nodeId && b.prototype), 'kirim nodeId ATAU prototype, bukan keduanya');
 export const ReplyBody = z.object({ threadId: ThreadId, text: Text }).strict();
 export const ResolveBody = z.object({ threadId: ThreadId, resolved: z.boolean().optional() }).strict();
 export const DeleteBody = z.object({ threadId: ThreadId }).strict();
@@ -86,7 +87,7 @@ export type Mutate<T> = (doc: LakarDocument) => { changed: boolean; description:
 
 /**
  * Mutasi create (dipakai route agen dan viewer): pin di layer (`nodeId` → halaman node, x/y default posisi node
- * tersimpan) atau titik bebas (`x`,`y` wajib; `pageId` atau halaman dari `pageIndex` — sesi agen / halaman pertama).
+ * tersimpan), di prototype kode (`prototype` → halamannya, x/y default posisinya), atau titik bebas (`x`,`y` wajib; `pageId` atau halaman dari `pageIndex` — sesi agen / halaman pertama).
  */
 export const mutateCreate =
   (slug: string, body: z.output<typeof CreateBody>, author: CommentAuthor, pageIndex: (doc: LakarDocument) => number): Mutate<{ thread: CommentThread }> =>
@@ -103,6 +104,13 @@ export const mutateCreate =
       const rec = hit.node as unknown as Record<string, unknown>;
       x ??= num(rec.x);
       y ??= num(rec.y);
+    } else if (body.prototype) {
+      const { id } = body.prototype;
+      const p = doc.codePrototypes?.find((c) => c.id === id);
+      if (!p) throw new LakarError('NOT_FOUND', `prototype ${id} tidak ada di dokumen ${slug}`, { hint: 'pakai id dari read_prototype' });
+      pageId = p.pageId;
+      x ??= p.x;
+      y ??= p.y;
     } else {
       if (x === undefined || y === undefined) {
         throw new LakarError('SCHEMA_INVALID', 'komentar titik bebas wajib {x, y}', { hint: 'kirim {text, nodeId} untuk pin di layer atau {text, x, y, pageId?} untuk titik bebas' });
@@ -118,6 +126,7 @@ export const mutateCreate =
       id: IdAllocator.forDocument(doc).next(),
       pageId,
       ...(nodeId !== undefined ? { nodeId } : {}),
+      ...(body.prototype ? { prototype: body.prototype } : {}),
       x: x!,
       y: y!,
       status: 'open',
@@ -180,8 +189,11 @@ const fixPrompt = (slug: string, t: CommentThread, agent?: string): string =>
     ...(agent !== undefined ? [`Agent: ${agent}`] : []),
     `Thread: ${t.id}`,
     ...(t.nodeId !== undefined ? [`Layer: ${t.nodeId}`] : []),
+    ...(t.prototype ? [`Prototype: ${t.prototype.id}`] : []),
+    ...(t.prototype?.selector !== undefined ? [`Element: ${t.prototype.selector}${t.prototype.label !== undefined ? ` (${t.prototype.label})` : ''}`] : []),
     `Pin: (${t.x}, ${t.y})`,
     `Comment: ${t.messages[0]!.text}`,
+    ...(t.prototype ? ['Read the code with read_prototype, change it with write_prototype, and check it with screenshot_prototype.'] : []),
     'Apply the change, post progress via reply_to_comment, and close via fix_comment.',
   ].join('\n');
 
@@ -290,7 +302,7 @@ export function registerCommentRoutes(app: FastifyInstance, { docs, store, docLo
   // Buat thread: pin di layer ({nodeId}) atau titik bebas ({x,y}; pageId opsional → halaman aktif sesi).
   app.post('/comments/create', async (req, reply) => {
     const { session, slug } = activeDoc(req.headers[SESSION_HEADER]);
-    const body = parse(CreateBody, req.body, 'kirim {text, nodeId} (pin di layer) atau {text, x, y, pageId?} (titik bebas)');
+    const body = parse(CreateBody, req.body, 'kirim {text, nodeId} (pin di layer), {text, prototype:{id, selector?}} (pin di prototype), atau {text, x, y, pageId?} (titik bebas)');
     const data = await run(slug, session, mutateCreate(slug, body, authorFor(session), (doc) => activePageIndex(session, doc)));
     return ok(reply, data);
   });
@@ -432,7 +444,7 @@ export function registerViewerCommentRoutes(app: FastifyInstance, { docs, store,
   app.post<{ Params: { slug: string } }>('/viewer/docs/:slug/comments/create', async (req, reply) => {
     const { slug } = req.params;
     checkSlug(slug);
-    const body = parse(CreateBody, req.body, 'kirim {text, nodeId} (pin di layer) atau {text, x, y, pageId?} (titik bebas)');
+    const body = parse(CreateBody, req.body, 'kirim {text, nodeId} (pin di layer), {text, prototype:{id, selector?}} (pin di prototype), atau {text, x, y, pageId?} (titik bebas)');
     const data = await run(slug, mutateCreate(slug, body, await viewerAuthor(userName), () => 0));
     notify(req.headers, data);
     return ok(reply, { slug: data.slug, rev: data.rev, thread: data.thread });

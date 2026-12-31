@@ -29,7 +29,7 @@
 // ulang dokumen, dan dokumen yang diarsip/dihapus di jendela lain menampilkan pesan dengan jalan kembali ke
 // Dashboard/Archive (`requestCloseTab`), bukan 404 mentah. Rename di jendela lain ditangani App (tab ikut pindah).
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
-import { resolveDocument, type DocOp, type LakarDocument } from '@lakar/schema';
+import { COMMENT_TEXT_MAX, resolveDocument, type CodePrototype, type CommentPrototype, type DocOp, type LakarDocument } from '@lakar/schema';
 import {
   COMPONENT_DRAG_TYPE,
   componentInfo,
@@ -601,7 +601,7 @@ export function Viewer({ slug }: { slug: string }) {
   /** Tab panel kiri (desain "Panel Tabs": Layers | Assets | Comments). */
   const [leftTab, setLeftTab] = useState<'layers' | 'assets'>('layers');
   /** Komentar (story 9.4): draft pin baru di kanvas, thread yang popover-nya terbuka, dan toggle Show resolved. */
-  const [commentDraft, setCommentDraft] = useState<{ x: number; y: number; nodeId?: string; pageId?: string } | undefined>(undefined);
+  const [commentDraft, setCommentDraft] = useState<{ x: number; y: number; nodeId?: string; prototype?: CommentPrototype; pageId?: string } | undefined>(undefined);
   const [openThreadId, setOpenThreadId] = useState<string | undefined>(undefined);
   const [commentBusy, setCommentBusy] = useState(false);
   const [showResolved, setShowResolvedState] = useState(readShowResolved);
@@ -2803,10 +2803,10 @@ export function Viewer({ slug }: { slug: string }) {
     );
   };
   /** Tap tool Comment di titik halaman: buka draft (popover yang terbuka digantikan draft baru). */
-  const onCommentAt = ({ x, y, nodeId }: { x: number; y: number; nodeId?: string }) => {
+  const onCommentAt = ({ x, y, nodeId, prototype }: { x: number; y: number; nodeId?: string; prototype?: CommentPrototype }) => {
     if (commentDraft) return; // draft terbuka: jangan timpa — teks yang sedang diketik hilang.
     setOpenThreadId(undefined);
-    setCommentDraft({ x, y, ...(nodeId !== undefined ? { nodeId } : {}), pageId: page?.id });
+    setCommentDraft({ x, y, ...(nodeId !== undefined ? { nodeId } : {}), ...(prototype ? { prototype } : {}), pageId: page?.id });
   };
   const submitComment = (text: string) => {
     const draft = commentDraft;
@@ -2819,6 +2819,7 @@ export function Viewer({ slug }: { slug: string }) {
       y: draft.y,
       ...(draft.pageId !== undefined ? { pageId: draft.pageId } : {}),
       ...(draft.nodeId !== undefined ? { nodeId: draft.nodeId } : {}),
+      ...(draft.prototype ? { prototype: draft.prototype } : {}),
     };
     return commentWrite(
       () => api.addComment(slug, body),
@@ -2842,6 +2843,19 @@ export function Viewer({ slug }: { slug: string }) {
   // Mailbox "Ask agent to fix" (spec-comment-to-fix): minta/batal lewat route fix; sukses → muat ulang seperti tulis lain.
   const requestFix = (threadId: string, agent?: string) => commentWrite(() => api.requestFix(slug, threadId, agent));
   const cancelFix = (threadId: string) => commentWrite(() => api.cancelFix(slug, threadId));
+  /** Error prototype → thread di prototype itu + permintaan fix; error yang sama memakai thread terbuka yang sudah ada. */
+  const askPrototypeFix = (p: CodePrototype, message: string) => {
+    const text = `Prototype error: ${message}`.slice(0, COMMENT_TEXT_MAX);
+    const old = commentThreads.find((t) => t.status === 'open' && t.prototype?.id === p.id && t.messages[0]!.text === text);
+    setCommentsHidden(false);
+    setCommentDraft(undefined);
+    void commentWrite(async () => {
+      const id = old?.id ?? (await api.addComment(slug, { text, prototype: { id: p.id } })).thread.id;
+      setOpenThreadId(id);
+      // Thread sudah tersimpan walau permintaan fix gagal: dokumen tetap dimuat ulang supaya percobaan berikutnya memakainya.
+      if (old?.fixRequest?.status !== 'open') await api.requestFix(slug, id).catch((e) => setToast(e instanceof ApiError ? failureText(e.message, e.hint) : errorText(e)));
+    });
+  };
   /** Copy prompt = fallback manual: teks yang sama dengan pesan prompt daemon, ke clipboard + toast. */
   const copyFixPrompt = (t: CommentThread) => {
     navigator.clipboard
@@ -3285,6 +3299,7 @@ export function Viewer({ slug }: { slug: string }) {
         outline={outline}
         // Web client (app.lakar.dev): komentar belum didukung backend in-browser — tool Comment disembunyikan.
         onCommentAt={isWebHost() ? undefined : onCommentAt}
+        onPrototypeError={isWebHost() ? undefined : askPrototypeFix}
         overlay={
           <>
             <SidebarToggle side="left" collapsed={sidebars.collapsed.left} onToggle={() => toggleSidebar('left')} />
@@ -3358,7 +3373,7 @@ export function Viewer({ slug }: { slug: string }) {
             />
           )}
           {tab === 'comments' && (
-            <CommentsPanel threads={commentThreads} currentPageId={page?.id ?? ''} showResolved={showResolved} onShowResolved={setShowResolved} onOpen={openCommentThread} nameOf={nameOf} pageNameOf={pageNameOf} disabled={preview !== undefined} />
+            <CommentsPanel threads={commentThreads} currentPageId={page?.id ?? ''} showResolved={showResolved} onShowResolved={setShowResolved} onOpen={openCommentThread} nameOf={(id) => nameOf(id) ?? latestDoc.codePrototypes?.find((p) => p.id === id)?.name} pageNameOf={pageNameOf} disabled={preview !== undefined} />
           )}
           {tab === 'prototype' && <PrototypePanel slug={slug} doc={latestDoc} selection={selection} editable={editable} onCommit={commitOps} />}
           {tab === 'activity' && <ActivityPanel views={views} connected={activity.connected} offline={offline} follow={follow} onFollow={setFollow} nameOf={nameOf} onLocate={locate} />}

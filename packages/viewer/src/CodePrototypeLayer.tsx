@@ -1,14 +1,18 @@
 // Prototype kode di canvas (spec-code-prototype): halaman HTML/CSS/JS tulisan agen yang dimainkan langsung di tempatnya.
 // Isi berjalan di iframe `sandbox` ber-origin opaque (`buildPrototypeDocument`, @lakar/schema): tanpa akses ke
 // aplikasi, cookie, atau lakard. Diam = beku di posisi terakhir (`pause`); klik isi atau Play = jalan; Esc di dalam
-// halaman (`stop`) atau klik di luar = beku lagi. Seleksi lewat judul: geser, ubah ukuran, ganti nama, hapus.
-import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
-import { CODE_PROTOTYPE_NAME_MAX, CODE_PROTOTYPE_SANDBOX, buildPrototypeDocument, prototypeAssets, type CodePrototype, type DocOp } from '@lakar/schema';
+// halaman (`stop`) atau klik di luar = beku lagi. Seleksi lewat judul: geser, ubah ukuran, ganti nama, duplikat, hapus.
+// Error halaman tampil di bawahnya dengan aksi untuk agen; posisi elemen yang dikomentari dilaporkan ke Canvas
+// (spec-prototype-polish).
+import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type RefObject } from 'react';
+import { CODE_PROTOTYPE_NAME_MAX, CODE_PROTOTYPE_SANDBOX, buildPrototypeDocument, parsePrototypeMessage, prototypeAssets, type CodePrototype, type CommentPrototype, type DocOp } from '@lakar/schema';
 import type { ToastState } from './AddLayer';
 import { copyText } from './copy';
+import { mod } from './EditMenu';
 import { Menu, type Item } from './FileMenu';
 import { viewerHost } from './host';
 import { Icon } from './icons';
+import { newId } from './newId';
 import type { Camera } from './viewState';
 
 /** Lebar layar Phone (px); tombolnya hanya ada untuk prototype yang lebih lebar dari ini. */
@@ -20,6 +24,13 @@ const SIZE_MAX = 10000;
 /** Lebar bar (px layar) minimum supaya semua kontrol muat; di bawahnya hanya Play dan menu. */
 const BAR_FULL = 230;
 const BAR_MIN = 90;
+/** Lebar baris error (px layar) di zoom jauh: pesan dan aksinya tetap terbaca. */
+const ERROR_MIN = 360;
+/** Jarak salinan dari objek lain di canvas. */
+const GAP = 80;
+/** Iframe yang tidak menjawab `pick` (skrip macet) → komentar di titik itu tanpa elemen. */
+const PICK_MS = 400;
+const ERRORS_MAX = 20;
 
 /** Prompt untuk agen: prototype baru dari board. */
 export const createPrototypePrompt = (slug: string, board: { id: string; name: string }): string =>
@@ -39,6 +50,16 @@ export const updatePrototypePrompt = (slug: string, p: { id: string; name: strin
     `Open the document with open_doc, read it with read_prototype, change it with write_prototype (id and edits), then check it with screenshot_prototype.`,
     '',
     'Change: ',
+  ].join('\n');
+
+/** Prompt untuk agen: perbaiki error yang tampil di prototype. */
+export const fixPrototypePrompt = (slug: string, p: { id: string; name: string }, errors: readonly string[]): string =>
+  [
+    `Fix the live prototype "${p.name}" (${p.id}) in the Lakar document "${slug}".`,
+    'Open the document with open_doc, read it with read_prototype, fix it with write_prototype (id and edits), then check that console is empty with screenshot_prototype.',
+    '',
+    'Errors:',
+    ...errors.map((e) => `- ${e}`),
   ].join('\n');
 
 const assetCache = new Map<string, Promise<string | undefined>>();
@@ -88,6 +109,38 @@ function useSrcDoc(html: string, enabled: boolean): { doc: string; n: number } |
 }
 
 type Box = { x: number; y: number; width: number; height: number };
+type Rect = [number, number, number, number];
+/** Kotak tampil prototype (koordinat halaman) dan kotak elemen yang dipin di dalamnya (px halaman prototype). */
+export type PrototypeAnchors = { box: Box; rects: Readonly<Record<string, Rect | null>> };
+export type PickedElement = { selector: string; label?: string; at?: [number, number] };
+export type PrototypeHandle = { pick: (x: number, y: number) => Promise<PickedElement | undefined>; reveal: (selector: string) => void };
+
+/**
+ * Titik pin di prototype (koordinat halaman). Elemen yang hilang atau belum diukur → sudut kiri-atas; elemen yang
+ * ter-scroll keluar layar prototype → `hidden` dengan titik terdekat di tepinya.
+ */
+export function prototypePin(anchor: CommentPrototype, box: Box, rects: PrototypeAnchors['rects'] = {}): { x: number; y: number; hidden: boolean } {
+  const [ax, ay] = anchor.at ?? [0, 0];
+  if (anchor.selector === undefined) return { x: box.x + ax * box.width, y: box.y + ay * box.height, hidden: false };
+  const r = rects[anchor.selector];
+  if (!r) return { x: box.x, y: box.y, hidden: false };
+  const x = r[0] + ax * r[2];
+  const y = r[1] + ay * r[3];
+  const cx = Math.min(box.width, Math.max(0, x));
+  const cy = Math.min(box.height, Math.max(0, y));
+  return { x: box.x + cx, y: box.y + cy, hidden: cx !== x || cy !== y };
+}
+
+/** Tempat salinan `p`: di kanannya, melewati setiap objek yang tertimpa. */
+export function duplicateSpot(p: Box, others: readonly Box[]): { x: number; y: number } {
+  let x = p.x + p.width + GAP;
+  for (;;) {
+    const hit = others.find((b) => x < b.x + b.width && x + p.width > b.x && p.y < b.y + b.height && p.y + p.height > b.y);
+    if (!hit) return { x, y: p.y };
+    x = hit.x + hit.width + GAP;
+  }
+}
+
 const clampSize = (n: number) => Math.min(SIZE_MAX, Math.max(SIZE_MIN, Math.round(n)));
 
 export type PrototypeLayerProps = {
@@ -110,10 +163,18 @@ export type PrototypeLayerProps = {
   hidden?: boolean;
   /** Prototype baru muncul selama canvas terbuka. */
   onAppear?: ((p: CodePrototype) => void) | undefined;
+  /** Board halaman ini: salinan tidak menimpanya. */
+  obstacles?: readonly Box[] | undefined;
+  /** Selektor elemen yang dikomentari per prototype. */
+  watch?: Readonly<Record<string, readonly string[]>> | undefined;
+  onAnchors?: ((id: string, a: PrototypeAnchors | undefined) => void) | undefined;
+  handles?: RefObject<Map<string, PrototypeHandle>> | undefined;
+  /** Minta agen memperbaiki error lewat komentar; `undefined` = komentar tidak tersedia (salin prompt saja). */
+  onAskFix?: ((p: CodePrototype, message: string) => void) | undefined;
 };
 
 export function PrototypeLayer(props: PrototypeLayerProps) {
-  const { prototypes, hidden, onAppear } = props;
+  const { prototypes, hidden, onAppear, obstacles, onCommit, onSelect } = props;
   // Yang sudah ada saat canvas dibuka tidak dianimasikan.
   const known = useRef<Set<string> | null>(null);
   known.current ??= new Set(prototypes.map((p) => p.id));
@@ -133,11 +194,22 @@ export function PrototypeLayer(props: PrototypeLayerProps) {
       appear.current?.(p);
     }
   }, [prototypes]);
+  const duplicate = (p: CodePrototype) => {
+    if (!onCommit) return;
+    const id = newId();
+    const copy = { ...p, id, name: `${p.name.slice(0, CODE_PROTOTYPE_NAME_MAX - 5)} copy`, ...duplicateSpot(p, [...(obstacles ?? []), ...prototypes]) };
+    // Salinan pengguna bukan tulisan agen: tanpa animasi build dan tanpa menggeser kamera.
+    known.current!.add(id);
+    void onCommit([{ op: 'addCodePrototype', prototype: copy }], `Duplicate prototype ${p.name}`).then((rev) => rev !== undefined && onSelect(id));
+  };
   if (hidden) return null;
-  return prototypes.map((p) => <PrototypeFrame key={p.id} {...props} p={p} fresh={fresh.current.has(p.id)} />);
+  return prototypes.map((p) => <PrototypeFrame key={p.id} {...props} p={p} fresh={fresh.current.has(p.id)} onDuplicate={() => duplicate(p)} />);
 }
 
-function PrototypeFrame({ p, fresh, slug, cam, view, playing: playingId, onPlay, interactive, editable, selectedId, onSelect, onCommit, onToast }: PrototypeLayerProps & { p: CodePrototype; fresh: boolean }) {
+const NO_SELECTORS: readonly string[] = [];
+const NO_RECTS: PrototypeAnchors['rects'] = {};
+
+function PrototypeFrame({ p, fresh, slug, cam, view, playing: playingId, onPlay, interactive, editable, selectedId, onSelect, onCommit, onToast, watch, onAnchors, handles, onAskFix, onDuplicate }: PrototypeLayerProps & { p: CodePrototype; fresh: boolean; onDuplicate: () => void }) {
   const playing = playingId === p.id;
   const selected = selectedId === p.id;
   const canEdit = editable && onCommit !== undefined;
@@ -177,11 +249,14 @@ function PrototypeFrame({ p, fresh, slug, cam, view, playing: playingId, onPlay,
   playingRef.current = playing;
   const settle = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   // Origin iframe opaque, jadi targetOrigin hanya bisa '*'; pesannya tidak membawa data.
-  const post = (lakar: 'play' | 'pause') => frame.current?.contentWindow?.postMessage({ lakar }, '*');
+  const send = (message: { lakar: string; [k: string]: unknown }) => frame.current?.contentWindow?.postMessage(message, '*');
+  const post = (lakar: 'play' | 'pause') => send({ lakar });
   useEffect(() => () => clearTimeout(settle.current), []);
   const frameUrl = viewerHost().prototypeFrameUrl;
   /** iframe yang isinya sudah dikirim (jalur `prototypeFrameUrl`). */
   const filled = useRef<HTMLIFrameElement | null>(null);
+  /** Muatan iframe yang skrip pembungkusnya sudah siap menerima pesan. */
+  const [ready, setReady] = useState(0);
   const onLoad = () => {
     clearTimeout(settle.current);
     if (frameUrl !== undefined && filled.current !== frame.current) {
@@ -190,6 +265,7 @@ function PrototypeFrame({ p, fresh, slug, cam, view, playing: playingId, onPlay,
       frame.current?.contentWindow?.postMessage({ lakarHtml: page?.doc }, '*');
       return;
     }
+    setReady((n) => n + 1);
     if (playingRef.current) frame.current?.focus({ preventScroll: true });
     else settle.current = setTimeout(() => !playingRef.current && post('pause'), SETTLE_MS);
   };
@@ -217,16 +293,67 @@ function PrototypeFrame({ p, fresh, slug, cam, view, playing: playingId, onPlay,
     };
     window.addEventListener('keydown', onKey, true);
     window.addEventListener('pointerdown', onDown, true);
-    const onMessage = (e: MessageEvent) => {
-      if (e.source && e.source === frame.current?.contentWindow && (e.data as { lakar?: unknown } | null)?.lakar === 'stop') onPlay(undefined);
-    };
-    window.addEventListener('message', onMessage);
     return () => {
       window.removeEventListener('keydown', onKey, true);
       window.removeEventListener('pointerdown', onDown, true);
-      window.removeEventListener('message', onMessage);
     };
   }, [playing, onPlay, p.id]);
+
+  /** Error halaman sejak dimuat, unik; `dismissed` = jumlah yang sudah ditutup atau diserahkan ke agen. */
+  const [errors, setErrors] = useState<readonly string[]>([]);
+  const [dismissed, setDismissed] = useState(0);
+  const [rects, setRects] = useState(NO_RECTS);
+  const picks = useRef(new Map<number, (el: PickedElement | undefined) => void>());
+  const pickSeq = useRef(0);
+  useLayoutEffect(() => {
+    setErrors([]);
+    setDismissed(0);
+    setRects(NO_RECTS);
+  }, [page?.n, nonce]);
+  useEffect(() => {
+    const onMessage = (e: MessageEvent) => {
+      if (!e.source || e.source !== frame.current?.contentWindow) return;
+      const m = parsePrototypeMessage(e.data);
+      if (m?.lakar === 'stop') {
+        if (playingRef.current) onPlay(undefined);
+      } else if (m?.lakar === 'error') setErrors((l) => (l.length >= ERRORS_MAX || l.includes(m.message) ? l : [...l, m.message]));
+      else if (m?.lakar === 'rects') setRects(m.rects);
+      else if (m?.lakar === 'picked') picks.current.get(m.n)?.(m.selector === undefined ? undefined : { selector: m.selector, ...(m.label ? { label: m.label } : {}), ...(m.at ? { at: m.at } : {}) });
+    };
+    window.addEventListener('message', onMessage);
+    return () => window.removeEventListener('message', onMessage);
+  }, [onPlay]);
+  const selectors = watch?.[p.id] ?? NO_SELECTORS;
+  const watchKey = selectors.join('\n');
+  useEffect(() => {
+    if (ready) send({ lakar: 'watch', selectors });
+    // Isi selektor diwakili `watchKey`: array baru dengan isi sama tidak dikirim ulang.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ready, watchKey]);
+  const handleMap = handles?.current;
+  useEffect(() => {
+    if (!handleMap || !ready) return;
+    handleMap.set(p.id, {
+      pick: (x, y) =>
+        new Promise((resolve) => {
+          const n = ++pickSeq.current;
+          const done = (el: PickedElement | undefined) => {
+            clearTimeout(timer);
+            picks.current.delete(n);
+            resolve(el);
+          };
+          const timer = setTimeout(() => done(undefined), PICK_MS);
+          picks.current.set(n, done);
+          send({ lakar: 'pick', n, x, y });
+        }),
+      reveal: (selector) => send({ lakar: 'reveal', selector }),
+    });
+    return () => void handleMap.delete(p.id);
+  }, [handleMap, ready, p.id]);
+  useEffect(() => {
+    onAnchors?.(p.id, { box: { x: box.x, y: box.y, width, height: box.height }, rects });
+  }, [onAnchors, p.id, box.x, box.y, width, box.height, rects]);
+  useEffect(() => () => onAnchors?.(p.id, undefined), [onAnchors, p.id]);
 
   const commit = (patch: Partial<Box> & { name?: string }, description: string) => {
     if (!onCommit) return;
@@ -244,6 +371,10 @@ function PrototypeFrame({ p, fresh, slug, cam, view, playing: playingId, onPlay,
   // Terpilih: Delete menghapus, panah menggeser, Esc melepas. Fase capture: mendahului shortcut layer milik Viewer.
   const keys = useRef<(e: KeyboardEvent) => boolean>(() => false);
   keys.current = (e) => {
+    if (canEdit && (e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'd') {
+      if (!e.repeat) onDuplicate();
+      return true;
+    }
     if (e.metaKey || e.ctrlKey || e.altKey) return false;
     if (e.key === 'Escape') {
       onSelect(undefined);
@@ -327,6 +458,7 @@ function PrototypeFrame({ p, fresh, slug, cam, view, playing: playingId, onPlay,
       { label: 'Copy code', icon: 'code', run: run(() => copy(p.html, 'Prototype code copied')) },
       ...(canEdit
         ? [
+            { label: 'Duplicate', icon: 'copy' as const, shortcut: mod('D'), run: run(onDuplicate) },
             { label: 'Rename', icon: 'pencil' as const, run: run(() => setRenaming(true)) },
             { label: 'Delete', icon: 'trash' as const, shortcut: 'Del', danger: true, separator: true, run: run(remove) },
           ]
@@ -334,6 +466,7 @@ function PrototypeFrame({ p, fresh, slug, cam, view, playing: playingId, onPlay,
     ];
   };
   const full = w >= BAR_FULL;
+  const shown = errors.slice(dismissed);
   return (
     <div className={`code-proto${playing ? ' playing' : ''}${selected ? ' selected' : ''}`} data-code-prototype={p.id} style={{ left, top, width: w, height: h }}>
       <div className="code-proto-bar" style={{ width: Math.max(w, BAR_MIN) }}>
@@ -430,6 +563,36 @@ function PrototypeFrame({ p, fresh, slug, cam, view, playing: playingId, onPlay,
         )}
       </div>
       {reveal && <div key={`line:${page.n}`} className="code-proto-line" aria-hidden="true" />}
+      {shown.length > 0 && w >= BAR_MIN && (
+        <div className="code-proto-error canvas-overlay-ui" role="status" style={{ maxWidth: Math.max(w, ERROR_MIN) }} title={shown.join('\n')}>
+          <Icon name="alert" size={13} />
+          <span className="msg">{shown[0]}</span>
+          {shown.length > 1 && <span className="more">+{shown.length - 1}</span>}
+          {canEdit &&
+            (onAskFix ? (
+              <button
+                type="button"
+                onClick={() => {
+                  setDismissed(errors.length);
+                  if (playing) onPlay(undefined);
+                  onAskFix(p, shown.join('\n'));
+                }}
+              >
+                Ask agent to fix
+              </button>
+            ) : (
+              <button type="button" onClick={() => copy(fixPrototypePrompt(slug, p, shown), 'Fix prompt copied. Paste it to your agent.')}>
+                Copy fix prompt
+              </button>
+            ))}
+          <button type="button" className="icon" aria-label="Copy error" title="Copy error" onClick={() => copy(shown.join('\n'), 'Error copied')}>
+            <Icon name="copy" size={12} />
+          </button>
+          <button type="button" className="icon" aria-label="Dismiss error" title="Dismiss" onClick={() => setDismissed(errors.length)}>
+            <Icon name="x" size={12} />
+          </button>
+        </div>
+      )}
       {selected && canEdit && <div className="code-proto-resize" title="Resize" {...drag(true)} />}
       {menu && (
         <div className="canvas-overlay-ui">

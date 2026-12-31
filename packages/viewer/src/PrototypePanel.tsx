@@ -7,15 +7,8 @@ import type { DocOp, Flow, Interaction, LakarDocument, Transition } from '@lakar
 import { effectiveNode, isComposite } from './componentModel';
 import { presentHash } from './files';
 import { Icon } from './icons';
+import { newId } from './newId';
 import { Select } from './Select';
-
-/** Id 8 karakter `[A-Za-z0-9]` untuk interaksi/flow baru (bentuk sama dengan id node). */
-function newId(): string {
-  const a = new Uint32Array(3);
-  crypto.getRandomValues(a);
-  const s = [...a].map((n) => n.toString(36)).join('');
-  return (s.replace(/[^A-Za-z0-9]/g, '') + '00000000').slice(0, 8);
-}
 
 type Raw = { id: string; name: string; type: string; interactions?: Interaction[] };
 type Commit = (ops: DocOp[], description: string) => Promise<boolean>;

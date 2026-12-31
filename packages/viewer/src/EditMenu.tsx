@@ -10,7 +10,7 @@ import type { EditAction } from './editActions';
 import { Icon, type IconName } from './icons';
 
 const IS_MAC = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
-const mod = (k: string, shift = false) => (IS_MAC ? `${shift ? '⇧' : ''}⌘${k}` : `Ctrl+${shift ? 'Shift+' : ''}${k}`);
+export const mod = (k: string, shift = false) => (IS_MAC ? `${shift ? '⇧' : ''}⌘${k}` : `Ctrl+${shift ? 'Shift+' : ''}${k}`);
 const alt = (k: string, shift = false) => (IS_MAC ? `${shift ? '⇧' : ''}⌥${k}` : `Alt+${shift ? 'Shift+' : ''}${k}`);
 
 /** Label, ikon, dan shortcut tiap aksi (menu, panel Design, tooltip). `shortcut` ditampilkan di menu; `hint` hanya tooltip. */

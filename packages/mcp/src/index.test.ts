@@ -408,6 +408,9 @@ describe('@lakar/mcp', () => {
     // Titik bebas: x,y (+pageId) diteruskan.
     await c.callTool({ name: 'add_comment', arguments: { text: 'area ini', x: 10, y: 20, pageId: 'Pppppppp' } });
     expect(fake.seen.findLast((s) => s.path === '/comments/create')!.body).toEqual({ text: 'area ini', x: 10, y: 20, pageId: 'Pppppppp' });
+    // Pin pada elemen di dalam prototype (v22) diteruskan apa adanya.
+    await c.callTool({ name: 'add_comment', arguments: { text: 'tombol', prototype: { id: 'Proto001', selector: '#cta' } } });
+    expect(fake.seen.findLast((s) => s.path === '/comments/create')!.body).toEqual({ text: 'tombol', prototype: { id: 'Proto001', selector: '#cta' } });
     // Error daemon terformat.
     const bad = await c.callTool({ name: 'add_comment', arguments: { text: 'x', nodeId: 'ZZzzzz99' } });
     expect(bad.isError).toBe(true);

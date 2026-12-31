@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildPrototypeDocument, codePrototypeCsp, CODE_PROTOTYPE_SANDBOX, prototypeAssets } from './code-prototype.js';
+import { buildPrototypeDocument, codePrototypeCsp, CODE_PROTOTYPE_SANDBOX, parsePrototypeMessage, prototypeAssets } from './code-prototype.js';
 
 const SHA = 'a'.repeat(64);
 
@@ -34,5 +34,32 @@ describe('buildPrototypeDocument', () => {
     expect(csp).toContain('http://h:1/assets/');
     expect(/connect-src[^;]*/.exec(csp)![0]).not.toContain('h:1');
     expect(csp).not.toMatch(/https:(?!\/\/)/);
+  });
+});
+
+describe('parsePrototypeMessage (halaman tidak tepercaya)', () => {
+  it('error: dirapikan dan dipotong; kosong atau bukan teks ditolak', () => {
+    expect(parsePrototypeMessage({ lakar: 'error', message: ' a\n b ' })).toEqual({ lakar: 'error', message: 'a b' });
+    expect((parsePrototypeMessage({ lakar: 'error', message: 'x'.repeat(9999) }) as { message: string }).message).toHaveLength(500);
+    for (const message of ['', '  ', 5, undefined]) expect(parsePrototypeMessage({ lakar: 'error', message })).toBeUndefined();
+  });
+
+  it('picked: selektor terlalu panjang dibuang, bukan dipotong; at di luar 0–1 diabaikan', () => {
+    expect(parsePrototypeMessage({ lakar: 'picked', n: 1, selector: '#a', label: 'Button', at: [0.5, 1] })).toEqual({ lakar: 'picked', n: 1, selector: '#a', label: 'Button', at: [0.5, 1] });
+    expect(parsePrototypeMessage({ lakar: 'picked', n: 1, selector: '#a', at: [2, 0] })).toEqual({ lakar: 'picked', n: 1, selector: '#a' });
+    expect(parsePrototypeMessage({ lakar: 'picked', n: 1, selector: 'a'.repeat(501), label: 'x' })).toEqual({ lakar: 'picked', n: 1 });
+    expect(parsePrototypeMessage({ lakar: 'picked', n: 'x', selector: '#a' })).toBeUndefined();
+  });
+
+  it('rects: kotak rusak menjadi null; bentuk lain ditolak', () => {
+    expect(parsePrototypeMessage({ lakar: 'rects', selectors: ['#a', '#b', '#c'], rects: [[1, 2, 3, 4], null, [1, NaN, 3, 4]] })).toEqual({ lakar: 'rects', rects: { '#a': [1, 2, 3, 4], '#b': null, '#c': null } });
+    for (const raw of [null, 'stop', {}, { lakar: 'rects', selectors: ['#a'], rects: [] }, { lakar: 'play' }]) expect(parsePrototypeMessage(raw)).toBeUndefined();
+  });
+
+  it('nomor baris error dihitung dari awal html', () => {
+    const out = buildPrototypeDocument('<h1>x</h1>');
+    const before = out.slice(0, out.indexOf('<h1>')).split('\n').length - 1;
+    expect(out).not.toContain('RUNTIME_LINES');
+    expect(out).toContain(`e.lineno-${before};`);
   });
 });

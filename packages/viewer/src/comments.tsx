@@ -4,6 +4,7 @@
 // - Panel Comments di sidebar kiri: chip Open/Resolved/All, baris thread, grup "Resolved · N" pudar, toggle pin resolved.
 // Teks UI Inggris; komentar kode Indonesia.
 import { useEffect, useRef, useState } from 'react';
+import type { CommentPrototype } from '@lakar/schema';
 import type { CommentAuthor, CommentThread } from './api.js';
 import { harnessLabel } from './activity.js';
 import { preferredColor, type AgentColor } from './agentEffects.js';
@@ -32,9 +33,10 @@ export function CommentAvatar({ author, size = 24 }: { author: CommentAuthor; si
   );
 }
 
-/** Label lokasi thread untuk chip/baris meta: nama layer pin (dari `nameOf`/daemon), nama halaman, atau "Free point". */
+/** Label lokasi thread untuk chip/baris meta: nama layer pin (dari `nameOf`/daemon), elemen atau nama prototype, nama halaman, atau "Free point". */
 export function threadLocation(t: CommentThread, nameOf: (id: string) => string | undefined, pageNameOf?: (id: string) => string | undefined): string {
   if (t.nodeId !== undefined) return nameOf(t.nodeId) ?? t.nodeName ?? 'Node';
+  if (t.prototype) return t.prototype.label ?? nameOf(t.prototype.id) ?? 'Prototype';
   return pageNameOf?.(t.pageId) ?? t.pageName ?? 'Free point';
 }
 
@@ -58,8 +60,11 @@ export const fixPromptText = (slug: string, t: CommentThread, agent?: string): s
     ...(agent !== undefined ? [`Agent: ${agent}`] : []),
     `Thread: ${t.id}`,
     ...(t.nodeId !== undefined ? [`Layer: ${t.nodeId}`] : []),
+    ...(t.prototype ? [`Prototype: ${t.prototype.id}`] : []),
+    ...(t.prototype?.selector !== undefined ? [`Element: ${t.prototype.selector}${t.prototype.label !== undefined ? ` (${t.prototype.label})` : ''}`] : []),
     `Pin: (${t.x}, ${t.y})`,
     `Comment: ${t.messages[0]!.text}`,
+    ...(t.prototype ? ['Read the code with read_prototype, change it with write_prototype, and check it with screenshot_prototype.'] : []),
     'Apply the change, post progress via reply_to_comment, and close via fix_comment.',
   ].join('\n');
 
@@ -74,7 +79,7 @@ export type CanvasComments = {
   /** Thread yang popover-nya terbuka. */
   openId?: string | undefined;
   /** Draft komentar baru (koordinat halaman; `nodeId` = layer pin). */
-  draft?: { x: number; y: number; nodeId?: string | undefined } | undefined;
+  draft?: { x: number; y: number; nodeId?: string | undefined; prototype?: CommentPrototype | undefined } | undefined;
   /** Request tulis sedang berjalan (input popover nonaktif). */
   busy?: boolean | undefined;
   /** Buka popover thread `id` (undefined = tutup). */

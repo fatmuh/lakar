@@ -17,7 +17,7 @@
 // diganti); cache versi lama (`#revDocs`, `#revShots`) dibatasi LRU.
 // Bentuk respons AD-11: {ok:true,data} | {ok:false,error}.
 import type { FontFaceSource } from '@lakar/render';
-import type { DocOp, Finding, FindingSummary, IconGlyph, LakarDocument } from '@lakar/schema';
+import type { CommentPrototype, DocOp, Finding, FindingSummary, IconGlyph, LakarDocument } from '@lakar/schema';
 import type { PasteReport } from './paste.js';
 import { viewerHost } from './host.js';
 import { ApiError, OfflineError } from './apiError.js';
@@ -263,6 +263,8 @@ export type CommentThread = {
   id: string;
   pageId: string;
   nodeId?: string;
+  /** Pin di prototype kode (skema v22). */
+  prototype?: CommentPrototype;
   x: number;
   y: number;
   status: 'open' | 'resolved';
@@ -272,8 +274,8 @@ export type CommentThread = {
   pageName?: string;
   nodeName?: string;
 };
-/** Body thread baru: pin di layer (`nodeId`) atau titik bebas (`x`,`y` wajib; `pageId` → halaman itu). */
-export type CommentCreateBody = { text: string; nodeId?: string; pageId?: string; x?: number; y?: number };
+/** Body thread baru: pin di layer (`nodeId`), di prototype kode (`prototype`), atau titik bebas (`x`,`y` wajib; `pageId` → halaman itu). */
+export type CommentCreateBody = { text: string; nodeId?: string; prototype?: CommentPrototype; pageId?: string; x?: number; y?: number };
 export type CommentCreateResult = { slug: string; rev: number; thread: CommentThread };
 export type CommentReplyResult = { slug: string; rev: number; threadId: string; message: CommentMessage; thread: CommentThread };
 export type CommentResolveResult = { slug: string; rev: number; threadId: string; status: 'open' | 'resolved'; resolvedAt?: string };

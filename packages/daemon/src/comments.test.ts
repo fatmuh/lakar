@@ -426,6 +426,29 @@ describe('POST /viewer/docs/:slug/comments/:id/fix', () => {
     }
   });
 
+  it('pin di prototype (v22): halaman dan posisi dari prototype; prompt fix menyebut prototype dan elemennya; id asing 404; bersama nodeId ditolak', async () => {
+    const { post, session, create, open, doc, boardId, app } = await setup();
+    try {
+      const slug = await create('Proto');
+      const s = await session();
+      await open(s, slug);
+      const id = (await post('/viewer/code-prototypes/write', { html: '<h1>x</h1>', x: 900, y: 7 }, s)).json().data.prototype.id as string;
+      const prototype = { id, selector: '#cta', label: 'Button “Buy”', at: [0.5, 0.5] };
+      const r = await post(`/viewer/docs/${slug}/comments/create`, { text: 'rounder', prototype });
+      expect(r.statusCode, r.body).toBe(200);
+      const thread = r.json().data.thread;
+      expect(thread).toMatchObject({ prototype, x: 900, y: 7, pageId: (await doc(slug)).pages[0]!.id });
+      const fix = await post(`/viewer/docs/${slug}/comments/${thread.id}/fix`, {});
+      expect(fix.json().data.thread.messages[1].text).toMatch(new RegExp(`Prototype: ${id}\\nElement: #cta \\(Button “Buy”\\)[\\s\\S]*write_prototype`));
+      // Agen: tanpa selector = prototype itu sendiri.
+      expect((await post('/comments/create', { text: 'note', prototype: { id } }, s)).json().data.thread.prototype).toEqual({ id });
+      expect((await post('/comments/create', { text: 'x', prototype: { id: 'Zzzzzzz9' } }, s)).statusCode).toBe(404);
+      expect((await post('/comments/create', { text: 'x', prototype: { id }, nodeId: await boardId(slug) }, s)).json().error.code).toBe('SCHEMA_INVALID');
+    } finally {
+      await app.close();
+    }
+  });
+
   it('batal: open → cancelled; idempoten; tanpa fixRequest → 404; setelah done → 409', async () => {
     const t = await setup();
     try {

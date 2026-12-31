@@ -23,11 +23,12 @@
 // live: DOM lama tetap tampil sampai mount baru siap.
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type MutableRefObject, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import { findBoard } from '@lakar/render';
-import { findRoot, resolveDocument, type DocOp, type Interaction, type LakarDocument, type ResolvedBoardNode, type ResolvedDocument } from '@lakar/schema';
+import { findRoot, resolveDocument, type CodePrototype, type CommentPrototype, type DocOp, type Interaction, type LakarDocument, type ResolvedBoardNode, type ResolvedDocument } from '@lakar/schema';
 import { boardDepKeys, boardKeyframeDeps, boardSignature, boardSource, ensureFaces, getPlayMotion, mountLive, RenderDepsCache, setEditMotionSuppressed, setPlayMotion, subscribePlayMotion } from './liveBoard';
 import { api, errorText } from './api';
+import type { CommentThread } from './api';
 import { CommentPin, CommentThreadCard, NewCommentCard, pinPoint, threadLocation, type CanvasComments } from './comments';
-import { PrototypeLayer } from './CodePrototypeLayer';
+import { PrototypeLayer, prototypePin, type PrototypeAnchors, type PrototypeHandle } from './CodePrototypeLayer';
 import { SelectionBox, useCanvasEdit } from './canvasEdit';
 import { usePathTools, type PathEditPanel } from './pathTools';
 import { INSERT_KINDS, SIZED_INSERT_KINDS, type InsertKind, type InsertSize } from './codegen';
@@ -770,6 +771,7 @@ export function Canvas({
   onPathEdit,
   comments,
   onCommentAt,
+  onPrototypeError,
   outline,
   pageId,
   followAgent = false,
@@ -891,7 +893,9 @@ export function Canvas({
   /** Pin komentar + popover thread/draft di halaman ini (story 9.4); `undefined` = disembunyikan. */
   comments?: CanvasComments | undefined;
   /** Klik dengan tool komentar: titik halaman + layer di bawah kursor (`nodeId`, untuk pin di layer). */
-  onCommentAt?: ((at: { x: number; y: number; nodeId?: string }) => void) | undefined;
+  onCommentAt?: ((at: { x: number; y: number; nodeId?: string; prototype?: CommentPrototype }) => void) | undefined;
+  /** Minta agen memperbaiki error prototype lewat komentar; tidak ada = prototype hanya menawarkan salin prompt. */
+  onPrototypeError?: ((p: CodePrototype, message: string) => void) | undefined;
   /** Mode outline (Figma Ctrl/⌘+Shift+O): garis tepi tiap layer di dalam shadow root board. */
   outline?: boolean;
   /** Follow agent aktif: kamera ikut ke prototype kode yang baru dibuat. */
@@ -918,6 +922,16 @@ export function Canvas({
   }, [previewing]);
   const [playingProto, setPlayingProto] = useState<string | undefined>(undefined);
   const [selectedProto, setSelectedProto] = useState<string | undefined>(undefined);
+  /** Kotak tampil prototype dan elemen yang dikomentari di dalamnya, dilaporkan `PrototypeLayer`. */
+  const [anchors, setAnchors] = useState<Readonly<Record<string, PrototypeAnchors>>>({});
+  const onAnchors = useCallback((id: string, a: PrototypeAnchors | undefined) => {
+    setAnchors((all) => {
+      if (a) return { ...all, [id]: a };
+      const { [id]: _, ...rest } = all;
+      return rest;
+    });
+  }, []);
+  const protoHandles = useRef(new Map<string, PrototypeHandle>());
   const onCameraRef = useRef(onCamera);
   onCameraRef.current = onCamera;
   // Simpan hanya sesudah auto-fit (kamera awal 0,0,1 bukan pilihan pengguna).
@@ -1685,6 +1699,19 @@ export function Canvas({
     const r = el.getBoundingClientRect();
     const px = (clientX - r.left - cam.x) / cam.z;
     const py = (clientY - r.top - cam.y) / cam.z;
+    const proto = prototypes.findLast((p) => {
+      const b = anchors[p.id]?.box ?? p;
+      return px >= b.x && py >= b.y && px <= b.x + b.width && py <= b.y + b.height;
+    });
+    if (proto) {
+      const b = anchors[proto.id]?.box ?? proto;
+      const round = (v: number) => Math.round(v * 1000) / 1000;
+      const free = { id: proto.id, at: [round((px - b.x) / b.width), round((py - b.y) / b.height)] as [number, number] };
+      void Promise.resolve(protoHandles.current.get(proto.id)?.pick(px - b.x, py - b.y)).then((el) =>
+        onCommentAt?.({ x: px, y: py, prototype: el ? { id: proto.id, ...el, ...(el.at ? { at: [round(el.at[0]), round(el.at[1])] } : {}) } : free }),
+      );
+      return;
+    }
     // Layer terdalam dengan id tersimpan (isi instance = alamat komposit `/`, bukan nodeId sah); board
     // sendiri tidak dihitung — klik di ruang kosong board membuat titik bebas di koordinat klik.
     const path = liveActive ? hitPath(edit.scene(), { x: px, y: py }) : [];
@@ -1749,6 +1776,40 @@ export function Canvas({
   const previewRev = preview && !preview.loading && !preview.error ? preview.rev : undefined;
 
   // Popover komentar (280px × maks 320px + offset 14/18) dijaga tetap di dalam viewport canvas.
+  /** Pin thread (koordinat halaman); `hidden` = elemennya ter-scroll keluar layar prototype. */
+  const pinAt = (t: CommentThread): { x: number; y: number; hidden: boolean } => {
+    if (!t.prototype) return { ...pinPoint(t, (id) => edit.nodeGeo(id)?.box), hidden: false };
+    const p = prototypes.find((c) => c.id === t.prototype!.id);
+    return p ? prototypePin(t.prototype, anchors[p.id]?.box ?? p, anchors[p.id]?.rects) : { x: t.x, y: t.y, hidden: false };
+  };
+  const placeName = (id: string) => edit.nodeGeo(id)?.name ?? prototypes.find((p) => p.id === id)?.name;
+  const shownThreads = comments && !preview ? comments.threads.filter((t) => t.status === 'open' || comments.showResolved) : [];
+  const protoWatch: Record<string, string[]> = {};
+  for (const t of shownThreads) if (t.prototype?.selector !== undefined) (protoWatch[t.prototype.id] ??= []).push(t.prototype.selector);
+  // Thread prototype dibuka dari panel: kamera ke prototype, lalu halamannya di-scroll ke elemen begitu posisinya dikenal.
+  const openThreadId = comments?.openId;
+  const openProto = shownThreads.find((t) => t.id === openThreadId && t.prototype);
+  const shownFor = useRef<{ id: string; done: boolean } | undefined>(undefined);
+  useEffect(() => {
+    if (openThreadId === undefined) shownFor.current = undefined;
+    if (!openProto?.prototype || !fitted) return;
+    const { id, selector } = openProto.prototype;
+    const p = prototypes.find((c) => c.id === id);
+    if (!p) return;
+    const pin = pinAt(openProto);
+    if (shownFor.current?.id !== openProto.id) {
+      shownFor.current = { id: openProto.id, done: selector === undefined };
+      const sx = camRef.current.x + pin.x * camRef.current.z;
+      const sy = camRef.current.y + pin.y * camRef.current.z;
+      if (sx < 0 || sy < 0 || sx > size.w || sy > size.h) glideTo(focusCamera(p, camRef.current, size.w, size.h));
+    }
+    if (shownFor.current.done || selector === undefined || anchors[id]?.rects[selector] === undefined) return;
+    shownFor.current.done = true;
+    if (pin.hidden) protoHandles.current.get(id)?.reveal(selector);
+    // `pinAt` dihitung ulang tiap render dari dependensi yang sama.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [openThreadId, openProto, anchors, prototypes, fitted, glideTo]);
+
   const cardPos = (sx: number, sy: number) => {
     const cw = ref.current?.clientWidth ?? 0;
     const ch = ref.current?.clientHeight ?? 0;
@@ -1892,6 +1953,11 @@ export function Canvas({
           onSelect={selectProto}
           onCommit={onCommit}
           onToast={onToast}
+          obstacles={boards}
+          watch={protoWatch}
+          onAnchors={onAnchors}
+          handles={protoHandles}
+          onAskFix={canComment ? onPrototypeError : undefined}
           onAppear={(p) => {
             if (followAgent && fitted && !boardVisible(p, camRef.current, size.w, size.h)) glideTo(focusCamera(p, camRef.current, size.w, size.h));
           }}
@@ -1941,11 +2007,10 @@ export function Canvas({
       {/* Pin komentar (story 9.4): avatar bulat warna penulis di titik halaman; resolved pudar + centang (toggle panel). */}
       {comments && !preview && (
         <div className="comment-layer">
-          {comments.threads
-            .filter((t) => t.status === 'open' || comments.showResolved)
-            .map((t) => {
-              const p = pinPoint(t, (id) => edit.nodeGeo(id)?.box);
-              return <CommentPin key={t.id} thread={t} x={cam.x + p.x * cam.z} y={cam.y + p.y * cam.z} selected={comments.openId === t.id} onClick={() => comments.onOpen(comments.openId === t.id ? undefined : t.id)} />;
+          {shownThreads.map((t) => {
+              const p = pinAt(t);
+              // Selama dimainkan pin disembunyikan: ia menutupi tombol yang mau diklik.
+              return p.hidden || (t.prototype && t.prototype.id === playingProto) ? null : <CommentPin key={t.id} thread={t} x={cam.x + p.x * cam.z} y={cam.y + p.y * cam.z} selected={comments.openId === t.id} onClick={() => comments.onOpen(comments.openId === t.id ? undefined : t.id)} />;
             })}
         </div>
       )}
@@ -1954,11 +2019,11 @@ export function Canvas({
         (() => {
           const open = comments.openId !== undefined ? comments.threads.find((t) => t.id === comments.openId) : undefined;
           if (!open) return null;
-          const p = pinPoint(open, (id) => edit.nodeGeo(id)?.box);
+          const p = pinAt(open);
           return (
             <CommentThreadCard
               thread={open}
-              location={threadLocation(open, (id) => edit.nodeGeo(id)?.name)}
+              location={threadLocation(open, placeName)}
               x={cardPos(cam.x + p.x * cam.z, 0).x}
               y={cardPos(0, cam.y + p.y * cam.z).y}
               busy={comments.busy === true}
@@ -1977,7 +2042,7 @@ export function Canvas({
         <>
           <span className="comment-pin user draft" aria-hidden="true" style={{ left: cam.x + comments.draft.x * cam.z, top: cam.y + comments.draft.y * cam.z }} />
           <NewCommentCard
-            location={comments.draft.nodeId !== undefined ? (edit.nodeGeo(comments.draft.nodeId)?.name ?? 'Node') : 'Free point'}
+            location={comments.draft.nodeId !== undefined ? (edit.nodeGeo(comments.draft.nodeId)?.name ?? 'Node') : comments.draft.prototype ? (comments.draft.prototype.label ?? placeName(comments.draft.prototype.id) ?? 'Prototype') : 'Free point'}
             x={cardPos(cam.x + comments.draft.x * cam.z, 0).x}
             y={cardPos(0, cam.y + comments.draft.y * cam.z).y}
             busy={comments.busy === true}

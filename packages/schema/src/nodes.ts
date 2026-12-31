@@ -48,7 +48,9 @@ import { NODE_ADDRESS_PATTERN } from './selection.js';
 // dimigrasi identitas (`@lakar/core` MIGRATIONS[19]).
 // v21 (spec-code-prototype) menambah `codePrototypes` opsional di dokumen: halaman HTML hidup tulisan agen di samping
 // board; dokumen v20 dimigrasi identitas (`@lakar/core` MIGRATIONS[20]).
-export const SCHEMA_VERSION = 21 as const;
+// v22 (spec-prototype-polish) menambah `prototype` opsional pada thread komentar: pin di elemen prototype kode; dokumen
+// v21 dimigrasi identitas (`@lakar/core` MIGRATIONS[21]).
+export const SCHEMA_VERSION = 22 as const;
 
 // ---------------------------------------------------------------------------
 // Primitif
@@ -1022,16 +1024,36 @@ export const CommentFixRequest = z
   .strict();
 export type CommentFixRequest = z.infer<typeof CommentFixRequest>;
 
+/** Panjang maksimum selektor CSS dan label elemen pada pin prototype. */
+export const PROTOTYPE_SELECTOR_MAX = 500;
+export const PROTOTYPE_LABEL_MAX = 80;
+const Fraction = z.number().min(0).max(1);
+
+/**
+ * Jangkar komentar di prototype kode (v22): `selector` = elemen di halamannya (tanpa selector = prototype itu sendiri),
+ * `label` = nama elemen saat komentar dibuat, `at` = titik pin relatif kotak elemen/prototype (0–1, default kiri-atas).
+ */
+export const CommentPrototype = z
+  .object({
+    id: Id,
+    selector: z.string().min(1).max(PROTOTYPE_SELECTOR_MAX).optional(),
+    label: z.string().min(1).max(PROTOTYPE_LABEL_MAX).optional(),
+    at: z.tuple([Fraction, Fraction]).optional(),
+  })
+  .strict();
+export type CommentPrototype = z.infer<typeof CommentPrototype>;
+
 /**
  * Thread komentar di canvas: `nodeId` = pin di layer (komentar mengikuti layer itu di UI), tanpa `nodeId` = pin
  * bebas. `x,y` selalu disimpan dalam koordinat halaman — untuk pin layer ini posisi pin saat komentar dibuat
- * (fallback bila layer dihapus/dipindah). `resolvedAt` ada hanya saat `status:'resolved'`.
+ * (fallback bila layer dihapus/dipindah). `prototype` (v22) = pin di prototype kode, tidak bersama `nodeId`. `resolvedAt` ada hanya saat `status:'resolved'`.
  */
 export const CommentThread = z
   .object({
     id: Id,
     pageId: Id,
     nodeId: Id.optional(),
+    prototype: CommentPrototype.optional(),
     x: z.number().finite(),
     y: z.number().finite(),
     status: z.enum(['open', 'resolved']),
