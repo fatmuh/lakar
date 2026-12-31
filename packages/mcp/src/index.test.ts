@@ -237,6 +237,8 @@ function fakeDaemon() {
       if (body.targetId === 'Zzzzzzzz') return send(404, { ok: false, error: { code: 'NOT_FOUND', message: 'target Zzzzzzzz tidak ada', hint: 'pakai ID dari list_boards', retryable: false } });
       return send(200, { ok: true, data: { docId: 'Dddddddd', slug: 'a', rev: 7, created: [{ id: 'Wwwwwwww', name: 'Frame', path: ['Home', 'Frame'] }], rootIds: ['Wwwwwwww'], createdNodes: [{ id: 'Wwwwwwww', type: 'frame', name: 'Frame' }], boards: ['Bbbbbbbb'], report: { kind: 'write-html', layers: 1, autoLayout: 1, texts: 0, images: 0, vectors: 0, clones: 0, dropped: [{ kind: 'property', name: 'margin', value: '0 auto', path: '/div[1]', reason: 'individual margins are not represented' }] }, target: { slug: 'a', name: 'a', boardIds: ['Bbbbbbbb'] } } });
     }
+    if (req.url === '/viewer/code-prototypes/write') return send(200, { ok: true, data: { docId: 'Dddddddd', slug: 'a', rev: 8, created: true, prototype: { id: 'Pppppppp', name: 'Hero' } } });
+    if (req.url === '/viewer/code-prototypes/screenshot') return send(200, { ok: true, data: { id: 'Pppppppp', name: 'Hero', width: 390, height: 844, scrollHeight: 2000, console: ['error: boom'], mimeType: 'image/png', png: 'cG5n' } });
     if (req.url === '/viewer/import-url') {
       if (body.url === 'http://127.0.0.1/') return send(400, { ok: false, error: { code: 'SCHEMA_INVALID', message: 'alamat non-publik ditolak (127.0.0.1)', hint: 'pakai URL http(s) publik', retryable: false } });
       return send(200, { ok: true, data: { docId: 'Dddddddd', slug: 'a', rev: 6, created: [{ id: 'Iiiiiiii', name: 'Cool Site', path: ['Cool Site'] }], nodeId: 'Pppppppp', boardId: 'Iiiiiiii', boards: ['Iiiiiiii'], report: { kind: 'html', layers: 3, scripts: 0, dropped: [] }, page: { url: body.url, finalUrl: body.url, title: 'Cool Site' }, target: { slug: 'a', name: 'a', boardIds: ['Iiiiiiii'] } } });
@@ -301,7 +303,7 @@ describe('@lakar/mcp', () => {
     const c = await connect(url);
     const { tools } = await c.listTools();
     expect(tools.map((t) => t.name).sort()).toEqual(
-      ['create_breakpoint', 'execute', 'export', 'export_code', 'export_svg', 'get_selection', 'icon_search', 'import_url', 'inspect', 'layout_check', 'list_animation_presets', 'list_boards', 'list_breakpoints', 'list_documents', 'list_fonts', 'import_image', 'set_selection', 'open_doc', 'paste', 'write_html', 'photo_search', 'read_skill', 'redo', 'screenshot', 'status', 'undo', 'visual_diff', 'fix_check', 'list_pages', 'get_current_page', 'switch_page', 'create_page', 'get_page_tree', 'list_comments', 'add_comment', 'reply_to_comment', 'resolve_comment', 'delete_comment', 'fix_comment', 'analyze_colors', 'analyze_typography', 'analyze_clusters', 'set_breakpoint_overrides', 'set_keyframes', 'set_animation', 'set_interactions', 'get_interactions', 'list_flows', 'get_computed_styles', 'find_nodes', 'list_tokens'].sort(),
+      ['create_breakpoint', 'execute', 'export', 'export_code', 'export_svg', 'get_selection', 'icon_search', 'import_url', 'inspect', 'layout_check', 'list_animation_presets', 'list_boards', 'list_breakpoints', 'list_documents', 'list_fonts', 'import_image', 'set_selection', 'open_doc', 'paste', 'write_html', 'write_prototype', 'read_prototype', 'delete_prototype', 'screenshot_prototype', 'photo_search', 'read_skill', 'redo', 'screenshot', 'status', 'undo', 'visual_diff', 'fix_check', 'list_pages', 'get_current_page', 'switch_page', 'create_page', 'get_page_tree', 'list_comments', 'add_comment', 'reply_to_comment', 'resolve_comment', 'delete_comment', 'fix_comment', 'analyze_colors', 'analyze_typography', 'analyze_clusters', 'set_breakpoint_overrides', 'set_keyframes', 'set_animation', 'set_interactions', 'get_interactions', 'list_flows', 'get_computed_styles', 'find_nodes', 'list_tokens'].sort(),
     );
     expect(SERVER_VERSION).toBe(LAKAR_VERSION);
     expect(c.getServerVersion()?.version).toBe(LAKAR_VERSION);
@@ -591,6 +593,21 @@ describe('@lakar/mcp', () => {
     const bad = await c.callTool({ name: 'write_html', arguments: { html, targetId: 'Zzzzzzzz' } });
     expect(bad.isError).toBe(true);
     expect((bad.content as any)[0].text).toContain('target Zzzzzzzz tidak ada');
+  });
+
+  it('write_prototype / screenshot_prototype → route code-prototypes; gambar + console terbaca agen', async () => {
+    const c = await connect(url);
+    fake.seen.length = 0;
+    const w = await c.callTool({ name: 'write_prototype', arguments: { html: '<h1>Hi</h1>', sourceId: 'Bbbbbbbb' } });
+    expect(JSON.parse((w.content as any)[0].text)).toMatchObject({ rev: 8, prototype: { id: 'Pppppppp' } });
+    const s = await c.callTool({ name: 'screenshot_prototype', arguments: { id: 'Pppppppp', width: 390, click: ['#faq'] } });
+    expect((s.content as any)[0]).toEqual({ type: 'image', data: 'cG5n', mimeType: 'image/png' });
+    expect(JSON.parse((s.content as any)[1].text)).toMatchObject({ console: ['error: boom'], scrollHeight: 2000 });
+    expect((s.content as any)[1].text).not.toContain('cG5n');
+    expect(fake.seen.filter((x) => x.path.startsWith('/viewer/code-prototypes/')).map((x) => [x.path, x.body])).toEqual([
+      ['/viewer/code-prototypes/write', { html: '<h1>Hi</h1>', sourceId: 'Bbbbbbbb' }],
+      ['/viewer/code-prototypes/screenshot', { id: 'Pppppppp', width: 390, click: ['#faq'] }],
+    ]);
   });
 
   it('import_url → POST /viewer/import-url dalam sesi; argumen diteruskan tanpa undefined; teks JSON; error terformat (epic adopsi open-pencil story 8)', async () => {
@@ -1045,7 +1062,7 @@ describe('@lakar/mcp', () => {
       const r = await c2.callTool({ name: 'execute', arguments: { code: '1' } });
       expect(r.isError).toBe(true);
       expect((r.content as any)[0].text).toContain('http://127.0.0.1:1');
-      expect((await c2.listTools()).tools).toHaveLength(51);
+      expect((await c2.listTools()).tools).toHaveLength(55);
     } finally {
       await c2.close();
       await deadTransport.close();

@@ -63,6 +63,7 @@ import { registerOpsRoutes } from './ops.js';
 import { AgentSteps, registerAgentUndoRoutes } from './agent-undo.js';
 import { registerFixCheckRoutes } from './fix-check.js';
 import { registerPasteRoutes, type HtmlSnapshotter } from './paste.js';
+import { registerCodePrototypeRoutes, type PrototypeShooter } from './code-prototypes.js';
 import { registerWriteHtmlRoutes } from './write-html.js';
 import { registerUrlImportRoutes } from './url-import.js';
 import type { PageFetch } from './url-fetch.js';
@@ -1184,6 +1185,17 @@ export function buildServer({
     fonts: (family) => fonts.entry(family),
     dataDir: config.dataDir,
     agentSteps,
+  });
+  // Prototype kode di canvas (spec-code-prototype): tulis lewat op core, potret di browser terisolasi.
+  registerCodePrototypeRoutes(app, {
+    docs,
+    store,
+    docLocks,
+    sessions,
+    rooms,
+    agentSteps,
+    ...(typeof (render as Partial<PrototypeShooter>).shootPrototype === 'function' ? { shooter: render as unknown as PrototypeShooter } : {}),
+    asset: async (sha) => (await readAsset(config.dataDir, sha)) ?? (await photos.remoteAsset(sha)),
   });
   // Impor halaman dari URL (epic adopsi open-pencil story 8): fetch anti-SSRF + snapshotter yang sama dengan paste.
   registerUrlImportRoutes(app, {

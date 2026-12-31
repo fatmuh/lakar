@@ -231,17 +231,21 @@ describe('DELETE /viewer/docs/:slug/pages/:pageId', () => {
       const code = [0, 1].map((i) => `add('${p2.pageId}',{type:'board',name:'B${i}',x:${i * 500},y:0,width:390,height:844,screen:'mobile'})`).join(';');
       const ex = await t.post('/execute', { code, description: 'dua board di halaman dua' }, { 'x-lakar-session': s });
       expect(ex.statusCode, ex.body).toBe(200);
+      const proto = await t.post(`/viewer/docs/${slug}/ops`, { ops: [{ op: 'addCodePrototype', prototype: { id: 'Proto001', pageId: p2.pageId, name: 'P', x: 0, y: 900, width: 390, height: 844, html: '<p>a</p>' } }] });
+      expect(proto.statusCode, proto.body).toBe(200);
       const before = await t.doc(slug);
       expect(before.pages[1]!.children.map((b) => b.name)).toEqual(['B0', 'B1']);
       const r = await t.del(`/viewer/docs/${slug}/pages/${p2.pageId}`);
       expect(r.statusCode, r.body).toBe(200);
       expect(r.json().data).toEqual({ slug, rev: before.rev + 1, pageId: p2.pageId });
       const after = await t.doc(slug);
+      expect(after.codePrototypes).toEqual([]);
       expect(after.pages).toHaveLength(1);
       expect((await t.history(slug)).at(-1).description).toBe('Deleted page "Page 2"');
       const rs = await t.post(`/viewer/docs/${slug}/restore`, { rev: before.rev });
       expect(rs.statusCode, rs.body).toBe(200);
       const restored = await t.doc(slug);
+      expect(restored.codePrototypes).toEqual(before.codePrototypes);
       expect(restored.pages).toEqual(before.pages);
     } finally {
       await t.app.close();

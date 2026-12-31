@@ -96,6 +96,7 @@ export function EditMenu({
   onAction,
   onClose,
   onExportCode,
+  onCreatePrototype,
   onAddComment,
   onSection,
   clipboard,
@@ -109,6 +110,8 @@ export function EditMenu({
   onClose: () => void;
   /** undefined = item Export code… disembunyikan; null = tampil nonaktif (seleksi lebih dari satu node). */
   onExportCode?: (() => void) | null | undefined;
+  /** Create prototype (spec-code-prototype): salin prompt agen untuk board terpilih; undefined = item disembunyikan. */
+  onCreatePrototype?: (() => void) | undefined;
   /** Section board (spec-section-groups): nama section bersama board terpilih (null = campuran/tanpa) + setter. */
   onSection?: { current: string | null; set: (name: string | null) => void } | undefined;
   /** Copy/Paste di kepala menu (paritas Figma). `copy` null = nonaktif (tanpa seleksi). */
@@ -332,9 +335,18 @@ export function EditMenu({
             </button>
           </div>
         )}
-        {onExportCode !== undefined && (
+        {onCreatePrototype && (
           <div className="menu-group" role="none">
             <div className="menu-separator" role="separator" />
+            <button type="button" role="menuitem" className="menu-item" title="Copy a prompt that asks your agent to build a live prototype" onMouseEnter={() => setSub(undefined)} onClick={() => (onClose(), onCreatePrototype())}>
+              <Icon name="play" size={15} />
+              <span className="menu-label">Create prototype</span>
+            </button>
+          </div>
+        )}
+        {onExportCode !== undefined && (
+          <div className="menu-group" role="none">
+            {!onCreatePrototype && <div className="menu-separator" role="separator" />}
             <button
               type="button"
               role="menuitem"

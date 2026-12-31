@@ -20,6 +20,8 @@ const viewerPublic = join(here, '..', '..', 'viewer', 'public');
 for (const f of ['favicon.svg', 'favicon.ico', 'apple-touch-icon.png']) copyFileSync(join(viewerPublic, f), join(out, f));
 // Skrip tema pra-render (file statis, bukan inline — CSP tanpa 'unsafe-inline').
 copyFileSync(join(here, '..', 'static', 'theme-boot.js'), join(out, 'theme-boot.js'));
+// Halaman kosong iframe prototype kode (disajikan di `/r/_prototype` dengan CSP sendiri, lakar-cloud Caddyfile.web).
+copyFileSync(join(here, '..', 'static', 'prototype-frame.html'), join(out, 'prototype-frame.html'));
 
 // ---- font ----
 const families = [];

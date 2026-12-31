@@ -18,6 +18,8 @@ import {
   LakarError,
   NodeInput,
   OVERRIDABLE_PROPS,
+  CODE_PROTOTYPES_MAX,
+  CodePrototype,
   Page,
   RESET_OVERRIDE_SCOPES,
   TokenDef,
@@ -79,7 +81,10 @@ export type OpKind =
   | 'removePage'
   | 'renamePage'
   | 'setPageBackground'
-  | 'movePage';
+  | 'movePage'
+  | 'addCodePrototype'
+  | 'updateCodePrototype'
+  | 'removeCodePrototype';
 
 /**
  * Hasil commit. `entry === null` berarti tidak ada op yang sukses: tidak ada revisi baru, `doc` adalah
@@ -165,6 +170,12 @@ export interface Transaction {
   setPageBackground(id: unknown, background: unknown): void;
   /** Pindahkan halaman `id` ke posisi `index` (0..jumlah-1); halaman lain bergeser. Inversnya movePage ke indeks lama. */
   movePage(id: unknown, index: unknown): void;
+  /** Tambah prototype kode (v21) utuh; ID di payload harus belum dipakai, `pageId` harus ada. Inversnya hapus. */
+  addCodePrototype(prototype: unknown): string;
+  /** Patch prototype kode `id`; `id`/`pageId` tidak bisa diubah. Inversnya nilai lama kunci yang berubah. */
+  updateCodePrototype(id: unknown, patch: unknown): void;
+  /** Hapus prototype kode `id`. Inversnya `addCodePrototype`. */
+  removeCodePrototype(id: unknown): void;
   /**
    * Salinan kerja hidup (melihat op yang sudah sukses di transaksi ini). Hanya-baca menurut kontrak:
    * pemanggil tidak boleh memutasinya. Melempar bila transaksi sudah ditutup.
@@ -459,6 +470,23 @@ function renameRefs(value: unknown, from: string, to: string): number {
   let n = 0;
   for (const k of keys) n += renameRefs(value[k], from, to);
   return n;
+}
+
+const CODE_PROTOTYPE_HINT =
+  'prototype kode: {id, pageId, name, x, y, width, height, html, sourceId?}; html = satu dokumen HTML mandiri (CSS dan JS di dalamnya)';
+const CODE_PROTOTYPE_PATCH_KEYS = ['name', 'x', 'y', 'width', 'height', 'html', 'sourceId'] as const;
+
+/** Ganti daftar prototype kode; daftar kosong menghapus kuncinya. */
+function setCodePrototypes(w: Doc, list: CodePrototype[]): void {
+  if (list.length) w.codePrototypes = list;
+  else delete w.codePrototypes;
+}
+
+function codePrototypeAt(w: Doc, opName: OpKind, id: unknown): { list: CodePrototype[]; i: number } {
+  const list = w.codePrototypes ?? [];
+  const i = list.findIndex((p) => p.id === id);
+  if (i < 0) throw new LakarError('NOT_FOUND', `${opName}: prototype ${JSON.stringify(id) ?? 'undefined'} tidak ada`, { hint: 'pakai id dari read_prototype tanpa argumen' });
+  return { list, i };
 }
 
 const TOKEN_MODES_HINT = 'setTokenModes(["light","dark"]): nama mode [a-z0-9-] (maks 32), minimal satu, tanpa duplikat, elemen pertama = default; null menghapus tokenModes';
@@ -1496,6 +1524,60 @@ export function beginTransaction(doc: Doc, opts: TransactionOptions): Transactio
         }
         // Invers menyimpan isi halaman + posisi (undo memulihkan utuh di tempat yang sama).
         undo({ op: 'insertPage', page: host.structuredClone(page), index: i });
+        // Prototype kode halaman ini ikut dihapus; dipulihkan sesudah halamannya ada lagi.
+        const gone = (w.codePrototypes ?? []).filter((p) => p.pageId === pid);
+        if (gone.length) {
+          setCodePrototypes(w, w.codePrototypes!.filter((p) => p.pageId !== pid));
+          for (const p of gone) undo({ op: 'addCodePrototype', prototype: { ...p } });
+        }
+      });
+    },
+
+    addCodePrototype(raw) {
+      return op('addCodePrototype', (w, undo) => {
+        const r = CodePrototype.safeParse(raw);
+        if (!r.success) throw new LakarError('SCHEMA_INVALID', zodToLakarError(r.error, 'addCodePrototype').message, { hint: CODE_PROTOTYPE_HINT });
+        const list = w.codePrototypes ?? [];
+        if (list.length >= CODE_PROTOTYPES_MAX) {
+          throw new LakarError('SCHEMA_INVALID', `addCodePrototype: dokumen sudah punya ${list.length} prototype (maks ${CODE_PROTOTYPES_MAX})`, { hint: 'hapus prototype yang tidak dipakai dulu' });
+        }
+        if (!w.pages.some((p) => p.id === r.data.pageId)) {
+          throw new LakarError('SCHEMA_INVALID', `addCodePrototype: halaman ${r.data.pageId} tidak ada`, { hint: 'pakai id halaman dari list_pages' });
+        }
+        if (collectIds(w).includes(r.data.id)) {
+          throw new LakarError('CONFLICT', `addCodePrototype: ID ${r.data.id} sudah dipakai di dokumen`, { hint: 'prototype dengan ID ini sudah ada; muat ulang dokumen' });
+        }
+        ids.reserve(r.data.id);
+        setCodePrototypes(w, [...list, r.data]);
+        undo({ op: 'removeCodePrototype', id: r.data.id });
+        return r.data.id;
+      });
+    },
+
+    updateCodePrototype(id, patch) {
+      op('updateCodePrototype', (w, undo) => {
+        const { list, i } = codePrototypeAt(w, 'updateCodePrototype', id);
+        if (!isPlainObject(patch) || Object.keys(patch).some((k) => !(CODE_PROTOTYPE_PATCH_KEYS as readonly string[]).includes(k))) {
+          throw new LakarError('SCHEMA_INVALID', `updateCodePrototype: patch harus objek berisi ${CODE_PROTOTYPE_PATCH_KEYS.join('/')}`, { hint: CODE_PROTOTYPE_HINT });
+        }
+        const old = list[i]!;
+        const merged: Record<string, unknown> = { ...old, ...patch };
+        if (merged.sourceId === null) delete merged.sourceId;
+        const r = CodePrototype.safeParse(merged);
+        if (!r.success) throw new LakarError('SCHEMA_INVALID', zodToLakarError(r.error, 'updateCodePrototype').message, { hint: CODE_PROTOTYPE_HINT });
+        const revert: Record<string, unknown> = {};
+        for (const k of CODE_PROTOTYPE_PATCH_KEYS) if (old[k] !== r.data[k]) revert[k] = old[k] ?? null;
+        if (!Object.keys(revert).length) return;
+        undo({ op: 'updateCodePrototype', id: old.id, patch: revert });
+        setCodePrototypes(w, list.with(i, r.data));
+      });
+    },
+
+    removeCodePrototype(id) {
+      op('removeCodePrototype', (w, undo) => {
+        const { list, i } = codePrototypeAt(w, 'removeCodePrototype', id);
+        undo({ op: 'addCodePrototype', prototype: { ...list[i]! } });
+        setCodePrototypes(w, list.filter((_, j) => j !== i));
       });
     },
 

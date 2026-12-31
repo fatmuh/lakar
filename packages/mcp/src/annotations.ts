@@ -49,6 +49,11 @@ export const TOOL_EFFECTS = {
   paste: 'write',
   // Menulis HTML sebagai layer baru; mode replace dapat menghapus node yang dipilih.
   write_html: 'destructive',
+  // Prototype kode di canvas: menulis ulang HTML/JS prototype yang sudah ada; menghapusnya.
+  write_prototype: 'destructive',
+  read_prototype: 'read',
+  delete_prototype: 'destructive',
+  screenshot_prototype: 'read',
   // Menambah satu board berisi hasil impor; fetch http(s) hanya atas permintaan eksplisit (anti-SSRF di daemon).
   import_url: 'write',
   // Menulis PNG di <dataDir>/exports/, bukan isi desain.

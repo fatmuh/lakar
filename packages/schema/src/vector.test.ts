@@ -18,8 +18,8 @@ const message = (node: Record<string, unknown>) => {
 };
 
 describe('skema v6: vektor (AD-14)', () => {
-  it('SCHEMA_VERSION 20 (v6 + … + variant set + animasi)', () => {
-    expect(SCHEMA_VERSION).toBe(20);
+  it('SCHEMA_VERSION 21 (v6 + … + variant set + animasi)', () => {
+    expect(SCHEMA_VERSION).toBe(21);
   });
 
   it('path dengan semua atribut bertipe dan allowlist svg valid (dokumen dan NodeInput)', () => {

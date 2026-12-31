@@ -255,6 +255,8 @@ export function registerPageRoutes(app: FastifyInstance, { docs, store, docLocks
       const i = pageIndexOf(doc, slug, pageId);
       if (doc.pages.length === 1) throw new LakarError('CONFLICT', `halaman ${pageId} adalah satu-satunya halaman ${slug}`, { hint: 'dokumen butuh setidaknya satu halaman' });
       const [page] = doc.pages.splice(i, 1);
+      // Sama dengan op `removePage`: prototype kode halaman itu ikut hilang.
+      if (doc.codePrototypes) doc.codePrototypes = doc.codePrototypes.filter((p) => p.pageId !== pageId);
       return { mutation: { next: doc, description: `Deleted page ${JSON.stringify(page!.name)}` }, pageId };
     }, originOf(req.headers));
     return reply.code(200).send({ ok: true, data });

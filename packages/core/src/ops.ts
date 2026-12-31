@@ -30,6 +30,9 @@ const OP_KEYS: Record<DocOpKind, { required: readonly string[]; optional: readon
   renamePage: { required: ['id', 'name'], optional: [] },
   setPageBackground: { required: ['id', 'background'], optional: [] },
   movePage: { required: ['id', 'index'], optional: [] },
+  addCodePrototype: { required: ['prototype'], optional: [] },
+  updateCodePrototype: { required: ['id', 'patch'], optional: [] },
+  removeCodePrototype: { required: ['id'], optional: [] },
 };
 
 const OPS_HINT =
@@ -165,6 +168,15 @@ export function applyOps(tx: Transaction, ops: unknown): ApplyOpsResult {
           break;
         case 'movePage':
           tx.movePage(addr(o.id) as string, o.index);
+          break;
+        case 'addCodePrototype':
+          tx.addCodePrototype(o.prototype);
+          break;
+        case 'updateCodePrototype':
+          tx.updateCodePrototype(o.id, o.patch);
+          break;
+        case 'removeCodePrototype':
+          tx.removeCodePrototype(o.id);
           break;
       }
       if ((o.op === 'add' || o.op === 'duplicate' || o.op === 'detach') && o.ref !== undefined && id !== undefined) refs[o.ref] = id;
@@ -307,6 +319,19 @@ export function recordOps(tx: Transaction): { tx: Transaction; ops: DocOp[]; loc
     movePage(id, index) {
       tx.movePage(id, index);
       ops.push({ op: 'movePage', id: remap(String(id)), index: index as number });
+    },
+    addCodePrototype(prototype) {
+      const id = tx.addCodePrototype(prototype);
+      ops.push({ op: 'addCodePrototype', prototype: prototype as Record<string, unknown> });
+      return id;
+    },
+    updateCodePrototype(id, patch) {
+      tx.updateCodePrototype(id, patch);
+      ops.push({ op: 'updateCodePrototype', id: String(id), patch: patch as Record<string, unknown> });
+    },
+    removeCodePrototype(id) {
+      tx.removeCodePrototype(id);
+      ops.push({ op: 'removeCodePrototype', id: String(id) });
     },
     view: () => tx.view(),
     commit: (description) => tx.commit(description),
