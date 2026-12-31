@@ -8982,9 +8982,9 @@ button.panel-tab:hover {
 .comment-avatar {
   --who: var(--avatar);
 }
-.comment-pin.agent,
-.comment-avatar.agent {
-  --who: var(--agent);
+.comment-pin.lakar,
+.comment-avatar.lakar {
+  --who: var(--agent-lakar);
 }
 .comment-pin.codex,
 .comment-avatar.codex {

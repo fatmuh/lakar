@@ -79,6 +79,11 @@ describe('tanpa oranye (spec-no-orange)', () => {
     expect(css.toLowerCase()).not.toContain('f97316');
     expect([...PEER_COLORS]).not.toContain('lakar');
   });
+
+  it('setiap warna agen punya kelas pin komentar (tanpa kelas → hijau pengguna)', () => {
+    const css = readFileSync(new URL('./app.css', import.meta.url), 'utf8');
+    for (const c of AGENT_COLORS) expect(css).toContain(`.comment-pin.${c},`);
+  });
 });
 
 describe('scan dan build (spec-agent-scan-build)', () => {
