@@ -15,8 +15,8 @@ const codeOf = (input: unknown) => {
 const mesh6 = ['#0B1020', '#123B2A', '#0B1020', '#22C55E', '#0EA5E9', '#0B1020'];
 
 describe('skema v2: fill efek', () => {
-  it('SCHEMA_VERSION 22 (v2 dimigrasi lewat @lakar/core)', () => {
-    expect(SCHEMA_VERSION).toBe(22);
+  it('SCHEMA_VERSION 23 (v2 dimigrasi lewat @lakar/core)', () => {
+    expect(SCHEMA_VERSION).toBe(23);
   });
 
   it.each([

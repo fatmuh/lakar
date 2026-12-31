@@ -24,6 +24,9 @@ dunce = "1"
 tauri-plugin-opener = "~2.5.5"
 tauri-plugin-dialog = "~2.8.4"
 
+[dev-dependencies]
+tauri = { version = "2.12", features = ["test"] }
+
 [profile.release]
 codegen-units = 1
 lto = true

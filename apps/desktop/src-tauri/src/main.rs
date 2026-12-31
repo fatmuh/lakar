@@ -329,6 +329,12 @@ fn start_daemon(app: &AppHandle) {
         Err(e) => return set_phase(&inner, generation, Phase::Failed, e),
     };
     let port = pick_port(&paths.port_file);
+    // Port yang sama sesudah restart sudah berizin.
+    if inner.lock().unwrap().port != port {
+        if let Err(e) = app.add_capability(viewer_capability(port)) {
+            return set_phase(&inner, generation, Phase::Failed, format!("izin viewer gagal dipasang: {e}"));
+        }
+    }
     let mut cmd = Command::new(&paths.node);
     cmd.arg(&paths.daemon_main)
         .env("LAKAR_PORT", port.to_string())
@@ -446,6 +452,13 @@ fn watch_startup(app: AppHandle, inner: Arc<Mutex<Inner>>, generation: u64, port
         }
     }
     supervise(&app, &inner, generation);
+}
+
+/// Izin viewer (`capabilities/viewer-window.json`) untuk lakard di `port` saja. Berkasnya memakai port `*`; dipasang saat
+/// runtime karena aplikasi lain di 127.0.0.1 bisa tampil di dalam viewer (spec-app-preview), dan di Windows skrip Tauri
+/// ikut masuk ke iframe.
+fn viewer_capability(port: u16) -> String {
+    include_str!("../capabilities/viewer-window.json").replace("http://127.0.0.1:*", &daemon_url(port))
 }
 
 /// Setelah siap: bila lakard berhenti tiba-tiba, tampilkan layar mulai dengan pesan gagal (tombol Restart).
@@ -941,6 +954,36 @@ mod tests {
             "dialog:allow-open",
         ]);
         assert_eq!(cap["permissions"], json!(expected));
+    }
+
+    /// Aplikasi yang tampil di canvas (spec-app-preview) bisa berada di 127.0.0.1 dengan port lain: tidak boleh memanggil
+    /// command apa pun, dan sebelum lakard mulai tidak ada halaman http yang boleh.
+    #[test]
+    fn viewer_capability_only_covers_the_daemon_port() {
+        use tauri::test::{get_ipc_response, mock_builder, INVOKE_KEY};
+        let app = mock_builder().build(tauri::generate_context!(test = true)).unwrap();
+        let win = WebviewWindowBuilder::new(&app, "main", Default::default()).build().unwrap();
+        let allowed = |url: &str| {
+            let res = get_ipc_response(
+                &win,
+                tauri::webview::InvokeRequest {
+                    cmd: "plugin:window|is_maximized".into(),
+                    callback: tauri::ipc::CallbackFn(0),
+                    error: tauri::ipc::CallbackFn(1),
+                    url: url.parse().unwrap(),
+                    body: tauri::ipc::InvokeBody::default(),
+                    headers: Default::default(),
+                    invoke_key: INVOKE_KEY.to_string(),
+                },
+            );
+            res.map_err(|e| e.to_string())
+        };
+        assert!(allowed("http://127.0.0.1:7466/app/").unwrap_err().contains("not allowed"));
+        app.add_capability(viewer_capability(7466)).unwrap();
+        assert!(allowed("http://127.0.0.1:7466/app/").is_ok());
+        for url in ["http://127.0.0.1:3000/", "http://127.0.0.1/app/", "http://localhost:7466/app/"] {
+            assert!(allowed(url).unwrap_err().contains("not allowed"), "{url}");
+        }
     }
 
     #[test]

@@ -67,6 +67,10 @@ const EXPORT_FILE: DesktopRoute = {
   what: 'ekspor ke folder lokal',
   hint: 'pakai POST /viewer/docs/:slug/export-download (unduhan browser)',
 };
+const APP_PREVIEW: DesktopRoute = {
+  what: 'aplikasi berjalan di canvas',
+  hint: 'alamat lokal hanya terjangkau dari komputer pengguna; buka file ini di aplikasi desktop Lakar',
+};
 
 /**
  * Route khusus desktop (AD-C3) → 501 `NOT_SUPPORTED` di workspace cloud. Kunci = `METHOD pola-route` fastify
@@ -86,6 +90,8 @@ export const DESKTOP_ONLY_ROUTES: ReadonlyMap<string, DesktopRoute> = new Map([
   ['POST /viewer/auth/logout', SIGN_IN],
   ['GET /viewer/auth/callback', SIGN_IN],
   ['POST /viewer/docs/:slug/export-file', EXPORT_FILE],
+  ['GET /viewer/app-frame', APP_PREVIEW],
+  ['POST /viewer/app-check', APP_PREVIEW],
 ]);
 
 /** Gerbang terpusat workspace cloud: satu hook `onRequest` menjawab route `DESKTOP_ONLY_ROUTES` dengan 501. */

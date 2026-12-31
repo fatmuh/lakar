@@ -136,7 +136,10 @@ import { nextWorkingExpiry, workingMarks } from './agentWorking';
 import { sheetForTab, type SheetState } from './sheet';
 import { requestCloseTab } from './tabs';
 import { getCamera, getViewState, saveCamera, saveViewState, type PanelTab } from './viewState';
-import { createPrototypePrompt } from './CodePrototypeLayer';
+import { createPrototypePrompt, duplicateSpot } from './CodePrototypeLayer';
+import { allowApp, appName, AppPreviewDialog } from './AppPreview';
+import { useCloudWorkspace } from './cloudWorkspace';
+import { newId } from './newId';
 import { CommentsPanel, fixPromptText, type CanvasComments } from './comments';
 import type { CommentThread } from './api';
 
@@ -491,6 +494,7 @@ export function Viewer({ slug }: { slug: string }) {
     setCssImportOpen(false);
     setDtcgImportOpen(false);
     setImportUrlOpen(false);
+    setAppDialog(undefined);
   }, [preview]);
   const offline = useOffline();
   /** Toast sisip/hapus/unggah: gagal, "Deleted …" + Undo, atau "Uploading image…". */
@@ -1623,6 +1627,10 @@ export function Viewer({ slug }: { slug: string }) {
   // invers ke tumpukan undo jendela ini, board dipilih, toast "Imported N layers from host" + Paste Report.
   const [importUrlOpen, setImportUrlOpen] = useState(false);
   const [importingUrl, setImportingUrl] = useState(false);
+  /** Dialog alamat aplikasi berjalan (spec-app-preview): tambah, atau ganti alamat prototype `edit`. */
+  const [appDialog, setAppDialog] = useState<{ edit?: CodePrototype } | undefined>(undefined);
+  const [revealPrototype, setRevealPrototype] = useState<string | undefined>(undefined);
+  const cloudWorkspace = useCloudWorkspace();
   const importPage = useCallback(
     async (body: Omit<ImportUrlBody, 'pageId'>) => {
       if (!editableRef.current) throw new Error('The document is read-only right now.');
@@ -2726,6 +2734,7 @@ export function Viewer({ slug }: { slug: string }) {
         },
       },
       { id: 'a:proto', label: 'Create prototype', group: 'Actions', hint: 'Copies a prompt', disabled: !editable || !!preview || !menuBoard, run: () => menuBoard && copyPrototypePrompt(menuBoard) },
+      ...(showApp ? [{ id: 'a:app', label: 'Show running app…', group: 'Actions' as const, disabled: !editable || !!preview, run: showApp }] : []),
       { id: 'v:shortcuts', label: 'Keyboard shortcuts', group: 'View', run: () => setShortcutsOpen(true) },
       { id: 'v:outline', label: 'Toggle outline mode', group: 'View', run: () => setOutline((o) => !o) },
       { id: 'v:comments', label: 'Show/hide comments', group: 'View', run: () => setCommentsHidden((h) => !h) },
@@ -2859,7 +2868,7 @@ export function Viewer({ slug }: { slug: string }) {
   /** Copy prompt = fallback manual: teks yang sama dengan pesan prompt daemon, ke clipboard + toast. */
   const copyFixPrompt = (t: CommentThread) => {
     navigator.clipboard
-      .writeText(fixPromptText(slug, t))
+      .writeText(fixPromptText(slug, t, undefined, latestDoc.codePrototypes?.find((p) => p.id === t.prototype?.id)?.url))
       .then(
         () => setToastState({ message: 'Fix prompt copied to clipboard', kind: 'info' }),
         () => setToast('Couldn’t copy to the clipboard. Select the text and copy it manually.'),
@@ -2871,6 +2880,24 @@ export function Viewer({ slug }: { slug: string }) {
       () => setToastState({ message: 'Prompt copied. Paste it to your agent.', kind: 'info' }),
       () => setToast('Couldn’t copy to the clipboard.'),
     );
+  };
+  /** Aplikasi berjalan butuh lakard di komputer ini: bukan klien web, bukan workspace cloud. */
+  const showApp = isWebHost() || cloudWorkspace !== false ? undefined : () => setAppDialog({});
+  const submitApp = ({ url, width, height }: { url: string; width: number; height: number }) => {
+    const old = appDialog?.edit;
+    allowApp(url);
+    if (old) {
+      const patch = { url, ...(old.url !== undefined && old.name === appName(old.url) ? { name: appName(url) } : {}) };
+      if (url !== old.url) void commitOps([{ op: 'updateCodePrototype', id: old.id, patch }], `Change address of ${old.name}`);
+      return;
+    }
+    if (!page) return;
+    const others = [...boards, ...(latestDoc.codePrototypes ?? []).filter((p) => p.pageId === page.id)];
+    const from = menuBoard ?? others[0];
+    const id = newId();
+    const prototype = { id, pageId: page.id, name: appName(url), ...(from ? duplicateSpot(from, others, { width, height }) : { x: 0, y: 0 }), width, height, url };
+    setRevealPrototype(id);
+    void commitOps([{ op: 'addCodePrototype', prototype }], `Show app ${prototype.name}`);
   };
   /** Opsi menu "Choose agent": nama harness agen Live pada dokumen ini (unik, urut). */
   const fixAgents = [...new Set(views.filter((v) => v.live).map((v) => whoOf(v.session)).filter((n): n is string => n !== undefined))].sort();
@@ -3210,7 +3237,7 @@ export function Viewer({ slug }: { slug: string }) {
                 </span>
               )}
             </span>
-            <AddLayerButton disabled={!editable} disabledReason={preview ? 'Not available while previewing a version' : 'lakard is offline'} hasBoard={realBoards.length > 0} onPick={onMenuInsert} onImportUrl={() => setImportUrlOpen(true)} />
+            <AddLayerButton disabled={!editable} disabledReason={preview ? 'Not available while previewing a version' : 'lakard is offline'} hasBoard={realBoards.length > 0} onPick={onMenuInsert} onImportUrl={() => setImportUrlOpen(true)} onShowApp={showApp} />
           </div>
           {pageKids.length === 0 ? <div className="muted-note">No layers yet</div> : <LayerTree key={page?.id} nodes={treeBoards} kinds={components?.kinds} missing={missingMasters} selectedId={selectedId} selectedIds={selection} selectedPath={selectedInfo} index={index} onSelect={select} onToggle={toggleSelect} onMenu={openLayerMenu} marks={preview ? undefined : marks} renaming={renaming} onRename={renameLayer} onRenameEnd={() => setRenaming(undefined)} onStartRename={editable && !preview ? setRenaming : undefined} onHover={setLayerHover} onDropLayer={editable && !preview ? dropLayer : undefined} onLayerState={editable && !preview ? toggleLayerState : undefined} peers={preview ? undefined : peerLayers} />}
         </div>
@@ -3300,6 +3327,9 @@ export function Viewer({ slug }: { slug: string }) {
         // Web client (app.lakar.dev): komentar belum didukung backend in-browser — tool Comment disembunyikan.
         onCommentAt={isWebHost() ? undefined : onCommentAt}
         onPrototypeError={isWebHost() ? undefined : askPrototypeFix}
+        onEditApp={showApp && ((p) => setAppDialog({ edit: p }))}
+        appsSupported={cloudWorkspace !== true}
+        revealPrototype={revealPrototype}
         overlay={
           <>
             <SidebarToggle side="left" collapsed={sidebars.collapsed.left} onToggle={() => toggleSidebar('left')} />
@@ -3480,6 +3510,7 @@ export function Viewer({ slug }: { slug: string }) {
           }
         />
       )}
+      {appDialog && <AppPreviewDialog initial={appDialog.edit?.url} onSubmit={submitApp} onClose={() => setAppDialog(undefined)} />}
       {importUrlOpen && <ImportUrlDialog busy={importingUrl} onSubmit={importPage} onClose={() => setImportUrlOpen(false)} />}
       {fileMenu && (
         <FileMenu

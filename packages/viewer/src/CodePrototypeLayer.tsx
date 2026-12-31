@@ -3,10 +3,12 @@
 // aplikasi, cookie, atau lakard. Diam = beku di posisi terakhir (`pause`); klik isi atau Play = jalan; Esc di dalam
 // halaman (`stop`) atau klik di luar = beku lagi. Seleksi lewat judul: geser, ubah ukuran, ganti nama, duplikat, hapus.
 // Error halaman tampil di bawahnya dengan aksi untuk agen; posisi elemen yang dikomentari dilaporkan ke Canvas
-// (spec-prototype-polish).
+// (spec-prototype-polish). Prototype ber-`url` menampilkan aplikasi yang sedang berjalan (`AppPreview.tsx`): tidak bisa
+// dibekukan dan Esc di dalamnya milik aplikasi, jadi klik di luar yang menghentikan.
 import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type RefObject } from 'react';
 import { CODE_PROTOTYPE_NAME_MAX, CODE_PROTOTYPE_SANDBOX, buildPrototypeDocument, parsePrototypeMessage, prototypeAssets, type CodePrototype, type CommentPrototype, type DocOp } from '@lakar/schema';
 import type { ToastState } from './AddLayer';
+import { AppScreen, appHost, openInBrowser, useAppState } from './AppPreview';
 import { copyText } from './copy';
 import { mod } from './EditMenu';
 import { Menu, type Item } from './FileMenu';
@@ -131,11 +133,11 @@ export function prototypePin(anchor: CommentPrototype, box: Box, rects: Prototyp
   return { x: box.x + cx, y: box.y + cy, hidden: cx !== x || cy !== y };
 }
 
-/** Tempat salinan `p`: di kanannya, melewati setiap objek yang tertimpa. */
-export function duplicateSpot(p: Box, others: readonly Box[]): { x: number; y: number } {
+/** Tempat kosong berukuran `size` di kanan `p`, melewati setiap objek yang tertimpa. */
+export function duplicateSpot(p: Box, others: readonly Box[], size: Pick<Box, 'width' | 'height'> = p): { x: number; y: number } {
   let x = p.x + p.width + GAP;
   for (;;) {
-    const hit = others.find((b) => x < b.x + b.width && x + p.width > b.x && p.y < b.y + b.height && p.y + p.height > b.y);
+    const hit = others.find((b) => x < b.x + b.width && x + size.width > b.x && p.y < b.y + b.height && p.y + size.height > b.y);
     if (!hit) return { x, y: p.y };
     x = hit.x + hit.width + GAP;
   }
@@ -171,6 +173,10 @@ export type PrototypeLayerProps = {
   handles?: RefObject<Map<string, PrototypeHandle>> | undefined;
   /** Minta agen memperbaiki error lewat komentar; `undefined` = komentar tidak tersedia (salin prompt saja). */
   onAskFix?: ((p: CodePrototype, message: string) => void) | undefined;
+  /** Ganti alamat prototype ber-`url`. */
+  onEditApp?: ((p: CodePrototype) => void) | undefined;
+  /** `false` = lakard tidak berjalan di komputer pengguna (workspace cloud). */
+  appsSupported?: boolean | undefined;
 };
 
 export function PrototypeLayer(props: PrototypeLayerProps) {
@@ -209,7 +215,7 @@ export function PrototypeLayer(props: PrototypeLayerProps) {
 const NO_SELECTORS: readonly string[] = [];
 const NO_RECTS: PrototypeAnchors['rects'] = {};
 
-function PrototypeFrame({ p, fresh, slug, cam, view, playing: playingId, onPlay, interactive, editable, selectedId, onSelect, onCommit, onToast, watch, onAnchors, handles, onAskFix, onDuplicate }: PrototypeLayerProps & { p: CodePrototype; fresh: boolean; onDuplicate: () => void }) {
+function PrototypeFrame({ p, fresh, slug, cam, view, playing: playingId, onPlay, interactive, editable, selectedId, onSelect, onCommit, onToast, watch, onAnchors, handles, onAskFix, onEditApp, appsSupported, onDuplicate }: PrototypeLayerProps & { p: CodePrototype; fresh: boolean; onDuplicate: () => void }) {
   const playing = playingId === p.id;
   const selected = selectedId === p.id;
   const canEdit = editable && onCommit !== undefined;
@@ -241,7 +247,10 @@ function PrototypeFrame({ p, fresh, slug, cam, view, playing: playingId, onPlay,
   useEffect(() => {
     if (near) setMounted(true);
   }, [near]);
-  const page = useSrcDoc(p.html, mounted);
+  const page = useSrcDoc(p.html ?? '', mounted && p.url === undefined);
+  const app = useAppState(p.url, mounted, nonce, appsSupported);
+  /** Isinya bisa dimainkan: halaman HTML, atau aplikasi yang sudah tersambung. */
+  const live = p.url === undefined || app.state.kind === 'ok';
   // Reveal: prototype baru, atau kodenya diganti selama canvas terbuka.
   const reveal = page !== undefined && (fresh || page.n > 1);
 
@@ -448,14 +457,23 @@ function PrototypeFrame({ p, fresh, slug, cam, view, playing: playingId, onPlay,
       () => onToast?.({ message, kind: 'info' }),
       () => onToast?.({ message: 'Couldn’t copy to the clipboard.', kind: 'error' }),
     );
+  const url = p.url;
   const items = (): Item[] => {
     const run = (fn: () => void) => () => {
       setMenu(undefined);
       fn();
     };
     return [
-      ...(canEdit ? [{ label: 'Copy prompt to update', icon: 'copy' as const, run: run(() => copy(updatePrototypePrompt(slug, p), 'Prompt copied. Paste it to your agent and add your change.')) }] : []),
-      { label: 'Copy code', icon: 'code', run: run(() => copy(p.html, 'Prototype code copied')) },
+      ...(url !== undefined
+        ? [
+            { label: 'Open in browser', icon: 'externalLink' as const, run: run(() => openInBrowser(url)) },
+            { label: 'Copy address', icon: 'copy' as const, run: run(() => copy(url, 'Address copied')) },
+            ...(canEdit && onEditApp ? [{ label: 'Change address…', icon: 'link' as const, run: run(() => onEditApp(p)) }] : []),
+          ]
+        : [
+            ...(canEdit ? [{ label: 'Copy prompt to update', icon: 'copy' as const, run: run(() => copy(updatePrototypePrompt(slug, p), 'Prompt copied. Paste it to your agent and add your change.')) }] : []),
+            { label: 'Copy code', icon: 'code' as const, run: run(() => copy(p.html ?? '', 'Prototype code copied')) },
+          ]),
       ...(canEdit
         ? [
             { label: 'Duplicate', icon: 'copy' as const, shortcut: mod('D'), run: run(onDuplicate) },
@@ -465,11 +483,12 @@ function PrototypeFrame({ p, fresh, slug, cam, view, playing: playingId, onPlay,
         : []),
     ];
   };
-  const full = w >= BAR_FULL;
+  // Lebar ponsel di zoom jauh: bar tetap lengkap, kalau tidak tombol kembali ke lebar penuh hilang.
+  const full = w >= BAR_FULL || (phone && wide);
   const shown = errors.slice(dismissed);
   return (
     <div className={`code-proto${playing ? ' playing' : ''}${selected ? ' selected' : ''}`} data-code-prototype={p.id} style={{ left, top, width: w, height: h }}>
-      <div className="code-proto-bar" style={{ width: Math.max(w, BAR_MIN) }}>
+      <div className="code-proto-bar" style={{ width: Math.max(w, phone && wide ? BAR_FULL : BAR_MIN) }}>
         {renaming ? (
           <input
             className="code-proto-rename canvas-overlay-ui"
@@ -490,8 +509,8 @@ function PrototypeFrame({ p, fresh, slug, cam, view, playing: playingId, onPlay,
             }}
           />
         ) : (
-          <div className="code-proto-name" title={p.name} {...drag(false)} onDoubleClick={() => canEdit && setRenaming(true)}>
-            <Icon name="code" size={12} />
+          <div className="code-proto-name" title={url !== undefined && appHost(url) !== p.name ? `${p.name} (${url})` : p.name} {...drag(false)} onDoubleClick={() => canEdit && setRenaming(true)}>
+            <Icon name={url !== undefined ? 'monitor' : 'code'} size={12} />
             <span>{p.name}</span>
           </div>
         )}
@@ -508,11 +527,11 @@ function PrototypeFrame({ p, fresh, slug, cam, view, playing: playingId, onPlay,
             </>
           )}
           {full && (
-            <button type="button" aria-label="Restart" title="Restart" onClick={() => setNonce((n) => n + 1)}>
+            <button type="button" aria-label={url !== undefined ? 'Reload' : 'Restart'} title={url !== undefined ? 'Reload' : 'Restart'} onClick={() => setNonce((n) => n + 1)}>
               <Icon name="rotateCcw" size={13} />
             </button>
           )}
-          <button ref={playBtn} type="button" className="play" aria-label={playing ? 'Pause' : 'Play'} title={playing ? 'Pause (Esc)' : 'Play'} onClick={() => onPlay(playing ? undefined : p.id)}>
+          <button ref={playBtn} type="button" className="play" aria-label={playing ? 'Pause' : 'Play'} title={url !== undefined ? (playing ? 'Stop using (click outside)' : 'Use app') : playing ? 'Pause (Esc)' : 'Play'} disabled={!live} onClick={() => onPlay(playing ? undefined : p.id)}>
             <Icon name={playing ? 'pause' : 'play'} size={13} />
           </button>
           <button
@@ -530,7 +549,25 @@ function PrototypeFrame({ p, fresh, slug, cam, view, playing: playingId, onPlay,
           </button>
         </div>
       </div>
-      <div key={page?.n} className={`code-proto-view${reveal ? ' reveal' : ''}`}>
+      <div
+        key={page?.n}
+        className={`code-proto-view${reveal ? ' reveal' : ''}`}
+        {...(live ? {} : { ...drag(false), onPointerDown: (e: ReactPointerEvent<HTMLElement>) => !(e.target as Element).closest('button') && start(e, false) })}
+      >
+        {url !== undefined && (
+          <AppScreen
+            url={url}
+            name={p.name}
+            state={app.state}
+            retry={app.retry}
+            frameKey={nonce}
+            frameRef={frame}
+            playing={playing}
+            onLoad={() => playingRef.current && frame.current?.focus({ preventScroll: true })}
+            style={{ width, height: box.height, transform: `scale(${cam.z})` }}
+            size={{ w, h }}
+          />
+        )}
         {page && (
           <iframe
             key={nonce}
@@ -544,19 +581,19 @@ function PrototypeFrame({ p, fresh, slug, cam, view, playing: playingId, onPlay,
             style={{ width, height: box.height, transform: `scale(${cam.z})` }}
           />
         )}
-        {!playing && (
+        {!playing && live && (
           <button
             type="button"
             className="code-proto-cover"
             data-prototype-cover={p.id}
-            aria-label={`Play ${p.name}`}
+            aria-label={`${url !== undefined ? 'Use' : 'Play'} ${p.name}`}
             onPointerDown={(e) => mine(e) && e.stopPropagation()}
             onClick={(e) => (interactive || e.detail === 0) && onPlay(p.id)}
           >
             {w >= 120 && h >= 80 && (
               <span>
                 <Icon name="play" size={12} />
-                Click to play
+                {url !== undefined ? 'Click to use' : 'Click to play'}
               </span>
             )}
           </button>

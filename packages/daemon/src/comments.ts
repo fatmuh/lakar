@@ -183,19 +183,27 @@ type Message = CommentThread['messages'][number];
  * menutup loop. Di-append sebagai pesan pengguna saat minta fix, dan disalin apa adanya oleh tombol Copy prompt
  * di aplikasi — bentuknya harus tetap sama dengan `fixPromptText` di `packages/viewer/src/comments.tsx`.
  */
-const fixPrompt = (slug: string, t: CommentThread, agent?: string): string =>
+const fixPrompt = (slug: string, t: CommentThread, agent?: string, appUrl?: string): string =>
   [
     `Fix request — Lakar document "${slug}"`,
     ...(agent !== undefined ? [`Agent: ${agent}`] : []),
     `Thread: ${t.id}`,
     ...(t.nodeId !== undefined ? [`Layer: ${t.nodeId}`] : []),
     ...(t.prototype ? [`Prototype: ${t.prototype.id}`] : []),
+    ...(appUrl !== undefined ? [`App: ${appUrl}`] : []),
     ...(t.prototype?.selector !== undefined ? [`Element: ${t.prototype.selector}${t.prototype.label !== undefined ? ` (${t.prototype.label})` : ''}`] : []),
     `Pin: (${t.x}, ${t.y})`,
     `Comment: ${t.messages[0]!.text}`,
-    ...(t.prototype ? ['Read the code with read_prototype, change it with write_prototype, and check it with screenshot_prototype.'] : []),
+    ...(appUrl !== undefined
+      ? ['This is a running app. Find the code in its project, change it there, and check it at that address.']
+      : t.prototype
+        ? ['Read the code with read_prototype, change it with write_prototype, and check it with screenshot_prototype.']
+        : []),
     'Apply the change, post progress via reply_to_comment, and close via fix_comment.',
   ].join('\n');
+
+/** Alamat aplikasi tempat thread dipin (spec-app-preview). */
+const appUrlOf = (doc: LakarDocument, t: CommentThread): string | undefined => t.prototype && doc.codePrototypes?.find((p) => p.id === t.prototype!.id)?.url;
 
 /**
  * Mutasi minta-fix (mailbox, spec-comment-to-fix): fixRequest `open` + pesan prompt (penulis `author`).
@@ -211,7 +219,7 @@ const mutateFixRequest =
     const at = new Date().toISOString();
     const fixRequest: FixRequest = { status: 'open', ...(agent !== undefined ? { agent } : {}), at };
     t.fixRequest = fixRequest;
-    const message: Message = { author, text: fixPrompt(slug, t, agent), at };
+    const message: Message = { author, text: fixPrompt(slug, t, agent, appUrlOf(doc, t)), at };
     t.messages.push(message);
     return { changed: true, description: `Requested fix for comment ${threadId}`, extra: { threadId, fixRequest, thread: t, message } };
   };

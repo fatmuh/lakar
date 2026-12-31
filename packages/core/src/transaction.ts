@@ -473,8 +473,8 @@ function renameRefs(value: unknown, from: string, to: string): number {
 }
 
 const CODE_PROTOTYPE_HINT =
-  'prototype kode: {id, pageId, name, x, y, width, height, html, sourceId?}; html = satu dokumen HTML mandiri (CSS dan JS di dalamnya)';
-const CODE_PROTOTYPE_PATCH_KEYS = ['name', 'x', 'y', 'width', 'height', 'html', 'sourceId'] as const;
+  'prototype kode: {id, pageId, name, x, y, width, height, html | url, sourceId?}; html = satu dokumen HTML mandiri (CSS dan JS di dalamnya), url = alamat http(s) aplikasi yang sedang berjalan';
+const CODE_PROTOTYPE_PATCH_KEYS = ['name', 'x', 'y', 'width', 'height', 'html', 'url', 'sourceId'] as const;
 
 /** Ganti daftar prototype kode; daftar kosong menghapus kuncinya. */
 function setCodePrototypes(w: Doc, list: CodePrototype[]): void {
@@ -1562,7 +1562,7 @@ export function beginTransaction(doc: Doc, opts: TransactionOptions): Transactio
         }
         const old = list[i]!;
         const merged: Record<string, unknown> = { ...old, ...patch };
-        if (merged.sourceId === null) delete merged.sourceId;
+        for (const k of ['html', 'url', 'sourceId']) if (merged[k] === null) delete merged[k];
         const r = CodePrototype.safeParse(merged);
         if (!r.success) throw new LakarError('SCHEMA_INVALID', zodToLakarError(r.error, 'updateCodePrototype').message, { hint: CODE_PROTOTYPE_HINT });
         const revert: Record<string, unknown> = {};

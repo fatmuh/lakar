@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { AppUrl, CodePrototype } from './nodes.js';
 import { buildPrototypeDocument, codePrototypeCsp, CODE_PROTOTYPE_SANDBOX, parsePrototypeMessage, prototypeAssets } from './code-prototype.js';
 
 const SHA = 'a'.repeat(64);
@@ -61,5 +62,19 @@ describe('parsePrototypeMessage (halaman tidak tepercaya)', () => {
     const before = out.slice(0, out.indexOf('<h1>')).split('\n').length - 1;
     expect(out).not.toContain('RUNTIME_LINES');
     expect(out).toContain(`e.lineno-${before};`);
+  });
+});
+
+describe('aplikasi berjalan (v23)', () => {
+  const base = { id: 'Proto001', pageId: 'Page0001', name: 'App', x: 0, y: 0, width: 800, height: 600 };
+  it('html ATAU url, tepat satu', () => {
+    expect(CodePrototype.safeParse({ ...base, url: 'http://localhost:3000/' }).success).toBe(true);
+    expect(CodePrototype.safeParse({ ...base, html: '<p>' }).success).toBe(true);
+    expect(CodePrototype.safeParse(base).success).toBe(false);
+    expect(CodePrototype.safeParse({ ...base, html: '<p>', url: 'http://localhost:3000/' }).success).toBe(false);
+  });
+  it('url hanya http(s) tanpa kredensial', () => {
+    for (const url of ['http://localhost:3000', 'https://a.example/x?y=a@b#z', 'http://[::1]:5173/']) expect(AppUrl.safeParse(url).success, url).toBe(true);
+    for (const url of ['javascript:alert(1)', 'file:///etc/passwd', 'data:text/html,x', 'http://user:pw@host/', 'http://host\\@evil/', 'localhost:3000', '']) expect(AppUrl.safeParse(url).success, url).toBe(false);
   });
 });

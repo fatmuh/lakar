@@ -54,17 +54,22 @@ export const pinPoint = (t: CommentThread, nodeBox: (id: string) => { x: number;
  * disalin apa adanya oleh tombol Copy prompt — bentuknya harus tetap sama dengan `fixPrompt` di
  * `packages/daemon/src/comments.ts`.
  */
-export const fixPromptText = (slug: string, t: CommentThread, agent?: string): string =>
+export const fixPromptText = (slug: string, t: CommentThread, agent?: string, appUrl?: string): string =>
   [
     `Fix request — Lakar document "${slug}"`,
     ...(agent !== undefined ? [`Agent: ${agent}`] : []),
     `Thread: ${t.id}`,
     ...(t.nodeId !== undefined ? [`Layer: ${t.nodeId}`] : []),
     ...(t.prototype ? [`Prototype: ${t.prototype.id}`] : []),
+    ...(appUrl !== undefined ? [`App: ${appUrl}`] : []),
     ...(t.prototype?.selector !== undefined ? [`Element: ${t.prototype.selector}${t.prototype.label !== undefined ? ` (${t.prototype.label})` : ''}`] : []),
     `Pin: (${t.x}, ${t.y})`,
     `Comment: ${t.messages[0]!.text}`,
-    ...(t.prototype ? ['Read the code with read_prototype, change it with write_prototype, and check it with screenshot_prototype.'] : []),
+    ...(appUrl !== undefined
+      ? ['This is a running app. Find the code in its project, change it there, and check it at that address.']
+      : t.prototype
+        ? ['Read the code with read_prototype, change it with write_prototype, and check it with screenshot_prototype.']
+        : []),
     'Apply the change, post progress via reply_to_comment, and close via fix_comment.',
   ].join('\n');
 

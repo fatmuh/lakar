@@ -1,6 +1,7 @@
 // Route baca untuk viewer (Viewer B slice 1): daftar dan isi dokumen di `/viewer/*`, aset statis hasil build
 // `packages/viewer` di `/app/*`. Route di file ini tidak menulis ke store atau salinan memori; route tulis viewer
 // (kelola file, Restore, unggah gambar) ada di `files.ts`, dan edit layer memakai `/execute` biasa.
+import { allowAppFrame } from './app-preview.js';
 import type { FastifyInstance } from 'fastify';
 import { readFile, stat } from 'node:fs/promises';
 import { extname, resolve, sep } from 'node:path';
@@ -78,6 +79,8 @@ export type ViewerRoutesOptions = {
    * route `/viewer/*` tetap jalan (spec-collab-cloud story 6).
    */
   serveStatic?: boolean;
+  /** Port daemon untuk izin membingkai aplikasi berjalan (spec-app-preview); tidak ada = fitur mati (workspace cloud). */
+  appFramePort?: () => number;
   /** Room `@lakar/sync` yang digabung (entri `remote` di daftar + replika untuk GET dokumen; story 5). */
   rooms?: RoomRegistry;
   /** Pencatat masalah non-fatal (file rusak dilewati). Default `console.warn`. */
@@ -203,7 +206,7 @@ export function historyMeta(history: readonly HistoryEntry[], sessions?: Session
   return { ...(first ? { createdAt: first.at } : {}), ...(client ? { lastClient: client } : {}), ...(agent ? { lastAgent: agent } : {}) };
 }
 
-export function registerViewerRoutes(app: FastifyInstance, { docs, store, sessions, checks, distDir, serveStatic = true, rooms, log = (m) => console.warn(m) }: ViewerRoutesOptions): void {
+export function registerViewerRoutes(app: FastifyInstance, { docs, store, sessions, checks, distDir, serveStatic = true, appFramePort, rooms, log = (m) => console.warn(m) }: ViewerRoutesOptions): void {
   const root = resolve(distDir);
   /** Ringkasan dokumen dari file per `slug@mtime`: file yang tidak berubah tidak di-parse ulang. */
   const cache = new Map<string, { mtimeMs: number; summary: ViewerDocSummary; docId: string; boardIds: string[] }>();
@@ -364,6 +367,11 @@ export function registerViewerRoutes(app: FastifyInstance, { docs, store, sessio
       const type = MIME[extname(target).toLowerCase()] ?? 'application/octet-stream';
       // Aset Vite ber-hash → immutable; index.html selalu divalidasi ulang.
       const cache = rel.startsWith('assets/') ? 'public, max-age=31536000, immutable' : 'no-cache';
+      if (type.startsWith('text/html')) {
+        // Aplikasi yang ditampilkan di canvas tidak bisa membingkai Lakar di dalam dirinya.
+        reply.header('content-security-policy', "frame-ancestors 'none'");
+        if (appFramePort) body = Buffer.from(allowAppFrame(body.toString('utf8'), appFramePort()));
+      }
       return reply.type(type).header('cache-control', cache).header('x-content-type-options', 'nosniff').send(body);
     });
   }
