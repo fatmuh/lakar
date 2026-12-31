@@ -64,26 +64,27 @@ describe('config cloud mode (env saja)', () => {
     expect(c).not.toHaveProperty('mcpPublicUrl');
   });
 
-  it('bind non-loopback tanpa token → Error yang menyebut LAKAR_WORKSPACE_TOKEN; dengan token → sah', () => {
-    for (const host of ['0.0.0.0', '::', '10.0.0.5']) {
-      expect(() => loadConfig({ LAKAR_HOST: host }), host).toThrow(/LAKAR_WORKSPACE_TOKEN/);
+  it('tanpa token LAKAR_HOST diabaikan (host terkunci, kompatibel mundur); dengan token → bind sesuai LAKAR_HOST', () => {
+    for (const host of ['0.0.0.0', '::', '10.0.0.5', '::1', 'localhost', 'bad host', 'example.com']) {
+      expect(loadConfig({ LAKAR_HOST: host }).host, host).toBe(HOST);
     }
     expect(loadConfig({ LAKAR_HOST: '0.0.0.0', LAKAR_WORKSPACE_TOKEN: TOKEN })).toMatchObject({ host: '0.0.0.0', workspaceToken: TOKEN });
     expect(loadConfig({ LAKAR_HOST: '[::]', LAKAR_WORKSPACE_TOKEN: TOKEN }).host).toBe('::');
+    expect(loadConfig({ LAKAR_HOST: '[::1]', LAKAR_WORKSPACE_TOKEN: TOKEN }).host).toBe('::1');
+    expect(loadConfig({ LAKAR_HOST: 'LocalHost', LAKAR_WORKSPACE_TOKEN: TOKEN }).host).toBe('localhost');
   });
 
-  it('bind loopback lain (::1, localhost, 127.0.0.2) → sah tanpa token', () => {
-    for (const host of ['::1', '[::1]', 'localhost', '127.0.0.2', '127.255.255.254']) {
-      expect(() => loadConfig({ LAKAR_HOST: host }), host).not.toThrow();
+  it('bind non-loopback tanpa token lewat config eksplisit (startDaemon) → Error yang menyebut LAKAR_WORKSPACE_TOKEN', () => {
+    for (const host of ['0.0.0.0', '::', '10.0.0.5']) {
+      expect(() => assertBindAllowed({ host }), host).toThrow(/LAKAR_WORKSPACE_TOKEN/);
     }
-    expect(loadConfig({ LAKAR_HOST: '[::1]' }).host).toBe('::1');
-    expect(loadConfig({ LAKAR_HOST: 'LocalHost' }).host).toBe('localhost');
-    expect(() => loadConfig({ LAKAR_HOST: 'bad host' })).toThrow(/LAKAR_HOST tidak valid/);
+    for (const host of ['::1', 'localhost', '127.0.0.2']) {
+      expect(() => assertBindAllowed({ host }), host).not.toThrow();
+    }
   });
 
-  it('LAKAR_HOST nama host selain localhost → Error (pool render tidak bisa me-resolve-nya), juga dengan token', () => {
-    for (const host of ['example.com', 'my-box', 'localhost.evil', '127.0.0.1.nip.io']) {
-      expect(() => loadConfig({ LAKAR_HOST: host }), host).toThrow(/LAKAR_HOST tidak valid/);
+  it('LAKAR_HOST nama host selain localhost bersama token → Error (pool render tidak bisa me-resolve-nya)', () => {
+    for (const host of ['example.com', 'my-box', 'localhost.evil', '127.0.0.1.nip.io', 'bad host']) {
       expect(() => loadConfig({ LAKAR_HOST: host, LAKAR_WORKSPACE_TOKEN: TOKEN }), host).toThrow(/LAKAR_HOST tidak valid/);
     }
   });
@@ -317,10 +318,9 @@ describe('startDaemon menolak bind', () => {
     await expect(startDaemon({ ...baseConfig, port: 0, dataDir, workspaceToken: 'pendek' })).rejects.toThrow(/terlalu pendek/);
   });
 
-  it('lakard LAKAR_HOST=0.0.0.0 tanpa token → exit 1 + pesan menyebut LAKAR_WORKSPACE_TOKEN', async () => {
+  it('lakard LAKAR_HOST=0.0.0.0 dengan token terlalu pendek → exit 1 + pesan menyebut LAKAR_WORKSPACE_TOKEN', async () => {
     const dataDir = await mkdtemp(join(root, 'main-'));
-    const env: NodeJS.ProcessEnv = { ...process.env, LAKAR_HOST: '0.0.0.0', LAKAR_PORT: '0', LAKAR_DATA_DIR: dataDir };
-    delete env.LAKAR_WORKSPACE_TOKEN;
+    const env: NodeJS.ProcessEnv = { ...process.env, LAKAR_HOST: '0.0.0.0', LAKAR_PORT: '0', LAKAR_DATA_DIR: dataDir, LAKAR_WORKSPACE_TOKEN: 'pendek' };
     const child = spawn(process.execPath, [mainJs], { env });
     let stderr = '';
     child.stderr.on('data', (c) => (stderr += c));

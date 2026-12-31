@@ -257,8 +257,10 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): DaemonConfig {
   const mcpEntry = pick('mcp_entry')?.raw;
   const mcpNode = pick('mcp_node')?.raw;
   // Cloud mode AD-C3: env saja (bukan kunci config.toml), semuanya opsional; tanpa env = perilaku lama.
-  const host = bindHost(envValue(env, 'LAKAR_HOST'));
   const workspaceToken = envValue(env, 'LAKAR_WORKSPACE_TOKEN');
+  // Kompatibel mundur (AD-14): tanpa token workspace, LAKAR_HOST diabaikan seperti dulu (host terkunci loopback),
+  // jadi config lama yang kebetulan menyetelnya tetap start. LAKAR_HOST hanya berlaku bersama LAKAR_WORKSPACE_TOKEN.
+  const host = workspaceToken === undefined ? HOST : bindHost(envValue(env, 'LAKAR_HOST'));
   const origin = publicOrigin(envValue(env, 'LAKAR_PUBLIC_ORIGIN'));
   const cloud = cloudWorkspace(envValue(env, 'LAKAR_CLOUD_WORKSPACE'));
   const mcpPublicUrl = envValue(env, 'LAKAR_MCP_PUBLIC_URL');

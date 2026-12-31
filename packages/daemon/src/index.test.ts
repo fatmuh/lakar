@@ -80,8 +80,9 @@ describe('@lakar/daemon', () => {
     expect(loadConfig({}).port).toBe(7466);
     expect(loadConfig({ LAKAR_PORT: '0' }).port).toBe(0);
     expect(loadConfig({}).host).toBe('127.0.0.1');
-    // AD-14 diubah AD-C3: LAKAR_HOST non-loopback tanpa LAKAR_WORKSPACE_TOKEN ditolak saat start (dulu diabaikan).
-    expect(() => loadConfig({ LAKAR_HOST: '0.0.0.0' } as NodeJS.ProcessEnv)).toThrow(/LAKAR_WORKSPACE_TOKEN/);
+    // Tanpa LAKAR_WORKSPACE_TOKEN, LAKAR_HOST tetap diabaikan (host terkunci, perilaku lama); bersama token berlaku (AD-C3).
+    expect(loadConfig({ LAKAR_HOST: '0.0.0.0' } as NodeJS.ProcessEnv).host).toBe('127.0.0.1');
+    expect(loadConfig({ LAKAR_HOST: '0.0.0.0', LAKAR_WORKSPACE_TOKEN: 'x'.repeat(32) } as NodeJS.ProcessEnv).host).toBe('0.0.0.0');
     expect(() => loadConfig({ LAKAR_PORT: 'abc' })).toThrow(/LAKAR_PORT/);
   });
 

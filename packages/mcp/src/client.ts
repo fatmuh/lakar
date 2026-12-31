@@ -56,7 +56,14 @@ export function modelHeader(info: AgentInfo | undefined, env: Record<string, str
   return headerValue(info?.model) ?? headerValue(env.LAKAR_AGENT_MODEL);
 }
 
-export type DaemonClientOptions = { agent?: () => AgentInfo | undefined };
+export type DaemonClientOptions = {
+  agent?: () => AgentInfo | undefined;
+  /**
+   * Token workspace cloud (AD-C3): dikirim sebagai `Authorization: Bearer` di setiap request ke lakard cloud mode.
+   * Tanpa opsi ini tidak ada header tambahan (lakard lokal tetap seperti dulu).
+   */
+  token?: string;
+};
 
 /**
  * Satu bentuk transport untuk dua backend: `DaemonClient` (HTTP ke lakard) dan `FileClient`
@@ -73,10 +80,12 @@ export class DaemonClient {
   /** Promise sesi dibagi semua pemanggil paralel; direset bila gagal atau 401. */
   #sessionPromise: Promise<string> | undefined;
   #agent: (() => AgentInfo | undefined) | undefined;
+  readonly #auth: Record<string, string>;
 
   constructor(url: string, options: DaemonClientOptions = {}) {
     this.url = url.replace(/\/+$/, '');
     this.#agent = options.agent;
+    this.#auth = options.token ? { authorization: `Bearer ${options.token}` } : {};
   }
 
   /** Ganti penyedia info agen (backend lain: FileClient menyalurkan ke FileTransport). */
@@ -89,7 +98,7 @@ export class DaemonClient {
     try {
       res = await fetch(`${this.url}${path}`, {
         method,
-        headers: method === 'POST' ? { 'content-type': 'application/json', ...(session ? { [SESSION_HEADER]: session } : {}), ...extra } : {},
+        headers: method === 'POST' ? { 'content-type': 'application/json', ...(session ? { [SESSION_HEADER]: session } : {}), ...extra, ...this.#auth } : { ...this.#auth },
         ...(method === 'POST' ? { body: JSON.stringify(body ?? {}) } : {}),
         signal: AbortSignal.timeout(60_000),
       });
