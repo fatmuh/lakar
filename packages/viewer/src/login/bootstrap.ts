@@ -3,11 +3,13 @@
 // Validasi defensif: field wajib per view hilang → halaman error generik; field opsional bertipe salah dibuang;
 // URL hanya `https:`/`http:` absolut atau path same-origin (`/x`, bukan `//x`) — `javascript:` dll. tidak pernah
 // sampai ke `href`/`location.assign`.
+// Amandemen AD-C10 2026-12-31: view `mcp` (halaman `https://mcp.<domain>/`) dengan `mcp: { url, appUrl }` — tambahan
+// kompatibel (view + field opsional baru), `v` tetap 1.
 
-export type LoginView = 'login' | 'otp' | 'consent' | 'callback' | 'error';
+export type LoginView = 'login' | 'otp' | 'consent' | 'callback' | 'error' | 'mcp';
 export type LoginProvider = 'google' | 'github' | 'email';
 
-/** Kontrak AD-C10 apa adanya — jangan diubah tanpa menaikkan `v`. */
+/** Kontrak AD-C10 apa adanya (+ amandemen `mcp` 2026-12-31) — jangan diubah tanpa menaikkan `v`. */
 export type LoginBootstrap = {
   v: 1;
   view: LoginView;
@@ -21,6 +23,8 @@ export type LoginBootstrap = {
   error?: string;
   consent?: { kind: 'cimd' | 'dcr'; clientId?: string; redirectHost: string; userEmail: string; userName?: string };
   errorPage?: { title: string; detail: string; action?: { label: string; href: string } };
+  /** View `mcp`: `url` = `MCP_PUBLIC_URL` (absolut), `appUrl` = `APP_PUBLIC_ORIGIN`. */
+  mcp?: { url: string; appUrl: string };
 };
 
 export type BootstrapResult = { ok: true; value: LoginBootstrap } | { ok: false; reason: string };
@@ -33,7 +37,7 @@ export const BOOTSTRAP_ERROR_PAGE: NonNullable<LoginBootstrap['errorPage']> = {
   detail: 'Something went wrong with this sign-in page. Go back to the app and start again.',
 };
 
-const VIEWS: readonly LoginView[] = ['login', 'otp', 'consent', 'callback', 'error'];
+const VIEWS: readonly LoginView[] = ['login', 'otp', 'consent', 'callback', 'error', 'mcp'];
 const PROVIDERS: readonly LoginProvider[] = ['google', 'github', 'email'];
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -122,11 +126,19 @@ export function parseBootstrap(text: string | null | undefined): BootstrapResult
     }
   }
 
+  if (isObject(raw.mcp)) {
+    // URL MCP disalin/ditempel ke klien lain, jadi harus absolut (bukan path same-origin).
+    const url = safeUrl(raw.mcp.url);
+    const appUrl = safeUrl(raw.mcp.appUrl);
+    if (url !== undefined && !url.startsWith('/') && appUrl !== undefined) value.mcp = { url, appUrl };
+  }
+
   // Field wajib per view.
   const needsRequest = view === 'login' || view === 'otp' || view === 'consent' || view === 'callback';
   if (needsRequest && (value.rid === undefined || value.csrf === undefined)) return { ok: false, reason: `${view} needs rid and csrf` };
   if (view === 'consent' && value.consent === undefined) return { ok: false, reason: 'consent view needs consent' };
   if (view === 'error' && value.errorPage === undefined) return { ok: false, reason: 'error view needs errorPage' };
+  if (view === 'mcp' && value.mcp === undefined) return { ok: false, reason: 'mcp view needs mcp' };
   return { ok: true, value };
 }
 

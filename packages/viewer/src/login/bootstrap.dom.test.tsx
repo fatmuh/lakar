@@ -76,6 +76,25 @@ describe('parseBootstrap', () => {
     expect(e2.errorPage?.action).toEqual({ label: 'Go', href: 'https://app.lakar.dev/' });
   });
 
+  it('mcp: url absolut + appUrl wajib; tanpa rid/csrf; nilai tidak valid → gagal', () => {
+    const mcp = { url: 'https://mcp.lakar.dev/mcp', appUrl: 'https://app.lakar.dev' };
+    expect(ok({ v: 1, view: 'mcp', mcp })).toEqual({ v: 1, view: 'mcp', mcp });
+    // Field mcp tak dikenal dibuang.
+    expect(ok({ v: 1, view: 'mcp', mcp: { ...mcp, extra: 1 } }).mcp).toEqual(mcp);
+    const reason = (v: unknown) => {
+      const r = parseBootstrap(JSON.stringify(v));
+      return r.ok ? 'ok' : r.reason;
+    };
+    expect(reason({ v: 1, view: 'mcp' })).toBe('mcp view needs mcp');
+    expect(reason({ v: 1, view: 'mcp', mcp: 'x' })).toBe('mcp view needs mcp');
+    expect(reason({ v: 1, view: 'mcp', mcp: [mcp] })).toBe('mcp view needs mcp');
+    for (const url of ['/mcp', 'javascript:alert(1)', '', 'https://x\n', 'mcp.lakar.dev/mcp', 5]) expect(reason({ v: 1, view: 'mcp', mcp: { ...mcp, url } }), String(url)).toBe('mcp view needs mcp');
+    expect(reason({ v: 1, view: 'mcp', mcp: { url: mcp.url } })).toBe('mcp view needs mcp');
+    expect(reason({ v: 1, view: 'mcp', mcp: { ...mcp, appUrl: 'javascript:x' } })).toBe('mcp view needs mcp');
+    // View lain mengabaikan mcp yang tidak valid; mcp valid ikut terbaca (opsional).
+    expect(ok({ v: 1, view: 'error', errorPage: { title: 'T', detail: 'D' }, mcp: { url: '/mcp', appUrl: '/' } }).mcp).toBeUndefined();
+  });
+
   it('safeUrl: hanya http(s) absolut atau path / tunggal', () => {
     expect(safeUrl('https://a.dev/x')).toBe('https://a.dev/x');
     expect(safeUrl('http://127.0.0.1:8787/x')).toBe('http://127.0.0.1:8787/x');

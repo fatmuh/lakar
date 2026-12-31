@@ -42,59 +42,19 @@ import { useCloudSignIn } from './useCloudSignIn';
 import { useCloudStatus } from './cloudWorkspace';
 import { CloudSignInLink, CloudSignOutButton } from './CloudAccount';
 import { ConnectToAI, PersonalTokens } from './ConnectToAI';
+import { HarnessLogoTile } from './ConnectClients';
+import { copyText, CopyButton } from './copy';
 import { Menu, type Item } from './FileMenu';
 import { isDesktop, openExternal } from './desktop';
 import { HARNESSES, groupHarnesses, nonDefaultPort } from './harnesses';
-import { HARNESS_LOGOS } from './harnessLogos';
 import { useNow, useOnline, useRetry } from './hooks';
 import { HarnessMark, Icon } from './icons';
 import { OtpCodeInput } from './OtpCodeInput';
 import { agentRows } from './live';
 import { Modal } from './NewFileDialog';
 
-/**
- * Salin teks: Clipboard API bila ada, selain itu textarea + `execCommand('copy')` (webview tanpa Clipboard API).
- * Gagal → melempar.
- */
-export async function copyText(text: string): Promise<void> {
-  if (navigator.clipboard?.writeText) {
-    try {
-      await navigator.clipboard.writeText(text);
-      return;
-    } catch {
-      // jatuh ke cara lama di bawah
-    }
-  }
-  const ta = document.createElement('textarea');
-  ta.value = text;
-  ta.setAttribute('readonly', '');
-  ta.style.position = 'fixed';
-  ta.style.opacity = '0';
-  document.body.appendChild(ta);
-  ta.select();
-  const ok = document.execCommand('copy');
-  ta.remove();
-  if (!ok) throw new Error('clipboard tidak tersedia');
-}
-
-export function CopyButton({ text, label = 'Copy', className = '' }: { text: string; label?: string; className?: string }) {
-  const [copied, setCopied] = useState(false);
-  const copy = async () => {
-    try {
-      await copyText(text);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 1500);
-    } catch {
-      // clipboard tidak tersedia: teks tetap terlihat dan bisa diseleksi manual
-    }
-  };
-  return (
-    <button type="button" className={`btn small ${className}`} onClick={copy}>
-      <Icon name={copied ? 'circleCheck' : 'copy'} size={13} />
-      {copied ? 'Copied' : label}
-    </button>
-  );
-}
+// `copyText`/`CopyButton` pindah ke `copy.tsx` (dipakai juga bundle login); re-export agar importir lama tetap.
+export { copyText, CopyButton };
 
 // ---- Lakar Cloud (spec-cloud-auth story D): blok sign-in di Connections. ----
 
@@ -638,25 +598,6 @@ function ManualSetupDialog({ mcp, url, initial, paths, onClose }: { mcp: McpServ
         </button>
       </div>
     </Modal>
-  );
-}
-
-/** Tile logo 36×36 (board pe7T3): logo produk 20px, mark monokrom dua varian tema; `other` = ikon plug. */
-export function HarnessLogoTile({ id, dim }: { id: string; dim?: boolean }) {
-  const logo = HARNESS_LOGOS[id];
-  return (
-    <span className={`conn-install-icon${dim ? ' dim' : ''}`} aria-hidden="true">
-      {!logo ? (
-        <Icon name={id === 'other' ? 'plug' : 'squareTerminal'} size={16} />
-      ) : 'src' in logo ? (
-        <img className="conn-logo" src={logo.src} alt="" width={20} height={20} draggable={false} />
-      ) : (
-        <>
-          <img className="conn-logo on-dark" src={logo.dark} alt="" width={20} height={20} draggable={false} />
-          <img className="conn-logo on-light" src={logo.light} alt="" width={20} height={20} draggable={false} />
-        </>
-      )}
-    </span>
   );
 }
 

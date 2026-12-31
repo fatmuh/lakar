@@ -1,4 +1,4 @@
-// Akar bundle login web (AD-C10): memilih view dari bootstrap v1. login/otp merender `SignInFlow` varian web
+// Akar bundle login web (AD-C10): memilih view dari bootstrap v1 (+ `mcp`, amandemen 2026-12-31). login/otp merender `SignInFlow` varian web
 // (komponen inti yang sama dengan gate desktop) — bukan `OnboardingGate`, agar bundle tidak menarik
 // `activityHub`/klien daemon. `.app` = induk flex column yang dibutuhkan `.onboarding {flex:1}`.
 import { useMemo, type ReactElement } from 'react';
@@ -8,6 +8,7 @@ import { BOOTSTRAP_ERROR_PAGE, type LoginBootstrap, type LoginProvider } from '.
 import { CallbackView } from './CallbackView';
 import { ConsentView } from './ConsentView';
 import { ErrorView } from './ErrorView';
+import { McpView } from './McpView';
 import { createWebSignInBackend } from './webBackend';
 
 /** Halaman callback tanpa token di hash. */
@@ -51,6 +52,9 @@ export function LoginApp({
   let content: ReactElement;
   if (b.view === 'error') {
     content = <ErrorView page={b.errorPage ?? BOOTSTRAP_ERROR_PAGE} />;
+  } else if (b.view === 'mcp') {
+    // Halaman MCP (amandemen AD-C10): tanpa permintaan authorize, jadi tidak butuh rid/csrf.
+    content = b.mcp ? <McpView mcp={b.mcp} /> : <ErrorView page={BOOTSTRAP_ERROR_PAGE} />;
   } else if (b.rid === undefined || b.csrf === undefined) {
     content = <ErrorView page={BOOTSTRAP_ERROR_PAGE} />;
   } else if (b.view === 'consent') {

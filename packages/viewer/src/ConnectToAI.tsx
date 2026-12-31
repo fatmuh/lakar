@@ -6,20 +6,11 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { api, errorText, type GatewayToken } from './api';
 import { useRetry } from './hooks';
-import { CopyButton, HarnessLogoTile } from './Connections';
-import { PLUGIN_MCP_URL, claudeCodeCommand, claudeConnectorLink, claudePluginCommands, codexCommands, grokBuildInstallLink, vscodeInstallLink } from './connectLinks';
+import { Command, HarnessLogoTile, InstallLink } from './ConnectClients';
+import { CopyButton } from './copy';
+import { connectClients, type ConnectClient } from './connectLinks';
 import { Icon } from './icons';
 import { Select } from './Select';
-
-/** Satu perintah shell + tombol Copy sendiri. */
-function Command({ text }: { text: string }) {
-  return (
-    <div className="connect-cmd">
-      <code className="mono">{text}</code>
-      <CopyButton text={text} />
-    </div>
-  );
-}
 
 /** Baris klien: tile logo, nama + keterangan, aksi (link) di kanan, perintah di bawah. */
 function ClientRow({ id, logo, title, sub, action, children }: { id: string; logo: string; title: string; sub: ReactNode; action?: ReactNode; children?: ReactNode }) {
@@ -38,17 +29,27 @@ function ClientRow({ id, logo, title, sub, action, children }: { id: string; log
   );
 }
 
-/** Link eksternal bergaya tombol (tab baru). */
-function InstallLink({ href, label }: { href: string; label: string }) {
+/** Perintah klien (+ blok plugin bila ada); `undefined` bila klien tidak punya perintah. */
+function clientCommands(c: ConnectClient): ReactNode {
+  if (c.commands.length === 0 && !c.more) return undefined;
   return (
-    <a className="btn small" href={href} target="_blank" rel="noopener noreferrer">
-      {label}
-      <Icon name="externalLink" size={13} />
-    </a>
+    <>
+      {c.commands.map((cmd) => (
+        <Command key={cmd} text={cmd} />
+      ))}
+      {c.more && (
+        <>
+          <span className="connect-or">{c.more.lead}</span>
+          {c.more.commands.map((cmd) => (
+            <Command key={cmd} text={cmd} />
+          ))}
+        </>
+      )}
+    </>
   );
 }
 
-/** "Connect to AI": lima klien untuk `mcpUrl`; tanpa `mcpUrl` hanya catatan. */
+/** "Connect to AI": lima klien untuk `mcpUrl` (`connectClients()`); tanpa `mcpUrl` hanya catatan. */
 export function ConnectToAI({ mcpUrl }: { mcpUrl: string | undefined }) {
   return (
     <section className="conn-section connect-ai">
@@ -67,26 +68,11 @@ export function ConnectToAI({ mcpUrl }: { mcpUrl: string | undefined }) {
             <span className="connect-url-label">MCP server URL</span>
             <Command text={mcpUrl} />
           </div>
-          <ClientRow id="claude" logo="claude-desktop" title="Claude" sub="Add Lakar as a custom connector on claude.ai and Claude Desktop." action={<InstallLink href={claudeConnectorLink(mcpUrl)} label="Add to Claude" />} />
-          <ClientRow id="vscode" logo="vscode" title="VS Code" sub="Install the MCP server in VS Code." action={<InstallLink href={vscodeInstallLink(mcpUrl)} label="Install in VS Code" />} />
-          <ClientRow id="grok-build" logo="cursor" title="Grok Build" sub="Install the MCP server in Grok Build. The same link works in Cursor." action={<InstallLink href={grokBuildInstallLink(mcpUrl)} label="Install in Grok Build" />} />
-          <ClientRow id="claude-code" logo="claude-code" title="Claude Code" sub="Run this in a terminal, then use /mcp to sign in.">
-            <Command text={claudeCodeCommand(mcpUrl)} />
-            {/* Plugin memasang URL produksi tetap (plugins/lakar/.mcp.json): hanya ditawarkan bila workspace memakai URL itu. */}
-            {mcpUrl === PLUGIN_MCP_URL && (
-              <>
-                <span className="connect-or">Or install the Lakar plugin, which adds a skill that keeps the agent on Lakar:</span>
-                {claudePluginCommands().map((c) => (
-                  <Command key={c} text={c} />
-                ))}
-              </>
-            )}
-          </ClientRow>
-          <ClientRow id="codex" logo="codex" title="Codex" sub="Add the server, then sign in from the browser window that opens.">
-            {codexCommands(mcpUrl).map((c) => (
-              <Command key={c} text={c} />
-            ))}
-          </ClientRow>
+          {connectClients(mcpUrl).map((c) => (
+            <ClientRow key={c.id} id={c.id} logo={c.logo} title={c.title} sub={c.sub} {...(c.action ? { action: <InstallLink href={c.action.href} label={c.action.label} /> } : {})}>
+              {clientCommands(c)}
+            </ClientRow>
+          ))}
         </div>
       )}
     </section>
