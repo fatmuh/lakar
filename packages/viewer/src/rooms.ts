@@ -14,8 +14,9 @@ export const looksLikeRoom = (slug: string | undefined): slug is string => typeo
 /** Payload presence bebas yang disiarkan viewer (kursor + seleksi di koordinat dokumen). */
 export type RoomPresencePayload = { cursor?: { x: number; y: number } | null; selection?: string[] };
 
-/** Warna chip/kursor peer (siklus per urutan peer): kelas `<color>` sama dengan palet sesi agen. */
-export const PEER_COLORS = ['emerald', 'pink', 'violet', 'codex', 'agent'] as const;
+/** Warna chip/kursor peer (siklus per urutan peer): kelas `<color>` sama dengan palet sesi agen.
+ * Tanpa biru Lakar: seleksi peer harus beda dari seleksi sendiri. */
+export const PEER_COLORS = ['emerald', 'pink', 'violet', 'codex'] as const;
 export type PeerColor = (typeof PEER_COLORS)[number];
 
 /** Peer yang di-render (chip + kursor): `color` ditetapkan dari indeks dalam daftar (stabil per urutan). */

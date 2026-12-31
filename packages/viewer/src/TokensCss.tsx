@@ -319,7 +319,7 @@ export function ImportCssDialog({
                 <Icon name="alert" size={14} />
                 <div>
                   <strong>This doesn't look like CSS</strong>
-                  <span>Paste rules like :root {'{'} --brand: #f97316; {'}'} — JSON variables go through Theme actions → Import variables (.json).</span>
+                  <span>Paste rules like :root {'{'} --brand: #3b82f6; {'}'} — JSON variables go through Theme actions → Import variables (.json).</span>
                 </div>
               </div>
             )}

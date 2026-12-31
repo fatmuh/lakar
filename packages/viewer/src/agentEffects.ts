@@ -5,9 +5,9 @@ import { harnessColor, type SessionView } from './activity.js';
 
 /**
  * Palet warna agen (kelas CSS bernama sama, app.css). `lakar` = accent Lakar: warna agen pertama apa pun harness-nya
- * (spec-agent-scan-build). `agent` dan `codex` = warna identitas harness (History, komentar, peer) dan cadangan.
+ * (spec-agent-scan-build). `codex` = warna identitas Codex (History, komentar) dan cadangan.
  */
-export const AGENT_COLORS = ['lakar', 'violet', 'emerald', 'pink', 'agent', 'codex'] as const;
+export const AGENT_COLORS = ['lakar', 'violet', 'emerald', 'pink', 'codex'] as const;
 export type AgentColor = (typeof AGENT_COLORS)[number];
 const EXTRA: readonly AgentColor[] = ['violet', 'emerald', 'pink'];
 
@@ -22,13 +22,13 @@ function hash(s: string): number {
 }
 
 /**
- * Warna identitas sebuah harness (penulis komentar; warna sesi Live memakai `assignAgentColors`): Codex → `codex`; Claude, klien MCP tanpa nama harness, atau tanpa identitas →
- * `agent` (oranye); harness lain → salah satu warna tambahan dari hash namanya (stabil antar-sesi).
+ * Warna identitas sebuah harness (penulis komentar; warna sesi Live memakai `assignAgentColors`): Codex → `codex`;
+ * Claude, klien MCP tanpa nama harness, atau tanpa identitas → `lakar`; harness lain → salah satu warna tambahan dari hash namanya (stabil antar-sesi).
  */
 export function preferredColor(who: string | undefined): AgentColor {
   if (harnessColor(who) === 'codex') return 'codex';
   const w = who?.toLowerCase() ?? '';
-  if (!w || w.includes('claude') || w === 'lakar-mcp') return 'agent';
+  if (!w || w.includes('claude') || w === 'lakar-mcp') return 'lakar';
   return EXTRA[hash(w) % EXTRA.length]!;
 }
 
@@ -57,7 +57,7 @@ export function sessionColor(colors: ReadonlyMap<string, AgentColor>, session: {
 }
 
 /** Nilai CSS warna agen (token tokens.css) untuk gaya inline yang melintasi shadow root. */
-export const agentVar = (color: AgentColor): string => (color === 'agent' || color === 'codex' ? `var(--${color})` : `var(--agent-${color})`);
+export const agentVar = (color: AgentColor): string => (color === 'codex' ? 'var(--codex)' : `var(--agent-${color})`);
 
 /** Umur entri antrean fade: lewat ini board yang baru di-mount tidak lagi memutar efek. */
 export const FADE_TTL_MS = 10_000;

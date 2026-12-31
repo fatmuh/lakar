@@ -35,6 +35,14 @@ describe('skeletonCss', () => {
     expect(css).not.toMatch(/animation:|::after/);
   });
 
+  it('placeholder pendek (navbar): label dipusatkan; tinggi dari height atau minHeight', () => {
+    const b = board([{ ...fr('Skel0001', '[Skeleton] Navbar'), minHeight: 72 }, { ...fr('Skel0002', '[Skeleton] Hero'), height: 876 }]);
+    expect(skeletonEntries(b)).toEqual([{ id: 'Skel0001', label: 'Navbar', short: true }, { id: 'Skel0002', label: 'Hero' }]);
+    const [nav, hero] = skeletonCss(skeletonEntries(b)).split('\n').filter((r) => r.includes('::before'));
+    expect(nav).toContain('align-items:center');
+    expect(hero).not.toContain('align-items:center');
+  });
+
   it('skala balik zoom: garis ± 1px layar, tidak menipis di bawah 1 dan tidak lebih dari 4', () => {
     expect([2, 1, 0.5, 0.33, 0.1].map(skeletonScale)).toEqual([1, 1, 2, 3, 4]);
   });

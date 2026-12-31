@@ -50,17 +50,18 @@
   --gallery: #b5b5b5;
   --accent: #3b82f6;
   --accent-soft: #3b82f622;
-  --agent: #f97316;
-  --agent-soft: #f9731618;
+  /* Agen = warna primer Lakar (tanpa oranye, spec-no-orange). */
+  --agent: var(--accent);
+  --agent-soft: var(--accent-soft);
   --codex: #0ea5e9;
   --codex-soft: #0ea5e918;
   /* Warna sesi agen: `lakar` = agen pertama (spec-agent-scan-build), sisanya agen kedua dst. pada dokumen yang sama. */
-  --agent-lakar: var(--accent);
+  --agent-lakar: var(--agent);
   --agent-violet: #8b5cf6;
   --agent-emerald: #10b981;
   --agent-pink: #ec4899;
   /* Latar lembut warna sesi (spec-agent-identity-history): panel Activity, badge Live. */
-  --agent-lakar-soft: var(--accent-soft);
+  --agent-lakar-soft: var(--agent-soft);
   --agent-violet-soft: #8b5cf618;
   --agent-emerald-soft: #10b98118;
   --agent-pink-soft: #ec489918;
@@ -103,7 +104,6 @@
   --scrim: #00000099;
   --gallery: #9c9c9c;
   --accent-soft: #3b82f633;
-  --agent-soft: #f9731626;
   --codex-soft: #0ea5e926;
   --agent-violet-soft: #8b5cf626;
   --agent-emerald-soft: #10b98126;

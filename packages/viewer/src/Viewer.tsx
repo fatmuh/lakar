@@ -3625,7 +3625,7 @@ function LayerTree({
     const selected = selectedIds ? selectedIds.includes(n.id) : n.id === selectedId;
     const m = marks?.get(n.id);
     const mark = m?.mark;
-    const markClass = m ? ` ${m.mark}${m.color !== 'agent' ? ` ${m.color}` : ''}` : '';
+    const markClass = m ? ` ${m.mark} ${m.color}` : '';
     const storedId = n.id.slice(n.id.lastIndexOf('/') + 1);
     const kind = kinds?.get(storedId);
     const tag = (n as { tag?: unknown }).tag;
