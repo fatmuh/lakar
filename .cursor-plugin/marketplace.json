@@ -1,0 +1,16 @@
+{
+  "name": "lakar",
+  "owner": {
+    "name": "Lakar"
+  },
+  "metadata": {
+    "description": "Lakar, the AI design canvas: plugins for Grok Build and Cursor."
+  },
+  "plugins": [
+    {
+      "name": "lakar",
+      "source": "./plugins/lakar",
+      "description": "Design screens on a live Lakar canvas from your AI agent. Connects to the hosted Lakar MCP server and signs in with your Lakar account."
+    }
+  ]
+}

@@ -634,3 +634,198 @@ describe('Workspace cloud — Connections', () => {
     expect(dom().daemon.find('GET', '/viewer/connections')).toHaveLength(1);
   });
 });
+
+// ---- Connect to AI + Personal access tokens (AD-C8, spec-connect-to-ai): hanya di workspace cloud. ----
+
+const MCP_URL = 'https://mcp.example.test/mcp';
+
+/** Daemon workspace cloud dengan `mcpUrl` tertentu (`null` = field tidak ada). */
+function connectDaemon(mcpUrl: string | null = MCP_URL) {
+  const d = daemon();
+  d.on('GET', '/status', () => ({ version: '0.0.0-test', host: '0.0.0.0', port: 7466, dataDir: '/data', cloud: true, ...(mcpUrl !== null ? { mcpUrl } : {}) }));
+  return d;
+}
+
+const TOKENS = [
+  { id: 'tok-1', name: 'CI agent', createdAt: '2026-12-01T00:00:00.000Z', expiresAt: '2027-03-01T00:00:00.000Z', lastUsedAt: '2026-12-20T00:00:00.000Z' },
+  { id: 'tok-2', name: 'Laptop', createdAt: '2026-12-10T00:00:00.000Z', expiresAt: '2027-12-10T00:00:00.000Z' },
+];
+
+const connectSection = () => document.querySelector<HTMLElement>('.connect-ai');
+const clientRow = (id: string) => document.querySelector<HTMLElement>(`.connect-client[data-client="${id}"]`)!;
+const commandsIn = (el: Element) => [...el.querySelectorAll('.connect-cmd code')].map((c) => c.textContent);
+const linkIn = (el: Element) => el.querySelector<HTMLAnchorElement>('a.btn')!;
+const patSection = () => document.querySelector<HTMLElement>('.pat');
+const tokenCalls = () => dom().daemon.find('GET', '/gateway/tokens');
+const sectionTitles = () => [...document.querySelectorAll('.conn-section h2')].map((h) => h.textContent);
+
+describe('Connect to AI', () => {
+  it('desktop (/status tanpa cloud) → tanpa Connect to AI/PAT dan tanpa request /gateway/tokens', async () => {
+    daemon();
+    renderUi(<Connections />);
+    await loaded();
+    await new Promise((r) => setTimeout(r, 20));
+    expect(sectionTitles()).not.toContain('Connect to AI');
+    expect(sectionTitles()).not.toContain('Personal access tokens');
+    expect(dom().daemon.requests.filter((r) => r.path.startsWith('/gateway/'))).toEqual([]);
+  });
+
+  it('cloud + mcpUrl → lima klien; perintah memuat URL; link Claude/VS Code/Grok Build ter-decode kembali', async () => {
+    connectDaemon();
+    renderUi(<Connections />);
+    await waitFor(() => expect(connectSection()).not.toBeNull());
+    expect(statusCalls()).toHaveLength(1);
+    expect([...document.querySelectorAll('.connect-client')].map((r) => r.getAttribute('data-client'))).toEqual(['claude', 'vscode', 'grok-build', 'claude-code', 'codex']);
+    expect(connectSection()!.querySelectorAll('.conn-install-icon')).toHaveLength(5);
+
+    // URL bukan produksi: perintah plugin (URL produksi tetap) tidak ditawarkan.
+    expect(commandsIn(clientRow('claude-code'))).toEqual([`claude mcp add --transport http lakar ${MCP_URL}`]);
+    expect(clientRow('claude-code').querySelector('.connect-or')).toBeNull();
+    expect(commandsIn(clientRow('codex'))).toEqual([`codex mcp add lakar --url ${MCP_URL}`, 'codex mcp login lakar']);
+    expect(commandsIn(connectSection()!.querySelector('.connect-url')!)).toEqual([MCP_URL]);
+
+    const claude = linkIn(clientRow('claude'));
+    expect(new URL(claude.href).searchParams.get('connectorUrl')).toBe(MCP_URL);
+    expect(new URL(claude.href).searchParams.get('connectorName')).toBe('Lakar');
+
+    const vscode = new URL(linkIn(clientRow('vscode')).href).searchParams.get('url')!;
+    expect(JSON.parse(decodeURIComponent(vscode.replace(/^vscode:mcp\/install\?/, '')))).toEqual({ name: 'lakar', type: 'http', url: MCP_URL });
+
+    const grok = new URL(linkIn(clientRow('grok-build')).href);
+    expect(grok.searchParams.get('name')).toBe('lakar');
+    expect(JSON.parse(atob(grok.searchParams.get('config')!))).toEqual({ url: MCP_URL });
+
+    for (const a of connectSection()!.querySelectorAll('a')) {
+      expect(a.getAttribute('target')).toBe('_blank');
+      expect(a.getAttribute('rel')).toBe('noopener noreferrer');
+    }
+    // Pengganti "Install in an agent": bagian install lokal tetap tidak ada.
+    expect(sectionTitles()).not.toContain('Install in an agent');
+  });
+
+  it('mcpUrl produksi → perintah plugin Claude Code ikut ditawarkan', async () => {
+    connectDaemon('https://mcp.lakar.dev/mcp');
+    renderUi(<Connections />);
+    await waitFor(() => expect(connectSection()).not.toBeNull());
+    expect(commandsIn(clientRow('claude-code'))).toEqual([
+      'claude mcp add --transport http lakar https://mcp.lakar.dev/mcp',
+      'claude plugin marketplace add fatmuh/lakar',
+      'claude plugin install lakar@lakar',
+    ]);
+    expect(clientRow('claude-code').querySelector('.connect-or')).not.toBeNull();
+  });
+
+  it('cloud tanpa mcpUrl → catatan "no public MCP URL", tanpa link/perintah', async () => {
+    connectDaemon(null);
+    renderUi(<Connections />);
+    await waitFor(() => expect(connectSection()).not.toBeNull());
+    expect(connectSection()!.textContent).toContain('no public MCP URL');
+    expect(connectSection()!.querySelectorAll('a, .connect-cmd')).toHaveLength(0);
+  });
+
+  it('Copy → clipboard berisi perintah persis dan tombol menjadi "Copied"', async () => {
+    connectDaemon();
+    const { user } = renderUi(<Connections />);
+    await waitFor(() => expect(connectSection()).not.toBeNull());
+    const cmd = clientRow('claude-code').querySelector('.connect-cmd')!;
+    await user.click(cmd.querySelector('button')!);
+    expect(await navigator.clipboard.readText()).toBe(`claude mcp add --transport http lakar ${MCP_URL}`);
+    await waitFor(() => expect(cmd.querySelector('button')!.textContent).toBe('Copied'));
+    const codexLogin = [...clientRow('codex').querySelectorAll('.connect-cmd')][1]!;
+    await user.click(codexLogin.querySelector('button')!);
+    expect(await navigator.clipboard.readText()).toBe('codex mcp login lakar');
+  });
+});
+
+describe('Personal access tokens', () => {
+  it('gateway tidak ada (404) → bagian tidak dirender, satu GET saja', async () => {
+    connectDaemon();
+    renderUi(<Connections />);
+    await waitFor(() => expect(connectSection()).not.toBeNull());
+    await waitFor(() => expect(tokenCalls()).toHaveLength(1));
+    await new Promise((r) => setTimeout(r, 20));
+    expect(patSection()).toBeNull();
+    expect(tokenCalls()).toHaveLength(1);
+  });
+
+  it('daftar token: nama, created/expires, last used atau "Never used", tombol Revoke', async () => {
+    connectDaemon().on('GET', '/gateway/tokens', () => ({ tokens: TOKENS }));
+    renderUi(<Connections />);
+    await waitFor(() => expect(patSection()).not.toBeNull());
+    const rows = [...patSection()!.querySelectorAll('.pat-row')];
+    expect(rows.map((r) => r.querySelector('strong')!.textContent)).toEqual(['CI agent', 'Laptop']);
+    expect(rows[0]!.querySelector('.pat-meta')!.textContent).toMatch(/^Created .+ · Expires .+ · Last used .+$/);
+    expect(rows[1]!.querySelector('.pat-meta')!.textContent).toMatch(/· Never used$/);
+    expect(rows.map((r) => r.querySelector('button')!.textContent)).toEqual(['Revoke', 'Revoke']);
+  });
+
+  it('buat token: nama kosong menonaktifkan Create; POST {name, expiresInDays}; token tampil sekali + Copy; daftar dimuat ulang', async () => {
+    const created = { id: 'tok-3', token: 'lkr_pat_secret_value', expiresAt: '2027-01-30T00:00:00.000Z' };
+    let list = [TOKENS[0]!];
+    const d = connectDaemon();
+    d.on('GET', '/gateway/tokens', () => ({ tokens: list }));
+    d.on('POST', '/gateway/tokens', () => {
+      list = [...list, { id: 'tok-3', name: 'Build bot', createdAt: '2026-12-31T00:00:00.000Z', expiresAt: created.expiresAt }];
+      return created;
+    });
+    const { user } = renderUi(<Connections />);
+    await waitFor(() => expect(patSection()).not.toBeNull());
+    const createBtn = () => [...patSection()!.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent === 'Create token')!;
+    const nameInput = patSection()!.querySelector<HTMLInputElement>('input[aria-label="Token name"]')!;
+    expect(createBtn().disabled).toBe(true);
+    await user.type(nameInput, '   ');
+    expect(createBtn().disabled).toBe(true);
+    await user.clear(nameInput);
+    await user.type(nameInput, ' Build bot ');
+    expect(createBtn().disabled).toBe(false);
+    const expiry = patSection()!.querySelector<HTMLElement>('[role="combobox"][aria-label="Expires in"]')!;
+    expect(selectValue(expiry)).toBe('90');
+    pickOption(expiry, '30');
+    await user.click(createBtn());
+
+    await waitFor(() => expect(patSection()!.querySelector('.pat-created')).not.toBeNull());
+    expect(dom().daemon.find('POST', '/gateway/tokens').map((r) => r.body)).toEqual([{ name: 'Build bot', expiresInDays: 30 }]);
+    expect(patSection()!.querySelector('.pat-created code')!.textContent).toBe(created.token);
+    await user.click(patSection()!.querySelector('.pat-created .connect-cmd button')!);
+    expect(await navigator.clipboard.readText()).toBe(created.token);
+    await waitFor(() => expect(patSection()!.querySelectorAll('.pat-row')).toHaveLength(2));
+    expect(tokenCalls()).toHaveLength(2);
+    expect(nameInput.value).toBe('');
+
+    await user.click([...patSection()!.querySelectorAll('button')].find((b) => b.textContent === 'Done')!);
+    expect(patSection()!.querySelector('.pat-created')).toBeNull();
+    expect(patSection()!.textContent).not.toContain(created.token);
+  });
+
+  it('buat token gagal → alert errorText, tanpa token', async () => {
+    const d = connectDaemon();
+    d.on('GET', '/gateway/tokens', () => ({ tokens: [] }));
+    d.on('POST', '/gateway/tokens', () => {
+      throw fail('INVALID_INPUT', 400, 'name is too long');
+    });
+    const { user } = renderUi(<Connections />);
+    await waitFor(() => expect(patSection()).not.toBeNull());
+    expect(patSection()!.textContent).toContain('No tokens yet.');
+    await user.type(patSection()!.querySelector('input[aria-label="Token name"]')!, 'x{Enter}');
+    await waitFor(() => expect(patSection()!.querySelector('[role="alert"]')!.textContent).toContain('name is too long'));
+    expect(patSection()!.querySelector('.pat-created')).toBeNull();
+  });
+
+  it('Revoke → DELETE /gateway/tokens/:id dan baris hilang; gagal → alert, baris tetap', async () => {
+    const d = connectDaemon();
+    d.on('GET', '/gateway/tokens', () => ({ tokens: TOKENS }));
+    d.on('DELETE', /^\/gateway\/tokens\/([^/]+)$/, (_req, m) => {
+      if (m[1] === 'tok-2') throw fail('INTERNAL', 500, 'revoke failed');
+      return {};
+    });
+    const { user } = renderUi(<Connections />);
+    await waitFor(() => expect(patSection()).not.toBeNull());
+    await user.click(patSection()!.querySelector('button[aria-label="Revoke CI agent"]')!);
+    await waitFor(() => expect(patSection()!.querySelector('[data-token="tok-1"]')).toBeNull());
+    expect(dom().daemon.find('DELETE', /^\/gateway\/tokens\//).map((r) => r.path)).toEqual(['/gateway/tokens/tok-1']);
+
+    await user.click(patSection()!.querySelector('button[aria-label="Revoke Laptop"]')!);
+    await waitFor(() => expect(patSection()!.querySelector('[role="alert"]')!.textContent).toContain('revoke failed'));
+    expect(patSection()!.querySelector('[data-token="tok-2"]')).not.toBeNull();
+  });
+});

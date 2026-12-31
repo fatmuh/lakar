@@ -1,0 +1,17 @@
+{
+  "$schema": "https://anthropic.com/claude-code/marketplace.schema.json",
+  "name": "lakar",
+  "description": "Lakar, the AI design canvas: plugins for Claude Code.",
+  "owner": {
+    "name": "Lakar"
+  },
+  "plugins": [
+    {
+      "name": "lakar",
+      "source": "./plugins/lakar",
+      "description": "Design screens on a live Lakar canvas from your AI agent. Connects to the hosted Lakar MCP server and signs in with your Lakar account.",
+      "category": "design",
+      "homepage": "https://lakar.dev"
+    }
+  ]
+}

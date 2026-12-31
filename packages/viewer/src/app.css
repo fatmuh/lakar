@@ -4611,6 +4611,146 @@ button.panel-tab:hover {
   color: var(--text-secondary);
   font-size: 12px;
 }
+/* ---- Connect to AI + Personal access tokens (workspace cloud, spec-connect-to-ai) ---- */
+.connect-clients {
+  overflow: hidden;
+}
+/* Spesifisitas dinaikkan: blok ini ada sebelum aturan dasar `.conn-install` di bawah. */
+.conn-install.connect-client {
+  align-items: flex-start;
+}
+.conn-install.connect-client:hover {
+  background: none;
+}
+.connect-client .conn-install-actions {
+  flex: none;
+}
+.connect-url {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 14px 16px;
+  border-bottom: 1px solid var(--border);
+}
+.connect-url-label {
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 500;
+}
+.connect-cmds {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 8px;
+}
+.connect-or {
+  margin-top: 4px;
+  color: var(--text-muted);
+  font-size: 12px;
+}
+.connect-cmd {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 4px 4px 4px 10px;
+  background: var(--canvas);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+.connect-cmd code {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--text-primary);
+}
+.connect-cmd .btn {
+  flex: none;
+}
+.connect-empty {
+  padding: 14px 16px;
+}
+.pat-form {
+  display: flex;
+  gap: 8px;
+  padding: 16px;
+}
+.pat-form .input {
+  flex: 1;
+  height: 32px;
+  font-size: 13px;
+}
+.pat-form .select-trigger {
+  flex: none;
+  width: 112px;
+}
+.pat-created {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 14px 16px;
+  border-top: 1px solid var(--border);
+  background: var(--surface-hover);
+}
+.pat-created-title {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.45;
+}
+.pat-created-title > svg {
+  flex: none;
+  margin-top: 1px;
+  color: var(--success);
+}
+.pat-created-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+.pat-list {
+  border-top: 1px solid var(--border);
+}
+.pat-empty {
+  margin: 0;
+  padding: 14px 16px;
+  color: var(--text-muted);
+  font-size: 12px;
+}
+.pat-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 16px;
+}
+.pat-row + .pat-row {
+  border-top: 1px solid var(--border);
+}
+.pat-info {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-size: 13px;
+}
+.pat-info strong {
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pat-meta {
+  color: var(--text-muted);
+  font-size: 12px;
+}
 /* ---- Install in an agent (desain section 11, story 8.11): baris harness + 5 state ---- */
 .conn-section-head {
   display: flex;

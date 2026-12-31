@@ -1,0 +1,20 @@
+{
+  "name": "lakar",
+  "interface": {
+    "displayName": "Lakar"
+  },
+  "plugins": [
+    {
+      "name": "lakar",
+      "source": {
+        "source": "local",
+        "path": "./plugins/lakar"
+      },
+      "policy": {
+        "installation": "AVAILABLE",
+        "authentication": "ON_INSTALL"
+      },
+      "category": "Design"
+    }
+  ]
+}
