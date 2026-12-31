@@ -1,11 +1,16 @@
 // Banner saat lakard tidak bisa dihubungi (desain "Viewer — Desktop — Offline"): merah, perintah restart, Retry.
+// Workspace cloud (spec-viewer-cloud-parity): tanpa perintah systemctl — workspace dikelola Lakar Cloud; status cloud
+// diambil dari `/status` terakhir yang berhasil (`knownCloudStatus`), karena `/status` gagal saat offline.
 import { useState } from 'react';
 import { connection } from './api';
+import { knownCloudStatus, useCloudWorkspace } from './cloudWorkspace';
 import { Icon } from './icons';
 
 const RESTART = 'systemctl --user restart lakard';
 
 export function OfflineBanner() {
+  const live = useCloudWorkspace();
+  const cloud = live === true || knownCloudStatus()?.cloud === true;
   const [copied, setCopied] = useState(false);
   const copy = async () => {
     try {
@@ -16,6 +21,21 @@ export function OfflineBanner() {
       // clipboard tidak tersedia (konteks tidak aman): abaikan
     }
   };
+  if (cloud) {
+    return (
+      <div className="offline-banner" role="alert">
+        <Icon name="wifiOff" size={16} className="offline-icon" />
+        <div className="offline-text">
+          <strong>Can't reach your Lakar workspace</strong>
+          <span>Changes from agents will show here once it's back. Your files are safe in your workspace.</span>
+        </div>
+        <button type="button" className="btn primary" onClick={() => connection.retry()}>
+          <Icon name="refresh" size={14} />
+          Retry
+        </button>
+      </div>
+    );
+  }
   return (
     <div className="offline-banner" role="alert">
       <Icon name="wifiOff" size={16} className="offline-icon" />

@@ -8,8 +8,10 @@
 // Data dari `GET /viewer/connections` (URL lakard + entri MCP),
 // `GET /viewer/connections/harnesses` (Rescan), dan `GET /viewer/events` (sesi).
 // Workspace cloud (AD-C3, `/status` `cloud:true`): tanpa "Install in an agent" (tanpa request `/viewer/connections*`),
-// tanpa Sign out dan form sign-in — akun workspace dikelola web app. Sebagai gantinya "Connect to AI" + "Personal
-// access tokens" (AD-C8, `ConnectToAI.tsx`) memakai `/status` `mcpUrl`.
+// tanpa Sign out lokal dan form sign-in — akun workspace dikelola web app: kartu Lakar Cloud memakai Sign out form POST
+// `/auth/signout` dan link Sign in `/auth/signin` gateway (`CloudAccount.tsx`). Sebagai gantinya "Connect to AI" +
+// "Personal access tokens" (AD-C8, `ConnectToAI.tsx`) memakai `/status` `mcpUrl`. Tile "Connected agents" memakai mark
+// merek harness (`HarnessMark`).
 import {
   useCallback,
   useEffect,
@@ -38,13 +40,14 @@ import {
 import { emitLocalSignOut, OFFLINE_SIGNIN_COPY, initialsOf, isRateLimited, otpIssueOf, otpIssueText, sessionExpired, type OtpIssue } from './cloudAuth';
 import { useCloudSignIn } from './useCloudSignIn';
 import { useCloudStatus } from './cloudWorkspace';
+import { CloudSignInLink, CloudSignOutButton } from './CloudAccount';
 import { ConnectToAI, PersonalTokens } from './ConnectToAI';
 import { Menu, type Item } from './FileMenu';
 import { isDesktop, openExternal } from './desktop';
 import { HARNESSES, groupHarnesses, nonDefaultPort } from './harnesses';
 import { HARNESS_LOGOS } from './harnessLogos';
 import { useNow, useOnline, useRetry } from './hooks';
-import { Icon } from './icons';
+import { HarnessMark, Icon } from './icons';
 import { OtpCodeInput } from './OtpCodeInput';
 import { agentRows } from './live';
 import { Modal } from './NewFileDialog';
@@ -107,7 +110,8 @@ const OAUTH_LABEL: Record<'google' | 'github', string> = { google: 'Continue wit
  * `waiting` → menunggu callback browser; `sent` → link terkirim + Resend; signed-in → akun + Sign out.
  * Event SSE `auth` (sign-in/out dari callback browser atau jendela lain) memicu muat ulang status.
  * Alur OAuth/magic link dibagi lewat `useCloudSignIn` (spec-first-run-signin task C).
- * `cloud` (AD-C3): Sign out dan form sign-in hanya bila `cloud === false`; workspace cloud → catatan web app;
+ * `cloud` (AD-C3): Sign out lokal dan form sign-in hanya bila `cloud === false`; workspace cloud → Sign out form POST
+ * gateway / catatan web app + link Sign in gateway;
  * `/status` belum terjawab (undefined) + signed-out → skeleton (kontrol desktop tidak sempat berkedip).
  */
 function CloudAuthCard({ cloud }: { cloud: boolean | undefined }) {
@@ -256,6 +260,8 @@ function CloudAuthCard({ cloud }: { cloud: boolean | undefined }) {
             {signingOut ? 'Signing out…' : 'Sign out'}
           </button>
         )}
+        {/* Workspace cloud: sesi akun milik gateway web → form POST same-origin `/auth/signout`. */}
+        {cloud === true && <CloudSignOutButton />}
       </div>
     );
   } else if (cloud === undefined) {
@@ -276,6 +282,9 @@ function CloudAuthCard({ cloud }: { cloud: boolean | undefined }) {
           <Icon name="info" size={14} />
           This workspace uses the Lakar account you signed in with on the web. Reload the page if your account doesn’t appear.
         </p>
+        <div>
+          <CloudSignInLink />
+        </div>
       </div>
     );
   } else {
@@ -489,7 +498,7 @@ function ConnectedAgents({ cloud }: { cloud: boolean | undefined }) {
           rows.map((r) => (
             <div key={r.id} className="conn-agent">
               <span className={`conn-agent-icon ${r.color}`}>
-                <Icon name="squareTerminal" size={16} />
+                <HarnessMark client={r.client} size={16} />
               </span>
               <span className="conn-agent-info">
                 <span className="conn-agent-title">

@@ -595,15 +595,35 @@ describe('Workspace cloud — Connections', () => {
     expect(connectionCalls()).toEqual([]);
   });
 
-  it('signed in → kartu akun tanpa tombol Sign out', async () => {
+  it('signed in → Sign out = form POST /auth/signout (navigasi gateway), tanpa request /viewer/auth/logout', async () => {
     cloudDaemon();
     cloudStatus(() => ({ signedIn: true, configured: true, host: 'api.lakar.dev', user: CLOUD_USER }));
-    renderUi(<Connections />);
+    const { user } = renderUi(<Connections />);
     await waitFor(() => expect(cloudCard().querySelector('.cloud-user')).not.toBeNull());
     await waitFor(() => expect(statusCalls()).toHaveLength(1));
-    await new Promise((r) => setTimeout(r, 20));
+    await waitFor(() => expect(cloudCard().querySelector('form.cloud-signout')).not.toBeNull());
     expect(cloudCard().querySelector('.cloud-user-title')!.textContent).toBe('Adi Nugraha');
-    expect(cloudButtons().map((b) => b.textContent)).not.toContain('Sign out');
+    const form = cloudCard().querySelector<HTMLFormElement>('form.cloud-signout')!;
+    expect(form.getAttribute('method')).toBe('post');
+    expect(form.getAttribute('action')).toBe('/auth/signout');
+    const submit = cloudButtons().find((b) => b.textContent === 'Sign out')!;
+    expect(submit.type).toBe('submit');
+    // jsdom tidak bernavigasi: tahan submit dan pastikan form yang benar yang dikirim.
+    const submitted = vi.fn((e: Event) => e.preventDefault());
+    form.addEventListener('submit', submitted);
+    await user.click(submit);
+    expect(submitted).toHaveBeenCalledTimes(1);
+    await new Promise((r) => setTimeout(r, 20));
+    expect(dom().daemon.find('POST', '/viewer/auth/logout')).toEqual([]);
+  });
+
+  it('desktop signed in → Sign out lokal (tombol biasa), tanpa form gateway', async () => {
+    daemon();
+    cloudStatus(() => ({ signedIn: true, configured: true, host: 'cloud.example', user: CLOUD_USER }));
+    renderUi(<Connections />);
+    await waitFor(() => expect(cloudButtons().map((b) => b.textContent)).toContain('Sign out'));
+    expect(cloudCard().querySelector('form')).toBeNull();
+    expect(cloudButtons().find((b) => b.textContent === 'Sign out')!.type).toBe('button');
   });
 
   it('signed out → catatan web app, tanpa tombol provider dan form email', async () => {
@@ -615,6 +635,9 @@ describe('Workspace cloud — Connections', () => {
     expect(cloudCard().querySelector('.cloud-providers')).toBeNull();
     expect(cloudCard().querySelector('.cloud-email')).toBeNull();
     expect(cloudButtons()).toEqual([]);
+    const signIn = cloudCard().querySelector<HTMLAnchorElement>('a.btn')!;
+    expect(signIn.textContent).toBe('Sign in');
+    expect(signIn.getAttribute('href')).toBe('/auth/signin');
   });
 
   it('Connected agents kosong → copy tanpa rujukan install', async () => {
@@ -622,6 +645,37 @@ describe('Workspace cloud — Connections', () => {
     renderUi(<Connections />);
     stream.hello();
     await waitFor(() => expect(document.querySelector('.conn-agent.empty .conn-agent-sub')!.textContent).toBe('Connect an AI agent to this workspace to see it here.'));
+  });
+
+  it('Connected agents: client dikenal → mark merek (svg[data-harness]); tidak dikenal → ikon terminal', async () => {
+    cloudDaemon();
+    renderUi(<Connections />);
+    const at = new Date().toISOString();
+    stream.hello({
+      sessions: [
+        { id: 's-claude', client: 'claude-code', createdAt: at, lastAt: at, executes: 1 },
+        { id: 's-desktop', client: 'claude-ai', createdAt: at, lastAt: at, executes: 0 },
+        { id: 's-codex', client: 'codex-mcp-client', createdAt: at, lastAt: at, executes: 0 },
+        { id: 's-other', client: 'lakar-mcp', createdAt: at, lastAt: at, executes: 0 },
+      ],
+    });
+    await waitFor(() => expect(document.querySelectorAll('.conn-agent:not(.empty)')).toHaveLength(4));
+    const tile = (label: string) =>
+      [...document.querySelectorAll<HTMLElement>('.conn-agent')].find((r) => r.querySelector('.conn-agent-title strong')!.textContent === label)!.querySelector('.conn-agent-icon')!;
+    expect(tile('Claude Code').querySelector('svg')!.getAttribute('data-harness')).toBe('claude-code');
+    expect(tile('Claude').querySelector('svg')!.getAttribute('data-harness')).toBe('claude');
+    expect(tile('Codex').querySelector('svg')!.getAttribute('data-harness')).toBe('codex');
+    const unknown = tile('MCP agent').querySelector('svg')!;
+    expect(unknown.hasAttribute('data-harness')).toBe(false);
+    expect(unknown.getAttribute('aria-hidden')).toBe('true');
+  });
+
+  it('desktop juga: Connected agents memakai mark merek (Claude Code)', async () => {
+    daemon();
+    renderUi(<Connections />);
+    const at = new Date().toISOString();
+    stream.hello({ sessions: [{ id: 's-claude', client: 'claude-code', createdAt: at, lastAt: at, executes: 1 }] });
+    await waitFor(() => expect(document.querySelector('.conn-agent-icon svg[data-harness="claude-code"]')).not.toBeNull());
   });
 
   it('/status gagal → dianggap bukan cloud: Install in an agent tetap dimuat', async () => {

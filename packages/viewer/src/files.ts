@@ -171,6 +171,9 @@ export const DRAFTS_ID = 'drafts';
 /** Tautan file untuk Copy link: `http://127.0.0.1:<port>/app/#/d/<slug>`. */
 export const docLink = (port: number, slug: string) => `http://127.0.0.1:${port}/app/${docHash(slug)}`;
 
+/** Tautan file workspace cloud untuk Copy link: `<origin>/app/#/d/<slug>` (mis. `https://app.lakar.dev`). */
+export const cloudDocLink = (origin: string, slug: string) => `${origin.replace(/\/+$/, '')}/app/${docHash(slug)}`;
+
 /** Label urut/filter: nama tampilan case-sensitive bila ada, slug sebagai fallback. */
 const sortLabel = (d: { slug: string; name?: string }) => d.name ?? d.slug;
 

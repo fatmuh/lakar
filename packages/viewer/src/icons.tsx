@@ -1,5 +1,6 @@
 // Ikon garis gaya Lucide (24×24, stroke 2) yang dipakai desain viewer. Inline supaya tanpa dependensi tambahan.
 import type { CSSProperties, ReactElement } from 'react';
+import { HARNESS_MARKS, harnessMarkOf, type HarnessMarkData } from './harnessMarks';
 import { PARTS, type LayerIconName } from './layerIcons';
 
 type Shape = ['path', string] | ['circle', number, number, number] | ['rect', number, number, number, number, number];
@@ -287,6 +288,24 @@ export function BrandIcon({ name, size = 16, className }: { name: BrandIconName;
     <svg className={className} width={size} height={size} viewBox="0 0 24 24" aria-hidden="true" focusable="false">
       {BRAND_ICONS[name].map(([fill, d], i) => (
         <path key={i} fill={fill} d={d} />
+      ))}
+    </svg>
+  );
+}
+
+/**
+ * Mark merek harness (monokrom `currentColor`, `harnessMarks.ts`) untuk tile agen berwarna; client tak dikenal →
+ * ikon `squareTerminal`. `aria-hidden`: nama harness sudah tertulis di sebelah tile.
+ */
+export function HarnessMark({ client, size = 16, className }: { client: string | undefined; size?: number; className?: string }): ReactElement {
+  const name = harnessMarkOf(client);
+  if (name === undefined) return <Icon name="squareTerminal" size={size} className={className} />;
+  const mark: HarnessMarkData = HARNESS_MARKS[name];
+  const rule = mark.evenodd ? 'evenodd' : undefined;
+  return (
+    <svg data-harness={name} className={className} width={size} height={size} viewBox={mark.viewBox} aria-hidden="true" focusable="false">
+      {mark.paths.map((d, i) => (
+        <path key={i} fill="currentColor" fillRule={rule} clipRule={rule} d={d} />
       ))}
     </svg>
   );

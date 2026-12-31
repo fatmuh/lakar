@@ -159,6 +159,8 @@ describe('deteksi rev baru', () => {
 describe('label', () => {
   it('nama harness dari pola client', () => {
     expect(harnessLabel('claude-code')).toBe('Claude Code');
+    expect(harnessLabel('claude-ai')).toBe('Claude');
+    expect(harnessLabel('Claude-AI')).toBe('Claude');
     expect(harnessLabel('codex-mcp-client')).toBe('Codex');
     expect(harnessLabel('lakar-mcp')).toBe('MCP agent');
     expect(harnessLabel('zed')).toBe('zed');

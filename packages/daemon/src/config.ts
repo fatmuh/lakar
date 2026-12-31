@@ -71,7 +71,17 @@ export type DaemonConfig = {
   cloudWorkspace?: boolean;
   /** URL server MCP remote (`LAKAR_MCP_PUBLIC_URL`) yang dilaporkan `/status` sebagai `mcpUrl`. */
   mcpPublicUrl?: string;
+  /**
+   * Identitas build (`LAKAR_BUILD_VERSION`, `LAKAR_BUILD_COMMIT`; env saja, diisi image cloud). `/status` melaporkannya
+   * sebagai `build` (aditif) agar About viewer cloud menampilkan build yang berjalan. Ada hanya bila minimal satu env diset.
+   */
+  build?: BuildInfo;
 };
+
+/** Identitas build yang dilaporkan `/status.build`. */
+export type BuildInfo = { version?: string; commit?: string };
+/** Panjang maksimal nilai `LAKAR_BUILD_*`. */
+export const BUILD_VALUE_MAX = 64;
 
 /** Nilai `browser_channel` yang valid. */
 export const BROWSER_CHANNELS = ['chrome', 'msedge', 'auto'] as const;
@@ -227,6 +237,29 @@ function cloudWorkspace(raw: string | undefined): boolean {
 }
 
 /**
+ * `LAKAR_BUILD_*`: kosong/whitespace = tidak diset; selain itu harus 1–`BUILD_VALUE_MAX` karakter ASCII terlihat
+ * (0x21–0x7E, tanpa spasi) → Error yang menyebut nama env.
+ */
+function buildValue(env: NodeJS.ProcessEnv, name: string): string | undefined {
+  const raw = env[name];
+  if (raw === undefined) return undefined;
+  const v = raw.trim();
+  if (v === '') return undefined;
+  if (v.length > BUILD_VALUE_MAX || !/^[\x21-\x7e]+$/.test(v)) {
+    throw new Error(`${name} tidak valid: ${JSON.stringify(raw)} (hanya karakter ASCII terlihat tanpa spasi, maks ${BUILD_VALUE_MAX})`);
+  }
+  return v;
+}
+
+/** Identitas build dari env; undefined bila tidak satu pun diset. */
+function buildInfo(env: NodeJS.ProcessEnv): BuildInfo | undefined {
+  const version = buildValue(env, 'LAKAR_BUILD_VERSION');
+  const commit = buildValue(env, 'LAKAR_BUILD_COMMIT');
+  if (version === undefined && commit === undefined) return undefined;
+  return { ...(version !== undefined ? { version } : {}), ...(commit !== undefined ? { commit } : {}) };
+}
+
+/**
  * Baca config. `LAKAR_CONFIG` menunjuk file config (bila diset, file wajib ada); default
  * `~/.config/lakar/config.toml` opsional. Nilai salah atau kunci tak dikenal → Error (gagal start yang jelas).
  */
@@ -265,6 +298,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): DaemonConfig {
   const cloud = cloudWorkspace(envValue(env, 'LAKAR_CLOUD_WORKSPACE'));
   const mcpPublicUrl = envValue(env, 'LAKAR_MCP_PUBLIC_URL');
   if (mcpPublicUrl !== undefined) httpUrl('LAKAR_MCP_PUBLIC_URL', mcpPublicUrl);
+  const build = buildInfo(env);
   assertBindAllowed({ host, workspaceToken });
   return {
     host,
@@ -288,5 +322,6 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): DaemonConfig {
     ...(origin ? { publicOrigin: origin } : {}),
     ...(cloud ? { cloudWorkspace: true } : {}),
     ...(mcpPublicUrl !== undefined ? { mcpPublicUrl } : {}),
+    ...(build ? { build } : {}),
   };
 }

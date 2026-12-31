@@ -2,10 +2,13 @@
 import '@testing-library/jest-dom/vitest';
 import { cleanup } from '@testing-library/react';
 import { afterEach, beforeEach, vi } from 'vitest';
+import { resetKnownCloudStatus } from '../cloudWorkspace';
 import { installDomStubs } from './dom';
 
 beforeEach(() => {
   installDomStubs();
+  // Cache modul status cloud terakhir (cloudWorkspace.ts) tidak boleh bocor antar kasus tes.
+  resetKnownCloudStatus();
 });
 
 afterEach(() => {
