@@ -41,8 +41,8 @@ describe('agentRows', () => {
     const s = state([codex, viewer, claude], [{ slug: 'a' }]);
     expect(agentRows(s, T0 + 1000)).toEqual([
       // Reducer aktivitas memajukan lastAt ke akhir call terakhir dan menghitung execute yang selesai (3 + 1).
-      { id: 's1', label: 'Claude Code', color: 'agent', live: true, executes: 4, activeSlug: 'a', lastAt: iso(T0 + 100) },
-      { id: 's2', label: 'Codex', color: 'codex', live: false, executes: 1, activeSlug: 'b', lastAt: iso(T0 - 600_000) },
+      { id: 's1', label: 'Claude Code', client: 'claude-code', color: 'agent', live: true, executes: 4, activeSlug: 'a', lastAt: iso(T0 + 100) },
+      { id: 's2', label: 'Codex', client: 'codex-cli', color: 'codex', live: false, executes: 1, activeSlug: 'b', lastAt: iso(T0 - 600_000) },
     ]);
   });
 });

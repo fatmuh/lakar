@@ -496,6 +496,8 @@ export function buildServer({
       ...(config.mcpPublicUrl !== undefined ? { mcpUrl: config.mcpPublicUrl } : {}),
       // AD-C6 (aditif): origin publik workspace cloud, dasar link viewer "Open in Lakar" di hasil tool MCP.
       ...(config.publicOrigin !== undefined ? { publicOrigin: config.publicOrigin } : {}),
+      // Identitas build (aditif): hanya ada bila LAKAR_BUILD_VERSION/LAKAR_BUILD_COMMIT diset (image cloud).
+      ...(config.build ? { build: config.build } : {}),
       pool: render.status?.() ?? null,
       fonts: { families: fonts.families(), entries: fonts.entries(), missing: [...fonts.missing] },
       icons: { ...icons.versions },

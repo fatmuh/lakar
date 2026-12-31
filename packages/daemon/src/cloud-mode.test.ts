@@ -62,6 +62,7 @@ describe('config cloud mode (env saja)', () => {
     expect(c).not.toHaveProperty('publicOrigin');
     expect(c).not.toHaveProperty('cloudWorkspace');
     expect(c).not.toHaveProperty('mcpPublicUrl');
+    expect(c).not.toHaveProperty('build');
   });
 
   it('tanpa token LAKAR_HOST diabaikan (host terkunci, kompatibel mundur); dengan token → bind sesuai LAKAR_HOST', () => {
@@ -320,6 +321,45 @@ describe('workspace cloud (LAKAR_CLOUD_WORKSPACE=1)', () => {
       expect((await app.inject({ method: 'GET', url: '/viewer/connections', headers: { authorization: `Bearer ${TOKEN}` } })).statusCode).toBe(501);
     } finally {
       await app.close();
+    }
+  });
+});
+
+describe('identitas build (LAKAR_BUILD_VERSION / LAKAR_BUILD_COMMIT)', () => {
+  it('tidak diset / kosong / whitespace → tanpa field build', () => {
+    expect(loadConfig({})).not.toHaveProperty('build');
+    expect(loadConfig({ LAKAR_BUILD_VERSION: '', LAKAR_BUILD_COMMIT: '   ' })).not.toHaveProperty('build');
+  });
+
+  it('lengkap → {version, commit}; sebagian → hanya field yang diset (nilai di-trim)', () => {
+    expect(loadConfig({ LAKAR_BUILD_VERSION: '0.1.9-nightly.202612310100', LAKAR_BUILD_COMMIT: 'abc1234def' }).build).toEqual({
+      version: '0.1.9-nightly.202612310100',
+      commit: 'abc1234def',
+    });
+    expect(loadConfig({ LAKAR_BUILD_COMMIT: 'abc1234def' }).build).toEqual({ commit: 'abc1234def' });
+    expect(loadConfig({ LAKAR_BUILD_VERSION: ' 0.1.9 ', LAKAR_BUILD_COMMIT: '' }).build).toEqual({ version: '0.1.9' });
+  });
+
+  it('nilai tidak valid (spasi di tengah, bukan ASCII terlihat, > 64 karakter) → Error yang menyebut nama env', () => {
+    expect(() => loadConfig({ LAKAR_BUILD_VERSION: '0.1.9 nightly' })).toThrow(/LAKAR_BUILD_VERSION/);
+    expect(() => loadConfig({ LAKAR_BUILD_VERSION: 'versi-é' })).toThrow(/LAKAR_BUILD_VERSION/);
+    expect(() => loadConfig({ LAKAR_BUILD_COMMIT: 'a'.repeat(65) })).toThrow(/LAKAR_BUILD_COMMIT/);
+    expect(loadConfig({ LAKAR_BUILD_COMMIT: 'a'.repeat(64) }).build).toEqual({ commit: 'a'.repeat(64) });
+  });
+
+  it('/status: build aditif hanya bila diset', async () => {
+    const a = await server({ cloudWorkspace: true, build: { version: '0.1.9-nightly.202612310100', commit: 'abc1234def' } });
+    const b = await server({ build: { commit: 'abc1234def' } });
+    const c = await server();
+    try {
+      expect((await a.app.inject({ method: 'GET', url: '/status' })).json().data).toMatchObject({
+        cloud: true,
+        build: { version: '0.1.9-nightly.202612310100', commit: 'abc1234def' },
+      });
+      expect((await b.app.inject({ method: 'GET', url: '/status' })).json().data.build).toEqual({ commit: 'abc1234def' });
+      expect((await c.app.inject({ method: 'GET', url: '/status' })).json().data).not.toHaveProperty('build');
+    } finally {
+      await Promise.all([a.app.close(), b.app.close(), c.app.close()]);
     }
   });
 });

@@ -300,12 +300,13 @@ export function slugAppeared(event: StreamEvent, slug: string): boolean {
 export const whoOf = (x: { client?: string | undefined; agent?: string | undefined } | undefined): string | undefined => x?.agent ?? x?.client;
 
 /**
- * Nama harness dari pola client/agent: `claude` → Claude Code, `codex` → Codex, `gemini` → Gemini CLI, `cursor` →
- * Cursor, `lakar-mcp` → MCP agent; lainnya apa adanya.
+ * Nama harness dari pola client/agent: `claude-ai` (Claude Desktop/claude.ai) → Claude, `claude` lain → Claude Code,
+ * `codex` → Codex, `gemini` → Gemini CLI, `cursor` → Cursor, `lakar-mcp` → MCP agent; lainnya apa adanya.
  */
 export function harnessLabel(client: string | undefined): string {
   if (!client) return 'Agent';
   const c = client.toLowerCase();
+  if (c === 'claude-ai') return 'Claude';
   if (c.includes('claude')) return 'Claude Code';
   if (c.includes('codex')) return 'Codex';
   if (c.includes('gemini')) return 'Gemini CLI';

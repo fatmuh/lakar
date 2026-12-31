@@ -20,6 +20,7 @@ import { CHANGELOG_HASH, CONNECTIONS_HASH, docHash, DRAFTS_ID, DRAFTS_NAME, file
 import { isDesktop, openExternal } from './desktop';
 import { dragSource, FolderItem, FolderMenu, FolderNameDialog, useDropTarget, type FolderMenuTarget } from './Folders';
 import { Changelog } from './Changelog';
+import { knownCloudStatus } from './cloudWorkspace';
 import { Connections } from './Connections';
 import { relativeTime } from './format';
 import { useNow, useRetry } from './hooks';
@@ -388,6 +389,8 @@ export function Dashboard({
   /** lakard tidak terjangkau saat memuat (desain "Dashboard — Offline": "Can't load your files"). */
   const [offline, setOffline] = useState(false);
   const [status, setStatus] = useState<DaemonStatus | undefined>(undefined);
+  // Sidebar: workspace cloud (`/status` `cloud:true`, atau status terakhir yang diketahui sebelum `/status` milik halaman ini terjawab).
+  const cloudWorkspace = status ? status.cloud === true : knownCloudStatus()?.cloud === true;
   const [view, setView] = useState<View>(() => (stored(VIEW_KEY) === 'list' ? 'list' : 'grid'));
   const [sort, setSort] = useState<SortKey>(() => parseSort(stored(SORT_KEY)));
   const [query, setQuery] = useState('');
@@ -588,7 +591,12 @@ export function Dashboard({
       </EmptyState>
     );
   else if (offline && (list === undefined || list.length === 0) && !showFolders)
-    body = (
+    // Workspace cloud (status terakhir yang diketahui; `/status` gagal saat offline): tanpa rujukan lakard/Connections.
+    body = knownCloudStatus()?.cloud ? (
+      <EmptyState icon="wifiOff" title="Can't load your files" className="centered">
+        Your files are stored in your Lakar workspace. They'll appear as soon as it's reachable again.
+      </EmptyState>
+    ) : (
       <EmptyState
         icon="wifiOff"
         title="Can't load your files"
@@ -757,11 +765,11 @@ export function Dashboard({
             </a>
           </nav>
         </div>
-        <nav className="sidebar-section" aria-label="Local workspace">
+        <nav className="sidebar-section" aria-label={cloudWorkspace ? 'Cloud workspace' : 'Local workspace'}>
           <div className="nav-item static">
             <Icon name="layers" size={16} />
-            <span className="nav-strong">Local workspace</span>
-            <span className="badge">Local</span>
+            <span className="nav-strong">{cloudWorkspace ? 'Cloud workspace' : 'Local workspace'}</span>
+            <span className="badge">{cloudWorkspace ? 'Cloud' : 'Local'}</span>
           </div>
           <a className={`nav-item${filesPage ? ' active' : ''}`} href="#/files" aria-current={filesPage ? 'page' : undefined}>
             <Icon name="folder" size={16} />
@@ -786,7 +794,7 @@ export function Dashboard({
           <a
             href={FEEDBACK_URL}
             target="_blank"
-            rel="n"
+            rel="noreferrer"
             onClick={(e) => {
               if (isDesktop()) {
                 e.preventDefault();

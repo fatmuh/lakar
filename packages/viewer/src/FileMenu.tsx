@@ -6,12 +6,21 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import { api, errorText, type Folder } from './api';
 import { copyText } from './Connections';
-import { docHash, docLink, fileErrorText, slugify, type FileOp } from './files';
+import { cloudDocLink, docHash, docLink, fileErrorText, slugify, type FileOp } from './files';
+import { knownCloudStatus } from './cloudWorkspace';
 import { useDocName } from './docNames';
 import { MoveToDialog } from './Folders';
 import { Icon, type IconName } from './icons';
 import { Modal } from './NewFileDialog';
 import { openInNewTab } from './tabs';
+
+/**
+ * Tautan Copy link: workspace cloud (status terakhir yang diketahui) → origin halaman ini (`https://app.lakar.dev/…`);
+ * selain itu / status belum diketahui → tautan lakard lokal lama. Dibaca saat klik, bukan saat render.
+ */
+function fileLink(port: number | undefined, slug: string): string {
+  return knownCloudStatus()?.cloud ? cloudDocLink(location.origin, slug) : docLink(port ?? (Number(location.port) || 7466), slug);
+}
 
 export type MenuTarget = { slug: string; x: number; y: number };
 export type FileAction = 'rename' | 'delete' | 'duplicate' | 'archive';
@@ -314,7 +323,7 @@ export function FileMenu({
         {
           label: 'Copy link',
           icon: 'link',
-          run: act('copy', async () => copyText(docLink(port ?? (Number(location.port) || 7466), slug))),
+          run: act('copy', async () => copyText(fileLink(port, slug))),
         },
         {
           label: 'Leave room',
@@ -356,7 +365,7 @@ export function FileMenu({
         {
           label: 'Copy link',
           icon: 'link',
-          run: act('copy', async () => copyText(docLink(port ?? (Number(location.port) || 7466), slug))),
+          run: act('copy', async () => copyText(fileLink(port, slug))),
         },
         { label: 'Move to…', icon: 'folderInput', run: () => setPhase('move') },
         { label: 'Move to Archive', icon: 'archive', separator: true, run: act('archive', () => api.archiveFile(slug)) },

@@ -24,6 +24,8 @@ dengan desktop; satu-satunya tambahan default adalah `GET /healthz` (`{ok:true,d
 | `LAKAR_PUBLIC_ORIGIN` | Origin publik (mis. `https://app.lakar.dev`, http/https tanpa path) yang diterima guard Origin tulis `/viewer/*`, di samping origin loopback. Dilaporkan `/status` dan respons `POST /sessions` sebagai `publicOrigin`; MCP memakainya untuk baris `Open in Lakar: <origin>/app/#/d/<slug>` di hasil tool tulis (AD-C6). |
 | `LAKAR_CLOUD_WORKSPACE` | `1`/`true`: `/status` menambah `cloud:true`, dan route khusus desktop (pasang MCP ke harness lokal, sign-in lewat browser lokal, `export-file` ke folder lokal) menjawab 501 `NOT_SUPPORTED`. Daftarnya di `src/cloud.ts` (`DESKTOP_ONLY_ROUTES`). Viewer menyembunyikan kontrolnya. |
 | `LAKAR_MCP_PUBLIC_URL` | URL http(s) server MCP remote; dilaporkan `/status` sebagai `mcpUrl`. |
+| `LAKAR_BUILD_VERSION` | Opsional; diisi image cloud (mis. `0.1.9-nightly.202612310100`). Dilaporkan `/status` sebagai `build.version`; About viewer cloud menampilkannya sebagai Version. Maks 64 karakter ASCII terlihat; kosong = tidak diset. |
+| `LAKAR_BUILD_COMMIT` | Opsional; SHA git build (diisi image cloud). Dilaporkan `/status` sebagai `build.commit`; About viewer cloud menampilkannya dipotong 7 karakter. Aturan nilai sama dengan `LAKAR_BUILD_VERSION`. `build` hanya ada bila minimal satu dari keduanya diset. |
 
 Bind wildcard (`0.0.0.0`, `::`) memakai `127.0.0.1` untuk URL internal pool render. Nilai env yang salah → gagal start
 (exit 1) dengan pesan jelas; token tidak pernah dicetak.

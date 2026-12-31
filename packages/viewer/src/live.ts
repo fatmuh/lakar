@@ -43,7 +43,8 @@ export function liveDocs(state: ActivityState, now: number): Map<string, LiveDoc
   return new Map([...out].map(([slug, { label, color, running }]) => [slug, { label, color, running }]));
 }
 
-export type AgentRow = { id: string; label: string; color: AgentColor; live: boolean; executes: number; activeSlug?: string; lastAt?: string };
+/** `client` = identitas harness (`whoOf`, opsional) untuk mark merek tile (`HarnessMark`). */
+export type AgentRow = { id: string; label: string; client?: string; color: AgentColor; live: boolean; executes: number; activeSlug?: string; lastAt?: string };
 
 /** Sesi agen (bukan viewer) untuk "Connected agents": Live dulu, lalu yang terakhir aktif. */
 export function agentRows(state: ActivityState, now: number): AgentRow[] {
@@ -55,9 +56,11 @@ export function agentRows(state: ActivityState, now: number): AgentRow[] {
     const live = isLive(calls, now);
     // Dokumen tempat sesi Live terakhir bekerja (sama dengan liveDocs); sesi idle memakai warna pilihan harness.
     const slug = live ? (calls[calls.length - 1]?.slug ?? s.activeSlug) : undefined;
+    const who = whoOf(s);
     rows.push({
       id: s.id,
-      label: harnessLabel(whoOf(s)),
+      label: harnessLabel(who),
+      ...(who !== undefined ? { client: who } : {}),
       color: colorOn(state, now, cache, s, slug),
       live,
       executes: s.executes,

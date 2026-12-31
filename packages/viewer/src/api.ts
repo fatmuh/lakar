@@ -95,8 +95,24 @@ export type ChangelogData = {
 
 /** Status pool render (`/status` → `pool`); `lastError` mis. "Chrome atau Edge tidak ditemukan …" di aplikasi desktop. */
 export type PoolStatus = { size: number; ready: number; browserVersion?: string; lastError?: string };
-/** `cloud`/`mcpUrl` aditif (AD-C3): hanya ada di workspace cloud (`LAKAR_CLOUD_WORKSPACE=1`, `LAKAR_MCP_PUBLIC_URL`). */
-export type DaemonStatus = { version: string; host: string; port: number; dataDir: string; node?: string; pool?: PoolStatus | null; cloud?: boolean; mcpUrl?: string };
+/** Identitas build (`/status.build`, aditif): hanya ada bila `LAKAR_BUILD_VERSION`/`LAKAR_BUILD_COMMIT` diset (image cloud). */
+export type DaemonBuild = { version?: string; commit?: string };
+/**
+ * `cloud`/`mcpUrl`/`publicOrigin` aditif (AD-C3, AD-C6): hanya ada di workspace cloud (`LAKAR_CLOUD_WORKSPACE=1`,
+ * `LAKAR_MCP_PUBLIC_URL`, `LAKAR_PUBLIC_ORIGIN`). `build` aditif: identitas build yang berjalan.
+ */
+export type DaemonStatus = {
+  version: string;
+  host: string;
+  port: number;
+  dataDir: string;
+  node?: string;
+  pool?: PoolStatus | null;
+  cloud?: boolean;
+  mcpUrl?: string;
+  publicOrigin?: string;
+  build?: DaemonBuild;
+};
 
 /** Personal access token gateway workspace cloud (AD-C5, `GET /gateway/tokens`); token mentah tidak pernah ada di sini. */
 export type GatewayToken = { id: string; name: string; createdAt: string; expiresAt: string; lastUsedAt?: string | null };

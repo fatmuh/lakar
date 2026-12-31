@@ -197,6 +197,25 @@ describe('App — workspace cloud', () => {
     expect(document.querySelector('main.body')).not.toBeNull();
   });
 
+  it('cloud:true → sidebar "Cloud workspace" (badge Cloud), bukan "Local workspace"', async () => {
+    cloudDaemon(AUTH_PENDING);
+    location.hash = '#/';
+    renderUi(<App />);
+    await waitFor(() => expect(document.querySelector('.sidebar-section .nav-strong')!.textContent).toBe('Cloud workspace'));
+    expect(document.querySelector('.sidebar-section .badge')!.textContent).toBe('Cloud');
+  });
+
+  it('bukan cloud → sidebar tetap "Local workspace"', async () => {
+    const d = daemonAuth({ signedIn: true, configured: true, user: { id: 'u1', email: 'ana@studio.id' }, onboarding: { signin: 'completed' } });
+    d.on('GET', '/status', () => ({ version: '0.0.0-test', host: '127.0.0.1', port: 7466, dataDir: '/data' }));
+    location.hash = '#/files';
+    renderUi(<App />);
+    await waitFor(() => expect(d.find('GET', '/status').length).toBeGreaterThan(0));
+    await settle();
+    expect(document.querySelector('.sidebar-section .nav-strong')!.textContent).toBe('Local workspace');
+    expect(document.querySelector('.sidebar-section .badge')!.textContent).toBe('Local');
+  });
+
   it('cloud:true + event auth signedIn:false → tetap tanpa gate', async () => {
     cloudDaemon({ signedIn: true, configured: true, user: { id: 'u1', email: 'ana@studio.id' }, onboarding: { signin: 'completed' } });
     location.hash = '#/';

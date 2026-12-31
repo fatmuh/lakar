@@ -5075,6 +5075,21 @@ button.panel-tab:hover {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+/* Sign out workspace cloud = form POST gateway (CloudAccount.tsx): form ikut sebagai item flex baris akun. */
+.cloud-signout {
+  flex: none;
+  margin: 0;
+}
+/* Section Account Settings → General (workspace cloud): baris akun tanpa garis/padding kartu Connections. */
+.cloud-user.settings-account {
+  padding: 0;
+  border-top: 0;
+}
+.settings-account-loading {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
 /* Tombol provider OAuth selebar kartu (satu per baris). */
 .cloud-providers {
   display: flex;
