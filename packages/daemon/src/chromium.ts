@@ -17,6 +17,7 @@ import { videoBitrate, videoLeaseTimeoutMs, videoSettings } from './video.js';
 import type { Browser, LaunchOptions, Page } from 'playwright-core';
 import type { BrowserChannel } from './config.js';
 import type { FontRegistry } from './fonts.js';
+import { shootPrototype, type PrototypeShot, type PrototypeShotOptions } from './code-prototype-page.js';
 import { snapshotHtml, type HtmlSnapshot } from './paste/html-page.js';
 import { BrowserLaunchError, RenderPool, type Lease } from './pool.js';
 
@@ -181,21 +182,15 @@ export type ChromiumOptions = {
 export class ChromiumRenderer implements RenderPort<ResolvedDocument> {
   readonly #opts: ChromiumOptions;
   readonly #pool: RenderPool;
+  /** Host ini tidak bisa menjalankan sandbox proses Chromium (mis. userns dibatasi AppArmor). */
+  #noSandbox = false;
 
   constructor(opts: ChromiumOptions) {
     this.#opts = opts;
     this.#pool = new RenderPool({
       size: opts.pages ?? 2,
       timeoutMs: opts.timeoutMs,
-      launch: async () => {
-        const channel = this.#opts.browserChannel;
-        // C9 (a): browser Lakar di cache khusus Lakar. Wajib di-set sebelum playwright-core dimuat.
-        if (!channel) process.env.PLAYWRIGHT_BROWSERS_PATH = this.#opts.browsersPath;
-        const { chromium } = await import('playwright-core');
-        const base: LaunchOptions = { headless: true, timeout: this.#opts.timeoutMs, args: [...CHROMIUM_ARGS, ...DAEMON_BROWSER_ARGS] };
-        if (!channel) return chromium.launch(base);
-        return launchSystemBrowser((o) => chromium.launch(o), browserCandidates(channel), base, channel);
-      },
+      launch: () => this.#launch(),
       openPage: async (browser: Browser, dpr) => {
         const page = await browser.newPage({ deviceScaleFactor: dpr });
         try {
@@ -217,6 +212,16 @@ export class ChromiumRenderer implements RenderPort<ResolvedDocument> {
         }
       },
     });
+  }
+
+  async #launch(extra: LaunchOptions = {}): Promise<Browser> {
+    const channel = this.#opts.browserChannel;
+    // C9 (a): browser Lakar di cache khusus Lakar. Wajib di-set sebelum playwright-core dimuat.
+    if (!channel) process.env.PLAYWRIGHT_BROWSERS_PATH = this.#opts.browsersPath;
+    const { chromium } = await import('playwright-core');
+    const base: LaunchOptions = { headless: true, timeout: this.#opts.timeoutMs, args: [...CHROMIUM_ARGS, ...DAEMON_BROWSER_ARGS], ...extra };
+    if (!channel) return chromium.launch(base);
+    return launchSystemBrowser((o) => chromium.launch(o), browserCandidates(channel), base, channel);
   }
 
   /** Siapkan semua halaman hangat (tidak melempar; gagal → `status().lastError`). */
@@ -471,6 +476,41 @@ export class ChromiumRenderer implements RenderPort<ResolvedDocument> {
       if (!browser) throw new Error('browser render tidak tersedia untuk paste HTML');
       return snapshotHtml(browser, html, { width: opts.width, fonts: this.#opts.fonts, timeoutMs: this.#opts.timeoutMs });
     });
+  }
+
+  /**
+   * Potret prototype kode (spec-code-prototype; `code-prototype-page.ts`). JS halaman berjalan, jadi dipakai browser
+   * terpisah dengan sandbox proses Chromium (browser pool berjalan tanpanya). Host tanpa sandbox: isi `trusted`
+   * (dokumen lokal) memakai context terisolasi di browser pool; isi dari room (bisa tulisan orang lain) ditolak.
+   */
+  shootPrototype(html: string, { trusted, ...opts }: Omit<PrototypeShotOptions, 'timeoutMs'> & { trusted: boolean }): Promise<PrototypeShot> {
+    // Load CDN + klik butuh waktu lebih dari render board; context ditutup sebelum sewa habis.
+    const timeoutMs = Math.max(this.#opts.timeoutMs, 30_000);
+    return this.#pool.lease(async (lease) => {
+      const own = this.#noSandbox
+        ? undefined
+        : await this.#launch({ chromiumSandbox: true }).catch((e: unknown) => {
+            // Hanya kegagalan sandbox yang diingat; galat sesaat (memori, timeout) dicoba lagi di potret berikutnya.
+            if (/sandbox/i.test(errorMessage(e))) this.#noSandbox = true;
+            else if (!trusted) throw e;
+            return undefined;
+          });
+      if (!own) {
+        if (!trusted) {
+          throw new LakarError('RENDER_FAILED', 'prototype dari room tidak dipotret: Chromium di host ini tidak bisa memakai sandbox proses', {
+            hint: 'periksa dengan read_prototype dan mainkan di canvas Lakar, atau aktifkan unprivileged user namespaces di host',
+            retryable: false,
+          });
+        }
+      }
+      const browser = own ?? lease.page.context().browser();
+      if (!browser) throw new Error('browser render tidak tersedia untuk prototype');
+      try {
+        return await shootPrototype(browser, html, { ...opts, timeoutMs: timeoutMs - 3000 });
+      } finally {
+        await own?.close().catch(() => {});
+      }
+    }, { timeoutMs });
   }
 
   async close(): Promise<void> {

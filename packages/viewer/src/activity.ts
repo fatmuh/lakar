@@ -335,6 +335,14 @@ export function callTitle(c: ActivityCall, nameOf: (id: string) => string | unde
       return t ? `Inspect ${t}` : 'Inspect node';
     case 'screenshot':
       return t ? `Screenshot ${t}` : 'Screenshot first board';
+    case 'write_prototype':
+      return t ? `Build prototype ${t}` : 'Build prototype';
+    case 'read_prototype':
+      return t ? `Read prototype ${t}` : 'List prototypes';
+    case 'delete_prototype':
+      return t ? `Delete prototype ${t}` : 'Delete prototype';
+    case 'screenshot_prototype':
+      return t ? `Screenshot prototype ${t}` : 'Screenshot prototype';
     case 'visual_diff':
       return t ? `Compare versions of ${t}` : 'Compare versions of first board';
     case 'export':

@@ -18,7 +18,7 @@ import {
   SPACING_VALUES,
   TOUCH_MIN,
   ANIMATION_PRESETS,
-  LAKAR_VERSION, SCHEMA_VERSION, VERSION_HINT, errorMessage, findingLine, summaryText, viewerDocUrl, type ApiResult, type Finding, type FindingSummary } from '@lakar/schema';
+  CODE_PROTOTYPE_HOSTS, LAKAR_VERSION, SCHEMA_VERSION, VERSION_HINT, errorMessage, findingLine, summaryText, viewerDocUrl, type ApiResult, type Finding, type FindingSummary } from '@lakar/schema';
 import { DaemonClient, formatError, type LakarTransport } from './client.js';
 import { registerFixCheckTool } from './fix-check.js';
 import { TOOL_EFFECTS, toolAnnotations, type ToolName } from './annotations.js';
@@ -340,6 +340,17 @@ export const WRITE_HTML_DESCRIPTION =
   'Everything unsupported is returned explicitly in report.dropped[] as {kind, name, value?, path?, reason}; nothing is silently dropped. Margins are only translated when the whole sibling pattern safely becomes parent gap, otherwise reported. Scripts/iframes are refused, style blocks/class selectors are not applied, tables/forms/media controls/fixed/sticky/floats/scale/skew transforms are reported. ' +
   'Returns {docId, slug, rev, created, rootIds, createdNodes, boardId?, boards, report, target}. createdNodes is the input-shaped tree of real IDs for follow-up execute/update calls. One call = one undoable revision. Empty/unimportable HTML or a missing clone source fails atomically with no commit.';
 
+/** Deskripsi tool `write_prototype` (spec-code-prototype). */
+export const WRITE_PROTOTYPE_DESCRIPTION =
+  'Create or update a live code prototype on the canvas: a real web page (HTML, CSS, JavaScript) that the user plays, scrolls and clicks in place, next to the design. ' +
+  'Use it for real interaction: scroll reveals, accordions, tabs, forms, carousels, drag, canvas/WebGL. Use write_html or execute instead for editable design layers; the prototype itself is not editable as layers. ' +
+  'To prototype an existing design, first read it (export_code or inspect, plus screenshot) and match its layout, copy, colors, fonts and images; pass its board ID as sourceId so the prototype is placed beside it at the same width. ' +
+  'New: {html, name?, sourceId?, x?, y?, width?, height?}. html is one self-contained document (max 400,000 UTF-8 bytes) with inline <style> and <script>; width/height are the visible screen, content taller than height scrolls. ' +
+  'Update: {id, html} rewrites everything; {id, edits:[{oldText, newText}]} changes parts (each oldText must match exactly once, all or nothing); {id, name|x|y|width|height|sourceId} changes only those. Other fields are kept. ' +
+  'Network is limited to these CDNs: ' + CODE_PROTOTYPE_HOSTS.map((h) => h.slice(8)).join(', ') + ' (load GSAP, Three.js, React or Google Fonts from them). Document images work as /assets/<assetId>. Everything else is blocked. ' +
+  'It runs in an isolated frame: no cookies, popups or navigation, #anchor links scroll, localStorage lasts until reload. The user can switch it to a 390px phone width, so make it responsive, and respect prefers-reduced-motion. ' +
+  'Afterwards check it with screenshot_prototype, including after clicks. Returns {docId, slug, rev, created, prototype}. One call = one undoable revision.';
+
 /** Deskripsi tool `import_url` (epic adopsi open-pencil story 8). */
 export const IMPORT_URL_DESCRIPTION =
   'Impor halaman web dari URL sebagai board baru berisi layer yang bisa diedit (importer HTML yang sama dengan paste kind "html"). ' +
@@ -632,6 +643,9 @@ export type LakarMcpOptions = {
    */
   tools?: ToolPolicy;
 };
+
+/** Argumen tool tanpa kunci `undefined`. */
+const compact = (args: object): Record<string, unknown> => Object.fromEntries(Object.entries(args).filter(([, v]) => v !== undefined));
 
 /**
  * Rakit server MCP lakar. `backend` = URL lakard (`DaemonClient`, default) atau `LakarTransport` jadi
@@ -936,6 +950,73 @@ export function createLakarMcpServer(backend: string | LakarTransport, opts: Lak
       guarded(async () => {
         const body = Object.fromEntries(Object.entries(args).filter(([, v]) => v !== undefined));
         return asLinkedText(await client.call('/viewer/write-html', body));
+      }),
+  );
+
+  server.registerTool(
+    'write_prototype',
+    {
+      annotations: toolAnnotations('write_prototype'),
+      description: WRITE_PROTOTYPE_DESCRIPTION,
+      inputSchema: z.object({
+        id: z.string().optional().describe('prototype to update; omitted = create a new one'),
+        html: z.string().optional().describe('complete page source; required when creating'),
+        edits: z.array(z.object({ oldText: z.string(), newText: z.string() }).strict()).optional().describe('exact replacements applied in order, instead of html'),
+        name: z.string().optional().describe('name shown above the prototype (1-120 characters)'),
+        sourceId: z.string().optional().describe('ID of the board this prototype is based on'),
+        x: z.number().optional().describe('canvas x (default: free space right of the source board)'),
+        y: z.number().optional().describe('canvas y (default: same as the source board)'),
+        width: z.number().optional().describe('screen width px (default: source board width or 1440)'),
+        height: z.number().optional().describe('screen height px (default: one screen, 800 desktop / 844 phone)'),
+        description: z.string().optional().describe('history label'),
+      }).strict(),
+    },
+    (args) => guarded(async () => asLinkedText(await client.call('/viewer/code-prototypes/write', compact(args)))),
+  );
+
+  server.registerTool(
+    'read_prototype',
+    {
+      annotations: toolAnnotations('read_prototype'),
+      description: 'Read live code prototypes in the active document. Without id: the list (id, name, page, position, size, sourceId, htmlLength). With id: that prototype including its full html. Read it before editing: the user or another agent may have changed it.',
+      inputSchema: z.object({ id: z.string().optional().describe('prototype ID; omitted = list all') }).strict(),
+    },
+    (args) => guarded(async () => asText(await client.call('/viewer/code-prototypes/read', compact(args)))),
+  );
+
+  server.registerTool(
+    'delete_prototype',
+    {
+      annotations: toolAnnotations('delete_prototype'),
+      description: 'Delete one live code prototype from the canvas (undoable). Design boards are not touched.',
+      inputSchema: z.object({ id: z.string().describe('prototype ID'), description: z.string().optional().describe('history label') }).strict(),
+    },
+    (args) => guarded(async () => asLinkedText(await client.call('/viewer/code-prototypes/delete', compact(args)))),
+  );
+
+  server.registerTool(
+    'screenshot_prototype',
+    {
+      annotations: toolAnnotations('screenshot_prototype'),
+      description:
+        'Run a live code prototype in a fresh isolated browser and return a PNG plus its console output (JavaScript errors, warnings, blocked requests). ' +
+        'click runs CSS selectors in order first (open an accordion, press a tab), then scrollY scrolls. width 390 checks the phone layout. fullPage captures the whole page. Fix every error listed in console before finishing.',
+      inputSchema: z.object({
+        id: z.string().describe('prototype ID'),
+        width: z.number().optional().describe('screen width px (default: prototype width)'),
+        height: z.number().optional().describe('screen height px (default: prototype height)'),
+        click: z.array(z.string()).optional().describe('CSS selectors to click in order (max 10)'),
+        scrollY: z.number().optional().describe('scroll position px'),
+        fullPage: z.boolean().optional().describe('capture the full page height (max 8000 px)'),
+      }).strict(),
+    },
+    (args) =>
+      guarded(async () => {
+        const r = await client.call<{ png: string; mimeType: string }>('/viewer/code-prototypes/screenshot', compact(args));
+        return asResult(r, ({ png, ...meta }) => [
+          { type: 'image', data: png, mimeType: 'image/png' },
+          { type: 'text', text: JSON.stringify(meta) },
+        ]);
       }),
   );
 

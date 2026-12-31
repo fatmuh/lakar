@@ -1,0 +1,41 @@
+{
+  "schemaVersion": 21,
+  "id": "DocCode1",
+  "rev": 1,
+  "tokens": {},
+  "pages": [
+    {
+      "id": "PageCode",
+      "name": "Canvas",
+      "children": [
+        {
+          "type": "board",
+          "id": "Board001",
+          "name": "Landing",
+          "x": 0,
+          "y": 0,
+          "width": 1440,
+          "height": 900,
+          "screen": "landing",
+          "fills": [{ "type": "solid", "color": "#FFFFFF" }],
+          "children": [
+            { "type": "frame", "id": "Frame001", "name": "Hero", "position": "absolute", "x": 80, "y": 120, "width": 640, "height": 320, "fills": [{ "type": "solid", "color": "#F6F3EF" }], "children": [] }
+          ]
+        }
+      ]
+    }
+  ],
+  "codePrototypes": [
+    {
+      "id": "Proto001",
+      "pageId": "PageCode",
+      "name": "Landing prototype",
+      "x": 1520,
+      "y": 0,
+      "width": 1440,
+      "height": 800,
+      "html": "<!doctype html><html lang=\"en\"><body><h1>Landing</h1></body></html>",
+      "sourceId": "Board001"
+    }
+  ]
+}

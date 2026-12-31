@@ -27,6 +27,7 @@ import { findRoot, resolveDocument, type DocOp, type Interaction, type LakarDocu
 import { boardDepKeys, boardKeyframeDeps, boardSignature, boardSource, ensureFaces, getPlayMotion, mountLive, RenderDepsCache, setEditMotionSuppressed, setPlayMotion, subscribePlayMotion } from './liveBoard';
 import { api, errorText } from './api';
 import { CommentPin, CommentThreadCard, NewCommentCard, pinPoint, threadLocation, type CanvasComments } from './comments';
+import { PrototypeLayer } from './CodePrototypeLayer';
 import { SelectionBox, useCanvasEdit } from './canvasEdit';
 import { usePathTools, type PathEditPanel } from './pathTools';
 import { INSERT_KINDS, SIZED_INSERT_KINDS, type InsertKind, type InsertSize } from './codegen';
@@ -117,7 +118,9 @@ export const wheelZoomStep = (dy: number) => {
 /** Faktor zoom untuk satu event ctrl/⌘ + wheel (atau pinch); deltaY dalam piksel. */
 export const wheelZoomFactor = (dy: number) => Math.exp(-wheelZoomStep(dy) * WHEEL_ZOOM_SPEED);
 
-function fitCamera(boards: CanvasBoard[], w: number, h: number): Camera {
+type FitBox = { x: number; y: number; width: number; height: number };
+
+function fitCamera(boards: readonly FitBox[], w: number, h: number): Camera {
   if (!boards.length || w <= 0 || h <= 0) return { x: FIT_PAD, y: FIT_PAD, z: 1 };
   const minX = Math.min(...boards.map((b) => b.x));
   const minY = Math.min(...boards.map((b) => b.y));
@@ -131,14 +134,14 @@ function fitCamera(boards: CanvasBoard[], w: number, h: number): Camera {
 }
 
 /** Board terlihat utuh di viewport dengan kamera `c`? */
-function boardVisible(b: CanvasBoard, c: Camera, w: number, h: number): boolean {
+function boardVisible(b: FitBox, c: Camera, w: number, h: number): boolean {
   const left = c.x + b.x * c.z;
   const top = c.y + b.y * c.z;
   return left >= 0 && top >= 18 && left + b.width * c.z <= w && top + b.height * c.z <= h;
 }
 
 /** Kamera yang memusatkan board `b`; zoom saat ini dipertahankan kecuali board tidak muat. */
-function focusCamera(b: CanvasBoard, c: Camera, w: number, h: number): Camera {
+function focusCamera(b: FitBox, c: Camera, w: number, h: number): Camera {
   const z = clampZoom(Math.min(c.z, (w - FIT_PAD * 2) / Math.max(1, b.width), (h - FIT_PAD * 2 - 24) / Math.max(1, b.height)));
   return { z, x: w / 2 - (b.x + b.width / 2) * z, y: h / 2 - (b.y + b.height / 2) * z + 12 };
 }
@@ -768,7 +771,12 @@ export function Canvas({
   comments,
   onCommentAt,
   outline,
+  pageId,
+  followAgent = false,
+  onToast,
 }: {
+  /** Halaman yang ditampilkan: prototype kode (`doc.codePrototypes`) disaring dengannya. */
+  pageId?: string | undefined;
   /** Commit yang membuat node (Pen tool, epic paste-vektor story 5): id node baru, undefined bila gagal. */
   onCommitCreate?: ((ops: DocOp[], description: string) => Promise<string | undefined>) | undefined;
   /** Layer yang disorot dari baris panel Layers (hover, paritas Figma): outline hover di canvas. */
@@ -886,6 +894,8 @@ export function Canvas({
   onCommentAt?: ((at: { x: number; y: number; nodeId?: string }) => void) | undefined;
   /** Mode outline (Figma Ctrl/⌘+Shift+O): garis tepi tiap layer di dalam shadow root board. */
   outline?: boolean;
+  /** Follow agent aktif: kamera ikut ke prototype kode yang baru dibuat. */
+  followAgent?: boolean;
 }) {
   const ref = useRef<HTMLDivElement>(null);
   // Sekali per objek dokumen (bukan per frame kamera); error resolve tampil di setiap board.
@@ -900,6 +910,14 @@ export function Canvas({
   const [size, setSize] = useState({ w: 0, h: 0 });
   const [cam, setCam] = useState<Camera>(() => camera ?? { x: 0, y: 0, z: 1 });
   const [fitted, setFitted] = useState(camera !== undefined);
+  // Prototype kode halaman ini (spec-code-prototype); pratinjau versi tidak menjalankannya.
+  const prototypes = useMemo(() => (doc?.codePrototypes ?? []).filter((p) => p.pageId === pageId), [doc, pageId]);
+  const previewing = preview !== undefined;
+  useEffect(() => {
+    if (previewing) setPlayingProto(undefined);
+  }, [previewing]);
+  const [playingProto, setPlayingProto] = useState<string | undefined>(undefined);
+  const [selectedProto, setSelectedProto] = useState<string | undefined>(undefined);
   const onCameraRef = useRef(onCamera);
   onCameraRef.current = onCamera;
   // Simpan hanya sesudah auto-fit (kamera awal 0,0,1 bukan pilihan pengguna).
@@ -1083,6 +1101,8 @@ export function Canvas({
     tap: boolean;
     slop: number;
     target: string | undefined;
+    /** Sampul prototype yang ditekan (sentuh): tap memainkannya, gerak tetap menggeser kamera. */
+    proto?: string;
     /** Pointer terakhir + modifier (drag tool sisip): Space menggeser shape, Shift/Alt ditekan tanpa gerak ikut berlaku. */
     last?: { clientX: number; clientY: number; shiftKey: boolean; altKey: boolean };
   } | null>(null);
@@ -1168,20 +1188,57 @@ export function Canvas({
   const fit = useCallback(() => {
     if (anim.current !== undefined) cancelAnimationFrame(anim.current);
     anim.current = undefined;
-    setCam(fitCamera(boards, size.w, size.h));
-  }, [boards, size]);
+    setCam(fitCamera([...boards, ...prototypes], size.w, size.h));
+  }, [boards, prototypes, size]);
   // Board pertama muncul (0 → >0, mis. setelah dokumen dimuat ulang): fit ulang.
-  const prevCount = useRef(boards.length);
+  const itemCount = boards.length + prototypes.length;
+  const prevCount = useRef(itemCount);
   useEffect(() => {
-    if (prevCount.current === 0 && boards.length > 0) setFitted(false);
-    prevCount.current = boards.length;
-  }, [boards.length]);
+    if (prevCount.current === 0 && itemCount > 0) setFitted(false);
+    prevCount.current = itemCount;
+  }, [itemCount]);
   useEffect(() => {
     if (!fitted && size.w > 0) {
       fit();
       setFitted(true);
     }
   }, [fitted, size, fit]);
+
+  /** Luncurkan kamera ke `to` (500ms ease-out; reduced motion → langsung). */
+  const glideTo = useCallback(
+    (to: Camera) => {
+      const from = camRef.current;
+      stopAnim();
+      if (reducedMotion()) {
+        setCam(to);
+        return;
+      }
+      const t0 = performance.now();
+      const step = (t: number) => {
+        const k = Math.min(1, (t - t0) / FOLLOW_MS);
+        const e = 1 - (1 - k) ** 3;
+        setCam({ x: from.x + (to.x - from.x) * e, y: from.y + (to.y - from.y) * e, z: from.z + (to.z - from.z) * e });
+        anim.current = k < 1 ? requestAnimationFrame(step) : undefined;
+      };
+      anim.current = requestAnimationFrame(step);
+    },
+    [stopAnim],
+  );
+  // Prototype: satu yang jalan per canvas. Terpilih/jalan yang sudah dihapus dilepas; memilih layer melepas prototype.
+  useEffect(() => {
+    const has = (id: string | undefined) => (id !== undefined && prototypes.some((p) => p.id === id) ? id : undefined);
+    setPlayingProto(has);
+    setSelectedProto(has);
+  }, [prototypes]);
+  useEffect(() => {
+    if (selection.length) setSelectedProto(undefined);
+  }, [selection]);
+  const selectProto = (id: string | undefined) => {
+    if (id) onSelect(undefined);
+    setSelectedProto(id);
+    if (id !== playingProto) setPlayingProto(undefined);
+  };
+  const playProto = useCallback((id: string | undefined) => setPlayingProto(id), []);
 
   // Follow agent: geser ke board yang berubah bila belum terlihat utuh (500ms ease-out; reduced motion → langsung).
   // Dengan `rect` (node baru execute): geser ke seksi baru itu bila belum terlihat utuh (spec-progressive-live-build).
@@ -1224,21 +1281,8 @@ export function Canvas({
     waiting.current = undefined;
     onFocused?.(focus.nonce);
     lastPanAt.current = performance.now();
-    const to = region ? followCamera(region, from, size.w, size.h, { min: ZOOM_MIN, max: ZOOM_MAX }) : focusCamera(b, from, size.w, size.h);
-    stopAnim();
-    if (reducedMotion()) {
-      setCam(to);
-      return;
-    }
-    const t0 = performance.now();
-    const step = (t: number) => {
-      const k = Math.min(1, (t - t0) / FOLLOW_MS);
-      const e = 1 - (1 - k) ** 3;
-      setCam({ x: from.x + (to.x - from.x) * e, y: from.y + (to.y - from.y) * e, z: from.z + (to.z - from.z) * e });
-      anim.current = k < 1 ? requestAnimationFrame(step) : undefined;
-    };
-    anim.current = requestAnimationFrame(step);
-  }, [focus, fitted, size, boards, onFocused, stopAnim, followTick]);
+    glideTo(region ? followCamera(region, from, size.w, size.h, { min: ZOOM_MIN, max: ZOOM_MAX }) : focusCamera(b, from, size.w, size.h));
+  }, [focus, fitted, size, boards, onFocused, glideTo, followTick]);
 
   // Follow peer room: kamera membingkai area yang dilihat peer. Pesan presence datang ~20 Hz, jadi kamera
   // diset langsung (tanpa animasi); perubahan sub-piksel diabaikan supaya tidak memicu render tiap pesan.
@@ -1488,7 +1532,8 @@ export function Canvas({
     // Mouse/pen dengan tool Select di canvas live: seleksi, marquee, dan gestur edit (sentuh tidak pernah ke sini).
     if (!touch && tool === 'select' && !pan && e.button === 0 && edit.onPointerDown(e)) return;
     const boardEl = (e.target as HTMLElement).closest<HTMLElement>('[data-board]');
-    drag.current = { id: e.pointerId, x: e.clientX, y: e.clientY, cam: camRef.current, moved: false, pan, tap, slop, target: boardEl?.dataset.board };
+    const proto = (e.target as HTMLElement).closest<HTMLElement>('[data-prototype-cover]')?.dataset.prototypeCover;
+    drag.current = { id: e.pointerId, x: e.clientX, y: e.clientY, cam: camRef.current, moved: false, pan, tap, slop, target: boardEl?.dataset.board, ...(proto ? { proto } : {}) };
     if (pan && !touch) setPanning(true);
   };
   const onPointerMove = (e: ReactPointerEvent<HTMLDivElement>) => {
@@ -1597,6 +1642,10 @@ export function Canvas({
     }
     if (tool === 'comment') {
       commentAt(d.x, d.y);
+      return;
+    }
+    if (d.proto) {
+      setPlayingProto(d.proto);
       return;
     }
     onSelect(d.target);
@@ -1713,6 +1762,11 @@ export function Canvas({
       className={`canvas${handMode ? ' hand' : isDrawTool(tool) ? ' inserting' : ''}${panning ? ' panning' : ''}${preview ? ' previewing' : ''}${stale !== undefined ? ' stale' : ''}${liveActive ? ' live-edit' : ''}${edit.dragging ? ' dragging' : ''}`}
       aria-label="Canvas"
       style={background ? { background } : undefined}
+      // Klik di luar prototype yang terpilih melepasnya (capture: sebelum layer mana pun menghentikan event).
+      onPointerDownCapture={(e) => {
+        const id = (e.target as HTMLElement).closest<HTMLElement>('[data-code-prototype]')?.dataset.codePrototype;
+        if (selectedProto && id !== selectedProto && !(e.target as HTMLElement).closest('.canvas-overlay-ui')) setSelectedProto(undefined);
+      }}
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
       onPointerUp={onPointerUp}
@@ -1823,6 +1877,26 @@ export function Canvas({
           </div>
         );
       })}
+      {pageId !== undefined && (
+        <PrototypeLayer
+          prototypes={prototypes}
+          hidden={previewing}
+          slug={slug}
+          cam={cam}
+          view={size}
+          playing={playingProto}
+          onPlay={playProto}
+          interactive={tool === 'select' && !spaceHeld}
+          editable={editable && liveActive}
+          selectedId={selectedProto}
+          onSelect={selectProto}
+          onCommit={onCommit}
+          onToast={onToast}
+          onAppear={(p) => {
+            if (followAgent && fitted && !boardVisible(p, camRef.current, size.w, size.h)) glideTo(focusCamera(p, camRef.current, size.w, size.h));
+          }}
+        />
+      )}
       {liveActive && doc && connIndex && <ConnectionLayer doc={doc} resolved={connIndex.resolved} stored={connIndex.stored} boardById={boardById} geo={edit.scene()} cam={cam} selection={selection} />}
       {liveActive
         ? [...edit.overlay, ...paths.overlay]

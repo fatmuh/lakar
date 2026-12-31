@@ -31,6 +31,10 @@ export const MCP_TOOLS = [
   'undo',
   'redo',
   'fix_check',
+  'write_prototype',
+  'read_prototype',
+  'screenshot_prototype',
+  'delete_prototype',
 ] as const;
 
 /**

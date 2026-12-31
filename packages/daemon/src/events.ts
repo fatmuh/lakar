@@ -79,6 +79,10 @@ export const TOOL_ROUTES: Readonly<Record<string, string>> = {
   '/viewer/export-svg': 'export_svg',
   '/viewer/paste': 'paste',
   '/viewer/write-html': 'write_html',
+  '/viewer/code-prototypes/write': 'write_prototype',
+  '/viewer/code-prototypes/read': 'read_prototype',
+  '/viewer/code-prototypes/delete': 'delete_prototype',
+  '/viewer/code-prototypes/screenshot': 'screenshot_prototype',
   '/viewer/import-url': 'import_url',
   '/viewer/documents': 'list_documents',
   '/viewer/undo': 'undo',
@@ -494,6 +498,12 @@ function targetOf(tool: string, body: Record<string, unknown> | undefined): stri
     case 'resolve_comment':
     case 'fix_comment':
       return str(body.threadId);
+    case 'write_prototype':
+      return str(body.name) ?? str(body.id);
+    case 'read_prototype':
+    case 'delete_prototype':
+    case 'screenshot_prototype':
+      return str(body.id);
     case 'icon_search':
     case 'photo_search':
       return str(body.query);

@@ -46,7 +46,9 @@ import { NODE_ADDRESS_PATTERN } from './selection.js';
 // v20 (spec-free-canvas-nodes, paritas Figma) mengizinkan node non-board langsung di halaman ("node bebas"): wajib
 // `position:'absolute'` dengan x/y koordinat halaman, tanpa ukuran `fill` dan tanpa constraints; dokumen v19
 // dimigrasi identitas (`@lakar/core` MIGRATIONS[19]).
-export const SCHEMA_VERSION = 20 as const;
+// v21 (spec-code-prototype) menambah `codePrototypes` opsional di dokumen: halaman HTML hidup tulisan agen di samping
+// board; dokumen v20 dimigrasi identitas (`@lakar/core` MIGRATIONS[20]).
+export const SCHEMA_VERSION = 21 as const;
 
 // ---------------------------------------------------------------------------
 // Primitif
@@ -1040,6 +1042,49 @@ export const CommentThread = z
   .strict();
 export type CommentThread = z.infer<typeof CommentThread>;
 
+// ---------------------------------------------------------------------------
+// Prototype kode (v21, spec-code-prototype)
+// ---------------------------------------------------------------------------
+
+/** Batas HTML satu prototype (byte UTF-8): satu op tetap muat di frame 1 MiB server sync sesudah escape JSON. */
+export const CODE_PROTOTYPE_HTML_MAX = 400_000;
+export const CODE_PROTOTYPE_NAME_MAX = 120;
+/** Jumlah prototype per dokumen. */
+export const CODE_PROTOTYPES_MAX = 30;
+
+const utf8Length = (s: string): number => {
+  let n = 0;
+  for (let i = 0; i < s.length; i++) {
+    const c = s.charCodeAt(i);
+    // Pasangan surrogate = 4 byte, dihitung 2 per unit.
+    n += c < 0x80 ? 1 : c < 0x800 || (c >= 0xd800 && c <= 0xdfff) ? 2 : 3;
+  }
+  return n;
+};
+
+/**
+ * Halaman HTML hidup di canvas (`html` = satu dokumen mandiri berisi CSS dan JS), satu-satunya tempat kode mentah di
+ * dokumen (pengecualian AD-1). Bukan node: tidak ikut resolve, render board, codegen, atau check. `sourceId` = board
+ * asalnya (boleh menggantung bila board dihapus). `x,y` koordinat halaman `pageId`.
+ */
+export const CodePrototype = z
+  .object({
+    id: Id,
+    pageId: Id,
+    name: z.string().trim().min(1).max(CODE_PROTOTYPE_NAME_MAX),
+    x: z.number().finite(),
+    y: z.number().finite(),
+    width: z.number().finite().min(120).max(10000),
+    height: z.number().finite().min(120).max(10000),
+    html: z
+      .string()
+      .min(1, 'html tidak boleh kosong')
+      .refine((s) => utf8Length(s) <= CODE_PROTOTYPE_HTML_MAX, `html maks ${CODE_PROTOTYPE_HTML_MAX} byte`),
+    sourceId: Id.optional(),
+  })
+  .strict();
+export type CodePrototype = z.infer<typeof CodePrototype>;
+
 const documentShape = {
   schemaVersion: z.literal(SCHEMA_VERSION),
   id: Id,
@@ -1054,6 +1099,8 @@ const documentShape = {
   flows: z.array(Flow).optional(),
   /** Tabel keyframes bersama level dokumen (v17); referensi node memakai `keyframesRef`. */
   keyframes: KeyframesTable.optional(),
+  /** Prototype kode di canvas (v21); opsional. */
+  codePrototypes: z.array(CodePrototype).max(CODE_PROTOTYPES_MAX).optional(),
 };
 
 export const LakarDocument = z

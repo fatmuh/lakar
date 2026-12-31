@@ -105,6 +105,7 @@ const ICONS = {
   arrowDown: [['path', 'M12 5v14M19 12l-7 7-7-7']],
   externalLink: [['path', 'M15 3h6v6M10 14 21 3'], ['path', 'M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6']],
   tablet: [['rect', 4, 2, 16, 20, 2], ['path', 'M12 18h.01']],
+  monitor: [['rect', 2, 3, 20, 14, 2], ['path', 'M8 21h8M12 17v4']],
   smartphone: [['rect', 5, 2, 14, 20, 2], ['path', 'M12 18h.01']],
   undo2: [['path', 'M9 14 4 9l5-5'], ['path', 'M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5a5.5 5.5 0 0 1-5.5 5.5H11']],
   redo2: [['path', 'm15 14 5-5-5-5'], ['path', 'M20 9H9.5A5.5 5.5 0 0 0 4 14.5A5.5 5.5 0 0 0 9.5 20H13']],

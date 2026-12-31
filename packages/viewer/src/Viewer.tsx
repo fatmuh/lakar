@@ -136,6 +136,7 @@ import { nextWorkingExpiry, workingMarks } from './agentWorking';
 import { sheetForTab, type SheetState } from './sheet';
 import { requestCloseTab } from './tabs';
 import { getCamera, getViewState, saveCamera, saveViewState, type PanelTab } from './viewState';
+import { createPrototypePrompt } from './CodePrototypeLayer';
 import { CommentsPanel, fixPromptText, type CanvasComments } from './comments';
 import type { CommentThread } from './api';
 
@@ -2724,6 +2725,7 @@ export function Viewer({ slug }: { slug: string }) {
           if (dd) setSelection(selectSimilarIds(sceneRef.current?.() ?? [], selectionRef.current, (id) => similarSig(findNode(dd, id))));
         },
       },
+      { id: 'a:proto', label: 'Create prototype', group: 'Actions', hint: 'Copies a prompt', disabled: !editable || !!preview || !menuBoard, run: () => menuBoard && copyPrototypePrompt(menuBoard) },
       { id: 'v:shortcuts', label: 'Keyboard shortcuts', group: 'View', run: () => setShortcutsOpen(true) },
       { id: 'v:outline', label: 'Toggle outline mode', group: 'View', run: () => setOutline((o) => !o) },
       { id: 'v:comments', label: 'Show/hide comments', group: 'View', run: () => setCommentsHidden((h) => !h) },
@@ -2848,6 +2850,13 @@ export function Viewer({ slug }: { slug: string }) {
         () => setToastState({ message: 'Fix prompt copied to clipboard', kind: 'info' }),
         () => setToast('Couldn’t copy to the clipboard. Select the text and copy it manually.'),
       );
+  };
+  /** Copy prototype prompt (spec-code-prototype): prototype dibuat agen, jadi aplikasi hanya menyalin promptnya. */
+  const copyPrototypePrompt = (board: { id: string; name: string }) => {
+    void copyText(createPrototypePrompt(slug, board)).then(
+      () => setToastState({ message: 'Prompt copied. Paste it to your agent.', kind: 'info' }),
+      () => setToast('Couldn’t copy to the clipboard.'),
+    );
   };
   /** Opsi menu "Choose agent": nama harness agen Live pada dokumen ini (unik, urut). */
   const fixAgents = [...new Set(views.filter((v) => v.live).map((v) => whoOf(v.session)).filter((n): n is string => n !== undefined))].sort();
@@ -3271,6 +3280,8 @@ export function Viewer({ slug }: { slug: string }) {
         onToast={showActionToast}
         stale={offline ? relativeTime(lastSync.current, now) : undefined}
         comments={commentsHidden ? undefined : canvasComments}
+        followAgent={follow && hasLive}
+        pageId={page?.id}
         outline={outline}
         // Web client (app.lakar.dev): komentar belum didukung backend in-browser — tool Comment disembunyikan.
         onCommentAt={isWebHost() ? undefined : onCommentAt}
@@ -3432,6 +3443,10 @@ export function Viewer({ slug }: { slug: string }) {
                 }
           }
           onExportCode={preview ? undefined : editMenu.ids.length === 1 ? () => editMenu.ids[0] !== undefined && openCodeExport(editMenu.ids[0]) : null}
+          onCreatePrototype={(() => {
+            const b = editable && !preview && editMenu.ids.length === 1 ? realBoards.find((x) => x.id === editMenu.ids[0]) : undefined;
+            return b && (() => copyPrototypePrompt(b));
+          })()}
           onAddComment={editable && !preview ? () => setCommentRequest({ x: editMenu.x, y: editMenu.y, n: Date.now() }) : undefined}
           onSection={
             preview || !editable || !editMenu.ids.some((id) => realBoards.some((b) => b.id === id))

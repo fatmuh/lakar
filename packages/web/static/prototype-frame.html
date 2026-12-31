@@ -1,0 +1,13 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Prototype</title>
+<script>
+  // Wadah iframe prototype kode (spec-code-prototype). CSP halaman utama web client melarang skrip inline dan ikut
+  // diwarisi srcdoc, jadi dokumen prototype (dengan CSP-nya sendiri) ditulis ke halaman ber-origin opaque ini.
+  addEventListener('message', (e) => {
+    if (e.source !== parent || parent === window || !e.data || typeof e.data.lakarHtml !== 'string') return;
+    document.open();
+    document.write(e.data.lakarHtml);
+    document.close();
+  });
+</script>

@@ -1,0 +1,102 @@
+// Prototype kode (spec-code-prototype): pembungkus dokumen HTML tulisan agen untuk iframe canvas dan untuk screenshot
+// daemon, dengan kebijakan isolasi yang sama. Murni string, tanpa IO. Bentuk tersimpannya (`CodePrototype`) ada di
+// nodes.ts. Ini satu-satunya tempat HTML/CSS/JS mentah diizinkan (pengecualian AD-1).
+//
+// Isolasi: `sandbox` memberi origin opaque (tanpa cookie, storage, DOM induk, atau respons route lakard), dan CSP di
+// bawah hanya membuka jaringan ke daftar host tetap. HTML tidak bisa melonggarkannya: meta CSP tambahan hanya bisa
+// memperketat, dan `base` serta tujuan form ditolak.
+
+/** Nilai atribut `sandbox` iframe. `allow-forms` supaya event `submit` tetap jalan; tujuannya ditolak `form-action`. */
+export const CODE_PROTOTYPE_SANDBOX = 'allow-scripts allow-forms';
+
+/** Host jaringan yang boleh dipakai prototype (library, font, foto). */
+export const CODE_PROTOTYPE_HOSTS: readonly string[] = Object.freeze([
+  'https://cdn.jsdelivr.net',
+  'https://unpkg.com',
+  'https://esm.sh',
+  'https://cdnjs.cloudflare.com',
+  'https://fonts.googleapis.com',
+  'https://fonts.gstatic.com',
+  'https://images.unsplash.com',
+]);
+
+/** CSP dokumen prototype. `assetOrigin` = origin yang menyajikan `/assets/<sha>` milik dokumen Lakar. */
+export function codePrototypeCsp(assetOrigin?: string): string {
+  const hosts = CODE_PROTOTYPE_HOSTS.join(' ');
+  const media = `data: blob: ${hosts}${assetOrigin ? ` ${assetOrigin}/assets/` : ''}`;
+  return [
+    "default-src 'none'",
+    // unsafe-eval: Alpine dan sejenisnya; di origin opaque tidak memberi kemampuan melebihi skrip inline.
+    `script-src 'unsafe-inline' 'unsafe-eval' blob: ${hosts}`,
+    `style-src 'unsafe-inline' ${hosts}`,
+    `font-src data: ${hosts}`,
+    `img-src ${media}`,
+    `media-src ${media}`,
+    `connect-src data: blob: ${hosts}`,
+    'worker-src blob:',
+    "form-action 'none'",
+    "base-uri 'none'",
+  ].join('; ');
+}
+
+/**
+ * Skrip pembungkus di dalam iframe:
+ * - `play`/`pause` dari induk membekukan rAF, timer, animasi, dan media di posisi terakhir tanpa memuat ulang;
+ *   waktu `performance.now()`/rAF ikut berhenti supaya animasi JS tidak melompat saat dilanjutkan;
+ * - `Esc` → `stop` ke induk; halaman yang memakainya sendiri (`preventDefault`, mis. menutup modal) mendapat yang
+ *   pertama, Esc kedua dalam 1 detik selalu berhenti;
+ * - tautan `#id` men-scroll (URL dasar srcdoc adalah aplikasi, jadi navigasi bawaan akan memuat aplikasi), tautan lain
+ *   dan submit form tidak bernavigasi;
+ * - storage di origin opaque melempar, jadi diganti penyimpanan memori.
+ */
+const RUNTIME = `(()=>{
+const W=window,D=document,up=(t)=>{if(W.parent!==W)W.parent.postMessage({lakar:t},'*')};
+let paused=false,off=0,at=0,seq=1,held=[],media=[];
+const now=performance.now.bind(performance);
+try{performance.now=()=>(paused?at:now())-off}catch{}
+const raf=W.requestAnimationFrame.bind(W),caf=W.cancelAnimationFrame.bind(W);
+const st=W.setTimeout.bind(W),ct=W.clearTimeout.bind(W),si=W.setInterval.bind(W),ci=W.clearInterval.bind(W);
+const live=new Map(),wait=new Map();
+const frame=(id,cb)=>live.set(id,raf((t)=>{live.delete(id);if(paused)wait.set(id,()=>frame(id,cb));else cb(t-off)}));
+W.requestAnimationFrame=(cb)=>{const id=seq++;if(paused)wait.set(id,()=>frame(id,cb));else frame(id,cb);return id};
+W.cancelAnimationFrame=(id)=>{wait.delete(id);if(live.has(id)){caf(live.get(id));live.delete(id)}};
+const timers=new Map();
+W.setTimeout=(cb,ms,...a)=>{if(typeof cb!=='function')return st(cb,ms);const id=seq++;timers.set(id,[ct,st(()=>{timers.delete(id);if(paused)wait.set(id,()=>cb(...a));else cb(...a)},ms)]);return id};
+W.setInterval=(cb,ms,...a)=>{if(typeof cb!=='function')return si(cb,ms);const id=seq++;timers.set(id,[ci,si(()=>{if(!paused)cb(...a)},ms)]);return id};
+W.clearTimeout=W.clearInterval=(id)=>{wait.delete(id);const t=timers.get(id);if(t){t[0](t[1]);timers.delete(id)}};
+const pause=()=>{if(paused)return;at=now();paused=true;
+held=D.getAnimations().filter((x)=>x.playState==='running');held.forEach((x)=>x.pause());
+media=[...D.querySelectorAll('video,audio')].filter((m)=>!m.paused);media.forEach((m)=>m.pause())};
+const play=()=>{if(!paused)return;off+=now()-at;paused=false;
+held.forEach((x)=>{try{x.play()}catch{}});held=[];media.forEach((m)=>{m.play().catch(()=>{})});media=[];
+const run=[...wait.values()];wait.clear();run.forEach((f)=>{try{f()}catch(e){reportError(e)}})};
+W.addEventListener('message',(e)=>{if(e.source!==W.parent||!e.data)return;if(e.data.lakar==='pause')pause();else if(e.data.lakar==='play')play()});
+let esc=0;W.addEventListener('keydown',(e)=>{if(e.key!=='Escape')return;const again=now()-esc<1000;esc=now();st(()=>{if(again||!e.defaultPrevented)up('stop')},0)},true);
+W.addEventListener('wheel',(e)=>{if(e.ctrlKey||e.metaKey)e.preventDefault()},{passive:false});
+W.addEventListener('submit',(e)=>e.preventDefault());
+W.addEventListener('click',(e)=>{const a=e.composedPath().find((n)=>n instanceof Element&&n.matches('a[href],area[href]'));if(!a||e.defaultPrevented)return;
+e.preventDefault();const h=a.getAttribute('href')||'';if(h[0]!=='#')return;let id=h.slice(1);try{id=decodeURIComponent(id)}catch{}
+const t=id&&id!=='top'?D.getElementById(id):null;if(t)t.scrollIntoView();else if(!id||id==='top')W.scrollTo({top:0})});
+for(const k of ['localStorage','sessionStorage']){try{W[k].length}catch{const m=new Map();
+Object.defineProperty(W,k,{configurable:true,value:{get length(){return m.size},key:(i)=>[...m.keys()][i]??null,getItem:(x)=>m.has(String(x))?m.get(String(x)):null,setItem:(x,v)=>{m.set(String(x),String(v))},removeItem:(x)=>{m.delete(String(x))},clear:()=>m.clear()}})}}
+for(const k of ['pushState','replaceState']){const f=history[k].bind(history);history[k]=(...a)=>{try{f(...a)}catch{}}}
+})();`;
+
+const ASSET_REF = /(["'(=\s,])\/assets\/([a-f0-9]{64})/g;
+
+/** Aset dokumen (`/assets/<sha>`) yang dipakai `html`, unik. */
+export const prototypeAssets = (html: string): string[] => [...new Set([...html.matchAll(ASSET_REF)].map((m) => m[2]!))];
+
+/**
+ * Dokumen siap muat (srcdoc / respons) untuk `html` agen: CSP dan skrip pembungkus mendahului isi. Parser HTML
+ * menggabungkan `<html>`/`<head>` milik agen ke head yang sudah terbuka, jadi dokumen utuh maupun potongan diterima.
+ * `/assets/<sha>` diganti data URI dari `assets` (iframe viewer: origin opaque tidak membawa cookie workspace), atau
+ * diarahkan ke `assetOrigin` (daemon).
+ */
+export function buildPrototypeDocument(html: string, opts: { assetOrigin?: string; assets?: ReadonlyMap<string, string> } = {}): string {
+  const body = html.replace(ASSET_REF, (ref, lead: string, sha: string) => {
+    const data = opts.assets?.get(sha);
+    return data ? lead + data : opts.assetOrigin ? `${lead}${opts.assetOrigin}/assets/${sha}` : ref;
+  });
+  return `<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${codePrototypeCsp(opts.assetOrigin)}"><meta name="viewport" content="width=device-width,initial-scale=1"><script>${RUNTIME}</script>${body}`;
+}

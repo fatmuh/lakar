@@ -61,6 +61,12 @@ export type DocOp =
   /** Warna latar kanvas halaman `id` (hex #RRGGBB/#RRGGBBAA; `null` = latar bawaan). Inversnya nilai lama. */
   | { op: 'setPageBackground'; id: string; background: string | null }
   /** Pindahkan halaman `id` ke posisi `index` di daftar `pages` (0..n-1). Inversnya movePage ke indeks lama. */
-  | { op: 'movePage'; id: string; index: number };
+  | { op: 'movePage'; id: string; index: number }
+  /** Tambah prototype kode (v21) utuh; payload membawa ID yang belum dipakai (replay deterministik tanpa seed). */
+  | { op: 'addCodePrototype'; prototype: Props }
+  /** Patch prototype kode `id` (`name`, `x`, `y`, `width`, `height`, `html`, `sourceId`; `sourceId: null` menghapus). */
+  | { op: 'updateCodePrototype'; id: string; patch: Props }
+  /** Hapus prototype kode `id`. Inversnya `addCodePrototype`. */
+  | { op: 'removeCodePrototype'; id: string };
 
 export type DocOpKind = DocOp['op'];

@@ -20,6 +20,11 @@ export type ViewerHost = {
   EventSource?: new (url: string) => HostEventSource;
   /** URL pratinjau ikon pemilih ikon; undefined → `/viewer/icons/:lib/:icon` milik daemon. */
   iconPreviewUrl?: (lib: string, icon: string) => string;
+  /**
+   * Halaman kosong untuk iframe prototype kode bila CSP aplikasi melarang skrip inline (diwarisi `srcdoc`); isinya
+   * dikirim lewat postMessage `{lakarHtml}`. undefined → `srcdoc`.
+   */
+  prototypeFrameUrl?: string;
 };
 
 const daemonHost: ViewerHost = { kind: 'daemon', fetch: (input, init) => globalThis.fetch(input, init) };
