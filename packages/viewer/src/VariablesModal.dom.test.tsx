@@ -9,7 +9,7 @@ afterEach(cleanup);
 
 const doc = (tokens: Record<string, unknown>, tokenModes?: string[]) =>
   ({
-    schemaVersion: 21,
+    schemaVersion: 22,
     id: 'Doc00001',
     rev: 1,
     pages: [{ id: 'Page0001', name: 'Page', children: [] }],

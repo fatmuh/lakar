@@ -6,6 +6,8 @@
 // bawah hanya membuka jaringan ke daftar host tetap. HTML tidak bisa melonggarkannya: meta CSP tambahan hanya bisa
 // memperketat, dan `base` serta tujuan form ditolak.
 
+import { PROTOTYPE_LABEL_MAX, PROTOTYPE_SELECTOR_MAX } from './nodes.js';
+
 /** Nilai atribut `sandbox` iframe. `allow-forms` supaya event `submit` tetap jalan; tujuannya ditolak `form-action`. */
 export const CODE_PROTOTYPE_SANDBOX = 'allow-scripts allow-forms';
 
@@ -47,10 +49,13 @@ export function codePrototypeCsp(assetOrigin?: string): string {
  *   pertama, Esc kedua dalam 1 detik selalu berhenti;
  * - tautan `#id` men-scroll (URL dasar srcdoc adalah aplikasi, jadi navigasi bawaan akan memuat aplikasi), tautan lain
  *   dan submit form tidak bernavigasi;
- * - storage di origin opaque melempar, jadi diganti penyimpanan memori.
+ * - storage di origin opaque melempar, jadi diganti penyimpanan memori;
+ * - error halaman dikirim ke induk (`error`); `pick` menjawab elemen di satu titik (`picked`), `watch` melaporkan kotak
+ *   elemen yang dipin setiap kali berubah (`rects`), `reveal` men-scroll ke elemen (spec-prototype-polish).
+ * Isi pesannya berasal dari halaman yang tidak tepercaya: penerima wajib lewat `parsePrototypeMessage`.
  */
-const RUNTIME = `(()=>{
-const W=window,D=document,up=(t)=>{if(W.parent!==W)W.parent.postMessage({lakar:t},'*')};
+const RUNTIME = String.raw`(()=>{
+const W=window,D=document,up=(t,d)=>{if(W.parent!==W)W.parent.postMessage({lakar:t,...d},'*')};
 let paused=false,off=0,at=0,seq=1,held=[],media=[];
 const now=performance.now.bind(performance);
 try{performance.now=()=>(paused?at:now())-off}catch{}
@@ -70,7 +75,25 @@ media=[...D.querySelectorAll('video,audio')].filter((m)=>!m.paused);media.forEac
 const play=()=>{if(!paused)return;off+=now()-at;paused=false;
 held.forEach((x)=>{try{x.play()}catch{}});held=[];media.forEach((m)=>{m.play().catch(()=>{})});media=[];
 const run=[...wait.values()];wait.clear();run.forEach((f)=>{try{f()}catch(e){reportError(e)}})};
-W.addEventListener('message',(e)=>{if(e.source!==W.parent||!e.data)return;if(e.data.lakar==='pause')pause();else if(e.data.lakar==='play')play()});
+const err=(m)=>up('error',{message:String(m).slice(0,500)}),blocked=new Set();
+W.addEventListener('error',(e)=>{const t=e.target;if(t instanceof Element){if(t.localName==='script')st(()=>{if(!blocked.has(t.src))err('Failed to load '+t.src)},50);return}
+if(/^ResizeObserver loop/.test(e.message))return;const f=e.filename||'';const n=e.lineno-RUNTIME_LINES;err(e.message.replace(/^Uncaught /,'')+(n>0&&(!/^https?:/.test(f)||f.endsWith('/r/_prototype'))?' (line '+n+')':''))},true);
+W.addEventListener('unhandledrejection',(e)=>{const r=e.reason;err(r instanceof Error?r.name+': '+r.message:'Unhandled rejection: '+String(r))});
+D.addEventListener('securitypolicyviolation',(e)=>{if(!/^(script|style|connect)-src/.test(e.effectiveDirective))return;blocked.add(e.blockedURI);err('Blocked '+e.blockedURI+': this host is not allowed in prototypes')});
+const css=(el)=>{const out=[];for(let n=el;n&&n!==D.documentElement;n=n.parentElement){const id=n.id&&'#'+CSS.escape(n.id);if(id&&D.querySelectorAll(id).length===1){out.unshift(id);break}
+if(n===D.body){out.unshift('body');break}let i=1;for(let s=n.previousElementSibling;s;s=s.previousElementSibling)if(s.localName===n.localName)i++;out.unshift(CSS.escape(n.localName)+':nth-of-type('+i+')')}return out.join('>')};
+const KIND={a:'Link',button:'Button',img:'Image',svg:'Icon',input:'Input',textarea:'Input',select:'Select',summary:'Accordion',p:'Text',span:'Text',li:'List item',nav:'Navigation',video:'Video'};
+const label=(el)=>{const k=KIND[el.localName]||(/^h[1-6]$/.test(el.localName)?'Heading':'Element'),t=(el.getAttribute('aria-label')||el.getAttribute('alt')||el.getAttribute('placeholder')||el.textContent||'').replace(/\s+/g,' ').trim();return t?k+' “'+(t.length>40?t.slice(0,39)+'…':t)+'”':k};
+const pick=(d)=>{let el=D.elementFromPoint(d.x,d.y);if(el&&el.closest('svg'))el=el.closest('svg');if(!el||el===D.body||el===D.documentElement)return up('picked',{n:d.n});
+const r=el.getBoundingClientRect(),q=(v,a,s)=>s>0?Math.min(1,Math.max(0,(v-a)/s)):0;up('picked',{n:d.n,selector:css(el),label:label(el),at:[q(d.x,r.left,r.width),q(d.y,r.top,r.height)]})};
+const get=(s)=>{try{return D.querySelector(s)}catch{return null}};
+let watched=[],last='',poll,queued=false;
+const measure=()=>{queued=false;const rects=watched.map((s)=>{const el=get(s);if(!el||!el.getClientRects().length)return null;const r=el.getBoundingClientRect();return[r.left,r.top,r.width,r.height]}),k=JSON.stringify([watched,rects]);if(k!==last){last=k;up('rects',{selectors:watched,rects})}};
+W.addEventListener('scroll',()=>{if(watched.length&&!queued){queued=true;raf(measure)}},{capture:true,passive:true});
+const watch=(s)=>{ci(poll);watched=s;last='';if(s.length){measure();poll=si(measure,250)}};
+W.addEventListener('message',(e)=>{const d=e.data;if(e.source!==W.parent||!d)return;
+if(d.lakar==='pause')pause();else if(d.lakar==='play')play();else if(d.lakar==='pick')pick(d);else if(d.lakar==='watch')watch(d.selectors);
+else if(d.lakar==='reveal'){const el=get(d.selector);if(el){el.scrollIntoView({block:'center',behavior:'instant'});measure()}}});
 let esc=0;W.addEventListener('keydown',(e)=>{if(e.key!=='Escape')return;const again=now()-esc<1000;esc=now();st(()=>{if(again||!e.defaultPrevented)up('stop')},0)},true);
 W.addEventListener('wheel',(e)=>{if(e.ctrlKey||e.metaKey)e.preventDefault()},{passive:false});
 W.addEventListener('submit',(e)=>e.preventDefault());
@@ -81,6 +104,46 @@ for(const k of ['localStorage','sessionStorage']){try{W[k].length}catch{const m=
 Object.defineProperty(W,k,{configurable:true,value:{get length(){return m.size},key:(i)=>[...m.keys()][i]??null,getItem:(x)=>m.has(String(x))?m.get(String(x)):null,setItem:(x,v)=>{m.set(String(x),String(v))},removeItem:(x)=>{m.delete(String(x))},clear:()=>m.clear()}})}}
 for(const k of ['pushState','replaceState']){const f=history[k].bind(history);history[k]=(...a)=>{try{f(...a)}catch{}}}
 })();`;
+
+/** Pesan iframe prototype → viewer. */
+export type PrototypeMessage =
+  | { lakar: 'stop' }
+  | { lakar: 'error'; message: string }
+  | { lakar: 'picked'; n: number; selector?: string; label?: string; at?: [number, number] }
+  | { lakar: 'rects'; rects: Record<string, [number, number, number, number] | null> };
+
+const finite = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
+
+/** Baca pesan dari iframe. Halaman bisa mengirim apa saja: bentuk asing → undefined, teks dipotong. */
+export function parsePrototypeMessage(raw: unknown): PrototypeMessage | undefined {
+  if (typeof raw !== 'object' || raw === null) return undefined;
+  const d = raw as Record<string, unknown>;
+  if (d.lakar === 'stop') return { lakar: 'stop' };
+  if (d.lakar === 'error') {
+    const message = typeof d.message === 'string' ? d.message.replace(/\s+/g, ' ').trim().slice(0, 500) : '';
+    return message ? { lakar: 'error', message } : undefined;
+  }
+  if (d.lakar === 'picked' && finite(d.n)) {
+    // Selektor yang dipotong menunjuk elemen lain, jadi yang terlalu panjang dibuang.
+    if (typeof d.selector !== 'string' || !d.selector || d.selector.length > PROTOTYPE_SELECTOR_MAX) return { lakar: 'picked', n: d.n };
+    const label = typeof d.label === 'string' ? d.label.replace(/\s+/g, ' ').trim().slice(0, PROTOTYPE_LABEL_MAX) : '';
+    const at = Array.isArray(d.at) && d.at.length === 2 && d.at.every((v) => finite(v) && v >= 0 && v <= 1) ? (d.at as [number, number]) : undefined;
+    return { lakar: 'picked', n: d.n, selector: d.selector, ...(label ? { label } : {}), ...(at ? { at } : {}) };
+  }
+  if (d.lakar === 'rects' && Array.isArray(d.selectors) && Array.isArray(d.rects) && d.selectors.length === d.rects.length) {
+    const rects = d.rects as unknown[];
+    const entries = d.selectors.flatMap((s, i) => {
+      const r = rects[i];
+      if (typeof s !== 'string') return [];
+      return [[s, Array.isArray(r) && r.length === 4 && r.every(finite) ? (r as [number, number, number, number]) : null] as const];
+    });
+    return { lakar: 'rects', rects: Object.fromEntries(entries) };
+  }
+  return undefined;
+}
+
+/** Nomor baris error dihitung dari awal `html`, bukan dari awal dokumen yang dibungkus. */
+const WRAPPER = RUNTIME.replace('RUNTIME_LINES', String(RUNTIME.split('\n').length - 1));
 
 const ASSET_REF = /(["'(=\s,])\/assets\/([a-f0-9]{64})/g;
 
@@ -98,5 +161,5 @@ export function buildPrototypeDocument(html: string, opts: { assetOrigin?: strin
     const data = opts.assets?.get(sha);
     return data ? lead + data : opts.assetOrigin ? `${lead}${opts.assetOrigin}/assets/${sha}` : ref;
   });
-  return `<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${codePrototypeCsp(opts.assetOrigin)}"><meta name="viewport" content="width=device-width,initial-scale=1"><script>${RUNTIME}</script>${body}`;
+  return `<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${codePrototypeCsp(opts.assetOrigin)}"><meta name="viewport" content="width=device-width,initial-scale=1"><script>${WRAPPER}</script>${body}`;
 }

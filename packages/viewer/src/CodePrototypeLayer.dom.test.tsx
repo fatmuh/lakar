@@ -5,7 +5,8 @@ import type { ComponentProps } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CodePrototype, LakarDocument } from '@lakar/schema';
 import { Canvas } from './Canvas';
-import { createPrototypePrompt, updatePrototypePrompt } from './CodePrototypeLayer';
+import { createPrototypePrompt, duplicateSpot, fixPrototypePrompt, prototypePin, updatePrototypePrompt } from './CodePrototypeLayer';
+import type { CanvasComments } from './comments';
 import { installViewerHost } from './host';
 import { renderUi } from './test/dom';
 import { BOARD, BOARDS, makeDoc, SLUG } from './test/fixtures';
@@ -31,6 +32,12 @@ const drag = (el: Element, dx: number, dy: number) => {
   fireEvent.pointerMove(el, { pointerId: 1, clientX: 500 + dx, clientY: 100 + dy, pointerType: 'mouse' });
   fireEvent.pointerUp(el, { pointerId: 1, clientX: 500 + dx, clientY: 100 + dy, pointerType: 'mouse' });
 };
+
+/** Pesan dari halaman prototype (jendela iframe-nya). */
+const say = (data: unknown) => act(() => void window.dispatchEvent(new MessageEvent('message', { data, source: frame().contentWindow })));
+const comments = (over: Partial<CanvasComments> = {}): CanvasComments => ({
+  threads: [], showResolved: false, onOpen: vi.fn(), onReply: vi.fn(), onResolve: vi.fn(), onDelete: vi.fn(), onRequestFix: vi.fn(), onCancelFix: vi.fn(), onCopyPrompt: vi.fn(), onDraftSubmit: vi.fn(), onDraftCancel: vi.fn(), ...over,
+});
 
 // jsdom tanpa layout: canvas diberi ukuran supaya prototype dianggap dekat layar.
 beforeEach(() => {
@@ -203,8 +210,114 @@ describe('prototype kode di canvas', () => {
     expect((sent[0]![0] as { lakarHtml: string }).lakarHtml).toContain('<h1>Hi</h1>');
   });
 
+  it('error: baris dengan aksi, unik, dan kosong lagi sesudah Restart; Ask agent to fix menghentikan dan menutupnya', async () => {
+    const onPrototypeError = vi.fn();
+    renderUi(<Canvas {...props({ onCommentAt: vi.fn(), onPrototypeError })} />);
+    await waitFor(frame);
+    say({ lakar: 'error', message: 'a is not defined' });
+    say({ lakar: 'error', message: 'a is not defined' });
+    say({ lakar: 'error', message: 'b failed' });
+    expect(screen.getByRole('status').textContent).toBe('a is not defined+1Ask agent to fix');
+    fireEvent.click(screen.getByRole('button', { name: 'Restart' }));
+    expect(screen.queryByRole('status')).toBeNull();
+    say({ lakar: 'error', message: 'c failed' });
+    fireEvent.click(screen.getByRole('button', { name: 'Play Hero prototype' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Ask agent to fix' }));
+    expect(onPrototypeError).toHaveBeenCalledWith(PROTO, 'c failed');
+    expect(playing()).toBe(false);
+    expect(screen.queryByRole('status')).toBeNull();
+    // Error baru sesudahnya tampil lagi, tanpa yang lama.
+    say({ lakar: 'error', message: 'd failed' });
+    expect(screen.getByRole('status').textContent).toContain('d failed');
+    expect(screen.getByRole('status').textContent).not.toContain('+');
+  });
+
+  it('error tanpa komentar: salin prompt; lihat-saja: hanya Copy error; pesan jendela lain diabaikan', async () => {
+    const p = props();
+    const { rerender } = renderUi(<Canvas {...p} />);
+    await waitFor(frame);
+    act(() => void window.dispatchEvent(new MessageEvent('message', { data: { lakar: 'error', message: 'palsu' }, source: window })));
+    expect(screen.queryByRole('status')).toBeNull();
+    say({ lakar: 'error', message: 'x failed' });
+    expect(screen.getByRole('button', { name: 'Copy fix prompt' })).toBeTruthy();
+    rerender(<Canvas {...p} editable={false} />);
+    expect(screen.queryByRole('button', { name: 'Copy fix prompt' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Copy error' })).toBeTruthy();
+  });
+
+  it('duplikat lewat Ctrl+D dan menu: id baru, di kanan tanpa menimpa, tanpa animasi build', async () => {
+    const onCommit = commit();
+    const p = props({ onCommit, doc: withProto(1, PROTO, { ...PROTO, id: 'Proto002', x: 1360 }) });
+    const { rerender } = renderUi(<Canvas {...p} />);
+    await waitFor(frame);
+    drag(name(), 0, 0);
+    fireEvent.keyDown(document.body, { key: 'd', ctrlKey: true });
+    const [ops, label] = onCommit.mock.calls[0]!;
+    const copy = (ops[0] as unknown as { prototype: CodePrototype }).prototype;
+    expect(ops[0]!.op).toBe('addCodePrototype');
+    expect(copy).toEqual({ ...PROTO, id: copy.id, name: 'Hero prototype copy', x: 2240 });
+    expect(copy.id).toMatch(/^[A-Za-z0-9]{8}$/);
+    expect(label).toBe('Duplicate prototype Hero prototype');
+    rerender(<Canvas {...p} rev={2} doc={withProto(2, PROTO, copy)} />);
+    await waitFor(() => expect(document.querySelectorAll('[data-code-prototype]')).toHaveLength(2));
+    expect(document.querySelector('.reveal')).toBeNull();
+    fireEvent.click(screen.getAllByRole('button', { name: 'More' })[0]!);
+    fireEvent.click(screen.getByRole('menuitem', { name: /Duplicate/ }));
+    expect(onCommit).toHaveBeenCalledTimes(2);
+  });
+
+  it('tool Comment menanyakan elemen ke iframe; tanpa jawaban memakai titik di prototype', async () => {
+    const onCommentAt = vi.fn();
+    renderUi(<Canvas {...props({ onCommentAt, comments: comments() })} />);
+    const f = await waitFor(frame);
+    fireEvent.load(f);
+    fireEvent.click(screen.getByRole('button', { name: 'Comment (C)' }));
+    const post = vi.spyOn(f.contentWindow!, 'postMessage');
+    const click = () => {
+      const canvas = screen.getByRole('region', { name: 'Canvas' });
+      fireEvent.pointerDown(canvas, { pointerId: 3, button: 0, clientX: 880, clientY: 180, pointerType: 'mouse' });
+      fireEvent.pointerUp(canvas, { pointerId: 3, button: 0, clientX: 880, clientY: 180, pointerType: 'mouse' });
+    };
+    click();
+    expect(post).toHaveBeenLastCalledWith({ lakar: 'pick', n: 1, x: 400, y: 100 }, '*');
+    say({ lakar: 'picked', n: 1, selector: '#cta', label: 'Button “Buy”', at: [0.33333, 0.5] });
+    await waitFor(() => expect(onCommentAt).toHaveBeenLastCalledWith({ x: 880, y: 140, prototype: { id: PROTO.id, selector: '#cta', label: 'Button “Buy”', at: [0.333, 0.5] } }));
+    click();
+    await waitFor(() => expect(onCommentAt).toHaveBeenLastCalledWith({ x: 880, y: 140, prototype: { id: PROTO.id, at: [0.5, 0.2] } }));
+  });
+
+  it('pin mengikuti elemen, hilang saat di luar layar atau dimainkan; membuka thread men-scroll ke elemennya', async () => {
+    const thread = { id: 'Thread01', pageId: 'Page0001', prototype: { id: PROTO.id, selector: '#cta', at: [0.5, 0.5] as [number, number] }, x: 1, y: 1, status: 'open' as const, messages: [{ author: { kind: 'user' as const, name: 'You' }, text: 'Hi', at: '2026-12-31T00:00:00Z' }] };
+    const p = props({ comments: comments({ threads: [thread] }) });
+    const { rerender } = renderUi(<Canvas {...p} />);
+    const f = await waitFor(frame);
+    const post = vi.spyOn(f.contentWindow!, 'postMessage');
+    fireEvent.load(f);
+    expect(post).toHaveBeenCalledWith({ lakar: 'watch', selectors: ['#cta'] }, '*');
+    const pin = () => document.querySelector<HTMLElement>('.comment-pin');
+    say({ lakar: 'rects', selectors: ['#cta'], rects: [[100, 200, 40, 20]] });
+    expect(pin()!.style.left).toBe('600px');
+    expect(pin()!.style.top).toBe('290px');
+    fireEvent.click(screen.getByRole('button', { name: 'Play Hero prototype' }));
+    expect(pin()).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Pause' }));
+    say({ lakar: 'rects', selectors: ['#cta'], rects: [[100, -400, 40, 20]] });
+    expect(pin()).toBeNull();
+    rerender(<Canvas {...p} comments={comments({ threads: [thread], openId: 'Thread01' })} />);
+    expect(post).toHaveBeenLastCalledWith({ lakar: 'reveal', selector: '#cta' }, '*');
+  });
+
+  it('prototypePin dan duplicateSpot', () => {
+    const box = { x: 10, y: 20, width: 100, height: 50 };
+    expect(prototypePin({ id: PROTO.id, at: [0.5, 1] }, box)).toEqual({ x: 60, y: 70, hidden: false });
+    expect(prototypePin({ id: PROTO.id, selector: '#a', at: [0.5, 1] }, box, { '#a': null })).toEqual({ x: 10, y: 20, hidden: false });
+    expect(prototypePin({ id: PROTO.id, selector: '#a' }, box, { '#a': [5, 80, 10, 10] })).toEqual({ x: 15, y: 70, hidden: true });
+    expect(duplicateSpot(box, [box, { x: 180, y: 0, width: 100, height: 30 }, { x: 400, y: 500, width: 9, height: 9 }])).toEqual({ x: 360, y: 20 });
+  });
+
   it('prompt agen memuat slug, id, dan tool yang dipakai', () => {
     expect(createPrototypePrompt('kopi', { id: BOARD, name: 'Hero' })).toMatch(/slug "kopi"[\s\S]*Board001[\s\S]*write_prototype[\s\S]*screenshot_prototype/);
+    expect(fixPrototypePrompt('kopi', PROTO, ['a', 'b'])).toMatch(/Proto001[\s\S]*write_prototype[\s\S]*- a\n- b$/);
     expect(updatePrototypePrompt('kopi', PROTO)).toMatch(/Proto001[\s\S]*read_prototype[\s\S]*Change: $/);
   });
 });

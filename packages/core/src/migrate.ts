@@ -54,6 +54,8 @@ export type MigrationRegistry = Readonly<Record<number, Migration>>;
  *   berisi board di halaman dan tetap valid, jadi langkahnya identitas yang menaikkan versi.
  * - 20 → 21 (spec-code-prototype): v21 hanya menambah `codePrototypes` opsional di root dokumen; dokumen v20 valid
  *   apa adanya, jadi langkahnya identitas yang menaikkan versi.
+ * - 21 → 22 (spec-prototype-polish): v22 hanya menambah `prototype` opsional pada thread komentar; dokumen v21 valid
+ *   apa adanya, jadi langkahnya identitas yang menaikkan versi.
  */
 export const MIGRATIONS: MigrationRegistry = Object.freeze({
   1: (d: RawDocument): RawDocument => ({ ...d, schemaVersion: 2 }),
@@ -91,6 +93,8 @@ export const MIGRATIONS: MigrationRegistry = Object.freeze({
   19: (d: RawDocument): RawDocument => ({ ...d, schemaVersion: 20 }),
   // 20 → 21 (spec-code-prototype): v21 hanya menambah `codePrototypes?`; dokumen v20 valid apa adanya.
   20: (d: RawDocument): RawDocument => ({ ...d, schemaVersion: 21 }),
+  // 21 → 22 (spec-prototype-polish): v22 hanya menambah `prototype?` pada thread komentar; dokumen v21 valid apa adanya.
+  21: (d: RawDocument): RawDocument => ({ ...d, schemaVersion: 22 }),
 });
 
 export type MigrateOptions = { migrations?: MigrationRegistry; target?: number };

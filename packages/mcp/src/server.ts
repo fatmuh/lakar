@@ -591,15 +591,15 @@ export const LIST_TOKENS_DESCRIPTION =
 
 /** Deskripsi tool `list_comments` (story 9.3). */
 export const LIST_COMMENTS_DESCRIPTION =
-  'Daftar thread komentar di dokumen aktif sesi: {total, open, threads:[{id, pageId, nodeId?, x, y, status, resolvedAt?, fixRequest?, messages:[{author:{kind,name}, text, at}]}]}. ' +
-  'Filter opsional: status open/resolved/all, pageId, kind (penulis pembuka thread: user/agent). Pin nodeId = di layer; tanpa nodeId = titik bebas di x,y (koordinat halaman). ' +
+  'Daftar thread komentar di dokumen aktif sesi: {total, open, threads:[{id, pageId, nodeId?, prototype?, x, y, status, resolvedAt?, fixRequest?, messages:[{author:{kind,name}, text, at}]}]}. ' +
+  'Filter opsional: status open/resolved/all, pageId, kind (penulis pembuka thread: user/agent). Pin nodeId = di layer; prototype {id, selector?, label?} = di elemen prototype kode (selector CSS di html-nya, ubah lewat write_prototype); tanpa keduanya = titik bebas di x,y (koordinat halaman). ' +
   'fixRequest = mailbox fix (spec-comment-to-fix): {status open/done/failed/cancelled, agent?, at} — pengguna memintanya dari aplikasi (Ask agent to fix); ' +
   'thread ber-fixRequest open adalah antrean kerja untuk agen: kerjakan, kabari lewat reply_to_comment, lalu tutup dengan fix_comment.';
 
 /** Deskripsi tool `add_comment` (story 9.3). */
 export const ADD_COMMENT_DESCRIPTION =
   'Buat thread komentar baru di dokumen aktif — untuk catatan review, pertanyaan ke pengguna, atau penanda hasil execute. ' +
-  'Pin di layer: {text, nodeId} (x,y opsional; default posisi node). Titik bebas: {text, x, y, pageId?} (default halaman aktif sesi). ' +
+  'Pin di layer: {text, nodeId} (x,y opsional; default posisi node). Pin di prototype kode: {text, prototype:{id, selector?}}. Titik bebas: {text, x, y, pageId?} (default halaman aktif sesi). ' +
   'Menambah rev (riwayat + snapshot); penulis tercatat sebagai agen sesi ini.';
 
 /** Deskripsi tool `reply_to_comment` (story 9.3). */
@@ -1222,8 +1222,13 @@ export function createLakarMcpServer(backend: string | LakarTransport, opts: Lak
       inputSchema: z.object({
         text: z.string().min(1).max(4000).describe('isi komentar (1–4000 karakter)'),
         nodeId: z.string().optional().describe('pin di layer ini (id dari inspect/get_page_tree); pin mengikuti layer di viewer'),
-        x: z.number().optional().describe('posisi X pin (koordinat halaman); wajib dengan y bila tanpa nodeId'),
-        y: z.number().optional().describe('posisi Y pin (koordinat halaman); wajib dengan x bila tanpa nodeId'),
+        prototype: z
+          .object({ id: z.string().describe('id dari read_prototype'), selector: z.string().min(1).max(500).optional().describe('selector CSS elemen di html prototype') })
+          .strict()
+          .optional()
+          .describe('pin di prototype kode; tidak bersama nodeId'),
+        x: z.number().optional().describe('posisi X pin (koordinat halaman); wajib dengan y bila tanpa nodeId dan prototype'),
+        y: z.number().optional().describe('posisi Y pin (koordinat halaman); wajib dengan x bila tanpa nodeId dan prototype'),
         pageId: z.string().optional().describe('halaman tujuan titik bebas (id dari list_pages; default halaman aktif sesi)'),
       }).strict(),
     },
