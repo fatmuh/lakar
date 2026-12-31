@@ -31,6 +31,11 @@ export type RoomEntry = {
   updatedAt: string;
   /** Judul room yang diketahui saat create di daemon ini (protokol WS belum membawa title untuk joiner lain). */
   title?: string;
+  /**
+   * Token view room ini bila daemon mengetahuinya (pemilik: dari create/meta). Membuka link "can view" milik
+   * sendiri lalu menggabungkannya mengembalikan entri ini, bukan file room kedua.
+   */
+  viewToken?: string;
 };
 
 /** Ringkasan satu room untuk `GET /viewer/docs` dan `/viewer/documents` (field `remote`/`server`/`peers` additive). */
@@ -82,11 +87,11 @@ export type RoomRegistryOptions = {
 };
 
 /** Satu room yang diingat lintas restart daemon. */
-type SavedRoom = { server: string; token: string; title?: string };
+type SavedRoom = { server: string; token: string; title?: string; viewToken?: string };
 
 const isSavedRoom = (v: unknown): v is SavedRoom => {
   const r = v as SavedRoom;
-  return typeof r === 'object' && r !== null && typeof r.server === 'string' && typeof r.token === 'string' && (r.title === undefined || typeof r.title === 'string');
+  return typeof r === 'object' && r !== null && typeof r.server === 'string' && typeof r.token === 'string' && (r.title === undefined || typeof r.title === 'string') && (r.viewToken === undefined || typeof r.viewToken === 'string');
 };
 
 /** Baca sidecar room; file hilang/rusak → kosong (tidak pernah menggagalkan start daemon). */
@@ -187,7 +192,8 @@ export class RoomRegistry {
   /**
    * Gabung room: `server` = origin http(s)/ws(s) (tanpa path), `token` = capability token room.
    * Idempotent per (server, token) dengan server TERNORMALISASI (userinfo/garis miring dibuang): join
-   * ulang — serial maupun konkuren — mengembalikan entri/promise yang sama.
+   * ulang — serial maupun konkuren — mengembalikan entri/promise yang sama. Token view yang dikenal untuk
+   * room yang sudah digabung (lihat `setViewToken`) juga mengembalikan entri itu.
    * Gagal → LakarError AD-11 (token salah → FORBIDDEN; tak terjangkau → EXEC_ERROR retryable).
    */
   async join(server: string, token: string, peerName?: string, roomTitle?: string): Promise<RoomJoinResult> {
@@ -197,7 +203,7 @@ export class RoomRegistry {
     } catch (e) {
       throw new LakarError('SCHEMA_INVALID', e instanceof Error ? e.message : String(e), { hint: 'server = origin ws(s):// atau http(s):// tanpa path; token = capability token room' });
     }
-    const existing = [...this.#rooms.values()].find((r) => r.server === normalized && r.client.token === token);
+    const existing = [...this.#rooms.values()].find((r) => r.server === normalized && (r.client.token === token || r.viewToken === token));
     if (existing) return this.#result(existing);
     const key = `${normalized} ${token}`;
     const pending = this.#joining.get(key);
@@ -327,6 +333,17 @@ export class RoomRegistry {
     };
   }
 
+  /**
+   * Catat token view room `slug` (pemilik mengetahuinya dari create/meta) supaya link view milik sendiri
+   * dikenali sebagai room yang sama, juga sesudah restart (disimpan di sidecar). No-op bila tidak berubah.
+   */
+  setViewToken(slug: string, viewToken: string): void {
+    const entry = this.#rooms.get(slug);
+    if (!entry || !viewToken || entry.viewToken === viewToken || entry.client.token === viewToken) return;
+    entry.viewToken = viewToken;
+    void this.#persist();
+  }
+
   /** Keluar room: tutup koneksi + buang entri (replika ikut dibuang — dokumen room tidak pernah ditulis ke DocStore). */
   leave(slug: string): { slug: string; server: string } {
     const entry = this.#rooms.get(slug);
@@ -349,7 +366,7 @@ export class RoomRegistry {
     const file = this.#opts.stateFile;
     if (!file || this.#closed) return this.#saveChain;
     const list: SavedRoom[] = [
-      ...[...this.#rooms.values()].map((e) => ({ server: e.server, token: e.client.token, ...(e.title ? { title: e.title } : {}) })),
+      ...[...this.#rooms.values()].map((e) => ({ server: e.server, token: e.client.token, ...(e.title ? { title: e.title } : {}), ...(e.viewToken ? { viewToken: e.viewToken } : {}) })),
       ...this.#unrestored.values(),
     ];
     this.#saveChain = this.#saveChain
@@ -371,7 +388,8 @@ export class RoomRegistry {
     await Promise.all(
       saved.map(async (r) => {
         try {
-          await this.join(r.server, r.token, undefined, r.title);
+          const joined = await this.join(r.server, r.token, undefined, r.title);
+          if (r.viewToken) this.setViewToken(joined.slug, r.viewToken);
         } catch (e) {
           if (this.#closed) return;
           const code = e instanceof LakarError ? e.code : undefined;

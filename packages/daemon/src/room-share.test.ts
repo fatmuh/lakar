@@ -134,6 +134,14 @@ async function setup(render: never = fakeRender) {
   return { app, sync, dataDir, slug: created.json().data.slug as string };
 }
 
+/** Daemon kedua (orang lain) di dataDir sendiri; ditutup sebelum sync tiruan. */
+async function peerDaemon() {
+  const dataDir = await mkdtemp(join(root, 'data-'));
+  const { app } = buildServer({ config: { ...baseConfig, port: 0, dataDir }, render: fakeRender });
+  cleanup.unshift(() => app.close());
+  return { app, dataDir };
+}
+
 describe('POST /viewer/rooms/create', () => {
   it('uploads the local document, joins the room with edit access and returns both links', async () => {
     const t = await setup();
@@ -229,7 +237,7 @@ describe('file pindah ke room (tanpa duplikat)', () => {
     const r = await t.app.inject({ method: 'POST', url: '/viewer/rooms/create', payload: { slug: t.slug } });
     const roomSlug = r.json().data.slug as string;
     const file = join(t.dataDir, 'rooms.json');
-    await vi.waitFor(async () => expect(JSON.parse(await readFile(file, 'utf8')).rooms).toEqual([{ server: t.sync.base.replace('http', 'ws'), token: 'edit-tok-1234', title: 'Team file' }]));
+    await vi.waitFor(async () => expect(JSON.parse(await readFile(file, 'utf8')).rooms).toEqual([{ server: t.sync.base.replace('http', 'ws'), token: 'edit-tok-1234', title: 'Team file', viewToken: 'view-tok-5678' }]));
     // Daemon kedua di dataDir yang sama (restart): room digabung ulang tanpa aksi pengguna.
     const again = buildServer({ config: { ...baseConfig, port: 0, dataDir: t.dataDir }, render: fakeRender });
     cleanup.push(() => again.app.close());
@@ -240,6 +248,31 @@ describe('file pindah ke room (tanpa duplikat)', () => {
     const left = await again.app.inject({ method: 'POST', url: `/viewer/rooms/${roomSlug}/leave` });
     expect(left.statusCode, left.body).toBe(200);
     await vi.waitFor(async () => expect(JSON.parse(await readFile(file, 'utf8')).rooms).toEqual([]));
+  });
+
+  it('opens your own view link as the same file, also after a restart', async () => {
+    const t = await setup();
+    vi.stubEnv('LAKAR_CLOUD_KEY', 'admin-key');
+    const r = await t.app.inject({ method: 'POST', url: '/viewer/rooms/create', payload: { slug: t.slug } });
+    const roomSlug = r.json().data.slug as string;
+    const ws = t.sync.base.replace('http', 'ws');
+    const names = async (app: typeof t.app) => ((await app.inject({ method: 'GET', url: '/viewer/docs' })).json().data.docs as { slug: string; name: string }[]).filter((d) => d.name === 'Team file').map((d) => d.slug);
+    for (const token of ['view-tok-5678', 'edit-tok-1234']) {
+      const j = await t.app.inject({ method: 'POST', url: '/viewer/rooms/join', payload: { server: ws, token, title: 'Team file' } });
+      expect(j.statusCode, j.body).toBe(200);
+      expect(j.json().data.slug).toBe(roomSlug);
+    }
+    expect(await names(t.app)).toEqual([roomSlug]);
+    const file = join(t.dataDir, 'rooms.json');
+    await vi.waitFor(async () => expect(JSON.parse(await readFile(file, 'utf8')).rooms).toEqual([{ server: ws, token: 'edit-tok-1234', title: 'Team file', viewToken: 'view-tok-5678' }]));
+    await t.app.close();
+    // Restart: token view ikut diingat, jadi link view tetap membuka file yang sama.
+    const again = buildServer({ config: { ...baseConfig, port: 0, dataDir: t.dataDir }, render: fakeRender });
+    cleanup.push(() => again.app.close());
+    await vi.waitFor(async () => expect(await names(again.app)).toEqual([roomSlug]));
+    const j = await again.app.inject({ method: 'POST', url: '/viewer/rooms/join', payload: { server: t.sync.base, token: 'view-tok-5678' } });
+    expect(j.json().data.slug).toBe(roomSlug);
+    expect(await names(again.app)).toEqual([roomSlug]);
   });
 
   it('forgets a saved room the server no longer accepts', async () => {
@@ -280,9 +313,10 @@ describe('GET /viewer/rooms/:slug/share', () => {
     const t = await setup();
     vi.stubEnv('LAKAR_CLOUD_KEY', 'admin-key');
     await t.app.inject({ method: 'POST', url: '/viewer/rooms/create', payload: { slug: t.slug } });
-    const joined = await t.app.inject({ method: 'POST', url: '/viewer/rooms/join', payload: { server: t.sync.base, token: 'view-tok-5678' } });
+    const peer = await peerDaemon();
+    const joined = await peer.app.inject({ method: 'POST', url: '/viewer/rooms/join', payload: { server: t.sync.base, token: 'view-tok-5678' } });
     expect(joined.statusCode, joined.body).toBe(200);
-    const share = await t.app.inject({ method: 'GET', url: `/viewer/rooms/${joined.json().data.slug}/share` });
+    const share = await peer.app.inject({ method: 'GET', url: `/viewer/rooms/${joined.json().data.slug}/share` });
     expect(share.json().data).toEqual({ slug: joined.json().data.slug, server: t.sync.base.replace('http', 'ws'), access: 'view', viewToken: 'view-tok-5678' });
   });
 
@@ -336,10 +370,11 @@ describe('POST /viewer/rooms/join (link undangan)', () => {
     const t = await setup();
     vi.stubEnv('LAKAR_CLOUD_KEY', 'admin-key');
     await t.app.inject({ method: 'POST', url: '/viewer/rooms/create', payload: { slug: t.slug } });
-    const joined = await t.app.inject({ method: 'POST', url: '/viewer/rooms/join', payload: { server: t.sync.base, token: 'view-tok-5678', title: ' Rimbun Kopi ' } });
+    const peer = await peerDaemon();
+    const joined = await peer.app.inject({ method: 'POST', url: '/viewer/rooms/join', payload: { server: t.sync.base, token: 'view-tok-5678', title: ' Rimbun Kopi ' } });
     expect(joined.statusCode, joined.body).toBe(200);
     expect(joined.json().data.name).toBe('Rimbun Kopi');
-    const listed = await t.app.inject({ method: 'GET', url: '/viewer/docs' });
+    const listed = await peer.app.inject({ method: 'GET', url: '/viewer/docs' });
     expect(listed.json().data.docs.find((d: { slug: string }) => d.slug === joined.json().data.slug)).toMatchObject({ remote: true, name: 'Rimbun Kopi' });
   });
 
@@ -347,8 +382,9 @@ describe('POST /viewer/rooms/join (link undangan)', () => {
     const t = await setup();
     vi.stubEnv('LAKAR_CLOUD_KEY', 'admin-key');
     await t.app.inject({ method: 'POST', url: '/viewer/rooms/create', payload: { slug: t.slug } });
-    await writeFile(join(t.dataDir, 'session.json'), JSON.stringify({ token: 's', user: { id: 'u1', email: 'dewi@example.com', name: 'Dewi' } }));
-    const joined = await t.app.inject({ method: 'POST', url: '/viewer/rooms/join', payload: { server: t.sync.base, token: 'view-tok-5678' } });
+    const peer = await peerDaemon();
+    await writeFile(join(peer.dataDir, 'session.json'), JSON.stringify({ token: 's', user: { id: 'u1', email: 'dewi@example.com', name: 'Dewi' } }));
+    const joined = await peer.app.inject({ method: 'POST', url: '/viewer/rooms/join', payload: { server: t.sync.base, token: 'view-tok-5678' } });
     expect(joined.statusCode, joined.body).toBe(200);
     expect(t.sync.names.at(-1)).toBe('Dewi');
   });
@@ -357,10 +393,11 @@ describe('POST /viewer/rooms/join (link undangan)', () => {
     const t = await setup();
     vi.stubEnv('LAKAR_CLOUD_KEY', 'admin-key');
     await t.app.inject({ method: 'POST', url: '/viewer/rooms/create', payload: { slug: t.slug } });
-    await writeFile(join(t.dataDir, 'session.json'), JSON.stringify({ token: 's', user: { id: 'u1', email: 'dewi@example.com' } }));
-    await t.app.inject({ method: 'POST', url: '/viewer/rooms/join', payload: { server: t.sync.base, token: 'view-tok-5678' } });
+    const peer = await peerDaemon();
+    await writeFile(join(peer.dataDir, 'session.json'), JSON.stringify({ token: 's', user: { id: 'u1', email: 'dewi@example.com' } }));
+    await peer.app.inject({ method: 'POST', url: '/viewer/rooms/join', payload: { server: t.sync.base, token: 'view-tok-5678' } });
     expect(t.sync.names.at(-1)).toBe('dewi');
-    await t.app.inject({ method: 'POST', url: '/viewer/rooms/join', payload: { server: t.sync.base, token: 'edit-tok-1234-x', name: 'Explicit' } });
+    await peer.app.inject({ method: 'POST', url: '/viewer/rooms/join', payload: { server: t.sync.base, token: 'edit-tok-1234-x', name: 'Explicit' } });
     expect(t.sync.names.at(-1)).toBe('Explicit');
   });
 });
