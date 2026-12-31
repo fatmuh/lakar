@@ -1,4 +1,5 @@
 // Efek canvas saat agen bekerja (spec-canvas-agent-effects): logika murni tanpa DOM.
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { activityReducer, harnessLabel, initialActivity, sessionsForSlug, whoOf, type ActivityCall, type ActivityEvent, type ActivityState } from './activity.ts';
 import {
@@ -26,6 +27,7 @@ import {
   withExiting,
 } from './agentEffects.ts';
 import type { NodeInfo } from './format.ts';
+import { PEER_COLORS } from './rooms.ts';
 import { agentPresence, fadePlans, followRect, pendingAgents } from './presence.ts';
 
 const T0 = Date.parse('2026-11-23T10:00:00.000Z');
@@ -41,10 +43,10 @@ describe('identitas dan warna agen', () => {
     expect(harnessLabel('zed')).toBe('zed');
   });
 
-  it('preferredColor: Claude/MCP/tanpa nama → agent, Codex → codex, lainnya stabil dari hash', () => {
-    expect(preferredColor('claude-code')).toBe('agent');
-    expect(preferredColor('lakar-mcp')).toBe('agent');
-    expect(preferredColor(undefined)).toBe('agent');
+  it('preferredColor: Claude/MCP/tanpa nama → lakar, Codex → codex, lainnya stabil dari hash', () => {
+    expect(preferredColor('claude-code')).toBe('lakar');
+    expect(preferredColor('lakar-mcp')).toBe('lakar');
+    expect(preferredColor(undefined)).toBe('lakar');
     expect(preferredColor('codex-mcp-client')).toBe('codex');
     const z = preferredColor('zed');
     expect(['violet', 'emerald', 'pink']).toContain(z);
@@ -59,14 +61,23 @@ describe('identitas dan warna agen', () => {
       { id: 'c', createdAt: at(3) },
     ]);
     expect(Object.fromEntries(m)).toEqual({ a: 'lakar', b: 'violet', c: 'emerald' });
-    const many = assignAgentColors(Array.from({ length: 7 }, (_, i) => ({ id: `s${i}`, createdAt: at(i) })));
+    const many = assignAgentColors(Array.from({ length: 6 }, (_, i) => ({ id: `s${i}`, createdAt: at(i) })));
     expect([...many.values()]).toEqual([...AGENT_COLORS, 'lakar']);
     // Deterministik: urutan masukan tidak berpengaruh.
     expect(assignAgentColors([{ id: 'y', createdAt: at(1) }, { id: 'x', createdAt: at(1) }]).get('x')).toBe('lakar');
   });
 
   it('agentVar: token CSS per warna', () => {
-    expect(AGENT_COLORS.map(agentVar)).toEqual(['var(--agent-lakar)', 'var(--agent-violet)', 'var(--agent-emerald)', 'var(--agent-pink)', 'var(--agent)', 'var(--codex)']);
+    expect(AGENT_COLORS.map(agentVar)).toEqual(['var(--agent-lakar)', 'var(--agent-violet)', 'var(--agent-emerald)', 'var(--agent-pink)', 'var(--codex)']);
+  });
+});
+
+describe('tanpa oranye (spec-no-orange)', () => {
+  it('token agen mengikuti accent dan peer tidak memakai biru Lakar', () => {
+    const css = readFileSync(new URL('./tokens.css', import.meta.url), 'utf8');
+    expect(css).toMatch(/--agent: var\(--accent\);/);
+    expect(css.toLowerCase()).not.toContain('f97316');
+    expect([...PEER_COLORS]).not.toContain('lakar');
   });
 });
 
@@ -212,7 +223,7 @@ describe('withExiting (kursor keluar)', () => {
 });
 
 describe('warna hanya dibagi antar-sesi Live', () => {
-  it('sesi Claude lama yang idle tidak mengambil oranye dari sesi Claude baru', () => {
+  it('sesi Claude lama yang idle tidak mengambil warna Lakar dari sesi Claude baru', () => {
     let seq = 0;
     const ev = (session: string, at: number, call: Partial<ActivityCall> & Pick<ActivityCall, 'callId' | 'status'>): ActivityEvent => ({
       seq: ++seq,

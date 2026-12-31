@@ -8284,7 +8284,7 @@ button.panel-tab:hover {
   color: var(--accent);
 }
 .tk-str {
-  color: var(--agent);
+  color: var(--agent-violet);
 }
 .tk-sel {
   color: var(--success);
