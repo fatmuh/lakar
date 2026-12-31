@@ -76,10 +76,12 @@ describe('@lakar/daemon', () => {
     expect(typeof addr === 'object' && addr?.address).toBe('127.0.0.1');
   });
 
-  it('config: default port 7466, host terkunci, LAKAR_PORT tidak valid ditolak', () => {
+  it('config: default port 7466, host default 127.0.0.1 (non-loopback hanya bersama token, AD-C3), LAKAR_PORT tidak valid ditolak', () => {
     expect(loadConfig({}).port).toBe(7466);
     expect(loadConfig({ LAKAR_PORT: '0' }).port).toBe(0);
-    expect(loadConfig({ LAKAR_HOST: '0.0.0.0' } as NodeJS.ProcessEnv).host).toBe('127.0.0.1');
+    expect(loadConfig({}).host).toBe('127.0.0.1');
+    // AD-14 diubah AD-C3: LAKAR_HOST non-loopback tanpa LAKAR_WORKSPACE_TOKEN ditolak saat start (dulu diabaikan).
+    expect(() => loadConfig({ LAKAR_HOST: '0.0.0.0' } as NodeJS.ProcessEnv)).toThrow(/LAKAR_WORKSPACE_TOKEN/);
     expect(() => loadConfig({ LAKAR_PORT: 'abc' })).toThrow(/LAKAR_PORT/);
   });
 

@@ -94,7 +94,8 @@ export type ChangelogData = {
 
 /** Status pool render (`/status` → `pool`); `lastError` mis. "Chrome atau Edge tidak ditemukan …" di aplikasi desktop. */
 export type PoolStatus = { size: number; ready: number; browserVersion?: string; lastError?: string };
-export type DaemonStatus = { version: string; host: string; port: number; dataDir: string; node?: string; pool?: PoolStatus | null };
+/** `cloud`/`mcpUrl` aditif (AD-C3): hanya ada di workspace cloud (`LAKAR_CLOUD_WORKSPACE=1`, `LAKAR_MCP_PUBLIC_URL`). */
+export type DaemonStatus = { version: string; host: string; port: number; dataDir: string; node?: string; pool?: PoolStatus | null; cloud?: boolean; mcpUrl?: string };
 /** Config server MCP stdio dari `GET /viewer/connections`; `null` bila entry MCP tidak ditemukan. */
 export type McpServerConfig = { command: string; args: string[]; env: { LAKAR_URL: string } };
 export type Connections = { url: string; mcp: McpServerConfig | null };

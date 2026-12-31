@@ -171,6 +171,11 @@ export type ChromiumOptions = {
   icons: IconCatalogPort<string, IconGlyph>;
   /** Hook tes: dipanggil di awal setiap sewa (di dalam batas waktu) dengan halaman yang disewa. */
   onLease?: (page: Page) => Promise<void> | void;
+  /**
+   * Token workspace (AD-C3): permintaan same-origin yang diizinkan `renderRequestAllowed` membawa
+   * `Authorization: Bearer <token>`. Tidak diset = permintaan diteruskan apa adanya (perilaku lama).
+   */
+  authToken?: string;
 };
 
 export class ChromiumRenderer implements RenderPort<ResolvedDocument> {
@@ -197,7 +202,10 @@ export class ChromiumRenderer implements RenderPort<ResolvedDocument> {
           page.setDefaultTimeout(this.#opts.timeoutMs);
           await page.route('**/*', (route) => {
             const req = route.request();
-            if (renderRequestAllowed(req.url(), this.#opts.pageUrl(), req.method())) return route.continue();
+            if (renderRequestAllowed(req.url(), this.#opts.pageUrl(), req.method())) {
+              const token = this.#opts.authToken;
+              return token === undefined ? route.continue() : route.continue({ headers: { ...req.headers(), authorization: `Bearer ${token}` } });
+            }
             return route.abort('blockedbyclient');
           });
           await page.goto(this.#opts.pageUrl());

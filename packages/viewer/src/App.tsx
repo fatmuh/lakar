@@ -14,6 +14,7 @@ import { activityHub, openTabRequest, remoteDocCall, remoteEffect } from './acti
 import { Toast, type ToastState } from './AddLayer';
 import { api, connection, type AuthStatus } from './api';
 import { onLocalSignOut, sessionExpired, shouldShowGate } from './cloudAuth';
+import { useCloudWorkspace } from './cloudWorkspace';
 import { Dashboard } from './Dashboard';
 import { CONNECTIONS_HASH, docHash, parseRoute, type Route } from './files';
 import { useDocName } from './docNames';
@@ -30,6 +31,9 @@ import { Viewer } from './Viewer';
 import { PresentView } from './PresentView';
 
 export { CONNECTIONS_HASH } from './files';
+
+/** Aksi toast sesi kedaluwarsa (E4): dikenali saat render supaya disembunyikan di workspace cloud. */
+const SIGN_IN_ACTION: NonNullable<ToastState['action']> = { label: 'Sign in', run: () => (location.hash = CONNECTIONS_HASH) };
 
 export const openDoc = (slug: string) => {
   location.hash = docHash(slug);
@@ -80,7 +84,9 @@ export function App() {
   // Gate tertutup hanya lewat sign-in (`gateDone` diset OnboardingGate) — tanpa jalur skip/offline.
   // Session expired in-session (E4) tetap toast+chip, tanpa gate — gate baru muncul di boot berikutnya.
   const expiredThisLoad = useSyncExternalStore(sessionExpired.subscribe, sessionExpired.getSnapshot).expired;
-  const gate = gateDone === undefined && (shouldShowGate(authStatus, route.name, expiredThisLoad) || signedOut);
+  // Workspace cloud (AD-C3): sign-in milik web app, jadi gate onboarding hanya tampil bila `/status` pasti bukan cloud.
+  const cloud = useCloudWorkspace();
+  const gate = cloud === false && gateDone === undefined && (shouldShowGate(authStatus, route.name, expiredThisLoad) || signedOut);
   const gateRef = useRef(gate);
   gateRef.current = gate;
   // Route `present` melaporkan slug-nya juga: fokus agen (`open_doc` tanpa slug) tetap menunjuk dokumen yang dipresentasikan.
@@ -195,11 +201,7 @@ export function App() {
               sessionExpired.markExpired();
               if (!expiredToastShown.current) {
                 expiredToastShown.current = true;
-                setToast({
-                  message: 'Your Lakar Cloud session expired.',
-                  kind: 'info',
-                  action: { label: 'Sign in', run: () => (location.hash = CONNECTIONS_HASH) },
-                });
+                setToast({ message: 'Your Lakar Cloud session expired.', kind: 'info', action: SIGN_IN_ACTION });
               }
             }
             if (e.auth.signedIn) sessionExpired.clear();
@@ -313,7 +315,10 @@ export function App() {
       )}
       {!gate && route.name === 'join' && <JoinRoomDialog initialServer={route.server} initialToken={route.token} initialTitle={route.title} onClose={() => (location.hash = '#/')} />}
       {!gate && creating && <NewFileDialog taken={creating} onClose={() => setCreating(undefined)} />}
-      {toast && <Toast toast={toast} onClose={() => setToast(undefined)} />}
+      {toast && (
+        // Aksi "Sign in" hanya tampil bila `/status` pasti bukan cloud (workspace cloud: sign-in ulang lewat web app).
+        <Toast toast={toast.action === SIGN_IN_ACTION && cloud !== false ? { message: toast.message, kind: toast.kind } : toast} onClose={() => setToast(undefined)} />
+      )}
     </div>
   );
 }
