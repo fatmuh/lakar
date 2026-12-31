@@ -2441,6 +2441,70 @@ button.panel-tab:hover {
   position: absolute;
   inset: -8px;
 }
+/* Aplikasi berjalan (spec-app-preview): isi bingkai selama aplikasinya belum tampil. */
+.app-state {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 16px;
+  overflow: hidden;
+  background: var(--surface);
+  color: var(--text-primary);
+  font-size: 13px;
+  text-align: center;
+  text-wrap: balance;
+  user-select: none;
+}
+.app-state strong {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  font-weight: 600;
+}
+.app-state p {
+  max-width: 320px;
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 18px;
+}
+.app-state .btn {
+  margin-top: 8px;
+}
+.app-state.compact {
+  padding: 8px;
+  font-size: 11px;
+}
+.app-state.compact .btn {
+  height: 24px;
+  margin-top: 2px;
+  padding: 0 8px;
+  font-size: 11px;
+  white-space: nowrap;
+}
+.app-sizes {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.app-sizes .presets {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.app-sizes .preset {
+  position: relative;
+  cursor: pointer;
+}
+.app-sizes .preset:has(:focus-visible) {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.code-proto-tools button:disabled {
+  opacity: 0.4;
+}
 /* Error halaman (spec-prototype-polish): baris di bawah prototype. */
 .code-proto-error {
   position: absolute;

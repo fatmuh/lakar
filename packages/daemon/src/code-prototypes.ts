@@ -4,7 +4,7 @@
 // room, jadi undo agen dan riwayat berlaku. Kode hanya dijalankan di browser terisolasi (`code-prototype-page.ts`).
 import type { FastifyInstance } from 'fastify';
 import { IdAllocator, applyOps, transact, type DocumentLocks } from '@lakar/core';
-import { CODE_PROTOTYPE_NAME_MAX, LakarError, SESSION_HEADER, type CodePrototype, type DocOp, type LakarDocument } from '@lakar/schema';
+import { AppUrl, CODE_PROTOTYPE_NAME_MAX, LakarError, SESSION_HEADER, type CodePrototype, type DocOp, type LakarDocument } from '@lakar/schema';
 import { z } from 'zod';
 import type { AgentSteps } from './agent-undo.js';
 import type { PrototypeShot, PrototypeShotOptions } from './code-prototype-page.js';
@@ -29,6 +29,8 @@ export const WritePrototypeBody = z
   .object({
     id: z.string().min(1).optional(),
     html: z.string().min(1, 'html tidak boleh kosong').optional(),
+    /** Aplikasi yang sedang berjalan, pengganti `html` (spec-app-preview). */
+    url: AppUrl.optional(),
     edits: z.array(z.object({ oldText: z.string().min(1), newText: z.string() }).strict()).min(1).max(EDITS_MAX).optional(),
     name: z.string().trim().min(1).max(CODE_PROTOTYPE_NAME_MAX).optional(),
     sourceId: z.string().min(1).optional(),
@@ -40,11 +42,11 @@ export const WritePrototypeBody = z
   })
   .strict()
   .superRefine((b, ctx) => {
-    if (b.html !== undefined && b.edits !== undefined) ctx.addIssue({ code: 'custom', message: 'kirim html ATAU edits, bukan keduanya' });
-    if (b.id === undefined && b.html === undefined) ctx.addIssue({ code: 'custom', path: ['html'], message: 'html wajib untuk prototype baru' });
+    if ([b.html, b.edits, b.url].filter((v) => v !== undefined).length > 1) ctx.addIssue({ code: 'custom', message: 'kirim salah satu dari html, edits, atau url' });
+    if (b.id === undefined && b.html === undefined && b.url === undefined) ctx.addIssue({ code: 'custom', path: ['html'], message: 'html (atau url aplikasi yang berjalan) wajib untuk prototype baru' });
   });
 export type WritePrototypeBody = z.infer<typeof WritePrototypeBody>;
-const WRITE_HINT = 'baru: {html, name?, sourceId?, x?, y?, width?, height?}; ubah: {id, html | edits:[{oldText, newText}], name?, …}';
+const WRITE_HINT = 'baru: {html | url, name?, sourceId?, x?, y?, width?, height?}; ubah: {id, html | edits:[{oldText, newText}] | url, name?, …}';
 
 const ReadBody = z.object({ id: z.string().min(1).optional() }).strict();
 const DeleteBody = z.object({ id: z.string().min(1), description }).strict();
@@ -116,8 +118,11 @@ export function prepareWritePrototype(doc: LakarDocument, body: WritePrototypeBo
   }
   if (body.id !== undefined) {
     const old = find(doc, body.id);
-    const html = body.edits ? applyEdits(old.html, body.edits) : body.html;
-    const patch = { ...box, ...(html !== undefined ? { html } : {}), ...(body.name !== undefined ? { name: body.name } : {}), ...(body.sourceId !== undefined ? { sourceId: body.sourceId } : {}) };
+    if (old.html === undefined ? body.html !== undefined || body.edits !== undefined : body.url !== undefined) {
+      throw invalid(`prototype ${old.id} berisi ${old.html === undefined ? 'url aplikasi, bukan html' : 'html, bukan url aplikasi'}`, 'buat prototype baru tanpa id');
+    }
+    const html = body.edits ? applyEdits(old.html!, body.edits) : body.html;
+    const patch = { ...box, ...(html !== undefined ? { html } : {}), ...(body.url !== undefined ? { url: body.url } : {}), ...(body.name !== undefined ? { name: body.name } : {}), ...(body.sourceId !== undefined ? { sourceId: body.sourceId } : {}) };
     if (!Object.keys(patch).length) throw invalid('tidak ada yang diubah');
     return { id: old.id, ops: [{ op: 'updateCodePrototype', id: old.id, patch }], created: false, description: body.description ?? `Update prototype ${old.name}` };
   }
@@ -127,13 +132,13 @@ export function prepareWritePrototype(doc: LakarDocument, body: WritePrototypeBo
   const height = body.height ?? Math.max(120, Math.min(px(sizeOf(source).height, Infinity), width >= DESKTOP_MIN ? DESKTOP_HEIGHT : PHONE_HEIGHT));
   const start: Box = { x: source ? px(source.x, 0) + px(sizeOf(source).width, 400) + GAP : 0, y: source ? px(source.y, 0) : 0, w: width, h: height };
   const spot = freeSpot(doc, pageId, { ...start, ...(body.x !== undefined ? { x: body.x } : {}), ...(body.y !== undefined ? { y: body.y } : {}) });
-  const name = body.name ?? (source ? `${source.name} prototype`.slice(0, CODE_PROTOTYPE_NAME_MAX) : 'Prototype');
+  const name = body.name ?? (body.url !== undefined ? new URL(body.url).host.slice(0, CODE_PROTOTYPE_NAME_MAX) : source ? `${source.name} prototype`.slice(0, CODE_PROTOTYPE_NAME_MAX) : 'Prototype');
   const id = IdAllocator.forDocument(doc).next();
-  const prototype = { id, pageId, name, x: body.x ?? spot.x, y: body.y ?? spot.y, width, height, html: body.html!, ...(body.sourceId !== undefined ? { sourceId: body.sourceId } : {}) };
+  const prototype = { id, pageId, name, x: body.x ?? spot.x, y: body.y ?? spot.y, width, height, ...(body.url !== undefined ? { url: body.url } : { html: body.html! }), ...(body.sourceId !== undefined ? { sourceId: body.sourceId } : {}) };
   return { id, ops: [{ op: 'addCodePrototype', prototype }], created: true, description: body.description ?? `Create prototype ${name}` };
 }
 
-const summary = ({ html, ...p }: CodePrototype) => ({ ...p, htmlLength: html.length });
+const summary = ({ html, ...p }: CodePrototype) => ({ ...p, ...(html !== undefined ? { htmlLength: html.length } : {}) });
 
 export type CodePrototypeRoutesOptions = {
   docs: Map<string, LakarDocument>;
@@ -205,6 +210,7 @@ export function registerCodePrototypeRoutes(app: FastifyInstance, opts: CodeProt
     const { slug } = active(req.headers[SESSION_HEADER]);
     const { id, width, height, ...rest } = parse(ShotBody, req.body, SHOT_HINT);
     const p = find(await read(slug), id);
+    if (p.html === undefined) throw invalid(`prototype ${id} adalah aplikasi di ${p.url}, bukan html`, 'buka alamat itu dengan alat browsermu sendiri');
     if (!opts.shooter) throw new LakarError('RENDER_FAILED', 'daemon ini tidak punya browser untuk memotret prototype', { hint: 'jalankan scripts/install-browser.sh' });
     const { png, ...meta } = await opts.shooter.shootPrototype(p.html, { width: width ?? Math.min(3000, p.width), height: height ?? Math.min(3000, p.height), ...rest, asset: opts.asset, trusted: rooms?.doc(slug) === undefined });
     return { ok: true, data: { id, name: p.name, ...meta, mimeType: 'image/png', png: png.toString('base64') } };

@@ -347,7 +347,8 @@ export const WRITE_PROTOTYPE_DESCRIPTION =
   'To prototype an existing design, first read it (export_code or inspect, plus screenshot) and match its layout, copy, colors, fonts and images; pass its board ID as sourceId so the prototype is placed beside it at the same width. ' +
   'New: {html, name?, sourceId?, x?, y?, width?, height?}. html is one self-contained document (max 400,000 UTF-8 bytes) with inline <style> and <script>; width/height are the visible screen, content taller than height scrolls. ' +
   'Update: {id, html} rewrites everything; {id, edits:[{oldText, newText}]} changes parts (each oldText must match exactly once, all or nothing); {id, name|x|y|width|height|sourceId} changes only those. Other fields are kept. ' +
-  'Network is limited to these CDNs: ' + CODE_PROTOTYPE_HOSTS.map((h) => h.slice(8)).join(', ') + ' (load GSAP, Three.js, React or Google Fonts from them). Document images work as /assets/<assetId>. Everything else is blocked. ' +
+  'Running app instead of HTML: {url} shows the user\'s own app from its address (for example http://localhost:3000) next to the design, so they can compare and use it; the user confirms once before it loads. Change its code in the project, not here, and check it with your own browser tools. ' +
+  'For html: network is limited to these CDNs: ' + CODE_PROTOTYPE_HOSTS.map((h) => h.slice(8)).join(', ') + ' (load GSAP, Three.js, React or Google Fonts from them). Document images work as /assets/<assetId>. Everything else is blocked. ' +
   'It runs in an isolated frame: no cookies, popups or navigation, #anchor links scroll, localStorage lasts until reload. The user can switch it to a 390px phone width, so make it responsive, and respect prefers-reduced-motion. ' +
   'Afterwards check it with screenshot_prototype, including after clicks. Returns {docId, slug, rev, created, prototype}. One call = one undoable revision.';
 
@@ -960,7 +961,8 @@ export function createLakarMcpServer(backend: string | LakarTransport, opts: Lak
       description: WRITE_PROTOTYPE_DESCRIPTION,
       inputSchema: z.object({
         id: z.string().optional().describe('prototype to update; omitted = create a new one'),
-        html: z.string().optional().describe('complete page source; required when creating'),
+        html: z.string().optional().describe('complete page source; required when creating, unless url is given'),
+        url: z.string().optional().describe('address of a running app to show instead of html (http or https, no credentials)'),
         edits: z.array(z.object({ oldText: z.string(), newText: z.string() }).strict()).optional().describe('exact replacements applied in order, instead of html'),
         name: z.string().optional().describe('name shown above the prototype (1-120 characters)'),
         sourceId: z.string().optional().describe('ID of the board this prototype is based on'),
@@ -978,7 +980,7 @@ export function createLakarMcpServer(backend: string | LakarTransport, opts: Lak
     'read_prototype',
     {
       annotations: toolAnnotations('read_prototype'),
-      description: 'Read live code prototypes in the active document. Without id: the list (id, name, page, position, size, sourceId, htmlLength). With id: that prototype including its full html. Read it before editing: the user or another agent may have changed it.',
+      description: 'Read live code prototypes in the active document. Without id: the list (id, name, page, position, size, sourceId, htmlLength, or url for a running app). With id: that prototype including its full html. Read it before editing: the user or another agent may have changed it.',
       inputSchema: z.object({ id: z.string().optional().describe('prototype ID; omitted = list all') }).strict(),
     },
     (args) => guarded(async () => asText(await client.call('/viewer/code-prototypes/read', compact(args)))),
@@ -1000,7 +1002,7 @@ export function createLakarMcpServer(backend: string | LakarTransport, opts: Lak
       annotations: toolAnnotations('screenshot_prototype'),
       description:
         'Run a live code prototype in a fresh isolated browser and return a PNG plus its console output (JavaScript errors, warnings, blocked requests). ' +
-        'click runs CSS selectors in order first (open an accordion, press a tab), then scrollY scrolls. width 390 checks the phone layout. fullPage captures the whole page. Fix every error listed in console before finishing.',
+        'click runs CSS selectors in order first (open an accordion, press a tab), then scrollY scrolls. width 390 checks the phone layout. fullPage captures the whole page. Fix every error listed in console before finishing. Not for running apps (url): open those with your own browser tools.',
       inputSchema: z.object({
         id: z.string().describe('prototype ID'),
         width: z.number().optional().describe('screen width px (default: prototype width)'),

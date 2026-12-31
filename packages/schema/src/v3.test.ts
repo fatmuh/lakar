@@ -50,8 +50,8 @@ const err = (fn: () => unknown): LakarError => {
 const bgOf = (d: ReturnType<typeof resolveTokens>, i: number) => ((d.pages[0]!.children[i] as ResolvedBoardNode).fills![0] as { color: string }).color;
 
 describe('skema v3: token bertipe', () => {
-  it('SCHEMA_VERSION 22 (v3 + … + variant set + animasi) dan urutan TOKEN_TYPES tetap', () => {
-    expect(SCHEMA_VERSION).toBe(22);
+  it('SCHEMA_VERSION 23 (v3 + … + variant set + animasi) dan urutan TOKEN_TYPES tetap', () => {
+    expect(SCHEMA_VERSION).toBe(23);
     expect(TOKEN_TYPES).toEqual(['color', 'radius', 'spacing', 'container', 'breakpoint', 'fontFamily', 'fontWeight', 'fontSize', 'lineHeight', 'letterSpacing']);
   });
 

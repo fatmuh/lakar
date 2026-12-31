@@ -63,6 +63,7 @@ import { registerOpsRoutes } from './ops.js';
 import { AgentSteps, registerAgentUndoRoutes } from './agent-undo.js';
 import { registerFixCheckRoutes } from './fix-check.js';
 import { registerPasteRoutes, type HtmlSnapshotter } from './paste.js';
+import { registerAppPreviewRoutes } from './app-preview.js';
 import { registerCodePrototypeRoutes, type PrototypeShooter } from './code-prototypes.js';
 import { registerWriteHtmlRoutes } from './write-html.js';
 import { registerUrlImportRoutes } from './url-import.js';
@@ -1132,7 +1133,7 @@ export function buildServer({
   });
 
   // Viewer baca-saja (Viewer B slice 1): `/viewer/*` dan `/app/*`. Route lama tidak berubah.
-  registerViewerRoutes(app, { docs, store, sessions, checks, distDir: config.viewerDir ?? VIEWER_DIST_DIR, serveStatic: !headless, rooms });
+  registerViewerRoutes(app, { docs, store, sessions, checks, distDir: config.viewerDir ?? VIEWER_DIST_DIR, serveStatic: !headless, ...(config.cloudWorkspace ? {} : { appFramePort: () => boundPort() }), rooms });
   // Opsi share bersama: route share dan revoke-on-delete file memakai kredensial/session cloud yang sama.
   const shareOpts: ShareRoutesOptions = { docs, store, render, icons, roomDoc: (slug) => rooms.doc(slug), session: cloudSession, activity };
   const files = registerFileRoutes(app, {
@@ -1197,6 +1198,8 @@ export function buildServer({
     ...(typeof (render as Partial<PrototypeShooter>).shootPrototype === 'function' ? { shooter: render as unknown as PrototypeShooter } : {}),
     asset: async (sha) => (await readAsset(config.dataDir, sha)) ?? (await photos.remoteAsset(sha)),
   });
+  // Aplikasi berjalan di canvas (spec-app-preview): halaman wadah iframe + pemeriksaan alamat.
+  registerAppPreviewRoutes(app, { port: boundPort });
   // Impor halaman dari URL (epic adopsi open-pencil story 8): fetch anti-SSRF + snapshotter yang sama dengan paste.
   registerUrlImportRoutes(app, {
     docs,

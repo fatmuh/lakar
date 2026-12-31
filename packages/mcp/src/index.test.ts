@@ -603,12 +603,14 @@ describe('@lakar/mcp', () => {
     fake.seen.length = 0;
     const w = await c.callTool({ name: 'write_prototype', arguments: { html: '<h1>Hi</h1>', sourceId: 'Bbbbbbbb' } });
     expect(JSON.parse((w.content as any)[0].text)).toMatchObject({ rev: 8, prototype: { id: 'Pppppppp' } });
+    await c.callTool({ name: 'write_prototype', arguments: { url: 'http://localhost:3000/' } });
     const s = await c.callTool({ name: 'screenshot_prototype', arguments: { id: 'Pppppppp', width: 390, click: ['#faq'] } });
     expect((s.content as any)[0]).toEqual({ type: 'image', data: 'cG5n', mimeType: 'image/png' });
     expect(JSON.parse((s.content as any)[1].text)).toMatchObject({ console: ['error: boom'], scrollHeight: 2000 });
     expect((s.content as any)[1].text).not.toContain('cG5n');
     expect(fake.seen.filter((x) => x.path.startsWith('/viewer/code-prototypes/')).map((x) => [x.path, x.body])).toEqual([
       ['/viewer/code-prototypes/write', { html: '<h1>Hi</h1>', sourceId: 'Bbbbbbbb' }],
+      ['/viewer/code-prototypes/write', { url: 'http://localhost:3000/' }],
       ['/viewer/code-prototypes/screenshot', { id: 'Pppppppp', width: 390, click: ['#faq'] }],
     ]);
   });

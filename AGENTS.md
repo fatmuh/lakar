@@ -33,7 +33,7 @@ pnpm lakard         # jalankan daemon (viewer: http://127.0.0.1:7466/app/)
   - Respons hanya boleh bertambah field. Pesan dan hint error boleh diperbaiki, dan tesnya diperbarui di PR yang sama.
   - Route baru diletakkan di bawah `/viewer/*` (lihat `packages/daemon/src/files.ts`). Perubahan yang memutus kompatibilitas butuh persetujuan Fatmuh.
 - **Model dokumen.** Spine `architecture-model-dokumen` (AD-1 sampai AD-17) mengikat semua epic `initiative-lakar-paper`:
-  - JSON bertipe dengan semantik CSS, tanpa HTML/CSS mentah. Satu pengecualian (disetujui 2026-12-31): `codePrototypes[].html`, yang hanya boleh dijalankan di iframe terisolasi (`packages/schema/src/code-prototype.ts`);
+  - JSON bertipe dengan semantik CSS, tanpa HTML/CSS mentah. Satu pengecualian (disetujui 2026-12-31): `codePrototypes[].html`, yang hanya boleh dijalankan di iframe terisolasi (`packages/schema/src/code-prototype.ts`). `codePrototypes[].url` (aplikasi berjalan) dimuat lewat halaman wadah lakard (`packages/daemon/src/app-preview.ts`), jangan dibingkai langsung;
   - semua tulis lewat op `core`;
   - setiap perubahan skema menaikkan `schemaVersion` disertai migrasi.
 - **Arah dependensi.** `tests/dependency-direction.test.ts` melarang viewer bergantung pada `@lakar/core`, `@lakar/exec`, atau `@lakar/icons`. AD-17 mengizinkan viewer bergantung pada `render` dan `codegen`; `EDGES` diperluas saat paket itu dipakai. Tes yang perlu sandbox asli diletakkan di `tests/` dan mengimpor lewat path relatif ke `packages/*/src`.

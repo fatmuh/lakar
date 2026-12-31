@@ -440,6 +440,12 @@ describe('POST /viewer/docs/:slug/comments/:id/fix', () => {
       expect(thread).toMatchObject({ prototype, x: 900, y: 7, pageId: (await doc(slug)).pages[0]!.id });
       const fix = await post(`/viewer/docs/${slug}/comments/${thread.id}/fix`, {});
       expect(fix.json().data.thread.messages[1].text).toMatch(new RegExp(`Prototype: ${id}\\nElement: #cta \\(Button “Buy”\\)[\\s\\S]*write_prototype`));
+      // Aplikasi berjalan: kodenya di project pengguna, bukan di Lakar.
+      const app2 = (await post('/viewer/code-prototypes/write', { url: 'http://localhost:3000/' }, s)).json().data.prototype.id as string;
+      const onApp = (await post(`/viewer/docs/${slug}/comments/create`, { text: 'rounder', prototype: { id: app2 } })).json().data.thread.id;
+      const appFix = (await post(`/viewer/docs/${slug}/comments/${onApp}/fix`, {})).json().data.thread.messages[1].text;
+      expect(appFix).toMatch(/App: http:\/\/localhost:3000\/\n[\s\S]*running app/);
+      expect(appFix).not.toContain('write_prototype');
       // Agen: tanpa selector = prototype itu sendiri.
       expect((await post('/comments/create', { text: 'note', prototype: { id } }, s)).json().data.thread.prototype).toEqual({ id });
       expect((await post('/comments/create', { text: 'x', prototype: { id: 'Zzzzzzz9' } }, s)).statusCode).toBe(404);

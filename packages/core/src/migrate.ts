@@ -56,6 +56,7 @@ export type MigrationRegistry = Readonly<Record<number, Migration>>;
  *   apa adanya, jadi langkahnya identitas yang menaikkan versi.
  * - 21 → 22 (spec-prototype-polish): v22 hanya menambah `prototype` opsional pada thread komentar; dokumen v21 valid
  *   apa adanya, jadi langkahnya identitas yang menaikkan versi.
+ * - 22 → 23 (spec-app-preview): v23 hanya menambah `url` opsional pada prototype kode; dokumen v22 valid apa adanya.
  */
 export const MIGRATIONS: MigrationRegistry = Object.freeze({
   1: (d: RawDocument): RawDocument => ({ ...d, schemaVersion: 2 }),
@@ -95,6 +96,8 @@ export const MIGRATIONS: MigrationRegistry = Object.freeze({
   20: (d: RawDocument): RawDocument => ({ ...d, schemaVersion: 21 }),
   // 21 → 22 (spec-prototype-polish): v22 hanya menambah `prototype?` pada thread komentar; dokumen v21 valid apa adanya.
   21: (d: RawDocument): RawDocument => ({ ...d, schemaVersion: 22 }),
+  // 22 → 23 (spec-app-preview): v23 hanya menambah `url?` pada prototype kode; dokumen v22 valid apa adanya.
+  22: (d: RawDocument): RawDocument => ({ ...d, schemaVersion: 23 }),
 });
 
 export type MigrateOptions = { migrations?: MigrationRegistry; target?: number };

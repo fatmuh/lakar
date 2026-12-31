@@ -105,6 +105,20 @@ describe('route /viewer/code-prototypes', () => {
     expect((await doc()).rev).toBe(rev);
   });
 
+  it('url aplikasi (spec-app-preview): nama dari host, terbaca, bisa diganti; jenisnya tetap; tidak dipotret', async () => {
+    const { call } = await setup();
+    const p = (await call('write', { url: 'http://localhost:3000/shop', width: 390 })).body.data.prototype;
+    expect(p).toMatchObject({ name: 'localhost:3000', url: 'http://localhost:3000/shop', width: 390, height: 844 });
+    expect(p).not.toHaveProperty('htmlLength');
+    expect((await call('write', { id: p.id, url: 'http://localhost:4000/' })).body.data.prototype.url).toBe('http://localhost:4000/');
+    const html = (await call('write', { html: '<p>' })).body.data.prototype.id;
+    shots.length = 0;
+    for (const [name, body] of [['write', { id: p.id, html: '<p>' }], ['write', { id: p.id, edits: [{ oldText: 'a', newText: 'b' }] }], ['write', { id: html, url: 'http://localhost:3000/' }], ['write', { url: 'http://localhost:3000/', html: '<p>' }], ['write', { url: 'file:///etc/passwd' }], ['screenshot', { id: p.id }]] as const) {
+      expect((await call(name, body)).body.error?.code, JSON.stringify(body)).toBe('SCHEMA_INVALID');
+    }
+    expect(shots).toEqual([]);
+  });
+
   it('daftar tanpa html, hapus, dan sesi tanpa dokumen', async () => {
     const { call, doc, post } = await setup();
     expect((await call('read')).body.data.prototypes).toEqual([]);

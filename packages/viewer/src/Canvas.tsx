@@ -772,6 +772,9 @@ export function Canvas({
   comments,
   onCommentAt,
   onPrototypeError,
+  onEditApp,
+  appsSupported,
+  revealPrototype,
   outline,
   pageId,
   followAgent = false,
@@ -896,6 +899,12 @@ export function Canvas({
   onCommentAt?: ((at: { x: number; y: number; nodeId?: string; prototype?: CommentPrototype }) => void) | undefined;
   /** Minta agen memperbaiki error prototype lewat komentar; tidak ada = prototype hanya menawarkan salin prompt. */
   onPrototypeError?: ((p: CodePrototype, message: string) => void) | undefined;
+  /** Ganti alamat aplikasi berjalan (spec-app-preview). */
+  onEditApp?: ((p: CodePrototype) => void) | undefined;
+  /** `false` = lakard tidak berjalan di komputer pengguna (workspace cloud): aplikasi berjalan tidak dimuat. */
+  appsSupported?: boolean | undefined;
+  /** Prototype yang baru ditambahkan pengguna: dipilih dan didekati kamera begitu muncul. */
+  revealPrototype?: string | undefined;
   /** Mode outline (Figma Ctrl/⌘+Shift+O): garis tepi tiap layer di dalam shadow root board. */
   outline?: boolean;
   /** Follow agent aktif: kamera ikut ke prototype kode yang baru dibuat. */
@@ -1958,8 +1967,11 @@ export function Canvas({
           onAnchors={onAnchors}
           handles={protoHandles}
           onAskFix={canComment ? onPrototypeError : undefined}
+          onEditApp={onEditApp}
+          appsSupported={appsSupported}
           onAppear={(p) => {
-            if (followAgent && fitted && !boardVisible(p, camRef.current, size.w, size.h)) glideTo(focusCamera(p, camRef.current, size.w, size.h));
+            if (p.id === revealPrototype) selectProto(p.id);
+            if ((followAgent || p.id === revealPrototype) && fitted && !boardVisible(p, camRef.current, size.w, size.h)) glideTo(focusCamera(p, camRef.current, size.w, size.h));
           }}
         />
       )}

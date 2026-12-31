@@ -293,9 +293,11 @@ describe('workspace cloud (LAKAR_CLOUD_WORKSPACE=1)', () => {
         ['POST', '/viewer/auth/logout'],
         ['GET', '/viewer/auth/callback'],
         ['POST', '/viewer/docs/landing/export-file'],
+        ['GET', '/viewer/app-frame'],
+        ['POST', '/viewer/app-check'],
         ['HEAD', '/viewer/connections'],
       ];
-      expect(DESKTOP_ONLY_ROUTES.size).toBe(12);
+      expect(DESKTOP_ONLY_ROUTES.size).toBe(14);
       for (const [method, url] of desktop) {
         const r = await app.inject({ method: method as 'GET', url, ...(method === 'POST' ? { payload: {} } : {}) });
         expect(r.statusCode, `${method} ${url}`).toBe(501);

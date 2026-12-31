@@ -33,6 +33,19 @@ describe('prototype kode (v21)', () => {
     expect((await run(c.doc, c.inverse)).doc.codePrototypes).toEqual(b.doc.codePrototypes);
   });
 
+  it('aplikasi berjalan (v23): ganti url bisa di-undo; html dan url tidak bersamaan', async () => {
+    const d0 = base();
+    const { html: _, ...app } = { ...proto(d0), url: 'http://localhost:3000/' };
+    const a = await run(d0, [{ op: 'addCodePrototype', prototype: app }]);
+    const b = await run(a.doc, [{ op: 'updateCodePrototype', id: 'Proto001', patch: { url: 'http://localhost:4000/' } }]);
+    expect(b.inverse).toEqual([{ op: 'updateCodePrototype', id: 'Proto001', patch: { url: 'http://localhost:3000/' } }]);
+    expect((await run(b.doc, b.inverse)).doc.codePrototypes).toEqual(a.doc.codePrototypes);
+    expect(await codeOf(run(a.doc, [{ op: 'updateCodePrototype', id: 'Proto001', patch: { html: '<p>' } }]))).toBe('SCHEMA_INVALID');
+    // Pindah jenis lewat null, dan kembali lewat invers.
+    const c = await run(a.doc, [{ op: 'updateCodePrototype', id: 'Proto001', patch: { url: null, html: '<p>' } }]);
+    expect((await run(c.doc, c.inverse)).doc.codePrototypes).toEqual(a.doc.codePrototypes);
+  });
+
   it('hapus halaman ikut menghapus prototype-nya; undo memulihkan halaman lalu prototype', async () => {
     const d0 = base();
     const two = await run(d0, [{ op: 'insertPage', page: { id: 'PageTwo1', name: 'Two', children: [] } }]);

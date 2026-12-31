@@ -50,7 +50,9 @@ import { NODE_ADDRESS_PATTERN } from './selection.js';
 // board; dokumen v20 dimigrasi identitas (`@lakar/core` MIGRATIONS[20]).
 // v22 (spec-prototype-polish) menambah `prototype` opsional pada thread komentar: pin di elemen prototype kode; dokumen
 // v21 dimigrasi identitas (`@lakar/core` MIGRATIONS[21]).
-export const SCHEMA_VERSION = 22 as const;
+// v23 (spec-app-preview) menambah `url` pada prototype kode sebagai pengganti `html`: aplikasi yang sedang berjalan;
+// dokumen v22 dimigrasi identitas (`@lakar/core` MIGRATIONS[22]).
+export const SCHEMA_VERSION = 23 as const;
 
 // ---------------------------------------------------------------------------
 // Primitif
@@ -1084,10 +1086,18 @@ const utf8Length = (s: string): number => {
   return n;
 };
 
+export const APP_URL_MAX = 2000;
+/** Alamat aplikasi: http(s) tanpa kredensial (`user:pass@`) supaya dokumen yang dibagikan tidak membawa rahasia. */
+export const AppUrl = z
+  .url({ protocol: /^https?$/, error: 'url harus alamat http(s)' })
+  .max(APP_URL_MAX)
+  .regex(/^https?:\/\/[^\s/?#@\\]+(?:[/?#]\S*)?$/i, 'url harus alamat http(s) tanpa spasi dan kredensial');
+
 /**
  * Halaman HTML hidup di canvas (`html` = satu dokumen mandiri berisi CSS dan JS), satu-satunya tempat kode mentah di
  * dokumen (pengecualian AD-1). Bukan node: tidak ikut resolve, render board, codegen, atau check. `sourceId` = board
- * asalnya (boleh menggantung bila board dihapus). `x,y` koordinat halaman `pageId`.
+ * asalnya (boleh menggantung bila board dihapus). `x,y` koordinat halaman `pageId`. `url` (v23) menggantikan `html`:
+ * aplikasi pengguna yang sedang berjalan, ditampilkan dari alamatnya.
  */
 export const CodePrototype = z
   .object({
@@ -1101,10 +1111,13 @@ export const CodePrototype = z
     html: z
       .string()
       .min(1, 'html tidak boleh kosong')
-      .refine((s) => utf8Length(s) <= CODE_PROTOTYPE_HTML_MAX, `html maks ${CODE_PROTOTYPE_HTML_MAX} byte`),
+      .refine((s) => utf8Length(s) <= CODE_PROTOTYPE_HTML_MAX, `html maks ${CODE_PROTOTYPE_HTML_MAX} byte`)
+      .optional(),
+    url: AppUrl.optional(),
     sourceId: Id.optional(),
   })
-  .strict();
+  .strict()
+  .refine((p) => (p.html === undefined) !== (p.url === undefined), 'prototype berisi html ATAU url (tepat satu)');
 export type CodePrototype = z.infer<typeof CodePrototype>;
 
 const documentShape = {
