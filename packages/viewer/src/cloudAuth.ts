@@ -1,8 +1,10 @@
 // Logika bersama sign-in cloud (spec-first-run-signin task C): keputusan gate first-run, pemetaan
 // error ke copy gate (teknis tetap di `errorText` untuk Connections), deteksi rate limit magic
 // link, inisial avatar, dan store memori "session expired" untuk account chip (E4 — hidup sampai
-// reload/sign-in). Tanpa dependensi runtime selain `api` (type+kelas error) — aman dites di Node.
-import { ApiError, OfflineError, type AuthStatus, type CloudUser } from './api.js';
+// reload/sign-in). Dependensi runtime hanya kelas error (`apiError`, tanpa klien daemon) — aman dites di
+// Node dan aman dimuat bundle login web.
+import type { AuthStatus, CloudUser } from './api.js';
+import { ApiError, OfflineError } from './apiError.js';
 
 // ---- Keputusan gate ----
 
@@ -42,9 +44,22 @@ export function emitLocalSignOut(): void {
 
 // ---- Deteksi error ----
 
-/** Rate limit magic link: daemon membawa penanda `HTTP 429` di pesan (triage T5, kode tetap EXPORT_FAILED). */
+/**
+ * Rate limit magic link: daemon membawa penanda `HTTP 429` di pesan (triage T5, kode tetap EXPORT_FAILED);
+ * endpoint JSON login web (AD-C10) menjawab langsung 429 `RATE_LIMITED`.
+ */
 export function isRateLimited(e: unknown): boolean {
-  return e instanceof ApiError && /HTTP 429/.test(`${e.message} ${e.hint}`);
+  if (!(e instanceof ApiError)) return false;
+  return e.status === 429 || e.code === 'RATE_LIMITED' || /HTTP 429/.test(`${e.message} ${e.hint}`);
+}
+
+/**
+ * Permintaan authorize login web tidak berlaku lagi (AD-C10): Origin/CSRF/cookie pengikat gagal → 403
+ * `FORBIDDEN`; permintaan kedaluwarsa/tak dikenal → 410 `REQUEST_EXPIRED`. Hanya relevan di bundle login.
+ */
+export function isRequestInvalid(e: unknown): boolean {
+  if (!(e instanceof ApiError)) return false;
+  return e.code === 'REQUEST_EXPIRED' || (e.code === 'FORBIDDEN' && e.status === 403) || e.status === 410;
 }
 
 /** Gangguan jaringan ke service cloud (lakard menjawab EXPORT_FAILED "tidak bisa dihubungi/merespons") atau lakard sendiri putus. */
@@ -62,6 +77,7 @@ export const GATE_ERRORS = {
   ratelimit: 'Too many sign-in emails. Wait a few minutes, then try again.',
   email: 'Enter a valid email address.',
   generic: 'Sign-in didn’t start. Try again or use another method.',
+  requestInvalid: 'This sign-in request is no longer valid. Go back to the app and start again.',
 } as const;
 
 /**
@@ -75,6 +91,12 @@ export function gateErrorText(e: unknown): string {
   if (e instanceof ApiError && e.code === 'SCHEMA_INVALID' && /email/i.test(e.message)) return GATE_ERRORS.email;
   if (!(e instanceof ApiError)) console.warn('sign-in gagal:', e);
   return GATE_ERRORS.generic;
+}
+
+/** Varian web (bundle login): permintaan authorize yang tidak berlaku lagi didahulukan, sisanya = copy gate. */
+export function webGateErrorText(e: unknown): string {
+  if (isRequestInvalid(e)) return GATE_ERRORS.requestInvalid;
+  return gateErrorText(e);
 }
 
 // ---- Avatar ----
@@ -144,7 +166,7 @@ export const sessionExpired = {
 /** Copy offline berbasis navigator.onLine — metode dinonaktifkan, bukan dihilangkan. */
 export const OFFLINE_SIGNIN_COPY = 'You’re offline. Connect to the internet to get a sign-in code or link.';
 
-export type OtpIssueKind = 'wrong' | 'locked' | 'expired' | 'rate-limited' | 'network' | 'generic';
+export type OtpIssueKind = 'wrong' | 'locked' | 'expired' | 'rate-limited' | 'network' | 'request-invalid' | 'generic';
 export type OtpIssue = { kind: OtpIssueKind; triesLeft?: number };
 
 /** Klasifikasi error verify OTP yang diteruskan daemon dari cloud (shape error tetap utuh). */
@@ -158,6 +180,7 @@ export function otpIssueOf(e: unknown): OtpIssue {
     if (e.code === 'OTP_EXPIRED') return { kind: 'expired' };
   }
   if (isRateLimited(e) || (e instanceof ApiError && e.status === 429)) return { kind: 'rate-limited' };
+  if (isRequestInvalid(e)) return { kind: 'request-invalid' };
   if (isNetworkError(e)) return { kind: 'network' };
   return { kind: 'generic' };
 }
@@ -172,5 +195,6 @@ export function otpIssueText(issue: OtpIssue): string {
   if (issue.kind === 'expired') return 'That code expired. Email yourself a new code to continue.';
   if (issue.kind === 'rate-limited') return `${GATE_ERRORS.ratelimit} The code you already have still works until it expires.`;
   if (issue.kind === 'network') return GATE_ERRORS.network;
+  if (issue.kind === 'request-invalid') return GATE_ERRORS.requestInvalid;
   return 'That code couldn’t be verified. Try again.';
 }
