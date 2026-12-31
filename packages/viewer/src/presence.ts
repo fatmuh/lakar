@@ -20,7 +20,7 @@ export type AgentPresence = {
   session: string;
   /** Nama harness (Claude Code, Codex, …). */
   label: string;
-  /** Nama model dari handshake sesi (`x-lakar-model`, opsional); tanpa ini tag kursor hanya nama harness. */
+  /** Nama model dari handshake sesi (`x-lakar-model`, opsional); tidak digambar di kanvas (kursor tanpa tag). */
   model?: string;
   /** Warna sesi (palet `AGENT_COLORS`, unik per sesi selama palet cukup). */
   color: AgentColor;
@@ -31,6 +31,8 @@ export type AgentPresence = {
    * masih dokumen aktif sesi Live. Label Generating tetap tampil selama agen menulis execute seksi berikutnya.
    */
   building?: boolean;
+  /** Board lokasi masih `[WIP] ` (sedang dibangun): scan mencakup seluruh board, bukan hanya node lokasi. */
+  drafting?: boolean;
   /** Baris aksi saat working: `"{tool} · {judul call}"`. */
   action?: string;
   /** Board lokasi kursor. */
@@ -122,9 +124,10 @@ export function agentPresence(views: readonly SessionView[], index: Index, now: 
       session: v.session.id,
       label: harnessLabel(whoOf(v.session)),
       ...(v.session.model ? { model: v.session.model } : {}),
-      color: colors.get(v.session.id) ?? 'agent',
+      color: colors.get(v.session.id) ?? 'lakar',
       working: running !== undefined,
       ...(running ? { action: `${running.tool} · ${callTitle(running, nameOf)}` } : {}),
+      ...(isWip(index, loc.boardId) ? { drafting: true } : {}),
       ...(!running && isWip(index, loc.boardId) && stillHere(v) ? { building: true } : {}),
       ...loc,
       changed: [],
@@ -211,7 +214,7 @@ export function pendingAgents(views: readonly SessionView[], index: Index): Pend
     if (!v.live) continue;
     const running = v.calls.find((c) => c.status === 'running' && c.tool === 'execute');
     if (!running || v.calls.some((c) => callLocation(c, index) !== undefined)) continue;
-    out.push({ session: v.session.id, label: harnessLabel(whoOf(v.session)), color: colors.get(v.session.id) ?? 'agent', action: callTitle(running, nameOf) });
+    out.push({ session: v.session.id, label: harnessLabel(whoOf(v.session)), color: colors.get(v.session.id) ?? 'lakar', action: callTitle(running, nameOf) });
   }
   return out;
 }

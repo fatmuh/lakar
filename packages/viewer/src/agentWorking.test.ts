@@ -44,7 +44,7 @@ describe('workingMarks', () => {
     const now = T0 + 1000;
     const marks = workingMarks([view([mutationExec()])], index, now);
     expect(marks).toEqual([
-      expect.objectContaining({ key: 'board:B1', boardId: 'B1', lastAt: T0 + 500, expiresAt: T0 + 500 + WORKING_INDICATOR_MS, color: 'agent' }),
+      expect.objectContaining({ key: 'board:B1', boardId: 'B1', lastAt: T0 + 500, expiresAt: T0 + 500 + WORKING_INDICATOR_MS, color: 'lakar' }),
       expect.objectContaining({ key: 'node:f1', boardId: 'B1', nodeId: 'f1', rect: [0, 0, 390, 200], created: false }),
       expect.objectContaining({ key: 'node:t1', boardId: 'B1', nodeId: 't1', rect: [16, 40, 120, 32], created: true }),
     ]);
@@ -85,7 +85,7 @@ describe('workingMarks', () => {
     ], { id: 'sess0002', agent: 'codex' });
     const marks = workingMarks([a, b], index, T0 + 3000);
     expect(marks.map((m) => m.key)).toEqual(expect.arrayContaining(['board:B1', 'node:f1', 'board:B2', 'node:g1']));
-    expect(marks.find((m) => m.key === 'node:g1')).toMatchObject({ color: 'codex', session: 'sess0002' });
+    expect(marks.find((m) => m.key === 'node:g1')).toMatchObject({ color: 'violet', session: 'sess0002' });
   });
 
   it('node persis dibatasi WORKING_NODES_MAX per mutasi', () => {

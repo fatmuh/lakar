@@ -1,10 +1,13 @@
 // Efek canvas saat agen bekerja (spec-canvas-agent-effects, desain bagian 04 "Agents at work"). Murni, tanpa DOM:
 // warna per sesi agen, pilihan unit reveal bertahap dan jadwalnya, antrean fade per board/rev, kamera Follow ke seksi baru,
 // kursor yang sedang keluar, dan board yang sedang "Generating". Bagian DOM (Web Animations) ada di agentFx.ts.
-import { harnessColor, whoOf, type SessionView } from './activity.js';
+import { harnessColor, type SessionView } from './activity.js';
 
-/** Palet warna agen (urutan = urutan pemberian saat bertabrakan). Kelas CSS bernama sama (app.css). */
-export const AGENT_COLORS = ['agent', 'codex', 'violet', 'emerald', 'pink'] as const;
+/**
+ * Palet warna agen (kelas CSS bernama sama, app.css). `lakar` = accent Lakar: warna agen pertama apa pun harness-nya
+ * (spec-agent-scan-build). `agent` dan `codex` = warna identitas harness (History, komentar, peer) dan cadangan.
+ */
+export const AGENT_COLORS = ['lakar', 'violet', 'emerald', 'pink', 'agent', 'codex'] as const;
 export type AgentColor = (typeof AGENT_COLORS)[number];
 const EXTRA: readonly AgentColor[] = ['violet', 'emerald', 'pink'];
 
@@ -19,7 +22,7 @@ function hash(s: string): number {
 }
 
 /**
- * Warna pilihan sebuah harness: Codex → `codex`; Claude, klien MCP tanpa nama harness, atau tanpa identitas →
+ * Warna identitas sebuah harness (penulis komentar; warna sesi Live memakai `assignAgentColors`): Codex → `codex`; Claude, klien MCP tanpa nama harness, atau tanpa identitas →
  * `agent` (oranye); harness lain → salah satu warna tambahan dari hash namanya (stabil antar-sesi).
  */
 export function preferredColor(who: string | undefined): AgentColor {
@@ -29,38 +32,32 @@ export function preferredColor(who: string | undefined): AgentColor {
   return EXTRA[hash(w) % EXTRA.length]!;
 }
 
-export type ColorSession = { id: string; createdAt: string; who: string | undefined };
+export type ColorSession = { id: string; createdAt: string };
 
 /**
- * Warna per sesi: urut `createdAt` (lalu id), setiap sesi memakai warna pilihan harness-nya bila belum dipakai,
- * selain itu warna tambahan bebas pertama (violet, emerald, pink) supaya sesi Claude kedua tidak tampak seperti Codex,
- * lalu warna bebas mana pun. Palet habis → warna pilihan (boleh kembar).
+ * Warna per sesi: urut `createdAt` (lalu id), setiap sesi memakai warna bebas berikutnya di `AGENT_COLORS`. Agen
+ * tunggal selalu `lakar`; palet habis → `lakar` (boleh kembar).
  */
 export function assignAgentColors(sessions: readonly ColorSession[]): Map<string, AgentColor> {
-  const out = new Map<string, AgentColor>();
-  const used = new Set<AgentColor>();
   const sorted = [...sessions].sort((a, b) => (a.createdAt < b.createdAt ? -1 : a.createdAt > b.createdAt ? 1 : a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
-  for (const s of sorted) {
-    const pref = preferredColor(s.who);
-    const color = !used.has(pref) ? pref : (EXTRA.find((c) => !used.has(c)) ?? AGENT_COLORS.find((c) => !used.has(c)) ?? pref);
-    used.add(color);
-    out.set(s.id, color);
-  }
-  return out;
+  return new Map(sorted.map((s, i) => [s.id, AGENT_COLORS[i] ?? 'lakar']));
 }
 
 /**
  * Warna sesi Live sebuah dokumen (`views` dari `sessionsForSlug`): satu sumber untuk kursor canvas, Layers, panel
- * Activity, dan badge Live, supaya sesi Claude kedua violet di semua tempat. Sesi idle tidak ikut dibagi.
+ * Activity, dan badge Live, supaya sesi kedua violet di semua tempat. Sesi idle tidak ikut dibagi.
  */
 export function liveSessionColors(views: readonly SessionView[]): Map<string, AgentColor> {
-  return assignAgentColors(views.filter((v) => v.live).map((v) => ({ id: v.session.id, createdAt: v.session.createdAt, who: whoOf(v.session) })));
+  return assignAgentColors(views.filter((v) => v.live).map((v) => ({ id: v.session.id, createdAt: v.session.createdAt })));
 }
 
-/** Warna sebuah sesi: warna sesi Live bila ada, selain itu warna pilihan harness-nya (sesi idle/berakhir). */
-export function sessionColor(colors: ReadonlyMap<string, AgentColor>, session: { id: string; client?: string | undefined; agent?: string | undefined }): AgentColor {
-  return colors.get(session.id) ?? preferredColor(whoOf(session));
+/** Warna sebuah sesi: warna sesi Live bila ada, selain itu `lakar` (sesi idle/berakhir). */
+export function sessionColor(colors: ReadonlyMap<string, AgentColor>, session: { id: string }): AgentColor {
+  return colors.get(session.id) ?? 'lakar';
 }
+
+/** Nilai CSS warna agen (token tokens.css) untuk gaya inline yang melintasi shadow root. */
+export const agentVar = (color: AgentColor): string => (color === 'agent' || color === 'codex' ? `var(--${color})` : `var(--agent-${color})`);
 
 /** Umur entri antrean fade: lewat ini board yang baru di-mount tidak lagi memutar efek. */
 export const FADE_TTL_MS = 10_000;
@@ -164,6 +161,34 @@ export function revealSchedule(n: number): { step: number; duration: number; tot
   const duration = REVEAL_MS;
   const step = n <= 1 ? 0 : Math.min(REVEAL_STEP_MS, (REVEAL_TOTAL_MAX_MS - duration) / (n - 1));
   return { step, duration, total: n <= 0 ? 0 : (n - 1) * step + duration };
+}
+
+// ---- Scan dan Build (spec-agent-scan-build) ----
+
+/** Wilayah reveal minimum (px board) supaya garis build digambar; lebih kecil → reveal saja. */
+export const BUILD_MIN_HEIGHT = 48;
+/** Lama garis build menuruni wilayah setinggi `height` px board; ditambah satu unit tetap ≤ `REVEAL_TOTAL_MAX_MS`. */
+export const buildSweepMs = (height: number): number => Math.round(Math.min(REVEAL_TOTAL_MAX_MS - REVEAL_MS, 300 + height * 0.6));
+/** Satu putaran scan (sapuan + jeda) untuk board/node setinggi `height` px board: yang tinggi tidak menyapu terlalu cepat. */
+export const scanMs = (height: number): number => Math.round(Math.min(4200, 1600 + height * 0.8));
+
+type Box = readonly [number, number, number, number];
+/** Jeda unit (ms) = saat garis build melewati titik tengah vertikalnya. */
+export const buildDelay = (unit: Box, region: Box, sweep: number): number =>
+  region[3] <= 0 ? 0 : Math.round(Math.min(1, Math.max(0, (unit[1] + unit[3] / 2 - region[1]) / region[3])) * sweep);
+
+/** Gabungan kotak (undefined bila kosong). */
+export function unionBox(boxes: readonly Box[]): [number, number, number, number] | undefined {
+  if (!boxes.length) return undefined;
+  const x = Math.min(...boxes.map((b) => b[0]));
+  const y = Math.min(...boxes.map((b) => b[1]));
+  return [x, y, Math.max(...boxes.map((b) => b[0] + b[2])) - x, Math.max(...boxes.map((b) => b[1] + b[3])) - y];
+}
+
+/** Buang sorotan yang berada di dalam node baru lain pada board yang sama; `keep` (node bertag Added) selalu tampil. */
+export function outerChanges<C extends { id: string; boardId: string; rect: Box; created: boolean }>(changed: readonly C[], keep?: string): C[] {
+  const inside = (a: Box, b: Box) => a[0] >= b[0] && a[1] >= b[1] && a[0] + a[2] <= b[0] + b[2] && a[1] + a[3] <= b[1] + b[3];
+  return changed.filter((c, i) => c.id === keep || !changed.some((o, j) => j !== i && o.created && o.boardId === c.boardId && inside(c.rect, o.rect) && (j < i || !inside(o.rect, c.rect))));
 }
 
 // ---- Follow agent ke seksi baru (spec-progressive-live-build) ----

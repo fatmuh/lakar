@@ -8,9 +8,9 @@
 // Tool edit (batch 4) wajib nonaktif selama `preview` ada.
 // Pill ringkasan layout_check di kiri bawah sudah dihapus (spec-viewer-collapsible-panels): jumlah temuan tampil
 // sebagai badge di tab Checks. Slot `leadingActions` (toggle sidebar kanan) tetap tampil di kanan atas saat pratinjau.
-// Kehadiran agen (aplikasi 5, desain bagian 04): per sesi Live garis tepi board lokasi (putus-putus, berdenyut saat
-// working), outline node lokasi saat working, outline "Just changed" sesudah execute, dan Agent Cursor yang meluncur
-// di koordinat dokumen (pan/zoom tidak membuatnya tertinggal). Lapisan ini tidak menangkap pointer.
+// Kehadiran agen (aplikasi 5, spec-agent-scan-build): per sesi Live garis tepi 1px putus-putus board lokasi, garis scan
+// atas → bawah selama agen bekerja, garis build saat node baru masuk, outline "Just changed" sesudah execute, dan
+// pointer agen yang meluncur di koordinat dokumen (pan/zoom tidak membuatnya tertinggal). Lapisan ini tidak menangkap pointer.
 // Layer manual (aplikasi 4): tool sisip Frame (F), Rectangle (R), Ellipse (O), Text (T), Image (Shift+Ctrl/Cmd+K),
 // Icon (I). Klik di board → `onInsert` dengan koordinat board; Frame di area kosong → koordinat halaman (board baru).
 // Sesudah satu sisipan tool kembali ke Select. `editable` false (pratinjau versi, offline) → tool sisip nonaktif.
@@ -41,9 +41,9 @@ import { Icon, type IconName } from './icons';
 import { inkAt } from './autoTextColor';
 import type { AgentPresence, PendingAgent, Rect } from './presence';
 import type { WorkingMark } from './agentWorking';
-import { FadeQueue, followCamera, followWait, generatingBoards, generatingText, regionInView, regionTouchesView, regionVisible, withExiting, type FadePlan, type Shown } from './agentEffects';
-import { animateReveal, applySkeletonStyle, hasNode } from './agentFx';
-import { filledSince, skeletonCss, skeletonEntries } from './skeleton';
+import { agentVar, FadeQueue, followCamera, followWait, generatingBoards, generatingText, outerChanges, regionInView, regionTouchesView, regionVisible, scanMs, withExiting, type AgentColor, type FadePlan, type Shown } from './agentEffects';
+import { animateReveal, applySkeletonStyle, hasNode, type BuildSweep } from './agentFx';
+import { filledSince, skeletonCss, skeletonEntries, skeletonScale } from './skeleton';
 import { drawBox, pinchCamera, pointerIntent, TAP_SLOP, type DrawBox, type Point } from './sheet';
 import type { Camera } from './viewState';
 import { CHAT_MAX, followCam, sameCam, viewOf, type ViewRect } from './collab';
@@ -195,29 +195,16 @@ function useGlide(tx: number, ty: number): { x: number; y: number } {
   return pos;
 }
 
-/** Agent Cursor (komponen desain): pointer + tag warna harness; working → spinner, nama, baris aksi mono. */
+/** Agent Cursor: hanya pointer berwarna sesi, tanpa tag (spec-agent-scan-build); nama dan aksi ada di panel Activity. */
 function AgentCursor({ p, x, y, cam, exiting }: { p: AgentPresence; x: number; y: number; cam: Camera; exiting: boolean }) {
   const pos = useGlide(x, y);
   return (
     <div className={`agent-cursor ${p.color}${p.working ? ' working' : ''}${exiting ? ' exiting' : ''}`} style={{ transform: `translate(${cam.x + pos.x * cam.z}px, ${cam.y + pos.y * cam.z}px)` }}>
       {/* Badan kursor: reveal/exit scale 0.5 ↔ 1 dari ujung pointer (transform terpisah dari luncuran). */}
       <div className="agent-cursor-body">
-      <svg className="agent-cursor-pointer" width="16" height="18" viewBox="0 0 16 18" aria-hidden="true">
-        <path d="M1 1 L1 15 L5 11.5 L8 17 L10.5 15.8 L7.6 10.4 L13 10.4 Z" />
-      </svg>
-      <div className="agent-cursor-tag">
-        {/* Nama harness 11/600 tidak pernah terpotong; model 11/500 putih 80% terpotong lebih dulu (desain faoGf). */}
-        <div className="agent-cursor-name">
-          {p.working && <span className="agent-cursor-spinner" />}
-          <span className="agent-cursor-who">{p.label}</span>
-          {p.model && <span className="agent-cursor-model">· {p.model}</span>}
-        </div>
-        {p.working && p.action && (
-          <div key={p.action} className="agent-cursor-action">
-            {p.action}
-          </div>
-        )}
-      </div>
+        <svg className="agent-cursor-pointer" width="16" height="18" viewBox="0 0 16 18" aria-hidden="true">
+          <path d="M1 1 L1 15 L5 11.5 L8 17 L10.5 15.8 L7.6 10.4 L13 10.4 Z" />
+        </svg>
       </div>
     </div>
   );
@@ -277,13 +264,22 @@ function SectionLayer({ boards, cam }: { boards: readonly CanvasBoard[]; cam: Ca
   );
 }
 
-function AgentLayer({ presence, working, boardById, cam }: { presence: readonly AgentPresence[]; working: readonly WorkingMark[]; boardById: ReadonlyMap<string, CanvasBoard>; cam: Camera }) {
+/** Garis scan yang berulang selama agen bekerja; `height` (px board) menentukan lama putaran. */
+const Scan = ({ height }: { height: number }) => <div className="agent-scan" style={{ animationDuration: `${scanMs(height)}ms` }} />;
+
+/** Garis build yang sedang berjalan di sebuah board (satu per board; reveal baru menggantikan yang lama). */
+type ActiveSweep = BuildSweep & { key: number };
+/** Sisa pudar garis build sesudah sampai di bawah (CSS `agent-build-out`). */
+const BUILD_OUT_MS = 160;
+
+function AgentLayer({ presence, working, sweeps, boardById, cam }: { presence: readonly AgentPresence[]; working: readonly WorkingMark[]; sweeps: ReadonlyMap<string, ActiveSweep>; boardById: ReadonlyMap<string, CanvasBoard>; cam: Camera }) {
   const cursors = useExitingCursors(presence);
   return (
     <div className="agent-layer" aria-hidden="true">
       {working.map((m) => {
         const b = boardById.get(m.boardId);
-        if (!b) return null;
+        // Board yang sudah beroutline kehadiran sesi yang sama tidak diberi garis kedua.
+        if (!b || presence.some((p) => p.session === m.session && p.boardId === m.boardId)) return null;
         if (m.rect) {
           return <div key={`working:${m.key}`} className={`agent-working-node agent-working ${m.color}`} style={nodeBox(b, m.rect, cam)} />;
         }
@@ -298,20 +294,27 @@ function AgentLayer({ presence, working, boardById, cam }: { presence: readonly 
       {presence.map((p) => {
         const b = boardById.get(p.boardId);
         if (!b) return null;
+        // Terang selama bekerja, termasuk jeda antar-call: board masih dibangun atau baru saja diubah (≤ 40 dtk).
+        const active = p.working || p.building || working.some((m) => m.session === p.session && m.boardId === p.boardId);
+        // Scan seluruh board saat board dibangun; edit di board jadi memindai node lokasi saja (di bawah).
+        const scan = p.drafting ? p.working || p.building : p.working && !p.rect;
         return (
-          <div key={`outline:${p.session}`} className={`agent-outline ${p.color}${p.working ? ' working' : ''}`} style={{ left: cam.x + b.x * cam.z - 4, top: cam.y + b.y * cam.z - 4, width: b.width * cam.z + 8, height: b.height * cam.z + 8 }}>
-            {/* Board scan (desain "Generating"): pita + garis 1px menyapu kiri → kanan selama execute berjalan. */}
-            {p.working && <div className="agent-scan" />}
+          <div key={`outline:${p.session}`} className={`agent-outline ${p.color}${active ? ' working' : ''}`} style={{ left: cam.x + b.x * cam.z - 4, top: cam.y + b.y * cam.z - 4, width: b.width * cam.z + 8, height: b.height * cam.z + 8 }}>
+            {scan && <Scan height={b.height} />}
           </div>
         );
       })}
       {presence.map((p) => {
         const b = boardById.get(p.boardId);
         if (!b || !p.working || !p.rect) return null;
-        return <div key={`node:${p.session}`} className={`agent-node-outline ${p.color} working`} style={nodeBox(b, p.rect, cam)} />;
+        return (
+          <div key={`node:${p.session}`} className={`agent-node-outline ${p.color} working`} style={nodeBox(b, p.rect, cam)}>
+            {!p.drafting && <Scan height={p.rect[3]} />}
+          </div>
+        );
       })}
       {presence.flatMap((p) =>
-        p.changed.map((c, i) => {
+        outerChanges(p.changed, p.added?.id).map((c, i) => {
           const b = boardById.get(c.boardId);
           if (!b) return null;
           return (
@@ -327,6 +330,16 @@ function AgentLayer({ presence, working, boardById, cam }: { presence: readonly 
           );
         }),
       )}
+      {[...sweeps].map(([boardId, s]) => {
+        const b = boardById.get(boardId);
+        if (!b) return null;
+        const color: AgentColor = (presence.find((p) => p.changedBoards.includes(boardId)) ?? presence.find((p) => p.boardId === boardId))?.color ?? 'lakar';
+        return (
+          <div key={`build:${boardId}:${s.key}`} className={`agent-build ${color}`} style={nodeBox(b, s.rect, cam)}>
+            <div className="agent-build-line" style={{ animationDuration: `${s.ms}ms, ${BUILD_OUT_MS}ms`, animationDelay: `0ms, ${s.ms}ms` }} />
+          </div>
+        );
+      })}
       {cursors.map(({ key, value: p, goneAt }) => {
         const b = boardById.get(p.boardId);
         if (!b) return null;
@@ -575,15 +588,15 @@ const BoardLive = memo(function BoardLive({
   onMounted,
   onHugHeight,
   onRootSize,
-  generating = false,
+  generating,
 }: {
   live: LiveDoc;
   board: CanvasBoard;
   /** Node bebas (v20): ukuran isi terukur (lebar, tinggi) — menjadi kotak item kanvas. */
   onRootSize?: ((id: string, width: number, height: number) => void) | undefined;
   zoom: number;
-  /** Board sedang dikerjakan agen (label Generating): placeholder skeleton bershimmer (spec-skeleton-live-build). */
-  generating?: boolean;
+  /** Warna agen yang sedang mengerjakan board ini (label Generating): kerangka `[Skeleton]` memakai warna itu. */
+  generating?: AgentColor | undefined;
   /** Mount selesai (geometri seleksi/gestur diukur ulang). */
   onMounted?: ((boardId: string, host: HTMLDivElement, rev: number) => void) | undefined;
   /** Board `height:'hug'`: tinggi isi terukur (setiap mount dan setiap ukuran host berubah). */
@@ -638,10 +651,20 @@ const BoardLive = memo(function BoardLive({
     };
     // Hanya isi board (tanda tangan) yang memicu mount; objek dokumen baru dengan board sama tidak.
   }, [signature, board.id, attempt]);
-  // Sapuan shimmer placeholder hanya selama board berlabel Generating (atribut host, tanpa mount ulang).
+  // Kerangka memakai warna agen dan tebal garis layar selama Generating (variabel CSS diwarisi shadow root).
+  const skelScale = skeletonScale(zoom);
   useEffect(() => {
-    host.current?.toggleAttribute('data-generating', generating);
-  }, [generating]);
+    const el = host.current;
+    if (!el || !generating) return;
+    el.toggleAttribute('data-generating', true);
+    el.style.setProperty('--lakar-skel', agentVar(generating));
+    el.style.setProperty('--lakar-skel-k', String(skelScale));
+    return () => {
+      el.removeAttribute('data-generating');
+      el.style.removeProperty('--lakar-skel');
+      el.style.removeProperty('--lakar-skel-k');
+    };
+  }, [generating, skelScale]);
   // Node bebas: host berukuran isi; lebar+tinggi dilaporkan setelah mount dan setiap kali berubah.
   const onRootSizeRef = useRef(onRootSize);
   onRootSizeRef.current = onRootSize;
@@ -989,9 +1012,15 @@ export function Canvas({
   editMountedRef.current = edit.onMounted;
   // Beberapa execute yang termuat sekaligus digabung menjadi satu reveal (urutan dokumen); reveal yang masih berjalan
   // di board itu diselesaikan dulu (spec-progressive-live-build).
+  const [sweeps, setSweeps] = useState<ReadonlyMap<string, ActiveSweep>>(() => new Map());
+  const sweepSeq = useRef(0);
   const playFade = useCallback((boardId: string, host: HTMLDivElement, rev: number) => {
     const ids = fadeQueue.current!.take(boardId, rev, Date.now()).flat();
-    if (ids.length) animateReveal(host, ids, reducedMotion());
+    const sweep = ids.length ? animateReveal(host, ids, reducedMotion()) : undefined;
+    if (!sweep) return;
+    const key = ++sweepSeq.current;
+    setSweeps((m) => new Map(m).set(boardId, { ...sweep, key }));
+    setTimeout(() => setSweeps((m) => (m.get(boardId)?.key === key ? new Map([...m].filter(([id]) => id !== boardId)) : m)), sweep.ms + BUILD_OUT_MS);
   }, []);
   const onBoardMounted = useCallback(
     (boardId: string, host: HTMLDivElement, rev: number) => {
@@ -1786,7 +1815,7 @@ export function Canvas({
             )}
             <div className={`board${selected ? ' selected' : ''}`} data-board={b.id} style={{ left, top, width: bw * cam.z, height: bh * cam.z }}>
               {live && boardSource(live !== undefined, preview !== undefined) === 'live' ? (
-                <BoardLive live={live} board={b} zoom={cam.z} onMounted={onBoardMounted} onHugHeight={onHugHeight} generating={genBy !== undefined} />
+                <BoardLive live={live} board={b} zoom={cam.z} onMounted={onBoardMounted} onHugHeight={onHugHeight} generating={genBy?.color} />
               ) : (
                 <BoardImage slug={slug} rev={Math.min(rev, boardRevs?.[b.id] ?? rev)} board={b} previewRev={previewRev} onHugHeight={onHugHeight} />
               )}
@@ -1807,7 +1836,7 @@ export function Canvas({
 
 
       {!preview && <SectionLayer boards={boards} cam={cam} />}
-      {!preview && (presence || working.length > 0) && <AgentLayer presence={presence ?? []} working={working} boardById={boardById} cam={cam} />}
+      {!preview && (presence || working.length > 0 || sweeps.size > 0) && <AgentLayer presence={presence ?? []} working={working} sweeps={sweeps} boardById={boardById} cam={cam} />}
 
       {/* Kursor peer room (collab story 5): terpisah dari lapisan agen (sumber event berbeda). */}
       {!preview && peers && peers.length > 0 && <PeerLayer peers={peers} cam={cam} />}
