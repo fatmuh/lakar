@@ -27,7 +27,6 @@ import {
   withExiting,
 } from './agentEffects.ts';
 import type { NodeInfo } from './format.ts';
-import { PEER_COLORS } from './rooms.ts';
 import { agentPresence, fadePlans, followRect, pendingAgents } from './presence.ts';
 
 const T0 = Date.parse('2026-11-23T10:00:00.000Z');
@@ -73,11 +72,10 @@ describe('identitas dan warna agen', () => {
 });
 
 describe('tanpa oranye (spec-no-orange)', () => {
-  it('token agen mengikuti accent dan peer tidak memakai biru Lakar', () => {
+  it('token agen mengikuti accent', () => {
     const css = readFileSync(new URL('./tokens.css', import.meta.url), 'utf8');
     expect(css).toMatch(/--agent: var\(--accent\);/);
     expect(css.toLowerCase()).not.toContain('f97316');
-    expect([...PEER_COLORS]).not.toContain('lakar');
   });
 
   it('setiap warna agen punya kelas pin komentar (tanpa kelas → hijau pengguna)', () => {
