@@ -20,6 +20,7 @@ import type { FontFaceSource } from '@lakar/render';
 import type { DocOp, Finding, FindingSummary, IconGlyph, LakarDocument } from '@lakar/schema';
 import type { PasteReport } from './paste.js';
 import { viewerHost } from './host.js';
+import { ApiError, OfflineError } from './apiError.js';
 
 /** Respons GET /viewer/render-deps (dipakai liveBoard.ts; tanpa impor relatif agar api.ts bisa dites di Node). */
 export type RenderDepsResult = { fonts: FontFaceSource[]; icons: IconGlyph[]; missing: { fonts: string[]; icons: string[] } };
@@ -263,22 +264,9 @@ export type CommentResolveResult = { slug: string; rev: number; threadId: string
 export type CommentDeleteResult = { slug: string; rev: number; threadId: string };
 export type CommentFixResult = { slug: string; rev: number; threadId: string; fixRequest: CommentFixRequest; thread: CommentThread };
 
-/** lakard tidak bisa dihubungi (jaringan). */
-export class OfflineError extends Error {}
-
-/** Error AD-11 dari lakard. */
-export class ApiError extends Error {
-  constructor(
-    readonly code: string,
-    message: string,
-    readonly hint: string,
-    readonly status: number,
-    /** Field error tambahan dari daemon/cloud (mis. `triesLeft` OTP) — tidak pernah diperlukan ada. */
-    readonly extra: Record<string, unknown> = {},
-  ) {
-    super(message);
-  }
-}
+// Kelas error tinggal di `apiError.ts` (tanpa dependensi, dipakai juga bundle login); re-export menjaga
+// impor lama `from './api'` dan identitas kelas yang sama.
+export { ApiError, OfflineError };
 
 // ---- Status koneksi (banner offline) ----
 

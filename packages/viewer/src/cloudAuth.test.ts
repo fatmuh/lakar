@@ -3,7 +3,8 @@
 // `HTTP 429`, inisial avatar, dan store `sessionExpired` (E4).
 import { describe, expect, it, vi } from 'vitest';
 import { ApiError, OfflineError, type AuthStatus } from './api.ts';
-import { GATE_ERRORS, gateErrorText, initialsOf, isRateLimited, sessionExpired, shouldShowGate } from './cloudAuth.ts';
+import * as apiError from './apiError.ts';
+import { GATE_ERRORS, gateErrorText, initialsOf, isRateLimited, isRequestInvalid, otpIssueOf, otpIssueText, sessionExpired, shouldShowGate, webGateErrorText } from './cloudAuth.ts';
 
 const pending: AuthStatus = { signedIn: false, configured: true, providers: ['google', 'github', 'email'], host: 'api.lakar.dev', onboarding: { signin: 'pending' } };
 
@@ -88,5 +89,40 @@ describe('sessionExpired (E4)', () => {
     sessionExpired.noteStatus({ signedIn: true, configured: true, user });
     expect(sessionExpired.getSnapshot().expired).toBe(false);
     off();
+  });
+});
+
+describe('login web AD-C10: rate limit 429, permintaan tidak valid (403/410)', () => {
+  it('ApiError/OfflineError dari api.ts = kelas yang sama dengan apiError.ts', () => {
+    expect(ApiError).toBe(apiError.ApiError);
+    expect(OfflineError).toBe(apiError.OfflineError);
+  });
+  it('isRateLimited juga true untuk status 429 atau kode RATE_LIMITED', () => {
+    expect(isRateLimited(new ApiError('RATE_LIMITED', 'too many', '', 429))).toBe(true);
+    expect(isRateLimited(new ApiError('RATE_LIMITED', 'too many', '', 400))).toBe(true);
+    expect(isRateLimited(new ApiError('ANY', 'x', '', 429))).toBe(true);
+    expect(isRateLimited(new ApiError('EXPORT_FAILED', 'x', '', 500))).toBe(false);
+    expect(gateErrorText(new ApiError('RATE_LIMITED', 'too many', '', 429))).toBe(GATE_ERRORS.ratelimit);
+  });
+  it('isRequestInvalid: REQUEST_EXPIRED, FORBIDDEN+403, atau status 410', () => {
+    expect(isRequestInvalid(new ApiError('REQUEST_EXPIRED', 'x', '', 410))).toBe(true);
+    expect(isRequestInvalid(new ApiError('FORBIDDEN', 'x', '', 403))).toBe(true);
+    expect(isRequestInvalid(new ApiError('GONE', 'x', '', 410))).toBe(true);
+    expect(isRequestInvalid(new ApiError('FORBIDDEN', 'x', '', 400))).toBe(false);
+    expect(isRequestInvalid(new OfflineError())).toBe(false);
+  });
+  it('webGateErrorText mendahulukan requestInvalid; gateErrorText desktop tidak berubah', () => {
+    const e = new ApiError('REQUEST_EXPIRED', 'x', '', 410);
+    expect(webGateErrorText(e)).toBe(GATE_ERRORS.requestInvalid);
+    expect(webGateErrorText(new ApiError('SCHEMA_INVALID', 'email is invalid', '', 400))).toBe(GATE_ERRORS.email);
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    expect(gateErrorText(e)).toBe(GATE_ERRORS.generic);
+    warn.mockRestore();
+  });
+  it('otpIssueOf → request-invalid untuk 403/410; copy jelas', () => {
+    expect(otpIssueOf(new ApiError('FORBIDDEN', 'x', '', 403))).toEqual({ kind: 'request-invalid' });
+    expect(otpIssueOf(new ApiError('REQUEST_EXPIRED', 'x', '', 410))).toEqual({ kind: 'request-invalid' });
+    expect(otpIssueOf(new ApiError('RATE_LIMITED', 'x', '', 429))).toEqual({ kind: 'rate-limited' });
+    expect(otpIssueText({ kind: 'request-invalid' })).toBe('This sign-in request is no longer valid. Go back to the app and start again.');
   });
 });

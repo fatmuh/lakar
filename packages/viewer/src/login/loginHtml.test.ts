@@ -1,0 +1,53 @@
+// Kontrak shell bundle login (AD-C10): placeholder literal `<!--LAKAR_LOGIN_BOOTSTRAP-->` di `<head>`, tanpa
+// script inline (CSP `script-src 'self'`), dan — bila `dist-login/` sudah dibangun — semua aset di `/oauth/ui/`.
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { describe, expect, it } from 'vitest';
+
+const viewerDir = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
+const PLACEHOLDER = '<!--LAKAR_LOGIN_BOOTSTRAP-->';
+
+const head = (html: string) => html.slice(html.indexOf('<head>'), html.indexOf('</head>'));
+/** Tag `<script>` tanpa `src` = script inline. */
+const inlineScripts = (html: string) => [...html.matchAll(/<script\b([^>]*)>/g)].filter((m) => !/\bsrc=/.test(m[1]!));
+const refs = (html: string) => [...html.matchAll(/\b(?:src|href)="([^"]+)"/g)].map((m) => m[1]!);
+
+describe('login.html (sumber)', () => {
+  const html = readFileSync(join(viewerDir, 'login.html'), 'utf8');
+  it('placeholder di <head>, tanpa script inline, satu entry modul', () => {
+    expect(head(html)).toContain(PLACEHOLDER);
+    expect(html.split(PLACEHOLDER)).toHaveLength(2);
+    expect(inlineScripts(html)).toEqual([]);
+    expect(html).toContain('<script type="module" src="/src/login/main.tsx"></script>');
+    for (const r of refs(html).filter((r) => !r.startsWith('/src/'))) expect(r.startsWith('/oauth/ui/'), r).toBe(true);
+  });
+});
+
+const built = join(viewerDir, 'dist-login', 'index.html');
+describe.skipIf(!existsSync(built))('dist-login/index.html (hasil build)', () => {
+  it('placeholder di <head>, tanpa script inline, aset di /oauth/ui/', () => {
+    const html = readFileSync(built, 'utf8');
+    expect(head(html)).toContain(PLACEHOLDER);
+    expect(inlineScripts(html)).toEqual([]);
+    const r = refs(html);
+    expect(r.length).toBeGreaterThan(0);
+    for (const ref of r) expect(ref.startsWith('/oauth/ui/'), ref).toBe(true);
+    expect(existsSync(join(viewerDir, 'dist-login', 'login.html'))).toBe(false);
+  });
+
+  it('bundle JS tanpa klien daemon/SSE; CSS font di /oauth/ui/assets/', () => {
+    const assets = join(viewerDir, 'dist-login', 'assets');
+    const files = readdirSync(assets);
+    for (const f of files.filter((f) => f.endsWith('.js'))) {
+      const js = readFileSync(join(assets, f), 'utf8');
+      expect(js, f).not.toContain('/viewer/events');
+      expect(js, f).not.toContain('x-lakar-origin');
+    }
+    expect(files.some((f) => f.endsWith('.woff2'))).toBe(true);
+    for (const f of files.filter((f) => f.endsWith('.css'))) {
+      const css = readFileSync(join(assets, f), 'utf8');
+      for (const m of css.matchAll(/url\((['"]?)(\/[^)'"]+)\1\)/g)) expect(m[2]!.startsWith('/oauth/ui/'), m[2]).toBe(true);
+    }
+  });
+});
