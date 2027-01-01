@@ -1,9 +1,9 @@
-// Penulis ZIP store (dialog Export code): struktur dibaca balik, CRC sama dengan zlib, deterministik.
+// ZIP store writer (Export code dialog): structure read back, CRC equals zlib, deterministic.
 import { describe, expect, it } from 'vitest';
 import { crc32 as zlibCrc32 } from 'node:zlib';
 import { crc32, zipFiles } from './zip.js';
 
-/** Baca ZIP store lewat central directory (tanpa pustaka). */
+/** Read a ZIP store through the central directory (no library). */
 function unzip(buf: Uint8Array): { path: string; contents: string; crc: number; flags: number; date: number }[] {
   const v = new DataView(buf.buffer, buf.byteOffset, buf.byteLength);
   const endAt = buf.length - 22;
@@ -33,14 +33,14 @@ function unzip(buf: Uint8Array): { path: string; contents: string; crc: number; 
 }
 
 describe('zipFiles', () => {
-  it('crc32 sama dengan zlib', () => {
+  it('crc32 equals zlib', () => {
     for (const s of ['', 'a', 'Lakar → kode', 'x'.repeat(10_000)]) {
       const b = new TextEncoder().encode(s);
       expect(crc32(b)).toBe(zlibCrc32(b));
     }
   });
 
-  it('isi, urutan, nama UTF-8, folder, dan tanggal tetap terbaca balik', () => {
+  it('contents, order, UTF-8 names, folders and dates read back', () => {
     const files = [
       { path: 'Halaman.tsx', contents: 'export function Halaman() {}\n' },
       { path: 'components/Kartu.tsx', contents: '// Kartu “é”\n' },
@@ -52,7 +52,7 @@ describe('zipFiles', () => {
     expect(back.every((f) => f.flags === 0x0800 && f.date === 33)).toBe(true);
   });
 
-  it('deterministik: isi sama → byte sama', () => {
+  it('deterministic: same contents → same bytes', () => {
     const files = [{ path: 'a.css', contents: ':root {}\n' }];
     expect(zipFiles(files)).toEqual(zipFiles(files));
     expect(unzip(zipFiles([]))).toEqual([]);

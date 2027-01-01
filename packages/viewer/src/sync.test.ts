@@ -94,7 +94,7 @@ describe('Viewer reaction to change', () => {
   });
 });
 
-/** EventSource palsu; `instances` mencatat setiap koneksi. */
+/** Fake EventSource; `instances` records every connection. */
 function fakeEventSource() {
   const instances: FakeES[] = [];
   class FakeES implements EventSourceLike {
@@ -195,7 +195,7 @@ function stubFetch(handler: (r: Req, body: any) => Response): Req[] {
   return reqs;
 }
 
-/** URL blob palsu yang bisa dilacak: createObjectURL → `blob:n`, revoke dicatat. */
+/** Trackable fake blob URLs: createObjectURL → `blob:n`, revokes recorded. */
 function stubBlobUrls() {
   let n = 0;
   const revoked: string[] = [];

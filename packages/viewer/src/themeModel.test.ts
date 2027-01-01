@@ -69,14 +69,14 @@ const board = (id: string, themeMode?: string): DesignTarget => ({
   parentLayout: undefined,
 });
 
-describe('daftar token', () => {
-  it('menghitung per jenis dan memilih jenis awal', () => {
+describe('token list', () => {
+  it('counts per kind and picks the initial kind', () => {
     expect(typeCounts(tokens)).toMatchObject({ color: 3, radius: 1, spacing: 1, fontSize: 0 });
     expect(firstType({ 'radius.md': { type: 'radius', value: 1 } })).toBe('radius');
     expect(firstType({})).toBe('color');
   });
 
-  it('mengelompokkan per grup urut kemunculan dan menyaring nama', () => {
+  it('groups by group in order of appearance and filters names', () => {
     expect(tokenGroups(tokens, 'color').map((g) => [g.group, g.rows.map((r) => r.name)])).toEqual([
       ['colors', ['colors.bg']],
       ['colors.brand', ['colors.brand.primary']],
@@ -85,7 +85,7 @@ describe('daftar token', () => {
     expect(tokenGroups(tokens, 'color', 'Brand').map((g) => g.group)).toEqual(['colors.brand']);
   });
 
-  it('label badge, mode, dan slug mode', () => {
+  it('badge, mode and mode slug labels', () => {
     expect(countLabel(tokens, MODES)).toBe('5 tokens · 2 modes');
     expect(countLabel({ a: { type: 'color', value: '#000000' } }, ['light'])).toBe('1 token · 1 mode');
     expect(countLabel({})).toBe('0 tokens');
@@ -96,7 +96,7 @@ describe('daftar token', () => {
     expect(modeSlug('')).toBeUndefined();
   });
 
-  it('sel default, mode, dan warisan', () => {
+  it('default, mode and inherited cells', () => {
     const d = tokens['colors.bg']!;
     expect(cellOf(d, 'light', MODES)).toEqual({ value: '#FFFFFF', inherited: false });
     expect(cellOf(d, 'dark', MODES)).toEqual({ value: '#0F0F0F', inherited: false });
@@ -104,7 +104,7 @@ describe('daftar token', () => {
     expect(cellOf(d, undefined, [])).toEqual({ value: '#FFFFFF', inherited: false });
   });
 
-  it('nilai per tipe divalidasi skema', () => {
+  it('values per type are validated by the schema', () => {
     expect(parseTokenValue('color', 'fafafa')).toBe('#FAFAFA');
     expect(parseTokenValue('color', 'zz')).toBeUndefined();
     expect(parseTokenValue('spacing', '-1')).toBeUndefined();
@@ -119,31 +119,31 @@ describe('daftar token', () => {
 });
 
 describe('edit sel', () => {
-  it('ubah nilai default mempertahankan modes', () => {
+  it('changing the default value keeps modes', () => {
     expect(setCellOps(tokens, 'colors.bg', 'light', '#fafafa', MODES)).toEqual({
       ops: [{ op: 'setTokens', tokens: { 'colors.bg': { type: 'color', value: '#FAFAFA', modes: { dark: '#0F0F0F' } } } }],
       label: 'Change token colors.bg',
     });
   });
 
-  it('ubah dan kosongkan nilai mode', () => {
+  it('change and clear a mode value', () => {
     const r = setCellOps(tokens, 'spacing.4', 'dark', '20', MODES);
     expect(r).toEqual({ ops: [{ op: 'setTokens', tokens: { 'spacing.4': { type: 'spacing', value: 16, modes: { dark: 20 } } } }], label: 'Change token spacing.4' });
     expect(setCellOps(tokens, 'colors.bg', 'dark', '', MODES)).toEqual({ ops: [{ op: 'setTokens', tokens: { 'colors.bg': { type: 'color', value: '#FFFFFF' } } }], label: 'Change token colors.bg' });
   });
 
-  it('dokumen tanpa mode: kolom tunggal = value', () => {
+  it('document without modes: single column = value', () => {
     expect(setCellOps(tokens, 'radius.md', undefined, '8', [])).toEqual({ ops: [{ op: 'setTokens', tokens: { 'radius.md': { type: 'radius', value: 8 } } }], label: 'Change token radius.md' });
     expect(setCellOps(tokens, 'radius.md', undefined, '', [])).toHaveProperty('error');
   });
 
-  it('ikon mode dan nama token di-trim', () => {
+  it('mode icons and token names are trimmed', () => {
     expect([modeIcon('light'), modeIcon('dark'), modeIcon('high-contrast')]).toEqual(['sun', 'moon', 'contrast']);
     expect(addTokenOps(tokens, '  colors.extra ', 'color')).toEqual({ ops: [{ op: 'setTokens', tokens: { 'colors.extra': { type: 'color', value: '#D9D9D9' } } }], label: 'Add token colors.extra' });
     expect(renameTokenOps(tokens, 'colors.bg', ' colors.canvas ')).toEqual({ ops: [{ op: 'renameToken', from: 'colors.bg', to: 'colors.canvas' }], label: 'Rename token colors.bg to colors.canvas' });
   });
 
-  it('nilai tidak sah, default kosong, dan nilai sama', () => {
+  it('invalid value, empty default, and same value', () => {
     expect(setCellOps(tokens, 'colors.bg', 'light', 'zz', MODES)).toHaveProperty('error');
     expect(setCellOps(tokens, 'spacing.4', 'dark', '-1', MODES)).toHaveProperty('error');
     expect(setCellOps(tokens, 'colors.bg', 'light', '', MODES)).toHaveProperty('error');
@@ -153,14 +153,14 @@ describe('edit sel', () => {
   });
 });
 
-describe('token baru, ganti nama, hapus', () => {
-  it('nama draf unik dari grup atau prefiks default', () => {
+describe('new, rename and delete token', () => {
+  it('unique draft name from the group or default prefix', () => {
     expect(newTokenName(tokens, 'color')).toBe('colors.new');
     expect(newTokenName({ ...tokens, 'colors.new': { type: 'color', value: '#000000' } }, 'color')).toBe('colors.new-2');
     expect(newTokenName(tokens, 'fontSize')).toBe('font.size.new');
   });
 
-  it('tambah token dengan nilai awal tipe', () => {
+  it('add a token with the type\'s initial value', () => {
     expect(addTokenOps(tokens, 'font.size.huge', 'fontSize')).toEqual({ ops: [{ op: 'setTokens', tokens: { 'font.size.huge': { type: 'fontSize', value: 16 } } }], label: 'Add token font.size.huge' });
     expect(addTokenOps(tokens, 'Bad Name', 'color')).toHaveProperty('error');
     expect(addTokenOps(tokens, 'colors.bg', 'color')).toHaveProperty('error');
@@ -181,7 +181,7 @@ describe('token baru, ganti nama, hapus', () => {
     expect(Object.fromEntries(usageCounts(doc()))).toEqual({ 'radius.md': 2, 'colors.bg': 3 });
   });
 
-  it('hapus men-detach pemakai ke nilai mode efektif board, termasuk tuple dan stop', () => {
+  it('delete detaches users to the board\'s effective mode value, including tuples and stops', () => {
     expect(deleteTokenOps(doc(), 'radius.md')).toEqual({
       ops: [
         { op: 'update', id: 'Frame001', patch: { radius: 12 } },
@@ -210,7 +210,7 @@ describe('token baru, ganti nama, hapus', () => {
 });
 
 describe('mode', () => {
-  it('tambah mode', () => {
+  it('add a mode', () => {
     expect(addModeOps(doc(), 'High contrast')).toEqual({ ops: [{ op: 'setTokenModes', modes: ['light', 'dark', 'high-contrast'] }], label: 'Add mode high-contrast' });
     expect(addModeOps({ pages: [] }, 'dark')).toEqual({ ops: [{ op: 'setTokenModes', modes: ['light', 'dark'] }], label: 'Add mode dark' });
     expect(addModeOps({ pages: [] }, 'Light')).toEqual({ ops: [{ op: 'setTokenModes', modes: ['light'] }], label: 'Add mode light' });
@@ -218,7 +218,7 @@ describe('mode', () => {
     expect(addModeOps(doc(), '!!')).toHaveProperty('error');
   });
 
-  it('ganti nama mode: daftar, kunci modes token, themeMode board', () => {
+  it('rename a mode: list, token mode keys, board themeMode', () => {
     const d = doc();
     d.tokens = { ...tokens, 'spacing.4': { type: 'spacing', value: 16, modes: { dark: 20 } } };
     expect(renameModeOps(d, 'dark', 'Night')).toEqual({
@@ -241,7 +241,7 @@ describe('mode', () => {
     expect(renameModeOps(d, 'dim', 'x')).toHaveProperty('error');
   });
 
-  it('themeMode board: mode pertama = hapus, campuran = undefined', () => {
+  it('board themeMode: first mode = remove, mixed = undefined', () => {
     expect(readThemeMode([board('B1'), board('B2', 'light')], MODES)).toBe('light');
     expect(readThemeMode([board('B1'), board('B2', 'dark')], MODES)).toBeUndefined();
     expect(themeModeOps([board('B1')], 'dark', MODES)).toEqual([{ op: 'update', id: 'B1', patch: { themeMode: 'dark' } }]);
@@ -250,8 +250,8 @@ describe('mode', () => {
   });
 });
 
-describe('effectiveMode (mode aktif board untuk Design panel, detach, dan hapus token)', () => {
-  it('themeMode board, lalu mode pertama, lalu undefined tanpa mode', () => {
+describe('effectiveMode (the board\'s active mode for the Design panel, detach, and token delete)', () => {
+  it('board themeMode, then the first mode, then undefined without modes', () => {
     expect(effectiveMode({ type: 'board', themeMode: 'dark' }, ['light', 'dark'])).toBe('dark');
     expect(effectiveMode({ type: 'board' }, ['light', 'dark'])).toBe('light');
     expect(effectiveMode(undefined, ['light', 'dark'])).toBe('light');

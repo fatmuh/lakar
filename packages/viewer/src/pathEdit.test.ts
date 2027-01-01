@@ -26,7 +26,7 @@ import {
   type Pt,
 } from './pathEdit.js';
 
-/** Titik sampel sepanjang path (kubik/garis/kuadratik), untuk membandingkan geometri dua `d`. */
+/** Sample points along the path (cubic/line/quadratic), to compare the geometry of two `d`. */
 function samples(d: string): [number, number][] {
   const out: [number, number][] = [];
   let cur: [number, number] = [0, 0];

@@ -9,7 +9,7 @@ const viewerDir = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const PLACEHOLDER = '<!--LAKAR_LOGIN_BOOTSTRAP-->';
 
 const head = (html: string) => html.slice(html.indexOf('<head>'), html.indexOf('</head>'));
-/** Tag `<script>` tanpa `src` = script inline. */
+/** A `<script>` tag without `src` = inline script. */
 const inlineScripts = (html: string) => [...html.matchAll(/<script\b([^>]*)>/g)].filter((m) => !/\bsrc=/.test(m[1]!));
 const refs = (html: string) => [...html.matchAll(/\b(?:src|href)="([^"]+)"/g)].map((m) => m[1]!);
 
@@ -25,7 +25,7 @@ describe('login.html (sumber)', () => {
 });
 
 const built = join(viewerDir, 'dist-login', 'index.html');
-describe.skipIf(!existsSync(built))('dist-login/index.html (hasil build)', () => {
+describe.skipIf(!existsSync(built))('dist-login/index.html (build output)', () => {
   it('placeholder in <head>, no inline script, assets under /oauth/ui/', () => {
     const html = readFileSync(built, 'utf8');
     expect(head(html)).toContain(PLACEHOLDER);

@@ -1,4 +1,4 @@
-// Backend in-browser: kontrak route viewer (bentuk AD-11 `{ok,data}`/`{ok:false,error}`) pada satu dokumen room.
+// In-browser backend: the viewer route contract (AD-11 shape `{ok,data}`/`{ok:false,error}`) on one room document.
 import { describe, expect, it, vi } from 'vitest';
 import { createDocument, IdAllocator } from '@lakar/core';
 import { LakarError, type DocOp, type LakarDocument } from '@lakar/schema';
@@ -9,7 +9,7 @@ import { applySeeded, type CommitBuild, type CommitOutcome } from './roomSession
 
 const SLUG = 'room-abc123';
 
-/** Room palsu: commit diterapkan lokal dengan seed tetap (tanpa jaringan). */
+/** Fake room: commits applied locally with a fixed seed (no network). */
 function fakeRoom(access: 'edit' | 'view' = 'edit') {
   let doc: LakarDocument = createDocument();
   const sent: unknown[] = [];
@@ -60,7 +60,7 @@ describe('WebBackend', () => {
     expect(roomSlug('___')).toBe('room-x');
   });
 
-  it('isApiPath: route daemon dijawab lokal; font/ikon statis ke jaringan', () => {
+  it('isApiPath: daemon routes answered locally; static fonts/icons go to the network', () => {
     expect(isApiPath('/viewer/docs')).toBe(true);
     expect(isApiPath('/sessions')).toBe(true);
     expect(isApiPath('/inspect')).toBe(true);
@@ -68,7 +68,7 @@ describe('WebBackend', () => {
     expect(isApiPath('/icons/lucide/house.json')).toBe(false);
   });
 
-  it('GET /viewer/docs dan /viewer/docs/:slug → ringkasan room + dokumen replika', async () => {
+  it('GET /viewer/docs and /viewer/docs/:slug → room summary + replica document', async () => {
     const { call, room } = setup();
     const list = await call('GET', '/viewer/docs');
     expect(list.json.data.docs).toEqual([expect.objectContaining({ slug: SLUG, name: 'My File', remote: true, rev: 0, connected: true })]);
@@ -79,7 +79,7 @@ describe('WebBackend', () => {
     expect(other.json.error.code).toBe('NOT_FOUND');
   });
 
-  it('POST ops → commit lewat room, respons {rev, created, inverse, refs}', async () => {
+  it('POST ops → commit through the room, response {rev, created, inverse, refs}', async () => {
     const { call } = setup();
     const r = await call('POST', `/viewer/docs/${SLUG}/ops`, { ops: [{ op: 'add', parentId: null, node: { type: 'board', name: 'A', x: 0, y: 0, width: 10, height: 10, screen: 'landing' }, ref: 'a' }], description: 'Add' });
     expect(r.status).toBe(200);
@@ -90,7 +90,7 @@ describe('WebBackend', () => {
     expect(bad.status).toBe(400);
   });
 
-  it('akses view → tulis ditolak FORBIDDEN 403 tanpa commit', async () => {
+  it('view access → writes rejected FORBIDDEN 403 without commit', async () => {
     const { call, room } = setup('view');
     const r = await call('POST', `/viewer/docs/${SLUG}/ops`, { ops: [{ op: 'renamePage', id: room.replica!.pages[0]!.id, name: 'x' }] });
     expect(r.status).toBe(403);
@@ -98,7 +98,7 @@ describe('WebBackend', () => {
     expect(room.builds).toBe(0);
   });
 
-  it('pages: tambah (Page 2, ID mint di replika), rename, move, hapus; halaman terakhir → CONFLICT', async () => {
+  it('pages: add (Page 2, ID minted in the replica), rename, move, delete; last page → CONFLICT', async () => {
     const { call, room } = setup();
     const first = room.replica!.pages[0]!.id;
     const add = await call('POST', `/viewer/docs/${SLUG}/pages`, {});
@@ -108,7 +108,7 @@ describe('WebBackend', () => {
     await call('POST', `/viewer/docs/${SLUG}/pages/${second}/rename`, { name: 'Mobile' });
     await call('POST', `/viewer/docs/${SLUG}/pages/${second}/move`, { index: 0 });
     expect(room.replica!.pages.map((p) => p.name)).toEqual(['Mobile', 'Page 1']);
-    // Rename ke nama sama → tanpa rev baru.
+    // Renaming to the same name → no new rev.
     const same = await call('POST', `/viewer/docs/${SLUG}/pages/${second}/rename`, { name: 'Mobile' });
     expect(same.json.data.rev).toBe(3);
     await call('DELETE', `/viewer/docs/${SLUG}/pages/${first}`);
@@ -117,7 +117,7 @@ describe('WebBackend', () => {
     expect(IdAllocator).toBeDefined();
   });
 
-  it('inspect: properti tersimpan tanpa bounds + boardId root', async () => {
+  it('inspect: stored properties without bounds + root boardId', async () => {
     const { call } = setup();
     await call('POST', `/viewer/docs/${SLUG}/ops`, { ops: [{ op: 'add', parentId: null, node: { type: 'board', name: 'A', x: 0, y: 0, width: 10, height: 10, screen: 'landing' }, ref: 'a' }] });
     const docs = await call('GET', `/viewer/docs/${SLUG}`);
@@ -131,7 +131,7 @@ describe('WebBackend', () => {
     expect((await call('POST', '/inspect', { id: 'nope' })).status).toBe(404);
   });
 
-  it('presence + peers + share (hanya token yang dipegang tamu)', async () => {
+  it('presence + peers + share (only the token the guest holds)', async () => {
     const { call, sent } = setup();
     await call('PUT', `/viewer/rooms/${SLUG}/presence`, { presence: { cursor: { x: 1, y: 2 } } });
     expect(sent).toEqual([{ cursor: { x: 1, y: 2 } }]);
@@ -141,7 +141,7 @@ describe('WebBackend', () => {
     expect(share.json.data).toEqual({ slug: SLUG, server: 'wss://sync.lakar.dev', access: 'edit', editToken: 'abc123token' });
   });
 
-  it('fitur khusus desktop → NOT_SUPPORTED 501 dengan arahan ke aplikasi', async () => {
+  it('desktop-only features → NOT_SUPPORTED 501 pointing to the app', async () => {
     const { call } = setup();
     for (const [m, p] of [
       ['POST', '/execute'],
@@ -157,7 +157,7 @@ describe('WebBackend', () => {
     }
   });
 
-  it('error commit dari server diteruskan sebagai AD-11 (kode + hint)', async () => {
+  it('server commit errors are passed on as AD-11 (code + hint)', async () => {
     const { room, call } = setup();
     vi.spyOn(room, 'commitOps').mockRejectedValueOnce(new LakarError('CONFLICT', 'busy', { hint: 'try again', retryable: true }));
     const r = await call('POST', `/viewer/docs/${SLUG}/ops`, { ops: [{ op: 'renamePage', id: 'x', name: 'y' }] });
@@ -165,7 +165,7 @@ describe('WebBackend', () => {
     expect(r.json.error).toMatchObject({ code: 'CONFLICT', message: 'busy', hint: 'try again', retryable: true });
   });
 
-  it('path non-API diteruskan ke fetch jaringan', async () => {
+  it('non-API paths are passed to network fetch', async () => {
     const { backend } = setup();
     const spy = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(new Response('font'));
     const r = await backend.fetch('/fonts/inter/x.woff2');
@@ -174,7 +174,7 @@ describe('WebBackend', () => {
     spy.mockRestore();
   });
 
-  it('emitPeers → event `peers` di stream tiruan', async () => {
+  it('emitPeers → `peers` event on the fake stream', async () => {
     const { backend, events } = setup();
     const ES = events.eventSource();
     const es = new ES('/viewer/events');
