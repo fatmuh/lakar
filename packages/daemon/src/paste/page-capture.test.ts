@@ -1,5 +1,5 @@
-// `inertHtml` (Import from URL): yang membuka koneksi sendiri atau mengganti halaman dibuang, sisanya utuh.
-// Halaman sungguhan di Chromium: `tests/url-import-page.test.ts`.
+// `inertHtml` (Import from URL): anything that opens its own connection or replaces the page is removed, the rest is intact.
+// The real page in Chromium: `tests/url-import-page.test.ts`.
 import { describe, expect, it } from 'vitest';
 import { capturePage, htmlTextLength, inertHtml } from './page-capture.js';
 
@@ -11,11 +11,11 @@ describe('inertHtml', () => {
     '<link rel="modulepreload" href="/a.js">',
     '<meta http-equiv="refresh" content="0;url=https://a.test">',
     "<meta content=\"img-src 'self'\" http-equiv='Content-Security-Policy'>",
-  ])('dibuang: %s', (tag) => {
+  ])('removed: %s', (tag) => {
     expect(inertHtml(`<head>${tag}<title>T</title></head>`)).toBe('<head><title>T</title></head>');
   });
 
-  it.each(['<link rel="stylesheet" href="/preconnect.css">', '<link rel="preload" as="style" href="/a.css">', '<link rel="icon" href="/a.png">', '<meta charset="utf-8">', '<meta http-equiv="content-type" content="text/html">'])('tetap: %s', (tag) => {
+  it.each(['<link rel="stylesheet" href="/preconnect.css">', '<link rel="preload" as="style" href="/a.css">', '<link rel="icon" href="/a.png">', '<meta charset="utf-8">', '<meta http-equiv="content-type" content="text/html">'])('kept: %s', (tag) => {
     expect(inertHtml(tag)).toBe(tag);
   });
 });

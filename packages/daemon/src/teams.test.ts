@@ -1,5 +1,5 @@
-// Tim (spec-teams) di sisi lakard: proxy `/viewer/teams*`, session hanya ke sync server yang dikonfigurasi, file tim
-// dibuka dan ditutup mengikuti akses akun, dan pindah file lokal ke tim. Sync server tiruan: REST + WS di satu port.
+// Teams (spec-teams) on the lakard side: `/viewer/teams*` proxy, session only to the configured sync server, team files
+// opened and closed following account access, and moving local files to a team. Fake sync server: REST + WS on one port.
 import { createServer, type IncomingMessage, type Server } from 'node:http';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { createServer as createTcpServer } from 'node:net';
@@ -24,10 +24,10 @@ type Mock = {
   wsAuth: (string | undefined)[];
   files: Map<string, File>;
   docs: Map<string, unknown>;
-  /** Balas semua REST dengan status ini (kode sesuai). */
+  /** Answer every REST call with this status (matching code). */
   reject: { status: number; code: string } | undefined;
   access: 'edit' | 'view' | 'none';
-  /** Dijalankan sekali sebelum welcome berikutnya dikirim. */
+  /** Run once before the next welcome is sent. */
   beforeWelcome: (() => Promise<void>) | undefined;
   kick: (code: number) => void;
   close: () => Promise<void>;
@@ -210,7 +210,7 @@ describe('team files', { timeout: 20_000 }, () => {
     expect((await app.inject('/viewer/archive')).json().data.docs.map((d: { slug: string }) => d.slug)).toContain(slug);
     const detail = (await app.inject('/viewer/teams/t1')).json().data;
     expect(detail.files[0]).toMatchObject({ id: 'teamfile1', slug: roomSlug });
-    await rooms.close(); // menunggu tulis rooms.json tuntas
+    await rooms.close(); // wait for the rooms.json write to finish
     const saved = JSON.parse(await readFile(join(dataDir, 'rooms.json'), 'utf8'));
     expect(saved.rooms[0].team).toEqual({ id: 't1', name: 'Acme', userId: USER.id });
   });
@@ -315,7 +315,7 @@ describe('team files', { timeout: 20_000 }, () => {
     const { app, sync, dataDir, move, rooms } = await setup();
     const roomSlug = await move();
     await app.close();
-    // Sama dengan `close()` daemon: menunggu tulis rooms.json tuntas sebelum start berikutnya membacanya.
+    // Same as the daemon `close()`: wait for the rooms.json write to finish before the next start reads it.
     await rooms.close();
     const again = buildServer({ config: { ...baseConfig, port: 0, dataDir }, render: fakeRender });
     await vi.waitFor(() => expect(again.rooms.has(roomSlug)).toBe(true), { timeout: 12_000 });

@@ -1,5 +1,5 @@
-// Tes spec-paste-design-tools: decoder Kiwi (round-trip schema+message buatan test encoder) dan importer
-// clipboard Figma (envelope → NodeChange → ImportedNode) + pen JSON.
+// spec-paste-design-tools tests: the Kiwi decoder (round trip of schema+message made by a test encoder) and the Figma
+// clipboard importer (envelope → NodeChange → ImportedNode) + pen JSON.
 import { describe, expect, it } from 'vitest';
 import { figmaBufferBase64, importFigma } from './paste/figma.js';
 import { PenImportError, importPen } from './paste/pen.js';

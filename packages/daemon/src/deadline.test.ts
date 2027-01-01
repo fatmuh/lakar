@@ -1,10 +1,10 @@
-// Helper deadline batch (spec-daemon-render-hardening): monoton, race tanpa membatalkan pekerjaan,
-// dan timer dibersihkan supaya tidak menahan proses.
+// Batch deadline helper (spec-daemon-render-hardening): monotonic, race without cancelling the work,
+// and timers are cleared so they do not keep the process alive.
 import { describe, expect, it, vi } from 'vitest';
 import { OutOfTimeError, createDeadline } from './deadline.js';
 
 describe('createDeadline', () => {
-  it('remainingMs turun monoton dan expired pada batas', () => {
+  it('remainingMs decreases monotonically and expires at the limit', () => {
     let now = 1000;
     const d = createDeadline(50, () => now);
     expect(d.remainingMs()).toBe(50);
@@ -16,7 +16,7 @@ describe('createDeadline', () => {
     expect(d.expired()).toBe(true);
   });
 
-  it('pekerjaan cepat menang race; timer tidak tersisa', async () => {
+  it('fast work wins the race; no timer is left', async () => {
     vi.useFakeTimers();
     try {
       const d = createDeadline(100);
@@ -27,7 +27,7 @@ describe('createDeadline', () => {
     }
   });
 
-  it('pekerjaan lambat kalah race dengan OutOfTimeError tetapi promise aslinya tetap selesai', async () => {
+  it('slow work loses the race with OutOfTimeError but its original promise still settles', async () => {
     vi.useFakeTimers();
     try {
       let done = false;
@@ -49,7 +49,7 @@ describe('createDeadline', () => {
     }
   });
 
-  it('deadline yang sudah habis langsung menolak tanpa menunggu promise', async () => {
+  it('an expired deadline rejects at once without waiting for the promise', async () => {
     const d = createDeadline(0);
     await expect(d.race(new Promise(() => {}))).rejects.toBeInstanceOf(OutOfTimeError);
   });
