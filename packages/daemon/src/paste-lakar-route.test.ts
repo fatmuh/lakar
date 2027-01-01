@@ -231,8 +231,8 @@ describe('POST /viewer/docs/:slug/paste kind lakar — unique IDs (spec-paste-id
       const lone = await t.paste(other.slug, other.board, envelope(f.doc, [f.i1]));
       expect(lone.statusCode).toBe(400);
       expect(lone.json().error.code).toBe('SCHEMA_INVALID');
-      expect(lone.json().error.message).toContain(`instance "Card A" menunjuk master ${f.m} yang tidak ada di dokumen ini`);
-      expect(lone.json().error.hint).toContain('salin master komponennya');
+      expect(lone.json().error.message).toContain(`instance "Card A" points to master ${f.m}, which does not exist in this document`);
+      expect(lone.json().error.hint).toContain('copy the component master');
       const both = await t.paste(other.slug, other.board, envelope(f.doc, [f.m, f.i1]));
       expect(both.statusCode, both.body).toBe(200);
       const after = await t.doc(other.slug);

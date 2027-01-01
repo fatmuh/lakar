@@ -136,14 +136,14 @@ describe('POST /viewer/docs/:slug/paste', () => {
       const cases: [unknown, number, string, string?][] = [
         [{ content: 'hello', parentId: board }, 400, 'SCHEMA_INVALID', 'SVG cannot be parsed'],
         [{ content: '<svg><text>x</text></svg>', parentId: board }, 400, 'SCHEMA_INVALID', 'no importable shapes'],
-        [{ content: ICON, parentId: textId }, 400, 'SCHEMA_INVALID', 'harus board atau frame'],
+        [{ content: ICON, parentId: textId }, 400, 'SCHEMA_INVALID', 'must be a board or frame'],
         [{ content: ICON, parentId: 'Zzzzzzzz' }, 404, 'NOT_FOUND'],
-        [{ content: ICON, parentId: 'Aaaaaaaa/Bbbbbbbb' }, 400, 'SCHEMA_INVALID', 'isi instance'],
+        [{ content: ICON, parentId: 'Aaaaaaaa/Bbbbbbbb' }, 400, 'SCHEMA_INVALID', 'instance content'],
         [{ content: ICON }, 400, 'SCHEMA_INVALID'],
         [{ content: ICON, parentId: board, kind: 'png' }, 400, 'SCHEMA_INVALID'],
         [{ content: '<p>x</p>', parentId: board, kind: 'html', width: 0 }, 400, 'SCHEMA_INVALID'],
         // Fake renderer without snapshotHtml: HTML paste needs the daemon's Chromium.
-        [{ content: '<p>x</p>', parentId: board, kind: 'html' }, 503, 'RENDER_FAILED', 'butuh Chromium'],
+        [{ content: '<p>x</p>', parentId: board, kind: 'html' }, 503, 'RENDER_FAILED', 'needs the daemon Chromium'],
         [{ content: ICON, parentId: board, extra: 1 }, 400, 'SCHEMA_INVALID'],
         [{ content: 'x'.repeat(PASTE_CONTENT_MAX + 1), parentId: board }, 400, 'SCHEMA_INVALID'],
       ];
@@ -156,7 +156,7 @@ describe('POST /viewer/docs/:slug/paste', () => {
       const many = `<svg viewBox="0 0 1 1">${'<path d="M0 0L1 1"/>'.repeat(10_001)}</svg>`;
       const big = await t.post(`/viewer/docs/${slug}/paste`, { content: many, parentId: board });
       expect(big.statusCode).toBe(400);
-      expect(big.json().error).toMatchObject({ detailCode: 'TOO_MANY_LAYERS', message: expect.stringContaining('maks 10000') });
+      expect(big.json().error).toMatchObject({ detailCode: 'TOO_MANY_LAYERS', message: expect.stringContaining('max 10000') });
       expect((await t.post('/viewer/docs/Bad_Slug/paste', { content: ICON, parentId: board })).statusCode).toBe(400);
       expect((await t.post('/viewer/docs/not-here/paste', { content: ICON, parentId: board })).statusCode).toBe(404);
       const evil = await t.post(`/viewer/docs/${slug}/paste`, { content: ICON, parentId: board }, { origin: 'https://evil.example' });
@@ -336,7 +336,7 @@ describe('paste raster image', () => {
   });
 
   it('image paste size limit is refused by the schema; broken envelope/base64 → 400', async () => {
-    expect(() => parsePasteBody({ kind: 'image', content: 'x'.repeat(PASTE_IMAGE_CONTENT_MAX + 1), parentId: 'Bbbbbbbb' })).toThrowError(/maks/);
+    expect(() => parsePasteBody({ kind: 'image', content: 'x'.repeat(PASTE_IMAGE_CONTENT_MAX + 1), parentId: 'Bbbbbbbb' })).toThrowError(/max/);
     const t = await setup();
     try {
       const { slug, board } = await t.create('Paste Image Invalid');

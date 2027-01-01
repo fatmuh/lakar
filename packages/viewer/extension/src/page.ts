@@ -1,4 +1,4 @@
-// Pembaca halaman untuk Import from URL: kode yang sama dengan ekstensi, dijalankan daemon di Chromium terisolasi
+// Page reader for Import from URL: the same code as the extension, run by the daemon in an isolated Chromium
 // (`packages/daemon/src/paste/page-capture.ts`). When the page's scripts did not run there, content that waits for a
 // script to appear is opened first.
 import { read, settlePage, showAll } from './capture';
@@ -9,7 +9,7 @@ import { playAll } from './motion/play';
 import { Recording } from './motion/record';
 import { elementsIn } from './prepare';
 
-/** Gambar yang ditunda skrip (`data-src`) dipasang; isi alir yang disembunyikan untuk animasi muncul ditampilkan. */
+/** Sets images that scripts deferred (`data-src`); shows flow content hidden for reveal animations. */
 function wake(): void {
   for (const img of document.querySelectorAll('img')) {
     const src = img.dataset.src ?? img.dataset.lazySrc ?? img.dataset.original;
@@ -24,8 +24,9 @@ function wake(): void {
 }
 
 /**
- * React mengirim bagian halaman yang lambat di `<div hidden id="S:n">` di akhir dokumen, lalu skripnya memindahkannya ke
- * penanda `<template id="B:n">` (pengganti isi sementara sampai komentar `/$`) atau `<template id="P:n">`.
+ * React sends slow parts of a page in a `<div hidden id="S:n">` at the end of the document, and its script then moves
+ * them to the marker `<template id="B:n">` (replaces the fallback content up to the `/$` comment) or
+ * `<template id="P:n">`.
  */
 function placeStreamed(): void {
   for (const part of [...document.querySelectorAll('[hidden][id*="S:"]')]) {

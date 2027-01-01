@@ -1,6 +1,6 @@
-// Importer Lakar Capture (spec-browser-capture): isi clipboard ekstensi browser → pohon NodeInput. Snapshot sudah dibaca di
-// browser pengguna, jadi daemon tidak merender apa pun; pemetaannya sama dengan paste HTML (`html.ts`).
-// Isinya tidak tepercaya: dibuka dengan batas ukuran, lalu disusun ulang field demi field. Yang tidak dikenal dibuang.
+// Lakar Capture importer (spec-browser-capture): the browser extension's clipboard content → a NodeInput tree. The
+// snapshot is already read in the user's browser, so the daemon renders nothing; the mapping is the same as HTML paste
+// (`html.ts`). The content is untrusted: opened with size limits, then rebuilt field by field. Unknown parts are dropped.
 import { gunzipSync } from 'node:zlib';
 import { CAPTURE_IMAGE, CAPTURE_JSON_MAX, CAPTURE_VERSION } from '@lakar/codegen/capture';
 import { cssColorHex, isClearHex } from '@lakar/render';
@@ -15,10 +15,10 @@ import { settleCapture } from './settle.js';
 import { PASTE_NAME_MAX } from './svg.js';
 import { systemFonts, type SystemFontLookup } from '../system-fonts.js';
 
-/** Capture rusak, versi tidak dikenal, atau kosong. */
+/** A capture that is broken, of an unknown version, or empty. */
 export class CaptureImportError extends Error {}
 
-/** Node teks + elemen maksimum (elemen sudah dibatasi skrip snapshot). */
+/** Maximum text + element nodes (elements are already limited by the snapshot script). */
 const NODES_MAX = SNAPSHOT_ELEMENTS_MAX * 3;
 const TEXT_MAX = 20_000;
 const VALUE_MAX = 4_000;
@@ -73,7 +73,7 @@ const text = (v: unknown, max: number): string | undefined => (typeof v === 'str
 const count = (v: unknown): number => (typeof v === 'number' && Number.isInteger(v) && v > 0 ? Math.min(v, 10_000) : 1);
 
 function boxOf(v: unknown): SnapBox {
-  if (!Array.isArray(v) || v.length !== 4 || !v.every((n) => typeof n === 'number' && Number.isFinite(n) && Math.abs(n) < 1e7)) throw new CaptureImportError('kotak elemen capture tidak sah');
+  if (!Array.isArray(v) || v.length !== 4 || !v.every((n) => typeof n === 'number' && Number.isFinite(n) && Math.abs(n) < 1e7)) throw new CaptureImportError('invalid element box in the capture');
   return [v[0], v[1], Math.max(0, v[2]), Math.max(0, v[3])];
 }
 
@@ -114,7 +114,7 @@ function markFallback(node: ImportedNode, kept: ReadonlySet<number>): void {
   for (const c of node.children ?? []) markFallback(c, kept);
 }
 
-/** Snapshot dari JSON capture: hanya field yang dikenal, gaya dilengkapi dari `base`, rujukan gambar dibuka. */
+/** Snapshot from capture JSON: only known fields, styles completed from `base`, image references resolved. */
 function rebuild(raw: unknown, base: SnapStyle, images: Images, glyphs: Glyphs): SnapElement {
   let nodes = 0;
   const image = (ref: string) => (ref.startsWith(CAPTURE_IMAGE) ? images[Number(ref.slice(CAPTURE_IMAGE.length))] : undefined);
@@ -125,7 +125,7 @@ function rebuild(raw: unknown, base: SnapStyle, images: Images, glyphs: Glyphs):
       const v = typeof o[k] === 'string' ? o[k].slice(0, VALUE_MAX) : base[k];
       if (v !== undefined) out[k] = v;
     }
-    // Gambar latar tersimpan sebagai rujukan; alamat asli di web tidak pernah diteruskan.
+    // Background images are stored as references; the original web address is never passed on.
     for (const key of ['background-image', 'mask-image'] as const) {
       if (!out[key]?.includes('url(')) continue;
       out[key] = out[key].replace(/url\((["']?)([^"')]*)\1\)/g, (_m, _q, ref: string) => {
@@ -136,14 +136,14 @@ function rebuild(raw: unknown, base: SnapStyle, images: Images, glyphs: Glyphs):
     return out;
   };
   const visit = (v: unknown, depth: number, parent: SnapStyle): SnapNode => {
-    if (!v || typeof v !== 'object' || ++nodes > NODES_MAX || depth > SNAPSHOT_DEPTH_MAX + 2) throw new CaptureImportError('isi capture tidak sah atau terlalu besar');
+    if (!v || typeof v !== 'object' || ++nodes > NODES_MAX || depth > SNAPSHOT_DEPTH_MAX + 2) throw new CaptureImportError('the capture content is invalid or too large');
     const o = v as Record<string, unknown>;
     if (o.k === 'text') {
       const content = text(o.content, TEXT_MAX) ?? '';
       glyphs.note(content, parent);
       return { k: 'text', content, box: boxOf(o.box), lines: count(o.lines) };
     }
-    if (o.k !== 'el' || typeof o.tag !== 'string' || !/^[a-z][a-z0-9-]{0,60}$/i.test(o.tag) || !Array.isArray(o.children)) throw new CaptureImportError('elemen capture tidak sah');
+    if (o.k !== 'el' || typeof o.tag !== 'string' || !/^[a-z][a-z0-9-]{0,60}$/i.test(o.tag) || !Array.isArray(o.children)) throw new CaptureImportError('invalid element in the capture');
     const spec: SnapStyle = {};
     for (const k of SPEC_PROPS) {
       const s = text((o.spec as Record<string, unknown> | undefined)?.[k], VALUE_MAX);
@@ -191,15 +191,15 @@ function rebuild(raw: unknown, base: SnapStyle, images: Images, glyphs: Glyphs):
     return el;
   };
   const root = visit(raw, 0, base);
-  if (root.k !== 'el') throw new CaptureImportError('capture tidak berisi elemen');
+  if (root.k !== 'el') throw new CaptureImportError('the capture has no elements');
   return root;
 }
 
-/** `RenderPort.measure` untuk board sementara; `allowGlyphs` = huruf di luar font Lakar yang dipertahankan. */
+/** `RenderPort.measure` for a temporary board; `allowGlyphs` = characters outside the Lakar fonts that are kept. */
 export type CaptureRender = (doc: ResolvedDocument, boardId: string, allowGlyphs: readonly number[]) => Promise<BoardMeasure>;
 export type CaptureImport = { node: ImportedNode; report: HtmlReport; assets: PendingAsset[]; width: number; height: number; page: { url: string; title?: string }; /** Document fonts the layers use, with their files. */ fonts?: Record<string, DocumentFont>; fontFiles?: FontAsset[]; /** Keyframes the animations use. */ keyframes?: Record<string, KeyframesDef>; /** `both`: the same page standing still; `node` is the playable one. */ still?: ImportedNode; /** With motion: layer ids by recorded element, for checks. */ elements?: ReadonlyMap<string, string[]> };
 
-/** ID sementara unik supaya `remapIdsDeep` bisa memetakan pohon (impor memakai satu op `insert`, tanpa batas 1000 op). */
+/** Unique temporary IDs so `remapIdsDeep` can map the tree (the import uses one `insert` op, so no 1000 op limit). */
 function label(node: ImportedNode): void {
   let n = 0;
   const walk = (x: ImportedNode) => {
@@ -220,27 +220,27 @@ const hostOf = (url: string): string | undefined => {
   }
 };
 const screenOf = (width: number) => (width >= 1024 ? 'landing' : width >= 600 ? 'app' : 'mobile');
-/** Warna latar padat; transparan atau tidak dikenal → undefined. */
+/** Solid background color; transparent or unknown → undefined. */
 const solid = (css: string | undefined) => {
   const hex = css ? cssColorHex(css) : undefined;
   return hex && !isClearHex(hex) ? hex : undefined;
 };
 
 /**
- * Isi clipboard capture → node akar. Halaman penuh menjadi board seukuran halaman; elemen menjadi layer biasa, dengan
- * latar yang tadinya ada di belakangnya bila elemen itu sendiri transparan.
+ * Capture clipboard content → root node. A full page becomes a board of the page's size; an element becomes a regular
+ * layer, with the background that was behind it when the element itself is transparent.
  */
 export async function importCapture(content: string, opts: { name?: string; fonts: FontLookup; measure?: CaptureRender; /** Installed replacements for common system fonts. */ systemFonts?: SystemFontLookup; /** Overrides the choice in the capture. */ motion?: MotionMode }): Promise<CaptureImport> {
   let json: unknown;
   try {
     json = JSON.parse(gunzipSync(Buffer.from(content, 'base64'), { maxOutputLength: CAPTURE_JSON_MAX }).toString('utf8'));
   } catch {
-    throw new CaptureImportError('isi capture rusak atau terlalu besar');
+    throw new CaptureImportError('the capture content is broken or too large');
   }
   const version = (json as { v?: unknown } | null)?.v;
-  if (typeof version === 'number' && version > CAPTURE_VERSION) throw new CaptureImportError('capture ini dibuat ekstensi yang lebih baru; perbarui Lakar lalu tempel lagi');
+  if (typeof version === 'number' && version > CAPTURE_VERSION) throw new CaptureImportError('this capture was made by a newer extension; update Lakar, then paste again');
   const parsed = Envelope.safeParse(json);
-  if (!parsed.success || parsed.data.v !== CAPTURE_VERSION) throw new CaptureImportError('bentuk capture tidak dikenal');
+  if (!parsed.success || parsed.data.v !== CAPTURE_VERSION) throw new CaptureImportError('unknown capture format');
   const c = parsed.data;
   const page = c.fonts && pageFonts(c.fonts, { ...opt(hostOf(c.url)), system: opts.systemFonts ?? installed, registered: opts.fonts, fallback: { sans: DEFAULT_FAMILY, mono: MONO_FAMILY } });
   const glyphs = glyphsOf(opts.fonts, page);
@@ -251,7 +251,7 @@ export async function importCapture(content: string, opts: { name?: string; font
   const imported = importHtml(snap, { ...(opts.name !== undefined && c.mode === 'element' ? { name: opts.name } : {}), fonts: opts.fonts, capture: true, ...(page ? { pageFonts: page } : {}), sizes });
   label(imported.node);
   if (glyphs.kept.size) markFallback(imported.node, glyphs.kept);
-  // Gagal ukur (browser mati, batas waktu) tidak menggagalkan paste: hasil tanpa pencocokan tetap berguna.
+  // A failed measurement (browser gone, time limit) does not fail the paste: an unmatched result is still useful.
   const measure = opts.measure;
   if (measure && imported.origins) {
     const size = { width: imported.width, height: imported.height };

@@ -1,15 +1,15 @@
-// Snapshot DOM untuk importer HTML: bentuk data, properti yang dibaca, dan skrip pembacanya. Dipakai dua pihak:
-// - daemon (`paste/html-page.ts`) di halaman Chromium terisolasi untuk paste HTML dan impor URL;
-// - ekstensi Lakar Capture (`packages/viewer/extension`) di halaman asli pengguna (opsi `capture`).
-/** Batas elemen dan kedalaman snapshot (sisanya dipotong, `truncated`). */
+// DOM snapshot for the HTML importer: the data shape, the properties read, and the script that reads them. Two users:
+// - the daemon (`paste/html-page.ts`) in an isolated Chromium page for HTML paste and URL import;
+// - the Lakar Capture extension (`packages/viewer/extension`) on the user's own page (the `capture` option).
+/** Element and depth limits of a snapshot (the rest is cut, `truncated`). */
 export const SNAPSHOT_ELEMENTS_MAX = 5000;
 export const SNAPSHOT_DEPTH_MAX = 256;
 
-/** Kotak dokumen `[x, y, w, h]` (px CSS, 2 desimal). */
+/** Document box `[x, y, w, h]` (CSS px, 2 decimals). */
 export type SnapBox = [x: number, y: number, w: number, h: number];
 export type SnapStyle = Record<string, string>;
 
-/** Rentang teks bergaya lain: hanya properti yang berbeda dari elemennya. */
+/** A text range with another style: only the properties that differ from its element. */
 export type SnapRun = { start: number; length: number; style: SnapStyle };
 export type SnapText = { k: 'text'; content: string; box: SnapBox; lines: number };
 /** Extra style name on capture text runs: baseline shift (px, positive = up). */
@@ -25,32 +25,32 @@ export type SnapElement = {
   box: SnapBox;
   /** Subset computed style (`STYLE_PROPS`). */
   style: SnapStyle;
-  /** Nilai tertulis (`SPEC_PROPS`): style inline, lalu aturan stylesheet yang menang; kosong = tidak ditulis. */
+  /** Declared values (`SPEC_PROPS`): inline style, then the winning stylesheet rule; empty = not declared. */
   spec: SnapStyle;
   children: SnapNode[];
-  /** Kandidat teks: hanya teks, `<br>`, dan elemen inline tanpa kotak. `mixed` = tag inline bergaya teks lain. */
-  text?: { content: string; lines: number; mixed: string[]; /** Capture: lebar teks terpasang (kotak elemen bisa lebih lebar). */ w?: number; /** Capture: gaya computed yang berbeda per rentang. */ runs?: SnapRun[]; /** Capture: text cut off by an ellipsis (`text-overflow`). */ cut?: true; /** Capture: where the lines really are (centred in a button, for instance). */ at?: SnapBox; /** Capture: an inline box over several lines paints each line: [space above and below the letters, space beside them]. */ line?: [number, number] };
+  /** Text candidate: only text, `<br>` and inline elements without a box. `mixed` = inline tags with other text styles. */
+  text?: { content: string; lines: number; mixed: string[]; /** Capture: laid out text width (the element box can be wider). */ w?: number; /** Capture: computed styles that differ per range. */ runs?: SnapRun[]; /** Capture: text cut off by an ellipsis (`text-overflow`). */ cut?: true; /** Capture: where the lines really are (centred in a button, for instance). */ at?: SnapBox; /** Capture: an inline box over several lines paints each line: [space above and below the letters, space beside them]. */ line?: [number, number] };
   /**
-   * Gambar elemen: `<img>` (`src` hanya bila data URI). Capture juga mengisinya untuk `<video>`/`<canvas>`, dan `url`
-   * menyimpan alamat absolut sampai ekstensi mengambil gambarnya. `raster` = PNG pengganti untuk SVG yang rumit.
+   * The element's picture: `<img>` (`src` only for a data URI). Captures also set it for `<video>`/`<canvas>`, and `url`
+   * holds the absolute address until the extension has fetched the picture. `raster` = replacement PNG for a complex SVG.
    */
-  img?: { src?: string; url?: string; raster?: string; /** Ikon `mask-image`: gambar diwarnai dengan warna ini. */ tint?: string };
-  /** `<svg>` inline: XML dengan ukuran tampil dan paint computed dipanggang. */
+  img?: { src?: string; url?: string; raster?: string; /** `mask-image` icon: the picture is tinted with this color. */ tint?: string };
+  /** Inline `<svg>`: XML with the display size and computed paint baked in. */
   svg?: string;
-  /** Capture: SVG memuat gradien, filter, teks, atau gambar yang tidak bisa menjadi vektor Lakar. */
+  /** Capture: the SVG has gradients, filters, text or images that cannot become Lakar vectors. */
   svgComplex?: true;
-  /** Capture: isi yang tampil di kolom formulir (sandi ditulis sebagai titik) dan warnanya. */
+  /** Capture: what a form field shows (passwords written as dots) and its color. */
   field?: { content: string; color: string };
-  /** Atribut `on*` (tidak pernah dijalankan). */
+  /** `on*` attributes (never run). */
   handlers?: string[];
-  /** Pseudo-elemen `::before`/`::after` dengan `content` yang tidak diimpor (capture mengimpor yang absolut). */
+  /** `::before`/`::after` pseudo-elements with `content` that are not imported (captures import absolute ones). */
   pseudo?: string[];
 };
 export type SnapNode = SnapElement | SnapText;
 export type BlockedRequest = { type: string; url: string };
 export type HtmlSnapshot = { width: number; body: SnapElement; scripts: number; requests: BlockedRequest[]; truncated: boolean };
 
-/** Properti computed yang dibaca (kebab-case, `getPropertyValue`). */
+/** Computed properties read (kebab-case, `getPropertyValue`). */
 export const STYLE_PROPS = [
   'display',
   'position',
@@ -165,20 +165,20 @@ export const CAPTURE_STYLE_PROPS = [
   'font-feature-settings',
   'font-variation-settings',
 ] as const;
-/** Properti yang dibaca sebagai nilai tertulis (computed-nya selalu px terpakai). */
+/** Properties read as declared values (their computed value is always the used px). */
 export const SPEC_PROPS = ['width', 'height', 'grid-template-columns', 'grid-template-rows'] as const;
 
 /**
- * Skrip snapshot (JavaScript, dijalankan di halaman lewat `page.evaluate`). Ditulis sebagai string karena paket ini
- * tidak memakai lib DOM. Argumen: `{styleProps, specProps, maxElements, maxDepth}`.
+ * Snapshot script (JavaScript, run in the page through `page.evaluate`). Written as a string because this package does
+ * not use the DOM lib. Arguments: `{styleProps, specProps, maxElements, maxDepth}`.
  *
- * `capture: true` (ekstensi, halaman asli pengguna) menambah: akar bebas (`root`), nilai tertulis dari CSS Typed OM
- * (stylesheet lintas origin tidak bisa dibaca), isi shadow DOM (`shadowOf` opsional), isi kolom formulir,
- * canvas/video, `<use>` SVG, nama layer tanpa kelas utilitas, dan pembuangan elemen mengambang yang tak terlihat.
+ * `capture: true` (extension, the user's own page) adds: a free root (`root`), declared values from CSS Typed OM
+ * (cross-origin stylesheets cannot be read), shadow DOM content (`shadowOf` optional), form field values,
+ * canvas/video, SVG `<use>`, layer names without utility classes, and removal of invisible floating elements.
  * Captures also read inline backgrounds as text runs and CSS inside SVG. The caller prepares the page first and passes
  * `transforms` (element → its original transform without translation) and `frames` (canvas → picture already read).
  * `refs` (element → number in a motion recording, or nothing) marks elements, also those inside an SVG.
- * Tanpa `capture` hasilnya sama persis dengan sebelumnya.
+ * Without `capture` the result is exactly the same as before.
  */
 export const SNAPSHOT_FN = String.raw`(opts) => {
   const SKIP = new Set(['head', 'style', 'link', 'meta', 'title', 'template', 'base', 'script']);
@@ -190,7 +190,7 @@ export const SNAPSHOT_FN = String.raw`(opts) => {
   const root = opts.root || document.body;
   let count = 0, scripts = 0, truncated = false;
 
-  // Aturan stylesheet (termasuk @media yang cocok, @supports, @layer) untuk nilai tertulis.
+  // Stylesheet rules (including matching @media, @supports, @layer) for declared values.
   const rules = [];
   const collect = (list) => {
     for (const r of list) {
@@ -253,7 +253,7 @@ export const SNAPSHOT_FN = String.raw`(opts) => {
     if (cs.display !== 'inline' || (hasBox(cs) && !(opts.capture && highlight(el, cs)))) return false;
     return parseFloat(cs.marginLeft) === 0 && parseFloat(cs.marginRight) === 0;
   };
-  // Warna modern (oklch, oklab, lab, color()) → rgba lewat kanvas, karena skema Lakar memakai hex sRGB.
+  // Modern colors (oklch, oklab, lab, color()) → rgba through a canvas, because the Lakar schema uses sRGB hex.
   const MODERN = /\b(?:oklch|oklab|lab|lch|hwb|color)\((?:[^()]|\([^()]*\))*\)/g;
   const rgbCache = new Map();
   let pen;
@@ -290,7 +290,7 @@ export const SNAPSHOT_FN = String.raw`(opts) => {
   };
 
   const shadowOf = (el) => (opts.capture ? (opts.shadowOf ? opts.shadowOf(el) : el.shadowRoot) : null);
-  // Pohon tampil: isi shadow root, dan isi slot yang benar-benar dipasang.
+  // Rendered tree: shadow root content, and what is actually assigned to slots.
   const kidsOf = (el) => {
     const sh = shadowOf(el);
     if (sh) return [...sh.childNodes];
@@ -429,7 +429,7 @@ export const SNAPSHOT_FN = String.raw`(opts) => {
     if (opts.refs) for (let i = 1; i < src.length; i++) { const ref = opts.refs(src[i]); if (ref) dst[i].setAttribute('data-lakar-ref', ref); }
     for (let i = 0; i < src.length; i++) {
       if (!SHAPES.has(src[i].localName) && !(opts.capture && src[i].localName === 'use')) {
-        // Warna warisan (<svg fill="var(--x)">, <g stroke="currentColor">) ikut dipanggang.
+        // Inherited colors (<svg fill="var(--x)">, <g stroke="currentColor">) are baked in too.
         if (opts.capture) for (const k of ['fill', 'stroke']) if (/var\(|currentcolor/i.test(src[i].getAttribute(k) || '')) dst[i].setAttribute(k, plain(getComputedStyle(src[i]).getPropertyValue(k)));
         continue;
       }
@@ -461,7 +461,7 @@ export const SNAPSHOT_FN = String.raw`(opts) => {
   };
 
   const SVG = 'http://www.w3.org/2000/svg';
-  // <use href="#ikon"> → salinan isinya; simbol membawa viewBox-nya ke <svg> yang belum punya.
+  // <use href="#icon"> → a copy of its content; a symbol gives its viewBox to an <svg> that has none.
   const inlineUses = (clone, level) => {
     for (const use of clone.querySelectorAll('use')) {
       const ref = use.getAttribute('href') || use.getAttribute('xlink:href') || '';
@@ -481,7 +481,7 @@ export const SNAPSHOT_FN = String.raw`(opts) => {
       if (g.querySelector('use')) inlineUses(clone, level + 1);
     }
   };
-  // url(#id) yang menunjuk definisi di SVG lain pada halaman ikut disalin.
+  // url(#id) pointing to a definition in another SVG on the page is copied too.
   const borrowDefs = (clone) => {
     const ids = new Set((clone.outerHTML.match(/url\((?:&quot;|["'])?#[^)"'&]+/g) || []).map((m) => m.replace(/^.*#/, '')));
     for (const id of ids) {
@@ -490,7 +490,7 @@ export const SNAPSHOT_FN = String.raw`(opts) => {
       if (def && def.namespaceURI === SVG) clone.insertBefore(def.cloneNode(true), clone.firstChild);
     }
   };
-  // Nama layer: kelas utilitas (Tailwind) dan kelas acak (CSS-in-JS) tidak berguna sebagai nama.
+  // Layer names: utility classes (Tailwind) and random classes (CSS-in-JS) are useless as names.
   const UTILITY = /^(-?(m|p|w|h|z|gap|top|left|right|bottom|inset|min|max|size|space|text|font|bg|border|rounded|shadow|flex|grid|col|row|items|justify|content|self|place|order|overflow|object|opacity|leading|tracking|transition|duration|ease|delay|animate|cursor|select|pointer|divide|ring|outline|translate|scale|rotate|origin|from|via|to|line|whitespace|break|align|float|clear|aspect|basis|grow|shrink|fill|stroke|sr|not|group|peer|snap|scroll|touch|will|backdrop|blur|filter|table|decoration|underline|list|container|block|inline|hidden|relative|absolute|fixed|sticky|static|contents|isolate|visible|invisible|truncate|uppercase|lowercase|capitalize|italic|antialiased|d|ml|mr|mt|mb|mx|my|pl|pr|pt|pb|px|py))(-|$)/;
   const readable = (c) => {
     if (c.length < 3 || c.length > 48 || /[:[\]/.!@]/.test(c)) return false;
@@ -516,26 +516,26 @@ export const SNAPSHOT_FN = String.raw`(opts) => {
     try {
       let source = el, w = el.width, h = el.height;
       if (tag === 'video') { w = el.videoWidth; h = el.videoHeight; }
-      if (!w || !h) throw new Error('kosong');
+      if (!w || !h) throw new Error('empty');
       const k = Math.min(1, 2048 / Math.max(w, h));
       const c = document.createElement('canvas');
       c.width = Math.max(1, Math.round(w * k));
       c.height = Math.max(1, Math.round(h * k));
       c.getContext('2d').drawImage(source, 0, 0, c.width, c.height);
-      // Kanvas WebGL biasanya sudah dikosongkan setelah tampil: lebih baik dilaporkan daripada menjadi gambar kosong.
+      // A WebGL canvas is usually cleared after display: better to report it than to get an empty picture.
       const s = document.createElement('canvas');
       s.width = s.height = 24;
       const sc = s.getContext('2d');
       sc.drawImage(c, 0, 0, 24, 24);
-      if (!sc.getImageData(0, 0, 24, 24).data.some((v, i) => i % 4 === 3 && v > 0)) throw new Error('kosong');
+      if (!sc.getImageData(0, 0, 24, 24).data.some((v, i) => i % 4 === 3 && v > 0)) throw new Error('empty');
       return { src: c.toDataURL('image/webp', 0.85) };
     } catch (e) {
       return tag === 'video' && el.poster ? { url: el.poster } : undefined;
     }
   };
   const cased = (s, how) => (how === 'uppercase' ? s.toUpperCase() : how === 'lowercase' ? s.toLowerCase() : how === 'capitalize' ? s.replace(/(^|\s)(\S)/g, (m, a, b) => a + b.toUpperCase()) : s);
-  // Elemen mengambang yang tidak terlihat (menu tertutup, teks khusus pembaca layar) tidak ikut; elemen alir tetap,
-  // karena memakan tempat.
+  // Invisible floating elements (closed menus, screen reader text) are left out; flow elements stay, because they take
+  // space.
   const unseen = (el, cs) => {
     if (!/^(absolute|fixed)$/.test(cs.position)) return false;
     if (cs.visibility === 'hidden' || parseFloat(cs.opacity) === 0) return true;
@@ -544,8 +544,8 @@ export const SNAPSHOT_FN = String.raw`(opts) => {
     return r.width > 0 && (r.right + sx <= 0 || r.bottom + sy <= 0 || r.left + sx >= document.documentElement.scrollWidth);
   };
 
-  // Isi teks dengan gaya per rentang. Spasi dirapikan seperti browser; hasilnya dicocokkan dengan innerText, dan bila
-  // berbeda (mis. CSS yang tidak lazim) teks tetap tanpa rentang.
+  // Text content with per-range styles. Spaces are collapsed like the browser does; the result is compared with
+  // innerText, and if they differ (e.g. unusual CSS) the text stays without ranges.
   const RUN_PROPS = [...TEXT_PROPS, '-webkit-text-fill-color'];
   const MARK = ['background-color', 'background-image', 'background-size', 'background-position', 'background-repeat', 'background-clip', 'padding-top', 'padding-left', 'border-top-left-radius'];
   // Baseline shift as in Chromium: super = 1/3 and sub = 1/5 of the parent font size.
@@ -582,13 +582,13 @@ export const SNAPSHOT_FN = String.raw`(opts) => {
       }
     };
     for (const k of el.childNodes) walk(k, base, base.textDecorationLine, undefined, 0);
-    // Elemen blok yang dipasang inline (<p style="display:inline">) membuat innerText menyisipkan baris kosong.
+    // Block elements set to inline (<p style="display:inline">) make innerText insert empty lines.
     if (content.replace(/\s+/g, '') !== text.replace(/\s+/g, '')) return undefined;
     content = text.trimEnd();
     const runs = parts.map((p) => ({ ...p, length: Math.min(p.length, content.length - p.start) })).filter((p) => p.length > 0 && Object.keys(p.style).length);
     return { content, runs: runs.length ? runs.slice(0, 500) : undefined };
   };
-  // ::before/::after absolut punya posisi dan ukuran terpakai, jadi bisa menjadi layer. Yang mengalir tidak.
+  // Absolute ::before/::after have a used position and size, so they can be layers. Flowing ones cannot.
   const pseudoOf = (el, which, cs, node) => {
     const p = getComputedStyle(el, which);
     if (p.display === 'none' || !/^(absolute|fixed)$/.test(p.position) || cs.position === 'static' || parseFloat(p.opacity) === 0 || p.visibility === 'hidden') return undefined;
@@ -614,7 +614,7 @@ export const SNAPSHOT_FN = String.raw`(opts) => {
     return out;
   };
 
-  // Ikon mask-image: url(…) berwarna latar → gambar yang diwarnai.
+  // mask-image: url(…) icon painted by its background color → a tinted picture.
   const maskIcon = (node, s) => {
     const m = /^url\("((?:[^"\\]|\\.)*)"\)$/.exec(s.getPropertyValue('mask-image') || s.getPropertyValue('-webkit-mask-image') || '');
     if (!m || node.children.length || node.text || s.getPropertyValue('background-image') !== 'none') return;
@@ -634,7 +634,7 @@ export const SNAPSHOT_FN = String.raw`(opts) => {
     const cs = getComputedStyle(el);
     if (cs.display === 'none') return;
     if (opts.capture && el !== root && unseen(el, cs)) return;
-    // display:contents diratakan, kecuali body (akar snapshot harus satu elemen).
+    // display:contents is flattened, except body (the snapshot root must be one element).
     if (cs.display === 'contents' && el !== root) {
       if (opts.capture) kids(el, cs, depth, out);
       else for (const c of el.children) visit(c, depth, out);
@@ -652,7 +652,7 @@ export const SNAPSHOT_FN = String.raw`(opts) => {
     for (const p of opts.styleProps) node.style[p] = plain(cs.getPropertyValue(p));
     const moved = opts.transforms && opts.transforms.get(el);
     if (moved) node.style.transform = moved;
-    // Garis bawah transparan (muncul saat hover) bukan garis bawah.
+    // A transparent underline (shows on hover) is not an underline.
     if (opts.capture && /,\s*0\)$|\/\s*0%?\)$|^transparent$/.test(cs.getPropertyValue('text-decoration-color'))) node.style['text-decoration-line'] = 'none';
     for (const p of opts.specProps) node.spec[p] = specified(el, p);
     const handlers = el.getAttributeNames().filter((a) => /^on/i.test(a));
@@ -687,9 +687,9 @@ export const SNAPSHOT_FN = String.raw`(opts) => {
       if (img) node.img = img;
     }
     if (REPLACED.has(tag) && tag !== 'button') return;
-    // innerText (bukan textContent): teks yang hanya ada di turunan display:none tidak menjadi layer kosong.
+    // innerText (not textContent): text that only exists in display:none descendants does not become an empty layer.
     if (!before && !after && inlineOnly(el) && el.innerText.trim()) {
-      // Teks di kotak setinggi nol (kepala tabel tersembunyi) tidak terlihat.
+      // Text in a zero-height box (hidden table head) is not visible.
       if (opts.capture && node.box[3] < 1) return;
       const range = document.createRange();
       range.selectNodeContents(el);

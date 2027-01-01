@@ -74,7 +74,7 @@ export type PageCaptureOptions = {
   /** Window height (the user's screen). */
   height?: number;
   colorScheme?: 'light' | 'dark';
-  /** Isi `page-capture.js`. */
+  /** Content of `page-capture.js`. */
   reader: string;
   fetch: ResourceFetch;
   timeoutMs?: number;
@@ -91,8 +91,8 @@ export type PageCaptureOptions = {
 };
 
 /**
- * Buang yang melewati penjaga jaringan atau mengganti halaman: `preconnect`/`dns-prefetch` (koneksi dibuka Chromium
- * sendiri), `<meta>` refresh, dan CSP milik situs (menolak pembacaan gambar oleh daemon; CSP kita lebih ketat).
+ * Removes what would bypass the network guard or replace the page: `preconnect`/`dns-prefetch` (Chromium opens those
+ * connections itself), `<meta>` refresh, and the site's own CSP (it blocks the daemon from reading images; ours is stricter).
  */
 export function inertHtml(html: string): string {
   return html
@@ -192,7 +192,7 @@ async function read(browser: Browser, page: { html: string; url: string }, opts:
     const own = opts.generics?.file(req.url());
     if (own) return route.fulfill({ status: 200, headers: { 'content-type': 'font/woff2', 'access-control-allow-origin': '*' }, body: own }).catch(() => {});
     const got = await files.load(req.url());
-    // Context bisa sudah ditutup saat berkasnya tiba.
+    // The context may already be closed when the file arrives.
     if (!got) return route.abort('failed').catch(() => {});
     const origin = req.headers().origin;
     return route
@@ -215,7 +215,7 @@ async function read(browser: Browser, page: { html: string; url: string }, opts:
   context.on('page', (p) => {
     if (p !== main) void p.close().catch(() => {});
   });
-  // Situs dengan berkas lambat tetap dibaca dengan yang sudah tiba.
+  // A site with slow files is still read with what has arrived.
   await main.goto(page.url, { waitUntil: 'load', timeout: LOAD_MS }).catch((e: unknown) => {
     if (!served || stop.aborted) throw e;
   });

@@ -122,7 +122,7 @@ describe('POST /viewer/docs/:slug/import-url', () => {
     const many = (width: number): HtmlSnapshot => {
       const s = snapshot(width);
       const one = s.body!.children[0]!;
-      s.body!.children = Array.from({ length: 1500 }, (_, i) => ({ ...one, box: [0, i * 40, 200, 40], text: { content: `Baris ${i}`, lines: 1, mixed: [] } })) as typeof s.body.children;
+      s.body!.children = Array.from({ length: 1500 }, (_, i) => ({ ...one, box: [0, i * 40, 200, 40], text: { content: `Row ${i}`, lines: 1, mixed: [] } })) as typeof s.body.children;
       s.body!.box = [0, 0, width, 60_000];
       return s;
     };
@@ -135,9 +135,9 @@ describe('POST /viewer/docs/:slug/import-url', () => {
       const data = r.json().data;
       const after = await t.doc(slug);
       expect(after.rev).toBe(before.rev + 1);
-      const isi = node(after, data.nodeId);
-      expect(isi.children).toHaveLength(1500);
-      expect([isi.children[0].content, isi.children[1499].content]).toEqual(['Baris 0', 'Baris 1499']);
+      const board = node(after, data.nodeId);
+      expect(board.children).toHaveLength(1500);
+      expect([board.children[0].content, board.children[1499].content]).toEqual(['Row 0', 'Row 1499']);
       const undo = await t.post(`/viewer/docs/${slug}/ops`, { ops: data.inverse });
       expect(undo.statusCode, undo.body.slice(0, 300)).toBe(200);
       expect(content(await t.doc(slug))).toEqual(content(before));
@@ -173,10 +173,10 @@ describe('POST /viewer/docs/:slug/import-url', () => {
       // The reader is not built yet.
       expect(JSON.stringify((await run()).board)).toContain('Hello');
       expect(seen).toEqual([]);
-      await writeFile(join(viewerDir, 'page-capture.js'), 'PEMBACA');
+      await writeFile(join(viewerDir, 'page-capture.js'), 'READER');
       const full = await run();
       expect(full.r.statusCode, full.r.body).toBe(200);
-      expect(seen).toEqual([['https://example.com/', 768, 'PEMBACA', true]]);
+      expect(seen).toEqual([['https://example.com/', 768, 'READER', true]]);
       expect(full.board).toMatchObject({ name: 'Cool Site', width: 768, height: 900, fills: [{ color: '#0A141E' }] });
       expect(JSON.stringify(full.board)).toContain('From capture');
       expect(full.r.json().data.nodeId).toBe(full.board.children[0].id);
