@@ -58,7 +58,7 @@ describe('MCP tool annotations', () => {
 
   it('a new tool without an effect (no annotations and not in the table) is detected as a violation', async () => {
     const server = createLakarMcpServer(DEAD_URL);
-    server.registerTool('new_tool', { description: 'uji', inputSchema: z.object({}) }, () => ({ content: [] }));
+    server.registerTool('new_tool', { description: 'test', inputSchema: z.object({}) }, () => ({ content: [] }));
     expect(annotationProblems(await listTools(server))).toEqual(['new_tool: is not in TOOL_EFFECTS']);
   });
 

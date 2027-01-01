@@ -19,7 +19,7 @@ const baseConfig = { ...loadConfig({}), unsplashKeyFile: '/nonexistent/lakar-tes
 const browsersPath = process.env.LAKAR_BROWSERS_PATH || baseConfig.browsersPath;
 const browserInstalled = chromiumInstalled(browsersPath);
 
-const SLUG = 'kopi-varian';
+const SLUG = 'coffee-variants';
 const WINDOW = 'w1';
 
 type StreamEvent = { event: string; data: any };
@@ -103,13 +103,13 @@ describe.skipIf(!browserInstalled)('agent flow from a selection: get_selection â
     // Fixture document (a design that existed before the user asked for variants).
     const designer = (await postJson(d.url, '/sessions', { client: 'fixture' })).body.data.sessionId as string;
     expect((await postJson(d.url, '/docs/open', { slug: SLUG }, designer)).body.ok).toBe(true);
-    const f = (await postJson(d.url, '/execute', { code: SELECTION_FIXTURE, description: 'fixture beranda kopi' }, designer)).body;
+    const f = (await postJson(d.url, '/execute', { code: SELECTION_FIXTURE, description: 'coffee home fixture' }, designer)).body;
     expect(f.ok, JSON.stringify(f.error)).toBe(true);
     const { board, hero, fitur, cards } = f.data.value as { board: string; hero: string; fitur: string; cards: string[] };
     const sourceBefore = (await getDoc()).pages[0].children.find((b: any) => b.id === board);
 
     const stream = await subscribe(d.url);
-    const agent = new Client({ name: 'agen-uji', version: '0' });
+    const agent = new Client({ name: 'test-agent', version: '0' });
     try {
       // The user selects a board on the canvas (the viewer sends the selection).
       const put = await req('PUT', `/viewer/docs/${SLUG}/selection`, { addresses: [board] });
@@ -186,7 +186,7 @@ describe.skipIf(!browserInstalled)('agent flow from a selection: get_selection â
       await req('PUT', `/viewer/docs/${SLUG}/selection`, { addresses: [fitur] });
       const sel2 = JSON.parse(text(await agent.callTool({ name: 'get_selection', arguments: {} })));
       expect(sel2.addresses).toEqual([fitur]);
-      const ck = await agent.callTool({ name: 'execute', arguments: { code: withSelection(checkCode, [sel2.nodes[0].id]), description: 'cek konsistensi seleksi' } });
+      const ck = await agent.callTool({ name: 'execute', arguments: { code: withSelection(checkCode, [sel2.nodes[0].id]), description: 'check selection consistency' } });
       expect(ck.isError, text(ck)).toBeFalsy();
       const report = JSON.parse(text(ck).split('\n')[0]!);
       expect(report.rev).toBe(out.rev);
@@ -197,7 +197,7 @@ describe.skipIf(!browserInstalled)('agent flow from a selection: get_selection â
         expect.objectContaining({ id: fitur, name: 'Seksi / Fitur', prop: 'gap', value: 24, token: 'spacing.card' }),
         expect.objectContaining({ name: 'Judul', prop: 'color', value: '#0F766E', token: 'colors.accent' }),
       ]);
-      const judulLiteral = v.literal[1];
+      const titleLiteral = v.literal[1];
       expect(v.nearColors).toEqual([{ colors: ['#475467FF', '#475569FF'], nodes: expect.any(Array) }]);
       expect(v.nearColors[0].nodes).toHaveLength(3);
       expect(v.uneven).toEqual(expect.arrayContaining([expect.objectContaining({ prop: 'gap', nodes: expect.arrayContaining([expect.objectContaining({ id: cards[1], value: 10 })]) })]));
@@ -206,10 +206,10 @@ describe.skipIf(!browserInstalled)('agent flow from a selection: get_selection â
 
       // Selecting the whole board: the hero title (parent `Seksi / â€¦`) is not a peer of the card title (`Kartu / â€¦`); the hero gap is already
       // 32 (manual edit) so it differs from spacing.card.
-      const whole = await agent.callTool({ name: 'execute', arguments: { code: withSelection(checkCode, [board]), description: 'cek konsistensi board' } });
+      const whole = await agent.callTool({ name: 'execute', arguments: { code: withSelection(checkCode, [board]), description: 'check board consistency' } });
       expect(JSON.parse(text(whole).split('\n')[0]!).value.literal).toEqual([
         expect.objectContaining({ id: fitur, prop: 'gap', token: 'spacing.card' }),
-        expect.objectContaining({ id: judulLiteral.id, token: 'colors.accent' }),
+        expect.objectContaining({ id: titleLiteral.id, token: 'colors.accent' }),
       ]);
 
       // Separate layout_check on the variants (ticket step): same as the check in the execute response.
@@ -218,7 +218,7 @@ describe.skipIf(!browserInstalled)('agent flow from a selection: get_selection â
       expect(text(lc).split('\n')[0]!.endsWith(summaryText({ error: 0, warning: 1, gate: 0, info: 0 }))).toBe(true);
 
       // 6. Two selected frames (not boards) â†’ each copied into a new variant board; sources stay.
-      const fx = await agent.callTool({ name: 'execute', arguments: { code: withSelection(variantCode, [hero, fitur]), description: 'varian responsif hero' } });
+      const fx = await agent.callTool({ name: 'execute', arguments: { code: withSelection(variantCode, [hero, fitur]), description: 'responsive hero variants' } });
       expect(fx.isError, text(fx)).toBeFalsy();
       const fLines = text(fx).split('\n');
       const fOut = JSON.parse(fLines[0]!);
@@ -243,12 +243,12 @@ describe.skipIf(!browserInstalled)('agent flow from a selection: get_selection â
   // epic token-tema story 2: import CSS variables and getTokens through the MCP execute tool; the selection skill `literal` check
   // uses the token values of the board effective mode (dark) and the main slot type.
   it('MCP execute: importCssVariables + getTokens; literals match dark mode values, not light values', async () => {
-    const agent = new Client({ name: 'agen-token', version: '0' });
+    const agent = new Client({ name: 'token-agent', version: '0' });
     try {
       const [ct, st] = InMemoryTransport.createLinkedPair();
       await createLakarMcpServer(d.url).connect(st);
       await agent.connect(ct);
-      expect((await agent.callTool({ name: 'open_doc', arguments: { slug: 'tema-css' } })).isError).toBeFalsy();
+      expect((await agent.callTool({ name: 'open_doc', arguments: { slug: 'theme-css' } })).isError).toBeFalsy();
       const css = ':root { --colors-bg: #ffffff; --radius-md: 12px; --shadow-card: 0 8px 24px #0003; } [data-theme="dark"] { --colors-bg: #0f0f0f; }';
       const imp = await agent.callTool({ name: 'execute', arguments: { code: `importCssVariables(${JSON.stringify(css)})`, description: 'import tokens from css' } });
       expect(imp.isError, text(imp)).toBeFalsy();
@@ -266,10 +266,10 @@ describe.skipIf(!browserInstalled)('agent flow from a selection: get_selection â
         name: 'execute',
         arguments: {
           code:
-            "const b = add(null, {type:'board', name:'Gelap', x:0, y:0, width:390, height:844, screen:'mobile', themeMode:'dark'});" +
-            "add(b, {type:'frame', name:'Kartu Gelap', width:100, height:40, fills:[{type:'solid', color:'#0F0F0F'}]});" +
-            "add(b, {type:'frame', name:'Kartu Terang', width:100, height:40, fills:[{type:'solid', color:'#FFFFFF'}]});" +
-            "add(b, {type:'rect', name:'Sudut', width:40, height:40, radius:12, fills:[{type:'solid', color:'#123456'}]}); b",
+            "const b = add(null, {type:'board', name:'Dark', x:0, y:0, width:390, height:844, screen:'mobile', themeMode:'dark'});" +
+            "add(b, {type:'frame', name:'Dark card', width:100, height:40, fills:[{type:'solid', color:'#0F0F0F'}]});" +
+            "add(b, {type:'frame', name:'Light card', width:100, height:40, fills:[{type:'solid', color:'#FFFFFF'}]});" +
+            "add(b, {type:'rect', name:'Corner', width:40, height:40, radius:12, fills:[{type:'solid', color:'#123456'}]}); b",
           description: 'dark board with literals',
         },
       });
@@ -280,8 +280,8 @@ describe.skipIf(!browserInstalled)('agent flow from a selection: get_selection â
       const ck = await agent.callTool({ name: 'execute', arguments: { code: withSelection(checkCode, [board]), description: 'dark token consistency check' } });
       expect(ck.isError, text(ck)).toBeFalsy();
       expect(JSON.parse(text(ck).split('\n')[0]!).value.literal).toEqual([
-        expect.objectContaining({ name: 'Kartu Gelap', prop: 'fills', value: '#0F0F0F', token: 'colors.bg' }),
-        expect.objectContaining({ name: 'Sudut', prop: 'radius', value: 12, token: 'radius.md' }),
+        expect.objectContaining({ name: 'Dark card', prop: 'fills', value: '#0F0F0F', token: 'colors.bg' }),
+        expect.objectContaining({ name: 'Corner', prop: 'radius', value: 12, token: 'radius.md' }),
       ]);
     } finally {
       await agent.close();
@@ -291,27 +291,27 @@ describe.skipIf(!browserInstalled)('agent flow from a selection: get_selection â
   // epic komponen story 3: the agent creates a master + instances through the MCP execute tool, overrides text, edits the master,
   // then removes the master (instances are detached in one rev).
   it('MCP execute: master, instance, text override; editing the master keeps the override; removing the master detaches', async () => {
-    const agent = new Client({ name: 'agen-komponen', version: '0' });
+    const agent = new Client({ name: 'component-agent', version: '0' });
     try {
       const [ct, st] = InMemoryTransport.createLinkedPair();
       await createLakarMcpServer(d.url).connect(st);
       await agent.connect(ct);
-      expect((await agent.callTool({ name: 'open_doc', arguments: { slug: 'komponen-mcp' } })).isError).toBeFalsy();
+      expect((await agent.callTool({ name: 'open_doc', arguments: { slug: 'component-mcp' } })).isError).toBeFalsy();
       const run = async (code: string, description: string) => {
         const r = await agent.callTool({ name: 'execute', arguments: { code, description } });
         expect(r.isError, text(r)).toBeFalsy();
         return JSON.parse(text(r).split('\n')[0]!);
       };
       const made = await run(
-        "const b = add(null, {type:'board', name:'Kartu', x:0, y:0, width:390, height:844, screen:'mobile'});" +
-          "const k = add(b, {type:'frame', name:'Kartu', layout:'column', padding:16}); const t = add(k, {type:'text', name:'Judul', content:'Halo', size:16});" +
-          "setComponent(k); const a = add(b, {type:'instance', name:'Kartu A', componentId:k}); const c = add(b, {type:'instance', name:'Kartu B', componentId:k});" +
+        "const b = add(null, {type:'board', name:'Card', x:0, y:0, width:390, height:844, screen:'mobile'});" +
+          "const k = add(b, {type:'frame', name:'Card', layout:'column', padding:16}); const t = add(k, {type:'text', name:'Title', content:'Hello', size:16});" +
+          "setComponent(k); const a = add(b, {type:'instance', name:'Card A', componentId:k}); const c = add(b, {type:'instance', name:'Card B', componentId:k});" +
           "update(a + '/' + t, {content:'Promo'}); keep.k = k; keep.t = t; keep.a = a; keep.c = c; [a, c]",
         'create the card component',
       );
       await run("update(keep.t, {color:'#B42318'})", 'master title color');
       const read = await run("[get(keep.a + '/' + keep.t), get(keep.c + '/' + keep.t)].map((n) => [n.content, n.color])", 'read instance content');
-      expect(read.value).toEqual([['Promo', '#B42318'], ['Halo', '#B42318']]);
+      expect(read.value).toEqual([['Promo', '#B42318'], ['Hello', '#B42318']]);
       const del = await run('remove(keep.k); find({type:\'instance\'}).length', 'remove the card master');
       expect(del.rev).toBe(read.rev + 1);
       expect(del.value).toBe(0);

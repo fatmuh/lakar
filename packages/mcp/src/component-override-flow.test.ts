@@ -30,7 +30,7 @@ describe.skipIf(!browserInstalled)('MCP execute: variant carry and override rese
   });
 
   it('overrides carry over to the target variant master and scope owner clears the whole map', async () => {
-    const agent = new Client({ name: 'agen-override', version: '0' });
+    const agent = new Client({ name: 'override-agent', version: '0' });
     try {
       const [ct, st] = InMemoryTransport.createLinkedPair();
       await createLakarMcpServer(d.url).connect(st);
@@ -43,12 +43,12 @@ const make = (name, toneValue) => {
   const m = add(b, {type:'frame', name, layout:'column', fills:[{type:'solid', color:'#FFFFFF'}]});
   const title = add(m, {type:'text', name:'Label', content:name, size:14});
   setComponent(m, {props:[tone], slots:[]});
-  update(m, {variantOf:{set:'tombol-e2e', props:{tone:toneValue}}});
+  update(m, {variantOf:{set:'button-e2e', props:{tone:toneValue}}});
   return {m, title};
 };
-const solid = make('Tombol solid', 'solid');
-const ghost = make('Tombol ghost', 'ghost');
-const i = add(b, {type:'instance', name:'Tombol', componentId:solid.m});
+const solid = make('Button solid', 'solid');
+const ghost = make('Button ghost', 'ghost');
+const i = add(b, {type:'instance', name:'Button', componentId:solid.m});
 const fills = [{type:'solid', color:'#FEF3C7'}];
 update(i, {fills});
 update(i + '/' + solid.title, {content:'Carry'});
@@ -87,7 +87,7 @@ describe.skipIf(!browserInstalled)('MCP breakpoint tools end-to-end', () => {
   });
 
   it('create_breakpoint, set_breakpoint_overrides, and list_breakpoints work on a real document', async () => {
-    const agent = new Client({ name: 'agen-breakpoint', version: '0' });
+    const agent = new Client({ name: 'breakpoint-agent', version: '0' });
     try {
       const [ct, st] = InMemoryTransport.createLinkedPair();
       await createLakarMcpServer(d.url).connect(st);

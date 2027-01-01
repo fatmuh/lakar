@@ -19,7 +19,7 @@ afterAll(async () => {
 
 async function connect(backend: string | LakarTransport) {
   const [a, b] = InMemoryTransport.createLinkedPair();
-  const c = new Client({ name: 'uji-file', version: '1' });
+  const c = new Client({ name: 'test-file', version: '1' });
   await Promise.all([createLakarMcpServer(backend).connect(a), c.connect(b)]);
   const tool = async (name: string, args: Record<string, unknown> = {}): Promise<{ error: boolean; text: string }> => {
     const r = (await c.callTool({ name, arguments: args })) as { isError?: boolean; content: { text: string }[] };
@@ -39,18 +39,18 @@ it('tidy up files: a folder is created, files are moved and renamed, then show i
   const url = await app.listen({ host: '127.0.0.1', port: 0 });
   const c = await connect(url);
   try {
-    await c.json('open_doc', { slug: 'satu' });
-    await c.json('open_doc', { slug: 'dua' });
-    expect(await c.json('create_folder', { name: 'Klien' })).toMatchObject({ folder: { name: 'Klien' }, created: true });
-    expect(await c.json('move_documents', { slugs: ['satu', 'dua'], folder: 'Klien' })).toMatchObject({ slugs: ['satu', 'dua'] });
-    expect(await c.json('rename_document', { name: 'Landing Kopi' })).toEqual({ slug: 'landing-kopi', from: 'dua', name: 'Landing Kopi' });
-    expect(await c.json('rename_folder', { folder: 'klien', name: 'Kopi' })).toMatchObject({ folder: { name: 'Kopi' }, from: 'Klien' });
+    await c.json('open_doc', { slug: 'one' });
+    await c.json('open_doc', { slug: 'two' });
+    expect(await c.json('create_folder', { name: 'Clients' })).toMatchObject({ folder: { name: 'Clients' }, created: true });
+    expect(await c.json('move_documents', { slugs: ['one', 'two'], folder: 'Clients' })).toMatchObject({ slugs: ['one', 'two'] });
+    expect(await c.json('rename_document', { name: 'Landing Coffee' })).toEqual({ slug: 'landing-coffee', from: 'two', name: 'Landing Coffee' });
+    expect(await c.json('rename_folder', { folder: 'clients', name: 'Coffee' })).toMatchObject({ folder: { name: 'Coffee' }, from: 'Clients' });
     const list = await c.json('list_documents');
-    expect(list).toMatchObject({ active: 'landing-kopi', folders: [{ name: 'Kopi', documents: 2 }] });
-    expect(list.documents.find((d: { slug: string }) => d.slug === 'landing-kopi')).toMatchObject({ title: 'Landing Kopi', folder: 'Kopi' });
-    const bad = await c.tool('move_documents', { slugs: ['satu'], folder: 'Lain' });
+    expect(list).toMatchObject({ active: 'landing-coffee', folders: [{ name: 'Coffee', documents: 2 }] });
+    expect(list.documents.find((d: { slug: string }) => d.slug === 'landing-coffee')).toMatchObject({ title: 'Landing Coffee', folder: 'Coffee' });
+    const bad = await c.tool('move_documents', { slugs: ['one'], folder: 'Other' });
     expect(bad.error).toBe(true);
-    expect(bad.text).toMatch(/NOT_FOUND[\s\S]*"Kopi"[\s\S]*create_folder/);
+    expect(bad.text).toMatch(/NOT_FOUND[\s\S]*"Coffee"[\s\S]*create_folder/);
   } finally {
     await c.close();
     await app.close();

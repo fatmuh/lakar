@@ -34,7 +34,7 @@ afterAll(async () => {
   await rm(root, { recursive: true, force: true });
 });
 
-async function fixture(slug = 'desain'): Promise<string> {
+async function fixture(slug = 'design'): Promise<string> {
   const dir = await mkdtemp(join(root, 'fc-'));
   const file = join(dir, `${slug}.lakar.json`);
   await writeFile(file, JSON.stringify(emptyDoc()), 'utf8');
@@ -57,9 +57,9 @@ const textOf = (r: { content?: unknown }) => ((r.content as { type: string; text
 describe('create_board in file mode (spec-fast-first-paint)', () => {
   it('without open_doc and without selection support: skeletons are still created', async () => {
     const c = await mcpClient(await fixture());
-    const r = await c.callTool({ name: 'create_board', arguments: { kind: 'mobile', name: 'Uji / Beranda', sections: ['Status bar', 'Header', 'Daftar'] } });
+    const r = await c.callTool({ name: 'create_board', arguments: { kind: 'mobile', name: 'Test / Home', sections: ['Status bar', 'Header', 'List'] } });
     expect(r.isError, textOf(r)).toBeFalsy();
-    expect(JSON.parse(textOf(r).split('\n')[0]!)).toMatchObject({ reused: false, sections: [{ key: 'statusBar' }, { key: 'header' }, { key: 'daftar' }] });
+    expect(JSON.parse(textOf(r).split('\n')[0]!)).toMatchObject({ reused: false, sections: [{ key: 'statusBar' }, { key: 'header' }, { key: 'list' }] });
     await c.close();
   });
 });
@@ -76,7 +76,7 @@ describe('FileClient: constructor', () => {
   });
   it('broken JSON → start error', async () => {
     const dir = await mkdtemp(join(root, 'fc-bad-'));
-    const f = join(dir, 'rusak.lakar.json');
+    const f = join(dir, 'broken.lakar.json');
     await writeFile(f, '{not json');
     expect(() => client(f)).toThrow(/is not valid JSON/);
   });
@@ -109,7 +109,7 @@ describe('FileClient: LakarTransport', () => {
   });
 
   it('setAgent passes the agent name to the comment author', async () => {
-    const file = await fixture('agen');
+    const file = await fixture('agent');
     const c = client(file);
     c.setAgent(() => ({ name: 'Claude Code', version: '2.1.0' }));
     const r = await c.call<{ thread: { messages: { author: { name: string; kind: string } }[] } }>('/comments/create', { text: 'move the button', x: 1, y: 2 });

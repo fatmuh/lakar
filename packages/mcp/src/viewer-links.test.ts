@@ -29,11 +29,11 @@ async function fakeDaemon(publicOrigin?: string): Promise<{ url: string; seen: s
         req.url === '/sessions'
           ? { sessionId: 'S'.repeat(36), version: LAKAR_VERSION, schemaVersion: SCHEMA_VERSION, ...(publicOrigin ? { publicOrigin } : {}) }
           : req.url === '/docs/open'
-            ? { docId: 'Dddddddd', slug: 'landing-kopi', rev: 0, created: true, source: 'slug', target: target('landing-kopi'), viewerOpen: true }
+            ? { docId: 'Dddddddd', slug: 'landing-coffee', rev: 0, created: true, source: 'slug', target: target('landing-coffee'), viewerOpen: true }
             : req.url === '/execute'
-              ? { docId: 'Dddddddd', rev: 1, created: ['Bbbbbbbb'], target: target('landing-kopi'), ...(dry ? { slug: 'landing-kopi', dryRun: true } : {}) }
+              ? { docId: 'Dddddddd', rev: 1, created: ['Bbbbbbbb'], target: target('landing-coffee'), ...(dry ? { slug: 'landing-coffee', dryRun: true } : {}) }
               : req.url === '/viewer/write-html' || req.url === '/viewer/paste' || req.url === '/viewer/import-url'
-                ? { docId: 'Dddddddd', slug: 'landing-kopi', rev: 2, created: ['Nnnnnnnn'], target: target('landing-kopi') }
+                ? { docId: 'Dddddddd', slug: 'landing-coffee', rev: 2, created: ['Nnnnnnnn'], target: target('landing-coffee') }
                 : { boards: [] };
       res.end(JSON.stringify({ ok: true, data }));
     });
@@ -53,7 +53,7 @@ async function connect(url: string) {
 const texts = (r: Awaited<ReturnType<Client['callTool']>>) => (r.content as { type: string; text?: string }[]).filter((c) => c.type === 'text').map((c) => c.text!);
 
 const CALLS: [string, Record<string, unknown>][] = [
-  ['open_doc', { slug: 'landing-kopi' }],
+  ['open_doc', { slug: 'landing-coffee' }],
   ['execute', { code: 'add(null,{})', description: 'new coffee landing board' }],
   ['write_html', { html: '<div>Hi</div>' }],
   ['paste', { content: '<svg/>', parentId: 'Bbbbbbbb' }],
@@ -85,10 +85,10 @@ describe('write tools + public origin (AD-C6)', () => {
       const lines = texts(r).at(-1)!.split('\n');
       // execute: the execute count line stays last, the link right before it.
       const link = name === 'execute' ? lines.at(-2) : lines.at(-1);
-      expect(link, name).toBe('Open in Lakar: https://ws.example/#/d/landing-kopi');
+      expect(link, name).toBe('Open in Lakar: https://ws.example/#/d/landing-coffee');
     }
     // dryRun: preview without changes → no link.
-    const dry = await c.callTool({ name: 'execute', arguments: { code: '1', description: 'pratinjau board landing kopi', dryRun: true } });
+    const dry = await c.callTool({ name: 'execute', arguments: { code: '1', description: 'preview the coffee landing board', dryRun: true } });
     expect(texts(dry).join('\n')).not.toContain(OPEN_IN_LAKAR_PREFIX);
     expect(d.seen).not.toContain('/status');
     expect(d.seen.filter((p) => p === '/sessions')).toHaveLength(1);
@@ -101,14 +101,14 @@ describe('write tools + public origin (AD-C6)', () => {
       const r = await c.callTool({ name, arguments: args });
       expect(texts(r).join('\n'), name).not.toContain(OPEN_IN_LAKAR_PREFIX);
     }
-    const o = await c.callTool({ name: 'open_doc', arguments: { slug: 'landing-kopi' } });
-    expect(JSON.parse(texts(o)[0]!)).toMatchObject({ slug: 'landing-kopi' });
+    const o = await c.callTool({ name: 'open_doc', arguments: { slug: 'landing-coffee' } });
+    expect(JSON.parse(texts(o)[0]!)).toMatchObject({ slug: 'landing-coffee' });
   });
 
   it('a publicOrigin that is not http(s) is ignored', async () => {
     const d = await fakeDaemon('javascript:alert(1)');
     const c = await connect(d.url);
-    const r = await c.callTool({ name: 'open_doc', arguments: { slug: 'landing-kopi' } });
+    const r = await c.callTool({ name: 'open_doc', arguments: { slug: 'landing-coffee' } });
     expect(texts(r).join('\n')).not.toContain(OPEN_IN_LAKAR_PREFIX);
   });
 });
