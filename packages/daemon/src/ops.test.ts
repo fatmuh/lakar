@@ -276,7 +276,7 @@ describe('POST /viewer/docs/:slug/ops', () => {
     }
   });
 
-  it('Origin guard: foreign → 403 without commit; the daemon's own origin → allowed', async () => {
+  it('Origin guard: foreign → 403 without commit; the daemon\'s own origin → allowed', async () => {
     const t = await setup();
     try {
       const { slug, board } = await t.create('Ops Origin');

@@ -159,7 +159,7 @@ describe('undo/redo agen', () => {
     }
   });
 
-  it('two agents: another agent's later step → CONFLICT naming the harness; each session only its own steps', async () => {
+  it('two agents: another agent\'s later step → CONFLICT naming the harness; each session only its own steps', async () => {
     const t = await server();
     try {
       await t.create('Two');

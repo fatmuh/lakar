@@ -214,7 +214,7 @@ describe('POST …/install', () => {
     const dir = join(t.home, '.config', 'opencode');
     await mkdir(dir, { recursive: true });
     const file = join(dir, 'opencode.jsonc');
-    const old = '{\n  // the user's chosen theme\n  "theme": "dark",\n  /* other servers */\n  "mcp": { "servers": { "other": { "type": "local" } } }\n}\n';
+    const old = '{\n  // the theme picked by the user\n  "theme": "dark",\n  /* other servers */\n  "mcp": { "servers": { "other": { "type": "local" } } }\n}\n';
     await writeFile(file, old);
     const r = await t.act('opencode', 'install');
     expect(r.json().data.state).toBe('installed');

@@ -338,7 +338,7 @@ describe('event tool call', () => {
     }
   });
 
-  it('execute with editId uses the failed snippet's description', async () => {
+  it('execute with editId uses the failed snippet\'s description', async () => {
     const { app, calls, post, session } = await setup();
     try {
       const sid = await session();

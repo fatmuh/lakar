@@ -49,7 +49,7 @@ async function setup() {
 }
 
 describe('FocusStore', () => {
-  it('per origin; last focus wins; null removes only that window's entry; isOpen; lastOrigin', () => {
+  it('per origin; last focus wins; null removes only that window\'s entry; isOpen; lastOrigin', () => {
     const f = new FocusStore();
     expect(f.current()).toBeUndefined();
     f.set('A', 'a');

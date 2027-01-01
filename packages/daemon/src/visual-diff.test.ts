@@ -225,7 +225,7 @@ async function setup() {
 }
 
 describe('POST /viewer/visual-diff', () => {
-  it('default = rev before the session's last write; since session = before the first write; regions + nodes; node scope; same rev', async () => {
+  it('default = rev before the session\'s last write; since session = before the first write; regions + nodes; node scope; same rev', async () => {
     const t = await setup();
     try {
       const s = await t.session();

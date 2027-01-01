@@ -303,8 +303,8 @@ describe('commentCount in /pages/tree and /inspect', () => {
   });
 });
 
-describe('execute on the session's active page', () => {
-  it('add(null, board) lands on the active page; place() avoids only that page's boards; without switch → first page', async () => {
+describe('execute on the session\'s active page', () => {
+  it('add(null, board) lands on the active page; place() avoids only that page\'s boards; without switch → first page', async () => {
     const t = await setup();
     try {
       const slug = await t.create('Target');

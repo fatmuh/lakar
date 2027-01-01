@@ -292,7 +292,7 @@ describe('route seleksi', () => {
     }
   });
 
-  it('rename/archive/delete drop the old slug's selection; a new daemon (restart) is empty', async () => {
+  it('rename/archive/delete drop the old slug\'s selection; a new daemon (restart) is empty', async () => {
     const t = await setup();
     try {
       const a = await t.create('Sel Lima');
