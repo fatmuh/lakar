@@ -1,36 +1,36 @@
 /// <reference lib="dom" />
-// Board hidup di canvas viewer (AD-6, editor-canvas story 3): dokumen ter-resolve (`resolveDocument`, AD-10) di-mount
-// dengan `mountBoard` @lakar/render ke shadow root per board. Deps render (face font + glyph ikon) diambil dari daemon
-// (`GET /viewer/render-deps`) dan di-cache per kunci; aset gambar dari `/assets/:hash` (origin sama).
-// Bukan `renderBoard`: cek ketat FONT_MISSING/ICON_UNKNOWN dan ukur tetap milik render daemon (acuan piksel PNG).
-// Font yang tidak dikenal tampil dengan fallback browser; ikon tanpa glyph tampil sebagai kotak kosong.
+// Live board on the viewer canvas (AD-6, editor-canvas story 3): the resolved document (`resolveDocument`, AD-10) is mounted
+// with `mountBoard` from @lakar/render into a shadow root per board. Render deps (font faces + icon glyphs) come from the daemon
+// (`GET /viewer/render-deps`) and are cached per key; image assets from `/assets/:hash` (same origin).
+// Not `renderBoard`: strict FONT_MISSING/ICON_UNKNOWN checks and measuring stay with the daemon render (PNG pixel reference).
+// Unknown fonts show with the browser fallback; icons without a glyph show as empty boxes.
 import { documentFaces, fontFaceInit, fontRequests, iconKey, iconRefs, motionSpecs, mountBoard, startMotion, usedFaces, type FontFaceSource } from '@lakar/render';
 import { ANIMATION_PRESETS, CUSTOM_ICON_LIB, customIconNames, type DocumentFonts, type IconGlyph, type ResolvedBoardNode, type ResolvedDocument, type ResolvedChildNode } from '@lakar/schema';
 import { viewerHost } from './host.js';
 
-/** Base URL aset gambar (sama dengan halaman render daemon). */
+/** Base URL of image assets (same as the daemon render page). */
 export const LIVE_ASSET_BASE = '/assets/';
-/** Batas tunggu face termuat sebelum mount (face lambat/rusak tidak menahan board). */
+/** Limit for waiting on faces to load before mounting (a slow/broken face does not hold the board). */
 export const FACE_WAIT_MS = 3000;
 
-/** Kunci deps satu board: font `family:weight:style`, ikon `lib/nama` (format query `/viewer/render-deps`). */
+/** Deps key of one board: font `family:weight:style`, icon `lib/name` (the `/viewer/render-deps` query format). */
 export type DepKeys = { fonts: string[]; icons: string[] };
 export type RenderDeps = { fonts: FontFaceSource[]; icons: IconGlyph[] };
-/** Respons `/viewer/render-deps` (bentuk sama dengan `RenderDepsResult` api.ts). */
+/** `/viewer/render-deps` response (same shape as `RenderDepsResult` in api.ts). */
 export type RenderDepsResult = RenderDeps & { missing: DepKeys };
 
 export const fontDepKey = (f: { family: string; weight: number; style: string }): string => `${f.family}:${f.weight}:${f.style}`;
 
 /** `fonts` = the document's own fonts (v26): their files come from the asset store, so they are not asked from lakard. */
 export function boardDepKeys(board: ResolvedBoardNode, fonts?: DocumentFonts): DepKeys {
-  // Ikon dokumen (v25) digambar dari dokumen itu sendiri; hanya ikon katalog yang diminta ke lakard.
+  // Document icons (v25) are drawn from the document itself; only catalog icons are requested from lakard.
   return { fonts: documentFaces(fontRequests(board), fonts, '').rest.map(fontDepKey), icons: iconRefs(board).filter((r) => r.lib !== CUSTOM_ICON_LIB).map((r) => iconKey(r.lib, r.icon)) };
 }
 
 /**
- * Cache deps per kunci lintas board dan dokumen. Kunci yang sedang diambil tidak diminta dua kali; kunci yang
- * gagal diambil (offline/5xx) dibuang dari cache sehingga mount berikutnya mencoba lagi. Kunci yang dilaporkan
- * `missing` oleh daemon di-cache sebagai kosong (tidak diminta ulang).
+ * Per-key deps cache across boards and documents. A key being fetched is not requested twice; a key that
+ * failed (offline/5xx) is dropped from the cache so the next mount tries again. Keys the daemon reports as
+ * `missing` are cached as empty (not requested again).
  */
 export class RenderDepsCache {
   readonly #fetch: (keys: DepKeys) => Promise<RenderDepsResult>;
@@ -41,7 +41,7 @@ export class RenderDepsCache {
     this.#fetch = fetcher;
   }
 
-  /** Deps untuk `keys`; kunci yang gagal diambil dilewati (hasil sebagian, `complete: false`). */
+  /** Deps for `keys`; keys that fail are skipped (partial result, `complete: false`). */
   async ensure(keys: DepKeys): Promise<RenderDeps & { complete: boolean }> {
     const fonts = [...new Set(keys.fonts)].filter((k) => !this.#fonts.has(k));
     const icons = [...new Set(keys.icons)].filter((k) => !this.#icons.has(k));
@@ -67,7 +67,7 @@ export class RenderDepsCache {
         return [];
       }
     };
-    // Promise diambil sebelum menunggu: entri gagal dibuang dari cache begitu ditolak.
+    // The promise is taken before waiting: a failed entry is dropped from the cache as soon as it is rejected.
     const fontPs = [...new Set(keys.fonts)].map((k) => this.#fonts.get(k));
     const iconPs = [...new Set(keys.icons)].map((k) => this.#icons.get(k));
     const outFonts = (await Promise.all(fontPs.map((p) => settle(p)))).flat();
@@ -76,7 +76,7 @@ export class RenderDepsCache {
   }
 }
 
-// FontFace per face (url + range) sekali per dokumen viewer; face gagal dibuang agar dicoba lagi.
+// FontFace per face (url + range) once per viewer document; failed faces are dropped so they are retried.
 const faces = new Map<string, FontFace>();
 /** Document font files that did not load, by asset id: loaded again once the file arrives (`repaintAssets`). */
 const missingFonts = new Map<string, FontFaceSource[]>();
@@ -133,8 +133,8 @@ export const boardFontDeps = (board: ResolvedBoardNode | undefined, fonts: Docum
   board && fonts ? documentFaces(fontRequests(board), fonts, '').faces.map((f) => [f.document?.cssFamily, fontFaceInit(f).key]) : [];
 
 /**
- * Gaya shadow root: lepas dari CSS aplikasi, setara halaman render daemon (`margin:0`, gaya UA). Board meng-clip
- * (`contain: paint`); node bebas (host `.free`) tidak — node yang diputar/berbayangan melewati kotak host-nya.
+ * Shadow root style: isolated from app CSS, equivalent to the daemon render page (`margin:0`, UA styles). Boards clip
+ * (`contain: paint`); free nodes (`.free` host) do not — rotated/shadowed nodes go past their host box.
  */
 const SHADOW_CSS =
   ':host{all:initial;display:block;contain:layout paint}:host(.free){contain:layout}.root{position:relative}' +
@@ -142,8 +142,8 @@ const SHADOW_CSS =
   ':host([data-lakar-scrolls]) .root{height:100%;overflow:hidden auto;overscroll-behavior:contain;scrollbar-width:none;outline:none}';
 
 /**
- * Mount board `boardId` dari dokumen ter-resolve ke shadow root `host` (dibuat sekali, open). Isi lama diganti.
- * Mengembalikan elemen board (`[data-lakar-id=boardId]`). Board tidak ada → exception dari `mountBoard`.
+ * Mount board `boardId` from the resolved document into shadow root `host` (created once, open). Old content is replaced.
+ * Returns the board element (`[data-lakar-id=boardId]`). Missing board → exception from `mountBoard`.
  */
 export function mountLive(host: HTMLElement, doc: ResolvedDocument, boardId: string, deps: RenderDeps, opts: { animationMode?: 'canvas' | 'present'; scrolls?: boolean } = {}): HTMLElement {
   const d = host.ownerDocument;
@@ -189,8 +189,8 @@ export const liveScroller = (host: HTMLElement | null | undefined): HTMLElement 
 
 
 /**
- * Muat ulang gambar `ids` yang tadinya gagal di semua board live (`arrived` dari file bersama). Browser tidak mencoba
- * lagi URL latar yang gagal, jadi URL-nya diberi query baru; mount berikutnya kembali memakai URL biasa.
+ * Reload images `ids` that failed earlier on all live boards (`arrived` of shared files). Browsers do not retry
+ * a failed background URL, so the URL gets a new query; the next mount uses the normal URL again.
  */
 export function repaintAssets(d: Document, ids: readonly string[]): void {
   for (const id of ids) {
@@ -208,7 +208,7 @@ export function repaintAssets(d: Document, ids: readonly string[]): void {
   }
 }
 
-// Pemutar animasi live: compiler CSS menangani load/hover/prototype; inView memakai satu observer per board.
+// Live animation player: the CSS compiler handles load/hover/prototype; inView uses one observer per board.
 const OBSERVER = Symbol('lakarAnimationObserver');
 const VISIBILITY_HOOK = Symbol('lakarAnimationVisibility');
 const PAUSES = new Set<HTMLStyleElement>();
@@ -230,7 +230,7 @@ const syncMotionPause = () => {
 
 export const getPlayMotion = () => userMotion;
 
-/** Toggle Play motion sesi viewer (tidak dipersist). */
+/** Play motion toggle of the viewer session (not persisted). */
 export function setPlayMotion(play: boolean): void {
   if (userMotion === play) return;
   userMotion = play;
@@ -238,13 +238,13 @@ export function setPlayMotion(play: boolean): void {
   for (const listener of MOTION_LISTENERS) listener();
 }
 
-/** Langganan state Play motion (dipakai menu zoom dan seksi Animation inspector). */
+/** Subscribe to the Play motion state (used by the zoom menu and the inspector Animation section). */
 export function subscribePlayMotion(listener: () => void): () => void {
   MOTION_LISTENERS.add(listener);
   return () => MOTION_LISTENERS.delete(listener);
 }
 
-/** Suppress animasi layer selama gestur edit agar transform sementara tidak melawan input pointer. */
+/** Suppress layer animations during an edit gesture so temporary transforms do not fight pointer input. */
 export function setEditMotionSuppressed(suppressed: boolean): void {
   editSuppressed = suppressed;
   syncMotionPause();
@@ -290,12 +290,12 @@ function installAnimationPlayback(host: HTMLElement, shadow: ShadowRoot, boardEl
 }
 
 /**
- * Sumber gambar board di canvas: DOM hidup hanya untuk versi terkini dengan dokumen termuat; pratinjau versi
- * (History) dan canvas tanpa dokumen memakai PNG (AD-6).
+ * Board image source on the canvas: live DOM only for the current version with a loaded document; version
+ * preview (History) and a canvas without a document use PNG (AD-6).
  */
 export const boardSource = (hasDoc: boolean, previewing: boolean): 'live' | 'snapshot' => (hasDoc && !previewing ? 'live' : 'snapshot');
 
-/** Nama keyframes custom yang direferensikan board (rekursif; urutan dokumen, unik). */
+/** Names of custom keyframes referenced by a board (recursive; document order, unique). */
 export function boardKeyframeRefs(board: ResolvedBoardNode | undefined): string[] {
   const out: string[] = [];
   const seen = new Set<string>();
@@ -312,7 +312,7 @@ export function boardKeyframeRefs(board: ResolvedBoardNode | undefined): string[
   return out;
 }
 
-/** Subset tabel keyframes yang memengaruhi board; edit keyframes lain tidak memicu mount ulang. */
+/** Subset of the keyframes table affecting a board; editing other keyframes does not remount it. */
 export function boardKeyframeDeps(board: ResolvedBoardNode | undefined, keyframes: unknown): unknown {
   if (!board || typeof keyframes !== 'object' || keyframes === null) return null;
   const table = keyframes as Record<string, unknown>;
@@ -330,7 +330,7 @@ export const followsScroll = (board: ResolvedBoardNode): boolean => someNode(boa
 /** Whether the board has something to play: an animation, or an interaction that runs in place (`interactive`). */
 export const playable = (board: ResolvedBoardNode, interactive: (id: string) => boolean): boolean => someNode(board as unknown as MotionNode, (n) => !!n.animations?.length || interactive(n.id));
 
-/** Ikon dokumen yang dipakai board; ganti SVG sebuah ikon me-mount ulang hanya board yang memakainya. */
+/** Document icons used by a board; replacing an icon's SVG remounts only the boards using it. */
 export const boardIconDeps = (board: ResolvedBoardNode | undefined, icons: Readonly<Record<string, unknown>> | undefined): unknown =>
   board && icons ? customIconNames(board).map((n) => icons[n] ?? null) : [];
 

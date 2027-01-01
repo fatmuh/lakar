@@ -1,35 +1,35 @@
-// Model panel Theme (epic token-tema story 3, desain 07 Theme & tokens): daftar token per jenis, sel nilai per mode,
-// dan pembangun op route ops viewer (AD-7) untuk ubah/tambah/ganti nama/hapus token, tambah/ganti nama mode, dan
-// themeMode board (AD-11). Murni: masukan = kepala dokumen tersimpan; keluaran = DocOp[] (kosong = tanpa perubahan)
-// atau pesan error Inggris siap UI. Validasi nilai memakai skema yang sama dengan core (`isTokenValueOf`).
+// Theme panel model (tokens-theme epic story 3, design 07 Theme & tokens): token list per kind, value cells per mode,
+// and viewer ops route (AD-7) op builders to change/add/rename/delete tokens, add/rename modes, and
+// board themeMode (AD-11). Pure: input = stored document head; output = DocOp[] (empty = no change)
+// or a UI-ready English error message. Value validation uses the same schema as core (`isTokenValueOf`).
 import { findTokenUses, isTokenValueOf, MODE_NAME_PATTERN, TOKEN_NAME_PATTERN, TOKEN_TYPES, type DocOp, type TokenType } from '@lakar/schema';
 import { opsFor, type DesignTarget } from './designModel.js';
 import { formatNumber, isTokenRef, parseHex, parseNumber, sameValue } from './designValues.js';
-/** Nama ikon viewer (icons.tsx) yang dipakai panel Theme; tanpa impor icons.tsx agar modul tetap murni (tanpa JSX). */
+/** Viewer icon names (icons.tsx) used by the Theme panel; no icons.tsx import so the module stays pure (no JSX). */
 export type ThemeIcon = 'palette' | 'squareDashed' | 'moveHorizontal' | 'box' | 'monitorSmartphone' | 'type' | 'bold' | 'aLargeSmall' | 'pilcrow' | 'space' | 'sun' | 'moon' | 'contrast';
 
 export type TokenDefLike = { type: TokenType; value: string | number; modes?: Record<string, string | number> };
 export type TokenMap = Readonly<Record<string, TokenDefLike>>;
-/** Bagian dokumen tersimpan yang dibaca panel Theme. */
+/** Part of the stored document the Theme panel reads. */
 export type ThemeDoc = {
   tokens?: TokenMap | undefined;
   tokenModes?: readonly string[] | undefined;
   pages: readonly { children: readonly Record<string, unknown>[] }[];
 };
-/** Hasil pembangun op: ops (kosong = tanpa perubahan) + label History, atau error untuk ditampilkan. */
+/** Op builder result: ops (empty = no change) + History label, or an error to show. */
 export type Built = { ops: DocOp[]; label: string } | { error: string };
 
 export type TypeMeta = {
   label: string;
-  /** Nama ikon viewer (icons.tsx). */
+  /** Viewer icon name (icons.tsx). */
   icon: ThemeIcon;
-  /** Prefiks nama token baru bila jenis ini belum punya token. */
+  /** New token name prefix when this kind has no token yet. */
   prefix: string;
   initial: string | number;
-  /** Teks sel → nilai sah, atau undefined. */
+  /** Cell text → valid value, or undefined. */
   parse: (text: string) => string | number | undefined;
   format: (v: unknown) => string;
-  /** Kata untuk teks hapus ("plain color"). */
+  /** Word for the delete text ("plain color"). */
   plain: string;
 };
 
@@ -48,7 +48,7 @@ export const TYPE_META: Record<TokenType, TypeMeta> = {
   letterSpacing: { label: 'Letter spacing', icon: 'space', prefix: 'font.letter-spacing', initial: 0, parse: (t) => parseNumber(t), format: num, plain: 'number' },
 };
 
-/** Teks sel → nilai sah untuk tipe (skema v3), atau undefined. */
+/** Cell text → valid value for the type (schema v3), or undefined. */
 export function parseTokenValue(type: TokenType, text: string): string | number | undefined {
   const v = TYPE_META[type].parse(text);
   return v !== undefined && isTokenValueOf(type, v) ? v : undefined;
@@ -60,15 +60,15 @@ export const typeCounts = (tokens: TokenMap = {}): Record<TokenType, number> => 
   return out;
 };
 
-/** Jenis awal panel: jenis pertama yang punya token, selain itu color. */
+/** Initial panel kind: the first kind that has tokens, otherwise color. */
 export const firstType = (tokens: TokenMap = {}): TokenType => TOKEN_TYPES.find((t) => Object.values(tokens).some((d) => d.type === t)) ?? 'color';
 
-/** Grup = nama tanpa segmen terakhir ('' untuk nama satu segmen). */
+/** Group = name without the last segment ('' for single-segment names). */
 export const groupOf = (name: string) => (name.includes('.') ? name.slice(0, name.lastIndexOf('.')) : '');
 
 export type TokenGroup = { group: string; rows: { name: string; def: TokenDefLike }[] };
 
-/** Token jenis `type` yang namanya memuat `filter`, dikelompokkan per grup (urut kemunculan di dokumen). */
+/** Tokens of kind `type` whose name contains `filter`, grouped (in document appearance order). */
 export function tokenGroups(tokens: TokenMap = {}, type: TokenType, filter = ''): TokenGroup[] {
   const q = filter.trim().toLowerCase();
   const out: TokenGroup[] = [];
@@ -89,7 +89,7 @@ export function tokenGroups(tokens: TokenMap = {}, type: TokenType, filter = '')
 
 const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`;
 
-/** Badge header: "48 tokens · 2 modes" (tanpa mode: "48 tokens"). */
+/** Header badge: "48 tokens · 2 modes" (no modes: "48 tokens"). */
 export const countLabel = (tokens: TokenMap = {}, modes: readonly string[] = []) =>
   `${plural(Object.keys(tokens).length, 'token')}${modes.length ? ` · ${plural(modes.length, 'mode')}` : ''}`;
 
@@ -99,7 +99,7 @@ export const modeLabel = (m: string) => {
   return s.charAt(0).toUpperCase() + s.slice(1);
 };
 
-/** Teks input mode → nama mode sah (huruf kecil, spasi → `-`), atau undefined. */
+/** Mode input text → valid mode name (lowercase, space → `-`), or undefined. */
 export function modeSlug(text: string): string | undefined {
   const s = text
     .trim()
@@ -113,7 +113,7 @@ export function modeSlug(text: string): string | undefined {
   return s && MODE_NAME_PATTERN.test(s) ? s : undefined;
 }
 
-/** Nilai sel: kolom default (`mode` undefined atau mode pertama) = `value`; mode lain = `modes[m]` atau diwarisi. */
+/** Cell value: default column (`mode` undefined or the first mode) = `value`; other modes = `modes[m]` or inherited. */
 export function cellOf(def: TokenDefLike, mode: string | undefined, modes: readonly string[] = []): { value: string | number; inherited: boolean } {
   if (mode === undefined || mode === modes[0]) return { value: def.value, inherited: false };
   if (def.modes && Object.hasOwn(def.modes, mode)) return { value: def.modes[mode]!, inherited: false };
@@ -122,10 +122,10 @@ export function cellOf(def: TokenDefLike, mode: string | undefined, modes: reado
 
 const clone = (d: TokenDefLike): TokenDefLike => ({ type: d.type, value: d.value, ...(d.modes ? { modes: { ...d.modes } } : {}) });
 
-/**
+/** Edit one cell. `mode` undefined/first mode = `value`; empty text in another mode = delete `modes[mode]`.
  * Edit satu sel. `mode` undefined/mode pertama = `value`; teks kosong di mode lain = hapus `modes[mode]`.
  * Nilai tidak sah → error; tanpa perubahan → ops kosong.
- */
+ * Invalid value → error; no change → empty ops.
 export function setCellOps(tokens: TokenMap = {}, name: string, mode: string | undefined, text: string, modes: readonly string[] = []): Built {
   const def = tokens[name];
   if (!def) return { error: `Token ${name} no longer exists.` };
@@ -144,7 +144,7 @@ export function setCellOps(tokens: TokenMap = {}, name: string, mode: string | u
   return { ops: [{ op: 'setTokens', tokens: { [name]: next } }], label: `Change token ${name}` };
 }
 
-/** Pesan error nama token (bentuk/panjang/dipakai), atau undefined bila sah dan bebas. */
+/** Token name error message (form/length/in use), or undefined when valid and free. */
 export function tokenNameError(tokens: TokenMap = {}, name: string, self?: string): string | undefined {
   if (!name) return 'Enter a token name.';
   if (name.length > 64) return 'Token names are at most 64 characters.';
@@ -153,7 +153,7 @@ export function tokenNameError(tokens: TokenMap = {}, name: string, self?: strin
   return undefined;
 }
 
-/** Nama draf token baru: `<prefiks grup token pertama jenis itu | prefiks default>.new`, unik dengan `-2`, `-3`, … */
+/** Draft name of a new token: `<group prefix of the first token of that kind | default prefix>.new`, unique with `-2`, `-3`, … */
 export function newTokenName(tokens: TokenMap = {}, type: TokenType): string {
   const first = Object.entries(tokens).find(([, d]) => d.type === type)?.[0];
   const prefix = (first && groupOf(first)) || TYPE_META[type].prefix;
@@ -177,11 +177,11 @@ export function renameTokenOps(tokens: TokenMap = {}, from: string, rawTo: strin
   return { ops: [{ op: 'renameToken', from, to }], label: `Rename token ${from} to ${to}` };
 }
 
-/** Mode efektif board (AD-11): `themeMode` ?? mode pertama; dokumen tanpa mode → undefined. Satu sumber untuk Viewer. */
+/** Effective board mode (AD-11): `themeMode` ?? the first mode; a document without modes → undefined. One source for Viewer. */
 export const effectiveMode = (board: Readonly<Record<string, unknown>> | undefined, modes: readonly string[] | undefined): string | undefined =>
   (typeof board?.themeMode === 'string' ? board.themeMode : undefined) ?? modes?.[0];
 
-/** Node (id) yang memakai token `name` beserta mode efektif board pemiliknya. */
+/** Nodes (ids) using token `name` with the effective mode of the owning board. */
 function usersOf(doc: ThemeDoc, name: string): { id: string; node: Record<string, unknown>; mode: string | undefined; props: Set<string> }[] {
   const out = new Map<string, { id: string; node: Record<string, unknown>; mode: string | undefined; props: Set<string> }>();
   for (const use of findTokenUses(doc.pages)) {
@@ -203,10 +203,10 @@ function usersOf(doc: ThemeDoc, name: string): { id: string; node: Record<string
   return [...out.values()];
 }
 
-/** Jumlah layer (node unik) yang memakai token. */
+/** Number of layers (unique nodes) using a token. */
 export const tokenUsage = (doc: ThemeDoc, name: string) => usersOf(doc, name).length;
 
-/** Jumlah layer pemakai semua token sekaligus (satu kali jalan pohon; kunci node = path-nya). */
+/** Number of layers using all tokens at once (one tree walk; node key = its path). */
 export function usageCounts(doc: ThemeDoc): Map<string, number> {
   const nodes = new Map<string, Set<string>>();
   for (const use of findTokenUses(doc.pages)) {
@@ -218,7 +218,7 @@ export function usageCounts(doc: ThemeDoc): Map<string, number> {
   return new Map([...nodes].map(([k, v]) => [k, v.size]));
 }
 
-/** Ganti setiap ref `{$token: name}` di `v` dengan `literal` (salinan baru). */
+/** Replace every `{$token: name}` ref in `v` with `literal` (new copy). */
 function detach(v: unknown, name: string, literal: unknown): unknown {
   if (isTokenRef(v)) return v.$token === name ? literal : v;
   if (Array.isArray(v)) return v.map((x) => detach(x, name, literal));
@@ -226,7 +226,7 @@ function detach(v: unknown, name: string, literal: unknown): unknown {
   return v;
 }
 
-/** Hapus token: setiap pemakai di-detach ke nilai mode efektif board-nya (AD-11), lalu token dihapus; satu commit. */
+/** Delete a token: every user is detached to its board's effective mode value (AD-11), then the token is removed; one commit. */
 export function deleteTokenOps(doc: ThemeDoc, name: string): Built {
   const def = doc.tokens?.[name];
   if (!def) return { error: `Token ${name} no longer exists.` };
@@ -250,7 +250,7 @@ export function addModeOps(doc: ThemeDoc, text: string): Built {
   return { ops: [{ op: 'setTokenModes', modes: next }], label: `Add mode ${mode}` };
 }
 
-/** Ganti nama mode: daftar mode, kunci `modes` setiap token, dan `themeMode` board — satu commit. */
+/** Rename a mode: mode list, `modes` keys of every token, and board `themeMode` — one commit. */
 export function renameModeOps(doc: ThemeDoc, from: string, text: string): Built {
   const modes = doc.tokenModes ?? [];
   if (!modes.includes(from)) return { error: `Mode ${modeLabel(from)} no longer exists.` };
@@ -277,7 +277,7 @@ export function readThemeMode(targets: readonly DesignTarget[], modes: readonly 
   return set.size === 1 ? [...set][0] : undefined;
 }
 
-/** Pilih mode untuk board terpilih: mode pertama = hapus `themeMode` (default), lainnya = nama mode. */
+/** Pick the mode of the selected board: first mode = remove `themeMode` (default), others = mode name. */
 export const themeModeOps = (targets: readonly DesignTarget[], mode: string, modes: readonly string[]): DocOp[] =>
   opsFor(targets, () => ({ themeMode: mode === modes[0] ? null : mode }));
 

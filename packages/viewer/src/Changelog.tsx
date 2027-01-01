@@ -1,9 +1,9 @@
-// Settings → Changelog (spec-changelog-screen; design/changelog.pen board nb2h4 stable, hwguQ nightly, rvDva
-// update tersedia, PSwbJ state, G94iy daftar panjang, ay0Rc spesifikasi). Riwayat rilis dari lakard
-// `GET /viewer/changelog?channel=…` (lakard yang memanggil GitHub, viewer tidak). Segmented Stable | Nightly di
-// toolbar yang pin saat scroll + chip "Installed <versi>" + tombol GitHub; tab awal = kanal build terpasang.
-// Tiap tab memuat dan menyimpan datanya sendiri: error di Nightly tidak menyentuh daftar Stable yang sudah tampil.
-// Halaman ini tidak pernah memasang update — kartu status menyerahkan ke Settings → Updates.
+// Settings → Changelog (spec-changelog-screen; design/changelog.pen boards nb2h4 stable, hwguQ nightly, rvDva
+// update available, PSwbJ states, G94iy long list, ay0Rc specification). Release history from lakard
+// `GET /viewer/changelog?channel=…` (lakard calls GitHub, the viewer does not). Stable | Nightly segmented control in a
+// toolbar that pins on scroll + "Installed <version>" chip + GitHub button; initial tab = the installed build's channel.
+// Each tab loads and keeps its own data: an error in Nightly does not touch the Stable list already shown.
+// This page never installs updates — the status card hands off to Settings → Updates.
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react';
 import { api, type ChangelogChannel, type ChangelogData, type ChangelogRelease } from './api';
 import { BADGE_LABEL, changeCount, dotState, formatReleaseDate, formatTime, isoTooltip, MAX_CHANGES, nightlyOpenByDefault, PAGE_SIZE, relativeDay, sameVersion, stableMarkers } from './changelogFormat';
@@ -19,10 +19,10 @@ const CHANNELS: { id: ChangelogChannel; label: string }[] = [
   { id: 'nightly', label: 'Nightly' },
 ];
 
-/** State per tab: `data` = respons terakhir lakard; `failed` = request ke lakard sendiri gagal (offline / daemon lama). */
+/** Per-tab state: `data` = lakard's last response; `failed` = the request to lakard itself failed (offline / old daemon). */
 type TabState = { data?: ChangelogData; failed?: boolean; loading: boolean };
 
-/** Tautan eksternal: di desktop dibuka lewat browser sistem (window.open no-op di webview). */
+/** External link: on desktop opened in the system browser (window.open is a no-op in the webview). */
 function ExternalLink({ href, className, children, label }: { href: string; className?: string; children: ReactNode; label?: string }) {
   return (
     <a
@@ -43,7 +43,7 @@ function ExternalLink({ href, className, children, label }: { href: string; clas
   );
 }
 
-/** Kartu status (board nb2h4 / rvDva): memakai state updater; hanya Updates yang mengunduh/memasang. */
+/** Status card (board nb2h4 / rvDva): uses the updater state; only Updates downloads/installs. */
 function StatusCard({ s, channel }: { s: UpdateState; channel: ChangelogChannel }) {
   useNow(30_000);
   const checked = s.checkedAt ? ` Checked ${relativeTime(s.checkedAt)}.` : '';
@@ -116,7 +116,7 @@ function StatusCard({ s, channel }: { s: UpdateState; channel: ChangelogChannel 
   );
 }
 
-/** Baris info saat tab ≠ kanal update pengguna (board PSwbJ e: "Browse ≠ subscribe"). */
+/** Info line when the tab ≠ the user's update channel (board PSwbJ e: "Browse ≠ subscribe"). */
 function ChannelInfo({ subscribed }: { subscribed: ChangelogChannel }) {
   return (
     <div className="cl-info" role="note">
@@ -167,7 +167,7 @@ function EmptyState({ icon, title, body, children }: { icon: 'wifiOff' | 'tag' |
   );
 }
 
-/** Satu grup rilis: dot rail + header (versi, pill, tanggal) + baris meta + kartu entri. */
+/** One release group: rail dot + header (version, pill, date) + meta line + entry cards. */
 function ReleaseGroup({
   r,
   channel,
@@ -262,7 +262,7 @@ function ReleaseGroup({
   );
 }
 
-/** Penanda tipis "vX stable released · tanggal" di antara nightly (konteks saja, notes tetap di tab Stable). */
+/** Thin "vX stable released · date" marker between nightlies (context only, notes stay on the Stable tab). */
 function StableMarker({ r }: { r: ChangelogRelease }) {
   return (
     <div className="cl-marker">
@@ -324,14 +324,14 @@ export function Changelog({ initialChannel }: { initialChannel?: ChangelogChanne
   const installed = desktop ? s.appVersion : undefined;
   const installedChannel: ChangelogChannel | undefined = installed ? (isNightlyVersion(installed) ? 'nightly' : 'stable') : undefined;
   const [channel, setChannel] = useState<ChangelogChannel>(initialChannel ?? installedChannel ?? 'stable');
-  /** Pengguna sudah memilih tab sendiri (atau deep link) → versi aplikasi yang termuat belakangan tidak memindah tab. */
+  /** The user has picked a tab (or deep link) → an app version loaded later does not move the tab. */
   const chosen = useRef(initialChannel !== undefined);
   const [tabs, setTabs] = useState<Record<ChangelogChannel, TabState>>({ stable: { loading: false }, nightly: { loading: false } });
   const [pinned, setPinned] = useState(false);
   const sentinel = useRef<HTMLDivElement>(null);
   const toolbar = useRef<HTMLDivElement>(null);
 
-  // Versi aplikasi dimuat async (initUpdates): tab awal mengikuti kanal build terpasang begitu diketahui.
+  // The app version loads asynchronously (initUpdates): the initial tab follows the installed build channel once known.
   useEffect(() => {
     if (!chosen.current && installedChannel) setChannel(installedChannel);
   }, [installedChannel]);
@@ -340,7 +340,7 @@ export function Changelog({ initialChannel }: { initialChannel?: ChangelogChanne
     setTabs((t) => ({ ...t, [ch]: { ...t[ch], loading: true } }));
     api.changelog(ch, refresh).then(
       (data) => setTabs((t) => ({ ...t, [ch]: { data, loading: false } })),
-      // Request ke lakard gagal: daftar yang sudah tampil tetap dipertahankan.
+      // Request to lakard failed: the list already shown is kept.
       () => setTabs((t) => ({ ...t, [ch]: { ...t[ch], failed: true, loading: false } })),
     );
   }, []);
@@ -349,12 +349,12 @@ export function Changelog({ initialChannel }: { initialChannel?: ChangelogChanne
   useEffect(() => {
     if (!tab.data && !tab.loading && !tab.failed) load(channel);
   }, [channel, tab.data, tab.loading, tab.failed, load]);
-  // Penanda stable di tab Nightly butuh daftar stable (dimuat sekali, diam bila gagal).
+  // The stable marker on the Nightly tab needs the stable list (loaded once, silent on failure).
   useEffect(() => {
     if (channel === 'nightly' && !tabs.stable.data && !tabs.stable.loading && !tabs.stable.failed) load('stable');
   }, [channel, tabs.stable, load]);
 
-  // Toolbar pin: sentinel di atasnya keluar layar → bayangan + garis bawah.
+  // Pinned toolbar: the sentinel above it leaves the screen → shadow + bottom line.
   useEffect(() => {
     const el = sentinel.current;
     if (!el || typeof IntersectionObserver === 'undefined') return;
@@ -366,7 +366,7 @@ export function Changelog({ initialChannel }: { initialChannel?: ChangelogChanne
   const switchTo = (ch: ChangelogChannel) => {
     chosen.current = true;
     setChannel(ch);
-    // Ganti tab kembali ke atas daftar bila toolbar sedang pin.
+    // Switching tabs scrolls back to the top of the list when the toolbar is pinned.
     if (pinned) sentinel.current?.scrollIntoView?.({ block: 'start' });
   };
   const onKey = (e: KeyboardEvent) => {

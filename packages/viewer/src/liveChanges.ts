@@ -1,7 +1,7 @@
-// Perubahan agen yang tampil live (epic agen-di-canvas story 3, desain bagian 06 "Agent on canvas"). Murni, tanpa
-// DOM dan tanpa IO: rebase gestur lokal ke geometri sesudah board di-mount ulang (AD-7: commit tetap di atas rev
-// terbaru), pelepasan pratinjau tertahan per rev, pembersihan seleksi dari node yang dihapus, target undo yang
-// hilang (AD-8) dan teks toast "Undo skipped", serta turunan Activity (baris commit agen, seleksi dibaca agen).
+// Agent changes shown live (agent-on-canvas epic story 3, design section 06 "Agent on canvas"). Pure, no
+// DOM and no IO: rebasing a local gesture onto the geometry after a board remount (AD-7: the commit still goes on the latest
+// rev), releasing held previews per rev, pruning deleted nodes from the selection, missing undo targets
+// (AD-8) and the "Undo skipped" toast text, plus Activity derivations (agent commit row, selection read by an agent).
 import type { DocOp } from '@lakar/schema';
 import { callEndMs, harnessLabel, whoOf, type ActivityCall, type SessionView } from './activity.js';
 import { resizeBox, unionBox, type Box, type GeoNode, type Handle, type Point } from './gesture.js';
@@ -9,8 +9,8 @@ import { resizeBox, unionBox, type Box, type GeoNode, type Handle, type Point } 
 type GeoIndex = ReadonlyMap<string, GeoNode>;
 
 /**
- * Node gestur dicari ulang per id di geometri baru (x/y tersimpan dan kotak terbaru); node yang hilang atau tidak
- * lolos `keep` dibuang. Urutan asal dipertahankan.
+ * Gesture nodes are looked up again by id in the new geometry (stored x/y and latest box); missing nodes or ones not
+ * passing `keep` are dropped. Original order kept.
  */
 export function rebaseNodes(nodes: readonly GeoNode[], index: GeoIndex, keep: (n: GeoNode) => boolean = () => true): GeoNode[] {
   return nodes.flatMap((n) => {
@@ -20,8 +20,8 @@ export function rebaseNodes(nodes: readonly GeoNode[], index: GeoIndex, keep: (n
 }
 
 /**
- * Resize sesudah mount ulang: anggota dicari ulang, `from` = gabungan kotak baru, `to` = `from` + Δ pointer (tanpa Δ
- * = belum bergerak). Semua anggota hilang → undefined (gestur batal).
+ * Resize after a remount: members are looked up again, `from` = union of the new boxes, `to` = `from` + pointer Δ (no Δ
+ * = not moved yet). All members gone → undefined (gesture cancelled).
  */
 export function rebaseResize(members: readonly GeoNode[], index: GeoIndex, handle: Handle, delta: Point | undefined): { members: GeoNode[]; from: Box; to: Box } | undefined {
   const next = rebaseNodes(members, index);
@@ -30,21 +30,21 @@ export function rebaseResize(members: readonly GeoNode[], index: GeoIndex, handl
   return { members: next, from, to: delta ? resizeBox(from, handle, delta.x, delta.y) : from };
 }
 
-/** Node reorder sesudah mount ulang: harus masih ada, masih anak flow, dan punya parent. */
+/** Reorder node after a remount: must still exist, still be a flow child, and have a parent. */
 export function rebaseReorderNode(node: GeoNode, index: GeoIndex): GeoNode | undefined {
   const n = index.get(node.id);
   return n && !n.absolute && n.parentId ? n : undefined;
 }
 
-/** Jejak pratinjau tertahan: hitungan mount tiap board tersentuh saat ditahan/diterapkan ulang, dan rev commit. */
+/** Trace of a held preview: mount count of each touched board when held/re-applied, and the commit rev. */
 export type HeldTrack = { mounts: Readonly<Record<string, number>>; rev?: number | undefined };
 
 /**
- * Nasib pratinjau tertahan sesudah commit:
- * - `release`: setiap board tersentuh sudah di-mount dari dokumen ber-rev ≥ rev commit, atau board sudah hilang;
- * - `reapply`: ada board yang di-mount ulang dari dokumen lebih lama (mis. commit agen yang tiba duluan) → DOM
- *   pratinjau sudah diganti, terapkan ulang;
- * - `keep`: belum ada yang berubah.
+ * Fate of a preview held after a commit:
+ * - `release`: every touched board has been mounted from a document with rev ≥ the commit rev, or the board is gone;
+ * - `reapply`: a board was remounted from an older document (e.g. an agent commit arrived first) → the preview DOM
+ *   was replaced, apply it again;
+ * - `keep`: nothing has changed yet.
  */
 export function heldStatus(h: HeldTrack, mounts: Readonly<Record<string, number>>, mountRevs: Readonly<Record<string, number>>, boardIds: ReadonlySet<string>): 'keep' | 'reapply' | 'release' {
   let reapply = false;
@@ -59,9 +59,9 @@ export function heldStatus(h: HeldTrack, mounts: Readonly<Record<string, number>
 }
 
 /**
- * Seleksi sesudah dokumen terkini berganti: id yang ada di dokumen sebelumnya tetapi hilang di dokumen baru dibuang
- * (dihapus agen atau jendela lain). Id yang belum pernah ada (node baru yang dipilih sebelum dokumennya termuat)
- * dibiarkan. Tidak berubah → array yang sama.
+ * Selection after the current document changes: ids present in the previous document but gone in the new one are dropped
+ * (deleted by the agent or another window). Ids never seen (new nodes selected before their document loads)
+ * are kept. Unchanged → the same array.
  */
 export function pruneSelection(selection: readonly string[], prevHas: (id: string) => boolean, nextHas: (id: string) => boolean): readonly string[] {
   const next = selection.filter((id) => nextHas(id) || !prevHas(id));
@@ -69,8 +69,8 @@ export function pruneSelection(selection: readonly string[], prevHas: (id: strin
 }
 
 /**
- * Id yang dirujuk op (`id`, `parentId`; rujukan `@ref` dilewati) tetapi tidak ada di dokumen terkini, urut pertama.
- * Id yang dibuat entri itu sendiri (`node.id` pada add/insert/replace, mis. invers ungroup) bukan target yang hilang.
+ * Ids referenced by ops (`id`, `parentId`; `@ref` references skipped) that are not in the current document, first one first.
+ * Ids created by the entry itself (`node.id` on add/insert/replace, e.g. the inverse of ungroup) are not missing targets.
  */
 export function missingTargets(ops: readonly DocOp[], has: (id: string) => boolean): string[] {
   const out: string[] = [];
@@ -94,7 +94,7 @@ export function missingTargets(ops: readonly DocOp[], has: (id: string) => boole
   return out;
 }
 
-/** Teks toast "Undo skipped" (desain Toast r69qO). */
+/** "Undo skipped" toast text (Toast design r69qO). */
 export function undoSkippedText(dir: 'undo' | 'redo', agent: string | undefined, name: string | undefined): { title: string; description: string } {
   const verb = dir === 'undo' ? 'undone' : 'redone';
   const title = dir === 'undo' ? 'Undo skipped' : 'Redo skipped';
@@ -107,8 +107,8 @@ export function undoSkippedText(dir: 'undo' | 'redo', agent: string | undefined,
 const committed = (c: ActivityCall) => c.tool === 'execute' && (c.status === 'done' || c.status === 'warning') && typeof c.rev === 'number';
 
 /**
- * Nama harness dengan execute sukses terbaru pada dokumen ini (pelaku terdekat untuk toast undo). `since` (ms): hanya
- * execute yang selesai sesudah edit pengguna dicatat; tanpa itu (mis. node dihapus jendela lain) → undefined.
+ * Harness name of the latest successful execute on this document (the nearest actor for the undo toast). `since` (ms): only
+ * executes that finished after the user's edit are counted; without it (e.g. node deleted by another window) → undefined.
  */
 export function lastAgentLabel(views: readonly SessionView[], since = -Infinity): string | undefined {
   let best: { at: number; label: string } | undefined;
@@ -126,9 +126,9 @@ export function lastAgentLabel(views: readonly SessionView[], since = -Infinity)
 export type StepFailure = { transient: boolean; message?: string | undefined };
 
 /**
- * Toast "Undo skipped" untuk undo/redo yang ditolak daemon (AD-8): setiap penolakan permanen (4xx) membuang entri dan
- * memakai toast ini; gagal sementara → undefined (toast lama, entri kembali). Nama = target op yang hilang dari dokumen
- * terkini, atau (dokumen belum termuat ulang) target yang disebut pesan error; agen dari `lastAgentLabel`.
+ * "Undo skipped" toast for an undo/redo rejected by the daemon (AD-8): every permanent rejection (4xx) drops the entry and
+ * uses this toast; a temporary failure → undefined (old toast, the entry goes back). Name = the op target missing from the current
+ * document, or (document not reloaded yet) the target named by the error message; agent from `lastAgentLabel`.
  */
 export function undoSkippedFor(
   dir: 'undo' | 'redo',
@@ -147,27 +147,27 @@ export function undoSkippedFor(
 }
 
 /**
- * Agent Commit Row (desain b53rG): call terbaru sebuah sesi berupa execute sukses ber-rev. Meta `rev N · K nodes
- * changed`; `locate` = node utama (dibuat lebih dulu, lalu node berubah), atau board pertama.
+ * Agent Commit Row (design b53rG): the latest call of a session that is a successful execute with a rev. Meta `rev N · K nodes
+ * changed`; `locate` = the main node (created first, then changed nodes), or the first board.
  */
 export function commitRow(call: ActivityCall | undefined): { meta: string; locate: string | undefined } | undefined {
-  // Execute dengan temuan check (status warning) tetap Tool Call Row biasa supaya peringatannya terlihat.
+  // An execute with check findings (warning status) stays a plain Tool Call Row so its warning is visible.
   if (!call || !committed(call) || call.status !== 'done') return undefined;
   const n = call.nodes;
   const meta = n !== undefined ? `rev ${call.rev} · ${n} node${n === 1 ? '' : 's'} changed` : `rev ${call.rev}`;
-  // Node utama: dibuat lebih dulu, lalu node berubah yang bukan board, lalu board pertama.
+  // Main node: created first, then a changed node that is not a board, then the first board.
   const boards = new Set(call.boards ?? []);
   const bounds = Object.keys(call.bounds ?? {});
   const locate = call.created?.find((id) => bounds.includes(id) && !boards.has(id)) ?? bounds.find((id) => !boards.has(id)) ?? call.boards?.[0] ?? bounds[0];
   return { meta, locate };
 }
 
-/** `get_selection` selesai terbaru sesi ini (baris konteks "… read your selection"). */
+/** This session's latest finished `get_selection` (context line "… read your selection"). */
 export function selectionRead(view: SessionView): ActivityCall | undefined {
   return view.calls.find((c) => c.tool === 'get_selection' && c.status === 'done');
 }
 
-/** Label badge canvas (desain RGOYW): `Selection shared with agents · {primer}` (+N untuk sisanya). */
+/** Canvas badge label (design RGOYW): `Selection shared with agents · {primary}` (+N for the rest). */
 export function shareBadgeText(primary: string | undefined, count: number): string {
   if (!primary) return 'Selection shared with agents';
   return `Selection shared with agents · ${primary}${count > 1 ? ` +${count - 1}` : ''}`;
