@@ -567,7 +567,7 @@ const expiryText = (iso: string): string => {
 };
 
 /** Invite link per role (owner only): created on request, can be replaced or turned off. */
-function InviteLink({ team, server, version }: { team: Team; server: string | undefined; /** Naik = daftar undangan di server bisa berubah. */ version: number }) {
+function InviteLink({ team, server, version }: { team: Team; server: string | undefined; /** Up = the server's invite list may have changed. */ version: number }) {
   const [invites, setInvites] = useState<TeamInvite[] | undefined>(undefined);
   const [role, setRole] = useState<TeamInviteRole>('editor');
   const [busy, setBusy] = useState(false);

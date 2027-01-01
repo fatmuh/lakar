@@ -1,5 +1,5 @@
-// Model murni seksi Animation inspector (spec-animation-inspector): transformasi daftar `animations` node dan
-// keyframes typed v17 menjadi DocOp. Tidak ada React/DOM; timeline masa depan dapat memakai pembangun yang sama.
+// Pure model of the inspector Animation section (spec-animation-inspector): transforms a node's `animations` list and
+// typed v17 keyframes into DocOps. No React/DOM; a future timeline can use the same builders.
 import {
   ANIMATION_PRESETS,
   KEYFRAME_NAME_PATTERN,
@@ -22,22 +22,22 @@ import { sameValue } from './designValues.js';
 export type KeyframesTable = Record<string, KeyframesDefType>;
 export type Mixed<T> = { mixed: true } | { mixed: false; value: T | undefined };
 
-/** Daftar animasi tersimpan satu target (dokumen sudah tervalidasi skema). */
+/** Stored animation list of one target (the document is already schema validated). */
 export const animationsOf = (target: DesignTarget): LayerAnimation[] => (Array.isArray(target.stored.animations) ? (target.stored.animations as LayerAnimation[]) : []);
 
-/** Daftar target berbeda satu sama lain (note mixed-selection; edit tetap per posisi row). */
+/** Target lists differ from each other (mixed-selection note; edits are still per row position). */
 export const animationListsDiffer = (targets: readonly DesignTarget[]): boolean => {
   const first = targets[0];
   return !!first && targets.slice(1).some((t) => !sameValue(animationsOf(t), animationsOf(first)));
 };
 
 
-/** Durasi efektif untuk ringkasan: eksplisit → preset → default compiler 600ms. */
+/** Effective duration for the summary: explicit → preset → compiler default 600ms. */
 export const effectiveDurationMs = (a: LayerAnimation): number => a.durationMs ?? (a.presetId ? ANIMATION_PRESETS[a.presetId].durationMs : 600);
 
 export const animationCountMax = (targets: readonly DesignTarget[]): number => targets.reduce((n, t) => Math.max(n, animationsOf(t).length), 0);
 
-/** Nilai gabungan satu field lintas entri row yang ada. */
+/** Combined value of one field across the row entries that exist. */
 export function across<T>(entries: readonly (LayerAnimation | undefined)[], pick: (a: LayerAnimation) => T | undefined): Mixed<T> {
   const present = entries.filter((a): a is LayerAnimation => !!a);
   const first = present[0];
@@ -46,7 +46,7 @@ export function across<T>(entries: readonly (LayerAnimation | undefined)[], pick
   return present.some((a) => !sameValue(pick(a), value)) ? { mixed: true } : { mixed: false, value };
 }
 
-/** Entri row `index` per target; undefined = target tidak punya row itu. */
+/** Row `index` entry per target; undefined = the target has no such row. */
 export const rowEntries = (targets: readonly DesignTarget[], index: number): (LayerAnimation | undefined)[] => targets.map((t) => animationsOf(t)[index]);
 
 export type AnimationSource = { kind: 'preset'; id: AnimationPresetId } | { kind: 'custom'; name: string };
@@ -63,7 +63,7 @@ export const sourceLabel = (a: LayerAnimation, keyframes: KeyframesTable): strin
 
 type MutateList = (list: LayerAnimation[], target: DesignTarget) => LayerAnimation[] | undefined;
 
-/** Op update untuk semua target; array kosong ditulis sebagai null (bentuk hapus kanonik core). */
+/** Update ops for all targets; an empty array is written as null (core's canonical delete form). */
 function animationListOps(targets: readonly DesignTarget[], mutate: MutateList): DocOp[] {
   const ops: DocOp[] = [];
   for (const t of targets) {
@@ -92,7 +92,7 @@ export const moveAnimationOps = (targets: readonly DesignTarget[], index: number
     return next;
   });
 
-/** Patch satu entri; kunci yang ada di `patch` dengan nilai undefined dihapus dari entri hasil. */
+/** Patch one entry; keys present in `patch` with value undefined are removed from the resulting entry. */
 export const patchAnimationOps = (targets: readonly DesignTarget[], index: number, patch: Partial<LayerAnimation>): DocOp[] =>
   animationListOps(targets, (list) => {
     const cur = list[index];
@@ -109,7 +109,7 @@ export const patchAnimationOps = (targets: readonly DesignTarget[], index: numbe
     return out;
   });
 
-/** Ganti sumber animasi; referensi lama yang jenisnya berbeda dibuang dalam entri yang sama. */
+/** Change the animation source; an old reference of a different kind is dropped in the same entry. */
 export const setAnimationSourceOps = (targets: readonly DesignTarget[], index: number, source: AnimationSource): DocOp[] =>
   patchAnimationOps(targets, index, source.kind === 'preset' ? { presetId: source.id, keyframesRef: undefined } : { keyframesRef: source.name, presetId: undefined });
 
@@ -128,7 +128,7 @@ export const DEFAULT_KEYFRAMES: KeyframesDefType = {
   ],
 };
 
-/** Nama slug dasar yang valid; fallback `custom`. */
+/** Valid base slug name; fallback `custom`. */
 export function keyframeBase(input: string): string {
   const slug = input
     .toLowerCase()
@@ -138,7 +138,7 @@ export function keyframeBase(input: string): string {
   return slug || 'custom';
 }
 
-/** Nama unik maksimum 64 karakter: `base`, `base-2`, … */
+/** Unique name of at most 64 characters: `base`, `base-2`, … */
 export function uniqueKeyframeName(table: KeyframesTable, baseInput = 'custom'): string {
   const base = keyframeBase(baseInput).slice(0, 58).replace(/-+$/g, '') || 'custom';
   if (!Object.hasOwn(table, base)) return base;
@@ -151,12 +151,12 @@ export function uniqueKeyframeName(table: KeyframesTable, baseInput = 'custom'):
 
 export const validKeyframeName = (name: string): boolean => KEYFRAME_NAME_PATTERN.test(name);
 
-/** Salinan steps preset immutable sebagai starting point keyframes custom. */
+/** Copy of immutable preset steps as a starting point for custom keyframes. */
 export function presetKeyframes(presetId: AnimationPresetId): KeyframesDefType {
   return { steps: ANIMATION_PRESETS[presetId].steps.map((s) => ({ offset: s.offset, props: clone(s.props), ...(s.easing !== undefined ? { easing: clone(s.easing) } : {}) })) };
 }
 
-/** Validasi definisi dengan pesan UI Inggris; zod tetap menjadi pemeriksa akhir. */
+/** Validate a definition with English UI messages; zod remains the final check. */
 export function validateKeyframes(def: unknown): string | undefined {
   if (typeof def !== 'object' || def === null || !Array.isArray((def as { steps?: unknown }).steps)) return 'Keyframes need a steps list.';
   const steps = (def as { steps: unknown[] }).steps;
@@ -185,7 +185,7 @@ export function validateKeyframes(def: unknown): string | undefined {
   return KeyframesDef.safeParse(def).success ? undefined : 'Invalid keyframes definition.';
 }
 
-/** Tambah step di celah offset terbesar; properti disalin dari step sebelumnya agar gerakan tetap kontinu. */
+/** Add a step in the largest offset gap; properties are copied from the previous step so motion stays continuous. */
 export function addKeyframeStep(def: KeyframesDefType): KeyframesDefType {
   if (def.steps.length >= KEYFRAME_STEPS_MAX) return clone(def);
   const steps = clone(def.steps);
@@ -218,7 +218,7 @@ export const setKeyframeStep = (def: KeyframesDefType, index: number, step: Keyf
 
 export type KeyframeUsage = { nodeId: string; nodeName: string; count: number };
 
-/** Pemakaian keyframes per node (unik per node) untuk preflight delete di UI. */
+/** Keyframes usage per node (unique per node) for the delete preflight in the UI. */
 export function keyframeUsages(doc: LakarDocument, name: string): KeyframeUsage[] {
   const names = new Map<string, string>();
   const walk = (node: unknown) => {
@@ -237,7 +237,7 @@ export function keyframeUsages(doc: LakarDocument, name: string): KeyframeUsage[
 }
 
 // ---------------------------------------------------------------------------
-// Easing dan nilai teks kecil
+// Easing and small text values
 // ---------------------------------------------------------------------------
 
 export const NAMED_EASINGS = ['linear', 'easeIn', 'easeOut', 'easeInOut', 'easeInBack', 'easeOutBack', 'easeInOutBack'] as const;
@@ -245,7 +245,7 @@ export type NamedEasing = (typeof NAMED_EASINGS)[number];
 
 export const isNamedEasing = (easing: AnimationEasing | undefined): easing is NamedEasing => typeof easing === 'string' && (NAMED_EASINGS as readonly string[]).includes(easing);
 
-/** `cubic-bezier(0.4, 0, 0.2, 1)` atau `0.4, 0, 0.2, 1` → easing typed; x1/x3 wajib 0..1. */
+/** `cubic-bezier(0.4, 0, 0.2, 1)` or `0.4, 0, 0.2, 1` → typed easing; x1/x3 must be 0..1. */
 export function parseCubicBezier(text: string): { cubicBezier: [number, number, number, number] } | undefined {
   const inner = text.trim().replace(/^cubic-bezier\((.*)\)$/i, '$1').trim();
   const parts = inner.split(/[\s,]+/).filter(Boolean);
@@ -259,7 +259,7 @@ export function parseCubicBezier(text: string): { cubicBezier: [number, number, 
 
 export const formatCubicBezier = (easing: AnimationEasing | undefined): string => (typeof easing === 'object' && easing !== null && 'cubicBezier' in easing ? easing.cubicBezier.join(', ') : '');
 
-/** Teks iterasi: kosong = absent/default (null), `infinite`, atau angka 0.01..1000. Invalid = undefined. */
+/** Iterations text: empty = absent/default (null), `infinite`, or a number 0.01..1000. Invalid = undefined. */
 export function parseIterations(text: string): number | 'infinite' | null | undefined {
   const t = text.trim().toLowerCase();
   if (!t) return null;

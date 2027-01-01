@@ -1,11 +1,11 @@
 /// <reference lib="dom" />
-// Reveal bertahap node baru dari agen di board hidup (spec-progressive-live-build, menggantikan fade-in 12 node teratas
-// dari spec-canvas-agent-effects). Web Animations API langsung pada elemen di shadow root board: tidak menyuntik CSS,
-// tidak mengubah dokumen, dan hanya opacity/translate/filter (tanpa layout). Pemilihan unit dan jadwal stagger ada di
-// agentEffects.ts (murni).
+// Staggered reveal of new agent nodes on the live board (spec-progressive-live-build, replaces the 12 top node fade-in
+// from spec-canvas-agent-effects). Web Animations API directly on elements in the board's shadow root: injects no CSS,
+// does not change the document, and only opacity/translate/filter (no layout). Unit selection and the stagger schedule are in
+// agentEffects.ts (pure).
 import { BUILD_MIN_HEIGHT, buildDelay, buildSweepMs, REVEAL_SHELL_MS, revealSchedule, revealUnits, topmost, unionBox } from './agentEffects';
 
-/** Easing, jarak naik, dan blur awal (riset §2: g-build translateY 14px, Paper cubic-bezier(.16,1,.3,1)). */
+/** Easing, rise distance, and initial blur (research §2: g-build translateY 14px, Paper cubic-bezier(.16,1,.3,1)). */
 export const FADE_EASING = 'cubic-bezier(.16,1,.3,1)';
 export const FADE_RISE_PX = 12;
 export const FADE_BLUR_PX = 4;
@@ -13,15 +13,15 @@ export const FADE_BLUR_PX = 4;
 const ID_ATTR = 'data-lakar-id';
 const NODE_SELECTOR = (id: string) => `[${ID_ATTR}="${CSS.escape(id)}"]`;
 
-/** Animasi reveal yang masih berjalan per host board (diselesaikan saat reveal baru dimulai). */
+/** Reveal animations still running per board host (finished when a new reveal starts). */
 const running = new WeakMap<HTMLElement, Animation[]>();
 
-/** Induk node terdekat di DOM board (elemen ber-`data-lakar-id` di atasnya). */
+/** Nearest parent node in the board DOM (an element with `data-lakar-id` above it). */
 function domParentId(el: Element): string | undefined {
   return el.parentElement?.closest(`[${ID_ATTR}]`)?.getAttribute(ID_ATTR) ?? undefined;
 }
 
-/** Anak node langsung: elemen ber-id terdekat di bawah `el` (pembungkus tanpa id dilewati). */
+/** Direct child nodes: the nearest elements with an id below `el` (wrappers without an id are skipped). */
 function nodeKids(el: Element): Element[] {
   const out: Element[] = [];
   const walk = (p: Element) => {
@@ -37,8 +37,8 @@ function nodeKids(el: Element): Element[] {
 const SKELETON_STYLE = 'data-lakar-skeleton';
 
 /**
- * Pasang (atau lepas bila `css` kosong) gaya placeholder skeleton di shadow root board (spec-skeleton-live-build).
- * Satu elemen `<style>` per host, ditimpa setiap mount; dokumen dan DOM board tidak diubah.
+ * Install (or remove when `css` is empty) the skeleton placeholder styles in the board's shadow root (spec-skeleton-live-build).
+ * One `<style>` element per host, overwritten on each mount; the document and board DOM are not changed.
  */
 export function applySkeletonStyle(host: HTMLElement, css: string): void {
   const root = host.shadowRoot;
@@ -56,25 +56,25 @@ export function applySkeletonStyle(host: HTMLElement, css: string): void {
   if (style.textContent !== css) style.textContent = css;
 }
 
-/** Id node yang ada di DOM board `host`. */
+/** Ids of the nodes in the DOM of board `host`. */
 export const hasNode = (host: HTMLElement, id: string): boolean => !!host.shadowRoot?.querySelector(NODE_SELECTOR(id));
 
-/** Selesaikan reveal yang masih berjalan di board `host` (elemen langsung ke keadaan akhir). */
+/** Finish reveals still running on board `host` (elements go straight to their final state). */
 export function finishReveal(host: HTMLElement): void {
   for (const a of running.get(host) ?? []) {
     try {
       a.finish();
     } catch {
-      // Elemen sudah lepas (board di-mount ulang) atau animasi tak berujung: abaikan.
+      // The element is detached (board remounted) or the animation is endless: ignore.
     }
   }
   running.delete(host);
 }
 
-/** Garis build yang harus digambar pemanggil: wilayah relatif board (px board) dan lama turunnya. */
+/** Build line the caller must draw: board relative region (board px) and how long it takes to come down. */
 export type BuildSweep = { rect: [number, number, number, number]; ms: number };
 
-/** Kotak elemen relatif host dalam px board (skala zoom host dilepas). */
+/** Element box relative to the host in board px (host zoom scale removed). */
 function boxIn(host: HTMLElement, el: Element): [number, number, number, number] {
   const h = host.getBoundingClientRect();
   const r = el.getBoundingClientRect();
@@ -83,11 +83,11 @@ function boxIn(host: HTMLElement, el: Element): [number, number, number, number]
 }
 
 /**
- * Putar reveal bertahap untuk `ids` (node baru satu atau beberapa execute) yang ada di board `host` (shadow root dari
- * `mountLive`). Akar baru dipecah menjadi unit (`revealUnits`), unit masuk berurutan dari atas (urutan dokumen) dengan
- * opacity + naik + blur; wadah yang dipecah hanya fade opacity. Reveal sebelumnya di board yang sama diselesaikan
- * dulu. Wilayah cukup tinggi → jeda tiap unit mengikuti garis build yang turun (spec-agent-scan-build) dan garisnya
- * dikembalikan untuk digambar; selain itu jeda per indeks. Reduced motion → tidak ada animasi.
+ * Play the staggered reveal for `ids` (new nodes of one or several executes) on board `host` (shadow root from
+ * `mountLive`). New roots are split into units (`revealUnits`), units enter in order from the top (document order) with
+ * opacity + rise + blur; a split container only fades opacity. A previous reveal on the same board is finished
+ * first. Region tall enough → each unit's delay follows the descending build line (spec-agent-scan-build) and the line
+ * is returned to be drawn; otherwise delay per index. Reduced motion → no animation.
  */
 export function animateReveal(host: HTMLElement, ids: readonly string[], reduced: boolean): BuildSweep | undefined {
   const root = host.shadowRoot;
@@ -98,7 +98,7 @@ export function animateReveal(host: HTMLElement, ids: readonly string[], reduced
     if (el && typeof el.animate === 'function') els.set(id, el);
   }
   if (!els.size) return undefined;
-  // Urutan dokumen (bukan urutan `created`): unit atas masuk lebih dulu.
+  // Document order (not `created` order): top units enter first.
   const present = [...root.querySelectorAll<HTMLElement>(`[${ID_ATTR}]`)].map((el) => el.getAttribute(ID_ATTR)!).filter((id) => els.has(id));
   const roots = topmost(present, (id) => {
     const el = els.get(id) ?? root.querySelector(NODE_SELECTOR(id));
@@ -111,7 +111,7 @@ export function animateReveal(host: HTMLElement, ids: readonly string[], reduced
   const { units, shells } = revealUnits<Element>(roots, kids, size);
   finishReveal(host);
   const { step, duration } = revealSchedule(units.length);
-  // Diukur sebelum animasi dimulai (posisi akhir, tanpa geseran naik).
+  // Measured before the animation starts (final position, without the rise offset).
   const boxes = units.map((el) => boxIn(host, el));
   const region = unionBox(boxes);
   const sweep: BuildSweep | undefined = units.length > 1 && region && region[3] >= BUILD_MIN_HEIGHT ? { rect: region, ms: buildSweepMs(region[3]) } : undefined;
@@ -124,7 +124,7 @@ export function animateReveal(host: HTMLElement, ids: readonly string[], reduced
   units.forEach((el, i) => {
     const cs = getComputedStyle(el);
     const opacity = cs.opacity || '1';
-    // Filter milik node (mis. blur/drop-shadow dari dokumen) tidak ditimpa: tanpa blur masuk untuk elemen itu.
+    // The node's own filter (e.g. blur/drop-shadow from the document) is not overwritten: no entry blur for that element.
     const ownFilter = cs.filter && cs.filter !== 'none';
     const from: Keyframe = { opacity: 0, translate: `0 ${FADE_RISE_PX}px`, ...(ownFilter ? {} : { filter: `blur(${FADE_BLUR_PX}px)` }) };
     const to: Keyframe = { opacity, translate: '0 0', ...(ownFilter ? {} : { filter: 'blur(0px)' }) };

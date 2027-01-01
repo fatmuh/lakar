@@ -1,20 +1,20 @@
-// Antrean aksi props/slot komponen (epic komponen story 5): aksi dijalankan berurutan; pembangun op dievaluasi pada
-// dokumen terbaru sesudah rev aksi sebelumnya dimuat, sehingga dua edit cepat tidak saling menimpa definisi master
-// (`setComponent` menulis definisi utuh). Murni terhadap IO: semua efek (route ops, muat dokumen, toast, seleksi)
-// disuntikkan Viewer, jadi urutan dan penanganan error bisa dites tanpa DOM.
+// Queue of component prop/slot actions (component epic story 5): actions run in order; op builders are evaluated on the
+// latest document after the previous action's rev has loaded, so two quick edits do not overwrite each other's master
+// definition (`setComponent` writes the whole definition). Pure regarding IO: all effects (ops route, document load, toast, selection)
+// are injected by Viewer, so order and error handling can be tested without a DOM.
 import type { DocOp } from '@lakar/schema';
 
-/** Hasil pembangun op: daftar op, error (toast tanpa request), atau undefined (tidak ada yang dikirim). */
+/** Op builder result: list of ops, error (toast without a request), or undefined (nothing sent). */
 export type BuildResult = DocOp[] | { error: string } | undefined;
 
 export type QueueDeps<D, I> = {
-  /** Dokumen tersimpan terbaru (undefined = belum dimuat). */
+  /** Latest stored document (undefined = not loaded). */
   latest: () => D | undefined;
   editable: () => boolean;
   info: (doc: D) => I;
-  /** Satu permintaan ops; undefined bila gagal (toast milik pemanggil). */
+  /** One ops request; undefined on failure (the toast is the caller's). */
   apply: (ops: DocOp[], label: string) => Promise<{ rev: number; refs: Readonly<Record<string, string>> } | undefined>;
-  /** Selesai saat dokumen rev `rev` (atau lebih baru) dimuat, atau batas waktu habis. */
+  /** Resolves when the rev `rev` document (or newer) is loaded, or the time limit passes. */
   waitRev: (rev: number) => Promise<void>;
   toast: (message: string) => void;
   select: (id: string) => void;
@@ -22,7 +22,7 @@ export type QueueDeps<D, I> = {
 
 export type Enqueue<D, I> = (label: string, build: (doc: D, info: I) => BuildResult, select?: (refs: Readonly<Record<string, string>>) => string | undefined) => Promise<void>;
 
-/** Antrean berurutan; janji yang dikembalikan selesai saat aksi itu selesai (tidak pernah ditolak). */
+/** Sequential queue; the returned promise resolves when that action is done (never rejects). */
 export function createActionQueue<D, I>(deps: QueueDeps<D, I>): Enqueue<D, I> {
   let tail: Promise<void> = Promise.resolve();
   return (label, build, select) => {
@@ -38,12 +38,12 @@ export function createActionQueue<D, I>(deps: QueueDeps<D, I>): Enqueue<D, I> {
       if (ops.length === 0) return;
       const r = await deps.apply(ops, label);
       if (!r) return;
-      // Seleksi sesudah rev termuat: node baru/isi slot sudah dikenal indeks Viewer.
+      // Selection after the rev loads: new nodes/slot contents are already known to the Viewer index.
       await deps.waitRev(r.rev);
       const id = select?.(r.refs);
       if (id) deps.select(id);
     };
-    // Kegagalan satu aksi (pembangun melempar, dsb.) tidak boleh mematikan aksi berikutnya.
+    // One action failing (builder throws, etc.) must not kill the next actions.
     tail = tail.then(run).catch((e: unknown) => deps.toast(e instanceof Error ? e.message : String(e)));
     return tail;
   };

@@ -1,10 +1,10 @@
-// Toast "Undo skipped" (epic agen-di-canvas story 3, desain Toast r69qO di bagian 06): entri undo/redo yang op
-// inversnya ditolak karena perubahan lain (mis. agen menghapus node target) dibuang tanpa undo sebagian (AD-8).
-// Naik 8px dalam 200ms, hilang sendiri sesudah 6 dtk (berhenti selama kursor di atasnya).
+// "Undo skipped" toast (agent-on-canvas epic story 3, design Toast r69qO in section 06): an undo/redo entry whose
+// inverse ops are rejected because of other changes (e.g. the agent deleted the target node) is dropped without a partial undo (AD-8).
+// Rises 8px in 200ms, goes away by itself after 6 s (pauses while the cursor is over it).
 import { useEffect, useState } from 'react';
 import { Icon } from './icons';
 
-/** Lama toast tampil (motion card c8ILCm: 200ms / 6s). */
+/** How long the toast shows (motion card c8ILCm: 200ms / 6s). */
 export const UNDO_SKIPPED_MS = 6000;
 
 export type UndoSkipped = { key: number; title: string; description: string };
