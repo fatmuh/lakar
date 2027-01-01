@@ -1,5 +1,5 @@
-// Check G0 (AD-8): aturan murni atas dokumen ter-resolve + hasil ukur render (BoardMeasure).
-// Arah spine: check → schema, ports saja.
+// G0 check (AD-8): pure rules over a resolved document + render measurements (BoardMeasure).
+// Spine direction: check → schema, ports only.
 import type { BoardMeasure } from '@lakar/ports';
 import { findBoard, type Finding, type ResolvedBoardNode as BoardNode, type ResolvedDocument } from '@lakar/schema';
 import { codePoints, graphemes, isEmojiGrapheme, leadingIconGlyph, onlyIconGlyphs } from './glyphs.js';
@@ -106,14 +106,14 @@ export { TOLERANCE, visibleRect, withoutSkeletons } from './tree.js';
 const EMPTY_MEASURE: BoardMeasure = { width: 0, height: 0, nodes: [], texts: [] };
 
 /**
- * Temuan glyph (LC-01a/b) tanpa render + code point yang harus di-allow saat ukur (agar board tetap
- * terukur dan agen menerima temuan LC, bukan FONT_MISSING).
+ * Glyph findings (LC-01a/b) without rendering + the code points that must be allowed at measure time (so the board stays
+ * measurable and the agent receives the LC finding, not FONT_MISSING).
  */
 export function glyphScan(board: BoardNode): { findings: Finding[]; allowGlyphs: number[] } {
   const ctx = boardContext(board, EMPTY_MEASURE);
-  // Code point grapheme temuan di-allow; code point yang juga muncul di grapheme bukan temuan (di teks mana pun
-  // di board ini) TIDAK di-allow, agar glyph tak tercakup di luar temuan tetap FONT_MISSING (mis. "❤️ Favorit"
-  // + "Suka ❤", atau VS16 pada "©️").
+  // Code points of finding graphemes are allowed; a code point that also appears in a non-finding grapheme (in any text
+  // of this board) is NOT allowed, so uncovered glyphs outside the findings stay FONT_MISSING (e.g. "❤️ Favorite"
+  // + "Like ❤", or VS16 on "©️").
   const allow = new Set<number>();
   const deny = new Set<number>();
   for (const n of ctx.nodes) {
@@ -136,8 +136,8 @@ const RULE_ORDER = ['LC-01a', 'LC-01b', 'LC-02a', 'LC-02b', 'LC-02c', 'LC-03', '
 const LEVEL_ORDER = { error: 0, warning: 1, info: 2 } as const;
 
 /**
- * Urutan stabil: error, warning, lalu info; lalu urutan dokumen (`order` id → indeks) dan urutan aturan.
- * Tanpa `order`: hanya level dipisah, urutan masukan dipertahankan.
+ * Stable order: error, warning, then info; then document order (`order` id → index) and rule order.
+ * Without `order`: only levels are separated, input order is kept.
  */
 export function sortFindings(findings: readonly Finding[], order?: ReadonlyMap<string, number>): Finding[] {
   return findings
@@ -151,7 +151,7 @@ export function sortFindings(findings: readonly Finding[], order?: ReadonlyMap<s
     .map((x) => x.f);
 }
 
-/** Semua aturan yang berjalan untuk satu board (urutan stabil). Board tidak ada → []. */
+/** All rules that run for one board (stable order). Board missing → []. */
 export function checkBoard({
   doc,
   boardId,
@@ -162,32 +162,32 @@ export function checkBoard({
   doc: ResolvedDocument;
   boardId: string;
   measure: BoardMeasure;
-  /** Tinggi terukur board `height:'hug'` lain di dokumen (tabrakan LC-12); tanpa entri = 0. Board ini = `measure`. */
+  /** Measured height of other `height:'hug'` boards in the document (LC-12 collisions); no entry = 0. This board = `measure`. */
   heights?: ReadonlyMap<string, number> | undefined;
-  /** false = tanpa batas 3 warning/info per aturan (fix_check menerapkan semua fix; spec-check-autofix). */
+  /** false = without the limit of 3 warnings/info per rule (fix_check applies all fixes; spec-check-autofix). */
   cap?: boolean | undefined;
 }): Finding[] {
   const board = findBoard(doc, boardId);
   if (!board) return [];
-  // Placeholder skeleton tidak dinilai aturan mana pun selain LC-33 (spec-skeleton-live-build).
+  // Skeleton placeholders are not judged by any rule except LC-33 (spec-skeleton-live-build).
   const full = boardContext(board, measure);
   const pruned = withoutSkeletons(board);
   const ctx = pruned === board ? full : boardContext(pruned, measure);
   const clipped = lc02a(ctx);
   const cut = new Set(clipped.map((f) => f.nodeId));
-  // Teks yang sudah error LC-02a/LC-02b tidak dilaporkan lagi sebagai warning LC-03.
+  // Text already reported as an LC-02a/LC-02b error is not reported again as an LC-03 warning.
   const inkOver = lc02b(ctx).filter((f) => !cut.has(f.nodeId));
   const textCut = new Set([...cut, ...inkOver.map((f) => f.nodeId)]);
   const risky = lc03(ctx, textCut);
-  // Teks yang sudah LC-02a/LC-02b/LC-03 tidak dilaporkan lagi sebagai LC-35.
+  // Text already reported by LC-02a/LC-02b/LC-03 is not reported again by LC-35.
   const spillSkip = new Set([...textCut, ...risky.map((f) => f.nodeId)]);
   const all = [
     ...lc01a(ctx),
     ...lc01b(ctx),
     ...clipped,
-    // Teks yang elemennya sudah terpotong clip (LC-02a) tidak dilaporkan lagi sebagai luapan ink.
+    // Text whose element is already cut by a clip (LC-02a) is not reported again as ink overflow.
     ...inkOver,
-    // Non-teks yang sudah terpotong clip (LC-02a) juga tidak dilaporkan lagi.
+    // Non-text already cut by a clip (LC-02a) is not reported again either.
     ...lc02c(ctx, cut),
     ...risky,
     ...lc04(ctx),
@@ -200,7 +200,7 @@ export function checkBoard({
     ...lc11(ctx),
     ...lc34(ctx),
     ...lc35(ctx, spillSkip),
-    // Ukuran/tinggi pas board menghitung placeholder: ruang yang dipesan skeleton bukan ruang kosong.
+    // Board size/fitting height counts placeholders: room reserved by a skeleton is not empty room.
     ...lc12(full, doc, heights),
     ...lc13(ctx),
     ...lc14(ctx),
@@ -220,7 +220,7 @@ export function checkBoard({
     ...lc28(ctx),
     ...lc29(ctx),
     ...lc30(ctx),
-    // Mockup yang elemennya sudah terpotong clip (LC-02a) tidak dilaporkan lagi.
+    // A mockup whose element is already cut by a clip (LC-02a) is not reported again.
     ...lc31(ctx, cut),
     ...lc32(doc, boardId),
     ...lc33(full),
@@ -233,8 +233,8 @@ export function checkBoard({
 export type BoundsTuple = [number, number, number, number];
 
 /**
- * Bounds untuk `ids` (board → `[0,0,w,h]`, node → bounds terukur), maks `cap` entri; id tanpa ukuran
- * dilewati. `truncated` = jumlah entri yang tidak muat.
+ * Bounds for `ids` (board → `[0,0,w,h]`, node → measured bounds), at most `cap` entries; ids without a size
+ * are skipped. `truncated` = number of entries that did not fit.
  */
 export function boundsOf(
   measures: ReadonlyMap<string, BoardMeasure>,

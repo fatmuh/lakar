@@ -1,4 +1,4 @@
-// Penelusuran pohon board (urutan dokumen) untuk aturan check. Murni.
+// Board tree traversal (document order) for the check rules. Pure.
 import type { ResolvedBoardNode as BoardNode, ResolvedChildNode as ChildNode, ResolvedFrameNode as FrameNode } from '@lakar/schema';
 import type { BoardMeasure, NodeBounds, TextMeasure } from '@lakar/ports';
 import { isSkeletonName } from '@lakar/schema';
@@ -13,7 +13,7 @@ export const area = (r: Rect): number => Math.max(0, r.width) * Math.max(0, r.he
 export const bottom = (r: Rect): number => r.y + r.height;
 export const right = (r: Rect): number => r.x + r.width;
 
-/** Anak flow (bukan absolute) dari parent: board selalu kolom; frame `layout` default `none`. */
+/** Flow (non-absolute) children of a parent: a board is always a column; frame `layout` defaults to `none`. */
 export function isFlowChild(parent: Container, child: ChildNode): boolean {
   const layout = parent.type === 'board' ? 'column' : (parent.layout ?? 'none');
   return layout !== 'none' && child.position !== 'absolute';
@@ -21,20 +21,20 @@ export function isFlowChild(parent: Container, child: ChildNode): boolean {
 
 export const named = (n: { name: string }, prefix: string): boolean => n.name.startsWith(prefix);
 
-/** Konteks satu board: bounds per id dan urutan dokumen. */
+/** Context of one board: bounds per id and document order. */
 export type BoardContext = {
   board: BoardNode;
   measure: BoardMeasure;
   boardRect: Rect;
   bounds: ReadonlyMap<string, NodeBounds>;
-  /** id → indeks urutan dokumen (board = 0). */
+  /** id → document order index (board = 0). */
   order: ReadonlyMap<string, number>;
-  /** Semua node anak, urutan dokumen. */
+  /** All child nodes, document order. */
   nodes: readonly ChildNode[];
   parentOf: ReadonlyMap<string, Container>;
-  /** Ink teks terukur (id teks → kotak glyph relatif board); tanpa entri = pakai bounds. */
+  /** Measured text ink (text id → glyph box relative to the board); no entry = use bounds. */
   ink: ReadonlyMap<string, Rect>;
-  /** Hasil ukur teks per id (baris, line-height). */
+  /** Text measurements per id (lines, line height). */
   textMeasure: ReadonlyMap<string, TextMeasure>;
 };
 
@@ -65,13 +65,13 @@ export function boardContext(board: BoardNode, measure: BoardMeasure): BoardCont
 }
 
 /**
- * Salinan board tanpa subtree placeholder `[Skeleton] …` (spec-skeleton-live-build): aturan check tidak menilai
- * placeholder yang belum diisi (frame kosong ber-minHeight bukan spacer, seksi kembar, atau tinggi komponen). Board
- * tanpa skeleton dikembalikan apa adanya. Ukuran render (`measure`) tetap: placeholder tetap memakan ruang.
+ * Board copy without `[Skeleton] …` placeholder subtrees (spec-skeleton-live-build): check rules do not judge
+ * placeholders that are not filled yet (an empty frame with minHeight is not a spacer, twin section, or component height). A board
+ * without skeletons is returned as is. Render measurements (`measure`) stay: placeholders still take room.
  */
 export function withoutSkeletons(board: BoardNode): BoardNode {
   let found = false;
-  /** Anak tanpa placeholder; wadah yang isinya hanya placeholder (mis. `Halaman` di execute skeleton) ikut dilewati. */
+  /** Children without placeholders; a wrapper holding only placeholders (e.g. `Page` in a skeleton execute) is skipped too. */
   const prune = <T extends Container>(p: T): T | undefined => {
     const kids: ChildNode[] = [];
     let dropped = false;
@@ -91,31 +91,31 @@ export function withoutSkeletons(board: BoardNode): BoardNode {
   return found && out ? out : board;
 }
 
-/** Leluhur `n` dari induk langsung sampai board (inklusif). */
+/** Ancestors of `n` from the direct parent up to the board (inclusive). */
 export function ancestors(ctx: BoardContext, n: { id: string }): Container[] {
   const out: Container[] = [];
   for (let p = ctx.parentOf.get(n.id); p; p = ctx.parentOf.get(p.id)) out.push(p);
   return out;
 }
 
-/** Kotak tinta teks (ink terukur, atau bounds bila tidak ada). */
+/** Ink box of a text (measured ink, or bounds when none). */
 export function inkRect(ctx: BoardContext, n: { id: string }): Rect | undefined {
   return ctx.ink.get(n.id) ?? ctx.bounds.get(n.id);
 }
 
-/** `a` memuat `b` (toleransi pembulatan). */
+/** `a` contains `b` (rounding tolerance). */
 export function contains(a: Rect, b: Rect, tol = TOLERANCE): boolean {
   return b.x >= a.x - tol && b.y >= a.y - tol && right(b) <= right(a) + tol && bottom(b) <= bottom(a) + tol;
 }
 
-/** Gabungan dua kotak. */
+/** Union of two boxes. */
 export function union(a: Rect, b: Rect): Rect {
   const x = Math.min(a.x, b.x);
   const y = Math.min(a.y, b.y);
   return { x, y, width: Math.max(right(a), right(b)) - x, height: Math.max(bottom(a), bottom(b)) - y };
 }
 
-/** Semua keturunan `n` (tanpa `n`). */
+/** All descendants of `n` (without `n`). */
 export function descendants(n: ChildNode): ChildNode[] {
   if (n.type !== 'frame') return [];
   const out: ChildNode[] = [];
@@ -123,16 +123,16 @@ export function descendants(n: ChildNode): ChildNode[] {
   return out;
 }
 
-/** Angka ringkas untuk teks temuan (maks 1 desimal). */
+/** Short number for finding text (at most 1 decimal). */
 export const num = (v: number): string => String(Math.round(v * 10) / 10);
 
-/** Kutip konten teks, dipotong 40 karakter. */
+/** Quotes text content, cut to 40 characters. */
 export function quote(s: string): string {
   const chars = [...s];
   return JSON.stringify(chars.length > 40 ? `${chars.slice(0, 40).join('')}…` : s);
 }
 
-/** Irisan dua persegi; undefined bila kosong (lebar atau tinggi ≤ 0). */
+/** Intersection of two rectangles; undefined when empty (width or height ≤ 0). */
 export function intersect(a: Rect, b: Rect): Rect | undefined {
   const x = Math.max(a.x, b.x);
   const y = Math.max(a.y, b.y);
@@ -142,8 +142,8 @@ export function intersect(a: Rect, b: Rect): Rect | undefined {
 }
 
 /**
- * Bagian `n` yang terlihat: bounds ∩ setiap frame leluhur ber-`clip:true` ∩ board (selalu clip).
- * undefined bila tanpa ukuran atau tidak terlihat sama sekali.
+ * Visible part of `n`: bounds ∩ every `clip:true` ancestor frame ∩ board (always clips).
+ * undefined when it has no size or is not visible at all.
  */
 export function visibleRect(ctx: BoardContext, n: ChildNode): Rect | undefined {
   const r = ctx.bounds.get(n.id);

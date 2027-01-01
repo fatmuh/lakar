@@ -1,21 +1,21 @@
-// Board dan node yang berubah antara dua dokumen ter-resolve (bahan check dan bounds execute). Murni.
+// Boards and nodes that changed between two resolved documents (input of check and execute bounds). Pure.
 import { customIconNames, type ResolvedBoardNode as BoardNode, type ResolvedChildNode as ChildNode, type ResolvedDocument } from '@lakar/schema';
 
-// Hanya board (v20: node bebas di halaman tidak diperiksa check per-board).
+// Boards only (v20: free nodes on a page are not checked per board).
 const boardsOf = (doc: ResolvedDocument): BoardNode[] => doc.pages.flatMap((p) => p.children.filter((c): c is BoardNode => c.type === 'board'));
 
 type Root = ResolvedDocument['pages'][number]['children'][number];
 const rootsOf = (doc: ResolvedDocument): Root[] => doc.pages.flatMap((p) => p.children);
 
-/** Isi akar untuk pembandingan: node-nya dan gambar ikon dokumen yang dipakainya (v25; ganti SVG mengubah tampilan). */
+/** Root content to compare: its node and the document icon drawings it uses (v25; replacing an SVG changes the look). */
 function contentOf(doc: ResolvedDocument): (root: Root) => string {
   const icons = doc.icons;
   return (root) => JSON.stringify(icons ? [root, customIconNames(root).map((n) => icons[n])] : [root, []]);
 }
 
 /**
- * Akar halaman tersentuh (board atau node bebas v20): ada di `after` tetapi tidak di `before`, atau JSON-nya
- * (sudah ter-resolve, jadi perubahan token ikut terdeteksi) berbeda. Dipakai invalidasi render/ikon daemon.
+ * Touched page roots (board or free node v20): in `after` but not in `before`, or their JSON
+ * (already resolved, so token changes are detected too) differs. Used for daemon render/icon invalidation.
  */
 export function touchedRoots(before: ResolvedDocument, after: ResolvedDocument): string[] {
   const was = contentOf(before);
@@ -27,8 +27,8 @@ export function touchedRoots(before: ResolvedDocument, after: ResolvedDocument):
 }
 
 /**
- * Board tersentuh: ada di `after` tetapi tidak di `before`, atau JSON-nya (sudah ter-resolve, jadi
- * perubahan token ikut terdeteksi) berbeda. Urutan dokumen `after`.
+ * Touched boards: in `after` but not in `before`, or their JSON (already resolved, so
+ * token changes are detected too) differs. Order of the `after` document.
  */
 export function touchedBoards(before: ResolvedDocument, after: ResolvedDocument): string[] {
   const was = contentOf(before);
@@ -55,9 +55,9 @@ function index(roots: readonly Root[]): Map<string, Info> {
 }
 
 /**
- * Node turunan di akar halaman `rootIds` (board atau node bebas v20; dokumen `after`) yang baru, atau yang
- * properti, parent, atau indeksnya berubah. Urutan dokumen. Akarnya sendiri tidak dilaporkan — ia sudah ada di
- * daftar rootIds pemanggil.
+ * Descendant nodes in page roots `rootIds` (board or free node v20; `after` document) that are new, or whose
+ * properties, parent, or index changed. Document order. The roots themselves are not reported: they are already in
+ * the caller's rootIds list.
  */
 export function changedNodeIds(before: ResolvedDocument, after: ResolvedDocument, rootIds: readonly string[]): string[] {
   const want = new Set(rootIds);

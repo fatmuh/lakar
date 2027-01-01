@@ -1,5 +1,5 @@
-// Autofix temuan check (spec-check-autofix): pembangun patch yang dipakai aturan, lalu perencanaan penerapan
-// (`planFixes`) dan cek basi (`staleFixes`) yang dipakai daemon (`fix_check`). Murni; arah spine check → schema.
+// Autofix of check findings (spec-check-autofix): patch builders used by the rules, then apply planning
+// (`planFixes`) and stale check (`staleFixes`) used by the daemon (`fix_check`). Pure; spine direction check → schema.
 import {
   COMPONENT_SIZES,
   SPACING_VALUES,
@@ -14,10 +14,10 @@ import {
 export const update = (id: string, patch: Record<string, unknown>): DocOp => ({ op: 'update', id, patch });
 export const remove = (id: string): DocOp => ({ op: 'remove', id });
 
-/** Satu fix berlabel dengan satu `update`. */
+/** One labeled fix with a single `update`. */
 export const patchFix = (label: string, id: string, patch: Record<string, unknown>): FindingFix => ({ label, ops: [update(id, patch)] });
 
-/** Nilai terdekat di `values`; seri → yang lebih besar (spacing lebih lega, teks lebih besar). */
+/** Nearest value in `values`; tie → the larger one (roomier spacing, larger text). */
 export function nearestOf(values: Iterable<number>, v: number): number {
   let best: number | undefined;
   for (const x of values) {
@@ -26,19 +26,19 @@ export function nearestOf(values: Iterable<number>, v: number): number {
   return best ?? v;
 }
 
-/** Line-height token skala untuk `size` (token pertama berukuran sama); tidak ada → undefined. */
+/** Line-height of the scale token for `size` (first token with that size); none → undefined. */
 export function scaleLineHeight(size: number): number | undefined {
   return Object.values(TYPE_SCALE).find((t) => t.size === size)?.lineHeight;
 }
 
-/** Nilai spacing terdekat (LC-07). */
+/** Nearest spacing value (LC-07). */
 export const snapSpacing = (v: number): number => nearestOf(SPACING_VALUES, v);
-/** Ukuran komponen terdekat (token spacing atau ukuran komponen, LC-07). */
+/** Nearest component size (spacing token or component size, LC-07). */
 export const snapComponent = (v: number): number => nearestOf([...SPACING_VALUES, ...COMPONENT_SIZES], v);
 
 /**
- * Padding (number | [v,h] | [t,r,b,l]) dengan setiap sisi dipetakan `f(nilai, sisi)`; bentuk disederhanakan ke angka
- * bila keempat sisi sama. Sisi: 0 atas, 1 kanan, 2 bawah, 3 kiri.
+ * Padding (number | [v,h] | [t,r,b,l]) with every side mapped through `f(value, side)`; the shape is reduced to a number
+ * when all four sides are equal. Sides: 0 top, 1 right, 2 bottom, 3 left.
  */
 export function mapPadding(p: number | readonly number[] | undefined, f: (v: number, side: 0 | 1 | 2 | 3) => number): number | number[] {
   const raw = p ?? 0;
@@ -52,20 +52,20 @@ export function mapPadding(p: number | readonly number[] | undefined, f: (v: num
 // ---------------------------------------------------------------------------
 
 export type FixKind = 'fix' | 'suggestion';
-/** Fix yang akan/telah diterapkan untuk satu temuan. */
+/** A fix that will be / has been applied for one finding. */
 export type PlannedFix = { rule: G0RuleId; nodeId: string; nodeName: string; kind: FixKind; label: string; ops: DocOp[] };
-/** Alasan fix tidak diterapkan: bentrok dengan fix sebelumnya, target berubah sejak check, properti terikat token, atau ditolak op core. */
+/** Reason a fix was not applied: conflicts with an earlier fix, target changed since the check, property bound to a token, or refused by a core op. */
 export type FixSkipReason = 'conflict' | 'stale' | 'token' | 'invalid';
 export type SkippedFix = PlannedFix & { reason: FixSkipReason; detail?: string };
 
 export type PlanOptions = {
-  /** Hanya temuan aturan ini (mis. `['LC-30']`); kosong/tanpa = semua aturan. */
+  /** Only findings of these rules (e.g. `['LC-30']`); empty/absent = all rules. */
   codes?: readonly string[] | undefined;
-  /** Temuan tanpa fix aman → terapkan saran pertamanya. Default false. */
+  /** Finding without a safe fix → apply its first suggestion. Default false. */
   suggestions?: boolean | undefined;
 };
 
-/** Kunci yang disentuh op: `id:kunci` untuk update, `id:*` untuk remove. */
+/** Keys touched by an op: `id:key` for update, `id:*` for remove. */
 function touches(op: DocOp): { id: string; keys: string[] | '*' } | undefined {
   if (op.op === 'update') return { id: op.id, keys: Object.keys(op.patch) };
   if (op.op === 'remove') return { id: op.id, keys: '*' };
@@ -73,9 +73,9 @@ function touches(op: DocOp): { id: string; keys: string[] | '*' } | undefined {
 }
 
 /**
- * Pilih fix per temuan (urutan temuan): fix aman, atau saran pertama bila `suggestions`. Fix yang menyentuh properti
- * atau node yang sudah disentuh fix sebelumnya dilewati (`conflict`): satu nilai per properti, tanpa update pada node
- * yang dihapus. Temuan sama (aturan + node + op identik) hanya sekali.
+ * Picks a fix per finding (finding order): the safe fix, or the first suggestion when `suggestions`. A fix that touches a property
+ * or node already touched by an earlier fix is skipped (`conflict`): one value per property, no update on a removed
+ * node. Identical findings (rule + node + op) only once.
  */
 export function planFixes(findings: readonly Finding[], opts: PlanOptions = {}): { planned: PlannedFix[]; skipped: SkippedFix[] } {
   const codes = opts.codes?.length ? new Set(opts.codes) : undefined;
@@ -117,7 +117,7 @@ export function planFixes(findings: readonly Finding[], opts: PlanOptions = {}):
 
 type AnyNode = { id: string; children?: readonly AnyNode[] } & Record<string, unknown>;
 
-/** Indeks node ter-resolve (board + keturunan, termasuk isi instance beralamat komposit) per ID → ID board-nya. */
+/** Index of resolved nodes (board + descendants, including instance content with composite addresses) by ID → their board ID. */
 export function resolvedIndex(doc: ResolvedDocument): Map<string, { node: AnyNode; boardId: string }> {
   const out = new Map<string, { node: AnyNode; boardId: string }>();
   for (const p of doc.pages) {
@@ -133,10 +133,10 @@ export function resolvedIndex(doc: ResolvedDocument): Map<string, { node: AnyNod
 }
 
 /**
- * Fix basi (review 33-1). Fix dihitung dari tata letak SELURUH board (tinggi pas LC-12 dari semua seksi, LC-29 dari
- * size, LC-30 dari family), bukan hanya properti yang di-patch. Jadi bila dokumen berubah sejak check, setiap fix yang
- * targetnya ada di board yang berubah (JSON ter-resolve berbeda, termasuk perubahan token) atau sudah tidak ada →
- * `stale`. Board lain tetap segar. Dokumen sama (rev sama) → tidak ada yang basi.
+ * Stale fixes (review 33-1). A fix is computed from the layout of the WHOLE board (LC-12 fitting height from all sections, LC-29 from
+ * size, LC-30 from family), not only from the patched property. So when the document changed since the check, every fix whose
+ * target is on a changed board (different resolved JSON, token changes included) or is gone →
+ * `stale`. Other boards stay fresh. Same document (same rev) → nothing is stale.
  */
 export function staleFixes(items: readonly PlannedFix[], base: ResolvedDocument, current: ResolvedDocument): { fresh: PlannedFix[]; stale: SkippedFix[] } {
   if (base === current) return { fresh: [...items], stale: [] };
@@ -162,13 +162,13 @@ export function staleFixes(items: readonly PlannedFix[], base: ResolvedDocument,
   return { fresh, stale };
 }
 
-/** Kunci temuan untuk membandingkan sebelum/sesudah: aturan + node (+ detail tidak dipakai: angka bisa berubah). */
+/** Finding key to compare before/after: rule + node (detail not used: numbers may change). */
 export const findingKey = (f: Pick<Finding, 'rule' | 'nodeId'>): string => `${f.rule}|${f.nodeId}`;
 
 /**
- * Klasifikasi autofix per aturan (tabel spec-check-autofix): `safe` = hanya fix aman, `suggestion` = hanya saran,
- * `mixed` = fix aman untuk sebagian kasus + saran untuk sisanya (LC-12), `none` = tanpa data fix (butuh penilaian
- * desain atau konten). Tes memastikan temuan tidak membawa jenis fix di luar kelasnya.
+ * Autofix class per rule (spec-check-autofix table): `safe` = safe fix only, `suggestion` = suggestions only,
+ * `mixed` = safe fix for some cases + suggestions for the rest (LC-12), `none` = no fix data (needs design or
+ * content judgment). Tests make sure findings carry no fix kind outside their class.
  */
 export const AUTOFIX: Readonly<Record<G0RuleId, 'safe' | 'suggestion' | 'mixed' | 'none'>> = {
   'LC-01a': 'suggestion',
