@@ -1,29 +1,29 @@
-// Klien transport `lakar --server <url> --token <capabilityToken>` (spec-collab-cloud story 4):
-// LakarTransport ketiga — wrapper tipis di atas `RoomClient` (@lakar/daemon), yang memegang koneksi
-// WebSocket ke room `@lakar/sync` + mesin route `DocTransport` pada replika lokal. Sejak story 5
-// inti transport tinggal di daemon (room-client.ts) agar lakard sendiri bisa bergabung ke room;
-// file ini hanya memetakan API mcp (nama peer/kind agent, status, LakarTransport) ke RoomClient
-// tanpa mengubah perilaku publik.
+// Transport client `lakar --server <url> --token <capabilityToken>` (spec-collab-cloud story 4):
+// the third LakarTransport — a thin wrapper over `RoomClient` (@lakar/daemon), which holds the WebSocket
+// connection to a `@lakar/sync` room + the `DocTransport` route engine on a local replica. Since story 5
+// the transport core lives in the daemon (room-client.ts) so lakard itself can join a room;
+// this file only maps the mcp API (agent peer name/kind, status, LakarTransport) to RoomClient
+// without changing public behaviour.
 import { RoomClient, maskToken, type RoomClientOptions } from '@lakar/daemon';
 import type { DocTransport } from '@lakar/daemon';
 import type { ApiResult, LakarDocument } from '@lakar/schema';
 import { CLIENT_NAME, agentHeader, type AgentInfo, type LakarTransport } from './client.js';
 
-/** Token room adalah capability — di log/status hanya 6 karakter pertama + elipsis. */
+/** The room token is a capability — in logs/status only the first 6 characters + ellipsis. */
 export { maskToken };
 
-/** Opsi `SyncClient` — diteruskan apa adanya ke `RoomClient`. */
+/** `SyncClient` options — passed to `RoomClient` as they are. */
 export type SyncClientOptions = RoomClientOptions;
 
 /**
- * `SyncClient` adalah `LakarTransport` untuk mode `--server`: bergabung ke room sebagai peer
- * `agent` atas nama harness (`setAgent`) dan menyalurkan `call(path, body)` ke `DocTransport`
- * yang berjalan di atas replika lokal.
+ * `SyncClient` is the `LakarTransport` for `--server` mode: it joins the room as an `agent`
+ * peer on behalf of the harness (`setAgent`) and routes `call(path, body)` to a `DocTransport`
+ * running on the local replica.
  */
 export class SyncClient implements LakarTransport {
   readonly url: string;
   readonly token: string;
-  /** Mesin route (baca replika + tulis lewat ops) — sama dengan yang dipakai transport file/daemon. */
+  /** Route engine (reads the replica + writes through ops) — the same one used by the file/daemon transport. */
   readonly backend: DocTransport;
   readonly #room: RoomClient;
 
@@ -33,7 +33,7 @@ export class SyncClient implements LakarTransport {
       kind: 'agent',
       client: CLIENT_NAME,
       name: options.name ?? CLIENT_NAME,
-      // slug() default RoomClient = doc.id replika — bentuk target slug tool identik dengan mode file.
+      // RoomClient default slug() = replica doc.id — the tool target slug shape is identical to file mode.
     });
     this.url = this.#room.url;
     this.token = this.#room.token;
@@ -44,56 +44,56 @@ export class SyncClient implements LakarTransport {
   // LakarTransport
   // -------------------------------------------------------------------------
 
-  /** Penyedia clientInfo agen → nama join + penulis komentar (sama dengan FileClient). */
+  /** Agent clientInfo provider → join name + comment author (same as FileClient). */
   setAgent(provider: () => AgentInfo | undefined): void {
     this.#room.setAgent(() => agentHeader(provider()));
   }
 
-  /** Status transport server (bentuk `/status` + field `transport:'server'`, server, room, rev, peers). */
+  /** Server transport status (`/status` shape + fields `transport:'server'`, server, room, rev, peers). */
   async status<T>(): Promise<ApiResult<T>> {
     const r = await this.#room.status<T>();
     if (r.ok) {
       (r.data as { hint?: string }).hint =
-        "mode server tanpa renderer: board height:'hug' tidak terukur (height 0) — atur x/y eksplisit; tool render/jaringan → NOT_SUPPORTED";
+        "server mode without a renderer: height:'hug' boards are not measured (height 0) — set x/y explicitly; render/network tools → NOT_SUPPORTED";
     }
     return r;
   }
 
-  /** Route tool → DocTransport pada replika (error jelas saat fatal/terputus). */
+  /** Tool route → DocTransport on the replica (clear error when fatal/disconnected). */
   call<T>(path: string, body: unknown = {}): Promise<ApiResult<T>> {
     return this.#room.call<T>(path, body);
   }
 
   // -------------------------------------------------------------------------
-  // Akses tes/diagnostik
+  // Test/diagnostic access
   // -------------------------------------------------------------------------
 
-  /** Replika dokumen tersimpan terkini (undefined sebelum welcome pertama). */
+  /** The current stored document replica (undefined before the first welcome). */
   get doc(): LakarDocument | undefined {
     return this.#room.replica;
   }
 
-  /** Rev replika (sama dengan `doc.rev`). */
+  /** Replica rev (same as `doc.rev`). */
   get rev(): number | undefined {
     return this.#room.rev;
   }
 
-  /** Jumlah peer di room termasuk klien ini. */
+  /** Number of peers in the room including this client. */
   get peers(): number {
     return this.#room.peers;
   }
 
-  /** true bila koneksi WS hidup dan welcome sudah diterima. */
+  /** true when the WS connection is live and welcome has been received. */
   get connected(): boolean {
     return this.#room.connected;
   }
 
-  /** Tunggu welcome pertama/berikutnya (tes). Reject saat fatal (token salah) atau klien ditutup. */
+  /** Wait for the first/next welcome (tests). Rejects when fatal (wrong token) or the client is closed. */
   waitReady(): Promise<void> {
     return this.#room.waitReady();
   }
 
-  /** Hentikan klien: tutup WS, tolak commit tertunda + waiter waitReady, matikan reconnect. */
+  /** Stop the client: close WS, reject pending commits + waitReady waiters, disable reconnect. */
   close(): void {
     this.#room.close();
   }

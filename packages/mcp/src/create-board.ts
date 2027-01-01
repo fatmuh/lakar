@@ -19,32 +19,32 @@ const SectionInput = z.union([
 export const CreateBoardInput = z
   .object({
     kind: z.enum(CREATE_BOARD_KINDS).describe(
-      'susunan kerangka: app = dashboard, admin, kasir, aplikasi desktop/tablet/TV/jam (default 1440 × 900, area kerja ber-padding); landing = halaman web, email, slide, poster, post media sosial (default 1440 × hug, area selebar board); mobile = layar HP (default 390, tinggi mengikuti isi)',
+      'skeleton layout: app = dashboard, admin, point of sale, desktop/tablet/TV/watch app (default 1440 × 900, padded work area); landing = web page, email, slide, poster, social media post (default 1440 × hug, areas as wide as the board); mobile = phone screen (default 390, height follows content)',
     ),
     name: z.string().trim().min(1).max(120).describe('"Produk / Layar", mis. "Seduh / Beranda"'),
     sections: z
       .array(SectionInput)
       .min(1)
       .max(16)
-      .describe('nama area dari atas ke bawah, mis. ["Navbar","Hero","Fitur","Harga","Footer"]; {name, height} bila perkiraan tinggi penting. app: "Sidebar" = kolom kiri. mobile: "Tab bar" = bilah bawah; status bar ditambahkan sendiri'),
-    width: z.number().int().min(120).max(4000).optional().describe('lebar board bila bukan default, mis. tablet 768/1024, desktop 1280/1920, HP 360/412/430, jam 198, slide 1920, post 1080'),
+      .describe('area names from top to bottom, e.g. ["Navbar","Hero","Features","Pricing","Footer"]; {name, height} when a height estimate matters. app: "Sidebar" = left column. mobile: "Tab bar" = bottom bar; a status bar is added automatically'),
+    width: z.number().int().min(120).max(4000).optional().describe('board width when not the default, e.g. tablet 768/1024, desktop 1280/1920, phone 360/412/430, watch 198, slide 1920, post 1080'),
     height: z
       .union([z.number().int().min(120).max(10000), z.literal('hug')])
       .optional()
-      .describe("tinggi tetap (px) atau 'hug' = mengikuti isi (halaman/dashboard panjang). mobile: angka = tinggi layar minimal, board tetap tumbuh"),
-    background: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional().describe('warna latar board #RRGGBB (default #FFFFFF); isi bila desainnya gelap'),
-    slug: z.string().optional().describe('file tertentu; kosongkan untuk dokumen yang terbuka di aplikasi Lakar'),
+      .describe("fixed height (px) or 'hug' = follows content (long page/dashboard). mobile: a number = minimum screen height, the board still grows"),
+    background: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional().describe('board background color #RRGGBB (default #FFFFFF); set it when the design is dark'),
+    slug: z.string().optional().describe('a specific file; leave empty for the document open in the Lakar app'),
   })
   .strict();
 export type CreateBoardArgs = z.infer<typeof CreateBoardInput>;
 
 export const CREATE_BOARD_DESCRIPTION =
-  'Panggil PERTAMA untuk layar baru apa pun (dashboard, landing, aplikasi desktop/tablet/HP, slide, poster; ukuran bebas lewat width/height), sebelum read_skill dan sebelum rencana rinci: dalam satu panggilan membuka dokumen (seperti open_doc {}), membuat board "[WIP] …", dan menggambar kerangka semua area, ' +
-  'supaya pengguna langsung melihat canvas terisi. Tidak perlu skill, warna, atau font; cukup nama area dari permintaan pengguna. ' +
-  'Board kosong yang terpilih atau ada di halaman dipakai ulang; board berisi tidak pernah disentuh. ' +
-  'Mengembalikan {board, sections:[{key,id,name}]}; id yang sama ada di keep.board dan keep.s.<key>. Lalu isi satu blok per execute: Build(keep.s.<key>, {…}) dan tambahkan isinya. ' +
-  'Beberapa layar atau ukuran: satu panggilan per layar di giliran yang sama; keep.board/keep.s = panggilan terakhir, board lain memakai id dari respons. ' +
-  'Area boleh ditambah (Skel), dihapus (remove), atau dipindah (move) sesudah rencana jadi. Jangan dipakai untuk mengubah desain yang sudah ada.';
+  'Call FIRST for any new screen (dashboard, landing, desktop/tablet/phone app, slide, poster; any size through width/height), before read_skill and before a detailed plan: one call opens the document (like open_doc {}), creates a "[WIP] …" board, and draws the skeleton of every area, ' +
+  'so the user sees a filled canvas right away. No skill, colors, or fonts needed; the area names from the user request are enough. ' +
+  'An empty board that is selected or on the page is reused; a board with content is never touched. ' +
+  'Returns {board, sections:[{key,id,name}]}; the same ids are in keep.board and keep.s.<key>. Then fill one block per execute: Build(keep.s.<key>, {…}) and add its content. ' +
+  'Several screens or sizes: one call per screen in the same turn; keep.board/keep.s = the last call, other boards use the ids from the response. ' +
+  'Areas may be added (Skel), removed (remove), or moved (move) once the plan exists. Do not use it to change an existing design.';
 
 type Section = { key: string; name: string; height: number; zone: 'flow' | 'sidebar' | 'bottom' };
 
@@ -181,7 +181,7 @@ type SelectionData = { addresses?: string[]; nodes?: { id?: string; name?: strin
 
 /** Next step per screen type; the agent has not read any skill when it gets this. */
 const nextStep = (kind: BoardKind) =>
-  `Kerangka sudah terlihat pengguna. Berikutnya: read_skill (paralel), brief pendek, lalu langsung execute blok pertama yang kecil${kind === 'mobile' ? ' (palet + status bar + header)' : kind === 'app' ? ' (palet + sidebar)' : ' (palet + navbar)'}; satu blok per execute.`;
+  `The user can see the skeleton already. Next: read_skill (in parallel), a short brief, then directly execute the first small block${kind === 'mobile' ? ' (palette + status bar + header)' : kind === 'app' ? ' (palette + sidebar)' : ' (palette + navbar)'}; one block per execute.`;
 
 export function formatCreateBoard(args: CreateBoardArgs, data: ExecuteData, selection?: SelectionData): string {
   const v = data.value!;
@@ -189,7 +189,7 @@ export function formatCreateBoard(args: CreateBoardArgs, data: ExecuteData, sele
   const picked = selection?.nodes?.find((n) => n.boardId !== v.board && n.id !== v.board);
   return [
     JSON.stringify({ docId: data.docId, slug: data.slug, rev: data.rev, board: v.board, reused: v.reused, sections, ...(picked ? { selection: picked } : {}) }),
-    'keep.board dan keep.s.<key> sudah terisi.',
+    'keep.board and keep.s.<key> are filled.',
     nextStep(args.kind),
   ].join('\n');
 }
