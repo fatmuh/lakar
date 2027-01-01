@@ -87,7 +87,7 @@ describe('POST /viewer/fix-check', () => {
       expect(r.data).toMatchObject({ rev: 2, dryRun: false, skipped: [] });
       expect(r.data.applied).toHaveLength(2);
       expect((await s.node(s.ids.thin)).weight).toBe(400);
-      expect((await s.node(s.ids.hours)).content).toBe('Buka 09.00–10.00');
+      expect((await s.node(s.ids.hours)).content).toBe('Open 09.00–10.00');
       expect((await s.node(s.ids.tiny)).size).toBe(10);
       const h = await s.history();
       expect(h.map((x) => x.rev)).toEqual([2, 1]);
@@ -191,7 +191,7 @@ describe('POST /viewer/fix-check', () => {
       expect(u.data.rev).toBe(3);
       expect(u.data.undone[0].description).toBe('Apply check fixes');
       expect((await s.node(s.ids.thin)).weight).toBe(300);
-      expect((await s.node(s.ids.hours)).content).toBe('Buka 09.00-10.00');
+      expect((await s.node(s.ids.hours)).content).toBe('Open 09.00-10.00');
       // dryRun is not a write: it is not an undo step and does not move the visual_diff base.
       await s.post('/viewer/fix-check', { dryRun: true }, s.sid);
       expect((await s.post('/viewer/visual-diff', {}, s.sid)).json().data).toMatchObject({ fromRev: 2, toRev: 3 });

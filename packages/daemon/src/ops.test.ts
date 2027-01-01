@@ -179,7 +179,7 @@ describe('POST /viewer/docs/:slug/ops', () => {
       });
       expect(r.statusCode).toBe(404);
       expect(r.json()).toMatchObject({ ok: false, error: { code: 'NOT_FOUND' } });
-      expect(r.json().error.message).toMatch(/^ops\[1\] remove: node Zzzzzzzz does not exist/);
+      expect(r.json().error.message).toMatch(/^ops\[1\] remove: node Zzzzzzzz tidak ada/);
       expect(await t.doc(slug)).toEqual(before);
       expect(await t.history(slug)).toEqual(hist);
       // Memory stays intact too: the next op runs from the same rev.

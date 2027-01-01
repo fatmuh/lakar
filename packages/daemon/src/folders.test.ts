@@ -387,7 +387,7 @@ describe('persistensi', () => {
     const aside = (await readdir(dataDir)).filter((n) => n.startsWith('folders.json.corrupt-'));
     expect(aside).toHaveLength(1);
     expect(await readFile(join(dataDir, aside[0]!), 'utf8')).toBe('{not json');
-    expect(logged.some((m) => m.includes('rusak'))).toBe(true);
+    expect(logged.some((m) => m.includes('is broken'))).toBe(true);
     await t.folder('Fresh');
     expect(JSON.parse(await readFile(join(dataDir, 'folders.json'), 'utf8')).folders.map((f: { name: string }) => f.name)).toEqual(['Fresh']);
   });

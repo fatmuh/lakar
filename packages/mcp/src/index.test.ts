@@ -1214,7 +1214,7 @@ describe.skipIf(!browserInstalled)('layout_check dengan respons lakard asli', ()
     expect((none.content as any)[0].text).toContain('selection');
     const old = await c.callTool({ name: 'read_skill', arguments: { name: 'polish' } });
     expect(old.isError).toBe(true);
-    expect((old.content as any)[0].text).toContain('NOT_FOUND: skill "polish" tidak ada: the polish skill was split into layout, typography, color, accessibility, ui, interface, writing, review');
+    expect((old.content as any)[0].text).toContain('NOT_FOUND: skill "polish" does not exist: the polish skill was split into layout, typography, color, accessibility, ui, interface, writing, review');
   }, 60_000);
 
   it('analyze_* terhadap lakard asli: MCP → route /analyze/* sungguhan, bentuk kontrak', async () => {

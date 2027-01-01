@@ -67,7 +67,7 @@ describe('file management by the agent', () => {
     await t.call('/viewer/documents/folders', { name: 'Klien' });
     expect(await t.call('/viewer/documents/move', { slugs: [a, 'hilang'], folder: 'Klien' })).toEqual([404, expect.objectContaining({ code: 'NOT_FOUND', message: expect.stringContaining('hilang') })]);
     expect(await t.doc(a)).not.toHaveProperty('folder');
-    expect(await t.call('/viewer/documents/move', { slugs: [a], folder: 'Lain' })).toEqual([404, expect.objectContaining({ hint: 'existing folders: "Klien"; create a new one with create_folder' })]);
+    expect(await t.call('/viewer/documents/move', { slugs: [a], folder: 'Lain' })).toEqual([404, expect.objectContaining({ hint: 'existing folders: "Klien"; create one with create_folder' })]);
     expect((await t.call('/viewer/documents/move', { slugs: [], folder: null }))[0]).toBe(400);
     expect((await t.call('/viewer/documents/move', { slugs: ['../x'], folder: null }))[0]).toBe(400);
     await t.app.close();

@@ -411,7 +411,7 @@ describe.skipIf(!browserInstalled)('render pool (AD-18) + story 12 endpoints, re
 
   it('export: scale 1 / 2 (real DPR) / node; scale 3 → 400; missing id → 404; write failure → EXPORT_FAILED', async () => {
     const { s, boardId, created } = await c.boardDoc('pool-export', 390, 844, '#FFFFFF', `add(b,{type:'text',name:'Title',content:'Hello Lakar',size:24})`);
-    const judul = created.find((x) => x.name === 'Judul')!.id;
+    const judul = created.find((x) => x.name === 'Title')!.id;
     const one = await c.call('/export', {}, s);
     expect(one.status, JSON.stringify(one.body.error)).toBe(200);
     const path1 = join(dataDir, 'exports', 'pool-export', `${boardId}-r1@1x.png`);
@@ -438,7 +438,7 @@ describe.skipIf(!browserInstalled)('render pool (AD-18) + story 12 endpoints, re
     const [, , w, h] = ins.body.data.node.bounds as number[];
     expect(Math.abs(node.body.data.width - w!)).toBeLessThanOrEqual(1);
     expect(Math.abs(node.body.data.height - h!)).toBeLessThanOrEqual(1);
-    expect(node.body.data).toMatchObject({ id: judul, name: 'Judul', scale: 1 });
+    expect(node.body.data).toMatchObject({ id: judul, name: 'Title', scale: 1 });
     expect(readdirSync(join(dataDir, 'exports', 'pool-export')).filter((f) => f.endsWith('.tmp'))).toEqual([]);
     const bad = await c.call('/export', { scale: 3 }, s);
     expect(bad.status).toBe(400);

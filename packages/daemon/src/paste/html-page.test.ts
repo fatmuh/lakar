@@ -1,6 +1,6 @@
-// Isolated HTML paste page (vector paste epic story 4, story 5 follow-up): a stuck snapshot past
-// `timeoutMs` is force closed. Fake browser: `evaluate` never finishes until its context is closed (Playwright
-// behaviour: pending operations are rejected with "Target closed"). No Chromium.
+// Halaman paste HTML terisolasi (epic paste-vektor story 4, follow-up story 5): snapshot yang macet melewati
+// `timeoutMs` ditutup paksa. Browser palsu: `evaluate` tidak pernah selesai sampai context-nya ditutup (perilaku
+// Playwright: operasi tertunda ditolak "Target closed"). Tanpa Chromium.
 import { describe, expect, it } from 'vitest';
 import type { Browser } from 'playwright-core';
 import { PASTE_RENDER_CSP, snapshotHtml } from './html-page.js';
@@ -29,8 +29,8 @@ function hangingBrowser() {
   return { browser, calls };
 }
 
-describe('snapshotHtml: time limit', () => {
-  it('evaluate stuck past timeoutMs → context force closed and snapshot rejected', async () => {
+describe('snapshotHtml: batas waktu', () => {
+  it('evaluate macet melewati timeoutMs → context ditutup paksa dan snapshot ditolak', async () => {
     const { browser, calls } = hangingBrowser();
     const t0 = Date.now();
     await expect(snapshotHtml(browser, '<p>x</p>', { width: 320, fonts: noFonts, timeoutMs: 50 })).rejects.toThrow(/closed/);
@@ -40,8 +40,8 @@ describe('snapshotHtml: time limit', () => {
   });
 });
 
-describe('paste page CSP', () => {
-  it('script-src none and no external origin; only inline styles, internal/data fonts, data images', () => {
+describe('CSP halaman paste', () => {
+  it('script-src none dan tanpa origin eksternal; hanya style inline, font internal/data, image data', () => {
     expect(PASTE_RENDER_CSP).toContain("default-src 'none'");
     expect(PASTE_RENDER_CSP).toContain("script-src 'none'");
     expect(PASTE_RENDER_CSP).not.toContain("script-src 'unsafe-inline'");

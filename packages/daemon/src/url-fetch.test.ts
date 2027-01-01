@@ -92,7 +92,7 @@ describe('checkPageUrl', () => {
     for (const u of ['ftp://example.com', 'file:///c:/x', 'javascript:alert(1)', 'data:text/html,x', 'mailto:a@b.c', '//example.com/x', 'not a url']) {
       expect(() => checkPageUrl(u), u).toThrow(NetError);
     }
-    expect(() => checkPageUrl('https://user:pass@example.com/')).toThrow(/berkredensial/);
+    expect(() => checkPageUrl('https://user:pass@example.com/')).toThrow(/URL with credentials/);
   });
 
   it('non-public IP literals rejected (loopback, private, link-local, CGNAT, v6, mapped)', () => {
@@ -168,7 +168,7 @@ describe('fetchPageHtml', () => {
     try {
       const e = await err(fetchPageHtml('http://evil.test/', opts()));
       expect(e.kind).toBe('blocked');
-      expect(e.message).toContain('non-publik');
+      expect(e.message).toContain('non-public');
     } finally {
       ipFor.delete('evil.test');
     }

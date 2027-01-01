@@ -220,7 +220,7 @@ describe('POST …/install', () => {
     expect(r.json().data.state).toBe('installed');
     expect(await readFile(`${file}.bak`, 'utf8')).toBe(old);
     const now = JSON.parse(await readFile(file, 'utf8'));
-    expect(now).toEqual({ theme: 'dark', mcp: { servers: { lain: { type: 'local' }, lakar: OPENCODE_MCP } } });
+    expect(now).toEqual({ theme: 'dark', mcp: { servers: { other: { type: 'local' }, lakar: OPENCODE_MCP } } });
     expect(existsSync(join(dir, 'opencode.json'))).toBe(false);
     await t.app.close();
   });

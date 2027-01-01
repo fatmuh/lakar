@@ -69,7 +69,7 @@ describe('config desktop', () => {
     await writeFile(file, 'browser_channel = ""\n');
     expect(loadConfig({ LAKAR_CONFIG: file }).browserChannel).toBeUndefined();
     await writeFile(file, 'browser_channel = "safari"\n');
-    expect(() => loadConfig({ LAKAR_CONFIG: file })).toThrow(/invalid browser_channel/);
+    expect(() => loadConfig({ LAKAR_CONFIG: file })).toThrow(/invalid .*browser_channel/);
   });
 });
 
@@ -238,7 +238,7 @@ describe('lakard main: LAKAR_EXIT_ON_STDIN_CLOSE', () => {
       const exited = new Promise<number | null>((r) => child.on('exit', r));
       child.stdin.end();
       expect(await exited).toBe(0);
-      expect(out).toContain('stdin ditutup');
+      expect(out).toContain('stdin closed');
     } finally {
       if (child.exitCode === null && child.signalCode === null) child.kill('SIGKILL');
       await rm(tmp, { recursive: true, force: true });
