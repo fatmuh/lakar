@@ -22,6 +22,7 @@ it('hanya URL gambar yang tiba yang berubah, dan panggilan berikutnya tidak menu
 });
 
 it('pemberitahuan menyebut jumlah dan sebabnya', () => {
-  expect(unsharedText({ count: 1, reason: 'quota' })).toMatch(/1 image in this file\. Your shared image storage is full/);
-  expect(unsharedText({ count: 3, reason: 'rejected' })).toMatch(/3 images in this file\. Use images smaller than 20 MB/);
+  expect(unsharedText({ count: 1, reason: 'quota' })).toMatch(/1 image in this file\. Its shared image storage is full/);
+  expect(unsharedText({ count: 2, reason: 'rejected' })).toMatch(/2 images in this file\. The sync server didn’t accept them/);
+  expect(unsharedText({ count: 3, reason: 'size' })).toMatch(/3 images in this file\. Use images smaller than 20 MB/);
 });

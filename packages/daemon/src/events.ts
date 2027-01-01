@@ -217,9 +217,9 @@ export type PeersEvent = { seq: number; type: 'peers'; peers: RoomPeers };
 
 /**
  * Gambar file bersama `slug` (spec-room-assets): `arrived` = gambar yang tadinya belum ada kini bisa dimuat;
- * `unshared` = gambar di perangkat ini yang tidak bisa dibagikan.
+ * `unshared` = gambar di perangkat ini yang tidak bisa dibagikan (`count` 0 = sudah beres).
  */
-export type RoomAssetsChange = { slug: string; arrived?: string[]; unshared?: { count: number; reason: 'quota' | 'rejected' } };
+export type RoomAssetsChange = { slug: string; arrived?: string[]; unshared?: { count: number; reason: 'quota' | 'size' | 'rejected' } };
 export type AssetsEvent = { seq: number; type: 'assets'; assets: RoomAssetsChange };
 
 /** Presence satu peer room berubah (kursor/seleksi jarak jauh); `presence` = payload bebas yang dikirim peer. */

@@ -137,7 +137,7 @@ import { nextWorkingExpiry, workingMarks } from './agentWorking';
 import { sheetForTab, type SheetState } from './sheet';
 import { requestCloseTab } from './tabs';
 import { getCamera, getViewState, saveCamera, saveViewState, type PanelTab } from './viewState';
-import { createPrototypePrompt, duplicateSpot } from './CodePrototypeLayer';
+import { createPrototypePrompt, duplicateSpot, prototypeAssetsArrived } from './CodePrototypeLayer';
 import { allowApp, appName, AppPreviewDialog, ConnectAppDialog } from './AppPreview';
 import { useCloudWorkspace } from './cloudWorkspace';
 import { newId } from './newId';
@@ -918,7 +918,10 @@ export function Viewer({ slug }: { slug: string }) {
       }
       return;
     }
-    if (e.type === 'assets' && e.assets.slug === slug && e.assets.arrived) repaintAssets(document, e.assets.arrived);
+    if (e.type === 'assets' && e.assets.slug === slug && e.assets.arrived) {
+      repaintAssets(document, e.assets.arrived);
+      prototypeAssetsArrived(e.assets.arrived);
+    }
     if (e.type !== 'call') return;
     const c = e.call;
     // Execute agen gagal pada dokumen ini → toast "…: execute failed, change rolled back" (snippet atomik).

@@ -11,7 +11,7 @@ import { createHash } from 'node:crypto';
 import { stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { z } from 'zod';
-import type { DocOp } from '@lakar/schema';
+import { ASSET_ID_PATTERN, type DocOp } from '@lakar/schema';
 import { readAsset, rasterType, writeAsset, type AssetMeta } from './assets.js';
 import type { ActivityBus } from './events.js';
 import { httpBaseOf } from './room-share.js';
@@ -23,10 +23,18 @@ export const ROOM_ASSET_MAX = 20 * 1024 * 1024;
 export const SEND_WAIT_MS = 20_000;
 /** Total unduhan per room selama daemon hidup: server room dari link orang lain tidak boleh memenuhi disk. */
 const DOWNLOAD_BUDGET = 1024 * 1024 * 1024;
+/** Respons JSON (daftar gambar) dibatasi: server room tidak dipercaya, dan `fetch` membuka kompresi. */
+const JSON_MAX = 16 * 1024 * 1024;
+/** `GET /assets/:hash` menunggu unduhan paling lama segini; render dan koneksi browser tidak boleh tertahan. */
+export const RESOLVE_WAIT_MS = 3_000;
+/** Sesudah kuota penuh, unggahan room itu berhenti selama ini lalu dicoba lagi. */
+const QUOTA_COOLDOWN_MS = 10 * 60_000;
+/** Sesudah satu ops habis waktu tunggunya, ops berikutnya tidak menunggu lagi selama ini (antrean tidak menumpuk). */
+const SEND_BACKOFF_MS = 60_000;
 const LIST_TIMEOUT_MS = 15_000;
 const TRANSFER_TIMEOUT_MS = 120_000;
-/** Jeda sebelum menyamakan sesudah dokumen berubah (menggabungkan rentetan edit). */
-const SETTLE_MS = 300;
+/** Paling sering satu putaran per jeda ini selama dokumen terus berubah. */
+const SETTLE_MS = 400;
 /** Jeda ulang untuk gambar yang belum ada di mana pun atau gagal karena jaringan. */
 const RETRY_MS = [3_000, 10_000, 30_000, 60_000, 120_000, 300_000, 300_000, 300_000, 300_000, 300_000] as const;
 /** Daftar server lebih muda dari ini tidak diambil ulang untuk gambar yang belum ada. */
@@ -42,10 +50,12 @@ export function assetRefs(value: unknown): Set<string> {
 }
 
 const Https = z.string().max(2048).refine((s) => URL.canParse(s) && new URL(s).protocol === 'https:');
+/** Aturan yang sama dengan server: id foto asli tidak boleh dipetakan ke gambar dari tempat lain. */
+const httpsAt = (host: string) => Https.refine((s) => URL.canParse(s) && new URL(s).host === host && !new URL(s).username);
 const RemotePhoto = z.object({
   ref: z.string().regex(/^unsplash:[A-Za-z0-9_-]{6,32}$/),
-  url: Https,
-  downloadLocation: Https,
+  url: httpsAt('images.unsplash.com'),
+  downloadLocation: httpsAt('api.unsplash.com'),
   sourcePageUrl: Https,
   creator: z.string().max(200),
   creatorUrl: Https.optional(),
@@ -93,10 +103,10 @@ const fromWire = (p: RemotePhoto): AssetMeta => ({
   remote: { provider: 'unsplash', url: p.url, downloadLocation: p.downloadLocation },
 });
 
-/** Gambar yang tidak bisa dibagikan: kuota server penuh, atau ditolak server (terlalu besar). */
-export type Unshared = { count: number; reason: 'quota' | 'rejected' };
+/** Gambar yang tidak bisa dibagikan: kuota server penuh, terlalu besar, atau ditolak server. `count` 0 = sudah beres. */
+export type Unshared = { count: number; reason: 'quota' | 'size' | 'rejected' };
 
-type Outcome = 'ok' | 'quota' | 'rejected' | 'absent' | 'retry';
+type Outcome = 'ok' | 'failed' | 'absent' | 'retry';
 type State = {
   /** Isi server; undefined = belum diambil sejak tersambung. */
   server: Map<string, ServerAsset> | undefined;
@@ -107,15 +117,25 @@ type State = {
   /** Ada di server dan di sini. */
   settled: Set<string>;
   failed: Map<string, Unshared['reason']>;
+  /** Kuota penuh: tidak mengunggah apa pun sampai saat ini. */
+  quotaUntil: number;
+  /** Sudah dicoba dan belum beres (belum ada di server, atau jaringan gagal): hanya dicoba lagi oleh jadwal ulang. */
+  tried: Set<string>;
   /** Sudah pernah ditunggu `beforeSend`: ops tidak ditahan dua kali untuk gambar yang sama. */
   waited: Set<string>;
+  noWaitUntil: number;
   uploads: Map<string, Promise<Outcome>>;
   /** Diminta render/viewer tetapi belum ada: dikabarkan begitu tiba. */
   missed: Set<string>;
   refs: { doc: unknown; ids: Set<string> } | undefined;
   downloaded: number;
+  peers: number;
   retries: number;
   timer: NodeJS.Timeout | undefined;
+  retry: { timer: NodeJS.Timeout | undefined; at: number } | undefined;
+  quotaTimer: NodeJS.Timeout | undefined;
+  /** Jumlah gagal yang terakhir dikabarkan ke viewer. */
+  reported: number;
   running: boolean;
   /** Dokumen berubah selama satu putaran berjalan. */
   again: boolean;
@@ -132,6 +152,7 @@ export type RoomAssetsOptions = {
   activity?: ActivityBus;
   fetchFn?: typeof fetch;
   sendWaitMs?: number;
+  resolveWaitMs?: number;
   retryMs?: readonly number[];
 };
 
@@ -148,6 +169,15 @@ async function readCapped(res: Response, max: number): Promise<Buffer | undefine
     chunks.push(chunk);
   }
   return Buffer.concat(chunks);
+}
+
+async function readJson(res: Response, max = JSON_MAX): Promise<unknown> {
+  const body = await readCapped(res, max).catch(() => undefined);
+  try {
+    return body && JSON.parse(body.toString('utf8'));
+  } catch {
+    return undefined;
+  }
 }
 
 /** Jalankan `fn` untuk semua `items`, paling banyak `PARALLEL` bersamaan. */
@@ -175,7 +205,7 @@ export class RoomAssets {
   #state(entry: RoomEntry): State {
     let st = this.#states.get(entry);
     if (!st) {
-      st = { server: undefined, listedAt: 0, listing: undefined, unsupported: false, settled: new Set(), failed: new Map(), waited: new Set(), uploads: new Map(), missed: new Set(), refs: undefined, downloaded: 0, retries: 0, timer: undefined, running: false, again: false };
+      st = { server: undefined, listedAt: 0, listing: undefined, unsupported: false, settled: new Set(), failed: new Map(), quotaUntil: 0, tried: new Set(), waited: new Set(), noWaitUntil: 0, uploads: new Map(), missed: new Set(), refs: undefined, downloaded: 0, peers: 0, retries: 0, timer: undefined, retry: undefined, quotaTimer: undefined, reported: 0, running: false, again: false };
       this.#states.set(entry, st);
     }
     return st;
@@ -186,28 +216,43 @@ export class RoomAssets {
   /** Replika room berubah (welcome, ops peer, commit sendiri). */
   docChanged(entry: RoomEntry): void {
     const st = this.#state(entry);
-    st.retries = 0;
-    this.#schedule(entry, st, SETTLE_MS);
+    st.timer ??= this.#after(SETTLE_MS, () => {
+      st.timer = undefined;
+      void this.#run(entry, st, false);
+    });
   }
 
-  /** Koneksi putus: isi server, hak akses, dan kuota bisa berubah sebelum tersambung lagi. */
-  disconnected(entry: RoomEntry): void {
+  /**
+   * Peer atau koneksi berubah. Putus: isi server dan hak akses bisa berubah sebelum tersambung lagi (kuota tidak: jeda
+   * ulangnya jalan sendiri). Peer baru: mungkin pemilik gambar yang belum ada, jadi pencarian dimulai lagi.
+   */
+  peersChanged(entry: RoomEntry, peers: number, connected: boolean): void {
     const st = this.#state(entry);
-    st.server = undefined;
-    st.unsupported = false;
-    st.failed.clear();
+    if (!connected) {
+      st.server = undefined;
+      st.unsupported = false;
+      st.tried.clear();
+      for (const [id, reason] of st.failed) if (reason !== 'quota') st.failed.delete(id);
+    } else if (peers > st.peers && st.tried.size > 0) {
+      st.retries = 0;
+      this.#retry(entry, st);
+    }
+    st.peers = connected ? peers : 0;
   }
 
   /** Unggah gambar baru yang dibawa `ops`; undefined = tidak ada yang perlu ditunggu. Tidak pernah menolak. */
   beforeSend(entry: RoomEntry, ops: readonly DocOp[]): Promise<void> | undefined {
     const st = this.#state(entry);
-    if (st.unsupported || entry.client.access !== 'edit') return undefined;
+    if (st.unsupported || entry.client.access !== 'edit' || Date.now() < st.noWaitUntil) return undefined;
     const ids = [...assetRefs(ops)].filter((id) => !st.server?.has(id) && !st.waited.has(id) && !st.failed.has(id));
     if (ids.length === 0) return undefined;
     for (const id of ids) st.waited.add(id);
     let timer: NodeJS.Timeout | undefined;
     const limit = new Promise<void>((resolve) => {
-      timer = setTimeout(resolve, this.#opts.sendWaitMs ?? SEND_WAIT_MS);
+      timer = setTimeout(() => {
+        st.noWaitUntil = Date.now() + SEND_BACKOFF_MS;
+        resolve();
+      }, this.#opts.sendWaitMs ?? SEND_WAIT_MS);
       timer.unref();
     });
     const push = async () => {
@@ -218,23 +263,46 @@ export class RoomAssets {
     return Promise.race([push().catch(() => undefined), limit]).finally(() => clearTimeout(timer));
   }
 
-  /** Gambar file ini yang tidak bisa dibagikan. */
+  /** Gambar yang masih dipakai file ini tetapi tidak bisa dibagikan. */
   unshared(entry: RoomEntry): Unshared | undefined {
-    const failed = [...(this.#states.get(entry)?.failed.values() ?? [])];
-    return failed.length ? { count: failed.length, reason: failed.includes('quota') ? 'quota' : 'rejected' } : undefined;
+    const st = this.#states.get(entry);
+    if (!st?.failed.size) return undefined;
+    const refs = this.#refs(entry, st);
+    const reasons = [...st.failed].flatMap(([id, reason]) => (refs.has(id) ? [reason] : []));
+    return reasons.length ? { count: reasons.length, reason: (['quota', 'size', 'rejected'] as const).find((r) => reasons.includes(r))! } : undefined;
   }
 
-  /** Ambil gambar yang tidak ada di sini dari room yang merujuknya; `true` bila sekarang ada. */
+  /**
+   * Ambil gambar yang tidak ada di sini dari room yang merujuknya; `true` bila sekarang ada. Menunggu paling lama
+   * `RESOLVE_WAIT_MS`: unduhan yang lebih lama berlanjut dan viewer dikabari saat tiba.
+   */
   async resolve(id: string): Promise<boolean> {
-    for (const entry of this.#opts.rooms()) {
+    const rooms = [...this.#opts.rooms()].filter((e) => e.client.connected && !this.#state(e).unsupported && this.#refs(e, this.#state(e)).has(id));
+    if (rooms.length === 0) return false;
+    let timer: NodeJS.Timeout | undefined;
+    const limit = new Promise<false>((resolve) => {
+      timer = setTimeout(() => resolve(false), this.#opts.resolveWaitMs ?? RESOLVE_WAIT_MS);
+      timer.unref();
+    });
+    const pull = async () => {
+      for (const entry of rooms) {
+        const st = this.#state(entry);
+        if (!st.server?.has(id) && Date.now() - st.listedAt > LIST_FRESH_MS) await this.#list(entry, st);
+        if (st.server?.has(id) && (await this.#download(entry, st, id))) return true;
+      }
+      return false;
+    };
+    const job = pull();
+    const found = await Promise.race([job, limit]).finally(() => clearTimeout(timer));
+    if (found) return true;
+    for (const entry of rooms) {
       const st = this.#state(entry);
-      if (st.unsupported || !this.#refs(entry, st).has(id)) continue;
-      if (!st.server?.has(id) && Date.now() - st.listedAt > LIST_FRESH_MS) await this.#list(entry, st);
-      if (st.server?.has(id) && (await this.#download(entry, st, id))) return true;
       if (st.unsupported) continue;
       st.missed.add(id);
-      if (!st.timer && !st.running) this.#retry(entry, st);
+      this.#retry(entry, st);
     }
+    // Selesai tepat sesudah batas waktu: unduhannya sendiri tidak melihat `missed` yang baru ditambahkan.
+    void job.then((late) => late && rooms.forEach((entry) => this.#arrived(entry, this.#state(entry), id)));
     return false;
   }
 
@@ -242,6 +310,11 @@ export class RoomAssets {
     this.#abort.abort();
     for (const t of this.#timers) clearTimeout(t);
     this.#timers.clear();
+  }
+
+  /** Kabari viewer bahwa gambar yang tadi diminta sudah bisa dimuat. */
+  #arrived(entry: RoomEntry, st: State, id: string): void {
+    if (st.missed.delete(id)) this.#opts.activity?.assets({ slug: entry.slug, arrived: [id] });
   }
 
   // ---- Penyamaan ----
@@ -253,28 +326,31 @@ export class RoomAssets {
     return st.refs.ids;
   }
 
-  #schedule(entry: RoomEntry, st: State, ms: number): void {
-    if (this.#abort.signal.aborted) return;
-    if (st.timer) {
-      clearTimeout(st.timer);
-      this.#timers.delete(st.timer);
-    }
+  #after(ms: number, fn: () => void): NodeJS.Timeout | undefined {
+    if (this.#abort.signal.aborted) return undefined;
     const timer = setTimeout(() => {
       this.#timers.delete(timer);
-      st.timer = undefined;
-      void this.#run(entry, st);
+      fn();
     }, ms);
     timer.unref();
-    st.timer = timer;
     this.#timers.add(timer);
+    return timer;
   }
 
+  /** Jadwalkan putaran ulang. Jadwal yang lebih awal menang, jadi permintaan beruntun tidak menundanya terus. */
   #retry(entry: RoomEntry, st: State): void {
-    const ms = (this.#opts.retryMs ?? RETRY_MS)[st.retries++];
-    if (ms !== undefined) this.#schedule(entry, st, ms);
+    const ms = (this.#opts.retryMs ?? RETRY_MS)[st.retries];
+    if (ms === undefined || (st.retry && st.retry.at <= Date.now() + ms)) return;
+    clearTimeout(st.retry?.timer);
+    st.retries++;
+    const timer = this.#after(ms, () => {
+      st.retry = undefined;
+      void this.#run(entry, st, true);
+    });
+    st.retry = { timer, at: Date.now() + ms };
   }
 
-  async #run(entry: RoomEntry, st: State): Promise<void> {
+  async #run(entry: RoomEntry, st: State, retry: boolean): Promise<void> {
     if (st.running) {
       st.again = true;
       return;
@@ -282,51 +358,60 @@ export class RoomAssets {
     st.running = true;
     let pending = false;
     try {
-      pending = await this.#sync(entry, st);
+      pending = await this.#sync(entry, st, retry);
     } catch {
       pending = true;
     } finally {
       st.running = false;
     }
+    this.#report(entry, st);
     if (st.again) {
       st.again = false;
-      this.#schedule(entry, st, SETTLE_MS);
-    } else if (pending && !st.timer) this.#retry(entry, st);
+      this.docChanged(entry);
+    }
+    if (pending) this.#retry(entry, st);
+    const cooldown = st.quotaUntil - Date.now();
+    if (cooldown > 0 && !st.quotaTimer) {
+      st.quotaTimer = this.#after(cooldown, () => {
+        st.quotaTimer = undefined;
+        void this.#run(entry, st, true);
+      });
+    }
   }
 
-  /** Satu putaran; `true` = masih ada yang perlu dicoba lagi. */
-  async #sync(entry: RoomEntry, st: State): Promise<boolean> {
+  /** Satu putaran; `true` = masih ada yang perlu dicoba lagi. `retry` = coba lagi juga yang tadi belum beres. */
+  async #sync(entry: RoomEntry, st: State, retry: boolean): Promise<boolean> {
     // Putus atau ditinggalkan: welcome berikutnya memulai lagi.
-    if (!entry.client.connected) return false;
-    const todo = [...this.#refs(entry, st)].filter((id) => !st.settled.has(id) && !st.failed.has(id));
+    if (!entry.client.connected || st.unsupported) return false;
+    if (Date.now() >= st.quotaUntil) for (const [id, reason] of st.failed) if (reason === 'quota') st.failed.delete(id);
+    const todo = [...this.#refs(entry, st)].filter((id) => !st.settled.has(id) && !st.failed.has(id) && (retry || !st.tried.has(id)));
     if (todo.length === 0) return false;
+    if (todo.some((id) => !st.tried.has(id))) st.retries = 0;
+    for (const id of todo) st.tried.add(id);
     if (todo.some((id) => !st.server?.has(id)) && !(await this.#list(entry, st))) return !st.unsupported;
     let pending = false;
-    const arrived: string[] = [];
     await pool(todo, async (id) => {
       if (st.server?.has(id)) {
-        const had = await this.#hasLocal(id);
-        if (had || (await this.#download(entry, st, id))) {
+        if ((await this.#hasLocal(id)) || (await this.#download(entry, st, id))) {
           st.settled.add(id);
-          if (st.missed.delete(id)) arrived.push(id);
+          this.#arrived(entry, st, id);
         } else pending = true;
-        return;
+      } else {
+        const out = await this.#upload(entry, st, id);
+        if (out === 'absent' || out === 'retry') pending = true;
       }
-      const out = await this.#upload(entry, st, id);
-      if (out === 'absent' || out === 'retry') pending = true;
+      if (st.settled.has(id) || st.failed.has(id)) st.tried.delete(id);
     });
-    if (arrived.length) this.#opts.activity?.assets({ slug: entry.slug, arrived });
-    this.#report(entry, st);
     return pending;
   }
 
-  /** Kabari viewer bila jumlah gambar yang tidak terbagikan berubah. */
+  /** Kabari viewer bila jumlah gambar yang tidak terbagikan berubah, termasuk kembali ke nol. */
   #report(entry: RoomEntry, st: State): void {
-    const unshared = this.unshared(entry);
-    if (unshared && unshared.count !== this.#reported.get(st)) this.#opts.activity?.assets({ slug: entry.slug, unshared });
-    this.#reported.set(st, unshared?.count ?? 0);
+    const unshared = this.unshared(entry) ?? { count: 0, reason: 'quota' as const };
+    if (unshared.count === st.reported) return;
+    st.reported = unshared.count;
+    this.#opts.activity?.assets({ slug: entry.slug, unshared });
   }
-  readonly #reported = new WeakMap<State, number>();
 
   async #hasLocal(id: string): Promise<boolean> {
     const file = await stat(join(this.#opts.dataDir, 'assets', id)).catch(() => undefined);
@@ -354,19 +439,25 @@ export class RoomAssets {
   #list(entry: RoomEntry, st: State): Promise<boolean> {
     st.listing ??= (async () => {
       const res = await this.#fetch(entry, '', {}, LIST_TIMEOUT_MS);
+      // Dicatat juga saat gagal: server yang menggantung tidak ditanya ulang oleh setiap permintaan gambar.
+      st.listedAt = Date.now();
       if (!res) return false;
       if (res.status === 404) {
         await res.body?.cancel().catch(() => {});
         st.unsupported = true;
         return false;
       }
-      const body = res.ok ? ((await res.json().catch(() => undefined)) as { data?: { assets?: unknown } } | undefined) : undefined;
+      const body = (await readJson(res)) as { data?: { assets?: unknown } } | undefined;
       const assets = body?.data?.assets;
       if (!Array.isArray(assets)) return false;
       st.server = new Map(
-        assets.flatMap((a: { id?: unknown; size?: unknown; remote?: unknown }) => (typeof a?.id === 'string' ? [[a.id, { size: typeof a.size === 'number' ? a.size : 0, ...(a.remote ? { remote: a.remote } : {}) }] as const] : [])),
+        assets.flatMap((a: { id?: unknown; size?: unknown; remote?: unknown } | null) => {
+          if (typeof a?.id !== 'string' || !ASSET_ID_PATTERN.test(a.id)) return [];
+          if (a.remote) return [[a.id, { size: 0, remote: a.remote }] as const];
+          // Ukuran yang tidak masuk akal = entri tidak dipakai; kalau tidak, anggaran unduhan bisa dikelabui.
+          return Number.isSafeInteger(a.size) && (a.size as number) > 0 && (a.size as number) <= ROOM_ASSET_MAX ? [[a.id, { size: a.size as number }] as const] : [];
+        }),
       );
-      st.listedAt = Date.now();
       return true;
     })().finally(() => (st.listing = undefined));
     return st.listing;
@@ -388,10 +479,8 @@ export class RoomAssets {
     const asset = await readAsset(this.#opts.dataDir, id);
     const meta = asset ? undefined : await this.#opts.photos?.remoteMeta(id);
     if (!asset && !meta?.remote) return 'absent';
-    if (asset && asset.body.byteLength > ROOM_ASSET_MAX) {
-      st.failed.set(id, 'rejected');
-      return 'rejected';
-    }
+    if (asset && asset.body.byteLength > ROOM_ASSET_MAX) return this.#fail(st, id, 'size');
+    if (Date.now() < st.quotaUntil) return this.#fail(st, id, 'quota');
     const init = asset
       ? { headers: { 'content-type': 'application/octet-stream' }, body: new Uint8Array(asset.body) }
       : { headers: { 'content-type': 'application/json' }, body: JSON.stringify({ remote: toWire({ ...meta!, remote: meta!.remote! }) }) };
@@ -403,16 +492,19 @@ export class RoomAssets {
       st.settled.add(id);
       return 'ok';
     }
-    const code = ((await res.json().catch(() => undefined)) as { error?: { code?: string } } | undefined)?.error?.code;
+    const code = ((await readJson(res, 64 * 1024)) as { error?: { code?: string } } | undefined)?.error?.code;
     if (code === 'QUOTA_EXCEEDED') {
-      st.failed.set(id, 'quota');
-      return 'quota';
+      st.quotaUntil = Date.now() + QUOTA_COOLDOWN_MS;
+      return this.#fail(st, id, 'quota');
     }
-    if (res.status === 400 || res.status === 413) {
-      st.failed.set(id, 'rejected');
-      return 'rejected';
-    }
+    if (res.status === 413) return this.#fail(st, id, 'size');
+    if (res.status === 400) return this.#fail(st, id, 'rejected');
     return 'retry';
+  }
+
+  #fail(st: State, id: string, reason: Unshared['reason']): 'failed' {
+    st.failed.set(id, reason);
+    return 'failed';
   }
 
   #download(entry: RoomEntry, st: State, id: string): Promise<boolean> {
@@ -434,14 +526,16 @@ export class RoomAssets {
       await this.#opts.photos.adoptRemote(id, fromWire(photo.data));
       return true;
     }
-    if (st.downloaded + (info?.size ?? 0) > DOWNLOAD_BUDGET) return false;
+    if (!info || st.downloaded + info.size > DOWNLOAD_BUDGET) return false;
+    // Dipesan sebelum mulai (unduhan berjalan paralel), dan body tidak boleh melebihi ukuran yang dijanjikan.
+    st.downloaded += info.size;
     const res = await this.#fetch(entry, `/${id}`, {}, TRANSFER_TIMEOUT_MS);
     if (!res?.ok) {
+      st.downloaded -= info.size;
       await res?.body?.cancel().catch(() => {});
       return false;
     }
-    const bytes = await readCapped(res, ROOM_ASSET_MAX);
-    st.downloaded += bytes?.byteLength ?? ROOM_ASSET_MAX;
+    const bytes = await readCapped(res, info.size);
     if (!bytes || !rasterType(bytes) || sha256(bytes) !== id) return false;
     await writeAsset(this.#opts.dataDir, bytes);
     return true;

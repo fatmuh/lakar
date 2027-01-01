@@ -27,9 +27,12 @@ export type RoomPeerState = { joined: boolean; connected: boolean; peers: RoomPe
 /** Pemberitahuan gambar yang tidak ikut terbagi ke file bersama. */
 export function unsharedText({ count, reason }: UnsharedImages): string {
   const images = count === 1 ? '1 image' : `${count} images`;
-  return reason === 'quota'
-    ? `Other people can’t see ${images} in this file. Your shared image storage is full. Delete shared files you don’t need, then reopen this one.`
-    : `Other people can’t see ${images} in this file. Use images smaller than 20 MB.`;
+  const why = {
+    quota: 'Its shared image storage is full. Deleting unused shared files frees up space.',
+    size: 'Use images smaller than 20 MB.',
+    rejected: count === 1 ? 'The sync server didn’t accept it.' : 'The sync server didn’t accept them.',
+  }[reason];
+  return `Other people can’t see ${images} in this file. ${why}`;
 }
 
 const EMPTY: RoomPeerState = { joined: false, connected: false, peers: [], presence: {} };
@@ -87,7 +90,10 @@ const hubListener: HubListener = {
       setState(slug, { joined: true, connected, peers, presence, ...(self !== undefined ? { self } : prev.self !== undefined ? { self: prev.self } : {}), ...(prev.unshared ? { unshared: prev.unshared } : {}) });
     } else if (e.type === 'assets') {
       const prev = states.get(e.assets.slug);
-      if (prev && e.assets.unshared) setState(e.assets.slug, { ...prev, unshared: e.assets.unshared });
+      if (prev && e.assets.unshared) {
+        const { unshared: _old, ...rest } = prev;
+        setState(e.assets.slug, e.assets.unshared.count > 0 ? { ...rest, unshared: e.assets.unshared } : rest);
+      }
     } else if (e.type === 'presence') {
       const { slug, peerId, presence } = e.presence;
       const prev = states.get(slug);

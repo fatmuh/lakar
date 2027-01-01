@@ -13,6 +13,8 @@ import type { LakarDocument } from '@lakar/schema';
 import { solidPng, writeAsset, writeAssetMeta } from './assets.js';
 import type { RoomAssetsChange } from './events.js';
 import { assetRefs, buildServer, loadConfig } from './index.js';
+import { RoomAssets, type RoomAssetsOptions } from './room-assets.js';
+import type { RoomEntry } from './rooms.js';
 
 const baseConfig = { ...loadConfig({}), unsplashKeyFile: '/nonexistent/lakar-test/unsplash-access-key', pexelsKeyFile: '/nonexistent/lakar-test/pexels-api-key' };
 const fakeRender = { screenshot: async () => new Uint8Array(), measure: async () => ({ width: 0, height: 0, nodes: [], texts: [] }) } as never;
@@ -48,6 +50,9 @@ async function mockSync(doc: LakarDocument) {
     routes: true,
     putGate: undefined as Promise<void> | undefined,
     tamper: false,
+    getGate: undefined as Promise<void> | undefined,
+    /** Ganti `size` di daftar. */
+    size: undefined as number | undefined,
   };
   let rev = doc.rev;
   let peer = 0;
@@ -67,9 +72,10 @@ async function mockSync(doc: LakarDocument) {
       m.assets.set(id!, req.headers['content-type'] === 'application/json' ? (JSON.parse(body.toString()) as { remote: Record<string, unknown> }) : { bytes: body });
       return json(200, { ok: true, data: { id } });
     }
-    if (!id) return json(200, { ok: true, data: { assets: [...m.assets].map(([k, a]) => ('remote' in a ? { id: k, remote: a.remote } : { id: k, mime: 'image/png', size: a.bytes.length })) } });
+    if (!id) return json(200, { ok: true, data: { assets: [...m.assets].map(([k, a]) => ('remote' in a ? { id: k, remote: a.remote } : { id: k, mime: 'image/png', size: m.size ?? a.bytes.length })) } });
     const a = m.assets.get(id);
     if (!a || 'remote' in a) return json(404, { ok: false, error: { code: 'NOT_FOUND', message: 'x' } });
+    await m.getGate;
     return res.writeHead(200, { 'content-type': 'image/png' }).end(m.tamper ? PNG2 : a.bytes);
   });
   const wss = new WebSocketServer({ server });
@@ -111,6 +117,7 @@ afterAll(async () => {
 afterEach(async () => {
   for (const c of cleanup.splice(0).reverse()) await c();
   vi.unstubAllEnvs();
+  vi.restoreAllMocks();
 });
 
 async function lakard(images: Buffer[] = []) {
@@ -230,7 +237,7 @@ describe('batas', () => {
     expect(Date.now() - t0).toBeLessThan(3000);
   });
 
-  it('kuota penuh: edit tetap masuk, pemilik dikabari, tidak diulang sampai tersambung lagi', async () => {
+  it('kuota penuh: edit tetap masuk, pemilik dikabari, tidak diulang walau tersambung lagi, lalu dicoba sesudah jeda', async () => {
     const m = await mockSync(docWith(ID));
     m.putReply = { status: 403, code: 'QUOTA_EXCEEDED' };
     const ana = await lakard([PNG]);
@@ -242,7 +249,66 @@ describe('batas', () => {
     expect(m.log.filter((l) => l.startsWith('PUT'))).toHaveLength(1);
     m.putReply = undefined;
     m.kick();
+    await soon(() => expect(m.log.filter((l) => l === 'GET list').length).toBeGreaterThanOrEqual(1));
+    await soon(() => expect(ana.daemon.rooms.doc(slug)).toBeDefined());
+    await new Promise((r) => setTimeout(r, 1500));
+    expect(m.log.filter((l) => l.startsWith('PUT'))).toHaveLength(1);
+    const now = Date.now();
+    vi.spyOn(Date, 'now').mockImplementation(() => now + 11 * 60_000);
+    expect((await ana.daemon.app.inject({ method: 'POST', url: `/viewer/docs/${slug}/ops`, payload: { ops: [{ op: 'update', id: 'plain001', patch: { x: 5 } }], description: 'Move' } })).statusCode).toBe(200);
     await soon(() => expect(m.assets.has(ID)).toBe(true));
+    await soon(() => expect(ana.events.at(-1)).toMatchObject({ slug, unshared: { count: 0 } }));
+  });
+
+  it('gambar yang gagal lalu tidak dipakai lagi tidak dihitung', async () => {
+    const m = await mockSync(docWith());
+    m.putReply = { status: 400, code: 'INVALID_ASSET' };
+    const ana = await lakard([PNG]);
+    const slug = await ana.join(m);
+    await ana.setFill(slug, ID);
+    await soon(() => expect(ana.events).toEqual([{ slug, unshared: { count: 1, reason: 'rejected' } }]));
+    await ana.daemon.app.inject({ method: 'POST', url: `/viewer/docs/${slug}/ops`, payload: { ops: [{ op: 'update', id: 'plain001', patch: { fills: [] } }], description: 'Clear' } });
+    await soon(() => expect(ana.events.at(-1)).toMatchObject({ unshared: { count: 0 } }));
+    expect((await ana.daemon.app.inject(`/viewer/rooms/${slug}/peers`)).json().data.unshared).toBeUndefined();
+  });
+
+  it('unduhan yang menggantung: permintaan gambar menyerah cepat, viewer dikabari saat tiba', async () => {
+    const m = await mockSync(docWith(ID));
+    m.assets.set(ID, { bytes: PNG });
+    let open = () => {};
+    m.getGate = new Promise<void>((r) => (open = r));
+    const bob = await lakard();
+    const slug = await bob.join(m);
+    const t0 = Date.now();
+    expect((await bob.image(ID)).statusCode).toBe(404);
+    expect(Date.now() - t0).toBeLessThan(5000);
+    open();
+    await soon(() => expect(bob.events).toEqual([{ slug, arrived: [ID] }]));
+    expect((await bob.image(ID)).statusCode).toBe(200);
+  });
+
+  it('gambar yang tidak dimiliki siapa pun tidak ditanyakan lagi oleh setiap edit', async () => {
+    const m = await mockSync(docWith(ID));
+    const ana = await lakard();
+    const slug = await ana.join(m);
+    await soon(() => expect(m.log).toContain('GET list'));
+    for (let x = 0; x < 4; x++) {
+      await ana.daemon.app.inject({ method: 'POST', url: `/viewer/docs/${slug}/ops`, payload: { ops: [{ op: 'update', id: 'plain001', patch: { x } }], description: 'Move' } });
+      await new Promise((r) => setTimeout(r, 450));
+    }
+    expect(m.log.filter((l) => l === 'GET list')).toHaveLength(1);
+  });
+
+  it('ukuran palsu di daftar server: gambarnya tidak pernah diunduh', async () => {
+    for (const size of [-5_000_000, 1e12, 0.5, PNG.length - 1]) {
+      const m = await mockSync(docWith(ID));
+      m.assets.set(ID, { bytes: PNG });
+      m.size = size;
+      const bob = await lakard();
+      await bob.join(m);
+      expect((await bob.image(ID)).statusCode, String(size)).toBe(404);
+      expect(bob.has(ID)).toBe(false);
+    }
   });
 
   it('server lama tanpa route gambar: edit langsung terkirim, tidak ada permintaan berulang', async () => {
@@ -291,6 +357,38 @@ describe('batas', () => {
     await ana.join(m);
     await soon(() => expect(m.assets.has(ID)).toBe(true));
     expect(new Set(m.auth)).toEqual(new Set([undefined]));
+  });
+});
+
+describe('RoomAssets langsung', () => {
+  const entry = (doc: LakarDocument) => ({ slug: 'room-x', server: 'http://127.0.0.1:1', client: { connected: true, access: 'edit', token: 't', replica: doc } }) as unknown as RoomEntry;
+  const make = async (opts: Partial<RoomAssetsOptions>, rooms: RoomEntry[] = []) => {
+    const a = new RoomAssets({ dataDir: await mkdtemp(join(root, 'unit-')), rooms: () => rooms, ...opts });
+    cleanup.push(async () => a.close());
+    return a;
+  };
+
+  it('jatah tunggu kirim dipakai sekali: edit berikutnya tidak ikut menunggu server yang menggantung', async () => {
+    const a = await make({ sendWaitMs: 50, fetchFn: (_u, init) => new Promise((_r, no) => init!.signal!.addEventListener('abort', () => no(new Error('abort')))) });
+    const e = entry(docWith());
+    await a.beforeSend(e, [{ op: 'update', id: 'plain001', patch: { fills: fill(ID) } }] as never);
+    expect(a.beforeSend(e, [{ op: 'update', id: 'plain001', patch: { fills: fill(ID2) } }] as never)).toBeUndefined();
+  });
+
+  it('metadata foto dari host lain tidak diadopsi', async () => {
+    const ref = 'unsplash:abcDEF12345';
+    const id = sha(ref);
+    const photo = { ref, url: 'https://images.unsplash.com/p', downloadLocation: 'https://api.unsplash.com/d', sourcePageUrl: 'https://unsplash.com/p', creator: 'A', license: 'L', attribution: 'A', width: 1, height: 1 };
+    const adopted: string[] = [];
+    for (const patch of [{}, { url: 'https://evil.example/p' }, { downloadLocation: 'https://evil.example/d' }, { url: 'https://x@images.unsplash.com/p' }]) {
+      const rooms = [entry(docWith(id))];
+      const a = await make({
+        photos: { remoteMeta: async () => undefined, adoptRemote: async (_id, m) => void adopted.push(m.remote!.url) },
+        fetchFn: async () => Response.json({ ok: true, data: { assets: [{ id, remote: { ...photo, ...patch } }] } }),
+      }, rooms);
+      await a.resolve(id);
+    }
+    expect(adopted).toEqual([photo.url]);
   });
 });
 

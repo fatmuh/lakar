@@ -97,7 +97,7 @@ export type RoomRegistryOptions = {
   /** Id akun yang sedang sign-in; room tim milik akun lain tidak digabung ulang saat start. */
   accountId?: () => Promise<string | undefined>;
   /** Penyamaan gambar file bersama (spec-room-assets); tanpa ini gambar tetap di perangkat masing-masing. */
-  assets?: Pick<RoomAssets, 'docChanged' | 'disconnected' | 'beforeSend' | 'unshared' | 'close'>;
+  assets?: Pick<RoomAssets, 'docChanged' | 'peersChanged' | 'beforeSend' | 'unshared' | 'close'>;
   /** Log peringatan (default console.warn). */
   log?: (message: string) => void;
 };
@@ -297,7 +297,7 @@ export class RoomRegistry {
             },
             onPeers: (peers, connected) => {
               this.#opts.clientOptions?.hooks?.onPeers?.(peers, connected);
-              if (!connected) this.#opts.assets?.disconnected(entry);
+              this.#opts.assets?.peersChanged(entry, peers.length, connected);
               this.#opts.activity?.peers({ slug, connected, peers, ...(client.peerId !== undefined ? { self: client.peerId } : {}) });
             },
             onPresence: (peerId, presence) => {
