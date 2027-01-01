@@ -1246,7 +1246,7 @@ describe('local fonts (registry + FONT_MISSING)', () => {
     const arrow = await expectFontMissing(`add(b,{type:'text',name:'T',content:'View →',size:16})`, 'Arrow');
     expect(arrow.message).toContain('U+2192');
     expect(arrow.hint).toContain('Inter');
-    expect(arrow.hint).toMatch(/node icon/);
+    expect(arrow.hint).toMatch(/icon node/);
     const cmd = await expectFontMissing(`add(b,{type:'text',name:'Shortcut',content:'⌘K search',size:14,lineHeight:20})`, 'Shortcut');
     expect(cmd.message).toContain('U+2318');
     const heart = await expectFontMissing(`add(b,{type:'text',name:'Like',content:'Like ❤',size:14})`, 'Like');
