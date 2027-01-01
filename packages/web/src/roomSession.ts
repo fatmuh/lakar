@@ -594,7 +594,7 @@ export class RoomSession {
     if (this.#timer) clearTimeout(this.#timer);
     this.#timer = undefined;
     this.#failInFlight(unavailable());
-    for (const w of this.#readyWaiters.splice(0)) w.reject(new Error('room ditutup'));
+    for (const w of this.#readyWaiters.splice(0)) w.reject(new Error('room closed'));
     const ws = this.#ws;
     this.#ws = undefined;
     ws?.close();

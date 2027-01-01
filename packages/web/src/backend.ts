@@ -139,7 +139,7 @@ export class WebBackend {
   }
 
   #checkSlug(slug: string): void {
-    if (slug !== this.#o.slug) throw new LakarError('NOT_FOUND', `dokumen ${slug} tidak ada`, { hint: 'the web app only has the shared file open' });
+    if (slug !== this.#o.slug) throw new LakarError('NOT_FOUND', `document ${slug} does not exist`, { hint: 'the web app only has the shared file open' });
   }
 
   #summary() {
@@ -175,7 +175,7 @@ export class WebBackend {
       try {
         body = JSON.parse(init.body);
       } catch {
-        return errorResponse(invalid('body bukan JSON', 'kirim JSON'));
+        return errorResponse(invalid('body is not JSON', 'send JSON'));
       }
     }
     try {
@@ -238,7 +238,7 @@ export class WebBackend {
     this.#checkSlug(slug);
     if (method === 'GET' && what === 'peers') return ok({ slug, connected: o.room.connected, peers: o.room.peerList, ...(o.room.peerId !== undefined ? { self: o.room.peerId } : {}) });
     if (method === 'PUT' && what === 'presence') {
-      if (!isObj(body) || !('presence' in body)) throw invalid('presence wajib', 'kirim {presence}');
+      if (!isObj(body) || !('presence' in body)) throw invalid('presence is required', 'send {presence}');
       o.room.sendPresence(body.presence);
       return ok({ slug });
     }
@@ -253,7 +253,7 @@ export class WebBackend {
 
   async #ops(slug: string, body: unknown) {
     if (!isObj(body) || !Array.isArray(body.ops) || body.ops.length === 0 || body.ops.length > OPS_MAX) {
-      throw invalid(`ops harus 1–${OPS_MAX} op`, `kirim {ops:[{op:"update", id, patch}, …], description?}`);
+      throw invalid(`ops must hold 1–${OPS_MAX} ops`, `send {ops:[{op:"update", id, patch}, …], description?}`);
     }
     const description = typeof body.description === 'string' && body.description.trim() ? body.description.trim().slice(0, DESC_MAX) : OPS_DEFAULT_DESCRIPTION;
     this.#requireEdit();
@@ -270,7 +270,7 @@ export class WebBackend {
     const room = this.#o.room;
     const indexOf = (doc: LakarDocument, id: string) => {
       const i = doc.pages.findIndex((p) => p.id === id);
-      if (i < 0) throw new LakarError('NOT_FOUND', `halaman ${id} tidak ada di ${slug}`, { hint: 'reload the page' });
+      if (i < 0) throw new LakarError('NOT_FOUND', `page ${id} does not exist in ${slug}`, { hint: 'reload the page' });
       return i;
     };
     if (method === 'POST' && pageId === undefined) {
@@ -286,7 +286,7 @@ export class WebBackend {
     if (pageId === undefined) throw notSupported('This action');
     if (method === 'POST' && action === 'rename') {
       const name = isObj(body) && typeof body.name === 'string' ? body.name.trim() : '';
-      if (!name || name.length > PAGE_NAME_MAX) throw invalid('name 1–100 karakter', 'kirim {name}');
+      if (!name || name.length > PAGE_NAME_MAX) throw invalid('name must be 1–100 characters', 'send {name}');
       const r = await room.commit((base) => {
         const i = indexOf(base, pageId);
         if (base.pages[i]!.name === name) return null;
@@ -298,7 +298,7 @@ export class WebBackend {
       const index = isObj(body) && typeof body.index === 'number' && Number.isInteger(body.index) ? body.index : -1;
       const r = await room.commit((base) => {
         const from = indexOf(base, pageId);
-        if (index < 0 || index >= base.pages.length) throw invalid(`index harus 0..${base.pages.length - 1}`, 'index = posisi akhir halaman');
+        if (index < 0 || index >= base.pages.length) throw invalid(`index must be 0..${base.pages.length - 1}`, 'index = final position of the page');
         if (index === from) return null;
         return { ops: [{ op: 'movePage', id: pageId, index } as DocOp], description: `Moved page ${JSON.stringify(base.pages[from]!.name)}` };
       });
@@ -320,7 +320,7 @@ export class WebBackend {
     const id = isObj(body) && typeof body.id === 'string' ? body.id : '';
     const depth = isObj(body) && typeof body.depth === 'number' && Number.isInteger(body.depth) ? Math.max(0, Math.min(6, body.depth)) : 2;
     const hit = locateNode(doc, id);
-    if (!hit) throw new LakarError('NOT_FOUND', `node ${id} tidak ada di dokumen`, { hint: 'reload the page' });
+    if (!hit) throw new LakarError('NOT_FOUND', `node ${id} does not exist in the document`, { hint: 'reload the page' });
     const comments = openCommentCounts(doc);
     for (let dd = depth; dd >= 0; dd--) {
       const tree = inspectTree(hit.node, dd, comments);
@@ -329,7 +329,7 @@ export class WebBackend {
       }
     }
     /* c8 ignore next */
-    throw new Error('tidak terjangkau');
+    throw new Error('unreachable');
   }
 
   /** Peer room → event `peers` stream viewer. */
