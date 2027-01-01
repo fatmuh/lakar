@@ -32,7 +32,7 @@ import {
   type TokenDef,
 } from '@lakar/schema';
 import type { CodegenWarning } from '../tree.js';
-import { call, colorLit, list, num, orElse, print, str, type DExpr, type DList } from './dart.js';
+import { call, colorLit, flat, list, num, orElse, print, str, type DExpr, type DList } from './dart.js';
 import { baselineShift } from './baseline.js';
 import type { SupportSection } from './support.js';
 import { tokenLiteral, tokenValueIn, type TokenField } from './tokens.js';
@@ -119,7 +119,8 @@ export function color(ctx: FlutterCtx, v: unknown): string | undefined {
   return colorLit(v);
 }
 
-const weight = (ctx: FlutterCtx, v: unknown): string | undefined => (isNum(v) ? `FontWeight.w${v}` : isTokenRef(v) ? tokenExpr(ctx, v) : undefined);
+/** Flutter only names the hundreds; the exact weight of a variable font goes to `fontVariations` (`fontAxes`). */
+const weight = (ctx: FlutterCtx, v: unknown): string | undefined => (isNum(v) ? `FontWeight.w${Math.min(900, Math.max(100, Math.round(v / 100) * 100))}` : isTokenRef(v) ? tokenExpr(ctx, v) : undefined);
 const family = (ctx: FlutterCtx, v: unknown): string | undefined => (typeof v === 'string' ? str(v) : isTokenRef(v) ? tokenExpr(ctx, v) : undefined);
 
 /** `a / b` atau `a * b` dari dua ekspresi double (dilipat bila keduanya angka). */
@@ -147,13 +148,28 @@ function radiusExpr(ctx: FlutterCtx, r: unknown): string | undefined {
 }
 
 type Stop = { offset?: unknown; color?: unknown };
-function stopArgs(ctx: FlutterCtx, stops: readonly Stop[] | undefined): [string, DExpr][] {
-  const s = stops ?? [];
+function stopArgs(ctx: FlutterCtx, nodeId: string, f: Record<string, unknown>): [string, DExpr][] {
+  const s = (f.stops as readonly Stop[] | undefined) ?? [];
+  const at = s.map((x) => (isNum(x.offset) ? x.offset : 0));
+  // v26: Flutter stops stay within 0–1, repeat the whole 0–1 range and always mix in sRGB.
+  if (at.some((o) => o < 0 || o > 1)) warn(ctx, 'flutter-approximated', nodeId, 'Gradient stops outside the box were moved to its edge.');
+  else if (f.repeating === true && at.length && (Math.min(...at) > 0 || Math.max(...at) < 1)) warn(ctx, 'flutter-approximated', nodeId, 'The repeating gradient repeats once per box instead of once per set of stops.');
+  if (typeof f.space === 'string') warn(ctx, 'flutter-approximated', nodeId, `Gradient colours are mixed in sRGB instead of ${f.space}.`);
   return [
     ['colors', list('Color', s.map((x) => color(ctx, x.color) ?? 'Color(0x00000000)'))],
-    ['stops', list('double', s.map((x) => num(isNum(x.offset) ? x.offset : 0)))],
+    ['stops', list('double', at.map((o) => num(Math.min(1, Math.max(0, o)))))],
+    ...(f.repeating === true ? ([['tileMode', 'TileMode.repeated']] as [string, DExpr][]) : []),
   ];
 }
+
+/** Box position (v26) → `Alignment`; only fractions of the box have an equivalent. */
+function alignmentOf(p: unknown): string | undefined {
+  if (!Array.isArray(p) || p.length !== 2) return undefined;
+  const v = p.map((x) => (x === 0 ? 0 : isNum((x as { pct?: unknown } | null)?.pct) ? (x as { pct: number }).pct : undefined));
+  return v.every(isNum) ? `Alignment(${num(v[0]! * 2 - 1)}, ${num(v[1]! * 2 - 1)})` : undefined;
+}
+
+const IMAGE_REPEAT: Readonly<Record<string, string>> = { both: 'ImageRepeat.repeat', x: 'ImageRepeat.repeatX', y: 'ImageRepeat.repeatY', none: 'ImageRepeat.noRepeat' };
 
 const LINEAR_AXIS: Readonly<Record<number, [string, string]>> = {
   0: ['Alignment.bottomCenter', 'Alignment.topCenter'],
@@ -165,6 +181,11 @@ const LINEAR_AXIS: Readonly<Record<number, [string, string]>> = {
 /** Satu fill → argumen BoxDecoration/ShapeDecoration (`color`/`gradient`/`image`); tak terpetakan → undefined. */
 function fillArgs(ctx: FlutterCtx, nodeId: string, f: Record<string, unknown>): [string, DExpr][] | undefined {
   const center = Array.isArray(f.center) ? (f.center as number[]) : [0.5, 0.5];
+  const placement = f.placement as { size?: unknown; position?: unknown; repeat?: unknown } | undefined;
+  if (placement && f.type !== 'image') {
+    warn(ctx, 'flutter-unsupported', nodeId, 'A gradient with its own size or position was skipped; Flutter stretches gradients over the whole box.');
+    return undefined;
+  }
   switch (f.type) {
     case 'solid': {
       const c = color(ctx, f.color);
@@ -174,20 +195,22 @@ function fillArgs(ctx: FlutterCtx, nodeId: string, f: Record<string, unknown>): 
       const angle = isNum(f.angle) ? f.angle : 180;
       const norm = ((angle % 360) + 360) % 360;
       const axis = LINEAR_AXIS[norm];
-      const stops = stopArgs(ctx, f.stops as Stop[]);
+      const stops = stopArgs(ctx, nodeId, f);
       if (axis) return [['gradient', call('LinearGradient', [['begin', axis[0]], ['end', axis[1]], ...stops])]];
       ctx.used.support.add('gradient');
       return [['gradient', call('LinearGradient', [['begin', 'Alignment.bottomCenter'], ['end', 'Alignment.topCenter'], ...stops, ['transform', `LakarLinearAngle(${num(angle)})`]])]];
     }
     case 'radial': {
-      ctx.used.support.add('gradient');
+      const oval = Array.isArray(f.radius) ? (f.radius as number[]) : undefined;
+      ctx.used.support.add(oval ? 'oval' : 'gradient');
       const r = isNum(f.radius) ? f.radius : 0.5;
-      return [['gradient', call('RadialGradient', [['center', 'Alignment.center'], ['radius', '0.5'], ...stopArgs(ctx, f.stops as Stop[]), ['transform', `LakarRadialEllipse(${num(center[0]!)}, ${num(center[1]!)}, ${num(r)})`]])]];
+      const shape = oval ? `LakarRadialOval(${[...center, ...oval].map((v) => num(v)).join(', ')})` : `LakarRadialEllipse(${num(center[0]!)}, ${num(center[1]!)}, ${num(r)})`;
+      return [['gradient', call('RadialGradient', [['center', 'Alignment.center'], ['radius', '0.5'], ...stopArgs(ctx, nodeId, f), ['transform', shape]])]];
     }
     case 'conic': {
       ctx.used.support.add('gradient');
       const a = isNum(f.angle) ? f.angle : 0;
-      return [['gradient', call('SweepGradient', [['center', 'Alignment.center'], ...stopArgs(ctx, f.stops as Stop[]), ['transform', `LakarConicFrom(${num(a)}, ${num(center[0]!)}, ${num(center[1]!)})`]])]];
+      return [['gradient', call('SweepGradient', [['center', 'Alignment.center'], ...stopArgs(ctx, nodeId, f), ['transform', `LakarConicFrom(${num(a)}, ${num(center[0]!)}, ${num(center[1]!)})`]])]];
     }
     case 'image': {
       if (typeof f.assetId !== 'string') return undefined;
@@ -195,6 +218,12 @@ function fillArgs(ctx: FlutterCtx, nodeId: string, f: Record<string, unknown>): 
       const img: [string | null, DExpr | undefined][] = [['image', `AssetImage(${str(`${ctx.assetBase}${f.assetId}`)})`]];
       if (f.fit === 'tile') img.push(['alignment', 'Alignment.topLeft'], ['fit', 'BoxFit.none'], ['repeat', 'ImageRepeat.repeat']);
       else img.push(['fit', f.fit === 'contain' ? 'BoxFit.contain' : f.fit === 'fill' ? 'BoxFit.fill' : 'BoxFit.cover']);
+      if (placement) {
+        const alignment = alignmentOf(placement.position);
+        const keep = img.filter(([k]) => !(k === 'alignment' && alignment) && !(k === 'repeat' && placement.repeat));
+        img.splice(0, img.length, ...keep, ['alignment', alignment], ['repeat', IMAGE_REPEAT[String(placement.repeat)]]);
+        if (placement.size !== undefined || (placement.position !== undefined && !alignment)) warn(ctx, 'flutter-approximated', nodeId, 'The exact size or pixel position of an image fill was skipped; it uses its fit mode instead.');
+      }
       return [['image', call('DecorationImage', img)]];
     }
     case 'mesh':
@@ -241,9 +270,10 @@ const STROKE_ALIGN: Readonly<Record<string, string>> = {
 };
 
 /** Stroke box → `Border` (semua sisi atau per `sides`); radius + sides: sisi kosong memakai warna yang sama agar seragam. */
-function borderExpr(ctx: FlutterCtx, s: unknown, oval: boolean): DExpr | undefined {
+function borderExpr(ctx: FlutterCtx, nodeId: string, s: unknown, oval: boolean): DExpr | undefined {
   if (!s || typeof s !== 'object') return undefined;
-  const st = s as { color?: unknown; width?: unknown; align?: unknown; sides?: unknown };
+  const st = s as { color?: unknown; width?: unknown; align?: unknown; sides?: unknown; style?: unknown };
+  if (st.style === 'dashed' || st.style === 'dotted') warn(ctx, 'flutter-approximated', nodeId, `The ${st.style} stroke is drawn as a solid line; Flutter has no ${st.style} borders.`);
   const w = len(ctx, st.width);
   const c = color(ctx, st.color);
   if (!w || w === '0' || !c) return undefined;
@@ -276,7 +306,7 @@ function decorate(ctx: FlutterCtx, n: { id: string; fills?: unknown; stroke?: un
   for (let i = layers.length - 1; i >= 0; i--) {
     out = call('DecoratedBox', [['decoration', deco(layers[i]!, i === 0 ? [['boxShadow', shadows]] : [])], ['child', out]]);
   }
-  const border = borderExpr(ctx, n.stroke, oval);
+  const border = borderExpr(ctx, n.id, n.stroke, oval);
   if (border) {
     const d = oval ? call('ShapeDecoration', [['shape', border]]) : call('BoxDecoration', [['border', border], ['borderRadius', radius]]);
     out = call('DecoratedBox', [['position', 'DecorationPosition.foreground'], ['decoration', d], ['child', out]]);
@@ -288,20 +318,113 @@ function decorate(ctx: FlutterCtx, n: { id: string; fills?: unknown; stroke?: un
 // Efek dan konteks parent
 // ---------------------------------------------------------------------------
 
+/** 4×5 colour matrix of a CSS filter function (Filter Effects spec §shorthands); undefined = not a colour filter. */
+function colorMatrix(type: unknown, v: number): number[] | undefined {
+  const mix = (m: readonly number[], k: number) => m.map((x, i) => (i % 4 === 0 ? 1 - k : 0) + x * k);
+  const rows = (m: readonly number[], offset = 0) => [0, 1, 2].flatMap((r) => [m[r * 3]!, m[r * 3 + 1]!, m[r * 3 + 2]!, 0, offset]).concat([0, 0, 0, 1, 0]);
+  const scale = (k: number) => [k, 0, 0, 0, k, 0, 0, 0, k];
+  const LUMA = [0.2126, 0.7152, 0.0722, 0.2126, 0.7152, 0.0722, 0.2126, 0.7152, 0.0722];
+  const k = Math.min(1, Math.max(0, v));
+  switch (type) {
+    case 'brightness':
+      return rows(scale(v));
+    case 'contrast':
+      return rows(scale(v), 127.5 * (1 - v));
+    case 'saturate':
+      return rows(mix(LUMA, 1 - v));
+    case 'grayscale':
+      return rows(mix(LUMA, k));
+    case 'sepia':
+      return rows(mix([0.393, 0.769, 0.189, 0.349, 0.686, 0.168, 0.272, 0.534, 0.131], k));
+    case 'invert':
+      return rows(scale(1 - 2 * k), 255 * k);
+    case 'opacity':
+      return [...rows(scale(1)).slice(0, 15), 0, 0, 0, k, 0];
+    case 'hueRotate': {
+      const c = Math.cos((v * Math.PI) / 180);
+      const s = Math.sin((v * Math.PI) / 180);
+      const luma = [0.213, 0.715, 0.072];
+      const sin = [-0.213, -0.715, 0.928, 0.143, 0.14, -0.283, -0.787, 0.715, 0.072];
+      return rows(sin.map((x, i) => luma[i % 3]! + c * ((i % 4 === 0 ? 1 : 0) - luma[i % 3]!) + s * x));
+    }
+    default:
+      return undefined;
+  }
+}
+
+/** Typed filters (v26) → `ImageFilter`/`ColorFilter` expressions in CSS order; `dropShadow` has no equivalent. */
+function filterExprs(ctx: FlutterCtx, nodeId: string, filters: unknown): string[] {
+  if (!Array.isArray(filters)) return [];
+  return (filters as { type?: unknown; value?: unknown }[]).flatMap((f) => {
+    if (f.type === 'dropShadow' || !isNum(f.value)) {
+      warn(ctx, 'flutter-unsupported', nodeId, 'The drop shadow filter was skipped.');
+      return [];
+    }
+    if (f.type === 'blur') {
+      if (f.value <= 0) return [];
+      ctx.used.ui = true;
+      return [`ImageFilter.blur(sigmaX: ${num(f.value)}, sigmaY: ${num(f.value)})`];
+    }
+    const m = colorMatrix(f.type, f.value);
+    return m ? [`const ColorFilter.matrix(<double>[${m.map((x) => num(+x.toFixed(5))).join(', ')}])`] : [];
+  });
+}
+
+/** One gradient over a widget through `ShaderMask`: gradient text (`srcIn`) and alpha masks (`dstIn`). */
+const shaderMask = (gradient: DExpr, blend: 'srcIn' | 'dstIn', child: DExpr): DExpr =>
+  call('ShaderMask', [['blendMode', `BlendMode.${blend}`], ['shaderCallback', `(bounds) => ${flat(gradient)}.createShader(bounds)`], ['child', child]]);
+
+const gradientOf = (ctx: FlutterCtx, nodeId: string, f: Record<string, unknown> | undefined): DExpr | undefined =>
+  f && (f.type === 'linear' || f.type === 'radial' || f.type === 'conic') ? fillArgs(ctx, nodeId, f)?.find(([k]) => k === 'gradient')?.[1] : undefined;
+
+/** v26 matrix → `Transform`; the origin is an alignment (fractions of the box) plus an offset (pixels). */
+function matrixWidget(ctx: FlutterCtx, n: Record<string, unknown> & { id: string }, child: DExpr): DExpr {
+  const t = n.transform as { matrix?: unknown; origin?: unknown } | undefined;
+  const m = Array.isArray(t?.matrix) && t.matrix.every(isNum) ? (t.matrix as number[]) : undefined;
+  if (!m) return child;
+  const cells = m.length === 6 ? [m[0]!, m[1]!, 0, 0, m[2]!, m[3]!, 0, 0, 0, 0, 1, 0, m[4]!, m[5]!, 0, 1] : m;
+  const origin = Array.isArray(t!.origin) ? (t!.origin as unknown[]) : undefined;
+  const pct = (v: unknown) => (isNum(v) ? 0 : isNum((v as { pct?: unknown } | null)?.pct) ? (v as { pct: number }).pct : 0.5);
+  const px = (v: unknown) => (isNum(v) ? v : 0);
+  if (origin && ((isNum(n.rotation) && n.rotation) || n.flipX === true || n.flipY === true)) warn(ctx, 'flutter-approximated', n.id, 'Rotation and flip turn around the centre instead of the transform origin.');
+  return call('Transform', [
+    ['transform', `Matrix4(${cells.map((v) => String(+v.toFixed(8))).join(', ')})`],
+    ['alignment', origin ? `Alignment(${num(pct(origin[0]) * 2 - 1)}, ${num(pct(origin[1]) * 2 - 1)})` : 'Alignment.center'],
+    ['origin', origin && (px(origin[0]) || px(origin[1])) ? `Offset(${num(px(origin[0]))}, ${num(px(origin[1]))})` : undefined],
+    ['child', child],
+  ]);
+}
+
 function effects(ctx: FlutterCtx, n: Record<string, unknown> & { id: string }, w: DExpr, radius: string | undefined): DExpr {
   let out = w;
   if (typeof n.blend === 'string' && n.blend !== 'normal') warn(ctx, 'flutter-unsupported', n.id, `Layer blend mode "${n.blend}" was skipped.`);
+  const behind: string[] = [];
   if (isNum(n.backdropBlur) && n.backdropBlur > 0) {
     ctx.used.ui = true;
     const s = num(n.backdropBlur / 2);
-    out = call(radius ? 'ClipRRect' : 'ClipRect', [['borderRadius', radius], ['child', call('BackdropFilter', [['filter', `ImageFilter.blur(sigmaX: ${s}, sigmaY: ${s})`], ['child', out]])]]);
+    behind.push(`ImageFilter.blur(sigmaX: ${s}, sigmaY: ${s})`);
+  }
+  behind.push(...filterExprs(ctx, n.id, n.backdropFilters));
+  if (behind.length) {
+    if (behind.length > 1) ctx.used.ui = true;
+    const filter = behind.reduce((inner, outer) => `ImageFilter.compose(outer: ${outer}, inner: ${inner})`);
+    out = call(radius ? 'ClipRRect' : 'ClipRect', [['borderRadius', radius], ['child', call('BackdropFilter', [['filter', filter], ['child', out]])]]);
   }
   if (isNum(n.blur) && n.blur > 0) {
     ctx.used.ui = true;
     const s = num(n.blur / 2);
     out = call('ImageFiltered', [['imageFilter', `ImageFilter.blur(sigmaX: ${s}, sigmaY: ${s})`], ['child', out]]);
   }
+  for (const f of filterExprs(ctx, n.id, n.filters)) out = f.startsWith('const ColorFilter') ? call('ColorFiltered', [['colorFilter', f], ['child', out]]) : call('ImageFiltered', [['imageFilter', f], ['child', out]]);
+  if (n.clipPath !== undefined) warn(ctx, 'flutter-unsupported', n.id, 'The clip shape was skipped; write a CustomClipper to cut this layer.');
+  if (n.mask !== undefined) {
+    const layers = (n.mask as { layers?: Record<string, unknown>[] }).layers ?? [];
+    const g = layers.length === 1 ? gradientOf(ctx, n.id, layers[0]) : undefined;
+    if (g) out = shaderMask(g, 'dstIn', out);
+    else warn(ctx, 'flutter-unsupported', n.id, 'The mask was skipped; only a single gradient mask has a Flutter equivalent.');
+  }
   if (isNum(n.opacity) && n.opacity < 1) out = call('Opacity', [['opacity', num(n.opacity)], ['child', out]]);
+  out = matrixWidget(ctx, n, out);
   if (isNum(n.rotation) && n.rotation) out = call('Transform.rotate', [['angle', num((n.rotation * Math.PI) / 180)], ['child', out]]);
   // Cermin (v20) sesudah rotasi, seperti `scale()` CSS; tersembunyi = Visibility (tidak mengambil ruang layout).
   if (n.flipX === true || n.flipY === true)
@@ -660,7 +783,7 @@ export function boardWidget(ctx: FlutterCtx, b: ExpandedBoardNode): DExpr {
 // Teks
 // ---------------------------------------------------------------------------
 
-type TextStyleSrc = { family?: unknown; weight?: unknown; style?: unknown; size?: unknown; lineHeight?: unknown; letterSpacing?: unknown; color?: unknown; decoration?: unknown };
+type TextStyleSrc = { family?: unknown; weight?: unknown; style?: unknown; size?: unknown; lineHeight?: unknown; letterSpacing?: unknown; color?: unknown; decoration?: unknown; fills?: unknown; background?: unknown; backgroundPadding?: unknown; backgroundRadius?: unknown; baselineShift?: unknown };
 
 const DECORATION: Readonly<Record<string, string>> = { underline: 'TextDecoration.underline', strikethrough: 'TextDecoration.lineThrough', none: 'TextDecoration.none' };
 
@@ -684,7 +807,11 @@ function textStyle(ctx: FlutterCtx, s: TextStyleSrc, node: { size?: unknown; lin
   if (lh !== undefined) args.push(['height', arith(lhSrc, '/', size, lh, sizeE)]);
   const ls = len(ctx, s.letterSpacing);
   if (ls !== undefined) args.push(['letterSpacing', arith(s.letterSpacing, '*', size, ls, sizeE)]);
-  if (full || s.color !== undefined) args.push(['color', color(ctx, s.color ?? '#000000') ?? 'Color(0xFF000000)']);
+  const fill = Array.isArray(s.fills) && s.fills.length === 1 && (s.fills[0] as { type?: unknown }).type === 'solid' ? (s.fills[0] as { color: unknown }).color : undefined;
+  const ink = fill ?? s.color;
+  if (full || ink !== undefined) args.push(['color', color(ctx, ink ?? '#000000') ?? 'Color(0xFF000000)']);
+  const back = color(ctx, s.background);
+  if (back) args.push(['backgroundColor', back]);
   const deco = DECORATION[String(s.decoration)];
   if (deco) args.push(['decoration', deco]);
   args.push(...extra);
@@ -710,34 +837,78 @@ function textShadows(ctx: FlutterCtx, n: { id: string; shadows?: unknown }): DEx
   return items.length ? list('Shadow', items) : undefined;
 }
 
+/**
+ * Font axes (v26): the exact weight when Flutter has no name for it or the document font is variable, plus the node's
+ * own axes. Undefined for ordinary fonts, so older documents keep their output.
+ */
+function fontAxes(ctx: FlutterCtx, n: { variations?: Readonly<Record<string, number>> | undefined }, fam: unknown, w: unknown): DExpr | undefined {
+  const name = valueIn(ctx, fam ?? DEFAULT_FONT.family, ctx.mode);
+  const value = valueIn(ctx, w ?? DEFAULT_FONT.weight, ctx.mode);
+  const own = Object.entries(ctx.doc.fonts ?? {}).find(([k]) => k.toLowerCase() === String(name).toLowerCase())?.[1];
+  const variable = own?.faces.some((f) => typeof f.weight !== 'number') === true;
+  const axes = [...(isNum(value) && (variable || value % 100 !== 0) ? [`FontVariation('wght', ${num(value)})`] : []), ...Object.entries(n.variations ?? {}).map(([tag, v]) => `FontVariation(${str(tag)}, ${num(v)})`)];
+  return axes.length ? list('FontVariation', axes) : undefined;
+}
+
+/** Gradient over a whole text (v26 `fills`): only the top layer, as `ShaderMask` takes one shader. */
+function textGradient(ctx: FlutterCtx, n: { id: string; fills?: readonly unknown[] | undefined }): DExpr | undefined {
+  const fills = (n.fills ?? []) as Record<string, unknown>[];
+  if (!fills.length || (fills.length === 1 && fills[0]!.type === 'solid')) return undefined;
+  const g = gradientOf(ctx, n.id, fills.at(-1));
+  if (!g) warn(ctx, 'flutter-unsupported', n.id, 'The text fill was skipped; only a gradient has a Flutter equivalent.');
+  else if (fills.length > 1) warn(ctx, 'flutter-approximated', n.id, 'Only the top fill of the text is drawn.');
+  return g;
+}
+
+/** What a run (v26) loses in Flutter. */
+function runWarnings(ctx: FlutterCtx, nodeId: string, st: TextStyleSrc, underGradient: boolean): void {
+  const layered = Array.isArray(st.fills) && st.fills.length > 0 && !(st.fills.length === 1 && (st.fills[0] as { type?: unknown }).type === 'solid');
+  if (layered) warn(ctx, 'flutter-approximated', nodeId, 'A gradient on part of a text is drawn in the plain text colour.');
+  if (underGradient && (st.color !== undefined || st.background !== undefined || layered)) warn(ctx, 'flutter-approximated', nodeId, 'Colours on part of a gradient text are covered by the gradient.');
+  if (st.backgroundPadding !== undefined || st.backgroundRadius !== undefined) warn(ctx, 'flutter-approximated', nodeId, 'The highlight is drawn without its padding and rounded corners.');
+  if (isNum(st.baselineShift) && st.baselineShift) warn(ctx, 'flutter-approximated', nodeId, 'Raised or lowered text stays on the baseline.');
+}
+
 const TEXT_ALIGN: Readonly<Record<string, string>> = { left: 'TextAlign.left', center: 'TextAlign.center', right: 'TextAlign.right', justify: 'TextAlign.justify' };
 
 function textWidget(ctx: FlutterCtx, n: Extract<ExpandedChildNode, { type: 'text' }>): DExpr {
   noteFonts(ctx, n);
   const extra: [string, DExpr | undefined][] = [];
-  if (n.numeric === 'tabular') extra.push(['fontFeatures', list('FontFeature', ['FontFeature.tabularFigures()'])]);
-  extra.push(['shadows', textShadows(ctx, n)]);
-  const base = textStyle(ctx, n, n, true, extra);
+  const features = [...(n.numeric === 'tabular' ? ['FontFeature.tabularFigures()'] : []), ...Object.entries(n.features ?? {}).map(([tag, v]) => `FontFeature(${str(tag)}, ${v})`)];
+  if (features.length) extra.push(['fontFeatures', list('FontFeature', features)]);
+  const axes = fontAxes(ctx, n, n.family, n.weight);
+  if (axes) extra.push(['fontVariations', axes]);
+  const gradient = textGradient(ctx, n);
+  if (gradient && Array.isArray(n.shadows) && n.shadows.length) warn(ctx, 'flutter-approximated', n.id, 'Shadows on gradient text were skipped.');
+  extra.push(['shadows', gradient ? undefined : textShadows(ctx, n)]);
+  if (n.textStroke !== undefined) warn(ctx, 'flutter-unsupported', n.id, 'The letter outline was skipped.');
+  if (n.wrapStyle !== undefined) warn(ctx, 'flutter-approximated', n.id, `Flutter breaks lines its own way; "${n.wrapStyle}" wrapping was skipped.`);
+  // Under a gradient only the glyph coverage counts, so the text itself is opaque.
+  const base = textStyle(ctx, gradient ? { ...n, color: '#000000', fills: undefined } : n, n, true, extra);
   const wrap = textWrapMode(n);
   const common: [string, DExpr | undefined][] = [
     ['style', base],
     ['textAlign', TEXT_ALIGN[String(n.align)]],
     ['softWrap', wrap === 'auto' ? 'false' : undefined],
-    ['overflow', 'TextOverflow.visible'],
+    ['maxLines', n.maxLines === undefined ? undefined : String(n.maxLines)],
+    ['overflow', n.maxLines === undefined ? 'TextOverflow.visible' : 'TextOverflow.ellipsis'],
     ['textHeightBehavior', n.lineHeight !== undefined ? call('const TextHeightBehavior', [['leadingDistribution', 'TextLeadingDistribution.even']]) : undefined],
   ];
   const runs = n.runs;
-  if (!runs?.length) return alignBaseline(ctx, n, call('Text', [[null, str(n.content)], ...common]));
+  const done = (w: DExpr): DExpr => alignBaseline(ctx, n, gradient ? shaderMask(gradient, 'srcIn', w) : w);
+  if (!runs?.length) return done(call('Text', [[null, str(n.content)], ...common]));
   const spans: DExpr[] = [];
   let pos = 0;
   for (const run of runs) {
     if (run.start > pos) spans.push(call('TextSpan', [['text', str(n.content.slice(pos, run.start))]]));
     const st = run.style as TextStyleSrc;
-    spans.push(call('TextSpan', [['text', str(n.content.slice(run.start, run.start + run.length))], ['style', Object.keys(st).length ? textStyle(ctx, st, n, false) : undefined]]));
+    const runAxes = st.family !== undefined || st.weight !== undefined ? fontAxes(ctx, n, st.family ?? n.family, st.weight ?? n.weight) : undefined;
+    runWarnings(ctx, n.id, st, gradient !== undefined);
+    spans.push(call('TextSpan', [['text', str(n.content.slice(run.start, run.start + run.length))], ['style', Object.keys(st).length ? textStyle(ctx, st, n, false, runAxes ? [['fontVariations', runAxes]] : []) : undefined]]));
     pos = run.start + run.length;
   }
   if (pos < n.content.length) spans.push(call('TextSpan', [['text', str(n.content.slice(pos))]]));
-  return alignBaseline(ctx, n, call('Text.rich', [[null, call('TextSpan', [['children', list('InlineSpan', spans)]])], ...common]));
+  return done(call('Text.rich', [[null, call('TextSpan', [['children', list('InlineSpan', spans)]])], ...common]));
 }
 
 /**

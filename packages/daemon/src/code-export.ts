@@ -13,6 +13,7 @@ import { z } from 'zod';
 import { notFound } from './errors.js';
 import type { FontRegistry } from './fonts.js';
 import { writeFlutterBundle } from './flutter-bundle.js';
+import { writeCodeFonts } from './font-files.js';
 import { locateNode } from './inspect.js';
 import { NO_ACTIVE_DOC_HINT, type Sessions } from './sessions.js';
 
@@ -157,7 +158,12 @@ export function registerCodeExportRoutes(app: FastifyInstance, { docs, sessions,
     const data = { docId: stored.id, slug, rev: stored.rev, id, name: hit?.node.name ?? id, target, files, warnings: result.warnings };
     // Flutter: font registry + gambar yang dirujuk ditulis sebagai bundel di disk (field aditif `bundle`, AD-4).
     if (target === 'flutter' && bundle) {
-      const b = await writeFlutterBundle({ dataDir: bundle.dataDir, registry: bundle.fonts, slug, id, rev: stored.rev, fonts: result.fonts ?? [], assets: result.assets ?? [] });
+      const b = await writeFlutterBundle({ dataDir: bundle.dataDir, registry: bundle.fonts, slug, id, rev: stored.rev, fonts: result.fonts ?? [], documentFonts: stored.fonts, assets: result.assets ?? [] });
+      return reply.code(200).send({ ok: true, data: { ...data, warnings: [...result.warnings, ...b.warnings], bundle: b.bundle } });
+    }
+    // React: the document fonts that `fonts.css` points to (same additive field `bundle`).
+    if (result.fontFiles?.length && bundle) {
+      const b = await writeCodeFonts({ dataDir: bundle.dataDir, slug, id, rev: stored.rev, files: result.fontFiles });
       return reply.code(200).send({ ok: true, data: { ...data, warnings: [...result.warnings, ...b.warnings], bundle: b.bundle } });
     }
     return reply.code(200).send({ ok: true, data });

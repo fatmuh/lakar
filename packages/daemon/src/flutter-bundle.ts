@@ -5,7 +5,8 @@
 import { mkdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { inflateSync } from 'node:zlib';
-import { LakarError, errorMessage } from '@lakar/schema';
+import { documentFaces } from '@lakar/render';
+import { LakarError, errorMessage, type DocumentFonts } from '@lakar/schema';
 import type { FlutterFontFace } from '@lakar/codegen';
 import { readAsset, writeFileAtomic } from './assets.js';
 import type { FontRegistry } from './fonts.js';
@@ -79,7 +80,7 @@ export type FlutterBundle = {
   pubspec: string;
 };
 
-const fileSafe = (s: string) => s.replace(/[^A-Za-z0-9_-]+/g, '_');
+export const fileSafe = (s: string) => s.replace(/[^A-Za-z0-9_-]+/g, '_');
 
 /** Potongan pubspec untuk font (dikelompokkan per keluarga, urut masukan) dan folder aset. */
 export function pubspecSnippet(fonts: FlutterBundle['fonts'], assetBase: string | undefined): string {
@@ -100,6 +101,37 @@ export function pubspecSnippet(fonts: FlutterBundle['fonts'], assetBase: string 
 }
 
 /**
+ * One document font (v26) for Flutter: the face the canvas picks, written as TTF/OTF. Flutter can't read WOFF2 and has no
+ * `unicode-range`, so those cases become warnings instead of a font that silently looks different.
+ */
+async function bundleDocumentFont(dataDir: string, dir: string, f: FlutterFontFace, documentFonts: DocumentFonts | undefined): Promise<{ font?: FlutterBundle['fonts'][number]; warnings: BundleWarning[] }> {
+  const what = `${f.family} ${f.weight} ${f.style}`;
+  const chars = [...new Set(f.text)].filter((ch) => !/\s/.test(ch));
+  const covered = (range: string | undefined) => (range ? chars.filter((ch) => unicodeRangeTest(range)(ch.codePointAt(0)!)) : chars);
+  // Several slices of one weight: only one file can be bundled per weight, so take the one that covers most of the text.
+  const face = documentFaces([f], documentFonts, '').faces.sort((a, b) => covered(b.unicodeRange).length - covered(a.unicodeRange).length)[0]!;
+  const source = face.document!;
+  const asset = await readAsset(dataDir, face.url);
+  if (!asset) return { warnings: [{ code: 'font-not-bundled', message: `The font file for ${what} can't be found, so it was not bundled. Add it to the Flutter project yourself.` }] };
+  if (source.format === 'woff2') {
+    return { warnings: [{ code: 'font-not-bundled', message: `${what} is a WOFF2 file, which Flutter can't read, so it was not bundled. Convert ${join(dataDir, 'assets', face.url)} to TTF and add it to pubspec.yaml as "${f.family}".` }] };
+  }
+  const italic = source.style === 'italic';
+  const own = typeof source.weight === 'number' ? source.weight : undefined;
+  // pubspec weights are hundreds; a variable file is listed at the weight the text uses (`fontVariations` sets the exact one).
+  const weight = Math.min(900, Math.max(100, Math.round((own ?? f.weight) / 100) * 100));
+  const name = `${fileSafe(f.family.toLowerCase())}-${own ?? 'variable'}-${source.style}.${source.format === 'opentype' ? 'otf' : 'ttf'}`;
+  const path = join(dir, 'fonts', name);
+  await mkdir(join(dir, 'fonts'), { recursive: true });
+  await writeFileAtomic(path, source.format === 'woff' ? woffToSfnt(asset.body) : asset.body);
+  const missed = chars.filter((ch) => !covered(face.unicodeRange).includes(ch));
+  return {
+    font: { family: f.family, weight, style: italic ? 'italic' : 'normal', path },
+    warnings: missed.length ? [{ code: 'font-subset-glyphs', message: `Characters ${missed.join(' ')} in ${what} are in another file of that font; Flutter draws them with a fallback font.` }] : [],
+  };
+}
+
+/**
  * Tulis bundel font + gambar satu ekspor Flutter. Face di luar registry, varian yang tidak ada, karakter di luar
  * subset latin, dan aset yang hilang tidak menggagalkan ekspor: dilaporkan sebagai warning (kode Inggris).
  */
@@ -110,6 +142,8 @@ export async function writeFlutterBundle(args: {
   id: string;
   rev: number;
   fonts: readonly FlutterFontFace[];
+  /** The document's own fonts (v26); they win over the registry, as on the canvas. */
+  documentFonts?: DocumentFonts | undefined;
   assets: readonly string[];
   assetBase?: string;
 }): Promise<{ bundle: FlutterBundle; warnings: BundleWarning[] }> {
@@ -121,6 +155,12 @@ export async function writeFlutterBundle(args: {
   const assets: FlutterBundle['assets'] = [];
   try {
     for (const f of args.fonts) {
+      if (documentFaces([f], args.documentFonts, '').faces.length) {
+        const own = await bundleDocumentFont(dataDir, dir, f, args.documentFonts);
+        if (own.font && !fonts.some((x) => x.path === own.font!.path && x.weight === own.font!.weight)) fonts.push(own.font);
+        for (const w of own.warnings) if (!warnings.some((x) => x.message === w.message)) warnings.push(w);
+        continue;
+      }
       const e = registry.entry(f.family);
       const what = `${f.family} ${f.weight} ${f.style}`;
       if (!e || !e.weights.includes(f.weight) || !e.styles.includes(f.style)) {

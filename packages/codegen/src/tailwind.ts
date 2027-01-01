@@ -72,7 +72,8 @@ export function declToTailwind(prop: string, value: string): string {
     const [prefix, hint] = arb;
     return `${prefix}-[${hint && value.startsWith('var(') ? `${hint}:` : ''}${arbitraryValue(value)}]`;
   }
-  return `[${prop}:${arbitraryValue(value)}]`;
+  // Tailwind sorts `background-clip` before the `background` shorthand, which would reset it (gradient text, v26).
+  return `[${prop}:${arbitraryValue(value)}]${prop.endsWith('background-clip') ? '!' : ''}`;
 }
 
 /**

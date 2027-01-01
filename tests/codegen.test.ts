@@ -13,6 +13,8 @@ import {
   boxPaintDecls,
   childLayoutDecls,
   codeBackgroundDecls,
+  codeTextFillDecls,
+  isClipText,
   dropShadowFilterList,
   effectDecls,
   fontFamilyCss,
@@ -275,7 +277,9 @@ function expected({ n, layout, scrollY, negativeGap }: Walked): { decls: CssDecl
       own = [...frameDecls(n), ...box(radiusCss(n.radius))];
       break;
     case 'text':
-      own = textDecls(n, fontFamilyCss(n.family ?? 'Inter')!);
+      // v26: layered glyph paint replaces the text shadow with a filter.
+      own = [...textDecls(n, fontFamilyCss(n.family ?? 'Inter')!), ...codeTextFillDecls(n).decls];
+      if (isClipText(n)) filters = dropShadowFilterList(n.shadows);
       break;
     case 'rect':
       own = [['position', 'relative'], ...box(radiusCss(n.radius))];

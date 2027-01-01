@@ -4,7 +4,7 @@
 // module di halaman Chromium (dan nanti browser B), tanpa bundler, tanpa API Node.
 // Dokumen yang diterima sudah di-resolve token-nya oleh daemon lewat pipa `resolveDocument` (AD-10), jadi tipe `Resolved*`.
 import type { IconGlyph, ResolvedBoardNode as BoardNode, ResolvedDocument as LakarDocument } from '@lakar/schema';
-import { codePointLabel, fontKey, fontRequests, loadFaces, missingFaces, uncoveredGlyphs, type FontFaceSource, type FontRequest } from './fonts.js';
+import { codePointLabel, fontKey, fontRequests, loadFaces, missingFaces, runOnlyFonts, uncoveredGlyphs, usedFaces, type FontFaceSource, type FontRequest } from './fonts.js';
 import { assetIds, decodeAssets, decodeDataUrls, inlineDataUrls } from './assets.js';
 import { mountBoardNode, mountRootNode, rootContainer } from './layout.js';
 import { glyphMap, iconKey, iconRefs } from './icon.js';
@@ -16,9 +16,16 @@ export const PACKAGE = '@lakar/render';
 export { NODE_ATTR } from './layout.js';
 export {
   DEFAULT_FONT,
+  documentFaces,
+  documentFamily,
+  fontFaceInit,
   fontRequests,
+  fontKey,
   parseUnicodeRange,
+  runOnlyFonts,
   uncoveredGlyphs,
+  usedFaces,
+  type DocumentFaceSource,
   type FontFaceSource,
   type FontRequest,
   type FontStyle,
@@ -40,13 +47,19 @@ export {
   boxPaintDecls,
   boxShadowWithStrokeCss,
   childLayoutDecls,
+  clipPathCss,
   codeBackgroundDecls,
+  codeTextFillDecls,
   DEFAULT_TEXT_COLOR,
   dropShadowFilterList,
   effectDecls,
   effectiveSizing,
   fillLayerCss,
   fillsBlendModeCss,
+  filterFunctionsCss,
+  isClipText,
+  maskDecls,
+  textPaint,
   frameDecls,
   frameLayout,
   strokeOverlayDecls,
@@ -164,7 +177,7 @@ export const CHROMIUM_ARGS: readonly string[] = ['--font-render-hinting=none', '
 /** Hasil `renderBoard`, serializable lintas `page.evaluate` (bukan exception). */
 export type RenderResult =
   | { ok: true; measure: BoardMeasure }
-  | { ok: false; code: 'FONT_MISSING'; missing: FontRequest[]; message: string }
+  | { ok: false; code: 'FONT_MISSING'; missing: FontRequest[]; message: string; /** The font loads, but lacks some characters. */ glyphs?: true }
   | { ok: false; code: 'NOT_FOUND'; assets: string[]; message: string }
   | { ok: false; code: 'ICON_UNKNOWN'; icons: string[]; message: string };
 
@@ -223,7 +236,7 @@ export function mountBoard(
 ): HTMLElement {
   const target = findTarget(doc, boardId);
   if (!target) throw new Error(`board ${boardId} tidak ada`);
-  return mountTarget(target, root, { assetBase: opts.assetBase ?? DEFAULT_ASSET_BASE, icons: glyphMap(opts.icons, doc.icons), keyframes: doc.keyframes ?? {}, ...(opts.presets ? { presets: opts.presets } : {}), ...(opts.animationMode ? { animationMode: opts.animationMode } : {}), ...(opts.animationTimeMs !== undefined ? { animationTimeMs: opts.animationTimeMs } : {}), ...(opts.prototypeAnimations !== undefined ? { prototypeAnimations: opts.prototypeAnimations } : {}), ...(opts.posterWhenReduced ? { posterWhenReduced: true } : {}) });
+  return mountTarget(target, root, { assetBase: opts.assetBase ?? DEFAULT_ASSET_BASE, icons: glyphMap(opts.icons, doc.icons), fonts: doc.fonts, keyframes: doc.keyframes ?? {}, ...(opts.presets ? { presets: opts.presets } : {}), ...(opts.animationMode ? { animationMode: opts.animationMode } : {}), ...(opts.animationTimeMs !== undefined ? { animationTimeMs: opts.animationTimeMs } : {}), ...(opts.prototypeAnimations !== undefined ? { prototypeAnimations: opts.prototypeAnimations } : {}), ...(opts.posterWhenReduced ? { posterWhenReduced: true } : {}) });
 }
 
 const describe = (r: FontRequest) => `${r.family} ${r.weight} ${r.style}`;
@@ -272,16 +285,17 @@ export async function renderBoard(
   }
   const d = root.ownerDocument;
   const requests = fontRequests(board);
-  const absent = missingFaces(requests, opts.fonts);
+  const optional = runOnlyFonts(board);
+  const absent = missingFaces(requests, opts.fonts).filter((r) => !optional.has(fontKey(r)));
   if (absent.length) return fontMissing(absent, 'font tidak diberikan');
   // 1b. Karakter di luar unicode-range face akan dirender Chromium dengan font sistem → tolak.
   const uncovered = uncoveredGlyphs(board, opts.fonts, opts.allowGlyphs ?? []);
   if (uncovered.length) {
     const missing = [...new Map(uncovered.map((u) => [fontKey(u.request), u.request])).values()];
     const chars = uncovered.map((u) => `${JSON.stringify(u.char)} ${codePointLabel(u.codePoint)} di teks ${u.nodeId} (${describe(u.request)})`);
-    return { ok: false, code: 'FONT_MISSING', missing, message: `karakter tidak tercakup font: ${chars.join(', ')}` };
+    return { ok: false, code: 'FONT_MISSING', missing, glyphs: true, message: `karakter tidak tercakup font: ${chars.join(', ')}` };
   }
-  const { failed, byRequest } = await loadFaces(d, opts.fonts);
+  const { failed, byRequest } = await loadFaces(d, usedFaces(board, opts.fonts));
   if (failed.length) return fontMissing(failed, 'font gagal dimuat');
   const assetBase = opts.assetBase ?? DEFAULT_ASSET_BASE;
   // `images` dipegang sampai pengukuran selesai (gambar ter-decode tidak dibuang sebelum dilukis).
@@ -289,7 +303,7 @@ export async function renderBoard(
   if (absentAssets.length) {
     return { ok: false, code: 'NOT_FOUND', assets: absentAssets, message: `aset gambar tidak bisa dimuat: ${absentAssets.join(', ')}` };
   }
-  const mountOpts = { assetBase, icons, keyframes: doc.keyframes ?? {}, ...(opts.presets ? { presets: opts.presets } : {}), ...(opts.animationTimeMs !== undefined ? { animationTimeMs: opts.animationTimeMs } : {}), ...(opts.prototypeAnimations !== undefined ? { prototypeAnimations: opts.prototypeAnimations } : {}) };
+  const mountOpts = { assetBase, icons, fonts: doc.fonts, keyframes: doc.keyframes ?? {}, ...(opts.presets ? { presets: opts.presets } : {}), ...(opts.animationTimeMs !== undefined ? { animationTimeMs: opts.animationTimeMs } : {}), ...(opts.prototypeAnimations !== undefined ? { prototypeAnimations: opts.prototypeAnimations } : {}) };
   const measureMode = opts.animationMode === 'static' ? 'measure' : opts.animationMode;
   const el = mountTarget(target, root, { ...mountOpts, ...(measureMode ? { animationMode: measureMode } : {}) });
   // Bitmap efek (mesh PNG, ubin noise SVG) di-decode sebelum 2 rAF dan ukur; dipegang sampai ukur selesai.

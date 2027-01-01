@@ -38,11 +38,11 @@ export function interFaces(weight = 400, style: 'normal' | 'italic' = 'normal', 
 }
 
 /** Aset in-memory: sha256 → bytes (disajikan di `/assets/<sha256>`). */
-const assets = new Map<string, Buffer>();
-/** Daftarkan bytes gambar; mengembalikan assetId (sha256 hex). */
-export function addAsset(bytes: Buffer): string {
+const assets = new Map<string, { bytes: Buffer; type: string }>();
+/** Registers image bytes (or font bytes with their `type`); returns the assetId (sha256 hex). */
+export function addAsset(bytes: Buffer, type = 'image/png'): string {
   const hash = createHash('sha256').update(bytes).digest('hex');
-  assets.set(hash, bytes);
+  assets.set(hash, { bytes, type });
   return hash;
 }
 export const ASSET_BASE = '/assets/';
@@ -66,7 +66,7 @@ export async function start(): Promise<void> {
       m = /^\/fonts\/inter\/(inter-[a-z0-9-]+\.woff2)$/.exec(url.pathname);
       if (m) return send(200, 'font/woff2', await readFile(join(INTER_FILES, m[1]!)));
       m = /^\/assets\/([a-f0-9]{64})$/.exec(url.pathname);
-      if (m && assets.has(m[1]!)) return send(200, 'image/png', assets.get(m[1]!)!);
+      if (m && assets.has(m[1]!)) return send(200, assets.get(m[1]!)!.type, assets.get(m[1]!)!.bytes);
     } catch {
       /* jatuh ke 404 */
     }

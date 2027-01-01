@@ -100,6 +100,9 @@ const FAMILY_EXACT: Readonly<Record<string, string>> = {
   'flex-basis': 'flex',
   'flex-direction': 'flex-flow',
   'flex-wrap': 'flex-flow',
+  '-webkit-background-clip': 'background',
+  '-webkit-box-decoration-break': 'box-decoration-break',
+  'text-wrap': 'white-space',
 };
 const FAMILY_PREFIXES = ['background', 'margin', 'padding', 'overflow', 'border-radius', 'border', 'grid-template', 'mask', 'font'] as const;
 
@@ -321,7 +324,7 @@ function twSite(site: readonly SiteDecl[]): { classes: string[]; style: CssDecl[
   const style: CssDecl[] = [];
   for (const [p, v, imp] of site) {
     if (needsInlineStyle(v)) style.push([p, v]);
-    else classes.push(`${declToTailwind(p, v)}${imp ? '!' : ''}`);
+    else classes.push(`${declToTailwind(p, v)}${imp ? '!' : ''}`.replace(/!!$/, '!'));
   }
   return { classes, style };
 }

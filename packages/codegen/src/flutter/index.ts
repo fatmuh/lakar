@@ -65,6 +65,7 @@ function resolvedIndex(doc: LakarDocument): Map<string, ResolvedChildNode> {
 
 const SUPPORT_USE: readonly [SupportSection, RegExp][] = [
   ['gradient', /\bLakar(?:LinearAngle|RadialEllipse|ConicFrom)\(/],
+  ['oval', /\bLakarRadialOval\(/],
   ['pinned', /\bLakarPinned\(/],
   ['scroll', /\bLakarScroll\(/],
   ['grid', /\bLakarGrid\(/],

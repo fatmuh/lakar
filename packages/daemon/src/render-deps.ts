@@ -38,7 +38,7 @@ export function parseFontKey(key: string): { family: string; weight: number; sty
   const style = parts.pop()!;
   const weight = parts.pop()!;
   const family = parts.join(':');
-  if (!family.trim() || !/^[1-9]\d{0,2}$/.test(weight) || (style !== 'normal' && style !== 'italic')) return undefined;
+  if (!family.trim() || !/^(?:[1-9]\d{0,2}|1000)$/.test(weight) || (style !== 'normal' && style !== 'italic')) return undefined;
   return { family, weight: Number(weight), style };
 }
 

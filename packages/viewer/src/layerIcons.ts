@@ -72,6 +72,11 @@ export type LayerIconNode = {
   backdropBlur?: unknown;
   rotation?: unknown;
   shadows?: unknown;
+  filters?: unknown;
+  backdropFilters?: unknown;
+  mask?: unknown;
+  clipPath?: unknown;
+  transform?: unknown;
   inner?: unknown;
   sweepDeg?: unknown;
   d?: unknown;
@@ -107,6 +112,7 @@ export const isGroupFrame = (n: LayerIconNode): boolean =>
   !present(n.backdropBlur) &&
   !present(n.rotation) &&
   !present(n.shadows) &&
+  ![n.filters, n.backdropFilters, n.mask, n.clipPath, n.transform].some(present) &&
   n.clip !== true &&
   noPadding(n.padding);
 

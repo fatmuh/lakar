@@ -35,7 +35,7 @@ export type Group = 'position' | 'autoLayout' | 'typography' | 'icon' | 'appeara
 /**
  * Kelompok per tipe (urutan tampil, spec-design-panel-figma). `appearance` = Opacity + Blend + Radius; kontrol
  * Radius sendiri hanya tampil bila semua target termasuk RADIUS_TYPES (frame/rect — satu-satunya yang punya
- * `radius` di skema). Teks tidak punya fills/stroke di skema, jadi kelompok itu tidak tampil.
+ * `radius` di skema). Text has no stroke; its `fills` (v26, gradient text) paint the letters instead of `color`.
  */
 export const RADIUS_TYPES: ReadonlySet<string> = new Set(['frame', 'rect']);
 const GROUPS: Record<string, readonly Group[]> = {
@@ -44,7 +44,7 @@ const GROUPS: Record<string, readonly Group[]> = {
   rect: ['position', 'appearance', 'fill', 'stroke', 'effects'],
   ellipse: ['position', 'appearance', 'fill', 'stroke', 'effects'],
   path: ['position', 'appearance', 'fill', 'stroke', 'effects'],
-  text: ['position', 'typography', 'appearance', 'effects'],
+  text: ['position', 'typography', 'appearance', 'fill', 'effects'],
   icon: ['position', 'icon', 'appearance', 'effects'],
 };
 const ORDER: readonly Group[] = ['position', 'autoLayout', 'typography', 'icon', 'appearance', 'fill', 'stroke', 'effects'];
@@ -355,7 +355,10 @@ export function convertFill(fill: FillLike, resolved: FillLike, kind: PaintKind)
       { offset: 1, color: c ? joinHex(c.hex, 0) : '#00000000' },
     ];
   }
-  return kind === 'linear' ? { type: 'linear', angle: typeof fill.angle === 'number' ? fill.angle : 180, stops: nextStops } : { type: 'radial', stops: nextStops };
+  // Position, size, repeat and colour space (v26) belong to every gradient, so they survive a change of kind.
+  const keep: Raw = {};
+  for (const k of ['placement', 'repeating', 'space']) if (stops && fill[k] !== undefined) keep[k] = fill[k];
+  return kind === 'linear' ? { type: 'linear', angle: typeof fill.angle === 'number' ? fill.angle : 180, stops: nextStops, ...keep } : { type: 'radial', stops: nextStops, ...keep };
 }
 
 /** Ubah satu stop gradien: warna (teks hex, alpha dipertahankan) dan/atau offset 0–1 (di-clamp). */
@@ -391,6 +394,14 @@ export const removeStroke = (targets: readonly DesignTarget[]) => setProp(target
 export function setStroke(targets: readonly DesignTarget[], change: Raw): DocOp[] {
   return opsFor(targets, (t) => ({ stroke: { ...((t.stored.stroke as Raw | undefined) ?? STROKE_DEFAULT), ...change } }));
 }
+
+/** Line style of a box stroke (v26); solid is the default and is not stored. */
+export const setStrokeStyle = (targets: readonly DesignTarget[], style: string): DocOp[] =>
+  opsFor(targets, (t) => {
+    if (!t.stored.stroke) return undefined;
+    const { style: _old, ...rest } = t.stored.stroke as Raw;
+    return { stroke: style === 'solid' ? rest : { ...rest, style } };
+  });
 
 /** Warna stroke baru dari teks hex (alpha dipertahankan). */
 export function strokeColor(targets: readonly DesignTarget[], hexText: string): DocOp[] {

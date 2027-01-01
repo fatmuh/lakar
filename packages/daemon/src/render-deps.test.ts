@@ -97,6 +97,9 @@ describe('parse kunci', () => {
   it('family boleh berisi spasi dan titik dua; weight/style dari kanan', () => {
     expect(parseFontKey('Space Grotesk:700:italic')).toEqual({ family: 'Space Grotesk', weight: 700, style: 'italic' });
     expect(parseFontKey('A:B:400:normal')).toEqual({ family: 'A:B', weight: 400, style: 'normal' });
+    // v26 allows weight 1000 (variable document fonts); a key with it must not fail the whole request.
+    expect(parseFontKey('Inter:1000:normal')).toEqual({ family: 'Inter', weight: 1000, style: 'normal' });
+    expect(parseFontKey('Inter:1001:normal')).toBeUndefined();
     expect(parseIconKey('simple-icons/github')).toEqual({ lib: 'simple-icons', icon: 'github' });
   });
 });

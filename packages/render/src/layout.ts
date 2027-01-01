@@ -4,6 +4,7 @@
 // Elemen node TIDAK memakai CSS `border` (padding-box = border-box untuk x/y absolute); stroke memakai
 // overlay internal + box-shadow (paint.ts) atau overlay SVG (shape.ts).
 import type {
+  DocumentFonts,
   IconGlyph,
   ResolvedBoardNode as BoardNode,
   ResolvedChildNode as ChildNode,
@@ -13,9 +14,9 @@ import type {
   ResolvedRectNode as RectNode,
   ResolvedTextNode as TextNode,
 } from '@lakar/schema';
-import { cssFamily, textFont } from './fonts.js';
-import { boardDecls, BOARD_DEFAULT_BACKGROUND, boxPaintDecls, childLayoutDecls, frameDecls, hugBoardChild, frameLayout, radiusCss, textDecls, textRunDecls, type ParentLayout } from './css.js';
-import { applyDecls, applyEffects, DEFAULT_ASSET_BASE, dropShadowFilters, applyFills, strokeOverlay } from './paint.js';
+import { cssFamily, documentFamily, textFont } from './fonts.js';
+import { boardDecls, BOARD_DEFAULT_BACKGROUND, boxPaintDecls, childLayoutDecls, frameDecls, hugBoardChild, frameLayout, isClipText, radiusCss, textDecls, textRunDecls, type ParentLayout } from './css.js';
+import { applyDecls, applyEffects, applyTextFills, DEFAULT_ASSET_BASE, dropShadowFilters, applyFills, strokeOverlay } from './paint.js';
 import { ellipseShape, fillLayer, pathShape, strokeSvg, type Shape } from './shape.js';
 import { iconKey, renderIconElement } from './icon.js';
 import { animationNeeds, compileAnimationCss, resolveAnimation, type AnimationCompileMode, type PresetTable } from './animation.js';
@@ -29,8 +30,8 @@ type Dim = number | 'hug' | 'fill' | undefined;
 /** Konteks parent: arah flow (`none` = semua anak absolute) dan geser `scrollY` anak-anaknya. */
 type Parent = { layout: ParentLayout; scrollY: number };
 
-/** Konteks render: prefiks URL aset gambar dan glyph ikon (kunci `lib/icon`). */
-export type RenderContext = { assetBase: string; icons: ReadonlyMap<string, IconGlyph>; keyframes?: Readonly<Record<string, any>>; presets?: PresetTable; animationMode?: AnimationCompileMode; animationTimeMs?: number; prototypeAnimations?: boolean; posterWhenReduced?: boolean };
+/** Render context: image asset URL prefix, icon glyphs (key `lib/icon`) and the document's own fonts (v26). */
+export type RenderContext = { assetBase: string; fonts?: DocumentFonts | undefined; icons: ReadonlyMap<string, IconGlyph>; keyframes?: Readonly<Record<string, any>>; presets?: PresetTable; animationMode?: AnimationCompileMode; animationTimeMs?: number; prototypeAnimations?: boolean; posterWhenReduced?: boolean };
 const DEFAULT_CTX: RenderContext = { assetBase: DEFAULT_ASSET_BASE, icons: new Map() };
 
 /** Mount board ke `root` (ganti isinya). Board: kolom flex dari kiri atas, ukuran fixed (atau tinggi hug), selalu clip. */
@@ -145,7 +146,9 @@ function renderChild(d: Document, n: ChildNode, parent: Parent, ctx: RenderConte
       el = renderFrame(d, n, ctx);
       break;
     case 'text':
-      el = renderText(d, n);
+      el = renderText(d, n, ctx);
+      // Glyphs painted by background layers: their shadows follow the glyph shapes through a filter, behind the paint.
+      if (isClipText(n)) filters = dropShadowFilters(n.shadows);
       break;
     case 'rect':
       el = renderBox(d, n, radiusCss(n.radius), ctx);
@@ -174,7 +177,7 @@ function renderChild(d: Document, n: ChildNode, parent: Parent, ctx: RenderConte
   const perspective = (n.animations ?? [])
     .map((a) => resolveAnimation(a, ctx.keyframes, ctx.presets ?? {})?.perspective)
     .find((v): v is number => typeof v === 'number');
-  applyEffects(el.style, n, parent.scrollY, filters, perspective);
+  applyEffects(el, n, parent.scrollY, filters, perspective, ctx.assetBase);
   return el;
 }
 
@@ -241,12 +244,14 @@ function renderFrame(d: Document, n: FrameNode, ctx: RenderContext): HTMLElement
   return el;
 }
 
-function renderText(d: Document, n: TextNode): HTMLElement {
+function renderText(d: Document, n: TextNode, ctx: RenderContext): HTMLElement {
   const el = d.createElement('div');
   el.setAttribute(NODE_ATTR, n.id);
   el.dataset.lakarText = '';
   // Satu keluarga terdaftar, tanpa generic fallback (cssFamily); sisanya dari css.ts.
-  applyDecls(el.style, textDecls(n, cssFamily(textFont(n).family)));
+  const family = (name: string) => cssFamily(documentFamily(ctx.fonts, name));
+  applyDecls(el.style, textDecls(n, family(textFont(n).family)));
+  applyTextFills(el.style, n, fillContext(d, n, ctx));
   // v15: `runs` memecah content menjadi teks polos + <span> per rentang bergaya (urut, tak tumpang-tindih).
   const runs = n.runs;
   if (!runs?.length) {
@@ -257,8 +262,9 @@ function renderText(d: Document, n: TextNode): HTMLElement {
   for (const run of runs) {
     if (run.start > pos) el.appendChild(d.createTextNode(n.content.slice(pos, run.start)));
     const span = d.createElement('span');
-    const fam = typeof run.style.family === 'string' ? cssFamily(run.style.family) : undefined;
+    const fam = typeof run.style.family === 'string' ? family(run.style.family) : undefined;
     applyDecls(span.style, textRunDecls(run.style, fam));
+    applyTextFills(span.style, run.style, { assetBase: ctx.assetBase, doc: d });
     span.textContent = n.content.slice(run.start, run.start + run.length);
     el.appendChild(span);
     pos = run.start + run.length;

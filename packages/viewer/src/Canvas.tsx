@@ -24,7 +24,7 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type MutableRefObject, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import { findBoard } from '@lakar/render';
 import { findRoot, resolveDocument, type CodePrototype, type CommentPrototype, type DocOp, type Interaction, type InteractionTrigger, type LakarDocument, type ResolvedBoardNode, type ResolvedDocument } from '@lakar/schema';
-import { boardDepKeys, boardIconDeps, boardKeyframeDeps, boardSignature, boardSource, ensureFaces, getPlayMotion, liveScroller, mountLive, playable, RenderDepsCache, setEditMotionSuppressed, setPlayMotion, stopLiveMotion, subscribePlayMotion } from './liveBoard';
+import { boardFontDeps, boardIconDeps, boardKeyframeDeps, boardSignature, boardSource, getPlayMotion, liveScroller, loadBoardDeps, mountLive, playable, RenderDepsCache, setEditMotionSuppressed, setPlayMotion, stopLiveMotion, subscribePlayMotion } from './liveBoard';
 import { BoardPlayTools, PLAY_HEIGHT, PLAY_TRIGGERS, PLAY_TOOLS_MIN, scrollsInside, useBoardPlay, type BoardPlay } from './boardPlay';
 import { interactionsAt, type NodeEntry } from './interactions';
 import { api, errorText } from './api';
@@ -625,7 +625,7 @@ const BoardLive = memo(function BoardLive({
   // Board atau node bebas (v20): akar halaman ber-id ini.
   const resolved = live.ok ? (findBoard(live.doc, board.id) ?? (findRoot(live.doc, board.id)?.root as ResolvedBoardNode | undefined)) : undefined;
   // Resolve gagal: pesan error ikut tanda tangan supaya error baru menggantikan yang lama.
-  const signature = useMemo(() => (live.ok ? boardSignature(resolved, boardKeyframeDeps(resolved, live.doc.keyframes), boardIconDeps(resolved, live.doc.icons)) : `error:${live.error}`), [live, resolved]);
+  const signature = useMemo(() => (live.ok ? boardSignature(resolved, boardKeyframeDeps(resolved, live.doc.keyframes), boardIconDeps(resolved, live.doc.icons), boardFontDeps(resolved, live.doc.fonts)) : `error:${live.error}`), [live, resolved]);
   const liveRef = useRef(live);
   liveRef.current = live;
   const onMountedRef = useRef(onMounted);
@@ -649,8 +649,7 @@ const BoardLive = memo(function BoardLive({
     const target = root.type === 'board' ? root : ({ type: 'board', id: root.id, name: root.name, x: 0, y: 0, width: 0, height: 'hug', children: [root] } as unknown as ResolvedBoardNode);
     let current = true;
     (async () => {
-      const deps = await liveDeps.ensure(boardDepKeys(target));
-      await ensureFaces(el.ownerDocument, deps.fonts);
+      const deps = await loadBoardDeps(el.ownerDocument, liveDeps, target, cur.doc.fonts);
       if (!current) return;
       mountLive(el, cur.doc, board.id, deps, play === undefined ? {} : { animationMode: 'present', scrolls: true });
       if (play !== undefined) {

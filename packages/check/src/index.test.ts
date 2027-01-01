@@ -1372,6 +1372,34 @@ describe('LC-04 kontras teks', () => {
   });
 });
 
+describe('LC-04 with v26 text paint', () => {
+  const lc04 = (kids: Loose[]) => only(run(clean(kids)), 'LC-04');
+  const gradient = (...colors: string[]) => ({ type: 'linear', angle: 90, stops: colors.map((color, i) => ({ offset: i, color })) });
+
+  it('gradient text is judged by its gradient, not by the colour underneath', () => {
+    const box: [number, number, number, number] = [0, 0, 200, 20];
+    expect(lc04([text('Headline', box, { color: '#FFFFFF', fills: [gradient('#1D4ED8', '#BE123C')] })])).toEqual([]);
+    // One stop that fades out is a design choice; a gradient without a readable stop is reported as an estimate.
+    expect(lc04([text('Headline', box, { fills: [gradient('#1D4ED8', '#FFFFFF00')] })])).toEqual([]);
+    expect(lc04([text('Headline', box, { color: '#000000', fills: [gradient('#CBD5E1', '#E2E8F0')] })]).map((f) => f.level)).toEqual(['warning']);
+    expect(lc04([text('Headline', box, { color: '#FFFFFF', fills: [{ type: 'image', assetId: 'a'.repeat(64), fit: 'cover' }] })])).toEqual([]);
+  });
+
+  it('a highlighted run is judged against its own background', () => {
+    const run4 = (style: Loose) => ({ runs: [{ start: 0, length: 4, style }] });
+    expect(lc04([text('Sale', [0, 0, 60, 20], { color: '#FFFFFF', ...run4({ background: '#B91C1C' }) })])).toEqual([]);
+    expect(lc04([text('Sale', [0, 0, 60, 20], { color: '#111827', ...run4({ background: '#1F2937' }) })])).toHaveLength(1);
+    expect(lc04([text('Sale now', [0, 0, 90, 20], { color: '#FFFFFF', ...run4({ background: '#B91C1C' }) })]), 'the rest is still white on white').toHaveLength(1);
+  });
+
+  it('tiles, masks and clip shapes behind a text are not treated as a plain background', () => {
+    const t = text('Title', [10, 10, 100, 20], { color: '#FFFFFF' });
+    const over = (extra: Loose) => lc04([frame('Card', [0, 0, 200, 100], [t], { layout: 'none', fills: [{ ...gradient('#FFFFFF', '#F1F5F9'), ...extra }] })]).filter((f) => f.detail.startsWith('kontras'));
+    expect(over({})).toHaveLength(1);
+    expect(over({ placement: { size: [24, 24], repeat: 'both' } })).toEqual([]);
+  });
+});
+
 describe('LC-04 lengkap: ambang, batas kontrol, ikon tanpa label, scrim', () => {
   const lc04 = (kids: Loose[]) => only(run(clean(kids)), 'LC-04');
   const sub = (f: Finding[], prefix: string) => f.filter((x) => x.detail.startsWith(prefix));

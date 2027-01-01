@@ -7,7 +7,41 @@ import { ColorPicker, ColorPickerBody, DocColorsContext, FloatingPanel } from '.
 import { docColors } from './docColors';
 import { createContext, Fragment, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { gradientLayerCss } from '@lakar/render';
-import { Blend, type DocOp, type LakarDocument } from '@lakar/schema';
+import {
+  addFilter,
+  addTextFill,
+  CLIP_PRESETS,
+  clipSummary,
+  editFilter,
+  editMask,
+  editPlacement,
+  editTransform,
+  fileFont,
+  fileFontWeights,
+  FILTERS,
+  FILTER_TYPES,
+  formatBoxLength,
+  formatFilter,
+  highlightOf,
+  is3d,
+  licenseTip,
+  MASK_START,
+  maskSummary,
+  parseBoxLength,
+  parseFilter,
+  parseMaxLines,
+  parseScale,
+  parseSkew,
+  readTransform,
+  removeFilter,
+  setHighlight,
+  TRANSFORM_START,
+  type ClipPreset,
+  type FilterKey,
+  type FilterType,
+  type Transform2d,
+} from './visualModel';
+import { Blend, FILTERS_MAX, type DocOp, type LakarDocument } from '@lakar/schema';
 import type { ToastState } from './AddLayer';
 import { iconPreviewUrl, type FontFamily, type InspectNode } from './api';
 import { groupOverrides, instancesText, markerLabel, resetGroupOps, type ComponentInfo } from './componentModel';
@@ -56,6 +90,7 @@ import {
   setRadiusCorner,
   setSizing,
   setStroke,
+  setStrokeStyle,
   SIDES,
   solidAlpha,
   solidColor,
@@ -737,7 +772,8 @@ function SelectField({
   /** aria-label bila tanpa label teks tampak (dropdown polos, mis. posisi Stroke). */
   ariaLabel?: string;
   state: FieldState;
-  options: readonly (readonly [string, string])[];
+  /** `[value, label]`, or a heading between options. */
+  options: readonly (readonly [string, string] | { section: string })[];
   onPick: (v: string) => void;
   disabled: boolean;
   className?: string;
@@ -747,7 +783,7 @@ function SelectField({
   const token = !state.mixed && isTokenRef(state.value) ? state.value.$token : undefined;
   if (token && slot) return <TokenField name={token} spec={slot.spec} ctx={slot.ctx} text={state.mixed ? '' : String(state.resolved ?? '')} className={className} />;
   const cur = state.mixed ? '__mixed' : token ? '__token' : state.value === undefined ? '__unset' : String(state.value);
-  const known = options.some(([v]) => v === cur);
+  const known = options.some((o) => !('section' in o) && o[0] === cur);
   return (
     <label className={`dp-select${disabled ? ' disabled' : ''}${className ? ` ${className}` : ''}`}>
       {label && <span className="dp-field-label">{label}</span>}
@@ -759,7 +795,7 @@ function SelectField({
         disabled={disabled}
         aria-label={label ?? ariaLabel}
         onChange={onPick}
-        options={[...(!known && !cur.startsWith('__') ? [{ value: cur, label: cur }] : []), ...options.map(([v, l]) => ({ value: v, label: l }))]}
+        options={[...(!known && !cur.startsWith('__') ? [{ value: cur, label: cur }] : []), ...options.map((o) => ('section' in o ? o : { value: o[0], label: o[1] }))]}
       />
       <Icon name="chevronDown" size={12} className="dp-select-chevron" />
       {slot && !token && <TokenButton spec={slot.spec} ctx={slot.ctx} disabled={disabled} />}
@@ -1516,24 +1552,51 @@ function ColorRow({
   );
 }
 
-function TypographyGroup({ targets, ctx, fonts }: { targets: DesignTarget[]; ctx: Ctx; fonts: FontFamily[] }) {
+function TypographyGroup({ targets, ctx, fonts, doc }: { targets: DesignTarget[]; ctx: Ctx; fonts: FontFamily[]; doc: LakarDocument }) {
   const family = readField(targets, (n) => n.family ?? 'Inter');
   const famName = !family.mixed && typeof family.resolved === 'string' ? family.resolved : undefined;
   const famEntry = fonts.find((f) => f.family.toLowerCase() === famName?.toLowerCase());
-  const familyOptions = fonts.map((f) => [f.family, f.family] as const);
-  const weights = famEntry?.weights.length ? famEntry.weights : ALL_WEIGHTS;
+  // The file's own fonts (v26) come first and win over an installed font with the same name.
+  const own = Object.keys(doc.fonts ?? {});
+  const isOwn = (name: string) => fileFont(doc.fonts, name) !== undefined;
+  const installed = fonts.filter((f) => !isOwn(f.family)).map((f) => [f.family, f.family] as const);
+  const familyOptions = own.length ? [{ section: 'From this file' }, ...own.map((f) => [f, f] as const), { section: 'Installed' }, ...installed] : installed;
+  const ownFont = fileFont(doc.fonts, famName)?.[1];
+  const ownWeights = ownFont && fileFontWeights(ownFont);
+  const range = ownWeights && 'range' in ownWeights ? ownWeights.range : undefined;
+  const weights = ownWeights && 'list' in ownWeights ? ownWeights.list : famEntry?.weights.length ? famEntry.weights : ALL_WEIGHTS;
   const weightOptions = weights.map((w) => [String(w), `${WEIGHT_NAMES[w] ?? w}`] as const);
   const weight = readField(targets, (n) => n.weight ?? 400);
   const weightState: FieldState = weight.mixed || isTokenRef(weight.value) ? weight : { mixed: false, value: String(weight.value), resolved: weight.resolved };
   const align = readField(targets, (n) => n.align ?? 'left');
   const color = readField(targets, (n) => n.color);
+  const highlight = readField(targets, highlightOf);
+  const painted = targets.every((t) => Array.isArray(t.stored.fills) && t.stored.fills.length > 0);
+  const weightSpec = { spec: propSpec('weight', 'Font weight', (n) => n.weight ?? 400), ctx };
   return (
     <Group title="Typography">
       <div className="dp-row">
-        <SelectField state={family} options={familyOptions} className="dp-grow" disabled={ctx.disabled} onPick={(v) => ctx.run((ts) => setProp(ts, 'family', v), 'Change font family')} token={{ spec: propSpec('family', 'Font family', (n) => n.family ?? 'Inter'), ctx }} />
+        <SelectField ariaLabel="Font family" state={family} options={familyOptions} className="dp-grow" disabled={ctx.disabled} onPick={(v) => ctx.run((ts) => setProp(ts, 'family', v), 'Change font family')} token={{ spec: propSpec('family', 'Font family', (n) => n.family ?? 'Inter'), ctx }} />
+        {own.length > 0 && (
+          <MenuButton
+            icon="ellipsis"
+            title="Fonts in this file"
+            disabled={ctx.disabled}
+            items={() => own.map((name) => ({ label: `Remove ${name}`, icon: 'trash' as const, run: () => ctx.run(() => [{ op: 'setFonts', fonts: { [name]: null } }], 'Remove font') }))}
+          />
+        )}
       </div>
+      {ownFont?.license === 'check' && (
+        <span className="dp-tag" title={licenseTip(ownFont)}>
+          Check license
+        </span>
+      )}
       <div className="dp-row">
-        <SelectField state={weightState} options={weightOptions} className="dp-grow" disabled={ctx.disabled} onPick={(v) => ctx.run((ts) => setProp(ts, 'weight', Number(v)), 'Change font weight')} token={{ spec: propSpec('weight', 'Font weight', (n) => n.weight ?? 400), ctx }} />
+        {range ? (
+          <Field className="dp-grow" label="Weight" title={`Any number from ${range[0]} to ${range[1]}`} state={weight} format={num} parse={(t) => parseNumber(t, { int: true, min: range[0], max: range[1] })} scrub={{ step: 1, min: range[0], max: range[1] }} disabled={ctx.disabled} onCommit={(v) => ctx.run((ts) => setProp(ts, 'weight', Math.round(Number(v))), 'Change font weight')} token={weightSpec} />
+        ) : (
+          <SelectField ariaLabel="Font weight" state={weightState} options={weightOptions} className="dp-grow" disabled={ctx.disabled} onPick={(v) => ctx.run((ts) => setProp(ts, 'weight', Number(v)), 'Change font weight')} token={weightSpec} />
+        )}
         <Field className="dp-w96" label="Size" state={readField(targets, (n) => n.size)} format={num} parse={parsePositive} scrub={{ step: 1, min: 1 }} disabled={ctx.disabled} onCommit={(v) => ctx.run((ts) => setProp(ts, 'size', v), 'Change font size')} token={{ spec: propSpec('size', 'Font size'), ctx }} />
       </div>
       <div className="dp-row">
@@ -1565,16 +1628,47 @@ function TypographyGroup({ targets, ctx, fonts }: { targets: DesignTarget[]; ctx
           onPick={(v) => ctx.run((ts) => setProp(ts, 'align', v), 'Change text align')}
         />
       </div>
-      <ColorRow
-        state={color}
-        token={{ spec: propSpec('color', 'Color'), ctx }}
-        placeholder="Default"
-        disabled={ctx.disabled}
-        onColor={(c) => {
-          const next = changeColor(color.mixed ? undefined : color.resolved, c);
-          if (next) ctx.run((ts) => setProp(ts, 'color', next), 'Change text color');
-        }}
-      />
+      <div className="dp-row">
+        <Field label="Max lines" state={readField(targets, (n) => n.maxLines)} format={num} parse={parseMaxLines} placeholder="None" scrub={{ step: 1, min: 1, max: 1000 }} disabled={ctx.disabled} onCommit={(v) => ctx.run((ts) => setProp(ts, 'maxLines', v === null ? null : Math.round(Number(v))), 'Change max lines')} />
+        <SelectField
+          ariaLabel="Line breaks"
+          state={readField(targets, (n) => n.wrapStyle ?? 'normal')}
+          options={[
+            ['normal', 'Normal'],
+            ['balance', 'Balance'],
+            ['pretty', 'Pretty'],
+          ]}
+          disabled={ctx.disabled}
+          onPick={(v) => ctx.run((ts) => setProp(ts, 'wrapStyle', v === 'normal' ? null : v), 'Change line breaks')}
+        />
+      </div>
+      {/* With a fill (gradient text) the letters no longer use this color. */}
+      {!painted && (
+        <ColorRow
+          state={color}
+          token={{ spec: propSpec('color', 'Color'), ctx }}
+          placeholder="Default"
+          disabled={ctx.disabled}
+          onColor={(c) => {
+            const next = changeColor(color.mixed ? undefined : color.resolved, c);
+            if (next) ctx.run((ts) => setProp(ts, 'color', next), 'Change text color');
+          }}
+        />
+      )}
+      <div className="dp-labeled">
+        <span className="dp-row-label">Highlight</span>
+        <ColorRow
+          state={highlight}
+          placeholder="None"
+          disabled={ctx.disabled}
+          onRemove={highlight.mixed || highlight.value !== undefined ? () => ctx.run((ts) => setHighlight(ts, null), 'Remove highlight') : undefined}
+          removeTitle="Remove highlight"
+          onColor={(c) => {
+            const next = changeColor(highlight.mixed ? undefined : highlight.resolved, c);
+            if (next) ctx.run((ts) => setHighlight(ts, next), 'Change highlight');
+          }}
+        />
+      </div>
     </Group>
   );
 }
@@ -1631,34 +1725,36 @@ function IconGroup({ targets, ctx, doc, onCommit }: { targets: DesignTarget[]; c
  * Editor paint di panel mengambang (paritas Figma): tab Solid/Linear/Radial; solid = color picker langsung; gradien =
  * sudut + daftar stop (klik untuk memilih) dan color picker untuk stop terpilih. Warna di-commit tiap gerakan selesai.
  */
-function FillEditor({ index, fill, resolved, ctx }: { index: number; fill: FillLike; resolved: FillLike; ctx: Ctx }) {
+function FillEditor({ index, fill, resolved, ctx, mask }: { index: number; fill: FillLike; resolved: FillLike; ctx: Ctx; /** Edits the mask of the layer instead of fill `index`. */ mask?: boolean }) {
   const kind = fill.type === 'solid' || fill.type === 'linear' || fill.type === 'radial' ? (fill.type as PaintKind) : undefined;
   const stops = Array.isArray(fill.stops) ? (fill.stops as Raw[]) : [];
   const rStops = Array.isArray(resolved.stops) ? (resolved.stops as Raw[]) : stops;
   const [stop, setStop] = useState(0);
   const sel = Math.min(stop, Math.max(0, stops.length - 1));
-  const edit = (fn: (f: FillLike, r: FillLike) => FillLike | undefined, label: string) => ctx.run((ts) => editFill(ts, index, fn), label);
+  const edit = (fn: (f: FillLike, r: FillLike) => FillLike | undefined, label: string) => ctx.run((ts) => (mask ? editMask(ts, fn) : editFill(ts, index, fn)), mask ? 'Change mask' : label);
   const hexOf = (c: unknown) => (typeof c === 'string' && /^#[0-9a-f]{6}([0-9a-f]{2})?$/i.test(c) ? c : undefined);
   return (
     <>
-      <Segmented<PaintKind>
-        label="Fill type"
-        className="paint-types"
-        options={[
-          { value: 'solid', icon: 'paintSolid', title: 'Solid' },
-          { value: 'linear', icon: 'paintLinear', title: 'Linear' },
-          { value: 'radial', icon: 'paintRadial', title: 'Radial' },
-        ]}
-        value={kind}
-        disabled={ctx.disabled || !kind}
-        onPick={(k) => edit((f, r) => convertFill(f, r, k), 'Change fill type')}
-      />
+      {kind && (
+        <Segmented<PaintKind>
+          label="Fill type"
+          className="paint-types"
+          options={[
+            ...(mask ? [] : [{ value: 'solid' as const, icon: 'paintSolid' as const, title: 'Solid' }]),
+            { value: 'linear', icon: 'paintLinear', title: 'Linear' },
+            { value: 'radial', icon: 'paintRadial', title: 'Radial' },
+          ]}
+          value={kind}
+          disabled={ctx.disabled || !kind}
+          onPick={(k) => edit((f, r) => convertFill(f, r, k), 'Change fill type')}
+        />
+      )}
       {fill.type === 'solid' && <ColorPickerBody key={`solid-${index}`} value={hexOf(resolved.color)} onChange={(hex) => edit((f, r) => solidColor(f, r, hex), 'Change fill')} />}
-      {fill.type === 'linear' && (
+      {(fill.type === 'linear' || fill.type === 'conic') && (
         <div className="dp-row paint-angle">
           <Field
             label="Angle"
-            state={{ mixed: false, value: fill.angle, resolved: fill.angle }}
+            state={{ mixed: false, value: fill.angle ?? 0, resolved: fill.angle ?? 0 }}
             format={num}
             parse={(t) => parseNumber(t.replace(/°$/, ''))}
             scrub={{ step: 1 }}
@@ -1674,7 +1770,7 @@ function FillEditor({ index, fill, resolved, ctx }: { index: number; fill: FillL
               <PaintRow
                 disabled={ctx.disabled}
                 swatch={<Swatch background={swatchCss(rStops[k]?.color)} title={`Edit stop ${k + 1}`} disabled={ctx.disabled} onClick={() => setStop(k)} />}
-                value={<ColorValue label="Stop color" stored={s.color} resolved={rStops[k]?.color} disabled={ctx.disabled} onHex={(hex) => edit((f, r) => editStop(f, r, k, { hex }), 'Change gradient stop')} token={{ spec: stopColorSpec(index, k), ctx }} />}
+                value={<ColorValue label="Stop color" stored={s.color} resolved={rStops[k]?.color} disabled={ctx.disabled} onHex={(hex) => edit((f, r) => editStop(f, r, k, { hex }), 'Change gradient stop')} token={mask ? undefined : { spec: stopColorSpec(index, k), ctx }} />}
                 opacity={
                   <InlineInput
                     label="Stop position"
@@ -1693,7 +1789,51 @@ function FillEditor({ index, fill, resolved, ctx }: { index: number; fill: FillL
         </div>
       )}
       {stops.length > 0 && <ColorPickerBody key={`stop-${index}-${sel}`} value={hexOf(rStops[sel]?.color)} onChange={(hex) => edit((f, r) => editStop(f, r, sel, { hex }), 'Change gradient stop')} />}
+      {fill.type !== 'solid' && <PlacementFields fill={fill} disabled={ctx.disabled} onEdit={(change, label) => edit((f) => editPlacement(f, change), label)} />}
     </>
+  );
+}
+
+/** Size, position and repeat of a gradient or image fill (v26). Empty fields use the default. */
+function PlacementFields({ fill, disabled, onEdit }: { fill: FillLike; disabled: boolean; onEdit: (change: Parameters<typeof editPlacement>[1], label: string) => void }) {
+  const p = (fill.placement ?? {}) as { size?: unknown[]; position?: unknown[]; repeat?: unknown };
+  const field = (key: 'size' | 'position', i: 0 | 1, label: string) => (
+    <Field
+      label={label}
+      ariaLabel={`Fill ${key === 'size' ? (i ? 'height' : 'width') : label}`}
+      title="Pixels, or a percentage such as 50%"
+      state={{ mixed: false, value: p[key]?.[i], resolved: p[key]?.[i] }}
+      format={formatBoxLength}
+      parse={(t) => parseBoxLength(t, key === 'size')}
+      placeholder={key === 'size' ? 'Auto' : '0'}
+      disabled={disabled}
+      onCommit={(v) => onEdit({ [key]: [i, v] }, key === 'size' ? 'Change fill size' : 'Change fill position')}
+    />
+  );
+  return (
+    <div className="paint-place">
+      <div className="dp-row">
+        {field('size', 0, 'W')}
+        {field('size', 1, 'H')}
+      </div>
+      <div className="dp-row">
+        {field('position', 0, 'X')}
+        {field('position', 1, 'Y')}
+      </div>
+      <SelectField
+        label="Repeat"
+        state={{ mixed: false, value: p.repeat ?? 'default', resolved: p.repeat ?? 'default' }}
+        options={[
+          ['default', 'Default'],
+          ['none', 'None'],
+          ['both', 'Both ways'],
+          ['x', 'Across'],
+          ['y', 'Down'],
+        ]}
+        disabled={disabled}
+        onPick={(v) => onEdit({ repeat: v === 'default' ? null : v }, 'Change fill repeat')}
+      />
+    </div>
   );
 }
 
@@ -1701,7 +1841,9 @@ function FillGroup({ targets, ctx }: { targets: DesignTarget[]; ctx: Ctx }) {
   const all = readField(targets, (n) => n.fills);
   const [open, setOpen] = useState<{ index: number; el: HTMLElement } | undefined>(undefined);
   const [drag, setDrag] = useState<{ from: number; over?: number } | undefined>(undefined);
-  const add = <HeaderButton icon="plus" title="Add fill" disabled={ctx.disabled} onClick={() => ctx.run((ts) => addFill(ts), 'Add fill')} />;
+  // Text without fills uses its color; the first fill turns it into gradient text.
+  const text = targets.every((t) => t.type === 'text');
+  const add = <HeaderButton icon="plus" title={text ? 'Add gradient fill' : 'Add fill'} disabled={ctx.disabled} onClick={() => ctx.run((ts) => (text ? addTextFill(ts) : addFill(ts)), 'Add fill')} />;
   if (all.mixed) {
     return (
       <Group title="Fill" action={add}>
@@ -1771,7 +1913,7 @@ function FillGroup({ targets, ctx }: { targets: DesignTarget[]; ctx: Ctx }) {
         };
         const toggle = (el: HTMLElement) => setOpen((o) => (o?.index === index ? undefined : { index, el }));
         const isSolid = fill.type === 'solid';
-        const editable = isSolid || fill.type === 'linear' || fill.type === 'radial';
+        const editable = ['solid', 'linear', 'radial', 'conic', 'image'].includes(String(fill.type));
         const label =
           fill.type === 'image' ? `Image · ${String(fill.fit ?? '')}` : FILL_LABEL[String(fill.type)] ?? String(fill.type);
         return (
@@ -1923,6 +2065,19 @@ function StrokeGroup({ targets, ctx }: { targets: DesignTarget[]; ctx: Ctx }) {
               </button>
             )}
           </div>
+          {!vector && (
+            <SelectField
+              label="Style"
+              state={readField(targets, (n) => (n.stroke as Raw | undefined)?.style ?? 'solid')}
+              options={[
+                ['solid', 'Solid'],
+                ['dashed', 'Dashed'],
+                ['dotted', 'Dotted'],
+              ]}
+              disabled={ctx.disabled || !has}
+              onPick={(v) => ctx.run((ts) => setStrokeStyle(ts, v), 'Change stroke style')}
+            />
+          )}
           {vector && adv && <StrokeAdvanced targets={targets} ctx={ctx} disabled={ctx.disabled || !has} />}
         </>
       )}
@@ -2136,13 +2291,14 @@ function EffectsGroup({ targets, ctx }: { targets: DesignTarget[]; ctx: Ctx }) {
           className="dp-header-btn"
           title="Add effect"
           disabled={ctx.disabled}
-          items={() =>
-            EFFECT_KINDS.map((k) => ({
+          items={() => [
+            ...EFFECT_KINDS.map((k) => ({
               label: EFFECT_LABEL[k],
               disabled: SCALAR_KIND.has(k) && used.has(k),
               run: () => ctx.run((ts) => addEffect(ts, k), `Add ${EFFECT_LABEL[k].toLowerCase()}`),
-            }))
-          }
+            })),
+            ...webEffectItems(targets, ctx),
+          ]}
         />
       }
     >
@@ -2196,12 +2352,175 @@ function EffectsGroup({ targets, ctx }: { targets: DesignTarget[]; ctx: Ctx }) {
           </div>
         );
       })}
+      <FilterRows targets={targets} ctx={ctx} name="filters" label="Filters" />
+      <FilterRows targets={targets} ctx={ctx} name="backdropFilters" label="Background filters" />
+      <MaskRow targets={targets} ctx={ctx} />
+      <ClipRow targets={targets} ctx={ctx} />
+      <TransformRow targets={targets} ctx={ctx} />
     </Group>
+  );
+}
+
+/** "+" menu entries for the v26 effects; the ones a layer can only have once are off while it has one. */
+function webEffectItems(targets: DesignTarget[], ctx: Ctx): Item[] {
+  const has = (key: string) => targets.some((t) => t.stored[key] !== undefined);
+  const full = (key: FilterKey) => targets.some((t) => Array.isArray(t.stored[key]) && t.stored[key].length >= FILTERS_MAX);
+  return [
+    { label: 'Filter', separator: true, disabled: full('filters'), run: () => ctx.run((ts) => addFilter(ts, 'filters'), 'Add filter') },
+    { label: 'Background filter', disabled: full('backdropFilters'), run: () => ctx.run((ts) => addFilter(ts, 'backdropFilters'), 'Add background filter') },
+    { label: 'Mask', disabled: has('mask'), run: () => ctx.run((ts) => setProp(ts, 'mask', MASK_START), 'Add mask') },
+    { label: 'Clip shape', disabled: has('clipPath'), run: () => ctx.run((ts) => setProp(ts, 'clipPath', CLIP_PRESETS.ellipse.value), 'Add clip shape') },
+    { label: 'Transform', disabled: has('transform'), run: () => ctx.run((ts) => setProp(ts, 'transform', TRANSFORM_START), 'Add transform') },
+  ];
+}
+
+/** Label, content and "−" of an effect that is a single value (mask, clip shape, transform, mixed filters). */
+function EffectRow({ label, children, disabled, onRemove }: { label: string; children: ReactNode; disabled: boolean; onRemove: () => void }) {
+  const title = `Remove ${label.toLowerCase()}`;
+  return (
+    <div className="dp-fx-row">
+      <span className="dp-row-label">{label}</span>
+      {children}
+      <button type="button" className="dp-icon-btn" title={title} aria-label={title} disabled={disabled} onClick={onRemove}>
+        <Icon name="minus" size={14} />
+      </button>
+    </div>
+  );
+}
+
+/** One row per filter: kind, value, "−". A drop shadow opens the same editor as the shadows above. */
+function FilterRows({ targets, ctx, name, label }: { targets: DesignTarget[]; ctx: Ctx; name: FilterKey; label: string }) {
+  const state = readField(targets, (n) => n[name]);
+  const [open, setOpen] = useState<number | undefined>(undefined);
+  if (!state.mixed && !(Array.isArray(state.value) && state.value.length)) return null;
+  if (state.mixed) {
+    return (
+      <EffectRow label={label} disabled={ctx.disabled} onRemove={() => ctx.run((ts) => setProp(ts, name, null), `Remove ${label.toLowerCase()}`)}>
+        <span className="dp-muted dp-grow">Mixed</span>
+      </EffectRow>
+    );
+  }
+  const resolved = Array.isArray(state.resolved) ? (state.resolved as Raw[]) : [];
+  return (
+    <div className="dp-fx" role="group" aria-label={label}>
+      <span className="dp-row-label">{label}</span>
+      {(state.value as Raw[]).map((f, i) => {
+        const type = f.type as FilterType;
+        const shadow = type === 'dropShadow';
+        return (
+          <Fragment key={i}>
+            <div className="dp-fx-row">
+              <SelectField ariaLabel={`${label} ${i + 1}`} className="dp-grow" state={{ mixed: false, value: type, resolved: type }} options={FILTER_TYPES.map((t) => [t, FILTERS[t].label] as const)} disabled={ctx.disabled} onPick={(t) => ctx.run((ts) => editFilter(ts, name, i, { type: t }), 'Change filter')} />
+              {shadow ? (
+                <button type="button" className={`dp-icon-btn boxed${open === i ? ' active' : ''}`} title="Drop shadow settings" aria-label="Drop shadow settings" aria-expanded={open === i} disabled={ctx.disabled} onClick={() => setOpen((o) => (o === i ? undefined : i))}>
+                  <Icon name="settings2" size={13} />
+                </button>
+              ) : (
+                <InlineInput label={`${FILTERS[type].label} amount`} className="dp-fx-value" value={formatFilter(type, f.value)} disabled={ctx.disabled} onCommit={(t) => { const v = parseFilter(type, t); if (v !== undefined) ctx.run((ts) => editFilter(ts, name, i, { value: v }), 'Change filter'); }} />
+              )}
+              <button type="button" className="dp-icon-btn" title={`Remove ${FILTERS[type].label.toLowerCase()}`} aria-label={`Remove ${FILTERS[type].label.toLowerCase()}`} disabled={ctx.disabled} onClick={() => { setOpen(undefined); ctx.run((ts) => removeFilter(ts, name, i), 'Remove filter'); }}>
+                <Icon name="minus" size={14} />
+              </button>
+            </div>
+            {shadow && open === i && <ShadowFields shadow={f} resolved={resolved[i] ?? f} disabled={ctx.disabled} onEdit={(change, what) => ctx.run((ts) => editFilter(ts, name, i, change), what)} />}
+          </Fragment>
+        );
+      })}
+    </div>
+  );
+}
+
+/** Mask: one gradient can be edited like a fill; several layers or an image show a summary. */
+function MaskRow({ targets, ctx }: { targets: DesignTarget[]; ctx: Ctx }) {
+  const mask = readField(targets, (n) => n.mask);
+  const [anchor, setAnchor] = useState<HTMLElement | undefined>(undefined);
+  if (!mask.mixed && mask.value === undefined) return null;
+  const layers = mask.mixed ? [] : (((mask.value as Raw).layers ?? []) as FillLike[]);
+  const rLayers = mask.mixed ? [] : ((((mask.resolved ?? mask.value) as Raw).layers ?? []) as FillLike[]);
+  const first = layers.length === 1 ? layers[0] : undefined;
+  return (
+    <EffectRow label="Mask" disabled={ctx.disabled} onRemove={() => { setAnchor(undefined); ctx.run((ts) => setProp(ts, 'mask', null), 'Remove mask'); }}>
+      <div className="dp-paint-box dp-grow">
+        {!mask.mixed && <Swatch background={fillCss(rLayers[0] ?? {})} title={first ? 'Edit mask' : 'Mask'} disabled={ctx.disabled || !first} onClick={(el) => setAnchor((a) => (a ? undefined : el))} />}
+        <span className="dp-muted">{mask.mixed ? 'Mixed' : maskSummary(mask.value)}</span>
+      </div>
+      {anchor && first && (
+        <FloatingPanel anchor={anchor} label="Mask" onClose={() => setAnchor(undefined)}>
+          <FillEditor index={0} fill={first} resolved={rLayers[0] ?? first} ctx={ctx} mask />
+        </FloatingPanel>
+      )}
+    </EffectRow>
+  );
+}
+
+/** Clip shape: pick a ready shape; any other shape keeps its own name until another one is picked. */
+function ClipRow({ targets, ctx }: { targets: DesignTarget[]; ctx: Ctx }) {
+  const clip = readField(targets, (n) => n.clipPath);
+  if (!clip.mixed && clip.value === undefined) return null;
+  const preset = clip.mixed ? undefined : (Object.keys(CLIP_PRESETS) as ClipPreset[]).find((k) => sameValue(CLIP_PRESETS[k].value, clip.value));
+  const value = clip.mixed ? undefined : (preset ?? 'current');
+  return (
+    <EffectRow label="Clip shape" disabled={ctx.disabled} onRemove={() => ctx.run((ts) => setProp(ts, 'clipPath', null), 'Remove clip shape')}>
+      <SelectField
+        ariaLabel="Clip shape"
+        className="dp-grow"
+        state={clip.mixed ? clip : { mixed: false, value, resolved: value }}
+        options={[...(value === 'current' ? [['current', clipSummary(clip.mixed ? undefined : clip.value)] as const] : []), ...(Object.keys(CLIP_PRESETS) as ClipPreset[]).map((k) => [k, CLIP_PRESETS[k].label] as const)]}
+        disabled={ctx.disabled}
+        onPick={(k) => ctx.run((ts) => (k === 'current' ? [] : setProp(ts, 'clipPath', CLIP_PRESETS[k as ClipPreset].value)), 'Change clip shape')}
+      />
+    </EffectRow>
+  );
+}
+
+/** Transform: scale, skew and move of a flat matrix; anything else can only be removed. */
+function TransformRow({ targets, ctx }: { targets: DesignTarget[]; ctx: Ctx }) {
+  const all = targets.map((t) => t.stored.transform as Raw | undefined);
+  if (all.every((t) => t === undefined)) return null;
+  const flat = all.every((t) => readTransform(t?.matrix) !== undefined);
+  const field = (key: keyof Transform2d, label: string, kind: 'scale' | 'skew' | 'move') => (
+    <Field
+      label={label}
+      state={readField(targets, (n) => { const v = readTransform((n.transform as Raw | undefined)?.matrix)?.[key]; return v === undefined ? undefined : Math.round(v * 1e4) / 1e4; })}
+      format={(v) => (typeof v !== 'number' ? '' : kind === 'scale' ? `${formatNumber(v * 100)}%` : kind === 'skew' ? `${formatNumber(v)}°` : formatNumber(v))}
+      parse={kind === 'scale' ? parseScale : kind === 'skew' ? parseSkew : (t) => parseNumber(t)}
+      scrub={kind === 'scale' ? { step: 0.01 } : kind === 'skew' ? { step: 1, min: -89, max: 89 } : { step: 1 }}
+      disabled={ctx.disabled}
+      onCommit={(v) => ctx.run((ts) => editTransform(ts, { [key]: Number(v) }), 'Change transform')}
+    />
+  );
+  return (
+    <div className="dp-fx">
+      <EffectRow label="Transform" disabled={ctx.disabled} onRemove={() => ctx.run((ts) => setProp(ts, 'transform', null), 'Remove transform')}>
+        <span className="dp-muted dp-grow">{flat ? '' : all.some(is3d) ? 'Custom 3D' : 'Custom'}</span>
+      </EffectRow>
+      {flat && (
+        <div className="dp-fx-edit">
+          <div className="dp-row">
+            {field('scaleX', 'Scale X', 'scale')}
+            {field('scaleY', 'Scale Y', 'scale')}
+          </div>
+          <div className="dp-row">
+            {field('skewX', 'Skew X', 'skew')}
+            {field('skewY', 'Skew Y', 'skew')}
+          </div>
+          <div className="dp-row">
+            {field('moveX', 'Move X', 'move')}
+            {field('moveY', 'Move Y', 'move')}
+          </div>
+        </div>
+      )}
+    </div>
   );
 }
 
 /** Editor sebaris shadow (desain E3-style): X, Y, Blur + baris warna (swatch + hex + alpha). */
 function ShadowEditor({ index, shadow, resolved, ctx }: { index: number; shadow: Raw; resolved: Raw; ctx: Ctx }) {
+  return <ShadowFields shadow={shadow} resolved={resolved} disabled={ctx.disabled} onEdit={(change, label) => ctx.run((ts) => editShadow(ts, index, (x) => ({ ...x, ...change })), label)} />;
+}
+
+/** Shared by layer shadows and the drop shadow filter. */
+function ShadowFields({ shadow, resolved, disabled, onEdit }: { shadow: Raw; resolved: Raw; disabled: boolean; onEdit: (change: Raw, label: string) => void }) {
   const field = (key: 'x' | 'y' | 'blur', label: string) => (
     <Field
       label={label}
@@ -2210,8 +2529,8 @@ function ShadowEditor({ index, shadow, resolved, ctx }: { index: number; shadow:
       format={num}
       parse={(t) => parseNumber(t, key === 'blur' ? { min: 0 } : undefined)}
       scrub={{ step: 1, ...(key === 'blur' ? { min: 0 } : {}) }}
-      disabled={ctx.disabled}
-      onCommit={(v) => ctx.run((ts) => editShadow(ts, index, (x) => ({ ...x, [key]: v })), `Change shadow ${label.toLowerCase()}`)}
+      disabled={disabled}
+      onCommit={(v) => onEdit({ [key]: v }, `Change shadow ${label.toLowerCase()}`)}
     />
   );
   return (
@@ -2223,10 +2542,10 @@ function ShadowEditor({ index, shadow, resolved, ctx }: { index: number; shadow:
       </div>
       <ColorRow
         state={{ mixed: false, value: shadow.color, resolved: resolved.color }}
-        disabled={ctx.disabled}
+        disabled={disabled}
         onColor={(c) => {
           const next = changeColor(resolved.color, c);
-          if (next) ctx.run((ts) => editShadow(ts, index, (x) => ({ ...x, color: next })), 'Change shadow color');
+          if (next) onEdit({ color: next }, 'Change shadow color');
         }}
       />
     </div>
@@ -2586,7 +2905,7 @@ function DesignPanelBody({ targets, path, editable, fonts, inspectNode, rev, onC
           {points && <PointGroup edit={points} disabled={!editable} />}
           {groups.includes('position') && !points && <PositionGroup targets={targets} ctx={ctx} bounds={bounds} align={align} dims={!groups.includes('autoLayout')} />}
           {groups.includes('autoLayout') && <AutoLayoutGroup targets={targets} ctx={ctx} />}
-          {groups.includes('typography') && <TypographyGroup targets={targets} ctx={ctx} fonts={fonts} />}
+          {groups.includes('typography') && <TypographyGroup targets={targets} ctx={ctx} fonts={fonts} doc={doc} />}
           {groups.includes('icon') && <IconGroup targets={targets} ctx={ctx} doc={doc} onCommit={onCommit} />}
           {groups.includes('appearance') && <AppearanceGroup targets={targets} ctx={ctx} />}
           {groups.includes('fill') && <FillGroup targets={targets} ctx={ctx} />}

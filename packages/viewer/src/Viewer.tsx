@@ -136,7 +136,7 @@ import { effectiveMode } from './themeModel';
 import { parentLayoutOf, type DesignTarget } from './designModel';
 import { liveElement, measureLiveSize } from './liveGeometry';
 import { copyText } from './Connections';
-import { tidyCss } from './copyCss';
+import { realFontNames, tidyCss } from './copyCss';
 import { agentPresence, fadePlans, followRect, layerMarks, pendingAgents, type LayerMarkInfo } from './presence';
 import { nextWorkingExpiry, workingMarks } from './agentWorking';
 import { sheetForTab, type SheetState } from './sheet';
@@ -1980,7 +1980,7 @@ export function Viewer({ slug }: { slug: string }) {
             const host = document.querySelector<HTMLElement>(`[data-live-board="${CSS.escape(root.id)}"]`);
             const el = host && liveElement(host, node.id);
             if (!el) throw new Error('Layer is not on screen');
-            await copyText(tidyCss(node.name, el.style.cssText));
+            await copyText(tidyCss(node.name, realFontNames(el.style.cssText, docRef.current?.fonts)));
           }
           setToastState({ message: `Copied as ${kind.toUpperCase()}`, kind: 'info' });
         } catch (e) {

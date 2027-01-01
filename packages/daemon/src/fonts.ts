@@ -95,13 +95,19 @@ export class FontRegistry {
     return this.#byFamily.get(family.toLowerCase());
   }
 
+  /** Whether this exact variant is installed. */
+  has(req: FontRequest): boolean {
+    const e = this.entry(req.family);
+    return !!e && e.weights.includes(req.weight) && e.styles.includes(req.style);
+  }
+
   /** Face untuk setiap request, atau `LakarError FONT_MISSING` (non-retryable). */
   resolveFaces(requests: readonly FontRequest[]): FontFaceSource[] {
     const out: FontFaceSource[] = [];
     const missing: { req: FontRequest; e: FontFamilyEntry | undefined }[] = [];
     for (const req of requests) {
       const e = this.entry(req.family);
-      if (!e || !e.weights.includes(req.weight) || !e.styles.includes(req.style)) {
+      if (!e || !this.has(req)) {
         missing.push({ req, e });
         continue;
       }

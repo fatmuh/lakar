@@ -1,18 +1,20 @@
 /// <reference lib="dom" />
 // Aset gambar (Design Notes story 8): semua `assetId` di board dikumpulkan lalu dimuat + di-decode
 // SEBELUM mount, supaya screenshot tidak menangkap gambar setengah jadi. Gagal → NOT_FOUND.
-import type { ResolvedBoardNode as BoardNode, ResolvedChildNode as ChildNode, ResolvedFill as Fill } from '@lakar/schema';
+import type { ResolvedBoardNode as BoardNode, ResolvedChildNode as ChildNode } from '@lakar/schema';
 import { assetUrl } from './paint.js';
 
-/** Daftar unik `assetId` fill gambar di board dan semua node (urut kemunculan). */
+/** Unique image `assetId`s in the board and every node: fills, text paint and masks (in order of appearance). */
 export function assetIds(board: BoardNode): string[] {
   const out = new Set<string>();
-  const add = (fills: readonly Fill[] | undefined) => {
-    for (const f of fills ?? []) if (f.type === 'image') out.add(f.assetId);
+  const add = (fills: readonly { readonly type: string; readonly assetId?: string | undefined }[] | undefined) => {
+    for (const f of fills ?? []) if (f.type === 'image' && f.assetId !== undefined) out.add(f.assetId);
   };
   const walk = (nodes: readonly ChildNode[]) => {
     for (const n of nodes) {
       if ('fills' in n) add(n.fills);
+      if (n.type === 'text') for (const r of n.runs ?? []) add(r.style.fills);
+      add(n.mask?.layers);
       if (n.type === 'frame') walk(n.children);
     }
   };

@@ -69,10 +69,10 @@ describe('designModel', () => {
   it('kelompok per tipe dan irisan multi-select', () => {
     expect(designGroups([t('a', 'board', {})])).toEqual(['position', 'fill']);
     expect(designGroups([t('a', 'frame', {})])).toEqual(['position', 'autoLayout', 'appearance', 'fill', 'stroke', 'effects']);
-    expect(designGroups([t('a', 'text', {})])).toEqual(['position', 'typography', 'appearance', 'effects']);
+    expect(designGroups([t('a', 'text', {})])).toEqual(['position', 'typography', 'appearance', 'fill', 'effects']);
     expect(designGroups([t('a', 'icon', {})])).toEqual(['position', 'icon', 'appearance', 'effects']);
     expect(designGroups([t('a', 'frame', {}), t('b', 'rect', {})])).toEqual(['position', 'appearance', 'fill', 'stroke', 'effects']);
-    expect(designGroups([t('a', 'frame', {}), t('b', 'text', {})])).toEqual(['position', 'appearance', 'effects']);
+    expect(designGroups([t('a', 'frame', {}), t('b', 'text', {})])).toEqual(['position', 'appearance', 'fill', 'effects']);
     expect(designGroups([])).toEqual([]);
   });
 

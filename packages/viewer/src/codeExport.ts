@@ -2,12 +2,12 @@
 // dokumen ter-ekspansi (`iconRefs`) lewat pengambil glyph (viewer: GET /viewer/render-deps, yang memakai katalog yang
 // sama dengan daemon), baris daftar file, ukuran, meta, ikon, nama zip, dan pewarnaan kode. Daemon `export_code`
 // memanggil generator dan opsi yang sama, jadi berkasnya identik (AD-16).
-import { generateCode, iconRefs, type CodegenFile, type CodegenResult, type CodegenTarget } from '@lakar/codegen';
+import { generateCode, iconRefs, type CodegenFile, type CodegenFontFile, type CodegenResult, type CodegenTarget } from '@lakar/codegen';
 import { CUSTOM_ICON_LIB, type IconGlyph, type LakarDocument } from '@lakar/schema';
 /** Nama ikon baris file (subset IconName icons.tsx; tanpa impor agar modul ini murni untuk tes Node). */
 export type FileIconName = 'palette' | 'wind' | 'fileType' | 'component' | 'fileCode';
 
-export type { CodegenFile, CodegenTarget };
+export type { CodegenFile, CodegenFontFile, CodegenTarget };
 
 /** Pilihan dialog (desain: target segmented + tiga checkbox, default aktif). */
 export type CodeExportSettings = { target: CodegenTarget; components: boolean; tokens: boolean; typescript: boolean };
@@ -61,6 +61,7 @@ export function fileIcon(path: string): FileIconName {
 /** Meta tab pratinjau ("TSX · Tailwind v4", "CSS Modules", …). */
 export function fileMeta(path: string, target: CodegenTarget): string {
   if (path === 'tokens.css') return 'CSS variables';
+  if (path === 'fonts.css') return 'Font files';
   if (path === 'theme.css') return 'Tailwind v4 theme';
   if (path.endsWith('.module.css')) return 'CSS Modules';
   const lang = path.endsWith('.jsx') ? 'JSX' : 'TSX';
@@ -82,6 +83,15 @@ export function fileRows(files: readonly CodegenFile[]): FileRow[] {
     rows.push({ kind: 'file', path: f.path, name: nested ? f.path.slice(COMPONENTS_FOLDER.length) : f.path, nested, bytes: byteLength(f.contents), icon: fileIcon(f.path) });
   }
   return rows;
+}
+
+/**
+ * Font files of the export as zip entries (`fonts/…`, the paths `fonts.css` uses). Files that can't be fetched are
+ * returned in `missing`, so the download still works and the person is told.
+ */
+export async function fontEntries(files: readonly CodegenFontFile[], load: (assetId: string) => Promise<Uint8Array>): Promise<{ entries: { path: string; contents: Uint8Array }[]; missing: string[] }> {
+  const got = await Promise.all(files.map((f) => load(f.assetId).then((contents) => ({ path: f.path, contents }), () => f.path)));
+  return { entries: got.filter((x) => typeof x !== 'string'), missing: got.filter((x) => typeof x === 'string') };
 }
 
 /** Nama unduhan zip: `<BerkasUtama>-<target>.zip`. */
