@@ -1,14 +1,14 @@
-// Gambar halaman → data URI di capture. Diambil lewat halaman dulu (situs sendiri, CDN ber-CORS), lalu lewat latar
-// belakang bila pengguna mengizinkan. Gambar besar diperkecil ke dua kali ukuran tampilnya.
+// Page images → data URIs in a capture. Fetched through the page first (own site, CORS CDNs), then through the background
+// if the user allows it. Large images are scaled down to twice their displayed size.
 import { CAPTURE_IMAGE, type CaptureImage } from '@lakar/codegen/capture';
 import type { SnapElement } from '@lakar/codegen/html-snapshot';
 import { IMAGE_BYTES_MAX, IMAGE_TIMEOUT_MS, toBase64, type ImageAnswer } from './messages';
 
 const PARALLEL = 8;
-/** Total byte gambar per capture, di bawah batas tempel Lakar. */
+/** Total image bytes per capture, below Lakar's paste limit. */
 const TOTAL_MAX = 18 * 1024 * 1024;
 const SIDE_MAX = 2560;
-/** Gambar sekecil ini disimpan apa adanya. */
+/** Images this small are stored as they are. */
 const KEEP_BYTES = 400 * 1024;
 
 type Want = { url: string; w: number; h: number; vector: boolean; tint?: string; use: ((ref: string, img: CaptureImage) => void)[] };
@@ -25,7 +25,7 @@ export async function fetchBytes(url: string, ask: (url: string) => Promise<Imag
       return blob.size > IMAGE_BYTES_MAX ? undefined : blob;
     }
   } catch {
-    // Ditolak CORS atau CSP halaman: coba lewat latar belakang.
+    // Refused by CORS or the page's CSP: try through the background.
   }
   if (!/^https?:/i.test(url)) return undefined;
   const got = await ask(url);
@@ -45,7 +45,7 @@ async function encode(source: CanvasImageSource, w: number, h: number, type: str
   return canvas.convertToBlob({ type, quality: 0.86 });
 }
 
-/** Bentuk gambar diisi satu warna (ikon `mask-image`). */
+/** A shape image filled with one color (a `mask-image` icon). */
 async function tinted(src: string, color: string): Promise<string | undefined> {
   const img = new Image();
   img.src = src;
@@ -63,7 +63,7 @@ async function tinted(src: string, color: string): Promise<string | undefined> {
   }
 }
 
-/** Tanpa `viewBox`, gambar yang diperbesar hanya memperbesar kanvasnya; ukuran tertulis menjadi viewBox. */
+/** Without a `viewBox`, an enlarged image only enlarges its canvas; the written size becomes the viewBox. */
 function viewBox(attrs: string): string {
   const size = (k: string) => Number.parseFloat(new RegExp(`\\s${k}\\s*=\\s*["']\\s*([\\d.]+)(?:px)?\\s*["']`, 'i').exec(attrs)?.[1] ?? '');
   const [w, h] = [size('width'), size('height')];
@@ -79,7 +79,7 @@ function svgSize(svg: string): [number, number] | undefined {
   return w && h ? [w, h] : undefined;
 }
 
-/** SVG → PNG dua kali ukuran tampil; gagal (mis. SVG rusak) → undefined. */
+/** SVG → PNG at twice the displayed size; failure (e.g. broken SVG) → undefined. */
 async function rasterize(svg: string, w: number, h: number): Promise<string | undefined> {
   const k = Math.min(2, SIDE_MAX / Math.max(w, h, 1));
   const img = new Image();
@@ -103,7 +103,7 @@ async function load(want: Want, ask: (url: string) => Promise<ImageAnswer>): Pro
     // Repeating or natural-size backgrounds: draw at the natural size so they do not stretch.
     const own = !want.vector && size;
     const raster = await rasterize(svg, own ? size[0] : want.w, own ? size[1] : want.h);
-    // Latar hanya bisa berupa gambar; <img> SVG menjadi vektor bila bisa.
+    // A background can only be a raster; an SVG <img> becomes a vector when possible.
     if (!want.vector) return raster ? { src: raster, ...(size ? { size } : {}) } : undefined;
     return { src: dataUri('image/svg+xml', await toBase64(blob)), ...(raster ? { raster } : {}), ...(size ? { size } : {}) };
   }
@@ -118,7 +118,7 @@ async function load(want: Want, ask: (url: string) => Promise<ImageAnswer>): Pro
   return { src: dataUri(keep ? type : out.type, await toBase64(out)), size };
 }
 
-/** Kumpulkan, ambil, dan tautkan semua gambar di `body` (mutasi). Mengembalikan gambar dan jumlah yang tidak terbaca. */
+/** Collect, fetch and link every image in `body` (mutates it). Returns the images and the number that could not be read. */
 export async function collectImages(body: SnapElement, ask: (url: string) => Promise<ImageAnswer>, onProgress: (done: number, total: number) => void): Promise<{ images: CaptureImage[]; missing: number }> {
   const wants = new Map<string, Want>();
   const images: CaptureImage[] = [];
@@ -186,7 +186,7 @@ export async function collectImages(body: SnapElement, ask: (url: string) => Pro
     }
   };
   await Promise.all(Array.from({ length: PARALLEL }, worker));
-  // Alamat asli yang tidak terbaca tidak ikut ke clipboard.
+  // Original addresses that could not be read do not go into the clipboard.
   const strip = (el: SnapElement) => {
     for (const key of ['background-image', 'mask-image', 'clip-path', 'filter']) {
       const b = el.style[key];

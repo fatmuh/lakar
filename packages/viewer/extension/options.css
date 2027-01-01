@@ -20,7 +20,7 @@ kbd { display: inline-grid; place-items: center; min-width: 20px; height: 20px; 
 section { display: flex; gap: 24px; align-items: center; padding: 16px 20px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); }
 section div { flex: 1; }
 button { position: relative; flex: none; width: 40px; height: 24px; padding: 0; border: 0; border-radius: 12px; background: var(--off); cursor: pointer; transition: background-color 0.15s; }
-/* Bidang klik 44px di sekitar sakelar. */
+/* 44px click area around the switch. */
 button::after { content: ''; position: absolute; inset: -10px -2px; }
 button i { position: absolute; left: 3px; top: 3px; width: 18px; height: 18px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px #00000033; transition: transform 0.15s ease-out; }
 button[aria-checked='true'] { background: var(--blue); }

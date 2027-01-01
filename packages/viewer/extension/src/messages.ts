@@ -1,9 +1,9 @@
-// Pesan skrip halaman → latar belakang ekstensi.
+// Messages from the page script → extension background.
 export type Request = { type: 'access' } | { type: 'options' } | { type: 'image'; url: string };
-/** Jawaban `image`: isi gambar, atau tidak ada bila ditolak atau gagal. */
+/** Reply to `image`: the image content, or nothing when refused or failed. */
 export type ImageAnswer = { type: string; base64: string } | undefined;
 
-/** Izin opsional untuk membaca gambar yang disimpan di situs lain. */
+/** Optional permission to read images stored on other sites. */
 export const ALL_SITES = { origins: ['http://*/*', 'https://*/*'] };
 export const IMAGE_BYTES_MAX = 12 * 1024 * 1024;
 export const IMAGE_TIMEOUT_MS = 8000;

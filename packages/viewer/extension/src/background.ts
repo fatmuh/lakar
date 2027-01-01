@@ -1,5 +1,5 @@
-// Latar belakang Lakar Capture: klik ikon → pasang pemilih di tab itu; mengambil gambar lintas situs bila diizinkan.
-// Tidak ada permintaan jaringan selain gambar milik halaman yang sedang diambil.
+// Lakar Capture background: click the icon → install the picker in that tab; fetch cross-site images when allowed.
+// No network requests other than images that belong to the page being captured.
 import { ALL_SITES, IMAGE_BYTES_MAX, IMAGE_TIMEOUT_MS, toBase64, type ImageAnswer, type Request } from './messages';
 
 chrome.runtime.onInstalled.addListener(({ reason }) => {
@@ -10,7 +10,7 @@ chrome.action.onClicked.addListener((tab) => {
   const tabId = tab.id;
   if (tabId === undefined) return;
   chrome.scripting.executeScript({ target: { tabId }, files: ['content.js'] }).catch(async () => {
-    // Halaman browser sendiri (chrome://, Web Store) tidak bisa dibaca ekstensi mana pun.
+    // The browser's own pages (chrome://, Web Store) cannot be read by any extension.
     await chrome.action.setBadgeBackgroundColor({ tabId, color: '#6B7280' });
     await chrome.action.setBadgeText({ tabId, text: '!' });
     await chrome.action.setTitle({ tabId, title: 'Lakar Capture can’t read this page. Browser pages and the extension store are off limits.' });

@@ -1,4 +1,4 @@
-// Bagian API ekstensi yang dipakai (tanpa dependensi @types/chrome).
+// The parts of the extension API in use (no @types/chrome dependency).
 type Listener<A extends unknown[], R = void> = { addListener(f: (...a: A) => R): void };
 declare const chrome: {
   runtime: {
@@ -23,13 +23,13 @@ declare const chrome: {
   dom?: { openOrClosedShadowRoot(el: Element): ShadowRoot | null };
 };
 
-/** Skrip pembaca DOM bersama (`@lakar/codegen/html-snapshot` SNAPSHOT_FN), dijadikan fungsi saat build. */
+/** Shared DOM reader script (`@lakar/codegen/html-snapshot` SNAPSHOT_FN), turned into a function at build time. */
 declare module 'virtual:snapshot' {
   const snapshot: (opts: Record<string, unknown>) => { body?: import('@lakar/codegen/html-snapshot').SnapElement; scripts: number; truncated: boolean };
   export default snapshot;
 }
 
-/** Aset yang ditanam sebagai data URI saat build. */
+/** Asset embedded as a data URI at build time. */
 declare module '*?inline' {
   const uri: string;
   export default uri;
