@@ -700,7 +700,7 @@ export function createLakarMcpServer(backend: string | LakarTransport, opts: Lak
   const client: LakarTransport = typeof backend === 'string' ? new DaemonClient(backend) : backend;
   client.setAgent(() => server.server.getClientVersion());
   let executes = 0;
-  /** Seperti `asText`, plus baris `Open in Lakar: <url>` bila backend punya origin publik (AD-C6). */
+  /** Like `asText`, plus an `Open in Lakar: <url>` line when the backend has a public origin (AD-C6). */
   const asLinkedText = <T>(r: ApiResult<T>, format: (data: T) => string = JSON.stringify): CallToolResult =>
     asText(r, (data) => {
       const line = openInLakarLine(client.publicOrigin?.(), data);
@@ -725,7 +725,7 @@ export function createLakarMcpServer(backend: string | LakarTransport, opts: Lak
     {
       annotations: toolAnnotations('read_skill'),
       description: READ_SKILL_DESCRIPTION,
-      inputSchema: z.object({ name: z.string().optional().describe('core | design-process | landing | mobile | webapp | layout | typography | color | accessibility | ui | interface | writing | review | icons | api | selection | break-ui | variants | export-code; kosongkan untuk daftar') }).strict(),
+      inputSchema: z.object({ name: z.string().optional().describe('core | design-process | landing | mobile | webapp | layout | typography | color | accessibility | ui | interface | writing | review | icons | api | selection | break-ui | variants | export-code; leave empty to list them') }).strict(),
     },
     ({ name }) =>
       guarded(async () => {
@@ -751,19 +751,19 @@ export function createLakarMcpServer(backend: string | LakarTransport, opts: Lak
     {
       annotations: toolAnnotations('create_breakpoint'),
       description:
-        'Buat breakpoint board baru untuk base board di dokumen aktif. Breakpoint tidak menggandakan layer: isi base digambar live pada width ini dan perubahan di dalamnya disimpan sebagai override. ' +
-        'width wajib dan unik per base; height default mengikuti base (angka atau "hug"); name default "<base> · <width>px"; x/y default place() di dekat base; page opsional = ID halaman tujuan. ' +
-        'Mengembalikan respons execute dengan created[] berisi board breakpoint baru. Cascade bersifat desktop-first (max-width): breakpoint lebih sempit mewarisi override breakpoint lebih lebar per properti.',
+        'Create a new breakpoint board for a base board in the active document. A breakpoint does not duplicate layers: the base content is drawn live at this width and changes made inside it are stored as overrides. ' +
+        'width is required and unique per base; height defaults to that of the base (a number or "hug"); name defaults to "<base> · <width>px"; x/y default to place() near the base; page is optional = target page ID. ' +
+        'Returns an execute response with created[] containing the new breakpoint board. The cascade is desktop-first (max-width): a narrower breakpoint inherits the overrides of wider breakpoints per property.',
       inputSchema: z
         .object({
-          baseId: z.string().describe('ID base board biasa (bukan breakpoint)'),
-          width: z.number().positive().describe('lebar breakpoint sekaligus ambang max-width'),
-          height: z.union([z.number().nonnegative(), z.literal('hug')]).optional().describe('tinggi board; default mengikuti base'),
-          name: z.string().optional().describe('nama board; default "<base> · <width>px"'),
+          baseId: z.string().describe('ID of a normal base board (not a breakpoint)'),
+          width: z.number().positive().describe('breakpoint width and also the max-width threshold'),
+          height: z.union([z.number().nonnegative(), z.literal('hug')]).optional().describe('board height; defaults to that of the base'),
+          name: z.string().optional().describe('board name; default "<base> · <width>px"'),
           screen: z.enum(['landing', 'app', 'mobile']).optional().describe('screen board; default mengikuti base'),
           x: z.number().optional().describe('posisi x eksplisit'),
           y: z.number().optional().describe('posisi y eksplisit'),
-          page: z.string().optional().describe('ID halaman tujuan; default halaman aktif'),
+          page: z.string().optional().describe('target page ID; default is the active page'),
         })
         .strict(),
     },
@@ -772,8 +772,8 @@ export function createLakarMcpServer(backend: string | LakarTransport, opts: Lak
         const js = JSON.stringify;
         const code =
           `const baseId=${js(args.baseId)}; const base=get(baseId);` +
-          `if (!base || base.type !== 'board') throw new Error('baseId harus ID board');` +
-          `if (base.breakpoint) throw new Error('base breakpoint harus board biasa, bukan breakpoint');` +
+          `if (!base || base.type !== 'board') throw new Error('baseId must be a board ID');` +
+          `if (base.breakpoint) throw new Error('the base of a breakpoint must be a normal board, not a breakpoint');` +
           `const width=${js(args.width)}; const height=${js(args.height)} ?? base.height ?? 800;` +
           `const pos=place(width, height, {near:baseId});` +
           `const node={type:'board', name:${js(args.name)} ?? (base.name + ' · ' + width + 'px'), x:${js(args.x)} ?? pos.x, y:${js(args.y)} ?? pos.y, width, height, screen:${js(args.screen)} ?? base.screen ?? 'app', breakpoint:{baseId}};` +
@@ -788,14 +788,14 @@ export function createLakarMcpServer(backend: string | LakarTransport, opts: Lak
     {
       annotations: toolAnnotations('set_breakpoint_overrides'),
       description:
-        'Tulis override breakpoint pada board yang sudah ada. overrides berbentuk {layerBase: {properti: nilai|null}} memakai ID layer base efektif (mis. Hero0001 atau Inst0001/Txt00001); null menghapus properti base. ' +
-        'merge true (default) menggabung per layer+properti dengan map lama; false mengganti seluruh map. Untuk menghapus satu properti override kirim properti itu lalu gunakan resetOverride lewat execute bila perlu. ' +
-        'Struktur layer tidak bisa diubah di breakpoint; tambah/pindah/hapus dilakukan di base board.',
+        'Write breakpoint overrides on an existing board. overrides has the shape {baseLayer: {property: value|null}} and uses effective base layer IDs (e.g. Hero0001 or Inst0001/Txt00001); null removes a base property. ' +
+        'merge true (default) merges per layer+property with the old map; false replaces the whole map. To remove one override property, send that property and then use resetOverride through execute if needed. ' +
+        'Layer structure cannot be changed in a breakpoint; add, move and delete on the base board.',
       inputSchema: z
         .object({
           boardId: z.string().describe('ID breakpoint board'),
           overrides: z.record(z.string(), z.record(z.string(), z.unknown())).describe('map override nested'),
-          merge: z.boolean().optional().describe('gabung per layer+properti (default true); false mengganti seluruh map'),
+          merge: z.boolean().optional().describe('merge per layer+property (default true); false replaces the whole map'),
         })
         .strict(),
     },
@@ -803,7 +803,7 @@ export function createLakarMcpServer(backend: string | LakarTransport, opts: Lak
       guarded(async () => {
         const code =
           `const boardId=${JSON.stringify(args.boardId)}; const b=get(boardId);` +
-          `if (!b || b.type !== 'board' || !b.breakpoint) throw new Error('boardId harus breakpoint board');` +
+          `if (!b || b.type !== 'board' || !b.breakpoint) throw new Error('boardId must be a breakpoint board');` +
           `const incoming=${JSON.stringify(args.overrides)}; const merge=${args.merge === false ? 'false' : 'true'};` +
           'const meta={...b.breakpoint}; const old=meta.overrides ?? {}; const next={};' +
           'if (merge) for (const [k,p] of Object.entries(old)) next[k]={...p};' +
@@ -819,8 +819,8 @@ export function createLakarMcpServer(backend: string | LakarTransport, opts: Lak
     {
       annotations: toolAnnotations('list_breakpoints'),
       description:
-        'Daftar breakpoint board dokumen aktif: id, nama, page, width/height, baseId/baseName, jumlah override milik sendiri, jumlah override warisan wider, dan cascade width yang berlaku. ' +
-        'Kosong berarti dokumen belum punya breakpoint. Ini adalah tampilan ringkas dari field breakpoint aditif list_boards.',
+        'List the breakpoint boards of the active document: id, name, page, width/height, baseId/baseName, number of own overrides, number of overrides inherited from wider ones, and the cascade widths that apply. ' +
+        'Empty means the document has no breakpoints yet. This is a compact view of the additive breakpoint fields of list_boards.',
       inputSchema: z.object({}).strict(),
     },
     () =>
@@ -835,7 +835,7 @@ export function createLakarMcpServer(backend: string | LakarTransport, opts: Lak
             const own = b.breakpoint?.overrides ?? {};
             for (const x of wider) {
               if (x.id === b.id) continue;
-              // Properti yang dioverride lokal tidak lagi diwarisi, walau wider juga menulis properti yang sama.
+              // A property overridden locally is no longer inherited, even when a wider one writes the same property.
               for (const [layer, patch] of Object.entries(x.breakpoint?.overrides ?? {})) {
                 for (const prop of Object.keys(patch)) if (!Object.hasOwn(own[layer] ?? {}, prop)) inheritedKeys.add(`${layer}|${prop}`);
               }
@@ -865,7 +865,7 @@ export function createLakarMcpServer(backend: string | LakarTransport, opts: Lak
       annotations: toolAnnotations('inspect'),
       description: INSPECT_DESCRIPTION,
       inputSchema: z.object({
-        id: z.string().describe('ID board atau node'),
+        id: z.string().describe('board or node ID'),
         depth: z.number().int().optional().describe('kedalaman children 0–6 (default 2)'),
       }).strict(),
     },
@@ -878,10 +878,10 @@ export function createLakarMcpServer(backend: string | LakarTransport, opts: Lak
       annotations: toolAnnotations('export'),
       description: EXPORT_DESCRIPTION,
       inputSchema: z.object({
-        id: z.string().optional().describe('ID board/node; kosongkan untuk board pertama'),
-        scale: z.number().int().optional().describe('1 atau 2 (default 1)'),
-        type: z.enum(['image', 'video']).optional().describe("'image' PNG (default) atau 'video' frame-stepped"),
-        format: z.enum(['png', 'mp4', 'webm']).optional().describe("png untuk image; mp4/webm untuk video (default video mp4)"),
+        id: z.string().optional().describe('board/node ID; leave empty for the first board'),
+        scale: z.number().int().optional().describe('1 or 2 (default 1)'),
+        type: z.enum(['image', 'video']).optional().describe("'image' PNG (default) or 'video' frame-stepped"),
+        format: z.enum(['png', 'mp4', 'webm']).optional().describe("png for image; mp4/webm for video (default video mp4)"),
         durationSeconds: z.number().optional().describe('durasi video 1–150 detik (default 10)'),
         fps: z.number().int().optional().describe('fps video 1–60 (default 30)'),
       }).strict(),
@@ -905,11 +905,11 @@ export function createLakarMcpServer(backend: string | LakarTransport, opts: Lak
       annotations: toolAnnotations('export_code'),
       description: EXPORT_CODE_DESCRIPTION,
       inputSchema: z.object({
-        id: z.string().optional().describe('ID board/node atau prototype kode; kosongkan untuk board pertama (diabaikan untuk target dtcg)'),
-        target: z.enum(['react-tailwind', 'react-css', 'dtcg', 'flutter']).optional().describe("'react-tailwind' (default), 'react-css', 'flutter' (widget Dart + lakar_tokens.dart), atau 'dtcg' (token dokumen → tokens.json W3C DTCG)"),
-        components: z.boolean().optional().describe('master sebagai berkas komponen terpisah (default true)'),
+        id: z.string().optional().describe('board/node ID or code prototype; leave empty for the first board (ignored for target dtcg)'),
+        target: z.enum(['react-tailwind', 'react-css', 'dtcg', 'flutter']).optional().describe("'react-tailwind' (default), 'react-css', 'flutter' (Dart widget + lakar_tokens.dart), or 'dtcg' (document tokens → W3C DTCG tokens.json)"),
+        components: z.boolean().optional().describe('masters as separate component files (default true)'),
         tokens: z.boolean().optional().describe('sertakan tokens.css (default true)'),
-        typescript: z.boolean().optional().describe('TSX bertipe (default true); false = JSX; diabaikan untuk flutter'),
+        typescript: z.boolean().optional().describe('typed TSX (default true); false = JSX; ignored for flutter'),
       }).strict(),
     },
     (args) =>
@@ -925,7 +925,7 @@ export function createLakarMcpServer(backend: string | LakarTransport, opts: Lak
       annotations: toolAnnotations('export_svg'),
       description: EXPORT_SVG_DESCRIPTION,
       inputSchema: z.object({
-        id: z.string().optional().describe('ID board/node vektor; kosongkan untuk board pertama; isi instance lewat <instanceId>/<idNodeMaster>'),
+        id: z.string().optional().describe('vector board/node ID; leave empty for the first board; instance content through <instanceId>/<masterNodeId>'),
       }).strict(),
     },
     (args) =>
@@ -941,14 +941,14 @@ export function createLakarMcpServer(backend: string | LakarTransport, opts: Lak
       annotations: toolAnnotations('paste'),
       description: PASTE_DESCRIPTION,
       inputSchema: z.object({
-        content: z.string().describe('dokumen SVG utuh (<svg …>…</svg>) atau potongan HTML (kind html)'),
-        parentId: z.string().describe('ID board/frame tujuan, atau ID halaman untuk board top-level baru'),
-        x: z.number().optional().describe('posisi x di parent (default tengah)'),
-        y: z.number().optional().describe('posisi y di parent (default tengah)'),
-        name: z.string().optional().describe('nama layer akar (default <title> SVG atau "SVG"; HTML: aria-label/id/kelas/tag akar)'),
+        content: z.string().describe('a whole SVG document (<svg …>…</svg>) or an HTML fragment (kind html)'),
+        parentId: z.string().describe('target board/frame ID, or a page ID for a new top-level board'),
+        x: z.number().optional().describe('x position in the parent (default centre)'),
+        y: z.number().optional().describe('y position in the parent (default centre)'),
+        name: z.string().optional().describe('root layer name (default SVG <title> or "SVG"; HTML: aria-label/id/class/tag of the root)'),
         description: z.string().optional().describe('label riwayat (default "Paste SVG"/"Paste HTML")'),
-        kind: z.enum(['svg', 'html', 'figma', 'pen', 'lakar', 'image']).optional().describe("jenis isi: 'svg' (default), 'html', 'figma' (clipboard Figma/OpenPencil), 'pen' (JSON .pen), 'lakar' (envelope clipboard internal $lakar), atau 'image' (envelope raster base64)"),
-        width: z.number().optional().describe('HTML: lebar viewport px (default lebar board/frame tujuan)'),
+        kind: z.enum(['svg', 'html', 'figma', 'pen', 'lakar', 'image']).optional().describe("content kind: 'svg' (default), 'html', 'figma' (Figma/OpenPencil clipboard), 'pen' (.pen JSON), 'lakar' (internal clipboard envelope $lakar), or 'image' (base64 raster envelope)"),
+        width: z.number().optional().describe('HTML: viewport width in px (default the width of the target board/frame)'),
       }).strict(),
     },
     (args) =>
@@ -1083,8 +1083,8 @@ export function createLakarMcpServer(backend: string | LakarTransport, opts: Lak
       annotations: toolAnnotations('open_doc'),
       description: OPEN_DOC_DESCRIPTION,
       inputSchema: z.object({
-        slug: z.string().optional().describe('slug file tertentu, mis. "landing-kopi"; kosongkan untuk dokumen yang terbuka di aplikasi Lakar'),
-        name: z.string().optional().describe('nama dokumen baru bila tidak ada dokumen terbuka (default "Untitled"); diabaikan bila ada'),
+        slug: z.string().optional().describe('slug of a specific file, e.g. "coffee-landing"; leave empty for the document open in the Lakar app'),
+        name: z.string().optional().describe('name of the new document when no document is open (default "Untitled"); ignored when one is'),
       }).strict(),
     },
     ({ slug, name }) =>
@@ -1107,7 +1107,7 @@ export function createLakarMcpServer(backend: string | LakarTransport, opts: Lak
     {
       annotations: toolAnnotations('rename_document'),
       description: RENAME_DOCUMENT_DESCRIPTION,
-      inputSchema: z.object({ name: z.string().describe('nama baru, mis. "Landing Kopi"'), slug: z.string().optional().describe('slug file; kosongkan untuk dokumen aktif') }).strict(),
+      inputSchema: z.object({ name: z.string().describe('new name, e.g. "Coffee Landing"'), slug: z.string().optional().describe('file slug; leave empty for the active document') }).strict(),
     },
     (args) => guarded(async () => asLinkedText(await client.call('/viewer/documents/rename', compact(args)))),
   );
@@ -1117,14 +1117,14 @@ export function createLakarMcpServer(backend: string | LakarTransport, opts: Lak
     {
       annotations: toolAnnotations('move_documents'),
       description: MOVE_DOCUMENTS_DESCRIPTION,
-      inputSchema: z.object({ slugs: z.array(z.string()).min(1).max(100).describe('slug file dari list_documents'), folder: z.string().nullable().describe('nama atau id folder; null = keluar dari folder') }).strict(),
+      inputSchema: z.object({ slugs: z.array(z.string()).min(1).max(100).describe('file slugs from list_documents'), folder: z.string().nullable().describe('folder name or id; null = take out of the folder') }).strict(),
     },
     (args) => guarded(async () => asText(await client.call('/viewer/documents/move', args))),
   );
 
   server.registerTool(
     'create_folder',
-    { annotations: toolAnnotations('create_folder'), description: CREATE_FOLDER_DESCRIPTION, inputSchema: z.object({ name: z.string().describe('nama folder, mis. "Client work"') }).strict() },
+    { annotations: toolAnnotations('create_folder'), description: CREATE_FOLDER_DESCRIPTION, inputSchema: z.object({ name: z.string().describe('folder name, e.g. "Client work"') }).strict() },
     (args) => guarded(async () => asText(await client.call('/viewer/documents/folders', args))),
   );
 
@@ -1133,12 +1133,12 @@ export function createLakarMcpServer(backend: string | LakarTransport, opts: Lak
     {
       annotations: toolAnnotations('rename_folder'),
       description: RENAME_FOLDER_DESCRIPTION,
-      inputSchema: z.object({ folder: z.string().describe('nama atau id folder'), name: z.string().describe('nama baru (1–60 karakter)') }).strict(),
+      inputSchema: z.object({ folder: z.string().describe('folder name or id'), name: z.string().describe('new name (1–60 characters)') }).strict(),
     },
     (args) => guarded(async () => asText(await client.call('/viewer/documents/folders/rename', args))),
   );
 
-  // Halaman (story 9.2): halaman aktif sesi + outline. Route agen `/pages*`, bukan `/viewer/*`.
+  // Pages (story 9.2): the session's active page + outline. Agent routes `/pages*`, not `/viewer/*`.
   server.registerTool(
     'list_pages',
     { annotations: toolAnnotations('list_pages'), description: LIST_PAGES_DESCRIPTION, inputSchema: z.object({}).strict() },
@@ -1160,7 +1160,7 @@ export function createLakarMcpServer(backend: string | LakarTransport, opts: Lak
     {
       annotations: toolAnnotations('switch_page'),
       description: SWITCH_PAGE_DESCRIPTION,
-      inputSchema: z.object({ page: z.string().describe('nama atau id halaman dari list_pages') }).strict(),
+      inputSchema: z.object({ page: z.string().describe('page name or id from list_pages') }).strict(),
     },
     ({ page }) => guarded(async () => asText(await client.call('/pages/switch', { page }))),
   );
@@ -1170,7 +1170,7 @@ export function createLakarMcpServer(backend: string | LakarTransport, opts: Lak
     {
       annotations: toolAnnotations('create_page'),
       description: CREATE_PAGE_DESCRIPTION,
-      inputSchema: z.object({ name: z.string().optional().describe('nama halaman (1–100 karakter; default "Page N")') }).strict(),
+      inputSchema: z.object({ name: z.string().optional().describe('page name (1–100 characters; default "Page N")') }).strict(),
     },
     ({ name }) => guarded(async () => asText(await client.call('/pages/create', name !== undefined ? { name } : {}))),
   );
@@ -1181,10 +1181,10 @@ export function createLakarMcpServer(backend: string | LakarTransport, opts: Lak
       annotations: toolAnnotations('get_page_tree'),
       description: PAGE_TREE_DESCRIPTION,
       inputSchema: z.object({
-        page: z.string().optional().describe('nama atau id halaman; kosongkan untuk halaman aktif sesi'),
-        depth: z.number().int().min(0).max(6).optional().describe('kedalaman anak 0–6 (default 2)'),
-        format: z.enum(['json', 'outline']).optional().describe("json (default) atau 'outline' — teks indentasi hemat token untuk orientasi cepat"),
-        maxNodes: z.number().int().min(1).max(5000).optional().describe('budget node depth-first 1–5000 (default 1000); sisanya truncated dengan truncatedReasons'),
+        page: z.string().optional().describe('page name or id; leave empty for the session\'s active page'),
+        depth: z.number().int().min(0).max(6).optional().describe('child depth 0–6 (default 2)'),
+        format: z.enum(['json', 'outline']).optional().describe("json (default) or 'outline' — token-saving indented text for quick orientation"),
+        maxNodes: z.number().int().min(1).max(5000).optional().describe('depth-first node budget 1–5000 (default 1000); the rest is truncated with truncatedReasons'),
       }).strict(),
     },
     (args) =>
@@ -1192,7 +1192,7 @@ export function createLakarMcpServer(backend: string | LakarTransport, opts: Lak
         const body = Object.fromEntries(Object.entries(args).filter(([, v]) => v !== undefined));
         type TreeData = { outline?: string } & Record<string, unknown>;
         const r = await client.call<TreeData>('/pages/tree', body);
-        // Format outline: JSON meta (tanpa field outline) lalu teks outline mentah — indentasi tetap terbaca.
+        // Outline format: JSON meta (without the outline field), then the raw outline text — indentation stays readable.
         return asResult(r, ({ outline, ...rest }) =>
           outline !== undefined
             ? [
@@ -1204,16 +1204,16 @@ export function createLakarMcpServer(backend: string | LakarTransport, opts: Lak
       }),
   );
 
-  // Persepsi baca-saja (spec-perceptual-parity): nilai efektif node, query, dan introspeksi token.
+  // Read-only perception (spec-perceptual-parity): effective node values, queries and token introspection.
   server.registerTool(
     'get_computed_styles',
     {
       annotations: toolAnnotations('get_computed_styles'),
       description: GET_COMPUTED_STYLES_DESCRIPTION,
       inputSchema: z.object({
-        ids: z.array(z.string()).min(1).max(20).describe('1–20 id node/board atau alamat komposit <instanceId>/<idNodeMaster>'),
-        mode: z.string().optional().describe('paksa satu mode token untuk semua hasil (default themeMode board / mode pertama dokumen)'),
-        includeBounds: z.boolean().optional().describe('false = tanpa render-measure: hanya style statis, jauh lebih cepat (default true)'),
+        ids: z.array(z.string()).min(1).max(20).describe('1–20 node/board ids or composite addresses <instanceId>/<masterNodeId>'),
+        mode: z.string().optional().describe('force one token mode for all results (default the board themeMode / the first mode of the document)'),
+        includeBounds: z.boolean().optional().describe('false = no render-measure: static styles only, much faster (default true)'),
       }).strict(),
     },
     (args) =>
@@ -1229,15 +1229,15 @@ export function createLakarMcpServer(backend: string | LakarTransport, opts: Lak
       annotations: toolAnnotations('find_nodes'),
       description: FIND_NODES_DESCRIPTION,
       inputSchema: z.object({
-        type: z.union([z.enum(['board', 'frame', 'text', 'rect', 'ellipse', 'path', 'icon', 'instance']), z.array(z.enum(['board', 'frame', 'text', 'rect', 'ellipse', 'path', 'icon', 'instance'])).min(1)]).optional().describe('tipe node (atau array); instance cocok dengan root instance'),
-        name: z.string().optional().describe('substring nama node, case-insensitive'),
+        type: z.union([z.enum(['board', 'frame', 'text', 'rect', 'ellipse', 'path', 'icon', 'instance']), z.array(z.enum(['board', 'frame', 'text', 'rect', 'ellipse', 'path', 'icon', 'instance'])).min(1)]).optional().describe('node type (or array); instance matches instance roots'),
+        name: z.string().optional().describe('substring of the node name, case-insensitive'),
         text: z.string().optional().describe('substring text content, case-insensitive'),
-        token: z.string().optional().describe('nama token, mis. colors.brand — node yang mereferensikannya (matched menyebut propertinya)'),
-        props: z.record(z.string(), z.unknown()).optional().describe('dot-path → nilai eksak pada node setelah ekspansi instance SEBELUM token di-resolve ({$token} terlihat)'),
-        styles: z.record(z.string(), z.unknown()).optional().describe('dot-path → nilai eksak pada nilai resolved/effective, mis. {"fills.0.color":"#0057FF"}'),
-        within: z.string().optional().describe('id page/board/node atau alamat instance; default seluruh dokumen aktif'),
-        includeBounds: z.boolean().optional().describe('true = ukur bounds (measure sekali per board); default false tetap murah'),
-        limit: z.number().int().min(1).max(200).optional().describe('maks hasil 1–200 (default 50); total tetap jumlah penuh'),
+        token: z.string().optional().describe('token name, e.g. colors.brand — the nodes that reference it (matched names the property)'),
+        props: z.record(z.string(), z.unknown()).optional().describe('dot-path → exact value on the node after instance expansion and BEFORE tokens are resolved ({$token} is visible)'),
+        styles: z.record(z.string(), z.unknown()).optional().describe('dot-path → exact value on the resolved/effective value, e.g. {"fills.0.color":"#0057FF"}'),
+        within: z.string().optional().describe('page/board/node id or instance address; default the whole active document'),
+        includeBounds: z.boolean().optional().describe('true = measure bounds (one measure per board); the default false stays cheap'),
+        limit: z.number().int().min(1).max(200).optional().describe('max results 1–200 (default 50); total is still the full count'),
       }).strict(),
     },
     (args) =>
@@ -1253,9 +1253,9 @@ export function createLakarMcpServer(backend: string | LakarTransport, opts: Lak
       annotations: toolAnnotations('list_tokens'),
       description: LIST_TOKENS_DESCRIPTION,
       inputSchema: z.object({
-        type: z.enum(['color', 'radius', 'spacing', 'container', 'breakpoint', 'fontFamily', 'fontWeight', 'fontSize', 'lineHeight', 'letterSpacing']).optional().describe('batasi satu tipe token'),
-        includeUses: z.boolean().optional().describe('true = scan usage token → node/properti (default false: sangat murah)'),
-        maxUses: z.number().int().min(1).max(100).optional().describe('maks entri uses.nodes per token 1–100 (default 20; count tetap total)'),
+        type: z.enum(['color', 'radius', 'spacing', 'container', 'breakpoint', 'fontFamily', 'fontWeight', 'fontSize', 'lineHeight', 'letterSpacing']).optional().describe('limit to one token type'),
+        includeUses: z.boolean().optional().describe('true = scan token usage → node/property (default false: very cheap)'),
+        maxUses: z.number().int().min(1).max(100).optional().describe('max uses.nodes entries per token 1–100 (default 20; count is still the total)'),
       }).strict(),
     },
     (args) =>
@@ -1265,16 +1265,16 @@ export function createLakarMcpServer(backend: string | LakarTransport, opts: Lak
       }),
   );
 
-  // Komentar canvas (story 9.3): thread komentar di dokumen aktif. Route agen `/comments*`.
+  // Canvas comments (story 9.3): comment threads in the active document. Agent routes `/comments*`.
   server.registerTool(
     'list_comments',
     {
       annotations: toolAnnotations('list_comments'),
       description: LIST_COMMENTS_DESCRIPTION,
       inputSchema: z.object({
-        status: z.enum(['open', 'resolved', 'all']).optional().describe('filter status thread (default semua)'),
-        pageId: z.string().optional().describe('filter halaman (id dari list_pages)'),
-        kind: z.enum(['user', 'agent']).optional().describe('filter penulis pembuka thread'),
+        status: z.enum(['open', 'resolved', 'all']).optional().describe('filter by thread status (default all)'),
+        pageId: z.string().optional().describe('filter by page (id from list_pages)'),
+        kind: z.enum(['user', 'agent']).optional().describe('filter by the author who opened the thread'),
       }).strict(),
     },
     (args) =>
@@ -1290,16 +1290,16 @@ export function createLakarMcpServer(backend: string | LakarTransport, opts: Lak
       annotations: toolAnnotations('add_comment'),
       description: ADD_COMMENT_DESCRIPTION,
       inputSchema: z.object({
-        text: z.string().min(1).max(4000).describe('isi komentar (1–4000 karakter)'),
-        nodeId: z.string().optional().describe('pin di layer ini (id dari inspect/get_page_tree); pin mengikuti layer di viewer'),
+        text: z.string().min(1).max(4000).describe('comment text (1–4000 characters)'),
+        nodeId: z.string().optional().describe('pin to this layer (id from inspect/get_page_tree); the pin follows the layer in the viewer'),
         prototype: z
-          .object({ id: z.string().describe('id dari read_prototype'), selector: z.string().min(1).max(500).optional().describe('selector CSS elemen di html prototype') })
+          .object({ id: z.string().describe('id from read_prototype'), selector: z.string().min(1).max(500).optional().describe('CSS selector of an element in the prototype html') })
           .strict()
           .optional()
-          .describe('pin di prototype kode; tidak bersama nodeId'),
-        x: z.number().optional().describe('posisi X pin (koordinat halaman); wajib dengan y bila tanpa nodeId dan prototype'),
-        y: z.number().optional().describe('posisi Y pin (koordinat halaman); wajib dengan x bila tanpa nodeId dan prototype'),
-        pageId: z.string().optional().describe('halaman tujuan titik bebas (id dari list_pages; default halaman aktif sesi)'),
+          .describe('pin to a code prototype; not together with nodeId'),
+        x: z.number().optional().describe('pin X position (page coordinates); required with y when there is no nodeId or prototype'),
+        y: z.number().optional().describe('pin Y position (page coordinates); required with x when there is no nodeId or prototype'),
+        pageId: z.string().optional().describe('target page of a free point (id from list_pages; default the session\'s active page)'),
       }).strict(),
     },
     (args) =>
@@ -1315,8 +1315,8 @@ export function createLakarMcpServer(backend: string | LakarTransport, opts: Lak
       annotations: toolAnnotations('reply_to_comment'),
       description: REPLY_COMMENT_DESCRIPTION,
       inputSchema: z.object({
-        threadId: z.string().describe('id thread dari list_comments'),
-        text: z.string().min(1).max(4000).describe('isi balasan (1–4000 karakter)'),
+        threadId: z.string().describe('thread id from list_comments'),
+        text: z.string().min(1).max(4000).describe('reply text (1–4000 characters)'),
       }).strict(),
     },
     ({ threadId, text }) => guarded(async () => asText(await client.call('/comments/reply', { threadId, text }))),
@@ -1328,8 +1328,8 @@ export function createLakarMcpServer(backend: string | LakarTransport, opts: Lak
       annotations: toolAnnotations('resolve_comment'),
       description: RESOLVE_COMMENT_DESCRIPTION,
       inputSchema: z.object({
-        threadId: z.string().describe('id thread dari list_comments'),
-        resolved: z.boolean().optional().describe('true = tandai selesai (default), false = buka kembali'),
+        threadId: z.string().describe('thread id from list_comments'),
+        resolved: z.boolean().optional().describe('true = mark resolved (default), false = reopen'),
       }).strict(),
     },
     ({ threadId, resolved }) => guarded(async () => asText(await client.call('/comments/resolve', resolved !== undefined ? { threadId, resolved } : { threadId }))),
@@ -1341,23 +1341,23 @@ export function createLakarMcpServer(backend: string | LakarTransport, opts: Lak
       annotations: toolAnnotations('delete_comment'),
       description: DELETE_COMMENT_DESCRIPTION,
       inputSchema: z.object({
-        threadId: z.string().describe('id thread dari list_comments'),
+        threadId: z.string().describe('thread id from list_comments'),
       }).strict(),
     },
     ({ threadId }) => guarded(async () => asText(await client.call('/comments/delete', { threadId }))),
   );
 
-  // Mailbox fix (spec-comment-to-fix): agen menutup permintaan fix yang dibuat pengguna dari aplikasi.
+  // Fix mailbox (spec-comment-to-fix): the agent closes a fix request the user made from the app.
   server.registerTool(
     'fix_comment',
     {
       annotations: toolAnnotations('fix_comment'),
       description: FIX_COMMENT_DESCRIPTION,
       inputSchema: z.object({
-        threadId: z.string().describe('id thread dari list_comments (harus ber-fixRequest open)'),
-        outcome: z.enum(['done', 'failed']).describe('hasil fix: done = perbaikan diterapkan, failed = tidak bisa digarap'),
-        note: z.string().min(1).max(4000).optional().describe('catatan hasil (jadi pesan di thread; default "Fix done."/"Fix failed.")'),
-        slug: z.string().optional().describe('slug dokumen (default dokumen aktif sesi; dengan slug tak perlu open_doc)'),
+        threadId: z.string().describe('thread id from list_comments (must have an open fixRequest)'),
+        outcome: z.enum(['done', 'failed']).describe('fix outcome: done = the fix was applied, failed = it could not be worked on'),
+        note: z.string().min(1).max(4000).optional().describe('outcome note (becomes a message in the thread; default "Fix done."/"Fix failed.")'),
+        slug: z.string().optional().describe('document slug (default the session\'s active document; with a slug no open_doc is needed)'),
       }).strict(),
     },
     (args) =>
@@ -1367,17 +1367,17 @@ export function createLakarMcpServer(backend: string | LakarTransport, opts: Lak
       }),
   );
 
-  // Audit desain (story 9.6): baca-saja, dihitung pada dokumen tersimpan sesi. Route agen `/analyze/*`.
+  // Design audit (story 9.6): read-only, computed on the session's saved document. Agent routes `/analyze/*`.
   server.registerTool(
     'analyze_colors',
     {
       annotations: toolAnnotations('analyze_colors'),
       description:
-        'Frekuensi warna di dokumen/board aktif: {colors:[{value, count, bound, token?, candidates?, uses:[{nodeId, prop}], totalUses}]} terurut pakai terbanyak. ' +
-        'value hex = literal tak terikat (candidates = ≤3 token color terdekat per jarak RGB); value "{$token:nama}" = terikat. ' +
-        'Pakai untuk mengikat literal ke token: setTokens + update nodeId di uses.',
+        'Colour frequency in the active document/board: {colors:[{value, count, bound, token?, candidates?, uses:[{nodeId, prop}], totalUses}]} ordered by most used. ' +
+        'A hex value = an unbound literal (candidates = ≤3 nearest color tokens by RGB distance); value "{$token:name}" = bound. ' +
+        'Use it to bind literals to tokens: setTokens + update the nodeIds in uses.',
       inputSchema: z.object({
-        boardId: z.string().optional().describe('batasi satu board (id dari list_boards; default seluruh dokumen)'),
+        boardId: z.string().optional().describe('limit to one board (id from list_boards; default the whole document)'),
       }).strict(),
     },
     (args) => guarded(async () => asText(await client.call('/analyze/colors', args.boardId !== undefined ? { boardId: args.boardId } : {}))),
@@ -1388,10 +1388,10 @@ export function createLakarMcpServer(backend: string | LakarTransport, opts: Lak
     {
       annotations: toolAnnotations('analyze_typography'),
       description:
-        'Frekuensi gaya teks (node text) di dokumen/board aktif: {styles:[{family?, size?, weight?, style?, lineHeight?, count, nodeIds[], offScale?, suggestedSize?}]} ' +
-        'terurut pakai terbanyak. offScale = size literal di luar skala DESIGN.md (suggestedSize = skala terdekat); prop token-bound tampil sebagai "{$token:nama}".',
+        'Text style frequency (text nodes) in the active document/board: {styles:[{family?, size?, weight?, style?, lineHeight?, count, nodeIds[], offScale?, suggestedSize?}]} ' +
+        'ordered by most used. offScale = a literal size outside the DESIGN.md scale (suggestedSize = the nearest step); token-bound properties appear as "{$token:name}".',
       inputSchema: z.object({
-        boardId: z.string().optional().describe('batasi satu board (id dari list_boards; default seluruh dokumen)'),
+        boardId: z.string().optional().describe('limit to one board (id from list_boards; default the whole document)'),
       }).strict(),
     },
     (args) => guarded(async () => asText(await client.call('/analyze/typography', args.boardId !== undefined ? { boardId: args.boardId } : {}))),
@@ -1402,12 +1402,12 @@ export function createLakarMcpServer(backend: string | LakarTransport, opts: Lak
     {
       annotations: toolAnnotations('analyze_clusters'),
       description:
-        'Struktur kontainer berulang (kandidat komponen) di dokumen/board aktif: {clusters:[{shape, count, example, nodeIds[], totalNodes}]} ' +
-        'untuk grup signature identik (tipe + nama-prop + struktur anak; konten diabaikan) yang muncul ≥ min (default 3). ' +
-        'Pakai nodeIds dengan setComponent + instance untuk mengganti pengulangan menjadi komponen.',
+        'Repeated container structures (component candidates) in the active document/board: {clusters:[{shape, count, example, nodeIds[], totalNodes}]} ' +
+        'for groups with an identical signature (type + property names + child structure; content is ignored) that appear ≥ min (default 3) times. ' +
+        'Use the nodeIds with setComponent + instance to replace the repetition with a component.',
       inputSchema: z.object({
-        boardId: z.string().optional().describe('batasi satu board (id dari list_boards; default seluruh dokumen)'),
-        min: z.number().int().min(2).max(50).optional().describe('batas minimal pengulangan 2–50 (default 3)'),
+        boardId: z.string().optional().describe('limit to one board (id from list_boards; default the whole document)'),
+        min: z.number().int().min(2).max(50).optional().describe('minimum number of repetitions 2–50 (default 3)'),
       }).strict(),
     },
     (args) =>
@@ -1417,7 +1417,7 @@ export function createLakarMcpServer(backend: string | LakarTransport, opts: Lak
       }),
   );
 
-  // undo/redo agen (spec-agent-undo): hanya langkah execute/paste sesi ini; edit pengguna/agen lain sesudahnya → ditolak.
+  // Agent undo/redo (spec-agent-undo): only this session's execute/paste steps; with later user/other agent edits → refused.
   for (const dir of ['undo', 'redo'] as const) {
     server.registerTool(
       dir,
@@ -1425,13 +1425,13 @@ export function createLakarMcpServer(backend: string | LakarTransport, opts: Lak
         annotations: toolAnnotations(dir),
         description:
           dir === 'undo'
-            ? 'Batalkan langkah terakhir SESI INI di dokumen aktif (satu langkah = satu execute/paste yang meng-commit; default 1, steps maks 50). ' +
-              'Setiap undo menjadi rev baru di riwayat ("Undo: <description>") dan tampil live di aplikasi. Tidak pernah membatalkan edit pengguna atau agen lain: ' +
-              'ada rev lain sesudah langkah sesi ini → CONFLICT (inspect lalu perbaiki maju lewat execute). Tidak ada langkah (sesi baru, daemon restart, dokumen lain) → NOT_FOUND. ' +
-              'Mengembalikan {docId, slug, rev, undone:[{description, rev}], boards, available:{undo, redo}, target}.'
-            : 'Ulangi langkah yang baru di-undo sesi ini (default 1). Hanya bila tidak ada rev lain sesudah undo; execute/paste baru mengosongkan redo. ' +
-              'Penolakan sama dengan undo (CONFLICT/NOT_FOUND). Mengembalikan {docId, slug, rev, redone:[{description, rev}], boards, available:{undo, redo}, target}.',
-        inputSchema: z.object({ steps: z.number().int().optional().describe('jumlah langkah 1–50 (default 1)') }).strict(),
+            ? 'Undo the last steps of THIS SESSION in the active document (one step = one committing execute/paste; default 1, steps max 50). ' +
+              'Every undo becomes a new rev in history ("Undo: <description>") and shows live in the app. It never undoes edits by the user or another agent: ' +
+              'another rev after this session\'s step → CONFLICT (inspect, then fix forward with execute). No step (new session, daemon restart, another document) → NOT_FOUND. ' +
+              'Returns {docId, slug, rev, undone:[{description, rev}], boards, available:{undo, redo}, target}.'
+            : 'Redo the steps just undone in this session (default 1). Only when there is no other rev after the undo; a new execute/paste clears redo. ' +
+              'Refusals are the same as for undo (CONFLICT/NOT_FOUND). Returns {docId, slug, rev, redone:[{description, rev}], boards, available:{undo, redo}, target}.',
+        inputSchema: z.object({ steps: z.number().int().optional().describe('number of steps 1–50 (default 1)') }).strict(),
       },
       ({ steps }) => guarded(async () => asText(await client.call(`/viewer/${dir}`, steps !== undefined ? { steps } : {}))),
     );
@@ -1443,18 +1443,18 @@ export function createLakarMcpServer(backend: string | LakarTransport, opts: Lak
       annotations: toolAnnotations('execute'),
       description: EXECUTE_DESCRIPTION,
       inputSchema: z.object({
-        code: z.string().optional().describe('snippet JavaScript (kosongkan bila memperbaiki lewat editId)'),
-        description: z.string().optional().describe('WAJIB untuk snippet baru: label riwayat 3–8 kata, mis. "tambah hero landing kopi"; diwarisi saat perbaikan editId'),
-        editId: z.string().optional().describe('editId dari error execute sebelumnya (sesi yang sama); jangan dikirim bersama code'),
+        code: z.string().optional().describe('JavaScript snippet (leave empty when fixing through editId)'),
+        description: z.string().optional().describe('REQUIRED for a new snippet: a 3–8 word history label, e.g. "add coffee landing hero"; inherited when fixing with editId'),
+        editId: z.string().optional().describe('editId from an earlier execute error (same session); do not send together with code'),
         edits: z
-          .array(z.object({ find: z.string().describe('potongan teks persis yang muncul tepat sekali'), replace: z.string() }))
+          .array(z.object({ find: z.string().describe('an exact piece of text that appears exactly once'), replace: z.string() }))
           .optional()
-          .describe('edit find/replace berurutan terhadap snippet editId; kosong = jalankan ulang'),
-        dryRun: z.boolean().optional().describe('true = pratinjau: jalankan ops pada salinan, kembalikan changes (added/updated/deleted/moved per node+board, other untuk tokens/halaman) + temuan check tanpa commit/rev/riwayat; ID added/created sekali-pakai'),
+          .describe('find/replace edits applied in order to the editId snippet; empty = run it again'),
+        dryRun: z.boolean().optional().describe('true = preview: run the ops on a copy and return changes (added/updated/deleted/moved per node+board, other for tokens/pages) + check findings, with no commit/rev/history; added/created IDs are single-use'),
       }).strict(),
     },
     async ({ code, description, editId, edits, dryRun }) => {
-      // Dihitung per instance server (= satu sesi agen), sukses maupun error.
+      // Counted per server instance (= one agent session), success or error.
       const n = ++executes;
       return withExecuteCount(
         await guarded(async () => {
@@ -1476,7 +1476,7 @@ export function createLakarMcpServer(backend: string | LakarTransport, opts: Lak
     'list_animation_presets',
     {
       annotations: toolAnnotations('list_animation_presets'),
-      description: 'Daftar 12 preset animasi typed v17 (id, label, timing default, langkah keyframes). Preset immutable; pakai id di set_animation atau properti animations node.',
+      description: 'List of the 12 typed v17 animation presets (id, label, default timing, keyframe steps). Presets are immutable; use the id in set_animation or in a node\'s animations property.',
       inputSchema: z.object({}).strict(),
     },
     () => guarded(async () => asText({ ok: true, data: { presets: Object.values(ANIMATION_PRESETS) } } as never)),
@@ -1517,7 +1517,7 @@ export function createLakarMcpServer(backend: string | LakarTransport, opts: Lak
       const parts: string[] = [];
       if (rename) parts.push(`renameKeyframe(${JSON.stringify(rename.from)},${JSON.stringify(rename.to)});`);
       if (set) parts.push(`setKeyframes(${JSON.stringify(set)});`);
-      if (!parts.length) throw new Error('kirim set dan/atau rename');
+      if (!parts.length) throw new Error('send set and/or rename');
       return asText(await client.call('/execute', { code: parts.join('\n'), description: 'update animation keyframes' }));
     }),
   );
@@ -1537,7 +1537,7 @@ export function createLakarMcpServer(backend: string | LakarTransport, opts: Lak
       }).strict(),
     },
     ({ nodeIds, animations, presetId, timing }) => guarded(async () => {
-      if ((animations !== undefined) === (presetId !== undefined)) throw new Error('kirim tepat satu: animations ATAU presetId');
+      if ((animations !== undefined) === (presetId !== undefined)) throw new Error('send exactly one: animations OR presetId');
       const value = animations !== undefined ? animations : [{ presetId, ...(timing ?? {}) }];
       const code = nodeIds.map((id) => `update(${JSON.stringify(id)}, {animations:${JSON.stringify(value)}});`).join('\n');
       return asText(await client.call('/execute', { code, description: 'set layer animations' }));
@@ -1566,7 +1566,7 @@ export function createLakarMcpServer(backend: string | LakarTransport, opts: Lak
     'set_interactions',
     {
       annotations: toolAnnotations('set_interactions'),
-      description: 'Ganti daftar interactions prototype pada satu node/board. Trigger: click/hover/press/afterDelay/key (tap/drag alias lama). Untuk smartAnimate, beri layer nama konsisten antar-screen karena matching memakai name-path.',
+      description: 'Replace the list of prototype interactions on one node/board. Triggers: click/hover/press/afterDelay/key (tap/drag are old aliases). For smartAnimate, give layers consistent names across screens because matching uses the name path.',
       inputSchema: z.object({ id: z.string().min(1), interactions: z.array(InteractionInput).nullable() }).strict(),
     },
     ({ id, interactions }) => guarded(async () => asText(await client.call('/execute', { code: `setInteractions(${JSON.stringify(id)}, ${JSON.stringify(interactions)});`, description: 'set prototype interactions' }))),
@@ -1576,7 +1576,7 @@ export function createLakarMcpServer(backend: string | LakarTransport, opts: Lak
     'get_interactions',
     {
       annotations: toolAnnotations('get_interactions'),
-      description: 'Baca interactions prototype pada satu node/board, atau semua pemilik interactions bila id dikosongkan.',
+      description: 'Read the prototype interactions on one node/board, or every owner of interactions when id is left empty.',
       inputSchema: z.object({ id: z.string().min(1).optional() }).strict(),
     },
     ({ id }) => guarded(async () => asText(await client.call('/execute', { code: `getInteractions(${id === undefined ? '' : JSON.stringify(id)});`, description: 'read prototype interactions' }))),
@@ -1586,7 +1586,7 @@ export function createLakarMcpServer(backend: string | LakarTransport, opts: Lak
     'list_flows',
     {
       annotations: toolAnnotations('list_flows'),
-      description: 'Analisis graf prototype: starting points, reachable/unreachable frames, dead ends, cycles (SCC), dan target navigate yang hilang. Pakai untuk memeriksa flow setelah set_interactions.',
+      description: 'Analyse the prototype graph: starting points, reachable/unreachable frames, dead ends, cycles (SCC) and missing navigate targets. Use it to check the flow after set_interactions.',
       inputSchema: z.object({}).strict(),
     },
     () => guarded(async () => asText(await client.call('/execute', { code: 'listFlows();', description: 'analyze prototype flows' }))),
@@ -1597,14 +1597,14 @@ export function createLakarMcpServer(backend: string | LakarTransport, opts: Lak
     {
       annotations: toolAnnotations('screenshot'),
       description:
-        'Render board dokumen aktif ke PNG (default skala 1). Tanpa argumen → board pertama di halaman pertama. ' +
-        'nodeId → potret satu node saja (ukuran bounds node). Kirim boardId ATAU nodeId, bukan keduanya (SCHEMA_INVALID). ' +
-        'scale 2 → PNG 2× piksel untuk zoom review area terpadat (skill review); scale lain → SCHEMA_INVALID.',
+        'Render a board of the active document to PNG (default scale 1). Without arguments → the first board on the first page. ' +
+        'nodeId → capture only one node (at the size of its bounds). Send boardId OR nodeId, not both (SCHEMA_INVALID). ' +
+        'scale 2 → a 2× pixel PNG to zoom into the densest area (review skill); any other scale → SCHEMA_INVALID.',
       inputSchema: z.object({
-        boardId: z.string().optional().describe('ID board dari created[] execute atau list_boards'),
-        nodeId: z.string().optional().describe('ID node yang dipotret sendiri (bukan bersama boardId)'),
-        scale: z.number().int().optional().describe('1 (default) atau 2 (zoom review: 2× piksel)'),
-        time: z.number().finite().min(0).max(600000).optional().describe('seek animasi ms; tanpa nilai = poster default akhir animasi'),
+        boardId: z.string().optional().describe('board ID from execute created[] or list_boards'),
+        nodeId: z.string().optional().describe('ID of a node to capture on its own (not together with boardId)'),
+        scale: z.number().int().optional().describe('1 (default) or 2 (review zoom: 2× pixels)'),
+        time: z.number().finite().min(0).max(600000).optional().describe('animation seek in ms; without a value = the default poster at the end of the animation'),
       }).strict(),
     },
     ({ boardId, nodeId, scale, time }) =>
@@ -1629,9 +1629,9 @@ export function createLakarMcpServer(backend: string | LakarTransport, opts: Lak
       annotations: toolAnnotations('icon_search'),
       description: ICON_SEARCH_DESCRIPTION,
       inputSchema: z.object({
-        query: z.string().describe('kata kunci, mis. "dumbbell", "arrow right", "github"'),
-        lib: z.enum(['lucide', 'simple-icons', 'custom']).optional().describe('batasi pustaka: lucide (ikon UI), simple-icons (logo brand), atau custom (ikon milik dokumen aktif; query "*" = semua)'),
-        limit: z.number().int().optional().describe('jumlah hasil 1–50 (default 10)'),
+        query: z.string().describe('keywords, e.g. "dumbbell", "arrow right", "github"'),
+        lib: z.enum(['lucide', 'simple-icons', 'custom']).optional().describe('limit the library: lucide (UI icons), simple-icons (brand logos), or custom (icons of the active document; query "*" = all)'),
+        limit: z.number().int().optional().describe('number of results 1–50 (default 10)'),
       }).strict(),
     },
     ({ query, lib, limit }) =>
@@ -1652,13 +1652,13 @@ export function createLakarMcpServer(backend: string | LakarTransport, opts: Lak
         icons: z
           .array(
             z.object({
-              name: z.string().optional().describe('nama ikon: huruf kecil/angka/tanda hubung, mis. "logo-kopi"; kosong → dari judul SVG'),
-              svg: z.string().describe('isi file SVG utuh, mulai dari <svg …>'),
+              name: z.string().optional().describe('icon name: lowercase letters/digits/hyphens, e.g. "coffee-logo"; empty → from the SVG title'),
+              svg: z.string().describe('the whole SVG file content, starting at <svg …>'),
             }).strict(),
           )
-          .describe('1–50 ikon'),
-        replace: z.boolean().optional().describe('true → ikon dengan nama yang sama diganti gambarnya, dan semua layer yang memakainya ikut berubah'),
-        description: z.string().optional().describe('ringkasan untuk riwayat'),
+          .describe('1–50 icons'),
+        replace: z.boolean().optional().describe('true → an icon with the same name gets the new drawing, and every layer that uses it changes too'),
+        description: z.string().optional().describe('summary for history'),
       }).strict(),
     },
     ({ icons, replace, description }) =>
@@ -1671,9 +1671,9 @@ export function createLakarMcpServer(backend: string | LakarTransport, opts: Lak
       annotations: toolAnnotations('photo_search'),
       description: PHOTO_SEARCH_DESCRIPTION,
       inputSchema: z.object({
-        query: z.string().describe('kata kunci foto, mis. "kamar hotel" atau "hotel room"'),
-        orientation: z.enum(['landscape', 'portrait', 'square']).optional().describe('orientasi foto'),
-        limit: z.number().int().optional().describe('jumlah hasil 1–12 (default 6)'),
+        query: z.string().describe('photo keywords, e.g. "hotel room"'),
+        orientation: z.enum(['landscape', 'portrait', 'square']).optional().describe('photo orientation'),
+        limit: z.number().int().optional().describe('number of results 1–12 (default 6)'),
       }).strict(),
     },
     ({ query, orientation, limit }) =>
@@ -1699,8 +1699,8 @@ export function createLakarMcpServer(backend: string | LakarTransport, opts: Lak
       annotations: toolAnnotations('import_image'),
       description: IMPORT_IMAGE_DESCRIPTION,
       inputSchema: z.object({
-        path: z.string().optional().describe('path file gambar lokal di mesin daemon (PNG/JPEG/WebP/GIF, ≤12 MB)'),
-        dataBase64: z.string().optional().describe('byte gambar sebagai base64 (alternatif path; kirim tepat satu)'),
+        path: z.string().optional().describe('path of a local image file on the daemon machine (PNG/JPEG/WebP/GIF, ≤12 MB)'),
+        dataBase64: z.string().optional().describe('image bytes as base64 (instead of path; send exactly one)'),
       }).strict(),
     },
     (args) =>
@@ -1716,7 +1716,7 @@ export function createLakarMcpServer(backend: string | LakarTransport, opts: Lak
     {
       annotations: toolAnnotations('get_selection'),
       description: GET_SELECTION_DESCRIPTION,
-      inputSchema: z.object({ slug: z.string().optional().describe('slug dokumen; kosongkan untuk dokumen aktif sesi (atau dokumen dengan seleksi terakhir)') }).strict(),
+      inputSchema: z.object({ slug: z.string().optional().describe('document slug; leave empty for the session\'s active document (or the document with the last selection)') }).strict(),
     },
     ({ slug }) => guarded(async () => asText(await client.call('/viewer/selection', slug !== undefined ? { slug } : {}))),
   );
@@ -1727,8 +1727,8 @@ export function createLakarMcpServer(backend: string | LakarTransport, opts: Lak
       annotations: toolAnnotations('set_selection'),
       description: SET_SELECTION_DESCRIPTION,
       inputSchema: z.object({
-        addresses: z.array(z.string()).describe('alamat node (ID 8 karakter atau komposit id/id; 0–500; [] = kosongkan seleksi)'),
-        slug: z.string().optional().describe('slug dokumen (kosongkan = dokumen aktif sesi)'),
+        addresses: z.array(z.string()).describe('node addresses (8-character IDs or composite id/id; 0–500; [] = clear the selection)'),
+        slug: z.string().optional().describe('document slug (empty = the session\'s active document)'),
       }).strict(),
     },
     (args) =>
@@ -1745,11 +1745,11 @@ export function createLakarMcpServer(backend: string | LakarTransport, opts: Lak
       annotations: toolAnnotations('visual_diff'),
       description: VISUAL_DIFF_DESCRIPTION,
       inputSchema: z.object({
-        boardId: z.string().optional().describe('ID board; kosongkan untuk board pertama'),
-        nodeId: z.string().optional().describe('ID node: bandingkan hanya bounds node ini (bukan bersama boardId)'),
-        fromRev: z.number().int().optional().describe('rev "sebelum"; kosongkan untuk rev sebelum tulis terakhir sesi ini'),
-        toRev: z.number().int().optional().describe('rev "sesudah" (default rev kini)'),
-        since: z.enum(['last', 'session']).optional().describe("tanpa fromRev: 'last' (default) = sebelum tulis terakhir sesi, 'session' = sebelum tulis pertama sesi"),
+        boardId: z.string().optional().describe('board ID; leave empty for the first board'),
+        nodeId: z.string().optional().describe('node ID: compare only the bounds of this node (not together with boardId)'),
+        fromRev: z.number().int().optional().describe('the "before" rev; leave empty for the rev before the last write of this session'),
+        toRev: z.number().int().optional().describe('the "after" rev (default the current rev)'),
+        since: z.enum(['last', 'session']).optional().describe("without fromRev: 'last' (default) = before the session's last write, 'session' = before the session's first write"),
       }).strict(),
     },
     (args) =>
@@ -1768,7 +1768,7 @@ export function createLakarMcpServer(backend: string | LakarTransport, opts: Lak
     {
       annotations: toolAnnotations('layout_check'),
       description: LAYOUT_CHECK_DESCRIPTION,
-      inputSchema: z.object({ boardId: z.string().optional().describe('ID board; kosongkan untuk semua board dokumen aktif') }).strict(),
+      inputSchema: z.object({ boardId: z.string().optional().describe('board ID; leave empty for all boards of the active document') }).strict(),
     },
     ({ boardId }) =>
       guarded(async () => {
@@ -1776,7 +1776,7 @@ export function createLakarMcpServer(backend: string | LakarTransport, opts: Lak
       }),
   );
 
-  // spec-check-autofix: fix_check (deskripsi, format, dan registrasi di fix-check.ts).
+  // spec-check-autofix: fix_check (description, format and registration are in fix-check.ts).
   registerFixCheckTool(server, client);
 
   return server;
