@@ -393,11 +393,12 @@ describe.skipIf(!browserInstalled)('in Chromium', () => {
   });
 
   it('inView starts layers that wait outside a clipping parent, and layers taller than the window', async () => {
-    const keyframes = { up: kf([[0, { translate: [0, 60] }], [1, { translate: [0, 0] }]]) };
+    const keyframes = { up: kf([[0, { translate: [0, 60] }], [1, { translate: [0, 0] }]]), side: kf([[0, { translate: [900, 0] }], [1, { translate: [0, 0] }]]) };
     const animations = [{ keyframesRef: 'up', durationMs: 50, trigger: 'inView' }];
     await mount(
       [
         rect({ width: 100, height: 1400 }),
+        rect({ id: 'Beside01', width: 100, height: 20, animations: [{ keyframesRef: 'side', durationMs: 50, trigger: 'inView' }] }),
         frame({ id: 'Mask0001', width: 100, height: 60, clip: true }, [rect({ id: 'Masked01', width: 100, height: 60, animations })]),
         rect({ id: 'Tall0001', width: 50, height: 5000, animations }),
       ],
@@ -406,8 +407,9 @@ describe.skipIf(!browserInstalled)('in Chromium', () => {
     );
     const begun = (id: string) => page.evaluate(`document.querySelector('[data-lakar-id="${id}"]').hasAttribute('data-lakar-inview')`);
     await wait(100);
-    expect([await begun('Masked01'), await begun('Tall0001')]).toEqual([false, false]);
+    expect([await begun('Beside01'), await begun('Masked01'), await begun('Tall0001')]).toEqual([false, false, false]);
     await page.evaluate('window.scrollTo(0, 1200)');
+    await expect.poll(() => begun('Beside01'), SLOW).toBe(true);
     await expect.poll(() => begun('Masked01'), SLOW).toBe(true);
     await expect.poll(() => begun('Tall0001'), SLOW).toBe(true);
   });

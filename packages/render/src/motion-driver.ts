@@ -75,13 +75,14 @@ export function startMotion(root: ParentNode, specs: readonly MotionSpec[], opti
             seen.unobserve(e.target);
           }
       }, scroller ? { root: scroller, threshold: 0.15 } : { threshold: 0.15 });
-      /** Moved out of the box that cuts it off (a word below its line, a panel beside the board): never seen there. */
+      /** Moved out of a box that cuts it off (a word below its line, a card beside the window): never seen there. */
       const cutOff = (el: HTMLElement): boolean => {
         const r = el.getBoundingClientRect();
+        if (r.right <= 0 || r.left >= win.innerWidth) return true;
         for (let p = el.parentElement; p && p !== scroller; p = p.parentElement) {
           if (win.getComputedStyle(p).overflowY === 'visible') continue;
           const b = p.getBoundingClientRect();
-          return r.bottom <= b.top || r.top >= b.bottom || r.right <= b.left || r.left >= b.right;
+          if (r.bottom <= b.top || r.top >= b.bottom || r.right <= b.left || r.left >= b.right) return true;
         }
         return false;
       };

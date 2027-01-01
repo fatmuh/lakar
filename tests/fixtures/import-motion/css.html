@@ -24,9 +24,13 @@ section{padding:40px;height:420px;position:relative}
 .group .group-hover\:x{transition:opacity .4s}
 #line{position:absolute;left:40px;top:40px}
 #line path{stroke-dasharray:200;stroke-dashoffset:200;animation:draw 1s linear forwards}@keyframes draw{to{stroke-dashoffset:0}}
+@keyframes enter{from{opacity:0;transform:translateY(32px)}}@keyframes drift{from{translate:0 40px}to{translate:none}}
+#duo{left:40px;top:260px;animation:drift linear both,enter .6s ease-out .2s backwards;animation-timeline:scroll(),auto;animation-range:0px 300px,normal}
+@keyframes lift{from{opacity:0;transform:translateY(20%)}}
+#inner{left:300px;top:260px;height:104px;padding:30px;transform-box:content-box;animation:lift .6s .2s backwards}
 #gear{transform-origin:150px 50px;animation:spin 3s linear infinite}
 </style></head><body>
-<section><div class="box" id="rise"></div><div class="box" id="spin"></div><div class="box" id="hop"></div><div class="box" id="wave"></div><div class="box" id="tint"></div><div class="box" id="dot"></div></section>
+<section><div class="box" id="rise"></div><div class="box" id="spin"></div><div class="box" id="hop"></div><div class="box" id="wave"></div><div class="box" id="tint"></div><div class="box" id="dot"></div><div class="box" id="duo"></div><div class="box" id="inner"></div></section>
 <section><div class="card" id="card" style="left:40px"><span class="icon"></span><p>Card text</p></div>
 <div class="card group" id="grp" style="left:400px"><p class="group-hover:x">Group text</p></div><a id="link" href="#">Hover me</a></section>
 <section><svg id="line" width="240" height="120" viewBox="0 0 240 120"><path d="M20 60H220" stroke="#111" stroke-width="4" fill="none"/></svg>

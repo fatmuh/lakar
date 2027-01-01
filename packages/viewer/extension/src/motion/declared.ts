@@ -16,6 +16,8 @@ export type Declared = {
   /** Sampled moments (0–1 of one turn) and the look at each. */
   times: number[];
   looks: Values[];
+  /** The look without any animation, when one that follows the scroll moves the element through another property. */
+  bare?: Values;
   /** Keyframes: offset, easing to the next one, quantities set there. Missing = only samples describe it. */
   keys?: { offset: number; ease: Ease; names: Set<string> }[];
   duration: number;
@@ -61,6 +63,7 @@ const expand = (names: Set<string>) => {
 
 const META = new Set(['offset', 'computedOffset', 'easing', 'composite']);
 const SAMPLES_MAX = 120;
+const propsOf = (frames: ComputedKeyframe[]) => new Set(frames.flatMap((f) => Object.keys(f).filter((p) => !META.has(p))));
 
 /** Copy an animation as it is now. Undefined when it changes nothing Lakar can show (then `lost` was told). */
 export function readDeclared(a: Animation, lost: (css: string) => void): Declared | undefined {
@@ -118,14 +121,29 @@ export function readDeclared(a: Animation, lost: (css: string) => void): Declare
   // A keyframe that is left out is the element's own look, which this animation must not hide while it is read.
   // Others on the same element are in the way as well: each one is read on its own.
   const aside = a instanceof CSSTransition ? [] : el.getAnimations({ subtree: !!which }).flatMap((o) => (o.effect instanceof KeyframeEffect && !(o instanceof CSSTransition) && o.effect.target === el && (o.effect.pseudoElement ?? '') === which ? [[o, o.effect] as const] : []));
+  const own = propsOf(frames);
+  const apart = aside.some(([o, e]) => o !== a && o.timeline !== null && o.timeline !== document.timeline && ![...propsOf(e.getKeyframes())].some((p) => own.has(p)));
+  let bare: Values | undefined;
   try {
     for (const [o] of aside) o.effect = null;
+    if (apart && !scrolled) {
+      probe.cancel();
+      bare = numbers(readLook(el, which), sizeOf(el, which), el, lost);
+    }
     probe.pause();
+    const stands: DOMRect[] = [];
     for (const t of times) {
       probe.currentTime = t * 1000;
       const look = readLook(el, which);
       size = sizeOf(el, which);
       looks.push(numbers(look, size, el, lost));
+      stands.push(el.getBoundingClientRect());
+    }
+    // Chromium reports percentages of the border box here, and draws percentages of the content box.
+    if (!which && el instanceof HTMLElement && getComputedStyle(el).transformBox === 'content-box') {
+      const plain = (m: readonly number[] | undefined) => m?.length === 6 && m.slice(0, 4).every((v, i) => Math.abs(v - [1, 0, 0, 1][i]!) < 1e-6);
+      const home = stands[looks.findIndex(({ m }) => plain(m) && Math.hypot(m![4]!, m![5]!) < 0.01)];
+      if (home) looks.forEach((v, i) => plain(v.m) && (looks[i] = { ...v, m: [1, 0, 0, 1, stands[i]!.left - home.left, stands[i]!.top - home.top] }));
     }
   } finally {
     probe.cancel();
@@ -134,7 +152,7 @@ export function readDeclared(a: Animation, lost: (css: string) => void): Declare
   const name = a instanceof CSSAnimation ? a.animationName : a instanceof CSSTransition ? a.transitionProperty : a.id || [...all][0]!;
   const steady = copied && !unknown;
   return {
-    el, which, name, transition: a instanceof CSSTransition, names: all, size, times, looks,
+    el, which, name, transition: a instanceof CSSTransition, names: all, size, times, looks, ...(bare ? { bare } : {}),
     ...(steady ? { keys: keys.map((k, i) => ({ offset: k.offset, ease: eased[i]!, names: k.names })) } : {}),
     duration, delay: Number(computed.delay ?? 0), iterations: computed.iterations === Infinity ? 'infinite' : (computed.iterations ?? 1),
     direction: timing.direction ?? 'normal', fill: timing.fill === 'auto' ? 'none' : (timing.fill ?? 'none'),
@@ -143,6 +161,18 @@ export function readDeclared(a: Animation, lost: (css: string) => void): Declare
 }
 
 const MOVES = new Set(['translate', 'rotate', 'scale', 'matrix']);
+
+/** The same animation at the place where the page's scroll puts the element in its look at rest. */
+export function placed(d: Declared, rest: Values): Declared {
+  const { bare, ...one } = d;
+  if (!bare?.m || !rest.m) return d;
+  const by = new DOMMatrix([...rest.m]).multiply(new DOMMatrix([...bare.m]).inverse());
+  const moved = (m: readonly number[]) => {
+    const to = by.multiply(new DOMMatrix([...m]));
+    return [...(m.length === 16 ? to.toFloat64Array() : [to.a, to.b, to.c, to.d, to.e, to.f])];
+  };
+  return { ...one, looks: d.looks.map((v) => (v.m ? { ...v, m: moved(v.m) } : v)) };
+}
 
 /** Keyframes of a declared animation relative to the look the layer has. */
 export function partsOf(d: Declared, rest: Values, frame?: Frame): { parts: Part[]; origin?: Origin } {

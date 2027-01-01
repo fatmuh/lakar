@@ -61,6 +61,9 @@ describe.skipIf(!chromiumInstalled(browsersPath))('Import with motion', () => {
     const r = await play(await fixture('css'));
     const on = reader(r);
     expect(r.imported.report.motion).toMatchObject({ approximated: 0, skipped: [] });
+    // The page's scroll moves `duo` too, through another property; `inner` measures its move by its content box.
+    expect(on('duo').find((a) => a.trigger === 'load')!.steps.map((s) => s.props.translate)).toEqual([[0, 32], [0, 0]]);
+    expect(on('inner')[0]!.steps.map((s) => s.props.translate)).toEqual([[0, 8.8], [0, 0]]);
     expect(on('rise')).toMatchObject([{ trigger: 'load', durationMs: 800, delayMs: 200, steps: [{ offset: 0, easing: { cubicBezier: [0.16, 1, 0.3, 1] } }, { offset: 1 }] }]);
     expect(on('spin')).toMatchObject([{ durationMs: 4000, iterations: 'infinite' }]);
     expect(on('tint')).toMatchObject([{ iterations: 2, direction: 'alternate', delayMs: 300 }]);

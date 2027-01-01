@@ -2,7 +2,7 @@
 // before the layers are read, so both describe the same page.
 import type { CaptureAnimation, CaptureRecording } from '@lakar/codegen/capture';
 import { activePart, catchUpMs, findPeriod, fitScroll, fitSteps, onePeriod, type Point } from '@lakar/codegen/capture-motion/reduce';
-import { partsOf, shifted } from './declared';
+import { partsOf, placed, shifted } from './declared';
 import type { HoverResult, Timing } from './hover';
 import { FRAME, type Moment, type Recording } from './record';
 import { channelsOf, flip, merge, near, type Channel, type Frame, type How, type Origin, type OutStep } from './shape';
@@ -233,13 +233,14 @@ export function buildRecording(rec: Recording, hover: HoverResult, part?: Elemen
   const many = new Map<string, number>();
   for (const k of rec.declared) {
     const phase = rec.phases[k.phase];
-    const { d } = k;
+    let { d } = k;
     if (!d.el.isConnected || !phase || phase.kind === 'end' || phase.kind === 'pointer') continue;
     const key = `${rec.ref(d.el)}${d.which}${d.name}${d.transition ? phase.kind : ''}`;
     const times = (many.get(key) ?? 0) + 1;
     many.set(key, times);
     if (times > (d.transition ? 1 : 2)) continue;
     const rest = restOf(d.el, d.which);
+    d = placed(d, rest.v);
     if (k.scroll) {
       const inside = k.scroll.filter((s) => s.p > 0.001 && s.p < 0.999).sort((a, b) => a.y - b.y);
       const [a, b] = [inside[0], inside.at(-1)];

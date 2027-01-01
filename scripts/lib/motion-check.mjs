@@ -191,7 +191,8 @@ export async function compareMotion(browser, { payload, imported, truth }, playe
     if (kind !== 'load' && list.some((id) => loops.has(id))) return false;
     if (list.some((id) => KIND[kind].some((t) => has.get(id)?.has(t)))) return true;
     const a = rest.get(s.ref);
-    if (a && (Math.abs(s.x - a.x) > 3 || Math.abs(s.top - a.top) > 3) && /^(load|stop|back)$/.test(s.kind) && !list.some((id) => has.get(id)?.size || carried.has(id))) missed.set(s.ref, kind);
+    // Never seen, or only pushed along by a page that is still taking its final shape.
+    if (a && s.o > 0.02 && Math.abs(s.l - a.l) <= 1 && (Math.abs(s.x - a.x) > 3 || Math.abs(s.top - a.top) > 3) && /^(load|stop|back)$/.test(s.kind) && !list.some((id) => has.get(id)?.size || carried.has(id))) missed.set(s.ref, kind);
     return false;
   };
   /** Reveals that never began although the page was scrolled all the way. */
