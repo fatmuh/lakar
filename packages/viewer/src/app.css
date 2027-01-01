@@ -2743,6 +2743,24 @@ button.panel-tab:hover {
 .canvas:not(.hand) .board:hover {
   outline: 1px solid var(--accent);
 }
+/* A board being played takes the pointer itself: hover, click, and scroll reach its content. */
+.canvas .board.playing,
+.canvas:not(.hand) .board.playing:hover {
+  outline: 1.5px solid var(--accent);
+  outline-offset: 2px;
+}
+.board.playing .board-live {
+  pointer-events: auto;
+  user-select: text;
+}
+.board-play-tools {
+  position: absolute;
+  transform: translate(-100%, -100%);
+}
+.board-play-tools.playing .play {
+  background: var(--accent);
+  color: #ffffff;
+}
 .board.selected {
   outline: 1px solid var(--accent);
 }

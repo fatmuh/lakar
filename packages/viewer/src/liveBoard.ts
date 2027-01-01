@@ -4,7 +4,7 @@
 // (`GET /viewer/render-deps`) dan di-cache per kunci; aset gambar dari `/assets/:hash` (origin sama).
 // Bukan `renderBoard`: cek ketat FONT_MISSING/ICON_UNKNOWN dan ukur tetap milik render daemon (acuan piksel PNG).
 // Font yang tidak dikenal tampil dengan fallback browser; ikon tanpa glyph tampil sebagai kotak kosong.
-import { fontRequests, iconKey, iconRefs, mountBoard, type FontFaceSource } from '@lakar/render';
+import { fontRequests, iconKey, iconRefs, motionSpecs, mountBoard, startMotion, type FontFaceSource } from '@lakar/render';
 import { ANIMATION_PRESETS, CUSTOM_ICON_LIB, customIconNames, type IconGlyph, type ResolvedBoardNode, type ResolvedDocument, type ResolvedChildNode } from '@lakar/schema';
 import { viewerHost } from './host.js';
 
@@ -114,13 +114,16 @@ export async function ensureFaces(d: Document, list: readonly FontFaceSource[], 
  * Gaya shadow root: lepas dari CSS aplikasi, setara halaman render daemon (`margin:0`, gaya UA). Board meng-clip
  * (`contain: paint`); node bebas (host `.free`) tidak — node yang diputar/berbayangan melewati kotak host-nya.
  */
-const SHADOW_CSS = ':host{all:initial;display:block;contain:layout paint}:host(.free){contain:layout}.root{position:relative}';
+const SHADOW_CSS =
+  ':host{all:initial;display:block;contain:layout paint}:host(.free){contain:layout}.root{position:relative}' +
+  // A board being played is a page in a window: its content scrolls inside the host's height.
+  ':host([data-lakar-scrolls]) .root{height:100%;overflow:hidden auto;overscroll-behavior:contain;scrollbar-width:none;outline:none}';
 
 /**
  * Mount board `boardId` dari dokumen ter-resolve ke shadow root `host` (dibuat sekali, open). Isi lama diganti.
  * Mengembalikan elemen board (`[data-lakar-id=boardId]`). Board tidak ada → exception dari `mountBoard`.
  */
-export function mountLive(host: HTMLElement, doc: ResolvedDocument, boardId: string, deps: RenderDeps, opts: { animationMode?: 'canvas' | 'present' } = {}): HTMLElement {
+export function mountLive(host: HTMLElement, doc: ResolvedDocument, boardId: string, deps: RenderDeps, opts: { animationMode?: 'canvas' | 'present'; scrolls?: boolean } = {}): HTMLElement {
   const d = host.ownerDocument;
   const shadow = host.shadowRoot ?? host.attachShadow({ mode: 'open' });
   let root = shadow.querySelector<HTMLElement>('.root');
@@ -132,10 +135,33 @@ export function mountLive(host: HTMLElement, doc: ResolvedDocument, boardId: str
     host.dataset.lakarLive = '';
     shadow.replaceChildren(style, root);
   }
-  const el = mountBoard(doc, boardId, root, { assetBase: viewerHost().assetBase ?? LIVE_ASSET_BASE, icons: deps.icons, presets: ANIMATION_PRESETS, animationMode: opts.animationMode ?? 'canvas' });
+  stopLiveMotion(host);
+  const playing = opts.animationMode === 'present';
+  host.toggleAttribute('data-lakar-scrolls', opts.scrolls === true);
+  const el = mountBoard(doc, boardId, root, { assetBase: viewerHost().assetBase ?? LIVE_ASSET_BASE, icons: deps.icons, presets: ANIMATION_PRESETS, animationMode: opts.animationMode ?? 'canvas', posterWhenReduced: true });
+  (host as MotionHost)[PLAYING] = playing;
   installAnimationPlayback(host, shadow, el, doc, boardId);
+  if (playing) {
+    root.scrollTop = 0;
+    const board = doc.pages.flatMap((p) => p.children).find((b) => b.id === boardId);
+    if (board) (host as MotionHost)[DRIVER] = startMotion(root, motionSpecs(board as never, doc.keyframes, ANIMATION_PRESETS), { board: boardId, scroller: opts.scrolls ? root : undefined });
+  }
   return el;
 }
+
+const DRIVER = Symbol('lakarMotionDriver');
+const PLAYING = Symbol('lakarPlaying');
+type MotionHost = HTMLElement & { [DRIVER]?: (() => void) | undefined; [PLAYING]?: boolean | undefined };
+
+/** Stop following the scroll position and the pointer on a live board (before it is mounted again or removed). */
+export function stopLiveMotion(host: HTMLElement): void {
+  (host as MotionHost)[DRIVER]?.();
+  (host as MotionHost)[DRIVER] = undefined;
+}
+
+/** The scrolling element of a board mounted with `scrolls`. */
+export const liveScroller = (host: HTMLElement | null | undefined): HTMLElement | undefined =>
+  host?.hasAttribute('data-lakar-scrolls') ? (host.shadowRoot?.querySelector<HTMLElement>('.root') ?? undefined) : undefined;
 
 
 /**
@@ -156,14 +182,19 @@ export function repaintAssets(d: Document, ids: readonly string[]): void {
 const OBSERVER = Symbol('lakarAnimationObserver');
 const VISIBILITY_HOOK = Symbol('lakarAnimationVisibility');
 const PAUSES = new Set<HTMLStyleElement>();
-const PAUSE_RULE = '[data-lakar-id]{animation-play-state:paused!important}';
+const PAUSE_RULE = '[data-lakar-id],[data-lakar-part]{animation-play-state:paused!important}';
 let userMotion = true;
 let editSuppressed = false;
 const MOTION_LISTENERS = new Set<() => void>();
 const syncMotionPause = () => {
   for (const st of [...PAUSES]) {
     if (!st.isConnected) PAUSES.delete(st);
-    else st.textContent = !userMotion || editSuppressed || st.ownerDocument.hidden ? PAUSE_RULE : '';
+    else {
+      // A board someone pressed Play on keeps moving: the motion switch is about the boards around it.
+      const host = (st.getRootNode() as ShadowRoot).host as MotionHost | undefined;
+      const off = !host?.[PLAYING] && (!userMotion || editSuppressed);
+      st.textContent = off || st.ownerDocument.hidden ? PAUSE_RULE : '';
+    }
   }
 };
 
@@ -259,6 +290,15 @@ export function boardKeyframeDeps(board: ResolvedBoardNode | undefined, keyframe
   for (const name of boardKeyframeRefs(board)) if (Object.hasOwn(table, name)) deps[name] = table[name];
   return deps;
 }
+
+type MotionNode = { animations?: readonly { trigger?: string | undefined }[] | undefined; interactions?: readonly unknown[] | undefined; children?: readonly MotionNode[] | undefined };
+const someNode = (n: MotionNode, test: (n: MotionNode) => boolean): boolean => test(n) || (n.children ?? []).some((c) => someNode(c, test));
+
+/** Whether anything on the board follows the scroll position. */
+export const followsScroll = (board: ResolvedBoardNode): boolean => someNode(board as unknown as MotionNode, (n) => n.animations?.some((a) => a.trigger === 'scroll') ?? false);
+
+/** Whether the board has something to play: an animation or an interaction. */
+export const playable = (board: ResolvedBoardNode): boolean => someNode(board as unknown as MotionNode, (n) => !!n.animations?.length || !!n.interactions?.length);
 
 /** Ikon dokumen yang dipakai board; ganti SVG sebuah ikon me-mount ulang hanya board yang memakainya. */
 export const boardIconDeps = (board: ResolvedBoardNode | undefined, icons: Readonly<Record<string, unknown>> | undefined): unknown =>
