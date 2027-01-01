@@ -1,15 +1,15 @@
 # Lakar: typography
 
-## Pasangan huruf
+## Font pairs
 
-Nada brief → pasangan (font terpasang, brand menang): tegas = Bricolage Grotesque + Inter · hangat = DM Sans · teknis = Inter/Plus Jakarta Sans + mono angka · premium = Manrope, display besar bobot ringan. Display berat dan rapat, isi biasa dan lega; display tidak untuk label kecil.
+Tone of the brief → pair (installed fonts; the brand wins): assertive = Bricolage Grotesque + Inter · warm = DM Sans · technical = Inter/Plus Jakarta Sans + mono numbers · premium = Manrope, large display in a light weight. Display heavy and tight, body regular and roomy; no display face for small labels.
 
-## Skala
+## Scale
 
-- ±5 ukuran, 2–3 bobot; lompatan antarperan ≥ 1,2× (mobile) / 1,25× (desktop); satu ukuran per jenis elemen.
-- Paragraf ≥ 3 baris: line-height ≥ 1,4×. Tracking −0,01 sampai −0,02 em untuk ≥ 24; +0,05 sampai +0,08 em untuk kapital ≤ 14.
-- Teks terang di latar gelap: line-height sedikit longgar, bobot naik satu tingkat. `numeric:'tabular'` untuk harga, jam, hitungan, kolom angka.
+- ±5 sizes, 2–3 weights; steps between roles ≥ 1.2× (mobile) / 1.25× (desktop); one size per kind of element.
+- Paragraphs ≥ 3 lines: line-height ≥ 1.4×. Tracking −0.01 to −0.02 em from 24 up; +0.05 to +0.08 em for capitals ≤ 14.
+- Light text on dark: slightly looser line-height, one weight step up. `numeric:'tabular'` for prices, times, counts, number columns.
 
-## Susunan
+## Setting
 
-Judul dan paragraf tanpa kata yatim. Satu kata berwarna/tebal di headline maks sekali per halaman. Overline aksen maks 2 per halaman/layar, hanya bila membawa informasi. Maks 2 "·" per baris.
+No orphans in titles and paragraphs. One colored/bold word in a headline at most once per page. At most 2 accent overlines per page/screen, only when they carry information. At most 2 "·" per line.

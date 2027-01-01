@@ -2042,6 +2042,10 @@ describe('LC-22 jumlah node berkonvensi (info)', () => {
       { level: 'info', rule: 'LC-22', nodeId: expect.any(String), nodeName: 'Home', detail: 'Crop 1, Overlay 1, Scroll 1, Ekstra 1', expected: 'sebut di artefak konvensi: (batas Crop ≤ 2, Ekstra ≤ 1 per board)' },
     ]);
   });
+  it('`Extra /` counts like the older `Ekstra /`', () => {
+    const kids = ['Extra / Logos', 'Ekstra / Testimoni'].map((n, i) => frame(n, [0, i * 200, 390, 200], [text('Isi', [0, i * 200, 50, 20])]));
+    expect(only(runAll(clean(kids)), 'LC-22')[0]!.detail).toBe('Crop 0, Overlay 0, Scroll 0, Ekstra 2');
+  });
   it('board tanpa node konvensi → tidak ada temuan', () => {
     expect(only(runAll(clean([text('Halo', [0, 0, 100, 20])])), 'LC-22')).toEqual([]);
   });
@@ -2179,6 +2183,12 @@ describe('LC-08 ukuran dan triple tipe', () => {
       ['KPI / Nilai', '56/67.2 di luar skala'],
     ]);
   });
+  it('`KPI / Value` gets the same sizes as the older `KPI / Nilai`', () => {
+    const kpi = (name: string, size: number, lineHeight: number) => only(runAll(clean([text('486', [0, 0, 100, 48], { name, size, lineHeight })])), 'LC-08').map((f) => [f.detail, f.expected]);
+    for (const [size, lh] of [[28, 33.6], [40, 48], [28, 32], [56, 67.2]] as const) expect(kpi('KPI / Value', size, lh), `${size}`).toEqual(kpi('KPI / Nilai', size, lh));
+    expect(kpi('KPI / Value', 28, 33.6)).toEqual([]);
+    expect(kpi('Value', 28, 33.6)).toHaveLength(1);
+  });
   it('positif: triple tak cocok 16/20; 32 tanpa lineHeight (terukur 39); KPI / Nilai 28/32', () => {
     const f = only(runAll(clean([text('Isi', [0, 0, 100, 20], { size: 16, lineHeight: 20 }), text('Judul', [0, 40, 200, 39], { size: 32, _lh: 39, _lines: 1 })])), 'LC-08');
     expect(f.map((x) => x.detail)).toEqual(['16/20 (token 16/24)', '32/39 (token 32/40)']);
@@ -2265,6 +2275,14 @@ const section = (name: string, y: number, n: number, extra: Loose = {}): Loose =
   ], extra);
 
 describe('LC-17 struktur seksi mirip', () => {
+  it('`Section /` layers count as sections, also next to older `Seksi /` ones', () => {
+    for (const [x, y] of [['Section / Features', 'Section / Benefits'], ['Seksi / Fitur', 'Section / Benefits']] as const) {
+      const [a, b] = [section(x, 0, 3), section(y, 220, 3)];
+      // Two children inside one wrapper beside another section: only the named layers are compared.
+      const f = only(runAll(landing([frame('Page', [0, 0, 1440, 900], [frame('Band', [0, 0, 1440, 420], [a, b]), frame('Footer', [0, 440, 1440, 200], [])])])), 'LC-17');
+      expect(f.map((n) => [n.nodeId, n.detail]), y).toEqual([[b.id, `mirip ${x} (${a.id}): 100%`]]);
+    }
+  });
   it('positif: dua Seksi / judul + 3 kartu identik → 1 warning pada seksi kedua', () => {
     const a = section('Seksi / Fitur', 0, 3);
     const b = section('Seksi / Manfaat', 220, 3);

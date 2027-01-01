@@ -1,14 +1,14 @@
 # Lakar: color
 
-## Peran warna
+## Color roles
 
-- Aksen = aksi utama, state aktif, tautan, seri utama; ±10% luas board, bukan judul atau deretan ikon.
-- Peran sah lain: bidang merek `field` (tint muda) atau `deep` (aksen tua) untuk latar seksi/kartu sorotan, bukan abu polos; satu pendamping `acc2` dengan satu makna tetap (pencapaian, rating, kategori); status untuk arah dan keadaan. Pendamping dan status muncul ≥ 2 kali dengan makna sama.
-- Maks 2 hue non-status di luar palet kategori. Merah hanya error dan aksi destruktif; hue status ≥ 15° dari hue aksen.
-- Di tint/`field`, teks sekunder `t2`. Di permukaan berwarna lain, teks sekunder = turunan hue permukaan (hex eksplisit, bukan alpha), bukan abu.
+- Accent = main action, active state, links, main series; ±10% of the board area, not titles or rows of icons.
+- Other valid roles: brand field `field` (light tint) or `deep` (dark accent) behind highlighted sections/cards, not flat gray; one companion `acc2`, one fixed meaning (achievement, rating, category); status for direction and state. Companion and status appear ≥ 2 times with the same meaning.
+- At most 2 non-status hues outside the category palette. Red only for errors and destructive actions; status hues ≥ 15° from the accent hue.
+- On tint/`field`, secondary text is `t2`. On other colored surfaces, secondary text = a shade of the surface hue (explicit hex, not alpha), not gray.
 
-## Bidang efek
+## Effect field
 
-Hanya bila permintaan/merek meminta suasana ekspresif; ≤ 1 per board/layar, di fokus merek; selain itu bidang merek polos. Lapis: `fills` netral → `mesh` (aksen, ≤ 1 pendamping, netral) → struktur bermakna yang berulang dan melintasi bidang (gelombang `path` dari loop, kontur/cincin, kisi/partikel; alpha bertingkat ±6–50%, 1–2 garis tegas) → `noise` 0.04–0.08 → di latar gelap boleh satu cahaya merek di balik fokus (blur ≥ 40, opacity ≤ 35%), bukan di tombol.
+Only when the request/brand asks for an expressive mood; ≤ 1 per board/screen, at the brand focus; otherwise a plain brand field. Layers: neutral `fills` → `mesh` (accent, ≤ 1 companion, neutral) → a meaningful structure that repeats across the field (`path` waves from a loop, contours/rings, grid/particles; stepped alpha ±6–50%, 1–2 firm lines) → `noise` 0.04–0.08 → on dark, one brand glow behind the focus is fine (blur ≥ 40, opacity ≤ 35%), not on buttons.
 
-Teks di zona tenang: struktur merunduk di sana, lalu **elips peredam** sebagai anak terakhir `Crop /` efek: `ellipse` fill warna latar bidang + alpha `B3`–`E6`, blur 32–64, menutup keempat sudut setiap kotak teks. Alternatif dan cuplikan produk: panel solid.
+Text sits in a calm zone: the structure dips there, then a **veil ellipse** as the last child of the effect's `Crop /`: an `ellipse` filled with the field's background color + alpha `B3`–`E6`, blur 32–64, covering all four corners of every text box. Alternative, also for product snippets: a solid panel.

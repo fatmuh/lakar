@@ -1,25 +1,25 @@
-# Lakar: kerja dari seleksi
+# Lakar: working from a selection
 
-Pengguna memilih node di canvas viewer Lakar lalu meminta pekerjaan atasnya ("buat varian responsif frame ini", "cek konsistensi yang saya pilih"). Viewer menampilkan setiap commit execute secara live dan mencatatnya di History; pengguna bisa tetap mengedit selama kamu bekerja.
+The user selects nodes on the Lakar viewer canvas and asks for work on them ("make responsive variants of this frame", "check the consistency of what I selected"). The viewer shows every execute commit live and records it in History; the user can keep editing while you work.
 
-## Alur dasar
+## Basic flow
 
-1. `get_selection` tanpa argumen → `{slug, rev, addresses, nodes:[{id, type, name, boardId, bounds}], missing?}`. `nodes` kosong → minta pengguna memilih node di viewer, lalu berhenti. `missing` = node yang sudah dihapus: abaikan.
-2. `open_doc {slug}` bila slug bukan dokumen aktif sesi ini (`get_selection` tidak mengganti dokumen aktif).
-3. Alamati node lewat `nodes[].id` (baris `const SEL = [...]` di contoh, semua node terpilih), bukan nama. `bounds` = `[x,y,w,h]` terukur, relatif board. Execute `NOT_FOUND` pada id seleksi (pengguna menghapusnya) → `get_selection` lagi. Id ber-`/` = isi instance: ubah lewat `props` instance bila ada prop terikat (`update(instanceId,{props:{...get(instanceId).props,…}})`); `update` alamat ber-`/` = override, hanya untuk properti tanpa prop; struktur → master atau `detach`.
-4. Tulis hanya lewat `execute`; node sumber tidak diubah kecuali diminta. Op berlaku di rev terbaru, jadi edit pengguna di antara panggilanmu tetap ada: ubah hanya node yang perlu (`update`), jangan hapus lalu bangun ulang.
-5. Panggil `get_selection` lagi hanya bila pengguna merujuk seleksi baru.
+1. `get_selection` without arguments → `{slug, rev, addresses, nodes:[{id, type, name, boardId, bounds}], missing?}`. Empty `nodes` → ask the user to select nodes in the viewer, then stop. `missing` = nodes already deleted: ignore them.
+2. `open_doc {slug}` if the slug isn't this session's active document (`get_selection` doesn't switch documents).
+3. Address nodes by `nodes[].id` (the `const SEL = [...]` line in the examples, all selected nodes), not by name. `bounds` = measured `[x,y,w,h]`, relative to the board. Execute `NOT_FOUND` on a selected id (the user deleted it) → `get_selection` again. An id with `/` = instance content: change it through the instance's `props` if a prop is bound (`update(instanceId,{props:{...get(instanceId).props,…}})`); `update` on an address with `/` = an override, only for properties without a prop; structure → the master or `detach`.
+4. Write only through `execute`; source nodes stay unchanged unless asked. Ops apply to the latest rev, so user edits between your calls survive: change only the nodes you must (`update`), never delete and rebuild.
+5. Call `get_selection` again only when the user refers to a new selection.
 
-## Varian responsif
+## Responsive variants
 
-Varian = board terpisah per lebar (dokumen tidak berisi media query). Tanpa lebar dari pengguna: 390 (mobile) dan 768 (tablet).
+Variant = a separate board per width (documents have no media queries). No widths from the user: 390 (mobile) and 768 (tablet).
 
-1. Satu execute untuk semua node terpilih dan semua lebar (contoh di bawah): board terpilih disalin, frame terpilih disalin ke board baru; posisi `place(w, h, {near})`, nama `<sumber> / <w>`, `expectedSize`; lalu lebar tetap yang terlalu lebar → `'fill'`, padding horizontal dipangkas, baris > 2 anak dan grid jadi satu kolom di < 600, heading besar diturunkan ke skala `TY`. Tinggi awal sengaja lega (luas sama dengan board sumber, maks 4000).
-2. Baca `check` di respons (sama dengan `layout_check` untuk board tersentuh). Satu execute perbaikan: semua temuan + pangkas tinggi tiap varian ke bawah anak terakhir (`inspect {id, depth:1}`) + padding bawah sumber, `expectedSize` ikut.
-3. Laporkan: id, nama, dan ukuran tiap varian, penyesuaian per lebar, sisa temuan. `layout_check` hanya bila temuan > 20 baris.
+1. One execute for all selected nodes and all widths (example below): selected boards are copied, selected frames are copied into a new board; position `place(w, h, {near})`, name `<source> / <w>`, `expectedSize`; then fixed widths that are too wide → `'fill'`, horizontal padding trimmed, rows with > 2 children and grids become one column at < 600, large headings step down the `TY` scale. The starting height is generous on purpose (same area as the source board, max 4000).
+2. Read `check` in the response (same as `layout_check` for the touched boards). One fixing execute: all findings + trim each variant's height to below its last child (`inspect {id, depth:1}`) + the source's bottom padding, `expectedSize` too.
+3. Report: id, name and size of each variant, adjustments per width, leftover findings. `layout_check` only when there are > 20 lines of findings.
 
 ```js
-const SEL = ['Aaaaaaaa']; // nodes[].id dari get_selection
+const SEL = ['Aaaaaaaa']; // nodes[].id from get_selection
 const W = [390, 768];
 const num = (x, m) => (typeof x === 'number' ? Math.min(x, m) : x);
 const cap = (p, m) => (typeof p !== 'object' || '$token' in p ? (typeof p === 'number' && p > m ? [p, m] : p) : p.map((x, i) => (i % 2 ? num(x, m) : x)));
@@ -58,18 +58,18 @@ keep.variants = out;
 out;
 ```
 
-## Cek konsistensi
+## Consistency check
 
-Baca saja (snippet tanpa op mutasi tidak menambah rev); hasil di `data.value`. Laporkan per temuan: node (nama + id), nilai sekarang, usulan. Perbaiki hanya bila diminta, dalam satu execute.
+Read-only (a snippet without changing ops adds no rev); results are in `data.value`. Report per finding: node (name + id), current value, proposal. Fix only when asked, in one execute.
 
-- `literal`: node sejenis (nama, properti, dan prefiks nama induk sama, mis. `Kartu / …`) memakai `{$token}`, atau nilainya sama dengan nilai token dokumen (`getTokens()`, mode board) bertipe utama slot (warna → color, radius → radius, gap → spacing), node ini literal → pakai `token` itu.
-- `nearColors`: warna literal yang hampir sama (selisih kanal ≤ 8, alpha sama) beserta node pemakainya → satukan.
-- `uneven`: saudara sejenis (frame dengan `layout` sama di induk sama) dengan `gap`/`columnGap`/`rowGap`/`padding` berbeda → samakan ke nilai terbanyak.
-- `offGrid`: jarak di luar skala `core` (kelipatan 4, plus 2 dan 6).
+- `literal`: a similar node (same name, property and parent name prefix, e.g. `Card / …`) uses `{$token}`, or the value equals a document token (`getTokens()`, board mode) of the slot's main type (color → color, radius → radius, gap → spacing), and this node is literal → use that `token`.
+- `nearColors`: almost identical literal colors (channel difference ≤ 8, same alpha) with the nodes that use them → merge.
+- `uneven`: similar siblings (frames with the same `layout` in the same parent) with different `gap`/`columnGap`/`rowGap`/`padding` → use the most common value.
+- `offGrid`: spacing off the `core` scale (multiples of 4, plus 2 and 6).
 
 ```js
-// baca saja
-const SEL = ['Aaaaaaaa']; // nodes[].id dari get_selection
+// read only
+const SEL = ['Aaaaaaaa']; // nodes[].id from get_selection
 const all = [...new Map(SEL.flatMap((id) => [get(id), ...find({ within: id })]).map((n) => [n.id, n])).values()];
 const tok = (v) => v !== null && typeof v === 'object' && '$token' in v;
 const GAPS = ['gap', 'columnGap', 'rowGap'];

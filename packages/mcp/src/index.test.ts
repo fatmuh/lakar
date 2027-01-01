@@ -15,7 +15,7 @@ import { chromiumInstalled, DEFAULT_BROWSERS_PATH } from '../../../tests/support
 import { testLog } from '../../../tests/support/log.ts';
 
 /** Skill v1 (packages/skills; mcp tidak bergantung pada paket itu, hanya membaca file untuk perbandingan). */
-const SKILL_NAMES = ['core', 'design-process', 'landing', 'mobile', 'webapp', 'layout', 'typography', 'color', 'accessibility', 'ui', 'interface', 'writing', 'review', 'icons', 'api', 'selection', 'break-ui', 'variants', 'export-code'] as const;
+const SKILL_NAMES = ['core', 'design-process', 'landing', 'mobile', 'webapp', 'layout', 'typography', 'color', 'accessibility', 'ui', 'interface', 'writing', 'review', 'icons', 'api', 'selection', 'break-ui', 'variants', 'export-code', 'motion'] as const;
 const readSkill = (name: string) => readFile(fileURLToPath(new URL(`../../skills/skills/${name}.md`, import.meta.url)), 'utf8');
 
 const PNG_B64 = Buffer.from('fake-png').toString('base64');
@@ -717,9 +717,11 @@ describe('@lakar/mcp', () => {
     // Board kosong terpilih dipakai ulang oleh create_board sendiri.
     expect(CREATE_BOARD_DESCRIPTION).toMatch(/Board kosong yang terpilih atau ada di halaman dipakai ulang; board berisi tidak pernah disentuh/);
     expect(ins).not.toMatch(/\bpolish\b/);
-    // spec-design-skills-emil: skill opsional disebut singkat, di luar muat wajib.
-    expect(ins).toContain('Opsional: read_skill break-ui bila diminta uji data terburuk');
-    expect(ins).toContain('variants bila diminta beberapa variasi');
+    // spec-design-skills-emil: optional skills are mentioned briefly, outside the required load.
+    expect(ins).toContain('Optional: read_skill break-ui when asked to test worst-case data');
+    expect(ins).toContain('variants when asked for several variations');
+    expect(ins).toContain('motion when the user wants animation, hover, scroll or pointer effects, or a playable copy of a site');
+    expect(READ_SKILL_DESCRIPTION).toContain('motion when the user wants animation, hover, scroll or pointer effects, or a playable copy of a site');
     expect(READ_SKILL_DESCRIPTION).toMatch(/opsional: break-ui .*variants/);
     expect(READ_SKILL_DESCRIPTION).toMatch(/design-process sekali per sesi sebelum pekerjaan desain pertama/);
     expect(READ_SKILL_DESCRIPTION).toMatch(/core .*\+ delapan skill domain \(layout, typography, color, accessibility, ui, interface, writing, review\) \+ skill jenis layar \(landing, mobile, atau webapp.*giliran yang sama/);
@@ -1191,7 +1193,7 @@ describe.skipIf(!browserInstalled)('layout_check dengan respons lakard asli', ()
     testLog(`[mcp] layout_check:\n${text}`);
   }, 60_000);
 
-  it('read_skill terhadap lakard asli: 19 skill tersedia, isi sama dengan file skill; polish NOT_FOUND', async () => {
+  it('read_skill against the real lakard: 20 skills available, text equals the skill files; polish NOT_FOUND', async () => {
     const c = await connect(proxyUrl);
     const list = await c.callTool({ name: 'read_skill', arguments: {} });
     expect(list.isError).toBeFalsy();
@@ -1209,7 +1211,7 @@ describe.skipIf(!browserInstalled)('layout_check dengan respons lakard asli', ()
     expect((none.content as any)[0].text).toContain('selection');
     const old = await c.callTool({ name: 'read_skill', arguments: { name: 'polish' } });
     expect(old.isError).toBe(true);
-    expect((old.content as any)[0].text).toContain('NOT_FOUND: skill "polish" tidak ada: skill polish dipecah menjadi layout, typography, color, accessibility, ui, interface, writing, review');
+    expect((old.content as any)[0].text).toContain('NOT_FOUND: skill "polish" tidak ada: the polish skill was split into layout, typography, color, accessibility, ui, interface, writing, review');
   }, 60_000);
 
   it('analyze_* terhadap lakard asli: MCP → route /analyze/* sungguhan, bentuk kontrak', async () => {

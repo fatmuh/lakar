@@ -1,12 +1,14 @@
-// Fixture alur seleksi (epic agen-di-canvas story 4): board landing "Kopi / Beranda" yang dipilih pengguna sebelum
-// meminta varian responsif / cek konsistensi. Sengaja memuat ketidakkonsistenan kecil: kartu kedua `gap` 10 (tak
-// seragam + di luar skala; satu-satunya temuan check fixture: warning LC-07 yang ikut tersalin ke varian), judul kartu ketiga berwarna literal `#0F766E` padahal judul kartu lain memakai token
-// `colors.accent`, dan isi kartu ketiga `#475569` (hampir sama dengan `#475467`). Padding kartu memuat token
-// (`spacing.card`) supaya pemangkasan padding contoh varian melewati elemen token.
-// Tinggi board 658 = bawah isi (spec-board-height-fit: LC-12 menilai ruang kosong di bawah isi board landing).
-// Dipakai packages/daemon/src/skills-examples.test.ts dan packages/mcp/src/selection-flow.test.ts.
+// Selection flow fixture (epic agen-di-canvas story 4): the landing board "Kopi / Beranda" that the user selects before
+// asking for responsive variants or a consistency check. It is an older board on purpose: Indonesian layer names
+// (`Seksi / …`, `Kartu / …`) must keep working with the English skill. It also has small inconsistencies: the second card
+// has `gap` 10 (uneven + off the scale; the fixture's only check finding, an LC-07 warning that is copied into the
+// variants), the third card's title uses the literal `#0F766E` while the other titles use the token `colors.accent`, and
+// the third card's body is `#475569` (almost the same as `#475467`). Card padding holds a token (`spacing.card`) so the
+// example's padding trim meets a token element.
+// Board height 658 = bottom of the content (spec-board-height-fit: LC-12 checks empty space below landing content).
+// Used by packages/daemon/src/skills-examples.test.ts and packages/mcp/src/selection-flow.test.ts.
 
-/** Snippet execute pembuat fixture (dokumen kosong). Nilai terakhir = `{board, hero, fitur, cards}`. */
+/** Execute snippet that builds the fixture (empty document). Last value = `{board, hero, fitur, cards}`. */
 export const SELECTION_FIXTURE = `
 setTokens({'colors.accent': {type:'color', value:'#0F766E'}, 'spacing.card': {type:'spacing', value:24}});
 const b = add(null, {type:'board', name:'Kopi / Beranda', x:0, y:0, width:1440, height:658, screen:'landing', fills:[{type:'solid', color:'#FFFFFF'}]});
@@ -30,14 +32,14 @@ const cards = [['Sangrai segar', 'Disangrai paling lama 3 hari sebelum dikirim.'
 });
 ({board: b, hero, fitur, cards});`;
 
-/** Baris `const SEL = [...]` contoh skill `selection` (diganti dengan id seleksi nyata). */
+/** The `const SEL = [...]` line in the `selection` skill examples (replaced with real selected ids). */
 export const SEL_LINE = /^const SEL = \[[^\]]*\];.*$/m;
 
-/** Ganti baris `const SEL = [...]` di contoh skill dengan id seleksi `ids`. */
+/** Replace the `const SEL = [...]` line in a skill example with the selected `ids`. */
 export function withSelection(code: string, ids: readonly string[]): string {
-  if (!SEL_LINE.test(code)) throw new Error('contoh skill selection tanpa baris const SEL = [...]');
+  if (!SEL_LINE.test(code)) throw new Error('selection skill example has no const SEL = [...] line');
   return code.replace(SEL_LINE, `const SEL = ${JSON.stringify(ids)};`);
 }
 
-/** Penanda blok contoh baca-saja (tanpa op mutasi). */
-export const READ_ONLY_MARK = '// baca saja';
+/** Marks a read-only example block (no changing ops). */
+export const READ_ONLY_MARK = '// read only';
