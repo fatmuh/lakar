@@ -1,44 +1,44 @@
-// Stream aktivitas viewer (Viewer B slice 2): satu event per tool call (mulai dan selesai) dan per sesi baru,
-// disalurkan lewat SSE `GET /viewer/events`. Event dibentuk dari hook fastify (`preHandler`/`onSend`) di luar
-// handler, jadi route lama, body respons, dan pesan error tidak berubah. Event hanya membawa id sesi publik
-// (8 karakter pertama, seperti `/status`): id penuh adalah kredensial header `x-lakar-session`.
-// Sinkron antar jendela: tulis dari aplikasi (kelola file, folder, execute sesi viewer) dipancarkan sebagai event
-// `change` (jenis baru, di luar ring `hello`) dengan `origin` jendela pengirim (header `x-lakar-origin`), supaya
-// jendela/tab viewer lain ikut memuat ulang dan jendela pengirim bisa mengabaikan gemanya sendiri.
+// Viewer activity stream (Viewer B slice 2): one event per tool call (start and finish) and per new session,
+// delivered over SSE `GET /viewer/events`. Events are built from fastify hooks (`preHandler`/`onSend`) outside the
+// handlers, so old routes, response bodies and error messages are unchanged. Events only carry the public session id
+// (first 8 characters, like `/status`): the full id is the `x-lakar-session` header credential.
+// Sync between windows: writes from the app (file management, folders, viewer session execute) are emitted as a
+// `change` event (new kind, outside the `hello` ring) with the sending window's `origin` (header `x-lakar-origin`), so
+// other viewer windows/tabs reload too and the sending window can ignore its own echo.
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type { ServerResponse } from 'node:http';
 import { SESSION_HEADER } from '@lakar/schema';
 import type { BoundsTuple } from './inspect.js';
 import type { Session, Sessions } from './sessions.js';
 
-/** Jumlah event terakhir yang diingat untuk snapshot `hello`. */
+/** Number of recent events remembered for the `hello` snapshot. */
 export const ACTIVITY_RING_MAX = 100;
-/** Interval heartbeat SSE (`: ping`). */
+/** SSE heartbeat interval (`: ping`). */
 export const ACTIVITY_HEARTBEAT_MS = 15_000;
-/** Klien viewer sendiri: tidak dipancarkan (Activity hanya menampilkan agen, dan buffer tidak dibanjiri). */
+/** The viewer's own client: not emitted (Activity only shows agents, and the buffer is not flooded). */
 export const VIEWER_CLIENT = 'lakar-viewer';
-/** Header id jendela viewer pengirim (acak per jendela); diteruskan apa adanya di event `change`. */
+/** Header with the sending viewer window's id (random per window); passed through as is in the `change` event. */
 export const ORIGIN_HEADER = 'x-lakar-origin';
 const ORIGIN_PATTERN = /^[A-Za-z0-9_-]{1,64}$/;
 
-/** Id jendela dari header `x-lakar-origin`; tidak ada/tidak valid → undefined. */
+/** Window id from header `x-lakar-origin`; absent/invalid → undefined. */
 export function originOf(headers: Record<string, string | string[] | undefined>): string | undefined {
   const v = headers[ORIGIN_HEADER];
   return typeof v === 'string' && ORIGIN_PATTERN.test(v) ? v : undefined;
 }
 
 /**
- * Header harness agen pada `POST /sessions` (spec-canvas-agent-effects): `clientInfo.name` MCP (mis. `claude-code`,
- * `codex-mcp-client`). Header, bukan field body: daemon lama mengabaikan header tak dikenal, sedangkan `SessionBody`
- * `.strict()` menolak field baru.
+ * Agent harness header on `POST /sessions` (spec-canvas-agent-effects): MCP `clientInfo.name` (e.g. `claude-code`,
+ * `codex-mcp-client`). A header, not a body field: old daemons ignore unknown headers, while `SessionBody`
+ * `.strict()` rejects new fields.
  */
 export const AGENT_HEADER = 'x-lakar-agent';
 const AGENT_PATTERN = /^[!-~](?:[ -~]{0,62}[!-~])?$/;
 
-/** Nama harness yang sah (ASCII tampak, ≤ 64, tanpa spasi di ujung); juga dipakai saat membaca riwayat dari disk. */
+/** Valid harness name (visible ASCII, ≤ 64, no leading/trailing spaces); also used when reading history from disk. */
 export const isAgentName = (v: unknown): v is string => typeof v === 'string' && AGENT_PATTERN.test(v);
 
-/** Nama harness dari header `x-lakar-agent` (ASCII tampak, ≤ 64); tidak ada/tidak valid → undefined. */
+/** Harness name from header `x-lakar-agent` (visible ASCII, ≤ 64); absent/invalid → undefined. */
 export function agentOf(headers: Record<string, string | string[] | undefined>): string | undefined {
   const v = headers[AGENT_HEADER];
   if (typeof v !== 'string') return undefined;
@@ -47,12 +47,12 @@ export function agentOf(headers: Record<string, string | string[] | undefined>):
 }
 
 /**
- * Header model agen opsional pada `POST /sessions` (spec-design-batch item 4, desain faoGf "Where does the model name
- * come from?"): mis. `Opus 5.5`. Aditif seperti `x-lakar-agent`: tanpa header → kursor hanya menampilkan nama harness.
+ * Optional agent model header on `POST /sessions` (spec-design-batch item 4, design faoGf "Where does the model name
+ * come from?"): e.g. `Opus 5.5`. Additive like `x-lakar-agent`: without the header the cursor shows only the harness name.
  */
 export const MODEL_HEADER = 'x-lakar-model';
 
-/** Nama model dari header `x-lakar-model` (ASCII tampak + spasi, ≤ 64); tidak ada/tidak valid → undefined. */
+/** Model name from header `x-lakar-model` (visible ASCII + spaces, ≤ 64); absent/invalid → undefined. */
 export function modelOf(headers: Record<string, string | string[] | undefined>): string | undefined {
   const v = headers[MODEL_HEADER];
   if (typeof v !== 'string') return undefined;
@@ -60,7 +60,7 @@ export function modelOf(headers: Record<string, string | string[] | undefined>):
   return AGENT_PATTERN.test(t) ? t : undefined;
 }
 
-/** Route POST lama → nama tool MCP. */
+/** Old POST route → MCP tool name. */
 export const TOOL_ROUTES: Readonly<Record<string, string>> = {
   '/docs/open': 'open_doc',
   '/execute': 'execute',
@@ -111,12 +111,12 @@ export const TOOL_ROUTES: Readonly<Record<string, string>> = {
 export const publicSessionId = (id: string) => id.slice(0, 8);
 
 export type ActivitySession = {
-  /** Id publik (8 karakter). */
+  /** Public id (8 characters). */
   id: string;
   client?: string;
-  /** Harness agen (`x-lakar-agent`), mis. `claude-code`; viewer memakainya untuk nama dan warna kursor. */
+  /** Agent harness (`x-lakar-agent`), e.g. `claude-code`; the viewer uses it for the cursor name and color. */
   agent?: string;
-  /** Model agen (`x-lakar-model`, opsional), mis. `Opus 5.5`; tag kursor "Claude Code · Opus 5.5". */
+  /** Agent model (`x-lakar-model`, optional), e.g. `Opus 5.5`; cursor tag "Claude Code · Opus 5.5". */
   model?: string;
   activeSlug?: string;
   createdAt: string;
@@ -124,62 +124,62 @@ export type ActivitySession = {
   executes: number;
 };
 
-/** Jumlah temuan check (error, warning). */
+/** Number of check findings (error, warning). */
 export type CallSummary = { error: number; warning: number };
 
 export type CallStatus = 'running' | 'done' | 'warning' | 'error';
 
-/** Target mutasi dokumen yang berhasil di-commit satu call (spec-agent-working-indicator). */
+/** Target of a document mutation that one call committed successfully (spec-agent-working-indicator). */
 export type CallMutation = {
-  /** Board yang tersentuh commit. */
+  /** Boards touched by the commit. */
   boards?: string[];
-  /** Id node non-board yang terpengaruh bila diketahui (posisi tetap dari `bounds` bila ada). */
+  /** Ids of affected non-board nodes when known (position stays from `bounds` if present). */
   nodes?: string[];
 };
 
 export type ActivityCall = {
   callId: string;
-  /** Id sesi publik. */
+  /** Public session id. */
   session: string;
   client?: string;
-  /** Harness agen sesi (lihat `ActivitySession.agent`). */
+  /** Session's agent harness (see `ActivitySession.agent`). */
   agent?: string;
   tool: string;
   slug?: string;
-  /** Label execute (3–8 kata). */
+  /** Execute label (3–8 words). */
   description?: string;
-  /** Argumen ringkas: id node (inspect), board (screenshot), nama skill, query pencarian. */
+  /** Short argument: node id (inspect), board (screenshot), skill name, search query. */
   target?: string;
   status: CallStatus;
   startedAt: string;
   durationMs?: number;
   rev?: number;
-  /** Id node yang dibuat execute. */
+  /** Ids of nodes created by execute. */
   created?: string[];
-  /** Board tersentuh (execute) atau yang dicek (layout_check). */
+  /** Boards touched (execute) or checked (layout_check). */
   boards?: string[];
-  /** Jumlah node berubah (execute) atau diperiksa. */
+  /** Number of nodes changed (execute) or examined. */
   nodes?: number;
   /**
-   * Posisi terukur `[x, y, w, h]` relatif board per id node (execute: `data.bounds`, maks 60 entri; inspect: node
-   * target). Dipakai viewer untuk kursor dan outline agen.
+   * Measured position `[x, y, w, h]` relative to the board per node id (execute: `data.bounds`, max 60 entries; inspect: the
+   * target node). Used by the viewer for the agent cursor and outline.
    */
   bounds?: Record<string, BoundsTuple>;
-  /** Commit dokumen yang dilakukan call ini (hanya tool tulis, bukan dry-run; spec-agent-working-indicator). */
+  /** Document commit made by this call (write tools only, not dry runs; spec-agent-working-indicator). */
   mutation?: CallMutation;
   summary?: CallSummary;
   error?: { code: string; message: string };
-  /** Jendela viewer pengirim (hanya call dari aplikasi: restore, pages). */
+  /** Sending viewer window (only calls from the app: restore, pages). */
   origin?: string;
 };
 
-/** Jenis perubahan dari aplikasi untuk sinkron antar jendela. */
+/** Kind of change from the app, for sync between windows. */
 export type ChangeKind = 'create' | 'rename' | 'duplicate' | 'archive' | 'unarchive' | 'delete' | 'folders' | 'edit';
 
 /**
- * Perubahan dari aplikasi. `slug` = dokumen hasil (rename: slug baru, `from` = slug lama; duplicate: salinan,
- * `from` = sumber). `archived` (delete) = salinan arsip yang dihapus. `edit` = execute sesi viewer (rev + board
- * tersentuh). `folders` = metadata folder berubah (`slug` diisi untuk move).
+ * Change from the app. `slug` = resulting document (rename: new slug, `from` = old slug; duplicate: the copy,
+ * `from` = source). `archived` (delete) = an archived copy was deleted. `edit` = viewer session execute (rev + touched
+ * boards). `folders` = folder metadata changed (`slug` filled for move).
  */
 export type DocChange = {
   kind: ChangeKind;
@@ -192,20 +192,20 @@ export type DocChange = {
 };
 export type ChangeEvent = { seq: number; type: 'change'; change: DocChange };
 
-/** Seleksi canvas dokumen `slug` berubah (AD-9): alamat node terbaru, rev dokumen saat itu, jendela pengirim. */
+/** Canvas selection of document `slug` changed (AD-9): latest node addresses, document rev at that time, sending window. */
 export type DocSelection = { slug: string; addresses: string[]; rev?: number; origin?: string };
 export type SelectionEvent = { seq: number; type: 'selection'; selection: DocSelection };
 
 /**
- * Permintaan "buka tab" (spec-agent-open-doc): `open_doc` tanpa slug membuat dokumen baru saat tidak ada dokumen yang
- * difokuskan. `origin` = jendela yang terakhir melapor fokus (tanpa origin = jendela mana pun). Hanya permintaan.
+ * "Open tab" request (spec-agent-open-doc): `open_doc` without a slug creates a new document when no document is
+ * focused. `origin` = the window that last reported focus (no origin = any window). A request only.
  */
 export type DocOpenRequest = { slug: string; origin?: string };
 export type OpenTabEvent = { seq: number; type: 'openTab'; openTab: DocOpenRequest };
 
 /**
- * Daftar peer room `slug` atau status koneksinya berubah (spec-collab-cloud story 5). `peers` = daftar
- * penuh terkini termasuk klien kita sendiri; `connected` false = WS room putus (peer tetap, tandai redup).
+ * Room `slug`'s peer list or connection status changed (spec-collab-cloud story 5). `peers` = the full
+ * current list including our own client; `connected` false = room WS down (peers stay, mark them dimmed).
  */
 export type RoomPeer = {
   peerId: string;
@@ -213,30 +213,30 @@ export type RoomPeer = {
   kind: 'human' | 'agent';
   access: 'edit' | 'view';
   presence?: unknown;
-  /** Node yang sedang di-lock peer ini (lock advisory sync server, TTL pendek selama peer mengedit). */
+  /** Nodes currently locked by this peer (sync server advisory lock, short TTL while the peer edits). */
   locks?: string[];
 };
-/** `self` = peerId koneksi kita saat ini (baru tiap welcome/reconnect) — viewer memakainya untuk menandai chip sendiri. */
+/** `self` = peerId of our current connection (new on every welcome/reconnect) — the viewer uses it to mark its own chip. */
 export type RoomPeers = { slug: string; connected: boolean; peers: RoomPeer[]; self?: string };
 export type PeersEvent = { seq: number; type: 'peers'; peers: RoomPeers };
 
 /**
- * Gambar file bersama `slug` (spec-room-assets): `arrived` = gambar yang tadinya belum ada kini bisa dimuat;
- * `unshared` = gambar di perangkat ini yang tidak bisa dibagikan (`count` 0 = sudah beres).
+ * Shared file images of `slug` (spec-room-assets): `arrived` = images that were missing can now be loaded;
+ * `unshared` = images on this device that cannot be shared (`count` 0 = resolved).
  */
 export type RoomAssetsChange = { slug: string; arrived?: string[]; unshared?: { count: number; reason: 'quota' | 'size' | 'rejected' } };
 export type AssetsEvent = { seq: number; type: 'assets'; assets: RoomAssetsChange };
 
-/** Presence satu peer room berubah (kursor/seleksi jarak jauh); `presence` = payload bebas yang dikirim peer. */
+/** One room peer's presence changed (remote cursor/selection); `presence` = free payload sent by the peer. */
 export type RoomPresence = { slug: string; peerId: string; presence: unknown };
 export type PresenceEvent = { seq: number; type: 'presence'; presence: RoomPresence };
 
 /**
- * Status sign-in cloud berubah (spec-cloud-auth story C): sign-in/out di `/viewer/auth/*` supaya
- * semua jendela viewer memuat ulang blok Lakar Cloud. `user` hanya ada saat `signedIn`.
- * Aditif (spec-first-run-signin task B): `reason:'expired'` menandai logout paksa karena session
- * ditolak service (viewer: toast "session expired", bukan gate); `onboarding` mengabari jendela lain
- * bahwa penanda onboarding berubah (`POST /viewer/onboarding` skip / sign-in selesai).
+ * Cloud sign-in status changed (spec-cloud-auth story C): sign-in/out at `/viewer/auth/*` so that
+ * every viewer window reloads the Lakar Cloud block. `user` is present only when `signedIn`.
+ * Additive (spec-first-run-signin task B): `reason:'expired'` marks a forced logout because the service
+ * rejected the session (viewer: "session expired" toast, not the gate); `onboarding` tells other windows
+ * that the onboarding marker changed (`POST /viewer/onboarding` skip / sign-in done).
  */
 export type CloudAuthState = {
   signedIn: boolean;
@@ -249,25 +249,25 @@ export type AuthEvent = { seq: number; type: 'auth'; auth: CloudAuthState };
 export type ActivityEvent = { seq: number; type: 'call'; call: ActivityCall } | { seq: number; type: 'session'; session: ActivitySession };
 type ActivityPayload = { type: 'call'; call: ActivityCall } | { type: 'session'; session: ActivitySession };
 
-/** Semua event bus: aktivitas (masuk ring) + perubahan aplikasi, seleksi, buka tab, room, dan auth (tidak masuk ring). */
+/** All bus events: activity (ring) + app changes, selection, open tab, room, and auth (not in the ring). */
 export type BusEvent = ActivityEvent | ChangeEvent | SelectionEvent | OpenTabEvent | PeersEvent | PresenceEvent | AssetsEvent | AuthEvent;
 export type ActivityListener = (event: ActivityEvent) => void;
 export type BusListener = (event: BusEvent) => void;
 
 /**
- * Bus event dalam proses: ring buffer `ACTIVITY_RING_MAX` + pelanggan. Event `change` hanya disiarkan (seq ikut
- * naik) ke pelanggan `subscribeAll` (stream SSE) dan tidak disimpan di ring: bentuk `hello` dan pelanggan
- * `subscribe` lama tetap, dan viewer yang tersambung ulang memuat ulang penuh.
+ * In-process event bus: `ACTIVITY_RING_MAX` ring buffer + subscribers. `change` events are only broadcast (seq still
+ * increases) to `subscribeAll` subscribers (SSE stream) and are not kept in the ring: the `hello` shape and old
+ * `subscribe` subscribers are unchanged, and a reconnecting viewer reloads fully.
  */
 export class ActivityBus {
   readonly #ring: ActivityEvent[] = [];
-  /** Pelanggan; `all` = juga menerima event `change`. */
+  /** Subscriber; `all` = also receives `change` events. */
   readonly #listeners = new Map<BusListener, { all: boolean }>();
   readonly #max: number;
   #seq = 0;
-  /** Jumlah stream viewer (`GET /viewer/events`) yang terbuka. */
+  /** Number of open viewer streams (`GET /viewer/events`). */
   #viewers = 0;
-  /** Stream terbuka per origin jendela (`?origin=`); origin tanpa stream tidak ada di sini. */
+  /** Open streams per window origin (`?origin=`); an origin without streams is not here. */
   readonly #viewerOrigins = new Map<string, number>();
   constructor(max = ACTIVITY_RING_MAX) {
     this.#max = max;
@@ -279,47 +279,47 @@ export class ActivityBus {
     this.#broadcast(event);
     return event;
   }
-  /** Siarkan perubahan dari aplikasi (tanpa ring). Field kosong dibuang. */
+  /** Broadcast a change from the app (no ring). Empty fields are dropped. */
   change(change: DocChange): ChangeEvent {
     const clean = Object.fromEntries(Object.entries(change).filter(([, v]) => v !== undefined)) as DocChange;
     const event: ChangeEvent = { seq: ++this.#seq, type: 'change', change: clean };
     this.#broadcast(event);
     return event;
   }
-  /** Siarkan perubahan seleksi (AD-9; tanpa ring, hanya pelanggan `subscribeAll`). Field kosong dibuang. */
+  /** Broadcast a selection change (AD-9; no ring, `subscribeAll` only). Empty fields are dropped. */
   selection(selection: DocSelection): SelectionEvent {
     const clean = Object.fromEntries(Object.entries(selection).filter(([, v]) => v !== undefined)) as DocSelection;
     const event: SelectionEvent = { seq: ++this.#seq, type: 'selection', selection: clean };
     this.#broadcast(event);
     return event;
   }
-  /** Siarkan perubahan peer/koneksi room (story 5; tanpa ring, hanya pelanggan `subscribeAll`). */
+  /** Broadcast a room peer/connection change (story 5; no ring, `subscribeAll` only). */
   peers(peers: RoomPeers): PeersEvent {
     const clean = Object.fromEntries(Object.entries(peers).filter(([, v]) => v !== undefined)) as RoomPeers;
     const event: PeersEvent = { seq: ++this.#seq, type: 'peers', peers: clean };
     this.#broadcast(event);
     return event;
   }
-  /** Siarkan presence satu peer room (tanpa ring, hanya pelanggan `subscribeAll`). */
+  /** Broadcast one room peer's presence (no ring, `subscribeAll` only). */
   presence(presence: RoomPresence): PresenceEvent {
     const event: PresenceEvent = { seq: ++this.#seq, type: 'presence', presence };
     this.#broadcast(event);
     return event;
   }
-  /** Siarkan perubahan gambar file bersama (tanpa ring, hanya pelanggan `subscribeAll`). */
+  /** Broadcast a shared file image change (no ring, `subscribeAll` only). */
   assets(assets: RoomAssetsChange): AssetsEvent {
     const event: AssetsEvent = { seq: ++this.#seq, type: 'assets', assets };
     this.#broadcast(event);
     return event;
   }
-  /** Siarkan perubahan status sign-in cloud (story C; tanpa ring, hanya pelanggan `subscribeAll`). */
+  /** Broadcast a cloud sign-in status change (story C; no ring, `subscribeAll` only). */
   auth(auth: CloudAuthState): AuthEvent {
     const clean = Object.fromEntries(Object.entries(auth).filter(([, v]) => v !== undefined)) as CloudAuthState;
     const event: AuthEvent = { seq: ++this.#seq, type: 'auth', auth: clean };
     this.#broadcast(event);
     return event;
   }
-  /** Minta viewer membuka tab dokumen (tanpa ring, hanya pelanggan `subscribeAll`). Field kosong dibuang. */
+  /** Ask the viewer to open a document tab (no ring, `subscribeAll` only). Empty fields are dropped. */
   openTab(request: DocOpenRequest): OpenTabEvent {
     const clean = Object.fromEntries(Object.entries(request).filter(([, v]) => v !== undefined)) as DocOpenRequest;
     const event: OpenTabEvent = { seq: ++this.#seq, type: 'openTab', openTab: clean };
@@ -327,8 +327,8 @@ export class ActivityBus {
     return event;
   }
   /**
-   * Catat satu stream viewer terbuka (origin jendela bila dikirim); kembalikan fungsi penutupnya (idempoten). Penutup
-   * mengembalikan true bila itu stream terakhir origin tersebut (fokus jendela itu boleh dibuang).
+   * Record one open viewer stream (window origin if sent); returns its closer (idempotent). The closer
+   * returns true when it was that origin's last stream (that window's focus may be dropped).
    */
   attachViewer(origin?: string): () => boolean {
     this.#viewers++;
@@ -348,11 +348,11 @@ export class ActivityBus {
       return true;
     };
   }
-  /** Jendela `origin` masih punya stream terbuka. */
+  /** Window `origin` still has an open stream. */
   hasViewer(origin: string): boolean {
     return this.#viewerOrigins.has(origin);
   }
-  /** Jumlah stream viewer yang terbuka (0 = aplikasi Lakar tidak berjalan atau belum tersambung). */
+  /** Number of open viewer streams (0 = the Lakar app is not running or not connected yet). */
   get viewerCount(): number {
     return this.#viewers;
   }
@@ -362,19 +362,19 @@ export class ActivityBus {
       try {
         l(event);
       } catch {
-        // pelanggan rusak tidak boleh memutus pelanggan lain
+        // a broken subscriber must not cut off the others
       }
     }
   }
-  /** Event terakhir (maks `ACTIVITY_RING_MAX`), urut lama → baru. */
+  /** Recent events (max `ACTIVITY_RING_MAX`), ordered old → new. */
   recent(): ActivityEvent[] {
     return [...this.#ring];
   }
-  /** Event aktivitas (call, session). */
+  /** Activity events (call, session). */
   subscribe(l: ActivityListener): () => void {
     return this.#add(l as BusListener, false);
   }
-  /** Event aktivitas + event `change`, `selection`, `openTab`, `peers`, `presence`, `assets`, dan `auth`. */
+  /** Activity events + `change`, `selection`, `openTab`, `peers`, `presence`, `assets`, and `auth` events. */
   subscribeAll(l: BusListener): () => void {
     return this.#add(l, true);
   }
@@ -402,7 +402,7 @@ export const sessionSnapshot = (s: Session): ActivitySession => ({
 
 type Pending = { call: ActivityCall; t0: number; sessionId: string; emitted: boolean; boardId?: string; viewer?: { slug: string; origin?: string } };
 
-/** Respons berisi PNG base64: tidak di-parse saat sukses (hasil cukup dari status HTTP). */
+/** Responses holding base64 PNG: not parsed on success (the HTTP status is enough). */
 const BINARY_TOOLS = new Set(['screenshot', 'export']);
 
 const str = (v: unknown): string | undefined => (typeof v === 'string' && v ? v : undefined);
@@ -412,7 +412,7 @@ const asSummary = (v: unknown): CallSummary | undefined => {
   return o && typeof o.error === 'number' && typeof o.warning === 'number' ? { error: o.error, warning: o.warning } : undefined;
 };
 const isTuple = (v: unknown): v is BoundsTuple => Array.isArray(v) && v.length === 4 && v.every((n) => typeof n === 'number' && Number.isFinite(n));
-/** Peta id → tuple 4 angka; entri tidak valid dibuang, peta kosong → undefined. */
+/** Map of id → 4-number tuple; invalid entries dropped, empty map → undefined. */
 const boundsRecord = (v: unknown): Record<string, BoundsTuple> | undefined => {
   const o = obj(v);
   if (!o) return undefined;
@@ -429,8 +429,8 @@ const ids = (v: unknown): string[] | undefined => {
 const uniq = (list: readonly string[]): string[] => [...new Set(list.filter((x) => x.length > 0))];
 
 /**
- * Target commit untuk indikator "agent is working" (spec-agent-working-indicator). Dry-run dan call baca-saja tidak
- * menghasilkan field. Posisi node tidak diduplikasi di sini: `bounds` lama tetap menjadi sumbernya bila tersedia.
+ * Commit target for the "agent is working" indicator (spec-agent-working-indicator). Dry runs and read-only calls
+ * produce no field. Node positions are not duplicated here: the old `bounds` stays their source when present.
  */
 function mutationOf(tool: string, data: Record<string, unknown>): CallMutation | undefined {
   if (data.dryRun === true) return undefined;
@@ -453,7 +453,7 @@ function mutationOf(tool: string, data: Record<string, unknown>): CallMutation |
     case 'fix_check': {
       const applied = Array.isArray(data.applied) ? data.applied : [];
       nodes = applied.map((x) => str(obj(x)?.nodeId)).filter((x): x is string => x !== undefined);
-      // fix_check selalu mengembalikan ringkasan board yang dicek; tanpa fix yang diterapkan bukan mutasi.
+      // fix_check always returns a summary of checked boards; without an applied fix it is not a mutation.
       if (!nodes.length) return undefined;
       boards = ids(data.boards) ?? [];
       break;
@@ -471,7 +471,7 @@ function mutationOf(tool: string, data: Record<string, unknown>): CallMutation |
   return { ...(boards.length ? { boards } : {}), ...(nodes.length ? { nodes } : {}) };
 }
 
-/** URL untuk target Activity: host + path saja (query, fragment, dan kredensial dibuang). */
+/** URL for the Activity target: host + path only (query, fragment and credentials dropped). */
 const urlTarget = (raw: string | undefined): string | undefined => {
   if (!raw) return undefined;
   try {
@@ -482,7 +482,7 @@ const urlTarget = (raw: string | undefined): string | undefined => {
   }
 };
 
-/** Argumen ringkas per tool dari body permintaan. */
+/** Short argument per tool from the request body. */
 function targetOf(tool: string, body: Record<string, unknown> | undefined): string | undefined {
   if (!body) return undefined;
   switch (tool) {
@@ -498,7 +498,7 @@ function targetOf(tool: string, body: Record<string, unknown> | undefined): stri
     case 'paste':
       return str(body.parentId);
     case 'import_url':
-      // Query/kredensial tidak dicatat di Activity (bisa memuat token sementara di URL bertanda tangan).
+      // Queries/credentials are not recorded in Activity (signed URLs can carry temporary tokens).
       return urlTarget(str(body.url));
     case 'layout_check':
     case 'fix_check':
@@ -543,7 +543,7 @@ function targetOf(tool: string, body: Record<string, unknown> | undefined): stri
   }
 }
 
-/** Lengkapi call dengan hasil respons AD-11. */
+/** Complete the call with the AD-11 response result. */
 function finish(call: ActivityCall, statusCode: number, json: unknown): ActivityCall {
   const body = obj(json);
   if (!body || body.ok !== true) {
@@ -560,8 +560,8 @@ function finish(call: ActivityCall, statusCode: number, json: unknown): Activity
   switch (call.tool) {
     case 'open_doc':
     case 'fix_comment':
-      // fix_comment: slug hasil bisa berbeda dari dokumen aktif sesi (slug eksplisit di body) — viewer memuat
-      // ulang dokumen yang benar lewat `revChange`.
+      // fix_comment: the result slug can differ from the session's active document (explicit slug in body) — the viewer
+      // reloads the right document through `revChange`.
       if (str(data.slug)) out.slug = str(data.slug);
       break;
     case 'execute': {
@@ -580,7 +580,7 @@ function finish(call: ActivityCall, statusCode: number, json: unknown): Activity
     }
     case 'undo':
     case 'redo': {
-      // spec-agent-undo: judul baris = label riwayat langkah ("Undo: …"), board tersentuh untuk muat ulang viewer.
+      // spec-agent-undo: row title = the step's history label ("Undo: …"), touched boards for viewer reload.
       const steps = Array.isArray(data.undone) ? data.undone : Array.isArray(data.redone) ? data.redone : [];
       const verb = call.tool === 'undo' ? 'Undo' : 'Redo';
       const first = str(obj(steps[0])?.description);
@@ -620,12 +620,12 @@ function finish(call: ActivityCall, statusCode: number, json: unknown): Activity
       if (Array.isArray(data.slugs)) out.description = `Move ${data.slugs.length} file${data.slugs.length === 1 ? '' : 's'} to ${str(obj(data.folder)?.name) ?? 'Files'}`;
       break;
     case 'rename_document':
-      // Dokumen aktif sesi ikut berganti slug; baris Activity menunjuk file dengan nama barunya.
+      // The session's active document changes slug too; the Activity row points at the file with its new name.
       if (out.slug !== undefined && out.slug === str(data.from) && str(data.slug)) out.slug = str(data.slug);
       break;
     case 'paste':
     case 'import_url': {
-      // Paste/impor agen: node baru dan board tersentuh, seperti execute.
+      // Agent paste/import: new nodes and touched boards, like execute.
       const created = ids(data.created);
       if (created) {
         out.created = created;
@@ -637,8 +637,8 @@ function finish(call: ActivityCall, statusCode: number, json: unknown): Activity
     }
     case 'get_selection':
     case 'set_selection': {
-      // Viewer menampilkan "… read your selection: {nama}" (agen-di-canvas story 3): dokumen yang benar-benar dibaca
-      // (fallback bisa berbeda dari dokumen aktif sesi), alamat primer (terakhir dipilih), dan jumlah alamat.
+      // The viewer shows "… read your selection: {name}" (agent-on-canvas story 3): the document actually read
+      // (the fallback can differ from the session's active document), the primary address (last selected), and the count.
       if (str(data.slug)) out.slug = str(data.slug);
       const addresses = Array.isArray(data.addresses) ? data.addresses.filter((a): a is string => typeof a === 'string') : undefined;
       if (addresses?.length) out.target = addresses[addresses.length - 1]!;
@@ -655,19 +655,19 @@ function finish(call: ActivityCall, statusCode: number, json: unknown): Activity
 export type ActivityHooksOptions = {
   sessions: Sessions;
   bus: ActivityBus;
-  /** Interval heartbeat SSE (default 15 dtk). */
+  /** SSE heartbeat interval (default 15 s). */
   heartbeatMs?: number;
   now?: () => number;
-  /** Dokumen yang difokuskan viewer: slug event `running` untuk `open_doc` tanpa slug. */
+  /** Document focused by the viewer: slug of the `running` event for `open_doc` without a slug. */
   focusedSlug?: () => string | undefined;
-  /** Stream terakhir jendela `origin` tertutup (jendela ditutup/di-reload): fokus jendela itu dibuang. */
+  /** The last stream of window `origin` closed (window closed/reloaded): that window's focus is dropped. */
   onViewerGone?: (origin: string) => void;
 };
 
 /**
- * Hook event (`preHandler`/`onSend`/`onResponse`) untuk route tool lama + route SSE `GET /viewer/events`.
- * Sesi tidak dikenal di `preHandler` → tidak ada event (handler menjawab 401). Event `running` selalu
- * dipasangkan: `onSend` menutupnya dari respons, `onResponse` menutup sisa (mis. koneksi putus) sebagai error.
+ * Event hooks (`preHandler`/`onSend`/`onResponse`) for old tool routes + the SSE route `GET /viewer/events`.
+ * Unknown session in `preHandler` → no event (the handler answers 401). A `running` event is always
+ * paired: `onSend` closes it from the response, `onResponse` closes leftovers (e.g. dropped connection) as errors.
  */
 export function registerActivityHooks(app: FastifyInstance, { sessions, bus, heartbeatMs = ACTIVITY_HEARTBEAT_MS, now = Date.now, focusedSlug, onViewerGone }: ActivityHooksOptions): void {
   const pending = new WeakMap<FastifyRequest, Pending>();
@@ -683,7 +683,7 @@ export function registerActivityHooks(app: FastifyInstance, { sessions, bus, hea
     const session = sessions.peek(req.headers[SESSION_HEADER]);
     if (!session) return;
     if (session.client === VIEWER_CLIENT) {
-      // Execute dari aplikasi (layer manual): tidak tampil di Activity, tetapi jendela lain perlu memuat ulang.
+      // Execute from the app (manual layers): not shown in Activity, but other windows need to reload.
       if (tool === 'execute' && session.activeSlug) {
         const origin = originOf(req.headers);
         const call: ActivityCall = { callId: '', session: publicSessionId(session.id), client: VIEWER_CLIENT, tool, status: 'running', startedAt: '' };
@@ -699,8 +699,8 @@ export function registerActivityHooks(app: FastifyInstance, { sessions, bus, hea
       if (description === undefined && editId) description = str(session.failed.get(editId)?.description);
       description = description?.trim() || undefined;
     }
-    // open_doc tanpa slug memakai dokumen fokus viewer (bila ada); dokumen baru baru diketahui di event selesai.
-    // fix_comment boleh membawa slug eksplisit (mailbox — agen menutup tanpa open_doc pada slug itu).
+    // open_doc without a slug uses the viewer's focused document (if any); a new document is only known in the done event.
+    // fix_comment may carry an explicit slug (mailbox — the agent closes it without open_doc on that slug).
     const slug = tool === 'open_doc' ? (str(body?.slug) ?? focusedSlug?.()) : tool === 'fix_comment' ? (str(body?.slug) ?? session.activeSlug) : session.activeSlug;
     const target = targetOf(tool, body);
     const t0 = now();
@@ -731,7 +731,7 @@ export function registerActivityHooks(app: FastifyInstance, { sessions, bus, hea
           const s = id ? sessions.byId(id) : undefined;
           if (s && s.client !== VIEWER_CLIENT) bus.emit({ type: 'session', session: sessionSnapshot(s) });
         } catch {
-          // payload bukan JSON: abaikan
+          // payload is not JSON: ignore
         }
       }
       return payload;
@@ -740,7 +740,7 @@ export function registerActivityHooks(app: FastifyInstance, { sessions, bus, hea
     if (!p || p.emitted) return payload;
     p.emitted = true;
     if (p.viewer) {
-      // Sesi viewer: hanya execute sukses yang dipancarkan, sebagai `change` jenis `edit`.
+      // Viewer session: only successful executes are emitted, as a `change` of kind `edit`.
       if (reply.statusCode !== 200 || typeof payload !== 'string') return payload;
       try {
         const body = obj(JSON.parse(payload));
@@ -750,7 +750,7 @@ export function registerActivityHooks(app: FastifyInstance, { sessions, bus, hea
           bus.change({ kind: 'edit', slug: p.viewer.slug, rev: data.rev, ...(boards ? { boards } : {}), ...(p.viewer.origin ? { origin: p.viewer.origin } : {}) });
         }
       } catch {
-        // payload bukan JSON: abaikan
+        // payload is not JSON: ignore
       }
       return payload;
     }
@@ -771,7 +771,7 @@ export function registerActivityHooks(app: FastifyInstance, { sessions, bus, hea
     return payload;
   });
 
-  // Jaring pengaman: request yang tidak melewati onSend (mis. klien memutus koneksi).
+  // Safety net: requests that skip onSend (e.g. the client drops the connection).
   app.addHook('onResponse', async (req) => {
     const p = pending.get(req);
     if (!p || p.emitted) return;
@@ -779,11 +779,11 @@ export function registerActivityHooks(app: FastifyInstance, { sessions, bus, hea
     if (p.viewer) return;
     bus.emit({
       type: 'call',
-      call: { ...p.call, status: 'error', durationMs: Math.max(0, Math.round(now() - p.t0)), error: { code: 'EXEC_ERROR', message: 'koneksi ditutup sebelum respons terkirim' } },
+      call: { ...p.call, status: 'error', durationMs: Math.max(0, Math.round(now() - p.t0)), error: { code: 'EXEC_ERROR', message: 'connection closed before the response was sent' } },
     });
   });
 
-  /** Stream SSE yang terbuka; ditutup saat server ditutup supaya `app.close()` tidak menggantung. */
+  /** Open SSE streams; closed when the server closes so `app.close()` does not hang. */
   const streams = new Set<ServerResponse>();
   app.addHook('preClose', async () => {
     for (const res of streams) res.end();
@@ -798,8 +798,8 @@ export function registerActivityHooks(app: FastifyInstance, { sessions, bus, hea
       'cache-control': 'no-cache, no-transform',
       connection: 'keep-alive',
       'x-content-type-options': 'nosniff',
-      // Proxy anti-buffering (spec-collab-cloud): tanpa ini reverse proxy (cloudflared/nginx) menahan
-      // stream SSE — viewer di balik tunnel tak menerima event apa pun.
+      // Anti-buffering proxy header (spec-collab-cloud): without it a reverse proxy (cloudflared/nginx) holds
+      // the SSE stream — a viewer behind a tunnel receives no events.
       'x-accel-buffering': 'no',
     });
     const write = (event: string, data: unknown) => {
@@ -814,7 +814,7 @@ export function registerActivityHooks(app: FastifyInstance, { sessions, bus, hea
     };
     write('hello', hello);
     streams.add(res);
-    // Origin jendela (`?origin=`, pola sama dengan header `x-lakar-origin`): umur fokus jendela = umur stream ini.
+    // Window origin (`?origin=`, same pattern as header `x-lakar-origin`): window focus lifetime = this stream's lifetime.
     const raw = (req.query as Record<string, unknown> | undefined)?.origin;
     const origin = typeof raw === 'string' && ORIGIN_PATTERN.test(raw) ? raw : undefined;
     const detachViewer = bus.attachViewer(origin);
