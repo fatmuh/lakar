@@ -1,24 +1,24 @@
-// Nilai panel Design (editor-canvas story 5): parsing teks kolom → nilai skema dan format nilai skema → teks kolom.
-// Murni (tanpa DOM/React) supaya bisa dites. Semantik mengikuti skema v3 dan render css.ts (AD-1, AD-5):
-// `lineHeight` px, `letterSpacing` pecahan em, warna hex `#RRGGBB[AA]`, padding 1/2/4 nilai.
+// Design panel values (editor-canvas story 5): parsing field text → schema value and formatting schema value → field text.
+// Pure (no DOM/React) so it can be tested. Semantics follow schema v3 and the css.ts render (AD-1, AD-5):
+// `lineHeight` px, `letterSpacing` fraction of em, hex colors `#RRGGBB[AA]`, padding of 1/2/4 values.
 
 export type TokenRef = { $token: string };
 
-/** Nilai berbentuk ref token `{$token: nama}` (AD-11). */
+/** Value in the form of a token ref `{$token: name}` (AD-11). */
 export const isTokenRef = (v: unknown): v is TokenRef =>
   typeof v === 'object' && v !== null && !Array.isArray(v) && typeof (v as { $token?: unknown }).$token === 'string';
 
-/** Bulatkan ke 2 desimal (tampilan dan hasil scrub). */
+/** Round to 2 decimals (display and scrub results). */
 export const round2 = (n: number) => Math.round(n * 100) / 100;
 
-/** Angka → teks kolom (maks 2 desimal, tanpa nol di belakang). */
+/** Number → field text (at most 2 decimals, no trailing zeros). */
 export const formatNumber = (n: number): string => String(round2(n));
 
 export type NumberRules = { min?: number; max?: number; int?: boolean };
 
 /**
- * Ekspresi aritmetika kolom angka seperti Figma (`100/2`, `8*3+4`, `-(10-4)`, `12px*2`): + − × ÷, kurung, minus
- * unary, desimal, satuan `px` boleh di tiap angka. Parser rekursif kecil tanpa `eval`; tak valid → undefined.
+ * Arithmetic expression in number fields like Figma (`100/2`, `8*3+4`, `-(10-4)`, `12px*2`): + − × ÷, parentheses, unary
+ * minus, decimals, a `px` unit allowed on each number. A small recursive parser without `eval`; invalid → undefined.
  */
 export function evalMath(text: string): number | undefined {
   const toks = text.replace(/px/gi, '').match(/\d+\.?\d*|\.\d+|[-+*/()]|\S/g);
@@ -64,7 +64,7 @@ export function evalMath(text: string): number | undefined {
   }
 }
 
-/** Teks kolom → angka. Menerima satuan `px` dan ekspresi aritmetika (`evalMath`). Kosong/tak valid/di luar batas → undefined. */
+/** Field text → number. Accepts the `px` unit and arithmetic expressions (`evalMath`). Empty/invalid/out of range → undefined. */
 export function parseNumber(text: string, rules: NumberRules = {}): number | undefined {
   const t = text.trim().replace(/px$/i, '').trim();
   const plain = /^[-+]?(\d+\.?\d*|\.\d+)$/.test(t);
@@ -80,7 +80,7 @@ export function parseNumber(text: string, rules: NumberRules = {}): number | und
 
 const clamp01 = (n: number) => Math.min(1, Math.max(0, n));
 
-/** `50%` / `50` → 0.5 (di-clamp 0–1). Tak valid → undefined. */
+/** `50%` / `50` → 0.5 (clamped 0–1). Invalid → undefined. */
 export function parsePercent(text: string): number | undefined {
   const n = parseNumber(text.trim().replace(/%$/, ''));
   return n === undefined ? undefined : clamp01(round2(n) / 100);
@@ -89,7 +89,7 @@ export function parsePercent(text: string): number | undefined {
 /** 0.5 → `50%`. */
 export const formatPercent = (unit: number): string => `${Math.round(unit * 100)}%`;
 
-/** Teks hex (3/6/8 digit, boleh tanpa `#`) → `#RRGGBB` / `#RRGGBBAA` huruf besar. */
+/** Hex text (3/6/8 digits, `#` optional) → uppercase `#RRGGBB` / `#RRGGBBAA`. */
 export function parseHex(text: string): string | undefined {
   const t = text.trim().replace(/^#/, '');
   if (!/^([0-9a-f]{3}|[0-9a-f]{6}|[0-9a-f]{8})$/i.test(t)) return undefined;
@@ -97,7 +97,7 @@ export function parseHex(text: string): string | undefined {
   return `#${full.toUpperCase()}`;
 }
 
-/** `#RRGGBB[AA]` → `{hex: 'RRGGBB', alpha: 0..1}`; bukan hex → undefined. */
+/** `#RRGGBB[AA]` → `{hex: 'RRGGBB', alpha: 0..1}`; not hex → undefined. */
 export function splitHex(color: unknown): { hex: string; alpha: number } | undefined {
   if (typeof color !== 'string' || !/^#[0-9a-f]{6}([0-9a-f]{2})?$/i.test(color)) return undefined;
   const hex = color.slice(1, 7).toUpperCase();
@@ -105,7 +105,7 @@ export function splitHex(color: unknown): { hex: string; alpha: number } | undef
   return { hex, alpha };
 }
 
-/** Hex 6 digit (dengan/tanpa `#`) + alpha → `#RRGGBB` (alpha 1) atau `#RRGGBBAA`. */
+/** 6-digit hex (with/without `#`) + alpha → `#RRGGBB` (alpha 1) or `#RRGGBBAA`. */
 export function joinHex(hex: string, alpha: number): string {
   const h = hex.replace(/^#/, '').slice(0, 6).toUpperCase();
   const a = clamp01(alpha);
@@ -113,18 +113,18 @@ export function joinHex(hex: string, alpha: number): string {
   return `#${h}${Math.round(a * 255).toString(16).padStart(2, '0').toUpperCase()}`;
 }
 
-/** Ganti bagian RGB warna, pertahankan byte alpha lama apa adanya (input 8 digit menang). */
+/** Replace the RGB part of a color, keeping the old alpha byte as is (8-digit input wins). */
 export function withHex(prev: unknown, nextHex: string): string {
   const next = parseHex(nextHex);
   if (!next) return nextHex;
   if (next.length === 9) return next;
-  // Byte alpha disalin, bukan dibangun ulang dari alpha terbulatkan (mis. 0x81 tidak boleh jadi 0x82).
+  // The alpha byte is copied, not rebuilt from the rounded alpha (e.g. 0x81 must not become 0x82).
   return typeof prev === 'string' && splitHex(prev) && prev.length === 9 ? `${next}${prev.slice(7, 9).toUpperCase()}` : next;
 }
 
 /**
- * Warna baru dari perubahan hex (alpha lama dipertahankan) atau alpha (RGB lama dipertahankan) terhadap warna
- * resolve `prev`; `prev` bukan hex (token tak ter-resolve, kosong) dianggap `#000000`. Hex tak valid → undefined.
+ * New color from a hex change (old alpha kept) or an alpha change (old RGB kept) against the resolved
+ * color `prev`; a non-hex `prev` (unresolved token, empty) counts as `#000000`. Invalid hex → undefined.
  */
 export function changeColor(prev: unknown, change: { hex?: string; alpha?: number }): string | undefined {
   if (change.hex !== undefined) return parseHex(change.hex) ? withHex(prev, change.hex) : undefined;
@@ -138,8 +138,8 @@ export type PaddingValue = Pad | [Pad, Pad] | [Pad, Pad, Pad, Pad];
 const TOKEN_TEXT = /^\$([a-z0-9][a-z0-9-]*(\.[a-z0-9][a-z0-9-]*)*)$/;
 
 /**
- * `8` | `8 16` | `8 16 8 16` (pemisah spasi/koma) → padding skema; `$nama` = ref token (bentuk tampil `formatPadding`,
- * jadi sisi bertoken tetap ref saat sisi lain diedit). 3 nilai/negatif/tak valid → undefined.
+ * `8` | `8 16` | `8 16 8 16` (space/comma separated) → schema padding; `$name` = token ref (the `formatPadding` display form,
+ * so a tokenized side stays a ref when another side is edited). 3 values/negative/invalid → undefined.
  */
 export function parsePadding(text: string): PaddingValue | undefined {
   const parts = text.trim().split(/[\s,]+/).filter(Boolean);
@@ -155,7 +155,7 @@ export function parsePadding(text: string): PaddingValue | undefined {
   return [v[0]!, v[1]!, v[2]!, v[3]!];
 }
 
-/** Padding skema → teks (`8 16`); token di dalam tuple → `$nama`. */
+/** Schema padding → text (`8 16`); tokens inside a tuple → `$name`. */
 export function formatPadding(v: unknown): string {
   const one = (x: unknown) => (typeof x === 'number' ? formatNumber(x) : isTokenRef(x) ? `$${x.$token}` : '0');
   if (Array.isArray(v)) return v.map(one).join(' ');
@@ -181,7 +181,7 @@ export function parseShadow(text: string, fallbackType: 'drop' | 'inner' = 'drop
   return { type, x: x!, y: y!, blur: blur!, ...(spread !== undefined ? { spread } : {}) };
 }
 
-/** Shadow → `Drop  0 8 24` (spread hanya bila ada dan bukan 0). */
+/** Shadow → `Drop  0 8 24` (spread only when present and not 0). */
 export function formatShadow(s: { type?: string | undefined; x?: unknown; y?: unknown; blur?: unknown; spread?: unknown }): string {
   const n = (v: unknown) => (typeof v === 'number' ? formatNumber(v) : '0');
   const label = s.type === 'inner' ? 'Inner' : 'Drop';
@@ -189,7 +189,7 @@ export function formatShadow(s: { type?: string | undefined; x?: unknown; y?: un
   return `${label}  ${n(s.x)} ${n(s.y)} ${n(s.blur)}${spread}`;
 }
 
-/** Nama bobot font untuk Select Weight. */
+/** Font weight names for the Weight Select. */
 export const WEIGHT_NAMES: Record<number, string> = {
   100: 'Thin',
   200: 'Extra Light',
@@ -202,7 +202,7 @@ export const WEIGHT_NAMES: Record<number, string> = {
   900: 'Black',
 };
 
-/** Persamaan dalam (JSON-like): dipakai untuk "Mixed" dan melewati patch tanpa perubahan. */
+/** Deep equality (JSON-like): used for "Mixed" and for skipping patches with no change. */
 export function sameValue(a: unknown, b: unknown): boolean {
   if (a === b) return true;
   if (typeof a !== 'object' || typeof b !== 'object' || a === null || b === null) return false;
@@ -216,7 +216,7 @@ export function sameValue(a: unknown, b: unknown): boolean {
   return ka.length === kb.length && ka.every((k) => sameValue((a as Record<string, unknown>)[k], (b as Record<string, unknown>)[k]));
 }
 
-/** Derajat rotasi → rentang −180…180 (seperti Figma), dibulatkan 2 desimal; 0 tetap 0 (bukan −0). */
+/** Rotation degrees → range −180…180 (like Figma), rounded to 2 decimals; 0 stays 0 (not −0). */
 export function normalizeDegrees(deg: number): number {
   const n = round2((((deg + 180) % 360) + 360) % 360 - 180);
   return n === 0 ? 0 : n === -180 ? 180 : n;

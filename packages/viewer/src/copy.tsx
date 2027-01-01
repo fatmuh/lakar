@@ -1,11 +1,11 @@
-// Salin ke clipboard + tombol Copy. Modul ringan (hanya `icons`) supaya bundle login web (AD-C10, halaman MCP)
-// bisa memakainya tanpa menarik `Connections.tsx`/`api.ts`/`activity.ts`. `Connections.tsx` me-re-export keduanya.
+// Copy to clipboard + Copy button. A light module (only `icons`) so the web login bundle (AD-C10, MCP page)
+// can use it without pulling in `Connections.tsx`/`api.ts`/`activity.ts`. `Connections.tsx` re-exports both.
 import { useState } from 'react';
 import { Icon } from './icons';
 
 /**
- * Salin teks: Clipboard API bila ada, selain itu textarea + `execCommand('copy')` (webview tanpa Clipboard API).
- * Gagal → melempar.
+ * Copy text: Clipboard API if present, otherwise textarea + `execCommand('copy')` (webviews without the Clipboard API).
+ * Failure → throws.
  */
 export async function copyText(text: string): Promise<void> {
   if (navigator.clipboard?.writeText) {
@@ -13,7 +13,7 @@ export async function copyText(text: string): Promise<void> {
       await navigator.clipboard.writeText(text);
       return;
     } catch {
-      // jatuh ke cara lama di bawah
+      // fall back to the old way below
     }
   }
   const ta = document.createElement('textarea');
@@ -25,10 +25,10 @@ export async function copyText(text: string): Promise<void> {
   ta.select();
   const ok = document.execCommand('copy');
   ta.remove();
-  if (!ok) throw new Error('clipboard tidak tersedia');
+  if (!ok) throw new Error('clipboard not available');
 }
 
-/** Tombol Copy kecil; `onFail` dipanggil bila clipboard tidak tersedia (mis. untuk menyeleksi teks agar disalin manual). */
+/** Small Copy button; `onFail` is called when the clipboard is unavailable (e.g. to select the text for manual copying). */
 export function CopyButton({ text, label = 'Copy', className = '', onFail }: { text: string; label?: string; className?: string; onFail?: () => void }) {
   const [copied, setCopied] = useState(false);
   const copy = async () => {
@@ -37,7 +37,7 @@ export function CopyButton({ text, label = 'Copy', className = '', onFail }: { t
       setCopied(true);
       setTimeout(() => setCopied(false), 1500);
     } catch {
-      // clipboard tidak tersedia: teks tetap terlihat dan bisa diseleksi manual
+      // clipboard unavailable: the text stays visible and can be selected by hand
       onFail?.();
     }
   };

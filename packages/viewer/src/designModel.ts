@@ -1,31 +1,31 @@
-// Model panel Design (editor-canvas story 5): kelompok properti per tipe node, nilai gabungan seleksi ("Mixed"), dan
-// pembangun op `update` untuk route ops viewer (AD-7). Murni: masukan = node tersimpan (ref token utuh) + pasangan
-// ter-resolve (AD-10); keluaran = DocOp[] tanpa op untuk node yang nilainya tidak berubah. Patch hanya memakai
-// properti skema v3 (AD-1, AD-13); `null` menghapus properti opsional (core `update`).
+// Design panel model (editor-canvas story 5): property groups per node type, combined selection values ("Mixed"), and
+// `update` op builders for the viewer ops route (AD-7). Pure: input = stored node (token refs intact) + resolved
+// counterpart (AD-10); output = DocOp[] with no op for nodes whose value does not change. Patches use only
+// schema v3 properties (AD-1, AD-13); `null` removes an optional property (core `update`).
 import { GRID_TRACKS_MAX, STROKE_DASH_MAX, STROKE_MITERLIMIT_MAX, type DocOp } from '@lakar/schema';
 import { isTokenRef, joinHex, parseNumber, round2, sameValue, splitHex, withHex } from './designValues.js';
 
 export type Raw = Record<string, unknown>;
 export type ParentLayout = 'row' | 'column' | 'grid' | 'none';
 
-/** Satu node terpilih untuk panel Design. */
+/** One selected node for the Design panel. */
 export type DesignTarget = {
   id: string;
   type: string;
   name: string;
   /** Node tersimpan (ref `{$token}` utuh). */
   stored: Raw;
-  /** Node yang sama dari `resolveDocument` (nilai token mode aktif); sama dengan `stored` bila tidak tersedia. */
+  /** The same node from `resolveDocument` (active mode token values); same as `stored` when unavailable. */
   resolved: Raw;
-  /** Layout induk; undefined untuk board. */
+  /** Parent layout; undefined for a board. */
   parentLayout: ParentLayout | undefined;
-  /** Ukuran terukur DOM live (koordinat desain). */
+  /** Measured live DOM size (design coordinates). */
   measured?: { w: number; h: number } | undefined;
-  /** Mode tema efektif board pemilik (`themeMode` ?? mode pertama; AD-11): nilai token di picker dan detach. */
+  /** Effective theme mode of the owning board (`themeMode` ?? first mode; AD-11): token values in the picker and detach. */
   mode?: string | undefined;
   /**
-   * Entri override instance terluar untuk alamat ini (epic komponen story 4): ada untuk akar instance dan isi instance
-   * (alamat komposit), `stored` = node efektif. Override Marker dan Reset membacanya.
+   * Outermost instance override entry for this address (component epic story 4): present for instance roots and instance
+   * contents (composite address), `stored` = effective node. Override Marker and Reset read it.
    */
   overrides?: Readonly<Record<string, unknown>> | undefined;
 };
@@ -33,8 +33,8 @@ export type DesignTarget = {
 export type Group = 'position' | 'autoLayout' | 'typography' | 'icon' | 'appearance' | 'fill' | 'stroke' | 'effects';
 
 /**
- * Kelompok per tipe (urutan tampil, spec-design-panel-figma). `appearance` = Opacity + Blend + Radius; kontrol
- * Radius sendiri hanya tampil bila semua target termasuk RADIUS_TYPES (frame/rect — satu-satunya yang punya
+ * Groups per type (display order, spec-design-panel-figma). `appearance` = Opacity + Blend + Radius; the Radius
+ * control itself only shows when all targets are in RADIUS_TYPES (frame/rect — the only ones with
  * `radius` di skema). Text has no stroke; its `fills` (v26, gradient text) paint the letters instead of `color`.
  */
 export const RADIUS_TYPES: ReadonlySet<string> = new Set(['frame', 'rect']);
@@ -49,7 +49,7 @@ const GROUPS: Record<string, readonly Group[]> = {
 };
 const ORDER: readonly Group[] = ['position', 'autoLayout', 'typography', 'icon', 'appearance', 'fill', 'stroke', 'effects'];
 
-/** Kelompok yang berlaku untuk semua node terpilih. */
+/** Groups that apply to all selected nodes. */
 export function designGroups(targets: readonly DesignTarget[]): Group[] {
   if (targets.length === 0) return [];
   return ORDER.filter((g) => targets.every((t) => (GROUPS[t.type] ?? []).includes(g)));
@@ -57,7 +57,7 @@ export function designGroups(targets: readonly DesignTarget[]): Group[] {
 
 export type FieldState = { mixed: true } | { mixed: false; value: unknown; resolved: unknown };
 
-/** Nilai gabungan: sama di semua node → nilai tersimpan + resolve (node pertama); beda → mixed. */
+/** Combined value: equal on all nodes → stored value + resolved (first node); different → mixed. */
 export function readField(targets: readonly DesignTarget[], get: (n: Raw) => unknown): FieldState {
   const first = targets[0];
   if (!first) return { mixed: false, value: undefined, resolved: undefined };
@@ -67,8 +67,8 @@ export function readField(targets: readonly DesignTarget[], get: (n: Raw) => unk
 }
 
 /**
- * Nilai baru dari kolom sama dengan nilai resolve sebuah ref token → tidak ada perubahan (ref dipertahankan);
- * selain itu nilai baru (literal, detach AD-11).
+ * A new field value equal to the resolved value of a token ref → no change (the ref is kept);
+ * otherwise a new value (literal, detach AD-11).
  */
 export function keepsToken(state: FieldState, next: unknown): boolean {
   return !state.mixed && isTokenRef(state.value) && sameValue(state.resolved, next);
@@ -76,7 +76,7 @@ export function keepsToken(state: FieldState, next: unknown): boolean {
 
 export type Patch = Record<string, unknown>;
 
-/** Op `update` per node dari `patchFor`; kunci yang nilainya sudah sama dilewati, node tanpa perubahan tanpa op. */
+/** `update` op per node from `patchFor`; keys whose value is already the same are skipped, unchanged nodes get no op. */
 export function opsFor(targets: readonly DesignTarget[], patchFor: (t: DesignTarget) => Patch | undefined): DocOp[] {
   const ops: DocOp[] = [];
   for (const t of targets) {
@@ -94,20 +94,20 @@ export function opsFor(targets: readonly DesignTarget[], patchFor: (t: DesignTar
   return ops;
 }
 
-/** Satu properti sama untuk semua node. */
+/** One property, the same for all nodes. */
 export const setProp = (targets: readonly DesignTarget[], key: string, value: unknown): DocOp[] => opsFor(targets, () => ({ [key]: value }));
 
 /** Deskripsi entri History: `Change width` / `Change width on 3 layers`. */
 export const describeEdit = (label: string, n: number) => (n > 1 ? `${label} on ${n} layers` : label);
 
 // ---------------------------------------------------------------------------
-// Posisi & ukuran
+// Position & size
 // ---------------------------------------------------------------------------
 
 export type Sizing = 'fixed' | 'hug' | 'fill';
 export type Axis = 'width' | 'height';
 
-/** Mode sizing nilai tersimpan; ketiadaan = hug (render layout.ts: ukuran konten sendiri), kecuali board (angka, atau tinggi `'hug'` sejak v8). */
+/** Sizing mode of a stored value; absent = hug (render layout.ts: own content size), except boards (a number, or height `'hug'` since v8). */
 export function sizingMode(type: string, v: unknown): Sizing {
   if (v === 'hug' || v === 'fill') return v;
   if (v === undefined && type !== 'board') return 'hug';
@@ -120,7 +120,7 @@ export function readSizing(targets: readonly DesignTarget[], axis: Axis): Sizing
   return modes.size === 1 ? [...modes][0] : undefined;
 }
 
-/** Ganti mode sizing: hug/fill langsung; fixed = ukuran terukur dibulatkan (angka tersimpan tetap). */
+/** Change sizing mode: hug/fill directly; fixed = measured size rounded (a stored number stays). */
 export function setSizing(targets: readonly DesignTarget[], axis: Axis, mode: Sizing): DocOp[] {
   return opsFor(targets, (t) => {
     if (mode !== 'fixed') return { [axis]: mode };
@@ -132,8 +132,8 @@ export function setSizing(targets: readonly DesignTarget[], axis: Axis, mode: Si
 }
 
 /**
- * Layout induk untuk `DesignTarget.parentLayout`, sejajar dengan core `implicitAbsolute` dan render layout.ts: board
- * = kolom (anak flow), frame tanpa `layout`/`none` = none (anak absolute), row/column apa adanya; node board → undefined.
+ * Parent layout for `DesignTarget.parentLayout`, matching core `implicitAbsolute` and render layout.ts: board
+ * = column (flow children), frame without `layout`/`none` = none (absolute children), row/column as is; board node → undefined.
  */
 export function parentLayoutOf(type: string, parent: Raw | undefined): ParentLayout | undefined {
   if (type === 'board') return undefined;
@@ -141,7 +141,7 @@ export function parentLayoutOf(type: string, parent: Raw | undefined): ParentLay
   return parent?.layout === 'row' || parent?.layout === 'column' || parent?.layout === 'grid' ? parent.layout : 'none';
 }
 
-/** X/Y bisa diedit: board, node absolute, atau anak frame `none` (core menambah `position` lewat implicitAbsolute). */
+/** X/Y is editable: a board, an absolute node, or a child of a `none` frame (core adds `position` through implicitAbsolute). */
 export const canEditXY = (t: DesignTarget) => t.type === 'board' || t.stored.position === 'absolute' || t.parentLayout === 'none';
 
 // ---------------------------------------------------------------------------
@@ -152,10 +152,10 @@ export const canEditXY = (t: DesignTarget) => t.type === 'board' || t.stored.pos
 export const layoutOf = (n: Raw) => (n.layout === 'row' || n.layout === 'column' || n.layout === 'grid' ? n.layout : 'none');
 
 /**
- * Ganti arah layout. Keluar dari grid menghapus `columnGap`/`rowGap`: di flex keduanya tetap berlaku (CSS) tetapi
- * panel flex hanya menampilkan Gap, jadi tanpa ini Gap tertimpa nilai yang tidak terlihat. Template track dipertahankan.
- * Keluar dari flex (ke grid/none) juga menghapus `wrap` (v9): properti itu hanya bermakna di row/column dan panel
- * menyembunyikannya di luar flex, jadi tidak boleh tersimpan sebagai nilai tak terlihat.
+ * Change layout direction. Leaving grid removes `columnGap`/`rowGap`: in flex both still apply (CSS) but the
+ * flex panel only shows Gap, so without this Gap is overridden by an invisible value. Track templates are kept.
+ * Leaving flex (to grid/none) also removes `wrap` (v9): that property only means something in row/column and the panel
+ * hides it outside flex, so it must not stay stored as an invisible value.
  */
 export const setLayout = (targets: readonly DesignTarget[], layout: ParentLayout | null) =>
   opsFor(targets, (t) => ({
@@ -166,30 +166,30 @@ export const setLayout = (targets: readonly DesignTarget[], layout: ParentLayout
 
 export { GRID_TRACKS_MAX };
 
-/** Teks kolom Columns → jumlah 1..GRID_TRACKS_MAX (dibulatkan); 0/teks tak valid → undefined (batal). */
+/** Columns field text → count 1..GRID_TRACKS_MAX (rounded); 0/invalid text → undefined (cancel). */
 export const parseColumnCount = (text: string) => parseNumber(text, { int: true, min: 1, max: GRID_TRACKS_MAX });
-/** Teks kolom Rows → jumlah 0..GRID_TRACKS_MAX; kosong = 0 (hapus template, "Auto"). */
+/** Rows field text → count 0..GRID_TRACKS_MAX; empty = 0 (remove template, "Auto"). */
 export const parseRowCount = (text: string) => (text.trim() === '' ? 0 : parseNumber(text, { int: true, min: 0, max: GRID_TRACKS_MAX }));
-/** Nilai Rows → teks kolom: 0 (tanpa template) ditampilkan kosong dengan placeholder "Auto". */
+/** Rows value → field text: 0 (no template) shows empty with placeholder "Auto". */
 export const formatRowCount = (v: unknown) => (typeof v === 'number' && v > 0 ? String(v) : '');
 
 /**
- * Gap sumbu yang tampil di panel grid: `columnGap`/`rowGap`, lalu `gap` bila ≥ 0 (gap negatif diabaikan render grid).
+ * Axis gap shown in the grid panel: `columnGap`/`rowGap`, then `gap` if ≥ 0 (grid render ignores negative gaps).
  */
 export const axisGapOf = (n: Raw, key: 'columnGap' | 'rowGap') => n[key] ?? (typeof n.gap === 'number' && n.gap < 0 ? 0 : n.gap) ?? 0;
 
 export type TrackAxis = 'gridTemplateColumns' | 'gridTemplateRows';
-/** Track tambahan saat jumlah dinaikkan: kolom `1fr`, baris `auto`. */
+/** Track added when the count goes up: column `1fr`, row `auto`. */
 const TRACK_DEFAULT: Record<TrackAxis, unknown> = { gridTemplateColumns: { fr: 1 }, gridTemplateRows: 'auto' };
 
 const tracksOf = (n: Raw, axis: TrackAxis): unknown[] => (Array.isArray(n[axis]) ? (n[axis] as unknown[]) : []);
 
-/** Jumlah track tersimpan (0 = tanpa template). */
+/** Stored track count (0 = no template). */
 export const trackCount = (n: Raw, axis: TrackAxis) => tracksOf(n, axis).length;
 
 /**
- * Ubah jumlah track: track awal dipertahankan, sisanya ditambah default (kolom `{fr:1}`, baris `'auto'`); 0 menghapus
- * template (`null`). Di luar 0..GRID_TRACKS_MAX atau bukan integer → tanpa op.
+ * Change the track count: first tracks are kept, the rest get the default (column `{fr:1}`, row `'auto'`); 0 removes the
+ * template (`null`). Outside 0..GRID_TRACKS_MAX or not an integer → no op.
  */
 export function setTrackCount(targets: readonly DesignTarget[], axis: TrackAxis, count: number): DocOp[] {
   if (!Number.isInteger(count) || count < 0 || count > GRID_TRACKS_MAX) return [];
@@ -201,7 +201,7 @@ export function setTrackCount(targets: readonly DesignTarget[], axis: TrackAxis,
   });
 }
 
-/** Masuk mode grid: `layout:'grid'` + kolom `{fr:1}` sebanyak min(max(anak, 1), 3) bila template kolom belum ada. `wrap` (hanya flex) dihapus. */
+/** Enter grid mode: `layout:'grid'` + `{fr:1}` columns, min(max(children, 1), 3) of them, when there is no column template. `wrap` (flex only) is removed. */
 export function enterGrid(targets: readonly DesignTarget[]): DocOp[] {
   return opsFor(targets, (t) => {
     if (tracksOf(t.stored, 'gridTemplateColumns').length) return { layout: 'grid', wrap: null };
@@ -210,10 +210,10 @@ export function enterGrid(targets: readonly DesignTarget[]): DocOp[] {
   });
 }
 
-/** Sumbu padding panel: 'h' = kiri/kanan, 'v' = atas/bawah. */
+/** Panel padding axis: 'h' = left/right, 'v' = top/bottom. */
 export type PadAxis = 'h' | 'v';
 
-/** Padding tersimpan → 4 sisi [atas, kanan, bawah, kiri]; angka = semua sisi; [v,h] = shorthand CSS. */
+/** Stored padding → 4 sides [top, right, bottom, left]; number = all sides; [v,h] = CSS shorthand. */
 export function paddingEdges(v: unknown): unknown[] {
   if (Array.isArray(v)) {
     if (v.length === 4) return [...v];
@@ -222,7 +222,7 @@ export function paddingEdges(v: unknown): unknown[] {
   return [v ?? 0, v ?? 0, v ?? 0, v ?? 0];
 }
 
-/** Tulis ulang tuple sisi menjadi bentuk skema minimal: semua sama → angka; [v,h] → array 2; selain itu array 4. */
+/** Rewrite the side tuple into the smallest schema form: all equal → number; [v,h] → array of 2; otherwise array of 4. */
 const padTuple = (e: unknown[]): unknown => {
   if (e.every((x) => sameValue(x, e[0]))) return e[0];
   if (sameValue(e[0], e[2]) && sameValue(e[1], e[3])) return [e[0], e[1]];
@@ -230,8 +230,8 @@ const padTuple = (e: unknown[]): unknown => {
 };
 
 /**
- * FieldState sumbu padding (kolom Pad H/V, spec-design-panel-figma): kedua sisi sumbu pada satu node beda, atau
- * nilai sumbu beda antar node → mixed. Ref token pada salah satu sisi ikut terbaca (ditampilkan apa adanya).
+ * FieldState of a padding axis (Pad H/V fields, spec-design-panel-figma): the two sides of the axis differ on one node, or
+ * the axis values differ between nodes → mixed. A token ref on one side is read too (shown as is).
  */
 export function paddingAxisState(targets: readonly DesignTarget[], axis: PadAxis): FieldState {
   const idx: [number, number] = axis === 'h' ? [1, 3] : [0, 2];
@@ -247,10 +247,10 @@ export function paddingAxisState(targets: readonly DesignTarget[], axis: PadAxis
   return { mixed: false, value: vals[0]!.value, resolved: res.same ? res.value : vals[0]!.value };
 }
 
-/** Sisi padding tunggal (indeks tuple [t,r,b,l]) untuk kolom mode Independent. */
+/** Single padding side (tuple index [t,r,b,l]) for the Independent mode fields. */
 export const paddingEdgeOf = (n: Raw, i: number): unknown => paddingEdges(n.padding)[i];
 
-/** Ubah kedua sisi satu sumbu padding (sisi lain dipertahankan), lalu normalisasi tuple. */
+/** Change both sides of one padding axis (the other sides are kept), then normalize the tuple. */
 export function setPaddingAxis(targets: readonly DesignTarget[], axis: PadAxis, value: unknown): DocOp[] {
   const idx: [number, number] = axis === 'h' ? [1, 3] : [0, 2];
   return opsFor(targets, (t) => {
@@ -261,7 +261,7 @@ export function setPaddingAxis(targets: readonly DesignTarget[], axis: PadAxis, 
   });
 }
 
-/** Ubah satu sisi padding (tuple 4), lalu normalisasi. */
+/** Change one padding side (tuple of 4), then normalize. */
 export function setPaddingEdge(targets: readonly DesignTarget[], index: number, value: unknown): DocOp[] {
   return opsFor(targets, (t) => {
     const e = paddingEdges(t.stored.padding);
@@ -280,7 +280,7 @@ export const FILL_DEFAULT = '#D9D9D9';
 
 const fillsOf = (n: Raw): FillLike[] => (Array.isArray(n.fills) ? (n.fills as FillLike[]) : []);
 
-/** Baris fill urut tampil: atas = lapisan teratas = indeks terakhir (render: `fills[0]` paling bawah). */
+/** Fill rows in display order: top = topmost layer = last index (render: `fills[0]` is at the bottom). */
 export function fillRows(t: DesignTarget): FillRow[] {
   const s = fillsOf(t.stored);
   const r = fillsOf(t.resolved);
@@ -295,7 +295,7 @@ export const addFill = (targets: readonly DesignTarget[]) =>
 export const removeFill = (targets: readonly DesignTarget[], index: number) =>
   opsFor(targets, (t) => withFills(fillsOf(t.stored).filter((_, i) => i !== index)));
 
-/** Pindah fill indeks `from` ke indeks `to` (indeks array tersimpan). */
+/** Move the fill at index `from` to index `to` (stored array indices). */
 export function moveFill(targets: readonly DesignTarget[], from: number, to: number): DocOp[] {
   return opsFor(targets, (t) => {
     const f = [...fillsOf(t.stored)];
@@ -306,7 +306,7 @@ export function moveFill(targets: readonly DesignTarget[], from: number, to: num
   });
 }
 
-/** Ganti fill indeks `index` lewat `edit(fill, resolved)`. */
+/** Replace the fill at index `index` through `edit(fill, resolved)`. */
 export function editFill(targets: readonly DesignTarget[], index: number, edit: (fill: FillLike, resolved: FillLike) => FillLike | undefined): DocOp[] {
   return opsFor(targets, (t) => {
     const s = fillsOf(t.stored);
@@ -318,17 +318,17 @@ export function editFill(targets: readonly DesignTarget[], index: number, edit: 
   });
 }
 
-/** Seleksi dengan fills berbeda: ganti semuanya dengan satu solid (baris "Mixed"). */
+/** Selection with different fills: replace them all with one solid (the "Mixed" row). */
 export const setAllFills = (targets: readonly DesignTarget[], fills: FillLike[] | null) => opsFor(targets, () => ({ fills }));
 
-/** Warna solid baru dari teks hex: alpha lama dipertahankan (dari nilai resolve bila tersimpan sebagai token). */
+/** New solid color from hex text: the old alpha is kept (from the resolved value when stored as a token). */
 export function solidColor(fill: FillLike, resolved: FillLike, hexText: string): FillLike | undefined {
   if (fill.type !== 'solid') return undefined;
   const next = withHex(resolved.color, hexText);
   return next.startsWith('#') && splitHex(next) ? { ...fill, color: next } : undefined;
 }
 
-/** Alpha solid (0–1) pada warna resolve. */
+/** Solid alpha (0–1) of a resolved color. */
 export function solidAlpha(fill: FillLike, resolved: FillLike, alpha: number): FillLike | undefined {
   const c = splitHex(resolved.color);
   if (fill.type !== 'solid' || !c) return undefined;
@@ -338,7 +338,7 @@ export function solidAlpha(fill: FillLike, resolved: FillLike, alpha: number): F
 export type PaintKind = 'solid' | 'linear' | 'radial';
 type Stop = { offset: number; color: unknown };
 
-/** Konversi jenis fill dengan mempertahankan warna: solid → gradien (warna → warna transparan), gradien → solid (stop pertama). */
+/** Convert the fill kind keeping the color: solid → gradient (color → transparent color), gradient → solid (first stop). */
 export function convertFill(fill: FillLike, resolved: FillLike, kind: PaintKind): FillLike | undefined {
   if (fill.type === kind) return undefined;
   const stops = (Array.isArray(fill.stops) ? fill.stops : undefined) as Stop[] | undefined;
@@ -361,7 +361,7 @@ export function convertFill(fill: FillLike, resolved: FillLike, kind: PaintKind)
   return kind === 'linear' ? { type: 'linear', angle: typeof fill.angle === 'number' ? fill.angle : 180, stops: nextStops, ...keep } : { type: 'radial', stops: nextStops, ...keep };
 }
 
-/** Ubah satu stop gradien: warna (teks hex, alpha dipertahankan) dan/atau offset 0–1 (di-clamp). */
+/** Change one gradient stop: color (hex text, alpha kept) and/or offset 0–1 (clamped). */
 export function editStop(fill: FillLike, resolved: FillLike, k: number, change: { hex?: string; offset?: number }): FillLike | undefined {
   const stops = Array.isArray(fill.stops) ? (fill.stops as Stop[]) : undefined;
   const rs = Array.isArray(resolved.stops) ? (resolved.stops as Stop[]) : stops;
@@ -390,7 +390,7 @@ export const addStroke = (targets: readonly DesignTarget[]) =>
 
 export const removeStroke = (targets: readonly DesignTarget[]) => setProp(targets, 'stroke', null);
 
-/** Gabungkan perubahan ke stroke tiap node (node tanpa stroke mendapat default + perubahan). */
+/** Merge changes into each node's stroke (a node without stroke gets the default + changes). */
 export function setStroke(targets: readonly DesignTarget[], change: Raw): DocOp[] {
   return opsFor(targets, (t) => ({ stroke: { ...((t.stored.stroke as Raw | undefined) ?? STROKE_DEFAULT), ...change } }));
 }
@@ -403,7 +403,7 @@ export const setStrokeStyle = (targets: readonly DesignTarget[], style: string):
     return { stroke: style === 'solid' ? rest : { ...rest, style } };
   });
 
-/** Warna stroke baru dari teks hex (alpha dipertahankan). */
+/** New stroke color from hex text (alpha kept). */
 export function strokeColor(targets: readonly DesignTarget[], hexText: string): DocOp[] {
   return opsFor(targets, (t) => {
     const s = t.stored.stroke as Raw | undefined;
@@ -413,15 +413,15 @@ export function strokeColor(targets: readonly DesignTarget[], hexText: string): 
   });
 }
 
-/** Sisi aktif stroke (ketiadaan `sides` = semua). */
+/** Active stroke sides (no `sides` = all). */
 export const strokeSides = (stroke: unknown): Side[] => {
   const s = (stroke as Raw | undefined)?.sides;
   return Array.isArray(s) ? SIDES.filter((x) => s.includes(x)) : [...SIDES];
 };
 
 /**
- * Nyala/matikan satu sisi; sisi terakhir tidak bisa dimatikan; semua sisi aktif → `sides` dihapus. Sisi baru dihitung
- * dari node primer (terakhir) lalu dipasang ke semua node, sehingga seleksi bersisi campuran menyatu.
+ * Toggle one side; the last side cannot be turned off; all sides active → `sides` removed. The new sides are computed
+ * from the primary (last) node then applied to all nodes, so a selection with mixed sides converges.
  */
 export function toggleSide(targets: readonly DesignTarget[], side: Side): DocOp[] {
   const primary = targets[targets.length - 1]?.stored.stroke;
@@ -437,28 +437,28 @@ export function toggleSide(targets: readonly DesignTarget[], side: Side): DocOp[
 }
 
 // ---------------------------------------------------------------------------
-// Vektor (epic paste-vektor story 2, AD-14; desain J7AmQi/S8w37): fill rule, cap, join, dash, miter pada path
+// Vector (paste-vector epic story 2, AD-14; design J7AmQi/S8w37): fill rule, cap, join, dash, miter on a path
 // ---------------------------------------------------------------------------
 
-/** Kontrol vektor tampil hanya bila semua node terpilih adalah path. */
+/** Vector controls show only when all selected nodes are paths. */
 export const isVectorSelection = (targets: readonly DesignTarget[]) => targets.length > 0 && targets.every((t) => t.type === 'path');
 
-/** Nilai bawaan SVG/render yang ditampilkan bila properti belum diisi. */
+/** SVG/render defaults shown when a property is not set. */
 export const VECTOR_DEFAULTS = { fillRule: 'nonzero', strokeLinecap: 'butt', strokeLinejoin: 'miter', strokeMiterlimit: 4 } as const;
 export type VectorProp = 'fillRule' | 'strokeLinecap' | 'strokeLinejoin' | 'strokeDasharray' | 'strokeMiterlimit';
 export const DASH_MAX = STROKE_DASH_MAX;
 export const MITER_MAX = STROKE_MITERLIMIT_MAX;
 
-/** Nilai vektor node atau bawaannya (untuk tampilan). */
+/** Node vector value or its default (for display). */
 export const vectorValue = (n: Raw, key: Exclude<VectorProp, 'strokeDasharray'>): unknown => n[key] ?? VECTOR_DEFAULTS[key];
 
-/** Tulis satu properti vektor ke semua path terpilih (`null` = hapus). */
+/** Write one vector property to all selected paths (`null` = remove). */
 export const setVector = (targets: readonly DesignTarget[], key: VectorProp, value: unknown): DocOp[] =>
   opsFor(targets, (t) => (t.type === 'path' ? { [key]: value } : undefined));
 
 /**
- * Teks Dash → `strokeDasharray`: angka ≥ 0 dipisah spasi/koma (maks 16). Kosong, `none`, atau semua 0 → `null`
- * (garis utuh, properti dihapus). Tidak valid → undefined.
+ * Dash text → `strokeDasharray`: numbers ≥ 0 separated by spaces/commas (max 16). Empty, `none`, or all 0 → `null`
+ * (solid line, property removed). Invalid → undefined.
  */
 export function parseDash(text: string): number[] | null | undefined {
   const t = text.trim();
@@ -470,10 +470,10 @@ export function parseDash(text: string): number[] | null | undefined {
   return (nums as number[]).every((n) => n === 0) ? null : (nums as number[]);
 }
 
-/** `strokeDasharray` → teks Dash (`4 2`); tidak diisi → kosong. */
+/** `strokeDasharray` → Dash text (`4 2`); unset → empty. */
 export const formatDash = (v: unknown): string => (Array.isArray(v) ? v.map((n) => String(round2(Number(n)))).join(' ') : '');
 
-/** Teks Miter → `strokeMiterlimit` (1..100). */
+/** Miter text → `strokeMiterlimit` (1..100). */
 export const parseMiter = (text: string) => parseNumber(text, { min: 1, max: MITER_MAX });
 
 // ---------------------------------------------------------------------------
@@ -482,13 +482,13 @@ export const parseMiter = (text: string) => parseNumber(text, { min: 1, max: MIT
 
 export const CORNERS = ['TL', 'TR', 'BR', 'BL'] as const;
 
-/** Radius tersimpan → 4 sudut (TL, TR, BR, BL); ketiadaan = 0. */
+/** Stored radius → 4 corners (TL, TR, BR, BL); absent = 0. */
 export function radiusCorners(v: unknown): unknown[] {
   if (Array.isArray(v) && v.length === 4) return [...v];
   return [v ?? 0, v ?? 0, v ?? 0, v ?? 0];
 }
 
-/** Nilai kolom All: angka/token tunggal, atau tuple yang keempat sudutnya sama. */
+/** All field value: a single number/token, or a tuple with four equal corners. */
 export function radiusAll(v: unknown): { mixed: true } | { mixed: false; value: unknown } {
   const c = radiusCorners(v);
   return c.every((x) => sameValue(x, c[0])) ? { mixed: false, value: c[0] } : { mixed: true };
@@ -496,7 +496,7 @@ export function radiusAll(v: unknown): { mixed: true } | { mixed: false; value: 
 
 export const setRadiusAll = (targets: readonly DesignTarget[], value: unknown) => setProp(targets, 'radius', value);
 
-/** Ubah satu sudut: radius tiap node jadi tuple 4. */
+/** Change one corner: each node's radius becomes a tuple of 4. */
 export function setRadiusCorner(targets: readonly DesignTarget[], corner: number, value: unknown): DocOp[] {
   return opsFor(targets, (t) => {
     const c = radiusCorners(t.stored.radius);
@@ -513,12 +513,12 @@ export const SHADOW_DEFAULT = { type: 'drop', x: 0, y: 4, blur: 12, color: '#000
 const shadowsOf = (n: Raw): Raw[] => (Array.isArray(n.shadows) ? (n.shadows as Raw[]) : []);
 const withShadows = (s: Raw[]): Patch => ({ shadows: s.length ? s : null });
 
-/** Jenis efek daftar (spec-design-panel-figma): dua jenis shadow + blur layer + blur latar. */
+/** Effect list kinds (spec-design-panel-figma): two shadow kinds + layer blur + background blur. */
 export type EffectKind = 'drop' | 'inner' | 'blur' | 'backdropBlur';
-/** Baris efek satu node: shadow menyertakan indeks array; skalar blur/backdropBlur tidak berindeks. */
+/** One effect row of a node: a shadow carries its array index; the blur/backdropBlur scalars have none. */
 export type EffectRow = { kind: 'drop' | 'inner'; index: number; shadow: Raw; resolved: Raw } | { kind: 'blur' | 'backdropBlur'; value: unknown; resolved: unknown };
 
-/** Jenis baris efek yang sudah dipakai node (untuk menonaktifkan duplikat skalar di menu "+"). */
+/** Effect row kinds already used by the node (to disable duplicate scalars in the "+" menu). */
 export const effectKindsOf = (n: Raw): Set<EffectKind> => {
   const k = new Set<EffectKind>();
   for (const s of shadowsOf(n)) k.add(s.type === 'inner' ? 'inner' : 'drop');
@@ -530,7 +530,7 @@ export const effectKindsOf = (n: Raw): Set<EffectKind> => {
 export const addShadow = (targets: readonly DesignTarget[], type: 'drop' | 'inner' = 'drop') =>
   opsFor(targets, (t) => withShadows([...shadowsOf(t.stored), { ...SHADOW_DEFAULT, type }]));
 
-/** Tambah baris efek: shadow baru bertipe `kind`, atau skalar blur/backdropBlur = 8 bila belum diisi. */
+/** Add an effect row: a new shadow of type `kind`, or scalar blur/backdropBlur = 8 when not set. */
 export function addEffect(targets: readonly DesignTarget[], kind: EffectKind): DocOp[] {
   if (kind === 'drop' || kind === 'inner') return addShadow(targets, kind);
   return opsFor(targets, (t) => (typeof t.stored[kind] === 'number' && t.stored[kind] !== 0 ? undefined : { [kind]: 8 }));
@@ -539,15 +539,15 @@ export function addEffect(targets: readonly DesignTarget[], kind: EffectKind): D
 export const removeShadow = (targets: readonly DesignTarget[], index: number) =>
   opsFor(targets, (t) => withShadows(shadowsOf(t.stored).filter((_, i) => i !== index)));
 
-/** Hapus satu baris efek: shadow pada indeks `index`, atau skalar blur/backdropBlur. */
+/** Remove one effect row: the shadow at `index`, or the blur/backdropBlur scalar. */
 export function removeEffect(targets: readonly DesignTarget[], kind: EffectKind, index = 0): DocOp[] {
   return kind === 'blur' || kind === 'backdropBlur' ? setProp(targets, kind, null) : removeShadow(targets, index);
 }
 
 /**
- * Ubah jenis satu baris efek (menu jenis di baris, spec-design-panel-figma): shadow↔shadow mengganti `type` di
- * tempat; shadow→skalar membuang shadow dan mengisi skalar 8; skalar→shadow membuang skalar dan menambah shadow
- * `SHADOW_DEFAULT`; skalar↔skalar memindahkan nilai ke kunci lain.
+ * Change one effect row's kind (kind menu on the row, spec-design-panel-figma): shadow↔shadow changes `type` in
+ * place; shadow→scalar drops the shadow and sets the scalar to 8; scalar→shadow drops the scalar and adds a
+ * `SHADOW_DEFAULT` shadow; scalar↔scalar moves the value to the other key.
  */
 export function convertEffect(targets: readonly DesignTarget[], from: { index: number } | 'blur' | 'backdropBlur', to: EffectKind): DocOp[] {
   const toShadow = to === 'drop' || to === 'inner';
@@ -570,14 +570,14 @@ export function convertEffect(targets: readonly DesignTarget[], from: { index: n
       const base = Array.isArray(patch.shadows) ? (patch.shadows as Raw[]) : list.filter((_, i) => i !== (typeof from === 'object' ? from.index : -1));
       patch.shadows = [...base, { ...SHADOW_DEFAULT, type: to }];
     } else {
-      // Nilai lama dibawa bila skalar sumber bertipe sama (mis. blur → backdropBlur).
+      // The old value carries over when the source scalar is of the same type (e.g. blur → backdropBlur).
       patch[to] = typeof from === 'object' ? 8 : t.stored[from] ?? 8;
     }
     return patch;
   });
 }
 
-/** Ubah shadow indeks `index` lewat `edit(shadow, resolved)`. */
+/** Change the shadow at `index` through `edit(shadow, resolved)`. */
 export function editShadow(targets: readonly DesignTarget[], index: number, edit: (s: Raw, resolved: Raw) => Raw | undefined): DocOp[] {
   return opsFor(targets, (t) => {
     const all = shadowsOf(t.stored);

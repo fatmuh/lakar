@@ -1,8 +1,8 @@
-// Copy as CSS/Tailwind/JSON (aplikasi 2): pemetaan murni node dari POST /inspect (properti tersimpan, token apa
-// adanya, plus `bounds` terukur) ke teks yang disalin. Semua pemetaan nilai (token → var(), panjang, warna,
-// gradien, radius, padding, bayangan, teks, align/justify, stroke → border) berasal dari pemetaan CSS tunggal
-// di @lakar/render (AD-5), jadi nilainya sama dengan canvas. Di sini hanya urutan deklarasi, ukuran terukur
-// (`bounds`, dibulatkan 2 desimal), dan format Tailwind. Fill image/noise/mesh dilewati (tidak ada padanan).
+// Copy as CSS/Tailwind/JSON (app 2): pure mapping of a node from POST /inspect (stored properties, tokens as
+// they are, plus measured `bounds`) to the copied text. All value mapping (token → var(), lengths, colors,
+// gradients, radius, padding, shadows, text, align/justify, stroke → border) comes from the single CSS mapping
+// in @lakar/render (AD-5), so values match the canvas. Here are only declaration order, measured sizes
+// (`bounds`, rounded to 2 decimals), and the Tailwind format. Image/noise/mesh fills are skipped (no equivalent).
 import {
   ALIGN,
   backgroundCss,
@@ -29,15 +29,15 @@ export type CopyFormat = 'css' | 'tailwind' | 'json';
 type Node = Record<string, unknown> & { type?: string; bounds?: readonly number[] };
 
 const isNum = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
-/** Pembulatan khusus ukuran terukur (bounds), bukan nilai tersimpan. */
+/** Rounding specific to measured sizes (bounds), not stored values. */
 const round = (n: number) => String(Math.round(n * 100) / 100);
 
-/** Ukuran: angka/token tersimpan; hug/fill → ukuran terukur (bounds) bila ada. */
+/** Size: stored number/token; hug/fill → measured size (bounds) when present. */
 function size(v: unknown, measured: number | undefined): string | undefined {
   return lengthCss(v) ?? (isNum(measured) ? `${round(measured)}px` : undefined);
 }
 
-/** Deklarasi CSS node (urutan: ukuran, posisi, fill, stroke, radius, opacity, shadow, teks, layout flex). */
+/** Node CSS declarations (order: size, position, fill, stroke, radius, opacity, shadow, text, flex layout). */
 export function cssDeclarations(node: Node): CssDecl[] {
   const out: CssDecl[] = [];
   const type = node.type;
@@ -76,9 +76,9 @@ export function cssDeclarations(node: Node): CssDecl[] {
     if (typeof node.align === 'string') push('text-align', node.align);
   }
   if (type === 'icon') push('color', colorCss(node.color));
-  // Satu entri padding tidak valid → padding dilewati (bukan "16px  8px").
+  // One invalid padding entry → padding skipped (not "16px  8px").
   const pad = paddingCss(node.padding);
-  // Penempatan sel grid (v4) milik anak; ditulis apa adanya (parent tidak diketahui di sini).
+  // Grid cell placement (v4) belongs to the child; written as is (the parent is unknown here).
   push('grid-column', gridLineCss(node.gridColumn));
   push('grid-row', gridLineCss(node.gridRow));
   const flex = node.layout === 'row' || node.layout === 'column';
@@ -92,7 +92,7 @@ export function cssDeclarations(node: Node): CssDecl[] {
       push('grid-template-columns', gridTemplateCss(node.gridTemplateColumns));
       push('grid-template-rows', gridTemplateCss(node.gridTemplateRows));
     }
-    // Grid mengabaikan gap negatif (render layout.ts); flex tetap menyalin nilai tersimpan apa adanya.
+    // Grid ignores negative gaps (render layout.ts); flex still copies the stored value as is.
     if (flex || !(isNum(node.gap) && node.gap < 0)) push('gap', lengthCss(node.gap));
     push('column-gap', lengthCss(node.columnGap));
     push('row-gap', lengthCss(node.rowGap));
@@ -105,17 +105,17 @@ export function cssDeclarations(node: Node): CssDecl[] {
   return out;
 }
 
-/** CSS satu deklarasi per baris: `prop: value;`. */
+/** CSS with one declaration per line: `prop: value;`. */
 export function toCss(node: Node): string {
   return cssDeclarations(node)
     .map(([p, v]) => `${p}: ${v};`)
     .join('\n');
 }
 
-/** Nilai arbitrer Tailwind: spasi → `_`. `hint` (color/length) untuk utilitas yang ambigu bila nilainya var(). */
+/** Tailwind arbitrary value: spaces → `_`. `hint` (color/length) for utilities that are ambiguous when the value is var(). */
 const arb = (v: string, hint?: 'color' | 'length') => `[${hint && v.startsWith('var(') ? `${hint}:` : ''}${v.replace(/\s+/g, '_')}]`;
 
-/** Kelas Tailwind (nilai arbitrer bila perlu), mis. `w-[298px] bg-[#F97316]`. */
+/** Tailwind classes (arbitrary values where needed), e.g. `w-[298px] bg-[#F97316]`. */
 export function toTailwind(node: Node): string {
   const cls: string[] = [];
   const decls = new Map(cssDeclarations(node));
@@ -185,7 +185,7 @@ export function toTailwind(node: Node): string {
   return cls.join(' ');
 }
 
-/** Teks yang disalin untuk `format`. JSON = perilaku lama (node inspect apa adanya). */
+/** Text copied for `format`. JSON = old behavior (the inspect node as is). */
 export function copyAs(format: CopyFormat, node: Node): string {
   if (format === 'css') return toCss(node);
   if (format === 'tailwind') return toTailwind(node);

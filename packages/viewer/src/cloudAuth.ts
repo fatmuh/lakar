@@ -89,7 +89,7 @@ export function gateErrorText(e: unknown): string {
   if (isRateLimited(e)) return GATE_ERRORS.ratelimit;
   if (isNetworkError(e)) return GATE_ERRORS.network;
   if (e instanceof ApiError && e.code === 'SCHEMA_INVALID' && /email/i.test(e.message)) return GATE_ERRORS.email;
-  if (!(e instanceof ApiError)) console.warn('sign-in gagal:', e);
+  if (!(e instanceof ApiError)) console.warn('sign-in failed:', e);
   return GATE_ERRORS.generic;
 }
 
