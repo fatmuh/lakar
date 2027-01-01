@@ -1,5 +1,5 @@
-// Route fix_check (spec-check-autofix) dengan RenderPort tiruan: satu rev per panggilan, dryRun tanpa commit, saran
-// hanya dengan suggestions:true, codes, fix basi ditolak, properti terikat token dilewati, error input, Activity.
+// fix_check route (spec-check-autofix) with a fake RenderPort: one rev per call, dryRun without commit, suggestions
+// only with suggestions:true, codes, stale fixes rejected, token-bound properties skipped, input errors, Activity.
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -10,7 +10,7 @@ import { tokenBoundKey } from './fix-check.js';
 
 const baseConfig = { ...loadConfig({}), unsplashKeyFile: '/nonexistent/lakar-test/unsplash-access-key', pexelsKeyFile: '/nonexistent/lakar-test/pexels-api-key' };
 
-/** Kait sekali pakai yang berjalan di dalam `measure` berikutnya (mensimulasikan tulis lain selama render fix_check). */
+/** One-shot hook that runs inside the next `measure` (simulates another write during the fix_check render). */
 let onMeasure: (() => Promise<void>) | undefined;
 const PNG_1x1 = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
 let measured: string[] = [];
@@ -36,9 +36,9 @@ afterAll(async () => {
 
 const SNIPPET = `
 const b = add(null,{type:'board',name:'Home',x:0,y:0,width:390,height:844,screen:'mobile'});
-const thin = add(b,{type:'text',name:'Tipis',content:'Masuk',size:14,weight:300,color:'#101828'});
-const hours = add(b,{type:'text',name:'Jam',content:'Buka 09.00-10.00',size:14,color:'#101828'});
-const tiny = add(b,{type:'text',name:'Kecil',content:'Catatan',size:10,color:'#101828'});
+const thin = add(b,{type:'text',name:'Thin',content:'Sign in',size:14,weight:300,color:'#101828'});
+const hours = add(b,{type:'text',name:'Hours',content:'Open 09.00-10.00',size:14,color:'#101828'});
+const tiny = add(b,{type:'text',name:'Small',content:'Note',size:10,color:'#101828'});
 ({b, thin, hours, tiny})`;
 
 async function setup() {
@@ -50,7 +50,7 @@ async function setup() {
     daemon.app.inject({ method: 'POST', url, payload: payload as object, headers: session ? { 'x-lakar-session': session } : {} });
   const sid = (await post('/sessions', {})).json().data.sessionId as string;
   await post('/docs/open', { slug: 'fix' }, sid);
-  const ex = (await post('/execute', { code: SNIPPET, description: 'teks dengan temuan check' }, sid)).json();
+  const ex = (await post('/execute', { code: SNIPPET, description: 'text with check findings' }, sid)).json();
   expect(ex.ok).toBe(true);
   const ids = ex.data.value as { b: string; thin: string; hours: string; tiny: string };
   const node = async (id: string) => (await post('/inspect', { id, depth: 0 }, sid)).json().data.node;
@@ -59,7 +59,7 @@ async function setup() {
 }
 
 describe('POST /viewer/fix-check', () => {
-  it('dryRun: fix aman dihitung + dicek ulang, dokumen dan rev tidak berubah', async () => {
+  it('dryRun: safe fixes computed + rechecked, document and rev unchanged', async () => {
     const s = await setup();
     try {
       const r = (await s.post('/viewer/fix-check', { dryRun: true }, s.sid)).json();
@@ -69,7 +69,7 @@ describe('POST /viewer/fix-check', () => {
         ['LC-29', 'fix', s.ids.thin],
         ['LC-30', 'fix', s.ids.hours],
       ]);
-      // Sisa: LC-05 (saran saja) tetap; tanpa temuan baru.
+      // Remaining: LC-05 (suggestion only) stays; no new findings.
       expect(r.data.remaining.map((f: any) => f.rule)).toContain('LC-05');
       expect(r.data.remaining.map((f: any) => f.rule)).not.toContain('LC-29');
       expect(r.data.newFindings).toEqual([]);
@@ -80,7 +80,7 @@ describe('POST /viewer/fix-check', () => {
     }
   });
 
-  it('apply: semua fix aman = satu rev + satu entri riwayat; saran tidak disentuh tanpa suggestions', async () => {
+  it('apply: all safe fixes = one rev + one history entry; suggestions untouched without `suggestions`', async () => {
     const s = await setup();
     try {
       const r = (await s.post('/viewer/fix-check', {}, s.sid)).json();
@@ -94,10 +94,10 @@ describe('POST /viewer/fix-check', () => {
       expect(h[0]!.description).toBe('Apply check fixes');
       const lc05 = r.data.remaining.find((f: any) => f.rule === 'LC-05');
       expect(lc05.suggestions[0].label).toBe('Size 12');
-      // Activity: fix_check tercatat dengan rev baru (viewer memuat ulang).
+      // Activity: fix_check is recorded with the new rev (the viewer reloads).
       const done = s.events.flatMap((e) => (e.type === 'call' && e.call.tool === 'fix_check' && e.call.status !== 'running' ? [e.call] : []));
       expect(done).toEqual([expect.objectContaining({ rev: 2 })]);
-      // Panggilan kedua: tidak ada fix aman tersisa → tanpa commit.
+      // Second call: no safe fix left → no commit.
       const again = (await s.post('/viewer/fix-check', {}, s.sid)).json();
       expect(again.data).toMatchObject({ rev: 2, applied: [] });
     } finally {
@@ -123,11 +123,11 @@ describe('POST /viewer/fix-check', () => {
     }
   });
 
-  it('board target berubah sejak check (seksi ditambah selama render) → semua fix board itu stale, tanpa commit (review 33-1)', async () => {
+  it('target board changed since the check (section added during render) → all its fixes are stale, no commit (review 33-1)', async () => {
     const s = await setup();
     try {
       onMeasure = async () => {
-        const w = (await s.post('/execute', { code: `add('${s.ids.b}',{type:'text',name:'Seksi baru',content:'Halo',size:14,color:'#101828'})`, description: 'tambah seksi di tengah jalan' }, s.sid)).json();
+        const w = (await s.post('/execute', { code: `add('${s.ids.b}',{type:'text',name:'New section',content:'Hello',size:14,color:'#101828'})`, description: 'add a section midway' }, s.sid)).json();
         expect(w.ok).toBe(true);
       };
       const r = (await s.post('/viewer/fix-check', {}, s.sid)).json();
@@ -144,27 +144,27 @@ describe('POST /viewer/fix-check', () => {
     }
   });
 
-  it('tulis lain di board lain → fix tetap segar; check ulang hanya board yang berubah (review 33-4)', async () => {
+  it('another write on another board → fixes stay fresh; only changed boards are rechecked (review 33-4)', async () => {
     const s = await setup();
     try {
-      const other = (await s.post('/execute', { code: `add(null,{type:'board',name:'Lain',x:2000,y:0,width:390,height:844,screen:'mobile'})`, description: 'board kedua tanpa temuan' }, s.sid)).json();
+      const other = (await s.post('/execute', { code: `add(null,{type:'board',name:'Other',x:2000,y:0,width:390,height:844,screen:'mobile'})`, description: 'second board without findings' }, s.sid)).json();
       expect(other.ok).toBe(true);
       onMeasure = async () => {
-        const w = (await s.post('/execute', { code: `update('${other.data.created[0].id}', {name:'Lain 2'})`, description: 'ganti nama board lain' }, s.sid)).json();
+        const w = (await s.post('/execute', { code: `update('${other.data.created[0].id}', {name:'Other 2'})`, description: 'rename the other board' }, s.sid)).json();
         expect(w.ok).toBe(true);
       };
       measured = [];
       const r = (await s.post('/viewer/fix-check', {}, s.sid)).json();
       expect(r.data.applied.map((a: any) => a.rule)).toEqual(['LC-29', 'LC-30']);
       expect(r.data.rev).toBe(4);
-      // Check awal: 2 board; execute di kait: board Lain; check ulang di bawah kunci: board fix + board Lain (berubah sejak check).
+      // First check: 2 boards; execute in the hook: board Other; recheck under the lock: fixed board + board Other (changed since the check).
       const recheck = measured.slice(-2).sort();
       expect(recheck).toEqual([s.ids.b, other.data.created[0].id].sort());
       expect(r.data.boards.map((b: any) => b.id)).toEqual([s.ids.b, other.data.created[0].id]);
-      // Tanpa tulis lain: hanya board fix yang dirender ulang.
+      // Without another write: only the fixed board is rendered again.
       const again = await setup();
       try {
-        await again.post('/execute', { code: `add(null,{type:'board',name:'Lain',x:2000,y:0,width:390,height:844,screen:'mobile'})`, description: 'board kedua tanpa temuan' }, again.sid);
+        await again.post('/execute', { code: `add(null,{type:'board',name:'Other',x:2000,y:0,width:390,height:844,screen:'mobile'})`, description: 'second board without findings' }, again.sid);
         measured = [];
         const r2 = (await again.post('/viewer/fix-check', {}, again.sid)).json();
         expect(r2.data.rev).toBe(3);
@@ -179,7 +179,7 @@ describe('POST /viewer/fix-check', () => {
     }
   });
 
-  it('hook tulis agen: undo membatalkan fix_check; visual_diff {} sesudah fix_check berdasar rev sebelum fix_check (X1)', async () => {
+  it('agent write hook: undo reverts fix_check; visual_diff {} after fix_check is based on the rev before fix_check (X1)', async () => {
     const s = await setup();
     try {
       const r = (await s.post('/viewer/fix-check', {}, s.sid)).json();
@@ -192,7 +192,7 @@ describe('POST /viewer/fix-check', () => {
       expect(u.data.undone[0].description).toBe('Apply check fixes');
       expect((await s.node(s.ids.thin)).weight).toBe(300);
       expect((await s.node(s.ids.hours)).content).toBe('Buka 09.00-10.00');
-      // dryRun bukan tulis: tidak menjadi langkah undo dan tidak menggeser dasar visual_diff.
+      // dryRun is not a write: it is not an undo step and does not move the visual_diff base.
       await s.post('/viewer/fix-check', { dryRun: true }, s.sid);
       expect((await s.post('/viewer/visual-diff', {}, s.sid)).json().data).toMatchObject({ fromRev: 2, toRev: 3 });
     } finally {
@@ -200,7 +200,7 @@ describe('POST /viewer/fix-check', () => {
     }
   });
 
-  it('error: board tak ada → NOT_FOUND; codes tak dikenal / kunci asing → SCHEMA_INVALID; tanpa dokumen aktif → NO_ACTIVE_DOC', async () => {
+  it('errors: missing board → NOT_FOUND; unknown codes / foreign key → SCHEMA_INVALID; no active document → NO_ACTIVE_DOC', async () => {
     const s = await setup();
     try {
       const nf = await s.post('/viewer/fix-check', { boardId: 'Zzzzzzzz' }, s.sid);
@@ -236,14 +236,14 @@ describe('tokenBoundKey', () => {
             width: 390,
             height: 844,
             screen: 'mobile',
-            children: [{ type: 'text', id: 'Txt00001', name: 'Teks', content: 'Halo', size: 14, color: { $token: 'colors.ink' } }],
+            children: [{ type: 'text', id: 'Txt00001', name: 'Text', content: 'Hello', size: 14, color: { $token: 'colors.ink' } }],
           },
         ],
       },
     ],
   });
 
-  it('properti ber-ref token → nama kunci; literal, remove, dan alamat komposit → undefined', () => {
+  it('token-ref property → key names; literal, remove, and composite address → undefined', () => {
     expect(tokenBoundKey(doc, { op: 'update', id: 'Txt00001', patch: { color: '#000000' } })).toBe('color');
     expect(tokenBoundKey(doc, { op: 'update', id: 'Txt00001', patch: { size: 16 } })).toBeUndefined();
     expect(tokenBoundKey(doc, { op: 'remove', id: 'Txt00001' })).toBeUndefined();
