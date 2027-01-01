@@ -65,6 +65,20 @@ describe('route /viewer/code-prototypes', () => {
     expect((await doc()).codePrototypes).toHaveLength(1);
   });
 
+  it('export_code menerima id prototype: satu .tsx; flutter dan aplikasi berjalan ditolak; dtcg tetap token', async () => {
+    const { call, post, h } = await setup();
+    const { id } = (await call('write', { html: '<h1>Halo</h1><script>go()</script>', name: 'Hero prototype' })).body.data.prototype;
+    const r = await post('/viewer/export-code', { id }, h);
+    expect(r.status, JSON.stringify(r.body)).toBe(200);
+    expect(r.body.data).toMatchObject({ id, name: 'Hero prototype', target: 'react', files: [{ path: 'Hero.tsx' }], warnings: [] });
+    expect(r.body.data.files[0].contents).toContain('<h1>Halo</h1>');
+    expect(r.body.data.files[0].bytes).toBe(Buffer.byteLength(r.body.data.files[0].contents));
+    expect(await post('/viewer/export-code', { id, target: 'flutter' }, h)).toMatchObject({ status: 400, body: { error: { code: 'SCHEMA_INVALID' } } });
+    expect((await post('/viewer/export-code', { id, target: 'dtcg' }, h)).body.data.files[0].path).toBe('tokens.json');
+    const app = (await call('write', { url: 'http://localhost:3000' })).body.data.prototype;
+    expect(await post('/viewer/export-code', { id: app.id }, h)).toMatchObject({ status: 400, body: { error: { code: 'SCHEMA_INVALID' } } });
+  });
+
   it('tanpa board sumber: ukuran desktop di tempat kosong; x/y eksplisit dihormati', async () => {
     const { call } = await setup();
     const a = await call('write', { html: '<p>a</p>', name: 'Landing' });

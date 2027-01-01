@@ -148,7 +148,7 @@ describe('prototype kode di canvas', () => {
     fireEvent.doubleClick(name());
     expect(screen.queryByRole('textbox', { name: 'Prototype name' })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'More' }));
-    expect(screen.getAllByRole('menuitem').map((e) => e.textContent)).toEqual(['Copy code']);
+    expect(screen.getAllByRole('menuitem').map((e) => e.textContent)).toEqual(['Copy HTML']);
     fireEvent.click(screen.getByRole('button', { name: 'Play Hero prototype' }));
     expect(playing()).toBe(true);
     expect(onCommit).not.toHaveBeenCalled();

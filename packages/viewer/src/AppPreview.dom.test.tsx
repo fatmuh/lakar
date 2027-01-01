@@ -144,11 +144,11 @@ describe('bingkai', () => {
     expect(root().style.width).toBe('320px');
   });
 
-  it('menu: Change address menyerahkan prototype; tanpa Copy code', async () => {
+  it('menu: Change address menyerahkan prototype; tanpa Copy HTML dan ekspor', async () => {
     const onEditApp = vi.fn();
     const { user } = canvas({ onEditApp });
     await user.click(screen.getByRole('button', { name: 'More' }));
-    expect(screen.queryByRole('menuitem', { name: /Copy code/ })).toBeNull();
+    expect(screen.queryByRole('menuitem', { name: /Copy HTML|Export/ })).toBeNull();
     await user.click(screen.getByRole('menuitem', { name: /Change address/ }));
     expect(onEditApp).toHaveBeenCalledWith(APP);
   });

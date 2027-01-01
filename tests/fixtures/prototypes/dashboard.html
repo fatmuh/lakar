@@ -1,0 +1,39 @@
+<style>
+  html, body { height: 100%; margin: 0 }
+  body { display: grid; grid-template-columns: 220px 1fr; font: 14px/1.4 Arial, sans-serif; background: #f4f6fb; color: #172033 }
+  body > aside { background: #fff; border-right: 1px solid #e3e8f2; padding: 20px }
+  aside ul { list-style: none; padding: 0; margin: 16px 0 }
+  aside li { padding: 8px 10px; border-radius: 8px }
+  aside li[aria-current] { background: #e8f0ff; color: #1d4ed8 }
+  main { padding: 24px }
+  .row { display: flex; gap: 16px }
+  .stat { flex: 1; background: #fff; border: 1px solid #e3e8f2; border-radius: 12px; padding: 16px }
+  .stat b { display: block; font-size: 24px }
+  .badge { display: inline-block; padding: 2px 8px; border-radius: 99px; background: #e8f0ff }
+  table { width: 100%; border-collapse: collapse; background: #fff; margin-top: 16px }
+  td, th { text-align: left; padding: 10px; border-bottom: 1px solid #e3e8f2 }
+  pre, .code { white-space: pre; font: 12px/1.5 monospace; background: #10182a; color: #dfe7ff; padding: 12px; border-radius: 8px }
+  ::selection { background: #1d4ed8; color: #fff }
+  @media (prefers-color-scheme: dark) { :root { --unused: 1 } }
+</style>
+<aside>
+  <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#1d4ed8" stroke-width="2" stroke-linecap="round"><path d="M3 12h4l3 8 4-16 3 8h4"/></svg>
+  <ul><li aria-current="page">Ringkasan</li><li>Pesanan</li><li>Stok</li></ul>
+</aside>
+<main>
+  <h1>Ringkasan <span class="badge">Hari ini</span> <span class="badge">12 toko</span></h1>
+  <div class="row">
+    <div class="stat">Penjualan<b>Rp 12,4 jt</b></div>
+    <div class="stat">Pesanan<b>184</b></div>
+  </div>
+  <table>
+    <tr><th>Produk</th><th colspan="2">Stok &lt; 10</th></tr>
+    <tr><td>Semen 40 kg</td><td>8</td><td><label for="s">Pilih</label> <select id="s"><option>Semua</option><option selected>Gudang A</option></select></td></tr>
+  </table>
+  <p>Catatan: <b>penting</b>, <i>segera</i> <a href="/stok">cek stok</a>.</p>
+  <pre>a  = 1
+  b = {2}</pre>
+  <textarea rows="2" maxlength="80">Halo
+dunia</textarea>
+  <input type="checkbox" checked> <input type="range" min="0" max="10" value="7" tabindex="0">
+</main>

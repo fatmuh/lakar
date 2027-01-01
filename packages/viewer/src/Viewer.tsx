@@ -120,6 +120,7 @@ import { Modal } from './NewFileDialog';
 import { ShortcutsModal } from './ShortcutsModal';
 import { DesignPanel } from './DesignPanel';
 import { CodeExportDialog } from './CodeExportDialog';
+import { PrototypeExportDialog } from './PrototypeExportDialog';
 import type { CodegenTarget } from './codeExport';
 import { ShareDialog } from './ShareDialog';
 import { CollabShareDialog, REOPEN_SHARE_KEY, type LinkAccess, type SharePerson, type ShareTab } from './CollabShareDialog';
@@ -462,6 +463,8 @@ export function Viewer({ slug }: { slug: string }) {
   const [restoreError, setRestoreError] = useState<string | undefined>(undefined);
   /** Dialog Export code (epic kode story 5): id node sumber + target awal dari seksi Code; ditutup saat pratinjau versi. */
   const [codeExport, setCodeExport] = useState<{ id: string; target?: CodegenTarget } | undefined>(undefined);
+  /** Id prototype yang dialog ekspor React-nya terbuka. */
+  const [prototypeExport, setPrototypeExport] = useState<string | undefined>(undefined);
   const openCodeExport = (id: string, target?: CodegenTarget) => setCodeExport({ id, target });
   /** Dialog Share link (plan-share-link-ui): tombol di topbar; ditutup saat pratinjau versi. */
   const [shareTab, setShareTab] = useState<ShareTab | undefined>(undefined);
@@ -492,6 +495,7 @@ export function Viewer({ slug }: { slug: string }) {
   useEffect(() => {
     if (!preview) return;
     setCodeExport(undefined);
+    setPrototypeExport(undefined);
     setCssImportOpen(false);
     setDtcgImportOpen(false);
     setImportUrlOpen(false);
@@ -3343,6 +3347,7 @@ export function Viewer({ slug }: { slug: string }) {
         onPrototypeError={isWebHost() ? undefined : askPrototypeFix}
         onEditApp={showApp && ((p) => setAppDialog({ edit: p }))}
         onConnectApp={showApp && ((p) => setConnectApp(p.url))}
+        onExportPrototype={(p) => setPrototypeExport(p.id)}
         appsSupported={cloudWorkspace !== true}
         revealPrototype={revealPrototype}
         overlay={
@@ -3453,6 +3458,9 @@ export function Viewer({ slug }: { slug: string }) {
       {!preview && <GridTrackOverlay />}
       {toast && <Toast toast={toast} onClose={closeToast} />}
       {codeExport && !preview && <CodeExportDialog doc={latestDoc} nodeId={codeExport.id} initialTarget={codeExport.target} onClose={() => setCodeExport(undefined)} />}
+      {prototypeExport !== undefined &&
+        !preview &&
+        latestDoc.codePrototypes?.filter((p) => p.id === prototypeExport).map((p) => <PrototypeExportDialog key={p.id} prototype={p} onClose={() => setPrototypeExport(undefined)} />)}
       {shareTab === 'snapshot' && !preview && <ShareDialog slug={slug} onTab={setShareTab} onClose={() => setShareTab(undefined)} />}
       {shareTab === 'collab' && !preview && (
         <CollabShareDialog key={slug} slug={slug} isRoom={room.joined} people={sharePeople} initialAccess={shareAccess} onTab={setShareTab} onClose={() => setShareTab(undefined)} />

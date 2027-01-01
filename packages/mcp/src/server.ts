@@ -290,6 +290,7 @@ export const EXPORT_CODE_DESCRIPTION =
   'Token menjadi var(--nama) dan master komponen menjadi components/<Nama>.tsx dengan props bertipe; instance menjadi pemakaiannya. ' +
   'components:false = semua di-inline; tokens:false = tanpa tokens.css; typescript:false = .jsx tanpa tipe. ' +
   "Target 'flutter' juga menulis bundel di disk berisi font registry yang dipakai (TTF subset latin) dan gambar yang dirujuk; respons menambah bundle {dir, fonts:[{family, weight, style, path}], assets:[{id, path}], pubspec}: salin <dir>/fonts dan <dir>/assets ke akar proyek Flutter dan gabungkan potongan pubspec. " +
+  'id prototype kode (read_prototype) → satu komponen <Nama>.tsx siap pakai: markup JSX, CSS yang dibatasi ke komponen, dan skrip yang dibersihkan saat komponen dilepas; opsi lain diabaikan. Pakai ini untuk memasang prototype yang sudah disetujui ke proyek React. ' +
   'Mengembalikan blok JSON {docId, slug, rev, id, name, target, files:[{path, bytes}], warnings, bundle?} lalu satu blok teks per berkas.';
 
 /** Teks `export_code`: ringkasan JSON (tanpa isi berkas) lalu satu blok per berkas `----- path -----`. */
@@ -351,7 +352,7 @@ export const WRITE_PROTOTYPE_DESCRIPTION =
   'Running app instead of HTML: {url} shows the user\'s own app from its address (for example http://localhost:3000) next to the design, so they can compare and use it; the user confirms once before it loads. Change its code in the project, not here, and check it with your own browser tools. ' +
   'For html: network is limited to these CDNs: ' + CODE_PROTOTYPE_HOSTS.map((h) => h.slice(8)).join(', ') + ' (load GSAP, Three.js, React or Google Fonts from them). Document images work as /assets/<assetId>. Everything else is blocked. ' +
   'It runs in an isolated frame: no cookies, popups or navigation, #anchor links scroll, localStorage lasts until reload. The user can switch it to a 390px phone width, so make it responsive, and respect prefers-reduced-motion. ' +
-  'Afterwards check it with screenshot_prototype, including after clicks. Returns {docId, slug, rev, created, prototype}. One call = one undoable revision.';
+  'Afterwards check it with screenshot_prototype, including after clicks. To use an approved prototype in a React project, call export_code with its id. Returns {docId, slug, rev, created, prototype}. One call = one undoable revision.';
 
 /** Deskripsi tool `import_url` (epic adopsi open-pencil story 8). */
 export const IMPORT_URL_DESCRIPTION =
@@ -878,7 +879,7 @@ export function createLakarMcpServer(backend: string | LakarTransport, opts: Lak
       annotations: toolAnnotations('export_code'),
       description: EXPORT_CODE_DESCRIPTION,
       inputSchema: z.object({
-        id: z.string().optional().describe('ID board/node; kosongkan untuk board pertama (diabaikan untuk target dtcg)'),
+        id: z.string().optional().describe('ID board/node atau prototype kode; kosongkan untuk board pertama (diabaikan untuk target dtcg)'),
         target: z.enum(['react-tailwind', 'react-css', 'dtcg', 'flutter']).optional().describe("'react-tailwind' (default), 'react-css', 'flutter' (widget Dart + lakar_tokens.dart), atau 'dtcg' (token dokumen → tokens.json W3C DTCG)"),
         components: z.boolean().optional().describe('master sebagai berkas komponen terpisah (default true)'),
         tokens: z.boolean().optional().describe('sertakan tokens.css (default true)'),

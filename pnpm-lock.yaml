@@ -239,6 +239,12 @@ importers:
       '@lakar/schema':
         specifier: workspace:*
         version: link:../schema
+      acorn:
+        specifier: 8.19.2
+        version: 8.19.2
+      parse5:
+        specifier: 8.1.1
+        version: 8.1.1
 
   packages/core:
     dependencies:
@@ -1146,6 +1152,11 @@ packages:
 
   abstract-logging@2.0.1:
     resolution: {integrity: sha512-2BjRTZxTPvheOvGbBslFSYOUkr+SjPtOnrLP33f+VIWLzezQpZcqVg7ja3L4dBXmzzgwT+a029jRx5PCi3JuiA==}
+
+  acorn@8.19.2:
+    resolution: {integrity: sha512-UlXz1bm+5jr58+6wbIbp2doUeFW8j+aQzLQjdP5o3jymYJ4GzQcYgqEKrMXG+4GSaQ3UB6pF6TmtxQwLmLq6gA==}
+    engines: {node: '>=0.4.0'}
+    hasBin: true
 
   ajv-formats@3.0.1:
     resolution: {integrity: sha512-8iUql50EUR+uUcdRQ3HDqa6EVyo3docL8g5WJ3FNcWmu62IbkGUue/pEyLBW8VGKKucTPgqeks4fIU1DA4yowQ==}
@@ -2235,6 +2246,8 @@ snapshots:
   '@vitest/spy@5.1.0': {}
 
   abstract-logging@2.0.1: {}
+
+  acorn@8.19.2: {}
 
   ajv-formats@3.0.1:
     dependencies:

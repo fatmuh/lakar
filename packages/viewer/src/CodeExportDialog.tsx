@@ -2,10 +2,10 @@
 // CSS): target, opsi, daftar file, pratinjau berwarna, Copy file, Download .zip. Kode dihasilkan langsung di viewer
 // dengan @lakar/codegen (AD-16/AD-17) dari dokumen terkini; glyph ikon dari GET /viewer/render-deps (katalog yang sama
 // dengan daemon), jadi berkasnya identik dengan tool MCP `export_code`.
-import { useEffect, useMemo, useState } from 'react';
+import { memo, useEffect, useMemo, useState } from 'react';
 import type { IconGlyph, LakarDocument } from '@lakar/schema';
 import { api, errorText } from './api';
-import { DEFAULT_SETTINGS, exportCode, fileMeta, fileRows, filesSummary, findStoredNode, formatBytes, highlight, nodeKindLabel, TARGET_LABEL, TOK_CLASS, zipName, type CodeExportSettings, type CodegenFile, type CodegenTarget } from './codeExport';
+import { DEFAULT_SETTINGS, exportCode, fileMeta, fileRows, filesSummary, findStoredNode, formatBytes, highlight, nodeKindLabel, TARGET_LABEL, TOK_CLASS, zipName, type CodeExportSettings, type CodegenFile, type CodegenTarget, type Tok } from './codeExport';
 import { copyText } from './Connections';
 import { download } from './ExportPopover';
 import { Icon } from './icons';
@@ -34,6 +34,26 @@ const OPTIONS: { key: 'components' | 'tokens' | 'typescript'; title: string; sub
   { key: 'tokens', title: 'Include tokens file', sub: 'tokens.css with :root and [data-theme] modes' },
   { key: 'typescript', title: 'TypeScript', sub: 'Typed props for text, boolean and enum' },
 ];
+
+/** Baris kode bernomor dan berwarna. */
+export const CodeLines = memo(function CodeLines({ lines }: { lines: readonly Tok[][] }) {
+  return lines.map((toks, i) => (
+    <div key={i} className="code-line">
+      <span className="code-no">{i + 1}</span>
+      <code>
+        {toks.map((t, j) =>
+          TOK_CLASS[t.kind] ? (
+            <span key={j} className={TOK_CLASS[t.kind]}>
+              {t.text}
+            </span>
+          ) : (
+            t.text
+          ),
+        )}
+      </code>
+    </div>
+  ));
+});
 
 export function CodeExportDialog({ doc, nodeId, initialTarget, onClose }: { doc: LakarDocument; nodeId: string; initialTarget?: CodegenTarget | undefined; onClose: () => void }) {
   const [settings, setSettings] = useState<CodeExportSettings>(() => (initialTarget ? { ...DEFAULT_SETTINGS, target: initialTarget } : DEFAULT_SETTINGS));
@@ -197,23 +217,7 @@ export function CodeExportDialog({ doc, nodeId, initialTarget, onClose }: { doc:
                 {result.message}
               </div>
             )}
-            {result.state === 'ok' &&
-              lines.map((toks, i) => (
-                <div key={i} className="code-line">
-                  <span className="code-no">{i + 1}</span>
-                  <code>
-                    {toks.map((t, j) =>
-                      TOK_CLASS[t.kind] ? (
-                        <span key={j} className={TOK_CLASS[t.kind]}>
-                          {t.text}
-                        </span>
-                      ) : (
-                        t.text
-                      ),
-                    )}
-                  </code>
-                </div>
-              ))}
+            <CodeLines lines={lines} />
           </div>
         </div>
       </div>

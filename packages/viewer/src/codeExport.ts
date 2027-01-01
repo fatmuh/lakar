@@ -131,7 +131,7 @@ const JS_RULES: Rule[] = [
   [/\/\/.*/y, 'comment'],
   [/\/\*.*?\*\//y, 'comment'],
   [/"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|`(?:\\.|[^`\\])*`/y, 'string'],
-  [/\b(?:import|from|export|default|function|return|const|let|type|if|null|undefined|true|false|typeof)\b/y, 'keyword'],
+  [/\b(?:import|from|export|default|async|await|function|return|const|let|new|class|extends|type|if|else|for|null|undefined|true|false|typeof)\b/y, 'keyword'],
   [/(?<=<\/?)[A-Za-z][\w.]*/y, 'selector'],
   [/[A-Za-z_][\w-]*(?==)/y, 'prop'],
   [/[{}()[\];,<>/=.:?!&|+*-]/y, 'punct'],
