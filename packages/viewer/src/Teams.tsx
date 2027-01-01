@@ -314,7 +314,7 @@ export function TeamPage({ id, docs }: { id: string; docs: readonly DocSummary[]
   const { team, members, files } = detail;
   const owner = team.role === 'owner';
   const editable = canEditTeam(team.role);
-  const nameOf = new Map(members.map((m) => [m.id, m.you ? 'You' : m.name]));
+  const nameOf = new Map(members.map((m) => [m.id, m.you ? 'you' : m.name]));
   const docOf = (f: TeamFile) => (f.slug ? docs?.find((d) => d.slug === f.slug) : undefined);
 
   const menuItems = (): Item[] => {
@@ -349,7 +349,7 @@ export function TeamPage({ id, docs }: { id: string; docs: readonly DocSummary[]
     setMenu({ x: r.left, y: r.bottom + 4, ...(file ? { file } : {}) });
   };
   const addButton = (
-    <button type="button" className="btn primary" aria-label="Add file" onClick={() => setDialog({ type: 'add' })}>
+    <button type="button" className="btn primary team-action" aria-label="Add file" onClick={() => setDialog({ type: 'add' })}>
       <Icon name="plus" size={15} />
       <span className="btn-label">Add file</span>
     </button>
@@ -376,7 +376,7 @@ export function TeamPage({ id, docs }: { id: string; docs: readonly DocSummary[]
           )}
         </button>
         {owner && (
-          <button type="button" className="btn" aria-label="Invite people" onClick={() => setDialog({ type: 'people' })}>
+          <button type="button" className="btn team-action" aria-label="Invite people" onClick={() => setDialog({ type: 'people' })}>
             <Icon name="userPlus" size={15} />
             <span className="btn-label">Invite</span>
           </button>

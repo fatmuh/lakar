@@ -19,8 +19,12 @@ function refresh(): void {
   api.listDocs().then(
     (docs) => {
       if (mine !== seq) return;
-      names = new Map(docs.filter((d) => d.name).map((d) => [d.slug, d.name!]));
-      teams = new Map(docs.filter((d) => d.team).map((d) => [d.slug, d.team!]));
+      // Nama dan tim file yang baru hilang dari daftar tetap diingat selama jendela hidup: tab dan pesan "tidak ada lagi"
+      // masih harus menyebut nama filenya, bukan slug.
+      const listed = new Set(docs.map((d) => d.slug));
+      const kept = <T>(m: ReadonlyMap<string, T>) => [...m].filter(([slug]) => !listed.has(slug));
+      names = new Map([...kept(names), ...docs.filter((d) => d.name).map((d): [string, string] => [d.slug, d.name!])]);
+      teams = new Map([...kept(teams), ...docs.filter((d) => d.team).map((d): [string, { id: string; name: string }] => [d.slug, d.team!])]);
       for (const l of listeners) l();
     },
     () => {},

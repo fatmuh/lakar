@@ -6088,13 +6088,15 @@ button.panel-tab:hover {
     font-size: 24px;
   }
   .main-header .new-file-btn,
-  .main-header .new-folder-btn {
+  .main-header .new-folder-btn,
+  .main-header .team-action {
     width: 34px;
     height: 34px;
     padding: 0;
   }
   .new-file-btn .btn-label,
-  .new-folder-btn .btn-label {
+  .new-folder-btn .btn-label,
+  .main-header .team-action .btn-label {
     display: none;
   }
   .main-header .new-folder-btn {

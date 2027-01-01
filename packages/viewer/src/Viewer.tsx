@@ -79,7 +79,7 @@ import {
 } from './editActions';
 import { ACTION_META, EditMenu } from './EditMenu';
 import { QuickActions, type QuickItem } from './QuickActions';
-import { useDocName } from './docNames';
+import { useDocName, useDocTeam } from './docNames';
 import { DRAFTS_NAME, fileErrorText, memberOf, presentHash, slugify } from './files';
 import { EMPTY_STACKS, recordCommit, settleStep, takeStep, type UndoStacks } from './undoHistory';
 import { attachSelectionReporter } from './selectionSync';
@@ -539,6 +539,7 @@ export function Viewer({ slug }: { slug: string }) {
   const [exitComment, setExitComment] = useState<number | undefined>(undefined);
   // Nama tampilan file (case-sensitive); slug bila belum ada nama tersimpan.
   const fileName = useDocName(slug);
+  const fileTeam = useDocTeam(slug);
   // ⌥⌘S (paritas Figma "Save to version history"): buka tab History lalu dialog Save version.
   const [saveVersionRequest, setSaveVersionRequest] = useState<number | undefined>(undefined);
   // `useRoomPeers` dideklarasikan lebih bawah; ref membuat handler keyboard tetap membaca status room terkini.
@@ -2553,14 +2554,16 @@ export function Viewer({ slug }: { slug: string }) {
           <Icon name={archived ? 'archive' : 'alert'} size={22} />
           <strong>
             {gone === 'archived'
-              ? `“${slug}” was archived in another window`
+              ? `“${fileName}” was archived in another window`
               : gone === 'deleted'
-                ? `“${slug}” was deleted in another window`
+                ? fileTeam
+                  ? `You no longer have access to “${fileName}”`
+                  : `“${fileName}” was deleted in another window`
                 : archived
-                  ? `“${slug}” is in the Archive`
+                  ? `“${fileName}” is in the Archive`
                   : `Document “${slug}” not found`}
           </strong>
-          <span>{archived ? 'Unarchive it from the Archive to keep working on it.' : gone ? 'This file no longer exists.' : 'It may have been renamed, archived, or deleted.'}</span>
+          <span>{archived ? 'Unarchive it from the Archive to keep working on it.' : gone ? (fileTeam ? `It was deleted, or your access to ${fileTeam.name} changed.` : 'This file no longer exists.') : 'It may have been renamed, archived, or deleted.'}</span>
           <div className="empty-actions">
             <button type="button" className="btn" onClick={() => requestCloseTab(slug, '#/')}>
               Back to Dashboard
@@ -3101,14 +3104,14 @@ export function Viewer({ slug }: { slug: string }) {
             </button>
             )}
           </div>
-          {/* Project tempat file ini berada (file tanpa project = Drafts); room bersama → host sync server. */}
-          <div className="file-meta" title={previewDoc ? meta : room.joined ? 'Shared room' : `Project: ${projectName}`}>
+          {/* Project tempat file ini berada (file tanpa project = Drafts); file tim = nama timnya. */}
+          <div className="file-meta" title={previewDoc ? meta : fileTeam ? `Team: ${fileTeam.name}` : room.joined ? 'Shared room' : `Project: ${projectName}`}>
             {previewDoc ? (
               meta
             ) : (
               <>
-                <Icon name={room.joined ? 'radio' : 'folder'} size={11} />
-                <span>{room.joined ? 'Shared room' : projectName}</span>
+                <Icon name={fileTeam ? 'users' : room.joined ? 'radio' : 'folder'} size={11} />
+                <span>{fileTeam?.name ?? (room.joined ? 'Shared room' : projectName)}</span>
               </>
             )}
           </div>
