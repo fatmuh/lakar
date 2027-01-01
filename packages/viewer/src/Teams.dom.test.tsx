@@ -8,7 +8,7 @@ import { JoinRoomDialog } from './JoinRoomDialog';
 import { parseRoute } from './files';
 import { parseJoinInput, teamInviteToken, teamTokenOf, webJoinLink } from './inviteLink';
 import { keepPendingInvite, takePendingInvite } from './pendingInvite';
-import { resetTeams } from './teams';
+import { resetTeams } from './teamList';
 import { TeamPage, TeamsNav } from './Teams';
 import { dom, fail, renderUi } from './test/dom';
 

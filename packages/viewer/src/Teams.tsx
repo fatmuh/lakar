@@ -13,7 +13,7 @@ import { Icon } from './icons';
 import { teamInviteToken } from './inviteLink';
 import { Modal } from './NewFileDialog';
 import { Select } from './Select';
-import { canEditTeam, refreshTeams, ROLE_TEXT, teamErrorText, teamsAvailable, useTeams, type TeamOp } from './teams';
+import { canEditTeam, refreshTeams, ROLE_TEXT, teamErrorText, teamsAvailable, useTeams, type TeamOp } from './teamList';
 import { Thumb } from './Thumb';
 
 const NAME_MAX = 80;

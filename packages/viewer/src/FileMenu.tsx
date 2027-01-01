@@ -14,7 +14,7 @@ import { Icon, type IconName } from './icons';
 import { Modal } from './NewFileDialog';
 import { openInNewTab } from './tabs';
 import { MoveToTeamDialog } from './Teams';
-import { canEditTeam, useTeams } from './teams';
+import { canEditTeam, useTeams } from './teamList';
 
 /**
  * Tautan Copy link: workspace cloud (status terakhir yang diketahui) → origin halaman ini (`https://app.lakar.dev/…`);
