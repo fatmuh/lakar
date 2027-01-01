@@ -96,7 +96,7 @@ const fakeDtcg: DtcgPort & { calls: { input: unknown; opts: DtcgParseOptions | u
 const runSnippet = (code: string, tx: Parameters<typeof runSnippetRaw>[1], opts: Partial<RunOptions> = {}) =>
   runSnippetRaw(code, tx, { icons: fakeIcons, photos: fakePhotos, cssVariables: fakeCss, dtcg: fakeDtcg, ...opts });
 
-const tracer = `const b=add(null,{type:'board',name:'Tracer',x:0,y:0,width:390,height:844,screen:'mobile'}); add(b,{type:'text',name:'Judul',content:'Halo dari Lakar',size:32})`;
+const tracer = `const b=add(null,{type:'board',name:'Tracer',x:0,y:0,width:390,height:844,screen:'mobile'}); add(b,{type:'text',name:'Title',content:'Hello from Lakar',size:32})`;
 const BOARD = (name = 'B', x = 0, w = 390, h = 844) => `add(null,{type:'board',name:'${name}',x:${x},y:0,width:${w},height:${h},screen:'mobile'})`;
 const txFor = (doc: Doc = createDocument()) => beginTransaction(doc, { sessionId: 's' });
 
@@ -139,31 +139,31 @@ describe('@lakar/exec', () => {
     const r = await runSnippet(`${tracer}; typeof b === 'string' && b.length`, tx);
     expect(r).toEqual({ ok: true, value: 8, logs: [], keep: {} });
     const c = tx.commit('tracer');
-    expect(c.created.map((x) => x.name)).toEqual(['Tracer', 'Judul']);
-    expect((c.doc.pages[0]!.children[0] as BoardNode).children[0]).toMatchObject({ type: 'text', content: 'Halo dari Lakar' });
+    expect(c.created.map((x) => x.name)).toEqual(['Tracer', 'Title']);
+    expect((c.doc.pages[0]!.children[0] as BoardNode).children[0]).toMatchObject({ type: 'text', content: 'Hello from Lakar' });
   });
 
   it('all ops in one snippet: opsSummary and created are correct', async () => {
     const { c } = await commitRun(`
       setTokens({'colors.a': '#111111'});
       const b = ${BOARD('Home')};
-      const f = add(b, {type:'frame', name:'Kartu', layout:'column'});
-      const t = add(b, {type:'text', name:'Judul', content:'x', size:12});
+      const f = add(b, {type:'frame', name:'Card', layout:'column'});
+      const t = add(b, {type:'text', name:'Title', content:'x', size:12});
       update(t, {size: 20, color: {$token:'colors.a'}});
       move(t, f);
-      const r = add(f, {type:'rect', name:'Kotak', width:10, height:10});
-      replace(r, {type:'ellipse', name:'Bulat', width:10, height:10});
-      const f2 = duplicate(f, {name:'Kartu 2'});
+      const r = add(f, {type:'rect', name:'Box', width:10, height:10});
+      replace(r, {type:'ellipse', name:'Round', width:10, height:10});
+      const f2 = duplicate(f, {name:'Card 2'});
       remove(children(f2)[1].id);
     `);
     expect(c.entry!.opsSummary).toBe('setTokens×1, add×4, update×1, move×1, replace×1, duplicate×1, remove×1');
     expect(c.created.map((x) => x.path)).toEqual([
       ['Home'],
-      ['Home', 'Kartu'],
-      ['Home', 'Kartu', 'Judul'],
-      ['Home', 'Kartu', 'Bulat'],
-      ['Home', 'Kartu 2'],
-      ['Home', 'Kartu 2', 'Judul'],
+      ['Home', 'Card'],
+      ['Home', 'Card', 'Title'],
+      ['Home', 'Card', 'Round'],
+      ['Home', 'Card 2'],
+      ['Home', 'Card 2', 'Title'],
     ]);
   });
 
@@ -171,8 +171,8 @@ describe('@lakar/exec', () => {
     const SETUP = `
       const b = ${BOARD('Home')};
       const f = add(b, {type:'frame', name:'Hero', layout:'column'});
-      const t = add(f, {type:'text', name:'Judul', content:'Halo', size:32, color:{$token:'colors.a'}});
-      const k = add(b, {type:'text', name:'Judul', content:'Lagi', size:12});
+      const t = add(f, {type:'text', name:'Title', content:'Hello', size:32, color:{$token:'colors.a'}});
+      const k = add(b, {type:'text', name:'Title', content:'More', size:12});
       setTokens({'colors.a': '#111111'});
     `;
     const read = async (expr: string) => okRun(await runSnippet(`${SETUP}; ${expr}`, txFor())).value as any;
@@ -180,8 +180,8 @@ describe('@lakar/exec', () => {
     it('get: stored properties (tokens as they are) + parentId/path/childIds, without children', async () => {
       const v = await read('[get(t), get(f), get(b)]');
       expect(v[0]).toEqual({
-        type: 'text', name: 'Judul', content: 'Halo', size: 32, color: { $token: 'colors.a' },
-        id: expect.any(String), parentId: expect.any(String), path: ['Home', 'Hero', 'Judul'],
+        type: 'text', name: 'Title', content: 'Hello', size: 32, color: { $token: 'colors.a' },
+        id: expect.any(String), parentId: expect.any(String), path: ['Home', 'Hero', 'Title'],
       });
       expect(v[1].childIds).toEqual([v[0].id]);
       expect(v[1]).not.toHaveProperty('children');
@@ -191,19 +191,19 @@ describe('@lakar/exec', () => {
 
     it('children(id) and children(null) in document order', async () => {
       const v = await read('[children(b).map(n => n.name), children(null).map(n => n.name), children(t)]');
-      expect(v).toEqual([['Hero', 'Judul'], ['Home'], []]);
+      expect(v).toEqual([['Hero', 'Title'], ['Home'], []]);
     });
 
     it('find: exact type/name string/RegExp/within, document order', async () => {
       const v = await read(`[
-        find({name:'Judul'}).map(n => n.content),
-        find({name:'Jud'}).length,
-        find({name:/^jud/i, type:'text'}).map(n => n.content),
+        find({name:'Title'}).map(n => n.content),
+        find({name:'Tit'}).length,
+        find({name:/^tit/i, type:'text'}).map(n => n.content),
         find({within: f}).map(n => n.content),
         find().length,
         find({type:'frame'}).map(n => n.name),
       ]`);
-      expect(v).toEqual([['Halo', 'Lagi'], 0, ['Halo', 'Lagi'], ['Halo'], 4, ['Hero']]);
+      expect(v).toEqual([['Hello', 'More'], 0, ['Hello', 'More'], ['Hello'], 4, ['Hero']]);
     });
 
     it('reads see changes from the same snippet; mutating a view does not change the document', async () => {
@@ -213,12 +213,12 @@ describe('@lakar/exec', () => {
 
     it('missing ID → NOT_FOUND; not an ID → SCHEMA_INVALID; unknown query key → SCHEMA_INVALID + key list', async () => {
       expect(errRun(await runSnippet(`${SETUP}; get('ZZZZZZZZ')`, txFor())).code).toBe('NOT_FOUND');
-      expect(errRun(await runSnippet(`${SETUP}; get('Judul')`, txFor())).code).toBe('SCHEMA_INVALID');
+      expect(errRun(await runSnippet(`${SETUP}; get('Title')`, txFor())).code).toBe('SCHEMA_INVALID');
       expect(errRun(await runSnippet(`${SETUP}; children(42)`, txFor())).code).toBe('SCHEMA_INVALID');
       expect(errRun(await runSnippet(`${SETUP}; find({within:'ZZZZZZZZ'})`, txFor())).code).toBe('NOT_FOUND');
-      const e = errRun(await runSnippet(`${SETUP}; find({nama:'x'})`, txFor()));
+      const e = errRun(await runSnippet(`${SETUP}; find({title:'x'})`, txFor()));
       expect(e.code).toBe('SCHEMA_INVALID');
-      expect(e.message).toContain('nama');
+      expect(e.message).toContain('title');
       expect(e.hint).toMatch(/type, name, within/);
     });
 
@@ -267,7 +267,7 @@ describe('@lakar/exec', () => {
     // spec-board-hug-height: h 'hug' for a new board; existing hug boards use the measured height (`boardHeights`).
     it("h 'hug': new board without height; existing hug board = measured height, not measured = 0", async () => {
       expect(await place("place(1440, 'hug')")).toEqual({ x: 0, y: 0 });
-      const { r, c } = await commitRun("keep.l = add(null, {type:'board', name:'Landing', x:0, y:0, width:1440, height:'hug', screen:'landing'}); add(null, {type:'board', name:'Kanan', x:1520, y:0, width:390, height:844, screen:'mobile'})");
+      const { r, c } = await commitRun("keep.l = add(null, {type:'board', name:'Landing', x:0, y:0, width:1440, height:'hug', screen:'landing'}); add(null, {type:'board', name:'Right', x:1520, y:0, width:390, height:844, screen:'mobile'})");
       const l = r.keep.l as string;
       const below = (heights?: Map<string, number>) => runSnippet(`place(1440, 'hug', {near: '${l}'})`, txFor(c.doc), heights ? { boardHeights: heights } : {});
       expect(okRun(await below(new Map([[l, 3000]]))).value).toEqual({ x: 0, y: 3080 });
@@ -285,7 +285,7 @@ describe('@lakar/exec', () => {
       expect(e.code).toBe('SCHEMA_INVALID');
     });
 
-    it.each(['place(0, 10)', "place('a', 10)", 'place(10)', "place(10, 'fill')", "place('hug', 10)", 'place(10, 10, {gap:-1})', 'place(10, 10, {dekat:1})'])('%s → SCHEMA_INVALID', async (code) => {
+    it.each(['place(0, 10)', "place('a', 10)", 'place(10)', "place(10, 'fill')", "place('hug', 10)", 'place(10, 10, {gap:-1})', 'place(10, 10, {near2:1})'])('%s → SCHEMA_INVALID', async (code) => {
       expect(errRun(await runSnippet(code, txFor())).code).toBe('SCHEMA_INVALID');
     });
   });
@@ -354,8 +354,8 @@ describe('@lakar/exec', () => {
     it.each([
       "arrange('x', {mode:'align', align:'left'})",
       "arrange(['Aaaaaaa1'], {mode:'align', align:'left'})",
-      "arrange(['Aaaaaaa1','Bbbbbbb2'], {mode:'tengah'})",
-      "arrange(['Aaaaaaa1','Bbbbbbb2'], {mode:'align', align:'kiri'})",
+      "arrange(['Aaaaaaa1','Bbbbbbb2'], {mode:'middle'})",
+      "arrange(['Aaaaaaa1','Bbbbbbb2'], {mode:'align', align:'leftish'})",
       "arrange(['Aaaaaaa1','Bbbbbbb2'], {mode:'spread', axis:'z'})",
       "arrange(['Aaaaaaa1','Bbbbbbb2'], {mode:'spread', axis:'x', gap:-5})",
       "arrange(['Aaaaaaa1','Bbbbbbb2'], {mode:'grid', cols:0})",
@@ -374,9 +374,9 @@ describe('@lakar/exec', () => {
     const run = async (code: string) => okRun(await runSnippet(code, txFor())).value as any;
     const SETUP_A = `
       const b = ${BOARD('Home')};
-      add(b, {type:'rect', name:'KartuBg', position:'absolute', x:0, y:0, width:100, height:100, fills:[{type:'solid', color:'#1A1A1A'}]});
-      add(b, {type:'text', name:'Judul', content:'Halo', position:'absolute', x:0, y:0, size:32, weight:700, family:'Inter', color:'#1A1A1A'});
-      add(b, {type:'text', name:'Isi', content:'Teks', position:'absolute', x:0, y:40, size:14, color:'#FF0000'});
+      add(b, {type:'rect', name:'CardBg', position:'absolute', x:0, y:0, width:100, height:100, fills:[{type:'solid', color:'#1A1A1A'}]});
+      add(b, {type:'text', name:'Title', content:'Hello', position:'absolute', x:0, y:0, size:32, weight:700, family:'Inter', color:'#1A1A1A'});
+      add(b, {type:'text', name:'Body', content:'Copy', position:'absolute', x:0, y:40, size:14, color:'#FF0000'});
       add(b, {type:'rect', name:'Tok', position:'absolute', x:0, y:200, width:10, height:10, fills:[{type:'solid', color:{$token:'colors.primary'}}]});`;
 
     it('colors: frequency across fills/color, uppercase hex, literalColors vs tokenColors', async () => {
@@ -409,21 +409,21 @@ describe('@lakar/exec', () => {
       const v = await run(`
         const b = ${BOARD()};
         for (let i = 0; i < 3; i++) {
-          const k = add(b, {type:'frame', name:'Kartu'+i, position:'absolute', x:0, y:i*100, width:100, height:80});
+          const k = add(b, {type:'frame', name:'Card'+i, position:'absolute', x:0, y:i*100, width:100, height:80});
           add(k, {type:'text', name:'T', content:'x', size:16});
           add(k, {type:'icon', name:'I', lib:'lucide', icon:'star', size:16});
         }
         analyze({minCluster: 3}).clusters`);
-      const kartu = v.find((c: any) => c.shape.startsWith('frame('));
-      expect(kartu.shape).toBe('frame(icon,text)');
-      expect(kartu.count).toBe(3);
-      expect(kartu.ids).toHaveLength(3);
+      const cluster = v.find((c: any) => c.shape.startsWith('frame('));
+      expect(cluster.shape).toBe('frame(icon,text)');
+      expect(cluster.count).toBe(3);
+      expect(cluster.ids).toHaveLength(3);
     });
 
     it('scope limits to the subtree; nodes outside are not counted', async () => {
       const v = await run(`
         ${SETUP_A}
-        const l = ${BOARD('Lain', 500)};
+        const l = ${BOARD('Other', 500)};
         add(l, {type:'text', name:'X', content:'y', size:99, color:'#00FF00'});
         const scoped = analyze({scope: b});
         [scoped.nodes, scoped.colors.every((c) => c.value !== '#00FF00'), analyze().nodes]`);
@@ -444,7 +444,7 @@ describe('@lakar/exec', () => {
       'analyze({limit: 0})',
       'analyze({limit: 1.5})',
       'analyze({minCluster: 1})',
-      'analyze({dekat: 1})',
+      'analyze({nearby: 1})',
     ])('%s → SCHEMA_INVALID/NOT_FOUND', async (code) => {
       const e = errRun(await runSnippet(code, txFor()));
       expect(['SCHEMA_INVALID', 'NOT_FOUND']).toContain(e.code);
@@ -452,7 +452,7 @@ describe('@lakar/exec', () => {
   });
 
   describe('diff', () => {
-    const BASE = `const b = ${BOARD('Home')}; keep.t = add(b, {type:'text', name:'Judul', content:'Halo', size:32});`;
+    const BASE = `const b = ${BOARD('Home')}; keep.t = add(b, {type:'text', name:'Title', content:'Hello', size:32});`;
 
     it('no mutation → all lists empty', async () => {
       const { c } = await commitRun(BASE);
@@ -465,18 +465,18 @@ describe('@lakar/exec', () => {
       const t = (c.doc.pages[0]!.children[0] as BoardNode).children![0]!.id;
       const b = c.doc.pages[0]!.children[0]!.id;
       const v = okRun(await runSnippet(`
-        add('${b}', {type:'rect', name:'Kartu', width:10, height:10});
+        add('${b}', {type:'rect', name:'Card', width:10, height:10});
         update('${t}', {content:'Hai', color:'#FF0000'});
         diff()`, txFor(c.doc))).value as any;
       expect(v.summary).toEqual({ added: 1, removed: 0, changed: 1, moved: 0 });
-      expect(v.added[0]).toMatchObject({ type: 'rect', name: 'Kartu', path: 'Home / Kartu' });
+      expect(v.added[0]).toMatchObject({ type: 'rect', name: 'Card', path: 'Home / Card' });
       expect(v.changed[0].id).toBe(t);
-      expect(v.changed[0].props.content).toEqual({ from: 'Halo', to: 'Hai' });
+      expect(v.changed[0].props.content).toEqual({ from: 'Hello', to: 'Hai' });
       expect(v.changed[0].props.color).toEqual({ to: '#FF0000' });
     });
 
     it('removed carries the old path; a deleted property → {from} only', async () => {
-      const { c } = await commitRun(`const b = ${BOARD('Home')}; keep.t = add(b, {type:'text', name:'Judul', content:'Halo', size:32, color:'#0000FF'}); keep.r = add(b, {type:'rect', name:'R', width:5, height:5});`);
+      const { c } = await commitRun(`const b = ${BOARD('Home')}; keep.t = add(b, {type:'text', name:'Title', content:'Hello', size:32, color:'#0000FF'}); keep.r = add(b, {type:'rect', name:'R', width:5, height:5});`);
       const t = (c.doc.pages[0]!.children[0] as BoardNode).children![0]!.id;
       const r = (c.doc.pages[0]!.children[0] as BoardNode).children![1]!.id;
       const v = okRun(await runSnippet(`remove('${r}'); update('${t}', {color:null}); diff()`, txFor(c.doc))).value as any;
@@ -514,7 +514,7 @@ describe('@lakar/exec', () => {
       const { c } = await commitRun(BASE);
       const b = c.doc.pages[0]!.children[0]!.id;
       const v = okRun(await runSnippet(`
-        const l = ${BOARD('Lain', 500)};
+        const l = ${BOARD('Other', 500)};
         add(l, {type:'rect', name:'X', width:1, height:1});
         diff({scope: '${b}'})`, txFor(c.doc))).value as any;
       expect(v.summary).toEqual({ added: 0, removed: 0, changed: 0, moved: 0 });
@@ -537,7 +537,7 @@ describe('@lakar/exec', () => {
       expect(v.summary).toEqual({ added: 0, removed: 0, changed: 0, moved: 0 });
     });
 
-    it.each(['diff(5)', 'diff({scope: 42})', 'diff({limit: 0})', 'diff({dekat: 1})'])('%s → SCHEMA_INVALID', async (code) => {
+    it.each(['diff(5)', 'diff({scope: 42})', 'diff({limit: 0})', 'diff({nearby: 1})'])('%s → SCHEMA_INVALID', async (code) => {
       expect(errRun(await runSnippet(code, txFor())).code).toBe('SCHEMA_INVALID');
     });
 
@@ -550,7 +550,7 @@ describe('@lakar/exec', () => {
   describe('session active page (activePageId)', () => {
     const twoPages = () => {
       const doc = createDocument();
-      doc.pages.push({ id: 'Ppppppp2', name: 'Kedua', children: [] });
+      doc.pages.push({ id: 'Ppppppp2', name: 'Second', children: [] });
       return doc;
     };
 
@@ -565,7 +565,7 @@ describe('@lakar/exec', () => {
 
     it('place() computes collisions on the active page only', async () => {
       const tx = txFor(twoPages());
-      okRun(await runSnippet(`${BOARD('DiDua', 0, 100, 100)}`, tx, { activePageId: 'Ppppppp2' }));
+      okRun(await runSnippet(`${BOARD('OnTwo', 0, 100, 100)}`, tx, { activePageId: 'Ppppppp2' }));
       const c = tx.commit('tes');
       // The second page has a board at x:0 (width 100) → place = x 180 (gap 80); the first page is empty → {0,0}.
       const onSecond = okRun(await runSnippet('place(100, 100)', txFor(c.doc), { activePageId: 'Ppppppp2' })).value;
@@ -709,9 +709,9 @@ describe('@lakar/exec', () => {
     };
 
     it('alias → canonical, version stamped, default name; canonical name + layer name kept', async () => {
-      const { nodes } = await icons(`add(b, {type:'icon', lib:'lucide', icon:'home', size:24});\nadd(b, {type:'icon', lib:'lucide', icon:'search', name:'Cari', size:20});`);
+      const { nodes } = await icons(`add(b, {type:'icon', lib:'lucide', icon:'home', size:24});\nadd(b, {type:'icon', lib:'lucide', icon:'search', name:'Find', size:20});`);
       expect(nodes[0]).toMatchObject({ type: 'icon', lib: 'lucide', icon: 'house', version: '1.74.0', name: 'Icon / lucide / house' });
-      expect(nodes[1]).toMatchObject({ icon: 'search', name: 'Cari', version: '1.74.0' });
+      expect(nodes[1]).toMatchObject({ icon: 'search', name: 'Find', version: '1.74.0' });
     });
 
     it('simple-icons slugs with underscores are accepted', async () => {
@@ -809,7 +809,7 @@ describe('@lakar/exec', () => {
       expect(r.value).toEqual({ tokens: { 'colors.bg': { type: 'color', value: '#FFFFFF', modes: { dark: '#000000' } }, 's.2': { type: 'spacing', value: 8 } }, modes: ['light', 'dark'] });
       const ro = txFor();
       okRun(await runSnippet('const t = getTokens(); t.tokens.x = 1; getTokens()', ro));
-      expect(ro.commit('baca').entry).toBeNull();
+      expect(ro.commit('read').entry).toBeNull();
       expect(errRun(await runSnippet('getTokens(1)', txFor())).code).toBe('SCHEMA_INVALID');
     });
 
@@ -886,28 +886,28 @@ describe('@lakar/exec', () => {
   });
 
   describe('components: setComponent, instance, composite override, resetOverride, detach (epic komponen story 3)', () => {
-    const KARTU = `const b = ${BOARD()}; const k = add(b, {type:'frame', name:'Kartu', layout:'column'}); const t = add(k, {type:'text', name:'Judul', content:'Halo', size:16}); const isi = add(k, {type:'frame', name:'Isi', layout:'column'}); setComponent(k, {props:[], slots:[{name:'body', nodeId:isi}]}); const a = add(b, {type:'instance', name:'Kartu A', componentId:k}); const c = add(b, {type:'instance', name:'Kartu B', componentId:k});`;
+    const CARD = `const b = ${BOARD()}; const k = add(b, {type:'frame', name:'Card', layout:'column'}); const t = add(k, {type:'text', name:'Title', content:'Hello', size:16}); const slot = add(k, {type:'frame', name:'Body', layout:'column'}); setComponent(k, {props:[], slots:[{name:'body', nodeId:slot}]}); const a = add(b, {type:'instance', name:'Card A', componentId:k}); const c = add(b, {type:'instance', name:'Card B', componentId:k});`;
 
     it('agent flow: override text on one instance, edit the master, get the composite, find/children slot content', async () => {
       const { r, c } = await commitRun(
-        `${KARTU} update(a + '/' + t, {content:'Promo'}); update(t, {color:'#B42318'}); const s = add(a + '/' + isi, {type:'text', name:'Catatan', content:'x', size:12});` +
-          ` [get(a + '/' + t), get(c + '/' + t).content, get(a), find({name:'Catatan'}).map((n) => n.parentId), children(a).map((n) => n.name), get(a + '/' + isi).childIds, a]`,
+        `${CARD} update(a + '/' + t, {content:'Promo'}); update(t, {color:'#B42318'}); const s = add(a + '/' + slot, {type:'text', name:'Note', content:'x', size:12});` +
+          ` [get(a + '/' + t), get(c + '/' + t).content, get(a), find({name:'Note'}).map((n) => n.parentId), children(a).map((n) => n.name), get(a + '/' + slot).childIds, a]`,
       );
       const [eff, other, inst, parents, kids, slotKids, a] = r.value as [Record<string, unknown>, string, Record<string, unknown>, string[], string[], string[], string];
-      expect(eff).toMatchObject({ type: 'text', content: 'Promo', color: '#B42318', parentId: a, path: ['B', 'Kartu A', 'Judul'] });
+      expect(eff).toMatchObject({ type: 'text', content: 'Promo', color: '#B42318', parentId: a, path: ['B', 'Card A', 'Title'] });
       expect(String(eff.id)).toMatch(new RegExp(`^${a}/`));
-      expect(other).toBe('Halo');
+      expect(other).toBe('Hello');
       expect(inst).toMatchObject({ type: 'instance', overrides: expect.any(Object) });
       expect(inst.childIds).toBeUndefined();
       expect(parents).toEqual([a]);
-      expect(kids).toEqual(['Catatan']);
+      expect(kids).toEqual(['Note']);
       expect(slotKids).toHaveLength(1);
       expect(c.inverse.length).toBeGreaterThan(0);
     });
 
     it('setComponent without arguments; resetOverride; detach → ordinary node; removing the master detaches', async () => {
       const { r, c } = await commitRun(
-        `const b = ${BOARD()}; const k = add(b, {type:'frame', name:'Kartu'}); add(k, {type:'text', name:'Judul', content:'Halo', size:16}); setComponent(k); setComponent(k);` +
+        `const b = ${BOARD()}; const k = add(b, {type:'frame', name:'Card'}); add(k, {type:'text', name:'Title', content:'Hello', size:16}); setComponent(k); setComponent(k);` +
           ` const a = add(b, {type:'instance', name:'A', componentId:k}); const z = add(b, {type:'instance', name:'Z', componentId:k}); update(a, {fills:[{type:'solid', color:'#FEF3C7'}]}); resetOverride(a);` +
           ` const d = detach(a); remove(k); [get(d).type, find({type:'instance'}).length, children(b).map((n) => n.type)]`,
       );
@@ -916,15 +916,15 @@ describe('@lakar/exec', () => {
     });
 
     it('setComponent without arguments on a defined master: props and slots stay', async () => {
-      const { r } = await commitRun(`${KARTU} setComponent(k, {props:[{name:'title', type:'text', default:'Halo', binds:[{nodeId:t, prop:'content'}]}], slots:[{name:'body', nodeId:isi}]}); setComponent(k); [get(k).component, get(a + '/' + t).content]`);
+      const { r } = await commitRun(`${CARD} setComponent(k, {props:[{name:'title', type:'text', default:'Hello', binds:[{nodeId:t, prop:'content'}]}], slots:[{name:'body', nodeId:slot}]}); setComponent(k); [get(k).component, get(a + '/' + t).content]`);
       const [def, content] = r.value as [Record<string, unknown[]>, string];
       expect(def.props).toHaveLength(1);
       expect(def.slots).toHaveLength(1);
-      expect(content).toBe('Halo');
+      expect(content).toBe('Hello');
     });
 
     it('icon update through a composite address: alias → canonical name + version; unknown name → ICON_UNKNOWN', async () => {
-      const ICON = `const b = ${BOARD()}; const k = add(b, {type:'frame', name:'Tombol', layout:'row'}); const ic = add(k, {type:'icon', lib:'lucide', icon:'search', size:16}); setComponent(k); const a = add(b, {type:'instance', name:'Tombol A', componentId:k});`;
+      const ICON = `const b = ${BOARD()}; const k = add(b, {type:'frame', name:'Button', layout:'row'}); const ic = add(k, {type:'icon', lib:'lucide', icon:'search', size:16}); setComponent(k); const a = add(b, {type:'instance', name:'Button A', componentId:k});`;
       const { r } = await commitRun(`${ICON} update(a + '/' + ic, {icon:'home'}); [get(a + '/' + ic), get(a).overrides]`);
       const [eff, overrides] = r.value as [Record<string, unknown>, Record<string, Record<string, unknown>>];
       expect(eff).toMatchObject({ icon: 'house', version: '1.74.0' });
@@ -933,12 +933,12 @@ describe('@lakar/exec', () => {
     });
 
     it('errors: missing address → NOT_FOUND, invalid override → SCHEMA_INVALID, composite passed to remove → SCHEMA_INVALID', async () => {
-      expect(errRun(await runSnippet(`${KARTU} get(a + '/Zzzzzzzz')`, txFor())).code).toBe('NOT_FOUND');
-      expect(errRun(await runSnippet(`${KARTU} update(a + '/' + t, {size:-1})`, txFor())).code).toBe('SCHEMA_INVALID');
-      const e = errRun(await runSnippet(`${KARTU} remove(a + '/' + t)`, txFor()));
+      expect(errRun(await runSnippet(`${CARD} get(a + '/Zzzzzzzz')`, txFor())).code).toBe('NOT_FOUND');
+      expect(errRun(await runSnippet(`${CARD} update(a + '/' + t, {size:-1})`, txFor())).code).toBe('SCHEMA_INVALID');
+      const e = errRun(await runSnippet(`${CARD} remove(a + '/' + t)`, txFor()));
       expect(e.code).toBe('SCHEMA_INVALID');
       expect(e.hint).toContain('detach');
-      expect(errRun(await runSnippet(`${KARTU} detach(k)`, txFor())).code).toBe('SCHEMA_INVALID');
+      expect(errRun(await runSnippet(`${CARD} detach(k)`, txFor())).code).toBe('SCHEMA_INVALID');
     });
   });
 });
