@@ -66,7 +66,7 @@ describe('create_board di mode file (spec-fast-first-paint)', () => {
 
 describe('FileClient: konstruktor', () => {
   it('file hilang → error start yang jelas', () => {
-    expect(() => client(join(root, 'tidakada.lakar.json'))).toThrow(/tidak bisa membaca/);
+    expect(() => client(join(root, 'tidakada.lakar.json'))).toThrow(/cannot read/);
   });
   it('file bukan .lakar.json → error start', async () => {
     const dir = await mkdtemp(join(root, 'fc-suffix-'));
