@@ -1,4 +1,4 @@
-// Server MCP Lakar: tool → HTTP lakard. Daftar lengkap dipaku di tests (daftar tool + anotasi read/write).
+// Lakar MCP server: tool → lakard HTTP. The full list is pinned in tests (tool list + read/write annotations).
 // import_url, undo, redo, visual_diff, fix_check.
 import { McpServer, type CallToolResult } from '@modelcontextprotocol/server';
 import { z } from 'zod';
@@ -37,41 +37,41 @@ async function guarded(fn: () => Promise<CallToolResult>): Promise<CallToolResul
   }
 }
 
-/** Hasil tool dari respons daemon: error AD-11 → teks error terformat; sukses → `content(data)`. */
+/** Tool result from a daemon response: AD-11 error → formatted error text; success → `content(data)`. */
 function asResult<T>(r: ApiResult<T>, content: (data: T) => CallToolResult['content']): CallToolResult {
   if (!r.ok) return errorResult(formatError(r.error));
   return { content: content(r.data) };
 }
 
-/** Seperti `asResult` dengan satu blok teks `format(data)` (default JSON). */
+/** Like `asResult` with one text block `format(data)` (default JSON). */
 function asText<T>(r: ApiResult<T>, format: (data: T) => string = JSON.stringify): CallToolResult {
   return asResult(r, (data) => [{ type: 'text', text: format(data) }]);
 }
 
-/** Awalan baris link viewer di hasil tool tulis (AD-C6). */
+/** Prefix of the viewer link line in write tool results (AD-C6). */
 export const OPEN_IN_LAKAR_PREFIX = 'Open in Lakar: ';
 
 /**
- * Baris `Open in Lakar: <url>` untuk data respons tulis daemon: slug dari `target.slug` (dokumen yang benar-benar
- * diubah) lalu `slug`. Tanpa origin publik (lakard lokal, `--file`), tanpa slug, atau dryRun → undefined (output tidak berubah).
+ * The `Open in Lakar: <url>` line for daemon write response data: slug from `target.slug` (the document actually
+ * changed) then `slug`. Without a public origin (local lakard, `--file`), without a slug, or on dryRun → undefined (output unchanged).
  */
 export function openInLakarLine(origin: string | undefined, data: unknown): string | undefined {
   if (!origin || typeof data !== 'object' || data === null) return undefined;
   const d = data as { slug?: unknown; dryRun?: unknown; target?: { slug?: unknown } };
-  // Pratinjau execute dryRun tidak mengubah apa pun: tanpa link supaya agen tidak menyiratkan ada perubahan.
+  // A dryRun execute preview changes nothing: no link, so the agent does not imply there was a change.
   if (d.dryRun === true) return undefined;
   const slug = typeof d.target?.slug === 'string' ? d.target.slug : typeof d.slug === 'string' ? d.slug : undefined;
   return slug ? `${OPEN_IN_LAKAR_PREFIX}${viewerDocUrl(origin, slug)}` : undefined;
 }
 
-/** Batas baris temuan di output MCP. */
+/** Limits of finding lines in MCP output. */
 export const EXECUTE_FINDING_LINES = 20;
 export const LAYOUT_CHECK_FINDING_LINES = 60;
 
-/** Baris temuan (format ringkas) dengan batas `max` + baris sisa. */
+/** Finding lines (compact format) limited to `max` + a line for the rest. */
 export function findingLines(findings: readonly Finding[], max: number): string[] {
   const lines = findings.slice(0, max).map(findingLine);
-  if (findings.length > max) lines.push(`… ${findings.length - max} temuan lagi (layout_check untuk daftar penuh)`);
+  if (findings.length > max) lines.push(`… ${findings.length - max} more findings (layout_check for the full list)`);
   return lines;
 }
 
@@ -84,18 +84,18 @@ type ExecuteData = {
   ignoredStyles?: IgnoredStyleLine[];
 } & Record<string, unknown>;
 
-/** Maks entri per daftar changes di output execute (sisanya satu baris "… N lagi"). */
+/** Max entries per changes list in execute output (the rest is one line "… N more"). */
 const EXECUTE_CHANGE_LINES = 10;
 
 const refText = (r: ChangeRef): string => `${r.type}${r.name ? ` ${r.name}` : ''} (${r.id})${r.props?.length ? `: ${r.props.join(', ')}` : ''}`;
 const changeLines = (sign: string, items: readonly ChangeRef[] | undefined): string[] => {
   if (!items?.length) return [];
   const lines = items.slice(0, EXECUTE_CHANGE_LINES).map((r) => `  ${sign} ${refText(r)}`);
-  if (items.length > EXECUTE_CHANGE_LINES) lines.push(`  … ${items.length - EXECUTE_CHANGE_LINES} lagi`);
+  if (items.length > EXECUTE_CHANGE_LINES) lines.push(`  … ${items.length - EXECUTE_CHANGE_LINES} more`);
   return lines;
 };
 
-/** Output execute: field lain sebagai JSON, lalu ringkasan changes (dry-run) + ringkasan check + baris temuan (maks 20). */
+/** Execute output: other fields as JSON, then the changes summary (dry-run) + check summary + finding lines (max 20). */
 export function formatExecute(data: ExecuteData): string {
   const { check, changes, ...rest } = data;
   const ignored = Array.isArray(data.ignoredStyles) ? data.ignoredStyles : [];
@@ -107,33 +107,33 @@ export function formatExecute(data: ExecuteData): string {
     lines.push(`changes: +${c.added} ~${c.updated} -${c.deleted}${c.moved ? ` →${c.moved}` : ''}${changes.other?.length ? ` · ${changes.other.join(', ')}` : ''}`);
     lines.push(...changeLines('+', changes.added), ...changeLines('~', changes.updated), ...changeLines('-', changes.deleted), ...changeLines('→', changes.moved));
   }
-  if (check) lines.push(check.boards.length ? `check board ${check.boards.join(', ')}: ${summaryText(check.summary)}` : 'check: tidak ada board tersentuh', ...findingLines(check.findings, EXECUTE_FINDING_LINES));
+  if (check) lines.push(check.boards.length ? `check board ${check.boards.join(', ')}: ${summaryText(check.summary)}` : 'check: no board touched', ...findingLines(check.findings, EXECUTE_FINDING_LINES));
   return lines.join('\n');
 }
 
 /**
- * Mulai ke-N ini, baris jumlah execute membawa pengingat batas skill (pada error juga). Semua jenis layar dibangun
- * kerangka dulu lalu satu blok per execute (spec-fast-first-paint), jadi pengingat dua tingkat: mobile/app
- * (±5–7 blok + perbaikan) dulu, landing mulai `EXECUTE_LANDING_REMINDER_FROM`.
+ * From this N on, the execute count line carries a reminder of the skill limit (on errors too). Every screen type builds
+ * the skeleton first and then one block per execute (spec-fast-first-paint), so the reminder has two levels: mobile/app
+ * (±5–7 blocks + fixes) first, landing from `EXECUTE_LANDING_REMINDER_FROM`.
  */
 export const EXECUTE_REMINDER_FROM = 11;
 /**
- * Mulai ke-N ini pengingat juga berlaku untuk landing: navbar + 2 blok hero + ±6 seksi × 2–3 blok (header,
- * baris kartu) + footer + penutup ≈ 20–25 execute kecil.
+ * From this N on the reminder applies to landing too: navbar + 2 hero blocks + ±6 sections × 2–3 blocks (header,
+ * card row) + footer + closing ≈ 20–25 small executes.
  */
 export const EXECUTE_LANDING_REMINDER_FROM = 26;
 
-/** Baris jumlah execute sesi MCP ini (pengingat saja; pemanggilan tidak pernah diblokir). */
+/** Execute count line of this MCP session (a reminder only; calls are never blocked). */
 export function executeCountLine(n: number): string {
-  const head = `execute ke-${n} di sesi ini`;
+  const head = `execute #${n} in this session`;
   if (n < EXECUTE_REMINDER_FROM) return head;
   if (n < EXECUTE_LANDING_REMINDER_FROM) {
-    return `${head} · satu layar mobile/app biasanya selesai ≤ 10 execute termasuk perbaikan: bila semua blok terisi, lanjut review/export; landing atau layar berikutnya: lanjut satu blok per execute`;
+    return `${head} · one mobile/app screen is usually done in ≤ 10 executes including fixes: when all blocks are filled, continue to review/export; landing or the next screen: continue one block per execute`;
   }
-  return `${head} · melewati jumlah wajar satu layar (mobile/app 10, landing 25) — hentikan perbaikan kecil, lanjut review/export`;
+  return `${head} · past the reasonable count for one screen (mobile/app 10, landing 25) — stop small fixes, continue to review/export`;
 }
 
-/** Tambahkan baris jumlah execute ke hasil tool: selalu pada sukses, pada error hanya mulai `EXECUTE_REMINDER_FROM`. */
+/** Add the execute count line to a tool result: always on success, on errors only from `EXECUTE_REMINDER_FROM`. */
 export function withExecuteCount(result: CallToolResult, n: number): CallToolResult {
   if (result.isError && n < EXECUTE_REMINDER_FROM) return result;
   const content = [...(result.content ?? [])];
@@ -148,14 +148,14 @@ export function withExecuteCount(result: CallToolResult, n: number): CallToolRes
 
 type LayoutCheckData = { docId: string; rev: number; boards: { id: string; name: string; summary: FindingSummary }[]; summary: FindingSummary; findings: Finding[] };
 
-/** Output layout_check: satu baris ringkasan lalu baris temuan (maks 60). */
+/** layout_check output: one summary line then finding lines (max 60). */
 export function formatLayoutCheck(data: LayoutCheckData): string {
   const ids = data.boards.map((b) => b.id).join(', ');
   const head = `layout_check rev ${data.rev}, ${data.boards.length} board${ids ? ` (${ids})` : ''}: ${summaryText(data.summary)}`;
   return [head, ...findingLines(data.findings, LAYOUT_CHECK_FINDING_LINES)].join('\n');
 }
 
-/** Bentuk `GET /status` lakard yang dipakai formatter. */
+/** Shape of lakard `GET /status` used by the formatter. */
 export type StatusData = {
   version?: string;
   schemaVersion?: number;
@@ -167,137 +167,137 @@ export type StatusData = {
   icons?: Record<string, string>;
   photos?: { provider: string; keyFile: string; imported: number };
   sessions?: { count: number; active: { id: string; activeSlug?: string; executes: number }[] };
-  /** Mode `lakar --file` / `--server`: nama transport + detailnya (file: berkas/slug/rev; server: url/room/peer). */
+  /** `lakar --file` / `--server` mode: transport name + its detail (file: file/slug/rev; server: url/room/peer). */
   transport?: string;
   file?: string;
   slug?: string;
   rev?: number;
-  /** Mode `lakar --server`: URL `@lakar/sync`, capability token room, status koneksi WS, jumlah peer. */
+  /** `lakar --server` mode: `@lakar/sync` URL, room capability token, WS connection status, peer count. */
   server?: string;
   room?: string;
   connected?: boolean;
   peers?: number;
   hint?: string;
-  /** Workspace cloud (AD-C6): origin publik dasar link viewer. */
+  /** Cloud workspace (AD-C6): public origin that viewer links are based on. */
   publicOrigin?: string;
 };
 
-const uptime = (sec: number) => (sec < 60 ? `${sec}d` : sec < 3600 ? `${Math.floor(sec / 60)}m` : `${Math.floor(sec / 3600)}j ${Math.floor((sec % 3600) / 60)}m`);
+const uptime = (sec: number) => (sec < 60 ? `${sec}s` : sec < 3600 ? `${Math.floor(sec / 60)}m` : `${Math.floor(sec / 3600)}h ${Math.floor((sec % 3600) / 60)}m`);
 
-/** Teks ringkas tool `status` (beberapa baris). */
+/** Compact text of the `status` tool (a few lines). */
 export function formatStatus(st: StatusData): string {
   const match = st.version === SERVER_VERSION && st.schemaVersion === SCHEMA_VERSION;
   const head =
     `lakard ${st.version ?? '?'} (schema ${st.schemaVersion ?? '?'}, node ${st.node ?? '?'}, pid ${st.pid ?? '?'}, uptime ${uptime(st.uptimeSec ?? 0)}) · ` +
-    `mcp ${SERVER_VERSION}: ${match ? 'cocok' : `TIDAK cocok (VERSION_MISMATCH; ${VERSION_HINT})`}`;
+    `mcp ${SERVER_VERSION}: ${match ? 'matches' : `does NOT match (VERSION_MISMATCH; ${VERSION_HINT})`}`;
   const p = st.pool;
   const pool = p
-    ? `pool: ${p.size} halaman · ${p.ready} siap · ${p.busy} sibuk · ${p.waiting} antre · dibuat ulang ${p.recreated}× · chromium ${p.browserVersion ?? '-'}` +
-      (p.lastError ? `\npool error terakhir: ${p.lastError}` : '')
+    ? `pool: ${p.size} pages · ${p.ready} ready · ${p.busy} busy · ${p.waiting} queued · recreated ${p.recreated}× · chromium ${p.browserVersion ?? '-'}` +
+      (p.lastError ? `\nlast pool error: ${p.lastError}` : '')
     : 'pool: -';
-  const fonts = st.fonts ? `font: ${st.fonts.families.length} keluarga, hilang: ${st.fonts.missing.length ? st.fonts.missing.join(', ') : '-'}` : 'font: -';
-  const icons = st.icons ? `ikon: ${Object.entries(st.icons).map(([lib, v]) => `${lib} ${v}`).join(', ')}` : 'ikon: -';
-  const photos = st.photos ? `foto: ${st.photos.provider} (file key ${st.photos.keyFile}), terimpor ${st.photos.imported}` : 'foto: -';
+  const fonts = st.fonts ? `font: ${st.fonts.families.length} families, missing: ${st.fonts.missing.length ? st.fonts.missing.join(', ') : '-'}` : 'font: -';
+  const icons = st.icons ? `icons: ${Object.entries(st.icons).map(([lib, v]) => `${lib} ${v}`).join(', ')}` : 'icons: -';
+  const photos = st.photos ? `photos: ${st.photos.provider} (file key ${st.photos.keyFile}), imported ${st.photos.imported}` : 'photos: -';
   const ss = st.sessions;
   const sessions = ss
-    ? `sesi: ${ss.count}${ss.active.length ? ` (${ss.active.map((a) => `${a.id} ${a.activeSlug ?? '-'}, ${a.executes} execute`).join('; ')})` : ''}`
-    : 'sesi: -';
+    ? `sessions: ${ss.count}${ss.active.length ? ` (${ss.active.map((a) => `${a.id} ${a.activeSlug ?? '-'}, ${a.executes} execute`).join('; ')})` : ''}`
+    : 'sessions: -';
   const fileLine = st.transport === 'file' ? `lakar file: ${st.slug ?? '?'} (rev ${st.rev ?? '?'})${st.file ? ` · ${st.file}` : ''}` : undefined;
   const serverLine =
     st.transport === 'server'
-      ? `lakar server: ${st.server ?? '?'} room ${st.room ?? '?'} · koneksi ${st.connected === true ? 'hidup' : 'putus/menyambung ulang'} · rev ${st.rev ?? '?'} · ${st.peers ?? 0} peer`
+      ? `lakar server: ${st.server ?? '?'} room ${st.room ?? '?'} · connection ${st.connected === true ? 'live' : 'down/reconnecting'} · rev ${st.rev ?? '?'} · ${st.peers ?? 0} peer`
       : undefined;
   return [head, ...(fileLine ? [fileLine] : []), ...(serverLine ? [serverLine] : []), pool, fonts, icons, photos, sessions, ...(st.hint ? [`hint: ${st.hint}`] : [])].join('\n');
 }
 
-/** Teks ringkas tool `list_fonts`: satu baris per keluarga berisi weight/style yang valid. */
+/** Compact text of the `list_fonts` tool: one line per family with the valid weights/styles. */
 export function formatFonts(st: StatusData): string {
   const f = st.fonts;
   if (!f) return 'font: -';
   const rows = f.entries?.length ? f.entries.map((e) => `${e.family} — weight ${e.weights.join('/')} · style ${e.styles.join('/')}`) : f.families.map((n) => n);
-  return [...rows, `paket hilang: ${f.missing.length ? f.missing.join(', ') : '-'}`].join('\n');
+  return [...rows, `missing packages: ${f.missing.length ? f.missing.join(', ') : '-'}`].join('\n');
 }
 
-/** Deskripsi tool `list_fonts`. */
+/** Description of the `list_fonts` tool. */
 export const LIST_FONTS_DESCRIPTION =
-  'Font terpasang di lakard: satu baris per keluarga — "<family> — weight w/w/w · style s/s". ' +
-  'Hanya nama di sini yang valid untuk `family` pada node text (atau nilai token fontFamily); nama lain → FONT_MISSING saat check/screenshot. ' +
-  'Baris "paket hilang" = paket font yang gagal dimuat daemon. Pakai sebelum memilih tipografi.';
+  'Fonts installed in lakard: one line per family — "<family> — weight w/w/w · style s/s". ' +
+  'Only the names here are valid for `family` on a text node (or a fontFamily token value); other names → FONT_MISSING on check/screenshot. ' +
+  'The "missing packages" line = font packages the daemon failed to load. Use before choosing typography.';
 
-/** Deskripsi tool `status`. */
+/** Description of the `status` tool. */
 export const STATUS_DESCRIPTION =
-  'Status lakard: versi daemon dan mcp (cocok/tidak), pool render (halaman siap/sibuk/antre, dibuat ulang), font hilang, versi ikon, ' +
-  'penyedia foto stok (unsplash/wikimedia/openverse, status file key Unsplash, jumlah foto terimpor), sesi aktif. ' +
-  'Tetap bekerja walau versi tidak cocok. Daemon mati → error berisi cara menjalankan service (systemctl --user start lakard).';
+  'lakard status: daemon and mcp versions (matching or not), render pool (ready/busy/queued pages, recreated), missing fonts, icon versions, ' +
+  'stock photo providers (unsplash/wikimedia/openverse, Unsplash key file status, number of imported photos), active sessions. ' +
+  'Keeps working when the versions do not match. Daemon down → the error explains how to start the service (systemctl --user start lakard).';
 
-/** Deskripsi tool `read_skill`. */
+/** Description of the `read_skill` tool. */
 export const READ_SKILL_DESCRIPTION =
-  'Baca panduan skill Lakar (Markdown). Layar baru: create_board dulu, baru skill. Baca design-process sekali per sesi sebelum pekerjaan desain pertama (brief, langkah kecil, review berjalan, perbaiki di tempat) + ' +
-  'core (alur kerja, prelude helper, token, konvensi) + delapan skill domain ' +
-  '(layout, typography, color, accessibility, ui, interface, writing, review) + skill jenis layar (landing, mobile, atau webapp; ' +
-  'aplikasi desktop/dashboard → webapp; berisi contoh teruji) di giliran yang sama (11 panggilan paralel); icons bila ragu nama ikon; api hanya untuk referensi lengkap; ' +
-  'selection bila permintaan merujuk node yang dipilih pengguna di viewer (varian responsif, cek konsistensi); ' +
-  'opsional: break-ui bila diminta uji data terburuk/edge case, variants bila diminta beberapa variasi/alternatif beda arah, ' +
-  'export-code bila diminta mengimplementasikan desain sebagai kode/proyek (design → code, Next.js/React) atau mengekspor token, ' +
+  'Read a Lakar skill guide (Markdown). New screen: create_board first, then skills. Read design-process once per session before the first design work (brief, small steps, running review, fix in place) + ' +
+  'core (workflow, prelude helpers, tokens, conventions) + the eight domain skills ' +
+  '(layout, typography, color, accessibility, ui, interface, writing, review) + the screen type skill (landing, mobile, or webapp; ' +
+  'desktop app/dashboard → webapp; holds tested examples) in the same turn (11 parallel calls); icons when unsure of icon names; api only for the full reference; ' +
+  'selection when the request refers to nodes the user selected in the viewer (responsive variants, consistency check); ' +
+  'optional: break-ui when asked to test worst-case data/edge cases, variants when asked for several variations/alternative directions, ' +
+  'export-code when asked to implement the design as code/a project (design → code, Next.js/React) or to export tokens, ' +
   'motion when the user wants animation, hover, scroll or pointer effects, or a playable copy of a site. ' +
-  'Tanpa name → daftar {skills:[{name, available}]}; dengan name → isi skill. ' +
-  'Nama: core, design-process, landing, mobile, webapp, layout, typography, color, accessibility, ui, interface, writing, review, icons, api, selection, break-ui, variants, export-code, motion. ' +
-  'Nama lain atau skill yang belum tersedia → NOT_FOUND dengan daftar yang tersedia (polish sudah dipecah ke delapan skill domain).';
+  'Without name → list {skills:[{name, available}]}; with name → the skill content. ' +
+  'Names: core, design-process, landing, mobile, webapp, layout, typography, color, accessibility, ui, interface, writing, review, icons, api, selection, break-ui, variants, export-code, motion. ' +
+  'Other names or skills not yet available → NOT_FOUND with the list of available ones (polish has been split into the eight domain skills).';
 
-/** Instruksi server MCP (dikirim saat initialize): urutan kerja singkat. */
+/** MCP server instructions (sent on initialize): the short working order. */
 export const SERVER_INSTRUCTIONS =
-  'Lakar: canvas desain lewat kode. Prompt singkat (mis. "buatkan landing page menggunakan lakar") cukup: jalankan alur lengkap ini tanpa bertanya. ' +
-  'Layar baru apa pun (landing, dashboard, aplikasi desktop/tablet/HP, slide, poster; ukuran bebas lewat width/height): panggilan tool PERTAMA = create_board {kind, name, sections} dari permintaan pengguna, satu panggilan per layar (membuka dokumen sendiri, kerangka langsung terlihat), sebelum skill dan rencana. ' +
-  'Di giliran yang sama, sesudahnya, paralel: read_skill design-process (sekali per sesi) + core + layout + typography + color + accessibility + ui + interface + writing + review ' +
-  '+ landing/mobile/webapp; aplikasi desktop/dashboard → webapp. ' +
-  'Mengubah desain yang ada: tanpa create_board; open_doc {} tanpa slug (dokumen yang terbuka di aplikasi Lakar) + get_selection, lalu ubah hanya yang diminta; ' +
-  'open_doc {slug} (atau slug di create_board) hanya bila pengguna meminta file tertentu atau file baru. ' +
-  'Lalu brief desain pendek dan langsung execute blok pertama di giliran yang sama (photo_search bila perlu foto: sesudah execute itu, di giliran yang sama, maks 2 panggilan per layar; gagal → ikon/bidang warna, jangan diulang); rincian blok berikutnya dipikirkan saat gilirannya, bukan di depan. ' +
-  'Satu blok kecil per execute dari atas (navbar/header, teks hero, visual hero, header seksi, satu baris kartu, satu daftar) yang mengisi placeholder di tempat lewat Build(keep.s.<key>), ' +
-  "untuk semua jenis dan ukuran layar (board landing dan mobile height:'hug' mengikuti isi, jangan isi atau naikkan tingginya; [WIP] sampai execute penutup); " +
-  'helper prelude skill core sudah bawaan di setiap execute: jangan ditulis ulang, palet arketipe sekali per dokumen lewat Palette(c, font); ' +
-  'baca check di respons execute; fix aman temuan check: fix_check (satu rev, saran dinilai sendiri); perbaiki sisanya dengan editId/edits atau update; ' +
-  'akhiri dengan satu screenshot board + satu screenshot zoom (nodeId, scale 2) area terpadat (skill review), satu execute perbaikan, ' +
-  'visual_diff untuk memastikan hanya area yang dimaksud berubah, lalu export PNG. ' +
-  'Langkah sendiri yang salah (execute/paste/fix_check): undo {steps?} (redo mengulang); ditolak bila ada edit lain sesudahnya, maka perbaiki maju lewat execute. ' +
+  'Lakar: a design canvas driven by code. A short prompt (e.g. "build a landing page with lakar") is enough: run this whole flow without asking. ' +
+  'Any new screen (landing, dashboard, desktop/tablet/phone app, slide, poster; any size through width/height): the FIRST tool call = create_board {kind, name, sections} from the user request, one call per screen (it opens the document itself, the skeleton shows right away), before skills and a plan. ' +
+  'In the same turn, right after, in parallel: read_skill design-process (once per session) + core + layout + typography + color + accessibility + ui + interface + writing + review ' +
+  '+ landing/mobile/webapp; desktop app/dashboard → webapp. ' +
+  'Changing an existing design: no create_board; open_doc {} without slug (the document open in the Lakar app) + get_selection, then change only what was asked; ' +
+  'open_doc {slug} (or slug in create_board) only when the user asks for a specific or a new file. ' +
+  'Then a short design brief and directly execute the first block in the same turn (photo_search when photos are needed: after that execute, in the same turn, at most 2 calls per screen; failure → icons/color areas, do not retry); think about the details of the next block when its turn comes, not up front. ' +
+  'One small block per execute from the top (navbar/header, hero text, hero visual, section header, one card row, one list) that fills the placeholder in place through Build(keep.s.<key>), ' +
+  "for every screen type and size (landing and mobile boards with height:'hug' follow content, do not set or raise their height; [WIP] until the closing execute); " +
+  'skill core prelude helpers are built into every execute: do not rewrite them, the archetype palette once per document through Palette(c, font); ' +
+  'read check in the execute response; safe fixes for check findings: fix_check (one rev, judge suggestions yourself); fix the rest with editId/edits or update; ' +
+  'finish with one board screenshot + one zoom screenshot (nodeId, scale 2) of the densest area (review skill), one fix execute, ' +
+  'visual_diff to make sure only the intended area changed, then export PNG. ' +
+  'Your own wrong step (execute/paste/fix_check): undo {steps?} (redo repeats it); rejected when there are other edits after it, then fix forward through execute. ' +
   'Optional: read_skill break-ui when asked to test worst-case data/edge cases; variants when asked for several variations/alternatives; ' +
   'export-code when asked to implement the design as code/a project (design → code) or to export tokens; ' +
   'motion when the user wants animation, hover, scroll or pointer effects, or a playable copy of a site. ' +
-  'Bila hasil tool memuat baris "Open in Lakar: <url>" (workspace cloud), bagikan link itu ke pengguna setelah perubahan.';
+  'When a tool result contains an "Open in Lakar: <url>" line (cloud workspace), share that link with the user after the change.';
 
-/** Deskripsi tool `list_boards`. */
+/** Description of the `list_boards` tool. */
 export const LIST_BOARDS_DESCRIPTION =
-  'Daftar board dokumen aktif: {docId, slug, rev, boards:[{id, name, page, screen, x, y, width, height, heightMode?, expectedSize?, wip, childCount}]}. ' +
-  "heightMode 'hug' = board height:'hug': height = tinggi terukur render terakhir. " +
-  "wip = nama diawali '[WIP] '. Pakai id untuk screenshot, inspect, export, layout_check.";
+  'Boards of the active document: {docId, slug, rev, boards:[{id, name, page, screen, x, y, width, height, heightMode?, expectedSize?, wip, childCount}]}. ' +
+  "heightMode 'hug' = a height:'hug' board: height = measured height of the last render. " +
+  "wip = name starts with '[WIP] '. Use the id for screenshot, inspect, export, layout_check.";
 
-/** Deskripsi tool `inspect`. */
+/** Description of the `inspect` tool. */
 export const INSPECT_DESCRIPTION =
-  'Lihat satu board/node dokumen aktif: {docId, rev, boardId, node}. node = properti tersimpan (token apa adanya, mis. {$token:...}) ' +
-  '+ bounds [x,y,w,h] hasil render (dibulatkan, relatif board) + commentCount (thread komentar terbuka, bila ada) + children bersarang sampai depth (default 2, 0–6; lebih dalam → childCount). ' +
-  'Bila JSON > 32 KB depth diturunkan sampai muat dan truncated:true. ID tidak ada → NOT_FOUND; dokumen yang tidak bisa dirender → error yang sama dengan screenshot.';
+  'Look at one board/node of the active document: {docId, rev, boardId, node}. node = stored properties (tokens as they are, e.g. {$token:...}) ' +
+  '+ rendered bounds [x,y,w,h] (rounded, board relative) + commentCount (open comment threads, if any) + nested children down to depth (default 2, 0–6; deeper → childCount). ' +
+  'When the JSON > 32 KB the depth is lowered until it fits and truncated:true. Missing ID → NOT_FOUND; a document that cannot be rendered → the same error as screenshot.';
 
-/** Deskripsi tool `export`. */
+/** Description of the `export` tool. */
 export const EXPORT_DESCRIPTION =
-  'Ekspor board/node dokumen aktif ke file PNG atau video di disk daemon: <dataDir>/exports/<slug>/<id>-r<rev>@<scale>x.<png|mp4|webm>. ' +
-  'id = board atau node (default board pertama); scale 1 atau 2 (default 1; 2 = render asli 2× piksel). ' +
-  "Default tetap PNG. type:'video' + format mp4/webm membuat video frame-stepped deterministik dari animasi: durasi default 10 detik (1–150), fps default 30 (1–60); mp4 = H.264 opaque, webm = VP9 alpha. " +
-  'Dokumen tanpa animasi menghasilkan video statis. Mengembalikan {path, id, name, rev, scale, width, height, bytes} plus metadata video bila diminta. Gagal menulis/encode → EXPORT_FAILED.';
+  'Export a board/node of the active document to a PNG or video file on the daemon disk: <dataDir>/exports/<slug>/<id>-r<rev>@<scale>x.<png|mp4|webm>. ' +
+  'id = board or node (default first board); scale 1 or 2 (default 1; 2 = true render at 2× pixels). ' +
+  "PNG stays the default. type:'video' + format mp4/webm makes a deterministic frame stepped video of the animations: default duration 10 seconds (1–150), default fps 30 (1–60); mp4 = opaque H.264, webm = VP9 with alpha. " +
+  'A document without animations produces a static video. Returns {path, id, name, rev, scale, width, height, bytes} plus video metadata when requested. Write/encode failure → EXPORT_FAILED.';
 
-/** Deskripsi tool `export_code` (epic kode story 5). */
+/** Description of the `export_code` tool (code epic story 5). */
 export const EXPORT_CODE_DESCRIPTION =
-  'Ekspor board/node dokumen aktif menjadi kode React (generator yang sama dengan dialog Export code di viewer; berkas identik). ' +
-  "target 'react-tailwind' (default: <Nama>.tsx, components/*.tsx, tokens.css, theme.css Tailwind v4) atau 'react-css' (+ *.module.css), atau 'dtcg' (seluruh token dokumen → satu tokens.json W3C DTCG; tanpa id), " +
-  "atau 'flutter' (aplikasi Flutter stable 3.50+: <nama>.dart StatelessWidget, lakar_tokens.dart LakarTokens per mode + InheritedWidget LakarTheme, lakar_support.dart bila perlu; master → components/<nama>.dart StatelessWidget berparameter, instance setara → pemakaiannya; path/ikon lewat flutter_svg). " +
-  'Token menjadi var(--nama) dan master komponen menjadi components/<Nama>.tsx dengan props bertipe; instance menjadi pemakaiannya. ' +
-  'components:false = semua di-inline; tokens:false = tanpa tokens.css; typescript:false = .jsx tanpa tipe. ' +
+  'Export a board/node of the active document as React code (the same generator as the Export code dialog in the viewer; identical files). ' +
+  "target 'react-tailwind' (default: <Name>.tsx, components/*.tsx, tokens.css, Tailwind v4 theme.css) or 'react-css' (+ *.module.css), or 'dtcg' (all document tokens → one W3C DTCG tokens.json; without id), " +
+  "or 'flutter' (Flutter stable 3.50+ app: <name>.dart StatelessWidget, lakar_tokens.dart LakarTokens per mode + InheritedWidget LakarTheme, lakar_support.dart when needed; masters → components/<name>.dart StatelessWidget with parameters, equal instances → their uses; path/icon through flutter_svg). " +
+  'Tokens become var(--name) and component masters become components/<Name>.tsx with typed props; instances become their uses. ' +
+  'components:false = everything inlined; tokens:false = no tokens.css; typescript:false = .jsx without types. ' +
   'Animations become CSS; motion that follows the cursor or smooths scrolling adds a small lakar-motion.ts that the main component starts. ' +
-  "Target 'flutter' juga menulis bundel di disk berisi font registry yang dipakai (TTF subset latin) dan gambar yang dirujuk; respons menambah bundle {dir, fonts:[{family, weight, style, path}], assets:[{id, path}], pubspec}: salin <dir>/fonts dan <dir>/assets ke akar proyek Flutter dan gabungkan potongan pubspec. " +
+  "Target 'flutter' also writes a bundle on disk with the registry fonts used (latin subset TTF) and the referenced images; the response adds bundle {dir, fonts:[{family, weight, style, path}], assets:[{id, path}], pubspec}: copy <dir>/fonts and <dir>/assets to the Flutter project root and merge the pubspec snippet. " +
   "When the design uses fonts of its own, the React targets add fonts.css and bundle {dir, fonts:[{family, weight, style, path}]}: copy <dir>/fonts next to fonts.css and import fonts.css once. A font-license warning means the user should check that they may use that font. " +
-  'id prototype kode (read_prototype) → satu komponen <Nama>.tsx siap pakai: markup JSX, CSS yang dibatasi ke komponen, dan skrip yang dibersihkan saat komponen dilepas; opsi lain diabaikan. Pakai ini untuk memasang prototype yang sudah disetujui ke proyek React. ' +
-  'Mengembalikan blok JSON {docId, slug, rev, id, name, target, files:[{path, bytes}], warnings, bundle?} lalu satu blok teks per berkas.';
+  'a code prototype id (read_prototype) → one ready to use <Name>.tsx component: JSX markup, CSS scoped to the component, and the script cleaned up when the component unmounts; other options are ignored. Use this to put an approved prototype into a React project. ' +
+  'Returns a JSON block {docId, slug, rev, id, name, target, files:[{path, bytes}], warnings, bundle?} then one text block per file.';
 
-/** Teks `export_code`: ringkasan JSON (tanpa isi berkas) lalu satu blok per berkas `----- path -----`. */
+/** `export_code` text: JSON summary (without file contents) then one block per file `----- path -----`. */
 export type ExportCodeData = { files: { path: string; contents: string; bytes: number }[] } & Record<string, unknown>;
 export function formatExportCode(data: ExportCodeData): CallToolResult['content'] {
   const { files, ...rest } = data;
@@ -305,33 +305,33 @@ export function formatExportCode(data: ExportCodeData): CallToolResult['content'
   return [{ type: 'text', text: JSON.stringify(head) }, ...files.map((f) => ({ type: 'text' as const, text: `----- ${f.path} -----\n${f.contents}` }))];
 }
 
-/** Deskripsi tool `export_svg`. */
+/** Description of the `export_svg` tool. */
 export const EXPORT_SVG_DESCRIPTION =
-  'Ekspor board/node dokumen aktif menjadi dokumen SVG vektor mandiri (emitter yang sama dengan Export file di viewer). ' +
-  'id = board atau node (default board pertama); yang bisa diekspor utuh: path, frame, board — alamat komposit isi instance (<instanceId>/<idNodeMaster>) dikenali. ' +
-  'Fill/stroke solid, stroke inside/center/outside, radius, opacity, dan transformasi vektor dipetakan; yang tidak punya padanan SVG ' +
-  '(gradien non-solid, efek bayangan/blur, teks, ikon katalog) dilaporkan di dropped sebagai "<nodeId>.<prop>" — pakai export/screenshot untuk hasil piksel penuh. ' +
-  'Mengembalikan blok JSON {docId, slug, rev, id, name, type, bytes, dropped} lalu satu blok markup <svg>…</svg>.';
+  'Export a board/node of the active document as a standalone vector SVG document (the same emitter as Export file in the viewer). ' +
+  'id = board or node (default first board); fully exportable: path, frame, board — composite addresses of instance content (<instanceId>/<masterNodeId>) are recognized. ' +
+  'Solid fill/stroke, stroke inside/center/outside, radius, opacity, and vector transforms are mapped; what has no SVG equivalent ' +
+  '(non solid gradients, shadow/blur effects, text, catalog icons) is reported in dropped as "<nodeId>.<prop>" — use export/screenshot for a full pixel result. ' +
+  'Returns a JSON block {docId, slug, rev, id, name, type, bytes, dropped} then one <svg>…</svg> markup block.';
 
-/** Teks `export_svg`: ringkasan JSON (tanpa markup) lalu satu blok SVG. */
+/** `export_svg` text: JSON summary (without markup) then one SVG block. */
 export type ExportSvgResult = { svg: string } & Record<string, unknown>;
 export function formatExportSvg(data: ExportSvgResult): CallToolResult['content'] {
   const { svg, ...rest } = data;
   return [{ type: 'text', text: JSON.stringify(rest) }, { type: 'text', text: svg }];
 }
 
-/** Deskripsi tool `paste` (epic paste-vektor story 3–4, AD-15). */
+/** Description of the `paste` tool (paste-vector epic story 3–4, AD-15). */
 export const PASTE_DESCRIPTION =
-  'Tempel SVG, HTML, atau clipboard tool desain ke board/frame dokumen aktif sebagai layer yang bisa diedit (importer yang sama dengan Ctrl+V di viewer; hasil identik). ' +
-  'content = dokumen SVG utuh berakar <svg> (kind "svg", default); potongan HTML (kind "html"); HTML envelope clipboard Figma atau base64 buffer fig-kiwi (kind "figma" — mencakup OpenPencil dan tool kompatibel); JSON pohon node .pen (kind "pen"); atau envelope clipboard internal {"$lakar":1,"nodes":[…]} (kind "lakar" — format yang ditulis Ctrl+C viewer); atau envelope raster {"images":[{"name?,type?,dataBase64}]} (kind "image" — PNG/JPEG/WebP/GIF, total maks 20 MB; banyak image menjadi banyak layer dalam satu rev); parentId = ID board/frame tujuan, atau ID halaman untuk menaruh konten sebagai board top-level baru; x/y opsional (default: tengah parent; parent auto layout → ditambahkan di akhir tanpa x/y; di halaman = koordinat halaman, default kanan board terakhir atau 0,0 di halaman kosong); ' +
-  'name opsional (nama layer akar); description opsional (label riwayat, default "Paste SVG"/"Paste HTML"); width opsional (lebar viewport HTML, default lebar tujuan). ' +
-  'HTML dirender di Chromium terisolasi (JavaScript mati, jaringan diblokir; gambar hanya data URI): flex/grid → auto layout, teks → text, <img> data → rect gambar, <svg> → path, tag semantik (nav, h1, p, button, …) → tag; ' +
-  'computed style dipetakan ke properti Lakar; HTML/CSS mentah tidak disimpan. Report HTML: {kind:"html", layers, autoLayout, texts, images, vectors, dropped:[{kind: element|attribute|request|property|value|font|layout, name, count}]}. ' +
-  'Satu bentuk → node path; beberapa bentuk → frame berisi path (path, rect, circle, ellipse, line, polyline, polygon; <g> diratakan, transform dipanggang ke d). ' +
-  'fill/stroke solid, stroke-width, fill-rule, stroke-linecap/linejoin/miterlimit/dasharray/dashoffset, fill/stroke-opacity, paint-order, shape-rendering, opacity dipetakan ke properti path; ' +
-  'yang lain (filter, mask, clip-path, gradien url(), <text>, <image>, <use>, <style>, <script>, …) dibuang dan dilaporkan. Satu paste = satu rev. ' +
-  'Mengembalikan {docId, slug, rev, created, nodeId, boards, report:{kind, paths, kept:[atribut], dropped:[{kind: element|attribute|value, name, count}]}}. ' +
-  'SVG rusak/tanpa bentuk, HTML tanpa isi terlihat, atau parent bukan board/frame → SCHEMA_INVALID; ID tidak ada → NOT_FOUND; belum open_doc → NO_ACTIVE_DOC; daemon tanpa Chromium (HTML) → RENDER_FAILED.';
+  'Paste SVG, HTML, or a design tool clipboard into a board/frame of the active document as editable layers (the same importer as Ctrl+V in the viewer; identical result). ' +
+  'content = a whole SVG document rooted at <svg> (kind "svg", default); an HTML fragment (kind "html"); a Figma clipboard HTML envelope or a base64 fig-kiwi buffer (kind "figma" — covers OpenPencil and compatible tools); a .pen node tree JSON (kind "pen"); or the internal clipboard envelope {"$lakar":1,"nodes":[…]} (kind "lakar" — the format the viewer writes on Ctrl+C); or a raster envelope {"images":[{"name?,type?,dataBase64}]} (kind "image" — PNG/JPEG/WebP/GIF, max 20 MB in total; several images become several layers in one rev); parentId = target board/frame ID, or a page ID to place the content as a new top level board; x/y optional (default: center of the parent; auto layout parent → appended at the end without x/y; on a page = page coordinates, default right of the last board or 0,0 on an empty page); ' +
+  'name optional (root layer name); description optional (history label, default "Paste SVG"/"Paste HTML"); width optional (HTML viewport width, default the target width). ' +
+  'HTML is rendered in an isolated Chromium (JavaScript off, network blocked; images only data URIs): flex/grid → auto layout, text → text, data <img> → image rect, <svg> → path, semantic tags (nav, h1, p, button, …) → tag; ' +
+  'computed styles are mapped to Lakar properties; raw HTML/CSS is not stored. HTML report: {kind:"html", layers, autoLayout, texts, images, vectors, dropped:[{kind: element|attribute|request|property|value|font|layout, name, count}]}. ' +
+  'One shape → a path node; several shapes → a frame of paths (path, rect, circle, ellipse, line, polyline, polygon; <g> flattened, transforms baked into d). ' +
+  'solid fill/stroke, stroke-width, fill-rule, stroke-linecap/linejoin/miterlimit/dasharray/dashoffset, fill/stroke-opacity, paint-order, shape-rendering, opacity are mapped to path properties; ' +
+  'others (filter, mask, clip-path, url() gradients, <text>, <image>, <use>, <style>, <script>, …) are dropped and reported. One paste = one rev. ' +
+  'Returns {docId, slug, rev, created, nodeId, boards, report:{kind, paths, kept:[attributes], dropped:[{kind: element|attribute|value, name, count}]}}. ' +
+  'Broken SVG/no shapes, HTML without visible content, or a parent that is not a board/frame → SCHEMA_INVALID; missing ID → NOT_FOUND; no open_doc yet → NO_ACTIVE_DOC; daemon without Chromium (HTML) → RENDER_FAILED.';
 
 
 /** Deskripsi tool `write_html` (spec-write-html). */
@@ -372,106 +372,106 @@ export const IMPORT_URL_DESCRIPTION =
 
 /** Deskripsi tool `layout_check` (aturan gerbang G0). */
 export const LAYOUT_CHECK_DESCRIPTION =
-  'Check gerbang G0 pada board dokumen aktif (tanpa boardId = semua board). Board dirender lalu diperiksa: ' +
-  'LC-01a emoji di teks; LC-01b glyph Unicode sebagai ikon (★☆✓✔✗→←↑↓↗↘▶◀• di awal teks; pakai node icon); ' +
-  "LC-02a node terpotong clip board/frame (pengecualian: isi frame 'Crop / …' maks 2 per board, sumbu vertikal frame 'Scroll / …', node berotasi); " +
-  'LC-05 teks lebih kecil dari 12px; ' +
-  "LC-20 konten tertutup zona bawah (bar 'Overlay / …' atau frame/rect absolut ber-fill yang menempel bawah atau mengambang, termasuk kapsul ber-fill di dalam pembungkus absolut transparan, ditumpuk): " +
-  'konten terakhir posisi akhir scroll berakhir ≤ y zona − 8, tidak ada kartu/teks/gambar terpotong di tepi atas zona, ' +
-  'tidak ada judul seksi yang isinya tertutup zona, dan tidak ada konten terlihat terpotong di celah di bawah bar mengambang atau mengintip di celah antar-bar bertumpuk; ' +
-  "LC-02b teks (ink terukur) meluap dari isi induk dan menabrak tepi/saudara (< 4px); " +
-  'LC-02c non-teks (frame, rect, ikon, gambar) anak flow meluap dari isi induk ke padding/tepi wadah ber-cat terdekat dengan sisa < min(8, padding/2) atau tumpah keluar; ' +
-  'LC-31 kartu ber-cat berisi teks terpotong atau rata di tepi bawah seksi/board (mockup di Crop, kartu tanpa ruang bawah), dan baris terakhir daftar/tabel rata di tepi bawah kartunya tanpa ruang bawah padahal ada ruang atas; ' +
-  "LC-11 saudara tumpang tindih sebagian (kecuali 'Overlay / …', 'Crop / …', gap negatif); " +
-  `LC-04 kontras teks setelah komposit < ${CONTRAST_MIN.text}:1 (teks ≥ ${LARGE_TEXT.size} atau ≥ ${LARGE_TEXT.boldSize} berat ≥ ${LARGE_TEXT.boldWeight}: < ${CONTRAST_MIN.large}:1; layer 'Placeholder' selalu ${CONTRAST_MIN.placeholder}:1; di atas gradien/opacity/blend = warning, di atas foto/noise/mesh dilewati), ` +
-  `batas kontrol ${CONTROL_PREFIXES.map((p) => `'${p} …'`).join('/')} (stroke/fill, atau keturunan bercat) < ${CONTRAST_MIN.nonText}:1 terhadap latar, ` +
-  `ikon tanpa label teks (di komponen tanpa teks, atau deretan ikon seperti bintang rating tanpa nilai) < ${CONTRAST_MIN.nonText}:1, ` +
-  `dan warning scrim: teks di atas foto/gradien multi-hue/efek blur tanpa fill solid opacity ≥ ${String(SCRIM_MIN_ALPHA).replace('.', ',')} di antaranya; ` +
-  'LC-12 (warning) ukuran board (mobile 390×844, app 1440×900 atau 1440×1024, landing lebar 1440, atau expectedSize), tinggi pas board mobile panjang dan board landing tanpa [WIP] (ruang kosong di bawah isi > 8 px → update tinggi; board height hug tidak dinilai), dan tabrakan antarboard (pakai place). ' +
-  'Warning polesan: LC-18 kartu bersarang, LC-23 celah teks ↔ badge/tombol/ikon < 8, LC-24 proporsi badge di baris, LC-25 radius tidak konsentris, ' +
-  'LC-26 ruang di atas judul ≤ bawah, LC-27 > 6 ukuran huruf, LC-28 baris > 80 karakter, LC-29 bobot < 400 di < 18px, LC-30 tanda baca (... dan tanda hubung rentang), ' +
-  "LC-34 saudara konten tumpang tindih tanpa sengaja di luar LC-11 (ikon/gambar absolut menimpa teks atau grup; lencana kecil, bentuk dekoratif, 'Overlay / …', 'Crop / …' dan 'Chart / …' dikecualikan; detail memuat irisan [x,y,w,h]), " +
-  "LC-35 teks keluar > 1px dari frame induk tanpa clip (detail: sisi, px, bounds teks dan frame; saran Wrap text width:'fill' + wrap:'wrap'). " +
-  `Warning tipografi/spacing (token DESIGN.md): LC-03 teks wrap 'fixed' ≥ 2 baris atau teks melewati kotaknya, LC-06 paragraf (≥ 2 baris, ≥ 6 kata) < ${PARAGRAPH_MIN.landing}px di landing/mobile, < ${PARAGRAPH_MIN.app}px di app, < ${PARAGRAPH_MIN_IN_CARD}px di kartu ber-cat, ` +
-  `LC-07 gap/padding di luar ${[...SPACING_VALUES].sort((a, b) => a - b).join('/')} (padding bawah ${HOME_INDICATOR_INSET} sah) dan tinggi komponen di luar token atau ${COMPONENT_SIZES.join('/')}, ` +
-  `LC-08 ukuran di luar skala tipe atau line-height tak cocok token (KPI / Value ${KPI_SIZES.join('/')} dengan line-height × ${KPI_LINE_HEIGHT_RATIO} atau token, 'Display / …' ${DISPLAY_SIZES.join('/')}; < 12px = LC-05), LC-09 > 2 keluarga font (mono tidak dihitung), LC-10 target sentuh < ${TOUCH_MIN}×${TOUCH_MIN} di board mobile. ` +
-  `Warning konten/seksi: LC-17 struktur seksi mirip (pasangan 'Section / …', atau anak tumpukan utama kolom, dengan multiset tipe node + ukuran font Jaccard ≥ 0,9; variasikan komposisi), ` +
-  `LC-19 frasa terlarang (kata utuh, tanpa beda huruf; kecuali di 'Input / …' dan layer 'Label'): ${[...FORBIDDEN_PHRASES.id, ...FORBIDDEN_PHRASES.en].map((p) => `"${p}"`).join(', ')}. ` +
-  "Struktural: LC-16 (error bukan gerbang) path ≤ 32×32 sebagai ikon (pakai node icon; bentuk sengaja 'Shape / …', grafik 'Chart / …'); " +
-  "warning LC-14 absolut di dalam flex tanpa 'Overlay / …', LC-15 > 1 pustaka ikon UI, LC-21 radius > 3 nilai / spacer kosong / padding ganda mobile / teks langsung di baris tabel / > 1 bidang efek; " +
-  'info (hanya di layout_check, tidak di execute) LC-13 nama layer default, LC-22 jumlah node Crop/Overlay/Scroll/Extra (dilaporkan sebagai Ekstra). ' +
-  "Placeholder '[Skeleton] …' (dan isinya) tidak dinilai aturan mana pun; LC-33 (warning) placeholder skeleton tersisa di board tanpa [WIP] (isi dengan Build(id,{…}) atau remove). " +
-  'Warning dan info maks 3 per aturan per board. ' +
-  'Selesai bila 0 error gerbang. Output: satu baris ringkasan lalu satu baris per temuan ' +
-  "'<level>[·gerbang] · <aturan> · <nama node> (<id>) · <terukur> · <seharusnya>' (maks 60 baris). " +
-  'Board tidak ada → NOT_FOUND; dokumen yang tidak bisa dirender → error yang sama dengan screenshot.';
+  'Check the G0 gate on boards of the active document (without boardId = all boards). The board is rendered and then examined: ' +
+  'LC-01a emoji in text; LC-01b Unicode glyphs as icons (★☆✓✔✗→←↑↓↗↘▶◀• at the start of text; use an icon node); ' +
+  "LC-02a node cut by a board/frame clip (exceptions: content of a 'Crop / …' frame max 2 per board, vertical axis of a 'Scroll / …' frame, rotated nodes); " +
+  'LC-05 text smaller than 12px; ' +
+  "LC-20 content covered by a bottom zone (an 'Overlay / …' bar or an absolute frame/rect with fill stuck to the bottom or floating, including a filled capsule inside a transparent absolute wrapper, stacked): " +
+  'the last content at the end of the scroll ends ≤ zone y − 8, no card/text/image is cut at the top edge of the zone, ' +
+  'no section title has its content covered by the zone, and no visible content is cut in the gap under a floating bar or peeking through the gap between stacked bars; ' +
+  "LC-02b text (measured ink) overflows the parent content box and hits an edge/sibling (< 4px); " +
+  'LC-02c non text (frame, rect, icon, image) flow child overflows the parent content box into padding/the edge of the nearest painted container with less than min(8, padding/2) left or spills out; ' +
+  'LC-31 painted card holding text cut or flush with the bottom edge of a section/board (mockup in Crop, card without space below), and the last row of a list/table flush with the bottom of its card without space below although there is space above; ' +
+  "LC-11 siblings partly overlapping (except 'Overlay / …', 'Crop / …', negative gap); " +
+  `LC-04 text contrast after compositing < ${CONTRAST_MIN.text}:1 (text ≥ ${LARGE_TEXT.size} or ≥ ${LARGE_TEXT.boldSize} weight ≥ ${LARGE_TEXT.boldWeight}: < ${CONTRAST_MIN.large}:1; 'Placeholder' layers always ${CONTRAST_MIN.placeholder}:1; over gradient/opacity/blend = warning, over photo/noise/mesh skipped), ` +
+  `control boundary ${CONTROL_PREFIXES.map((p) => `'${p} …'`).join('/')} (stroke/fill, or painted descendants) < ${CONTRAST_MIN.nonText}:1 against the background, ` +
+  `an icon without a text label (in a component without text, or a row of icons such as star ratings without a value) < ${CONTRAST_MIN.nonText}:1, ` +
+  `and a scrim warning: text over a photo/multi hue gradient/blur effect without a solid fill with opacity ≥ ${String(SCRIM_MIN_ALPHA)} in between; ` +
+  'LC-12 (warning) board size (mobile 390×844, app 1440×900 or 1440×1024, landing width 1440, or expectedSize), exact height of long mobile boards and of landing boards without [WIP] (empty space below the content > 8 px → update height; height hug boards are not judged), and collisions between boards (use place). ' +
+  'Polish warnings: LC-18 nested cards, LC-23 gap between text ↔ badge/button/icon < 8, LC-24 badge proportion in a row, LC-25 non concentric radius, ' +
+  'LC-26 space above a title ≤ below, LC-27 > 6 font sizes, LC-28 line > 80 characters, LC-29 weight < 400 at < 18px, LC-30 punctuation (... and range hyphen), ' +
+  "LC-34 content siblings overlapping by accident outside LC-11 (absolute icon/image over text or a group; small badges, decorative shapes, 'Overlay / …', 'Crop / …' and 'Chart / …' are exempt; detail holds the intersection [x,y,w,h]), " +
+  "LC-35 text spills > 1px out of its parent frame without clip (detail: side, px, text and frame bounds; suggestion Wrap text width:'fill' + wrap:'wrap'). " +
+  `Typography/spacing warnings (DESIGN.md tokens): LC-03 'fixed' wrap text ≥ 2 lines or text exceeding its box, LC-06 paragraph (≥ 2 lines, ≥ 6 words) < ${PARAGRAPH_MIN.landing}px on landing/mobile, < ${PARAGRAPH_MIN.app}px on app, < ${PARAGRAPH_MIN_IN_CARD}px in painted cards, ` +
+  `LC-07 gap/padding outside ${[...SPACING_VALUES].sort((a, b) => a - b).join('/')} (bottom padding ${HOME_INDICATOR_INSET} is valid) and component height outside tokens or ${COMPONENT_SIZES.join('/')}, ` +
+  `LC-08 size outside the type scale or line-height not matching the token (KPI / Value ${KPI_SIZES.join('/')} with line-height × ${KPI_LINE_HEIGHT_RATIO} or token, 'Display / …' ${DISPLAY_SIZES.join('/')}; < 12px = LC-05), LC-09 > 2 font families (mono not counted), LC-10 touch target < ${TOUCH_MIN}×${TOUCH_MIN} on mobile boards. ` +
+  `Content/section warnings: LC-17 similar section structure ('Section / …' pairs, or children of the main column stack, with a node type + font size multiset Jaccard ≥ 0.9; vary the composition), ` +
+  `LC-19 banned phrases (whole words, case insensitive; except in 'Input / …' and 'Label' layers): ${[...FORBIDDEN_PHRASES.id, ...FORBIDDEN_PHRASES.en].map((p) => `"${p}"`).join(', ')}. ` +
+  "Structural: LC-16 (error, not a gate) path ≤ 32×32 as an icon (use an icon node; intended shape 'Shape / …', graphic 'Chart / …'); " +
+  "warning LC-14 absolute inside flex without 'Overlay / …', LC-15 > 1 UI icon library, LC-21 radius > 3 values / empty spacer / double padding on mobile / text directly in a table row / > 1 effect area; " +
+  'info (layout_check only, not in execute) LC-13 default layer names, LC-22 number of Crop/Overlay/Scroll/Extra nodes (reported as Extras). ' +
+  "'[Skeleton] …' placeholders (and their content) are not judged by any rule; LC-33 (warning) skeleton placeholder left on a board without [WIP] (fill it with Build(id,{…}) or remove it). " +
+  'Warnings and info at most 3 per rule per board. ' +
+  'Done when there are 0 gate errors. Output: one summary line then one line per finding ' +
+  "'<level>[·gate] · <rule> · <node name> (<id>) · <measured> · <expected>' (max 60 lines). " +
+  'Missing board → NOT_FOUND; a document that cannot be rendered → the same error as screenshot.';
 
-/** Deskripsi tool `execute`: harus menyebut setiap fungsi API exec (dites di tests/execute-description.test.ts). */
+/** Description of the `execute` tool: it must mention every exec API function (tested in tests/execute-description.test.ts). */
 export const EXECUTE_DESCRIPTION =
-  'Jalankan snippet JavaScript sinkron (sandbox QuickJS, tanpa fs/jaringan/import/await, batas 2 detik, maks 5000 op mutasi) terhadap dokumen aktif dalam satu transaksi: ' +
-  'sukses = commit (rev +1), error tak tertangkap = rollback penuh. description WAJIB: label riwayat 3–8 kata. ' +
-  'Fungsi global (ID = string 8 karakter, langsung bisa dipakai): ' +
-  'add(parentId|null, node) → id (null = board di halaman; anak satu per satu, tanpa children bersarang); ' +
-  'update(id, patch) merge dangkal, null menghapus properti opsional; ' +
-  'replace(id, node) ganti semua properti (boleh ganti tipe), ID/posisi tetap; ' +
-  'move(id, parentId|null, index?) pindah ke board/frame (null = urutan board); ' +
-  'duplicate(id, patch?) → id salinan subtree tepat setelah asal; ' +
-  'remove(id) hapus subtree; ' +
-  "arrange(ids, {mode:'align', align:'left'|'hcenter'|'right'|'top'|'vcenter'|'bottom'} | {mode:'spread', axis:'x'|'y', gap?} | {mode:'grid', cols, gap?}) → {moved} rapikan posisi node absolut/board (selaraskan tepi/tengah, jarak merata, atau grid; anak layout auto → atur lewat gap/order parent); " +
-  "komponen: setComponent(id, {props, slots}?) jadikan master (null melepas), add(parent, {type:'instance', name, componentId, props?}) sisip instance, " +
-  "update('<instanceId>/<idNodeMaster>', patch) override isi instance, resetOverride(alamat, props?) kembali ke master, add('<instanceId>/<idFrameSlot>', node) isi slot, " +
-  'detach(instanceId) → id node biasa, get(alamat) node efektif; hapus master men-detach instancenya; ' +
-  "setTokens({'colors.primary':'#0F62FE','spacing.4':16}) merge token, null menghapus (bertipe: {type, value, modes?}); " +
-  "setTokenModes(['light','dark']) mode tema, board themeMode; " +
-  "setFlows([{id, name, startBoardId}]|null) daftar flow prototipe (titik masuk Present), null menghapus; setInteractions(id, interactions|null) ganti interaksi node/board (trigger click/hover/press/afterDelay/key; tap/drag alias lama; transition smartAnimate/moveIn/moveOut/push/slideIn/slideOut/dissolve/instant), getInteractions(id?) baca interaksi, listFlows() analisis starting point/reachable/dead end/cycle; update(id,{interactions:[...]}) lama tetap valid; " +
-  'getTokens() → {tokens, modes} baca token dan mode; renameToken(from, to) ganti nama token + semua ref; ' +
+  'Run a synchronous JavaScript snippet (QuickJS sandbox, without fs/network/import/await, 2 second limit, max 5000 mutation ops) on the active document in one transaction: ' +
+  'success = commit (rev +1), uncaught error = full rollback. description REQUIRED: history label of 3–8 words. ' +
+  'Global functions (ID = 8 character string, usable at once): ' +
+  'add(parentId|null, node) → id (null = board on the page; children one by one, no nested children); ' +
+  'update(id, patch) shallow merge, null removes an optional property; ' +
+  'replace(id, node) replaces all properties (type may change), ID/position stay; ' +
+  'move(id, parentId|null, index?) moves to a board/frame (null = board order); ' +
+  'duplicate(id, patch?) → id of the subtree copy right after the source; ' +
+  'remove(id) removes the subtree; ' +
+  "arrange(ids, {mode:'align', align:'left'|'hcenter'|'right'|'top'|'vcenter'|'bottom'} | {mode:'spread', axis:'x'|'y', gap?} | {mode:'grid', cols, gap?}) → {moved} tidies positions of absolute nodes/boards (align edges/centers, even spacing, or grid; auto layout children → use the parent gap/order); " +
+  "components: setComponent(id, {props, slots}?) makes a master (null drops it), add(parent, {type:'instance', name, componentId, props?}) inserts an instance, " +
+  "update('<instanceId>/<masterNodeId>', patch) overrides instance content, resetOverride(address, props?) returns to the master, add('<instanceId>/<frameSlotId>', node) fills a slot, " +
+  'detach(instanceId) → id of an ordinary node, get(address) effective node; removing a master detaches its instances; ' +
+  "setTokens({'colors.primary':'#0F62FE','spacing.4':16}) merges tokens, null removes (typed: {type, value, modes?}); " +
+  "setTokenModes(['light','dark']) theme modes, board themeMode; " +
+  "setFlows([{id, name, startBoardId}]|null) list of prototype flows (Present entry points), null removes; setInteractions(id, interactions|null) replaces node/board interactions (trigger click/hover/press/afterDelay/key; tap/drag old aliases; transition smartAnimate/moveIn/moveOut/push/slideIn/slideOut/dissolve/instant), getInteractions(id?) reads interactions, listFlows() analyzes starting point/reachable/dead end/cycle; the old update(id,{interactions:[...]}) stays valid; " +
+  'getTokens() → {tokens, modes} reads tokens and modes; renameToken(from, to) renames a token + all refs; ' +
   'animation: getKeyframes() reads named keyframes, setKeyframes({name:{steps:[{offset,props,easing?}]}}) writes or deletes (null), renameKeyframe(from, to) renames with every keyframesRef; put them on a layer with update(id,{animations:[{presetId:\'fade\'}|{keyframesRef:\'name\', trigger?:\'load\'|\'inView\'|\'hover\'|\'scroll\'|\'pointer\'}]}); ' +
   "getFonts() lists the file's own fonts (from import_url; use the name as family), setFonts({name: {license, faces}|null}) adds, replaces or removes them; " +
-  'importCssVariables(css) → {tokens, modes, skipped} token bertipe dari isi file CSS variables (:root + [data-theme="dark"]); ' +
-  'importDtcgTokens(json) → {tokens, modes, skipped} token bertipe dari JSON W3C DTCG (grup bersarang = nama dipisah ".", mode di $extensions.mode, alias "{a.b}"); ' +
-  'get(id) → NodeView; find({type?, name?: string|RegExp, within?}) → NodeView[] urutan dokumen; children(id|null) → NodeView[] anak langsung (null = board); ' +
-  'analyze({scope?, limit?, minCluster?}?) → {nodes, colors, literalColors, tokenColors, typography, spacing:{gaps,paddings}, clusters:{shape,count,ids}} audit konsistensi dokumen: frekuensi warna literal vs token, tipografi, gap/padding, struktur berulang (kandidat komponen) — jalankan sebelum melapor selesai; ' +
-  'diff({scope?, limit?}?) → {added, removed, changed (per properti {from,to}), moved (parent/urutan), docChanged, summary} perubahan struktural snippet ini terhadap dokumen awal — jalankan di akhir untuk verifikasi sebelum commit; ' +
-  "NodeView = properti tersimpan (token apa adanya) + parentId, path, childIds, measuredHeight (board height:'hug') (hanya-baca: jangan kirim balik ke update/add); " +
-  "place(w, h|'hug', {near?, gap?}) → {x,y} posisi board baru yang tidak tumpang tindih (gap default 80); " +
-  "iconSearch(query, {lib?:'lucide'|'simple-icons'|'custom', limit?}) → [{lib, icon, tags?, title?, aliasOf?}] cari ikon (default 10, maks 50; sama dengan tool icon_search). " +
-  "photo('<ref>') → {assetId, width, height, credit, license, creator, sourcePageUrl} foto stok untuk ref dari tool photo_search; tulis ref sebagai literal string " +
-  "(daemon mengimpornya sekali sebelum snippet berjalan; ref dari variabel → NOT_FOUND), pakai di fills [{type:'image', assetId:p.assetId, fit:'cover'}]; credit untuk ringkasan akhir, bukan node UI kecuali diminta. " +
-  'keep: objek JSON per sesi yang bertahan antar-execute bila sukses (mis. keep.hero = add(...); lalu get(keep.hero)). ' +
-  "Helper desain bawaan (prelude skill core, sudah ada di setiap snippet; deklarasi ulang tetap sah): C/FONT (palet; dipulihkan dari keep.C/keep.FONT, dihapus saat open_doc pindah dokumen), Palette(c, font) palet utuh dari nilai bawaan + simpan di keep, R, TY, HEAD, fill, line, F, Row, T, I, Btn, Badge, " +
-  "Skel(parent, nama, minHeight) placeholder '[Skeleton] nama', Build(id, patch) isi placeholder di tempat (placeholder: lepas prefiks + minHeight). " +
-  'console.log(...) → data.logs. Nilai ekspresi terakhir → data.value (JSON; dipotong di 32 KB dengan valueTruncated). ' +
-  "Katalog node v1 (tertutup): board (parent null) {type:'board', name, x, y, width, height (angka | 'hug' = ikut isi), screen:'landing'|'app'|'mobile', expectedSize?:{width,height}, fills?}; " +
-  "frame {layout?:'none'|'row'|'column', gap? (boleh negatif), padding?: n|[v,h]|[t,r,b,l], align?:'start'|'center'|'end'|'stretch', justify?:'start'|'center'|'end'|'space-between', clip?, scrollY?}; " +
+  'importCssVariables(css) → {tokens, modes, skipped} typed tokens from the content of a CSS variables file (:root + [data-theme="dark"]); ' +
+  'importDtcgTokens(json) → {tokens, modes, skipped} typed tokens from W3C DTCG JSON (nested groups = names joined with ".", modes in $extensions.mode, alias "{a.b}"); ' +
+  'get(id) → NodeView; find({type?, name?: string|RegExp, within?}) → NodeView[] in document order; children(id|null) → NodeView[] direct children (null = boards); ' +
+  'analyze({scope?, limit?, minCluster?}?) → {nodes, colors, literalColors, tokenColors, typography, spacing:{gaps,paddings}, clusters:{shape,count,ids}} audits document consistency: literal vs token color frequency, typography, gap/padding, repeated structures (component candidates) — run before reporting done; ' +
+  'diff({scope?, limit?}?) → {added, removed, changed (per property {from,to}), moved (parent/order), docChanged, summary} structural changes of this snippet against the initial document — run at the end to verify before commit; ' +
+  "NodeView = stored properties (tokens as they are) + parentId, path, childIds, measuredHeight (height:'hug' board) (read-only: do not send back to update/add); " +
+  "place(w, h|'hug', {near?, gap?}) → {x,y} a non overlapping position for a new board (default gap 80); " +
+  "iconSearch(query, {lib?:'lucide'|'simple-icons'|'custom', limit?}) → [{lib, icon, tags?, title?, aliasOf?}] searches icons (default 10, max 50; same as the icon_search tool). " +
+  "photo('<ref>') → {assetId, width, height, credit, license, creator, sourcePageUrl} a stock photo for a ref from the photo_search tool; write the ref as a string literal " +
+  "(the daemon imports it once before the snippet runs; a ref from a variable → NOT_FOUND), use in fills [{type:'image', assetId:p.assetId, fit:'cover'}]; credit is for the final summary, not a UI node unless asked. " +
+  'keep: per session JSON object that persists between successful executes (e.g. keep.hero = add(...); then get(keep.hero)). ' +
+  "Built-in design helpers (skill core prelude, already in every snippet; redeclaring stays valid): C/FONT (palette; restored from keep.C/keep.FONT, removed when open_doc switches documents), Palette(c, font) whole palette from the defaults + saved in keep, R, TY, HEAD, fill, line, F, Row, T, I, Btn, Badge, " +
+  "Skel(parent, name, minHeight) placeholder '[Skeleton] name', Build(id, patch) fills a placeholder in place (placeholder: drop the prefix + minHeight). " +
+  'console.log(...) → data.logs. The last expression value → data.value (JSON; cut at 32 KB with valueTruncated). ' +
+  "Node catalog v1 (closed): board (parent null) {type:'board', name, x, y, width, height (number | 'hug' = follows content), screen:'landing'|'app'|'mobile', expectedSize?:{width,height}, fills?}; " +
+  "frame {layout?:'none'|'row'|'column', gap? (may be negative), padding?: n|[v,h]|[t,r,b,l], align?:'start'|'center'|'end'|'stretch', justify?:'start'|'center'|'end'|'space-between', clip?, scrollY?}; " +
   "text {content, size, family?, weight? (1–1000), style?:'normal'|'italic', lineHeight? px, letterSpacing? em, align?:'left'|'center'|'right'|'justify', wrap?:'auto'|'wrap'|'fixed', numeric?:'proportional'|'tabular', color?, fills? (gradient text, instead of color), maxLines?, wrapStyle?:'balance'|'pretty', indent? px, fallback?:'system', textStroke?:{color,width}, runs?:[{start,length,style}] (style also takes background, backgroundPadding, backgroundRadius, fills)}; " +
-  "rect {}; ellipse {startDeg?, sweepDeg? (-360..360), inner? [0,1)}; path {d, viewBox:[x,y,w,h]}; icon {lib:'lucide'|'simple-icons'|'custom', icon (nama kanonik, mis. 'arrow-right'), size, color?, strokeWidth?, filled?}. " +
-  "Icon: lucide = ikon UI, simple-icons = khusus logo brand; jangan pakai emoji/karakter sebagai ikon. Alias dikonversi otomatis ke nama kanonik (lucide 'home' → 'house'); " +
-  "name default 'Icon / <lib> / <icon>'; version diisi otomatis (jangan dikirim). Lucide: stroke = color (default #000000), strokeWidth dalam unit grid 24 (default 2), " +
-  'filled:true mengisi bentuk dengan color; simple-icons: fill = color (default warna brand), strokeWidth/filled diabaikan; kotak = size×size. ' +
-  'Nama tidak dikenal → ICON_UNKNOWN dengan 3 saran nama kanonik (cari dulu dengan iconSearch atau tool icon_search). ' +
-  "Semua node anak wajib name; sizing width/height: angka | 'hug' | 'fill' (+ minWidth/maxWidth/minHeight/maxHeight). " +
-  "Efek (semua node anak, termasuk text dan icon): shadows[] {x,y,blur,spread?,color,type?:'drop'|'inner'}, opacity 0..1, blend, blur, backdropBlur, rotation. " +
+  "rect {}; ellipse {startDeg?, sweepDeg? (-360..360), inner? [0,1)}; path {d, viewBox:[x,y,w,h]}; icon {lib:'lucide'|'simple-icons'|'custom', icon (canonical name, e.g. 'arrow-right'), size, color?, strokeWidth?, filled?}. " +
+  "Icon: lucide = UI icons, simple-icons = brand logos only; do not use emoji/characters as icons. Aliases are converted to canonical names automatically (lucide 'home' → 'house'); " +
+  "name defaults to 'Icon / <lib> / <icon>'; version is filled automatically (do not send it). Lucide: stroke = color (default #000000), strokeWidth in units of the 24 grid (default 2), " +
+  'filled:true fills the shape with color; simple-icons: fill = color (default brand color), strokeWidth/filled ignored; box = size×size. ' +
+  'Unknown name → ICON_UNKNOWN with 3 canonical name suggestions (search first with iconSearch or the icon_search tool). ' +
+  "All child nodes need a name; sizing width/height: number | 'hug' | 'fill' (+ minWidth/maxWidth/minHeight/maxHeight). " +
+  "Effects (all child nodes, text and icon included): shadows[] {x,y,blur,spread?,color,type?:'drop'|'inner'}, opacity 0..1, blend, blur, backdropBlur, rotation. " +
   "Same as their CSS properties (details: api skill, 'Web page styles'): filters[]/backdropFilters[] {type:'brightness'|'contrast'|'saturate'|'grayscale'|'sepia'|'invert'|'opacity'|'hueRotate'|'blur', value} | {type:'dropShadow',x,y,blur,color}, mask {layers:[gradient or image fills], composite?}, clipPath {type:'inset'|'ellipse'|'polygon'|'path', …}, transform {matrix (6 or 16 numbers), origin?} (looks only, layout stays). " +
-  "Cat (frame/rect/ellipse/path; radius hanya frame/rect): fills[] ({type:'solid',color} | {type:'linear',angle,stops} | {type:'radial',center?,radius?,stops} | {type:'conic',angle?,center?,stops} | {type:'noise',opacity,size?,seed?,blend?,mono?} | {type:'mesh',columns,rows,colors (= columns×rows),points?} | {type:'image',assetId,fit}; gradients and images also take placement {size?,position?,repeat?}, gradients repeating and space), " +
-  "stroke {color, width, align:'inside'|'center'|'outside', sides?, style?:'dashed'|'dotted'}, radius (n atau [tl,tr,br,bl]). " +
-  "Warna: '#RRGGBB' atau '#RRGGBBAA'. Nilai boleh referensi token {$token:'colors.nama'} (token harus ada di dokumen). " +
-  "x/y hanya untuk board, node anak dengan position:'absolute', atau anak frame layout:'none' (position:'absolute' ditambahkan otomatis). Kunci di luar skema ditolak (SCHEMA_INVALID). " +
-  'Mengembalikan {docId, rev, created:[{id,name,path}], value?, valueTruncated?, logs?, check?, bounds?, ignoredStyles?}: path = list nama dari board ke node (mis. [\'Home\',\'Hero / Card\',\'Judul\']), hanya untuk dibaca; alamati node lewat id. ' +
-  'Snippet tanpa op yang sukses tidak menambah rev (tanpa check/bounds). ' +
-  'Setelah snippet sukses, board yang tersentuh dirender dan dicek gerbang G0 sebelum commit (aturan: lihat tool layout_check): ' +
-  'check {boards, summary:{error, warning, gate, info (selalu 0: temuan info hanya di layout_check)}, findings:[{level, rule, nodeId, nodeName, detail, expected}]} ditampilkan sebagai baris ringkas (maks 20), ' +
-  'bounds {id:[x,y,w,h]} dibulatkan relatif board (board tersentuh, node baru, node berubah; maks 60, sisanya boundsTruncated). ' +
-  'Temuan tidak membatalkan commit; perbaiki lalu execute lagi (daftar penuh: layout_check). ' +
-  'ignoredStyles (bila ada) = [{nodeId, property, reason, hint}] kunci update yang pasti tidak berpengaruh dalam konteks layout akhir; baca hint dan perbaiki pendekatan layoutnya, jangan mengulang patch yang sama. ' +
-  'Board tersentuh yang tidak bisa dirender (FONT_MISSING: keluarga tak terdaftar atau karakter di luar font; aset NOT_FOUND; ICON_UNKNOWN) → dokumen tidak di-commit, error membawa editId. ' +
-  'Error menyebut baris:kolom snippet dan membawa editId: perbaiki tanpa mengirim ulang kode dengan execute({editId, edits:[{find, replace}]}) ' +
-  '(find harus muncul tepat sekali; description diwarisi; edits kosong = jalankan ulang; editId hilang saat daemon restart → kirim code lengkap). ' +
-  'dryRun:true = pratinjau tanpa commit: ops dijalankan pada salinan, respons berisi changes {added, updated:{id,props}, deleted, moved, other, counts} per node+board ' +
-  'dan temuan check yang sama seperti commit sungguhan; rev, riwayat, undo, dan keep tidak berubah. ' +
-  'other berisi perubahan non-node (tokens, comments, pages). ID pada added/created hanya berlaku untuk pratinjau ini — commit sungguhan mencetak ID baru. ' +
-  'Pakai untuk memverifikasi dampak sebelum menerapkan.';
+  "Paint (frame/rect/ellipse/path; radius frame/rect only): fills[] ({type:'solid',color} | {type:'linear',angle,stops} | {type:'radial',center?,radius?,stops} | {type:'conic',angle?,center?,stops} | {type:'noise',opacity,size?,seed?,blend?,mono?} | {type:'mesh',columns,rows,colors (= columns×rows),points?} | {type:'image',assetId,fit}; gradients and images also take placement {size?,position?,repeat?}, gradients repeating and space), " +
+  "stroke {color, width, align:'inside'|'center'|'outside', sides?, style?:'dashed'|'dotted'}, radius (n or [tl,tr,br,bl]). " +
+  "Colors: '#RRGGBB' or '#RRGGBBAA'. Values may be token references {$token:'colors.name'} (the token must exist in the document). " +
+  "x/y only for boards, child nodes with position:'absolute', or children of a layout:'none' frame (position:'absolute' is added automatically). Keys outside the schema are rejected (SCHEMA_INVALID). " +
+  'Returns {docId, rev, created:[{id,name,path}], value?, valueTruncated?, logs?, check?, bounds?, ignoredStyles?}: path = list of names from the board to the node (e.g. [\'Home\',\'Hero / Card\',\'Title\']), for reading only; address nodes by id. ' +
+  'A snippet without a successful op does not add a rev (no check/bounds). ' +
+  'After a successful snippet, the touched boards are rendered and checked against the G0 gate before commit (rules: see the layout_check tool): ' +
+  'check {boards, summary:{error, warning, gate, info (always 0: info findings are only in layout_check)}, findings:[{level, rule, nodeId, nodeName, detail, expected}]} shown as compact lines (max 20), ' +
+  'bounds {id:[x,y,w,h]} rounded, board relative (touched boards, new nodes, changed nodes; max 60, the rest boundsTruncated). ' +
+  'Findings do not cancel the commit; fix and execute again (full list: layout_check). ' +
+  'ignoredStyles (if any) = [{nodeId, property, reason, hint}] update keys that certainly have no effect in the final layout context; read the hint and fix the layout approach, do not repeat the same patch. ' +
+  'A touched board that cannot be rendered (FONT_MISSING: unregistered family or characters outside the font; asset NOT_FOUND; ICON_UNKNOWN) → the document is not committed, the error carries an editId. ' +
+  'The error names the snippet line:column and carries an editId: fix without resending the code with execute({editId, edits:[{find, replace}]}) ' +
+  '(find must appear exactly once; description is inherited; empty edits = rerun; editId is lost when the daemon restarts → send the full code). ' +
+  'dryRun:true = preview without commit: ops run on a copy, the response holds changes {added, updated:{id,props}, deleted, moved, other, counts} per node+board ' +
+  'and the same check findings as a real commit; rev, history, undo, and keep do not change. ' +
+  'other holds non node changes (tokens, comments, pages). IDs in added/created are only valid for this preview — a real commit mints new IDs. ' +
+  'Use it to verify the impact before applying.';
 
-/** Deskripsi tool `add_icons` (spec-custom-icons). */
+/** Description of the `add_icons` tool (spec-custom-icons). */
 export const ADD_ICONS_DESCRIPTION =
   'Tambah ikon milik pengguna (SVG) ke dokumen aktif, mis. ikon dari project atau logo produk. Sesudahnya pakai seperti ikon biasa: ' +
   "node {type:'icon', lib:'custom', icon:<nama>, size, color?}. SVG satu warna mengikuti `color` node (recolorable:true); SVG multiwarna memakai warnanya sendiri. " +
