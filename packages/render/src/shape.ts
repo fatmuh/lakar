@@ -107,6 +107,14 @@ export function svgPaint(color: unknown, style: CssDecl[]): string {
   return typeof color === 'string' ? color : 'none';
 }
 
+/** Ellipse arcs have no `strokeDasharray`: `stroke.style` (v26) becomes a pattern close to a CSS border. */
+function dashAttrs(s: StrokeLike): SvgAttr[] {
+  if (typeof s.width !== 'number') return [];
+  if (s.style === 'dashed') return [['stroke-dasharray', `${num(2 * s.width)} ${num(2 * s.width)}`]];
+  if (s.style === 'dotted') return [['stroke-dasharray', `0 ${num(2 * s.width)}`], ['stroke-linecap', 'round']];
+  return [];
+}
+
 /**
  * Spesifikasi overlay stroke `<svg>` bentuk (render dan codegen): path sama, `vector-effect:non-scaling-stroke`.
  * center = w; inside = 2w + clipPath bentuk; outside = 2w + mask (rect putih besar, bentuk hitam). `sides` diabaikan.
@@ -136,7 +144,7 @@ export function strokeSvgSpec(shape: Shape, s: StrokeLike, id: string): SvgSpec 
     const v = tokenVar(s.width as { $token: string });
     pathStyle.push(['stroke-width', s.align === 'center' ? v : `calc(2 * ${v})`]);
   }
-  pathAttrs.push(['vector-effect', 'non-scaling-stroke'], ...(shape.strokeAttrs ?? [['stroke-linejoin', 'miter'] as SvgAttr]));
+  pathAttrs.push(['vector-effect', 'non-scaling-stroke'], ...(shape.strokeAttrs ?? [['stroke-linejoin', 'miter'] as SvgAttr, ...dashAttrs(s)]));
   const children: SvgSpec[] = [];
   if (s.align !== 'center') {
     if (s.align === 'inside') {

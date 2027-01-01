@@ -1,0 +1,1061 @@
+{
+  "schemaVersion": 26,
+  "id": "V26Doc01",
+  "rev": 1,
+  "fonts": {
+    "Site Sans": {
+      "faces": [
+        {
+          "assetId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "format": "woff2",
+          "weight": [
+            200,
+            800
+          ],
+          "style": "normal",
+          "unicodeRange": "U+0000-00FF",
+          "sizeAdjust": 1.07
+        }
+      ],
+      "license": "check",
+      "source": "example.com"
+    }
+  },
+  "pages": [
+    {
+      "id": "V26Page1",
+      "name": "Page 1",
+      "children": [
+        {
+          "type": "board",
+          "id": "V26Brd01",
+          "name": "Web page styles",
+          "x": 0,
+          "y": 0,
+          "width": 960,
+          "height": 900,
+          "screen": "landing",
+          "fills": [
+            {
+              "type": "solid",
+              "color": "#FFFFFF"
+            }
+          ],
+          "children": [
+            {
+              "type": "rect",
+              "name": "Filters",
+              "id": "V26N0001",
+              "position": "absolute",
+              "x": 20,
+              "y": 20,
+              "width": 200,
+              "height": 110,
+              "fills": [
+                {
+                  "type": "linear",
+                  "angle": 90,
+                  "stops": [
+                    {
+                      "offset": 0,
+                      "color": "#2563EB"
+                    },
+                    {
+                      "offset": 1,
+                      "color": "#22D3EE"
+                    }
+                  ]
+                }
+              ],
+              "radius": 16,
+              "blur": 4,
+              "filters": [
+                {
+                  "type": "brightness",
+                  "value": 1.2
+                },
+                {
+                  "type": "dropShadow",
+                  "x": 0,
+                  "y": 6,
+                  "blur": 4,
+                  "color": "#00000080"
+                }
+              ]
+            },
+            {
+              "type": "rect",
+              "name": "Colour filters",
+              "id": "V26N0002",
+              "position": "absolute",
+              "x": 260,
+              "y": 20,
+              "width": 200,
+              "height": 110,
+              "fills": [
+                {
+                  "type": "linear",
+                  "angle": 45,
+                  "stops": [
+                    {
+                      "offset": 0,
+                      "color": "#111827"
+                    },
+                    {
+                      "offset": 0.5,
+                      "color": "#EC4899"
+                    },
+                    {
+                      "offset": 1,
+                      "color": "#2563EB"
+                    }
+                  ]
+                }
+              ],
+              "filters": [
+                {
+                  "type": "contrast",
+                  "value": 1.3
+                },
+                {
+                  "type": "saturate",
+                  "value": 1.6
+                },
+                {
+                  "type": "hueRotate",
+                  "value": -40
+                },
+                {
+                  "type": "sepia",
+                  "value": 0.3
+                },
+                {
+                  "type": "grayscale",
+                  "value": 0.2
+                },
+                {
+                  "type": "invert",
+                  "value": 0.1
+                },
+                {
+                  "type": "opacity",
+                  "value": 0.8
+                }
+              ]
+            },
+            {
+              "type": "rect",
+              "name": "Backdrop source",
+              "id": "V26N0003",
+              "position": "absolute",
+              "x": 500,
+              "y": 20,
+              "width": 200,
+              "height": 110,
+              "fills": [
+                {
+                  "type": "linear",
+                  "angle": 90,
+                  "stops": [
+                    {
+                      "offset": 0,
+                      "color": "#EF4444"
+                    },
+                    {
+                      "offset": 0.5,
+                      "color": "#EF4444"
+                    },
+                    {
+                      "offset": 0.5,
+                      "color": "#22C55E"
+                    },
+                    {
+                      "offset": 1,
+                      "color": "#22C55E"
+                    }
+                  ],
+                  "placement": {
+                    "size": [
+                      20,
+                      20
+                    ],
+                    "repeat": "both"
+                  }
+                }
+              ]
+            },
+            {
+              "type": "rect",
+              "name": "Backdrop filters",
+              "id": "V26N0004",
+              "position": "absolute",
+              "x": 530,
+              "y": 40,
+              "width": 140,
+              "height": 70,
+              "fills": [
+                {
+                  "type": "solid",
+                  "color": "#FFFFFF40"
+                }
+              ],
+              "radius": 12,
+              "backdropBlur": 8,
+              "backdropFilters": [
+                {
+                  "type": "saturate",
+                  "value": 1.8
+                },
+                {
+                  "type": "brightness",
+                  "value": 0.8
+                }
+              ]
+            },
+            {
+              "type": "rect",
+              "name": "Clip inset",
+              "id": "V26N0005",
+              "position": "absolute",
+              "x": 740,
+              "y": 20,
+              "width": 200,
+              "height": 110,
+              "fills": [
+                {
+                  "type": "linear",
+                  "angle": 90,
+                  "stops": [
+                    {
+                      "offset": 0,
+                      "color": "#2563EB"
+                    },
+                    {
+                      "offset": 1,
+                      "color": "#22D3EE"
+                    }
+                  ]
+                }
+              ],
+              "clipPath": {
+                "type": "inset",
+                "top": 10,
+                "right": {
+                  "pct": 0.25
+                },
+                "bottom": {
+                  "pct": 0.1
+                },
+                "left": 20,
+                "radius": [
+                  0,
+                  24,
+                  0,
+                  24
+                ]
+              }
+            },
+            {
+              "type": "rect",
+              "name": "Clip polygon",
+              "id": "V26N0006",
+              "position": "absolute",
+              "x": 20,
+              "y": 170,
+              "width": 200,
+              "height": 110,
+              "fills": [
+                {
+                  "type": "linear",
+                  "angle": 90,
+                  "stops": [
+                    {
+                      "offset": 0,
+                      "color": "#2563EB"
+                    },
+                    {
+                      "offset": 1,
+                      "color": "#22D3EE"
+                    }
+                  ]
+                }
+              ],
+              "clipPath": {
+                "type": "polygon",
+                "points": [
+                  [
+                    {
+                      "pct": 0.5
+                    },
+                    0
+                  ],
+                  [
+                    {
+                      "pct": 1
+                    },
+                    {
+                      "pct": 0.5
+                    }
+                  ],
+                  [
+                    {
+                      "pct": 0.5
+                    },
+                    {
+                      "pct": 1
+                    }
+                  ],
+                  [
+                    0,
+                    {
+                      "pct": 0.5
+                    }
+                  ]
+                ]
+              }
+            },
+            {
+              "type": "rect",
+              "name": "Clip ellipse",
+              "id": "V26N0007",
+              "position": "absolute",
+              "x": 260,
+              "y": 170,
+              "width": 200,
+              "height": 110,
+              "fills": [
+                {
+                  "type": "linear",
+                  "angle": 90,
+                  "stops": [
+                    {
+                      "offset": 0,
+                      "color": "#2563EB"
+                    },
+                    {
+                      "offset": 1,
+                      "color": "#22D3EE"
+                    }
+                  ]
+                }
+              ],
+              "clipPath": {
+                "type": "ellipse",
+                "radius": [
+                  {
+                    "pct": 0.4
+                  },
+                  40
+                ],
+                "center": [
+                  {
+                    "pct": 0.5
+                  },
+                  50
+                ]
+              }
+            },
+            {
+              "type": "rect",
+              "name": "Clip path",
+              "id": "V26N0008",
+              "position": "absolute",
+              "x": 500,
+              "y": 170,
+              "width": 200,
+              "height": 110,
+              "fills": [
+                {
+                  "type": "linear",
+                  "angle": 90,
+                  "stops": [
+                    {
+                      "offset": 0,
+                      "color": "#2563EB"
+                    },
+                    {
+                      "offset": 1,
+                      "color": "#22D3EE"
+                    }
+                  ]
+                }
+              ],
+              "clipPath": {
+                "type": "path",
+                "d": "M10 10 H190 V100 H10 Z M60 30 H140 V80 H60 Z",
+                "rule": "evenodd"
+              }
+            },
+            {
+              "type": "rect",
+              "name": "Mask intersect",
+              "id": "V26N0009",
+              "position": "absolute",
+              "x": 740,
+              "y": 170,
+              "width": 200,
+              "height": 110,
+              "fills": [
+                {
+                  "type": "linear",
+                  "angle": 90,
+                  "stops": [
+                    {
+                      "offset": 0,
+                      "color": "#2563EB"
+                    },
+                    {
+                      "offset": 1,
+                      "color": "#22D3EE"
+                    }
+                  ]
+                }
+              ],
+              "mask": {
+                "layers": [
+                  {
+                    "type": "linear",
+                    "angle": 90,
+                    "stops": [
+                      {
+                        "offset": 0,
+                        "color": "#00000000"
+                      },
+                      {
+                        "offset": 0.3,
+                        "color": "#000000"
+                      },
+                      {
+                        "offset": 0.7,
+                        "color": "#000000"
+                      },
+                      {
+                        "offset": 1,
+                        "color": "#00000000"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "linear",
+                    "angle": 180,
+                    "stops": [
+                      {
+                        "offset": 0,
+                        "color": "#000000"
+                      },
+                      {
+                        "offset": 1,
+                        "color": "#00000000"
+                      }
+                    ]
+                  }
+                ],
+                "composite": "intersect"
+              }
+            },
+            {
+              "type": "rect",
+              "name": "Mask tile",
+              "id": "V26N0010",
+              "position": "absolute",
+              "x": 20,
+              "y": 320,
+              "width": 200,
+              "height": 110,
+              "fills": [
+                {
+                  "type": "linear",
+                  "angle": 90,
+                  "stops": [
+                    {
+                      "offset": 0,
+                      "color": "#2563EB"
+                    },
+                    {
+                      "offset": 1,
+                      "color": "#22D3EE"
+                    }
+                  ]
+                }
+              ],
+              "mask": {
+                "layers": [
+                  {
+                    "type": "radial",
+                    "radius": 0.5,
+                    "stops": [
+                      {
+                        "offset": 0.6,
+                        "color": "#000000"
+                      },
+                      {
+                        "offset": 0.7,
+                        "color": "#00000000"
+                      }
+                    ],
+                    "placement": {
+                      "size": [
+                        20,
+                        20
+                      ],
+                      "position": [
+                        {
+                          "pct": 0.5
+                        },
+                        {
+                          "pct": 0.5
+                        }
+                      ],
+                      "repeat": "both"
+                    }
+                  },
+                  {
+                    "type": "linear",
+                    "angle": 0,
+                    "stops": [
+                      {
+                        "offset": 0,
+                        "color": "#000000"
+                      },
+                      {
+                        "offset": 1,
+                        "color": "#000000"
+                      }
+                    ],
+                    "placement": {
+                      "size": [
+                        {
+                          "pct": 0.5
+                        },
+                        {
+                          "pct": 1
+                        }
+                      ],
+                      "position": [
+                        0,
+                        0
+                      ],
+                      "repeat": "none"
+                    }
+                  }
+                ],
+                "composite": "subtract"
+              }
+            },
+            {
+              "type": "rect",
+              "name": "Mask image",
+              "id": "V26N0011",
+              "position": "absolute",
+              "x": 260,
+              "y": 320,
+              "width": 200,
+              "height": 110,
+              "fills": [
+                {
+                  "type": "linear",
+                  "angle": 90,
+                  "stops": [
+                    {
+                      "offset": 0,
+                      "color": "#2563EB"
+                    },
+                    {
+                      "offset": 1,
+                      "color": "#22D3EE"
+                    }
+                  ]
+                }
+              ],
+              "mask": {
+                "layers": [
+                  {
+                    "type": "image",
+                    "assetId": "e14414c7fc0f20c2a299aed9471ccf3f5056d94248f7a5948d8a067917faa153",
+                    "fit": "contain"
+                  }
+                ]
+              }
+            },
+            {
+              "type": "rect",
+              "name": "Skew after rotation",
+              "id": "V26N0012",
+              "position": "absolute",
+              "x": 530,
+              "y": 340,
+              "width": 140,
+              "height": 70,
+              "fills": [
+                {
+                  "type": "linear",
+                  "angle": 90,
+                  "stops": [
+                    {
+                      "offset": 0,
+                      "color": "#2563EB"
+                    },
+                    {
+                      "offset": 1,
+                      "color": "#22D3EE"
+                    }
+                  ]
+                }
+              ],
+              "rotation": 8,
+              "transform": {
+                "matrix": [
+                  0.9,
+                  0,
+                  0.3,
+                  1.1,
+                  4,
+                  0
+                ]
+              }
+            },
+            {
+              "type": "rect",
+              "name": "3D transform",
+              "id": "V26N0013",
+              "position": "absolute",
+              "x": 740,
+              "y": 320,
+              "width": 200,
+              "height": 110,
+              "fills": [
+                {
+                  "type": "linear",
+                  "angle": 45,
+                  "stops": [
+                    {
+                      "offset": 0,
+                      "color": "#111827"
+                    },
+                    {
+                      "offset": 0.5,
+                      "color": "#EC4899"
+                    },
+                    {
+                      "offset": 1,
+                      "color": "#2563EB"
+                    }
+                  ]
+                }
+              ],
+              "transform": {
+                "matrix": [
+                  0.766044,
+                  0,
+                  -0.642788,
+                  0.001607,
+                  0,
+                  1,
+                  0,
+                  0,
+                  0.642788,
+                  0,
+                  0.766044,
+                  -0.001915,
+                  0,
+                  0,
+                  0,
+                  1
+                ],
+                "origin": [
+                  0,
+                  {
+                    "pct": 0.5
+                  }
+                ]
+              }
+            },
+            {
+              "type": "rect",
+              "name": "Dot grid",
+              "id": "V26N0014",
+              "position": "absolute",
+              "x": 20,
+              "y": 470,
+              "width": 200,
+              "height": 110,
+              "fills": [
+                {
+                  "type": "solid",
+                  "color": "#EFF6FF"
+                },
+                {
+                  "type": "radial",
+                  "radius": 0.5,
+                  "stops": [
+                    {
+                      "offset": 0,
+                      "color": "#2563EB"
+                    },
+                    {
+                      "offset": 0.2,
+                      "color": "#2563EB"
+                    },
+                    {
+                      "offset": 0.25,
+                      "color": "#2563EB00"
+                    }
+                  ],
+                  "placement": {
+                    "size": [
+                      24,
+                      24
+                    ],
+                    "repeat": "both"
+                  }
+                }
+              ]
+            },
+            {
+              "type": "rect",
+              "name": "Placed image",
+              "id": "V26N0015",
+              "position": "absolute",
+              "x": 260,
+              "y": 470,
+              "width": 200,
+              "height": 110,
+              "fills": [
+                {
+                  "type": "solid",
+                  "color": "#E5E7EB"
+                },
+                {
+                  "type": "image",
+                  "assetId": "e14414c7fc0f20c2a299aed9471ccf3f5056d94248f7a5948d8a067917faa153",
+                  "fit": "cover",
+                  "placement": {
+                    "size": [
+                      90,
+                      "auto"
+                    ],
+                    "position": [
+                      {
+                        "pct": 0.3
+                      },
+                      0
+                    ],
+                    "repeat": "x"
+                  }
+                }
+              ]
+            },
+            {
+              "type": "rect",
+              "name": "Repeating stripes",
+              "id": "V26N0016",
+              "position": "absolute",
+              "x": 500,
+              "y": 470,
+              "width": 200,
+              "height": 110,
+              "fills": [
+                {
+                  "type": "linear",
+                  "angle": 45,
+                  "stops": [
+                    {
+                      "offset": 0,
+                      "color": "#2563EB"
+                    },
+                    {
+                      "offset": 0.1,
+                      "color": "#2563EB"
+                    },
+                    {
+                      "offset": 0.1,
+                      "color": "#DBEAFE"
+                    },
+                    {
+                      "offset": 0.2,
+                      "color": "#DBEAFE"
+                    }
+                  ],
+                  "repeating": true
+                }
+              ]
+            },
+            {
+              "type": "rect",
+              "name": "Wide radial glow",
+              "id": "V26N0017",
+              "position": "absolute",
+              "x": 740,
+              "y": 470,
+              "width": 200,
+              "height": 110,
+              "fills": [
+                {
+                  "type": "radial",
+                  "center": [
+                    0.5,
+                    1.2
+                  ],
+                  "radius": [
+                    0.4,
+                    1.1
+                  ],
+                  "space": "oklab",
+                  "stops": [
+                    {
+                      "offset": 0,
+                      "color": "#F43F5E"
+                    },
+                    {
+                      "offset": 1,
+                      "color": "#2563EB"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "rect",
+              "name": "Dashed inside",
+              "id": "V26N0018",
+              "position": "absolute",
+              "x": 20,
+              "y": 620,
+              "width": 200,
+              "height": 110,
+              "fills": [
+                {
+                  "type": "solid",
+                  "color": "#EFF6FF"
+                }
+              ],
+              "radius": 12,
+              "stroke": {
+                "color": "#2563EB",
+                "width": 2,
+                "align": "inside",
+                "style": "dashed"
+              }
+            },
+            {
+              "type": "rect",
+              "name": "Dotted outside",
+              "id": "V26N0019",
+              "position": "absolute",
+              "x": 260,
+              "y": 620,
+              "width": 200,
+              "height": 110,
+              "fills": [
+                {
+                  "type": "solid",
+                  "color": "#EFF6FF"
+                }
+              ],
+              "stroke": {
+                "color": "#2563EB",
+                "width": 4,
+                "align": "outside",
+                "style": "dotted"
+              }
+            },
+            {
+              "type": "rect",
+              "name": "Dashed bottom",
+              "id": "V26N0020",
+              "position": "absolute",
+              "x": 500,
+              "y": 620,
+              "width": 200,
+              "height": 110,
+              "fills": [
+                {
+                  "type": "solid",
+                  "color": "#EFF6FF"
+                }
+              ],
+              "stroke": {
+                "color": "#2563EB",
+                "width": 3,
+                "align": "inside",
+                "sides": [
+                  "bottom"
+                ],
+                "style": "dashed"
+              }
+            },
+            {
+              "type": "rect",
+              "name": "Conic oklch",
+              "id": "V26N0021",
+              "position": "absolute",
+              "x": 740,
+              "y": 620,
+              "width": 200,
+              "height": 110,
+              "fills": [
+                {
+                  "type": "conic",
+                  "angle": 30,
+                  "center": [
+                    0.5,
+                    0.5
+                  ],
+                  "space": "oklch",
+                  "stops": [
+                    {
+                      "offset": 0,
+                      "color": "#2563EB"
+                    },
+                    {
+                      "offset": 1,
+                      "color": "#22D3EE"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "text",
+              "name": "Gradient text",
+              "id": "V26N0022",
+              "position": "absolute",
+              "x": 20,
+              "y": 770,
+              "width": 200,
+              "family": "Inter",
+              "color": "#111827",
+              "content": "Gradient headline",
+              "size": 32,
+              "lineHeight": 40,
+              "weight": 700,
+              "fills": [
+                {
+                  "type": "linear",
+                  "angle": 90,
+                  "stops": [
+                    {
+                      "offset": 0,
+                      "color": "#2563EB"
+                    },
+                    {
+                      "offset": 1,
+                      "color": "#F43F5E"
+                    }
+                  ]
+                }
+              ],
+              "shadows": [
+                {
+                  "x": 0,
+                  "y": 4,
+                  "blur": 6,
+                  "color": "#00000066"
+                }
+              ]
+            },
+            {
+              "type": "text",
+              "name": "Highlighted run",
+              "id": "V26N0023",
+              "position": "absolute",
+              "x": 260,
+              "y": 770,
+              "width": 200,
+              "family": "Inter",
+              "color": "#111827",
+              "content": "Text with a highlighted passage that wraps and a gradient word",
+              "size": 16,
+              "lineHeight": 26,
+              "runs": [
+                {
+                  "start": 12,
+                  "length": 30,
+                  "style": {
+                    "background": "#FDE68A",
+                    "backgroundPadding": [
+                      2,
+                      6
+                    ],
+                    "backgroundRadius": 6
+                  }
+                },
+                {
+                  "start": 49,
+                  "length": 8,
+                  "style": {
+                    "weight": 700,
+                    "fills": [
+                      {
+                        "type": "linear",
+                        "angle": 90,
+                        "stops": [
+                          {
+                            "offset": 0,
+                            "color": "#2563EB"
+                          },
+                          {
+                            "offset": 1,
+                            "color": "#22D3EE"
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                },
+                {
+                  "start": 58,
+                  "length": 4,
+                  "style": {
+                    "size": 10,
+                    "baselineShift": 6
+                  }
+                }
+              ]
+            },
+            {
+              "type": "text",
+              "name": "Two lines at most",
+              "id": "V26N0024",
+              "position": "absolute",
+              "x": 500,
+              "y": 770,
+              "width": 200,
+              "family": "Inter",
+              "color": "#111827",
+              "content": "A paragraph that is far too long for the space it has been given, so only the first two lines remain visible to the reader.",
+              "size": 15,
+              "lineHeight": 22,
+              "maxLines": 2
+            },
+            {
+              "type": "text",
+              "name": "Balanced outline text",
+              "id": "V26N0025",
+              "position": "absolute",
+              "x": 740,
+              "y": 770,
+              "width": 200,
+              "family": "Inter",
+              "color": "#111827",
+              "content": "Balanced headline over two lines",
+              "size": 22,
+              "lineHeight": 30,
+              "weight": 700,
+              "align": "center",
+              "wrapStyle": "balance",
+              "textStroke": {
+                "color": "#2563EB",
+                "width": 1
+              },
+              "features": {
+                "tnum": 1,
+                "liga": 0
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

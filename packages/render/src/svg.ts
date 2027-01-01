@@ -52,7 +52,7 @@ const bakedOpacity = (base: unknown, animated: number | undefined) => {
 };
 
 /** Efek tanpa padanan SVG di ekspor ini. */
-const EFFECTS = ['rotation', 'blur', 'backdropBlur', 'shadows', 'blend'] as const;
+const EFFECTS = ['rotation', 'blur', 'backdropBlur', 'shadows', 'blend', 'filters', 'backdropFilters', 'clipPath', 'mask', 'transform'] as const;
 /** Properti visual frame yang tidak diekspor (frame = `<g>`). */
 const FRAME_PAINT = ['fills', 'stroke', 'radius', 'clip', 'scrollY'] as const;
 
@@ -156,6 +156,7 @@ function pathElements(ctx: Ctx, n: ResolvedPathNode, k: [number, number]): strin
   if (s) {
     const color = hexParts(s.color);
     if (s.sides !== undefined) drop(ctx, n.id, 'stroke.sides');
+    if (s.style !== undefined && s.style !== 'solid' && !n.strokeDasharray) drop(ctx, n.id, 'stroke.style');
     if (!color || !isNum(s.width)) drop(ctx, n.id, 'stroke');
     else if (s.width > 0) {
       align = s.align;

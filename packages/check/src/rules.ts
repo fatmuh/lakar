@@ -1275,11 +1275,25 @@ export function contrastRatio(a: RGB, b: RGB): number {
 const toHex = (c: RGB) => `#${c.map((v) => Math.round(v * 255).toString(16).padStart(2, '0')).join('').toUpperCase()}`;
 
 const MAX_CANDIDATES = 64;
-type Effects = { opacity?: number | undefined; blend?: string | undefined; backdropBlur?: number | undefined };
+type Effects = {
+  opacity?: number | undefined;
+  blend?: string | undefined;
+  backdropBlur?: number | undefined;
+  filters?: readonly unknown[] | undefined;
+  backdropFilters?: readonly unknown[] | undefined;
+  clipPath?: unknown;
+  mask?: unknown;
+  transform?: unknown;
+};
+/** v26: filters change the colours, so a ratio is only an estimate. */
+const recoloured = (e: Effects): boolean => (e.filters?.length ?? 0) > 0 || e.mask !== undefined;
+/** v26: the visible shape is not the measured box (clip shape, mask, scale/skew/3D). */
+const reshaped = (e: Effects): boolean => e.clipPath !== undefined || e.mask !== undefined || e.transform !== undefined;
 const effectsOf = (n: unknown): Effects => n as Effects;
 const isPainter = (n: ChildNode): boolean => (n.type === 'frame' || n.type === 'rect' || n.type === 'ellipse' || n.type === 'path') && fillsOf(n).length > 0;
 const stopsOf = (f: ResolvedFill): string[] => (f.type === 'solid' ? [f.color] : (f as { stops: { color: string }[] }).stops.map((s) => s.color));
-const busyFill = (f: ResolvedFill): boolean => f.type === 'image' || f.type === 'noise' || f.type === 'mesh';
+/** Colour under the text is not predictable: picture, effect, or a tile/part of the box (v26 `placement`). */
+const busyFill = (f: ResolvedFill): boolean => f.type === 'image' || f.type === 'noise' || f.type === 'mesh' || (f as { placement?: unknown }).placement !== undefined;
 
 /** Opacity jalur node + frame leluhurnya (alpha) dan apakah opacity < 1 / blend ada di jalur (perkiraan). */
 function pathAlpha(ctx: BoardContext, n: ChildNode): { alpha: number; warn: boolean } {
@@ -1291,7 +1305,7 @@ function pathAlpha(ctx: BoardContext, n: ChildNode): { alpha: number; warn: bool
       alpha *= e.opacity;
       warn = true;
     }
-    if (e.blend && e.blend !== 'normal') warn = true;
+    if ((e.blend && e.blend !== 'normal') || recoloured(e)) warn = true;
   }
   return { alpha, warn };
 }
@@ -1320,10 +1334,12 @@ function backdrop(ctx: BoardContext, painters: readonly ChildNode[], rect: Rect,
     const v = visibleRect(ctx, p);
     if (!v || !intersect(v, rect)) continue;
     const shape = p.type === 'ellipse' || p.type === 'path';
-    const partial = shape || (!isAnc && !contains(v, rect));
+    let partial = shape || (!isAnc && !contains(v, rect));
     let alpha = 1;
     for (const n of [p, ...ancestors(ctx, p).filter((a) => a.type === 'frame' && !ancIds.has(a.id))]) {
       const e = effectsOf(n);
+      if (!isAnc && reshaped(e)) partial = true;
+      if (recoloured(e) || (e.backdropFilters?.length ?? 0) > 0) warn = true;
       if (e.opacity !== undefined && e.opacity < 1) alpha *= e.opacity;
       if ((e.opacity !== undefined && e.opacity < 1) || (e.blend && e.blend !== 'normal') || (e.backdropBlur ?? 0) > 0) warn = true;
     }
@@ -1633,6 +1649,33 @@ function scrimIssues(ctx: BoardContext): Finding[] {
   return out;
 }
 
+type TextStyleLike = { color?: string | undefined; fills?: readonly ResolvedFill[] | undefined; background?: string | undefined };
+
+/** Colours the glyphs are painted with: a plain colour, the stops of the top gradient (v26 `fills`), or unknown (picture). */
+function glyphColors(own: TextStyleLike, base?: TextStyleLike): string[] | undefined {
+  const s = own.fills?.length || own.color !== undefined ? own : (base ?? own);
+  const top = s.fills?.at(-1);
+  if (!top) return [s.color ?? '#000000'];
+  return busyFill(top) ? undefined : stopsOf(top);
+}
+
+/**
+ * Parts of a text to judge: the text itself, then every run with its own paint or background (v26). The text itself is
+ * left out when such runs cover all of its characters.
+ */
+function textPaints(t: TextNode): { colors: string[]; background?: string | undefined; estimate: boolean }[] {
+  const special = (t.runs ?? []).filter((r) => r.style.background !== undefined || r.style.fills?.length);
+  const out: { colors: string[]; background?: string | undefined; estimate: boolean }[] = [];
+  let rest = t.content;
+  for (const r of special) rest = rest.slice(0, r.start) + ' '.repeat(r.length) + rest.slice(r.start + r.length);
+  const add = (colors: string[] | undefined, background?: string) => {
+    if (colors) out.push({ colors, background, estimate: colors.length > 1 });
+  };
+  if (rest.trim()) add(glyphColors(t));
+  for (const r of special) add(glyphColors(r.style, t), r.style.background);
+  return out;
+}
+
 export function lc04(ctx: BoardContext): Finding[] {
   const out: Finding[] = [];
   const painters = ctx.nodes.filter(isPainter);
@@ -1644,8 +1687,16 @@ export function lc04(ctx: BoardContext): Finding[] {
     const path = pathAlpha(ctx, t);
     const bd = backdrop(ctx, painters, ink, ctx.order.get(t.id)!, new Set(anc.map((a) => a.id)), new Set());
     if ('skip' in bd) continue;
-    const warn = path.warn || bd.warn;
-    const worst = worstOver(parseHex(t.color ?? '#000000'), path.alpha, bd.cands);
+    let warn = path.warn || bd.warn;
+    let worst: ReturnType<typeof worstOver>;
+    for (const p of textPaints(t)) {
+      const cands = p.background === undefined ? bd.cands : bd.cands.map((c) => over(parseHex(p.background!), c, path.alpha));
+      // Gradient text is judged by its most readable stop: a stop that fades out on purpose is not a finding.
+      const best = p.colors.map((c) => worstOver(parseHex(c), path.alpha, cands)).reduce((a, b) => (!a || (b && b.ratio > a.ratio) ? b : a), undefined);
+      if (!best || (worst && best.ratio >= worst.ratio)) continue;
+      worst = best;
+      warn = path.warn || bd.warn || p.estimate;
+    }
     if (!worst) continue;
     const min = textContrastMin(t);
     if (worst.ratio >= min) continue;

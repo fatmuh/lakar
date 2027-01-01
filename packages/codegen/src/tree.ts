@@ -9,6 +9,7 @@ import {
   childLayoutDecls,
   hugBoardChild,
   codeBackgroundDecls,
+  codeTextFillDecls,
   DEFAULT_ASSET_BASE,
   DEFAULT_FONT,
   dropShadowFilterList,
@@ -50,6 +51,8 @@ import { animationPerspective } from './animation.js';
 export type CodegenWarning = {
   code:
     | 'mesh-fill'
+    /** v26: a document font whose licence still has to be checked. */
+    | 'font-license'
     | 'icon-glyph-missing'
     | 'token-var-collision'
     | 'instance-inlined'
@@ -251,9 +254,20 @@ export function childElements(ctx: TreeCtx, nodes: readonly ExpandedChildNode[],
   });
 }
 
+const warnMesh = (e: CodeElement, skipped: number) => {
+  if (skipped) warn(e, { code: 'mesh-fill', nodeId: e.nodeId, message: `Mesh fill has no CSS equivalent and was skipped (${skipped} layer${skipped > 1 ? 's' : ''}).` });
+};
+
 function background(ctx: TreeCtx, e: CodeElement, fills: unknown): CssDecl[] {
   const { decls, skipped } = codeBackgroundDecls(fills, ctx.assetBase ?? DEFAULT_ASSET_BASE);
-  if (skipped) warn(e, { code: 'mesh-fill', nodeId: e.nodeId, message: `Mesh fill has no CSS equivalent and was skipped (${skipped} layer${skipped > 1 ? 's' : ''}).` });
+  warnMesh(e, skipped);
+  return decls;
+}
+
+/** Glyph paint (v26) of a text or a run; empty when a plain colour is enough. */
+function textFill(ctx: TreeCtx, e: CodeElement, n: { readonly fills?: unknown; readonly background?: unknown }): CssDecl[] {
+  const { decls, skipped } = codeTextFillDecls(n, ctx.assetBase ?? DEFAULT_ASSET_BASE);
+  warnMesh(e, skipped);
   return decls;
 }
 
@@ -310,7 +324,9 @@ export function nodeElement(ctx: TreeCtx, n: ExpandedChildNode, parent: ParentLa
       break;
     }
     case 'text': {
-      e.decls.push(...textDecls(n, fontFamilyCss(n.family ?? DEFAULT_FONT.family) ?? DEFAULT_FONT.family));
+      const paint = textFill(ctx, e, n);
+      e.decls.push(...textDecls(n, fontFamilyCss(n.family ?? DEFAULT_FONT.family) ?? DEFAULT_FONT.family, paint.length > 0), ...paint);
+      if (paint.length) filters = dropShadowFilterList(n.shadows);
       const runs = n.runs;
       if (!runs?.length) {
         e.children = [{ kind: 'text', text: n.content }];
@@ -322,7 +338,11 @@ export function nodeElement(ctx: TreeCtx, n: ExpandedChildNode, parent: ParentLa
       for (const run of runs) {
         if (run.start > pos) kids.push({ kind: 'text', text: n.content.slice(pos, run.start) });
         const fam = run.style.family !== undefined ? fontFamilyCss(run.style.family) : undefined;
-        kids.push(el('span', `${camelName(n.name, 'text')}Run`, n.id, textRunDecls(run.style, fam), [{ kind: 'text', text: n.content.slice(run.start, run.start + run.length) }]));
+        const span = el('span', `${camelName(n.name, 'text')}Run`, n.id, textRunDecls(run.style, fam), [{ kind: 'text', text: n.content.slice(run.start, run.start + run.length) }]);
+        const own = textFill(ctx, span, run.style);
+        // The paint carries the run's background as its bottom layer.
+        if (own.length) span.decls = mergeDecls([...span.decls.filter(([p]) => p !== 'background-color'), ...own]);
+        kids.push(span);
         pos = run.start + run.length;
       }
       if (pos < n.content.length) kids.push({ kind: 'text', text: n.content.slice(pos) });
@@ -358,7 +378,7 @@ export function nodeElement(ctx: TreeCtx, n: ExpandedChildNode, parent: ParentLa
       break;
     }
   }
-  e.decls.push(...childLayoutDecls(n, parent, { negativeGap }), ...effectDecls(n, scrollY, filters, animationPerspective(ctx.doc!, n as never)));
+  e.decls.push(...childLayoutDecls(n, parent, { negativeGap }), ...effectDecls(n, scrollY, filters, animationPerspective(ctx.doc!, n as never), ctx.assetBase ?? DEFAULT_ASSET_BASE));
   if (n.animations?.length && !e.attrs.some(([k]) => k === 'data-lakar-id')) e.attrs.push(['data-lakar-id', n.id]);
   e.decls = mergeDecls(e.decls);
   const mark = instanceMark(ctx, n);
