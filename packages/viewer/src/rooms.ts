@@ -2,7 +2,7 @@
 // (satu stream `/viewer/events` per jendela — jangan buka EventSource baru) dikumpulkan per slug menjadi
 // {joined, connected, peers, presence, self} untuk chip title bar dan kursor peer di Canvas.
 import { useEffect, useSyncExternalStore } from 'react';
-import { activityHub, type HubListener } from './activity';
+import { activityHub, type HubListener, type UnsharedImages } from './activity';
 import { sanitizePeerDisplayName } from '@lakar/schema';
 import { api, type RoomPeer } from './api';
 
@@ -22,7 +22,15 @@ export type PeerColor = (typeof PEER_COLORS)[number];
 /** Peer yang di-render (chip + kursor): `color` ditetapkan dari indeks dalam daftar (stabil per urutan). */
 export type PeerView = RoomPeer & { color: PeerColor };
 
-export type RoomPeerState = { joined: boolean; connected: boolean; peers: RoomPeer[]; presence: Record<string, unknown>; self?: string };
+export type RoomPeerState = { joined: boolean; connected: boolean; peers: RoomPeer[]; presence: Record<string, unknown>; self?: string; unshared?: UnsharedImages };
+
+/** Pemberitahuan gambar yang tidak ikut terbagi ke file bersama. */
+export function unsharedText({ count, reason }: UnsharedImages): string {
+  const images = count === 1 ? '1 image' : `${count} images`;
+  return reason === 'quota'
+    ? `Other people can’t see ${images} in this file. Your shared image storage is full. Delete shared files you don’t need, then reopen this one.`
+    : `Other people can’t see ${images} in this file. Use images smaller than 20 MB.`;
+}
 
 const EMPTY: RoomPeerState = { joined: false, connected: false, peers: [], presence: {} };
 
@@ -49,7 +57,7 @@ const seedPeers = (slug: string) =>
       // sampai ia bergerak lagi.
       const presence: Record<string, unknown> = {};
       for (const p of r.peers) if (p.presence !== undefined) presence[p.peerId] = p.presence;
-      setState(slug, { joined: true, connected: r.connected, peers: r.peers, presence, ...(r.self !== undefined ? { self: r.self } : {}) });
+      setState(slug, { joined: true, connected: r.connected, peers: r.peers, presence, ...(r.self !== undefined ? { self: r.self } : {}), ...(r.unshared ? { unshared: r.unshared } : {}) });
     },
     () => {
       // Room tidak lagi digabung (leave di jendela lain / daemon restart): buang state supaya chip hantu hilang.
@@ -76,7 +84,10 @@ const hubListener: HubListener = {
       for (const [id, p] of Object.entries(prev.presence)) if (ids.has(id)) presence[id] = p;
       for (const p of peers) if (p.presence !== undefined) presence[p.peerId] = p.presence;
       // `self` dari event selalu menang: peerId berubah tiap koneksi (welcome/reconnect) — jangan percaya yang basi.
-      setState(slug, { joined: true, connected, peers, presence, ...(self !== undefined ? { self } : prev.self !== undefined ? { self: prev.self } : {}) });
+      setState(slug, { joined: true, connected, peers, presence, ...(self !== undefined ? { self } : prev.self !== undefined ? { self: prev.self } : {}), ...(prev.unshared ? { unshared: prev.unshared } : {}) });
+    } else if (e.type === 'assets') {
+      const prev = states.get(e.assets.slug);
+      if (prev && e.assets.unshared) setState(e.assets.slug, { ...prev, unshared: e.assets.unshared });
     } else if (e.type === 'presence') {
       const { slug, peerId, presence } = e.presence;
       const prev = states.get(slug);

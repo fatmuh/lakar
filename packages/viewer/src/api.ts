@@ -176,7 +176,8 @@ export type RoomPeer = {
 /** Hasil `POST /viewer/rooms/join`. */
 export type RoomJoin = { slug: string; server: string; name: string; rev: number; peers: number; connected: boolean };
 /** Hasil `GET /viewer/rooms/:slug/peers`. */
-export type RoomPeers = { slug: string; connected: boolean; peers: RoomPeer[]; self?: string };
+/** `unshared` = gambar file ini yang tidak bisa dibagikan dari perangkat ini (spec-room-assets). */
+export type RoomPeers = { slug: string; connected: boolean; peers: RoomPeer[]; self?: string; unshared?: { count: number; reason: 'quota' | 'rejected' } };
 /**
  * Link room untuk dialog Share (`GET /viewer/rooms/:slug/share`, `POST /viewer/rooms/create`): `server` = origin sync
  * (ws/wss), `access` = akses klien ini; token hanya ada untuk akses yang boleh dibagikan klien ini.

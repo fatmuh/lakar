@@ -215,6 +215,13 @@ export type RoomPeer = {
 export type RoomPeers = { slug: string; connected: boolean; peers: RoomPeer[]; self?: string };
 export type PeersEvent = { seq: number; type: 'peers'; peers: RoomPeers };
 
+/**
+ * Gambar file bersama `slug` (spec-room-assets): `arrived` = gambar yang tadinya belum ada kini bisa dimuat;
+ * `unshared` = gambar di perangkat ini yang tidak bisa dibagikan.
+ */
+export type RoomAssetsChange = { slug: string; arrived?: string[]; unshared?: { count: number; reason: 'quota' | 'rejected' } };
+export type AssetsEvent = { seq: number; type: 'assets'; assets: RoomAssetsChange };
+
 /** Presence satu peer room berubah (kursor/seleksi jarak jauh); `presence` = payload bebas yang dikirim peer. */
 export type RoomPresence = { slug: string; peerId: string; presence: unknown };
 export type PresenceEvent = { seq: number; type: 'presence'; presence: RoomPresence };
@@ -238,7 +245,7 @@ export type ActivityEvent = { seq: number; type: 'call'; call: ActivityCall } | 
 type ActivityPayload = { type: 'call'; call: ActivityCall } | { type: 'session'; session: ActivitySession };
 
 /** Semua event bus: aktivitas (masuk ring) + perubahan aplikasi, seleksi, buka tab, room, dan auth (tidak masuk ring). */
-export type BusEvent = ActivityEvent | ChangeEvent | SelectionEvent | OpenTabEvent | PeersEvent | PresenceEvent | AuthEvent;
+export type BusEvent = ActivityEvent | ChangeEvent | SelectionEvent | OpenTabEvent | PeersEvent | PresenceEvent | AssetsEvent | AuthEvent;
 export type ActivityListener = (event: ActivityEvent) => void;
 export type BusListener = (event: BusEvent) => void;
 
@@ -294,6 +301,12 @@ export class ActivityBus {
     this.#broadcast(event);
     return event;
   }
+  /** Siarkan perubahan gambar file bersama (tanpa ring, hanya pelanggan `subscribeAll`). */
+  assets(assets: RoomAssetsChange): AssetsEvent {
+    const event: AssetsEvent = { seq: ++this.#seq, type: 'assets', assets };
+    this.#broadcast(event);
+    return event;
+  }
   /** Siarkan perubahan status sign-in cloud (story C; tanpa ring, hanya pelanggan `subscribeAll`). */
   auth(auth: CloudAuthState): AuthEvent {
     const clean = Object.fromEntries(Object.entries(auth).filter(([, v]) => v !== undefined)) as CloudAuthState;
@@ -340,7 +353,7 @@ export class ActivityBus {
   }
   #broadcast(event: BusEvent): void {
     for (const [l, { all }] of [...this.#listeners]) {
-      if ((event.type === 'change' || event.type === 'selection' || event.type === 'openTab' || event.type === 'peers' || event.type === 'presence' || event.type === 'auth') && !all) continue;
+      if ((event.type === 'change' || event.type === 'selection' || event.type === 'openTab' || event.type === 'peers' || event.type === 'presence' || event.type === 'assets' || event.type === 'auth') && !all) continue;
       try {
         l(event);
       } catch {
@@ -356,7 +369,7 @@ export class ActivityBus {
   subscribe(l: ActivityListener): () => void {
     return this.#add(l as BusListener, false);
   }
-  /** Event aktivitas + event `change`, `selection`, `openTab`, `peers`, `presence`, dan `auth`. */
+  /** Event aktivitas + event `change`, `selection`, `openTab`, `peers`, `presence`, `assets`, dan `auth`. */
   subscribeAll(l: BusListener): () => void {
     return this.#add(l, true);
   }

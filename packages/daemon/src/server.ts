@@ -52,6 +52,7 @@ import { registerPerceptionRoutes } from './perception.js';
 import { registerCommentRoutes, registerViewerCommentRoutes } from './comments.js';
 import { DocStore } from './store.js';
 import { ActivityBus, VIEWER_CLIENT, agentOf, modelOf, registerActivityHooks } from './events.js';
+import { RoomAssets } from './room-assets.js';
 import { RoomRegistry, registerRoomRoutes, roomCall } from './rooms.js';
 import { ChangelogService, registerChangelogRoutes } from './changelog.js';
 import { registerConnectionRoutes } from './connections.js';
@@ -375,7 +376,26 @@ export function buildServer({
     const user = (await cloudSession.load().catch(() => undefined))?.user;
     return user ? (user.name ?? user.email.split('@')[0]) : undefined;
   };
-  const rooms = new RoomRegistry({
+  // Gambar file bersama (spec-room-assets): store lokal disamakan dengan sync server tiap room.
+  const roomAssets: RoomAssets = new RoomAssets({
+    dataDir: config.dataDir,
+    rooms: () => rooms.entries(),
+    authorization: (server) => teamAuthorization(server, cloudSession, process.env),
+    photos,
+    activity,
+  });
+  /** Gambar dokumen: store lokal → foto jarak jauh → sync server room yang merujuknya. */
+  const assetOf = async (hash: string): Promise<{ type: string; body: Buffer; cache: string } | undefined> => {
+    for (let n = 0; ; n++) {
+      const asset = await readAsset(config.dataDir, hash);
+      if (asset) return { ...asset, cache: 'public, max-age=31536000, immutable' };
+      const remote = await photos.remoteAsset(hash);
+      if (remote) return { ...remote, cache: remote.placeholder ? 'no-store' : 'no-cache' };
+      if (n > 0 || !(await roomAssets.resolve(hash))) return undefined;
+    }
+  };
+  const rooms: RoomRegistry = new RoomRegistry({
+    assets: roomAssets,
     activity,
     transport: { icons },
     client: VIEWER_CLIENT,
@@ -1207,7 +1227,7 @@ export function buildServer({
     rooms,
     agentSteps,
     ...(typeof (render as Partial<PrototypeShooter>).shootPrototype === 'function' ? { shooter: render as unknown as PrototypeShooter } : {}),
-    asset: async (sha) => (await readAsset(config.dataDir, sha)) ?? (await photos.remoteAsset(sha)),
+    asset: assetOf,
   });
   // Aplikasi berjalan di canvas (spec-app-preview): halaman wadah iframe + pemeriksaan alamat.
   registerAppPreviewRoutes(app, { port: boundPort });
@@ -1274,11 +1294,9 @@ export function buildServer({
   // Aset jarak jauh (Unsplash): meta tanpa byte di `assets/`, disajikan dari cache render daemon (hotlink resmi saat
   // miss); cache dingin + jaringan gagal → placeholder berwarna foto (`no-store`, dicatat untuk respons screenshot/export).
   app.get<{ Params: { hash: string } }>('/assets/:hash', async (req, reply) => {
-    const asset = await readAsset(config.dataDir, req.params.hash);
-    if (asset) return reply.type(asset.type).header('cache-control', 'public, max-age=31536000, immutable').send(asset.body);
-    const remote = await photos.remoteAsset(req.params.hash);
-    if (!remote) throw fileNotFound(`aset ${req.params.hash}`);
-    return reply.type(remote.type).header('cache-control', remote.placeholder ? 'no-store' : 'no-cache').send(remote.body);
+    const asset = await assetOf(req.params.hash);
+    if (!asset) throw fileNotFound(`aset ${req.params.hash}`);
+    return reply.type(asset.type).header('cache-control', asset.cache).send(asset.body);
   });
 
   // Gabung ulang room yang diingat (latar belakang; server tak terjangkau tidak menahan start).

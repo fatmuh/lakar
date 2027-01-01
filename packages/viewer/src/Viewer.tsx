@@ -98,7 +98,8 @@ import { draggableLayer, dropZone, layerDropOps, type LayerDropZone } from './la
 import { AddLayerButton, IconPicker, Toast, type ToastState } from './AddLayer';
 import { api, ApiError, errorText, OfflineError, type FontFamily, type HistoryEntry, type ImportUrlBody, type InspectResult } from './api';
 import { Canvas, type CanvasPeer, type CanvasTool, type CanvasPreview, type CanvasView, type Focus, type Highlight, type InsertPoint } from './Canvas';
-import { peerViews, ROOM_PREFIX, useRoomPeers, type PeerView } from './rooms';
+import { repaintAssets } from './liveBoard';
+import { peerViews, ROOM_PREFIX, unsharedText, useRoomPeers, type PeerView } from './rooms';
 import { followersOf, followersText, layerPeers, lockConflict, lockedText, lockOwners, onPage, parsePresence, spotlightPeer, type LayerPeer, type LockOwner, type PeerPresence, type ViewRect } from './collab';
 import type { PathEditPanel } from './pathTools';
 import { measuredBoards, withHeight } from './boardHeight';
@@ -917,6 +918,7 @@ export function Viewer({ slug }: { slug: string }) {
       }
       return;
     }
+    if (e.type === 'assets' && e.assets.slug === slug && e.assets.arrived) repaintAssets(document, e.assets.arrived);
     if (e.type !== 'call') return;
     const c = e.call;
     // Execute agen gagal pada dokumen ini → toast "…: execute failed, change rolled back" (snippet atomik).
@@ -1029,6 +1031,10 @@ export function Viewer({ slug }: { slug: string }) {
 
   // Peer room `@lakar/sync` (collab story 5): `joined` = dokumen ini memang room (slug `room-*` lokal → false).
   const room = useRoomPeers(slug);
+  const unshared = room.unshared;
+  useEffect(() => {
+    if (unshared) setToast(unsharedText(unshared));
+  }, [unshared, setToast]);
   roomJoinedRef.current = room.joined;
   const roomPeers = useMemo(() => peerViews(room), [room]);
   /** Akses kita di room ini (undefined = bukan room). */

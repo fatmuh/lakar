@@ -104,6 +104,11 @@ export type RoomClientOptions = {
   onResync?: () => void;
   /** Opsi diteruskan ke `DocTransport` (mis. katalog ikon palsu untuk tes). */
   transport?: DocTransportOptions;
+  /**
+   * Dipanggil sesudah payload ops dibangun dan sebelum dikirim (unggah gambar yang dibawanya, spec-room-assets).
+   * undefined = kirim langsung. Penolakan diabaikan: edit tidak gagal karena gambar.
+   */
+  beforeSend?: (ops: readonly DocOp[]) => Promise<void> | undefined;
   /** Peristiwa room (ops, peer, presence, fatal) untuk ActivityBus/UI. */
   hooks?: RoomClientHooks;
   /**
@@ -552,6 +557,9 @@ export class RoomClient implements DocTransportBackend {
             hint: 'perbarui lakard atau minta dokumen disimpan dengan versi terkini',
           };
           this.#opts.hooks?.onFatal?.(this.#fatal);
+          // Join langsung gagal dengan alasan ini, bukan menunggu batas waktu welcome.
+          const err = new LakarError(this.#fatal.code, this.#fatal.message, { hint: this.#fatal.hint });
+          for (const w of this.#readyWaiters.splice(0)) w.reject(err);
           this.#ws?.close();
           return;
         }
@@ -831,6 +839,13 @@ export class RoomClient implements DocTransportBackend {
         pending.resolve({ doc, inverse: [], created: [], refs: {} });
         this.#pump();
         return;
+      }
+      const wait = payload.ops.length ? this.#opts.beforeSend?.(payload.ops) : undefined;
+      if (wait) {
+        await wait.catch(() => undefined);
+        if (this.#pending !== pending || pending.gen !== gen || pending.resend || !this.#replica) return;
+        // Peer lain meng-commit selama menunggu: bangun ulang di replika kini, bukan membuang jatah retry `rejected`.
+        if (this.#replica.doc !== base) return this.#sendOps(pending);
       }
       pending.built = { ...payload, baseRev: base.rev };
       const send = () => {

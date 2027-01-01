@@ -6,6 +6,7 @@
 // Font yang tidak dikenal tampil dengan fallback browser; ikon tanpa glyph tampil sebagai kotak kosong.
 import { fontRequests, iconKey, iconRefs, mountBoard, type FontFaceSource } from '@lakar/render';
 import { ANIMATION_PRESETS, type IconGlyph, type ResolvedBoardNode, type ResolvedDocument, type ResolvedChildNode } from '@lakar/schema';
+import { viewerHost } from './host.js';
 
 /** Base URL aset gambar (sama dengan halaman render daemon). */
 export const LIVE_ASSET_BASE = '/assets/';
@@ -127,13 +128,28 @@ export function mountLive(host: HTMLElement, doc: ResolvedDocument, boardId: str
     style.textContent = SHADOW_CSS;
     root = d.createElement('div');
     root.className = 'root';
+    host.dataset.lakarLive = '';
     shadow.replaceChildren(style, root);
   }
-  const el = mountBoard(doc, boardId, root, { assetBase: LIVE_ASSET_BASE, icons: deps.icons, presets: ANIMATION_PRESETS, animationMode: opts.animationMode ?? 'canvas' });
+  const el = mountBoard(doc, boardId, root, { assetBase: viewerHost().assetBase ?? LIVE_ASSET_BASE, icons: deps.icons, presets: ANIMATION_PRESETS, animationMode: opts.animationMode ?? 'canvas' });
   installAnimationPlayback(host, shadow, el, doc, boardId);
   return el;
 }
 
+
+/**
+ * Muat ulang gambar `ids` yang tadinya gagal di semua board live (`arrived` dari file bersama). Browser tidak mencoba
+ * lagi URL latar yang gagal, jadi URL-nya diberi query baru; mount berikutnya kembali memakai URL biasa.
+ */
+export function repaintAssets(d: Document, ids: readonly string[]): void {
+  for (const host of d.querySelectorAll<HTMLElement>('[data-lakar-live]')) {
+    for (const el of host.shadowRoot?.querySelectorAll<HTMLElement>('[style*="/assets/"]') ?? []) {
+      let css = el.style.cssText;
+      for (const id of ids) css = css.replace(new RegExp(`(/assets/${id})(\\?\\d+)?`, 'g'), `$1?${Date.now()}`);
+      if (css !== el.style.cssText) el.style.cssText = css;
+    }
+  }
+}
 
 // Pemutar animasi live: compiler CSS menangani load/hover/prototype; inView memakai satu observer per board.
 const OBSERVER = Symbol('lakarAnimationObserver');

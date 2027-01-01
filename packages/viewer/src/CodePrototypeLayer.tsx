@@ -76,7 +76,7 @@ function assetData(sha: string): Promise<string | undefined> {
   let hit = assetCache.get(sha);
   if (!hit) {
     hit = viewerHost()
-      .fetch(`/assets/${sha}`)
+      .fetch(`${viewerHost().assetBase ?? '/assets/'}${sha}`)
       .then(async (r) => {
         if (!r.ok) return undefined;
         const blob = await r.blob();

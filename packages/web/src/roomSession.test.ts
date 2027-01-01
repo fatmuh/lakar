@@ -3,7 +3,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { createDocument } from '@lakar/core';
 import { LakarError, type DocOp, type LakarDocument } from '@lakar/schema';
-import { RoomSession, applySeeded, normalizeRoomServer, parseServerMessage, type RoomPeer, type SocketLike } from './roomSession.ts';
+import { RoomSession, applySeeded, normalizeRoomServer, parseServerMessage, roomAssetBase, type RoomPeer, type SocketLike } from './roomSession.ts';
 
 const flush = () => new Promise((r) => setTimeout(r, 0));
 async function until(pred: () => boolean, what: string) {
@@ -254,4 +254,9 @@ describe('parseServerMessage', () => {
     const m = parseServerMessage(JSON.stringify({ type: 'peer_join', peer: { peerId: 'p', name: 'A‮B', kind: 'human', access: 'edit' } }));
     expect(m).toMatchObject({ type: 'peer_join', peer: { name: 'AB' } });
   });
+});
+
+it('roomAssetBase: gambar room diambil dari sync server lewat http(s)', () => {
+  expect(roomAssetBase('wss://sync.example.com', 'tok_1')).toBe('https://sync.example.com/api/rooms/tok_1/assets/');
+  expect(roomAssetBase('ws://127.0.0.1:7575', 'a/b')).toBe('http://127.0.0.1:7575/api/rooms/a%2Fb/assets/');
 });
