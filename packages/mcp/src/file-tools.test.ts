@@ -1,4 +1,4 @@
-// Tool kelola file (spec-mcp-file-tools) lewat MCP terhadap lakard sungguhan (tanpa browser), dan di mode --file.
+// File management tools (spec-mcp-file-tools) through MCP against a real lakard (no browser), and in --file mode.
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -33,7 +33,7 @@ async function connect(backend: string | LakarTransport) {
   return { tool, json, close: () => c.close() };
 }
 
-it('rapikan file: folder dibuat, file dipindah dan diganti namanya, lalu terlihat di list_documents', async () => {
+it('tidy up files: a folder is created, files are moved and renamed, then show in list_documents', async () => {
   const config = { ...loadConfig({}), port: 0, dataDir: join(dir, 'data') };
   const { app } = buildServer({ config, render: {} as never });
   const url = await app.listen({ host: '127.0.0.1', port: 0 });
@@ -57,7 +57,7 @@ it('rapikan file: folder dibuat, file dipindah dan diganti namanya, lalu terliha
   }
 });
 
-it('mode --file: satu dokumen tanpa folder → NOT_SUPPORTED', async () => {
+it('--file mode: a single document without folders → NOT_SUPPORTED', async () => {
   const file = join(dir, 'sendiri.lakar.json');
   await writeFile(file, JSON.stringify(createDocument()));
   const c = await connect(new FileClient(file));

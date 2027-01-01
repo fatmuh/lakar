@@ -1,5 +1,5 @@
-// Format MCP untuk ignoredStyles: execute mempertahankan array machine-readable di JSON pertama dan menambah
-// baris hint; fix_check menampilkan baris terstruktur (spec-ignored-styles-feedback).
+// MCP format for ignoredStyles: execute keeps the machine-readable array in the first JSON and adds
+// hint lines; fix_check shows structured lines (spec-ignored-styles-feedback).
 import { describe, expect, it } from 'vitest';
 import { formatExecute, formatFixCheck, type FixCheckData } from './index.js';
 
@@ -10,8 +10,8 @@ const item = {
   hint: 'gridColumn ignored: parent layout is "row"; grid placement only applies to flow children of a grid parent',
 };
 
-describe('ignoredStyles di output MCP', () => {
-  it('execute: JSON pertama tetap machine-readable, baris berikutnya human-readable', () => {
+describe('ignoredStyles in MCP output', () => {
+  it('execute: the first JSON stays machine-readable, the next lines are human-readable', () => {
     const out = formatExecute({ docId: 'Doc00001', rev: 2, created: [], ignoredStyles: [item] });
     const lines = out.split('\n');
     expect(JSON.parse(lines[0]!)).toMatchObject({ ignoredStyles: [item] });
@@ -19,11 +19,11 @@ describe('ignoredStyles di output MCP', () => {
     expect(out).toContain(`- ${item.hint} (Rect0001, parent-not-grid)`);
   });
 
-  it('execute tanpa ignoredStyles/check/changes tetap JSON polos', () => {
+  it('execute without ignoredStyles/check/changes stays plain JSON', () => {
     expect(formatExecute({ docId: 'Doc00001', rev: 2, created: [] })).toBe('{"docId":"Doc00001","rev":2,"created":[]}');
   });
 
-  it('fix_check: hint muncul sebagai baris terstruktur', () => {
+  it('fix_check: the hint appears as a structured line', () => {
     const data: FixCheckData = {
       rev: 3,
       dryRun: false,

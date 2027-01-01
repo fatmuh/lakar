@@ -1,4 +1,4 @@
-// Token workspace cloud (AD-C3) di DaemonClient: header Authorization hanya dikirim bila opsi `token` diset.
+// Cloud workspace token (AD-C3) in DaemonClient: the Authorization header is only sent when the `token` option is set.
 import { createServer, type IncomingHttpHeaders } from 'node:http';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { DaemonClient } from './client.js';
