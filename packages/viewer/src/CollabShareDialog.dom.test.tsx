@@ -28,7 +28,7 @@ describe('CollabShareDialog', () => {
 
   it('local file without sign-in: shows the sign-in prompt instead of Create link', async () => {
     dom().daemon.on('POST', '/viewer/rooms/create', () => {
-      throw fail('EXPORT_FAILED', 500, 'sync server menolak pembuatan room: perlu sign in ke Lakar Cloud');
+      throw fail('EXPORT_FAILED', 500, 'sync server rejected room creation: sign in to Lakar Cloud is required');
     });
     renderUi(<CollabShareDialog slug="my-file" isRoom={false} people={[]} onTab={vi.fn()} onClose={vi.fn()} />);
     fireEvent.click(screen.getByRole('button', { name: 'Create link' }));
