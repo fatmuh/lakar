@@ -403,7 +403,8 @@ export function lc12(ctx: BoardContext, doc: ResolvedDocument, heights?: Readonl
   const page = doc.pages.find((p) => p.children.some((x) => x.id === b.id));
   const self = { id: b.id, height: h };
   const bh = boardHeightOf(b, heights, self);
-  for (const o of page?.children ?? []) {
+  const others = (page?.children ?? []).filter((x): x is typeof b => x.type === 'board');
+  for (const o of others) {
     if (o.id === b.id) continue;
     const ix = Math.min(b.x + b.width, o.x + o.width) - Math.max(b.x, o.x);
     const iy = Math.min(b.y + bh, o.y + boardHeightOf(o, heights, self)) - Math.max(b.y, o.y);
@@ -411,7 +412,7 @@ export function lc12(ctx: BoardContext, doc: ResolvedDocument, heights?: Readonl
       details.push(`bertabrakan dengan board ${o.name} (${o.id})`);
       expected.push(`tanpa tabrakan; posisi baru lewat place(${num(b.width)}, ${hug ? "'hug'" : num(bh)})`);
       // Saran: geser ke kanan semua board lain di halaman (jarak 80, seperti place tanpa near).
-      const xRight = Math.max(...(page?.children ?? []).filter((x) => x.id !== b.id).map((x) => x.x + x.width));
+      const xRight = Math.max(...others.filter((x) => x.id !== b.id).map((x) => x.x + x.width));
       suggestions.push(patchFix('Move clear of other boards', b.id, { x: Math.round(xRight + BOARD_GAP) }));
       break;
     }

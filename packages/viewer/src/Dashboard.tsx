@@ -10,12 +10,17 @@
 // Folder (aplikasi 10): halaman Files menampilkan "Folders" (Folder Item) lalu "Files"; `#/files/<id>` membuka folder
 // dengan breadcrumb `Files › <nama>`. New folder, menu folder, "Move to…", dan seret kartu/baris ke folder/breadcrumb.
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react';
+import { AccountChip } from './AccountChip';
 import { activityHub } from './activity';
 import { api, errorText, OfflineError, type DaemonStatus, type DocSummary, type FolderState } from './api';
 import { openDoc } from './App';
 import { FileMenu, Menu, SHORTCUT, type MenuTarget } from './FileMenu';
-import { CONNECTIONS_HASH, docHash, fileErrorText, folderHash, inFolder, memberOf, parseSort, SETTINGS_HASH, SORT_KEYS, SORT_LABEL, sortDocs, type SortKey } from './files';
+import { displayName } from './docNames';
+import { CHANGELOG_HASH, CONNECTIONS_HASH, docHash, DRAFTS_ID, DRAFTS_NAME, fileErrorText, folderHash, inFolder, memberOf, parseSort, SETTINGS_HASH, SORT_KEYS, SORT_LABEL, sortDocs, type SortKey } from './files';
+import { isDesktop, openExternal } from './desktop';
 import { dragSource, FolderItem, FolderMenu, FolderNameDialog, useDropTarget, type FolderMenuTarget } from './Folders';
+import { Changelog } from './Changelog';
+import { knownCloudStatus } from './cloudWorkspace';
 import { Connections } from './Connections';
 import { relativeTime } from './format';
 import { useNow, useRetry } from './hooks';
@@ -27,6 +32,7 @@ import { Search } from './Search';
 import { SettingsGeneral, SettingsLayout } from './SettingsGeneral';
 import { SettingsUpdates } from './SettingsUpdates';
 import { openInNewTab } from './tabs';
+import { TeamPage, TeamsNav } from './Teams';
 import { docSubtitle, Thumb } from './Thumb';
 import { UpdateBanner } from './UpdateBanner';
 
@@ -34,6 +40,8 @@ type View = 'grid' | 'list';
 const VIEW_KEY = 'lakar.viewer.view';
 const SORT_KEY = 'lakar.viewer.sort';
 const CONNECT_KEY = 'lakar.viewer.connectCollapsed';
+// Tautan Feedback di footer sidebar → issues repo (per lakar-ui.pen Sidebar > Footer).
+const FEEDBACK_URL = 'https://github.com/fatmuh/lakar/issues';
 
 function stored(key: string): string | null {
   try {
@@ -50,7 +58,7 @@ function store(key: string, value: string) {
   }
 }
 
-export type DashboardPage = 'recents' | 'files' | 'archive' | 'settings' | 'connections' | 'updates';
+export type DashboardPage = 'recents' | 'files' | 'archive' | 'team' | 'settings' | 'connections' | 'updates' | 'changelog';
 
 /** Tombol ke halaman Connections ("Install in an agent" memasang config; salin manual ada di sana). */
 function ConnectLink({ className = '' }: { className?: string }) {
@@ -165,13 +173,15 @@ function fileHandlers(archived: boolean, setMenu: (m: MenuState) => void, onDupl
       const at = { slug: d.slug, x: r.left + 16, y: r.top + 16 };
       if (e.key === 'F2' && !archived) {
         e.preventDefault();
-        setMenu({ ...at, dialog: 'rename' });
+        // Room remote (collab story 5): rename ditolak daemon → buka menu biasa (berisi Leave room).
+        setMenu(d.remote ? at : { ...at, dialog: 'rename' });
       } else if (e.key === 'Delete') {
         e.preventDefault();
-        setMenu({ ...at, dialog: 'delete' });
+        setMenu(d.remote ? at : { ...at, dialog: 'delete' });
       } else if (e.key.toLowerCase() === 'd' && (e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && !archived) {
         e.preventDefault();
-        onDuplicate(d.slug);
+        if (d.remote) setMenu(at);
+        else onDuplicate(d.slug);
       } else if (e.key === 'ContextMenu' || (e.key === 'F10' && e.shiftKey)) {
         e.preventDefault();
         setMenu(at);
@@ -190,12 +200,22 @@ function FileLink({ d, archived, className, onOpen, onKeyDown }: { d: DocSummary
   if (archived)
     return (
       <button type="button" className={`file-link ${className}`} aria-haspopup="menu" aria-keyshortcuts={SHORTCUT.archived.aria} title={SHORTCUT.archived.title} onClick={click} onKeyDown={onKeyDown}>
-        {d.slug}
+        {displayName(d)}
       </button>
     );
   return (
     <a className={`file-link ${className}`} href={docHash(d.slug)} aria-keyshortcuts={SHORTCUT.file.aria} title={SHORTCUT.file.title} onClick={click} onAuxClick={(e) => e.button === 1 && click(e)} onKeyDown={onKeyDown} draggable={false}>
-      {d.slug}
+      {displayName(d)}
+      {d.team && (
+        <span className="remote-badge" title={`Team file in ${d.team.name}${d.connected === false ? ' — reconnecting' : ''}`}>
+          {d.team.name}
+        </span>
+      )}
+      {d.remote === true && !d.team && (
+        <span className="remote-badge" title={`Shared room${d.server ? ` on ${d.server}` : ''}${d.connected === false ? ' — reconnecting' : ''}`}>
+          Remote
+        </span>
+      )}
     </a>
   );
 }
@@ -264,7 +284,9 @@ function LiveBadge({ live }: { live: LiveDoc }) {
 
 const liveSubtitle = (live: LiveDoc | undefined, d: DocSummary) => (live?.running ? `${live.label} is editing…` : live ? `${live.label} · ${relativeTime(d.updatedAt)}` : docSubtitle(d));
 
-const TITLES: Record<Exclude<DashboardPage, 'settings' | 'connections' | 'updates'>, string> = { recents: 'Recents', files: 'Files', archive: 'Archive' };
+/** Project bawaan Drafts: file tanpa folder. Bukan folder tersimpan — tidak bisa di-rename atau dihapus. */
+const DRAFTS_FOLDER = { id: DRAFTS_ID, name: DRAFTS_NAME, createdAt: '' };
+const TITLES: Record<Exclude<DashboardPage, 'team' | 'settings' | 'connections' | 'updates' | 'changelog'>, string> = { recents: 'Recents', files: 'Projects', archive: 'Archive' };
 const NO_FOLDERS: FolderState = { folders: [], membership: {} };
 
 /** Urut nama folder tanpa peka huruf besar (daemon sudah mengurutkan; dijaga juga di sini). */
@@ -276,7 +298,7 @@ function Breadcrumb({ name, onDropRoot }: { name: string; onDropRoot: (slug: str
   return (
     <nav className="breadcrumb" aria-label="Breadcrumb">
       <a href={folderHash()} className={`breadcrumb-root${drop.active ? ' drop-target' : ''}`} {...drop.props}>
-        Files
+        Projects
       </a>
       <Icon name="chevronRight" size={18} className="breadcrumb-sep" />
       <h1 className="breadcrumb-current">{name}</h1>
@@ -353,12 +375,18 @@ function useLive(onDocChange: () => void) {
 export function Dashboard({
   page = 'recents',
   folder,
+  team,
+  channel,
   menuOpen,
   onCloseMenu,
   onOpenMenu,
 }: {
   page?: DashboardPage;
   folder?: string;
+  /** Id tim halaman `team`. */
+  team?: string;
+  /** Tab awal halaman Changelog dari `#/settings/changelog?channel=…`. */
+  channel?: 'stable' | 'nightly';
   menuOpen: boolean;
   onCloseMenu: () => void;
   /** Tombol menu top bar tablet/mobile (laci sidebar). */
@@ -370,6 +398,8 @@ export function Dashboard({
   /** lakard tidak terjangkau saat memuat (desain "Dashboard — Offline": "Can't load your files"). */
   const [offline, setOffline] = useState(false);
   const [status, setStatus] = useState<DaemonStatus | undefined>(undefined);
+  // Sidebar: workspace cloud (`/status` `cloud:true`, atau status terakhir yang diketahui sebelum `/status` milik halaman ini terjawab).
+  const cloudWorkspace = status ? status.cloud === true : knownCloudStatus()?.cloud === true;
   const [view, setView] = useState<View>(() => (stored(VIEW_KEY) === 'list' ? 'list' : 'grid'));
   const [sort, setSort] = useState<SortKey>(() => parseSort(stored(SORT_KEY)));
   const [query, setQuery] = useState('');
@@ -385,7 +415,7 @@ export function Dashboard({
   const [folderError, setFolderError] = useState<string | undefined>(undefined);
   const archivedPage = page === 'archive';
   const filesPage = page === 'files';
-  const settingsPage = page === 'settings' || page === 'connections' || page === 'updates';
+  const settingsPage = page === 'settings' || page === 'connections' || page === 'updates' || page === 'changelog';
 
   const load = useCallback(() => {
     setError(undefined);
@@ -456,7 +486,11 @@ export function Dashboard({
 
   const folders = folderState?.folders ?? NO_FOLDERS.folders;
   const membership = folderState?.membership ?? NO_FOLDERS.membership;
-  const currentFolder = filesPage && folder !== undefined ? folders.find((f) => f.id === folder) : undefined;
+  // Semua file berada di sebuah project: folder bernama, atau Drafts (file tanpa folder, `#/files/drafts`).
+  const draftsPage = filesPage && folder === DRAFTS_ID;
+  /** Halaman Projects (akar Files): hanya kartu project, tanpa file lepas. */
+  const projectsRoot = filesPage && folder === undefined;
+  const currentFolder = draftsPage ? DRAFTS_FOLDER : filesPage && folder !== undefined ? folders.find((f) => f.id === folder) : undefined;
   /** `#/files/<id>` dengan id yang tidak dikenal (sesudah folder dimuat). */
   const folderMissing = filesPage && folder !== undefined && folderState !== undefined && !currentFolder && !folderError;
   /** Halaman folder dengan daftar folder yang gagal dimuat. */
@@ -466,23 +500,27 @@ export function Dashboard({
     if (archivedPage) return archive;
     if (!filesPage) return docs;
     if (folderState === undefined || docs === undefined) return undefined;
-    return inFolder(docs, membership, currentFolder?.id ?? null);
-  }, [archivedPage, archive, filesPage, docs, folderState, membership, currentFolder]);
+    if (projectsRoot) return [];
+    // File tim punya halaman sendiri; Projects hanya berisi file milik pengguna.
+    return inFolder(docs.filter((d) => !d.team), membership, draftsPage ? null : (currentFolder?.id ?? null));
+  }, [archivedPage, archive, filesPage, docs, folderState, membership, currentFolder, projectsRoot, draftsPage]);
   const shown = useMemo(() => {
     const q = query.trim().toLowerCase();
-    const hit = (list ?? []).filter((d) => d.slug.toLowerCase().includes(q));
+    const hit = (list ?? []).filter((d) => displayName(d).toLowerCase().includes(q) || d.slug.toLowerCase().includes(q));
     return filesPage ? sortDocs(hit, sort) : hit;
   }, [list, query, filesPage, sort]);
   /** Jumlah file aktif per folder (meta Folder Item). */
   const counts = useMemo(() => {
     const n = new Map<string, number>();
     for (const d of docs ?? []) {
-      const id = memberOf(membership, d.slug);
-      if (id) n.set(id, (n.get(id) ?? 0) + 1);
+      if (d.team) continue;
+      const id = memberOf(membership, d.slug) ?? DRAFTS_ID;
+      n.set(id, (n.get(id) ?? 0) + 1);
     }
     return n;
   }, [docs, membership]);
-  const showFolders = filesPage && folder === undefined && folders.length > 0 && !error && !offline;
+  // Kartu project selalu tampil di halaman Projects (Drafts ada walau belum ada folder).
+  const showFolders = projectsRoot && folderState !== undefined && !error && !offline;
   const moveTo = useCallback(
     (slug: string, id: string | null) => {
       if (memberOf(membership, slug) === id) return;
@@ -490,12 +528,12 @@ export function Dashboard({
     },
     [membership],
   );
-  // Judul tab browser = nama folder (dijadwalkan sesudah efek judul App.tsx); folder hilang → kembali 'Files · Lakar'.
+  // Judul tab browser = nama project (dijadwalkan sesudah efek judul App.tsx); project hilang → kembali 'Projects · Lakar'.
   const folderName = currentFolder?.name;
   useEffect(() => {
     if (!filesPage || folder === undefined) return;
     const t = setTimeout(() => {
-      document.title = folderName ? `${folderName} · Lakar` : 'Files · Lakar';
+      document.title = folderName ? `${folderName} · Lakar` : 'Projects · Lakar';
     }, 0);
     return () => clearTimeout(t);
   }, [filesPage, folderName, folder]);
@@ -508,10 +546,15 @@ export function Dashboard({
   const handlers = fileHandlers(archivedPage, setMenu, duplicate);
 
   const newFileBtn = (
-    <button type="button" className="btn primary new-file-btn" aria-label="New file" onClick={() => setCreating('Untitled')}>
-      <Icon name="plus" size={15} />
-      <span className="btn-label">New file</span>
-    </button>
+    <>
+      <a className="btn join-room-btn" href="#/join" aria-label="Join room" title="Open a shared document from a sync server">
+        <span className="btn-label">Join room</span>
+      </a>
+      <button type="button" className="btn primary new-file-btn" aria-label="New file" onClick={() => setCreating('Untitled')}>
+        <Icon name="plus" size={15} />
+        <span className="btn-label">New file</span>
+      </button>
+    </>
   );
   const dragProps = (slug: string) => (filesPage ? dragSource(slug) : {});
   const menuFolder = folderMenu ? folders.find((f) => f.id === folderMenu.id) : undefined;
@@ -559,7 +602,12 @@ export function Dashboard({
       </EmptyState>
     );
   else if (offline && (list === undefined || list.length === 0) && !showFolders)
-    body = (
+    // Workspace cloud (status terakhir yang diketahui; `/status` gagal saat offline): tanpa rujukan lakard/Connections.
+    body = knownCloudStatus()?.cloud ? (
+      <EmptyState icon="wifiOff" title="Can't load your files" className="centered">
+        Your files are stored in your Lakar workspace. They'll appear as soon as it's reachable again.
+      </EmptyState>
+    ) : (
       <EmptyState
         icon="wifiOff"
         title="Can't load your files"
@@ -607,11 +655,11 @@ export function Dashboard({
   else if (firstRun) body = <FirstRun />;
   else if (list.length === 0 && currentFolder)
     body = (
-      <EmptyState icon="folder" title="This folder is empty" action={newFileBtn}>
-        Drag files onto the folder, or use Move to… in a file’s menu. New files created here go into this folder.
+      <EmptyState icon="folder" title="This project is empty" action={newFileBtn}>
+        {draftsPage ? 'Files that are not in another project live here. New files created outside a project land here too.' : 'Drag files onto the project, or use Move to… in a file’s menu. New files created here go into this project.'}
       </EmptyState>
     );
-  else if (list.length === 0 && showFolders) body = <div className="folder-root-empty">{docs?.length ? 'All files are in folders.' : 'No files yet.'}</div>;
+  else if (projectsRoot) body = null;
   else if (list.length === 0)
     body = archivedPage ? (
       <EmptyState
@@ -719,10 +767,7 @@ export function Dashboard({
       {menuOpen && <div className="scrim" onClick={onCloseMenu} />}
       <aside className={`sidebar${menuOpen ? ' open' : ''}`}>
         <div className="sidebar-top">
-          <div className="profile">
-            <span className="avatar">L</span>
-            <span className="profile-name">Lakar</span>
-          </div>
+          <AccountChip />
           <Search docs={searchDocsList} query={query} onQuery={setQuery} onCreate={setCreating} />
           <nav className="nav" aria-label="Dashboard">
             <a className={`nav-item${page === 'recents' ? ' active' : ''}`} href="#/" aria-current={page === 'recents' ? 'page' : undefined}>
@@ -731,15 +776,15 @@ export function Dashboard({
             </a>
           </nav>
         </div>
-        <nav className="sidebar-section" aria-label="Local workspace">
+        <nav className="sidebar-section" aria-label={cloudWorkspace ? 'Cloud workspace' : 'Local workspace'}>
           <div className="nav-item static">
             <Icon name="layers" size={16} />
-            <span className="nav-strong">Local workspace</span>
-            <span className="badge">Local</span>
+            <span className="nav-strong">{cloudWorkspace ? 'Cloud workspace' : 'Local workspace'}</span>
+            <span className="badge">{cloudWorkspace ? 'Cloud' : 'Local'}</span>
           </div>
           <a className={`nav-item${filesPage ? ' active' : ''}`} href="#/files" aria-current={filesPage ? 'page' : undefined}>
-            <Icon name="file" size={16} />
-            <span>Files</span>
+            <Icon name="folder" size={16} />
+            <span>Projects</span>
           </a>
           <a className={`nav-item${archivedPage ? ' active' : ''}`} href="#/archive" aria-current={archivedPage ? 'page' : undefined}>
             <Icon name="archive" size={16} />
@@ -750,25 +795,46 @@ export function Dashboard({
             <span>Settings</span>
           </a>
         </nav>
+        <TeamsNav active={page === 'team' ? team : undefined} />
         <ConnectCard />
         <div className="sidebar-spacer" />
-        <footer className="sidebar-footer">{status ? `lakard ${status.version} · ${status.host}:${status.port}` : 'lakard'}</footer>
+        {/* Footer per lakar-ui.pen: tautan What's new (halaman Changelog, spec-changelog-screen) dan Feedback
+            (issues GitHub, dibuka di browser sistem di desktop). */}
+        <footer className="sidebar-footer">
+          <a href={CHANGELOG_HASH}>What’s new</a>
+          <span aria-hidden="true">•</span>
+          <a
+            href={FEEDBACK_URL}
+            target="_blank"
+            rel="noreferrer"
+            onClick={(e) => {
+              if (isDesktop()) {
+                e.preventDefault();
+                void openExternal(FEEDBACK_URL);
+              }
+            }}
+          >
+            Feedback
+          </a>
+        </footer>
       </aside>
 
       {settingsPage ? (
-        <SettingsLayout tab={page === 'connections' ? 'connections' : page === 'updates' ? 'updates' : 'general'}>
-          {page === 'connections' ? <Connections /> : page === 'updates' ? <SettingsUpdates /> : <SettingsGeneral />}
+        <SettingsLayout tab={page === 'connections' ? 'connections' : page === 'updates' ? 'updates' : page === 'changelog' ? 'changelog' : 'general'}>
+          {page === 'connections' ? <Connections /> : page === 'updates' ? <SettingsUpdates /> : page === 'changelog' ? <Changelog key={channel ?? 'installed'} {...(channel ? { initialChannel: channel } : {})} /> : <SettingsGeneral />}
         </SettingsLayout>
+      ) : page === 'team' && team !== undefined ? (
+        <TeamPage key={team} id={team} docs={docs} />
       ) : (
         <section className={`main${filesPage ? ' files-page' : ''}${view === 'list' ? ' list-view' : ''}`}>
           {page === 'recents' && <UpdateBanner />}
           <div className="main-header">
             {currentFolder ? <Breadcrumb name={currentFolder.name} onDropRoot={(slug) => moveTo(slug, null)} /> : <h1>{TITLES[page as keyof typeof TITLES]}</h1>}
-            {currentFolder && (
+            {currentFolder && !draftsPage && (
               <button
                 type="button"
                 className="icon-btn folder-header-more"
-                aria-label="Folder actions"
+                aria-label="Project actions"
                 aria-haspopup="menu"
                 onClick={(e) => {
                   const r = e.currentTarget.getBoundingClientRect();
@@ -780,9 +846,9 @@ export function Dashboard({
             )}
             <div className="spacer" />
             {filesPage && folder === undefined && folderState !== undefined && !loadFailed && (
-              <button type="button" className="btn new-folder-btn" aria-label="New folder" onClick={() => setNewFolder(true)}>
+              <button type="button" className="btn new-folder-btn" aria-label="New project" onClick={() => setNewFolder(true)}>
                 <Icon name="folderPlus" size={15} />
-                <span className="btn-label">New folder</span>
+                <span className="btn-label">New project</span>
               </button>
             )}
             {!archivedPage && !folderMissing && newFileBtn}
@@ -817,8 +883,8 @@ export function Dashboard({
 
           {showFolders && (
             <>
-              <h2 className="section-label">Folders</h2>
               <div className="folder-grid">
+                <FolderItem folder={DRAFTS_FOLDER} icon="file" count={counts.get(DRAFTS_ID) ?? 0} menuOpen={false} onDropFile={(slug) => moveTo(slug, null)} />
                 {byFolderName(folders).map((f) => (
                   <FolderItem
                     key={f.id}
@@ -830,7 +896,6 @@ export function Dashboard({
                   />
                 ))}
               </div>
-              <h2 className="section-label">Files</h2>
             </>
           )}
 
@@ -843,6 +908,7 @@ export function Dashboard({
           target={menu}
           {...(menu.dialog ? { dialog: menu.dialog } : {})}
           archived={archivedPage}
+          remote={docs?.find((d) => d.slug === menu.slug)?.remote === true}
           port={status?.port}
           taken={taken}
           {...(filesPage && folderState ? { folders, folderOf: memberOf(membership, menu.slug) } : {})}
@@ -869,7 +935,7 @@ export function Dashboard({
         />
       )}
       {newFolder && <FolderNameDialog folders={folders} onClose={() => setNewFolder(false)} />}
-      {creating !== undefined && <NewFileDialog taken={taken} initialName={creating} {...(currentFolder ? { folder: currentFolder.id } : {})} onClose={() => setCreating(undefined)} />}
+      {creating !== undefined && <NewFileDialog taken={taken} initialName={creating} {...(currentFolder && !draftsPage ? { folder: currentFolder.id } : {})} onClose={() => setCreating(undefined)} />}
     </div>
   );
 }

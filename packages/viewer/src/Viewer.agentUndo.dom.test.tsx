@@ -7,6 +7,7 @@ import { act } from '@testing-library/react';
 import { dom, renderUi, stream } from './test/dom';
 import { BOARD, CARD, makeDoc, SLUG } from './test/fixtures';
 import { Viewer } from './Viewer';
+import { openMenuPanel } from './test/panels';
 
 const PASTED = { id: 'Svg00001', name: 'SVG', x: 10, y: 10, width: 10, height: 10 };
 const AGENT = { id: 'Agent001', name: 'Agent card', x: 200, y: 20, width: 120, height: 80 };
@@ -53,6 +54,7 @@ describe('Viewer — undo agen dari luar', () => {
     });
     const v = renderUi(<Viewer slug={SLUG} />);
     await waitFor(() => expect(layer(BOARD)).not.toBeNull());
+    await openMenuPanel(v.user, 'Activity');
     stream.hello({ sessions: [session] });
 
     // Edit pengguna: paste SVG ke Card → entri undo jendela ini.

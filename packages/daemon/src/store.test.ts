@@ -2,13 +2,13 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { spawn } from 'node:child_process';
 import { existsSync, readdirSync } from 'node:fs';
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, stat, utimes, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createDocument } from '@lakar/core';
-import type { HistoryEntry, LakarDocument } from '@lakar/schema';
-import { DocStore, SNAPSHOT_MAX_BYTES } from './store.js';
+import { SCHEMA_VERSION, type BoardNode, type HistoryEntry, type LakarDocument } from '@lakar/schema';
+import { AUTOSAVE_IDLE_MS, autosaveRevs, DocStore, SNAPSHOT_MAX_BYTES } from './store.js';
 
 const STORE_DIST = fileURLToPath(new URL('../dist/store.js', import.meta.url));
 
@@ -41,6 +41,76 @@ describe('DocStore retensi snapshot per byte', () => {
     const both = new DocStore(join(root, 'both'), { snapshotKeep: 2 });
     for (let rev = 1; rev <= 4; rev++) await both.commit('d', withRev(base, rev), entry(rev));
     expect([...(await both.snapshotRevs('d'))].sort()).toEqual([3, 4]);
+  });
+});
+
+describe('Checkpoint autosave (jeda diam 30 menit, paritas Figma)', () => {
+  it('autosaveRevs: rev yang diikuti jeda ≥ idle, plus rev terakhir bila sudah diam ≥ idle', () => {
+    expect(AUTOSAVE_IDLE_MS).toBe(30 * 60_000);
+    const min = 60_000;
+    const times = [
+      { rev: 3, at: 70 * min },
+      { rev: 1, at: 0 },
+      { rev: 2, at: 5 * min },
+      { rev: 4, at: 72 * min },
+    ];
+    // rev 2 → rev 3 berjarak 65 menit; rev 4 terakhir: diam 28 menit (belum) lalu 40 menit (sudah).
+    expect([...autosaveRevs(times, AUTOSAVE_IDLE_MS, 100 * min)].sort()).toEqual([2]);
+    expect([...autosaveRevs(times, AUTOSAVE_IDLE_MS, 112 * min)].sort()).toEqual([2, 4]);
+    expect([...autosaveRevs([], AUTOSAVE_IDLE_MS, 0)]).toEqual([]);
+  });
+
+  it('snapshot checkpoint autosave lolos retensi snapshotKeep', async () => {
+    const store = new DocStore(join(root, 'autosave'), { snapshotKeep: 2 });
+    const base = createDocument();
+    for (let rev = 1; rev <= 2; rev++) await store.commit('d', withRev(base, rev), entry(rev));
+    // Rev 1–2 ditulis "dua jam lalu" (mtime snapshot), lalu sesi baru: rev 2 jadi checkpoint autosave.
+    const old = new Date(Date.now() - 2 * 3_600_000);
+    for (const rev of [1, 2]) await utimes(store.snapshotPath('d', rev), old, old);
+    for (let rev = 3; rev <= 5; rev++) await store.commit('d', withRev(base, rev), entry(rev));
+    expect([...(await store.snapshotRevs('d'))].sort()).toEqual([2, 4, 5]);
+  });
+
+  it('pin autosave dibatasi FIFO; pin versi bernama tidak pernah dievict', async () => {
+    const dir = join(root, 'autosave-cap');
+    const seed = new DocStore(dir, { snapshotKeep: 10 });
+    const base = createDocument();
+    for (let rev = 1; rev <= 5; rev++) await seed.commit('d', withRev(base, rev), entry(rev));
+    const store = new DocStore(dir, { snapshotKeep: 1, autosavePinKeep: 2 });
+    // Riwayat tulis berjenjang satu jam: rev 1–5 masing-masing diikuti jeda ≥ 30 menit → checkpoint autosave.
+    for (let rev = 1; rev <= 5; rev++) {
+      const at = new Date(Date.now() - (6 - rev) * 3_600_000);
+      await utimes(store.snapshotPath('d', rev), at, at);
+    }
+    await store.commit('d', withRev(base, 6), entry(6));
+    // Tanpa pin bernama: dua checkpoint autosave terbaru (5,4) + snapshot terbaru (6) bertahan; 1–3 dievict FIFO.
+    expect([...(await store.snapshotRevs('d'))].sort()).toEqual([4, 5, 6]);
+
+    const namedDir = join(root, 'autosave-named');
+    const namedSeed = new DocStore(namedDir, { snapshotKeep: 10 });
+    for (let rev = 1; rev <= 5; rev++) await namedSeed.commit('d', withRev(base, rev), entry(rev));
+    await namedSeed.addVersionTag('d', 1, 'release');
+    const named = new DocStore(namedDir, { snapshotKeep: 1, autosavePinKeep: 2 });
+    for (let rev = 1; rev <= 5; rev++) {
+      const at = new Date(Date.now() - (6 - rev) * 3_600_000);
+      await utimes(named.snapshotPath('d', rev), at, at);
+    }
+    await named.commit('d', withRev(base, 6), entry(6));
+    // Rev 1 user-explicit dan tidak menghabiskan kuota autosave; dua autosave terbaru tetap 4–5.
+    expect([...(await named.snapshotRevs('d'))].sort()).toEqual([1, 4, 5, 6]);
+  });
+
+  it('pin autosave tetap memakan anggaran byte snapshot', async () => {
+    const base = createDocument();
+    const size = (rev: number) => JSON.stringify({ ...base, rev }).length;
+    const store = new DocStore(join(root, 'autosave-bytes'), { snapshotKeep: 10, snapshotMaxBytes: size(1) * 2 + 2 });
+    await store.commit('d', withRev(base, 1), entry(1));
+    const old = new Date(Date.now() - 2 * 3_600_000);
+    await utimes(store.snapshotPath('d', 1), old, old);
+    await store.commit('d', withRev(base, 2), entry(2));
+    await store.commit('d', withRev(base, 3), entry(3));
+    // Rev 1 adalah autosave pin, tetapi tidak lagi kebal byte: hanya dua snapshot non-bernama yang muat.
+    expect([...(await store.snapshotRevs('d'))].sort()).toEqual([2, 3]);
   });
 });
 
@@ -115,7 +185,7 @@ describe('DocStore', () => {
     expect(await readFile(plain.docPath('d'), 'utf8')).toBe(after);
   });
 
-  it('read: dokumen v1 lama dimigrasi resmi ke versi kini (v10) dan ditulis balik', async () => {
+  it('read: dokumen v1 lama dimigrasi resmi ke versi kini (v13) dan ditulis balik', async () => {
     const dir = join(root, 'v1');
     const plain = new DocStore(dir);
     const doc = createDocument();
@@ -124,7 +194,7 @@ describe('DocStore', () => {
     await writeFile(plain.docPath('lama'), `${JSON.stringify(v1, null, 2)}\n`, 'utf8');
     const read = await new DocStore(dir).read('lama');
     expect(read).toEqual(doc);
-    expect(read!.schemaVersion).toBe(10);
+    expect(read!.schemaVersion).toBe(SCHEMA_VERSION);
     expect(JSON.parse(await readFile(plain.docPath('lama'), 'utf8'))).toEqual(doc);
     expect(tmpFiles(plain.docsDir)).toEqual([]);
   });
@@ -166,7 +236,7 @@ describe('DocStore', () => {
 
       const doc = await store.read('d');
       expect(doc, `ronde ${round}`).toBeDefined();
-      expect(doc!.pages[0]!.children[0]!.children).toHaveLength(7000);
+      expect((doc!.pages[0]!.children[0] as BoardNode).children).toHaveLength(7000);
       expect(doc!.rev).toBeGreaterThan(lastRev);
       lastRev = doc!.rev;
       const text = await readFile(store.historyPath('d'), 'utf8');
@@ -177,4 +247,52 @@ describe('DocStore', () => {
       expect(tmpFiles(store.docsDir)).toEqual([]);
     }
   }, 120_000);
+});
+
+describe('DocStore — versi bernama (spec-viewer-named-versions)', () => {
+  it('tag menempel ke rev; rename menimpa; remove membersihkan file saat kosong', async () => {
+    const store = new DocStore(join(root, 'ver'));
+    const doc = createDocument();
+    await store.commit('d', withRev(doc, 1), entry(1));
+    const t1 = await store.addVersionTag('d', 1, 'v1 — ready');
+    expect(t1).toMatchObject({ rev: 1, name: 'v1 — ready' });
+    expect((await store.readVersions('d')).map((t) => [t.rev, t.name])).toEqual([[1, 'v1 — ready']]);
+    // Rename rev sama → timpa.
+    await store.addVersionTag('d', 1, 'v1 final');
+    expect((await store.readVersions('d'))).toHaveLength(1);
+    expect((await store.readVersions('d'))[0]!.name).toBe('v1 final');
+    // Remove → daftar kosong → file dihapus (bukan `{}` yatim).
+    expect(await store.removeVersionTag('d', 1)).toBe(true);
+    expect(await store.removeVersionTag('d', 1)).toBe(false);
+    await expect(stat(store.versionsPath('d'))).rejects.toMatchObject({ code: 'ENOENT' });
+  });
+
+  it('rev bertag lolos retensi snapshotKeep dan byte; rename/arsip/hapus memindahkan file versions', async () => {
+    const store = new DocStore(join(root, 'ver2'), { snapshotKeep: 2 });
+    const base = createDocument();
+    for (let rev = 1; rev <= 2; rev++) await store.commit('d', withRev(base, rev), entry(rev));
+    // Tag sebelum retensi menendang: snapshot rev 1 masih ada saat pin dipasang.
+    await store.addVersionTag('d', 1, 'pinned');
+    for (let rev = 3; rev <= 5; rev++) await store.commit('d', withRev(base, rev), entry(rev));
+    // Tanpa pin: [4,5]; rev 1 bertag bertahan.
+    expect([...(await store.snapshotRevs('d'))].sort()).toEqual([1, 4, 5]);
+    // Rename → file ikut; tag masih terbaca di slug baru.
+    await store.rename('d', 'd2');
+    expect((await store.readVersions('d2'))[0]!.name).toBe('pinned');
+    // Archive → file ikut ke arsip.
+    await store.archive('d2');
+    expect((await store.readVersions('d2'))).toHaveLength(0);
+    // Unarchive → kembali; delete → file hilang.
+    await store.unarchive('d2');
+    await store.remove('d2');
+    await expect(stat(store.versionsPath('d2'))).rejects.toMatchObject({ code: 'ENOENT' });
+  });
+
+  it('sidecar rusak dibaca sebagai kosong; dropOrphanHistory ikut membuangnya', async () => {
+    const store = new DocStore(join(root, 'ver3'));
+    await store.writeVersions('d', [{ rev: 1, name: 'x', at: '2026-01-01T00:00:00Z' }]);
+    expect(await store.readVersions('d')).toHaveLength(1);
+    await store.dropOrphanHistory('d');
+    expect(await store.readVersions('d')).toEqual([]);
+  });
 });

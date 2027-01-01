@@ -50,9 +50,9 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-async function setup(opts: { viewerDir?: string } = {}) {
+async function setup(opts: { viewerDir?: string; headless?: boolean } = {}) {
   const dataDir = await tempDir('data-');
-  const { app } = buildServer({ config: { ...baseConfig, port: 0, dataDir, ...(opts.viewerDir ? { viewerDir: opts.viewerDir } : {}) }, render: noRender });
+  const { app } = buildServer({ config: { ...baseConfig, port: 0, dataDir, ...(opts.viewerDir ? { viewerDir: opts.viewerDir } : {}) }, render: noRender, ...(opts.headless ? { headless: true } : {}) });
   const docsDir = join(dataDir, 'docs');
   const put = async (slug: string, body: unknown, mtime?: Date) => {
     await mkdir(docsDir, { recursive: true });
@@ -257,6 +257,52 @@ describe('GET /viewer/docs/:slug/history', () => {
     }
   });
 
+  // spec-collab-backlog-gaps: riwayat panjang dibatasi 200 entri terbaru (default), `?limit=` 1..500.
+  it('500 rev → 200 terbaru + truncated:true; ?limit= mengatur jendela; limit tak valid → 400', async () => {
+    const { app, put, get, docsDir } = await setup();
+    try {
+      await put('a', docJson('Aaaaaaaa', 500, []));
+      const lines = Array.from({ length: 500 }, (_, i) =>
+        JSON.stringify({ rev: i + 1, sessionId: '0123456789abcdef', description: `r${i + 1}`, opsSummary: 'set×1', at: '2026-11-20T10:00:00.000Z' }),
+      );
+      await writeFile(join(docsDir, 'a.history.jsonl'), lines.map((l) => `${l}\n`).join(''));
+      const r = await get('/viewer/docs/a/history');
+      expect(r.statusCode).toBe(200);
+      const d = r.json().data as { entries: { rev: number }[]; truncated?: boolean };
+      expect(d.truncated).toBe(true);
+      expect(d.entries).toHaveLength(200);
+      expect(d.entries[0]!.rev).toBe(500);
+      expect(d.entries.at(-1)!.rev).toBe(301);
+      const small = (await get('/viewer/docs/a/history?limit=5')).json().data as { entries: { rev: number }[]; truncated?: boolean };
+      expect(small.entries.map((e) => e.rev)).toEqual([500, 499, 498, 497, 496]);
+      expect(small.truncated).toBe(true);
+      const all = (await get('/viewer/docs/a/history?limit=500')).json().data as { entries: unknown[]; truncated?: boolean };
+      expect(all.entries).toHaveLength(500);
+      expect(all.truncated).toBeUndefined();
+      for (const bad of ['0', '501', 'abc', '1.5', '-1', '']) {
+        const b = await get(`/viewer/docs/a/history?limit=${bad}`);
+        expect(b.statusCode, bad).toBe(400);
+        expect(b.json()).toMatchObject({ ok: false, error: { code: 'SCHEMA_INVALID' } });
+      }
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('riwayat ≤ limit → semua entri tanpa field truncated', async () => {
+    const { app, put, get, docsDir } = await setup();
+    try {
+      await put('a', docJson('Aaaaaaaa', 3, []));
+      const lines = [1, 2, 3].map((rev) => JSON.stringify({ rev, sessionId: '0123456789abcdef', description: `r${rev}`, opsSummary: '', at: '2026-11-20T10:00:00.000Z' }));
+      await writeFile(join(docsDir, 'a.history.jsonl'), lines.map((l) => `${l}\n`).join(''));
+      const d = (await get('/viewer/docs/a/history?limit=3')).json().data;
+      expect(d.entries.map((e: { rev: number }) => e.rev)).toEqual([3, 2, 1]);
+      expect('truncated' in d).toBe(false);
+    } finally {
+      await app.close();
+    }
+  });
+
   it('dokumen tanpa riwayat → entries: []', async () => {
     const { app, put, get } = await setup();
     try {
@@ -359,6 +405,50 @@ describe('GET /app/*', () => {
     try {
       expect((await get('/status')).json().ok).toBe(true);
       expect((await post('/sessions', { client: 'lakar-viewer' })).json().data.sessionId).toEqual(expect.any(String));
+    } finally {
+      await app.close();
+    }
+  });
+});
+
+// `lakard --headless` (spec-collab-cloud story 6): viewer statis `/app/` tidak disajikan; semua API tetap jalan.
+describe('lakard --headless', () => {
+  it('/app* tidak terdaftar; /viewer/*, /sessions, /status tetap jalan dan /status menandai headless', async () => {
+    const dist = join(await tempDir('happ-'), 'dist');
+    await mkdir(dist, { recursive: true });
+    await writeFile(join(dist, 'index.html'), '<!doctype html>');
+    const { app, get, post, put } = await setup({ viewerDir: dist, headless: true });
+    try {
+      await put('ada', docJson('Dheadles', 1, [{ id: 'Bheadles', name: 'B' }]));
+      // Viewer statis tidak disajikan: route /app dan /app/* tidak terdaftar → 404 bawaan fastify.
+      for (const url of ['/app', '/app/', '/app/index.html', '/app/assets/index.js']) {
+        expect((await get(url)).statusCode, url).toBe(404);
+      }
+      // Route API tetap penuh.
+      const docs = (await get('/viewer/docs')).json();
+      expect(docs.ok).toBe(true);
+      expect(docs.data.docs.map((d: { slug: string }) => d.slug)).toContain('ada');
+      const detail = (await get('/viewer/docs/ada')).json();
+      expect(detail.ok).toBe(true);
+      expect((await post('/sessions', { client: 'lakar-mcp' })).json().data.sessionId).toEqual(expect.any(String));
+      const status = (await get('/status')).json();
+      expect(status.ok).toBe(true);
+      expect(status.data.headless).toBe(true);
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('tanpa headless: /app/ tetap disajikan dan /status tidak punya field headless', async () => {
+    const dist = join(await tempDir('napp-'), 'dist');
+    await mkdir(dist, { recursive: true });
+    await writeFile(join(dist, 'index.html'), '<!doctype html>');
+    const { app, get } = await setup({ viewerDir: dist });
+    try {
+      expect((await get('/app/')).statusCode).toBe(200);
+      const status = (await get('/status')).json();
+      expect(status.ok).toBe(true);
+      expect('headless' in status.data).toBe(false);
     } finally {
       await app.close();
     }

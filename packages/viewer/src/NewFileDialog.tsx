@@ -1,4 +1,4 @@
-// Dialog New file (desain 02 "Dashboard — New File"): nama + board awal (Desktop, Tablet, Mobile, Custom),
+// Dialog New file (desain 02 "Dashboard — New File"): nama + awal kanvas (Blank, Desktop, Tablet, Mobile, Custom),
 // pratinjau slug. Sukses → viewer membuka `#/d/<slug>`. Dibuka dari halaman folder (`folder`) → file baru masuk folder itu. `Modal` dipakai juga oleh dialog di FileMenu.tsx.
 import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
 import { api, errorText } from './api';
@@ -52,7 +52,7 @@ export function Modal({ label, onClose, children, className = '', role = 'dialog
   );
 }
 
-const PRESET_ICON: Record<PresetId, IconName> = { desktop: 'board', tablet: 'tablet', mobile: 'smartphone', custom: 'fit' };
+const PRESET_ICON: Record<PresetId, IconName> = { blank: 'squareDashed', desktop: 'board', tablet: 'tablet', mobile: 'smartphone', custom: 'fit' };
 
 /** `initialName`: nama awal (default `Untitled`; dari Search tanpa hasil = query). `folder`: id folder tujuan file baru. */
 export function NewFileDialog({ taken, onClose, initialName = 'Untitled', folder }: { taken: ReadonlySet<string>; onClose: () => void; initialName?: string; folder?: string }) {
@@ -112,7 +112,7 @@ export function NewFileDialog({ taken, onClose, initialName = 'Untitled', folder
       >
         <div className="modal-text">
           <h2>New file</h2>
-          <p>Start from an empty board. You can edit it here, and connected agents can keep working on it.</p>
+          <p>Start from a blank canvas or a sized board. You can edit it here, and connected agents can keep working on it.</p>
         </div>
         <label className="field">
           <span className="field-label">Name</span>
@@ -143,7 +143,7 @@ export function NewFileDialog({ taken, onClose, initialName = 'Untitled', folder
               >
                 <Icon name={PRESET_ICON[p.id]} size={18} />
                 <span className="preset-name">{p.label}</span>
-                <span className="preset-size">{p.width ? `${p.width} × ${p.height}` : 'Any size'}</span>
+                <span className="preset-size">{p.detail ?? (p.width ? `${p.width} × ${p.height}` : 'Any size')}</span>
               </button>
             ))}
           </div>

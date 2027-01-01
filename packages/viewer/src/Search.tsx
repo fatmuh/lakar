@@ -6,6 +6,7 @@ import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent
 import { createPortal } from 'react-dom';
 import type { DocSummary } from './api';
 import { openDoc } from './App';
+import { displayName } from './docNames';
 import { searchDocs, wrapIndex } from './files';
 import { Icon } from './icons';
 import { docSubtitle, Thumb } from './Thumb';
@@ -139,7 +140,7 @@ export function Search({
                     >
                       <Thumb doc={d} size="mini" />
                       <span className="search-option-text">
-                        <span className="search-option-title">{d.slug}</span>
+                        <span className="search-option-title">{displayName(d)}</span>
                         <span className="search-option-sub">{docSubtitle(d)}</span>
                       </span>
                       {i === current && (

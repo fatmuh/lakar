@@ -128,19 +128,30 @@ try {
 
   // Tunggu pool render selesai hangat (siap, atau melapor error seperti browser tidak ada) sebelum menutup daemon:
   // menutup saat peluncuran browser masih berjalan menunggu peluncuran itu (perilaku pool yang sudah ada).
+  // Tanpa syarat render (macOS x64 di Rosetta) peluncuran yang menggantung hanya dicatat, bukan menggagalkan rilis.
+  const renderOptional = process.env.LAKAR_SMOKE_REQUIRE_RENDER === '0';
+  let warming = false;
   let pool;
-  const poolDeadline = Date.now() + 60_000;
+  // `auto` mencoba Chrome, Edge, lalu Chromium sistem, masing-masing sampai batas waktunya sendiri: runner yang lambat
+  // bisa menghabiskan lebih dari semenit sebelum browser yang berhasil mulai membuka halaman.
+  const poolWaitS = renderOptional ? 60 : 180;
+  const poolDeadline = Date.now() + poolWaitS * 1000;
   for (;;) {
     pool = (await (await fetch(`${url}/status`)).json()).data.pool;
     if (!pool || (pool.size > 0 && pool.ready === pool.size) || pool.lastError) break;
-    assert(Date.now() < poolDeadline, `pool render tidak selesai hangat dalam 60 s: ${JSON.stringify(pool)}`);
+    if (renderOptional && Date.now() >= poolDeadline) {
+      warming = true;
+      log('pool render belum hangat dalam 60 s; dilewati karena LAKAR_SMOKE_REQUIRE_RENDER=0');
+      break;
+    }
+    assert(Date.now() < poolDeadline, `pool render tidak selesai hangat dalam ${poolWaitS} s: ${JSON.stringify(pool)}\n${output}`);
     await new Promise((r) => setTimeout(r, 500));
   }
   log(`pool render: ${pool ? `${pool.ready}/${pool.size}${pool.browserVersion ? ` (browser ${pool.browserVersion})` : ''}${pool.lastError ? ` (${pool.lastError})` : ''}` : 'tidak ada'}`);
   if (process.env.LAKAR_SMOKE_REQUIRE_RENDER === '1') assert(pool && pool.ready === pool.size, 'pool render tidak siap');
 
   daemon.stdin.end();
-  const code = await Promise.race([exited, new Promise((r) => setTimeout(() => r('timeout'), 15_000))]);
+  const code = await Promise.race([exited, new Promise((r) => setTimeout(() => r('timeout'), warming ? 120_000 : 15_000))]);
   assert(code === 0, `daemon tidak berhenti rapi setelah stdin ditutup (exit ${code}):\n${output}`);
   log('daemon berhenti rapi saat stdin ditutup');
   log('selesai');

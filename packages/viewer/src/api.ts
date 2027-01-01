@@ -17,8 +17,10 @@
 // diganti); cache versi lama (`#revDocs`, `#revShots`) dibatasi LRU.
 // Bentuk respons AD-11: {ok:true,data} | {ok:false,error}.
 import type { FontFaceSource } from '@lakar/render';
-import type { DocOp, Finding, FindingSummary, IconGlyph, LakarDocument } from '@lakar/schema';
+import type { CommentPrototype, DocOp, Finding, FindingSummary, IconGlyph, LakarDocument } from '@lakar/schema';
 import type { PasteReport } from './paste.js';
+import { viewerHost } from './host.js';
+import { ApiError, OfflineError } from './apiError.js';
 
 /** Respons GET /viewer/render-deps (dipakai liveBoard.ts; tanpa impor relatif agar api.ts bisa dites di Node). */
 export type RenderDepsResult = { fonts: FontFaceSource[]; icons: IconGlyph[]; missing: { fonts: string[]; icons: string[] } };
@@ -42,8 +44,8 @@ export const REV_SHOTS_MAX = 60;
 /** Jeda sebelum blob URL yang dibuang dari cache di-revoke (<img> lama sempat diganti PNG baru). */
 export const REVOKE_DELAY_MS = 30_000;
 
-/** Board awal New file (sama dengan `BoardChoice` di files.ts; tanpa impor relatif agar api.ts bisa dites di Node). */
-export type BoardChoice = { preset: 'desktop' | 'tablet' | 'mobile' } | { preset: 'custom'; width: number; height: number };
+/** Awal kanvas New file (sama dengan `BoardChoice` di files.ts; tanpa impor relatif agar api.ts bisa dites di Node). */
+export type BoardChoice = { preset: 'blank' | 'desktop' | 'tablet' | 'mobile' } | { preset: 'custom'; width: number; height: number };
 /** Kelola file dari aplikasi yang memengaruhi tab title bar (dipancarkan setelah tulis sukses). */
 export type FileEvent = ({ type: 'rename'; from: string; to: string } | { type: 'archive'; slug: string } | { type: 'delete'; slug: string; archived: boolean }) & {
   /** Terjadi di jendela lain (diterima lewat stream). */
@@ -59,6 +61,8 @@ export type FolderState = { folders: Folder[]; membership: Record<string, string
  */
 export type DocSummary = {
   slug: string;
+  /** Nama tampilan case-sensitive (mis. `My Landing`); tidak ada → tampilkan slug. */
+  name?: string;
   rev: number;
   updatedAt: string;
   boardCount: number;
@@ -67,10 +71,55 @@ export type DocSummary = {
   lastClient?: string;
   lastAgent?: string;
   check?: { error: number; warning: number };
+  /** Dokumen room `@lakar/sync` yang digabung (story 5): bukan file lokal — tanpa history/snapshot/folder. */
+  remote?: boolean;
+  /** Origin sync server room (`remote` saja). */
+  server?: string;
+  /** File tim (spec-teams): tim pemiliknya; aksesnya dari keanggotaan, bukan dari link. */
+  team?: { id: string; name: string };
+  /** Jumlah peer di room, termasuk klien daemon (`remote` saja). */
+  peers?: number;
+  /** Koneksi room hidup (`remote` saja; false = menyambung ulang). */
+  connected?: boolean;
 };
+/** Bentuk respons `GET /viewer/changelog` (salinan tipe daemon `changelog.ts`; viewer tidak mengimpor daemon). */
+export type ChangelogChannel = 'stable' | 'nightly';
+export type ChangeBadge = 'breaking' | 'new' | 'improved' | 'fixed' | 'other';
+export type ChangeEntry = { badge: ChangeBadge; text: string; pr?: number; url?: string };
+export type ChangelogRelease = { tag: string; version: string; publishedAt: string; url: string; commit?: string; prerelease: boolean; changes: ChangeEntry[] };
+export type ChangelogData = {
+  channel: ChangelogChannel;
+  releases: ChangelogRelease[];
+  savedAt?: string;
+  error?: { kind: 'network' | 'timeout' | 'rate-limited' | 'http'; message: string };
+  releasesUrl: string;
+};
+
 /** Status pool render (`/status` → `pool`); `lastError` mis. "Chrome atau Edge tidak ditemukan …" di aplikasi desktop. */
 export type PoolStatus = { size: number; ready: number; browserVersion?: string; lastError?: string };
-export type DaemonStatus = { version: string; host: string; port: number; dataDir: string; node?: string; pool?: PoolStatus | null };
+/** Identitas build (`/status.build`, aditif): hanya ada bila `LAKAR_BUILD_VERSION`/`LAKAR_BUILD_COMMIT` diset (image cloud). */
+export type DaemonBuild = { version?: string; commit?: string };
+/**
+ * `cloud`/`mcpUrl`/`publicOrigin` aditif (AD-C3, AD-C6): hanya ada di workspace cloud (`LAKAR_CLOUD_WORKSPACE=1`,
+ * `LAKAR_MCP_PUBLIC_URL`, `LAKAR_PUBLIC_ORIGIN`). `build` aditif: identitas build yang berjalan.
+ */
+export type DaemonStatus = {
+  version: string;
+  host: string;
+  port: number;
+  dataDir: string;
+  node?: string;
+  pool?: PoolStatus | null;
+  cloud?: boolean;
+  mcpUrl?: string;
+  publicOrigin?: string;
+  build?: DaemonBuild;
+};
+
+/** Personal access token gateway workspace cloud (AD-C5, `GET /gateway/tokens`); token mentah tidak pernah ada di sini. */
+export type GatewayToken = { id: string; name: string; createdAt: string; expiresAt: string; lastUsedAt?: string | null };
+/** Hasil `POST /gateway/tokens`: `token` mentah hanya ditampilkan sekali. */
+export type CreatedGatewayToken = { id: string; token: string; expiresAt: string };
 /** Config server MCP stdio dari `GET /viewer/connections`; `null` bila entry MCP tidak ditemukan. */
 export type McpServerConfig = { command: string; args: string[]; env: { LAKAR_URL: string } };
 export type Connections = { url: string; mcp: McpServerConfig | null };
@@ -80,7 +129,7 @@ export type Connections = { url: string; mcp: McpServerConfig | null };
  * `failed` tidak pernah muncul di GET — hanya sebagai `state` hasil POST (`HarnessResult`).
  */
 export type HarnessState = 'installed' | 'not-installed' | 'not-found' | 'manual';
-export type HarnessFormat = 'json' | 'toml' | 'jsonc' | 'manual';
+export type HarnessFormat = 'json' | 'toml' | 'jsonc' | 'yaml' | 'manual';
 export type HarnessInfo = {
   id: string;
   label: string;
@@ -92,6 +141,8 @@ export type HarnessInfo = {
   format: HarnessFormat;
   preview: string | null;
   linesAdded: number;
+  /** File config sudah ada (daemon lama tidak mengirim → anggap ada). `false` = Install membuatnya. */
+  configExists?: boolean;
 };
 /** Hasil `POST /viewer/connections/harnesses/:id/install|uninstall`; `message` terisi saat `state:'failed'`. */
 export type HarnessResult = { id: string; state: HarnessState | 'failed'; message?: string; backup?: string };
@@ -99,15 +150,54 @@ export type HarnessResult = { id: string; state: HarnessState | 'failed'; messag
 export type HarnessRevertResult = { id: string; restored: boolean };
 export type HarnessRevealResult = { id: string; opened: boolean };
 export type Screenshot = { boardId: string; width: number; height: number; url: string };
+/** Baris export-download yang tidak selesai dalam deadline daemon (header aditif yang sudah didekode). */
+export type ExportFormat = 'png' | 'svg' | 'mp4' | 'webm';
+export type ExportVideoTiming = { durationSeconds?: number; fps?: number };
+export type ExportDownloadUnfinished = { index: number; scale: 1 | 2; format: ExportFormat; suffix: string };
 export type InspectNode = Record<string, unknown> & { id: string; name: string; type?: string; bounds?: [number, number, number, number]; children?: InspectNode[]; childCount?: number };
 export type InspectResult = { docId: string; rev: number; boardId: string; node: InspectNode; truncated?: boolean };
-export type HistoryEntry = { rev: number; description: string; opsSummary: string; opCount: number; at: string; session: string; client?: string; agent?: string; snapshot?: boolean };
+export type HistoryEntry = { rev: number; description: string; opsSummary: string; opCount: number; at: string; session: string; client?: string; agent?: string; snapshot?: boolean; label?: string; versionDescription?: string };
 /** Hasil execute dari viewer (subset respons `/execute`). */
 export type ExecuteResult = { docId: string; rev: number; created: { id: string; name: string }[]; check?: { boards?: string[] } };
 export type UploadedAsset = { assetId: string; mime: string; width: number; height: number };
 export type IconResult = { lib: string; icon: string; title?: string; aliasOf?: string };
 /** Hasil operasi halaman (`/viewer/docs/:slug/pages…`). */
 export type PageResult = { slug: string; rev: number; pageId: string };
+/** Peer room (story 5): `kind` membedakan chip bulat (human) dan kotak (agent) di title bar. */
+export type RoomPeer = {
+  peerId: string;
+  name: string;
+  kind: 'human' | 'agent';
+  access: 'edit' | 'view';
+  presence?: unknown;
+  /** Node yang sedang di-lock peer ini (lock advisory sync server, TTL pendek selama peer mengedit). */
+  locks?: string[];
+};
+/** Hasil `POST /viewer/rooms/join`. */
+export type RoomJoin = { slug: string; server: string; name: string; rev: number; peers: number; connected: boolean };
+/** Hasil `GET /viewer/rooms/:slug/peers`. */
+/** `unshared` = gambar file ini yang tidak bisa dibagikan dari perangkat ini (spec-room-assets). */
+export type RoomPeers = { slug: string; connected: boolean; peers: RoomPeer[]; self?: string; unshared?: { count: number; reason: 'quota' | 'size' | 'rejected' } };
+/**
+ * Link room untuk dialog Share (`GET /viewer/rooms/:slug/share`, `POST /viewer/rooms/create`): `server` = origin sync
+ * (ws/wss), `access` = akses klien ini; token hanya ada untuk akses yang boleh dibagikan klien ini.
+ */
+export type RoomShare = { slug: string; server: string; access: 'edit' | 'view'; editToken?: string; viewToken?: string; team?: { id: string; name: string } };
+
+// ---- Tim (spec-teams): proxy lakard ke API tim sync server; session hanya di lakard. ----
+export type TeamRole = 'owner' | 'editor' | 'viewer';
+/** Tim dari sudut pandang akun ini (`role` = peran akun ini). */
+export type Team = { id: string; name: string; role: TeamRole; members: number; files: number; createdAt: string };
+/** `email` hanya dikirim ke owner. */
+export type TeamMember = { id: string; name: string; avatarUrl: string | null; role: TeamRole; joinedAt: string; you: boolean; email?: string };
+/** `slug` ada bila file sedang terbuka di lakard ini. */
+export type TeamFile = { id: string; title: string; rev: number; createdAt: string; updatedAt: string; createdBy: string | null; canDelete: boolean; slug?: string };
+export type TeamInviteRole = 'editor' | 'viewer';
+export type TeamInvite = { role: TeamInviteRole; token: string; expiresAt: string };
+/** `available:false` = sync server tanpa fitur tim (atau tanpa akun): bagian Teams disembunyikan. */
+export type TeamList = { available: boolean; signedIn: boolean; server?: string; teams: Team[] };
+export type TeamDetail = { team: Team; members: TeamMember[]; files: TeamFile[] };
+export type TeamInvitePreview = { team: { id: string; name: string }; role: TeamInviteRole; members: number; joined: boolean };
 /**
  * Hasil `POST /viewer/docs/:slug/ops`: `inverse` = op yang membatalkan commit ini (kosong bila tanpa efek). ID node baru
  * per op diketahui lewat `refs` (ref lokal → ID; kirim `ref` pada add/duplicate). `created` = semua node yang muncul
@@ -115,13 +205,63 @@ export type PageResult = { slug: string; rev: number; pageId: string };
  */
 export type OpsResult = { slug: string; rev: number; created: { id: string; name: string; path: string[] }[]; inverse: DocOp[]; refs: Record<string, string> };
 /** Body paste (route `POST /viewer/docs/:slug/paste`, epic paste-vektor story 3–4; `kind` default `svg`). */
-export type PasteBody = { content: string; parentId: string; kind?: 'svg' | 'html'; x?: number; y?: number; name?: string; description?: string; width?: number };
+export type PasteBody = { content: string; parentId: string; kind?: 'svg' | 'html' | 'figma' | 'pen' | 'lakar' | 'image'; x?: number; y?: number; center?: boolean; name?: string; description?: string; width?: number };
 /** Hasil paste: seperti ops (`inverse` untuk undo) + node akar baru dan laporan importer. */
 export type PasteResult = OpsResult & { nodeId: string; report: PasteReport };
 /** Body impor URL (route `POST /viewer/docs/:slug/import-url`, epic adopsi open-pencil story 8). */
+/** Hasil `POST /viewer/app-check`: `blocked` = `header` melarang aplikasi ditampilkan di dalam bingkai. */
+export type AppCheck = { state: 'ok' } | { state: 'down' } | { state: 'blocked'; header: string };
+
 export type ImportUrlBody = { url: string; pageId?: string; x?: number; y?: number; name?: string; description?: string; width?: number; screen?: 'landing' | 'app' | 'mobile' };
 /** Hasil impor URL: seperti paste + `boardId` board baru dan metadata halaman yang diambil. */
 export type ImportUrlResult = OpsResult & { nodeId: string; boardId: string; report: PasteReport; page: { url: string; finalUrl: string; title?: string } };
+
+// ---- Sign-in cloud (spec-cloud-auth story D): status/start/logout lewat `/viewer/auth/*`.
+// Session disimpan daemon (dataDir/session.json) — viewer tidak pernah memegang token. ----
+
+/** Profil akun dari `/viewer/auth/status` (`user`, bentuk `CloudUser` daemon). */
+export type CloudUser = { id: string; email: string; name?: string; avatarUrl?: string };
+/** Provider sign-in yang diiklankan service; `email` = magic link (butuh alamat email). */
+export type AuthProvider = 'google' | 'github' | 'email';
+/** `GET /viewer/auth/status`: `configured:false` = LAKAR_CLOUD_URL belum diset; `host` = host service; `providers` hanya ada bila service menjawab. `onboarding` aditif (spec-first-run-signin) — daemon lama tanpa field → gate tidak tampil. */
+export type AuthStatus = {
+  signedIn: boolean;
+  configured: boolean;
+  user?: CloudUser;
+  providers?: string[];
+  host?: string;
+  onboarding?: { signin: 'pending' | 'skipped' | 'completed' | 'disabled' };
+};
+/** Body `POST /viewer/auth/start`: OAuth (`google`/`github`) → `{url}` untuk dibuka di browser sistem; magic link (`email`) → `{sent:true}`. */
+export type AuthStartBody = { provider: 'google' | 'github' } | { provider: 'email'; email: string; method?: 'otp' | 'link' };
+export type AuthStartResult = { url: string } | { sent: true };
+/** Hasil verifikasi OTP daemon — session sudah tersimpan di daemon saat promise ini resolve. */
+export type AuthOtpVerifyResult = { signedIn: true; user: CloudUser };
+
+// ---- Share link (plan-share-link-ui): proxy daemon → @lakar/api; kunci cloud hanya di daemon. ----
+
+/** Izin satu share link (lihat selalu ada — token = izin). */
+export type SharePermissions = { comment: boolean; download: boolean };
+/** Satu baris "Active links" di dialog Share (meta service + url halaman tamu). */
+export type ShareLink = {
+  token: string;
+  slug: string;
+  title: string;
+  permissions: SharePermissions;
+  url: string;
+  createdAt: string;
+  /** ISO kedaluwarsa; null = Never. */
+  expiresAt: string | null;
+  views: number;
+  boards: { id: string; name: string; w: number; h: number }[];
+};
+/** `GET /viewer/docs/:slug/shares`: `configured:false` = cloud env belum diset di lakard. */
+export type ShareList = { configured: boolean; host?: string; shares: ShareLink[] };
+/** Hasil upload/refresh snapshot share. */
+export type ShareUpload = { token: string; url: string; boards: number };
+/** Body PATCH share: izin parsial dan/atau kedaluwarsa (null = Never). */
+export type SharePatch = { permissions?: Partial<SharePermissions>; expiresAt?: string | null };
+
 /** Font terpasang (GET /viewer/fonts). */
 export type FontFamily = { family: string; weights: number[]; styles: string[] };
 export type LayoutCheck = { docId: string; rev: number; boards: unknown; summary: FindingSummary; findings: Finding[]; ranAt: number };
@@ -132,6 +272,11 @@ export type LayoutCheck = { docId: string; rev: number; boards: unknown; summary
 export type CommentAuthor = { kind: 'user' | 'agent'; name: string };
 export type CommentMessage = { author: CommentAuthor; text: string; at: string };
 /**
+ * Permintaan fix pada thread (skema v12, spec-comment-to-fix): `open` = menunggu agen; `done`/`failed` = ditutup
+ * agen (`agent` = harness penutup, `note` opsional); `cancelled` = dibatalkan pengguna. `at` = transisi terakhir.
+ */
+export type CommentFixRequest = { status: 'open' | 'done' | 'failed' | 'cancelled'; agent?: string; at: string; note?: string };
+/**
  * Thread komentar di root dokumen (skema v10): pin di layer (`nodeId`) atau titik bebas koordinat halaman
  * (`x`,`y`). `pageName`/`nodeName` hanya diisi respons list viewer (nama untuk panel; aditif).
  */
@@ -139,35 +284,28 @@ export type CommentThread = {
   id: string;
   pageId: string;
   nodeId?: string;
+  /** Pin di prototype kode (skema v22). */
+  prototype?: CommentPrototype;
   x: number;
   y: number;
   status: 'open' | 'resolved';
   resolvedAt?: string;
+  fixRequest?: CommentFixRequest;
   messages: CommentMessage[];
   pageName?: string;
   nodeName?: string;
 };
-/** Body thread baru: pin di layer (`nodeId`) atau titik bebas (`x`,`y` wajib; `pageId` → halaman itu). */
-export type CommentCreateBody = { text: string; nodeId?: string; pageId?: string; x?: number; y?: number };
+/** Body thread baru: pin di layer (`nodeId`), di prototype kode (`prototype`), atau titik bebas (`x`,`y` wajib; `pageId` → halaman itu). */
+export type CommentCreateBody = { text: string; nodeId?: string; prototype?: CommentPrototype; pageId?: string; x?: number; y?: number };
 export type CommentCreateResult = { slug: string; rev: number; thread: CommentThread };
 export type CommentReplyResult = { slug: string; rev: number; threadId: string; message: CommentMessage; thread: CommentThread };
 export type CommentResolveResult = { slug: string; rev: number; threadId: string; status: 'open' | 'resolved'; resolvedAt?: string };
 export type CommentDeleteResult = { slug: string; rev: number; threadId: string };
+export type CommentFixResult = { slug: string; rev: number; threadId: string; fixRequest: CommentFixRequest; thread: CommentThread };
 
-/** lakard tidak bisa dihubungi (jaringan). */
-export class OfflineError extends Error {}
-
-/** Error AD-11 dari lakard. */
-export class ApiError extends Error {
-  constructor(
-    readonly code: string,
-    message: string,
-    readonly hint: string,
-    readonly status: number,
-  ) {
-    super(message);
-  }
-}
+// Kelas error tinggal di `apiError.ts` (tanpa dependensi, dipakai juga bundle login); re-export menjaga
+// impor lama `from './api'` dan identitas kelas yang sama.
+export { ApiError, OfflineError };
 
 // ---- Status koneksi (banner offline) ----
 
@@ -201,10 +339,10 @@ export const connection = {
   },
 };
 
-async function request<T>(method: 'GET' | 'POST' | 'PUT' | 'DELETE', path: string, body?: unknown, session?: string, keepalive?: boolean): Promise<T> {
+async function request<T>(method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE', path: string, body?: unknown, session?: string, keepalive?: boolean): Promise<T> {
   let res: Response;
   try {
-    res = await fetch(path, {
+    res = await viewerHost().fetch(path, {
       method,
       headers: {
         ...(body !== undefined ? { 'content-type': 'application/json' } : {}),
@@ -219,7 +357,7 @@ async function request<T>(method: 'GET' | 'POST' | 'PUT' | 'DELETE', path: strin
     setOffline(true);
     throw new OfflineError(e instanceof Error ? e.message : String(e));
   }
-  let json: { ok: boolean; data?: T; error?: { code: string; message: string; hint: string } };
+  let json: { ok: boolean; data?: T; error?: { code: string; message: string; hint: string } & Record<string, unknown> };
   try {
     json = await res.json();
   } catch {
@@ -234,12 +372,43 @@ async function request<T>(method: 'GET' | 'POST' | 'PUT' | 'DELETE', path: strin
   setOffline(false);
   if (!json.ok) {
     const err = json.error ?? { code: 'EXEC_ERROR', message: `HTTP ${res.status}`, hint: '' };
-    throw new ApiError(err.code, err.message, err.hint, res.status);
+    const { code, message, hint, ...extra } = err;
+    throw new ApiError(code, message, hint, res.status, extra);
   }
   return json.data as T;
 }
 
 /** Revoke blob URL screenshot `shot` sesudah `REVOKE_DELAY_MS` (gagal render → tidak ada URL). */
+/** Ukuran PNG dari header IHDR (byte 16–23, big-endian); bukan PNG → 0. */
+export function pngSize(bytes: Uint8Array): { width: number; height: number } {
+  if (bytes.length < 24 || bytes[0] !== 0x89 || bytes[1] !== 0x50) return { width: 0, height: 0 };
+  const v = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  return { width: v.getUint32(16), height: v.getUint32(20) };
+}
+
+/** GET PNG mentah → Screenshot (object URL). Galat AD-11 JSON → ApiError; jaringan → OfflineError. */
+async function fetchPng(path: string): Promise<Screenshot> {
+  let res: Response;
+  try {
+    res = await viewerHost().fetch(path, { headers: { [ORIGIN_HEADER]: ORIGIN } });
+  } catch (e) {
+    setOffline(true);
+    throw new OfflineError(e instanceof Error ? e.message : String(e));
+  }
+  if (!res.ok) {
+    let err: { code?: string; message?: string; hint?: string } | undefined;
+    try {
+      err = ((await res.json()) as { error?: typeof err }).error;
+    } catch {
+      // bukan JSON
+    }
+    throw new ApiError(err?.code ?? 'EXEC_ERROR', err?.message ?? `HTTP ${res.status}`, err?.hint ?? '', res.status);
+  }
+  const blob = await res.blob();
+  const bytes = new Uint8Array(await blob.arrayBuffer());
+  return { boardId: res.headers.get('x-lakar-board') ?? '', ...pngSize(bytes), url: URL.createObjectURL(new Blob([bytes], { type: 'image/png' })) };
+}
+
 function revokeLater(shot: Promise<Screenshot>) {
   shot.then(
     (s) => {
@@ -267,6 +436,7 @@ function trim<V>(map: Map<string, V>, max: number, evicted?: (v: V) => void) {
 
 const pagesPath = (slug: string, pageId?: string) => `/viewer/docs/${encodeURIComponent(slug)}/pages${pageId ? `/${encodeURIComponent(pageId)}` : ''}`;
 const commentsPath = (slug: string) => `/viewer/docs/${encodeURIComponent(slug)}/comments`;
+const teamPath = (id: string, rest = '') => `/viewer/teams/${encodeURIComponent(id)}${rest}`;
 const harnessPath = (id: string) => `/viewer/connections/harnesses/${encodeURIComponent(id)}`;
 
 // ---- Klien ----
@@ -325,8 +495,31 @@ class ViewerClient {
     return request<DaemonStatus>('GET', '/status');
   }
 
+  // ---- Personal access token (AD-C5/AD-C8): route gateway workspace cloud, bukan route lakard. Di luar cloud
+  // (atau sebelum gateway ada) route ini 404 — pemanggil menyembunyikan bagiannya. ----
+
+  /** Daftar PAT akun (`GET /gateway/tokens`). */
+  gatewayTokens() {
+    return request<{ tokens: GatewayToken[] }>('GET', '/gateway/tokens').then((d) => d.tokens);
+  }
+
+  /** Buat PAT (`POST /gateway/tokens`); token mentah hanya ada di respons ini. */
+  createGatewayToken(name: string, expiresInDays: number) {
+    return request<CreatedGatewayToken>('POST', '/gateway/tokens', { name, expiresInDays });
+  }
+
+  /** Cabut PAT (`DELETE /gateway/tokens/:id`). */
+  revokeGatewayToken(id: string) {
+    return request<Record<string, never>>('DELETE', `/gateway/tokens/${encodeURIComponent(id)}`);
+  }
+
   connections() {
     return request<Connections>('GET', '/viewer/connections');
+  }
+
+  /** Riwayat rilis per kanal (`GET /viewer/changelog`, spec-changelog-screen); `refresh` melewati cache lakard. */
+  changelog(channel: ChangelogChannel, refresh = false) {
+    return request<ChangelogData>('GET', `/viewer/changelog?channel=${channel}${refresh ? '&refresh=1' : ''}`);
   }
 
   /**
@@ -368,6 +561,101 @@ class ViewerClient {
     return doc;
   }
 
+  // ---- Room `@lakar/sync` (story 5) ----
+
+  /** Gabung room: `{server, token}` → slug `room-<token6>` yang tampil di Dashboard sebagai remote. */
+  /** Gabung room. `title` = nama file dari link undangan (judul room lokal); nama peer default = akun cloud di lakard. */
+  joinRoom(server: string, token: string, opts: { name?: string; title?: string } = {}): Promise<RoomJoin> {
+    return request<RoomJoin>('POST', '/viewer/rooms/join', {
+      server,
+      token,
+      ...(opts.name !== undefined ? { name: opts.name } : {}),
+      ...(opts.title !== undefined ? { title: opts.title } : {}),
+    });
+  }
+
+  /** Pindahkan dokumen lokal ke room baru di sync server (dokumen lokal tetap) dan gabung dengan akses edit. */
+  createRoom(slug: string): Promise<RoomShare> {
+    return request('POST', '/viewer/rooms/create', { slug });
+  }
+
+  /** Link undangan room yang sedang digabung (token edit/view yang boleh dibagikan). */
+  roomShare(slug: string): Promise<RoomShare> {
+    return request('GET', `/viewer/rooms/${encodeURIComponent(slug)}/share`);
+  }
+
+  // ---- Tim (spec-teams) ----
+
+  listTeams(): Promise<TeamList> {
+    return request('GET', '/viewer/teams');
+  }
+  createTeam(name: string): Promise<{ team: Team }> {
+    return request('POST', '/viewer/teams', { name });
+  }
+  getTeam(id: string): Promise<TeamDetail> {
+    return request('GET', teamPath(id));
+  }
+  renameTeam(id: string, name: string): Promise<{ team: Team }> {
+    return request('PATCH', teamPath(id), { name });
+  }
+  deleteTeam(id: string): Promise<{ id: string }> {
+    return request('DELETE', teamPath(id));
+  }
+  leaveTeam(id: string): Promise<{ id: string }> {
+    return request('POST', teamPath(id, '/leave'), {});
+  }
+  setTeamRole(id: string, userId: string, role: TeamInviteRole): Promise<{ member: TeamMember }> {
+    return request('PATCH', teamPath(id, `/members/${encodeURIComponent(userId)}`), { role });
+  }
+  removeTeamMember(id: string, userId: string): Promise<{ id: string }> {
+    return request('DELETE', teamPath(id, `/members/${encodeURIComponent(userId)}`));
+  }
+  teamInvites(id: string): Promise<{ invites: TeamInvite[] }> {
+    return request('GET', teamPath(id, '/invites'));
+  }
+  /** Link aktif untuk peran ini (dibuat bila belum ada); `reset` mematikan yang lama. */
+  createTeamInvite(id: string, role: TeamInviteRole, reset = false): Promise<{ invite: TeamInvite }> {
+    return request('POST', teamPath(id, '/invites'), { role, ...(reset ? { reset } : {}) });
+  }
+  disableTeamInvite(id: string, role: TeamInviteRole): Promise<{ role: TeamInviteRole }> {
+    return request('DELETE', teamPath(id, `/invites/${role}`));
+  }
+  previewTeamInvite(server: string, token: string): Promise<TeamInvitePreview> {
+    return request('POST', '/viewer/team-invites/preview', { server, token });
+  }
+  acceptTeamInvite(server: string, token: string): Promise<{ team: Team }> {
+    return request('POST', '/viewer/team-invites/accept', { server, token });
+  }
+  /** Buka file tim di lakard ini → slug dokumennya. */
+  openTeamFile(id: string, fileId: string): Promise<{ slug: string }> {
+    return request('POST', teamPath(id, `/files/${encodeURIComponent(fileId)}/open`), {});
+  }
+  /** Pindahkan file lokal ke tim; salinan lokal masuk Archive. */
+  moveToTeam(id: string, slug: string): Promise<{ slug: string }> {
+    return request('POST', teamPath(id, '/files'), { slug });
+  }
+  renameTeamFile(id: string, fileId: string, title: string): Promise<{ file: TeamFile }> {
+    return request('PATCH', teamPath(id, `/files/${encodeURIComponent(fileId)}`), { title });
+  }
+  deleteTeamFile(id: string, fileId: string): Promise<{ id: string }> {
+    return request('DELETE', teamPath(id, `/files/${encodeURIComponent(fileId)}`));
+  }
+
+  /** Keluar room (koneksi WS ditutup; dokumen tidak disimpan lokal). */
+  leaveRoom(slug: string): Promise<{ slug: string; server: string }> {
+    return request('POST', `/viewer/rooms/${encodeURIComponent(slug)}/leave`);
+  }
+
+  /** Daftar peer + status koneksi room (untuk chip title bar; sisanya event `peers` di stream). */
+  listRoomPeers(slug: string): Promise<RoomPeers> {
+    return request('GET', `/viewer/rooms/${encodeURIComponent(slug)}/peers`);
+  }
+
+  /** Siarkan presence klien ini ke peer room (kursor/seleksi; payload bebas). */
+  sendRoomPresence(slug: string, presence: unknown): Promise<{ slug: string }> {
+    return request('PUT', `/viewer/rooms/${encodeURIComponent(slug)}/presence`, { presence });
+  }
+
   /**
    * Deps render canvas live (GET /viewer/render-deps): face font (`family:weight:style`) dan glyph ikon (`lib/nama`).
    * Kunci yang tidak dikenal daemon kembali di `missing`, bukan error.
@@ -390,6 +678,16 @@ class ViewerClient {
   async getHistory(slug: string): Promise<HistoryEntry[]> {
     const { entries } = await request<{ entries: HistoryEntry[] }>('GET', `/viewer/docs/${encodeURIComponent(slug)}/history`);
     return entries;
+  }
+
+  /** Versi bernama (spec-viewer-named-versions): tag `rev` (default terkini) dengan judul `name` + deskripsi; snapshot rev itu di-pin. */
+  async nameVersion(slug: string, name: string, rev?: number, description?: string): Promise<{ rev: number; name: string; at: string; description?: string }> {
+    return request('POST', `/viewer/docs/${encodeURIComponent(slug)}/versions`, { name, ...(description ? { description } : {}), ...(rev !== undefined ? { rev } : {}) });
+  }
+
+  /** Hapus label versi bernama di `rev` (snapshot kembali masuk retensi biasa). */
+  async unnameVersion(slug: string, rev: number): Promise<void> {
+    await request('DELETE', `/viewer/docs/${encodeURIComponent(slug)}/versions/${rev}`);
   }
 
   /** File terarsip (GET /viewer/archive). */
@@ -561,6 +859,23 @@ class ViewerClient {
     return hit;
   }
 
+  /**
+   * PNG board pada rev `rev` lewat `GET /viewer/docs/:slug/screenshot?rev=&board=` (dialog Compare History,
+   * spec-design-batch item 3). Di-cache per (rev, board) di LRU yang sama dengan `revScreenshot`. Snapshot tidak ada →
+   * ApiError `E_NO_SNAPSHOT` (404).
+   */
+  compareShot(slug: string, rev: number, boardId: string): Promise<Screenshot> {
+    const key = `get:${slug}@${rev}:${boardId}`;
+    let hit = this.#revShots.get(key);
+    if (!hit) {
+      hit = fetchPng(`/viewer/docs/${encodeURIComponent(slug)}/screenshot?rev=${rev}&board=${encodeURIComponent(boardId)}`);
+      hit.catch(() => this.#revShots.get(key) === hit && this.#revShots.delete(key));
+    }
+    touch(this.#revShots, key, hit);
+    trim(this.#revShots, REV_SHOTS_MAX, revokeLater);
+    return hit;
+  }
+
   /** Pulihkan rev `rev` sebagai rev baru (POST /viewer/docs/:slug/restore). `baseRev` = rev terkini yang dilihat; usang → CONFLICT. */
   restore(slug: string, rev: number, baseRev?: number): Promise<{ slug: string; rev: number; restoredFrom: number }> {
     return this.#write(
@@ -619,6 +934,11 @@ class ViewerClient {
       () => request<PasteResult>('POST', `/viewer/docs/${encodeURIComponent(slug)}/paste`, body),
       () => [slug],
     );
+  }
+
+  /** Apakah alamat aplikasi hidup dan boleh dibingkai (spec-app-preview). */
+  checkApp(url: string): Promise<AppCheck> {
+    return request<AppCheck>('POST', '/viewer/app-check', { url });
   }
 
   /**
@@ -694,6 +1014,25 @@ class ViewerClient {
   }
 
   /**
+   * Minta agen memperbaiki thread ini (mailbox, spec-comment-to-fix): fixRequest `open` + pesan prompt di thread.
+   * `agent` = harness yang dituju (opsional). Idempoten — sudah open → rev tetap.
+   */
+  requestFix(slug: string, threadId: string, agent?: string): Promise<CommentFixResult> {
+    return this.#write(
+      () => request<CommentFixResult>('POST', `${commentsPath(slug)}/${encodeURIComponent(threadId)}/fix`, agent !== undefined ? { agent } : {}),
+      () => [slug],
+    );
+  }
+
+  /** Batalkan permintaan fix yang masih open. Idempoten — sudah cancelled → rev tetap; terminal lain → 409. */
+  cancelFix(slug: string, threadId: string): Promise<CommentFixResult> {
+    return this.#write(
+      () => request<CommentFixResult>('POST', `${commentsPath(slug)}/${encodeURIComponent(threadId)}/fix`, { outcome: 'cancelled' }),
+      () => [slug],
+    );
+  }
+
+  /**
    * Export PNG board (POST /viewer/docs/:slug/export): byte PNG + nama file dari `content-disposition`.
    * `nodeId` (Copy as PNG) = satu node tersimpan di dalam board itu; board lain/tidak ada → 404 NOT_FOUND.
    * Tanpa sesi; error tetap berbentuk AD-11 (JSON).
@@ -701,7 +1040,7 @@ class ViewerClient {
   async exportPng(slug: string, boardId: string, scale: 1 | 2, nodeId?: string): Promise<{ blob: Blob; filename: string }> {
     let res: Response;
     try {
-      res = await fetch(`/viewer/docs/${encodeURIComponent(slug)}/export`, {
+      res = await viewerHost().fetch(`/viewer/docs/${encodeURIComponent(slug)}/export`, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ boardId, scale, ...(nodeId !== undefined ? { nodeId } : {}) }),
@@ -726,7 +1065,95 @@ class ViewerClient {
     }
     setOffline(false);
     const err = json?.error ?? { code: 'EXPORT_FAILED', message: `HTTP ${res.status}`, hint: '' };
-    throw new ApiError(err.code, err.message, err.hint, res.status);
+    const { code, message, hint, ...extra } = err;
+    throw new ApiError(code, message, hint, res.status, extra);
+  }
+
+  /**
+   * Ekspor seleksi ke berkas di disk (seksi Export tab Design): POST /viewer/docs/:slug/export-file. Daemon menulis
+   * langsung ke `dir` (absolut/`~`) dengan ekstensi dari `format`; nama benturan diberi suffix. Balasan: path tertulis.
+   */
+  async exportFile(
+    slug: string,
+    body: { boardId: string; nodeId?: string; scale: 1 | 2; format: ExportFormat; dir: string; name: string } & ExportVideoTiming,
+  ): Promise<{ path: string; bytes: number; dropped: string[] }> {
+    let res: Response;
+    try {
+      res = await viewerHost().fetch(`/viewer/docs/${encodeURIComponent(slug)}/export-file`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+    } catch (e) {
+      setOffline(true);
+      throw new OfflineError(e instanceof Error ? e.message : String(e));
+    }
+    let json: { ok?: boolean; data?: { path: string; bytes: number; dropped: string[] }; error?: { code: string; message: string; hint: string } } | undefined;
+    try {
+      json = await res.json();
+    } catch {
+      json = undefined;
+    }
+    if (!json && (res.status === 502 || res.status === 504)) {
+      setOffline(true);
+      throw new OfflineError(`HTTP ${res.status}`);
+    }
+    if (res.ok && json?.ok && json.data) {
+      setOffline(false);
+      return json.data;
+    }
+    setOffline(false);
+    const err = json?.error ?? { code: 'EXPORT_FAILED', message: `HTTP ${res.status}`, hint: '' };
+    const { code, message, hint, ...extra } = err;
+    throw new ApiError(code, message, hint, res.status, extra);
+  }
+
+  /**
+   * Ekspor seleksi sebagai unduhan browser (seksi Export tab Design, spec-viewer-export-download):
+   * POST /viewer/docs/:slug/export-download merender semua baris `exports` dan mengembalikan byte —
+   * satu berkas (ekstensi asli) untuk satu baris, satu `.zip` untuk multi. Nama file dari
+   * `content-disposition`. Tanpa sesi; error tetap AD-11 (JSON).
+   */
+  async exportDownload(
+    slug: string,
+    body: { boardId: string; nodeId?: string; name?: string; exports: readonly ({ scale: 1 | 2; format: ExportFormat; suffix: string } & ExportVideoTiming)[] },
+  ): Promise<{ blob: Blob; filename: string; outOfTime: boolean; unfinished: ExportDownloadUnfinished[] }> {
+    let res: Response;
+    try {
+      res = await viewerHost().fetch(`/viewer/docs/${encodeURIComponent(slug)}/export-download`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+    } catch (e) {
+      setOffline(true);
+      throw new OfflineError(e instanceof Error ? e.message : String(e));
+    }
+    const type = res.headers.get('content-type') ?? '';
+    if (res.ok && !type.startsWith('application/json')) {
+      setOffline(false);
+      const fallback = body.exports.length === 1 ? `export.${body.exports[0]!.format}` : 'export.zip';
+      return {
+        blob: await res.blob(),
+        filename: exportFileName(res.headers.get('content-disposition'), fallback),
+        outOfTime: res.headers.get('x-lakar-export-out-of-time') === 'true',
+        unfinished: decodeUnfinishedRows(res.headers.get('x-lakar-export-unfinished')),
+      };
+    }
+    let json: { ok?: boolean; error?: { code: string; message: string; hint: string } } | undefined;
+    try {
+      json = await res.json();
+    } catch {
+      json = undefined;
+    }
+    if (!json && (res.status === 502 || res.status === 504)) {
+      setOffline(true);
+      throw new OfflineError(`HTTP ${res.status}`);
+    }
+    setOffline(false);
+    const err = json?.error ?? { code: 'EXPORT_FAILED', message: `HTTP ${res.status}`, hint: '' };
+    const { code, message, hint, ...extra } = err;
+    throw new ApiError(code, message, hint, res.status, extra);
   }
 
   #sessionId(): Promise<string> {
@@ -859,7 +1286,7 @@ class ViewerClient {
   async uploadAsset(file: Blob): Promise<UploadedAsset> {
     let res: Response;
     try {
-      res = await fetch('/viewer/assets', { method: 'POST', headers: { 'content-type': file.type || 'application/octet-stream' }, body: file });
+      res = await viewerHost().fetch('/viewer/assets', { method: 'POST', headers: { 'content-type': file.type || 'application/octet-stream' }, body: file });
     } catch (e) {
       setOffline(true);
       throw new OfflineError(e instanceof Error ? e.message : String(e));
@@ -877,7 +1304,8 @@ class ViewerClient {
     setOffline(false);
     if (json?.ok && json.data) return json.data;
     const err = json?.error ?? { code: res.status === 413 ? 'SCHEMA_INVALID' : 'EXEC_ERROR', message: res.status === 413 ? 'Image is larger than 20 MB' : `HTTP ${res.status}`, hint: '' };
-    throw new ApiError(err.code, err.message, err.hint, res.status);
+    const { code, message, hint, ...extra } = err;
+    throw new ApiError(code, message, hint, res.status, extra);
   }
 
   /** Cari ikon katalog (POST /icons/search, butuh sesi; tanpa dokumen aktif). Sesi hilang → buat ulang sekali. */
@@ -901,6 +1329,58 @@ class ViewerClient {
   layoutCheck(slug: string): Promise<LayoutCheck> {
     return this.#withDoc(slug, async (s) => ({ ...(await request<Omit<LayoutCheck, 'ranAt'>>('POST', '/layout-check', {}, s)), ranAt: Date.now() }));
   }
+
+  // ---- Sign-in cloud (spec-cloud-auth story D): `/viewer/auth/*`; token session tetap di daemon. ----
+
+  /** Status sign-in cloud (`GET /viewer/auth/status`). `providers` diisi bila service menjawab; `host` = host LAKAR_CLOUD_URL. */
+  authStatus(): Promise<AuthStatus> {
+    return request<AuthStatus>('GET', '/viewer/auth/status');
+  }
+
+  /**
+   * Mulai sign-in (POST /viewer/auth/start): `{provider:'google'|'github'}` → `{url}` yang dibuka viewer
+   * di browser sistem (`window.open` di browser; `openExternal` desktop.ts di aplikasi Tauri —
+   * `window.open` no-op di sana); `{provider:'email', email}` → `{sent:true}` (magic link terkirim).
+   */
+  authStart(body: AuthStartBody): Promise<AuthStartResult> {
+    return request<AuthStartResult>('POST', '/viewer/auth/start', body);
+  }
+
+  /** Verifikasi kode OTP 6 digit (POST /viewer/auth/otp/verify); berhasil = sign-in selesai di tempat. */
+  authOtpVerify(body: { email: string; code: string }): Promise<AuthOtpVerifyResult> {
+    return request<AuthOtpVerifyResult>('POST', '/viewer/auth/otp/verify', body);
+  }
+
+  /** Sign out (POST /viewer/auth/logout): hapus session lokal + revoke di service. Idempoten. */
+  authLogout(): Promise<{ signedIn: false }> {
+    return request<{ signedIn: false }>('POST', '/viewer/auth/logout');
+  }
+  // ---- Share link (plan-share-link-ui): proxy `/viewer/*` ke @lakar/api; tanpa sesi dokumen. ----
+
+  /** Daftar share aktif dokumen `slug` (+ `configured:false` bila cloud env lakard belum diset). */
+  listShares(slug: string): Promise<ShareList> {
+    return request<ShareList>('GET', `/viewer/docs/${encodeURIComponent(slug)}/shares`);
+  }
+
+  /** Buat link baru: render snapshot board lalu upload ke service (daemon yang merender). */
+  createShare(slug: string, permissions?: SharePermissions): Promise<ShareUpload> {
+    return request<ShareUpload>('POST', `/viewer/docs/${encodeURIComponent(slug)}/share`, permissions ? { permissions } : undefined);
+  }
+
+  /** Ubah izin dan/atau kedaluwarsa link `token` (`expiresAt:null` = Never). */
+  patchShare(token: string, patch: SharePatch): Promise<Record<string, unknown>> {
+    return request('PATCH', `/viewer/shares/${encodeURIComponent(token)}`, patch);
+  }
+
+  /** Revoke link `token` — semua GET publiknya langsung 404. */
+  revokeShare(token: string): Promise<{ token: string; revoked: boolean }> {
+    return request('DELETE', `/viewer/shares/${encodeURIComponent(token)}`);
+  }
+
+  /** "Update snapshot": render ulang `slug` dan ganti PNG/doc link `token` (URL & komentar tetap). */
+  refreshShare(token: string, slug: string): Promise<ShareUpload> {
+    return request<ShareUpload>('POST', `/viewer/shares/${encodeURIComponent(token)}/refresh`, { slug });
+  }
 }
 
 const docGone = (slug: string) => new ApiError('NOT_FOUND', `dokumen ${slug} tidak ada`, 'pilih dokumen dari Dashboard', 404);
@@ -912,8 +1392,34 @@ function pngUrl(base64: string): string {
   return URL.createObjectURL(new Blob([bytes], { type: 'image/png' }));
 }
 
-/** Nama file dari header `content-disposition` (`filename="…"`); tanpa nama → `fallback`. */
+/** Dekode header unfinished daemon; header rusak/absen dianggap kosong agar unduhan tidak gagal karena metadata. */
+function decodeUnfinishedRows(raw: string | null): ExportDownloadUnfinished[] {
+  if (!raw) return [];
+  try {
+    const parsed = JSON.parse(decodeURIComponent(raw)) as unknown;
+    if (!Array.isArray(parsed)) return [];
+    return parsed.flatMap((row) => {
+      const r = row as Partial<ExportDownloadUnfinished>;
+      return typeof r.index === 'number' && (r.scale === 1 || r.scale === 2) && (r.format === 'png' || r.format === 'svg' || r.format === 'mp4' || r.format === 'webm') && typeof r.suffix === 'string'
+        ? [{ index: r.index, scale: r.scale, format: r.format, suffix: r.suffix }]
+        : [];
+    });
+  } catch {
+    return [];
+  }
+}
+
+/** Nama file dari header `content-disposition` (`filename*="UTF-8''…"` lebih dulu, lalu `filename="…"`); tanpa nama → `fallback`. */
 export function exportFileName(disposition: string | null, fallback: string): string {
+  const star = /filename\*=UTF-8''([^;]+)/i.exec(disposition ?? '')?.[1]?.trim();
+  if (star) {
+    try {
+      const decoded = decodeURIComponent(star);
+      if (decoded && !/[\\/]/.test(decoded)) return decoded;
+    } catch {
+      // persen-encoding rusak → jatuh ke filename=
+    }
+  }
   const m = /filename="([^"]+)"/i.exec(disposition ?? '') ?? /filename=([^;]+)/i.exec(disposition ?? '');
   const name = m?.[1]?.trim();
   return name && !/[\\/]/.test(name) ? name : fallback;
@@ -922,7 +1428,7 @@ export function exportFileName(disposition: string | null, fallback: string): st
 export const api = new ViewerClient();
 
 /** URL pratinjau SVG ikon katalog (GET /viewer/icons/:lib/:icon). */
-export const iconPreviewUrl = (lib: string, icon: string) => `/viewer/icons/${encodeURIComponent(lib)}/${encodeURIComponent(icon)}`;
+export const iconPreviewUrl = (lib: string, icon: string) => viewerHost().iconPreviewUrl?.(lib, icon) ?? `/viewer/icons/${encodeURIComponent(lib)}/${encodeURIComponent(icon)}`;
 
 export function errorText(e: unknown): string {
   if (e instanceof OfflineError) return "Can't reach lakard";

@@ -19,6 +19,7 @@ import {
   wordCount,
   type InsertKind,
 } from '../packages/viewer/src/codegen.ts';
+import type { BoardNode } from '../packages/schema/src/index.ts';
 
 const icons = IconCatalog.load();
 const ASSET = 'a'.repeat(64);
@@ -52,7 +53,7 @@ describe('insertIntoBoard', () => {
     expect(r.entry).not.toBeNull();
     const id = r.created[0]!.id;
     expect(childOf(r.doc, id)).toMatchObject({ type: 'rect', position: 'absolute', x: 120, y: 80, width: 200, height: 120, fills: [{ type: 'solid', color: '#D9D9D9' }] });
-    expect(r.doc.pages[0]!.children[0]!.children.map((c) => c.id)).toContain(id);
+    expect((r.doc.pages[0]!.children[0] as BoardNode).children.map((c) => c.id)).toContain(id);
   });
 
   it.each<[InsertKind, Record<string, unknown>]>([
@@ -104,10 +105,25 @@ describe('board baru dan hapus', () => {
     // Tanpa klik: kanan board terakhir halaman + 80, atau (0,0) bila halaman kosong.
     const first = await run(doc, insertBoardPlaced('PageTwo2', []).code);
     expect(first.doc.pages[1]!.children[0]).toMatchObject({ x: 0, y: 0 });
-    const next = await run(at.doc, insertBoardPlaced('PageTwo2', at.doc.pages[1]!.children).code);
+    const next = await run(at.doc, insertBoardPlaced('PageTwo2', at.doc.pages[1]!.children as BoardNode[]).code);
     expect(next.doc.pages[1]!.children[1]).toMatchObject({ x: 100 + 400 + 80, y: 50 });
     expect(nextBoardPosition([])).toEqual({ x: 0, y: 0 });
     expect(insertBoardAt(0, 0).code.startsWith('add(null, ')).toBe(true);
+  });
+
+  it('preset perangkat (spec-viewer-device-presets): board preset di kanan board terakhir halaman, deskripsi menyebut nama', async () => {
+    const base = await baseDoc();
+    const doc = structuredClone(base.doc);
+    doc.pages.push({ id: 'PageTwo2', name: 'Page 2', children: [] });
+    const preset = { name: 'iPhone 18 Pro', width: 402, height: 874, screen: 'mobile' as const };
+    const { code, description } = insertBoardPlaced('PageTwo2', doc.pages[1]!.children as BoardNode[], preset);
+    expect(description).toBe('Insert iPhone 18 Pro board');
+    expect(wordCount(description)).toBeLessThanOrEqual(8);
+    const r = await run(doc, code);
+    expect(r.doc.pages[1]!.children[0]).toMatchObject({ id: r.created[0]!.id, name: 'iPhone 18 Pro', x: 0, y: 0, width: 402, height: 874, screen: 'mobile', fills: [{ type: 'solid', color: '#FFFFFF' }] });
+    // insertBoardAt dengan preset: posisi klik + nama preset lolos JSON (aman untuk nama aneh).
+    const weird = await run(doc, insertBoardAt(50, 60, 'PageTwo2', { name: "a'); remove('x'); ('b", width: 10, height: 10, screen: 'app' }).code);
+    expect(weird.doc.pages[1]!.children.at(-1)!.name).toBe("a'); remove('x'); ('b");
   });
 
   it('semua deskripsi 3–8 kata', () => {
@@ -152,5 +168,40 @@ describe('board baru dari viewer membawa ID halaman aktif', () => {
     expect(menuInsertTarget('frame', undefined, [], page2)).toEqual({ kind: 'frame', x: 0, y: 0, placed: { pageId: 'PageTwo2', pageBoards: [] } });
     expect(menuInsertTarget('rect', undefined, [], page2)).toBeUndefined();
     expect(menuInsertTarget('rect', boards[0], boards, page2)).toEqual({ kind: 'rect', board: { id: 'B1', name: 'Mobile' }, x: 40, y: 40 });
+  });
+});
+
+describe('ukuran hasil drag tool sisip', () => {
+  it('Rectangle/Ellipse/Frame di board memakai ukuran drag (dibulatkan, minimal 1)', async () => {
+    const { doc, board } = await baseDoc();
+    const rect = await run(doc, insertIntoBoard('rect', board, 10, 20, {}, { width: 99.6, height: 0.2 }).code);
+    expect(childOf(rect.doc, rect.created[0]!.id)).toMatchObject({ type: 'rect', x: 10, y: 20, width: 100, height: 1 });
+    const ell = await run(doc, insertIntoBoard('ellipse', board, 0, 0, {}, { width: 50, height: 50 }).code);
+    expect(childOf(ell.doc, ell.created[0]!.id)).toMatchObject({ type: 'ellipse', width: 50, height: 50 });
+    const fr = await run(doc, insertIntoBoard('frame', board, 0, 0, {}, { width: 320, height: 180 }).code);
+    expect(childOf(fr.doc, fr.created[0]!.id)).toMatchObject({ type: 'frame', width: 320, height: 180 });
+  });
+
+  it('Icon mengabaikan ukuran drag; Text drag = lebar tetap tanpa tinggi (tinggi hug, teks membungkus)', async () => {
+    const board = { id: 'B1', name: 'Mobile' };
+    expect(insertIntoBoard('icon', board, 0, 0, {}, { width: 300, height: 90 }).code).not.toContain('"width":300');
+    expect(canvasInsertTarget('icon', { boardId: 'B1', x: 1, y: 2, size: { width: 3, height: 4 } }, [{ id: 'B1', name: 'Mobile', x: 0, y: 0, width: 400 }], undefined)).not.toHaveProperty('size');
+    const text = insertIntoBoard('text', board, 0, 0, {}, { width: 300.4, height: 90 }).code;
+    expect(text).toContain('"width":300');
+    expect(text).not.toContain('"height"');
+    const { doc } = await baseDoc();
+    const b = doc.pages[0]!.children[0]!;
+    const r = await run(doc, insertIntoBoard('text', { id: b.id, name: b.name }, 10, 10, {}, { width: 240, height: 40 }).code);
+    const created = childOf(r.doc, r.created[0]!.id) as { width?: unknown; height?: unknown };
+    expect(created.width).toBe(240);
+    expect(created.height).toBeUndefined();
+  });
+
+  it('Frame di kanvas kosong → board baru seukuran drag', async () => {
+    const { doc } = await baseDoc();
+    const r = await run(doc, insertBoardAt(1600, 0, undefined, undefined, { width: 375.4, height: 812 }).code);
+    const b = r.doc.pages[0]!.children.find((x) => x.id === r.created[0]!.id)!;
+    expect(b).toMatchObject({ type: 'board', name: 'Frame', x: 1600, y: 0, width: 375, height: 812, screen: 'app' });
+    expect(canvasInsertTarget('frame', { x: 1, y: 2, size: { width: 3, height: 4 } }, [], { id: 'P1' })).toEqual({ kind: 'frame', x: 1, y: 2, pageId: 'P1', size: { width: 3, height: 4 } });
   });
 });

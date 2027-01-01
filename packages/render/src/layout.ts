@@ -14,10 +14,11 @@ import type {
   ResolvedTextNode as TextNode,
 } from '@lakar/schema';
 import { cssFamily, textFont } from './fonts.js';
-import { boardDecls, BOARD_DEFAULT_BACKGROUND, boxPaintDecls, childLayoutDecls, frameDecls, hugBoardChild, frameLayout, radiusCss, textDecls, type ParentLayout } from './css.js';
+import { boardDecls, BOARD_DEFAULT_BACKGROUND, boxPaintDecls, childLayoutDecls, frameDecls, hugBoardChild, frameLayout, radiusCss, textDecls, textRunDecls, type ParentLayout } from './css.js';
 import { applyDecls, applyEffects, DEFAULT_ASSET_BASE, dropShadowFilters, applyFills, strokeOverlay } from './paint.js';
 import { ellipseShape, fillLayer, pathShape, strokeSvg, type Shape } from './shape.js';
 import { iconKey, renderIconElement } from './icon.js';
+import { compileAnimationCss, resolveAnimation, type AnimationCompileMode, type PresetTable } from './animation.js';
 
 /** Atribut penanda node di DOM; daemon memakainya untuk screenshot elemen board. */
 export const NODE_ATTR = 'data-lakar-id';
@@ -28,7 +29,7 @@ type Dim = number | 'hug' | 'fill' | undefined;
 type Parent = { layout: ParentLayout; scrollY: number };
 
 /** Konteks render: prefiks URL aset gambar dan glyph ikon (kunci `lib/icon`). */
-export type RenderContext = { assetBase: string; icons: ReadonlyMap<string, IconGlyph> };
+export type RenderContext = { assetBase: string; icons: ReadonlyMap<string, IconGlyph>; keyframes?: Readonly<Record<string, any>>; presets?: PresetTable; animationMode?: AnimationCompileMode; animationTimeMs?: number; prototypeAnimations?: boolean };
 const DEFAULT_CTX: RenderContext = { assetBase: DEFAULT_ASSET_BASE, icons: new Map() };
 
 /** Mount board ke `root` (ganti isinya). Board: kolom flex dari kiri atas, ukuran fixed (atau tinggi hug), selalu clip. */
@@ -39,8 +40,61 @@ export function mountBoardNode(board: BoardNode, root: HTMLElement, ctx: RenderC
   applyDecls(el.style, boardDecls(board));
   if (!applyFills(el.style, board.fills, { assetBase: ctx.assetBase, doc: d, width: board.width, height: typeof board.height === 'number' ? board.height : undefined })) el.style.background = BOARD_DEFAULT_BACKGROUND;
   appendChildren(d, el, board.children.map((c) => hugBoardChild(board, c)), { layout: 'column', scrollY: 0 }, undefined, ctx);
-  root.replaceChildren(el);
+  const animated = compileAnimationCss(board, {
+    keyframes: ctx.keyframes,
+    presets: ctx.presets ?? {},
+    mode: ctx.animationMode ?? 'canvas',
+    ...(ctx.animationTimeMs !== undefined ? { timeMs: ctx.animationTimeMs } : {}),
+    ...(ctx.prototypeAnimations !== undefined ? { prototype: ctx.prototypeAnimations } : {}),
+  });
+  if (animated.css) {
+    const style = d.createElement('style');
+    style.setAttribute('data-lakar-animations', '');
+    style.textContent = animated.css;
+    root.replaceChildren(style, el);
+  } else root.replaceChildren(el);
   return el;
+}
+
+/**
+ * Mount node bebas (v20, anak non-board halaman) ke `root` (ganti isinya): tanpa latar dan clip board, ukuran
+ * mengikuti node (angka atau hug). Posisi halaman (x/y) milik pemanggil — node dirender sebagai anak flow di
+ * pembungkus `data-lakar-root`. Mengembalikan elemen node (ber-`data-lakar-id`), seperti `mountBoardNode`.
+ */
+export function mountRootNode(node: ChildNode, root: HTMLElement, ctx: RenderContext = DEFAULT_CTX): HTMLElement {
+  const d = root.ownerDocument;
+  const wrap = d.createElement('div');
+  wrap.setAttribute('data-lakar-root', node.id);
+  applyDecls(wrap.style, [
+    ['position', 'relative'],
+    ['display', 'flex'],
+    ['flex-direction', 'column'],
+    ['align-items', 'flex-start'],
+    ['width', 'max-content'],
+    ['height', 'max-content'],
+    ['isolation', 'isolate'],
+  ]);
+  const { position: _position, x: _x, y: _y, ...flow } = node as ChildNode & { position?: unknown; x?: unknown; y?: unknown };
+  appendChildren(d, wrap, [flow as ChildNode], { layout: 'column', scrollY: 0 }, undefined, ctx);
+  const animated = compileAnimationCss(rootContainer(node), {
+    keyframes: ctx.keyframes,
+    presets: ctx.presets ?? {},
+    mode: ctx.animationMode ?? 'canvas',
+    ...(ctx.animationTimeMs !== undefined ? { timeMs: ctx.animationTimeMs } : {}),
+    ...(ctx.prototypeAnimations !== undefined ? { prototype: ctx.prototypeAnimations } : {}),
+  });
+  if (animated.css) {
+    const style = d.createElement('style');
+    style.setAttribute('data-lakar-animations', '');
+    style.textContent = animated.css;
+    root.replaceChildren(style, wrap);
+  } else root.replaceChildren(wrap);
+  return wrap.firstElementChild as HTMLElement;
+}
+
+/** Pembungkus semu node bebas untuk penelusur berbasis board (font, aset, ikon, animasi): satu anak = node itu. */
+export function rootContainer(node: ChildNode): BoardNode {
+  return { type: 'board', id: node.id, name: node.name, x: 0, y: 0, width: 0, height: 'hug', children: [node] } as unknown as BoardNode;
 }
 
 function appendChildren(
@@ -99,7 +153,10 @@ function renderChild(d: Document, n: ChildNode, parent: Parent, ctx: RenderConte
   }
   applyDecls(el.style, childLayoutDecls(n, parent.layout, { negativeGap }));
   // Efek bersama (termasuk text/icon) + geser scrollY parent di depan rotasi.
-  applyEffects(el.style, n, parent.scrollY, filters);
+  const perspective = (n.animations ?? [])
+    .map((a) => resolveAnimation(a, ctx.keyframes, ctx.presets ?? {})?.perspective)
+    .find((v): v is number => typeof v === 'number');
+  applyEffects(el.style, n, parent.scrollY, filters, perspective);
   return el;
 }
 
@@ -165,6 +222,22 @@ function renderText(d: Document, n: TextNode): HTMLElement {
   el.dataset.lakarText = '';
   // Satu keluarga terdaftar, tanpa generic fallback (cssFamily); sisanya dari css.ts.
   applyDecls(el.style, textDecls(n, cssFamily(textFont(n).family)));
-  el.textContent = n.content;
+  // v15: `runs` memecah content menjadi teks polos + <span> per rentang bergaya (urut, tak tumpang-tindih).
+  const runs = n.runs;
+  if (!runs?.length) {
+    el.textContent = n.content;
+    return el;
+  }
+  let pos = 0;
+  for (const run of runs) {
+    if (run.start > pos) el.appendChild(d.createTextNode(n.content.slice(pos, run.start)));
+    const span = d.createElement('span');
+    const fam = typeof run.style.family === 'string' ? cssFamily(run.style.family) : undefined;
+    applyDecls(span.style, textRunDecls(run.style, fam));
+    span.textContent = n.content.slice(run.start, run.start + run.length);
+    el.appendChild(span);
+    pos = run.start + run.length;
+  }
+  if (pos < n.content.length) el.appendChild(d.createTextNode(n.content.slice(pos)));
   return el;
 }

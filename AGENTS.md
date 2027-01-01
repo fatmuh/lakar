@@ -11,6 +11,7 @@ Lakar adalah alat desain berbasis AI.
 - **Viewer.** `packages/viewer` (Vite + React) disajikan `lakard` di `/app/`. Sejak 2026-11-21 viewer juga bisa mengedit langsung: file, folder, page, layer, export, dan restore. Aplikasi sengaja tidak punya kotak prompt.
 - **Desktop.** `apps/desktop` adalah Tauri v2. `lakard` berjalan sebagai sidecar (Node 26 dibundel + hasil `pnpm deploy`). Ada tray, single-instance, dan window chrome sendiri.
 - **Desain.** `design/lakar-ui.pen` adalah sumber kebenaran visual. File ini terenkripsi, jadi buka hanya dengan aplikasi Pencil (pen.dev) atau tool MCP Pencil. Jangan dibaca atau diubah sebagai teks.
+- **Cloud (private).** `services/api` + `services/sync` + `deploy/` dipindah ke repo private `fatmuh/lakar-cloud` (lisensi terpisah — repo ini MIT). Repo itu memasang repo ini sebagai git submodule `lakar/`; `@lakar/schema`/`@lakar/core` tetap di-resolve lewat workspace di sana. Klien cloud tetap di sini: viewer rooms/bridge, daemon `room-client.ts`, mcp `sync-client.ts`. Tes e2e yang menjalankan server sync sungguhan ikut pindah ke `tests/` di repo private.
 
 ## Perintah
 
@@ -32,7 +33,7 @@ pnpm lakard         # jalankan daemon (viewer: http://127.0.0.1:7466/app/)
   - Respons hanya boleh bertambah field. Pesan dan hint error boleh diperbaiki, dan tesnya diperbarui di PR yang sama.
   - Route baru diletakkan di bawah `/viewer/*` (lihat `packages/daemon/src/files.ts`). Perubahan yang memutus kompatibilitas butuh persetujuan Fatmuh.
 - **Model dokumen.** Spine `architecture-model-dokumen` (AD-1 sampai AD-17) mengikat semua epic `initiative-lakar-paper`:
-  - JSON bertipe dengan semantik CSS, tanpa HTML/CSS mentah;
+  - JSON bertipe dengan semantik CSS, tanpa HTML/CSS mentah. Satu pengecualian (disetujui 2026-12-31): `codePrototypes[].html`, yang hanya boleh dijalankan di iframe terisolasi (`packages/schema/src/code-prototype.ts`). `codePrototypes[].url` (aplikasi berjalan) dimuat lewat halaman wadah lakard (`packages/daemon/src/app-preview.ts`), jangan dibingkai langsung. Pesan dari aplikasinya (skrip sambungan `/viewer/app-bridge.js`, `buildAppBridge`) tidak tepercaya dan wajib lewat `parsePrototypeMessage`;
   - semua tulis lewat op `core`;
   - setiap perubahan skema menaikkan `schemaVersion` disertai migrasi.
 - **Arah dependensi.** `tests/dependency-direction.test.ts` melarang viewer bergantung pada `@lakar/core`, `@lakar/exec`, atau `@lakar/icons`. AD-17 mengizinkan viewer bergantung pada `render` dan `codegen`; `EDGES` diperluas saat paket itu dipakai. Tes yang perlu sandbox asli diletakkan di `tests/` dan mengimpor lewat path relatif ke `packages/*/src`.
@@ -52,6 +53,7 @@ pnpm lakard         # jalankan daemon (viewer: http://127.0.0.1:7466/app/)
 - **Sumber C7 dan juri.** Tidak ada di repo. CI memakai `LAKAR_C7_ALLOW_MISSING_SOURCES=1`.
 - **Release.**
   - `.github/workflows/release.yml`: tag `v*` membangun installer dan menerbitkannya. `workflow_dispatch` membangun saja, tetapi baru bisa dipicu setelah file workflow ada di `main`.
+  - `.github/workflows/nightly.yml`: tiap malam (01:00 WIB) + `workflow_dispatch` memanggil `release.yml` dengan `nightly: true` — build tip `dev` dan menerbitkan rilis pra-rilis `nightly-<ts>` baru (tag unik; repo mengaktifkan *immutable releases* sehingga tag bergulir mustahil — tag tak bisa dipindah/dihapus/dipakai ulang). Feed `latest.json` nightly di-push ke branch `nightly-feed` setelah rilis terbit, lalu rilis `nightly-*` lama dihapus. Pointer `latest` updater stabil tidak terpengaruh. Fitur baru masuk `dev` dulu, `main` hanya untuk rilis stabil bertag `v*`.
   - Untuk menguji release di branch lain, tambahkan trigger `push` sementara ke branch itu, lalu hapus lagi di commit berikutnya.
 - **Desktop.** `desktop-check.yml` menjalankan `cargo clippy -D warnings` dan `cargo test` untuk PR yang menyentuh `apps/desktop`.
 - **Viewer.** Viewer memakai satu stream `/viewer/events` per jendela lewat `activityHub` (`packages/viewer/src/activity.ts`). Jangan membuka `EventSource` sendiri, karena jumlah koneksi HTTP/1.1 per host terbatas.

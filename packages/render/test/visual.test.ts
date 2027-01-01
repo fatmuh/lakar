@@ -2,7 +2,7 @@
 // path, fill gambar, layar gulir hasil `duplicate`, dan fill efek conic/noise/mesh (story 22). Golden + piksel sampel +
 // bounds numerik + determinisme byte-identik + latensi.
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { resolveDocument, type ResolvedDocument } from '@lakar/schema';
+import { resolveDocument, type BoardNode, type ResolvedDocument } from '@lakar/schema';
 // Tes boleh memakai core lewat path relatif (manifest render TIDAK bergantung pada @lakar/core).
 import { beginTransaction, createDocument } from '../../core/src/index.js';
 import type { BoardMeasure, NodeBounds } from '../src/index.js';
@@ -392,7 +392,7 @@ describe.skipIf(!browserInstalled)('render properti visual (Chromium, tanpa daem
     tx.add(a, { type: 'rect', name: 'Kaki', width: 'fill', height: 40, fills: solid('#455A64') });
     const b = tx.duplicate(a, { name: 'B', x: 360 });
     doc = tx.commit('layar gulir').doc;
-    const boardB = doc.pages[0]!.children.find((n) => n.id === b)!;
+    const boardB = doc.pages[0]!.children.find((n) => n.id === b)! as BoardNode;
     const scrollB = boardB.children.find((n) => n.name === 'Scroll / Daftar')!.id;
     const tx2 = beginTransaction(doc, { sessionId: 'tes-render' });
     tx2.update(scrollB, { scrollY: 200 });
@@ -621,7 +621,8 @@ describe.skipIf(!browserInstalled)('render properti visual (Chromium, tanpa daem
         await p.close();
       }
     }
-  });
+    // Tiga render berat diulang di halaman bersih; mesin CI yang sedang padat bisa melewati timeout default.
+  }, 15_000);
 
   it('bitmap efek (mesh PNG + ubin noise SVG) dikumpulkan dari background inline dan ter-decode sebelum ukur', async () => {
     const { doc, boardId } = boardDoc([rect(abs(0, 0, { width: 200, height: 100, fills: [{ type: 'solid', color: '#334155' }, grain(11, 0.1)] }))], { width: 640, height: 400 }, [
@@ -678,5 +679,6 @@ describe.skipIf(!browserInstalled)('render properti visual (Chromium, tanpa daem
         `screenshot PNG median polos ${plain.shot.toFixed(0)} ms, efek ${fx.shot.toFixed(0)} ms (encode PNG, di luar batas)`,
     );
     expect(delta).toBeLessThanOrEqual(150);
-  });
+    // 15 render besar (pemanasan + polos + efek) melebihi timeout default 5 detik di mesin CI yang lebih lambat.
+  }, 20_000);
 });

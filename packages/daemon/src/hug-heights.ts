@@ -3,13 +3,13 @@
 // `measuredHeight`, `list_boards`, ukuran respons ekspor) memakai angka yang sama dengan render. Hanya memori.
 import { glyphScan } from '@lakar/check';
 import type { BoardMeasure, RenderPort } from '@lakar/ports';
-import { isHugBoard, type ResolvedDocument } from '@lakar/schema';
+import { isHugBoard, pageBoards, type ResolvedDocument } from '@lakar/schema';
 
 type Entry = { rev: number; heights: Map<string, number> };
 
 /** Board hug di dokumen (semua halaman). */
 export function hugBoardIds(doc: Pick<ResolvedDocument, 'pages'>): string[] {
-  return doc.pages.flatMap((p) => p.children.filter((b) => isHugBoard(b)).map((b) => b.id));
+  return doc.pages.flatMap((p) => pageBoards(p).filter((b) => isHugBoard(b)).map((b) => b.id));
 }
 
 export class HugHeights {
@@ -45,7 +45,7 @@ export class HugHeights {
     if (!missing.length) return have;
     const settled = await Promise.allSettled(
       missing.map((id) => {
-        const board = doc.pages.flatMap((p) => p.children).find((b) => b.id === id)!;
+        const board = doc.pages.flatMap((p) => pageBoards(p)).find((b) => b.id === id)!;
         return render.measure(doc, id, { allowGlyphs: glyphScan(board).allowGlyphs });
       }),
     );

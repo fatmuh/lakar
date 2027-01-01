@@ -1,0 +1,89 @@
+{
+  "schemaVersion": 19,
+  "id": "DocBkpts",
+  "rev": 1,
+  "tokens": {
+    "colors.bg": { "type": "color", "value": "#FFFFFF" },
+    "colors.text": { "type": "color", "value": "#111111" }
+  },
+  "pages": [
+    {
+      "id": "PageBkpt",
+      "name": "Responsive",
+      "children": [
+        {
+          "type": "board",
+          "id": "Base0001",
+          "name": "Home",
+          "x": 0,
+          "y": 0,
+          "width": 1440,
+          "height": 900,
+          "screen": "landing",
+          "fills": [{ "type": "solid", "color": { "$token": "colors.bg" } }],
+          "children": [
+            {
+              "type": "frame",
+              "id": "Hero0001",
+              "name": "Hero",
+              "x": 80,
+              "y": 80,
+              "width": 1280,
+              "height": 420,
+              "position": "absolute",
+              "layout": "row",
+              "gap": 32,
+              "padding": 32,
+              "fills": [{ "type": "solid", "color": "#F8FAFC" }],
+              "children": [
+                {
+                  "type": "text",
+                  "id": "Title001",
+                  "name": "Title",
+                  "content": "Responsive hero",
+                  "size": 56,
+                  "color": { "$token": "colors.text" }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "board",
+          "id": "Bp768001",
+          "name": "Home · Tablet",
+          "x": 1520,
+          "y": 0,
+          "width": 768,
+          "height": 900,
+          "screen": "app",
+          "breakpoint": {
+            "baseId": "Base0001",
+            "overrides": {
+              "Hero0001": { "layout": "column", "gap": 20, "padding": 24 },
+              "Title001": { "size": 44 }
+            }
+          },
+          "children": []
+        },
+        {
+          "type": "board",
+          "id": "Bp390001",
+          "name": "Home · Phone",
+          "x": 2360,
+          "y": 0,
+          "width": 390,
+          "height": 844,
+          "screen": "mobile",
+          "breakpoint": {
+            "baseId": "Base0001",
+            "overrides": {
+              "Title001": { "size": 32, "content": "Hero" }
+            }
+          },
+          "children": []
+        }
+      ]
+    }
+  ]
+}

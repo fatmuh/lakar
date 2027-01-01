@@ -1,6 +1,6 @@
 # Lakar: export-code
 
-Implementasikan desain sebagai kode (design → code). Baca bila pengguna meminta membangun web/aplikasi/proyek dari desain Lakar ("buatkan Next.js dari board ini", "convert design to code") atau mengekspor token saja. Jangan transkripsi manual dari `inspect` — `export_code` adalah generator deterministik yang berkasnya 1:1 dengan desain (layout, token, komponen), identik dengan dialog Export code di viewer.
+Implementasikan desain sebagai kode (design → code). Baca bila pengguna meminta membangun web/aplikasi/proyek dari desain Lakar ("buatkan Next.js dari board ini", "implementasikan ke aplikasi Flutter", "convert design to code") atau mengekspor token saja. Jangan transkripsi manual dari `inspect` — `export_code` adalah generator deterministik yang berkasnya 1:1 dengan desain (layout, token, komponen), identik dengan dialog Export code di viewer.
 
 ## Pipeline
 
@@ -34,6 +34,36 @@ export default function Page() { return <PricingCard />; }
 
 - **Vite + Tailwind v4**: `npm create vite@latest my-app -- --template react-ts`, `npm i -D tailwindcss @tailwindcss/vite`, tambahkan plugin `tailwindcss()` di `vite.config.ts`; `src/index.css` berisi dua `@import` yang sama.
 - **Tanpa Tailwind**: `target:'react-css'` → komponen + `*.module.css` + `tokens.css` (impor `tokens.css` di root). Mode gelap dialihkan dengan atribut `data-theme="dark"` pada `<html>`.
+
+## Scaffold: Flutter
+
+`export_code {id, target:'flutter'}` → `<nama>.dart` (StatelessWidget 1:1 dengan board), `lakar_tokens.dart` (`LakarTokens` per mode + `LakarTheme`; hanya `flutter/widgets.dart`, jadi cocok untuk proyek `material_ui` maupun `flutter/material`), dan `lakar_support.dart` bila dipakai (gradien CSS, constraints `LakarPinned`, frame gulir `LakarScroll`, layout grid `LakarGrid`). Target Flutter stable 3.50+.
+
+```text
+flutter pub add flutter_svg            # path & ikon (SvgPicture.string)
+# taruh semua berkas export bersama → lib/lakar/
+# salin <bundle.dir>/fonts dan <bundle.dir>/assets → akar proyek (sejajar pubspec.yaml)
+# gabungkan bundle.pubspec (flutter: fonts/assets) ke pubspec.yaml
+```
+
+Respons `export_code` flutter memuat `bundle`: font registry yang dipakai teks (TTF, semua mode token) dan gambar yang dirujuk, ditulis daemon ke folder di disk. Tanpa font itu Flutter memakai font sistem dan metrik teks tidak lagi 1:1. Baca warning `font-not-bundled` (keluarga di luar registry), `font-subset-glyphs` (karakter di luar subset latin), dan `asset-missing`.
+
+```text
+// lib/main.dart
+MaterialApp(
+  builder: (context, child) => LakarTheme(
+    tokens: MediaQuery.platformBrightnessOf(context) == Brightness.dark ? LakarTokens.dark : LakarTokens.light,
+    child: child!,
+  ),
+  home: const Scaffold(body: Beranda()),
+);
+```
+
+- Board bermode non-default memasang mode itu sendiri (`LakarTheme`); widget lain membaca `LakarTokens.of(context)` (tanpa `LakarTheme` → mode default).
+- Teks hasil export memutus gaya teks leluhur (`DefaultTextStyle` netral di akar), jadi tema Material aplikasi tidak mengubah metrik teks.
+- Teks ber-lineHeight dengan font registry dibungkus `Transform.translate` kecil (paint saja) agar baseline-nya sama dengan render Chromium yang membulatkan metrik font; jangan dihapus.
+- Master → `components/<nama>.dart` (parameter `String`/`bool`/enum, slot `List<Widget>?`); instance dengan override yang tidak bisa dinyatakan parameter di-inline (`instance-inlined`). Baca `flutter-approximated` sebelum mengklaim 1:1.
+- Ukuran board tetap: untuk layar penuh, bungkus dengan `FittedBox` atau ubah board menjadi lebar `fill` di desain.
 
 ## Aturan
 

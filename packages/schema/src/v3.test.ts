@@ -13,6 +13,7 @@ import {
   resolveTokens,
   tokenSlot,
   type LakarDocument as Doc,
+  type ResolvedBoardNode,
 } from './index.js';
 
 const board = (id: string, extra: Record<string, unknown> = {}, children: unknown[] = []) => ({
@@ -46,11 +47,11 @@ const err = (fn: () => unknown): LakarError => {
   }
   return expect.unreachable('seharusnya melempar') as never;
 };
-const bgOf = (d: ReturnType<typeof resolveTokens>, i: number) => (d.pages[0]!.children[i]!.fills![0] as { color: string }).color;
+const bgOf = (d: ReturnType<typeof resolveTokens>, i: number) => ((d.pages[0]!.children[i] as ResolvedBoardNode).fills![0] as { color: string }).color;
 
 describe('skema v3: token bertipe', () => {
-  it('SCHEMA_VERSION 10 (v3 + grid + komponen + vektor + tag + hug board + wrap + komentar) dan urutan TOKEN_TYPES tetap', () => {
-    expect(SCHEMA_VERSION).toBe(10);
+  it('SCHEMA_VERSION 24 (v3 + … + variant set + animasi) dan urutan TOKEN_TYPES tetap', () => {
+    expect(SCHEMA_VERSION).toBe(24);
     expect(TOKEN_TYPES).toEqual(['color', 'radius', 'spacing', 'container', 'breakpoint', 'fontFamily', 'fontWeight', 'fontSize', 'lineHeight', 'letterSpacing']);
   });
 
@@ -232,7 +233,7 @@ describe('resolveTokens v3', () => {
       ]),
       tokens: { r: { type: 'radius', value: 4 }, c: { type: 'container', value: 960 }, s: { type: 'spacing', value: 8 } },
     });
-    expect(resolveTokens(d).pages[0]!.children[0]!.children[0]).toMatchObject({ padding: 4, maxWidth: 960, radius: 8 });
+    expect((resolveTokens(d).pages[0]!.children[0] as ResolvedBoardNode).children[0]).toMatchObject({ padding: 4, maxWidth: 960, radius: 8 });
   });
 
   it('fontSize di slot size icon ditolak; spacing di size text ditolak', () => {

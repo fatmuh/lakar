@@ -5,44 +5,58 @@
 // pratinjau lokal (gaya DOM sementara + overlay); satu `onCommit(ops)` di akhir gestur (AD-7). Escape membatalkan.
 // Sesudah commit pratinjau ditahan sampai board tersentuh di-mount ulang dari rev baru (tanpa lompat balik).
 // Hanya mouse/pen: pointer sentuh tidak masuk ke sini (Canvas mempertahankan pan/pinch/tap lama).
+import { copyName, layerNamer } from './layerNames.js';
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject } from 'react';
 import { findBoard } from '@lakar/render';
+import { findRoot } from '@lakar/schema';
 import type { DocOp, ResolvedDocument } from '@lakar/schema';
 import {
   boxFrom,
   committedBox,
-  dropContainer,
   HANDLES,
   hitPath,
   indexGeo,
+  isPageRoot,
+  lockAxis,
+  marqueeNested,
   marqueeSelect,
   moveOps,
+  normAngle,
   pickTarget,
   posBadge,
   reorderHint,
-  reorderTarget,
+  duplicateOps,
+  hugOps,
+  duplicateTarget,
+  reparentOps,
+  reparentPlan,
   resizeBox,
+  resizeBoxMod,
   resizeOp,
+  rotateDelta,
   scaleBox,
+  SECTION_PAD,
+  sectionDrop,
+  sectionRegions,
   sizeBadge,
   toggleSelection,
   unionBox,
   type Box,
+  type DropPlan,
   type GeoNode,
   type Handle,
   type Point,
-  type ReorderTarget,
 } from './gesture';
 import { normalizeEditedText, textEditPlan } from './editActions';
 import { measure, SNAP_TOLERANCE_PX, snapCandidates, snapMove, snapResize, type Guide, type Measure, type Snap } from './snap';
 import { heldStatus, rebaseNodes, rebaseReorderNode, rebaseResize } from './liveChanges';
 import { Icon } from './icons';
-import { liveElement, measureBoard, pageGeometry } from './liveGeometry';
+import { liveElement, measureBoard, measureRoot, pageGeometry } from './liveGeometry';
 import { CLICK_SLOP } from './sheet';
 import { instanceRootOf, isComposite, type ComponentInfo } from './componentModel';
 import type { Camera } from './viewState';
 
-export type EditBoard = { id: string; name: string; x: number; y: number; width: number; height: number };
+export type EditBoard = { id: string; name: string; x: number; y: number; width: number; height: number; section?: string | undefined; free?: string | undefined };
 
 /** Pengubah gaya sementara: nilai asli tiap properti disimpan sekali, `restore` mengembalikan semuanya. */
 function styleSaver() {
@@ -66,17 +80,28 @@ type Saver = ReturnType<typeof styleSaver>;
 type Base = { pointer: number; c0: Point; p0: Point; moved: boolean; mounts?: Record<string, number> };
 type Gesture =
   | (Base & { kind: 'press'; picked: GeoNode; ids: string[]; collapse: string | undefined })
-  | (Base & { kind: 'marquee'; p: Point; picked: GeoNode | undefined; candidates: GeoNode[]; base: string[]; shift: boolean })
-  | (Base & { kind: 'move'; d: Point; nodes: GeoNode[]; saver: Saver; snap?: Snap })
-  | (Base & { kind: 'reorder'; p: Point; node: GeoNode; container: GeoNode | undefined; target: ReorderTarget | undefined; saver: Saver; ghost: HTMLElement | undefined })
-  | (Base & { kind: 'resize'; handle: Handle; members: GeoNode[]; from: Box; to: Box; saver: Saver; p?: Point; snap?: Snap });
+  | (Base & { kind: 'marquee'; p: Point; picked: GeoNode | undefined; candidates: GeoNode[]; base: string[]; shift: boolean; nested: boolean })
+  | (Base & { kind: 'move'; d: Point; nodes: GeoNode[]; saver: Saver; snap?: Snap; p?: Point; plan?: DropPlan; ghosts?: Ghost[] })
+  | (Base & { kind: 'reorder'; p: Point; node: GeoNode; plan: DropPlan; saver: Saver; ghost: HTMLElement | undefined; /** Alt ditahan: duplikat (asli tidak diredupkan). */ alt?: boolean })
+  | (Base & { kind: 'resize'; handle: Handle; members: GeoNode[]; from: Box; to: Box; saver: Saver; p?: Point; snap?: Snap })
+  /** Putar (Figma: tarik di luar sudut seleksi): Δ derajat terhadap rotasi tersimpan tiap anggota, di sekitar pusatnya. */
+  | (Base & { kind: 'rotate'; members: GeoNode[]; center: Point; a0: number; delta: number; saver: Saver; p?: Point });
 
 /**
  * Pratinjau yang ditahan sesudah commit (agen-di-canvas story 3): berlaku sampai setiap board tersentuh di-mount dari
  * dokumen ber-rev ≥ `rev` commit (`heldStatus`). Mount ulang dari rev lebih lama (commit agen tiba duluan) →
  * `apply` menerapkan ulang pratinjau ke DOM baru lewat `extra` (hanya elemen di shadow root, bukan host).
  */
-type Held = { key: number; mounts: Record<string, number>; boxes: Map<string, Box>; saver: Saver; rev?: number; apply: (s: Saver) => void; extra?: Saver };
+/**
+ * `awaitNew`: duplikat akar halaman (node bebas v20). Akar asli tidak berubah sehingga tidak di-mount ulang; pratinjau
+ * dilepas begitu dokumen mencapai rev commit dan setiap akar halaman baru (salinan, id di luar `awaitNew`) ter-mount.
+ */
+type Held = { key: number; mounts: Record<string, number>; boxes: Map<string, Box>; saver: Saver; rev?: number; apply: (s: Saver) => void; extra?: Saver; ghosts?: Ghost[]; awaitNew?: ReadonlySet<string> };
+/** Salinan visual node asli di posisi awal selama Alt+drag (duplikat ala Figma): asli tampak diam, salinan bergerak. */
+type Ghost = { el: HTMLElement; box: Box };
+/** Modifier aktif sebuah langkah gestur (pointer atau keyboard): Shift = kunci sumbu/rasio, Alt = duplikat/dari tengah. */
+type Mods = { shift: boolean; alt: boolean };
+const dropGhosts = (gs: readonly Ghost[] | undefined) => gs?.forEach((g) => g.el.remove());
 let heldSeq = 0;
 
 /** Jarak waktu maksimal dua tekan sebagai dobel-klik. */
@@ -100,7 +125,17 @@ export function useCanvasEdit({
   onEnterPath,
   pathEditing,
   measuring,
+  spaceHeld,
+  onDuplicate,
+  externalHover,
+  peerSelections,
 }: {
+  /** Seleksi peer room lain (ala Figma): outline + tag nama warna peer; tidak bisa diklik. `locks` = node yang sedang diedit peer. */
+  peerSelections?: readonly { key: string; name: string; color: string; ids: readonly string[]; locks?: readonly string[] }[] | undefined;
+  /** Sorotan dari luar canvas (hover baris Layers): digambar seperti hover canvas bila layer itu tidak terpilih. */
+  externalHover?: string | undefined;
+  /** Commit Alt+drag (op `duplicate` ber-`ref` dup0…): salinan terpilih sesudah sukses; rev commit atau undefined. */
+  onDuplicate?: ((ops: DocOp[], description: string) => Promise<number | undefined>) | undefined;
   /** Info komponen dokumen tersimpan terkini (epic komponen story 4): penanda master/instance, tag, breadcrumb. */
   components?: ComponentInfo | undefined;
   /** Label "Pasted · nama" di bawah node hasil paste HTML (desain rkIyP Pasted Tag), selama node itu terpilih. */
@@ -111,6 +146,8 @@ export function useCanvasEdit({
   pathEditing?: boolean | undefined;
   /** Alt ditahan (desain bagian 11 "Measure distance"): hover node lain menggambar pengukur jarak ke seleksi. */
   measuring?: boolean | undefined;
+  /** Space ditahan di tengah gestur geser (§D): reparent dua arah ditekan — node tetap di parent lama. */
+  spaceHeld?: boolean | undefined;
   section: RefObject<HTMLElement | null>;
   cam: Camera;
   boards: readonly EditBoard[];
@@ -147,11 +184,15 @@ export function useCanvasEdit({
   const [held, setHeldState] = useState<Held | null>(null);
   const heldRef = useRef<Held | null>(null);
   const setHeld = useCallback((h: Held | null) => {
+    const old = heldRef.current;
+    if (old?.ghosts && old.ghosts !== h?.ghosts) dropGhosts(old.ghosts);
     heldRef.current = h;
     setHeldState(h);
   }, []);
   const [hover, setHover] = useState<string | undefined>(undefined);
   const lastDown = useRef<{ t: number; x: number; y: number } | undefined>(undefined);
+  /** Tekan handle terakhir (dobel-klik handle auto layout → Hug). */
+  const lastHandle = useRef<{ t: number; x: number; y: number; handle: Handle } | undefined>(undefined);
   /** `startTextEdit` render terakhir (dipanggil tertunda dari dobel-klik). */
   const startTextRef = useRef<(id: string) => boolean>(() => false);
 
@@ -173,7 +214,10 @@ export function useCanvasEdit({
       if (!c || c.key !== key || c.kinds !== kindsKey) {
         const host = hosts.current.get(b.id);
         const rb = findBoard(doc, b.id);
-        c = { key, kinds: kindsKey, geo: host && rb && n > 0 ? measureBoard(host, rb, { x: b.x, y: b.y }, kinds) : undefined };
+        // Node bebas (v20): akar halaman non-board, diukur dari pembungkus `mountRootNode`.
+        const fr = rb ? undefined : findRoot(doc, b.id)?.root;
+        const geo = host && n > 0 ? (rb ? measureBoard(host, rb, { x: b.x, y: b.y }, kinds) : fr && fr.type !== 'board' ? measureRoot(host, fr, { x: b.x, y: b.y }, kinds) : undefined) : undefined;
+        c = { key, kinds: kindsKey, geo };
         cache.current.set(b.id, c);
       }
       return c.geo;
@@ -194,12 +238,13 @@ export function useCanvasEdit({
 
   const endGhost = (g: Gesture | null) => {
     if (g?.kind === 'reorder') g.ghost?.remove();
+    if (g?.kind === 'move') dropGhosts(g.ghosts);
   };
   /** Batalkan gestur: pratinjau dipulihkan, tanpa request. */
   const cancel = useCallback(() => {
     const g = gRef.current;
     if (!g) return false;
-    if (g.kind === 'move' || g.kind === 'reorder' || g.kind === 'resize') g.saver.restore();
+    if (g.kind === 'move' || g.kind === 'reorder' || g.kind === 'resize' || g.kind === 'rotate') g.saver.restore();
     endGhost(g);
     setGesture(null);
     return true;
@@ -214,7 +259,13 @@ export function useCanvasEdit({
     if (g?.mounts && Object.entries(g.mounts).some(([b, n]) => (mounts[b] ?? 0) !== n)) rebase(g);
     const h = heldRef.current;
     if (!h) return;
-    const status = heldStatus(h, mounts, mountRevs.current, new Set(boards.map((b) => b.id)));
+    let status = heldStatus(h, mounts, mountRevs.current, new Set(boards.map((b) => b.id)));
+    if (h.awaitNew && status === 'release') {
+      // Salinan akar halaman: tunggu rev commit di dokumen dan mount akar baru (bukan mount ulang akar asli).
+      const known = h.awaitNew;
+      const ready = h.rev !== undefined && (doc?.rev ?? -1) >= h.rev && boards.every((b) => known.has(b.id) || (mountRevs.current[b.id] ?? -1) >= h.rev!);
+      if (!ready) status = 'keep';
+    }
     if (status === 'release') {
       h.extra?.restore();
       setHeld(null);
@@ -224,7 +275,7 @@ export function useCanvasEdit({
       h.apply(extra);
       setHeld({ ...h, extra, mounts: Object.fromEntries(Object.keys(h.mounts).map((b) => [b, mounts[b] ?? 0])) });
     }
-  }, [mounts, boards, held]);
+  }, [mounts, boards, held, doc?.rev]);
   useEffect(() => () => void cancel(), [cancel]);
 
   const mountsOf = (ids: readonly string[]): Record<string, number> => {
@@ -240,16 +291,21 @@ export function useCanvasEdit({
    * Commit satu gestur; pratinjau ditahan sampai board tersentuh di-mount dari rev commit (`apply` menerapkannya ulang
    * bila mount lebih lama tiba lebih dulu), dipulihkan bila gagal.
    */
-  const commit = (ops: DocOp[], description: string, ids: readonly string[], boxes: Map<string, Box>, saver: Saver, apply: (s: Saver) => void) => {
-    if (!ops.length || !onCommit) {
+  const commit = (ops: DocOp[], description: string, ids: readonly string[], boxes: Map<string, Box>, saver: Saver, apply: (s: Saver) => void, opts: { fn?: typeof onCommit; ghosts?: Ghost[]; awaitNew?: boolean; /** Node yang root-nya ditunggu mount ulang (menggantikan `ids` ∩ op). */ track?: readonly string[] } = {}) => {
+    const fn = opts.fn ?? onCommit;
+    if (!ops.length || !fn) {
       saver.restore();
+      dropGhosts(opts.ghosts);
       return;
     }
     // Hanya board yang benar-benar diubah op (anggota tanpa op tidak memicu mount ulang).
     const opIds = new Set(ops.flatMap((o) => ('id' in o ? [o.id] : [])));
     const key = ++heldSeq;
-    setHeld({ key, mounts: mountsOf(ids.filter((id) => opIds.has(id))), boxes, saver, apply });
-    void onCommit(ops, description).then((rev) => {
+    // Duplikat akar halaman: akar asli tidak ditunggu (tidak di-mount ulang) — lihat `Held.awaitNew`.
+    const tracked = opts.track ?? ids.filter((id) => opIds.has(id) && !(opts.awaitNew && index.get(id) && isPageRoot(index.get(id)!)));
+    const awaitNew = opts.awaitNew ? new Set(boards.map((b) => b.id)) : undefined;
+    setHeld({ key, mounts: mountsOf(tracked), boxes, saver, apply, ...(opts.ghosts ? { ghosts: opts.ghosts } : {}), ...(awaitNew ? { awaitNew } : {}) });
+    void fn(ops, description).then((rev) => {
       const cur = heldRef.current;
       if (rev !== undefined) {
         if (cur?.key === key) setHeld({ ...cur, rev });
@@ -259,7 +315,7 @@ export function useCanvasEdit({
       if (cur?.key === key) {
         cur.extra?.restore();
         setHeld(null);
-      }
+      } else dropGhosts(opts.ghosts);
     });
   };
 
@@ -289,7 +345,7 @@ export function useCanvasEdit({
         if (!node) break;
         g.saver.restore();
         const saver = styleSaver();
-        dimNode(node.id, saver);
+        if (!g.alt) dimNode(node.id, saver);
         setGesture(updateReorder({ ...g, node, saver, mounts: mountsOf([node.id]) }, g.p));
         return;
       }
@@ -343,10 +399,11 @@ export function useCanvasEdit({
         section.current.appendChild(ghost);
         dimNode(single.id, saver);
       }
-      setGesture(updateReorder({ ...base, kind: 'reorder', p, node: single, container: undefined, target: undefined, saver, ghost, mounts: mountsOf([single.id]) }, p));
+      setGesture(updateReorder({ ...base, kind: 'reorder', p, node: single, plan: { kind: 'none' }, saver, ghost, mounts: mountsOf([single.id]) }, p));
       return;
     }
-    const movable = nodes.filter((n) => n.absolute);
+    // Isi instance (alamat komposit) tidak ikut gestur geser: hanya di-update lewat override (AD-12).
+    const movable = nodes.filter((n) => n.absolute && !isComposite(n.id));
     if (!movable.length) {
       setGesture(null);
       return;
@@ -354,24 +411,52 @@ export function useCanvasEdit({
     setGesture({ ...base, kind: 'move', d: { x: 0, y: 0 }, nodes: movable, saver: styleSaver(), mounts: mountsOf(movable.map((n) => n.id)) });
   };
 
+  /** Rencana drop `node` pada titik `p` dengan delta `d` (§D): reparent by-size; Space menekannya dua arah. */
+  // Akar yang diseret (node bebas) ikut bergerak di bawah pointer: jalur hit tanpa dirinya supaya board di bawahnya terbaca.
+  const dropPlanFor = (node: GeoNode, p: Point, d: Point): DropPlan =>
+    reparentPlan(hitPath(isPageRoot(node) ? geo.filter((r) => r.id !== node.id) : geo, p), node, { x: node.box.x + d.x, y: node.box.y + d.y, w: node.box.w, h: node.box.h }, p, spaceHeld);
+
+  /** Rencana reparent gestur move: hanya node tunggal non-board (reparent multi-seleksi ditunda); stay/none → tanpa rencana. */
+  const moveDropPlan = (g: Gesture & { kind: 'move' }, p: Point, d: Point): DropPlan | undefined => {
+    const single = g.nodes.length === 1 ? g.nodes[0]! : undefined;
+    if (!single || single.type === 'board') return undefined;
+    const plan = dropPlanFor(single, p, d);
+    return plan.kind === 'stay' || plan.kind === 'none' ? undefined : plan;
+  };
+
   const updateReorder = (g: Gesture & { kind: 'reorder' }, p: Point): Gesture => {
-    const path = hitPath(geo, p);
-    const parent = g.node.parentId ? index.get(g.node.parentId) : undefined;
-    const container = dropContainer(path, g.node.id) ?? (parent && (parent.layout === 'row' || parent.layout === 'column') ? parent : undefined);
-    const target = container ? reorderTarget(container, g.node, p) : undefined;
-    if (g.ghost) placeGhost(g.ghost, g.node.box, { x: p.x - g.p0.x, y: p.y - g.p0.y }, cam);
-    return { ...g, p, container, target };
+    const d = { x: p.x - g.p0.x, y: p.y - g.p0.y };
+    if (g.ghost) placeGhost(g.ghost, g.node.box, d, cam);
+    const plan = dropPlanFor(g.node, p, d);
+    // Alt (duplikat): bar sisip dihitung dengan aslinya tetap di tempat.
+    return { ...g, p, plan: g.alt && plan.kind === 'flow' ? { ...plan, target: duplicateTarget(plan.container, p) } : plan };
+  };
+  /** Alt di gestur reorder: asli tampil utuh (duplikat) ↔ diredupkan (pindah). */
+  const setReorderAlt = (g: Gesture & { kind: 'reorder' }, alt: boolean): Gesture & { kind: 'reorder' } => {
+    if (!onDuplicate || alt === (g.alt ?? false)) return g;
+    if (alt) g.saver.restore();
+    else dimNode(g.node.id, g.saver);
+    return { ...g, alt };
   };
 
   /** Pratinjau geser: elemen node absolute digeser lewat left/top (satuan board), board lewat kotak override. */
   const previewMove = (nodes: readonly GeoNode[], d: Point, saver: Saver) => {
     for (const n of nodes) {
-      if (n.type === 'board') continue;
+      // Akar halaman (board, node bebas): host-nya digeser lewat kotak override, bukan left/top elemen.
+      if (isPageRoot(n)) continue;
       const host = hostOf(n.id);
       const el = host && liveElement(host, n.id);
       if (!el) continue;
       saver.set(el, 'left', `${n.x + d.x}px`);
       saver.set(el, 'top', `${n.y + d.y}px`);
+    }
+  };
+  /** Pratinjau putar: properti CSS `rotate` (dikomposisi sebelum `transform` node, pusat transform-origin 50%). */
+  const previewRotate = (members: readonly GeoNode[], delta: number, s: Saver) => {
+    for (const n of members) {
+      const host = hostOf(n.id);
+      const el = host && liveElement(host, n.id);
+      if (el) s.set(el, 'rotate', `${delta}deg`);
     }
   };
   /** `withHost` false: hanya elemen di shadow root (penerapan ulang pratinjau tertahan; host milik React). */
@@ -385,7 +470,8 @@ export function useCanvasEdit({
       s.set(el, 'height', `${b.h}px`);
       if (n.type !== 'board') {
         s.set(el, 'flex', '0 0 auto');
-        if (n.absolute) {
+        // Node bebas: elemen anak flow pembungkus root (tanpa left/top); host ikut ukuran isinya.
+        if (n.absolute && !isPageRoot(n)) {
           s.set(el, 'left', `${n.x + b.x - n.box.x}px`);
           s.set(el, 'top', `${n.y + b.y - n.box.y}px`);
           s.set(el, 'right', 'auto');
@@ -407,7 +493,7 @@ export function useCanvasEdit({
   const boardBox = (id: string): Box | undefined => previewBoxes.get(id) ?? held?.boxes.get(id);
 
   /** Kandidat marquee dari geometri terkini (board bisa di-mount ulang oleh agen selama marquee): overlay = hasil lepas. */
-  const marqueeCandidates = (g: { picked: GeoNode | undefined }): GeoNode[] => (g.picked ? (index.get(g.picked.id)?.children ?? []) : geo);
+  const marqueeCandidates = (g: { picked: GeoNode | undefined; nested?: boolean }): GeoNode[] => (g.nested ? geo : g.picked ? (index.get(g.picked.id)?.children ?? []) : geo);
 
   const onPointerDown = (e: ReactPointerEvent<HTMLElement>): boolean => {
     if (!active) return false;
@@ -417,6 +503,30 @@ export function useCanvasEdit({
     const base = { pointer: e.pointerId, c0, p0: p, moved: false };
     const sel = selection.filter((id) => index.has(id));
     const handle = target.closest<HTMLElement>('[data-handle]')?.dataset.handle as Handle | undefined;
+    // Dobel-klik handle/sisi auto layout (paritas Figma): sumbu handle itu jadi Hug — frame membungkus anak terluar.
+    const lastH = lastHandle.current;
+    const doubleHandle = handle !== undefined && lastH !== undefined && lastH.handle === handle && e.timeStamp - lastH.t <= DOUBLE_MS && Math.hypot(e.clientX - lastH.x, e.clientY - lastH.y) <= 6;
+    lastHandle.current = handle && !doubleHandle ? { t: e.timeStamp, x: e.clientX, y: e.clientY, handle } : undefined;
+    if (doubleHandle && canEdit && sel.length === 1) {
+      const ops = hugOps(index.get(sel[0]!), handle);
+      if (ops.length && onCommitRef.current) {
+        cancel();
+        void onCommitRef.current(ops, `Hug contents of ${index.get(sel[0]!)!.name}`);
+        return true;
+      }
+    }
+    // Zona putar di luar sudut seleksi: anggota diputar di tempat (properti CSS `rotate` sebagai pratinjau, menumpuk
+    // di atas transform node sehingga flip/rotasi tersimpan tetap; commit = rotation + Δ).
+    if (target.closest('[data-rotate]') && canEdit && sel.length) {
+      const members = topMost(sel).filter((n) => n.type !== 'board' && !n.id.includes('/'));
+      const ub = unionBox(members.map((n) => n.box));
+      if (ub && members.length) {
+        const center = { x: ub.x + ub.w / 2, y: ub.y + ub.h / 2 };
+        const a0 = (Math.atan2(p.y - center.y, p.x - center.x) * 180) / Math.PI;
+        setGesture({ ...base, kind: 'rotate', members, center, a0, delta: 0, saver: styleSaver(), mounts: mountsOf(members.map((n) => n.id)) });
+        return true;
+      }
+    }
     if (handle && canEdit && sel.length) {
       const members = topMost(sel);
       const from = unionBox(members.map((n) => n.box));
@@ -452,8 +562,11 @@ export function useCanvasEdit({
         return true;
       }
     }
-    if (!picked || (picked.type === 'board' && !selSet.has(picked.id) && !labelId)) {
-      setGesture({ ...base, kind: 'marquee', p, picked, candidates: picked ? picked.children : geo, base: e.shiftKey ? [...selection] : [], shift: e.shiftKey });
+    // Ctrl+drag (§D marquee modifiers) = marquee bersarang di seluruh halaman: kandidatnya semua board, bukan node
+    // yang diklik — Ctrl+klik tanpa gerak tetap memilih node terdalam lewat jalur klik marquee di pointerup.
+    const nested = e.ctrlKey || e.metaKey;
+    if (!picked || (picked.type === 'board' && !selSet.has(picked.id) && !labelId) || (nested && !labelId)) {
+      setGesture({ ...base, kind: 'marquee', p, picked, candidates: nested ? geo : (picked ? picked.children : geo), base: e.shiftKey ? [...selection] : [], shift: e.shiftKey, nested });
       return true;
     }
     let ids: string[];
@@ -473,16 +586,24 @@ export function useCanvasEdit({
     return true;
   };
 
+  /** Posisi hover terakhir (tanpa tombol): menahan Ctrl/⌘ menghitung ulang hover di sini tanpa gerak pointer. */
+  const hoverPos = useRef<{ x: number; y: number; ui: boolean } | undefined>(undefined);
+  /** Hover (desain "Hover Outline"): target klik di bawah kursor; `deep` (Ctrl/⌘ ditahan) = layer terdalam, paritas Figma. */
+  const hoverAt = (clientX: number, clientY: number, ui: boolean, deep: boolean) => {
+    const p = toPage(clientX, clientY);
+    const scope = new Set(selection.flatMap((id) => index.get(id)?.parentId ?? []));
+    const t = ui ? undefined : pickTarget(hitPath(geo, p), new Set(selection), scope, deep ? 'deep' : 'scope');
+    const id = t && !selection.includes(t.id) ? t.id : undefined;
+    if (id !== hover) setHover(id);
+  };
   const onPointerMove = (e: ReactPointerEvent<HTMLElement>): boolean => {
     const g = gRef.current;
     if (!g) {
       // Hover (desain "Hover Outline"): target klik di bawah kursor.
       if (active && hoverable && e.pointerType !== 'touch' && e.buttons === 0) {
-        const p = toPage(e.clientX, e.clientY);
-        const scope = new Set(selection.flatMap((id) => index.get(id)?.parentId ?? []));
-        const t = (e.target as HTMLElement).closest('.canvas-overlay-ui, [data-handle]') ? undefined : pickTarget(hitPath(geo, p), new Set(selection), scope, e.ctrlKey || e.metaKey ? 'deep' : 'scope');
-        const id = t && !selection.includes(t.id) ? t.id : undefined;
-        if (id !== hover) setHover(id);
+        const ui = (e.target as HTMLElement).closest('.canvas-overlay-ui, [data-handle], [data-rotate]') !== null;
+        hoverPos.current = { x: e.clientX, y: e.clientY, ui };
+        hoverAt(e.clientX, e.clientY, ui, e.ctrlKey || e.metaKey);
       }
       return false;
     }
@@ -491,41 +612,93 @@ export function useCanvasEdit({
     const p = toPage(e.clientX, e.clientY);
     const moved = g.moved || Math.hypot(e.clientX - g.c0.x, e.clientY - g.c0.y) > CLICK_SLOP;
     if (!moved) return true;
+    step(g, p, { shift: e.shiftKey, alt: e.altKey });
+    return true;
+  };
+
+  /** Salinan visual node (bukan board) di posisi awal: Alt+drag menampilkan asli tetap di tempat. */
+  const makeGhosts = (nodes: readonly GeoNode[]): Ghost[] => {
+    const out: Ghost[] = [];
+    for (const n of nodes) {
+      if (n.type === 'board') continue;
+      const host = hostOf(n.id);
+      const el = host && liveElement(host, n.id);
+      if (!el || !section.current) continue;
+      const ghost = dragGhost(el, n.box);
+      ghost.classList.add('edit-dup-ghost');
+      section.current.appendChild(ghost);
+      placeGhost(ghost, n.box, { x: 0, y: 0 }, cam);
+      out.push({ el: ghost, box: n.box });
+    }
+    return out;
+  };
+
+  /** Satu langkah gestur di titik halaman `p` dengan modifier `mods` (dari pointermove atau Shift/Alt di keyboard). */
+  const step = (g: Gesture, p: Point, mods: Mods) => {
     switch (g.kind) {
       case 'press':
-        if (canEdit && g.ids.includes(g.picked.id)) startDrag(g, p);
-        else setGesture({ ...g, moved: true });
+        if (canEdit && g.ids.includes(g.picked.id)) {
+          startDrag(g, p);
+          // Langkah pertama langsung diterapkan di titik ini (tanpa satu frame tertahan), modifier ikut berlaku.
+          const next = gRef.current;
+          if (next?.kind === 'move') step(next, p, mods);
+        } else setGesture({ ...g, moved: true });
         break;
       case 'marquee':
         setGesture({ ...g, moved: true, p });
         break;
       case 'move': {
         let d = { x: p.x - g.p0.x, y: p.y - g.p0.y };
+        // Shift (Figma): gerak terkunci ke sumbu dominan; snap hanya pada sumbu itu.
+        const lock = mods.shift ? lockAxis(d) : undefined;
+        if (lock) d = lock.d;
         // Snapping (desain bagian 11): union box node pada posisi kandidat menempel ke saudara/parent/board.
         const moved = unionBox(g.nodes.map((n) => ({ ...n.box, x: n.box.x + d.x, y: n.box.y + d.y })));
         let snap: Snap | undefined;
         if (moved) {
           snap = snapMove(moved, snapCandidates(g.nodes, index), SNAP_TOLERANCE_PX / cam.z);
-          d = { x: d.x + snap.dx, y: d.y + snap.dy };
+          d = { x: lock?.axis === 'y' ? d.x : d.x + snap.dx, y: lock?.axis === 'x' ? d.y : d.y + snap.dy };
+        }
+        // Alt (Figma): duplikat — salinan visual asli tetap di posisi awal selama Alt ditahan.
+        let ghosts = g.ghosts;
+        if (mods.alt && onDuplicate && !ghosts) ghosts = makeGhosts(g.nodes);
+        else if (!mods.alt && ghosts) {
+          dropGhosts(ghosts);
+          ghosts = undefined;
         }
         previewMove(g.nodes, d, g.saver);
-        setGesture({ ...g, d, snap });
+        // Duplikat tidak di-reparent (salinan tetap di parent asli).
+        setGesture({ ...g, d, snap, p, plan: ghosts ? undefined : moveDropPlan(g, p, d), ghosts });
         break;
       }
       case 'reorder':
-        setGesture(updateReorder(g, p));
+        setGesture(updateReorder(setReorderAlt(g, mods.alt), p));
         break;
+      case 'rotate': {
+        const delta = rotateDelta(g.center, g.a0, p, g.members.length === 1 ? (g.members[0]!.rotation ?? 0) : 0, mods.shift);
+        previewRotate(g.members, delta, g.saver);
+        setGesture({ ...g, moved: true, delta, p });
+        break;
+      }
       case 'resize': {
-        const raw = resizeBox(g.from, g.handle, p.x - g.p0.x, p.y - g.p0.y);
-        // Snap hanya pada tepi yang digerakkan handle (SNAP_RESIZE); dx/dy menyesuaikan tepi itu.
-        const snap = snapResize(raw, g.handle, snapCandidates(g.members, index), SNAP_TOLERANCE_PX / cam.z);
-        const to = applyResizeSnap(raw, g.handle, snap);
+        const dx = p.x - g.p0.x;
+        const dy = p.y - g.p0.y;
+        let to: Box;
+        let snap: Snap | undefined;
+        if (mods.shift || mods.alt) {
+          // Shift = jaga rasio, Alt = dari pusat (Figma); snap tepi dilewati agar rasio/pusat tidak bergeser.
+          to = resizeBoxMod(g.from, g.handle, dx, dy, { aspect: mods.shift, center: mods.alt });
+        } else {
+          const raw = resizeBox(g.from, g.handle, dx, dy);
+          // Snap hanya pada tepi yang digerakkan handle (SNAP_RESIZE); dx/dy menyesuaikan tepi itu.
+          snap = snapResize(raw, g.handle, snapCandidates(g.members, index), SNAP_TOLERANCE_PX / cam.z);
+          to = applyResizeSnap(raw, g.handle, snap);
+        }
         previewResize(g, to, g.saver, true);
         setGesture({ ...g, moved: true, to, p, snap });
         break;
       }
     }
-    return true;
   };
 
   const onPointerUp = (e: ReactPointerEvent<HTMLElement>): boolean => {
@@ -533,7 +706,10 @@ export function useCanvasEdit({
     if (!g) return false;
     if (g.pointer !== e.pointerId) return false;
     setGesture(null);
-    endGhost(g);
+    // Salinan Alt+drag tetap tampil sampai board di-mount ulang (diteruskan ke pratinjau tertahan di commit).
+    const dupReorder = g.kind === 'reorder' && e.altKey && onDuplicate !== undefined && g.moved;
+    if (!(g.kind === 'move' && g.ghosts && onDuplicate) && !dupReorder) endGhost(g);
+    const p = toPage(e.clientX, e.clientY);
     switch (g.kind) {
       case 'press':
         if (!g.moved && g.collapse) onSelectIds([g.collapse]);
@@ -545,24 +721,87 @@ export function useCanvasEdit({
           else if (!g.shift) onSelectIds([]);
           break;
         }
-        const hits = marqueeSelect(marqueeCandidates(g), boxFrom(g.p0, g.p));
+        const rect = boxFrom(g.p0, g.p);
+        const hits = (g.nested ? marqueeNested : marqueeSelect)(marqueeCandidates(g), rect);
+        // Seperti Figma: Shift+drag menambahkan hasil marquee ke seleksi yang ada (`base`); tanpa Shift base kosong.
         onSelectIds([...g.base, ...hits.filter((id) => !g.base.includes(id))]);
         break;
       }
       case 'move': {
+        if (g.ghosts && onDuplicate) {
+          // Alt+drag: asli tetap, salinan di posisi lepas (op `duplicate` + patch x/y), salinan jadi seleksi.
+          // Anak flow (auto layout): salinan ikut alur di sebelah aslinya, tanpa x/y (bukan dijadikan absolut).
+          // Nama bawaan dinomori ulang (Figma: salinan "Frame 1" = "Frame 2"); nama manual tetap.
+          const nameFor = layerNamer(doc);
+          const dup: DocOp[] = g.nodes.map((n, i) => {
+            const name = copyName(n.name, nameFor);
+            const named = name ? { name } : {};
+            return n.absolute ? { op: 'duplicate', id: n.id, patch: { x: Math.round(n.x + g.d.x), y: Math.round(n.y + g.d.y), ...named }, ref: `dup${i}` } : name ? { op: 'duplicate', id: n.id, patch: named, ref: `dup${i}` } : { op: 'duplicate', id: n.id, ref: `dup${i}` };
+          });
+          const boxes = new Map(g.nodes.map((n) => [n.id, { ...n.box, x: n.box.x + g.d.x, y: n.box.y + g.d.y }] as const));
+          const label = g.nodes.length === 1 ? `Duplicate ${g.nodes[0]!.name}` : `Duplicate ${g.nodes.length} layers`;
+          commit(dup, label, g.nodes.map((n) => n.id), boxes, g.saver, (s) => previewMove(g.nodes, g.d, s), { fn: onDuplicate, ghosts: g.ghosts, awaitNew: g.nodes.some(isPageRoot) });
+          break;
+        }
         const ops = moveOps(g.nodes, g.d.x, g.d.y);
         const boxes = new Map(g.nodes.map((n) => [n.id, { ...n.box, x: n.box.x + g.d.x, y: n.box.y + g.d.y }] as const));
-        commit(ops, g.nodes.length === 1 ? `Move ${g.nodes[0]!.name}` : `Move ${g.nodes.length} layers`, g.nodes.map((n) => n.id), boxes, g.saver, (s) => previewMove(g.nodes, g.d, s));
+        let label = g.nodes.length === 1 ? `Move ${g.nodes[0]!.name}` : `Move ${g.nodes.length} layers`;
+        const single = g.nodes.length === 1 ? g.nodes[0]! : undefined;
+        // Reparent di titik lepas (§D): dievaluasi ulang di posisi pointerup, bukan move terakhir.
+        const plan = single ? moveDropPlan(g, p, g.d) : undefined;
+        if (single && plan && plan.kind !== 'stay' && plan.kind !== 'none') {
+          const rep = reparentOps(single, { x: single.box.x + g.d.x, y: single.box.y + g.d.y, w: single.box.w, h: single.box.h }, plan);
+          if (rep.length) {
+            ops.length = 0;
+            ops.push(...rep);
+            label = plan.kind === 'page' ? `Move ${single.name} out to canvas` : `Move ${single.name} to ${plan.container.name}`;
+          }
+        } else if (!spaceHeld) {
+          // Adopsi section board (§D): update {section} saat board dilepas di wilayah section lain/kanvas kosong.
+          const name = sectionDrop(sectionRegions(boards, SECTION_PAD), p);
+          for (const n of g.nodes) {
+            if (n.type !== 'board') continue;
+            if ((boards.find((b) => b.id === n.id)?.section ?? undefined) !== name) ops.push({ op: 'update', id: n.id, patch: { section: name ?? null } });
+          }
+        }
+        commit(ops, label, g.nodes.map((n) => n.id), boxes, g.saver, (s) => previewMove(g.nodes, g.d, s));
         break;
       }
       case 'reorder': {
-        const t = g.target;
-        if (!t || t.noop) {
+        const d = { x: p.x - g.p0.x, y: p.y - g.p0.y };
+        const db = { x: g.node.box.x + d.x, y: g.node.box.y + d.y, w: g.node.box.w, h: g.node.box.h };
+        // Drop di luar kontainer flow layak (§D): anak jadi absolute di frame 'none'/board; kanvas kosong → kembali.
+        const plan = reparentPlan(hitPath(geo, p), g.node, db, p, spaceHeld);
+        if (dupReorder) {
+          // Alt+drag anak auto layout (paritas Figma): salinan disisipkan di titik lepas, asli tetap. Ghost tetap tampil
+          // di titik lepas sampai kontainer tujuan di-mount ulang dari rev commit.
+          g.saver.restore();
+          const dup = duplicateOps(g.node, db, plan, p, copyName(g.node.name, layerNamer(doc)));
+          const dest = plan.kind === 'flow' || plan.kind === 'absolute' ? plan.container.id : plan.kind === 'page' ? undefined : g.node.id;
+          const ghosts = g.ghost ? [{ el: g.ghost, box: db }] : undefined;
+          commit(dup, `Duplicate ${g.node.name}`, [], new Map(), styleSaver(), () => undefined, { fn: onDuplicate, ...(ghosts ? { ghosts } : {}), track: dest ? [dest] : [], awaitNew: dest === undefined });
+          break;
+        }
+        const ops = reparentOps(g.node, db, plan);
+        if (!ops.length) {
           g.saver.restore();
           break;
         }
-        // Asli tetap redup sampai board di-mount ulang dengan urutan baru (tanpa lompat balik); gagal → dipulihkan.
-        commit([{ op: 'move', id: g.node.id, parentId: t.containerId, index: t.index }], `Reorder ${g.node.name}`, [g.node.id], new Map(), g.saver, (s) => dimNode(g.node.id, s));
+        // Asli tetap redup sampai board di-mount ulang dengan urutan/posisi baru; gagal → dipulihkan.
+        const label = plan.kind === 'flow' ? `Reorder ${g.node.name}` : plan.kind === 'absolute' ? `Move ${g.node.name} to ${plan.container.name}` : plan.kind === 'page' ? `Move ${g.node.name} out to canvas` : `Move ${g.node.name}`;
+        commit(ops, label, [g.node.id], plan.kind === 'absolute' || plan.kind === 'page' ? new Map([[g.node.id, db]]) : new Map(), g.saver, (s) => dimNode(g.node.id, s));
+        break;
+      }
+      case 'rotate': {
+        if (!g.moved || g.delta === 0) {
+          g.saver.restore();
+          break;
+        }
+        const ops: DocOp[] = g.members.map((n) => {
+          const r = Math.round(normAngle((n.rotation ?? 0) + g.delta) * 100) / 100;
+          return { op: 'update', id: n.id, patch: { rotation: r === 0 ? null : r } };
+        });
+        commit(ops, g.members.length === 1 ? `Rotate ${g.members[0]!.name}` : `Rotate ${g.members.length} layers`, g.members.map((n) => n.id), new Map(), g.saver, (s) => previewRotate(g.members, g.delta, s));
         break;
       }
       case 'resize': {
@@ -590,7 +829,58 @@ export function useCanvasEdit({
     cancel();
     return true;
   };
-  const onPointerLeave = () => setHover(undefined);
+  const onPointerLeave = () => {
+    hoverPos.current = undefined;
+    setHover(undefined);
+  };
+
+  // Ctrl/⌘ ditekan atau dilepas saat kursor diam di atas kanvas (paritas Figma): sorotan hover langsung pindah ke
+  // layer terdalam di bawah kursor, atau kembali ke target biasa, tanpa harus menggerakkan mouse.
+  const hoverAtRef = useRef(hoverAt);
+  hoverAtRef.current = hoverAt;
+  const deepHover = active && hoverable;
+  useEffect(() => {
+    if (!deepHover) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Control' && e.key !== 'Meta') return;
+      const h = hoverPos.current;
+      if (!h || gRef.current) return;
+      hoverAtRef.current(h.x, h.y, h.ui, e.ctrlKey || e.metaKey);
+    };
+    window.addEventListener('keydown', onKey);
+    window.addEventListener('keyup', onKey);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      window.removeEventListener('keyup', onKey);
+    };
+  }, [deepHover]);
+
+  // Shift/Alt ditekan atau dilepas di tengah geser/resize tanpa gerak pointer: langkah diulang di titik terakhir,
+  // jadi kunci sumbu, rasio, dari-pusat, dan duplikat langsung berlaku seperti di Figma.
+  const stepRef = useRef(step);
+  stepRef.current = step;
+  const modGesture = gesture?.kind === 'move' || gesture?.kind === 'resize' || gesture?.kind === 'reorder' || gesture?.kind === 'rotate';
+  useEffect(() => {
+    if (!modGesture) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Shift' && e.key !== 'Alt') return;
+      const g = gRef.current;
+      if (!g || (g.kind !== 'move' && g.kind !== 'resize' && g.kind !== 'reorder' && g.kind !== 'rotate') || !g.p) return;
+      if (e.key === 'Alt') e.preventDefault();
+      stepRef.current(g, g.p, { shift: e.shiftKey, alt: e.altKey });
+    };
+    window.addEventListener('keydown', onKey);
+    window.addEventListener('keyup', onKey);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      window.removeEventListener('keyup', onKey);
+    };
+  }, [modGesture]);
+  // Salinan Alt+drag mengikuti kamera (zoom/pan di tengah gestur atau selama menunggu mount ulang).
+  useEffect(() => {
+    const gs = [...(gesture?.kind === 'move' ? (gesture.ghosts ?? []) : []), ...(held?.ghosts ?? [])];
+    for (const gh of gs) placeGhost(gh.el, gh.box, { x: 0, y: 0 }, cam);
+  }, [cam, gesture, held]);
 
   // ---- Menu konteks (story 6) ----
   /**
@@ -614,7 +904,7 @@ export function useCanvasEdit({
 
   // ---- Edit teks inline (story 6, desain "Text editing" UHOWY) ----
   // Elemen teks live di shadow root dijadikan contentEditable: tata letak, wrap, dan font persis sama dengan canvas.
-  // Enter/blur = commit satu op `update {content}`; Shift+Enter = baris baru; Escape = batal (isi asli dipulihkan).
+  // Escape, Ctrl/⌘+Enter, atau blur = commit satu op `update {content}` (seperti Figma); Enter/Shift+Enter = baris baru.
   const textRef = useRef<{ id: string; name: string; board: string; mount: number; el: HTMLElement; host: HTMLElement; original: string; saver: Saver; style: HTMLStyleElement; abort: AbortController; latest: { text: string; br: boolean } } | null>(null);
   const [textId, setTextId] = useState<string | undefined>(undefined);
   const [, setTextTick] = useState(0);
@@ -682,13 +972,18 @@ export function useCanvasEdit({
     el.addEventListener(
       'keydown',
       (e) => {
+        // Kombo gaya teks Figma (Ctrl/⌘+B/I/U dan <> dengan Ctrl/⌘/Alt/Shift): diteruskan ke shortcut
+        // kanvas — `textStyleOps` mem-patch properti node; kunci lain tetap milik kolom teks.
+        const cs = e.ctrlKey || e.metaKey;
+        const styleKey = (cs && !e.altKey && /^[biu]$/i.test(e.key)) || ((cs || e.altKey) && (e.code === 'Comma' || e.code === 'Period'));
+        if (styleKey) return;
         e.stopPropagation();
         if (e.isComposing) return;
-        if (e.key === 'Escape') {
+        // Seperti Figma: Escape (atau Ctrl/⌘+Enter) keluar dari edit dan menyimpan teks, layer tetap terpilih;
+        // Enter/Shift+Enter = baris baru. Event tidak diteruskan ke shortcut kanvas (Escape tidak mengosongkan seleksi).
+        if (e.key === 'Escape' || (e.key === 'Enter' && (e.metaKey || e.ctrlKey))) {
           e.preventDefault();
-          finishText(false);
-        } else if (e.key === 'Enter' && !e.shiftKey) {
-          e.preventDefault();
+          e.stopPropagation();
           finishText(true);
         } else if (e.key === 'Enter') {
           e.preventDefault();
@@ -743,11 +1038,47 @@ export function useCanvasEdit({
       ? { left: cam.x + ((m.from + m.to) / 2) * cam.z, top: cam.y + m.at * cam.z }
       : { left: cam.x + m.at * cam.z, top: cam.y + ((m.from + m.to) / 2) * cam.z };
   const overlay: ReactNode[] = [];
+  // Seleksi peer digambar lebih dulu (di bawah seleksi kita). Satu outline per node, tag nama di node pertama.
+  // Node yang di-lock peer (sedang diedit) didahulukan: outline tebal dan tag "editing" menempel di sana.
+  // Beberapa peer menandai node yang sama → tag mereka berderet di satu baris (yang mengedit di depan), tidak menumpuk.
+  const peerTags = new Map<string, { s: { left: number; top: number }; tags: { key: string; color: string; text: string; editing: boolean }[] }>();
+  for (const p of peerSelections ?? []) {
+    const locked = new Set(p.locks ?? []);
+    const ids = [...locked, ...p.ids.filter((id) => !locked.has(id))];
+    let tagged = false;
+    for (const id of ids) {
+      const b = boxOf(id);
+      if (!b) continue;
+      const s = scr(b);
+      const isLocked = locked.has(id);
+      overlay.push(<div key={`peer:${p.key}:${id}`} className={`peer-selection ${p.color}${isLocked ? ' locked' : ''}`} style={s} aria-hidden="true" />);
+      if (!tagged) {
+        tagged = true;
+        const at = peerTags.get(id) ?? { s: { left: s.left, top: s.top }, tags: [] };
+        at.tags.push({ key: p.key, color: p.color, text: isLocked ? `${p.name} · editing` : p.name, editing: isLocked });
+        peerTags.set(id, at);
+      }
+    }
+  }
+  for (const [id, { s, tags }] of peerTags) {
+    tags.sort((a, b) => Number(b.editing) - Number(a.editing));
+    overlay.push(
+      <span key={`peer-tags:${id}`} className="peer-selection-tags" style={{ left: s.left, top: s.top }} aria-hidden="true">
+        {tags.map((t) => (
+          <span key={t.key} className={`peer-selection-tag ${t.color}`}>
+            {t.text}
+          </span>
+        ))}
+      </span>,
+    );
+  }
   if (active && !pathEditing) {
     const reorder = gesture?.kind === 'reorder' ? gesture : undefined;
     const marquee = gesture?.kind === 'marquee' && gesture.moved ? gesture : undefined;
     const hoverBox = hover && hoverable && !gesture && !textId ? boxOf(hover) : undefined;
     if (hoverBox) overlay.push(<div key="hover" className="edit-hover" style={scr(hoverBox)} />);
+    const layerBox = externalHover && externalHover !== hover && !selection.includes(externalHover) && !gesture ? boxOf(externalHover) : undefined;
+    if (layerBox) overlay.push(<div key="layer-hover" className="edit-hover" style={scr(layerBox)} />);
     // Ukur jarak Alt+hover (desain GSpGv): seleksi tetap accent, target hover outline biasa, jarak danger + pill
     // "Measuring to <nama> · Alt". Seleksi kosong atau tanpa jarak → tidak ada overlay.
     if (hoverBox && measuring && hover) {
@@ -776,12 +1107,38 @@ export function useCanvasEdit({
     }
     if (marquee) {
       const rect = boxFrom(marquee.p0, marquee.p);
-      for (const id of marqueeSelect(marqueeCandidates(marquee), rect)) {
+      for (const id of (marquee.nested ? marqueeNested : marqueeSelect)(marqueeCandidates(marquee), rect)) {
         const b = boxOf(id);
         if (b) overlay.push(<div key={`mq:${id}`} className="edit-hover" style={scr(b)} />);
       }
       overlay.push(<div key="marquee" className="edit-marquee" style={scr(rect)} />);
     }
+    /** Visual kontainer tujuan drop (§D): outline `edit-drop-target`; untuk flow ditambah bar sisipan + hint seperti reorder. */
+    const dropVisuals = (plan: DropPlan, kp: string): ReactNode[] => {
+      // `page`: keluar ke kanvas kosong — tanpa kontainer tujuan untuk disorot.
+      if (plan.kind === 'stay' || plan.kind === 'none' || plan.kind === 'page') return [];
+      const c = plan.container.box;
+      const out: ReactNode[] = [<div key={`${kp}target`} className="edit-drop-target" style={scr({ x: c.x - 4 / cam.z, y: c.y - 4 / cam.z, w: c.w + 8 / cam.z, h: c.h + 8 / cam.z })} />];
+      if (plan.kind === 'flow') {
+        const t = plan.target;
+        const row = plan.container.layout === 'row';
+        out.push(
+          <div key={`${kp}bar`} className={`edit-drop-bar ${row ? 'row' : 'column'}`} style={scr(t.bar)}>
+            <i />
+            <i />
+          </div>,
+        );
+        const bs = scr(t.bar);
+        const cs = scr(c);
+        out.push(
+          <div key={`${kp}hint`} className="edit-drop-hint" style={row ? { left: bs.left + bs.width / 2, top: cs.top + cs.height + 10 } : { left: cs.left + cs.width / 2, top: bs.top + bs.height + 8 }}>
+            <Icon name={row ? 'arrowLeftRight' : 'arrowUpDown'} size={10} />
+            {reorderHint(t.position, plan.container.name)}
+          </div>,
+        );
+      }
+      return out;
+    };
     const members = selection.flatMap((id) => {
       const b = boxOf(id);
       return b ? [{ id, b }] : [];
@@ -793,34 +1150,24 @@ export function useCanvasEdit({
       overlay.push(<div key="text-edit" className="edit-text-box" style={scr({ x: tb.x - 0.75 / cam.z, y: tb.y - 0.75 / cam.z, w: tb.w + 1.5 / cam.z, h: tb.h + 1.5 / cam.z })} />);
     } else if (reorder) {
       overlay.push(<div key="ghost" className="edit-ghost-slot" style={scr(reorder.node.box)} />);
-      if (reorder.container && reorder.target) {
-        const c = reorder.container.box;
-        const t = reorder.target;
-        const row = reorder.container.layout === 'row';
-        overlay.push(<div key="target" className="edit-drop-target" style={scr({ x: c.x - 4 / cam.z, y: c.y - 4 / cam.z, w: c.w + 8 / cam.z, h: c.h + 8 / cam.z })} />);
-        overlay.push(
-          <div key="bar" className={`edit-drop-bar ${row ? 'row' : 'column'}`} style={scr(t.bar)}>
-            <i />
-            <i />
-          </div>,
-        );
-        const bs = scr(t.bar);
-        const cs = scr(c);
-        overlay.push(
-          <div key="hint" className="edit-drop-hint" style={row ? { left: bs.left + bs.width / 2, top: cs.top + cs.height + 10 } : { left: cs.left + cs.width / 2, top: bs.top + bs.height + 8 }}>
-            <Icon name={row ? 'arrowLeftRight' : 'arrowUpDown'} size={10} />
-            {reorderHint(t.position, reorder.container.name)}
-          </div>,
-        );
-      }
+      overlay.push(...dropVisuals(reorder.plan, ''));
     } else if (bound && members.length) {
       // Seleksi master/instance saja: kotak, handle, dan badge ungu (desain xTIr4 "Selection" $component).
       const tone = members.every((m) => kinds?.has(m.id)) ? 'component' : undefined;
       if (members.length > 1) for (const m of members) overlay.push(<div key={`member:${m.id}`} className={`edit-member${tone ? ' component' : ''}`} style={scr(m.b)} />);
       overlay.push(
         // Saat move badge menunjukkan posisi bulat yang akan di-commit (desain fvbjN "664, 64").
-        <SelectionBox key="selection" style={scr(bound)} handles={canEdit && !(gesture?.kind === 'move')} label={gesture?.kind === 'move' ? posBadge(members.length, bound) : sizeBadge(members.length, bound)} tone={tone} />,
+        <SelectionBox
+          key="selection"
+          style={scr(bound)}
+          handles={canEdit && !(gesture?.kind === 'move')}
+          rotate={canEdit && gesture?.kind !== 'move' && members.every((m) => index.get(m.id)?.type !== 'board' && !m.id.includes('/'))}
+          label={gesture?.kind === 'move' ? posBadge(members.length, bound) : gesture?.kind === 'rotate' && gesture.moved ? `${normAngle((gesture.members.length === 1 ? (gesture.members[0]!.rotation ?? 0) : 0) + gesture.delta).toFixed(0)}°` : sizeBadge(members.length, bound)}
+          tone={tone}
+        />,
       );
+      // Pratinjau kontainer tujuan reparent selama geser (§D): outline board/frame 'none' atau bar+hint kontainer flow.
+      if (gesture?.kind === 'move' && gesture.plan) overlay.push(...dropVisuals(gesture.plan, 'm:'));
     }
     // Smart guide + label jarak selama gestur move/resize (desain fvbjN): warna danger supaya beda dari accent.
     const snap = gesture && (gesture.kind === 'move' || gesture.kind === 'resize') ? gesture.snap : undefined;
@@ -960,9 +1307,13 @@ const applyResizeSnap = (to: Box, handle: Handle, s: Snap): Box => {
 const memberBox = (g: { members: readonly GeoNode[]; from: Box }, n: GeoNode, to: Box): Box => committedBox(n, g.members.length === 1 ? to : scaleBox(n.box, g.from, to));
 
 /** Kotak seleksi (desain "Selection"): garis 1.5px accent, 8 handle putih, badge ukuran di bawah. */
-export function SelectionBox({ style, handles, label, tone }: { style: CSSProperties; handles: boolean; label: string; tone?: 'component' | undefined }) {
+export function SelectionBox({ style, handles, label, tone, rotate }: { style: CSSProperties; handles: boolean; label: string; tone?: 'component' | undefined; rotate?: boolean | undefined }) {
   return (
     <div className={`selection${tone ? ` ${tone}` : ''}`} style={style}>
+      {/* Sisi seleksi bisa ditarik di sepanjang garisnya (paritas Figma), bukan hanya di handle tengah; handle sudut di atasnya. */}
+      {/* Zona putar (Figma): tepat di luar tiap sudut, di bawah handle sudut. */}
+      {handles && rotate && (['nw', 'ne', 'se', 'sw'] as const).map((h) => <i key={`rot-${h}`} className={`rotate-zone ${h}`} data-rotate={h} />)}
+      {handles && (['n', 'e', 's', 'w'] as const).map((h) => <i key={`edge-${h}`} className={`edge ${h}`} data-handle={h} style={{ cursor: HANDLE_CURSOR[h] }} />)}
       {HANDLES.map((h) => (
         <i key={h} className={`handle ${h}${handles ? ' active' : ''}`} data-handle={handles ? h : undefined} style={handles ? { cursor: HANDLE_CURSOR[h] } : undefined} />
       ))}

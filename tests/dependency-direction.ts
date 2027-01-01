@@ -16,9 +16,12 @@ export const EDGES: Readonly<Record<string, readonly string[]>> = {
   exec: ['core', 'ports'],
   icons: ['schema'],
   daemon: ['core', 'exec', 'render', 'check', 'icons', 'skills', 'codegen'],
-  mcp: ['schema'],
+  // mcp → daemon: mode `lakar --file`/`--server` memakai transport daemon (spec-collab-cloud story 2/4).
+  mcp: ['schema', 'daemon'],
   bench: ['schema'],
   viewer: ['schema', 'render', 'codegen'],
+  // Web client app.lakar.dev (spec-web-client): viewer + backend in-browser (core) — icons hanya untuk build aset statis.
+  web: ['viewer', 'core', 'schema', 'render', 'icons'],
 };
 
 /** Paket yang tidak boleh menyentuh IO (builtin Node atau pustaka IO). */

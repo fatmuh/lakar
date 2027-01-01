@@ -3,7 +3,7 @@
 // nilai prop boolean/enum yang perlu, sehingga aturan props/override/slot tidak pernah ditulis ulang di sini. Setiap
 // pemakaian dicek: hasil evaluasi komponen (+ selisih akar + isi slot) harus sama dengan pohon ter-ekspansi asli;
 // selain itu di-inline. Murni dan deterministik.
-import { expandInstances, LakarError, type ComponentDef, type ComponentProp, type ExpandedChildNode, type IconGlyph, type LakarDocument } from '@lakar/schema';
+import { expandInstances, LakarError, type ComponentDef, type ComponentProp, type ExpandedBoardNode, type ExpandedChildNode, type IconGlyph, type LakarDocument } from '@lakar/schema';
 import {
   combos,
   comboKey,
@@ -196,7 +196,7 @@ export class Exporter {
     // besar dokumen dan anggaran node ekspansi hanya terpakai oleh salinan master.
     const board = { type: 'board', id: boardId, name: 'codegen', x: 0, y: 0, width: 0, height: 0, screen: 'app', children: [...this.masters.values(), ...insts] };
     const doc = { ...this.doc, pages: [{ id: pageId, name: 'codegen', children: [board] }] } as unknown as LakarDocument;
-    const out = expandInstances(doc).pages[0]!.children[0]!.children;
+    const out = (expandInstances(doc).pages[0]!.children[0] as ExpandedBoardNode).children;
     return ids.map((id) => {
       const n = out.find((c) => c.id === id);
       return n ? relabel(n, id, master.id) : null;

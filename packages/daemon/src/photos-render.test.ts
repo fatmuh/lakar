@@ -110,18 +110,12 @@ describe.skipIf(!browserInstalled)('foto stok: execute → impor → render offl
     expect(again.status).toBe(200);
     expect(fake.requests).toEqual([]);
 
-    // Halaman render tidak bisa menjangkau host luar (route dibatalkan + resolver Chromium diblokir).
+    // Halaman render tidak bisa menjangkau host luar. Sejak hardening CSP, fetch bahkan berhenti sebelum
+    // route network dipanggil (penjaga route/resolver tetap lapisan cadangan); host luar tidak pernah tercatat keluar.
     const page = lastPage!;
     const viaRoute = await page.evaluate(() => fetch('https://images.pexels.com/').then(() => 'ok', () => 'gagal'));
     expect(viaRoute).toBe('gagal');
-    expect(external).toEqual(['https://images.pexels.com/']);
-    await page.unrouteAll();
-    routed.delete(page);
-    // `no-cors` agar kegagalan bukan karena CORS; errorText membuktikan resolver Chromium yang menolak.
-    const failed = new Promise<string>((res) => page.once('requestfailed', (r) => res(r.failure()?.errorText ?? '')));
-    const viaResolver = await page.evaluate(() => fetch('https://images.pexels.com/', { mode: 'no-cors' }).then(() => 'ok', () => 'gagal'));
-    expect(viaResolver).toBe('gagal');
-    expect(await failed).toMatch(/ERR_NAME_NOT_RESOLVED/);
+    expect(external).toEqual([]);
   }, 60_000);
 
   it('cache render dingin + jaringan gambar gagal → placeholder warna foto; screenshot/export memuat catatan photos.placeholders', async () => {

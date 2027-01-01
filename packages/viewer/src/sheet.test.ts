@@ -1,6 +1,6 @@
 // Snap bottom sheet dan geometri pinch: matriks I/O spec aplikasi 9.
 import { describe, expect, it } from 'vitest';
-import { grabberTap, pinchCamera, pointerIntent, sheetForTab, sheetHeights, snapSheet } from './sheet.ts';
+import { drawBox, grabberTap, pinchCamera, pointerIntent, sheetForTab, sheetHeights, snapSheet } from './sheet.ts';
 
 describe('sheetHeights', () => {
   it('viewer 756: collapsed 54, half 356, full 748', () => {
@@ -87,5 +87,32 @@ describe('grabberTap', () => {
     expect(grabberTap('collapsed')).toBe('half');
     expect(grabberTap('half')).toBe('collapsed');
     expect(grabberTap('full')).toBe('half');
+  });
+});
+
+describe('drawBox (drag tool sisip)', () => {
+  const none = { square: false, center: false };
+  it('kanan bawah: posisi titik tekan, ukuran = selisih', () => {
+    expect(drawBox({ x: 10, y: 20 }, { x: 110, y: 80 }, none)).toEqual({
+      x: 10,
+      y: 20,
+      w: 100,
+      h: 60,
+    });
+  });
+  it('kiri atas: kotak dinormalisasi, ukuran positif', () => {
+    expect(drawBox({ x: 110, y: 80 }, { x: 10, y: 20 }, none)).toEqual({
+      x: 10,
+      y: 20,
+      w: 100,
+      h: 60,
+    });
+  });
+  it('Shift: sisi sama mengikuti sumbu terpanjang, arah drag dijaga', () => {
+    expect(drawBox({ x: 100, y: 100 }, { x: 40, y: 120 }, { square: true, center: false })).toEqual({ x: 40, y: 100, w: 60, h: 60 });
+  });
+  it('Alt: titik tekan jadi pusat; Alt+Shift: pusat dan 1:1', () => {
+    expect(drawBox({ x: 100, y: 100 }, { x: 130, y: 110 }, { square: false, center: true })).toEqual({ x: 70, y: 90, w: 60, h: 20 });
+    expect(drawBox({ x: 100, y: 100 }, { x: 130, y: 110 }, { square: true, center: true })).toEqual({ x: 70, y: 70, w: 60, h: 60 });
   });
 });

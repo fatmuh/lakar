@@ -1,4 +1,5 @@
 // Efek canvas saat agen bekerja (spec-canvas-agent-effects): logika murni tanpa DOM.
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { activityReducer, harnessLabel, initialActivity, sessionsForSlug, whoOf, type ActivityCall, type ActivityEvent, type ActivityState } from './activity.ts';
 import {
@@ -8,15 +9,21 @@ import {
   REVEAL_MS,
   REVEAL_STEP_MS,
   REVEAL_TOTAL_MAX_MS,
+  agentVar,
   assignAgentColors,
+  buildDelay,
+  buildSweepMs,
   followCamera,
   generatingBoards,
   generatingText,
+  outerChanges,
   preferredColor,
   regionVisible,
   revealSchedule,
   revealUnits,
+  scanMs,
   topmost,
+  unionBox,
   withExiting,
 } from './agentEffects.ts';
 import type { NodeInfo } from './format.ts';
@@ -35,33 +42,76 @@ describe('identitas dan warna agen', () => {
     expect(harnessLabel('zed')).toBe('zed');
   });
 
-  it('preferredColor: Claude/MCP/tanpa nama → agent, Codex → codex, lainnya stabil dari hash', () => {
-    expect(preferredColor('claude-code')).toBe('agent');
-    expect(preferredColor('lakar-mcp')).toBe('agent');
-    expect(preferredColor(undefined)).toBe('agent');
+  it('preferredColor: Claude/MCP/tanpa nama → lakar, Codex → codex, lainnya stabil dari hash', () => {
+    expect(preferredColor('claude-code')).toBe('lakar');
+    expect(preferredColor('lakar-mcp')).toBe('lakar');
+    expect(preferredColor(undefined)).toBe('lakar');
     expect(preferredColor('codex-mcp-client')).toBe('codex');
     const z = preferredColor('zed');
     expect(['violet', 'emerald', 'pink']).toContain(z);
     expect(preferredColor('zed')).toBe(z);
   });
 
-  it('assignAgentColors: urut createdAt; tabrakan → warna tambahan bebas dulu; palet habis → warna pilihan', () => {
+  it('assignAgentColors: agen tertua selalu lakar, berikutnya warna bebas urut palet; palet habis → lakar', () => {
     const at = (s: number) => iso(T0 + s * 1000);
     const m = assignAgentColors([
-      { id: 'b', createdAt: at(2), who: 'claude-code' },
-      { id: 'a', createdAt: at(1), who: 'claude-code' },
-      { id: 'c', createdAt: at(3), who: 'codex-mcp-client' },
+      { id: 'b', createdAt: at(2) },
+      { id: 'a', createdAt: at(1) },
+      { id: 'c', createdAt: at(3) },
     ]);
-    expect(m.get('a')).toBe('agent');
-    // Sesi Claude kedua tidak memakai biru Codex.
-    expect(m.get('b')).toBe('violet');
-    expect(m.get('c')).toBe('codex');
-    const many = assignAgentColors(Array.from({ length: 7 }, (_, i) => ({ id: `s${i}`, createdAt: at(i), who: 'claude-code' })));
-    expect([...many.values()].slice(0, 5)).toEqual(['agent', 'violet', 'emerald', 'pink', 'codex']);
-    expect(new Set([...many.values()].slice(0, 5))).toEqual(new Set(AGENT_COLORS));
-    expect(many.get('s5')).toBe('agent');
+    expect(Object.fromEntries(m)).toEqual({ a: 'lakar', b: 'violet', c: 'emerald' });
+    const many = assignAgentColors(Array.from({ length: 6 }, (_, i) => ({ id: `s${i}`, createdAt: at(i) })));
+    expect([...many.values()]).toEqual([...AGENT_COLORS, 'lakar']);
     // Deterministik: urutan masukan tidak berpengaruh.
-    expect(assignAgentColors([...[{ id: 'x', createdAt: at(1), who: 'claude-code' }, { id: 'y', createdAt: at(1), who: 'claude-code' }]].reverse()).get('x')).toBe('agent');
+    expect(assignAgentColors([{ id: 'y', createdAt: at(1) }, { id: 'x', createdAt: at(1) }]).get('x')).toBe('lakar');
+  });
+
+  it('agentVar: token CSS per warna', () => {
+    expect(AGENT_COLORS.map(agentVar)).toEqual(['var(--agent-lakar)', 'var(--agent-violet)', 'var(--agent-emerald)', 'var(--agent-pink)', 'var(--codex)']);
+  });
+});
+
+describe('tanpa oranye (spec-no-orange)', () => {
+  it('token agen mengikuti accent', () => {
+    const css = readFileSync(new URL('./tokens.css', import.meta.url), 'utf8');
+    expect(css).toMatch(/--agent: var\(--accent\);/);
+    expect(css.toLowerCase()).not.toContain('f97316');
+  });
+
+  it('setiap warna agen punya kelas pin komentar (tanpa kelas → hijau pengguna)', () => {
+    const css = readFileSync(new URL('./app.css', import.meta.url), 'utf8');
+    for (const c of AGENT_COLORS) expect(css).toContain(`.comment-pin.${c},`);
+  });
+});
+
+describe('scan dan build (spec-agent-scan-build)', () => {
+  it('garis build + satu unit tidak melewati batas total reveal; wilayah tinggi lebih lama', () => {
+    expect(buildSweepMs(100)).toBeLessThan(buildSweepMs(500));
+    expect(buildSweepMs(10_000) + REVEAL_MS).toBe(REVEAL_TOTAL_MAX_MS);
+    expect(scanMs(100)).toBeLessThan(scanMs(900));
+    expect(scanMs(10_000)).toBe(4200);
+  });
+
+  it('jeda unit = saat garis melewati titik tengahnya, dijepit ke lama sapuan', () => {
+    const region = [0, 100, 400, 200] as const;
+    expect(buildDelay([0, 100, 400, 0], region, 500)).toBe(0);
+    expect(buildDelay([0, 150, 100, 100], region, 500)).toBe(250);
+    expect(buildDelay([0, 900, 100, 100], region, 500)).toBe(500);
+    expect(buildDelay([0, 0, 0, 0], [0, 0, 0, 0], 500)).toBe(0);
+  });
+
+  it('unionBox: gabungan kotak; kosong → undefined', () => {
+    expect(unionBox([[10, 20, 30, 10], [0, 25, 5, 40]])).toEqual([0, 20, 40, 45]);
+    expect(unionBox([])).toBeUndefined();
+  });
+
+  it('outerChanges: node di dalam node baru dilewati, kecuali yang bertag Added; board lain dan induk lama tidak dihitung', () => {
+    const c = (id: string, rect: [number, number, number, number], created = true, boardId = 'B1') => ({ id, boardId, rect, created });
+    const all = [c('sec', [0, 0, 100, 100]), c('t', [10, 10, 20, 20]), c('other', [10, 10, 20, 20], true, 'B2'), c('old', [200, 0, 50, 50], false), c('in', [210, 10, 10, 10], false)];
+    expect(outerChanges(all).map((x) => x.id)).toEqual(['sec', 'other', 'old', 'in']);
+    expect(outerChanges(all, 't').map((x) => x.id)).toEqual(['sec', 't', 'other', 'old', 'in']);
+    // Dua node berkotak sama tidak saling menghapus.
+    expect(outerChanges([c('a', [0, 0, 10, 10]), c('b', [0, 0, 10, 10])]).map((x) => x.id)).toEqual(['a']);
   });
 });
 
@@ -148,9 +198,9 @@ describe('kehadiran per agen', () => {
     ].reduce<ActivityState>((s, event) => activityReducer(s, { type: 'event', event }), initialActivity);
     const ps = agentPresence(sessionsForSlug(state, 'a', T0 + 1000), index, T0 + 1000);
     const by = new Map(ps.map((p) => [p.session, p]));
-    expect(by.get('s1')).toMatchObject({ label: 'Claude Code', color: 'agent', working: true, boardId: 'B1' });
+    expect(by.get('s1')).toMatchObject({ label: 'Claude Code', color: 'lakar', working: true, boardId: 'B1' });
     expect(by.get('s2')).toMatchObject({ label: 'Claude Code', color: 'violet', working: false });
-    expect(by.get('s3')).toMatchObject({ label: 'Codex', color: 'codex' });
+    expect(by.get('s3')).toMatchObject({ label: 'Codex', color: 'emerald' });
     const gen = generatingBoards(ps);
     expect([...gen.keys()]).toEqual(['B1']);
     expect(gen.get('B1')?.session).toBe('s1');
@@ -176,7 +226,7 @@ describe('withExiting (kursor keluar)', () => {
 });
 
 describe('warna hanya dibagi antar-sesi Live', () => {
-  it('sesi Claude lama yang idle tidak mengambil oranye dari sesi Claude baru', () => {
+  it('sesi Claude lama yang idle tidak mengambil warna Lakar dari sesi Claude baru', () => {
     let seq = 0;
     const ev = (session: string, at: number, call: Partial<ActivityCall> & Pick<ActivityCall, 'callId' | 'status'>): ActivityEvent => ({
       seq: ++seq,
@@ -189,7 +239,7 @@ describe('warna hanya dibagi antar-sesi Live', () => {
     );
     const index = new Map<string, NodeInfo>([['B1', { id: 'B1', name: 'Home', type: 'board', boardId: 'B1', pageIndex: 0, path: [], parentId: undefined }]]);
     const ps = agentPresence(sessionsForSlug(state, 'a', T0 + 1000), index, T0 + 1000);
-    expect(ps.map((p) => [p.session, p.color])).toEqual([['new1', 'agent']]);
+    expect(ps.map((p) => [p.session, p.color])).toEqual([['new1', 'lakar']]);
   });
 });
 
@@ -353,7 +403,7 @@ describe('label Generating di antara execute dan pada execute pertama', () => {
   it('pendingAgents: execute pertama berjalan tanpa lokasi → label tingkat dokumen tanpa menebak board; sesudah punya lokasi → tidak', () => {
     const first = reduce([sessionEv('sy', 'a'), ev({ callId: 'p1', status: 'running', description: 'Build navbar and hero' }, 'sy')]);
     const views = sessionsForSlug(first, 'a', T0 + 500);
-    expect(pendingAgents(views, index)).toEqual([{ session: 'sy', label: 'Claude Code', color: 'agent', action: 'Build navbar and hero' }]);
+    expect(pendingAgents(views, index)).toEqual([{ session: 'sy', label: 'Claude Code', color: 'lakar', action: 'Build navbar and hero' }]);
     expect(agentPresence(views, index, T0 + 500)).toEqual([]);
     const later = reduce([
       sessionEv('sy', 'a'),

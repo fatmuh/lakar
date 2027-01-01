@@ -146,6 +146,18 @@ describe('frame, board, teks, efek', () => {
     ]);
     expect(effectDecls({ opacity: 1 })).toEqual([]);
   });
+  it('effectDecls: flip sesudah rotasi, hidden → display none (v20)', () => {
+    expect(effectDecls({ rotation: 30, flipX: true })).toEqual([
+      ['transform', 'rotate(30deg) scale(-1, 1)'],
+      ['transform-origin', '50% 50%'],
+    ]);
+    expect(effectDecls({ flipY: true, hidden: true })).toEqual([
+      ['transform', 'scale(1, -1)'],
+      ['transform-origin', '50% 50%'],
+      ['display', 'none'],
+    ]);
+    expect(effectDecls({ flipX: false, hidden: false })).toEqual([]);
+  });
 });
 
 describe('stroke box', () => {

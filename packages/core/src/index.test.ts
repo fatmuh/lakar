@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ID_PATTERN, LakarError, type LakarDocument } from '@lakar/schema';
+import { ID_PATTERN, LakarError, type BoardNode, type LakarDocument } from '@lakar/schema';
 import { IdAllocator, PACKAGE, beginTransaction, collectIds, createDocument, parseDocument } from './index.js';
 
 const boardIn = { type: 'board', name: 'Tracer', x: 0, y: 0, width: 390, height: 844, screen: 'mobile' };
@@ -121,7 +121,7 @@ describe('@lakar/core', () => {
       expect((e as LakarError).message).toContain(type);
     }
     const r = tx.commit('daun');
-    const stored = (r.doc.pages[0]!.children[0]!.children[0] as { children: Record<string, unknown>[] }).children[0]!;
+    const stored = ((r.doc.pages[0]!.children[0] as BoardNode).children[0] as { children: Record<string, unknown>[] }).children[0]!;
     expect(stored).toEqual({ ...node, id: leaf });
     expect('children' in stored).toBe(false);
     expect(parseDocument(r.doc)).toEqual(r.doc);
@@ -169,6 +169,6 @@ describe('@lakar/core', () => {
     const b = tx.add(null, boardIn);
     tx.add(b, { type: 'text', name: 'T', content: 'a', size: 12, color: { $token: 'colors.text-primary' } });
     const r = tx.commit('token');
-    expect(r.doc.pages[0]!.children[0]!.children[0]).toMatchObject({ color: { $token: 'colors.text-primary' } });
+    expect((r.doc.pages[0]!.children[0] as BoardNode).children[0]).toMatchObject({ color: { $token: 'colors.text-primary' } });
   });
 });

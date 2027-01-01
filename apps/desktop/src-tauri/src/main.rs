@@ -14,14 +14,16 @@ use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
 
+mod deeplink;
 mod updates;
 
 use serde::Serialize;
 use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
-use tauri::webview::DownloadEvent;
+use tauri::webview::{DownloadEvent, PageLoadEvent};
 use tauri::utils::config::{Color, LogicalPosition, WindowConfig};
 use tauri::{AppHandle, Manager, RunEvent, Theme, TitleBarStyle, WebviewWindowBuilder, WindowEvent};
+use tauri_plugin_deep_link::DeepLinkExt;
 
 /// Port default lakard (sama dengan DEFAULT_LAKARD_PORT @lakar/schema) agar config MCP stabil.
 const DEFAULT_PORT: u16 = 7466;
@@ -327,6 +329,12 @@ fn start_daemon(app: &AppHandle) {
         Err(e) => return set_phase(&inner, generation, Phase::Failed, e),
     };
     let port = pick_port(&paths.port_file);
+    // Port yang sama sesudah restart sudah berizin.
+    if inner.lock().unwrap().port != port {
+        if let Err(e) = app.add_capability(viewer_capability(port)) {
+            return set_phase(&inner, generation, Phase::Failed, format!("izin viewer gagal dipasang: {e}"));
+        }
+    }
     let mut cmd = Command::new(&paths.node);
     cmd.arg(&paths.daemon_main)
         .env("LAKAR_PORT", port.to_string())
@@ -341,6 +349,10 @@ fn start_daemon(app: &AppHandle) {
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
+    // spec-auth-hardening: build retail memaksa cloud URL produksi — `LAKAR_CLOUD_URL=off` dari
+    // env pengguna tidak boleh mematikan gate sign-in. Build debug tetap mewarisi env (dev).
+    #[cfg(not(debug_assertions))]
+    cmd.env("LAKAR_CLOUD_URL", "https://api.lakar.dev");
     if let Some(mcp_node) = &paths.mcp_node {
         cmd.env("LAKAR_MCP_NODE", mcp_node);
     }
@@ -442,6 +454,13 @@ fn watch_startup(app: AppHandle, inner: Arc<Mutex<Inner>>, generation: u64, port
     supervise(&app, &inner, generation);
 }
 
+/// Izin viewer (`capabilities/viewer-window.json`) untuk lakard di `port` saja. Berkasnya memakai port `*`; dipasang saat
+/// runtime karena aplikasi lain di 127.0.0.1 bisa tampil di dalam viewer (spec-app-preview), dan di Windows skrip Tauri
+/// ikut masuk ke iframe.
+fn viewer_capability(port: u16) -> String {
+    include_str!("../capabilities/viewer-window.json").replace("http://127.0.0.1:*", &daemon_url(port))
+}
+
 /// Setelah siap: bila lakard berhenti tiba-tiba, tampilkan layar mulai dengan pesan gagal (tombol Restart).
 fn supervise(app: &AppHandle, inner: &Arc<Mutex<Inner>>, generation: u64) {
     loop {
@@ -523,6 +542,71 @@ fn show_main(app: &AppHandle) {
         let _ = win.unminimize();
         let _ = win.show();
         let _ = win.set_focus();
+    }
+}
+
+/// Undangan `lakar://join` yang menunggu viewer tampil di jendela utama (lihat deeplink::JoinQueue).
+#[derive(Default)]
+struct JoinState(Mutex<deeplink::JoinQueue>);
+
+/// Arahkan jendela utama ke dialog Join viewer (terisi; pengguna tetap menekan Join sendiri).
+fn navigate_join(app: &AppHandle, port: u16, link: &deeplink::JoinLink) {
+    let Some(win) = app.get_webview_window("main") else { return };
+    if let Ok(url) = tauri::Url::parse(&deeplink::join_url(&daemon_url(port), link)) {
+        let _ = win.navigate(url);
+    }
+}
+
+/// Deep link dari OS (cold start, instance kedua lewat single-instance, atau event macOS). Jendela utama selalu
+/// dimunculkan; link yang tidak lolos validasi hanya dicatat (tanpa isi URL — token adalah capability).
+fn open_deep_link(app: &AppHandle, raw: &str) {
+    show_main(app);
+    let link = match deeplink::parse_join_link(raw) {
+        Ok(link) => link,
+        Err(reason) => {
+            eprintln!("lakar desktop: deep link diabaikan ({reason})");
+            return;
+        }
+    };
+    let daemon = app.state::<DaemonState>();
+    let (port, usable) = {
+        let g = daemon.inner.lock().unwrap();
+        (g.port, matches!(g.phase, Phase::Ready | Phase::NoBrowser))
+    };
+    // Viewer belum tampil (layar mulai, lakard start/gagal/restart): antre sampai viewer selesai dimuat.
+    let now = app.state::<JoinState>().0.lock().unwrap().offer(link, usable);
+    if let Some(link) = now {
+        navigate_join(app, port, &link);
+    }
+}
+
+/// Instalasi (NSIS/MSI, deb/rpm, bundle macOS) mendaftarkan skema lewat `plugins.deep-link` di tauri.conf.json.
+/// Build debug dan AppImage (tanpa langkah instalasi) mendaftar saat runtime, sesuai saran plugin.
+#[cfg(any(windows, target_os = "linux"))]
+fn register_deep_links(app: &AppHandle) {
+    let appimage = cfg!(target_os = "linux") && std::env::var_os("APPIMAGE").is_some();
+    if cfg!(debug_assertions) || appimage {
+        if let Err(e) = app.deep_link().register_all() {
+            eprintln!("lakar desktop: gagal mendaftarkan skema {}://: {e}", deeplink::SCHEME);
+        }
+    }
+}
+
+fn setup_deep_links(app: &AppHandle) {
+    #[cfg(any(windows, target_os = "linux"))]
+    register_deep_links(app);
+    let handle = app.clone();
+    app.deep_link().on_open_url(move |event| {
+        for url in event.urls() {
+            open_deep_link(&handle, url.as_str());
+        }
+    });
+    // Windows/Linux: link cold start ada di argv dan dibaca plugin sebelum listener di atas terpasang.
+    // macOS mengirimnya lewat event (RunEvent::Opened) setelah setup, jadi tertangkap listener.
+    if let Ok(Some(urls)) = app.deep_link().get_current() {
+        for url in urls {
+            open_deep_link(app, url.as_str());
+        }
     }
 }
 
@@ -727,18 +811,39 @@ fn build_main_window(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> 
             }
             true
         })
+        .on_page_load(|win, payload| {
+            // Undangan tertunda dibuka begitu viewer lakard (port sekarang) selesai dimuat.
+            let finished = matches!(payload.event(), PageLoadEvent::Finished);
+            let app = win.app_handle().clone();
+            let port = app.state::<DaemonState>().inner.lock().unwrap().port;
+            let ready = app.state::<JoinState>().0.lock().unwrap().page_load(payload.url(), finished, port);
+            if let Some(link) = ready {
+                // Navigasi di luar callback muat halaman (callback ini berjalan di thread utama webview).
+                thread::spawn(move || navigate_join(&app, port, &link));
+            }
+        })
         .build()?;
     Ok(())
 }
 
 fn main() {
     let app = tauri::Builder::default()
-        // Instance kedua hanya memunculkan jendela yang ada (satu daemon per data dir).
+        // Instance kedua hanya memunculkan jendela yang ada (satu daemon per data dir). Fitur `deep-link`
+        // meneruskan `lakar://…` di argv instance kedua (Windows/Linux) ke plugin deep-link sebelum callback ini.
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| show_main(app)))
+        // Skema `lakar://` (plugins.deep-link di tauri.conf.json); harus didaftarkan setelah single-instance.
+        .plugin(tauri_plugin_deep_link::init())
         // Updater otomatis (endpoint latest.json GitHub Release; command di modul updates).
         .plugin(tauri_plugin_updater::Builder::new().build())
+        // Opener: `window.open` diabaikan webview — URL eksternal (sign-in OAuth viewer) dibuka di
+        // browser sistem lewat `plugin:opener|open_url` (izin `opener:default` di viewer-window.json).
+        .plugin(tauri_plugin_opener::init())
+        // Dialog native OS: viewer memilih folder tujuan export lewat `plugin:dialog|open`
+        // (hanya `dialog:allow-open` di viewer-window.json; save/message tidak diberikan).
+        .plugin(tauri_plugin_dialog::init())
         .manage(DaemonState::default())
         .manage(updates::PendingUpdate::default())
+        .manage(JoinState::default())
         .invoke_handler(tauri::generate_handler![
             daemon_state,
             restart_daemon,
@@ -747,12 +852,15 @@ fn main() {
             updates::check_update,
             updates::download_update,
             updates::install_update,
-            updates::relaunch_app
+            updates::relaunch_app,
+            updates::update_channel,
+            updates::set_update_channel
         ])
         .setup(|app| {
             build_main_window(app.handle())?;
             build_tray(app.handle())?;
             start_daemon(app.handle());
+            setup_deep_links(app.handle());
             Ok(())
         })
         .on_window_event(|window, event| {
@@ -827,17 +935,55 @@ mod tests {
         let cap: serde_json::Value = serde_json::from_str(include_str!("../capabilities/viewer-window.json")).unwrap();
         assert_eq!(cap["remote"]["urls"], json!(["http://127.0.0.1:*"]));
         assert_eq!(cap["windows"], json!(["main"]));
-        // Command aplikasi untuk halaman remote: sinkron tema + updater; daemon_state/restart_daemon tidak.
+        // Command aplikasi untuk halaman remote: sinkron tema + updater + opener URL default
+        // (sign-in OAuth; `window.open` no-op di webview) + setFocus untuk gate first-run
+        // (kembali fokus sesudah sign-in di browser, spec-first-run-signin) + dialog open untuk
+        // memilih folder export native; daemon_state/restart_daemon tidak.
         let mut expected: Vec<&str> = WINDOW_PERMISSIONS.to_vec();
         expected.extend([
+            "core:window:allow-set-focus",
             "allow-set-ui-theme",
             "allow-app-version",
             "allow-check-update",
             "allow-download-update",
             "allow-install-update",
             "allow-relaunch-app",
+            "allow-update-channel",
+            "allow-set-update-channel",
+            "opener:default",
+            "dialog:allow-open",
         ]);
         assert_eq!(cap["permissions"], json!(expected));
+    }
+
+    /// Aplikasi yang tampil di canvas (spec-app-preview) bisa berada di 127.0.0.1 dengan port lain: tidak boleh memanggil
+    /// command apa pun, dan sebelum lakard mulai tidak ada halaman http yang boleh.
+    #[test]
+    fn viewer_capability_only_covers_the_daemon_port() {
+        use tauri::test::{get_ipc_response, mock_builder, INVOKE_KEY};
+        let app = mock_builder().build(tauri::generate_context!(test = true)).unwrap();
+        let win = WebviewWindowBuilder::new(&app, "main", Default::default()).build().unwrap();
+        let allowed = |url: &str| {
+            let res = get_ipc_response(
+                &win,
+                tauri::webview::InvokeRequest {
+                    cmd: "plugin:window|is_maximized".into(),
+                    callback: tauri::ipc::CallbackFn(0),
+                    error: tauri::ipc::CallbackFn(1),
+                    url: url.parse().unwrap(),
+                    body: tauri::ipc::InvokeBody::default(),
+                    headers: Default::default(),
+                    invoke_key: INVOKE_KEY.to_string(),
+                },
+            );
+            res.map_err(|e| e.to_string())
+        };
+        assert!(allowed("http://127.0.0.1:7466/app/").unwrap_err().contains("not allowed"));
+        app.add_capability(viewer_capability(7466)).unwrap();
+        assert!(allowed("http://127.0.0.1:7466/app/").is_ok());
+        for url in ["http://127.0.0.1:3000/", "http://127.0.0.1/app/", "http://localhost:7466/app/"] {
+            assert!(allowed(url).unwrap_err().contains("not allowed"), "{url}");
+        }
     }
 
     #[test]
@@ -854,9 +1000,15 @@ mod tests {
     #[test]
     fn build_manifest_lists_every_command() {
         let build = include_str!("../build.rs");
-        for cmd in ["daemon_state", "restart_daemon", "set_ui_theme", "app_version", "check_update", "download_update", "install_update", "relaunch_app"] {
+        for cmd in ["daemon_state", "restart_daemon", "set_ui_theme", "app_version", "check_update", "download_update", "install_update", "relaunch_app", "update_channel", "set_update_channel"] {
             assert!(build.contains(&format!("\"{cmd}\"")), "{cmd} tidak ada di manifest build.rs");
         }
+    }
+
+    #[test]
+    fn deep_link_scheme_is_configured() {
+        let conf: serde_json::Value = serde_json::from_str(include_str!("../tauri.conf.json")).unwrap();
+        assert_eq!(conf["plugins"]["deep-link"]["desktop"]["schemes"], json!([deeplink::SCHEME]));
     }
 
     #[test]

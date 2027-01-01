@@ -1,7 +1,8 @@
 // Paste SVG viewer (epic paste-vektor story 3): deteksi clipboard, target parent, teks toast dan report (desain
 // G0vf1/nE6dL, r69qO, w2am0).
 import { describe, expect, it } from 'vitest';
-import { PASTE_NO_TARGET, canUndoPaste, clipboardPaste, clipboardSvg, htmlKept, htmlSource, fileLayerName, isSvgFile, joinList, pasteDescription, pasteReportDescription, pasteReportItems, pasteReportText, pasteTarget, pasteTitle, svgFromText, type PasteReport } from './paste.js';
+import { PASTE_NO_TARGET, canUndoPaste, canvasPasteTarget, clipboardPaste, clipboardSvg, htmlKept, htmlSource, fileLayerName, isLakarJson, isLakarPropsJson, isPenJson, isSvgFile, joinList, lakarEnvelope, lakarHasBoards, lakarPropsEnvelope, pasteDescription, pasteReportDescription, pasteReportItems, pasteReportText, pasteTarget, pasteTitle, silentPaste, svgFromText, type PasteReport } from './paste.js';
+import type { GeoNode } from './gesture.js';
 
 const doc = {
   pages: [
@@ -53,6 +54,40 @@ describe('pasteTarget', () => {
   it('tanpa seleksi atau id hilang → pesan', () => {
     expect(pasteTarget(doc, [])).toEqual({ error: PASTE_NO_TARGET });
     expect(pasteTarget(doc, ['Gone0001'])).toEqual({ error: PASTE_NO_TARGET });
+  });
+});
+
+describe('canvasPasteTarget (spec-paste-empty-target)', () => {
+  const geo = (id: string, type: string, box: GeoNode['box'], children: GeoNode[] = [], extra: Partial<GeoNode> = {}) =>
+    ({ id, type, name: id, box, parentId: undefined, absolute: true, x: box.x, y: box.y, layout: undefined, children, ...extra }) as GeoNode;
+  const scene = [
+    geo('Brd00001', 'board', { x: 0, y: 0, w: 400, h: 300 }, [geo('Frm00001', 'frame', { x: 10, y: 10, w: 80, h: 60 })]),
+    geo('Brd00002', 'board', { x: 800, y: 0, w: 400, h: 300 }),
+  ];
+
+  it('titik di dalam kontainer tetap memakai kontainer terdalam dengan koordinat lokal', () => {
+    expect(canvasPasteTarget(scene, { x: 30, y: 30 }, 'Pg000001')).toEqual({ parentId: 'Frm00001', x: 20, y: 20, center: true });
+    expect(canvasPasteTarget(scene, { x: 120, y: 30 }, 'Pg000001')).toEqual({ parentId: 'Brd00001', x: 120, y: 30, center: true });
+  });
+
+  it('titik di luar semua board atau scene kosong → halaman dengan koordinat halaman, bukan board terdekat', () => {
+    expect(canvasPasteTarget(scene, { x: 700, y: 150 }, 'Pg000001')).toEqual({ parentId: 'Pg000001', x: 700, y: 150, center: true });
+    expect(canvasPasteTarget([], { x: 240, y: 180 }, 'Pg000001')).toEqual({ parentId: 'Pg000001', x: 240, y: 180, center: true });
+  });
+
+  it('boards: titik di dalam board memakai board jangkar; di luar board memakai halaman', () => {
+    expect(canvasPasteTarget(scene, { x: 30, y: 30 }, 'Pg000001', { boards: true })).toEqual({ parentId: 'Brd00001', x: 30, y: 30, center: true });
+    expect(canvasPasteTarget(scene, { x: 700, y: 150 }, 'Pg000001', { boards: true })).toEqual({ parentId: 'Pg000001', x: 700, y: 150, center: true });
+  });
+});
+
+describe('lakarHasBoards', () => {
+  it('envelope dengan akar board → true; node anak saja, bukan JSON, atau tanpa nodes → false', () => {
+    expect(lakarHasBoards(lakarEnvelope([{ id: 'B1', type: 'board', name: 'A', x: 0, y: 0, width: 10, height: 10, children: [] }]))).toBe(true);
+    expect(lakarHasBoards(lakarEnvelope([{ id: 'F1', type: 'frame', name: 'F', children: [] }, { id: 'B1', type: 'board', name: 'A' }]))).toBe(true);
+    expect(lakarHasBoards(lakarEnvelope([{ id: 'F1', type: 'frame', name: 'F', children: [] }]))).toBe(false);
+    expect(lakarHasBoards('nope')).toBe(false);
+    expect(lakarHasBoards('{"$lakar":1}')).toBe(false);
   });
 });
 
@@ -141,9 +176,9 @@ describe('paste HTML (story 4, desain rkIyP/GXHxW)', () => {
     expect(clipboardPaste({ files: [], text: code, html: '<pre><span>&lt;div</span></pre>' })).toEqual({ html: code });
     expect(htmlSource('<a < b')).toBe(false);
     expect(htmlSource('<img src="data:x" />')).toBe(true);
-    // Salin gambar dari browser: file gambar + text/html satu <img> → dibiarkan.
+    // Salin gambar dari browser: file gambar + text/html satu <img> → file gambar itu yang ditempel.
     const png = { type: 'image/png', name: 'image.png' };
-    expect(clipboardPaste({ files: [png], text: '', html: '<meta charset="utf-8"><img src="https://x/a.png" alt="">' })).toBeUndefined();
+    expect(clipboardPaste({ files: [png], text: '', html: '<meta charset="utf-8"><img src="https://x/a.png" alt="">' })).toEqual({ images: [png] });
     expect(clipboardPaste({ files: [png], text: '', html: '<div><img src="https://x/a.png"> Caption</div>' })).toEqual({ html: '<div><img src="https://x/a.png"> Caption</div>' });
   });
 
@@ -168,5 +203,152 @@ describe('paste HTML (story 4, desain rkIyP/GXHxW)', () => {
       { icon: 'imageOff', what: '2 external stylesheets', why: 'Network is blocked while importing' },
     ]);
     expect(pasteReportText(html, 'Card').split('\n').slice(0, 3)).toEqual(['Pasted 14 layers from HTML', 'Auto layout, text and 2 images kept as layers · 1 change in History', 'Not imported (8):']);
+  });
+});
+
+describe('clipboard tool desain (spec-paste-design-tools)', () => {
+  it('envelope figma (data-buffer) → kind figma; pen JSON → kind pen; MIME kustom didahulukan', () => {
+    const figmaHtml = '<meta charset="utf-8"><span data-buffer="<!--(figma)ZmlnLWtpd2kAAAAABAAAAA==(/figma)-->"></span>';
+    expect(clipboardPaste({ files: [], text: 'Frame', html: figmaHtml })).toEqual({ figma: figmaHtml });
+    const pen = '{"type":"frame","name":"S","children":[{"type":"text","name":"t"}]}';
+    expect(clipboardPaste({ files: [], text: pen, html: undefined })).toEqual({ pen });
+    expect(clipboardPaste({ files: [], text: 'x', html: figmaHtml, toolBuffer: 'ZmlnLWtpd2kA' })).toEqual({ figma: 'ZmlnLWtpd2kA' });
+    // JSON biasa tanpa node bertipe → bukan pen.
+    expect(clipboardPaste({ files: [], text: '{"a":1}', html: undefined })).toBeUndefined();
+  });
+});
+
+describe('clipboard internal lakar (spec-clipboard-internal)', () => {
+  it('envelope $lakar → kind lakar, didahulukan dari deteksi pen JSON', () => {
+    const env = lakarEnvelope([{ id: 'A1', type: 'rect', name: 'R', x: 8, y: 8, width: 40, height: 24 }]);
+    expect(env).toBe('{"$lakar":1,"nodes":[{"id":"A1","type":"rect","name":"R","x":8,"y":8,"width":40,"height":24}]}');
+    expect(isLakarJson(env)).toBe(true);
+    // Envelope memuat objek bertipe → cocok isPenJson; lakar harus menang lebih dulu.
+    expect(isPenJson(env)).toBe(true);
+    expect(clipboardPaste({ files: [], text: env, html: undefined })).toEqual({ lakar: env });
+  });
+  it('bukan envelope: pen polos tetap pen, JSON tanpa nodes ditolak', () => {
+    expect(isLakarJson('{"$lakar":1,"nodes":[]}')).toBe(false);
+    expect(isLakarJson('{"$lakar":2,"nodes":[{"type":"rect"}]}')).toBe(true);
+    expect(isLakarJson('{"$lakar":3,"nodes":[{"type":"rect"}]}')).toBe(false);
+    expect(isLakarJson('{"type":"frame"}')).toBe(false);
+    expect(isLakarJson('teks biasa')).toBe(false);
+    expect(isLakarJson(undefined)).toBe(false);
+    const pen = '{"type":"frame","name":"S"}';
+    expect(clipboardPaste({ files: [], text: pen, html: undefined })).toEqual({ pen });
+  });
+  it('judul toast lakar tanpa sumber', () => {
+    expect(pasteTitle({ kind: 'lakar', layers: 3, autoLayout: 1, texts: 1, dropped: [] })).toBe('Pasted 3 layers');
+  });
+  it('envelope $lakarProps: detektor kembalikan props; clipboardPaste mengabaikannya untuk Ctrl+V biasa', () => {
+    const props = { fills: [{ type: 'color', color: '#f00' }], opacity: 0.5 };
+    const env = lakarPropsEnvelope(props);
+    expect(isLakarPropsJson(env)).toEqual(props);
+    // Envelope properti bukan node — Ctrl+V biasa harus melewatkannya (pick lain seperti figma masih boleh menang).
+    expect(clipboardPaste({ files: [], text: env, html: undefined })).toBeUndefined();
+    expect(isLakarPropsJson('{"$lakarProps":1,"props":{}}')).toBeUndefined();
+    expect(isLakarPropsJson('{"$lakarProps":2,"props":{"a":1}}')).toBeUndefined();
+    expect(isLakarPropsJson('{"$lakar":1,"nodes":[{"type":"rect"}]}')).toBeUndefined();
+    expect(isLakarPropsJson('teks biasa')).toBeUndefined();
+    expect(isLakarPropsJson(undefined)).toBeUndefined();
+    // Envelope $lakarProps dengan isi objek bertipe tetap tak tertangkap clipboardPaste sebagai pen.
+    expect(clipboardPaste({ files: [], text: lakarPropsEnvelope({ type: 'frame' }), html: undefined })).toBeUndefined();
+  });
+});
+
+describe('clipboard raster image fallback', () => {
+  it('file raster clipboard → kind image; banyak file dipertahankan berurutan', () => {
+    const png = { type: 'image/png', name: 'screenshot.png' };
+    const jpg = { type: 'image/jpeg', name: 'photo.jpg' };
+    expect(clipboardPaste({ files: [png], text: '', html: undefined })).toEqual({ images: [png] });
+    expect(clipboardPaste({ files: [png, jpg], text: '', html: undefined })).toEqual({ images: [png, jpg] });
+    // Tipe kosong tetap dikenali dari ekstensi; format image/* lain ikut agar daemon bisa melaporkannya.
+    const unnamed = { type: '', name: 'clipboard.webp' };
+    const heic = { type: 'image/heic', name: 'photo.heic' };
+    expect(clipboardPaste({ files: [unnamed, heic], text: '', html: undefined })).toEqual({ images: [unnamed, heic] });
+    // File non-gambar sendirian bukan paste yang dikenali.
+    expect(clipboardPaste({ files: [{ type: 'application/pdf', name: 'a.pdf' }], text: '', html: undefined })).toBeUndefined();
+  });
+
+  it('format yang lebih kaya menang atas raster: lakar, SVG, Figma, Pen, dan HTML kompleks', () => {
+    const png = { type: 'image/png', name: 'image.png' };
+    const env = lakarEnvelope([{ id: 'A1', type: 'rect', name: 'R', x: 0, y: 0, width: 10, height: 10 }]);
+    expect(clipboardPaste({ files: [png], text: env, html: undefined })).toEqual({ lakar: env });
+    expect(clipboardPaste({ files: [png], text: '<svg viewBox="0 0 1 1"/>', html: undefined })).toEqual({ text: '<svg viewBox="0 0 1 1"/>' });
+    const figmaHtml = '<meta charset="utf-8"><span data-buffer="<!--(figma)ZmlnLWtpd2kAAAAABAAAAA==(/figma)-->"></span>';
+    expect(clipboardPaste({ files: [png], text: 'Frame', html: figmaHtml })).toEqual({ figma: figmaHtml });
+    const pen = '{"type":"frame","name":"S"}';
+    expect(clipboardPaste({ files: [png], text: pen, html: undefined })).toEqual({ pen });
+    expect(clipboardPaste({ files: [png], text: 'Caption', html: '<div><img src="https://x/a.png"> Caption</div>' })).toEqual({ html: '<div><img src="https://x/a.png"> Caption</div>' });
+  });
+
+  it('teks toast/report image dan alasan dropped', () => {
+    const r: PasteReport = { kind: 'image', layers: 2, images: 2, dropped: [{ kind: 'element', name: 'photo.heic', count: 1, reason: 'unsupported image format' }] };
+    expect(pasteTitle(r)).toBe('Pasted 2 images');
+    expect(pasteTitle({ ...r, layers: 1, images: 1 })).toBe('Pasted image');
+    expect(pasteDescription(r)).toBe('2 images kept as layers');
+    expect(pasteReportItems(r)).toEqual([{ icon: 'imageOff', what: 'photo.heic', why: 'Unsupported image format' }]);
+    expect(pasteReportText(r, 'Pasted image')).toContain('- photo.heic: Unsupported image format');
+  });
+});
+
+
+describe('silentPaste (spec-shortcut-latency + spec-paste-raster-image)', () => {
+  it('paste layer Lakar/raster bersih senyap; impor lintas alat/ada yang dibuang tetap bertoast', () => {
+    expect(silentPaste({ kind: 'lakar', layers: 2, autoLayout: 0, texts: 0, dropped: [] })).toBe(true);
+    expect(silentPaste({ kind: 'lakar', layers: 2, autoLayout: 0, texts: 0, dropped: [{ kind: 'property', name: 'blend', count: 1 }] })).toBe(false);
+    expect(silentPaste({ kind: 'image', layers: 1, images: 1, dropped: [] })).toBe(true);
+    expect(silentPaste({ kind: 'image', layers: 1, images: 1, dropped: [{ kind: 'element', name: 'photo.heic', count: 1, reason: 'unsupported image format' }] })).toBe(false);
+    expect(silentPaste({ kind: 'figma', layers: 2, autoLayout: 0, texts: 0, dropped: [] })).toBe(false);
+    expect(silentPaste({ kind: 'pen', layers: 2, autoLayout: 0, texts: 0, dropped: [] })).toBe(false);
+    expect(silentPaste({ kind: 'svg', paths: 1, kept: [], dropped: [] })).toBe(false);
+    expect(silentPaste({ kind: 'html', layers: 1, autoLayout: 0, texts: 0, images: 0, vectors: 0, dropped: [] })).toBe(false);
+  });
+});
+
+describe('pasteTarget — menempel salinan frame terpilih (paritas Figma)', () => {
+  it('salinan dari frame terpilih → parent-nya; salinan lain → ke dalam frame terpilih', async () => {
+    const { pasteTarget, envelopeIds } = await import('./paste.js');
+    const doc = {
+      pages: [
+        {
+          id: 'P',
+          name: 'P',
+          children: [
+            {
+              id: 'B',
+              type: 'board',
+              name: 'B',
+              children: [{ id: 'F', type: 'frame', name: 'Frame 1', children: [] }],
+            },
+          ],
+        },
+      ],
+    } as never;
+    expect(pasteTarget(doc, ['F'], envelopeIds(JSON.stringify({ $lakar: 1, nodes: [{ id: 'F', type: 'frame' }] })))).toEqual({ parentId: 'B' });
+    expect(pasteTarget(doc, ['F'], envelopeIds(JSON.stringify({ $lakar: 1, nodes: [{ id: 'X', type: 'rect' }] })))).toEqual({ parentId: 'F' });
+    expect(envelopeIds('<svg/>').size).toBe(0);
+  });
+});
+
+describe('pasteTarget — node bebas dan board (v20)', () => {
+  it('seleksi node bebas → halaman; salinan board terpilih → board itu (daemon menaruhnya di sebelah)', () => {
+    const doc = {
+      pages: [
+        {
+          id: 'P',
+          name: 'P',
+          children: [
+            { id: 'B', type: 'board', name: 'B', children: [] },
+            { id: 'R', type: 'rect', name: 'R' },
+            { id: 'T', type: 'text', name: 'T' },
+          ],
+        },
+      ],
+    } as never;
+    expect(pasteTarget(doc, ['R'])).toEqual({ parentId: 'P' });
+    expect(pasteTarget(doc, ['T'], new Set(['T']))).toEqual({ parentId: 'P' });
+    expect(pasteTarget(doc, ['B'], new Set(['B']))).toEqual({ parentId: 'B' });
+    expect(pasteTarget(doc, ['B'])).toEqual({ parentId: 'B' });
   });
 });

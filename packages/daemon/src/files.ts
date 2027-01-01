@@ -19,8 +19,10 @@ import { z } from 'zod';
 import { imageSize, writeAsset } from './assets.js';
 import { FOLDER_ID_PATTERN, FolderStore } from './folders.js';
 import { VIEWER_CLIENT, originOf, publicSessionId, type ActivityBus, type ActivityCall, type DocChange } from './events.js';
+import type { RoomRegistry } from './rooms.js';
 import type { Sessions } from './sessions.js';
 import type { DocStore } from './store.js';
+import { notFound } from './errors.js';
 import { peekDocument, summarize, type ViewerDocSummary } from './viewer.js';
 
 /** Batas byte unggahan gambar `POST /viewer/assets` (route lain tetap 1 MB). */
@@ -32,16 +34,19 @@ export const SLUG_MAX = 64;
 /** Kunci global kelola file; `#` tidak valid di slug, jadi tidak bentrok dengan kunci dokumen. */
 export const FILES_LOCK = '#files';
 
-/** Slug tidak boleh dipakai file baru: ada di memori, di disk, atau milik file di arsip (Unarchive nanti tidak bentrok). */
-export async function slugClaimed(docs: ReadonlyMap<string, unknown>, store: DocStore, slug: string): Promise<boolean> {
-  return docs.has(slug) || (await store.exists(slug)) || (await store.exists(slug, true));
+/**
+ * Slug tidak boleh dipakai file baru: ada di memori, di disk, milik file di arsip (Unarchive nanti tidak
+ * bentrok), atau sedang dipakai room `@lakar/sync` yang digabung (`rooms`) — dua arah anti-tabrakan.
+ */
+export async function slugClaimed(docs: ReadonlyMap<string, unknown>, store: DocStore, slug: string, rooms?: { has(slug: string): boolean }): Promise<boolean> {
+  return docs.has(slug) || rooms?.has(slug) === true || (await store.exists(slug)) || (await store.exists(slug, true));
 }
 
-/** Slug pertama yang bebas (termasuk arsip): `base`, `base-2`, `base-3`, … Pemanggil memegang `FILES_LOCK`. */
-export async function freeSlugFor(docs: ReadonlyMap<string, unknown>, store: DocStore, base: string): Promise<string> {
+/** Slug pertama yang bebas (termasuk arsip dan room yang digabung): `base`, `base-2`, `base-3`, … Pemanggil memegang `FILES_LOCK`. */
+export async function freeSlugFor(docs: ReadonlyMap<string, unknown>, store: DocStore, base: string, rooms?: { has(slug: string): boolean }): Promise<string> {
   for (let n = 1; ; n++) {
     const slug = withSuffix(base, n);
-    if (!(await slugClaimed(docs, store, slug))) return slug;
+    if (!(await slugClaimed(docs, store, slug, rooms))) return slug;
   }
 }
 
@@ -83,15 +88,25 @@ const CreateBody = z
         z.object({ preset: z.literal('desktop') }).strict(),
         z.object({ preset: z.literal('tablet') }).strict(),
         z.object({ preset: z.literal('mobile') }).strict(),
+        z.object({ preset: z.literal('blank') }).strict(),
         z.object({ preset: z.literal('custom'), width: z.number().int().min(1).max(10000), height: z.number().int().min(1).max(10000) }).strict(),
       ])
       .optional(),
   })
   .strict();
-const CREATE_HINT = "kirim {name, board?:{preset:'desktop'|'tablet'|'mobile'} | {preset:'custom', width, height}} (width/height 1–10000)";
+const CREATE_HINT = "kirim {name, board?:{preset:'desktop'|'tablet'|'mobile'|'blank'} | {preset:'custom', width, height}} (width/height 1–10000)";
 const RenameBody = z.object({ name: NameField }).strict();
 const DeleteQuery = z.object({ archived: z.enum(['true', 'false']).optional() }).strict();
 const RestoreBody = z.object({ rev: z.number().int().nonnegative(), baseRev: z.number().int().nonnegative().optional() }).strict();
+const VersionBody = z
+  .object({
+    name: z.string().trim().min(1, 'name wajib').max(100, 'name maks 100 karakter'),
+    // Deskripsi versi (paritas Figma "Save to version history"): opsional; kosong = tanpa deskripsi.
+    description: z.string().trim().max(1000, 'description maks 1000 karakter').optional(),
+    rev: z.number().int().min(1).optional(),
+  })
+  .strict();
+const VERSION_HINT = "kirim {name, description?, rev?} — rev default = revisi terkini; nama menempel ke satu rev dan mem-pin snapshotnya";
 const REV_PARAM = /^(0|[1-9]\d{0,9})$/;
 const FolderNameBody = z.object({ name: z.string().max(200, 'name maks 200 karakter') }).strict();
 const MoveBody = z.object({ slug: z.string(), folder: z.string().nullable() }).strict();
@@ -106,10 +121,17 @@ export type FileRoutesOptions = {
   activity?: ActivityBus;
   /** Direktori data daemon: unggahan gambar ditulis ke `<dataDir>/assets`. Tanpa ini route unggah tidak didaftarkan. */
   dataDir?: string;
+  /** Room `@lakar/sync` yang digabung: slug room-nya menolak kelola file lokal (NOT_SUPPORTED). */
+  rooms?: RoomRegistry;
   /** Pencatat masalah non-fatal (file arsip rusak dilewati). Default `console.warn`. */
   log?: (message: string) => void;
   /** Kait sesudah setiap perubahan file (mis. seleksi efemeral slug yang di-rename/diarsipkan/dihapus dibuang). */
   onChange?: (change: DocChange) => void;
+  /**
+   * Revoke share link cloud milik slug sesudah delete permanen (spec-collab-backlog-gaps); best-effort, tidak
+   * pernah melempar, mengembalikan jumlah yang di-revoke (`revokeSharesForSlug` di share.ts). Kosong → 0.
+   */
+  revokeShares?: (slug: string) => Promise<number>;
 };
 
 const parse = <T>(schema: z.ZodType<T>, body: unknown, hint: string): T => {
@@ -168,7 +190,27 @@ const historyEntry = (rev: number, description: string, opsSummary = ''): Histor
   at: new Date().toISOString(),
 });
 
-export function registerFileRoutes(app: FastifyInstance, { docs, store, sessions, docLocks, activity, dataDir, log = (m) => console.warn(m), onChange }: FileRoutesOptions): void {
+/** Operasi file untuk modul lain (room-share). */
+export type FileRoutes = {
+  /**
+   * Arsipkan file lokal `slug` yang baru dipindah ke room `roomSlug` (best-effort, tidak melempar). `rev` = revisi
+   * yang diunggah: bila file berubah sesudahnya, tidak ada yang diarsipkan dan hasilnya `false`, supaya pemanggil
+   * mengulang dengan isi terbaru dan suntingan di sela pemindahan tidak hilang.
+   */
+  moveToRoom: (slug: string, roomSlug: string, rev?: number) => Promise<boolean>;
+};
+
+export function registerFileRoutes(
+  app: FastifyInstance,
+  { docs, store, sessions, docLocks, activity, dataDir, rooms, log = (m) => console.warn(m), onChange, revokeShares }: FileRoutesOptions,
+): FileRoutes {
+  /** Dokumen room tidak punya file lokal: operasi kelola file → NOT_SUPPORTED (hint: leave). */
+  const roomGuard = (slug: string) => {
+    if (!rooms?.has(slug)) return;
+    throw new LakarError('NOT_SUPPORTED', `dokumen ${slug} adalah room jarak jauh — tidak ada file lokal untuk diubah`, {
+      hint: `keluar room lewat POST /viewer/rooms/${slug}/leave; isi tetap dikelola oleh sync server`,
+    });
+  };
   /** Jalankan `fn` memegang kunci setiap slug (urut, unik); `locked` memegang `#files` dulu. Kunci tidak reentrant. */
   const lockSlugs = <T>(slugs: string[], fn: () => Promise<T>): Promise<T> => {
     const keys = [...new Set(slugs)].sort();
@@ -176,10 +218,10 @@ export function registerFileRoutes(app: FastifyInstance, { docs, store, sessions
     return step(0);
   };
   const locked = <T>(slugs: string[], fn: () => Promise<T>): Promise<T> => docLocks.run(FILES_LOCK, () => lockSlugs(slugs, fn));
-  /** Slug terpakai: ada di memori (mis. baru dibuka agen) atau di disk. */
-  const taken = async (slug: string) => docs.has(slug) || (await store.exists(slug));
-  const claimed = (slug: string) => slugClaimed(docs, store, slug);
-  const freeSlug = (base: string) => freeSlugFor(docs, store, base);
+  /** Slug terpakai: ada di memori (mis. baru dibuka agen), di disk, atau sedang dipakai room yang digabung. */
+  const taken = async (slug: string) => docs.has(slug) || rooms?.has(slug) === true || (await store.exists(slug));
+  const claimed = (slug: string) => slugClaimed(docs, store, slug, rooms);
+  const freeSlug = (base: string) => freeSlugFor(docs, store, base, rooms);
   const mustExist = async (slug: string) => {
     if (!(await taken(slug))) throw new LakarError('NOT_FOUND', `dokumen ${slug} tidak ada`, { hint: 'pakai slug dari GET /viewer/docs' });
   };
@@ -199,6 +241,10 @@ export function registerFileRoutes(app: FastifyInstance, { docs, store, sessions
   };
   /** Metadata folder; tanpa `dataDir` tidak ada folder (route folder tidak didaftarkan, kait tidak berbuat apa-apa). */
   const folders = dataDir !== undefined ? new FolderStore(dataDir, log) : undefined;
+  // Keanggotaan basi (file dihapus dari luar aplikasi saat daemon mati) dibuang sekali saat mulai, memegang `#files`
+  // supaya tidak bersilang dengan rename/archive/delete (semua memegang kunci itu sebelum kait folder berjalan).
+  // Antrean FolderStore tidak pernah meminta kunci dokumen → tanpa deadlock. Best-effort: tidak pernah melempar.
+  if (folders) void docLocks.run(FILES_LOCK, () => folders.pruneMissing(taken));
   /** Kait keanggotaan folder sesudah operasi file sukses: gagal tidak menggagalkan operasi itu, cukup dicatat. */
   const keepFolders = async (what: string, fn: (f: FolderStore) => Promise<void>) => {
     if (!folders) return;
@@ -209,26 +255,37 @@ export function registerFileRoutes(app: FastifyInstance, { docs, store, sessions
     }
   };
 
-  // New file: dokumen baru dengan satu board preset (fill putih), satu entri riwayat "Created file", rev 1.
+  // New file: dokumen baru dengan satu board preset (fill putih) atau tanpa board (blank), satu entri riwayat "Created file", rev 1.
   app.post('/viewer/docs', async (req, reply) => {
     const body = parse(CreateBody, req.body, CREATE_HINT);
     const base = slugOf(body.name);
     const board = body.board ?? { preset: 'desktop' as const };
-    const spec = board.preset === 'custom' ? { name: 'Custom', width: board.width, height: board.height, screen: 'app' as const } : BOARD_PRESETS[board.preset];
+    const spec = board.preset === 'blank' ? undefined : board.preset === 'custom' ? { name: 'Custom', width: board.width, height: board.height, screen: 'app' as const } : BOARD_PRESETS[board.preset];
     const data = await docLocks.run(FILES_LOCK, async () => {
       const slug = await freeSlug(base);
       return docLocks.run(slug, async () => {
         // Agen bisa membuka slug ini di antara pemeriksaan dan kunci (open tidak memegang `#files`).
         if (await claimed(slug)) throw new LakarError('CONFLICT', `dokumen ${slug} baru saja dibuat`, { hint: 'coba lagi', retryable: true });
-        const committed = await transact(createDocument(), { sessionId: VIEWER_CLIENT, description: 'Created file' }, (tx) => {
-          tx.add(null, { type: 'board', name: spec.name, x: 0, y: 0, width: spec.width, height: spec.height, screen: spec.screen, fills: [{ type: 'solid', color: '#FFFFFF' }] });
-        });
+        let doc: LakarDocument;
+        let entry: HistoryEntry;
+        if (spec) {
+          const committed = await transact(createDocument(), { sessionId: VIEWER_CLIENT, description: 'Created file' }, (tx) => {
+            tx.add(null, { type: 'board', name: spec.name, x: 0, y: 0, width: spec.width, height: spec.height, screen: spec.screen, fills: [{ type: 'solid', color: '#FFFFFF' }] });
+          });
+          doc = committed.doc;
+          entry = committed.entry!;
+        } else {
+          doc = { ...createDocument(), rev: 1 };
+          entry = historyEntry(1, 'Created file');
+        }
         await store.dropOrphanHistory(slug);
-        await store.commit(slug, committed.doc, committed.entry!);
-        docs.set(slug, committed.doc);
+        await store.commit(slug, doc, entry);
+        // Nama tampilan apa adanya (case-sensitive, mis. "My Landing"); slug tetap kebab-case huruf kecil.
+        await store.writeName(slug, body.name);
+        docs.set(slug, doc);
         // Keanggotaan sisa file lama yang dihapus dari luar tidak boleh menempel ke file baru.
         await keepFolders(`create ${slug}`, (f) => f.onRemoved(slug));
-        return { slug, rev: committed.doc.rev };
+        return { slug, rev: doc.rev };
       });
     });
     notify(req.headers, { kind: 'create', slug: data.slug, rev: data.rev });
@@ -239,10 +296,18 @@ export function registerFileRoutes(app: FastifyInstance, { docs, store, sessions
   app.post<{ Params: { slug: string } }>('/viewer/docs/:slug/rename', async (req, reply) => {
     const from = req.params.slug;
     checkSlug(from);
-    const to = slugOf(parse(RenameBody, req.body, 'kirim {name}').name);
+    roomGuard(from);
+    const name = parse(RenameBody, req.body, 'kirim {name}').name;
+    const to = slugOf(name);
     const data = await locked([from, to], async () => {
       await mustExist(from);
-      if (to === from) return { slug: to, from };
+      if (to === from) {
+        // Slug sama (mis. hanya beda huruf besar/kecil): cukup nama tampilannya yang berubah.
+        await writeBackMemoryOnly(from);
+        const before = await store.readName(from);
+        await store.writeName(from, name);
+        return { slug: to, from, renamed: before !== (await store.readName(from)) };
+      }
       if (await taken(to)) throw new LakarError('CONFLICT', `dokumen ${to} sudah ada`, { hint: 'pilih nama lain' });
       if (await store.exists(to, true)) throw new LakarError('CONFLICT', `dokumen ${to} sudah ada di arsip`, { hint: 'pilih nama lain, atau hapus file arsip itu dulu' });
       await writeBackMemoryOnly(from);
@@ -251,17 +316,19 @@ export function registerFileRoutes(app: FastifyInstance, { docs, store, sessions
       docs.delete(from);
       if (mem) docs.set(to, mem);
       sessions.retarget(from, to);
+      await store.writeName(to, name);
       await keepFolders(`rename ${from}→${to}`, (f) => f.onRenamed(from, to));
-      return { slug: to, from };
+      return { slug: to, from, renamed: true };
     });
-    if (data.slug !== data.from) notify(req.headers, { kind: 'rename', slug: data.slug, from: data.from });
-    return reply.code(200).send({ ok: true, data });
+    if (data.renamed) notify(req.headers, { kind: 'rename', slug: data.slug, from: data.from });
+    return reply.code(200).send({ ok: true, data: { slug: data.slug, from: data.from } });
   });
 
   // Duplicate: `<slug>-copy` (atau `-copy-2`, …), id dokumen baru, rev 0, riwayat baru "Duplicated from <slug>".
   app.post<{ Params: { slug: string } }>('/viewer/docs/:slug/duplicate', async (req, reply) => {
     const from = req.params.slug;
     checkSlug(from);
+    roomGuard(from);
     const data = await docLocks.run(FILES_LOCK, async () => {
       const slug = await freeSlug(`${from.slice(0, SLUG_MAX - 5).replace(/-+$/, '')}-copy`);
       return lockSlugs([from, slug], async () => {
@@ -271,6 +338,8 @@ export function registerFileRoutes(app: FastifyInstance, { docs, store, sessions
         const copy: LakarDocument = { ...structuredClone(src), id: IdAllocator.forDocument(src).next(), rev: 0 };
         await store.dropOrphanHistory(slug);
         await store.commit(slug, copy, historyEntry(0, `Duplicated from ${from}`));
+        const srcName = await store.readName(from);
+        if (srcName) await store.writeName(slug, `${srcName} copy`);
         await keepFolders(`duplicate ${from}→${slug}`, (f) => f.onDuplicated(from, slug));
         return { slug, rev: 0 };
       });
@@ -283,6 +352,7 @@ export function registerFileRoutes(app: FastifyInstance, { docs, store, sessions
   app.post<{ Params: { slug: string } }>('/viewer/docs/:slug/archive', async (req, reply) => {
     const { slug } = req.params;
     checkSlug(slug);
+    roomGuard(slug);
     await locked([slug], async () => {
       await writeBackMemoryOnly(slug);
       await store.archive(slug);
@@ -298,6 +368,7 @@ export function registerFileRoutes(app: FastifyInstance, { docs, store, sessions
   app.post<{ Params: { slug: string } }>('/viewer/docs/:slug/unarchive', async (req, reply) => {
     const { slug } = req.params;
     checkSlug(slug);
+    roomGuard(slug);
     await locked([slug], async () => {
       if (docs.has(slug)) throw new LakarError('CONFLICT', `dokumen ${slug} sudah ada`, { hint: 'ganti nama atau hapus dokumen aktif itu dulu' });
       await store.unarchive(slug);
@@ -307,10 +378,12 @@ export function registerFileRoutes(app: FastifyInstance, { docs, store, sessions
     return reply.code(200).send({ ok: true, data: { slug } });
   });
 
-  // Delete permanen (dokumen + riwayat). `?archived=true` menghapus dari arsip.
+  // Delete permanen (dokumen + riwayat). `?archived=true` menghapus dari arsip. Sesudah file hilang, share link
+  // cloud milik slug ikut di-revoke (best-effort, di luar kunci; gagal tidak menggagalkan delete) → `sharesRevoked`.
   app.delete<{ Params: { slug: string }; Querystring: Record<string, string> }>('/viewer/docs/:slug', async (req, reply) => {
     const { slug } = req.params;
     checkSlug(slug);
+    roomGuard(slug);
     const archived = parse(DeleteQuery, req.query ?? {}, 'query opsional: archived=true untuk menghapus dari arsip').archived === 'true';
     await locked([slug], async () => {
       if (archived) {
@@ -327,13 +400,19 @@ export function registerFileRoutes(app: FastifyInstance, { docs, store, sessions
       await keepFolders(`delete ${slug}`, (f) => f.onRemoved(slug));
     });
     notify(req.headers, { kind: 'delete', slug, archived });
-    return reply.code(200).send({ ok: true, data: { slug, deleted: true } });
+    // Share mengikat slug, bukan file: hapus arsip saat dokumen aktif bernama sama ada (dibuat dari luar) tidak
+    // boleh mencabut link milik dokumen aktif itu.
+    const revoke = revokeShares && !(archived && (await taken(slug)));
+    const sharesRevoked = revoke ? await revokeShares(slug).catch(() => 0) : 0;
+    return reply.code(200).send({ ok: true, data: { slug, deleted: true, sharesRevoked } });
   });
 
   // Isi versi lama (snapshot) untuk pratinjau/Compare; tanpa snapshot → 404.
   app.get<{ Params: { slug: string; rev: string } }>('/viewer/docs/:slug/revs/:rev', async (req, reply) => {
     const { slug } = req.params;
     checkSlug(slug);
+    // Dokumen room tidak punya snapshot revisi di daemon (riwayat milik sync server) → selalu 404.
+    if (rooms?.has(slug)) throw new LakarError('NOT_FOUND', `dokumen room ${slug} tidak punya snapshot revisi`, { hint: 'dokumen room tidak menyimpan riwayat lokal; pakai rev terkini' });
     const doc = await readRevision(docs, store, slug, parseRevParam(req.params.rev));
     return reply.code(200).send({ ok: true, data: { doc } });
   });
@@ -344,6 +423,7 @@ export function registerFileRoutes(app: FastifyInstance, { docs, store, sessions
   app.post<{ Params: { slug: string } }>('/viewer/docs/:slug/restore', async (req, reply) => {
     const { slug } = req.params;
     checkSlug(slug);
+    roomGuard(slug);
     const { rev, baseRev } = parse(RestoreBody, req.body, 'kirim {rev, baseRev?} (rev dari GET /viewer/docs/:slug/history; baseRev = rev terkini yang dilihat klien)');
     const description = `Restored r${rev}`;
     const origin = originOf(req.headers);
@@ -383,6 +463,31 @@ export function registerFileRoutes(app: FastifyInstance, { docs, store, sessions
       activity?.emit({ type: 'call', call: { ...call, status: 'error', durationMs: Date.now() - t0, error: err } });
       throw e;
     }
+  });
+
+  // Versi bernama (spec-viewer-named-versions): POST menandai rev dengan label (default rev terkini; rev yang sama
+  // = rename), DELETE menghapusnya. Snapshot rev bertag di-pin dari retensi DocStore.
+  app.post<{ Params: { slug: string } }>('/viewer/docs/:slug/versions', async (req, reply) => {
+    const { slug } = req.params;
+    checkSlug(slug);
+    const { name, description, rev } = parse(VersionBody, req.body, VERSION_HINT);
+    const doc = docs.get(slug) ?? (await peekDocument(store, slug));
+    if (!doc) throw notFound(`dokumen ${slug} tidak ada`, 'pakai slug dari GET /viewer/docs');
+    const target = rev ?? doc.rev;
+    if (target > doc.rev) {
+      throw new LakarError('SCHEMA_INVALID', `rev ${target} belum ada (rev terkini ${doc.rev})`, { hint: 'tag hanya bisa menempel ke rev yang sudah ada' });
+    }
+    const tag = await docLocks.run(slug, () => store.addVersionTag(slug, target, name, description || undefined));
+    return reply.code(200).send({ ok: true, data: tag });
+  });
+
+  app.delete<{ Params: { slug: string; rev: string } }>('/viewer/docs/:slug/versions/:rev', async (req, reply) => {
+    const { slug } = req.params;
+    checkSlug(slug);
+    const rev = parseRevParam(req.params.rev);
+    const removed = await docLocks.run(slug, () => store.removeVersionTag(slug, rev));
+    if (!removed) throw notFound(`tidak ada versi bernama di rev ${rev} dokumen ${slug}`, 'pakai rev bertag dari GET /viewer/docs/:slug/history (field label)');
+    return reply.code(200).send({ ok: true, data: { rev, deleted: true } });
   });
 
   // Unggah gambar (Image… di viewer): byte mentah (application/octet-stream atau image/*), maks 20 MB. Jenis
@@ -486,7 +591,10 @@ export function registerFileRoutes(app: FastifyInstance, { docs, store, sessions
     for (const { slug, mtimeMs } of await store.listArchive()) {
       try {
         const doc = await peekDocument(store, slug, true);
-        if (doc) out.push(summarize(slug, doc, mtimeMs));
+        if (doc) {
+          const name = await store.readName(slug, true);
+          out.push({ ...summarize(slug, doc, mtimeMs), ...(name ? { name } : {}) });
+        }
       } catch (e) {
         log(`lakard: arsip melewati ${slug}.lakar.json: ${errorMessage(e)}`);
       }
@@ -494,4 +602,37 @@ export function registerFileRoutes(app: FastifyInstance, { docs, store, sessions
     out.sort((a, b) => (a.updatedAt < b.updatedAt ? 1 : a.updatedAt > b.updatedAt ? -1 : a.slug.localeCompare(b.slug)));
     return reply.code(200).send({ ok: true, data: { docs: out } });
   });
+
+  /**
+   * File lokal baru saja dipindah ke room (Share): salinan lokal diarsipkan (bisa dipulihkan dari Archive),
+   * sesi agen yang terpaku ke file ikut pindah ke room, dan keanggotaan folder diwariskan ke slug room.
+   * Best-effort — Share sudah berhasil, jadi kegagalan di sini hanya dicatat.
+   */
+  const moveToRoom = async (slug: string, roomSlug: string, rev?: number): Promise<boolean> => {
+    let changed = false;
+    try {
+      if (!(await docLocks.run(FILES_LOCK, () => lockSlugs([slug], async () => {
+        if (!docs.has(slug) && !(await store.exists(slug))) return false;
+        if (rev !== undefined && (docs.get(slug) ?? (await peekDocument(store, slug)))?.rev !== rev) {
+          changed = true;
+          return false;
+        }
+        await writeBackMemoryOnly(slug);
+        await store.archive(slug);
+        docs.delete(slug);
+        sessions.retarget(slug, roomSlug);
+        await keepFolders(`share ${slug}`, (f) => f.onRenamed(slug, roomSlug));
+        return true;
+      })))) return !changed;
+    } catch (e) {
+      log(`lakard: gagal mengarsipkan ${slug} sesudah dipindah ke room: ${errorMessage(e)}`);
+      return true;
+    }
+    const change: DocChange = { kind: 'archive', slug };
+    onChange?.(change);
+    activity?.change(change);
+    return true;
+  };
+
+  return { moveToRoom };
 }

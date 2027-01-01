@@ -24,9 +24,9 @@ const viewer: ActivitySession = { id: 's3', client: 'lakar-viewer', activeSlug: 
 describe('liveDocs', () => {
   it('call berjalan → running; selesai < jendela Live → Live tanpa running; lewat jendela → tidak tampil', () => {
     const running = state([claude], [{ status: 'running', slug: 'a' }]);
-    expect(liveDocs(running, T0 + 1000).get('a')).toEqual({ label: 'Claude Code', color: 'agent', running: true });
+    expect(liveDocs(running, T0 + 1000).get('a')).toEqual({ label: 'Claude Code', color: 'lakar', running: true });
     const done = state([claude], [{ slug: 'a' }]);
-    expect(liveDocs(done, T0 + 1000).get('a')).toEqual({ label: 'Claude Code', color: 'agent', running: false });
+    expect(liveDocs(done, T0 + 1000).get('a')).toEqual({ label: 'Claude Code', color: 'lakar', running: false });
     expect(liveDocs(done, T0 + LIVE_WINDOW_MS + 1000).size).toBe(0);
   });
   it('call tanpa slug memakai dokumen aktif sesi; sesi viewer diabaikan', () => {
@@ -41,8 +41,8 @@ describe('agentRows', () => {
     const s = state([codex, viewer, claude], [{ slug: 'a' }]);
     expect(agentRows(s, T0 + 1000)).toEqual([
       // Reducer aktivitas memajukan lastAt ke akhir call terakhir dan menghitung execute yang selesai (3 + 1).
-      { id: 's1', label: 'Claude Code', color: 'agent', live: true, executes: 4, activeSlug: 'a', lastAt: iso(T0 + 100) },
-      { id: 's2', label: 'Codex', color: 'codex', live: false, executes: 1, activeSlug: 'b', lastAt: iso(T0 - 600_000) },
+      { id: 's1', label: 'Claude Code', client: 'claude-code', color: 'lakar', live: true, executes: 4, activeSlug: 'a', lastAt: iso(T0 + 100) },
+      { id: 's2', label: 'Codex', client: 'codex-cli', color: 'lakar', live: false, executes: 1, activeSlug: 'b', lastAt: iso(T0 - 600_000) },
     ]);
   });
 });

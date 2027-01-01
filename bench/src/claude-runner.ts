@@ -1,7 +1,7 @@
 // Runner generik `claude -p --output-format stream-json`: cap waktu monotonic per baris saat tiba,
 // transkrip mentah byte-identik ke stream.jsonl, cap waktu di timing.json. Tidak tahu apa pun tentang pen.dev.
 import { spawn } from 'node:child_process';
-import { createWriteStream, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { createWriteStream, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { performance } from 'node:perf_hooks';
@@ -81,7 +81,8 @@ export async function runClaude(opts: RunClaudeOptions): Promise<RunClaudeResult
     if (opts.prompt === undefined || opts.mcpConfig === undefined || opts.allowedTools === undefined) throw new Error('runClaude: prompt, mcpConfig, dan allowedTools wajib tanpa rawArgs');
     argv = buildArgs({ prompt: opts.prompt, config: opts.config, mcpConfig: opts.mcpConfig, allowedTools: opts.allowedTools });
   }
-  const cwd = mkdtempSync(join(tmpdir(), 'lakar-bench-'));
+  // Path asli (macOS: /var → /private/var) supaya sama dengan `process.cwd()` yang dilihat proses claude.
+  const cwd = realpathSync(mkdtempSync(join(tmpdir(), 'lakar-bench-')));
   if (opts.forbiddenCwdRoot) {
     const root = resolve(opts.forbiddenCwdRoot);
     if (cwd === root || cwd.startsWith(`${root}/`)) {

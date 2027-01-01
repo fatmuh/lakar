@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { dom, FakeEventSource, nextSeq, renderUi, stream } from './test/dom';
 import { BOARD, makeDoc, SLUG } from './test/fixtures';
 import { Viewer } from './Viewer';
+import { openMenuPanel } from './test/panels';
 
 const session = { id: 's1', client: 'lakar-mcp', agent: 'claude-code', createdAt: new Date().toISOString(), executes: 0 };
 
@@ -29,6 +30,7 @@ async function openViewer() {
   dom().daemon.on('GET', `/viewer/docs/${SLUG}`, () => ({ doc: makeDoc(1) }));
   const view = renderUi(<Viewer slug={SLUG} />);
   await waitFor(() => expect(document.querySelector(`[data-layer="${BOARD}"]`)).not.toBeNull());
+  await openMenuPanel(view.user, 'Activity');
   return view;
 }
 

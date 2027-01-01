@@ -1,6 +1,6 @@
 // Skema v4 (epic editor-canvas story 7, AD-13): layout grid, track bertipe, gap per sumbu, penempatan anak.
 import { describe, expect, it } from 'vitest';
-import { GRID_TRACKS_MAX, GridPlacement, GridTrack, LakarDocument, LakarError, NodeInput, SCHEMA_VERSION, resolveTokens, tokenSlot, type LakarDocument as Doc } from './index.js';
+import { GRID_TRACKS_MAX, GridPlacement, GridTrack, LakarDocument, LakarError, NodeInput, SCHEMA_VERSION, resolveTokens, tokenSlot, type BoardNode, type LakarDocument as Doc, type ResolvedBoardNode } from './index.js';
 
 const docOf = (frame: Record<string, unknown>, children: unknown[] = [], tokens?: Record<string, unknown>) => ({
   schemaVersion: SCHEMA_VERSION,
@@ -19,8 +19,8 @@ const parse = (raw: unknown): Doc => LakarDocument.parse(raw);
 const ok = (raw: unknown) => LakarDocument.safeParse(raw).success;
 
 describe('skema v4: grid', () => {
-  it('SCHEMA_VERSION 10 (v4 + komponen + vektor + tag + hug board + wrap + komentar)', () => {
-    expect(SCHEMA_VERSION).toBe(10);
+  it('SCHEMA_VERSION 24 (v4 + … + variant set + animasi)', () => {
+    expect(SCHEMA_VERSION).toBe(24);
   });
 
   it('frame grid dengan semua jenis track, rows, gap sumbu, dan anak berpenempatan valid', () => {
@@ -33,7 +33,7 @@ describe('skema v4: grid', () => {
         { type: 'rect', id: 'Rrrrrrr2', name: 'E', gridColumn: { end: 3 } },
       ],
     );
-    expect(parse(raw).pages[0]!.children[0]!.children[0]).toMatchObject({ layout: 'grid', columnGap: 10 });
+    expect((parse(raw).pages[0]!.children[0] as BoardNode).children[0]).toMatchObject({ layout: 'grid', columnGap: 10 });
   });
 
   it.each([
@@ -87,7 +87,7 @@ describe('skema v4: tabel slot columnGap/rowGap', () => {
 
   it('token spacing di gap sumbu di-resolve', () => {
     const raw = docOf({ layout: 'grid', columnGap: { $token: 'space.4' }, rowGap: { $token: 'space.4' } }, [], { 'space.4': { type: 'spacing', value: 16 } });
-    expect(resolveTokens(parse(raw)).pages[0]!.children[0]!.children[0]).toMatchObject({ columnGap: 16, rowGap: 16 });
+    expect((resolveTokens(parse(raw)).pages[0]!.children[0] as ResolvedBoardNode).children[0]).toMatchObject({ columnGap: 16, rowGap: 16 });
   });
 
   it('token color di rowGap → SCHEMA_INVALID menyebut path dan token', () => {

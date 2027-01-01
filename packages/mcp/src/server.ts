@@ -1,4 +1,4 @@
-// Server MCP Lakar: 32 tool → HTTP lakard. Daftar lengkap dipaku di tests (daftar tool + anotasi read/write).
+// Server MCP Lakar: tool → HTTP lakard. Daftar lengkap dipaku di tests (daftar tool + anotasi read/write).
 // import_url, undo, redo, visual_diff, fix_check.
 import { McpServer, type CallToolResult } from '@modelcontextprotocol/server';
 import { z } from 'zod';
@@ -17,10 +17,11 @@ import {
   SCRIM_MIN_ALPHA,
   SPACING_VALUES,
   TOUCH_MIN,
-  LAKAR_VERSION, SCHEMA_VERSION, VERSION_HINT, errorMessage, findingLine, summaryText, type ApiResult, type Finding, type FindingSummary } from '@lakar/schema';
-import { DaemonClient, formatError } from './client.js';
+  ANIMATION_PRESETS,
+  CODE_PROTOTYPE_HOSTS, LAKAR_VERSION, SCHEMA_VERSION, VERSION_HINT, errorMessage, findingLine, summaryText, viewerDocUrl, type ApiResult, type Finding, type FindingSummary } from '@lakar/schema';
+import { DaemonClient, formatError, type LakarTransport } from './client.js';
 import { registerFixCheckTool } from './fix-check.js';
-import { toolAnnotations } from './annotations.js';
+import { TOOL_EFFECTS, toolAnnotations, type ToolName } from './annotations.js';
 
 export const SERVER_NAME = 'lakar';
 export const SERVER_VERSION = LAKAR_VERSION;
@@ -46,6 +47,22 @@ function asText<T>(r: ApiResult<T>, format: (data: T) => string = JSON.stringify
   return asResult(r, (data) => [{ type: 'text', text: format(data) }]);
 }
 
+/** Awalan baris link viewer di hasil tool tulis (AD-C6). */
+export const OPEN_IN_LAKAR_PREFIX = 'Open in Lakar: ';
+
+/**
+ * Baris `Open in Lakar: <url>` untuk data respons tulis daemon: slug dari `target.slug` (dokumen yang benar-benar
+ * diubah) lalu `slug`. Tanpa origin publik (lakard lokal, `--file`), tanpa slug, atau dryRun → undefined (output tidak berubah).
+ */
+export function openInLakarLine(origin: string | undefined, data: unknown): string | undefined {
+  if (!origin || typeof data !== 'object' || data === null) return undefined;
+  const d = data as { slug?: unknown; dryRun?: unknown; target?: { slug?: unknown } };
+  // Pratinjau execute dryRun tidak mengubah apa pun: tanpa link supaya agen tidak menyiratkan ada perubahan.
+  if (d.dryRun === true) return undefined;
+  const slug = typeof d.target?.slug === 'string' ? d.target.slug : typeof d.slug === 'string' ? d.slug : undefined;
+  return slug ? `${OPEN_IN_LAKAR_PREFIX}${viewerDocUrl(origin, slug)}` : undefined;
+}
+
 /** Batas baris temuan di output MCP. */
 export const EXECUTE_FINDING_LINES = 20;
 export const LAYOUT_CHECK_FINDING_LINES = 60;
@@ -59,9 +76,11 @@ export function findingLines(findings: readonly Finding[], max: number): string[
 
 type ChangeRef = { id: string; type: string; name?: string; props?: string[] };
 type ExecuteChanges = { added: ChangeRef[]; updated: ChangeRef[]; deleted: ChangeRef[]; moved?: ChangeRef[]; other?: string[]; counts: { added: number; updated: number; deleted: number; moved?: number } };
+type IgnoredStyleLine = { nodeId: string; property: string; reason: string; hint: string };
 type ExecuteData = {
   check?: { boards: string[]; summary: FindingSummary; findings: Finding[] };
   changes?: ExecuteChanges;
+  ignoredStyles?: IgnoredStyleLine[];
 } & Record<string, unknown>;
 
 /** Maks entri per daftar changes di output execute (sisanya satu baris "… N lagi"). */
@@ -78,8 +97,10 @@ const changeLines = (sign: string, items: readonly ChangeRef[] | undefined): str
 /** Output execute: field lain sebagai JSON, lalu ringkasan changes (dry-run) + ringkasan check + baris temuan (maks 20). */
 export function formatExecute(data: ExecuteData): string {
   const { check, changes, ...rest } = data;
-  if (!check && !changes) return JSON.stringify(data);
+  const ignored = Array.isArray(data.ignoredStyles) ? data.ignoredStyles : [];
+  if (!check && !changes && !ignored.length) return JSON.stringify(data);
   const lines = [JSON.stringify(rest)];
+  if (ignored.length) lines.push('ignoredStyles:', ...ignored.map((i) => `- ${i.hint} (${i.nodeId}, ${i.reason})`));
   if (changes) {
     const c = changes.counts;
     lines.push(`changes: +${c.added} ~${c.updated} -${c.deleted}${c.moved ? ` →${c.moved}` : ''}${changes.other?.length ? ` · ${changes.other.join(', ')}` : ''}`);
@@ -141,10 +162,23 @@ export type StatusData = {
   pid?: number;
   uptimeSec?: number;
   pool?: { size: number; ready: number; busy: number; waiting: number; recreated: number; browserVersion?: string; lastError?: string } | null;
-  fonts?: { families: string[]; missing: string[] };
+  fonts?: { families: string[]; entries?: { family: string; weights: number[]; styles: string[] }[]; missing: string[] };
   icons?: Record<string, string>;
   photos?: { provider: string; keyFile: string; imported: number };
   sessions?: { count: number; active: { id: string; activeSlug?: string; executes: number }[] };
+  /** Mode `lakar --file` / `--server`: nama transport + detailnya (file: berkas/slug/rev; server: url/room/peer). */
+  transport?: string;
+  file?: string;
+  slug?: string;
+  rev?: number;
+  /** Mode `lakar --server`: URL `@lakar/sync`, capability token room, status koneksi WS, jumlah peer. */
+  server?: string;
+  room?: string;
+  connected?: boolean;
+  peers?: number;
+  hint?: string;
+  /** Workspace cloud (AD-C6): origin publik dasar link viewer. */
+  publicOrigin?: string;
 };
 
 const uptime = (sec: number) => (sec < 60 ? `${sec}d` : sec < 3600 ? `${Math.floor(sec / 60)}m` : `${Math.floor(sec / 3600)}j ${Math.floor((sec % 3600) / 60)}m`);
@@ -167,8 +201,27 @@ export function formatStatus(st: StatusData): string {
   const sessions = ss
     ? `sesi: ${ss.count}${ss.active.length ? ` (${ss.active.map((a) => `${a.id} ${a.activeSlug ?? '-'}, ${a.executes} execute`).join('; ')})` : ''}`
     : 'sesi: -';
-  return [head, pool, fonts, icons, photos, sessions].join('\n');
+  const fileLine = st.transport === 'file' ? `lakar file: ${st.slug ?? '?'} (rev ${st.rev ?? '?'})${st.file ? ` · ${st.file}` : ''}` : undefined;
+  const serverLine =
+    st.transport === 'server'
+      ? `lakar server: ${st.server ?? '?'} room ${st.room ?? '?'} · koneksi ${st.connected === true ? 'hidup' : 'putus/menyambung ulang'} · rev ${st.rev ?? '?'} · ${st.peers ?? 0} peer`
+      : undefined;
+  return [head, ...(fileLine ? [fileLine] : []), ...(serverLine ? [serverLine] : []), pool, fonts, icons, photos, sessions, ...(st.hint ? [`hint: ${st.hint}`] : [])].join('\n');
 }
+
+/** Teks ringkas tool `list_fonts`: satu baris per keluarga berisi weight/style yang valid. */
+export function formatFonts(st: StatusData): string {
+  const f = st.fonts;
+  if (!f) return 'font: -';
+  const rows = f.entries?.length ? f.entries.map((e) => `${e.family} — weight ${e.weights.join('/')} · style ${e.styles.join('/')}`) : f.families.map((n) => n);
+  return [...rows, `paket hilang: ${f.missing.length ? f.missing.join(', ') : '-'}`].join('\n');
+}
+
+/** Deskripsi tool `list_fonts`. */
+export const LIST_FONTS_DESCRIPTION =
+  'Font terpasang di lakard: satu baris per keluarga — "<family> — weight w/w/w · style s/s". ' +
+  'Hanya nama di sini yang valid untuk `family` pada node text (atau nilai token fontFamily); nama lain → FONT_MISSING saat check/screenshot. ' +
+  'Baris "paket hilang" = paket font yang gagal dimuat daemon. Pakai sebelum memilih tipografi.';
 
 /** Deskripsi tool `status`. */
 export const STATUS_DESCRIPTION =
@@ -178,25 +231,26 @@ export const STATUS_DESCRIPTION =
 
 /** Deskripsi tool `read_skill`. */
 export const READ_SKILL_DESCRIPTION =
-  'Baca panduan skill Lakar (Markdown). Baca core (alur kerja, prelude helper, token, konvensi) + delapan skill domain ' +
+  'Baca panduan skill Lakar (Markdown). Baca design-process sekali per sesi sebelum pekerjaan desain pertama (brief, langkah kecil, review berjalan, perbaiki di tempat) + ' +
+  'core (alur kerja, prelude helper, token, konvensi) + delapan skill domain ' +
   '(layout, typography, color, accessibility, ui, interface, writing, review) + skill jenis layar (landing, mobile, atau webapp; ' +
-  'aplikasi desktop/dashboard → webapp; berisi contoh teruji) di giliran yang sama (10 panggilan paralel); icons bila ragu nama ikon; api hanya untuk referensi lengkap; ' +
+  'aplikasi desktop/dashboard → webapp; berisi contoh teruji) di giliran yang sama (11 panggilan paralel); icons bila ragu nama ikon; api hanya untuk referensi lengkap; ' +
   'selection bila permintaan merujuk node yang dipilih pengguna di viewer (varian responsif, cek konsistensi); ' +
   'opsional: break-ui bila diminta uji data terburuk/edge case, variants bila diminta beberapa variasi/alternatif beda arah, ' +
   'export-code bila diminta mengimplementasikan desain sebagai kode/proyek (design → code, Next.js/React) atau mengekspor token. ' +
   'Tanpa name → daftar {skills:[{name, available}]}; dengan name → isi skill. ' +
-  'Nama: core, landing, mobile, webapp, layout, typography, color, accessibility, ui, interface, writing, review, icons, api, selection, break-ui, variants, export-code. ' +
+  'Nama: core, design-process, landing, mobile, webapp, layout, typography, color, accessibility, ui, interface, writing, review, icons, api, selection, break-ui, variants, export-code. ' +
   'Nama lain atau skill yang belum tersedia → NOT_FOUND dengan daftar yang tersedia (polish sudah dipecah ke delapan skill domain).';
 
 /** Instruksi server MCP (dikirim saat initialize): urutan kerja singkat. */
 export const SERVER_INSTRUCTIONS =
   'Lakar: canvas desain lewat kode. Prompt singkat (mis. "buatkan landing page menggunakan lakar") cukup: jalankan alur lengkap ini tanpa bertanya. ' +
-  'Sebelum menggambar, read_skill core + layout + typography + color + accessibility + ui + interface + writing + review ' +
+  'Sebelum menggambar, read_skill design-process (sekali per sesi) + core + layout + typography + color + accessibility + ui + interface + writing + review ' +
   '+ landing/mobile/webapp di giliran yang sama (paralel); aplikasi desktop/dashboard → webapp. ' +
   'Lalu open_doc {} tanpa slug (dokumen yang terbuka di aplikasi Lakar; tidak ada → dokumen baru yang terbuka sendiri sebagai tab) dan get_selection: ' +
   'bangun di board terpilih, atau board kosong (ubah ukuran dan nama sesuai jenis layar), atau board baru lewat place; ' +
   'open_doc {slug} hanya bila pengguna meminta file tertentu atau file baru. ' +
-  'Lalu rencana singkat, dan langsung bangun bertahap supaya pengguna melihat canvas tumbuh live: execute pertama = board + semua seksi/area rencana ' +
+  'Lalu rencana singkat, posting brief desain pendek sebelum execute pertama, dan langsung bangun bertahap supaya pengguna melihat canvas tumbuh live: execute pertama = board + semua seksi/area rencana ' +
   "sebagai placeholder Skel (skeleton), lalu satu blok kecil per execute (navbar, teks hero, visual hero, header seksi, satu baris kartu) yang mengisi placeholder di tempat lewat Build, " +
   "untuk landing dan webapp (board landing height:'hug' mengikuti isi, jangan isi atau naikkan tingginya; [WIP] sampai execute penutup); satu board utuh untuk mobile; " +
   'helper prelude skill core sudah bawaan di setiap execute: jangan ditulis ulang, palet arketipe sekali per dokumen lewat Palette(c, font); ' +
@@ -205,7 +259,8 @@ export const SERVER_INSTRUCTIONS =
   'visual_diff untuk memastikan hanya area yang dimaksud berubah, lalu export PNG. ' +
   'Langkah sendiri yang salah (execute/paste/fix_check): undo {steps?} (redo mengulang); ditolak bila ada edit lain sesudahnya, maka perbaiki maju lewat execute. ' +
   'Opsional: read_skill break-ui bila diminta uji data terburuk/edge case; variants bila diminta beberapa variasi/alternatif; ' +
-  'export-code bila diminta mengimplementasikan desain sebagai kode/proyek (design → code) atau mengekspor token.';
+  'export-code bila diminta mengimplementasikan desain sebagai kode/proyek (design → code) atau mengekspor token. ' +
+  'Bila hasil tool memuat baris "Open in Lakar: <url>" (workspace cloud), bagikan link itu ke pengguna setelah perubahan.';
 
 /** Deskripsi tool `list_boards`. */
 export const LIST_BOARDS_DESCRIPTION =
@@ -216,22 +271,25 @@ export const LIST_BOARDS_DESCRIPTION =
 /** Deskripsi tool `inspect`. */
 export const INSPECT_DESCRIPTION =
   'Lihat satu board/node dokumen aktif: {docId, rev, boardId, node}. node = properti tersimpan (token apa adanya, mis. {$token:...}) ' +
-  '+ bounds [x,y,w,h] hasil render (dibulatkan, relatif board) + children bersarang sampai depth (default 2, 0–6; lebih dalam → childCount). ' +
+  '+ bounds [x,y,w,h] hasil render (dibulatkan, relatif board) + commentCount (thread komentar terbuka, bila ada) + children bersarang sampai depth (default 2, 0–6; lebih dalam → childCount). ' +
   'Bila JSON > 32 KB depth diturunkan sampai muat dan truncated:true. ID tidak ada → NOT_FOUND; dokumen yang tidak bisa dirender → error yang sama dengan screenshot.';
 
 /** Deskripsi tool `export`. */
 export const EXPORT_DESCRIPTION =
-  'Ekspor board/node dokumen aktif ke file PNG di disk daemon: <dataDir>/exports/<slug>/<id>-r<rev>@<scale>x.png. ' +
+  'Ekspor board/node dokumen aktif ke file PNG atau video di disk daemon: <dataDir>/exports/<slug>/<id>-r<rev>@<scale>x.<png|mp4|webm>. ' +
   'id = board atau node (default board pertama); scale 1 atau 2 (default 1; 2 = render asli 2× piksel). ' +
-  'Mengembalikan {path, id, name, rev, scale, width, height, bytes} (width/height = piksel PNG). Gagal menulis → EXPORT_FAILED.';
+  "Default tetap PNG. type:'video' + format mp4/webm membuat video frame-stepped deterministik dari animasi: durasi default 10 detik (1–150), fps default 30 (1–60); mp4 = H.264 opaque, webm = VP9 alpha. " +
+  'Dokumen tanpa animasi menghasilkan video statis. Mengembalikan {path, id, name, rev, scale, width, height, bytes} plus metadata video bila diminta. Gagal menulis/encode → EXPORT_FAILED.';
 
 /** Deskripsi tool `export_code` (epic kode story 5). */
 export const EXPORT_CODE_DESCRIPTION =
   'Ekspor board/node dokumen aktif menjadi kode React (generator yang sama dengan dialog Export code di viewer; berkas identik). ' +
-  "target 'react-tailwind' (default: <Nama>.tsx, components/*.tsx, tokens.css, theme.css Tailwind v4) atau 'react-css' (+ *.module.css), atau 'dtcg' (seluruh token dokumen → satu tokens.json W3C DTCG; tanpa id). " +
+  "target 'react-tailwind' (default: <Nama>.tsx, components/*.tsx, tokens.css, theme.css Tailwind v4) atau 'react-css' (+ *.module.css), atau 'dtcg' (seluruh token dokumen → satu tokens.json W3C DTCG; tanpa id), " +
+  "atau 'flutter' (aplikasi Flutter stable 3.50+: <nama>.dart StatelessWidget, lakar_tokens.dart LakarTokens per mode + InheritedWidget LakarTheme, lakar_support.dart bila perlu; master → components/<nama>.dart StatelessWidget berparameter, instance setara → pemakaiannya; path/ikon lewat flutter_svg). " +
   'Token menjadi var(--nama) dan master komponen menjadi components/<Nama>.tsx dengan props bertipe; instance menjadi pemakaiannya. ' +
   'components:false = semua di-inline; tokens:false = tanpa tokens.css; typescript:false = .jsx tanpa tipe. ' +
-  'Mengembalikan blok JSON {docId, slug, rev, id, name, target, files:[{path, bytes}], warnings} lalu satu blok teks per berkas.';
+  "Target 'flutter' juga menulis bundel di disk berisi font registry yang dipakai (TTF subset latin) dan gambar yang dirujuk; respons menambah bundle {dir, fonts:[{family, weight, style, path}], assets:[{id, path}], pubspec}: salin <dir>/fonts dan <dir>/assets ke akar proyek Flutter dan gabungkan potongan pubspec. " +
+  'Mengembalikan blok JSON {docId, slug, rev, id, name, target, files:[{path, bytes}], warnings, bundle?} lalu satu blok teks per berkas.';
 
 /** Teks `export_code`: ringkasan JSON (tanpa isi berkas) lalu satu blok per berkas `----- path -----`. */
 export type ExportCodeData = { files: { path: string; contents: string; bytes: number }[] } & Record<string, unknown>;
@@ -241,10 +299,25 @@ export function formatExportCode(data: ExportCodeData): CallToolResult['content'
   return [{ type: 'text', text: JSON.stringify(head) }, ...files.map((f) => ({ type: 'text' as const, text: `----- ${f.path} -----\n${f.contents}` }))];
 }
 
+/** Deskripsi tool `export_svg`. */
+export const EXPORT_SVG_DESCRIPTION =
+  'Ekspor board/node dokumen aktif menjadi dokumen SVG vektor mandiri (emitter yang sama dengan Export file di viewer). ' +
+  'id = board atau node (default board pertama); yang bisa diekspor utuh: path, frame, board — alamat komposit isi instance (<instanceId>/<idNodeMaster>) dikenali. ' +
+  'Fill/stroke solid, stroke inside/center/outside, radius, opacity, dan transformasi vektor dipetakan; yang tidak punya padanan SVG ' +
+  '(gradien non-solid, efek bayangan/blur, teks, ikon katalog) dilaporkan di dropped sebagai "<nodeId>.<prop>" — pakai export/screenshot untuk hasil piksel penuh. ' +
+  'Mengembalikan blok JSON {docId, slug, rev, id, name, type, bytes, dropped} lalu satu blok markup <svg>…</svg>.';
+
+/** Teks `export_svg`: ringkasan JSON (tanpa markup) lalu satu blok SVG. */
+export type ExportSvgResult = { svg: string } & Record<string, unknown>;
+export function formatExportSvg(data: ExportSvgResult): CallToolResult['content'] {
+  const { svg, ...rest } = data;
+  return [{ type: 'text', text: JSON.stringify(rest) }, { type: 'text', text: svg }];
+}
+
 /** Deskripsi tool `paste` (epic paste-vektor story 3–4, AD-15). */
 export const PASTE_DESCRIPTION =
-  'Tempel SVG atau HTML ke board/frame dokumen aktif sebagai layer yang bisa diedit (importer yang sama dengan Ctrl+V di viewer; hasil identik). ' +
-  'content = dokumen SVG utuh berakar <svg> (kind "svg", default) atau potongan HTML (kind "html"); parentId = ID board atau frame tujuan; x/y opsional (default: tengah parent; parent auto layout → ditambahkan di akhir tanpa x/y); ' +
+  'Tempel SVG, HTML, atau clipboard tool desain ke board/frame dokumen aktif sebagai layer yang bisa diedit (importer yang sama dengan Ctrl+V di viewer; hasil identik). ' +
+  'content = dokumen SVG utuh berakar <svg> (kind "svg", default); potongan HTML (kind "html"); HTML envelope clipboard Figma atau base64 buffer fig-kiwi (kind "figma" — mencakup OpenPencil dan tool kompatibel); JSON pohon node .pen (kind "pen"); atau envelope clipboard internal {"$lakar":1,"nodes":[…]} (kind "lakar" — format yang ditulis Ctrl+C viewer); atau envelope raster {"images":[{"name?,type?,dataBase64}]} (kind "image" — PNG/JPEG/WebP/GIF, total maks 20 MB; banyak image menjadi banyak layer dalam satu rev); parentId = ID board/frame tujuan, atau ID halaman untuk menaruh konten sebagai board top-level baru; x/y opsional (default: tengah parent; parent auto layout → ditambahkan di akhir tanpa x/y; di halaman = koordinat halaman, default kanan board terakhir atau 0,0 di halaman kosong); ' +
   'name opsional (nama layer akar); description opsional (label riwayat, default "Paste SVG"/"Paste HTML"); width opsional (lebar viewport HTML, default lebar tujuan). ' +
   'HTML dirender di Chromium terisolasi (JavaScript mati, jaringan diblokir; gambar hanya data URI): flex/grid → auto layout, teks → text, <img> data → rect gambar, <svg> → path, tag semantik (nav, h1, p, button, …) → tag; ' +
   'computed style dipetakan ke properti Lakar; HTML/CSS mentah tidak disimpan. Report HTML: {kind:"html", layers, autoLayout, texts, images, vectors, dropped:[{kind: element|attribute|request|property|value|font|layout, name, count}]}. ' +
@@ -253,6 +326,31 @@ export const PASTE_DESCRIPTION =
   'yang lain (filter, mask, clip-path, gradien url(), <text>, <image>, <use>, <style>, <script>, …) dibuang dan dilaporkan. Satu paste = satu rev. ' +
   'Mengembalikan {docId, slug, rev, created, nodeId, boards, report:{kind, paths, kept:[atribut], dropped:[{kind: element|attribute|value, name, count}]}}. ' +
   'SVG rusak/tanpa bentuk, HTML tanpa isi terlihat, atau parent bukan board/frame → SCHEMA_INVALID; ID tidak ada → NOT_FOUND; belum open_doc → NO_ACTIVE_DOC; daemon tanpa Chromium (HTML) → RENDER_FAILED.';
+
+
+/** Deskripsi tool `write_html` (spec-write-html). */
+export const WRITE_HTML_DESCRIPTION =
+  'Write agent-authored HTML with inline styles into the active document as real editable Lakar layers — the lowest-friction way to build UI. ' +
+  'html is a forgiving HTML fragment (full documents are also accepted); JavaScript never runs, network is never fetched, and no raw HTML/CSS is stored. ' +
+  'targetId omitted/document/page creates a new board (name/x/y/width/height/screen apply; defaults width 1440 or the single root width, height hug, placed right of existing boards). ' +
+  'targetId board/frame with mode children (default) appends the HTML roots inside it. targetId child node with mode replace atomically replaces that node at its old index. ' +
+  'Supported v1 CSS: flex/grid basics (direction, gap, align-items, justify-content, wrap, numeric grid tracks/placement), block containers as column layout, absolute left/top, padding, width/height/min/max, colors, simple gradients, data-URI image fills, solid borders/radius/shadows, typography and inline rich text, opacity, rotation, limited absolute px translate, overflow clipping. ' +
+  'Use var(--token-name) to reference existing document tokens (CSS variable name = token dots replaced by dashes). ' +
+  'Use <x-lakar-clone node-id="abcdefgh" style="…" layer-name="…"> to duplicate an existing node subtree and optionally patch the clone root. ' +
+  'Everything unsupported is returned explicitly in report.dropped[] as {kind, name, value?, path?, reason}; nothing is silently dropped. Margins are only translated when the whole sibling pattern safely becomes parent gap, otherwise reported. Scripts/iframes are refused, style blocks/class selectors are not applied, tables/forms/media controls/fixed/sticky/floats/scale/skew transforms are reported. ' +
+  'Returns {docId, slug, rev, created, rootIds, createdNodes, boardId?, boards, report, target}. createdNodes is the input-shaped tree of real IDs for follow-up execute/update calls. One call = one undoable revision. Empty/unimportable HTML or a missing clone source fails atomically with no commit.';
+
+/** Deskripsi tool `write_prototype` (spec-code-prototype). */
+export const WRITE_PROTOTYPE_DESCRIPTION =
+  'Create or update a live code prototype on the canvas: a real web page (HTML, CSS, JavaScript) that the user plays, scrolls and clicks in place, next to the design. ' +
+  'Use it for real interaction: scroll reveals, accordions, tabs, forms, carousels, drag, canvas/WebGL. Use write_html or execute instead for editable design layers; the prototype itself is not editable as layers. ' +
+  'To prototype an existing design, first read it (export_code or inspect, plus screenshot) and match its layout, copy, colors, fonts and images; pass its board ID as sourceId so the prototype is placed beside it at the same width. ' +
+  'New: {html, name?, sourceId?, x?, y?, width?, height?}. html is one self-contained document (max 400,000 UTF-8 bytes) with inline <style> and <script>; width/height are the visible screen, content taller than height scrolls. ' +
+  'Update: {id, html} rewrites everything; {id, edits:[{oldText, newText}]} changes parts (each oldText must match exactly once, all or nothing); {id, name|x|y|width|height|sourceId} changes only those. Other fields are kept. ' +
+  'Running app instead of HTML: {url} shows the user\'s own app from its address (for example http://localhost:3000) next to the design, so they can compare and use it; the user confirms once before it loads. Change its code in the project, not here, and check it with your own browser tools. ' +
+  'For html: network is limited to these CDNs: ' + CODE_PROTOTYPE_HOSTS.map((h) => h.slice(8)).join(', ') + ' (load GSAP, Three.js, React or Google Fonts from them). Document images work as /assets/<assetId>. Everything else is blocked. ' +
+  'It runs in an isolated frame: no cookies, popups or navigation, #anchor links scroll, localStorage lasts until reload. The user can switch it to a 390px phone width, so make it responsive, and respect prefers-reduced-motion. ' +
+  'Afterwards check it with screenshot_prototype, including after clicks. Returns {docId, slug, rev, created, prototype}. One call = one undoable revision.';
 
 /** Deskripsi tool `import_url` (epic adopsi open-pencil story 8). */
 export const IMPORT_URL_DESCRIPTION =
@@ -313,15 +411,20 @@ export const EXECUTE_DESCRIPTION =
   'move(id, parentId|null, index?) pindah ke board/frame (null = urutan board); ' +
   'duplicate(id, patch?) → id salinan subtree tepat setelah asal; ' +
   'remove(id) hapus subtree; ' +
+  "arrange(ids, {mode:'align', align:'left'|'hcenter'|'right'|'top'|'vcenter'|'bottom'} | {mode:'spread', axis:'x'|'y', gap?} | {mode:'grid', cols, gap?}) → {moved} rapikan posisi node absolut/board (selaraskan tepi/tengah, jarak merata, atau grid; anak layout auto → atur lewat gap/order parent); " +
   "komponen: setComponent(id, {props, slots}?) jadikan master (null melepas), add(parent, {type:'instance', name, componentId, props?}) sisip instance, " +
   "update('<instanceId>/<idNodeMaster>', patch) override isi instance, resetOverride(alamat, props?) kembali ke master, add('<instanceId>/<idFrameSlot>', node) isi slot, " +
   'detach(instanceId) → id node biasa, get(alamat) node efektif; hapus master men-detach instancenya; ' +
   "setTokens({'colors.primary':'#0F62FE','spacing.4':16}) merge token, null menghapus (bertipe: {type, value, modes?}); " +
   "setTokenModes(['light','dark']) mode tema, board themeMode; " +
+  "setFlows([{id, name, startBoardId}]|null) daftar flow prototipe (titik masuk Present), null menghapus; setInteractions(id, interactions|null) ganti interaksi node/board (trigger click/hover/press/afterDelay/key; tap/drag alias lama; transition smartAnimate/moveIn/moveOut/push/slideIn/slideOut/dissolve/instant), getInteractions(id?) baca interaksi, listFlows() analisis starting point/reachable/dead end/cycle; update(id,{interactions:[...]}) lama tetap valid; " +
   'getTokens() → {tokens, modes} baca token dan mode; renameToken(from, to) ganti nama token + semua ref; ' +
+  'animasi v17: getKeyframes() baca definisi custom, setKeyframes({nama:{steps:[{offset,props}]}}) tulis/hapus (null), renameKeyframe(from, to) ganti nama + semua keyframesRef; pasang pada node lewat update(id,{animations:[{presetId:\'fade\'}|{keyframesRef:\'nama\'}]}); ' +
   'importCssVariables(css) → {tokens, modes, skipped} token bertipe dari isi file CSS variables (:root + [data-theme="dark"]); ' +
   'importDtcgTokens(json) → {tokens, modes, skipped} token bertipe dari JSON W3C DTCG (grup bersarang = nama dipisah ".", mode di $extensions.mode, alias "{a.b}"); ' +
   'get(id) → NodeView; find({type?, name?: string|RegExp, within?}) → NodeView[] urutan dokumen; children(id|null) → NodeView[] anak langsung (null = board); ' +
+  'analyze({scope?, limit?, minCluster?}?) → {nodes, colors, literalColors, tokenColors, typography, spacing:{gaps,paddings}, clusters:{shape,count,ids}} audit konsistensi dokumen: frekuensi warna literal vs token, tipografi, gap/padding, struktur berulang (kandidat komponen) — jalankan sebelum melapor selesai; ' +
+  'diff({scope?, limit?}?) → {added, removed, changed (per properti {from,to}), moved (parent/urutan), docChanged, summary} perubahan struktural snippet ini terhadap dokumen awal — jalankan di akhir untuk verifikasi sebelum commit; ' +
   "NodeView = properti tersimpan (token apa adanya) + parentId, path, childIds, measuredHeight (board height:'hug') (hanya-baca: jangan kirim balik ke update/add); " +
   "place(w, h|'hug', {near?, gap?}) → {x,y} posisi board baru yang tidak tumpang tindih (gap default 80); " +
   "iconSearch(query, {lib?:'lucide'|'simple-icons', limit?}) → [{lib, icon, tags?, title?, aliasOf?}] cari ikon (default 10, maks 50; sama dengan tool icon_search). " +
@@ -345,12 +448,13 @@ export const EXECUTE_DESCRIPTION =
   "stroke {color, width, align:'inside'|'center'|'outside', sides?}, radius (n atau [tl,tr,br,bl]). " +
   "Warna: '#RRGGBB' atau '#RRGGBBAA'. Nilai boleh referensi token {$token:'colors.nama'} (token harus ada di dokumen). " +
   "x/y hanya untuk board, node anak dengan position:'absolute', atau anak frame layout:'none' (position:'absolute' ditambahkan otomatis). Kunci di luar skema ditolak (SCHEMA_INVALID). " +
-  'Mengembalikan {docId, rev, created:[{id,name,path}], value?, valueTruncated?, logs?, check?, bounds?}: path = list nama dari board ke node (mis. [\'Home\',\'Hero / Card\',\'Judul\']), hanya untuk dibaca; alamati node lewat id. ' +
+  'Mengembalikan {docId, rev, created:[{id,name,path}], value?, valueTruncated?, logs?, check?, bounds?, ignoredStyles?}: path = list nama dari board ke node (mis. [\'Home\',\'Hero / Card\',\'Judul\']), hanya untuk dibaca; alamati node lewat id. ' +
   'Snippet tanpa op yang sukses tidak menambah rev (tanpa check/bounds). ' +
   'Setelah snippet sukses, board yang tersentuh dirender dan dicek gerbang G0 sebelum commit (aturan: lihat tool layout_check): ' +
   'check {boards, summary:{error, warning, gate, info (selalu 0: temuan info hanya di layout_check)}, findings:[{level, rule, nodeId, nodeName, detail, expected}]} ditampilkan sebagai baris ringkas (maks 20), ' +
   'bounds {id:[x,y,w,h]} dibulatkan relatif board (board tersentuh, node baru, node berubah; maks 60, sisanya boundsTruncated). ' +
   'Temuan tidak membatalkan commit; perbaiki lalu execute lagi (daftar penuh: layout_check). ' +
+  'ignoredStyles (bila ada) = [{nodeId, property, reason, hint}] kunci update yang pasti tidak berpengaruh dalam konteks layout akhir; baca hint dan perbaiki pendekatan layoutnya, jangan mengulang patch yang sama. ' +
   'Board tersentuh yang tidak bisa dirender (FONT_MISSING: keluarga tak terdaftar atau karakter di luar font; aset NOT_FOUND; ICON_UNKNOWN) → dokumen tidak di-commit, error membawa editId. ' +
   'Error menyebut baris:kolom snippet dan membawa editId: perbaiki tanpa mengirim ulang kode dengan execute({editId, edits:[{find, replace}]}) ' +
   '(find harus muncul tepat sekali; description diwarisi; edits kosong = jalankan ulang; editId hilang saat daemon restart → kirim code lengkap). ' +
@@ -383,6 +487,17 @@ export const PHOTO_SEARCH_DESCRIPTION =
   'Bila kosong, daemon menyederhanakan kata kunci sendiri (query = yang dipakai, tried = yang dicoba): jangan mengulang pencarian. ' +
   'Cari di awal (maks 2 pencarian per desain, paralel, sebelum execute pertama). Tidak ada hasil → NOT_FOUND; penyedia sibuk/gagal → EXEC_ERROR (retryable): satu percobaan saja, lalu pakai blok gambar pengganti.';
 
+/** Deskripsi tool `import_image`. */
+export const IMPORT_IMAGE_DESCRIPTION =
+  'Impor gambar milik agen (hasil render/sendiri/logo klien) ke store aset daemon: {path} file lokal di mesin daemon ATAU {dataBase64} byte gambar base64 — tepat satu; ' +
+  'raster PNG/JPEG/WebP/GIF ≤ 12 MB. Mengembalikan {assetId, mime, bytes, width?, height?}; pakai assetId di fills node: fills:[{type:\'image\', assetId, fit:\'cover\'}]. ' +
+  'Untuk foto stok beratribusi tetap pakai photo_search + photo(\'<ref>\').';
+
+/** Teks ringkas tool `import_image`. */
+export const formatImportImage = (d: { assetId: string; mime: string; bytes: number; width?: number; height?: number }) =>
+  `gambar terimpor: assetId ${d.assetId} (${d.mime}, ${d.width ?? '?'}×${d.height ?? '?'}, ${Math.round(d.bytes / 1024)} KB)\n` +
+  `pakai di fills: {type:'image', assetId:'${d.assetId}', fit:'cover'|'contain'|'fill'|'tile'}`;
+
 /** Deskripsi tool `get_selection` (AD-9). */
 export const GET_SELECTION_DESCRIPTION =
   'Baca node yang sedang dipilih pengguna di canvas viewer Lakar (seleksi hidup, hanya di memori daemon; tidak ada di dokumen maupun riwayat). ' +
@@ -392,6 +507,14 @@ export const GET_SELECTION_DESCRIPTION =
   'missing = alamat yang tidak ada lagi di dokumen; unmeasured = board yang gagal dirender (node tetap tercantum tanpa bounds). ' +
   'addresses kosong = pengguna belum memilih apa pun. Pakai id untuk inspect, execute (get/update), atau open_doc {slug} dulu bila slug bukan dokumen aktif. ' +
   'Tanpa dokumen aktif, tanpa dokumen terbuka, dan tanpa seleksi → NO_ACTIVE_DOC. Alur varian responsif dan cek konsistensi atas seleksi: read_skill selection.';
+
+/** Deskripsi tool `set_selection`. */
+export const SET_SELECTION_DESCRIPTION =
+  'Atur seleksi canvas viewer (node yang tersorot untuk pengguna; state sesi di memori — bukan dokumen, rev, maupun riwayat). ' +
+  '{addresses:[id, …], slug?}: id = ID node 8 karakter; isi instance lewat alamat komposit <instanceId>/<idNodeMaster>. slug kosong = dokumen aktif sesi. ' +
+  'Alamat yang tidak ada di dokumen → NOT_FOUND. Pengguna tetap bisa menimpa/mengosongkan seleksi seperti biasa. ' +
+  'Pakai untuk menyorot node yang baru dibuat/diubah oleh execute agar pengguna langsung melihat hasilnya. ' +
+  'Mengembalikan {slug, rev, addresses, changed}.';
 
 /** Deskripsi tool `open_doc` (spec-agent-open-doc). */
 export const OPEN_DOC_DESCRIPTION =
@@ -433,19 +556,51 @@ export const CREATE_PAGE_DESCRIPTION =
 
 /** Deskripsi tool `get_page_tree` (story 9.2). */
 export const PAGE_TREE_DESCRIPTION =
-  'Outline ringkas pohon node sebuah halaman (default halaman aktif sesi; page = nama/id): per node {id, type, name, x?, y?, width?, height?, content?} ' +
+  'Outline ringkas pohon node sebuah halaman (default halaman aktif sesi; page = nama/id): per node {id, type, name, x?, y?, width?, height?, content?, commentCount?} ' +
   `lalu children sampai depth (0–6, default 2); lebih dalam → childCount + truncated:true. Lebih hemat token daripada inspect per board — ` +
-  'pakai untuk melihat struktur halaman, lalu inspect/screenshot board tertentu untuk detail.';
+  'pakai untuk melihat struktur halaman, lalu inspect/screenshot board tertentu untuk detail. commentCount = thread komentar terbuka di node (list_comments). ' +
+  'Ekspansi instance terlihat: root instance diberi instance:{componentId, componentName?, variant?, propCount?} dan node hasil ekspansi virtual:true. ' +
+  "format:'outline' (pilihan) menghasilkan teks indentasi dua spasi yang jauh lebih hemat token — pakai untuk orientasi cepat; " +
+  'maxNodes (1–5000, default 1000) membatasi emisi depth-first dengan truncatedReasons; stats selalu menyertakan total nodeCount.';
+
+/** Deskripsi tool `get_computed_styles` (spec-perceptual-parity P0). */
+export const GET_COMPUTED_STYLES_DESCRIPTION =
+  'Nilai efektif (computed) 1–20 node sekaligus setelah ekspansi instance (props/overrides/slot) dan resolusi token: ' +
+  '{docId, slug, rev, nodes:[{requestedId, address, id, type, name, pageId, boardId, mode, path, virtual?, bounds?, node, tokenSources?, component?}], missing?, truncated?, truncatedFields?}. ' +
+  'tokenSources = provenance per properti: token + nilai mentah per mode, sehingga agen tidak perlu menebak token apa yang dipakai node. ' +
+  'ids menerima alamat komposit <instanceId>/<idNodeMaster> untuk isi instance; mode opsional memaksa satu mode token. ' +
+  'includeBounds:false = tanpa render-measure (jauh lebih cepat) — pakai saat hanya butuh style/warna/font, bukan geometri terukur. ' +
+  'id yang tidak ada masuk missing (bukan error); error hanya bila semua id tidak ada.';
+
+/** Deskripsi tool `find_nodes` (spec-perceptual-parity P0). */
+export const FIND_NODES_DESCRIPTION =
+  'Cari node di seluruh dokumen aktif (atau dalam scope within) berdasarkan kombinasi kriteria AND: type, name, text (substring case-insensitive), ' +
+  'token (nama token yang direferensikan), props (dot-path → nilai eksak pada node terekspansi sebelum token di-resolve — {$token} terlihat), ' +
+  'styles (dot-path → nilai eksak pada nilai efektif setelah token di-resolve). ' +
+  'Hasil: {docId, slug, rev, query, total, truncated, nodes:[{address, id, type, name, pageId, boardId, mode, path, virtual?, matched, preview?, bounds?}]} — ' +
+  'total = jumlah penuh walau limit memotong (truncated:true). Tanpa kriteria apa pun → error VALIDATION. ' +
+  'Bedanya dari execute("find(...)"): lintas halaman, lintas board, alamat komposit instance, dan kriteria token/style — execute.find tetap untuk kueri in-page cepat.';
+
+/** Deskripsi tool `list_tokens` (spec-perceptual-parity P1). */
+export const LIST_TOKENS_DESCRIPTION =
+  'Introspeksi token desain dokumen aktif: {docId, slug, rev, modes, count, tokens:[{name, type, value, effective, uses?}]}. ' +
+  'value = nilai mentah per mode (modes = daftar mode dokumen; effective = nilai mode pertama — pembanding cepat). ' +
+  'includeUses:true menambah uses:{count, nodes:[{id, type, name, props, virtual?}]} — node yang mereferensikan token lewat properti, override instance, props, atau isi slot; ' +
+  'token tak terpakai tetap muncul dengan count 0. Pakai untuk audit konsistensi desain dan menemukan token yatim sebelum refactor.';
+
+
 
 /** Deskripsi tool `list_comments` (story 9.3). */
 export const LIST_COMMENTS_DESCRIPTION =
-  'Daftar thread komentar di dokumen aktif sesi: {total, open, threads:[{id, pageId, nodeId?, x, y, status, resolvedAt?, messages:[{author:{kind,name}, text, at}]}]}. ' +
-  'Filter opsional: status open/resolved/all, pageId, kind (penulis pembuka thread: user/agent). Pin nodeId = di layer; tanpa nodeId = titik bebas di x,y (koordinat halaman).';
+  'Daftar thread komentar di dokumen aktif sesi: {total, open, threads:[{id, pageId, nodeId?, prototype?, x, y, status, resolvedAt?, fixRequest?, messages:[{author:{kind,name}, text, at}]}]}. ' +
+  'Filter opsional: status open/resolved/all, pageId, kind (penulis pembuka thread: user/agent). Pin nodeId = di layer; prototype {id, selector?, label?, path?} = di elemen prototype kode (selector CSS di html-nya, ubah lewat write_prototype; path = halaman aplikasi berjalan); tanpa keduanya = titik bebas di x,y (koordinat halaman). ' +
+  'fixRequest = mailbox fix (spec-comment-to-fix): {status open/done/failed/cancelled, agent?, at} — pengguna memintanya dari aplikasi (Ask agent to fix); ' +
+  'thread ber-fixRequest open adalah antrean kerja untuk agen: kerjakan, kabari lewat reply_to_comment, lalu tutup dengan fix_comment.';
 
 /** Deskripsi tool `add_comment` (story 9.3). */
 export const ADD_COMMENT_DESCRIPTION =
   'Buat thread komentar baru di dokumen aktif — untuk catatan review, pertanyaan ke pengguna, atau penanda hasil execute. ' +
-  'Pin di layer: {text, nodeId} (x,y opsional; default posisi node). Titik bebas: {text, x, y, pageId?} (default halaman aktif sesi). ' +
+  'Pin di layer: {text, nodeId} (x,y opsional; default posisi node). Pin di prototype kode: {text, prototype:{id, selector?}}. Titik bebas: {text, x, y, pageId?} (default halaman aktif sesi). ' +
   'Menambah rev (riwayat + snapshot); penulis tercatat sebagai agen sesi ini.';
 
 /** Deskripsi tool `reply_to_comment` (story 9.3). */
@@ -461,6 +616,13 @@ export const DELETE_COMMENT_DESCRIPTION =
   'Hapus thread komentar permanen dari dokumen aktif: {threadId}. Berbeda dengan resolve — dokumen kehilangan threadnya ' +
   '(pulihkan lewat History/restore di aplikasi). Menambah rev; threadId dari list_comments.';
 
+/** Deskripsi tool `fix_comment` (spec-comment-to-fix): menutup mailbox permintaan fix dari aplikasi. */
+export const FIX_COMMENT_DESCRIPTION =
+  'Tutup permintaan fix (mailbox komentar) pada thread: {threadId, outcome:"done"|"failed", note?, slug?} — hanya thread ber-fixRequest open ' +
+  '(dibuat pengguna lewat "Ask agent to fix"; lihat list_comments). `note` tersimpan di fixRequest dan di-append sebagai pesan hasil berauthor agen ' +
+  '(default "Fix done."/"Fix failed."); fixRequest.agent diisi harness sesi ini (chip "fixed by" di aplikasi). ' +
+  'slug opsional — default dokumen aktif sesi; dengan slug, permintaan bisa ditutup tanpa open_doc dulu. Menambah rev.';
+
 /** Deskripsi tool `visual_diff` (spec-agent-visual-diff). */
 export const VISUAL_DIFF_DESCRIPTION =
   'Bandingkan render board/node dokumen aktif di dua rev (snapshot History) untuk memastikan edit hanya mengubah area yang dimaksud. ' +
@@ -472,16 +634,62 @@ export const VISUAL_DIFF_DESCRIPTION =
   'regions[].nodes = node paling spesifik yang bersinggungan (state added/removed): node di luar rencana edit berarti ikut berubah. ' +
   "Rev tanpa snapshot atau board/node tidak ada di kedua rev → NOT_FOUND; board/node hanya ada di satu rev → missing 'from'|'to'.";
 
-export function createLakarMcpServer(daemonUrl: string): McpServer {
-  const server = new McpServer({ name: SERVER_NAME, version: SERVER_VERSION }, { instructions: SERVER_INSTRUCTIONS });
+/** Kebijakan tool: 'all' (default) atau 'readonly' — hanya tool ber-efek `read` (TOOL_EFFECTS) yang terdaftar. */
+export type ToolPolicy = 'all' | 'readonly';
+
+export type LakarMcpOptions = {
+  /**
+   * 'readonly' menyembunyikan semua tool tulis/destruktif dari tools/list dan tools/call — untuk harness
+   * review/bench yang tidak boleh mengubah dokumen. Diatur lewat env `LAKAR_MCP_TOOLS` di main.ts.
+   */
+  tools?: ToolPolicy;
+};
+
+/** Argumen tool tanpa kunci `undefined`. */
+const compact = (args: object): Record<string, unknown> => Object.fromEntries(Object.entries(args).filter(([, v]) => v !== undefined));
+
+/**
+ * Rakit server MCP lakar. `backend` = URL lakard (`DaemonClient`, default) atau `LakarTransport` jadi
+ * (mis. `FileClient` dari `lakar --file`). Daftar tool dan routing route tidak berubah.
+ */
+export function createLakarMcpServer(backend: string | LakarTransport, opts: LakarMcpOptions = {}): McpServer {
+  const server = new McpServer(
+    { name: SERVER_NAME, version: SERVER_VERSION },
+    {
+      instructions: SERVER_INSTRUCTIONS,
+      // capabilities.experimental: namespace vendor untuk discovery — harness bisa membaca schemaVersion dokumen
+      // dan mode tool ('all'|'readonly') dari hasil initialize tanpa menebak dari serverInfo.
+      capabilities: { experimental: { lakar: { schemaVersion: SCHEMA_VERSION, tools: opts.tools ?? 'all' } } },
+    },
+  );
+  if (opts.tools === 'readonly') {
+    // Saring di satu titik: tool tanpa entri 'read' di TOOL_EFFECTS (termasuk tool baru yang belum dipetakan)
+    // tidak terdaftar → panggilan mendapat error MCP standar "tool not found".
+    const reg = server.registerTool.bind(server) as (...args: unknown[]) => unknown;
+    server.registerTool = ((name: string, ...rest: unknown[]) => (TOOL_EFFECTS[name as ToolName] === 'read' ? reg(name, ...rest) : undefined)) as McpServer['registerTool'];
+  }
   // clientInfo harness (Claude Code, Codex, …) baru ada sesudah initialize; sesi daemon dibuat malas pada tool pertama.
-  const client = new DaemonClient(daemonUrl, { agent: () => server.server.getClientVersion() });
+  const client: LakarTransport = typeof backend === 'string' ? new DaemonClient(backend) : backend;
+  client.setAgent(() => server.server.getClientVersion());
   let executes = 0;
+  /** Seperti `asText`, plus baris `Open in Lakar: <url>` bila backend punya origin publik (AD-C6). */
+  const asLinkedText = <T>(r: ApiResult<T>, format: (data: T) => string = JSON.stringify): CallToolResult =>
+    asText(r, (data) => {
+      const line = openInLakarLine(client.publicOrigin?.(), data);
+      const text = format(data);
+      return line ? `${text}\n${line}` : text;
+    });
 
   server.registerTool(
     'status',
-    { annotations: toolAnnotations('status'), description: STATUS_DESCRIPTION, inputSchema: z.object({}) },
+    { annotations: toolAnnotations('status'), description: STATUS_DESCRIPTION, inputSchema: z.object({}).strict() },
     () => guarded(async () => asText(await client.status<StatusData>(), formatStatus)),
+  );
+
+  server.registerTool(
+    'list_fonts',
+    { annotations: toolAnnotations('list_fonts'), description: LIST_FONTS_DESCRIPTION, inputSchema: z.object({}).strict() },
+    () => guarded(async () => asText(await client.status<StatusData>(), formatFonts)),
   );
 
   server.registerTool(
@@ -489,7 +697,7 @@ export function createLakarMcpServer(daemonUrl: string): McpServer {
     {
       annotations: toolAnnotations('read_skill'),
       description: READ_SKILL_DESCRIPTION,
-      inputSchema: z.object({ name: z.string().optional().describe('core | landing | mobile | webapp | layout | typography | color | accessibility | ui | interface | writing | review | icons | api | selection | break-ui | variants | export-code; kosongkan untuk daftar') }),
+      inputSchema: z.object({ name: z.string().optional().describe('core | design-process | landing | mobile | webapp | layout | typography | color | accessibility | ui | interface | writing | review | icons | api | selection | break-ui | variants | export-code; kosongkan untuk daftar') }).strict(),
     },
     ({ name }) =>
       guarded(async () => {
@@ -500,8 +708,125 @@ export function createLakarMcpServer(daemonUrl: string): McpServer {
 
   server.registerTool(
     'list_boards',
-    { annotations: toolAnnotations('list_boards'), description: LIST_BOARDS_DESCRIPTION, inputSchema: z.object({}) },
+    { annotations: toolAnnotations('list_boards'), description: LIST_BOARDS_DESCRIPTION, inputSchema: z.object({}).strict() },
     () => guarded(async () => asText(await client.call('/boards', {}))),
+  );
+
+
+  type BoardsData = { rev: number; boards: { id: string; name: string; page: string; width: number; height: number; breakpoint?: { baseId: string; overrides?: Record<string, Record<string, unknown>> } }[] };
+  const flatCount = (overrides: Record<string, Record<string, unknown>> | undefined) => Object.values(overrides ?? {}).reduce((n, patch) => n + Object.keys(patch).length, 0);
+
+  server.registerTool(
+    'create_breakpoint',
+    {
+      annotations: toolAnnotations('create_breakpoint'),
+      description:
+        'Buat breakpoint board baru untuk base board di dokumen aktif. Breakpoint tidak menggandakan layer: isi base digambar live pada width ini dan perubahan di dalamnya disimpan sebagai override. ' +
+        'width wajib dan unik per base; height default mengikuti base (angka atau "hug"); name default "<base> · <width>px"; x/y default place() di dekat base; page opsional = ID halaman tujuan. ' +
+        'Mengembalikan respons execute dengan created[] berisi board breakpoint baru. Cascade bersifat desktop-first (max-width): breakpoint lebih sempit mewarisi override breakpoint lebih lebar per properti.',
+      inputSchema: z
+        .object({
+          baseId: z.string().describe('ID base board biasa (bukan breakpoint)'),
+          width: z.number().positive().describe('lebar breakpoint sekaligus ambang max-width'),
+          height: z.union([z.number().nonnegative(), z.literal('hug')]).optional().describe('tinggi board; default mengikuti base'),
+          name: z.string().optional().describe('nama board; default "<base> · <width>px"'),
+          screen: z.enum(['landing', 'app', 'mobile']).optional().describe('screen board; default mengikuti base'),
+          x: z.number().optional().describe('posisi x eksplisit'),
+          y: z.number().optional().describe('posisi y eksplisit'),
+          page: z.string().optional().describe('ID halaman tujuan; default halaman aktif'),
+        })
+        .strict(),
+    },
+    (args) =>
+      guarded(async () => {
+        const js = JSON.stringify;
+        const code =
+          `const baseId=${js(args.baseId)}; const base=get(baseId);` +
+          `if (!base || base.type !== 'board') throw new Error('baseId harus ID board');` +
+          `if (base.breakpoint) throw new Error('base breakpoint harus board biasa, bukan breakpoint');` +
+          `const width=${js(args.width)}; const height=${js(args.height)} ?? base.height ?? 800;` +
+          `const pos=place(width, height, {near:baseId});` +
+          `const node={type:'board', name:${js(args.name)} ?? (base.name + ' · ' + width + 'px'), x:${js(args.x)} ?? pos.x, y:${js(args.y)} ?? pos.y, width, height, screen:${js(args.screen)} ?? base.screen ?? 'app', breakpoint:{baseId}};` +
+          `const id=add(${js(args.page)} ?? null, node);` +
+          `({id, baseId, width, name:node.name})`;
+        return asText(await client.call('/execute', { code, description: `Create breakpoint ${args.width}px` }));
+      }),
+  );
+
+  server.registerTool(
+    'set_breakpoint_overrides',
+    {
+      annotations: toolAnnotations('set_breakpoint_overrides'),
+      description:
+        'Tulis override breakpoint pada board yang sudah ada. overrides berbentuk {layerBase: {properti: nilai|null}} memakai ID layer base efektif (mis. Hero0001 atau Inst0001/Txt00001); null menghapus properti base. ' +
+        'merge true (default) menggabung per layer+properti dengan map lama; false mengganti seluruh map. Untuk menghapus satu properti override kirim properti itu lalu gunakan resetOverride lewat execute bila perlu. ' +
+        'Struktur layer tidak bisa diubah di breakpoint; tambah/pindah/hapus dilakukan di base board.',
+      inputSchema: z
+        .object({
+          boardId: z.string().describe('ID breakpoint board'),
+          overrides: z.record(z.string(), z.record(z.string(), z.unknown())).describe('map override nested'),
+          merge: z.boolean().optional().describe('gabung per layer+properti (default true); false mengganti seluruh map'),
+        })
+        .strict(),
+    },
+    (args) =>
+      guarded(async () => {
+        const code =
+          `const boardId=${JSON.stringify(args.boardId)}; const b=get(boardId);` +
+          `if (!b || b.type !== 'board' || !b.breakpoint) throw new Error('boardId harus breakpoint board');` +
+          `const incoming=${JSON.stringify(args.overrides)}; const merge=${args.merge === false ? 'false' : 'true'};` +
+          'const meta={...b.breakpoint}; const old=meta.overrides ?? {}; const next={};' +
+          'if (merge) for (const [k,p] of Object.entries(old)) next[k]={...p};' +
+          'for (const [k,p] of Object.entries(incoming)) next[k]=merge ? {...(next[k] ?? {}), ...p} : {...p};' +
+          'if (Object.keys(next).length) meta.overrides=next; else delete meta.overrides;' +
+          'update(boardId,{breakpoint:meta}); ({boardId, keys:Object.keys(next), properties:Object.values(next).reduce((n,p)=>n+Object.keys(p).length,0)})';
+        return asText(await client.call('/execute', { code, description: `Set breakpoint overrides` }));
+      }),
+  );
+
+  server.registerTool(
+    'list_breakpoints',
+    {
+      annotations: toolAnnotations('list_breakpoints'),
+      description:
+        'Daftar breakpoint board dokumen aktif: id, nama, page, width/height, baseId/baseName, jumlah override milik sendiri, jumlah override warisan wider, dan cascade width yang berlaku. ' +
+        'Kosong berarti dokumen belum punya breakpoint. Ini adalah tampilan ringkas dari field breakpoint aditif list_boards.',
+      inputSchema: z.object({}).strict(),
+    },
+    () =>
+      guarded(async () =>
+        asText(await client.call<BoardsData>('/boards', {}), (data) => {
+          const byId = new Map(data.boards.map((b) => [b.id, b] as const));
+          const bps = data.boards.filter((b) => b.breakpoint);
+          const out = bps.map((b) => {
+            const width = b.width;
+            const wider = bps.filter((x) => x.breakpoint!.baseId === b.breakpoint!.baseId && x.width >= width).sort((a, z) => z.width - a.width);
+            const inheritedKeys = new Set<string>();
+            const own = b.breakpoint?.overrides ?? {};
+            for (const x of wider) {
+              if (x.id === b.id) continue;
+              // Properti yang dioverride lokal tidak lagi diwarisi, walau wider juga menulis properti yang sama.
+              for (const [layer, patch] of Object.entries(x.breakpoint?.overrides ?? {})) {
+                for (const prop of Object.keys(patch)) if (!Object.hasOwn(own[layer] ?? {}, prop)) inheritedKeys.add(`${layer}|${prop}`);
+              }
+            }
+            const inherited = inheritedKeys.size;
+            return {
+              id: b.id,
+              name: b.name,
+              page: b.page,
+              width: b.width,
+              height: b.height,
+              baseId: b.breakpoint!.baseId,
+              baseName: byId.get(b.breakpoint!.baseId)?.name,
+              overrideCount: flatCount(b.breakpoint?.overrides),
+              inheritedOverrideCount: inherited,
+              cascade: wider.map((x) => ({ id: x.id, width: x.width })),
+            };
+          });
+          return JSON.stringify({ docRev: data.rev, breakpoints: out });
+        }),
+      ),
   );
 
   server.registerTool(
@@ -512,7 +837,7 @@ export function createLakarMcpServer(daemonUrl: string): McpServer {
       inputSchema: z.object({
         id: z.string().describe('ID board atau node'),
         depth: z.number().int().optional().describe('kedalaman children 0–6 (default 2)'),
-      }),
+      }).strict(),
     },
     ({ id, depth }) => guarded(async () => asText(await client.call('/inspect', depth !== undefined ? { id, depth } : { id }))),
   );
@@ -525,13 +850,21 @@ export function createLakarMcpServer(daemonUrl: string): McpServer {
       inputSchema: z.object({
         id: z.string().optional().describe('ID board/node; kosongkan untuk board pertama'),
         scale: z.number().int().optional().describe('1 atau 2 (default 1)'),
-      }),
+        type: z.enum(['image', 'video']).optional().describe("'image' PNG (default) atau 'video' frame-stepped"),
+        format: z.enum(['png', 'mp4', 'webm']).optional().describe("png untuk image; mp4/webm untuk video (default video mp4)"),
+        durationSeconds: z.number().optional().describe('durasi video 1–150 detik (default 10)'),
+        fps: z.number().int().optional().describe('fps video 1–60 (default 30)'),
+      }).strict(),
     },
-    ({ id, scale }) =>
+    ({ id, scale, type, format, durationSeconds, fps }) =>
       guarded(async () => {
         const body: Record<string, unknown> = {};
         if (id !== undefined) body.id = id;
         if (scale !== undefined) body.scale = scale;
+        if (type !== undefined) body.type = type;
+        if (format !== undefined) body.format = format;
+        if (durationSeconds !== undefined) body.durationSeconds = durationSeconds;
+        if (fps !== undefined) body.fps = fps;
         return asText(await client.call('/export', body));
       }),
   );
@@ -543,16 +876,32 @@ export function createLakarMcpServer(daemonUrl: string): McpServer {
       description: EXPORT_CODE_DESCRIPTION,
       inputSchema: z.object({
         id: z.string().optional().describe('ID board/node; kosongkan untuk board pertama (diabaikan untuk target dtcg)'),
-        target: z.enum(['react-tailwind', 'react-css', 'dtcg']).optional().describe("'react-tailwind' (default), 'react-css', atau 'dtcg' (token dokumen → tokens.json W3C DTCG)"),
+        target: z.enum(['react-tailwind', 'react-css', 'dtcg', 'flutter']).optional().describe("'react-tailwind' (default), 'react-css', 'flutter' (widget Dart + lakar_tokens.dart), atau 'dtcg' (token dokumen → tokens.json W3C DTCG)"),
         components: z.boolean().optional().describe('master sebagai berkas komponen terpisah (default true)'),
         tokens: z.boolean().optional().describe('sertakan tokens.css (default true)'),
-        typescript: z.boolean().optional().describe('TSX bertipe (default true); false = JSX'),
-      }),
+        typescript: z.boolean().optional().describe('TSX bertipe (default true); false = JSX; diabaikan untuk flutter'),
+      }).strict(),
     },
     (args) =>
       guarded(async () => {
         const body = Object.fromEntries(Object.entries(args).filter(([, v]) => v !== undefined));
         return asResult(await client.call<ExportCodeData>('/viewer/export-code', body), formatExportCode);
+      }),
+  );
+
+  server.registerTool(
+    'export_svg',
+    {
+      annotations: toolAnnotations('export_svg'),
+      description: EXPORT_SVG_DESCRIPTION,
+      inputSchema: z.object({
+        id: z.string().optional().describe('ID board/node vektor; kosongkan untuk board pertama; isi instance lewat <instanceId>/<idNodeMaster>'),
+      }).strict(),
+    },
+    (args) =>
+      guarded(async () => {
+        const body = Object.fromEntries(Object.entries(args).filter(([, v]) => v !== undefined));
+        return asResult(await client.call<ExportSvgResult>('/viewer/export-svg', body), formatExportSvg);
       }),
   );
 
@@ -563,19 +912,113 @@ export function createLakarMcpServer(daemonUrl: string): McpServer {
       description: PASTE_DESCRIPTION,
       inputSchema: z.object({
         content: z.string().describe('dokumen SVG utuh (<svg …>…</svg>) atau potongan HTML (kind html)'),
-        parentId: z.string().describe('ID board atau frame tujuan'),
+        parentId: z.string().describe('ID board/frame tujuan, atau ID halaman untuk board top-level baru'),
         x: z.number().optional().describe('posisi x di parent (default tengah)'),
         y: z.number().optional().describe('posisi y di parent (default tengah)'),
         name: z.string().optional().describe('nama layer akar (default <title> SVG atau "SVG"; HTML: aria-label/id/kelas/tag akar)'),
         description: z.string().optional().describe('label riwayat (default "Paste SVG"/"Paste HTML")'),
-        kind: z.enum(['svg', 'html']).optional().describe("jenis isi: 'svg' (default) atau 'html'"),
+        kind: z.enum(['svg', 'html', 'figma', 'pen', 'lakar', 'image']).optional().describe("jenis isi: 'svg' (default), 'html', 'figma' (clipboard Figma/OpenPencil), 'pen' (JSON .pen), 'lakar' (envelope clipboard internal $lakar), atau 'image' (envelope raster base64)"),
         width: z.number().optional().describe('HTML: lebar viewport px (default lebar board/frame tujuan)'),
-      }),
+      }).strict(),
     },
     (args) =>
       guarded(async () => {
         const body = Object.fromEntries(Object.entries(args).filter(([, v]) => v !== undefined));
-        return asText(await client.call('/viewer/paste', body));
+        return asLinkedText(await client.call('/viewer/paste', body));
+      }),
+  );
+
+
+  server.registerTool(
+    'write_html',
+    {
+      annotations: toolAnnotations('write_html'),
+      description: WRITE_HTML_DESCRIPTION,
+      inputSchema: z.object({
+        html: z.string().describe('HTML fragment or document; use inline style attributes for CSS'),
+        targetId: z.string().optional().describe('ID of document/page (new board), board/frame (children), or node to replace; omitted = active page'),
+        mode: z.enum(['children', 'replace']).optional().describe('children (default) inserts inside target; replace atomically replaces targetId node'),
+        name: z.string().optional().describe('board name when target is a document/page'),
+        x: z.number().optional().describe('board x position when creating a board'),
+        y: z.number().optional().describe('board y position when creating a board'),
+        width: z.number().optional().describe('board width when creating a board (default root width or 1440)'),
+        height: z.union([z.number(), z.literal('hug')]).optional().describe('board height when creating a board (default root height or hug)'),
+        screen: z.enum(['landing', 'app', 'mobile']).optional().describe('board screen preset when creating a board'),
+        description: z.string().optional().describe('history label (default "Write HTML")'),
+      }).strict(),
+    },
+    (args) =>
+      guarded(async () => {
+        const body = Object.fromEntries(Object.entries(args).filter(([, v]) => v !== undefined));
+        return asLinkedText(await client.call('/viewer/write-html', body));
+      }),
+  );
+
+  server.registerTool(
+    'write_prototype',
+    {
+      annotations: toolAnnotations('write_prototype'),
+      description: WRITE_PROTOTYPE_DESCRIPTION,
+      inputSchema: z.object({
+        id: z.string().optional().describe('prototype to update; omitted = create a new one'),
+        html: z.string().optional().describe('complete page source; required when creating, unless url is given'),
+        url: z.string().optional().describe('address of a running app to show instead of html (http or https, no credentials)'),
+        edits: z.array(z.object({ oldText: z.string(), newText: z.string() }).strict()).optional().describe('exact replacements applied in order, instead of html'),
+        name: z.string().optional().describe('name shown above the prototype (1-120 characters)'),
+        sourceId: z.string().optional().describe('ID of the board this prototype is based on'),
+        x: z.number().optional().describe('canvas x (default: free space right of the source board)'),
+        y: z.number().optional().describe('canvas y (default: same as the source board)'),
+        width: z.number().optional().describe('screen width px (default: source board width or 1440)'),
+        height: z.number().optional().describe('screen height px (default: one screen, 800 desktop / 844 phone)'),
+        description: z.string().optional().describe('history label'),
+      }).strict(),
+    },
+    (args) => guarded(async () => asLinkedText(await client.call('/viewer/code-prototypes/write', compact(args)))),
+  );
+
+  server.registerTool(
+    'read_prototype',
+    {
+      annotations: toolAnnotations('read_prototype'),
+      description: 'Read live code prototypes in the active document. Without id: the list (id, name, page, position, size, sourceId, htmlLength, or url for a running app). With id: that prototype including its full html. Read it before editing: the user or another agent may have changed it.',
+      inputSchema: z.object({ id: z.string().optional().describe('prototype ID; omitted = list all') }).strict(),
+    },
+    (args) => guarded(async () => asText(await client.call('/viewer/code-prototypes/read', compact(args)))),
+  );
+
+  server.registerTool(
+    'delete_prototype',
+    {
+      annotations: toolAnnotations('delete_prototype'),
+      description: 'Delete one live code prototype from the canvas (undoable). Design boards are not touched.',
+      inputSchema: z.object({ id: z.string().describe('prototype ID'), description: z.string().optional().describe('history label') }).strict(),
+    },
+    (args) => guarded(async () => asLinkedText(await client.call('/viewer/code-prototypes/delete', compact(args)))),
+  );
+
+  server.registerTool(
+    'screenshot_prototype',
+    {
+      annotations: toolAnnotations('screenshot_prototype'),
+      description:
+        'Run a live code prototype in a fresh isolated browser and return a PNG plus its console output (JavaScript errors, warnings, blocked requests). ' +
+        'click runs CSS selectors in order first (open an accordion, press a tab), then scrollY scrolls. width 390 checks the phone layout. fullPage captures the whole page. Fix every error listed in console before finishing. Not for running apps (url): open those with your own browser tools.',
+      inputSchema: z.object({
+        id: z.string().describe('prototype ID'),
+        width: z.number().optional().describe('screen width px (default: prototype width)'),
+        height: z.number().optional().describe('screen height px (default: prototype height)'),
+        click: z.array(z.string()).optional().describe('CSS selectors to click in order (max 10)'),
+        scrollY: z.number().optional().describe('scroll position px'),
+        fullPage: z.boolean().optional().describe('capture the full page height (max 8000 px)'),
+      }).strict(),
+    },
+    (args) =>
+      guarded(async () => {
+        const r = await client.call<{ png: string; mimeType: string }>('/viewer/code-prototypes/screenshot', compact(args));
+        return asResult(r, ({ png, ...meta }) => [
+          { type: 'image', data: png, mimeType: 'image/png' },
+          { type: 'text', text: JSON.stringify(meta) },
+        ]);
       }),
   );
 
@@ -593,12 +1036,12 @@ export function createLakarMcpServer(daemonUrl: string): McpServer {
         x: z.number().optional().describe('posisi x board di halaman (default kanan board terakhir + 80)'),
         y: z.number().optional().describe('posisi y board (default mengikuti board terakhir)'),
         description: z.string().optional().describe('label riwayat (default "Import page <title>")'),
-      }),
+      }).strict(),
     },
     (args) =>
       guarded(async () => {
         const body = Object.fromEntries(Object.entries(args).filter(([, v]) => v !== undefined));
-        return asText(await client.call('/viewer/import-url', body));
+        return asLinkedText(await client.call('/viewer/import-url', body));
       }),
   );
 
@@ -610,33 +1053,33 @@ export function createLakarMcpServer(daemonUrl: string): McpServer {
       inputSchema: z.object({
         slug: z.string().optional().describe('slug file tertentu, mis. "landing-kopi"; kosongkan untuk dokumen yang terbuka di aplikasi Lakar'),
         name: z.string().optional().describe('nama dokumen baru bila tidak ada dokumen terbuka (default "Untitled"); diabaikan bila ada'),
-      }),
+      }).strict(),
     },
     ({ slug, name }) =>
       guarded(async () => {
         const body: Record<string, unknown> = {};
         if (slug !== undefined) body.slug = slug;
         if (name !== undefined) body.name = name;
-        return asText(await client.call('/docs/open', body));
+        return asLinkedText(await client.call('/docs/open', body));
       }),
   );
 
   server.registerTool(
     'list_documents',
-    { annotations: toolAnnotations('list_documents'), description: LIST_DOCUMENTS_DESCRIPTION, inputSchema: z.object({}) },
+    { annotations: toolAnnotations('list_documents'), description: LIST_DOCUMENTS_DESCRIPTION, inputSchema: z.object({}).strict() },
     () => guarded(async () => asText(await client.call('/viewer/documents', {}))),
   );
 
   // Halaman (story 9.2): halaman aktif sesi + outline. Route agen `/pages*`, bukan `/viewer/*`.
   server.registerTool(
     'list_pages',
-    { annotations: toolAnnotations('list_pages'), description: LIST_PAGES_DESCRIPTION, inputSchema: z.object({}) },
+    { annotations: toolAnnotations('list_pages'), description: LIST_PAGES_DESCRIPTION, inputSchema: z.object({}).strict() },
     () => guarded(async () => asText(await client.call('/pages', {}))),
   );
 
   server.registerTool(
     'get_current_page',
-    { annotations: toolAnnotations('get_current_page'), description: GET_CURRENT_PAGE_DESCRIPTION, inputSchema: z.object({}) },
+    { annotations: toolAnnotations('get_current_page'), description: GET_CURRENT_PAGE_DESCRIPTION, inputSchema: z.object({}).strict() },
     () =>
       guarded(async () => {
         const r = await client.call<{ active: Record<string, unknown> }>('/pages', {});
@@ -649,7 +1092,7 @@ export function createLakarMcpServer(daemonUrl: string): McpServer {
     {
       annotations: toolAnnotations('switch_page'),
       description: SWITCH_PAGE_DESCRIPTION,
-      inputSchema: z.object({ page: z.string().describe('nama atau id halaman dari list_pages') }),
+      inputSchema: z.object({ page: z.string().describe('nama atau id halaman dari list_pages') }).strict(),
     },
     ({ page }) => guarded(async () => asText(await client.call('/pages/switch', { page }))),
   );
@@ -659,7 +1102,7 @@ export function createLakarMcpServer(daemonUrl: string): McpServer {
     {
       annotations: toolAnnotations('create_page'),
       description: CREATE_PAGE_DESCRIPTION,
-      inputSchema: z.object({ name: z.string().optional().describe('nama halaman (1–100 karakter; default "Page N")') }),
+      inputSchema: z.object({ name: z.string().optional().describe('nama halaman (1–100 karakter; default "Page N")') }).strict(),
     },
     ({ name }) => guarded(async () => asText(await client.call('/pages/create', name !== undefined ? { name } : {}))),
   );
@@ -672,12 +1115,85 @@ export function createLakarMcpServer(daemonUrl: string): McpServer {
       inputSchema: z.object({
         page: z.string().optional().describe('nama atau id halaman; kosongkan untuk halaman aktif sesi'),
         depth: z.number().int().min(0).max(6).optional().describe('kedalaman anak 0–6 (default 2)'),
-      }),
+        format: z.enum(['json', 'outline']).optional().describe("json (default) atau 'outline' — teks indentasi hemat token untuk orientasi cepat"),
+        maxNodes: z.number().int().min(1).max(5000).optional().describe('budget node depth-first 1–5000 (default 1000); sisanya truncated dengan truncatedReasons'),
+      }).strict(),
     },
-    ({ page, depth }) =>
+    (args) =>
       guarded(async () => {
-        const body = Object.fromEntries(Object.entries({ page, depth }).filter(([, v]) => v !== undefined));
-        return asText(await client.call('/pages/tree', body));
+        const body = Object.fromEntries(Object.entries(args).filter(([, v]) => v !== undefined));
+        type TreeData = { outline?: string } & Record<string, unknown>;
+        const r = await client.call<TreeData>('/pages/tree', body);
+        // Format outline: JSON meta (tanpa field outline) lalu teks outline mentah — indentasi tetap terbaca.
+        return asResult(r, ({ outline, ...rest }) =>
+          outline !== undefined
+            ? [
+                { type: 'text' as const, text: JSON.stringify(rest) },
+                { type: 'text' as const, text: outline },
+              ]
+            : [{ type: 'text' as const, text: JSON.stringify(rest) }],
+        );
+      }),
+  );
+
+  // Persepsi baca-saja (spec-perceptual-parity): nilai efektif node, query, dan introspeksi token.
+  server.registerTool(
+    'get_computed_styles',
+    {
+      annotations: toolAnnotations('get_computed_styles'),
+      description: GET_COMPUTED_STYLES_DESCRIPTION,
+      inputSchema: z.object({
+        ids: z.array(z.string()).min(1).max(20).describe('1–20 id node/board atau alamat komposit <instanceId>/<idNodeMaster>'),
+        mode: z.string().optional().describe('paksa satu mode token untuk semua hasil (default themeMode board / mode pertama dokumen)'),
+        includeBounds: z.boolean().optional().describe('false = tanpa render-measure: hanya style statis, jauh lebih cepat (default true)'),
+      }).strict(),
+    },
+    (args) =>
+      guarded(async () => {
+        const body = Object.fromEntries(Object.entries(args).filter(([, v]) => v !== undefined));
+        return asText(await client.call('/viewer/computed-styles', body));
+      }),
+  );
+
+  server.registerTool(
+    'find_nodes',
+    {
+      annotations: toolAnnotations('find_nodes'),
+      description: FIND_NODES_DESCRIPTION,
+      inputSchema: z.object({
+        type: z.union([z.enum(['board', 'frame', 'text', 'rect', 'ellipse', 'path', 'icon', 'instance']), z.array(z.enum(['board', 'frame', 'text', 'rect', 'ellipse', 'path', 'icon', 'instance'])).min(1)]).optional().describe('tipe node (atau array); instance cocok dengan root instance'),
+        name: z.string().optional().describe('substring nama node, case-insensitive'),
+        text: z.string().optional().describe('substring text content, case-insensitive'),
+        token: z.string().optional().describe('nama token, mis. colors.brand — node yang mereferensikannya (matched menyebut propertinya)'),
+        props: z.record(z.string(), z.unknown()).optional().describe('dot-path → nilai eksak pada node setelah ekspansi instance SEBELUM token di-resolve ({$token} terlihat)'),
+        styles: z.record(z.string(), z.unknown()).optional().describe('dot-path → nilai eksak pada nilai resolved/effective, mis. {"fills.0.color":"#0057FF"}'),
+        within: z.string().optional().describe('id page/board/node atau alamat instance; default seluruh dokumen aktif'),
+        includeBounds: z.boolean().optional().describe('true = ukur bounds (measure sekali per board); default false tetap murah'),
+        limit: z.number().int().min(1).max(200).optional().describe('maks hasil 1–200 (default 50); total tetap jumlah penuh'),
+      }).strict(),
+    },
+    (args) =>
+      guarded(async () => {
+        const body = Object.fromEntries(Object.entries(args).filter(([, v]) => v !== undefined));
+        return asText(await client.call('/viewer/find-nodes', body));
+      }),
+  );
+
+  server.registerTool(
+    'list_tokens',
+    {
+      annotations: toolAnnotations('list_tokens'),
+      description: LIST_TOKENS_DESCRIPTION,
+      inputSchema: z.object({
+        type: z.enum(['color', 'radius', 'spacing', 'container', 'breakpoint', 'fontFamily', 'fontWeight', 'fontSize', 'lineHeight', 'letterSpacing']).optional().describe('batasi satu tipe token'),
+        includeUses: z.boolean().optional().describe('true = scan usage token → node/properti (default false: sangat murah)'),
+        maxUses: z.number().int().min(1).max(100).optional().describe('maks entri uses.nodes per token 1–100 (default 20; count tetap total)'),
+      }).strict(),
+    },
+    (args) =>
+      guarded(async () => {
+        const body = Object.fromEntries(Object.entries(args).filter(([, v]) => v !== undefined));
+        return asText(await client.call('/viewer/tokens', body));
       }),
   );
 
@@ -691,7 +1207,7 @@ export function createLakarMcpServer(daemonUrl: string): McpServer {
         status: z.enum(['open', 'resolved', 'all']).optional().describe('filter status thread (default semua)'),
         pageId: z.string().optional().describe('filter halaman (id dari list_pages)'),
         kind: z.enum(['user', 'agent']).optional().describe('filter penulis pembuka thread'),
-      }),
+      }).strict(),
     },
     (args) =>
       guarded(async () => {
@@ -708,10 +1224,15 @@ export function createLakarMcpServer(daemonUrl: string): McpServer {
       inputSchema: z.object({
         text: z.string().min(1).max(4000).describe('isi komentar (1–4000 karakter)'),
         nodeId: z.string().optional().describe('pin di layer ini (id dari inspect/get_page_tree); pin mengikuti layer di viewer'),
-        x: z.number().optional().describe('posisi X pin (koordinat halaman); wajib dengan y bila tanpa nodeId'),
-        y: z.number().optional().describe('posisi Y pin (koordinat halaman); wajib dengan x bila tanpa nodeId'),
+        prototype: z
+          .object({ id: z.string().describe('id dari read_prototype'), selector: z.string().min(1).max(500).optional().describe('selector CSS elemen di html prototype') })
+          .strict()
+          .optional()
+          .describe('pin di prototype kode; tidak bersama nodeId'),
+        x: z.number().optional().describe('posisi X pin (koordinat halaman); wajib dengan y bila tanpa nodeId dan prototype'),
+        y: z.number().optional().describe('posisi Y pin (koordinat halaman); wajib dengan x bila tanpa nodeId dan prototype'),
         pageId: z.string().optional().describe('halaman tujuan titik bebas (id dari list_pages; default halaman aktif sesi)'),
-      }),
+      }).strict(),
     },
     (args) =>
       guarded(async () => {
@@ -728,7 +1249,7 @@ export function createLakarMcpServer(daemonUrl: string): McpServer {
       inputSchema: z.object({
         threadId: z.string().describe('id thread dari list_comments'),
         text: z.string().min(1).max(4000).describe('isi balasan (1–4000 karakter)'),
-      }),
+      }).strict(),
     },
     ({ threadId, text }) => guarded(async () => asText(await client.call('/comments/reply', { threadId, text }))),
   );
@@ -741,7 +1262,7 @@ export function createLakarMcpServer(daemonUrl: string): McpServer {
       inputSchema: z.object({
         threadId: z.string().describe('id thread dari list_comments'),
         resolved: z.boolean().optional().describe('true = tandai selesai (default), false = buka kembali'),
-      }),
+      }).strict(),
     },
     ({ threadId, resolved }) => guarded(async () => asText(await client.call('/comments/resolve', resolved !== undefined ? { threadId, resolved } : { threadId }))),
   );
@@ -753,9 +1274,29 @@ export function createLakarMcpServer(daemonUrl: string): McpServer {
       description: DELETE_COMMENT_DESCRIPTION,
       inputSchema: z.object({
         threadId: z.string().describe('id thread dari list_comments'),
-      }),
+      }).strict(),
     },
     ({ threadId }) => guarded(async () => asText(await client.call('/comments/delete', { threadId }))),
+  );
+
+  // Mailbox fix (spec-comment-to-fix): agen menutup permintaan fix yang dibuat pengguna dari aplikasi.
+  server.registerTool(
+    'fix_comment',
+    {
+      annotations: toolAnnotations('fix_comment'),
+      description: FIX_COMMENT_DESCRIPTION,
+      inputSchema: z.object({
+        threadId: z.string().describe('id thread dari list_comments (harus ber-fixRequest open)'),
+        outcome: z.enum(['done', 'failed']).describe('hasil fix: done = perbaikan diterapkan, failed = tidak bisa digarap'),
+        note: z.string().min(1).max(4000).optional().describe('catatan hasil (jadi pesan di thread; default "Fix done."/"Fix failed.")'),
+        slug: z.string().optional().describe('slug dokumen (default dokumen aktif sesi; dengan slug tak perlu open_doc)'),
+      }).strict(),
+    },
+    (args) =>
+      guarded(async () => {
+        const body = Object.fromEntries(Object.entries(args).filter(([, v]) => v !== undefined));
+        return asText(await client.call('/comments/fix', body));
+      }),
   );
 
   // Audit desain (story 9.6): baca-saja, dihitung pada dokumen tersimpan sesi. Route agen `/analyze/*`.
@@ -769,7 +1310,7 @@ export function createLakarMcpServer(daemonUrl: string): McpServer {
         'Pakai untuk mengikat literal ke token: setTokens + update nodeId di uses.',
       inputSchema: z.object({
         boardId: z.string().optional().describe('batasi satu board (id dari list_boards; default seluruh dokumen)'),
-      }),
+      }).strict(),
     },
     (args) => guarded(async () => asText(await client.call('/analyze/colors', args.boardId !== undefined ? { boardId: args.boardId } : {}))),
   );
@@ -783,7 +1324,7 @@ export function createLakarMcpServer(daemonUrl: string): McpServer {
         'terurut pakai terbanyak. offScale = size literal di luar skala DESIGN.md (suggestedSize = skala terdekat); prop token-bound tampil sebagai "{$token:nama}".',
       inputSchema: z.object({
         boardId: z.string().optional().describe('batasi satu board (id dari list_boards; default seluruh dokumen)'),
-      }),
+      }).strict(),
     },
     (args) => guarded(async () => asText(await client.call('/analyze/typography', args.boardId !== undefined ? { boardId: args.boardId } : {}))),
   );
@@ -799,7 +1340,7 @@ export function createLakarMcpServer(daemonUrl: string): McpServer {
       inputSchema: z.object({
         boardId: z.string().optional().describe('batasi satu board (id dari list_boards; default seluruh dokumen)'),
         min: z.number().int().min(2).max(50).optional().describe('batas minimal pengulangan 2–50 (default 3)'),
-      }),
+      }).strict(),
     },
     (args) =>
       guarded(async () => {
@@ -822,7 +1363,7 @@ export function createLakarMcpServer(daemonUrl: string): McpServer {
               'Mengembalikan {docId, slug, rev, undone:[{description, rev}], boards, available:{undo, redo}, target}.'
             : 'Ulangi langkah yang baru di-undo sesi ini (default 1). Hanya bila tidak ada rev lain sesudah undo; execute/paste baru mengosongkan redo. ' +
               'Penolakan sama dengan undo (CONFLICT/NOT_FOUND). Mengembalikan {docId, slug, rev, redone:[{description, rev}], boards, available:{undo, redo}, target}.',
-        inputSchema: z.object({ steps: z.number().int().optional().describe('jumlah langkah 1–50 (default 1)') }),
+        inputSchema: z.object({ steps: z.number().int().optional().describe('jumlah langkah 1–50 (default 1)') }).strict(),
       },
       ({ steps }) => guarded(async () => asText(await client.call(`/viewer/${dir}`, steps !== undefined ? { steps } : {}))),
     );
@@ -842,7 +1383,7 @@ export function createLakarMcpServer(daemonUrl: string): McpServer {
           .optional()
           .describe('edit find/replace berurutan terhadap snippet editId; kosong = jalankan ulang'),
         dryRun: z.boolean().optional().describe('true = pratinjau: jalankan ops pada salinan, kembalikan changes (added/updated/deleted/moved per node+board, other untuk tokens/halaman) + temuan check tanpa commit/rev/riwayat; ID added/created sekali-pakai'),
-      }),
+      }).strict(),
     },
     async ({ code, description, editId, edits, dryRun }) => {
       // Dihitung per instance server (= satu sesi agen), sukses maupun error.
@@ -855,11 +1396,121 @@ export function createLakarMcpServer(daemonUrl: string): McpServer {
           if (editId !== undefined) body.editId = editId;
           if (edits !== undefined) body.edits = edits;
           if (dryRun !== undefined) body.dryRun = dryRun;
-          return asText(await client.call<ExecuteData>('/execute', body), formatExecute);
+          return asLinkedText(await client.call<ExecuteData>('/execute', body), formatExecute);
         }),
         n,
       );
     },
+  );
+
+
+  server.registerTool(
+    'list_animation_presets',
+    {
+      annotations: toolAnnotations('list_animation_presets'),
+      description: 'Daftar 12 preset animasi typed v17 (id, label, timing default, langkah keyframes). Preset immutable; pakai id di set_animation atau properti animations node.',
+      inputSchema: z.object({}).strict(),
+    },
+    () => guarded(async () => asText({ ok: true, data: { presets: Object.values(ANIMATION_PRESETS) } } as never)),
+  );
+
+  const AnimationTiming = z.object({
+    durationMs: z.number().int().min(1).max(600000).optional(),
+    delayMs: z.number().int().min(0).max(600000).optional(),
+    easing: z.unknown().optional(),
+    iterations: z.union([z.number().finite().min(0.01).max(1000), z.literal('infinite')]).optional(),
+    direction: z.enum(['normal', 'reverse', 'alternate', 'alternate-reverse']).optional(),
+    fillMode: z.enum(['none', 'forwards', 'backwards', 'both']).optional(),
+    trigger: z.enum(['load', 'hover', 'inView', 'prototype']).optional(),
+    posterTimeMs: z.number().finite().min(0).max(600000).optional(),
+    perspective: z.number().finite().positive().optional(),
+  }).strict();
+
+  server.registerTool(
+    'set_keyframes',
+    {
+      annotations: toolAnnotations('set_keyframes'),
+      description: 'Tulis tabel keyframes animasi custom v17: set untuk tambah/ubah definisi, null untuk hapus; rename opsional dijalankan sebelum set. Seluruh perubahan atomically.',
+      inputSchema: z.object({
+        set: z.record(z.string(), z.unknown()).optional().describe('map nama → KeyframesDef atau null'),
+        rename: z.object({ from: z.string(), to: z.string() }).strict().optional(),
+      }).strict(),
+    },
+    ({ set, rename }) => guarded(async () => {
+      const parts: string[] = [];
+      if (rename) parts.push(`renameKeyframe(${JSON.stringify(rename.from)},${JSON.stringify(rename.to)});`);
+      if (set) parts.push(`setKeyframes(${JSON.stringify(set)});`);
+      if (!parts.length) throw new Error('kirim set dan/atau rename');
+      return asText(await client.call('/execute', { code: parts.join('\n'), description: 'update animation keyframes' }));
+    }),
+  );
+
+  server.registerTool(
+    'set_animation',
+    {
+      annotations: toolAnnotations('set_animation'),
+      description: 'Ganti daftar animations pada 1–100 layer: kirim animations (array lengkap atau null) ATAU presetId+timing, bukan keduanya. Alamat komposit instance didukung.',
+      inputSchema: z.object({
+        nodeIds: z.array(z.string().min(1)).min(1).max(100),
+        animations: z.array(z.unknown()).max(8).nullable().optional(),
+        presetId: z.enum(['fade','slide-up','slide-down','slide-left','slide-right','scale','spin','float','pulse','shake','flip3d','tilt3d']).optional(),
+        timing: AnimationTiming.optional(),
+      }).strict(),
+    },
+    ({ nodeIds, animations, presetId, timing }) => guarded(async () => {
+      if ((animations !== undefined) === (presetId !== undefined)) throw new Error('kirim tepat satu: animations ATAU presetId');
+      const value = animations !== undefined ? animations : [{ presetId, ...(timing ?? {}) }];
+      const code = nodeIds.map((id) => `update(${JSON.stringify(id)}, {animations:${JSON.stringify(value)}});`).join('\n');
+      return asText(await client.call('/execute', { code, description: 'set layer animations' }));
+    }),
+  );
+
+  const InteractionInput = z.object({
+    id: z.string().length(8),
+    trigger: z.enum(['click','hover','press','afterDelay','key','tap','drag']),
+    action: z.discriminatedUnion('kind', [
+      z.object({ kind: z.literal('navigate'), boardId: z.string().length(8) }).strict(),
+      z.object({ kind: z.literal('back') }).strict(),
+      z.object({ kind: z.literal('openLink'), url: z.string().min(1) }).strict(),
+    ]),
+    transition: z.object({
+      kind: z.enum(['instant','dissolve','smartAnimate','moveIn','moveOut','push','slideIn','slideOut','slide']),
+      direction: z.enum(['left','right','up','down']).optional(),
+      durationMs: z.number().positive().optional(),
+      easing: z.unknown().optional(),
+    }).strict().optional(),
+    delayMs: z.number().int().min(1).max(600000).optional(),
+    key: z.string().min(1).max(64).optional(),
+  }).strict();
+
+  server.registerTool(
+    'set_interactions',
+    {
+      annotations: toolAnnotations('set_interactions'),
+      description: 'Ganti daftar interactions prototype pada satu node/board. Trigger: click/hover/press/afterDelay/key (tap/drag alias lama). Untuk smartAnimate, beri layer nama konsisten antar-screen karena matching memakai name-path.',
+      inputSchema: z.object({ id: z.string().min(1), interactions: z.array(InteractionInput).nullable() }).strict(),
+    },
+    ({ id, interactions }) => guarded(async () => asText(await client.call('/execute', { code: `setInteractions(${JSON.stringify(id)}, ${JSON.stringify(interactions)});`, description: 'set prototype interactions' }))),
+  );
+
+  server.registerTool(
+    'get_interactions',
+    {
+      annotations: toolAnnotations('get_interactions'),
+      description: 'Baca interactions prototype pada satu node/board, atau semua pemilik interactions bila id dikosongkan.',
+      inputSchema: z.object({ id: z.string().min(1).optional() }).strict(),
+    },
+    ({ id }) => guarded(async () => asText(await client.call('/execute', { code: `getInteractions(${id === undefined ? '' : JSON.stringify(id)});`, description: 'read prototype interactions' }))),
+  );
+
+  server.registerTool(
+    'list_flows',
+    {
+      annotations: toolAnnotations('list_flows'),
+      description: 'Analisis graf prototype: starting points, reachable/unreachable frames, dead ends, cycles (SCC), dan target navigate yang hilang. Pakai untuk memeriksa flow setelah set_interactions.',
+      inputSchema: z.object({}).strict(),
+    },
+    () => guarded(async () => asText(await client.call('/execute', { code: 'listFlows();', description: 'analyze prototype flows' }))),
   );
 
   server.registerTool(
@@ -874,14 +1525,17 @@ export function createLakarMcpServer(daemonUrl: string): McpServer {
         boardId: z.string().optional().describe('ID board dari created[] execute atau list_boards'),
         nodeId: z.string().optional().describe('ID node yang dipotret sendiri (bukan bersama boardId)'),
         scale: z.number().int().optional().describe('1 (default) atau 2 (zoom review: 2× piksel)'),
-      }),
+        time: z.number().finite().min(0).max(600000).optional().describe('seek animasi ms; tanpa nilai = poster default akhir animasi'),
+      }).strict(),
     },
-    ({ boardId, nodeId, scale }) =>
+    ({ boardId, nodeId, scale, time }) =>
       guarded(async () => {
         const body: Record<string, unknown> = {};
         if (boardId !== undefined) body.boardId = boardId;
         if (nodeId !== undefined) body.nodeId = nodeId;
         if (scale !== undefined) body.scale = scale;
+        if (time !== undefined) body.time = time;
+        if (time !== undefined) body.time = time;
         const r = await client.call<{ boardId: string; nodeId?: string; width: number; height: number; mimeType: string; png: string }>('/screenshot', body);
         return asResult(r, ({ png, ...meta }) => [
           { type: 'image', data: png, mimeType: 'image/png' },
@@ -899,7 +1553,7 @@ export function createLakarMcpServer(daemonUrl: string): McpServer {
         query: z.string().describe('kata kunci, mis. "dumbbell", "arrow right", "github"'),
         lib: z.enum(['lucide', 'simple-icons']).optional().describe('batasi pustaka: lucide (ikon UI) atau simple-icons (logo brand)'),
         limit: z.number().int().optional().describe('jumlah hasil 1–50 (default 10)'),
-      }),
+      }).strict(),
     },
     ({ query, lib, limit }) =>
       guarded(async () => {
@@ -919,7 +1573,7 @@ export function createLakarMcpServer(daemonUrl: string): McpServer {
         query: z.string().describe('kata kunci foto, mis. "kamar hotel" atau "hotel room"'),
         orientation: z.enum(['landscape', 'portrait', 'square']).optional().describe('orientasi foto'),
         limit: z.number().int().optional().describe('jumlah hasil 1–12 (default 6)'),
-      }),
+      }).strict(),
     },
     ({ query, orientation, limit }) =>
       guarded(async () => {
@@ -939,13 +1593,49 @@ export function createLakarMcpServer(daemonUrl: string): McpServer {
   );
 
   server.registerTool(
+    'import_image',
+    {
+      annotations: toolAnnotations('import_image'),
+      description: IMPORT_IMAGE_DESCRIPTION,
+      inputSchema: z.object({
+        path: z.string().optional().describe('path file gambar lokal di mesin daemon (PNG/JPEG/WebP/GIF, ≤12 MB)'),
+        dataBase64: z.string().optional().describe('byte gambar sebagai base64 (alternatif path; kirim tepat satu)'),
+      }).strict(),
+    },
+    (args) =>
+      guarded(async () => {
+        const body = Object.fromEntries(Object.entries(args).filter(([, v]) => v !== undefined));
+        const r = await client.call<{ assetId: string; mime: string; bytes: number; width?: number; height?: number }>('/photos/import', body);
+        return asText(r, formatImportImage);
+      }),
+  );
+
+  server.registerTool(
     'get_selection',
     {
       annotations: toolAnnotations('get_selection'),
       description: GET_SELECTION_DESCRIPTION,
-      inputSchema: z.object({ slug: z.string().optional().describe('slug dokumen; kosongkan untuk dokumen aktif sesi (atau dokumen dengan seleksi terakhir)') }),
+      inputSchema: z.object({ slug: z.string().optional().describe('slug dokumen; kosongkan untuk dokumen aktif sesi (atau dokumen dengan seleksi terakhir)') }).strict(),
     },
     ({ slug }) => guarded(async () => asText(await client.call('/viewer/selection', slug !== undefined ? { slug } : {}))),
+  );
+
+  server.registerTool(
+    'set_selection',
+    {
+      annotations: toolAnnotations('set_selection'),
+      description: SET_SELECTION_DESCRIPTION,
+      inputSchema: z.object({
+        addresses: z.array(z.string()).describe('alamat node (ID 8 karakter atau komposit id/id; 0–500; [] = kosongkan seleksi)'),
+        slug: z.string().optional().describe('slug dokumen (kosongkan = dokumen aktif sesi)'),
+      }).strict(),
+    },
+    (args) =>
+      guarded(async () => {
+        const body: Record<string, unknown> = { addresses: args.addresses };
+        if (args.slug !== undefined) body.slug = args.slug;
+        return asText(await client.call('/viewer/selection/set', body));
+      }),
   );
 
   server.registerTool(
@@ -959,7 +1649,7 @@ export function createLakarMcpServer(daemonUrl: string): McpServer {
         fromRev: z.number().int().optional().describe('rev "sebelum"; kosongkan untuk rev sebelum tulis terakhir sesi ini'),
         toRev: z.number().int().optional().describe('rev "sesudah" (default rev kini)'),
         since: z.enum(['last', 'session']).optional().describe("tanpa fromRev: 'last' (default) = sebelum tulis terakhir sesi, 'session' = sebelum tulis pertama sesi"),
-      }),
+      }).strict(),
     },
     (args) =>
       guarded(async () => {
@@ -977,7 +1667,7 @@ export function createLakarMcpServer(daemonUrl: string): McpServer {
     {
       annotations: toolAnnotations('layout_check'),
       description: LAYOUT_CHECK_DESCRIPTION,
-      inputSchema: z.object({ boardId: z.string().optional().describe('ID board; kosongkan untuk semua board dokumen aktif') }),
+      inputSchema: z.object({ boardId: z.string().optional().describe('ID board; kosongkan untuk semua board dokumen aktif') }).strict(),
     },
     ({ boardId }) =>
       guarded(async () => {

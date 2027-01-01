@@ -2,6 +2,7 @@
 // info ukuran, lalu "Export PNG". "Export code…" membuka dialog Export code (epic kode story 5) untuk board itu. Byte PNG dari POST /viewer/docs/:slug/export diunduh lewat `<a download>`;
 // di aplikasi desktop unduhan itu ditangkap handler `on_download` Tauri dan disimpan ke folder Downloads OS.
 import { useEffect, useRef, useState } from 'react';
+import { Select } from './Select';
 import { api, errorText } from './api';
 import type { CanvasBoard } from './Canvas';
 import { Icon } from './icons';
@@ -85,23 +86,18 @@ export function ExportButton({
       {open && (
         <div className="export-popover" role="dialog" aria-label="Export board">
           <strong className="export-title">Export board</strong>
-          <label className="field">
+          <div className="field">
             <span className="field-label">Board</span>
-            <select
-              className="input select"
-              value={board?.id ?? ''}
-              onChange={(e) => {
-                setBoardId(e.target.value);
+            <Select
+              aria-label="Board"
+              value={board?.id}
+              onChange={(id) => {
+                setBoardId(id);
                 setStatus({ state: 'idle' });
               }}
-            >
-              {boards.map((b) => (
-                <option key={b.id} value={b.id}>
-                  {b.name}
-                </option>
-              ))}
-            </select>
-          </label>
+              options={boards.map((b) => ({ value: b.id, label: b.name }))}
+            />
+          </div>
           <div className="field">
             <span className="field-label">Scale</span>
             <div className="segmented" role="radiogroup" aria-label="Scale">

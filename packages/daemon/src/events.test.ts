@@ -150,10 +150,28 @@ describe('event tool call', () => {
       expect(done.nodes).toBe(Object.keys(data.bounds).length);
       expect(Object.keys(data.bounds).length).toBeGreaterThan(0);
       expect(done.bounds).toEqual(data.bounds);
+      expect(done.mutation).toEqual({ boards: data.check.boards });
       expect(running.bounds).toBeUndefined();
+      expect(running.mutation).toBeUndefined();
       expect(done.summary).toEqual({ error: data.check.summary.error, warning: data.check.summary.warning });
       expect(done.status).toBe(data.check.summary.error + data.check.summary.warning > 0 ? 'warning' : 'done');
       expect(JSON.stringify(calls())).not.toContain(sid);
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('execute dry-run → tanpa metadata mutation (tidak ada commit)', async () => {
+    const { app, calls, post, session } = await setup();
+    try {
+      const sid = await session('lakar-mcp');
+      await post('/docs/open', { slug: 'dry' }, sid);
+      const res = await post('/execute', { code: BOARD, description: 'pratinjau board tanpa commit', dryRun: true }, sid);
+      expect(res.json().ok).toBe(true);
+      expect(res.json().data.dryRun).toBe(true);
+      const done = calls().find((c) => c.tool === 'execute' && c.status !== 'running');
+      expect(done).toBeDefined();
+      expect(done!.mutation).toBeUndefined();
     } finally {
       await app.close();
     }
@@ -393,6 +411,7 @@ describe('GET /viewer/events (SSE)', () => {
       await post('/docs/open', { slug: 'a' }, sid);
       await app.listen({ host: '127.0.0.1', port: 0 });
       const port = (app.server.address() as { port: number }).port;
+      const before = activity.listenerCount; // tes + listener internal daemon (file tim mengikuti akun)
       const sse = openSse(port);
       const h = await sse.headers;
       expect(h.status).toBe(200);
@@ -403,7 +422,7 @@ describe('GET /viewer/events (SSE)', () => {
       expect(hello.data.sessions).toEqual([expect.objectContaining({ id: sid.slice(0, 8), client: 'claude-code', activeSlug: 'a', executes: 0, createdAt: expect.any(String) })]);
       expect(hello.data.recent.map((e: ActivityEvent) => e.type)).toEqual(['session', 'call', 'call']);
       expect(sse.text()).not.toContain(sid);
-      expect(activity.listenerCount).toBe(2); // test + SSE
+      expect(activity.listenerCount).toBe(before + 1); // SSE
 
       await post('/execute', { code: BOARD, description: 'tambah board home awal' }, sid);
       await sse.until(() => sse.frames().filter((f) => f.event === 'call').length >= 2);
@@ -412,7 +431,7 @@ describe('GET /viewer/events (SSE)', () => {
       await sse.until(() => sse.text().includes(': ping'));
 
       sse.close();
-      await sse.until(() => activity.listenerCount === 1);
+      await sse.until(() => activity.listenerCount === before);
     } finally {
       await app.close();
     }

@@ -7,7 +7,7 @@
     "node": ">=26"
   },
   "scripts": {
-    "build": "node scripts/assert-node.mjs && tsc -b && pnpm --filter @lakar/viewer build",
+    "build": "node scripts/assert-node.mjs && tsc -b && pnpm --filter @lakar/viewer build && pnpm --filter @lakar/web typecheck",
     "test": "node scripts/assert-node.mjs && tsc -p tsconfig.test.json && tsc -p packages/viewer/tsconfig.test.json && vitest run",
     "clean": "tsc -b --clean",
     "lakard": "node packages/daemon/dist/main.js",

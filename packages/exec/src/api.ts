@@ -10,7 +10,8 @@ import {
   LakarError,
   NODE_ADDRESS_PATTERN,
   NODE_TYPES,
-  expandedNodeAt,
+  analyzePrototypeFlows,
+  expandedDocumentNodeAt,
   type AnyNode,
   type ErrorCode,
   type LakarDocument as Doc,
@@ -49,7 +50,7 @@ export type NodeView = {
   id: string;
   type: NodeType;
   name: string;
-  /** ID parent; `null` untuk board (anak halaman). */
+  /** ID parent; `null` untuk anak halaman (board atau node bebas v20). */
   parentId: string | null;
   /** Daftar nama dari board ke node ini, mis. `['Home', 'Hero', 'Judul']`. */
   path: string[];
@@ -78,6 +79,66 @@ export type PlaceOptions = {
 };
 
 export type Point = { x: number; y: number };
+
+/** Opsi `arrange`: satu mode per panggilan. */
+export type ArrangeOptions =
+  | { mode: 'align'; align: 'left' | 'hcenter' | 'right' | 'top' | 'vcenter' | 'bottom' }
+  | { mode: 'spread'; axis: 'x' | 'y'; gap?: number }
+  | { mode: 'grid'; cols: number; gap?: number };
+
+/** Opsi `analyze`. */
+export type AnalyzeOptions = {
+  /** ID node: audit hanya subtree-nya (termasuk dirinya). Tanpa scope = seluruh dokumen. */
+  scope?: string;
+  /** Maks entri per kategori (default 10). */
+  limit?: number;
+  /** Minimum anggota kelompok struktur berulang yang dilaporkan (default 3). */
+  minCluster?: number;
+};
+
+/** Frekuensi satu nilai: angka untuk px, string hex untuk warna, `"$token <nama>"` untuk referensi token. */
+export type AnalyzeFreq = { value: number | string; count: number };
+/** Hasil `analyze`. */
+export type AnalyzeReport = {
+  /** Jumlah node yang diaudit (scope termasuk). */
+  nodes: number;
+  /** Warna pada fills/strokes/shadows/color teks/icon, urut frekuensi. `tokenColors`+`literalColors` = total pemakaian. */
+  colors: AnalyzeFreq[];
+  literalColors: number;
+  tokenColors: number;
+  /** Kombinasi family/weight/size pada node teks. */
+  typography: { family: number | string; weight: number | string; size: number | string; count: number }[];
+  /** Nilai `gap`/`columnGap`/`rowGap` dan komponen `padding` pada wadah. */
+  spacing: { gaps: AnalyzeFreq[]; paddings: AnalyzeFreq[] };
+  /** Subtree bentuk sama yang muncul ≥ `minCluster` kali (kandidat komponen). `shape` = tipe node + tipe anak rekursif. */
+  clusters: { shape: string; count: number; ids: string[] }[];
+};
+
+/** Opsi `diff`. */
+export type DiffOptions = {
+  /** ID node: diff hanya subtree-nya (termasuk dirinya). Tanpa scope = seluruh dokumen. */
+  scope?: string;
+  /** Maks entri per kategori (default 50). `summary` tetap memuat total sebenarnya. */
+  limit?: number;
+};
+
+/** Referensi node dalam laporan `diff`. */
+export type DiffRef = { id: string; type: NodeType; name: string; path: string };
+/** Node yang berubah properti (id sama). `from` tidak ada = properti baru; `to` tidak ada = properti dihapus. */
+export type DiffChange = DiffRef & { props: Record<string, { from?: unknown; to?: unknown }> };
+/** Node yang pindah parent dan/atau urutan saudara. */
+export type DiffMove = DiffRef & { from: { parentId: string | null; index: number }; to: { parentId: string | null; index: number } };
+/** Hasil `diff` — perubahan struktural snippet ini terhadap dokumen awal. */
+export type DiffReport = {
+  added: DiffRef[];
+  removed: DiffRef[];
+  changed: DiffChange[];
+  moved: DiffMove[];
+  /** Kunci root dokumen yang berubah (tokens, tokenModes, flows, …; pages dilaporkan lewat node). */
+  docChanged: string[];
+  /** Total per kategori (tidak terpotong `limit`). */
+  summary: { added: number; removed: number; changed: number; moved: number };
+};
 
 /** Opsi `iconSearch`. */
 export type IconSearchOptions = {
@@ -141,6 +202,12 @@ export interface LakarApi {
   /** Hapus node beserta subtree-nya. Master yang terhapus men-detach semua instancenya di commit yang sama. */
   remove(id: string): void;
   /**
+   * Ratakan posisi node (koordinat absolut dokumen): `align` tepi/tengah kotak kelompok, `spread` jarak antar
+   * merata pada satu sumbu (gap tetap atau dibagi rata), `grid` susun ulang dalam baris×kolom. Node harus
+   * berposisi absolut (`position:'absolute'` dengan x/y) atau board — anak layout auto tidak punya x/y.
+   */
+  arrange(ids: string[], opts: ArrangeOptions): { moved: number };
+  /**
    * Jadikan node master komponen (`{props, slots}`; tanpa argumen = `{props:[], slots:[]}` bila belum master) atau
    * lepas status master (`null`, instancenya di-detach). Instance: `add(parent, {type:'instance', name, componentId})`.
    */
@@ -156,8 +223,22 @@ export interface LakarApi {
   setTokens(map: Record<string, string | number | TokenDefinition | null>): void;
   /** Daftar mode tema dokumen (elemen pertama = default); `null` menghapus. Board memilih mode lewat `themeMode`. */
   setTokenModes(modes: string[] | null): void;
+  /** Ganti seluruh daftar flow prototipe (`{id, name, startBoardId}`; daftar utuh, bukan patch); `null` menghapus `flows`. */
+  setFlows(flows: { id: string; name: string; startBoardId: string }[] | null): void;
+  /** Ganti daftar interactions satu node/board; `null` menghapus kunci. Alamat komposit instance didukung. */
+  setInteractions(id: string, interactions: Record<string, unknown>[] | null): void;
+  /** Baca interactions satu node/board, atau semua pemilik interactions bila `id` tidak diisi. */
+  getInteractions(id?: string): unknown;
+  /** Analisis graf prototype: starting points, reachable, dead ends, SCC cycles, dangling targets. */
+  listFlows(): unknown;
   /** Ganti nama token beserta semua ref `{$token}` di dokumen (satu commit). */
   renameToken(from: string, to: string): void;
+  /** Tabel keyframes dokumen (v17), apa adanya. */
+  getKeyframes(): Record<string, unknown>;
+  /** Merge/replace definisi keyframes; null menghapus (bila tak dirujuk). */
+  setKeyframes(map: Record<string, unknown>): void;
+  /** Ganti nama keyframes + semua referensi atomically. */
+  renameKeyframe(from: string, to: string): void;
   /**
    * Buat token bertipe dari stylesheet CSS variables (`:root` = nilai default, `[data-theme="dark"]` = mode `dark`);
    * mode baru didaftarkan, token bernama sama diperbarui (mode yang tidak disebut CSS tetap). Variabel yang tak terpetakan dilaporkan di `skipped`.
@@ -177,6 +258,19 @@ export interface LakarApi {
   children(id: string | null): NodeView[];
   /** Token dokumen (bentuk tersimpan) dan daftar mode tema (`[]` bila tanpa mode). */
   getTokens(): TokensView;
+  /**
+   * Audit konsistensi desain dalam `scope` (id board/halaman/frame; tanpa argumen = seluruh dokumen): frekuensi
+   * warna (literal vs `$token`), tipografi (family/weight/size), jarak (gap/padding), dan struktur berulang yang
+   * layak dijadikan komponen. Jalankan sebelum melapor selesai — output rapi biasanya sedikit nilai berbeda.
+   */
+  analyze(opts?: AnalyzeOptions): AnalyzeReport;
+  /**
+   * Perubahan struktural dokumen sejak snippet ini mulai (baseline = dokumen awal execute, bukan commit terakhir):
+   * node `added`/`removed`, `changed` (perbedaan properti id sama; `children`/`slots` dilaporkan lewat moved/added/removed),
+   * `moved` (parent atau urutan saudara berubah), dan `docChanged` (kunci root yang berubah: tokens, tokenModes, flows, …).
+   * Jalankan di akhir snippet untuk verifikasi sebelum commit.
+   */
+  diff(opts?: DiffOptions): DiffReport;
   /** Posisi bebas tumpang tindih untuk board baru berukuran `w`×`h`. */
   place(w: number, h: number | 'hug', opts?: PlaceOptions): Point;
   /**
@@ -197,6 +291,8 @@ export type ApiContext = {
   tx: Transaction;
   /** Salinan kerja hidup transaksi (hanya-baca). */
   view(): Readonly<Doc>;
+  /** Dokumen saat snippet mulai (baseline `diff`; salinan beku, hanya-baca). */
+  baseDoc(): Readonly<Doc>;
   /** Dipanggil setelah setiap op mutasi sukses; melempar bila melewati `MAX_OPS`. */
   countOp(): void;
   /** Katalog ikon (kanonikalisasi node icon, `iconSearch`). */
@@ -339,7 +435,7 @@ function iconPatch(ctx: ApiContext, fn: string, id: unknown, patch: unknown): un
   if (!isPlainObject(patch) || !ICON_KEYS.some((k) => Object.hasOwn(patch, k))) return patch;
   if (typeof id !== 'string' || !NODE_ADDRESS_PATTERN.test(id)) return patch;
   // Alamat komposit: node efektif isi instance (patch menjadi override, AD-12).
-  const node = id.includes('/') ? expandedNodeAt(ctx.view() as Doc, id)?.node : walk(ctx.view()).find((e) => e.node.id === id)?.node;
+  const node = id.includes('/') ? expandedDocumentNodeAt(ctx.view() as Doc, id)?.node : walk(ctx.view()).find((e) => e.node.id === id)?.node;
   if (!node || node.type !== 'icon') return patch;
   const old = node as { lib: string; icon: string };
   const lib = Object.hasOwn(patch, 'lib') ? patch.lib : old.lib;
@@ -351,21 +447,21 @@ function iconPatch(ctx: ApiContext, fn: string, id: unknown, patch: unknown): un
 const ICON_SEARCH_KEYS = ['lib', 'limit'];
 const ICON_SEARCH_HINT = "contoh: iconSearch('dumbbell') atau iconSearch('arrow right', {lib:'lucide', limit:5})";
 
-type Entry = { node: AnyNode; parentId: string | null; path: string[] };
+type Entry = { node: AnyNode; parentId: string | null; path: string[]; index: number };
 
 /** Halaman aktif sesi untuk target `add(null)`/`children(null)`/`place`; fallback halaman pertama. */
 const activePageOf = (ctx: ApiContext, doc: Readonly<Doc>) => doc.pages.find((p) => p.id === ctx.activePageId) ?? doc.pages[0]!;
 
-/** Semua node tersimpan dalam urutan dokumen (pre-order: halaman → board → anak; isi slot instance ber-parent instance). */
+/** Semua node tersimpan dalam urutan dokumen (pre-order: halaman → board → anak; isi slot instance ber-parent instance). `index` = posisi di daftar saudara. */
 function walk(doc: Readonly<Doc>): Entry[] {
   const out: Entry[] = [];
-  const visit = (n: AnyNode, parentId: string | null, prefix: string[]) => {
+  const visit = (n: AnyNode, parentId: string | null, prefix: string[], index: number) => {
     const path = [...prefix, n.name];
-    out.push({ node: n, parentId, path });
-    if ('children' in n) for (const c of n.children) visit(c, n.id, path);
-    if (n.type === 'instance') for (const list of Object.values(n.slots ?? {})) for (const c of list) visit(c, n.id, path);
+    out.push({ node: n, parentId, path, index });
+    if ('children' in n) n.children.forEach((c, i) => visit(c, n.id, path, i));
+    if (n.type === 'instance') for (const list of Object.values(n.slots ?? {})) list.forEach((c, i) => visit(c, n.id, path, i));
   };
-  for (const p of doc.pages) for (const b of p.children) visit(b, null, []);
+  for (const p of doc.pages) p.children.forEach((b, i) => visit(b, null, [], i));
   return out;
 }
 
@@ -398,6 +494,29 @@ function mutation<T>(ctx: ApiContext, fn: () => T): T {
 
 const FIND_KEYS = ['type', 'name', 'within'];
 const PLACE_KEYS = ['near', 'gap'];
+const ARRANGE_ALIGNS = ['left', 'hcenter', 'right', 'top', 'vcenter', 'bottom'] as const;
+const ARRANGE_HINT = "contoh: arrange([id1,id2], {mode:'align', align:'left'}); {mode:'spread', axis:'x', gap?:24}; {mode:'grid', cols:3, gap?:24}";
+/** Gap default `arrange` mode grid (px). */
+const DEFAULT_ARRANGE_GAP = 24;
+const isFiniteNum = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
+/** Nilai numerik properti node (x/y/width/height); non-numerik (hug/fill/token ref) → 0. */
+const num = (v: unknown): number => (isFiniteNum(v) ? v : 0);
+const ANALYZE_KEYS = ['scope', 'limit', 'minCluster'];
+const DIFF_KEYS = ['scope', 'limit'];
+/** Referensi token `{$token:"nama"}` — objek dengan tepat satu kunci string. */
+const isTokenRef = (v: unknown): v is { $token: string } =>
+  typeof v === 'object' && v !== null && !Array.isArray(v) && Object.keys(v).length === 1 && typeof (v as { $token?: unknown }).$token === 'string';
+/** Kesetaraan JSON dalam (objek tak peka urutan kunci; array peka urutan). */
+const sameJson = (a: unknown, b: unknown): boolean => {
+  if (a === b) return true;
+  if (typeof a !== 'object' || typeof b !== 'object' || a === null || b === null) return false;
+  if (Array.isArray(a) || Array.isArray(b)) {
+    return Array.isArray(a) && Array.isArray(b) && a.length === b.length && a.every((v, i) => sameJson(v, b[i]));
+  }
+  const ka = Object.keys(a).sort();
+  const kb = Object.keys(b).sort();
+  return ka.length === kb.length && ka.every((k, i) => k === kb[i] && sameJson((a as Record<string, unknown>)[k], (b as Record<string, unknown>)[k]));
+};
 
 type Rect = { x: number; y: number; w: number; h: number };
 /** Kotak board; `height:'hug'` = tinggi terukur (`heights`), belum terukur = 0. */
@@ -412,6 +531,26 @@ const clash = (a: Rect, b: Rect, gap: number) => a.x < b.x + b.w + gap && b.x < 
 const CSS_IMPORT_HINT = "contoh: importCssVariables(':root { --colors-bg: #ffffff; } [data-theme=\"dark\"] { --colors-bg: #0f0f0f; }'); hanya custom property (--nama) di :root/html dan [data-theme=\"…\"]";
 const DTCG_IMPORT_HINT = 'contoh: importDtcgTokens(\'{"colors":{"bg":{"$type":"color","$value":"#FFFFFF","$extensions":{"mode":{"dark":"#0B0C0F"}}}}}\'); nama token = path grup digabung ".", mode di $extensions.mode, alias "{a.b}" menunjuk token lain di file yang sama';
 
+
+type InteractionOwner = { id: string; name?: string; type?: string; interactions?: unknown[]; children?: unknown[]; slots?: Record<string, unknown[]> };
+
+/** Baca interactions tersimpan tanpa mengekspansi instance; bentuk ini yang ditulis agen dan viewer. */
+function getInteractionsValue(doc: Doc, id?: string): unknown {
+  const owners: { id: string; name: string; type: string; interactions: unknown[] }[] = [];
+  let found: InteractionOwner | undefined;
+  const walk = (n: InteractionOwner) => {
+    if (id !== undefined && n.id === id) found = n;
+    if (id === undefined && Array.isArray(n.interactions) && n.interactions.length) owners.push({ id: n.id, name: String(n.name ?? n.id), type: String(n.type ?? 'node'), interactions: JSON.parse(JSON.stringify(n.interactions)) as unknown[] });
+    for (const c of n.children ?? []) walk(c as InteractionOwner);
+    for (const list of Object.values(n.slots ?? {})) for (const c of list) walk(c as InteractionOwner);
+  };
+  for (const p of doc.pages) for (const b of p.children) walk(b as unknown as InteractionOwner);
+  if (id === undefined) return { owners };
+  if (!found) throw new LakarError('NOT_FOUND', `getInteractions: node ${id} tidak ada`, { hint: 'pakai ID node/board dari get_page_tree atau created[] execute' });
+  const f = found as InteractionOwner;
+  return { id, interactions: JSON.parse(JSON.stringify(f.interactions ?? [])) as unknown[] };
+}
+
 const BOARD = "const b = add(null, {type:'board', name:'Beranda', x:0, y:0, width:390, height:844, screen:'mobile'});";
 
 // ---------------------------------------------------------------------------
@@ -423,7 +562,7 @@ export const API: { readonly [K in keyof LakarApi]: ApiFunction } = {
     kind: 'op',
     signature: "add(parentId: string | null, node: {type: 'board'|'frame'|'text'|'rect'|'ellipse'|'path'|'icon'|'instance', name, ...}): string",
     doc:
-      'Tambah node ke board/frame parentId (null = halaman aktif sesi — default halaman pertama; khusus board). Katalog tertutup: board, frame, text, rect, ellipse, path, icon, instance (bagian Komponen). ' +
+      'Tambah node ke board/frame parentId (null = halaman aktif sesi — default halaman pertama: board, atau node bebas di kanvas di luar board dengan x/y koordinat halaman, tanpa ukuran fill/constraints). Katalog tertutup: board, frame, text, rect, ellipse, path, icon, instance (bagian Komponen). ' +
       "parentId '<instanceId>/<idFrameSlot>' mengisi slot instance. " +
       'Anak ditambahkan satu per satu (tanpa children bersarang). Mengembalikan ID 8 karakter secara sinkron. ' +
       "Icon: {type:'icon', lib:'lucide'|'simple-icons', icon:<nama kanonik>, size, color?, strokeWidth?, filled?}; alias dikonversi ke nama kanonik " +
@@ -444,7 +583,10 @@ export const API: { readonly [K in keyof LakarApi]: ApiFunction } = {
     signature: 'update(id: string, patch: {...}): void',
     doc:
       'Merge dangkal properti ke node; null menghapus properti opsional. type/id/children tidak bisa diubah (ganti tipe → replace). ' +
-      "id '<instanceId>/<idNodeMaster>' (isi instance) atau properti node pada instance (mis. fills) menjadi override instance itu; master tetap.",
+      "id '<instanceId>/<idNodeMaster>' (isi instance) atau properti node pada instance (mis. fills) menjadi override instance itu; master tetap. id '<breakpointBoardId>/<idLayerBase>' menjadi override breakpoint board itu; base dan breakpoint wider tetap. " +
+      "Properti tambahan per tipe: anak position:'absolute' boleh membawa constraints:{h,v} (start|end|center|stretch|scale — perilaku saat parent di-resize lewat update); " +
+      'teks boleh membawa decoration:\'underline\'|\'strikethrough\'|\'none\' dan runs:[{start,length,style}] — gaya per rentang karakter (style subset: family/weight/style/size/lineHeight/letterSpacing/color/decoration, rentang terurut di dalam content). Patch content tanpa runs mereset rentang lama. ' +
+      "Master boleh membawa variantOf:{set, props:{axis→nilai}} (axis = prop enum master) dan instance variant:{axis→nilai} untuk memilih varian lain dalam set componentId-nya.",
     returns: 'undefined',
     errors: ['SCHEMA_INVALID', 'NOT_FOUND', 'ICON_UNKNOWN'],
     example: `${BOARD}\nconst t = add(b, {type:'text', name:'Judul', content:'Halo', size:32});\nupdate(t, {size: 40, color: '#1A1A1A'});`,
@@ -513,7 +655,8 @@ export const API: { readonly [K in keyof LakarApi]: ApiFunction } = {
       'Jadikan node anak (frame/text/rect/ellipse/path/icon) master komponen; tanpa component = {props:[], slots:[]} (master yang sudah ada tidak berubah). ' +
       "props: nama [a-z][A-Za-z0-9]*, binds menulis nilai prop ke properti node di dalam master (prop boolean + prop:'visible' menyembunyikan node). " +
       'slots: frame turunan master yang isinya diganti per instance. null melepas status master: semua instancenya di-detach di commit yang sama. ' +
-      "Sisipkan instance dengan add(parentId, {type:'instance', name, componentId: id, props?}).",
+      "Sisipkan instance dengan add(parentId, {type:'instance', name, componentId: id, props?}). " +
+      "Variant set: update(master, {variantOf:{set, props:{axis→nilai}}}) menandai master sebagai varian (axis = prop enum-nya; satu set wajib axis sama + kombinasi unik); instance memilih lewat field variant saat add atau update(inst, {variant:{axis→nilai}}); override ikut by name-path saat berpindah dalam satu set.",
     returns: 'undefined',
     errors: ['SCHEMA_INVALID', 'NOT_FOUND'],
     example:
@@ -531,17 +674,18 @@ export const API: { readonly [K in keyof LakarApi]: ApiFunction } = {
   },
   resetOverride: {
     kind: 'op',
-    signature: 'resetOverride(address: string, props?: string[]): void',
+    signature: "resetOverride(address: string, props?: string[], scope?: 'self'|'subtree'|'owner'): void",
     doc:
-      "Hapus override isi instance: address = '<instanceId>/<idNodeMaster>' (atau ID instance untuk override akar, mis. fills); props = hanya properti itu, tanpa props = semua. " +
-      'Properti kembali mengikuti master. Override yatim (LC-32) juga bisa dibersihkan dengan ini.',
+      "Hapus override isi instance/breakpoint: address = '<instanceId>/<idNodeMaster>' (atau ID instance untuk override akar) atau '<breakpointBoardId>/<idLayerBase>'; props = hanya properti itu, tanpa props = semua. " +
+      "scope 'self' (default) hanya entri alamat; 'subtree' entri itu + turunannya dalam master (bukan prefix string); 'owner' semua override instance itu termasuk kunci yatim. " +
+      'Properti kembali mengikuti master/base+cascade wider. Override yatim (LC-32) juga bisa dibersihkan dengan scope owner atau alamat persisnya.',
     returns: 'undefined',
     errors: ['SCHEMA_INVALID', 'NOT_FOUND'],
     example:
       `${BOARD}\nconst k = add(b, {type:'frame', name:'Kartu', layout:'column'});\nconst t = add(k, {type:'text', name:'Judul', content:'Judul', size:16});\nsetComponent(k);\n` +
       "const i = add(b, {type:'instance', name:'Kartu A', componentId:k});\nupdate(i + '/' + t, {content:'Promo', color:'#B42318'});\nresetOverride(i + '/' + t, ['color']);",
-    call(ctx, [address, props]) {
-      mutation(ctx, () => ctx.tx.resetOverride(address as string, props));
+    call(ctx, [address, props, scope]) {
+      mutation(ctx, () => ctx.tx.resetOverride(address as string, props, scope));
       return undefined;
     },
   },
@@ -558,6 +702,131 @@ export const API: { readonly [K in keyof LakarApi]: ApiFunction } = {
       "const i = add(b, {type:'instance', name:'Kartu A', componentId:k});\nconst f = detach(i);\nget(f).type;",
     call(ctx, [id]) {
       return mutation(ctx, () => ctx.tx.detach(id as string));
+    },
+  },
+  arrange: {
+    kind: 'op',
+    signature: "arrange(ids: string[], opts: {mode:'align', align:'left'|'hcenter'|'right'|'top'|'vcenter'|'bottom'} | {mode:'spread', axis:'x'|'y', gap?: number} | {mode:'grid', cols: number, gap?: number}): {moved: number}",
+    doc:
+      'Ratakan posisi node dalam koordinat absolut dokumen (x/y tiap node dihitung dari rantai parent; node di parent berbeda tetap sejajar). ' +
+      "mode 'align' + align 'left'|'hcenter'|'right' (atau 'top'|'vcenter'|'bottom') menyamakan tepi/tengah kotak kelompok. " +
+      "mode 'spread' + axis 'x'|'y' memberi jarak antar merata: gap angka = jarak tetap dari tepi kiri/atas kelompok, tanpa gap = sisa ruang dibagi rata (urutan node mengikuti posisi sekarang). " +
+      "mode 'grid' + cols menyusun ulang dalam baris×kolom dari pojok kiri-atas kelompok (urutan membaca y lalu x; gap default 24; lebar kolom = node terlebar di kolom itu, tinggi baris = node tertinggi di baris itu). " +
+      "Syarat: tiap node punya x/y numerik — board atau anak dengan position:'absolute'. Anak layout auto tidak punya x/y → SCHEMA_INVALID (atur dulu lewat update, atau rapikan lewat gap/order parent-nya). " +
+      'Lebar/tinggi non-numerik (hug/fill) dihitung 0. Hasil: {moved} = jumlah node yang berubah posisi.',
+    returns: '{moved: number}',
+    errors: ['SCHEMA_INVALID', 'NOT_FOUND'],
+    example:
+      "const a = add(null, {type:'board', name:'Kartu', x:0, y:0, width:390, height:844, screen:'mobile'});\n" +
+      "const c = add(null, {type:'board', name:'Detail', x:600, y:300, width:390, height:844, screen:'mobile'});\n" +
+      "const d = add(null, {type:'board', name:'Profil', x:1200, y:900, width:390, height:844, screen:'mobile'});\n" +
+      "arrange([a, c, d], {mode:'spread', axis:'x', gap:80});",
+    call(ctx, [ids, opts]) {
+      if (!Array.isArray(ids) || !ids.every((i) => typeof i === 'string')) {
+        throw new LakarError('SCHEMA_INVALID', `arrange: ids harus array ID string, bukan ${show(ids)}`, { hint: ARRANGE_HINT });
+      }
+      if (ids.length < 2) throw new LakarError('SCHEMA_INVALID', `arrange: butuh minimal 2 node, dikirim ${ids.length}`, { hint: ARRANGE_HINT });
+      if (!isPlainObject(opts)) throw new LakarError('SCHEMA_INVALID', `arrange: opsi harus objek {mode, ...}, bukan ${show(opts)}`, { hint: ARRANGE_HINT });
+      const o = opts as Record<string, unknown>;
+      const mode = o.mode;
+      if (mode !== 'align' && mode !== 'spread' && mode !== 'grid') {
+        throw new LakarError('SCHEMA_INVALID', `arrange: mode harus 'align'|'spread'|'grid', bukan ${show(mode)}`, { hint: ARRANGE_HINT });
+      }
+      // Validasi opsi mode lebih dulu agar argumen yang salah → SCHEMA_INVALID sebelum NOT_FOUND id.
+      if (mode === 'align' && !ARRANGE_ALIGNS.includes(o.align as never)) {
+        throw new LakarError('SCHEMA_INVALID', `arrange: align harus ${ARRANGE_ALIGNS.map((a) => `'${a}'`).join('|')}, bukan ${show(o.align)}`, { hint: ARRANGE_HINT });
+      }
+      if (mode === 'spread') {
+        if (o.axis !== 'x' && o.axis !== 'y') throw new LakarError('SCHEMA_INVALID', `arrange: axis harus 'x'|'y', bukan ${show(o.axis)}`, { hint: ARRANGE_HINT });
+        if (o.gap !== undefined && (!isFiniteNum(o.gap) || o.gap < 0)) throw new LakarError('SCHEMA_INVALID', `arrange: gap harus angka ≥ 0, bukan ${show(o.gap)}`, { hint: 'hilangkan gap untuk jarak dibagi rata' });
+      }
+      if (mode === 'grid') {
+        if (!isFiniteNum(o.cols) || !Number.isInteger(o.cols) || o.cols < 1) throw new LakarError('SCHEMA_INVALID', `arrange: cols harus bilangan bulat ≥ 1, bukan ${show(o.cols)}`, { hint: ARRANGE_HINT });
+        if (o.gap !== undefined && (!isFiniteNum(o.gap) || o.gap < 0)) throw new LakarError('SCHEMA_INVALID', `arrange: gap harus angka ≥ 0, bukan ${show(o.gap)}`, { hint: ARRANGE_HINT });
+      }
+      const doc = ctx.view();
+      const index = new Map(walk(doc).map((e) => [e.node.id, e]));
+      /** Posisi absolut: x/y node + offset rantai parent (board di halaman = koordinat halaman). */
+      const box = (n: AnyNode) => n as { x?: unknown; y?: unknown; width?: unknown; height?: unknown };
+      const absOf = (e: Entry): Point => {
+        let x = num(box(e.node).x);
+        let y = num(box(e.node).y);
+        let p = e.parentId;
+        while (p) {
+          const pe = index.get(p)!;
+          x += num(box(pe.node).x);
+          y += num(box(pe.node).y);
+          p = pe.parentId;
+        }
+        return { x, y };
+      };
+      const items = ids.map((id) => {
+        const e = mustFind('arrange', doc, id);
+        const b = box(e.node);
+        if (!isFiniteNum(b.x) || !isFiniteNum(b.y)) {
+          throw new LakarError('SCHEMA_INVALID', `arrange: ${e.node.name} (${id}) tidak punya x/y — node berada di layout parent`, {
+            hint: "atur position:'absolute' + x/y lewat update() dulu, atau rapikan lewat gap/urutan anak pada parent layout",
+          });
+        }
+        const abs = absOf(e);
+        const parent = e.parentId ? absOf(index.get(e.parentId)!) : { x: 0, y: 0 };
+        return { e, abs, pOff: parent, w: num(b.width), h: num(b.height) };
+      });
+      const round = (v: number) => Math.round(v * 1000) / 1000;
+      /** Tetapkan posisi absolut node → x/y lokal = absolut target − offset parent. */
+      const placeAt = (it: (typeof items)[number], ax: number, ay: number): void => {
+        const b = box(it.e.node);
+        const nx = round(ax - it.pOff.x);
+        const ny = round(ay - it.pOff.y);
+        if (nx === num(b.x) && ny === num(b.y)) return;
+        mutation(ctx, () => ctx.tx.update(it.e.node.id, { x: nx, y: ny }));
+        moved++;
+      };
+      let moved = 0;
+      const minX = Math.min(...items.map((i) => i.abs.x));
+      const minY = Math.min(...items.map((i) => i.abs.y));
+      const maxX2 = Math.max(...items.map((i) => i.abs.x + i.w));
+      const maxY2 = Math.max(...items.map((i) => i.abs.y + i.h));
+      if (mode === 'align') {
+        const a = o.align as (typeof ARRANGE_ALIGNS)[number];
+        for (const it of items) {
+          const ax = a === 'left' ? minX : a === 'right' ? maxX2 - it.w : a === 'hcenter' ? minX + (maxX2 - minX - it.w) / 2 : it.abs.x;
+          const ay = a === 'top' ? minY : a === 'bottom' ? maxY2 - it.h : a === 'vcenter' ? minY + (maxY2 - minY - it.h) / 2 : it.abs.y;
+          placeAt(it, ax, ay);
+        }
+      } else if (mode === 'spread') {
+        const axis = o.axis as 'x' | 'y';
+        const gap = o.gap as number | undefined;
+        const sorted = [...items].sort((p, q) => (axis === 'x' ? p.abs.x - q.abs.x : p.abs.y - q.abs.y));
+        const span = axis === 'x' ? maxX2 - minX : maxY2 - minY;
+        const sizes = sorted.reduce((s, i) => s + (axis === 'x' ? i.w : i.h), 0);
+        const step = gap ?? (sorted.length > 1 ? Math.max(0, (span - sizes) / (sorted.length - 1)) : 0);
+        // gap eksplisit = jarak antar tepi; tanpa gap = sisa ruang dibagi rata (juga antar tepi).
+        let cursor = axis === 'x' ? minX : minY;
+        for (const it of sorted) {
+          if (axis === 'x') placeAt(it, cursor, it.abs.y);
+          else placeAt(it, it.abs.x, cursor);
+          cursor += (axis === 'x' ? it.w : it.h) + step;
+        }
+      } else {
+        const cols = o.cols as number;
+        const gap = (o.gap ?? DEFAULT_ARRANGE_GAP) as number;
+        const sorted = [...items].sort((p, q) => p.abs.y - q.abs.y || p.abs.x - q.abs.x);
+        const colW: number[] = [];
+        const rowH: number[] = [];
+        sorted.forEach((it, i) => {
+          const c = i % cols;
+          const r = Math.floor(i / cols);
+          colW[c] = Math.max(colW[c] ?? 0, it.w);
+          rowH[r] = Math.max(rowH[r] ?? 0, it.h);
+        });
+        const offX = [0];
+        const offY = [0];
+        for (let i = 1; i < cols; i++) offX[i] = offX[i - 1]! + (colW[i - 1] ?? 0) + gap;
+        for (let i = 1; i < rowH.length; i++) offY[i] = offY[i - 1]! + (rowH[i - 1] ?? 0) + gap;
+        sorted.forEach((it, i) => placeAt(it, minX + offX[i % cols]!, minY + offY[Math.floor(i / cols)]!));
+      }
+      return { moved };
     },
   },
   setTokens: {
@@ -592,6 +861,69 @@ export const API: { readonly [K in keyof LakarApi]: ApiFunction } = {
       return undefined;
     },
   },
+  setFlows: {
+    kind: 'op',
+    signature: 'setFlows(flows: {id, name, startBoardId}[] | null): void',
+    doc:
+      'Ganti seluruh daftar flow prototipe (titik masuk mode Present; daftar utuh, bukan patch per-flow): {id: ID 8 karakter unik, name, startBoardId: ID board yang ada — board yang dibuat op sebelumnya di snippet yang sama sudah bisa dipakai}. ' +
+      'null menghapus flows. Interaksi antar-board dipasang lewat properti `interactions` pada node/board (lihat update).',
+    returns: 'undefined',
+    errors: ['SCHEMA_INVALID'],
+    example:
+      `${BOARD}\nconst c = add(null, {type:'board', name:'Detail', x:480, y:0, width:390, height:844, screen:'mobile'});\n` +
+      "const card = add(b, {type:'frame', name:'Kartu', width:342, height:64});\n" +
+      "add(card, {type:'rect', name:'Tombol', width:120, height:40, interactions:[{id:'Intr0001', trigger:'tap', action:{kind:'navigate', boardId:c}, transition:{kind:'slide', direction:'left'}}]});\n" +
+      "setFlows([{id:'Flow0001', name:'Alur utama', startBoardId:b}]);",
+    call(ctx, [flows]) {
+      mutation(ctx, () => ctx.tx.setFlows(flows));
+      return undefined;
+    },
+  },
+  setInteractions: {
+    kind: 'op',
+    signature: 'setInteractions(id, interactions: Interaction[] | null): void',
+    doc: 'Ganti daftar interactions prototype pada satu node/board. Trigger kanonik click/hover/press/afterDelay/key; tap/drag adalah alias kompatibilitas. smartAnimate mencocokkan layer lintas board berdasarkan name-path, jadi beri nama konsisten untuk layer yang harus morph.',
+    returns: 'undefined',
+    errors: ['SCHEMA_INVALID', 'NOT_FOUND'],
+    example:
+      `${BOARD}\nconst c = add(null, {type:'board', name:'Detail', x:480, y:0, width:390, height:844, screen:'mobile'});\n` +
+      "const card = add(b, {type:'frame', name:'Kartu', width:342, height:64});\n" +
+      "add(card, {type:'text', name:'Label', content:'Detail', size:16, lineHeight:24});\n" +
+      "setInteractions(card, [{id:'Intr0001', trigger:'click', action:{kind:'navigate', boardId:c}, transition:{kind:'smartAnimate', durationMs:300, easing:'easeInOut'}}]);",
+    call(ctx, [id, interactions]) {
+      mutation(ctx, () => ctx.tx.setInteractions(String(id), interactions));
+      return undefined;
+    },
+  },
+  getInteractions: {
+    kind: 'read',
+    signature: 'getInteractions(id?): {owners} | {id, interactions}',
+    doc: 'Baca interactions prototype. Tanpa id: semua pemilik interactions di dokumen. Dengan id: interactions node/board itu (array kosong bila tidak ada).',
+    returns: '{owners: [{id,name,type,interactions}]} | {id, interactions}',
+    errors: ['NOT_FOUND', 'EXEC_ERROR'],
+    example:
+      `${BOARD}\nconst c = add(null, {type:'board', name:'Detail', x:480, y:0, width:390, height:844, screen:'mobile'});\n` +
+      "update(b, {interactions:[{id:'Intr0001', trigger:'afterDelay', delayMs:800, action:{kind:'navigate', boardId:c}, transition:{kind:'dissolve'}}]});\n" +
+      'getInteractions(b);',
+    call(ctx, [id]) {
+      return getInteractionsValue(ctx.view(), id === undefined ? undefined : String(id));
+    },
+  },
+  listFlows: {
+    kind: 'read',
+    signature: 'listFlows(): PrototypeFlowAnalysis',
+    doc: 'Analisis graf prototype antar-board: starting points, reachable/unreachable, dead ends, SCC cycles, dan edge navigate yang targetnya hilang (dangling).',
+    returns: '{boards, edges, startingPoints, reachable, unreachable, deadEnds, cycles, flows, dangling}',
+    errors: ['EXEC_ERROR'],
+    example:
+      `${BOARD}\nconst c = add(null, {type:'board', name:'Detail', x:480, y:0, width:390, height:844, screen:'mobile'});\n` +
+      "update(b, {interactions:[{id:'Intr0001', trigger:'click', action:{kind:'navigate', boardId:c}}]});\n" +
+      'listFlows();',
+    call(ctx) {
+      return analyzePrototypeFlows(ctx.view()) as unknown;
+    },
+  },
+
   renameToken: {
     kind: 'op',
     signature: 'renameToken(from: string, to: string): void',
@@ -607,6 +939,43 @@ export const API: { readonly [K in keyof LakarApi]: ApiFunction } = {
       return undefined;
     },
   },
+
+  getKeyframes: {
+    kind: 'read',
+    signature: 'getKeyframes(): {[name: string]: KeyframesDef}',
+    doc: 'Baca tabel keyframes animasi custom v17 apa adanya. Preset bawaan tidak tercantum; pakai presetId pada properti animations node.',
+    returns: '{[name: string]: KeyframesDef}',
+    errors: ['EXEC_ERROR'],
+    example: "setKeyframes({rise:{steps:[{offset:0,props:{opacity:0}},{offset:1,props:{opacity:1}}]}});\ngetKeyframes();",
+    call(ctx) {
+      return JSON.parse(JSON.stringify(ctx.view().keyframes ?? {})) as unknown;
+    },
+  },
+  setKeyframes: {
+    kind: 'op',
+    signature: 'setKeyframes(map: {[name: string]: KeyframesDef | null}): void',
+    doc: 'Merge definisi keyframes v17; null menghapus. Seluruh map divalidasi atomically; nama masih dirujuk tidak bisa dihapus (CONFLICT).',
+    returns: 'undefined',
+    errors: ['SCHEMA_INVALID', 'CONFLICT'],
+    example: "setKeyframes({rise:{steps:[{offset:0,props:{opacity:0,translate:[0,24]}},{offset:1,props:{opacity:1,translate:[0,0]}}]}});",
+    call(ctx, [map]) {
+      mutation(ctx, () => ctx.tx.setKeyframes(map));
+      return undefined;
+    },
+  },
+  renameKeyframe: {
+    kind: 'op',
+    signature: 'renameKeyframe(from: string, to: string): void',
+    doc: 'Rename definisi keyframes dan update semua referensi pada node, slot, serta override instance dalam satu transaksi.',
+    returns: 'undefined',
+    errors: ['SCHEMA_INVALID', 'KEYFRAME_UNKNOWN', 'CONFLICT'],
+    example: "setKeyframes({rise:{steps:[{offset:0,props:{opacity:0}},{offset:1,props:{opacity:1}}]}});\nrenameKeyframe('rise', 'enter');",
+    call(ctx, [from, to]) {
+      mutation(ctx, () => ctx.tx.renameKeyframe(from, to));
+      return undefined;
+    },
+  },
+
   importCssVariables: {
     kind: 'op',
     signature: 'importCssVariables(css: string): {tokens: {variable, token, type, status}[], modes: string[], skipped: {source, reason, detail}[]}',
@@ -692,7 +1061,7 @@ export const API: { readonly [K in keyof LakarApi]: ApiFunction } = {
     signature: 'get(id: string): NodeView',
     doc:
       'Baca satu node sebagai salinan datar: properti tersimpan (token apa adanya) + parentId, path (nama board→node), childIds (board/frame), measuredHeight (board height:"hug", render terakhir sebelum snippet). Melihat perubahan snippet ini. ' +
-      "Instance dibaca tersimpan (componentId, props, overrides, slots; tanpa childIds, isi slot lewat children(instanceId)); isinya lewat alamat '<instanceId>/<idNodeMaster>' = node efektif (props/override diterapkan, id/parentId/childIds beralamat komposit).",
+      "Instance dibaca tersimpan (componentId, props, overrides, slots; tanpa childIds, isi slot lewat children(instanceId)); isinya lewat alamat '<instanceId>/<idNodeMaster>' = node efektif. Layer breakpoint dibaca lewat '<breakpointBoardId>/<idLayerBase>' (override cascade diterapkan; id/parentId/childIds beralamat komposit).",
     returns: 'NodeView',
     errors: ['SCHEMA_INVALID', 'NOT_FOUND'],
     example: `${BOARD}\nconst t = add(b, {type:'text', name:'Judul', content:'Halo', size:32});\nget(t).path;`,
@@ -700,14 +1069,14 @@ export const API: { readonly [K in keyof LakarApi]: ApiFunction } = {
       if (typeof id === 'string' && NODE_ADDRESS_PATTERN.test(id) && id.includes('/')) {
         // Alamat komposit (AD-12): node efektif isi instance (props, override, slot diterapkan; token apa adanya).
         const doc = ctx.view();
-        const hit = expandedNodeAt(doc as Doc, id);
+        const hit = expandedDocumentNodeAt(doc as Doc, id);
         if (!hit) {
-          throw new LakarError('NOT_FOUND', `get: isi instance ${id} tidak ada`, {
-            hint: 'alamat = <instanceId>/<idNodeMaster>[/…]: ID node master dari children(masterId); childIds node efektif sudah berupa alamat; node yang disembunyikan prop boolean tidak ada',
+          throw new LakarError('NOT_FOUND', `get: node efektif ${id} tidak ada`, {
+            hint: 'alamat = <instanceId>/<idNodeMaster>[/…] atau <breakpointBoardId>/<idLayerBase>; childIds node efektif sudah berupa alamat; node yang disembunyikan/dihapus tidak ada',
           });
         }
         const owner = mustFind('get', doc, id.split('/')[0]!);
-        return toView({ node: hit.node as unknown as AnyNode, parentId: hit.parentId, path: [...owner.path.slice(0, -1), ...hit.names] }, ctx.boardHeights);
+        return toView({ node: hit.node as unknown as AnyNode, parentId: hit.parentId, path: [...owner.path.slice(0, -1), ...hit.names], index: 0 }, ctx.boardHeights);
       }
       const nid = requireId('get', 'id', id);
       return toView(mustFind('get', ctx.view(), nid), ctx.boardHeights);
@@ -783,6 +1152,216 @@ export const API: { readonly [K in keyof LakarApi]: ApiFunction } = {
       }
       const doc = ctx.view();
       return JSON.parse(JSON.stringify({ tokens: doc.tokens ?? {}, modes: doc.tokenModes ?? [] })) as unknown;
+    },
+  },
+  analyze: {
+    kind: 'read',
+    signature:
+      "analyze(opts?: {scope?: string, limit?: number, minCluster?: number}): {nodes, colors: {value,count}[], literalColors, tokenColors, typography: {family,weight,size,count}[], spacing: {gaps:{value,count}[], paddings:{value,count}[]}, clusters: {shape,count,ids}[]}",
+    doc:
+      'Audit konsistensi desain sebelum melapor selesai — output rapi memakai sedikit nilai berbeda dan warna bertoken. ' +
+      "scope = ID node: hanya subtree-nya (termasuk dirinya); tanpa argumen = seluruh dokumen. limit = maks entri per kategori (default 10). minCluster = minimum pengulangan struktur yang dilaporkan (default 3). " +
+      'Warna dikumpulkan dari fills (solid + stop gradien), strokes, shadows, dan color teks/icon; hex literal dilaporkan apa adanya, ref {$token} sebagai "$token <nama>" (bandingkan literalColors vs tokenColors). ' +
+      'Tipografi dari node text (family/weight/size; default = "(default)"/400). Spacing dari gap/columnGap/rowGap dan komponen padding wadah (ref token dilaporkan "$token <nama>"). ' +
+      'clusters = subtree bertipe sama (tipe node + tipe anak rekursif, properti diabaikan) yang muncul ≥ minCluster kali — kandidat setComponent.',
+    returns: '{nodes, colors, literalColors, tokenColors, typography, spacing:{gaps,paddings}, clusters}',
+    errors: ['SCHEMA_INVALID', 'NOT_FOUND'],
+    example:
+      `${BOARD}\nadd(b, {type:'text', name:'Judul', content:'Halo', size:32, color:'#1A1A1A'});\n` +
+      "add(b, {type:'text', name:'Isi', content:'Teks', size:16, lineHeight:24, color:'#1A1A1A'});\n" +
+      "analyze({scope: b}).colors;",
+    call(ctx, [opts]) {
+      if (opts !== undefined && !isPlainObject(opts)) {
+        throw new LakarError('SCHEMA_INVALID', `analyze: opsi harus objek {scope?, limit?, minCluster?}, bukan ${show(opts)}`, { hint: 'contoh: analyze() atau analyze({scope: boardId, limit: 5})' });
+      }
+      const o = (opts ?? {}) as Record<string, unknown>;
+      const unknown = Object.keys(o).filter((k) => !ANALYZE_KEYS.includes(k));
+      if (unknown.length) throw new LakarError('SCHEMA_INVALID', `analyze: kunci opsi tidak dikenal: ${unknown.join(', ')}`, { hint: `kunci yang didukung: ${ANALYZE_KEYS.join(', ')}` });
+      for (const [what, v, min] of [['limit', o.limit ?? 10, 1], ['minCluster', o.minCluster ?? 3, 2]] as const) {
+        if (!isFiniteNum(v) || !Number.isInteger(v) || v < min) {
+          throw new LakarError('SCHEMA_INVALID', `analyze: ${what} harus bilangan bulat ≥ ${min}, bukan ${show(v)}`, { hint: `hilangkan ${what} untuk default` });
+        }
+      }
+      const limit = (o.limit ?? 10) as number;
+      const minCluster = (o.minCluster ?? 3) as number;
+      const doc = ctx.view();
+      let entries = walk(doc);
+      if (o.scope !== undefined) {
+        const sid = requireId('analyze', 'scope', o.scope);
+        const root = mustFind('analyze', doc, sid, 'node scope');
+        const keep = new Set<string>([sid]);
+        for (const e of entries) if (keep.has(e.parentId ?? '')) keep.add(e.node.id);
+        entries = entries.filter((e) => keep.has(e.node.id) || e.node.id === root.node.id);
+      }
+      /** Nilai untuk frekuensi: ref {$token} → "$token <nama>", angka apa adanya, hex warna huruf besar. */
+      const val = (v: unknown): number | string | undefined => {
+        if (isFiniteNum(v)) return v;
+        if (isTokenRef(v)) return `$token ${v.$token}`;
+        if (typeof v === 'string' && /^#[0-9A-Fa-f]{6,8}$/.test(v)) return v.toUpperCase();
+        return undefined;
+      };
+      const bump = (m: Map<number | string, number>, v: unknown) => {
+        const k = val(v);
+        if (k !== undefined) m.set(k, (m.get(k) ?? 0) + 1);
+      };
+      const freq = (m: Map<number | string, number>): AnalyzeFreq[] => [...m.entries()].map(([value, count]) => ({ value, count })).sort((a, b) => b.count - a.count).slice(0, limit);
+      const colors = new Map<number | string, number>();
+      const typo = new Map<string, { family: number | string; weight: number | string; size: number | string; count: number }>();
+      const gaps = new Map<number | string, number>();
+      const pads = new Map<number | string, number>();
+      const clusterMap = new Map<string, string[]>();
+      /** Tanda tangan struktur: tipe node + tipe anak rekursif (properti diabaikan), kedalaman maks 6. */
+      const sig = (n: AnyNode, depth: number): string => {
+        if (depth <= 0) return '…';
+        const kids = ('children' in n ? (n.children as AnyNode[] | undefined) : undefined) ?? [];
+        if (!kids.length) return n.type;
+        return `${n.type}(${kids.map((c) => sig(c, depth - 1)).sort().join(',')})`;
+      };
+      let literalColors = 0;
+      let tokenColors = 0;
+      for (const e of entries) {
+        const n = e.node as AnyNode & Record<string, unknown>;
+        const colorList = (list: unknown) => {
+          if (!Array.isArray(list)) return;
+          for (const item of list) {
+            if (!isPlainObject(item)) continue;
+            const it = item as Record<string, unknown>;
+            if (val(it.color) !== undefined) {
+              bump(colors, it.color);
+              if (isTokenRef(it.color)) tokenColors++;
+              else literalColors++;
+            }
+            if (Array.isArray(it.stops)) for (const s of it.stops as Record<string, unknown>[]) bump(colors, s.color);
+          }
+        };
+        colorList(n.fills);
+        colorList(n.strokes);
+        colorList(n.shadows);
+        if (val(n.color) !== undefined) {
+          bump(colors, n.color);
+          if (isTokenRef(n.color)) tokenColors++;
+          else literalColors++;
+        }
+        if (n.type === 'text') {
+          const fam = isTokenRef(n.family) ? `$token ${n.family.$token}` : typeof n.family === 'string' ? n.family : '(default)';
+          const wt = val(n.weight) ?? 400;
+          const sz = val(n.size);
+          if (sz !== undefined) {
+            const key = `${fam}|${wt}|${sz}`;
+            const row = typo.get(key) ?? { family: fam, weight: wt, size: sz, count: 0 };
+            row.count++;
+            typo.set(key, row);
+          }
+        }
+        for (const k of ['gap', 'columnGap', 'rowGap'] as const) bump(gaps, n[k]);
+        const pad = n.padding;
+        for (const v of Array.isArray(pad) ? pad : [pad]) bump(pads, v);
+        const s = sig(n, 6);
+        clusterMap.set(s, [...(clusterMap.get(s) ?? []), n.id]);
+      }
+      const clusters = [...clusterMap.entries()]
+        .filter(([, ids]) => ids.length >= minCluster)
+        .map(([shape, ids]) => ({ shape: shape.length > 120 ? `${shape.slice(0, 117)}…` : shape, count: ids.length, ids: ids.slice(0, limit) }))
+        .sort((a, b) => b.count - a.count)
+        .slice(0, limit);
+      const report: AnalyzeReport = {
+        nodes: entries.length,
+        colors: freq(colors),
+        literalColors,
+        tokenColors,
+        typography: [...typo.values()].sort((a, b) => b.count - a.count).slice(0, limit),
+        spacing: { gaps: freq(gaps), paddings: freq(pads) },
+        clusters,
+      };
+      return JSON.parse(JSON.stringify(report)) as unknown;
+    },
+  },
+  diff: {
+    kind: 'read',
+    signature:
+      "diff(opts?: {scope?: string, limit?: number}): {added: {id,type,name,path}[], removed: {id,type,name,path}[], changed: {id,type,name,path,props:{[key]:{from?,to?}}}[], moved: {id,type,name,path,from:{parentId,index},to:{parentId,index}}[], docChanged: string[], summary: {added,removed,changed,moved}}",
+    doc:
+      'Perubahan struktural dokumen sejak snippet ini mulai — baseline = dokumen awal execute ini (bukan commit terakhir), jadi diff() di akhir snippet menjawab "apa yang berubah karena kode ini". ' +
+      'added/removed = node masuk/keluar (id + path); changed = id sama dengan properti berbeda (per kunci: {from,to}; tidak ada di sisi = kunci baru/dihapus); ' +
+      'moved = id sama dengan parent atau urutan saudara berbeda (from/to {parentId,index}); docChanged = kunci root yang berubah (tokens, tokenModes, flows, …). ' +
+      'Properti struktur (children, slots) tidak di-diff sebagai properti — keanggotaannya muncul di added/removed/moved. scope = ID node: hanya subtree-nya di kedua versi; limit (default 50) memotong tiap daftar, summary memuat total sebenarnya.',
+    returns: '{added, removed, changed, moved, docChanged, summary}',
+    errors: ['SCHEMA_INVALID', 'NOT_FOUND'],
+    example:
+      `${BOARD}\nadd(b, {type:'rect', name:'Kartu', width:100, height:80, fills:[{type:'solid', color:'#1A1A1A'}]});\n` +
+      "update(b, {name:'Beranda 2'});\ndiff();",
+    call(ctx, [opts]) {
+      if (opts !== undefined && !isPlainObject(opts)) {
+        throw new LakarError('SCHEMA_INVALID', `diff: opsi harus objek {scope?, limit?}, bukan ${show(opts)}`, { hint: 'contoh: diff() atau diff({scope: boardId, limit: 20})' });
+      }
+      const o = (opts ?? {}) as Record<string, unknown>;
+      const unknown = Object.keys(o).filter((k) => !DIFF_KEYS.includes(k));
+      if (unknown.length) throw new LakarError('SCHEMA_INVALID', `diff: kunci opsi tidak dikenal: ${unknown.join(', ')}`, { hint: `kunci yang didukung: ${DIFF_KEYS.join(', ')}` });
+      const limit = o.limit ?? 50;
+      if (!isFiniteNum(limit) || !Number.isInteger(limit) || limit < 1) {
+        throw new LakarError('SCHEMA_INVALID', `diff: limit harus bilangan bulat ≥ 1, bukan ${show(o.limit)}`, { hint: 'hilangkan limit untuk default 50' });
+      }
+      const before = ctx.baseDoc();
+      const after = ctx.view();
+      let oldEntries = walk(before);
+      let newEntries = walk(after);
+      if (o.scope !== undefined) {
+        const sid = requireId('diff', 'scope', o.scope);
+        const subtree = (entries: Entry[]) => {
+          const keep = new Set<string>([sid]);
+          for (const e of entries) if (keep.has(e.parentId ?? '')) keep.add(e.node.id);
+          return entries.filter((e) => keep.has(e.node.id));
+        };
+        const ol = subtree(oldEntries);
+        const nw = subtree(newEntries);
+        if (!ol.length && !nw.length) throw new LakarError('NOT_FOUND', `diff: node scope ${sid} tidak ada`, { hint: 'scope = ID node dari get()/find()/children() atau add()' });
+        oldEntries = ol;
+        newEntries = nw;
+      }
+      const oldMap = new Map(oldEntries.map((e) => [e.node.id, e]));
+      const newMap = new Map(newEntries.map((e) => [e.node.id, e]));
+      const ref = (e: Entry): DiffRef => ({ id: e.node.id, type: e.node.type, name: e.node.name, path: e.path.join(' / ') });
+      const added: DiffRef[] = [];
+      const removed: DiffRef[] = [];
+      const changed: DiffChange[] = [];
+      const moved: DiffMove[] = [];
+      for (const [id, e] of newMap) {
+        const old = oldMap.get(id);
+        if (!old) {
+          added.push(ref(e));
+          continue;
+        }
+        if (old.parentId !== e.parentId || old.index !== e.index) {
+          moved.push({ ...ref(e), from: { parentId: old.parentId, index: old.index }, to: { parentId: e.parentId, index: e.index } });
+        }
+        const on = old.node as Record<string, unknown>;
+        const nn = e.node as Record<string, unknown>;
+        const props: Record<string, { from?: unknown; to?: unknown }> = {};
+        for (const k of new Set([...Object.keys(on), ...Object.keys(nn)])) {
+          if (k === 'id' || k === 'children' || k === 'slots') continue;
+          const fv = on[k];
+          const tv = nn[k];
+          if (sameJson(fv, tv)) continue;
+          props[k] = { ...(fv !== undefined ? { from: JSON.parse(JSON.stringify(fv)) } : {}), ...(tv !== undefined ? { to: JSON.parse(JSON.stringify(tv)) } : {}) };
+        }
+        if (Object.keys(props).length) changed.push({ ...ref(e), props });
+      }
+      for (const [id, e] of oldMap) if (!newMap.has(id)) removed.push(ref(e));
+      // Kunci root selain `pages` (perubahan halaman/board muncul lewat node).
+      const docChanged: string[] = [];
+      for (const k of new Set([...Object.keys(before), ...Object.keys(after)])) {
+        if (k === 'pages') continue;
+        if (!sameJson((before as unknown as Record<string, unknown>)[k], (after as unknown as Record<string, unknown>)[k])) docChanged.push(k);
+      }
+      const report: DiffReport = {
+        added: added.slice(0, limit),
+        removed: removed.slice(0, limit),
+        changed: changed.slice(0, limit),
+        moved: moved.slice(0, limit),
+        docChanged,
+        summary: { added: added.length, removed: removed.length, changed: changed.length, moved: moved.length },
+      };
+      return JSON.parse(JSON.stringify(report)) as unknown;
     },
   },
   place: {
@@ -1019,8 +1598,8 @@ export const API_REFERENCE: readonly ApiReferenceSection[] = [
     title: 'Komponen',
     items: [
       'Master = node anak biasa ber-`component` (`setComponent(id, def?)`). Instance = `{type:\'instance\', name, componentId, props?, position?, x?, y?}`: isinya tidak disimpan, selalu mengikuti master (ubah master → semua instance berubah, override tetap).',
-      "Isi instance dialamati `'<instanceId>/<idNodeMaster>'` (bersarang: `I/J/x`). `get(alamat)` = node efektif; `update(alamat, patch)` = override di instance terluar; `resetOverride(alamat, props?)` mengembalikan ke master. move/remove/replace pada isi instance → SCHEMA_INVALID.",
-      "Props `{name, type:'text'|'boolean'|'enum', default, options?, binds:[{nodeId, prop}]}`; nilai per instance di `props`. Slot `{name, nodeId:<frame>}`: `add('<instanceId>/<idFrameSlot>', node)` mengisi slot (isi slot = node tersimpan biasa, ID sendiri).",
+      "Isi instance dialamati `'<instanceId>/<idNodeMaster>'` (bersarang: `I/J/x`). `get(alamat)` = node efektif; `update(alamat, patch)` = override di instance terluar; `resetOverride(alamat, props?, scope?)` mengembalikan ke master (`'self'` default, `'subtree'` termasuk turunan layer, `'owner'` semua override instance). move/remove/replace pada isi instance → SCHEMA_INVALID.",
+      "Props `{name, type:'text'|'boolean'|'enum', default, options?, binds:[{nodeId, prop}]}`; nilai per instance di `props`. Slot `{name, nodeId:<frame>}`: `add('<instanceId>/<idFrameSlot>', node)` mengisi slot (isi slot = node tersimpan biasa, ID sendiri). Saat `variant`/`componentId` berpindah dalam satu variant set, override dipindah by name-path; layer tanpa padanan (mis. direname) dibuang dari peta aktif, sedang props dan isi slot tidak berubah. Kirim `overrides` eksplisit di patch yang sama untuk menimpa carry.",
       '`detach(instanceId)` → node biasa ber-ID baru. Menghapus master men-detach semua instancenya di commit yang sama. Override/prop yang tidak lagi cocok dengan master diabaikan dan dilaporkan check LC-32.',
     ],
     example:
@@ -1031,6 +1610,14 @@ export const API_REFERENCE: readonly ApiReferenceSection[] = [
       "const a = add(b, {type:'instance', name:'Kartu A', componentId:k, props:{title:'Promo'}});\n" +
       "update(a + '/' + t, {color:'#B42318'});\nadd(a + '/' + isi, {type:'text', name:'Catatan', content:'Diskon 20%', size:14, lineHeight:20});\n" +
       "update(k, {fills:[{type:'solid', color:'#FFFFFF'}]});\nget(a + '/' + t).content;",
+  },
+  {
+    title: 'Breakpoint',
+    items: [
+      "Breakpoint board = board biasa ber-metadata `breakpoint:{baseId,overrides?}`; children tersimpan tetap kosong dan isi base digambar live pada width breakpoint. Buat lewat tool MCP create_breakpoint atau add(null,{type:'board',...,breakpoint:{baseId}}) (width unik per base, satu halaman, base bukan breakpoint).",
+      "Layer efektifnya dialamati `'<breakpointBoardId>/<idLayerBase>'` (lanjutan instance: `'<bp>/<instanceId>/<masterLayer>'`). `get` membaca nilai cascade; `update` menulis override ke breakpoint itu saja; `resetOverride` mengembalikan warisan base+wider. Struktur (add/move/remove/replace/duplicate di alamat virtual atau board breakpoint) ditolak — ubah struktur di base.",
+      "Cascade desktop-first mengikuti max-width: breakpoint lebih sempit mewarisi properti override breakpoint lebih lebar satu base, lalu menimpanya per properti. `null` pada override menghapus properti base.",
+    ],
   },
   {
     title: 'Respons execute',

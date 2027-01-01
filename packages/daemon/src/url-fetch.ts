@@ -7,10 +7,9 @@
 // - Pesan error tidak memuat query, header, atau kredensial.
 import { request as httpRequest } from 'node:http';
 import { request as httpsRequest } from 'node:https';
-import { lookup as dnsLookup } from 'node:dns';
-import { isIP } from 'node:net';
 import type { ClientRequest, IncomingMessage, RequestOptions } from 'node:http';
 import { NetError, USER_AGENT, describeUrl, isBlockedIp, type Resolver, type Transport } from './photos/net.js';
+import { checkPublicHttpUrl, guardedLookup, systemResolver } from './url-security.js';
 
 /** Batas waktu total fetch (termasuk redirect), sesuai catatan desain section 11. */
 export const URL_FETCH_TIMEOUT_MS = 15_000;
@@ -39,50 +38,11 @@ export type PageFetchOptions = {
 /** Titik injeksi fetch di route (`opts.page`); tes mengganti tanpa menyentuh validasi. */
 export type PageFetch = (raw: string, opts?: PageFetchOptions) => Promise<FetchedPage>;
 
-const systemResolver: Resolver = (hostname) =>
-  new Promise((resolve, reject) => dnsLookup(hostname, { all: true }, (err, addrs) => (err ? reject(err) : resolve(addrs))));
-
 /**
- * Validasi URL halaman: http/https, tanpa kredensial, host ada, dan literal IP non-publik (loopback, privat,
- * link-local, dll. lewat `isBlockedIp`) ditolak sebelum ada request. Hostname biasa dicek lagi di `lookup` koneksi.
+ * Validasi URL halaman (dibagi dari `url-security.ts` agar route dan fetcher memakai aturan yang sama).
+ * Tetap diekspor dari modul ini untuk kompatibilitas tes/internal lama.
  */
-export function checkPageUrl(raw: string | URL): URL {
-  let url: URL;
-  try {
-    url = typeof raw === 'string' ? new URL(raw) : raw;
-  } catch {
-    throw new NetError('blocked', 'URL tidak valid', { retryable: false });
-  }
-  if (url.protocol !== 'http:' && url.protocol !== 'https:') {
-    throw new NetError('blocked', `hanya http(s) yang diizinkan (${url.protocol || 'tanpa skema'})`, { retryable: false });
-  }
-  if (url.username || url.password) throw new NetError('blocked', `URL berkredensial ditolak (${url.hostname})`, { retryable: false });
-  if (!url.hostname) throw new NetError('blocked', 'URL tanpa host', { retryable: false });
-  // `url.hostname` mempertahankan kurung untuk IPv6 (`[::1]`); literal IPv4/IPv6 dicek langsung supaya penolakan
-  // deterministik. Bentuk ::ffff: hex sudah dianggap non-publik oleh `isBlockedIp`.
-  const host = url.hostname.startsWith('[') && url.hostname.endsWith(']') ? url.hostname.slice(1, -1) : url.hostname;
-  if (isIP(host) && isBlockedIp(host)) {
-    throw new NetError('blocked', `alamat non-publik ditolak (${url.hostname})`, { retryable: false });
-  }
-  return url;
-}
-
-/** Lookup koneksi (seperti SafeNet.#lookup): resolve lalu tolak bila ada alamat non-publik. */
-const guardedLookup =
-  (resolve: Resolver, blockIp: (ip: string) => boolean) =>
-  (hostname: string, options: { all?: boolean } | number | undefined, callback: (...args: unknown[]) => void): void => {
-    const all = typeof options === 'object' && options !== null && options.all === true;
-    resolve(hostname).then(
-      (addrs) => {
-        const bad = addrs.find((a) => blockIp(a.address));
-        if (!addrs.length) return callback(Object.assign(new Error(`DNS ${hostname}: tanpa alamat`), { code: 'ENOTFOUND' }));
-        if (bad) return callback(Object.assign(new Error(`host ${hostname} resolve ke alamat non-publik`), { code: 'LAKAR_BLOCKED_IP' }));
-        if (all) return callback(null, addrs);
-        return callback(null, addrs[0]!.address, addrs[0]!.family);
-      },
-      (err: unknown) => callback(err),
-    );
-  };
+export const checkPageUrl = checkPublicHttpUrl;
 
 /** `content-type` halaman HTML yang diterima (parameter diabaikan); tanpa header → dianggap HTML. */
 const isHtmlType = (ct: string) => ct === '' || /^\s*(text\/html|application\/xhtml\+xml)\b/i.test(ct);

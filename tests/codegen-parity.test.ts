@@ -29,9 +29,9 @@ import { compile } from 'tailwindcss';
 import { Scanner } from '@tailwindcss/oxide';
 import { parseDocument } from '../packages/core/src/index.ts';
 import { IconCatalog } from '../packages/icons/src/index.ts';
-import { expandInstances, resolveDocument, type IconGlyph, type LakarDocument } from '../packages/schema/src/index.ts';
+import { expandInstances, resolveDocument, type ExpandedBoardNode, type IconGlyph, type LakarDocument } from '../packages/schema/src/index.ts';
 import { generateCode, iconRefs, type CodegenFile, type CodegenTarget } from '../packages/codegen/src/index.ts';
-import { boardViewport } from '../packages/render/src/index.ts';
+import { pageRootViewport } from '../packages/render/src/index.ts';
 import {
   addAsset,
   ASSET_BASE,
@@ -104,7 +104,7 @@ const boardOf = (doc: LakarDocument, nodeId: string) => {
   const ex = expandInstances(doc);
   const has = (n: unknown): boolean =>
     !!n && typeof n === 'object' && ((n as { id?: unknown }).id === nodeId || ((n as { children?: unknown[] }).children ?? []).some(has));
-  return ex.pages.flatMap((p) => p.children).find((b) => b.id === nodeId || has(b))!;
+  return ex.pages.flatMap((p) => p.children).find((b) => b.id === nodeId || has(b))! as ExpandedBoardNode;
 };
 
 let seq = 0;
@@ -250,8 +250,11 @@ async function runCase(c: Case, mutate?: (files: CodegenFile[]) => CodegenFile[]
   const ref = await renderReference(c.doc, c.nodeId, icons);
   const out = generateCode(c.doc, { nodeId: c.nodeId, target: c.target, icons, assetBase: ASSET_BASE, components: c.components });
   const files = mutate ? mutate(out.files) : out.files;
-  // Board hug: viewport awal sama dengan render acuan (tinggi akhir mengikuti isi).
-  const exp = await renderExport(files, c.target, boardViewport(board), c.wrapperStyle);
+  // Akar halaman: viewport awal mengikuti helper render (node bebas hug memakai ruang lapang). Node bebas diekspor
+  // sebagai komponen lepas, jadi harness membungkusnya seperti `mountRootNode` (flex column align-start).
+  const freeRoot = (board as { type?: unknown }).type !== 'board';
+  const wrapper = c.wrapperStyle ?? (freeRoot ? 'display:flex;flex-direction:column;align-items:flex-start' : undefined);
+  const exp = await renderExport(files, c.target, pageRootViewport(board), wrapper);
   return { parity: await parity(c.label, ref, exp, !mutate && !regress.dropFramePadding), warnings: out.warnings.map((w) => `${w.code} ${w.nodeId ?? '-'}`), files: out.files, ref };
 }
 
@@ -284,6 +287,8 @@ const TOKEN_CHANGES = {
   'font.size-hero': { value: 44, modes: { dark: 32 } },
 };
 
+// Semua akar halaman: board dan node bebas v20. Node bebas hug tidak punya viewport tetap, tetapi render acuan dan
+// ekspor sama-sama diukur sebagai akar lepas (wrapper flex seperti mountRootNode).
 const boardCases: Case[] = docs.flatMap(({ label, doc }) =>
   doc.pages
     .flatMap((p) => p.children)

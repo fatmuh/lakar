@@ -5,7 +5,8 @@
 // tidak masuk state Activity; `remoteEffect`/`editChange` memutuskan reaksinya. `activityHub` berbagi satu
 // EventSource per jendela untuk App (daftar, tab) dan Viewer (state Activity, muat ulang dokumen).
 
-import { api } from './api.js';
+import { api, type CloudUser } from './api.js';
+import { viewerHost } from './host.js';
 
 export const VIEWER_CLIENT = 'lakar-viewer';
 /** Sesi dianggap Live bila ada call running atau call terakhir lebih baru dari ini. */
@@ -14,8 +15,11 @@ export const LIVE_WINDOW_MS = 60_000;
 export const CALLS_MAX = 300;
 
 /** `agent` = harness di balik klien MCP (`x-lakar-agent`, mis. `claude-code`); lihat `whoOf`. */
-export type ActivitySession = { id: string; client?: string; agent?: string; activeSlug?: string; createdAt: string; lastAt?: string; executes: number };
+/** `model` (opsional, spec-design-batch item 4) = model agen dari header `x-lakar-model` sesi. */
+export type ActivitySession = { id: string; client?: string; agent?: string; model?: string; activeSlug?: string; createdAt: string; lastAt?: string; executes: number };
 export type CallStatus = 'running' | 'done' | 'warning' | 'error';
+/** Target mutasi dokumen yang berhasil di-commit satu call (spec-agent-working-indicator). */
+export type CallMutation = { boards?: string[]; nodes?: string[] };
 export type ActivityCall = {
   callId: string;
   session: string;
@@ -35,6 +39,8 @@ export type ActivityCall = {
   nodes?: number;
   /** Posisi `[x, y, w, h]` relatif board per id node (execute dan inspect selesai). */
   bounds?: Record<string, [number, number, number, number]>;
+  /** Commit dokumen oleh call ini (bukan dry-run); target untuk indikator agent-working. */
+  mutation?: CallMutation;
   summary?: { error: number; warning: number };
   error?: { code: string; message: string };
   /** Jendela viewer pengirim (restore, pages). */
@@ -63,8 +69,22 @@ export type SelectionEvent = { seq: number; type: 'selection'; selection: DocSel
 /** Permintaan buka tab dokumen baru dari `open_doc` agen (salinan `DocOpenRequest` events.ts). */
 export type DocOpenRequest = { slug: string; origin?: string };
 export type OpenTabEvent = { seq: number; type: 'openTab'; openTab: DocOpenRequest };
+/** Peer room berubah atau status koneksi room berubah (story 5; broadcast-only, tanpa ring). `self` = peerId koneksi kita saat itu. */
+export type PeersEvent = {
+  seq: number;
+  type: 'peers';
+  peers: { slug: string; connected: boolean; peers: { peerId: string; name: string; kind: 'human' | 'agent'; access: 'edit' | 'view'; presence?: unknown }[]; self?: string };
+};
+/** Presence satu peer room (kursor/seleksi jarak jauh; broadcast-only). */
+export type PresenceEvent = { seq: number; type: 'presence'; presence: { slug: string; peerId: string; presence: unknown } };
+/** Gambar file bersama (salinan `RoomAssetsChange` events.ts; broadcast-only): `arrived` = kini bisa dimuat, `unshared` = tidak bisa dibagikan dari perangkat ini. */
+export type UnsharedImages = { count: number; reason: 'quota' | 'size' | 'rejected' };
+export type AssetsEvent = { seq: number; type: 'assets'; assets: { slug: string; arrived?: string[]; unshared?: UnsharedImages } };
+/** Status sign-in cloud berubah (spec-cloud-auth story C/D; broadcast-only, tanpa ring). `user` hanya ada saat `signedIn`. Aditif (spec-first-run-signin task B): `reason:'expired'` = session dicabut service; `onboarding` = penanda skip/completed berubah di jendela lain. */
+export type CloudAuthState = { signedIn: boolean; user?: CloudUser; reason?: 'expired'; onboarding?: 'skipped' | 'completed' };
+export type AuthEvent = { seq: number; type: 'auth'; auth: CloudAuthState };
 /** Semua event stream `/viewer/events` sesudah `hello`. */
-export type StreamEvent = ActivityEvent | ChangeEvent | SelectionEvent | OpenTabEvent;
+export type StreamEvent = ActivityEvent | ChangeEvent | SelectionEvent | OpenTabEvent | PeersEvent | PresenceEvent | AssetsEvent | AuthEvent;
 
 // ---- Reducer ----
 
@@ -92,8 +112,8 @@ export const isDocChangeFromViewer = (c: Pick<ActivityCall, 'client' | 'tool'>) 
 function applyEvent(state: ActivityState, event: StreamEvent): ActivityState {
   if (event.seq <= state.seq) return state;
   const next: ActivityState = { ...state, seq: event.seq };
-  // Perubahan dari aplikasi, seleksi, dan permintaan buka tab tidak tampil di Activity.
-  if (event.type === 'change' || event.type === 'selection' || event.type === 'openTab') return next;
+  // Perubahan dari aplikasi, seleksi, buka tab, event room, dan auth tidak tampil di Activity.
+  if (event.type === 'change' || event.type === 'selection' || event.type === 'openTab' || event.type === 'peers' || event.type === 'presence' || event.type === 'assets' || event.type === 'auth') return next;
   if (event.type === 'session') {
     if (isViewer(event.session.client)) return next;
     next.sessions = { ...state.sessions, [event.session.id]: { ...state.sessions[event.session.id], ...event.session } };
@@ -283,12 +303,13 @@ export function slugAppeared(event: StreamEvent, slug: string): boolean {
 export const whoOf = (x: { client?: string | undefined; agent?: string | undefined } | undefined): string | undefined => x?.agent ?? x?.client;
 
 /**
- * Nama harness dari pola client/agent: `claude` → Claude Code, `codex` → Codex, `gemini` → Gemini CLI, `cursor` →
- * Cursor, `lakar-mcp` → MCP agent; lainnya apa adanya.
+ * Nama harness dari pola client/agent: `claude-ai` (Claude Desktop/claude.ai) → Claude, `claude` lain → Claude Code,
+ * `codex` → Codex, `gemini` → Gemini CLI, `cursor` → Cursor, `lakar-mcp` → MCP agent; lainnya apa adanya.
  */
 export function harnessLabel(client: string | undefined): string {
   if (!client) return 'Agent';
   const c = client.toLowerCase();
+  if (c === 'claude-ai') return 'Claude';
   if (c.includes('claude')) return 'Claude Code';
   if (c.includes('codex')) return 'Codex';
   if (c.includes('gemini')) return 'Gemini CLI';
@@ -317,6 +338,14 @@ export function callTitle(c: ActivityCall, nameOf: (id: string) => string | unde
       return t ? `Inspect ${t}` : 'Inspect node';
     case 'screenshot':
       return t ? `Screenshot ${t}` : 'Screenshot first board';
+    case 'write_prototype':
+      return t ? `Build prototype ${t}` : 'Build prototype';
+    case 'read_prototype':
+      return t ? `Read prototype ${t}` : 'List prototypes';
+    case 'delete_prototype':
+      return t ? `Delete prototype ${t}` : 'Delete prototype';
+    case 'screenshot_prototype':
+      return t ? `Screenshot prototype ${t}` : 'Screenshot prototype';
     case 'visual_diff':
       return t ? `Compare versions of ${t}` : 'Compare versions of first board';
     case 'export':
@@ -409,7 +438,7 @@ export const BACKOFF_MS = [1000, 2000, 4000, 8000, 15000] as const;
  */
 export function connectActivity(handlers: StreamHandlers, opts: { url?: string; EventSource?: EventSourceCtor; setTimeout?: (fn: () => void, ms: number) => unknown; clearTimeout?: (h: unknown) => void } = {}): () => void {
   const url = opts.url ?? '/viewer/events';
-  const ES = opts.EventSource ?? (globalThis as unknown as { EventSource?: EventSourceCtor }).EventSource;
+  const ES = opts.EventSource ?? (viewerHost().EventSource as EventSourceCtor | undefined) ?? (globalThis as unknown as { EventSource?: EventSourceCtor }).EventSource;
   const set = opts.setTimeout ?? ((fn, ms) => globalThis.setTimeout(fn, ms));
   const clear = opts.clearTimeout ?? ((h) => globalThis.clearTimeout(h as ReturnType<typeof setTimeout>));
   if (!ES) return () => {};
@@ -450,6 +479,10 @@ export function connectActivity(handlers: StreamHandlers, opts: { url?: string; 
     src.addEventListener('selection', onData);
     // Bukan `open` (nama event bawaan EventSource saat tersambung).
     src.addEventListener('openTab', onData);
+    src.addEventListener('peers', onData);
+    src.addEventListener('presence', onData);
+    src.addEventListener('assets', onData);
+    src.addEventListener('auth', onData);
     src.onerror = () => {
       if (stopped || es !== src) return;
       src.close();
@@ -472,7 +505,7 @@ export function connectActivity(handlers: StreamHandlers, opts: { url?: string; 
 // ---- Hub: satu stream per jendela ----
 
 export type HubListener = {
-  /** Setiap event sesudah `hello` (call, session, change, selection, openTab). */
+  /** Setiap event sesudah `hello` (call, session, change, selection, openTab, peers, presence, auth). */
   onEvent?: (event: StreamEvent) => void;
   /** Stream tersambung lagi (event yang hilang tidak diputar ulang): muat ulang. */
   onReconnect?: () => void;

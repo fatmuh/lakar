@@ -85,7 +85,7 @@ export {
   type BottomZone,
 } from './rules.js';
 export { CONTRAST_MIN, isLargeText, LARGE_TEXT } from '@lakar/schema';
-export { changedNodeIds, touchedBoards } from './touched.js';
+export { changedNodeIds, touchedBoards, touchedRoots } from './touched.js';
 export {
   AUTOFIX,
   findingKey,

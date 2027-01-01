@@ -1,0 +1,93 @@
+{
+  "schemaVersion": 17,
+  "id": "DocAnim1",
+  "rev": 1,
+  "tokens": {},
+  "keyframes": {
+    "rise": {
+      "steps": [
+        { "offset": 0, "props": { "opacity": 0, "translate": [0, 24] } },
+        { "offset": 1, "props": { "opacity": 1, "translate": [0, 0] } }
+      ]
+    },
+    "wobble": {
+      "steps": [
+        { "offset": 0, "props": { "rotate": 0, "scale": 1 } },
+        { "offset": 0.5, "props": { "rotate": 6, "scale": 1.04 } },
+        { "offset": 1, "props": { "rotate": 0, "scale": 1 } }
+      ]
+    }
+  },
+  "pages": [
+    {
+      "id": "PageAnim",
+      "name": "Animation",
+      "children": [
+        {
+          "type": "board",
+          "id": "BrdAnim1",
+          "name": "Motion",
+          "x": 0,
+          "y": 0,
+          "width": 390,
+          "height": 844,
+          "screen": "mobile",
+          "animations": [
+            { "presetId": "fade", "trigger": "load", "durationMs": 400 }
+          ],
+          "children": [
+            {
+              "type": "frame",
+              "id": "FrmAnim1",
+              "name": "Master card",
+              "x": 32,
+              "y": 48,
+              "width": 180,
+              "height": 140,
+              "position": "absolute",
+              "component": { "props": [], "slots": [] },
+              "animations": [
+                { "keyframesRef": "rise", "trigger": "load", "durationMs": 700 },
+                { "presetId": "pulse", "trigger": "hover", "posterTimeMs": 0 }
+              ],
+              "children": []
+            },
+            {
+              "type": "instance",
+              "id": "InsAnim1",
+              "name": "Card instance",
+              "x": 32,
+              "y": 230,
+              "position": "absolute",
+              "componentId": "FrmAnim1",
+              "animations": [
+                { "keyframesRef": "wobble", "trigger": "inView", "iterations": "infinite", "durationMs": 1200 }
+              ],
+              "overrides": {
+                "FrmAnim1": {
+                  "animations": [
+                    { "keyframesRef": "rise", "trigger": "prototype", "durationMs": 500, "delayMs": 100 }
+                  ]
+                }
+              }
+            },
+            {
+              "type": "rect",
+              "id": "RctAnim1",
+              "name": "Depth card",
+              "x": 230,
+              "y": 70,
+              "width": 110,
+              "height": 110,
+              "position": "absolute",
+              "animations": [
+                { "presetId": "flip3d", "trigger": "load", "perspective": 900 },
+                { "presetId": "float", "trigger": "inView", "iterations": "infinite" }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

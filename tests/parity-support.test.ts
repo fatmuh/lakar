@@ -43,6 +43,14 @@ describe('CSS modules', () => {
     expect(cssModuleClasses(css)).toEqual(['card', 'title2']);
   });
 
+  it('media max-width keluaran breakpoint dipertahankan dan kelas bersarangnya tetap ter-scope', () => {
+    const media = '@media (max-width: 390px) {\n  .card {\n    width: 390px;\n  }\n}\n';
+    const out = scopeCssModule(media, (n) => `_${n}_x1`);
+    expect(out).toContain('@media (max-width: 390px) {');
+    expect(out).toContain('  ._card_x1 {');
+    expect(cssModuleClasses(media)).toEqual(['card']);
+  });
+
   it('selektor di luar format codegen → Error', () => {
     expect(() => scopeCssModule('.a .b {\n}\n', (n) => n)).toThrow(/selektor tak dikenal/);
     expect(() => scopeCssModule('@media (x) {\n}\n', (n) => n)).toThrow(/selektor tak dikenal/);

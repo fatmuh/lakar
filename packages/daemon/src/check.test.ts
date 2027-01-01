@@ -2,7 +2,7 @@
 // (laporan ekspansi dibawa objek hasil yang sama, AD-10/AD-12).
 import { describe, expect, it } from 'vitest';
 import type { BoardMeasure, RenderPort } from '@lakar/ports';
-import { LakarDocument, SCHEMA_VERSION, resolveDocument, type ResolvedDocument } from '@lakar/schema';
+import { LakarDocument, SCHEMA_VERSION, resolveDocument, type ResolvedBoardNode, type ResolvedDocument } from '@lakar/schema';
 import { runCheck } from './check.js';
 
 const stored = LakarDocument.parse({
@@ -58,7 +58,7 @@ describe('runCheck', () => {
     const render = {
       measure: async (doc: ResolvedDocument, boardId: string) => {
         seen.push(boardId);
-        expect(doc.pages[0]!.children[0]!.children.map((n) => n.id)).toEqual(['Mst00001', 'Ins00001']);
+        expect((doc.pages[0]!.children[0] as ResolvedBoardNode).children.map((n) => n.id)).toEqual(['Mst00001', 'Ins00001']);
         return measure;
       },
     } as unknown as RenderPort<ResolvedDocument>;

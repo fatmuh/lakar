@@ -11,7 +11,7 @@ import { Modal } from './NewFileDialog';
 const MENU_ICON: Record<InsertKind, IconName> = { frame: 'frame', rect: 'square', ellipse: 'circle', text: 'text', image: 'image', icon: 'shapes' };
 
 /** Tombol "+" header Layers + menu Add layer. Tanpa board (`hasBoard` false) hanya Frame (board baru) yang aktif. */
-export function AddLayerButton({ disabled, disabledReason, hasBoard, onPick, onImportUrl }: { disabled: boolean; disabledReason: string; hasBoard: boolean; onPick: (kind: InsertKind) => void; /** Diberikan → item "Import page from URL…" (epic adopsi open-pencil story 8) membuka dialog impor. */ onImportUrl?: () => void }) {
+export function AddLayerButton({ disabled, disabledReason, hasBoard, onPick, onImportUrl, onShowApp }: { disabled: boolean; disabledReason: string; hasBoard: boolean; onPick: (kind: InsertKind) => void; /** Diberikan → item "Import page from URL…" (epic adopsi open-pencil story 8) membuka dialog impor. */ onImportUrl?: () => void; /** Diberikan → item "Show running app…" (spec-app-preview). */ onShowApp?: (() => void) | undefined }) {
   const [at, setAt] = useState<{ x: number; y: number } | undefined>(undefined);
   const items: Item[] = INSERT_KINDS.map(({ kind, label }) => {
     const needsBoard = kind !== 'frame' && !hasBoard;
@@ -36,6 +36,16 @@ export function AddLayerButton({ disabled, disabledReason, hasBoard, onPick, onI
       run: () => {
         setAt(undefined);
         onImportUrl();
+      },
+    });
+  }
+  if (onShowApp) {
+    items.push({
+      label: 'Show running app…',
+      icon: 'monitor',
+      run: () => {
+        setAt(undefined);
+        onShowApp();
       },
     });
   }
@@ -124,10 +134,11 @@ export function IconPicker({ onPick, onClose }: { onPick: (icon: { lib: string; 
 }
 
 /** Isi toast: kesalahan, info (mis. "Deleted …" dengan Undo), atau proses berjalan (tanpa tutup otomatis). */
-export type ToastState = { message: string; kind: 'error' | 'info' | 'busy'; action?: { label: string; run: () => void } };
+/** `duration` (ms, opsional): menimpa lama tampil bawaan; 0 = bertahan sampai ditutup (desain o5ewg: copy gagal). */
+export type ToastState = { message: string; kind: 'error' | 'info' | 'busy'; action?: { label: string; run: () => void }; duration?: number };
 
-/** Lama toast tampil: 6 detik, atau 12 detik bila punya aksi (Undo) supaya sempat diklik. */
-export const toastDuration = (toast: ToastState): number => (toast.action ? 12000 : 6000);
+/** Lama toast tampil: `duration` bila ada, selain itu 6 detik, atau 12 detik bila punya aksi (Undo) supaya sempat diklik. */
+export const toastDuration = (toast: ToastState): number => toast.duration ?? (toast.action ? 12000 : 6000);
 
 /**
  * Toast di bawah kanvas. error/info hilang sendiri (lihat `toastDuration`); hitungan berhenti selama kursor di atas
@@ -137,7 +148,7 @@ export function Toast({ toast, onClose }: { toast: ToastState; onClose: () => vo
   const { message, kind, action } = toast;
   const [hover, setHover] = useState(false);
   useEffect(() => {
-    if (kind === 'busy' || hover) return;
+    if (kind === 'busy' || hover || toastDuration(toast) === 0) return;
     const t = setTimeout(onClose, toastDuration(toast));
     return () => clearTimeout(t);
   }, [toast, kind, hover, onClose]);

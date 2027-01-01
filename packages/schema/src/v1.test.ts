@@ -14,6 +14,7 @@ import {
   resolveTokens,
   zodToLakarError,
   type LakarDocument as Doc,
+  type ResolvedBoardNode,
 } from './index.js';
 
 const board = {
@@ -282,12 +283,12 @@ describe('dokumen dan token', () => {
   it('referensi token tersimpan apa adanya; resolveTokens mengganti dengan nilai tanpa memutasi input', () => {
     const d = fullDoc();
     const before = structuredClone(d);
-    const text = (d.pages[0]!.children[0]!.children[0] as { children: { color?: unknown }[] }).children[0]!;
+    const text = ((d.pages[0]!.children[0] as BoardNode).children[0] as { children: { color?: unknown }[] }).children[0]!;
     expect(text.color).toEqual({ $token: 'colors.text-primary' });
     const r = resolveTokens(d);
     expect(d).toEqual(before);
     expect(findTokenRefs(r)).toEqual([]);
-    const b = r.pages[0]!.children[0]!;
+    const b = r.pages[0]!.children[0]! as ResolvedBoardNode;
     expect(b.fills).toEqual([{ type: 'solid', color: '#FFFFFF' }]);
     const frame = b.children[0]!;
     if (frame.type !== 'frame') throw new Error('frame');
@@ -309,7 +310,7 @@ describe('dokumen dan token', () => {
 
   it('token tidak dikenal → TOKEN_UNKNOWN, semua nama dilaporkan + saran', () => {
     const d = fullDoc();
-    const frame = d.pages[0]!.children[0]!.children[0] as { gap?: unknown; minWidth?: unknown };
+    const frame = (d.pages[0]!.children[0] as BoardNode).children[0] as { gap?: unknown; minWidth?: unknown };
     frame.gap = { $token: 'spacing.3' };
     frame.minWidth = { $token: 'colors.acent' };
     try {

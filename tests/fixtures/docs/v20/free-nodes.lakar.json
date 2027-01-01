@@ -1,0 +1,68 @@
+{
+  "schemaVersion": 20,
+  "id": "DocFree1",
+  "rev": 1,
+  "tokens": {
+    "colors.accent": { "type": "color", "value": "#F97316" }
+  },
+  "pages": [
+    {
+      "id": "PageFree",
+      "name": "Canvas",
+      "children": [
+        {
+          "type": "board",
+          "id": "Board001",
+          "name": "Home",
+          "x": 0,
+          "y": 0,
+          "width": 390,
+          "height": 300,
+          "screen": "mobile",
+          "fills": [{ "type": "solid", "color": "#FFFFFF" }],
+          "children": [
+            {
+              "type": "rect",
+              "id": "Inside01",
+              "name": "Inside",
+              "position": "absolute",
+              "x": 24,
+              "y": 24,
+              "width": 120,
+              "height": 80,
+              "fills": [{ "type": "solid", "color": "#E2E8F0" }]
+            }
+          ]
+        },
+        {
+          "type": "rect",
+          "id": "FreeRect",
+          "name": "Loose rectangle",
+          "position": "absolute",
+          "x": 480,
+          "y": 40,
+          "width": 160,
+          "height": 96,
+          "radius": 12,
+          "fills": [{ "type": "solid", "color": { "$token": "colors.accent" } }]
+        },
+        {
+          "type": "frame",
+          "id": "FreeCard",
+          "name": "Loose card",
+          "position": "absolute",
+          "x": 480,
+          "y": 180,
+          "layout": "column",
+          "gap": 8,
+          "padding": 16,
+          "fills": [{ "type": "solid", "color": "#0F172A" }],
+          "children": [
+            { "type": "ellipse", "id": "Dot00001", "name": "Dot", "width": 24, "height": 24, "fills": [{ "type": "solid", "color": "#22C55E" }] },
+            { "type": "rect", "id": "Bar00001", "name": "Bar", "width": 140, "height": 8, "fills": [{ "type": "solid", "color": "#334155" }] }
+          ]
+        }
+      ]
+    }
+  ]
+}

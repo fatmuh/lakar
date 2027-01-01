@@ -8,13 +8,13 @@ import { fileURLToPath } from 'node:url';
 import { Client, InMemoryTransport } from '@modelcontextprotocol/client';
 import { StdioClientTransport } from '@modelcontextprotocol/client/stdio';
 import { LAKAR_VERSION, SCHEMA_VERSION } from '@lakar/schema';
-import { EXECUTE_LANDING_REMINDER_FROM, EXPORT_CODE_DESCRIPTION, GET_SELECTION_DESCRIPTION, IMPORT_URL_DESCRIPTION, LIST_DOCUMENTS_DESCRIPTION, OPEN_DOC_DESCRIPTION, PACKAGE, PASTE_DESCRIPTION, PHOTO_SEARCH_DESCRIPTION, READ_SKILL_DESCRIPTION, SERVER_INSTRUCTIONS, SERVER_VERSION, createLakarMcpServer, formatStatus } from './index.js';
+import { EXECUTE_LANDING_REMINDER_FROM, EXPORT_CODE_DESCRIPTION, EXPORT_SVG_DESCRIPTION, GET_SELECTION_DESCRIPTION, IMPORT_URL_DESCRIPTION, LIST_DOCUMENTS_DESCRIPTION, OPEN_DOC_DESCRIPTION, PACKAGE, PASTE_DESCRIPTION, PHOTO_SEARCH_DESCRIPTION, READ_SKILL_DESCRIPTION, SERVER_INSTRUCTIONS, SET_SELECTION_DESCRIPTION, SERVER_VERSION, createLakarMcpServer, formatFonts, formatStatus } from './index.js';
 import { readFile } from 'node:fs/promises';
 import { chromiumInstalled, DEFAULT_BROWSERS_PATH } from '../../../tests/support/browser.ts';
 import { testLog } from '../../../tests/support/log.ts';
 
 /** Skill v1 (packages/skills; mcp tidak bergantung pada paket itu, hanya membaca file untuk perbandingan). */
-const SKILL_NAMES = ['core', 'landing', 'mobile', 'webapp', 'layout', 'typography', 'color', 'accessibility', 'ui', 'interface', 'writing', 'review', 'icons', 'api', 'selection', 'break-ui', 'variants', 'export-code'] as const;
+const SKILL_NAMES = ['core', 'design-process', 'landing', 'mobile', 'webapp', 'layout', 'typography', 'color', 'accessibility', 'ui', 'interface', 'writing', 'review', 'icons', 'api', 'selection', 'break-ui', 'variants', 'export-code'] as const;
 const readSkill = (name: string) => readFile(fileURLToPath(new URL(`../../skills/skills/${name}.md`, import.meta.url)), 'utf8');
 
 const PNG_B64 = Buffer.from('fake-png').toString('base64');
@@ -55,7 +55,14 @@ function fakeDaemon() {
           port: 7466,
           dataDir: '/data',
           pool: { size: 2, ready: 2, idle: 2, busy: 0, waiting: 0, recreated: 0, peakBusy: 1, browserVersion: '140.0' },
-          fonts: { families: ['Inter', 'Manrope'], missing: [] },
+          fonts: {
+            families: ['Inter', 'Manrope'],
+            entries: [
+              { family: 'Inter', weights: [100, 200, 300, 400, 500, 600, 700, 800, 900], styles: ['normal', 'italic'] },
+              { family: 'Manrope', weights: [400, 500, 600, 700, 800], styles: ['normal'] },
+            ],
+            missing: [],
+          },
           icons: { lucide: '1.74.0', 'simple-icons': '16.38.0' },
           photos: { provider: 'openverse', keyFile: 'absent', imported: 2 },
           sessions: { count: 1, active: [{ id: 'a1b2c3d4', activeSlug: 'landing-kopi', createdAt: 'x', executes: 3 }] },
@@ -139,6 +146,9 @@ function fakeDaemon() {
     if (req.url === '/comments/delete') {
       return send(200, { ok: true, data: { slug: 'a', rev: 9, threadId: body.threadId } });
     }
+    if (req.url === '/comments/fix') {
+      return send(200, { ok: true, data: { slug: body.slug ?? 'a', rev: 10, threadId: body.threadId, fixRequest: { status: body.outcome, agent: 'claude-code', at: '2026-11-24T00:04:00Z', ...(body.note ? { note: body.note } : {}) }, thread: { id: body.threadId, status: 'open' } } });
+    }
     if (req.url === '/analyze/colors') {
       if (body.boardId === 'ZZzzzz99') return send(404, { ok: false, error: { code: 'NOT_FOUND', message: 'board ZZzzzz99 tidak ada di dokumen a', hint: 'pakai boardId dari list_boards', retryable: false } });
       return send(200, { ok: true, data: { colors: [{ value: '#FF6B6B', count: 3, bound: false, candidates: [{ token: 'colors.brand', distance: 4.2 }], uses: [{ nodeId: 'Nnnnnnn1', prop: 'fills.0.color' }], totalUses: 3 }] } });
@@ -185,12 +195,21 @@ function fakeDaemon() {
       const results = Array.from({ length: 8 }, (_, i) => ({ ref: `openverse:${i}`, width: 40, height: 30, alt: 'kamar', creator: 'Budi', license: 'CC BY 2.0', sourcePageUrl: 'https://x', credit: 'kredit' }));
       return send(200, { ok: true, data: { provider: 'openverse', fallbackReason: 'no-key', query: body.query, results, thumbnails: results.map((r) => ({ ref: r.ref, mimeType: 'image/png', data: PNG_B64 })) } });
     }
+    if (req.url === '/photos/import') {
+      return send(200, { ok: true, data: { assetId: 'a'.repeat(64), mime: 'image/png', bytes: 2048, width: 32, height: 16 } });
+    }
     if (req.url === '/viewer/selection') {
       if (body.slug === 'hilang') return send(404, { ok: false, error: { code: 'NOT_FOUND', message: 'dokumen hilang tidak ada', hint: 'pakai slug dari GET /viewer/docs', retryable: false } });
       return send(200, {
         ok: true,
         data: { slug: body.slug ?? 'landing-kopi', rev: 4, addresses: ['Ffffffff'], nodes: [{ address: 'Ffffffff', id: 'Ffffffff', type: 'frame', name: 'Hero', boardId: 'Bbbbbbbb', bounds: [0, 0, 390, 200] }] },
       });
+    }
+    if (req.url === '/viewer/selection/set') {
+      if (body.slug === 'hilang' || (body.addresses ?? []).includes('Xxxxxxxx')) {
+        return send(404, { ok: false, error: { code: 'NOT_FOUND', message: 'alamat tidak ada di dokumen', hint: 'pakai id dari created[] execute', retryable: false } });
+      }
+      return send(200, { ok: true, data: { slug: body.slug ?? 'landing-kopi', rev: 4, addresses: body.addresses ?? [], changed: true } });
     }
     if (req.url === '/viewer/export-code') {
       if (body.id === 'Zzzzzzzz') return send(404, { ok: false, error: { code: 'NOT_FOUND', message: 'node Zzzzzzzz tidak ada di dokumen a', hint: 'pakai ID', retryable: false } });
@@ -204,15 +223,31 @@ function fakeDaemon() {
       ];
       return send(200, { ok: true, data: { docId: 'Dddddddd', slug: 'a', rev: 3, id: body.id ?? 'Bbbbbbbb', name: 'Home', target: body.target ?? 'react-tailwind', files, warnings: [] } });
     }
+    if (req.url === '/viewer/export-svg') {
+      if (body.id === 'Zzzzzzzz') return send(404, { ok: false, error: { code: 'NOT_FOUND', message: 'node Zzzzzzzz tidak ada di dokumen a', hint: 'pakai ID', retryable: false } });
+      if (body.id === 'Tttttttt') return send(500, { ok: false, error: { code: 'EXPORT_FAILED', message: 'node text tidak bisa diekspor sebagai SVG', hint: 'pakai export/screenshot', retryable: false } });
+      const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><path d="M0 0h24v24z" fill="#000"/></svg>';
+      return send(200, { ok: true, data: { docId: 'Dddddddd', slug: 'a', rev: 3, id: body.id ?? 'Bbbbbbbb', name: 'Home', type: 'frame', bytes: svg.length, dropped: ['Nnnnnnnn.fills[0]'], svg } });
+    }
     if (req.url === '/viewer/paste') {
       if (body.parentId === 'Zzzzzzzz') return send(404, { ok: false, error: { code: 'NOT_FOUND', message: 'paste: node Zzzzzzzz tidak ada di dokumen a', hint: 'pakai ID', retryable: false } });
       return send(200, { ok: true, data: { docId: 'Dddddddd', slug: 'a', rev: 5, created: [{ id: 'Pppppppp', name: 'SVG', path: ['Home', 'SVG'] }], nodeId: 'Pppppppp', boards: ['Bbbbbbbb'], report: { kind: 'svg', paths: 1, kept: [], dropped: [] } } });
     }
+    if (req.url === '/viewer/write-html') {
+      if (body.targetId === 'Zzzzzzzz') return send(404, { ok: false, error: { code: 'NOT_FOUND', message: 'target Zzzzzzzz tidak ada', hint: 'pakai ID dari list_boards', retryable: false } });
+      return send(200, { ok: true, data: { docId: 'Dddddddd', slug: 'a', rev: 7, created: [{ id: 'Wwwwwwww', name: 'Frame', path: ['Home', 'Frame'] }], rootIds: ['Wwwwwwww'], createdNodes: [{ id: 'Wwwwwwww', type: 'frame', name: 'Frame' }], boards: ['Bbbbbbbb'], report: { kind: 'write-html', layers: 1, autoLayout: 1, texts: 0, images: 0, vectors: 0, clones: 0, dropped: [{ kind: 'property', name: 'margin', value: '0 auto', path: '/div[1]', reason: 'individual margins are not represented' }] }, target: { slug: 'a', name: 'a', boardIds: ['Bbbbbbbb'] } } });
+    }
+    if (req.url === '/viewer/code-prototypes/write') return send(200, { ok: true, data: { docId: 'Dddddddd', slug: 'a', rev: 8, created: true, prototype: { id: 'Pppppppp', name: 'Hero' } } });
+    if (req.url === '/viewer/code-prototypes/screenshot') return send(200, { ok: true, data: { id: 'Pppppppp', name: 'Hero', width: 390, height: 844, scrollHeight: 2000, console: ['error: boom'], mimeType: 'image/png', png: 'cG5n' } });
     if (req.url === '/viewer/import-url') {
       if (body.url === 'http://127.0.0.1/') return send(400, { ok: false, error: { code: 'SCHEMA_INVALID', message: 'alamat non-publik ditolak (127.0.0.1)', hint: 'pakai URL http(s) publik', retryable: false } });
       return send(200, { ok: true, data: { docId: 'Dddddddd', slug: 'a', rev: 6, created: [{ id: 'Iiiiiiii', name: 'Cool Site', path: ['Cool Site'] }], nodeId: 'Pppppppp', boardId: 'Iiiiiiii', boards: ['Iiiiiiii'], report: { kind: 'html', layers: 3, scripts: 0, dropped: [] }, page: { url: body.url, finalUrl: body.url, title: 'Cool Site' }, target: { slug: 'a', name: 'a', boardIds: ['Iiiiiiii'] } } });
     }
-    if (req.url === '/boards') return send(200, { ok: true, data: { docId: 'Dddddddd', slug: 'a', rev: 1, boards: [{ id: 'Bbbbbbbb', name: '[WIP] Home', wip: true }] } });
+    if (req.url === '/boards') return send(200, { ok: true, data: { docId: 'Dddddddd', slug: 'a', rev: 1, boards: [
+      { id: 'Bbbbbbbb', name: '[WIP] Home', page: 'Pppppppp', width: 1440, height: 900, wip: true },
+      { id: 'Bp768001', name: 'Home · 768px', page: 'Pppppppp', width: 768, height: 900, breakpoint: { baseId: 'Bbbbbbbb', overrides: { Hero00001: { padding: 24, gap: 8 } } } },
+      { id: 'Bp390001', name: 'Home · 390px', page: 'Pppppppp', width: 390, height: 900, breakpoint: { baseId: 'Bbbbbbbb', overrides: { Hero00001: { gap: 8 }, Text00001: { size: 14 } } } },
+    ] } });
     if (req.url === '/inspect') {
       if (body.id === 'Zzzzzzzz') return send(404, { ok: false, error: { code: 'NOT_FOUND', message: 'node Zzzzzzzz tidak ada', hint: 'pakai ID', retryable: false } });
       return send(200, { ok: true, data: { docId: 'Dddddddd', rev: 1, boardId: 'Bbbbbbbb', node: { id: body.id, bounds: [0, 0, 10, 10] } } });
@@ -224,7 +259,7 @@ function fakeDaemon() {
     if (req.url === '/skills/read') {
       if (body.name === undefined) return send(200, { ok: true, data: { skills: [{ name: 'core', available: true }] } });
       if (body.name === 'core') return send(200, { ok: true, data: { name: 'core', content: '# core\nisi' } });
-      return send(404, { ok: false, error: { code: 'NOT_FOUND', message: `skill "${body.name}" tidak ada`, hint: 'skill dikenal: core, landing, mobile, webapp, layout, typography, color, accessibility, ui, interface, writing, review, icons, api; tersedia: core', retryable: false } });
+      return send(404, { ok: false, error: { code: 'NOT_FOUND', message: `skill "${body.name}" tidak ada`, hint: 'skill dikenal: core, design-process, landing, mobile, webapp, layout, typography, color, accessibility, ui, interface, writing, review, icons, api; tersedia: core', retryable: false } });
     }
     if (req.url === '/screenshot') {
       if (body.boardId === 'ZZZZZZZZ') return send(404, { ok: false, error: { code: 'NOT_FOUND', message: 'board tidak ada', hint: 'pakai id', retryable: false } });
@@ -244,9 +279,9 @@ function fakeDaemon() {
   };
 }
 
-async function connect(url: string) {
+async function connect(url: string, opts?: Parameters<typeof createLakarMcpServer>[1]) {
   const [ct, st] = InMemoryTransport.createLinkedPair();
-  await createLakarMcpServer(url).connect(st);
+  await createLakarMcpServer(url, opts).connect(st);
   const client = new Client({ name: 'test', version: '0' });
   await client.connect(ct);
   return client;
@@ -268,10 +303,35 @@ describe('@lakar/mcp', () => {
     const c = await connect(url);
     const { tools } = await c.listTools();
     expect(tools.map((t) => t.name).sort()).toEqual(
-      ['execute', 'export', 'export_code', 'get_selection', 'icon_search', 'import_url', 'inspect', 'layout_check', 'list_boards', 'list_documents', 'open_doc', 'paste', 'photo_search', 'read_skill', 'redo', 'screenshot', 'status', 'undo', 'visual_diff', 'fix_check', 'list_pages', 'get_current_page', 'switch_page', 'create_page', 'get_page_tree', 'list_comments', 'add_comment', 'reply_to_comment', 'resolve_comment', 'delete_comment', 'analyze_colors', 'analyze_typography', 'analyze_clusters'].sort(),
+      ['create_breakpoint', 'execute', 'export', 'export_code', 'export_svg', 'get_selection', 'icon_search', 'import_url', 'inspect', 'layout_check', 'list_animation_presets', 'list_boards', 'list_breakpoints', 'list_documents', 'list_fonts', 'import_image', 'set_selection', 'open_doc', 'paste', 'write_html', 'write_prototype', 'read_prototype', 'delete_prototype', 'screenshot_prototype', 'photo_search', 'read_skill', 'redo', 'screenshot', 'status', 'undo', 'visual_diff', 'fix_check', 'list_pages', 'get_current_page', 'switch_page', 'create_page', 'get_page_tree', 'list_comments', 'add_comment', 'reply_to_comment', 'resolve_comment', 'delete_comment', 'fix_comment', 'analyze_colors', 'analyze_typography', 'analyze_clusters', 'set_breakpoint_overrides', 'set_keyframes', 'set_animation', 'set_interactions', 'get_interactions', 'list_flows', 'get_computed_styles', 'find_nodes', 'list_tokens'].sort(),
     );
     expect(SERVER_VERSION).toBe(LAKAR_VERSION);
     expect(c.getServerVersion()?.version).toBe(LAKAR_VERSION);
+  });
+
+  it('tools:readonly → hanya tool read terdaftar di tools/list; panggilan tool tulis → error "not found"; tool read tetap jalan', async () => {
+    const c = await connect(url, { tools: 'readonly' });
+    const { tools } = await c.listTools();
+    const names = tools.map((t) => t.name).sort();
+    const { TOOL_EFFECTS } = await import('./annotations.js');
+    const expected = Object.keys(TOOL_EFFECTS).filter((n) => TOOL_EFFECTS[n as keyof typeof TOOL_EFFECTS] === 'read').sort();
+    expect(names).toEqual(expected);
+    expect(names).not.toContain('execute');
+    expect(names).not.toContain('set_selection');
+    const r = await c.callTool({ name: 'status', arguments: {} });
+    expect(r.isError).toBeFalsy();
+    const bad = await c.callTool({ name: 'execute', arguments: { code: '1', description: 'tidak boleh jalan' } }).catch((e) => e);
+    expect(bad instanceof Error || bad.isError).toBe(true);
+    await c.close();
+  });
+
+  it('capabilities.experimental.lakar: schemaVersion + mode tool terumumkan ke klien saat initialize', async () => {
+    const c = await connect(url);
+    expect(c.getServerCapabilities()?.experimental?.['lakar']).toMatchObject({ schemaVersion: SCHEMA_VERSION, tools: 'all' });
+    await c.close();
+    const ro = await connect(url, { tools: 'readonly' });
+    expect(ro.getServerCapabilities()?.experimental?.['lakar']).toMatchObject({ schemaVersion: SCHEMA_VERSION, tools: 'readonly' });
+    await ro.close();
   });
 
   it('open_doc {slug?, name?}: tanpa argumen → body {} (dokumen viewer); name/slug diteruskan; list_documents → POST /viewer/documents', async () => {
@@ -348,6 +408,9 @@ describe('@lakar/mcp', () => {
     // Titik bebas: x,y (+pageId) diteruskan.
     await c.callTool({ name: 'add_comment', arguments: { text: 'area ini', x: 10, y: 20, pageId: 'Pppppppp' } });
     expect(fake.seen.findLast((s) => s.path === '/comments/create')!.body).toEqual({ text: 'area ini', x: 10, y: 20, pageId: 'Pppppppp' });
+    // Pin pada elemen di dalam prototype (v22) diteruskan apa adanya.
+    await c.callTool({ name: 'add_comment', arguments: { text: 'tombol', prototype: { id: 'Proto001', selector: '#cta' } } });
+    expect(fake.seen.findLast((s) => s.path === '/comments/create')!.body).toEqual({ text: 'tombol', prototype: { id: 'Proto001', selector: '#cta' } });
     // Error daemon terformat.
     const bad = await c.callTool({ name: 'add_comment', arguments: { text: 'x', nodeId: 'ZZzzzz99' } });
     expect(bad.isError).toBe(true);
@@ -366,6 +429,13 @@ describe('@lakar/mcp', () => {
     const del = await c.callTool({ name: 'delete_comment', arguments: { threadId: 'Ttttttt1' } });
     expect(JSON.parse((del.content as any)[0].text).threadId).toBe('Ttttttt1');
     expect(fake.seen.findLast((s) => s.path === '/comments/delete')!.body).toEqual({ threadId: 'Ttttttt1' });
+
+    // Mailbox fix (spec-comment-to-fix): fix_comment → /comments/fix; slug eksplisit diteruskan (tutup tanpa open_doc).
+    const fix = await c.callTool({ name: 'fix_comment', arguments: { threadId: 'Ttttttt1', outcome: 'done', note: 'padding diperbaiki' } });
+    expect(JSON.parse((fix.content as any)[0].text).fixRequest).toMatchObject({ status: 'done', agent: 'claude-code', note: 'padding diperbaiki' });
+    expect(fake.seen.findLast((s) => s.path === '/comments/fix')!.body).toEqual({ threadId: 'Ttttttt1', outcome: 'done', note: 'padding diperbaiki' });
+    await c.callTool({ name: 'fix_comment', arguments: { threadId: 'Ttttttt1', outcome: 'failed', slug: 'b' } });
+    expect(fake.seen.findLast((s) => s.path === '/comments/fix')!.body).toEqual({ threadId: 'Ttttttt1', outcome: 'failed', slug: 'b' });
 
     // Semua panggilan komentar bersesi.
     expect(fake.seen.filter((s) => s.path?.startsWith('/comments')).every((s) => s.session)).toBe(true);
@@ -420,6 +490,24 @@ describe('@lakar/mcp', () => {
     expect(READ_SKILL_DESCRIPTION).toMatch(/selection bila permintaan merujuk node yang dipilih pengguna/);
   });
 
+  it('set_selection → POST /viewer/selection/set dalam sesi; addresses wajib, slug opsional diteruskan; error terformat', async () => {
+    fake.seen.length = 0;
+    const c = await connect(url);
+    const r = await c.callTool({ name: 'set_selection', arguments: { addresses: ['Ffffffff', 'Bbbbbbbb'] } });
+    expect(r.isError).toBeFalsy();
+    const data = JSON.parse((r.content as any[])[0].text);
+    expect(data).toMatchObject({ slug: 'landing-kopi', rev: 4, addresses: ['Ffffffff', 'Bbbbbbbb'], changed: true });
+    const call = fake.seen.find((s) => s.path === '/viewer/selection/set')!;
+    expect(call.body).toEqual({ addresses: ['Ffffffff', 'Bbbbbbbb'] });
+    expect(call.session).toMatch(/^s\d+$/);
+    const r2 = await c.callTool({ name: 'set_selection', arguments: { addresses: [], slug: 'lain' } });
+    expect(JSON.parse((r2.content as any[])[0].text).slug).toBe('lain');
+    const gone = await c.callTool({ name: 'set_selection', arguments: { addresses: ['Xxxxxxxx'] } });
+    expect(gone.isError).toBe(true);
+    expect((gone.content as any[])[0].text).toContain('NOT_FOUND');
+    expect(SET_SELECTION_DESCRIPTION).toContain('instanceId');
+  });
+
   it('export_code → POST /viewer/export-code dalam sesi; argumen diteruskan; ringkasan JSON + satu blok per berkas; error terformat', async () => {
     fake.seen.length = 0;
     const c = await connect(url);
@@ -447,6 +535,32 @@ describe('@lakar/mcp', () => {
     expect(JSON.parse(dc[0]!.text)).toEqual({ docId: 'Dddddddd', slug: 'a', rev: 3, id: null, name: null, target: 'dtcg', files: [{ path: 'tokens.json', bytes: 18 }], warnings: [] });
     expect(dc[1]!.text).toContain('----- tokens.json -----');
     expect(fake.seen.filter((s) => s.path === '/viewer/export-code').at(-1)!.body).toEqual({ target: 'dtcg' });
+    // Target flutter (spec-flutter-codegen): diterima skema tool dan diteruskan apa adanya.
+    const fl = await c.callTool({ name: 'export_code', arguments: { target: 'flutter' } });
+    expect(fl.isError).toBeFalsy();
+    expect(fake.seen.filter((s) => s.path === '/viewer/export-code').at(-1)!.body).toEqual({ target: 'flutter' });
+    expect(EXPORT_CODE_DESCRIPTION).toContain("'flutter'");
+  });
+
+  it('export_svg → POST /viewer/export-svg dalam sesi; id diteruskan; ringkasan JSON + satu blok SVG; error terformat', async () => {
+    fake.seen.length = 0;
+    const c = await connect(url);
+    const r = await c.callTool({ name: 'export_svg', arguments: { id: 'Ffffffff' } });
+    expect(r.isError).toBeFalsy();
+    const content = r.content as { type: string; text: string }[];
+    expect(content).toHaveLength(2);
+    expect(JSON.parse(content[0]!.text)).toEqual({ docId: 'Dddddddd', slug: 'a', rev: 3, id: 'Ffffffff', name: 'Home', type: 'frame', bytes: expect.any(Number), dropped: ['Nnnnnnnn.fills[0]'] });
+    expect(content[1]!.text).toMatch(/^<svg xmlns="http:\/\/www\.w3\.org\/2000\/svg"/);
+    const call = fake.seen.find((s) => s.path === '/viewer/export-svg')!;
+    expect(call.body).toEqual({ id: 'Ffffffff' });
+    expect(call.session).toMatch(/^s\d+$/);
+    const bad = await c.callTool({ name: 'export_svg', arguments: { id: 'Zzzzzzzz' } });
+    expect(bad.isError).toBe(true);
+    expect((bad.content as any[])[0].text).toContain('NOT_FOUND: node Zzzzzzzz tidak ada');
+    const raster = await c.callTool({ name: 'export_svg', arguments: { id: 'Tttttttt' } });
+    expect(raster.isError).toBe(true);
+    expect((raster.content as any[])[0].text).toContain('EXPORT_FAILED');
+    expect(EXPORT_SVG_DESCRIPTION).toContain('dropped');
   });
 
   it('paste → POST /viewer/paste dalam sesi; argumen diteruskan; teks JSON; error terformat', async () => {
@@ -468,6 +582,37 @@ describe('@lakar/mcp', () => {
     await c.callTool({ name: 'paste', arguments: { content: '<nav>x</nav>', parentId: 'Bbbbbbbb', kind: 'html', width: 640 } });
     expect(fake.seen.find((s) => s.path === '/viewer/paste')!.body).toEqual({ content: '<nav>x</nav>', parentId: 'Bbbbbbbb', kind: 'html', width: 640 });
     expect(PASTE_DESCRIPTION).toContain('kind "html"');
+  });
+
+  it('write_html → POST /viewer/write-html dalam sesi; argumen diteruskan dan laporan dropped terbaca agen', async () => {
+    const c = await connect(url);
+    const html = '<div style="margin:0 auto"><p>Hello</p></div>';
+    const r = await c.callTool({ name: 'write_html', arguments: { html, targetId: 'Bbbbbbbb', mode: 'children', description: 'Build hero' } });
+    expect(r.isError).toBeFalsy();
+    const call = fake.seen.find((s) => s.path === '/viewer/write-html')!;
+    expect(call.body).toEqual({ html, targetId: 'Bbbbbbbb', mode: 'children', description: 'Build hero' });
+    const out = JSON.parse((r.content as any)[0].text);
+    expect(out).toMatchObject({ rootIds: ['Wwwwwwww'], createdNodes: [{ id: 'Wwwwwwww', type: 'frame' }], report: { kind: 'write-html', dropped: [{ kind: 'property', name: 'margin' }] } });
+    const bad = await c.callTool({ name: 'write_html', arguments: { html, targetId: 'Zzzzzzzz' } });
+    expect(bad.isError).toBe(true);
+    expect((bad.content as any)[0].text).toContain('target Zzzzzzzz tidak ada');
+  });
+
+  it('write_prototype / screenshot_prototype → route code-prototypes; gambar + console terbaca agen', async () => {
+    const c = await connect(url);
+    fake.seen.length = 0;
+    const w = await c.callTool({ name: 'write_prototype', arguments: { html: '<h1>Hi</h1>', sourceId: 'Bbbbbbbb' } });
+    expect(JSON.parse((w.content as any)[0].text)).toMatchObject({ rev: 8, prototype: { id: 'Pppppppp' } });
+    await c.callTool({ name: 'write_prototype', arguments: { url: 'http://localhost:3000/' } });
+    const s = await c.callTool({ name: 'screenshot_prototype', arguments: { id: 'Pppppppp', width: 390, click: ['#faq'] } });
+    expect((s.content as any)[0]).toEqual({ type: 'image', data: 'cG5n', mimeType: 'image/png' });
+    expect(JSON.parse((s.content as any)[1].text)).toMatchObject({ console: ['error: boom'], scrollHeight: 2000 });
+    expect((s.content as any)[1].text).not.toContain('cG5n');
+    expect(fake.seen.filter((x) => x.path.startsWith('/viewer/code-prototypes/')).map((x) => [x.path, x.body])).toEqual([
+      ['/viewer/code-prototypes/write', { html: '<h1>Hi</h1>', sourceId: 'Bbbbbbbb' }],
+      ['/viewer/code-prototypes/write', { url: 'http://localhost:3000/' }],
+      ['/viewer/code-prototypes/screenshot', { id: 'Pppppppp', width: 390, click: ['#faq'] }],
+    ]);
   });
 
   it('import_url → POST /viewer/import-url dalam sesi; argumen diteruskan tanpa undefined; teks JSON; error terformat (epic adopsi open-pencil story 8)', async () => {
@@ -513,14 +658,28 @@ describe('@lakar/mcp', () => {
     expect(PHOTO_SEARCH_DESCRIPTION).toContain("photo('<ref>')");
   });
 
-  it('instructions server: read_skill core + 8 domain + skill jenis layar di giliran yang sama, rencana singkat lalu bangun bertahap per seksi, zoom review; deskripsi read_skill tanpa polish', async () => {
+  it('import_image → meneruskan {path|dataBase64} apa adanya; respons berisi assetId + contoh fills', async () => {
+    fake.seen.length = 0;
+    const c = await connect(url);
+    const r = await c.callTool({ name: 'import_image', arguments: { path: '/tmp/logo.png' } });
+    expect(r.isError).toBeFalsy();
+    expect(fake.seen.find((x) => x.path === '/photos/import')!.body).toEqual({ path: '/tmp/logo.png' });
+    const text = (r.content as any)[0].text as string;
+    expect(text).toContain(`assetId ${'a'.repeat(64)}`);
+    expect(text).toContain("fills: {type:'image', assetId:");
+    const r2 = await c.callTool({ name: 'import_image', arguments: { dataBase64: 'aGk=' } });
+    expect(fake.seen.filter((x) => x.path === '/photos/import')[1]!.body).toEqual({ dataBase64: 'aGk=' });
+    expect(r2.isError).toBeFalsy();
+  });
+
+  it('instructions server: read_skill design-process + core + 8 domain + skill jenis layar di giliran yang sama, rencana singkat lalu bangun bertahap per seksi, zoom review; deskripsi read_skill tanpa polish', async () => {
     const c = await connect(url);
     const ins = c.getInstructions() ?? '';
     expect(ins).toBe(SERVER_INSTRUCTIONS);
-    expect(ins).toContain('read_skill core + layout + typography + color + accessibility + ui + interface + writing + review + landing/mobile/webapp di giliran yang sama (paralel)');
+    expect(ins).toContain('read_skill design-process (sekali per sesi) + core + layout + typography + color + accessibility + ui + interface + writing + review + landing/mobile/webapp di giliran yang sama (paralel)');
     expect(ins).toMatch(/aplikasi desktop\/dashboard → webapp/);
     // spec-progressive-live-build: canvas tumbuh live, satu execute per seksi landing.
-    expect(ins).toContain('rencana singkat, dan langsung bangun bertahap supaya pengguna melihat canvas tumbuh live');
+    expect(ins).toContain('rencana singkat, posting brief desain pendek sebelum execute pertama, dan langsung bangun bertahap supaya pengguna melihat canvas tumbuh live');
     // spec-skeleton-live-build: skeleton dulu, lalu satu blok kecil per execute; prelude bawaan (tidak ditulis ulang).
     expect(ins).toContain('execute pertama = board + semua seksi/area rencana');
     expect(ins).toContain('satu blok kecil per execute');
@@ -538,12 +697,13 @@ describe('@lakar/mcp', () => {
     expect(ins).toContain('get_selection');
     expect(ins).toMatch(/board terpilih, atau board kosong \(ubah ukuran dan nama/);
     expect(ins).toContain('open_doc {slug} hanya bila pengguna meminta file tertentu atau file baru');
-    expect(ins.indexOf('read_skill core')).toBeLessThan(ins.indexOf('open_doc {}'));
+    expect(ins.indexOf('read_skill design-process')).toBeLessThan(ins.indexOf('open_doc {}'));
     expect(ins).not.toMatch(/\bpolish\b/);
     // spec-design-skills-emil: skill opsional disebut singkat, di luar muat wajib.
     expect(ins).toContain('Opsional: read_skill break-ui bila diminta uji data terburuk');
     expect(ins).toContain('variants bila diminta beberapa variasi');
     expect(READ_SKILL_DESCRIPTION).toMatch(/opsional: break-ui .*variants/);
+    expect(READ_SKILL_DESCRIPTION).toMatch(/design-process sekali per sesi sebelum pekerjaan desain pertama/);
     expect(READ_SKILL_DESCRIPTION).toMatch(/core .*\+ delapan skill domain \(layout, typography, color, accessibility, ui, interface, writing, review\) \+ skill jenis layar \(landing, mobile, atau webapp.*giliran yang sama/);
     expect(READ_SKILL_DESCRIPTION).toMatch(/aplikasi desktop\/dashboard → webapp/);
     expect(READ_SKILL_DESCRIPTION).toContain(`Nama: ${SKILL_NAMES.join(', ')}.`);
@@ -571,6 +731,21 @@ describe('@lakar/mcp', () => {
       'sesi: 1 (a1b2c3d4 landing-kopi, 3 execute)',
     ]);
     expect(fake.seen.map((x) => x.path)).toEqual(['/status']);
+  });
+
+  it('list_fonts → satu baris per keluarga berisi weight/style dari fonts.entries /status', async () => {
+    const c = await connect(url);
+    const r = await c.callTool({ name: 'list_fonts', arguments: {} });
+    expect(r.isError).toBeFalsy();
+    expect((r.content as any)[0].text).toEqual(
+      [
+        'Inter — weight 100/200/300/400/500/600/700/800/900 · style normal/italic',
+        'Manrope — weight 400/500/600/700/800 · style normal',
+        'paket hilang: -',
+      ].join('\n'),
+    );
+    // Tanpa entries (lakard lama) → hanya nama keluarga.
+    expect(formatFonts({ fonts: { families: ['Inter'], missing: ['manrope'] } })).toEqual(['Inter', 'paket hilang: manrope'].join('\n'));
   });
 
   it.each(['reject', 'old'] as const)('versi beda (%s) → setiap tool VERSION_MISMATCH + hint restart; status tetap jalan; pulih setelah daemon cocok', async (mode) => {
@@ -645,7 +820,7 @@ describe('@lakar/mcp', () => {
     expect((core.content as any)[0].text).toBe('# core\nisi');
     const none = await c.callTool({ name: 'read_skill', arguments: { name: 'landing' } });
     expect(none.isError).toBe(true);
-    expect((none.content as any)[0].text).toMatch(/^NOT_FOUND: .*\nhint: skill dikenal: core, landing, mobile, webapp, layout, typography, color, accessibility, ui, interface, writing, review, icons, api/);
+    expect((none.content as any)[0].text).toMatch(/^NOT_FOUND: .*\nhint: skill dikenal: core, design-process, landing, mobile, webapp, layout, typography, color, accessibility, ui, interface, writing, review, icons, api/);
     const boards = await c.callTool({ name: 'list_boards', arguments: {} });
     expect(JSON.parse((boards.content as any)[0].text).boards[0]).toMatchObject({ wip: true });
     const ins = await c.callTool({ name: 'inspect', arguments: { id: 'Tttttttt', depth: 1 } });
@@ -671,7 +846,33 @@ describe('@lakar/mcp', () => {
     ]);
     const { tools } = await c.listTools();
     const shot = tools.find((t) => t.name === 'screenshot')!;
-    expect(Object.keys((shot.inputSchema as any).properties).sort()).toEqual(['boardId', 'nodeId', 'scale']);
+    expect(Object.keys((shot.inputSchema as any).properties).sort()).toEqual(['boardId', 'nodeId', 'scale', 'time']);
+  });
+
+  it('breakpoint tools: create menyusun execute lewat add board; set overrides merge; list merangkum cascade', async () => {
+    fake.seen.length = 0;
+    const c = await connect(url);
+    const made = await c.callTool({ name: 'create_breakpoint', arguments: { baseId: 'Bbbbbbbb', width: 390, height: 844 } });
+    expect(made.isError).toBeFalsy();
+    const createBody = fake.seen.find((x) => x.path === '/execute')!.body;
+    expect(createBody.description).toBe('Create breakpoint 390px');
+    expect(createBody.code).toContain("const baseId=\"Bbbbbbbb\"");
+    expect(createBody.code).toContain("breakpoint:{baseId}");
+    expect(createBody.code).toContain('const width=390');
+
+    fake.seen.length = 0;
+    await c.callTool({ name: 'set_breakpoint_overrides', arguments: { boardId: 'Bp390001', overrides: { Hero00001: { gap: 8, fills: null } }, merge: false } });
+    const setBody = fake.seen.find((x) => x.path === '/execute')!.body;
+    expect(setBody.code).toContain('const incoming={"Hero00001":{"gap":8,"fills":null}}');
+    expect(setBody.code).toContain('const merge=false');
+    expect(setBody.code).toContain('update(boardId,{breakpoint:meta})');
+
+    const list = await c.callTool({ name: 'list_breakpoints', arguments: {} });
+    const data = JSON.parse((list.content as any)[0].text);
+    expect(data.breakpoints).toHaveLength(2);
+    expect(data.breakpoints.find((x: any) => x.id === 'Bp390001')).toMatchObject({ baseId: 'Bbbbbbbb', baseName: '[WIP] Home', overrideCount: 2, inheritedOverrideCount: 1 });
+    expect(data.breakpoints.find((x: any) => x.id === 'Bp768001').cascade).toEqual([{ id: 'Bp768001', width: 768 }]);
+    await c.close();
   });
 
   it('execute dengan check → JSON field lain + ringkasan + maks 20 baris temuan + baris sisa', async () => {
@@ -866,7 +1067,7 @@ describe('@lakar/mcp', () => {
       const r = await c2.callTool({ name: 'execute', arguments: { code: '1' } });
       expect(r.isError).toBe(true);
       expect((r.content as any)[0].text).toContain('http://127.0.0.1:1');
-      expect((await c2.listTools()).tools).toHaveLength(33);
+      expect((await c2.listTools()).tools).toHaveLength(55);
     } finally {
       await c2.close();
       await deadTransport.close();
@@ -971,7 +1172,7 @@ describe.skipIf(!browserInstalled)('layout_check dengan respons lakard asli', ()
     testLog(`[mcp] layout_check:\n${text}`);
   }, 60_000);
 
-  it('read_skill terhadap lakard asli: ketujuh belas skill (8 domain + selection + break-ui + variants) tersedia, isi sama dengan file skill; polish NOT_FOUND', async () => {
+  it('read_skill terhadap lakard asli: 19 skill tersedia, isi sama dengan file skill; polish NOT_FOUND', async () => {
     const c = await connect(proxyUrl);
     const list = await c.callTool({ name: 'read_skill', arguments: {} });
     expect(list.isError).toBeFalsy();

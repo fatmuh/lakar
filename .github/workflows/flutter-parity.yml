@@ -1,0 +1,77 @@
+name: Flutter parity
+
+# Target codegen flutter (spec-flutter-codegen): keluaran korpus harus lolos `flutter analyze` dan cocok piksel dengan
+# render Chromium (tests/flutter-parity.test.ts). Versi Flutter dipin persis agar golden piksel reproducible; kenaikan
+# versi = PR tersendiri.
+on:
+  pull_request:
+    paths:
+      - packages/codegen/**
+      - packages/render/**
+      - packages/schema/**
+      - tests/flutter-parity/**
+      - tests/flutter-parity.test.ts
+      - tests/support/parity.ts
+      - tests/fixtures/**
+      - .github/workflows/flutter-parity.yml
+  push:
+    branches: [main, dev]
+  workflow_dispatch:
+
+concurrency:
+  group: flutter-parity-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  flutter-parity:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      LAKAR_BROWSERS_PATH: ${{ github.workspace }}/.cache/lakar/ms-playwright
+      PLAYWRIGHT_BROWSERS_PATH: ${{ github.workspace }}/.cache/lakar/ms-playwright
+      LAKAR_FLUTTER_REQUIRED: "1"
+      LAKAR_PARITY_LOG: "1"
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: 3.50.1
+          cache: true
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Cache Chromium
+        uses: actions/cache@v4
+        with:
+          path: ${{ env.PLAYWRIGHT_BROWSERS_PATH }}
+          key: chromium-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
+
+      - name: Install chromium-headless-shell
+        run: pnpm --filter @lakar/daemon exec playwright-core install --with-deps chromium-headless-shell
+
+      - name: Build
+        run: pnpm build
+
+      - name: Flutter parity
+        run: pnpm exec vitest run tests/flutter-parity.test.ts
+
+      - name: Upload flutter parity diffs
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: flutter-parity-diffs
+          path: packages/render/test/out/flutter-parity/
+          if-no-files-found: ignore

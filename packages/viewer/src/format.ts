@@ -19,6 +19,37 @@ export function relativeTime(iso: string | number, now = Date.now()): string {
 export type TreeNode = { id: string; name: string; type: string; children?: TreeNode[] };
 export type NodeInfo = { id: string; name: string; type: string; boardId: string; pageIndex: number; path: string[]; parentId: string | undefined };
 
+/** Item level atas pohon Layers: node, atau baris section virtual pembungkus board (spec-layer-type-icons). */
+export type TopLevel = { kind: 'node'; node: TreeNode } | { kind: 'section'; name: string; boards: TreeNode[] };
+
+/** Kunci state lipat baris section; berprefiks agar tak bertabrakan dengan id node (8 karakter alnum). */
+export const sectionKey = (name: string): string => `section:${name}`;
+
+/**
+ * Grupkan anak halaman untuk pohon Layers: board ber-`section` masuk baris section bernama pada posisi
+ * kemunculan pertama di dokumen; board tanpa section (dan non-board defensif) tetap top-level. Murni —
+ * `board.section` hanyalah label (v11), pengelompokan tidak mengubah model.
+ */
+export function groupTopLevel(nodes: readonly TreeNode[]): TopLevel[] {
+  const out: TopLevel[] = [];
+  const secs = new Map<string, Extract<TopLevel, { kind: 'section' }>>();
+  for (const n of nodes) {
+    const s = n.type === 'board' ? (n as { section?: unknown }).section : undefined;
+    if (typeof s === 'string' && s) {
+      let g = secs.get(s);
+      if (!g) {
+        g = { kind: 'section', name: s, boards: [] };
+        secs.set(s, g);
+        out.push(g);
+      }
+      g.boards.push(n);
+    } else {
+      out.push({ kind: 'node', node: n });
+    }
+  }
+  return out;
+}
+
 /** id → info (board pemilik, halaman, jalur nama) untuk seluruh dokumen. */
 export function indexDocument(doc: LakarDocument): Map<string, NodeInfo> {
   const out = new Map<string, NodeInfo>();

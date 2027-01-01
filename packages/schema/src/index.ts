@@ -4,17 +4,26 @@ import { LakarDocument, NodeInput } from './nodes.js';
 
 export const PACKAGE = '@lakar/schema';
 
+export * from './animation.js';
+export * from './breakpoint-issues.js';
+export * from './breakpoints.js';
+export * from './code-prototype.js';
 export * from './component-issues.js';
 export * from './components.js';
 export * from './content-rules.js';
 export * from './contrast-rules.js';
 export * from './design-tokens.js';
+export * from './display.js';
 export * from './errors.js';
 export * from './findings.js';
 export * from './glyphs.js';
 export * from './icons.js';
+export * from './links.js';
 export * from './nodes.js';
 export * from './ops.js';
+export * from './prototype.js';
+export * from './override-map.js';
+export * from './random.js';
 export * from './resolve.js';
 export * from './selection.js';
 export * from './tokens.js';

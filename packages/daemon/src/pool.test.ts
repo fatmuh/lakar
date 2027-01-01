@@ -80,14 +80,15 @@ describe('config.toml (kunci datar, env menang)', () => {
 
   it('loadConfig: file dipakai, env LAKAR_* menang, default pool 2 / 15000 ms, batas 2..8', async () => {
     const f = join(dir, 'config.toml');
-    await writeFile(f, 'port = 7467\nrender_pages = 4\nrender_timeout_ms = 9000\ndata_dir = "/tmp/lakar-x"\n', 'utf8');
-    expect(loadConfig({ LAKAR_CONFIG: f })).toMatchObject({ port: 7467, renderPages: 4, renderTimeoutMs: 9000, dataDir: '/tmp/lakar-x', configPath: f, host: '127.0.0.1' });
-    expect(loadConfig({ LAKAR_CONFIG: f, LAKAR_PORT: '7468', LAKAR_RENDER_PAGES: '2' })).toMatchObject({ port: 7468, renderPages: 2 });
+    await writeFile(f, 'port = 7467\nrender_pages = 4\nrender_timeout_ms = 9000\nexport_deadline_ms = 7000\ndata_dir = "/tmp/lakar-x"\n', 'utf8');
+    expect(loadConfig({ LAKAR_CONFIG: f })).toMatchObject({ port: 7467, renderPages: 4, renderTimeoutMs: 9000, exportDeadlineMs: 7000, dataDir: '/tmp/lakar-x', configPath: f, host: '127.0.0.1' });
+    expect(loadConfig({ LAKAR_CONFIG: f, LAKAR_PORT: '7468', LAKAR_RENDER_PAGES: '2', LAKAR_EXPORT_DEADLINE_MS: '8000' })).toMatchObject({ port: 7468, renderPages: 2, exportDeadlineMs: 8000 });
     const none = loadConfig({ LAKAR_CONFIG: '' });
-    expect(none).toMatchObject({ renderPages: 2, renderTimeoutMs: 15000 });
+    expect(none).toMatchObject({ renderPages: 2, renderTimeoutMs: 15000, exportDeadlineMs: 25000 });
     expect(() => loadConfig({ LAKAR_RENDER_PAGES: '1' })).toThrow(/LAKAR_RENDER_PAGES tidak valid.*2\.\.8/);
     expect(() => loadConfig({ LAKAR_RENDER_PAGES: '9' })).toThrow(/LAKAR_RENDER_PAGES/);
     expect(() => loadConfig({ LAKAR_RENDER_TIMEOUT_MS: 'x' })).toThrow(/LAKAR_RENDER_TIMEOUT_MS/);
+    expect(() => loadConfig({ LAKAR_EXPORT_DEADLINE_MS: '99' })).toThrow(/LAKAR_EXPORT_DEADLINE_MS tidak valid/);
     expect(() => loadConfig({ LAKAR_CONFIG: join(dir, 'tidak-ada.toml') })).toThrow(/LAKAR_CONFIG menunjuk file yang tidak ada/);
     // Key Unsplash: default ~/.config/lakar/unsplash-access-key; config/env menimpa; utm_source divalidasi.
     expect(none.unsplashKeyFile).toMatch(/\/\.config\/lakar\/unsplash-access-key$/);
@@ -459,14 +460,14 @@ describe.skipIf(!browserInstalled)('pool render (AD-18) + endpoint story 12, Chr
     const list = await c.call('/skills/read', {}, s);
     expect(list.body.data.skills).toEqual([
       { name: 'core', available: true },
-      ...['landing', 'mobile', 'webapp', 'layout', 'typography', 'color', 'accessibility', 'ui', 'interface', 'writing', 'review', 'icons', 'api', 'selection', 'break-ui', 'variants', 'export-code'].map((name) => ({ name, available: false })),
+      ...['design-process', 'landing', 'mobile', 'webapp', 'layout', 'typography', 'color', 'accessibility', 'ui', 'interface', 'writing', 'review', 'icons', 'api', 'selection', 'break-ui', 'variants', 'export-code'].map((name) => ({ name, available: false })),
     ]);
     expect((await c.call('/skills/read', { name: 'core' }, s)).body.data).toEqual({ name: 'core', content: '# Lakar core\nisi uji' });
     for (const name of ['landing', 'x']) {
       const r = await c.call('/skills/read', { name }, s);
       expect(r.status).toBe(404);
       expect(r.body.error!.code).toBe('NOT_FOUND');
-      expect(r.body.error!.hint).toContain('core, landing, mobile, webapp, layout, typography, color, accessibility, ui, interface, writing, review, icons, api');
+      expect(r.body.error!.hint).toContain('core, design-process, landing, mobile, webapp, layout, typography, color, accessibility, ui, interface, writing, review, icons, api');
       expect(r.body.error!.hint).toContain('tersedia: core');
     }
     // Nama lama `polish` (story 2.16): NOT_FOUND dengan pesan pemecahannya, bukan alias.

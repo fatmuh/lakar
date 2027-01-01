@@ -61,3 +61,22 @@ export function pointerIntent({ touch, tool, spaceHeld, button }: { touch: boole
   const pan = tool === 'hand' || spaceHeld || button === 1;
   return { pan, tap: !pan, slop: CLICK_SLOP };
 }
+
+/** Kotak (koordinat halaman) dari drag tool sisip. */
+export type DrawBox = { x: number; y: number; w: number; h: number };
+
+/**
+ * Kotak drag tool sisip dari titik tekan `a` ke titik sekarang `b` (desain seperti Figma): Shift = sisi sama (1:1),
+ * Alt = `a` jadi pusat kotak. Arah drag bebas (ke kiri/atas tetap menghasilkan w/h positif).
+ */
+export function drawBox(a: Point, b: Point, { square, center }: { square: boolean; center: boolean }): DrawBox {
+  let dx = b.x - a.x;
+  let dy = b.y - a.y;
+  if (square) {
+    const m = Math.max(Math.abs(dx), Math.abs(dy));
+    dx = (dx < 0 ? -1 : 1) * m;
+    dy = (dy < 0 ? -1 : 1) * m;
+  }
+  if (center) return { x: a.x - Math.abs(dx), y: a.y - Math.abs(dy), w: Math.abs(dx) * 2, h: Math.abs(dy) * 2 };
+  return { x: Math.min(a.x, a.x + dx), y: Math.min(a.y, a.y + dy), w: Math.abs(dx), h: Math.abs(dy) };
+}

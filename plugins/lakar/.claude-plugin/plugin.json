@@ -1,0 +1,16 @@
+{
+  "name": "lakar",
+  "version": "0.1.0",
+  "description": "Design screens on a live Lakar canvas from your AI agent. Connects to the hosted Lakar MCP server and signs in with your Lakar account.",
+  "author": {
+    "name": "Lakar",
+    "url": "https://lakar.dev"
+  },
+  "homepage": "https://lakar.dev",
+  "repository": "https://github.com/fatmuh/lakar",
+  "documentationUrl": "https://github.com/fatmuh/lakar",
+  "supportUrl": "https://github.com/fatmuh/lakar",
+  "privacyPolicyUrl": "https://lakar.dev/privacy",
+  "license": "MIT",
+  "keywords": ["design", "ui", "canvas", "mcp", "prototyping"]
+}

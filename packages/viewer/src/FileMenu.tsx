@@ -6,11 +6,23 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import { api, errorText, type Folder } from './api';
 import { copyText } from './Connections';
-import { docHash, docLink, fileErrorText, slugify, type FileOp } from './files';
+import { cloudDocLink, docHash, docLink, fileErrorText, slugify, teamHash, type FileOp } from './files';
+import { knownCloudStatus } from './cloudWorkspace';
+import { useDocName, useDocTeam } from './docNames';
 import { MoveToDialog } from './Folders';
 import { Icon, type IconName } from './icons';
 import { Modal } from './NewFileDialog';
 import { openInNewTab } from './tabs';
+import { MoveToTeamDialog } from './Teams';
+import { canEditTeam, useTeams } from './teamList';
+
+/**
+ * Tautan Copy link: workspace cloud (status terakhir yang diketahui) → origin halaman ini (`https://app.lakar.dev/…`);
+ * selain itu / status belum diketahui → tautan lakard lokal lama. Dibaca saat klik, bukan saat render.
+ */
+function fileLink(port: number | undefined, slug: string): string {
+  return knownCloudStatus()?.cloud ? cloudDocLink(location.origin, slug) : docLink(port ?? (Number(location.port) || 7466), slug);
+}
 
 export type MenuTarget = { slug: string; x: number; y: number };
 export type FileAction = 'rename' | 'delete' | 'duplicate' | 'archive';
@@ -37,7 +49,7 @@ export const SHORTCUT = {
 /** `heading` = judul bagian di atas item; `key` = kunci React bila label bisa kembar (mis. nama layer). */
 export type Item = { label: string; key?: string; heading?: string; icon?: IconName; shortcut?: string; keys?: string; checked?: boolean; danger?: boolean; separator?: boolean; disabled?: boolean; title?: string; run: () => void };
 
-export function Menu({ x, y, items, onClose, up }: { x: number; y: number; items: Item[]; onClose: () => void; /** `up` = jangkar tepi bawah di `y` (menu membuka ke atas, mis. toolbar di bawah kanvas). */ up?: boolean }) {
+export function Menu({ x, y, items, onClose, up, compact }: { x: number; y: number; items: Item[]; onClose: () => void; /** `up` = jangkar tepi bawah di `y` (menu membuka ke atas, mis. toolbar di bawah kanvas). */ up?: boolean; /** Varian ringkas (menu judul file di editor): huruf dan baris lebih kecil. */ compact?: boolean }) {
   const ref = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState<{ left: number; top?: number; bottom?: number }>(() => (up ? { left: x, bottom: window.innerHeight - y } : { left: x, top: y }));
   // Menu ditutup → fokus kembali ke pemicu (tautan kartu, tombol "…") bila masih ada.
@@ -72,7 +84,7 @@ export function Menu({ x, y, items, onClose, up }: { x: number; y: number; items
     >
       <div
         ref={ref}
-        className="menu"
+        className={compact ? 'menu compact' : 'menu'}
         role="menu"
         style={pos}
         onKeyDown={(e) => {
@@ -123,14 +135,16 @@ export function Menu({ x, y, items, onClose, up }: { x: number; y: number; items
 
 /** `taken`: slug aktif + arsip yang sudah dimuat; bentrok ditolak sebelum dikirim (daemon tetap memeriksa). */
 function RenameDialog({ slug, taken, onClose }: { slug: string; taken: ReadonlySet<string>; onClose: () => void }) {
-  const [name, setName] = useState(slug);
+  // Nama tampilan case-sensitive (mis. "My Landing"); slug hanya untuk alamat file.
+  const current = useDocName(slug);
+  const [name, setName] = useState(current);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | undefined>(undefined);
   const next = slugify(name);
   const clash = !!next && next !== slug && taken.has(next);
   const submit = async () => {
     if (!next || busy || clash) return;
-    if (next === slug) return onClose();
+    if (name.trim() === current) return onClose();
     setBusy(true);
     setError(undefined);
     try {
@@ -247,16 +261,20 @@ export function FileMenu({
   target,
   dialog,
   archived,
+  remote = false,
   port,
   folders,
   folderOf,
   taken = EMPTY,
   onClose,
   onError,
+  panels,
 }: {
   target: MenuTarget;
   dialog?: 'rename' | 'delete';
   archived: boolean;
+  /** Dokumen remote room `@lakar/sync` (collab story 5): operasi file lokal (rename/dst.) tidak berlaku → menu ringkas + Leave room. */
+  remote?: boolean;
   port: number | undefined;
   /** Slug terpakai (aktif + arsip yang dimuat) untuk validasi Rename. */
   taken?: ReadonlySet<string>;
@@ -266,9 +284,17 @@ export function FileMenu({
   folderOf?: string | null;
   onClose: () => void;
   onError: (message: string) => void;
+  /**
+   * Menu judul di editor (paritas Figma): panel Activity dan History dibuka dari sini, bukan tab panel kanan.
+   * `active` = panel yang sedang tampil (dicentang).
+   */
+  panels?: { active?: 'activity' | 'history' | undefined; onOpen: (panel: 'activity' | 'history') => void } | undefined;
 }) {
-  const [phase, setPhase] = useState<'menu' | 'rename' | 'delete' | 'move'>(dialog ?? 'menu');
+  const [phase, setPhase] = useState<'menu' | 'rename' | 'delete' | 'move' | 'team'>(dialog ?? 'menu');
   const { slug } = target;
+  const name = useDocName(slug);
+  const team = useDocTeam(slug);
+  const canMoveToTeam = (useTeams()?.teams ?? []).some((t) => canEditTeam(t.role));
   const act = (op: FileOp, fn: () => Promise<unknown>) => () => {
     onClose();
     fn().catch((e: unknown) => onError(fileErrorText(e, op, slug, errorText)));
@@ -278,7 +304,60 @@ export function FileMenu({
   if (phase === 'delete') return <DeleteDialog slug={slug} archived={archived} onClose={onClose} />;
   if (phase === 'move') return <MoveToDialog slug={slug} {...(folders ? { folders, current: folderOf ?? null } : {})} onClose={onClose} onError={onError} />;
 
-  const items: Item[] = archived
+  if (phase === 'team') return <MoveToTeamDialog slug={slug} name={name} onClose={onClose} />;
+
+  const items: Item[] = remote
+    ? [
+        // Room remote (collab story 5): rename/duplicate/archive/move/delete menolak daemon (501) — yang berlaku hanya Leave room.
+        {
+          label: 'Open',
+          icon: 'arrowUpRight',
+          shortcut: SHORTCUT.open.label,
+          keys: SHORTCUT.open.aria,
+          run: () => {
+            onClose();
+            location.hash = docHash(slug);
+          },
+        },
+        {
+          label: 'Open in new tab',
+          icon: 'externalLink',
+          run: () => {
+            onClose();
+            openInNewTab(slug);
+          },
+        },
+        // File tim: link lokal tidak berguna untuk rekan tim; mereka membukanya dari halaman tim.
+        ...(team
+          ? [
+              {
+                label: 'Show in team',
+                icon: 'users' as const,
+                run: () => {
+                  onClose();
+                  location.hash = teamHash(team.id);
+                },
+              },
+            ]
+          : [
+              {
+                label: 'Copy link',
+                icon: 'link' as const,
+                run: act('copy', async () => copyText(fileLink(port, slug))),
+              },
+            ]),
+        {
+          label: team ? 'Remove from Recents' : 'Leave room',
+          icon: team ? 'x' : 'wifiOff',
+          danger: !team,
+          separator: true,
+          run: act('leave', async () => {
+            await api.leaveRoom(slug);
+            location.hash = '#/';
+          }),
+        },
+      ]
+    : archived
     ? [
         { label: 'Unarchive', icon: 'archiveRestore', run: act('unarchive', () => api.unarchiveFile(slug)) },
         { label: 'Delete', icon: 'trash', shortcut: SHORTCUT.delete.label, keys: SHORTCUT.delete.aria, danger: true, separator: true, run: () => setPhase('delete') },
@@ -307,13 +386,27 @@ export function FileMenu({
         {
           label: 'Copy link',
           icon: 'link',
-          run: act('copy', async () => copyText(docLink(port ?? (Number(location.port) || 7466), slug))),
+          run: act('copy', async () => copyText(fileLink(port, slug))),
         },
         { label: 'Move to…', icon: 'folderInput', run: () => setPhase('move') },
+        ...(canMoveToTeam ? [{ label: 'Move to team…', icon: 'users' as const, run: () => setPhase('team') }] : []),
         { label: 'Move to Archive', icon: 'archive', separator: true, run: act('archive', () => api.archiveFile(slug)) },
         { label: 'Delete', icon: 'trash', shortcut: SHORTCUT.delete.label, keys: SHORTCUT.delete.aria, danger: true, run: () => setPhase('delete') },
       ];
-  return <Menu x={target.x} y={target.y} items={items} onClose={onClose} />;
+  const panelItems: Item[] = panels
+    ? (['activity', 'history'] as const).map((id) => ({
+        label: id === 'activity' ? 'Activity' : 'Version history',
+        icon: id,
+        checked: panels.active === id,
+        run: () => {
+          onClose();
+          panels.onOpen(id);
+        },
+      }))
+    : [];
+  // Item file pertama sesudah panel diberi pemisah.
+  const all = panelItems.length ? [...panelItems, ...items.map((it, i) => (i === 0 ? { ...it, separator: true } : it))] : items;
+  return <Menu x={target.x} y={target.y} items={all} onClose={onClose} compact={panels !== undefined} />;
 }
 
 const EMPTY: ReadonlySet<string> = new Set();

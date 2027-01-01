@@ -1,0 +1,39 @@
+{
+  "name": "@lakar/web",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=26"
+  },
+  "scripts": {
+    "assets": "node scripts/build-assets.mjs",
+    "typecheck": "tsc -p tsconfig.json",
+    "build": "node scripts/build-assets.mjs && tsc -p tsconfig.json && vite build",
+    "dev": "node scripts/build-assets.mjs && vite"
+  },
+  "dependencies": {
+    "@lakar/core": "workspace:*",
+    "@lakar/render": "workspace:*",
+    "@lakar/schema": "workspace:*",
+    "@lakar/viewer": "workspace:*",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "@fontsource/bricolage-grotesque": "5.3.0",
+    "@fontsource/dm-mono": "5.3.0",
+    "@fontsource/dm-sans": "5.3.0",
+    "@fontsource/ibm-plex-mono": "5.3.0",
+    "@fontsource/inter": "5.3.0",
+    "@fontsource/jetbrains-mono": "5.3.0",
+    "@fontsource/manrope": "5.3.0",
+    "@fontsource/plus-jakarta-sans": "5.3.0",
+    "@lakar/icons": "workspace:*",
+    "@types/react": "19.3.0",
+    "@types/react-dom": "19.3.0",
+    "@vitejs/plugin-react": "6.3.0",
+    "typescript": "7.0.2",
+    "vite": "8.3.8"
+  }
+}

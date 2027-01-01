@@ -1,7 +1,10 @@
 <!doctype html>
 <!-- Layar mulai Lakar desktop: menunggu lakard (sidecar) siap, lalu membuka viewer http://127.0.0.1:<port>/app/.
      Menampilkan pesan jelas bila Chrome/Edge sistem tidak ada atau daemon gagal start. Jendela tanpa dekorasi native
-     (Windows/Linux) atau title bar Overlay (macOS): strip judul ber-drag-region dengan tombol jendela sendiri. -->
+     (Windows/Linux) atau title bar Overlay (macOS): strip judul ber-drag-region dengan tombol jendela sendiri.
+     Visual mengikuti design/desktop-splash.pen: glow radial + grid titik di latar, kartu bergradasi dengan ubin
+     logo, bar progress indeterminate, state gagal (garis aksen merah + blok log berkepala OUTPUT) dan no-browser
+     (aksen amber) dalam dua tema. Token baru berawalan --splash-*; hex mentah hanya untuk ujung gradasi alpha-nol. -->
 <html lang="en">
   <head>
     <meta charset="utf-8" />
@@ -18,6 +21,18 @@
         --accent: #3b82f6;
         --danger: #dc2626;
         --warning: #b45309;
+        /* Token --splash-* dari desktop-splash.pen (nilai tema light). */
+        --splash-on-accent: #ffffff; /* teks & ikon di atas aksen/ubin logo (pengganti #fff) */
+        --splash-surface-top: #ffffff; /* stop atas gradasi kartu */
+        --splash-edge: #ffffffff; /* highlight inset 1px di tepi atas kartu & tombol primer */
+        --splash-shadow: #18181b24; /* dua lapis bayangan kartu */
+        --splash-glow: #3b82f61f; /* glow radial di belakang kartu */
+        --splash-logo-from: #5ea3ff; /* stop awal gradasi ubin logo */
+        --splash-logo-to: #2563eb; /* stop akhir gradasi ubin logo */
+        --splash-logo-glow: #3b82f64d; /* bayangan lembut ubin logo */
+        --splash-danger-tint: #dc26261a; /* chip + glow state gagal */
+        --splash-warning-tint: #b453091a; /* chip + glow state no-browser */
+        --splash-grid: #18181b0f; /* titik grid latar */
       }
       /* prefers-color-scheme mengikuti tema native jendela, yang diatur main.rs dari pilihan Settings viewer
          (Light/Dark; System = ikut OS). Warna --bg sama dengan window_background di main.rs. */
@@ -30,7 +45,23 @@
           --muted: #a1a1aa;
           --danger: #f87171;
           --warning: #fbbf24;
+          /* Nilai tema dark token --splash-*. */
+          --splash-surface-top: #1e1e23;
+          --splash-edge: #ffffff14;
+          --splash-shadow: #000000a6;
+          --splash-glow: #3b82f62e;
+          --splash-logo-glow: #3b82f673;
+          --splash-danger-tint: #f871711f;
+          --splash-warning-tint: #fbbf241f;
+          --splash-grid: #ffffff0a;
         }
+      }
+      /* Warna glow efektif; show() menukarnya lewat kelas body.error/.warn. @property memungkinkan
+         cross-fade 400ms; browser tanpa dukungan menukar warna seketika (tetap benar). */
+      @property --splash-glow-current {
+        syntax: '<color>';
+        inherits: true;
+        initial-value: #00000000;
       }
       * { box-sizing: border-box; }
       html, body { margin: 0; height: 100%; }
@@ -39,55 +70,226 @@
         color: var(--text);
         font: 14px/1.5 system-ui, -apple-system, 'Segoe UI', sans-serif;
         display: grid;
-        place-items: center;
-        padding: 24px;
+        /* Padding atas ≥ tinggi titlebar (44px) agar kartu tak tertutup tombol jendela saat konten
+           bisa di-scroll; selisih atas-bawah 48px menempatkan pusat kartu 24px di atas tengah viewport. */
+        padding: 44px 24px 92px;
+        overflow-y: auto;
+        --splash-glow-current: var(--splash-glow);
+        transition: --splash-glow-current 400ms ease;
       }
+      body.error { --splash-glow-current: var(--splash-danger-tint); }
+      body.warn { --splash-glow-current: var(--splash-warning-tint); }
+      /* Glow radial lembut + grid titik 24px yang memudar di tepi; keduanya di belakang .card dan .titlebar. */
+      body::before,
+      body::after {
+        content: '';
+        position: fixed;
+        inset: 0;
+        z-index: 0;
+        pointer-events: none;
+      }
+      /* Ukuran ellipse di spec adalah diameter shape di .pen; CSS memakai radius (setengahnya).
+         Glow 960x640 → radius 480x320; field grid ±450x300. */
+      body::before {
+        background: radial-gradient(ellipse 480px 320px at 50% 46%, var(--splash-glow-current), transparent);
+      }
+      body::after {
+        background-image: radial-gradient(var(--splash-grid) 1px, transparent 1.5px);
+        background-size: 24px 24px;
+        -webkit-mask-image: radial-gradient(ellipse 450px 300px at 50% 46%, #000, transparent 90%);
+        mask-image: radial-gradient(ellipse 450px 300px at 50% 46%, #000, transparent 90%);
+      }
+      /* Kartu dipusat secara optik via padding asimetris body (lihat di atas); margin auto tetap
+         aman saat konten melebihi viewport — tidak ada transform yang meniadakan padding scroll. */
       .card {
+        position: relative;
+        z-index: 1;
         width: min(560px, 100%);
-        background: var(--surface);
+        margin: auto;
+        overflow: hidden;
+        background: linear-gradient(180deg, var(--splash-surface-top), var(--surface));
         border: 1px solid var(--border);
-        border-radius: 12px;
-        padding: 24px;
+        border-radius: 16px;
+        padding: 32px;
         display: grid;
-        gap: 12px;
+        gap: 24px;
+        box-shadow:
+          inset 0 1px 0 var(--splash-edge),
+          0 24px 64px -16px var(--splash-shadow),
+          0 2px 6px var(--splash-shadow);
+        animation: splash-enter 360ms cubic-bezier(0.16, 1, 0.3, 1);
       }
-      .brand { display: flex; align-items: center; gap: 10px; font-weight: 600; font-size: 16px; }
-      .logo { width: 28px; height: 28px; border-radius: 7px; background: var(--accent); color: #fff; display: grid; place-items: center; font-weight: 700; }
-      .status { display: flex; align-items: center; gap: 10px; }
-      .spinner { width: 16px; height: 16px; border: 2px solid var(--border); border-top-color: var(--accent); border-radius: 50%; animation: spin 0.8s linear infinite; }
-      @keyframes spin { to { transform: rotate(360deg); } }
-      @media (prefers-reduced-motion: reduce) { .spinner { animation: none; } }
-      h1 { margin: 0; font-size: 15px; }
+      .card.error, .card.warn { gap: 20px; }
+      @media (max-width: 599px) { .card { padding: 24px; } }
+      /* Garis aksen 2px di tepi atas kartu state gagal/no-browser: tumbuh dari tengah 420ms. */
+      .card.error::before,
+      .card.warn::before {
+        content: '';
+        position: absolute;
+        top: 0;
+        left: 0;
+        right: 0;
+        height: 2px;
+        background: linear-gradient(90deg, transparent, var(--danger), transparent);
+        animation: splash-accent 420ms cubic-bezier(0.16, 1, 0.3, 1) both;
+      }
+      .card.warn::before { background: linear-gradient(90deg, transparent, var(--warning), transparent); }
+      /* Konten state baru: fade + naik 4px selama 220ms, berjenjang 40ms mengikuti urutan DOM. */
+      .card.error #problem, .card.warn #problem { animation: splash-rise 220ms cubic-bezier(0.16, 1, 0.3, 1) both; }
+      .card.error .log, .card.warn .log { animation: splash-rise 220ms cubic-bezier(0.16, 1, 0.3, 1) 40ms both; }
+      .card.error #logfile, .card.warn #logfile { animation: splash-rise 220ms cubic-bezier(0.16, 1, 0.3, 1) 80ms both; }
+      .card.error .actions, .card.warn .actions { animation: splash-rise 220ms cubic-bezier(0.16, 1, 0.3, 1) 120ms both; }
+      .card:not(.error):not(.warn) #starting { animation: splash-rise 220ms cubic-bezier(0.16, 1, 0.3, 1) both; }
+
+      .brand { display: flex; align-items: center; gap: 14px; }
+      .logo {
+        position: relative;
+        width: 48px;
+        height: 48px;
+        border-radius: 12px;
+        overflow: hidden;
+        background: linear-gradient(135deg, var(--splash-logo-from), var(--splash-logo-to));
+        box-shadow: 0 8px 24px var(--splash-logo-glow);
+        display: grid;
+        place-items: center;
+        color: var(--splash-on-accent);
+      }
+      /* Flare radial lembut di kiri-atas ubin logo. */
+      .logo::before {
+        content: '';
+        position: absolute;
+        left: -12px;
+        top: -22px;
+        width: 72px;
+        height: 40px;
+        background: radial-gradient(closest-side, var(--splash-on-accent), transparent);
+        opacity: 0.3;
+      }
+      .logo svg { position: relative; width: 25.2px; height: 30px; }
+      .brand-text { display: grid; gap: 2px; }
+      .brand-name { font-size: 20px; font-weight: 600; letter-spacing: -0.01em; }
+      .tagline { font-size: 12px; color: var(--muted); }
+
+      h1 { margin: 0; }
       p { margin: 0; color: var(--muted); }
-      .error h1 { color: var(--danger); }
-      .warn h1 { color: var(--warning); }
-      pre {
-        margin: 0;
-        max-height: 180px;
-        overflow: auto;
-        font: 12px/1.45 ui-monospace, 'Cascadia Mono', Menlo, monospace;
+
+      /* overflow: klip bleed segmen progress tepat di ujung track tanpa memotong glow vertikalnya. */
+      .status { display: grid; gap: 12px; overflow: hidden; }
+      .status h1 { font-size: 14px; font-weight: 500; color: var(--text); }
+      .progress { position: relative; height: 3px; border-radius: 999px; background: var(--border); }
+      .progress::after {
+        content: '';
+        position: absolute;
+        top: 0;
+        left: 0;
+        width: 38%;
+        height: 100%;
+        border-radius: 999px;
+        background: linear-gradient(90deg, transparent, var(--accent), transparent);
+        box-shadow: 0 0 12px color-mix(in srgb, var(--accent) 60%, transparent);
+        animation: splash-progress 1.4s cubic-bezier(0.65, 0, 0.35, 1) infinite;
+      }
+      .hint { font-size: 13px; line-height: 1.5; }
+
+      #problem { display: grid; grid-template-columns: 32px minmax(0, 1fr); gap: 12px; align-items: start; }
+      .chip {
+        width: 32px;
+        height: 32px;
+        border-radius: 50%;
+        background: var(--splash-danger-tint);
+        color: var(--danger);
+        display: grid;
+        place-items: center;
+      }
+      .chip svg { width: 16px; height: 16px; }
+      .chip .i-warn { display: none; }
+      .card.warn .chip { background: var(--splash-warning-tint); color: var(--warning); }
+      .card.warn .chip .i-err { display: none; }
+      .card.warn .chip .i-warn { display: inline; }
+      .problem-text { display: grid; gap: 4px; }
+      #problem h1 { font-size: 15px; font-weight: 600; }
+      .error #problem h1 { color: var(--danger); }
+      .warn #problem h1 { color: var(--warning); }
+      #detail { font-size: 13px; line-height: 1.5; }
+
+      .log {
+        position: relative;
         background: var(--bg);
         border: 1px solid var(--border);
-        border-radius: 8px;
-        padding: 10px;
+        border-radius: 10px;
+        overflow: hidden;
+      }
+      .pre-head {
+        height: 30px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 0 12px;
+        border-bottom: 1px solid var(--border);
+        font-size: 11px;
+        color: var(--muted);
+      }
+      .pre-head b { font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; }
+      pre#message {
+        margin: 0;
+        max-height: 150px;
+        overflow: auto;
+        font: 12px/1.55 ui-monospace, 'Cascadia Mono', Menlo, monospace;
+        color: var(--text);
+        padding: 12px;
         white-space: pre-wrap;
         word-break: break-word;
       }
+      /* Fade bawah hanya saat masih ada baris di bawah lipatan (kelas .scrollable dari syncScrollFade). */
+      .log.scrollable pre#message {
+        -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 24px), transparent);
+        mask-image: linear-gradient(to bottom, #000 calc(100% - 24px), transparent);
+      }
+      pre#message .err { color: var(--danger); }
+      #logfile {
+        display: flex;
+        gap: 6px;
+        font: 12px/1.55 ui-monospace, 'Cascadia Mono', Menlo, monospace;
+        color: var(--muted);
+        word-break: break-all;
+      }
+      /* Ikon file disejajarkan ke tengah baris teks pertama. */
+      #logfile .ico { display: flex; align-items: center; height: 1.55em; flex: none; }
+      #logfile svg { width: 12px; height: 12px; }
+
       .actions { display: flex; gap: 8px; flex-wrap: wrap; }
       button {
         font: inherit;
-        padding: 6px 12px;
+        font-size: 13px;
+        font-weight: 500;
+        height: 32px;
+        padding: 0 14px;
         border-radius: 8px;
         border: 1px solid var(--border);
         background: var(--surface);
         color: var(--text);
         cursor: pointer;
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        transition: background-color 120ms ease, filter 120ms ease;
       }
-      button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+      button svg { width: 14px; height: 14px; flex: none; }
+      button:not(.primary):hover { background: var(--border); }
+      button.primary {
+        background: var(--accent);
+        border-color: var(--accent);
+        color: var(--splash-on-accent);
+        box-shadow: inset 0 1px 0 var(--splash-edge);
+      }
+      button.primary:hover { filter: brightness(1.08); }
+      button:active { transform: translateY(0.5px); }
       [hidden] { display: none !important; }
+
       .titlebar {
         position: fixed;
         inset: 0 0 auto 0;
+        z-index: 2;
         height: 44px;
         display: flex;
         align-items: flex-start;
@@ -95,7 +297,7 @@
       }
       .titlebar.mac { padding-left: 78px; }
       .window-btn {
-        width: 44px;
+        width: 46px;
         height: 32px;
         padding: 0;
         border: 0;
@@ -104,35 +306,62 @@
         color: var(--muted);
         display: grid;
         place-items: center;
+        transition: background-color 120ms ease, color 120ms ease;
       }
       .window-btn:hover { background: var(--border); color: var(--text); }
-      .window-btn.close:hover { background: var(--danger); color: #fff; }
-      .window-btn svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+      .window-btn.close:hover { background: var(--danger); color: var(--splash-on-accent); }
+      .window-btn svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+
+      /* Ikon konten (lucide, stroke). */
+      .ic { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+
+      @keyframes splash-progress { from { transform: translateX(-100%); } to { transform: translateX(263%); } }
+      @keyframes splash-enter { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+      @keyframes splash-rise { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: translateY(0); } }
+      @keyframes splash-accent { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+      /* prefers-reduced-motion: semua animasi/transisi mati; segmen progress diam di tengah (kiri 31%, lebar 38%). */
+      @media (prefers-reduced-motion: reduce) {
+        *, *::before, *::after { animation: none !important; transition: none !important; }
+        .progress::after { left: 31%; }
+      }
     </style>
   </head>
   <body>
     <header class="titlebar" id="titlebar" data-tauri-drag-region>
       <div id="window-controls" hidden>
         <button type="button" class="window-btn" id="win-min" aria-label="Minimize"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14" /></svg></button>
-        <button type="button" class="window-btn" id="win-max" aria-label="Maximize"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="2" /></svg></button>
+        <button type="button" class="window-btn" id="win-max" aria-label="Maximize"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2" /></svg></button>
         <button type="button" class="window-btn close" id="win-close" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12" /></svg></button>
       </div>
     </header>
     <main class="card" id="card" aria-live="polite">
-      <div class="brand"><span class="logo" aria-hidden="true">L</span> Lakar</div>
+      <div class="brand">
+        <span class="logo" aria-hidden="true"><svg viewBox="125 3.5 1247.1 1487.2"><path d="M125.16797 1157.77344c102.07422-37.80469 201.59375-92.68359 298.55859-164.625 25.83984-19.17188 50.71484-38.97266 74.62891-59.39844-16.91797-83.59375-27.44922-173.48047-31.59375-269.66406-5.55078-128.66797 0.83594-253.65625 19.15234-374.95313 12.82422-76.96875 41.15625-140.07812 84.98438-189.33984 44.04687-49.50391 96.89453-78.66016 158.54297-87.46875 61.50391-8.78516 118.30078 4.25781 170.39062 39.12891 52.07422 34.85938 88.67969 85.52344 109.8125 151.99218 31.42969 106.375 27.6875 221.21875-11.22656 344.52735-34.3125 108.73438-93.55078 216.65625-177.70703 323.76172-34.27344 43.62109-71.26953 85.35938-110.98438 125.20703 60.36328 202.44922 154.74609 303.67578 283.15235 303.67578 92.6875 0 170.09766-37.96875 232.22656-113.90235l147.11328 120.36329c-100.15234 122.41406-226.59766 183.61719-379.33984 183.61718-120.20313 0-222.84375-46.60937-307.92579-139.82812-52.17188-57.15625-95.4375-130.07031-129.80468-218.74219-6.00781 4.58984-12.0625 9.14453-18.15625 13.66797-111.5 82.73047-226.76953 146.14063-345.8086 190.22656z m539.30859-394.9375c2.26953-2.83594 4.52734-5.68359 6.77344-8.53906 69.89453-88.95703 118.52734-176.80078 145.89844-263.52735 27.26562-86.39063 30.66797-164.21484 10.20703-233.46484-6.92578-21.72266-18.01563-37.69141-33.26172-47.89844-11.74219-7.85938-24.33203-10.83203-37.76953-8.91016-15.73047 2.24609-30.20313 10.79688-43.42188 25.64844-19.51563 21.9375-32.67969 53.34766-39.49609 94.23438-16.17969 107.25781-21.76172 219.09766-16.74219 335.52343 1.58203 36.77734 4.1875 72.42188 7.8125 106.9336z" fill="currentColor" /></svg></span>
+        <div class="brand-text">
+          <span class="brand-name">Lakar</span>
+          <span class="tagline" aria-live="off">Design with agents<span id="ver"></span></span>
+        </div>
+      </div>
       <div class="status" id="starting">
-        <span class="spinner" aria-hidden="true"></span>
-        <h1>Starting lakard…</h1>
+        <h1>Starting Lakar…</h1>
+        <div class="progress" aria-hidden="true"></div>
+        <p class="hint">Launching the local design daemon and renderer. This usually takes a few seconds.</p>
       </div>
       <div id="problem" hidden>
-        <h1 id="title"></h1>
-        <p id="detail"></p>
+        <span class="chip" aria-hidden="true"><svg class="ic i-err" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" /><line x1="12" x2="12" y1="8" y2="12" /><line x1="12" x2="12.01" y1="16" y2="16" /></svg><svg class="ic i-warn" viewBox="0 0 24 24"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3" /><path d="M12 9v4" /><path d="M12 17h.01" /></svg></span>
+        <div class="problem-text">
+          <h1 id="title"></h1>
+          <p id="detail"></p>
+        </div>
       </div>
-      <pre id="message" hidden></pre>
-      <p id="logfile" hidden></p>
+      <div class="log" id="log" hidden>
+        <div class="pre-head"><b>Output</b><span id="logcount" hidden>last 15 lines</span></div>
+        <pre id="message"></pre>
+      </div>
+      <p id="logfile" hidden><span class="ico" aria-hidden="true"><svg class="ic" viewBox="0 0 24 24"><path d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z" /><path d="M14 2v5a1 1 0 0 0 1 1h5" /><path d="M10 9H8" /><path d="M16 13H8" /><path d="M16 17H8" /></svg></span><span id="logfile-text"></span></p>
       <div class="actions" id="actions" hidden>
-        <button type="button" class="primary" id="continue" hidden>Open Lakar anyway</button>
-        <button type="button" id="retry">Restart lakard</button>
+        <button type="button" class="primary" id="continue" hidden>Open Lakar anyway<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14" /><path d="m12 5 7 7-7 7" /></svg></button>
+        <button type="button" id="retry"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" /><path d="M3 3v5h5" /></svg>Restart lakard</button>
       </div>
     </main>
     <script>
@@ -155,14 +384,38 @@
       }
       let target = '';
 
+      // Versi aplikasi di tagline ("Design with agents · vX.Y"); bagian versi disembunyikan bila IPC tidak ada.
+      if (window.__TAURI__?.app?.getVersion) {
+        window.__TAURI__.app.getVersion().then((v) => { $('ver').textContent = ' · v' + v; }).catch(() => {});
+      }
+
+      // Baris log lolos-HTML; baris berpenanda "fatal" diwarnai merah mengikuti desain.
+      const esc = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;');
+
+      // Fade bawah blok log hanya tampak saat masih ada baris di bawah lipatan: dihitung ulang saat
+      // konten dirender, saat pengguna scroll, dan saat ukuran jendela berubah (wrap ikut berubah).
+      function syncScrollFade() {
+        const msg = $('message');
+        const more = msg.scrollHeight > msg.clientHeight + 1;
+        const atBottom = msg.scrollTop + msg.clientHeight >= msg.scrollHeight - 1;
+        $('log').classList.toggle('scrollable', more && !atBottom);
+      }
+      $('message').addEventListener('scroll', syncScrollFade);
+      new ResizeObserver(syncScrollFade).observe($('message'));
+
       function show(state) {
         const failed = state.phase === 'failed';
         const noBrowser = state.phase === 'no-browser';
-        $('starting').hidden = failed || noBrowser;
-        $('problem').hidden = !(failed || noBrowser);
-        $('actions').hidden = !(failed || noBrowser);
+        const problem = failed || noBrowser;
+        // .hint (di dalam #starting) selalu mengikuti blok starting.
+        $('starting').hidden = problem;
+        $('problem').hidden = !problem;
+        $('actions').hidden = !problem;
         $('continue').hidden = !noBrowser;
+        // #retry satu-satunya aksi saat gagal → tampil primer.
+        $('retry').classList.toggle('primary', failed);
         $('card').className = 'card ' + (failed ? 'error' : noBrowser ? 'warn' : '');
+        document.body.className = failed ? 'error' : noBrowser ? 'warn' : '';
         if (noBrowser) {
           $('title').textContent = 'Google Chrome or Microsoft Edge is required';
           $('detail').textContent =
@@ -172,10 +425,18 @@
           $('detail').textContent = 'The local Lakar daemon did not start. Details are below.';
         }
         const lines = [state.message, ...(failed ? state.log.slice(-15) : [])].filter(Boolean);
-        $('message').hidden = lines.length === 0 || !(failed || noBrowser);
-        $('message').textContent = lines.join('\n');
+        $('log').hidden = lines.length === 0 || !problem;
+        // "last 15 lines" hanya bermakna bila memang ada baris log.
+        $('logcount').hidden = !failed || state.log.length === 0;
+        const msg = $('message');
+        msg.innerHTML = lines
+          .map((l) => (/\bfatal/i.test(l) ? '<span class="err">' + esc(l) + '</span>' : esc(l)))
+          .join('\n');
+        // Baris terbaru (umumnya "fatal") ada di bawah → mulai dari posisi paling bawah.
+        msg.scrollTop = msg.scrollHeight;
+        syncScrollFade();
         $('logfile').hidden = !failed || !state.logFile;
-        $('logfile').textContent = 'Log: ' + state.logFile;
+        $('logfile-text').textContent = 'Log: ' + state.logFile;
       }
 
       async function poll() {

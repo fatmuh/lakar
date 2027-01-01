@@ -22,10 +22,16 @@
       }
     ],
     "security": {
-      "csp": null
+      "csp": null,
+      "capabilities": ["default"]
     }
   },
   "plugins": {
+    "deep-link": {
+      "desktop": {
+        "schemes": ["lakar"]
+      }
+    },
     "updater": {
       "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEZFRDFBMUQ4MzE4Q0I5RjMKUldUenVZd3gyS0hSL25ORGtGK2dDQktMLzZwMWtSVDNVQmlQelovb3JWRDFTbmV2akFJaEZ0Si8K",
       "endpoints": ["https://github.com/fatmuh/lakar/releases/latest/download/latest.json"],
@@ -44,7 +50,7 @@
     "externalBin": ["binaries/lakar-node"],
     "resources": ["resources/sidecar/**/*"],
     "macOS": {
-      "minimumSystemVersion": "11.0",
+      "minimumSystemVersion": "13.5",
       "signingIdentity": "-",
       "entitlements": "Entitlements.plist"
     },

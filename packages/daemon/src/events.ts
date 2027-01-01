@@ -46,6 +46,20 @@ export function agentOf(headers: Record<string, string | string[] | undefined>):
   return AGENT_PATTERN.test(t) ? t : undefined;
 }
 
+/**
+ * Header model agen opsional pada `POST /sessions` (spec-design-batch item 4, desain faoGf "Where does the model name
+ * come from?"): mis. `Opus 5.5`. Aditif seperti `x-lakar-agent`: tanpa header → kursor hanya menampilkan nama harness.
+ */
+export const MODEL_HEADER = 'x-lakar-model';
+
+/** Nama model dari header `x-lakar-model` (ASCII tampak + spasi, ≤ 64); tidak ada/tidak valid → undefined. */
+export function modelOf(headers: Record<string, string | string[] | undefined>): string | undefined {
+  const v = headers[MODEL_HEADER];
+  if (typeof v !== 'string') return undefined;
+  const t = v.trim();
+  return AGENT_PATTERN.test(t) ? t : undefined;
+}
+
 /** Route POST lama → nama tool MCP. */
 export const TOOL_ROUTES: Readonly<Record<string, string>> = {
   '/docs/open': 'open_doc',
@@ -60,8 +74,15 @@ export const TOOL_ROUTES: Readonly<Record<string, string>> = {
   '/icons/search': 'icon_search',
   '/photos/search': 'photo_search',
   '/viewer/selection': 'get_selection',
+  '/viewer/selection/set': 'set_selection',
   '/viewer/export-code': 'export_code',
+  '/viewer/export-svg': 'export_svg',
   '/viewer/paste': 'paste',
+  '/viewer/write-html': 'write_html',
+  '/viewer/code-prototypes/write': 'write_prototype',
+  '/viewer/code-prototypes/read': 'read_prototype',
+  '/viewer/code-prototypes/delete': 'delete_prototype',
+  '/viewer/code-prototypes/screenshot': 'screenshot_prototype',
   '/viewer/import-url': 'import_url',
   '/viewer/documents': 'list_documents',
   '/viewer/undo': 'undo',
@@ -76,6 +97,7 @@ export const TOOL_ROUTES: Readonly<Record<string, string>> = {
   '/comments/reply': 'reply_to_comment',
   '/comments/resolve': 'resolve_comment',
   '/comments/delete': 'delete_comment',
+  '/comments/fix': 'fix_comment',
   '/analyze/colors': 'analyze_colors',
   '/analyze/typography': 'analyze_typography',
   '/analyze/clusters': 'analyze_clusters',
@@ -89,6 +111,8 @@ export type ActivitySession = {
   client?: string;
   /** Harness agen (`x-lakar-agent`), mis. `claude-code`; viewer memakainya untuk nama dan warna kursor. */
   agent?: string;
+  /** Model agen (`x-lakar-model`, opsional), mis. `Opus 5.5`; tag kursor "Claude Code · Opus 5.5". */
+  model?: string;
   activeSlug?: string;
   createdAt: string;
   lastAt?: string;
@@ -99,6 +123,14 @@ export type ActivitySession = {
 export type CallSummary = { error: number; warning: number };
 
 export type CallStatus = 'running' | 'done' | 'warning' | 'error';
+
+/** Target mutasi dokumen yang berhasil di-commit satu call (spec-agent-working-indicator). */
+export type CallMutation = {
+  /** Board yang tersentuh commit. */
+  boards?: string[];
+  /** Id node non-board yang terpengaruh bila diketahui (posisi tetap dari `bounds` bila ada). */
+  nodes?: string[];
+};
 
 export type ActivityCall = {
   callId: string;
@@ -128,6 +160,8 @@ export type ActivityCall = {
    * target). Dipakai viewer untuk kursor dan outline agen.
    */
   bounds?: Record<string, BoundsTuple>;
+  /** Commit dokumen yang dilakukan call ini (hanya tool tulis, bukan dry-run; spec-agent-working-indicator). */
+  mutation?: CallMutation;
   summary?: CallSummary;
   error?: { code: string; message: string };
   /** Jendela viewer pengirim (hanya call dari aplikasi: restore, pages). */
@@ -164,11 +198,54 @@ export type SelectionEvent = { seq: number; type: 'selection'; selection: DocSel
 export type DocOpenRequest = { slug: string; origin?: string };
 export type OpenTabEvent = { seq: number; type: 'openTab'; openTab: DocOpenRequest };
 
+/**
+ * Daftar peer room `slug` atau status koneksinya berubah (spec-collab-cloud story 5). `peers` = daftar
+ * penuh terkini termasuk klien kita sendiri; `connected` false = WS room putus (peer tetap, tandai redup).
+ */
+export type RoomPeer = {
+  peerId: string;
+  name: string;
+  kind: 'human' | 'agent';
+  access: 'edit' | 'view';
+  presence?: unknown;
+  /** Node yang sedang di-lock peer ini (lock advisory sync server, TTL pendek selama peer mengedit). */
+  locks?: string[];
+};
+/** `self` = peerId koneksi kita saat ini (baru tiap welcome/reconnect) — viewer memakainya untuk menandai chip sendiri. */
+export type RoomPeers = { slug: string; connected: boolean; peers: RoomPeer[]; self?: string };
+export type PeersEvent = { seq: number; type: 'peers'; peers: RoomPeers };
+
+/**
+ * Gambar file bersama `slug` (spec-room-assets): `arrived` = gambar yang tadinya belum ada kini bisa dimuat;
+ * `unshared` = gambar di perangkat ini yang tidak bisa dibagikan (`count` 0 = sudah beres).
+ */
+export type RoomAssetsChange = { slug: string; arrived?: string[]; unshared?: { count: number; reason: 'quota' | 'size' | 'rejected' } };
+export type AssetsEvent = { seq: number; type: 'assets'; assets: RoomAssetsChange };
+
+/** Presence satu peer room berubah (kursor/seleksi jarak jauh); `presence` = payload bebas yang dikirim peer. */
+export type RoomPresence = { slug: string; peerId: string; presence: unknown };
+export type PresenceEvent = { seq: number; type: 'presence'; presence: RoomPresence };
+
+/**
+ * Status sign-in cloud berubah (spec-cloud-auth story C): sign-in/out di `/viewer/auth/*` supaya
+ * semua jendela viewer memuat ulang blok Lakar Cloud. `user` hanya ada saat `signedIn`.
+ * Aditif (spec-first-run-signin task B): `reason:'expired'` menandai logout paksa karena session
+ * ditolak service (viewer: toast "session expired", bukan gate); `onboarding` mengabari jendela lain
+ * bahwa penanda onboarding berubah (`POST /viewer/onboarding` skip / sign-in selesai).
+ */
+export type CloudAuthState = {
+  signedIn: boolean;
+  user?: { id: string; email: string; name?: string; avatarUrl?: string };
+  reason?: 'expired';
+  onboarding?: 'skipped' | 'completed';
+};
+export type AuthEvent = { seq: number; type: 'auth'; auth: CloudAuthState };
+
 export type ActivityEvent = { seq: number; type: 'call'; call: ActivityCall } | { seq: number; type: 'session'; session: ActivitySession };
 type ActivityPayload = { type: 'call'; call: ActivityCall } | { type: 'session'; session: ActivitySession };
 
-/** Semua event bus: aktivitas (masuk ring) + perubahan aplikasi, seleksi, dan buka tab (tidak masuk ring). */
-export type BusEvent = ActivityEvent | ChangeEvent | SelectionEvent | OpenTabEvent;
+/** Semua event bus: aktivitas (masuk ring) + perubahan aplikasi, seleksi, buka tab, room, dan auth (tidak masuk ring). */
+export type BusEvent = ActivityEvent | ChangeEvent | SelectionEvent | OpenTabEvent | PeersEvent | PresenceEvent | AssetsEvent | AuthEvent;
 export type ActivityListener = (event: ActivityEvent) => void;
 export type BusListener = (event: BusEvent) => void;
 
@@ -211,6 +288,32 @@ export class ActivityBus {
     this.#broadcast(event);
     return event;
   }
+  /** Siarkan perubahan peer/koneksi room (story 5; tanpa ring, hanya pelanggan `subscribeAll`). */
+  peers(peers: RoomPeers): PeersEvent {
+    const clean = Object.fromEntries(Object.entries(peers).filter(([, v]) => v !== undefined)) as RoomPeers;
+    const event: PeersEvent = { seq: ++this.#seq, type: 'peers', peers: clean };
+    this.#broadcast(event);
+    return event;
+  }
+  /** Siarkan presence satu peer room (tanpa ring, hanya pelanggan `subscribeAll`). */
+  presence(presence: RoomPresence): PresenceEvent {
+    const event: PresenceEvent = { seq: ++this.#seq, type: 'presence', presence };
+    this.#broadcast(event);
+    return event;
+  }
+  /** Siarkan perubahan gambar file bersama (tanpa ring, hanya pelanggan `subscribeAll`). */
+  assets(assets: RoomAssetsChange): AssetsEvent {
+    const event: AssetsEvent = { seq: ++this.#seq, type: 'assets', assets };
+    this.#broadcast(event);
+    return event;
+  }
+  /** Siarkan perubahan status sign-in cloud (story C; tanpa ring, hanya pelanggan `subscribeAll`). */
+  auth(auth: CloudAuthState): AuthEvent {
+    const clean = Object.fromEntries(Object.entries(auth).filter(([, v]) => v !== undefined)) as CloudAuthState;
+    const event: AuthEvent = { seq: ++this.#seq, type: 'auth', auth: clean };
+    this.#broadcast(event);
+    return event;
+  }
   /** Minta viewer membuka tab dokumen (tanpa ring, hanya pelanggan `subscribeAll`). Field kosong dibuang. */
   openTab(request: DocOpenRequest): OpenTabEvent {
     const clean = Object.fromEntries(Object.entries(request).filter(([, v]) => v !== undefined)) as DocOpenRequest;
@@ -250,7 +353,7 @@ export class ActivityBus {
   }
   #broadcast(event: BusEvent): void {
     for (const [l, { all }] of [...this.#listeners]) {
-      if ((event.type === 'change' || event.type === 'selection' || event.type === 'openTab') && !all) continue;
+      if ((event.type === 'change' || event.type === 'selection' || event.type === 'openTab' || event.type === 'peers' || event.type === 'presence' || event.type === 'assets' || event.type === 'auth') && !all) continue;
       try {
         l(event);
       } catch {
@@ -266,7 +369,7 @@ export class ActivityBus {
   subscribe(l: ActivityListener): () => void {
     return this.#add(l as BusListener, false);
   }
-  /** Event aktivitas + event `change`, `selection`, dan `openTab`. */
+  /** Event aktivitas + event `change`, `selection`, `openTab`, `peers`, `presence`, `assets`, dan `auth`. */
   subscribeAll(l: BusListener): () => void {
     return this.#add(l, true);
   }
@@ -285,6 +388,7 @@ export const sessionSnapshot = (s: Session): ActivitySession => ({
   id: publicSessionId(s.id),
   ...(s.client ? { client: s.client } : {}),
   ...(s.agent ? { agent: s.agent } : {}),
+  ...(s.model ? { model: s.model } : {}),
   ...(s.activeSlug ? { activeSlug: s.activeSlug } : {}),
   createdAt: s.createdAt,
   ...(s.lastAt ? { lastAt: s.lastAt } : {}),
@@ -317,6 +421,51 @@ const ids = (v: unknown): string[] | undefined => {
   return out;
 };
 
+const uniq = (list: readonly string[]): string[] => [...new Set(list.filter((x) => x.length > 0))];
+
+/**
+ * Target commit untuk indikator "agent is working" (spec-agent-working-indicator). Dry-run dan call baca-saja tidak
+ * menghasilkan field. Posisi node tidak diduplikasi di sini: `bounds` lama tetap menjadi sumbernya bila tersedia.
+ */
+function mutationOf(tool: string, data: Record<string, unknown>): CallMutation | undefined {
+  if (data.dryRun === true) return undefined;
+  let boards: string[] = [];
+  let nodes: string[] = [];
+  switch (tool) {
+    case 'execute': {
+      boards = ids(obj(data.check)?.boards) ?? [];
+      const boardSet = new Set(boards);
+      nodes = Object.keys(obj(data.bounds) ?? {}).filter((id) => !boardSet.has(id));
+      break;
+    }
+    case 'paste':
+    case 'import_url': {
+      boards = ids(data.boards) ?? [];
+      const boardSet = new Set(boards);
+      nodes = (ids(data.created) ?? []).filter((id) => !boardSet.has(id));
+      break;
+    }
+    case 'fix_check': {
+      const applied = Array.isArray(data.applied) ? data.applied : [];
+      nodes = applied.map((x) => str(obj(x)?.nodeId)).filter((x): x is string => x !== undefined);
+      // fix_check selalu mengembalikan ringkasan board yang dicek; tanpa fix yang diterapkan bukan mutasi.
+      if (!nodes.length) return undefined;
+      boards = ids(data.boards) ?? [];
+      break;
+    }
+    case 'undo':
+    case 'redo':
+      boards = ids(data.boards) ?? [];
+      break;
+    default:
+      return undefined;
+  }
+  boards = uniq(boards);
+  nodes = uniq(nodes);
+  if (!boards.length && !nodes.length) return undefined;
+  return { ...(boards.length ? { boards } : {}), ...(nodes.length ? { nodes } : {}) };
+}
+
 /** URL untuk target Activity: host + path saja (query, fragment, dan kredensial dibuang). */
 const urlTarget = (raw: string | undefined): string | undefined => {
   if (!raw) return undefined;
@@ -339,6 +488,7 @@ function targetOf(tool: string, body: Record<string, unknown> | undefined): stri
       return str(body.boardId) ?? str(body.nodeId);
     case 'export':
     case 'export_code':
+    case 'export_svg':
       return str(body.id);
     case 'paste':
       return str(body.parentId);
@@ -359,10 +509,21 @@ function targetOf(tool: string, body: Record<string, unknown> | undefined): stri
       return str(body.nodeId) ?? str(body.pageId);
     case 'reply_to_comment':
     case 'resolve_comment':
+    case 'fix_comment':
       return str(body.threadId);
+    case 'write_prototype':
+      return str(body.name) ?? str(body.id);
+    case 'read_prototype':
+    case 'delete_prototype':
+    case 'screenshot_prototype':
+      return str(body.id);
     case 'icon_search':
     case 'photo_search':
       return str(body.query);
+    case 'set_selection': {
+      const a = body.addresses;
+      return Array.isArray(a) && typeof a[a.length - 1] === 'string' ? (a[a.length - 1] as string) : undefined;
+    }
     default:
       return undefined;
   }
@@ -384,6 +545,9 @@ function finish(call: ActivityCall, statusCode: number, json: unknown): Activity
   if (typeof data.rev === 'number') out.rev = data.rev;
   switch (call.tool) {
     case 'open_doc':
+    case 'fix_comment':
+      // fix_comment: slug hasil bisa berbeda dari dokumen aktif sesi (slug eksplisit di body) — viewer memuat
+      // ulang dokumen yang benar lewat `revChange`.
       if (str(data.slug)) out.slug = str(data.slug);
       break;
     case 'execute': {
@@ -435,8 +599,9 @@ function finish(call: ActivityCall, statusCode: number, json: unknown): Activity
     case 'list_documents':
       if (Array.isArray(data.documents)) out.nodes = data.documents.length;
       break;
-    case 'paste': {
-      // Paste agen (epic paste-vektor story 3): node baru dan board tersentuh, seperti execute.
+    case 'paste':
+    case 'import_url': {
+      // Paste/impor agen: node baru dan board tersentuh, seperti execute.
       const created = ids(data.created);
       if (created) {
         out.created = created;
@@ -446,7 +611,8 @@ function finish(call: ActivityCall, statusCode: number, json: unknown): Activity
       if (boards) out.boards = boards;
       break;
     }
-    case 'get_selection': {
+    case 'get_selection':
+    case 'set_selection': {
       // Viewer menampilkan "… read your selection: {nama}" (agen-di-canvas story 3): dokumen yang benar-benar dibaca
       // (fallback bisa berbeda dari dokumen aktif sesi), alamat primer (terakhir dipilih), dan jumlah alamat.
       if (str(data.slug)) out.slug = str(data.slug);
@@ -456,6 +622,8 @@ function finish(call: ActivityCall, statusCode: number, json: unknown): Activity
       break;
     }
   }
+  const mutation = mutationOf(call.tool, data);
+  if (mutation) out.mutation = mutation;
   if (out.summary && out.summary.error + out.summary.warning > 0) out.status = 'warning';
   return out;
 }
@@ -508,7 +676,8 @@ export function registerActivityHooks(app: FastifyInstance, { sessions, bus, hea
       description = description?.trim() || undefined;
     }
     // open_doc tanpa slug memakai dokumen fokus viewer (bila ada); dokumen baru baru diketahui di event selesai.
-    const slug = tool === 'open_doc' ? (str(body?.slug) ?? focusedSlug?.()) : session.activeSlug;
+    // fix_comment boleh membawa slug eksplisit (mailbox — agen menutup tanpa open_doc pada slug itu).
+    const slug = tool === 'open_doc' ? (str(body?.slug) ?? focusedSlug?.()) : tool === 'fix_comment' ? (str(body?.slug) ?? session.activeSlug) : session.activeSlug;
     const target = targetOf(tool, body);
     const t0 = now();
     const call: ActivityCall = {
@@ -605,6 +774,9 @@ export function registerActivityHooks(app: FastifyInstance, { sessions, bus, hea
       'cache-control': 'no-cache, no-transform',
       connection: 'keep-alive',
       'x-content-type-options': 'nosniff',
+      // Proxy anti-buffering (spec-collab-cloud): tanpa ini reverse proxy (cloudflared/nginx) menahan
+      // stream SSE — viewer di balik tunnel tak menerima event apa pun.
+      'x-accel-buffering': 'no',
     });
     const write = (event: string, data: unknown) => {
       if (!res.writableEnded) res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);

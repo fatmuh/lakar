@@ -8,7 +8,7 @@ import { callMeta, callTitle, harnessLabel, shortAgo, whoOf, type ActivityCall, 
 import { liveSessionColors, sessionColor, type AgentColor } from './agentEffects';
 import { relativeTime } from './format';
 import { useNow } from './hooks';
-import { Icon, type IconName } from './icons';
+import { HarnessMark, Icon, type IconName } from './icons';
 import { commitRow, selectionRead } from './liveChanges';
 
 const STATUS_ICON: Record<ActivityCall['status'], IconName> = { running: 'loaderCircle', done: 'circleCheck', warning: 'alert', error: 'circleX' };
@@ -126,7 +126,7 @@ function SessionCard({
     <section className={`session-card${expanded ? ' open' : ''}`}>
       <button type="button" className="session-header" aria-expanded={expanded} onClick={() => setOpen(!expanded)}>
         <span className={`harness-icon ${live ? color : 'idle'}`}>
-          <Icon name="squareTerminal" size={15} />
+          <HarnessMark client={whoOf(session)} size={15} />
         </span>
         <span className="session-info">
           <span className="session-title-row">

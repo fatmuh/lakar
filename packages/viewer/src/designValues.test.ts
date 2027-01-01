@@ -8,6 +8,8 @@ import {
   isTokenRef,
   joinHex,
   parseHex,
+  evalMath,
+  normalizeDegrees,
   parseNumber,
   parsePadding,
   parsePercent,
@@ -98,5 +100,35 @@ describe('designValues', () => {
     expect(sameValue({ a: 1, b: undefined }, { a: 1 })).toBe(true);
     expect(sameValue([1, 2], [2, 1])).toBe(false);
     expect(sameValue(1, '1')).toBe(false);
+  });
+});
+
+describe('evalMath / parseNumber dengan ekspresi (paritas Figma)', () => {
+  it('operator, kurung, minus unary, px', () => {
+    expect(evalMath('100/2')).toBe(50);
+    expect(evalMath('8*3+4')).toBe(28);
+    expect(evalMath('-(10-4)')).toBe(-6);
+    expect(evalMath('12px*2')).toBe(24);
+    expect(evalMath('2*(3+4)/7')).toBe(2);
+  });
+  it('tak valid → undefined (tanpa eval)', () => {
+    expect(evalMath('1/0')).toBeUndefined();
+    expect(evalMath('2+')).toBeUndefined();
+    expect(evalMath('(1+2')).toBeUndefined();
+    expect(evalMath('alert(1)')).toBeUndefined();
+  });
+  it('parseNumber: ekspresi dibulatkan 2 desimal dan tetap mematuhi batas', () => {
+    expect(parseNumber('10/3')).toBe(3.33);
+    expect(parseNumber('5-10', { min: 0 })).toBeUndefined();
+    expect(parseNumber('10 20')).toBeUndefined();
+  });
+});
+
+describe('normalizeDegrees', () => {
+  it('rentang −180…180', () => {
+    expect(normalizeDegrees(370)).toBe(10);
+    expect(normalizeDegrees(-190)).toBe(170);
+    expect(normalizeDegrees(180)).toBe(180);
+    expect(normalizeDegrees(-360)).toBe(0);
   });
 });

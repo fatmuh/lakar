@@ -26,12 +26,14 @@ import {
   strokeSvgSpec,
   tagResetDecls,
   textDecls,
+  textRunDecls,
   type CssDecl,
   type ParentLayout,
   type Shape,
   type SvgSpec,
 } from '@lakar/render';
 import {
+  expandBreakpoints,
   expandInstances,
   LakarError,
   visitStored,
@@ -42,10 +44,25 @@ import {
   type LakarDocument,
 } from '@lakar/schema';
 import { camelName, pascalName, words } from './names.js';
+import { animationPerspective } from './animation.js';
 
 /** Peringatan ekspor (bukan error). Pesan dalam bahasa Inggris (tampil di UI/agen); `nodeId` tidak ada untuk peringatan tingkat dokumen (token). */
 export type CodegenWarning = {
-  code: 'mesh-fill' | 'icon-glyph-missing' | 'token-var-collision' | 'instance-inlined' | 'prop-unsupported' | 'component-too-complex';
+  code:
+    | 'mesh-fill'
+    | 'icon-glyph-missing'
+    | 'token-var-collision'
+    | 'instance-inlined'
+    | 'prop-unsupported'
+    | 'component-too-complex'
+    /** Target flutter: properti tanpa padanan, dilewati. */
+    | 'flutter-unsupported'
+    /** Target flutter: dipetakan mendekati (hasil bisa berbeda dari canvas). */
+    | 'flutter-approximated'
+    /** Override teks breakpoint tidak dapat direpresentasikan media query CSS murni. */
+    | 'breakpoint-text-override'
+    /** Sebagian breakpoint tidak dapat direpresentasikan target/lingkup codegen saat ini. */
+    | 'breakpoint-partial';
   nodeId?: string;
   message: string;
 };
@@ -121,16 +138,18 @@ export type TreeCtx = {
   glyphs: Map<string, IconGlyph>;
   requested: Map<string, { lib: string; icon: string }>;
   stored: StoredIndex | undefined;
+  doc?: import('@lakar/schema').LakarDocument | undefined;
 };
 
 /** Konteks baru; `name` = nama komponen/berkas (prefiks id SVG). */
-export function makeCtx(name: string, opts: { icons?: readonly IconGlyph[] | undefined; assetBase?: string | undefined }, stored: StoredIndex | undefined, requested?: TreeCtx['requested']): TreeCtx {
+export function makeCtx(name: string, opts: { icons?: readonly IconGlyph[] | undefined; assetBase?: string | undefined }, stored: StoredIndex | undefined, requested?: TreeCtx['requested'], doc?: import('@lakar/schema').LakarDocument): TreeCtx {
   return {
     idPrefix: words(name).join('-'),
     assetBase: opts.assetBase,
     glyphs: new Map((opts.icons ?? []).map((g) => [iconKey(g.lib, g.icon), g])),
     requested: requested ?? new Map(),
     stored,
+    doc,
   };
 }
 
@@ -149,7 +168,7 @@ const warn = (e: CodeElement, w: CodegenWarning) => {
 };
 
 /** Cari node tersimpan/ter-ekspansi `id` beserta board yang memuatnya. */
-export function locate(doc: { pages: readonly { children: readonly ExpandedBoardNode[] }[] }, id: string): { board: ExpandedBoardNode; node: ExpandedBoardNode | ExpandedChildNode } | undefined {
+export function locate(doc: { pages: readonly { children: readonly (ExpandedBoardNode | ExpandedChildNode)[] }[] }, id: string): { board: ExpandedBoardNode; node: ExpandedBoardNode | ExpandedChildNode } | undefined {
   const walk = (nodes: readonly ExpandedChildNode[]): ExpandedChildNode | undefined => {
     for (const n of nodes) {
       if (n.id === id) return n;
@@ -162,6 +181,13 @@ export function locate(doc: { pages: readonly { children: readonly ExpandedBoard
   };
   for (const p of doc.pages) {
     for (const b of p.children) {
+      if (b.type !== 'board') {
+        // Node bebas (v20): board semu (tanpa clip, ukuran node) sebagai konteks; node bebas sendiri = node target.
+        const board = { type: 'board', id: b.id, name: b.name, x: 0, y: 0, width: typeof (b as { width?: unknown }).width === 'number' ? (b as { width: number }).width : 0, height: 'hug', screen: 'app', children: [b] } as unknown as ExpandedBoardNode;
+        const hit = b.id === id ? b : walk([b]);
+        if (hit) return { board, node: hit };
+        continue;
+      }
       if (b.id === id) return { board: b, node: b };
       const hit = walk(b.children);
       if (hit) return { board: b, node: hit };
@@ -188,11 +214,11 @@ export function unpositioned(n: ExpandedChildNode): ExpandedChildNode {
 
 /** Bangun pohon kode untuk board atau node `opts.nodeId`. Node tidak ada → `NOT_FOUND`. */
 export function buildTree(doc: LakarDocument, opts: TreeOptions, warnings: CodegenWarning[], requested?: TreeCtx['requested']): CodeTree {
-  const expanded = expandInstances(doc);
+  const expanded = expandBreakpoints(expandInstances(doc));
   const hit = locate(expanded, opts.nodeId);
   if (!hit) throw new LakarError('NOT_FOUND', `node ${opts.nodeId} tidak ada`, { hint: 'nodeId harus id board atau node anak di dokumen ini' });
   const name = pascalName(opts.componentName ?? hit.node.name);
-  const ctx = makeCtx(name, opts, storedIndex(doc), requested);
+  const ctx = makeCtx(name, opts, storedIndex(doc), requested, doc);
   let root: CodeElement;
   if (hit.node.type === 'board') {
     const b = hit.node;
@@ -283,10 +309,26 @@ export function nodeElement(ctx: TreeCtx, n: ExpandedChildNode, parent: ParentLa
       e.children = childElements(ctx, n.children, frameLayout(n), n.scrollY ?? 0, n.gap);
       break;
     }
-    case 'text':
+    case 'text': {
       e.decls.push(...textDecls(n, fontFamilyCss(n.family ?? DEFAULT_FONT.family) ?? DEFAULT_FONT.family));
-      e.children = [{ kind: 'text', text: n.content }];
+      const runs = n.runs;
+      if (!runs?.length) {
+        e.children = [{ kind: 'text', text: n.content }];
+        break;
+      }
+      // v15: rentang bergaya menjadi <span> (kelas sendiri di CSS module / kelas tailwind).
+      const kids: CodeNode[] = [];
+      let pos = 0;
+      for (const run of runs) {
+        if (run.start > pos) kids.push({ kind: 'text', text: n.content.slice(pos, run.start) });
+        const fam = run.style.family !== undefined ? fontFamilyCss(run.style.family) : undefined;
+        kids.push(el('span', `${camelName(n.name, 'text')}Run`, n.id, textRunDecls(run.style, fam), [{ kind: 'text', text: n.content.slice(run.start, run.start + run.length) }]));
+        pos = run.start + run.length;
+      }
+      if (pos < n.content.length) kids.push({ kind: 'text', text: n.content.slice(pos) });
+      e.children = kids;
       break;
+    }
     case 'rect':
       e.decls.push(['position', 'relative']);
       paintBox(ctx, e, n, radiusCss(n.radius));
@@ -316,7 +358,8 @@ export function nodeElement(ctx: TreeCtx, n: ExpandedChildNode, parent: ParentLa
       break;
     }
   }
-  e.decls.push(...childLayoutDecls(n, parent, { negativeGap }), ...effectDecls(n, scrollY, filters));
+  e.decls.push(...childLayoutDecls(n, parent, { negativeGap }), ...effectDecls(n, scrollY, filters, animationPerspective(ctx.doc!, n as never)));
+  if (n.animations?.length && !e.attrs.some(([k]) => k === 'data-lakar-id')) e.attrs.push(['data-lakar-id', n.id]);
   e.decls = mergeDecls(e.decls);
   const mark = instanceMark(ctx, n);
   if (mark) e.instance = mark;

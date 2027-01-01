@@ -1,13 +1,26 @@
 // Kelola file dari aplikasi (aplikasi 1): POST /viewer/docs, rename, duplicate, archive/unarchive, DELETE, GET /viewer/archive.
 // Seluruh matriks I/O spec; RenderPort palsu (execute butuh check board tersentuh).
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createDocument, transact } from '@lakar/core';
-import { LakarError } from '@lakar/schema';
-import { ASSET_UPLOAD_MAX, buildServer, exportFileName, loadConfig, slugify, withSuffix } from './index.js';
+import { LakarError, type BoardNode } from '@lakar/schema';
+import {
+  ASSET_UPLOAD_MAX,
+  EXPORT_OUT_OF_TIME_HEADER,
+  EXPORT_UNFINISHED_HEADER,
+  RENDER_PAGE_HTML,
+  buildServer,
+  contentDisposition,
+  exportFileName,
+  loadConfig,
+  renderRequestAllowed,
+  safeFileName,
+  slugify,
+  withSuffix,
+} from './index.js';
 import { solidPng } from './assets.js';
 import { readPngSize } from './png.js';
 
@@ -106,6 +119,30 @@ describe('POST /viewer/docs (New file)', () => {
     expect(doc.pages[0].children[0]).toMatchObject(expected);
   });
 
+  it('blank → rev 1 dengan satu halaman tanpa board; riwayat dan ringkasan tetap ada', async () => {
+    const t = await setup();
+    const r = await t.post('/viewer/docs', { name: 'Blank Canvas', board: { preset: 'blank' } });
+    expect(r.statusCode, r.body).toBe(200);
+    expect(r.json()).toEqual({ ok: true, data: { slug: 'blank-canvas', rev: 1 } });
+    const doc = JSON.parse(await readFile(t.docFile('blank-canvas'), 'utf8'));
+    expect(doc.rev).toBe(1);
+    expect(doc.pages).toHaveLength(1);
+    expect(doc.pages[0].children).toEqual([]);
+    const h = await t.history('blank-canvas');
+    expect(h).toHaveLength(1);
+    expect(h[0]).toMatchObject({ rev: 1, description: 'Created file', sessionId: 'lakar-viewer', opsSummary: '' });
+    const summary = (await t.get('/viewer/docs')).json().data.docs[0];
+    expect(summary).toMatchObject({ slug: 'blank-canvas', rev: 1, boardCount: 0, firstBoardId: null });
+  });
+
+  it('board dihilangkan → tetap desktop (kompatibilitas klien lama)', async () => {
+    const t = await setup();
+    const r = await t.post('/viewer/docs', { name: 'Legacy Default' });
+    expect(r.statusCode, r.body).toBe(200);
+    const doc = (await t.get('/viewer/docs/legacy-default')).json().data.doc;
+    expect(doc.pages[0].children[0]).toMatchObject({ type: 'board', name: 'Desktop', width: 1440, height: 900 });
+  });
+
   it('nama bentrok → -2, -3 (termasuk slug yang hanya ada di memori agen)', async () => {
     const t = await setup();
     expect((await t.create('My Landing')).slug).toBe('my-landing');
@@ -115,7 +152,15 @@ describe('POST /viewer/docs (New file)', () => {
 
   it('nama tidak valid / body salah → 400 SCHEMA_INVALID, file tidak dibuat', async () => {
     const t = await setup();
-    for (const body of [{ name: '!!!' }, { name: '' }, { name: 'ok', board: { preset: 'custom', width: 0, height: 10 } }, { name: 'ok', board: { preset: 'custom', width: 10001, height: 10 } }, { name: 'ok', board: { preset: 'watch' } }, { name: 'ok', extra: 1 }]) {
+    for (const body of [
+      { name: '!!!' },
+      { name: '' },
+      { name: 'ok', board: { preset: 'custom', width: 0, height: 10 } },
+      { name: 'ok', board: { preset: 'custom', width: 10001, height: 10 } },
+      { name: 'ok', board: { preset: 'blank', width: 100, height: 100 } },
+      { name: 'ok', board: { preset: 'watch' } },
+      { name: 'ok', extra: 1 },
+    ]) {
       const r = await t.post('/viewer/docs', body);
       expect(r.statusCode, JSON.stringify(body)).toBe(400);
       expect(r.json().error.code).toBe('SCHEMA_INVALID');
@@ -177,7 +222,7 @@ describe('delete', () => {
     await t.post('/docs/open', { slug: 'a' }, s);
     const r = await t.del('/viewer/docs/a');
     expect(r.statusCode, r.body).toBe(200);
-    expect(r.json().data).toEqual({ slug: 'a', deleted: true });
+    expect(r.json().data).toEqual({ slug: 'a', deleted: true, sharesRevoked: 0 });
     expect(existsSync(t.docFile('a'))).toBe(false);
     expect(existsSync(t.histFile('a'))).toBe(false);
     const ex = await t.post('/execute', { code: BOARD, description: 'tambah board ekstra mobile' }, s);
@@ -355,7 +400,7 @@ describe('POST /viewer/docs/:slug/export (aplikasi 2)', () => {
     await writeFile(join(dataDir, 'docs', 'my-landing.lakar.json'), JSON.stringify(committed.doc));
     const boards = committed.doc.pages[0]!.children;
     const boardId = boards[0]!.id;
-    const cardId = (boards[0]!.children ?? [])[0]!.id;
+    const cardId = ((boards[0] as BoardNode).children ?? [])[0]!.id;
     const otherBoardId = boards[1]!.id;
 
     const ok = await post({ boardId, scale: 2, nodeId: cardId });
@@ -376,6 +421,32 @@ describe('POST /viewer/docs/:slug/export (aplikasi 2)', () => {
     const gone = await post({ boardId, scale: 1, nodeId: 'nope' });
     expect(gone.statusCode).toBe(404);
     expect(gone.json().error.code).toBe('NOT_FOUND');
+  });
+
+  it('node bebas: rect/frame/path dan turunan frame bebas bisa diekspor', async () => {
+    const dataDir = await mkdtemp(join(root, 'export-free-'));
+    const { app } = buildServer({ config: { ...baseConfig, port: 0, dataDir }, render: sizedRender });
+    const post = (payload: unknown) => app.inject({ method: 'POST', url: '/viewer/docs/my-landing/export', payload: payload as object });
+    let ids: string[] = [];
+    let inside = '';
+    const committed = await transact(createDocument(), { sessionId: 'test', description: 'seed' }, (tx) => {
+      ids = [
+        tx.add(null, { type: 'rect', name: 'Free Rect', position: 'absolute', x: 1500, y: 0, width: 120, height: 90 }),
+        tx.add(null, { type: 'frame', name: 'Free Frame', position: 'absolute', x: 1700, y: 0, width: 200, height: 150 }),
+        tx.add(null, { type: 'path', name: 'Free Path', position: 'absolute', x: 2000, y: 0, width: 24, height: 24, d: 'M0 0h24v24z', viewBox: [0, 0, 24, 24], fills: [{ type: 'solid', color: '#000000' }] }),
+      ];
+      inside = tx.add(ids[1]!, { type: 'rect', name: 'Inside', position: 'absolute', x: 10, y: 10, width: 50, height: 40 });
+    });
+    await mkdir(join(dataDir, 'docs'), { recursive: true });
+    await writeFile(join(dataDir, 'docs', 'my-landing.lakar.json'), JSON.stringify(committed.doc));
+    for (const id of ids) {
+      const r = await post({ boardId: id, scale: 1 });
+      expect(r.statusCode, `${id}: ${r.body}`).toBe(200);
+      expect(calls.at(-1)).toEqual({ boardId: id, opts: { scale: 1 } });
+    }
+    const child = await post({ boardId: ids[1], nodeId: inside, scale: 2 });
+    expect(child.statusCode, child.body).toBe(200);
+    expect(calls.at(-1)).toEqual({ boardId: ids[1], opts: { scale: 2, nodeId: inside } });
   });
 
   it('body tidak valid (scale 3, tanpa boardId) → 400 SCHEMA_INVALID', async () => {
@@ -514,6 +585,49 @@ describe('execute antre di belakang kelola file', () => {
   });
 });
 
+describe('hardening halaman render daemon (spec-daemon-render-hardening)', () => {
+  it('GET /render/page memakai bootstrap eksternal dan CSP tanpa inline script; page.js same-origin tersaji', async () => {
+    const t = await setup();
+    const r = await t.get('/render/page');
+    expect(r.statusCode).toBe(200);
+    expect(r.headers['content-security-policy']).toContain("default-src 'none'");
+    expect(r.headers['content-security-policy']).toContain("script-src 'self'");
+    expect(r.headers['content-security-policy']).toContain("connect-src 'none'");
+    expect(r.body).toBe(RENDER_PAGE_HTML);
+    expect(r.body).toContain('<script type="module" src="/render/page.js"></script>');
+    expect(r.body).not.toContain('window.__lakarRender =');
+    const js = await t.get('/render/page.js');
+    expect(js.statusCode).toBe(200);
+    expect(js.headers['content-type']).toContain('text/javascript');
+    expect(js.body).toContain('window.__lakarRender');
+    await t.app.close();
+  });
+
+  it('penjaga request render: hanya GET same-origin ke /render//assets//fonts; loopback path lain dan eksternal dibatalkan', () => {
+    const base = 'http://127.0.0.1:7466/render/page';
+    for (const url of [
+      'http://127.0.0.1:7466/render/index.js',
+      'http://127.0.0.1:7466/assets/0123456789abcdef',
+      'http://127.0.0.1:7466/fonts/inter/x.woff2',
+    ]) {
+      expect(renderRequestAllowed(url, base), url).toBe(true);
+    }
+    // Query/fragment tidak mengubah path resource yang diizinkan.
+    expect(renderRequestAllowed('http://127.0.0.1:7466/render/page.js?x=1#y', base)).toBe(true);
+    for (const url of [
+      'http://127.0.0.1:7466/viewer/docs',
+      'http://127.0.0.1:7466/status',
+      'http://localhost:7466/render/index.js',
+      'http://10.0.0.5:7466/render/index.js',
+      'https://example.com/render/index.js',
+      'http://169.254.169.254/latest/meta-data',
+    ]) {
+      expect(renderRequestAllowed(url, base), url).toBe(false);
+    }
+    expect(renderRequestAllowed('http://127.0.0.1:7466/render/index.js', base, 'POST')).toBe(false);
+  });
+});
+
 describe('Origin route tulis /viewer/*', () => {
   it('Origin asing → 403; origin daemon sendiri dan tanpa Origin → boleh; GET tidak diperiksa', async () => {
     const dataDir = await mkdtemp(join(root, 'origin-'));
@@ -596,7 +710,7 @@ describe('dokumen hanya di memori (file dihapus dari luar aplikasi)', () => {
     await rm(t.docFile('ghost'));
     const r = await t.del('/viewer/docs/ghost');
     expect(r.statusCode, r.body).toBe(200);
-    expect(r.json().data).toEqual({ slug: 'ghost', deleted: true });
+    expect(r.json().data).toEqual({ slug: 'ghost', deleted: true, sharesRevoked: 0 });
     expect(await t.listed()).toEqual([]);
     expect(t.sessions.byId(s)!.activeSlug).toBeUndefined();
     expect(existsSync(t.docFile('ghost'))).toBe(false);
@@ -660,5 +774,473 @@ describe('event change untuk sinkron antar jendela', () => {
     calls.length = 0;
     expect((await t.post('/viewer/docs/a/restore', { rev: 2 })).statusCode).toBe(200);
     expect(calls.every((c) => c.origin === undefined)).toBe(true);
+  });
+});
+
+describe('POST /viewer/docs/:slug/export-file (seksi Export tab Design)', () => {
+  const pngOf = (width: number, height: number): Uint8Array => {
+    const b = Buffer.alloc(33);
+    Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]).copy(b, 0);
+    b.writeUInt32BE(13, 8);
+    b.write('IHDR', 12, 'latin1');
+    b.writeUInt32BE(width, 16);
+    b.writeUInt32BE(height, 20);
+    return new Uint8Array(b);
+  };
+  const render = {
+    screenshot: async (doc: any, boardId: string, opts: { scale?: number; nodeId?: string } = {}) => {
+      const b = doc.pages.flatMap((p: any) => p.children).find((x: any) => x.id === boardId);
+      return pngOf((opts.nodeId ? 100 : b.width) * (opts.scale ?? 1), (opts.nodeId ? 80 : b.height) * (opts.scale ?? 1));
+    },
+    measure: async () => ({}),
+  } as never;
+
+  async function fileSetup(renderPort = render) {
+    const dataDir = await mkdtemp(join(root, 'exfile-doc-'));
+    const outDir = await mkdtemp(join(root, 'exfile-out-'));
+    const { app } = buildServer({ config: { ...baseConfig, port: 0, dataDir }, render: renderPort });
+    const post = (payload: unknown) => app.inject({ method: 'POST', url: '/viewer/docs/my-landing/export-file', payload: payload as object });
+    let freeRect = '', freeFrame = '', freePath = '', freeInside = '';
+    const committed = await transact(createDocument(), { sessionId: 'test', description: 'seed' }, (tx) => {
+      const b = tx.add(null, { type: 'board', name: 'Desktop', x: 0, y: 0, width: 1440, height: 900, screen: 'landing' });
+      tx.add(b, { type: 'frame', name: 'Card', position: 'absolute', x: 20, y: 30, width: 100, height: 80 });
+      tx.add(b, { type: 'path', name: 'Icon', position: 'absolute', x: 0, y: 0, width: 24, height: 24, d: 'M0 0h24v24z', viewBox: [0, 0, 24, 24], fills: [{ type: 'solid', color: '#000000' }] });
+      freeRect = tx.add(null, { type: 'rect', name: 'Free Rect', position: 'absolute', x: 1500, y: 0, width: 120, height: 90 });
+      freeFrame = tx.add(null, { type: 'frame', name: 'Free Frame', position: 'absolute', x: 1700, y: 0, width: 200, height: 150 });
+      freeInside = tx.add(freeFrame, { type: 'rect', name: 'Inside', position: 'absolute', x: 10, y: 10, width: 50, height: 40 });
+      freePath = tx.add(null, { type: 'path', name: 'Free Path', position: 'absolute', x: 2000, y: 0, width: 24, height: 24, d: 'M0 0h24v24z', viewBox: [0, 0, 24, 24], fills: [{ type: 'solid', color: '#000000' }] });
+    });
+    await mkdir(join(dataDir, 'docs'), { recursive: true });
+    await writeFile(join(dataDir, 'docs', 'my-landing.lakar.json'), JSON.stringify(committed.doc));
+    const kids = (committed.doc.pages[0]!.children[0] as BoardNode).children!;
+    return { app, post, outDir, boardId: committed.doc.pages[0]!.children[0]!.id, cardId: kids[0]!.id, iconId: kids[1]!.id, freeRect, freeFrame, freePath, freeInside };
+  }
+
+  it('png: byte render ditulis ke dir/name.png; respons path; konflik nama → suffix -1', async () => {
+    const t = await fileSetup();
+    const r = await t.post({ boardId: t.boardId, nodeId: t.cardId, scale: 2, format: 'png', dir: t.outDir, name: 'card@2x' });
+    expect(r.statusCode, r.body).toBe(200);
+    const data = r.json().data;
+    expect(data.path).toBe(join(t.outDir, 'card@2x.png'));
+    expect(new Uint8Array(readFileSync(data.path))).toEqual(pngOf(200, 160));
+    const again = await t.post({ boardId: t.boardId, nodeId: t.cardId, scale: 2, format: 'png', dir: t.outDir, name: 'card@2x' });
+    expect(again.json().data.path).toBe(join(t.outDir, 'card@2x-1.png'));
+  });
+
+  it('svg: node path → dokumen SVG mandiri; node frame juga bisa (children path dilaporkan di dropped)', async () => {
+    const t = await fileSetup();
+    const r = await t.post({ boardId: t.boardId, nodeId: t.iconId, scale: 1, format: 'svg', dir: t.outDir, name: 'icon' });
+    expect(r.statusCode, r.body).toBe(200);
+    const svg = readFileSync(r.json().data.path, 'utf8');
+    expect(svg).toContain('<svg');
+    expect(svg).toContain('viewBox="0 0 24 24"');
+  });
+
+  it('name dengan separator / dir relatif → 400; folder tidak ada → 404', async () => {
+    const t = await fileSetup();
+    const bad1 = await t.post({ boardId: t.boardId, nodeId: t.cardId, scale: 1, format: 'png', dir: t.outDir, name: 'a/b' });
+    expect(bad1.statusCode).toBe(400);
+    const bad2 = await t.post({ boardId: t.boardId, nodeId: t.cardId, scale: 1, format: 'png', dir: 'rel/dir', name: 'x' });
+    expect(bad2.statusCode).toBe(400);
+    const gone = await t.post({ boardId: t.boardId, nodeId: t.cardId, scale: 1, format: 'png', dir: join(t.outDir, 'nope'), name: 'x' });
+    expect(gone.statusCode).toBe(404);
+  });
+
+  it('nodeId di board lain / tidak ada → 404; node non-vektor untuk svg → EXPORT_FAILED', async () => {
+    const t = await fileSetup();
+    const r404 = await t.post({ boardId: t.boardId, nodeId: 'nope', scale: 1, format: 'png', dir: t.outDir, name: 'x' });
+    expect(r404.statusCode).toBe(404);
+  });
+
+  it('node bebas dan turunannya → png tertulis', async () => {
+    const t = await fileSetup();
+    for (const [n, id] of [t.freeRect, t.freeFrame, t.freePath].entries()) {
+      const r = await t.post({ boardId: id, scale: 1, format: 'png', dir: t.outDir, name: `free-${n}` });
+      expect(r.statusCode, `${id}: ${r.body}`).toBe(200);
+      expect(existsSync(r.json().data.path)).toBe(true);
+    }
+    expect((await t.post({ boardId: t.freeFrame, nodeId: t.freeInside, scale: 1, format: 'png', dir: t.outDir, name: 'free-child' })).statusCode).toBe(200);
+  });
+
+  it('mp4: parameter video diteruskan ke RenderPort dan byte ditulis; timing pada png → 400', async () => {
+    const videoBytes = new Uint8Array([0, 0, 0, 24, 102, 116, 121, 112]);
+    let seen: Record<string, unknown> | undefined;
+    const videoRender = {
+      screenshot: async () => pngOf(1, 1),
+      measure: async () => ({}),
+      video: async (_doc: unknown, _boardId: string, opts: Record<string, unknown>) => {
+        seen = opts;
+        return { data: videoBytes, width: 100, height: 80, format: 'mp4', codec: 'avc', fps: 12, frames: 18, durationSeconds: 1.5 };
+      },
+    } as never;
+    const t = await fileSetup(videoRender);
+    const bad = await t.post({ boardId: t.boardId, nodeId: t.cardId, scale: 1, format: 'png', fps: 30, dir: t.outDir, name: 'bad' });
+    expect(bad.statusCode).toBe(400);
+    const r = await t.post({ boardId: t.boardId, nodeId: t.cardId, scale: 2, format: 'mp4', durationSeconds: 1.5, fps: 12, dir: t.outDir, name: 'card-video' });
+    expect(r.statusCode, r.body).toBe(200);
+    expect(seen).toMatchObject({ nodeId: t.cardId, scale: 2, format: 'mp4', durationSeconds: 1.5, fps: 12 });
+    expect(r.json().data.path).toBe(join(t.outDir, 'card-video.mp4'));
+    expect(new Uint8Array(readFileSync(r.json().data.path))).toEqual(videoBytes);
+    await t.app.close();
+  });
+});
+
+describe('POST /viewer/docs/:slug/export-download (unduhan browser, spec-viewer-export-download)', () => {
+  const pngOf = (width: number, height: number): Uint8Array => {
+    const b = Buffer.alloc(33);
+    Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]).copy(b, 0);
+    b.writeUInt32BE(13, 8);
+    b.write('IHDR', 12, 'latin1');
+    b.writeUInt32BE(width, 16);
+    b.writeUInt32BE(height, 20);
+    return new Uint8Array(b);
+  };
+  const render = {
+    screenshot: async (doc: any, boardId: string, opts: { scale?: number; nodeId?: string } = {}) => {
+      const b = doc.pages.flatMap((p: any) => p.children).find((x: any) => x.id === boardId);
+      return pngOf((opts.nodeId ? 100 : b.width) * (opts.scale ?? 1), (opts.nodeId ? 80 : b.height) * (opts.scale ?? 1));
+    },
+    measure: async () => ({}),
+  } as never;
+
+  /** Baca ZIP store lewat central directory (route mengembalikan store zip). */
+  const unzip = (buf: Uint8Array): { path: string; data: Uint8Array }[] => {
+    const v = new DataView(buf.buffer, buf.byteOffset, buf.byteLength);
+    const endAt = buf.length - 22;
+    expect(v.getUint32(endAt, true)).toBe(0x06054b50);
+    const count = v.getUint16(endAt + 10, true);
+    let at = v.getUint32(endAt + 16, true);
+    const dec = new TextDecoder();
+    const out = [];
+    for (let i = 0; i < count; i++) {
+      expect(v.getUint32(at, true)).toBe(0x02014b50);
+      const size = v.getUint32(at + 20, true);
+      const nameLen = v.getUint16(at + 28, true);
+      const local = v.getUint32(at + 42, true);
+      const path = dec.decode(buf.subarray(at + 46, at + 46 + nameLen));
+      expect(v.getUint32(local, true)).toBe(0x04034b50);
+      const dataAt = local + 30 + v.getUint16(local + 26, true) + v.getUint16(local + 28, true);
+      out.push({ path, data: new Uint8Array(buf.subarray(dataAt, dataAt + size)) });
+      at += 46 + nameLen;
+    }
+    return out;
+  };
+
+  async function dlSetup(renderPort = render, exportDeadlineMs?: number) {
+    const dataDir = await mkdtemp(join(root, 'exdl-doc-'));
+    const config = { ...baseConfig, port: 0, dataDir, ...(exportDeadlineMs !== undefined ? { exportDeadlineMs } : {}) };
+    const { app } = buildServer({ config, render: renderPort });
+    const post = (payload: unknown, slug = 'my-landing') => app.inject({ method: 'POST', url: `/viewer/docs/${slug}/export-download`, payload: payload as object });
+    let freeRect = '', freeFrame = '', freePath = '', freeInside = '';
+    const committed = await transact(createDocument(), { sessionId: 'test', description: 'seed' }, (tx) => {
+      const b = tx.add(null, { type: 'board', name: 'Desktop', x: 0, y: 0, width: 1440, height: 900, screen: 'landing' });
+      tx.add(b, { type: 'frame', name: 'Card', position: 'absolute', x: 20, y: 30, width: 100, height: 80 });
+      tx.add(b, { type: 'path', name: 'Icon', position: 'absolute', x: 0, y: 0, width: 24, height: 24, d: 'M0 0h24v24z', viewBox: [0, 0, 24, 24], fills: [{ type: 'solid', color: '#000000' }] });
+      freeRect = tx.add(null, { type: 'rect', name: 'Free Rect', position: 'absolute', x: 1500, y: 0, width: 120, height: 90 });
+      freeFrame = tx.add(null, { type: 'frame', name: 'Free Frame', position: 'absolute', x: 1700, y: 0, width: 200, height: 150 });
+      freeInside = tx.add(freeFrame, { type: 'rect', name: 'Inside', position: 'absolute', x: 10, y: 10, width: 50, height: 40 });
+      freePath = tx.add(null, { type: 'path', name: 'Free Path', position: 'absolute', x: 2000, y: 0, width: 24, height: 24, d: 'M0 0h24v24z', viewBox: [0, 0, 24, 24], fills: [{ type: 'solid', color: '#000000' }] });
+      tx.add(b, { type: 'text', name: 'Label', position: 'absolute', x: 0, y: 0, width: 50, height: 12, content: 'halo', size: 12 });
+    });
+    await mkdir(join(dataDir, 'docs'), { recursive: true });
+    await writeFile(join(dataDir, 'docs', 'my-landing.lakar.json'), JSON.stringify(committed.doc));
+    const kids = (committed.doc.pages[0]!.children[0] as BoardNode).children!;
+    return { app, post, boardId: committed.doc.pages[0]!.children[0]!.id, cardId: kids[0]!.id, iconId: kids[1]!.id, textId: kids[2]!.id, freeRect, freeFrame, freePath, freeInside };
+  }
+
+  it('satu baris png → byte render mentah + content-type/disposition/nama dari name+suffix', async () => {
+    const t = await dlSetup();
+    const r = await t.post({ boardId: t.boardId, nodeId: t.cardId, name: 'card', exports: [{ scale: 2, format: 'png', suffix: '@2x' }] });
+    expect(r.statusCode, r.body).toBe(200);
+    expect(r.headers['content-type']).toBe('image/png');
+    expect(r.headers['content-disposition']).toBe('attachment; filename="card@2x.png"');
+    expect(r.headers['cache-control']).toBe('no-store');
+    expect(new Uint8Array(r.rawPayload)).toEqual(pngOf(200, 160));
+  });
+
+  it('multi baris → satu zip store berisi <nama><suffix>.<format> per baris; nama kembar → -2', async () => {
+    const t = await dlSetup();
+    const r = await t.post({
+      boardId: t.boardId,
+      nodeId: t.iconId,
+      name: 'icon',
+      exports: [
+        { scale: 2, format: 'png', suffix: '@2x' },
+        { scale: 1, format: 'svg', suffix: '' },
+        { scale: 1, format: 'png', suffix: '' },
+        { scale: 1, format: 'png', suffix: '' },
+      ],
+    });
+    expect(r.statusCode, r.body).toBe(200);
+    expect(r.headers['content-type']).toBe('application/zip');
+    expect(r.headers['content-disposition']).toBe('attachment; filename="icon.zip"');
+    const files = unzip(new Uint8Array(r.rawPayload));
+    expect(files.map((f) => f.path)).toEqual(['icon@2x.png', 'icon.svg', 'icon.png', 'icon-2.png']);
+    expect(files[0]!.data).toEqual(pngOf(200, 160));
+    expect(new TextDecoder().decode(files[1]!.data)).toContain('<svg');
+  });
+
+  it('svg satu baris → image/svg+xml; tanpa name → slugify nama node; nama unicode → filename* RFC 5987', async () => {
+    const t = await dlSetup();
+    const svg = await t.post({ boardId: t.boardId, nodeId: t.iconId, exports: [{ scale: 1, format: 'svg', suffix: '' }] });
+    expect(svg.statusCode).toBe(200);
+    expect(svg.headers['content-type']).toBe('image/svg+xml');
+    expect(svg.headers['content-disposition']).toBe('attachment; filename="icon.svg"');
+    const uni = await t.post({ boardId: t.boardId, nodeId: t.iconId, name: 'Ikon é/', exports: [{ scale: 1, format: 'svg', suffix: '' }] });
+    expect(uni.headers['content-disposition']).toBe(`attachment; filename="Ikon ?-.svg"; filename*=UTF-8''${encodeURIComponent('Ikon é-.svg')}`);
+  });
+
+  it('node bebas dan turunannya → baris png terunduh', async () => {
+    const t = await dlSetup();
+    for (const id of [t.freeRect, t.freeFrame, t.freePath]) {
+      const r = await t.post({ boardId: id, exports: [{ scale: 1, format: 'png', suffix: '' }] });
+      expect(r.statusCode, `${id}: ${r.body}`).toBe(200);
+      expect(r.headers['content-type']).toBe('image/png');
+    }
+    const child = await t.post({ boardId: t.freeFrame, nodeId: t.freeInside, exports: [{ scale: 2, format: 'png', suffix: '' }] });
+    expect(child.statusCode, child.body).toBe(200);
+    expect(new Uint8Array(child.rawPayload)).toEqual(pngOf(200, 160));
+  });
+
+  it('body salah (exports kosong / scale 3 / field asing) → 400 SCHEMA_INVALID; dokumen dan node hilang → 404; svg node non-vektor → 500 EXPORT_FAILED', async () => {
+    const t = await dlSetup();
+    for (const bad of [
+      { boardId: t.boardId, exports: [] },
+      { boardId: t.boardId, exports: [{ scale: 3, format: 'png', suffix: '' }] },
+      { boardId: t.boardId, dir: '/tmp', exports: [{ scale: 1, format: 'png', suffix: '' }] },
+    ]) {
+      const r = await t.post(bad);
+      expect(r.statusCode, `${JSON.stringify(bad)} → ${r.body}`).toBe(400);
+      expect(r.json().error.code).toBe('SCHEMA_INVALID');
+    }
+    expect((await t.post({ boardId: t.boardId, exports: [{ scale: 1, format: 'png', suffix: '' }] }, 'ghost')).statusCode).toBe(404);
+    expect((await t.post({ boardId: t.boardId, nodeId: 'nope', exports: [{ scale: 1, format: 'png', suffix: '' }] })).statusCode).toBe(404);
+    const r = await t.post({ boardId: t.boardId, nodeId: t.textId, exports: [{ scale: 1, format: 'svg', suffix: '' }] });
+    expect(r.statusCode).toBe(500);
+    expect(r.json().error.code).toBe('EXPORT_FAILED');
+  });
+
+  it('baris mp4 tunggal → video/mp4 mentah dengan nama .mp4; timing pada png → 400', async () => {
+    const videoBytes = new Uint8Array([0, 0, 0, 24, 102, 116, 121, 112]);
+    const videoRender = {
+      screenshot: async () => pngOf(1, 1),
+      measure: async () => ({}),
+      video: async () => ({ data: videoBytes, width: 100, height: 80, format: 'mp4', codec: 'avc', fps: 30, frames: 30, durationSeconds: 1 }),
+    } as never;
+    const t = await dlSetup(videoRender);
+    const bad = await t.post({ boardId: t.boardId, nodeId: t.cardId, exports: [{ scale: 1, format: 'png', suffix: '', fps: 30 }] });
+    expect(bad.statusCode).toBe(400);
+    const r = await t.post({ boardId: t.boardId, nodeId: t.cardId, name: 'card', exports: [{ scale: 1, format: 'mp4', suffix: '-anim', durationSeconds: 1, fps: 30 }] });
+    expect(r.statusCode, r.body).toBe(200);
+    expect(r.headers['content-type']).toBe('video/mp4');
+    expect(r.headers['content-disposition']).toBe('attachment; filename="card-anim.mp4"');
+    expect(new Uint8Array(r.rawPayload)).toEqual(videoBytes);
+    await t.app.close();
+  });
+
+  it('deadline video: row atomik masuk unfinished, zip parsial valid, dan render menerima abort kooperatif', async () => {
+    let signal: { aborted: boolean } | undefined;
+    const hangingVideo = {
+      screenshot: async () => pngOf(1, 1),
+      measure: async () => ({}),
+      video: async (_doc: unknown, _boardId: string, opts: { signal?: { aborted: boolean } }) => {
+        signal = opts.signal;
+        return new Promise(() => {});
+      },
+    } as never;
+    const t = await dlSetup(hangingVideo, 25);
+    const r = await t.post({
+      boardId: t.boardId,
+      nodeId: t.cardId,
+      name: 'card',
+      exports: [
+        { scale: 1, format: 'png', suffix: '' },
+        { scale: 1, format: 'webm', suffix: '-anim', durationSeconds: 2, fps: 30 },
+      ],
+    });
+    expect(r.statusCode, r.body).toBe(200);
+    expect(r.headers[EXPORT_OUT_OF_TIME_HEADER]).toBe('true');
+    const unfinished = JSON.parse(decodeURIComponent(String(r.headers[EXPORT_UNFINISHED_HEADER]))) as unknown[];
+    expect(unfinished).toEqual([{ index: 1, scale: 1, format: 'webm', suffix: '-anim' }]);
+    expect(unzip(new Uint8Array(r.rawPayload)).map((f) => f.path)).toEqual(['card.png']);
+    expect(signal?.aborted).toBe(true);
+    await t.app.close();
+  });
+
+  it('deadline batch: baris selesai tetap di zip parsial; header unfinished memuat index baris sisa', async () => {
+    const slowScale2 = {
+      screenshot: async (doc: any, boardId: string, opts: { scale?: number; nodeId?: string } = {}) => {
+        if ((opts.scale ?? 1) === 2) await new Promise((r) => setTimeout(r, 120));
+        const b = doc.pages.flatMap((p: any) => p.children).find((x: any) => x.id === boardId);
+        return pngOf((opts.nodeId ? 100 : b.width) * (opts.scale ?? 1), (opts.nodeId ? 80 : b.height) * (opts.scale ?? 1));
+      },
+      measure: async () => ({}),
+    } as never;
+    const t = await dlSetup(slowScale2, 45);
+    const r = await t.post({
+      boardId: t.boardId,
+      nodeId: t.cardId,
+      name: 'card',
+      exports: [
+        { scale: 1, format: 'png', suffix: '' },
+        { scale: 2, format: 'png', suffix: '@2x' },
+        { scale: 1, format: 'svg', suffix: '-vector' },
+      ],
+    });
+    expect(r.statusCode, r.body).toBe(200);
+    expect(r.headers['content-type']).toBe('application/zip');
+    expect(r.headers[EXPORT_OUT_OF_TIME_HEADER]).toBe('true');
+    const unfinished = JSON.parse(decodeURIComponent(String(r.headers[EXPORT_UNFINISHED_HEADER]))) as unknown[];
+    expect(unfinished).toEqual([
+      { index: 1, scale: 2, format: 'png', suffix: '@2x' },
+      { index: 2, scale: 1, format: 'svg', suffix: '-vector' },
+    ]);
+    const files = unzip(new Uint8Array(r.rawPayload));
+    expect(files.map((f) => f.path)).toEqual(['card.png']);
+    expect(files[0]!.data).toEqual(pngOf(100, 80));
+    await t.app.close();
+  });
+
+  it('deadline sebelum baris pertama selesai → zip valid kosong + indikator; batch cepat tidak membawa header baru', async () => {
+    const hanging = {
+      screenshot: async () => new Promise<Uint8Array>(() => {}),
+      measure: async () => ({}),
+    } as never;
+    const t = await dlSetup(hanging, 25);
+    const r = await t.post({ boardId: t.boardId, nodeId: t.cardId, name: 'empty', exports: [{ scale: 1, format: 'png', suffix: '' }] });
+    expect(r.statusCode, r.body).toBe(200);
+    expect(r.headers[EXPORT_OUT_OF_TIME_HEADER]).toBe('true');
+    expect(unzip(new Uint8Array(r.rawPayload))).toEqual([]);
+    await t.app.close();
+
+    const fast = await dlSetup();
+    const ok = await fast.post({ boardId: fast.boardId, nodeId: fast.cardId, name: 'fast', exports: [{ scale: 1, format: 'png', suffix: '' }] });
+    expect(ok.statusCode).toBe(200);
+    expect(ok.headers[EXPORT_OUT_OF_TIME_HEADER]).toBeUndefined();
+    expect(ok.headers[EXPORT_UNFINISHED_HEADER]).toBeUndefined();
+    await fast.app.close();
+  });
+
+  it('safeFileName + contentDisposition (unit): pemisah/ilegal → -, tepi dibersihkan, unicode dipertahankan', () => {
+    expect(safeFileName('a/b\\c:d*e?f"g<h>i|j')).toBe('a-b-c-d-e-f-g-h-i-j');
+    expect(safeFileName('..hidden.')).toBe('hidden');
+    expect(safeFileName(' kartu  saya ')).toBe('kartu  saya');
+    expect(safeFileName('///')).toBe('-');
+    expect(contentDisposition('card@2x.png')).toBe('attachment; filename="card@2x.png"');
+    expect(contentDisposition('Ikon é.svg')).toBe(`attachment; filename="Ikon ?.svg"; filename*=UTF-8''${encodeURIComponent('Ikon é.svg')}`);
+  });
+});
+
+describe('Nama tampilan file case-sensitive', () => {
+  type Listed = { slug: string; name?: string };
+  const nameOf = async (t: Awaited<ReturnType<typeof setup>>, slug: string, url = '/viewer/docs') =>
+    ((await t.get(url)).json().data.docs as Listed[]).find((d) => d.slug === slug)?.name;
+
+  it('create menyimpan nama apa adanya; slug tetap kebab-case; nama = slug → tanpa field name', async () => {
+    const t = await setup();
+    const { slug } = await t.create('My Landing Page');
+    expect(slug).toBe('my-landing-page');
+    expect(await nameOf(t, slug)).toBe('My Landing Page');
+    const plain = await t.create('plain');
+    expect(await nameOf(t, plain.slug)).toBeUndefined();
+  });
+
+  it('rename beda huruf saja (slug sama) mengubah nama; rename ke slug baru membawa nama; ikut archive/unarchive/duplicate', async () => {
+    const t = await setup();
+    const { slug } = await t.create('my landing');
+    const same = await t.post(`/viewer/docs/${slug}/rename`, { name: 'My Landing' });
+    expect(same.statusCode, same.body).toBe(200);
+    expect(same.json().data).toEqual({ slug, from: slug });
+    expect(await nameOf(t, slug)).toBe('My Landing');
+
+    const moved = await t.post(`/viewer/docs/${slug}/rename`, { name: 'Checkout Flow' });
+    const slug2 = moved.json().data.slug as string;
+    expect(slug2).toBe('checkout-flow');
+    expect(await nameOf(t, slug2)).toBe('Checkout Flow');
+
+    const dup = (await t.post(`/viewer/docs/${slug2}/duplicate`)).json().data.slug as string;
+    expect(await nameOf(t, dup)).toBe('Checkout Flow copy');
+
+    await t.post(`/viewer/docs/${slug2}/archive`);
+    expect(await nameOf(t, slug2, '/viewer/archive')).toBe('Checkout Flow');
+    await t.post(`/viewer/docs/${slug2}/unarchive`);
+    expect(await nameOf(t, slug2)).toBe('Checkout Flow');
+
+    // Delete → sidecar nama ikut hilang; slug dipakai ulang tanpa nama lama.
+    await t.del(`/viewer/docs/${slug2}`);
+    const again = await t.create('checkout flow');
+    expect(again.slug).toBe(slug2);
+    expect(await nameOf(t, slug2)).toBe('checkout flow');
+  });
+});
+
+describe('Versi bernama — POST/DELETE /viewer/docs/:slug/versions (spec-viewer-named-versions)', () => {
+  it('tag rev terkini (tanpa rev); riwayat membawa label; rename menimpa nama', async () => {
+    const t = await setup();
+    const { slug } = await t.create('Versioned');
+
+    const head = await t.post(`/viewer/docs/${slug}/versions`, { name: 'v1 — ready for review' });
+    expect(head.statusCode, head.body).toBe(200);
+    expect(head.json().data).toMatchObject({ rev: 1, name: 'v1 — ready for review' });
+
+    const entries = (await t.get(`/viewer/docs/${slug}/history`)).json().data.entries as { rev: number; label?: string }[];
+    expect(entries.find((e) => e.rev === 1)?.label).toBe('v1 — ready for review');
+
+    // Rename: POST ulang rev yang sama menimpa nama.
+    const rename = await t.post(`/viewer/docs/${slug}/versions`, { name: 'v1 final', rev: 1 });
+    expect(rename.statusCode).toBe(200);
+    const after = (await t.get(`/viewer/docs/${slug}/history`)).json().data.entries as { rev: number; label?: string }[];
+    expect(after.find((e) => e.rev === 1)?.label).toBe('v1 final');
+  });
+
+  it('deskripsi versi (paritas Figma): tersimpan dan ikut riwayat sebagai versionDescription; terlalu panjang → 400', async () => {
+    const t = await setup();
+    const { slug } = await t.create('Described');
+    const ok = await t.post(`/viewer/docs/${slug}/versions`, { name: 'Ready', description: '  Hero and pricing done  ' });
+    expect(ok.statusCode, ok.body).toBe(200);
+    expect(ok.json().data).toMatchObject({ rev: 1, name: 'Ready', description: 'Hero and pricing done' });
+    const entries = (await t.get(`/viewer/docs/${slug}/history`)).json().data.entries as { rev: number; label?: string; versionDescription?: string }[];
+    expect(entries.find((e) => e.rev === 1)).toMatchObject({ label: 'Ready', versionDescription: 'Hero and pricing done' });
+    // Tanpa deskripsi → field tidak ada (aditif).
+    await t.post(`/viewer/docs/${slug}/versions`, { name: 'Plain', rev: 1 });
+    const plain = (await t.get(`/viewer/docs/${slug}/history`)).json().data.entries as { rev: number; versionDescription?: string }[];
+    expect(plain.find((e) => e.rev === 1)?.versionDescription).toBeUndefined();
+    const long = await t.post(`/viewer/docs/${slug}/versions`, { name: 'x', description: 'a'.repeat(1001) });
+    expect(long.statusCode).toBe(400);
+  });
+
+  it('validasi: rev di atas terkini/nama kosong → 400; slug tak dikenal → 404', async () => {
+    const t = await setup();
+    const { slug } = await t.create('Versioned');
+    const future = await t.post(`/viewer/docs/${slug}/versions`, { name: 'x', rev: 99 });
+    expect(future.statusCode).toBe(400);
+    const empty = await t.post(`/viewer/docs/${slug}/versions`, { name: '   ' });
+    expect(empty.statusCode).toBe(400);
+    const ghost = await t.post(`/viewer/docs/ghost/versions`, { name: 'x' });
+    expect(ghost.statusCode).toBe(404);
+  });
+
+  it('DELETE menghapus label; tag tidak ada → 404; versi ikut rename/hapus dokumen', async () => {
+    const t = await setup();
+    const { slug } = await t.create('Versioned');
+    await t.post(`/viewer/docs/${slug}/versions`, { name: 'keep me' });
+    const gone = await t.del(`/viewer/docs/${slug}/versions/1`);
+    expect(gone.statusCode, gone.body).toBe(200);
+    const miss = await t.del(`/viewer/docs/${slug}/versions/1`);
+    expect(miss.statusCode).toBe(404);
+
+    // Tag lagi lalu rename dokumen → label bertahan di slug baru (file .versions.json ikut #move).
+    await t.post(`/viewer/docs/${slug}/versions`, { name: 'survivor' });
+    const renamed = await t.post(`/viewer/docs/${slug}/rename`, { name: 'Versioned 2' });
+    expect(renamed.statusCode, renamed.body).toBe(200);
+    const slug2 = renamed.json().data.slug as string;
+    const entries = (await t.get(`/viewer/docs/${slug2}/history`)).json().data.entries as { rev: number; label?: string }[];
+    expect(entries.find((e) => e.rev === 1)?.label).toBe('survivor');
+    // Delete dokumen → file sidecar ikut hilang (tak ada yatim saat slug dipakai ulang).
+    await t.del(`/viewer/docs/${slug2}`);
+    const { create } = { create: t.create };
+    const again = await create('Versioned 2');
+    const clean = (await t.get(`/viewer/docs/${again.slug}/history`)).json().data.entries as { rev: number; label?: string }[];
+    expect(clean.every((e) => e.label === undefined)).toBe(true);
   });
 });

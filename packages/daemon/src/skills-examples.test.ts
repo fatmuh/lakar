@@ -88,8 +88,8 @@ const FIXTURE_FINDINGS: Record<string, { rule: string; node: RegExp; detail: str
   'selection.md': [{ rule: 'LC-07', node: /^Kartu \/ Profil rasa$/, detail: 'gap 10' }],
 };
 
-/** Skill tanpa contoh teruji (domain dan skill opsional berisi aturan saja); skill lain selain api wajib punya ≥ 1 blok js. */
-const NO_EXAMPLES: readonly SkillName[] = ['layout', 'typography', 'color', 'accessibility', 'interface', 'writing', 'review', 'break-ui', 'variants', 'export-code'];
+/** Skill tanpa contoh teruji (proses, domain, dan skill opsional berisi aturan saja); skill lain selain api wajib punya ≥ 1 blok js. */
+const NO_EXAMPLES: readonly SkillName[] = ['design-process', 'layout', 'typography', 'color', 'accessibility', 'interface', 'writing', 'review', 'break-ui', 'variants', 'export-code'];
 
 describe('PENDING_2_10', () => {
   it('hanya entri api.md (contoh skill lain bebas pengecualian)', () => {

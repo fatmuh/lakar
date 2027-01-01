@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { beginTransaction, createDocument } from '@lakar/core';
 import type { CssVariablesParseOptions, CssVariablesPort, DtcgParseOptions, DtcgPort, IconCatalogPort, PhotoInfo, PhotoLibraryPort } from '@lakar/ports';
-import { LakarDocument, LakarError, resolveTokens, type LakarDocument as Doc } from '@lakar/schema';
+import { LakarDocument, LakarError, resolveTokens, type BoardNode, type LakarDocument as Doc } from '@lakar/schema';
 import { API, API_GLOBALS, MAX_OPS, PACKAGE, photoRefsInCode, runSnippet as runSnippetRaw, type RunOptions, type RunResult } from './index.js';
 
 /** Katalog ikon palsu kecil (struktural); katalog asli dites di @lakar/icons dan daemon. */
@@ -118,7 +118,7 @@ async function commitRun(code: string, doc: Doc = createDocument()) {
 describe('@lakar/exec', () => {
   it('mengekspor nama paket dan permukaan API lengkap (AD-7)', () => {
     expect(PACKAGE).toBe('@lakar/exec');
-    expect(Object.keys(API)).toEqual(['add', 'update', 'replace', 'move', 'duplicate', 'remove', 'setComponent', 'resetOverride', 'detach', 'setTokens', 'setTokenModes', 'renameToken', 'importCssVariables', 'importDtcgTokens', 'get', 'find', 'children', 'getTokens', 'place', 'iconSearch', 'photo']);
+    expect(Object.keys(API)).toEqual(['add', 'update', 'replace', 'move', 'duplicate', 'remove', 'setComponent', 'resetOverride', 'detach', 'arrange', 'setTokens', 'setTokenModes', 'setFlows', 'setInteractions', 'getInteractions', 'listFlows', 'renameToken', 'getKeyframes', 'setKeyframes', 'renameKeyframe', 'importCssVariables', 'importDtcgTokens', 'get', 'find', 'children', 'getTokens', 'analyze', 'diff', 'place', 'iconSearch', 'photo']);
     for (const [name, fn] of Object.entries(API)) {
       expect(fn.signature.startsWith(`${name}(`), name).toBe(true);
       expect(fn.doc.length, name).toBeGreaterThan(20);
@@ -140,7 +140,7 @@ describe('@lakar/exec', () => {
     expect(r).toEqual({ ok: true, value: 8, logs: [], keep: {} });
     const c = tx.commit('tracer');
     expect(c.created.map((x) => x.name)).toEqual(['Tracer', 'Judul']);
-    expect(c.doc.pages[0]!.children[0]!.children[0]).toMatchObject({ type: 'text', content: 'Halo dari Lakar' });
+    expect((c.doc.pages[0]!.children[0] as BoardNode).children[0]).toMatchObject({ type: 'text', content: 'Halo dari Lakar' });
   });
 
   it('op lengkap dalam satu snippet: opsSummary dan created benar', async () => {
@@ -290,6 +290,262 @@ describe('@lakar/exec', () => {
     });
   });
 
+  describe('arrange', () => {
+    const run = async (code: string) => okRun(await runSnippet(code, txFor())).value as any;
+    const THREE = "const a = add(null,{type:'board',name:'A',x:0,y:0,width:100,height:100,screen:'app'}); const b = add(null,{type:'board',name:'B',x:300,y:60,width:200,height:50,screen:'app'}); const c = add(null,{type:'board',name:'C',x:900,y:30,width:100,height:150,screen:'app'});";
+
+    it('align tepi dan tengah kotak kelompok', async () => {
+      expect(await run(`${THREE} arrange([a,b,c], {mode:'align', align:'top'}); [get(a).y, get(b).y, get(c).y]`)).toEqual([0, 0, 0]);
+      expect(await run(`${THREE} arrange([a,b,c], {mode:'align', align:'left'}); [get(a).x, get(b).x, get(c).x]`)).toEqual([0, 0, 0]);
+      // bawah kelompok = 30+150=180 → b.y = 180-50, a.y = 180-100
+      expect(await run(`${THREE} arrange([a,b,c], {mode:'align', align:'bottom'}); [get(a).y, get(b).y, get(c).y]`)).toEqual([80, 130, 30]);
+    });
+
+    it('spread gap tetap dihitung dari tepi kiri kelompok, urutan ikut posisi sekarang', async () => {
+      const v = await run(`${THREE} arrange([c,b,a], {mode:'spread', axis:'x', gap:40}); [get(a).x, get(b).x, get(c).x]`);
+      // urutan x: a(100) b(200) c(100); cursor: a@0, b@0+100+40=140, c@140+200+40=380
+      expect(v).toEqual([0, 140, 380]);
+    });
+
+    it('spread tanpa gap membagi sisa ruang antar tepi', async () => {
+      const v = await run(`${THREE} arrange([a,b,c], {mode:'spread', axis:'x'}); [get(a).x, get(b).x, get(c).x]`);
+      // span 0..1000, total lebar 400 → sisa 600 / 2 = 300 antar tepi: a@0, b@0+100+300=400, c@400+200+300=900
+      expect(v).toEqual([0, 400, 900]);
+    });
+
+    it('grid: baris×kolom dari pojok kiri-atas kelompok, kolom selebar isi terlebar', async () => {
+      const v = await run(`
+        ${THREE}
+        arrange([a,b,c], {mode:'grid', cols:2, gap:20});
+        [get(a).x, get(a).y, get(b).x, get(b).y, get(c).x, get(c).y]`);
+      // urutan y,x: a(y0) → c(y30) → b(y60). kol0 = max(a.w=100, b.w=200)=200 → c di x=220; baris0 = max(a.h,c.h)=150 → b di y=170.
+      // a@(0,0) b@(0,170) c@(220,0)
+      expect(v).toEqual([0, 0, 0, 170, 220, 0]);
+    });
+
+    it('anak absolute di board berbeda tetap sejajar dalam koordinat halaman', async () => {
+      const v = await run(`
+        const p = add(null,{type:'board',name:'P',x:500,y:0,width:400,height:400,screen:'app'});
+        const q = add(null,{type:'board',name:'Q',x:1000,y:0,width:400,height:400,screen:'app'});
+        const r1 = add(p,{type:'rect',name:'R1',position:'absolute',x:10,y:10,width:40,height:40});
+        const r2 = add(q,{type:'rect',name:'R2',position:'absolute',x:30,y:20,width:40,height:40});
+        arrange([r1,r2], {mode:'align', align:'left'});
+        [get(r1).x, get(r2).x]`);
+      // abs r1 = 500+10=510, r2 = 1000+30=1030 → align left ke 510: r2 lokal = 510-1000 = -490
+      expect(v).toEqual([10, -490]);
+    });
+
+    it('anak layout auto (tanpa x/y) → SCHEMA_INVALID + hint', async () => {
+      const e = errRun(await runSnippet(`
+        const b = ${BOARD()};
+        const f = add(b, {type:'frame', name:'F', layout:'column'});
+        const t = add(f, {type:'text', name:'T', content:'x', size:16});
+        arrange([b, t], {mode:'align', align:'left'})`, txFor()));
+      expect(e.code).toBe('SCHEMA_INVALID');
+      expect(e.hint).toContain('absolute');
+    });
+
+    it('hasil {moved} menghitung node yang berubah posisi', async () => {
+      const v = await run(`${THREE} update(b, {x:0}); arrange([a,b,c], {mode:'align', align:'left'})`);
+      // a dan b sudah di 0; hanya c yang pindah
+      expect(v).toEqual({ moved: 1 });
+    });
+
+    it.each([
+      "arrange('x', {mode:'align', align:'left'})",
+      "arrange(['Aaaaaaa1'], {mode:'align', align:'left'})",
+      "arrange(['Aaaaaaa1','Bbbbbbb2'], {mode:'tengah'})",
+      "arrange(['Aaaaaaa1','Bbbbbbb2'], {mode:'align', align:'kiri'})",
+      "arrange(['Aaaaaaa1','Bbbbbbb2'], {mode:'spread', axis:'z'})",
+      "arrange(['Aaaaaaa1','Bbbbbbb2'], {mode:'spread', axis:'x', gap:-5})",
+      "arrange(['Aaaaaaa1','Bbbbbbb2'], {mode:'grid', cols:0})",
+      "arrange(['Aaaaaaa1','Bbbbbbb2'], {mode:'grid', cols:1.5})",
+      "arrange(['Aaaaaaa1','Bbbbbbb2'], 'left')",
+    ])('%s → SCHEMA_INVALID', async (code) => {
+      expect(errRun(await runSnippet(`${THREE} ${code}`, txFor())).code).toBe('SCHEMA_INVALID');
+    });
+
+    it("arrange(['Aaaaaaa1','ZZZZZZZZ'], {...}) → NOT_FOUND", async () => {
+      expect(errRun(await runSnippet(`${THREE} arrange(['Aaaaaaa1','ZZZZZZZZ'], {mode:'align', align:'left'})`, txFor())).code).toBe('NOT_FOUND');
+    });
+  });
+
+  describe('analyze', () => {
+    const run = async (code: string) => okRun(await runSnippet(code, txFor())).value as any;
+    const SETUP_A = `
+      const b = ${BOARD('Home')};
+      add(b, {type:'rect', name:'KartuBg', position:'absolute', x:0, y:0, width:100, height:100, fills:[{type:'solid', color:'#1A1A1A'}]});
+      add(b, {type:'text', name:'Judul', content:'Halo', position:'absolute', x:0, y:0, size:32, weight:700, family:'Inter', color:'#1A1A1A'});
+      add(b, {type:'text', name:'Isi', content:'Teks', position:'absolute', x:0, y:40, size:14, color:'#FF0000'});
+      add(b, {type:'rect', name:'Tok', position:'absolute', x:0, y:200, width:10, height:10, fills:[{type:'solid', color:{$token:'colors.primary'}}]});`;
+
+    it('warna: frekuensi lintas fills/color, hex huruf besar, literalColors vs tokenColors', async () => {
+      const v = await run(`${SETUP_A} const r = analyze(); [r.colors, r.literalColors, r.tokenColors]`);
+      expect(v[0][0]).toEqual({ value: '#1A1A1A', count: 2 });
+      expect(v[0]).toContainEqual({ value: '#FF0000', count: 1 });
+      expect(v[0]).toContainEqual({ value: '$token colors.primary', count: 1 });
+      expect(v[1]).toBe(3);
+      expect(v[2]).toBe(1);
+    });
+
+    it('tipografi: (family, weight, size) per node text, default "(default)"/400', async () => {
+      const v = await run(`${SETUP_A} analyze().typography`);
+      expect(v).toContainEqual({ family: 'Inter', weight: 700, size: 32, count: 1 });
+      expect(v).toContainEqual({ family: '(default)', weight: 400, size: 14, count: 1 });
+    });
+
+    it('spacing: gap + komponen padding wadah', async () => {
+      const v = await run(`
+        const b = ${BOARD()};
+        add(b, {type:'frame', name:'F1', layout:'column', gap:16, padding:[20, 24]});
+        add(b, {type:'frame', name:'F2', layout:'row', gap:16, padding:20});
+        const r = analyze(); [r.spacing.gaps, r.spacing.paddings]`);
+      expect(v[0]).toContainEqual({ value: 16, count: 2 });
+      expect(v[1]).toContainEqual({ value: 20, count: 2 });
+      expect(v[1]).toContainEqual({ value: 24, count: 1 });
+    });
+
+    it('clusters: struktur berulang ≥ minCluster, shape ringkas, ids terbatas limit', async () => {
+      const v = await run(`
+        const b = ${BOARD()};
+        for (let i = 0; i < 3; i++) {
+          const k = add(b, {type:'frame', name:'Kartu'+i, position:'absolute', x:0, y:i*100, width:100, height:80});
+          add(k, {type:'text', name:'T', content:'x', size:16});
+          add(k, {type:'icon', name:'I', lib:'lucide', icon:'star', size:16});
+        }
+        analyze({minCluster: 3}).clusters`);
+      const kartu = v.find((c: any) => c.shape.startsWith('frame('));
+      expect(kartu.shape).toBe('frame(icon,text)');
+      expect(kartu.count).toBe(3);
+      expect(kartu.ids).toHaveLength(3);
+    });
+
+    it('scope membatasi ke subtree; node di luar tidak dihitung', async () => {
+      const v = await run(`
+        ${SETUP_A}
+        const l = ${BOARD('Lain', 500)};
+        add(l, {type:'text', name:'X', content:'y', size:99, color:'#00FF00'});
+        const scoped = analyze({scope: b});
+        [scoped.nodes, scoped.colors.every((c) => c.value !== '#00FF00'), analyze().nodes]`);
+      expect(v[1]).toBe(true);
+      expect(v[2]).toBeGreaterThan(v[0]);
+    });
+
+    it('limit memotong tiap kategori', async () => {
+      const v = await run(`${SETUP_A} analyze({limit: 1}).colors`);
+      expect(v).toHaveLength(1);
+      expect(v[0]).toEqual({ value: '#1A1A1A', count: 2 });
+    });
+
+    it.each([
+      'analyze(5)',
+      'analyze({scope: 42})',
+      'analyze({scope: "ZZZZZZZZ"})',
+      'analyze({limit: 0})',
+      'analyze({limit: 1.5})',
+      'analyze({minCluster: 1})',
+      'analyze({dekat: 1})',
+    ])('%s → SCHEMA_INVALID/NOT_FOUND', async (code) => {
+      const e = errRun(await runSnippet(code, txFor()));
+      expect(['SCHEMA_INVALID', 'NOT_FOUND']).toContain(e.code);
+    });
+  });
+
+  describe('diff', () => {
+    const BASE = `const b = ${BOARD('Home')}; keep.t = add(b, {type:'text', name:'Judul', content:'Halo', size:32});`;
+
+    it('tanpa mutasi → semua daftar kosong', async () => {
+      const { c } = await commitRun(BASE);
+      const v = okRun(await runSnippet('diff()', txFor(c.doc))).value as any;
+      expect(v).toEqual({ added: [], removed: [], changed: [], moved: [], docChanged: [], summary: { added: 0, removed: 0, changed: 0, moved: 0 } });
+    });
+
+    it('added + changed memuat id/path dan {from,to} per properti', async () => {
+      const { c } = await commitRun(BASE);
+      const t = (c.doc.pages[0]!.children[0] as BoardNode).children![0]!.id;
+      const b = c.doc.pages[0]!.children[0]!.id;
+      const v = okRun(await runSnippet(`
+        add('${b}', {type:'rect', name:'Kartu', width:10, height:10});
+        update('${t}', {content:'Hai', color:'#FF0000'});
+        diff()`, txFor(c.doc))).value as any;
+      expect(v.summary).toEqual({ added: 1, removed: 0, changed: 1, moved: 0 });
+      expect(v.added[0]).toMatchObject({ type: 'rect', name: 'Kartu', path: 'Home / Kartu' });
+      expect(v.changed[0].id).toBe(t);
+      expect(v.changed[0].props.content).toEqual({ from: 'Halo', to: 'Hai' });
+      expect(v.changed[0].props.color).toEqual({ to: '#FF0000' });
+    });
+
+    it('removed memuat path lama; properti terhapus → {from} saja', async () => {
+      const { c } = await commitRun(`const b = ${BOARD('Home')}; keep.t = add(b, {type:'text', name:'Judul', content:'Halo', size:32, color:'#0000FF'}); keep.r = add(b, {type:'rect', name:'R', width:5, height:5});`);
+      const t = (c.doc.pages[0]!.children[0] as BoardNode).children![0]!.id;
+      const r = (c.doc.pages[0]!.children[0] as BoardNode).children![1]!.id;
+      const v = okRun(await runSnippet(`remove('${r}'); update('${t}', {color:null}); diff()`, txFor(c.doc))).value as any;
+      expect(v.summary).toEqual({ added: 0, removed: 1, changed: 1, moved: 0 });
+      expect(v.removed[0]).toMatchObject({ id: r, name: 'R', path: 'Home / R' });
+      expect(v.changed[0].props.color).toEqual({ from: '#0000FF' });
+    });
+
+    it('moved: pindah parent dan reorder di parent sama', async () => {
+      const { c } = await commitRun(`
+        const p = ${BOARD('P', 0)}; const q = ${BOARD('Q', 500)};
+        keep.r1 = add(p, {type:'rect', name:'R1', position:'absolute', x:0, y:0, width:10, height:10});
+        keep.r2 = add(p, {type:'rect', name:'R2', position:'absolute', x:20, y:0, width:10, height:10});
+        keep.f = add(q, {type:'frame', name:'F'});`);
+      const p = c.doc.pages[0]!.children[0]!.id;
+      const f = (c.doc.pages[0]!.children[1] as BoardNode).children![0]!.id;
+      const r1 = (c.doc.pages[0]!.children[0] as BoardNode).children![0]!.id;
+      const r2 = (c.doc.pages[0]!.children[0] as BoardNode).children![1]!.id;
+      const v = okRun(await runSnippet(`move('${r1}', '${f}'); move('${r2}', '${p}', 0); diff()`, txFor(c.doc))).value as any;
+      expect(v.summary.moved).toBe(2);
+      const m1 = v.moved.find((m: any) => m.id === r1);
+      expect(m1).toMatchObject({ from: { parentId: p, index: 0 }, to: { parentId: f, index: 0 } });
+      const m2 = v.moved.find((m: any) => m.id === r2);
+      expect(m2).toMatchObject({ from: { parentId: p, index: 1 }, to: { parentId: p, index: 0 } });
+    });
+
+    it('docChanged: setTokens/setFlows → kunci root', async () => {
+      const { c } = await commitRun(BASE);
+      const b = c.doc.pages[0]!.children[0]!.id;
+      const v = okRun(await runSnippet(`setTokens({'colors.a': '#112233'}); setFlows([{id:'Fl000001', name:'F', startBoardId:'${b}'}]); diff()`, txFor(c.doc))).value as any;
+      expect(v.docChanged).toEqual(expect.arrayContaining(['tokens', 'flows']));
+    });
+
+    it('scope membatasi kedua versi ke subtree', async () => {
+      const { c } = await commitRun(BASE);
+      const b = c.doc.pages[0]!.children[0]!.id;
+      const v = okRun(await runSnippet(`
+        const l = ${BOARD('Lain', 500)};
+        add(l, {type:'rect', name:'X', width:1, height:1});
+        diff({scope: '${b}'})`, txFor(c.doc))).value as any;
+      expect(v.summary).toEqual({ added: 0, removed: 0, changed: 0, moved: 0 });
+    });
+
+    it('limit memotong daftar; summary tetap total', async () => {
+      const { c } = await commitRun(BASE);
+      const b = c.doc.pages[0]!.children[0]!.id;
+      const v = okRun(await runSnippet(`
+        for (let i = 0; i < 5; i++) add('${b}', {type:'rect', name:'R'+i, width:1, height:1});
+        diff({limit: 2})`, txFor(c.doc))).value as any;
+      expect(v.added).toHaveLength(2);
+      expect(v.summary.added).toBe(5);
+    });
+
+    it('baseline = awal snippet: add lalu remove di snippet sama → bersih', async () => {
+      const { c } = await commitRun(BASE);
+      const b = c.doc.pages[0]!.children[0]!.id;
+      const v = okRun(await runSnippet(`const t = add('${b}', {type:'rect', name:'X', width:1, height:1}); remove(t); diff()`, txFor(c.doc))).value as any;
+      expect(v.summary).toEqual({ added: 0, removed: 0, changed: 0, moved: 0 });
+    });
+
+    it.each(['diff(5)', 'diff({scope: 42})', 'diff({limit: 0})', 'diff({dekat: 1})'])('%s → SCHEMA_INVALID', async (code) => {
+      expect(errRun(await runSnippet(code, txFor())).code).toBe('SCHEMA_INVALID');
+    });
+
+    it('diff({scope: id-hilang}) → NOT_FOUND', async () => {
+      expect(errRun(await runSnippet("diff({scope: 'ZZZZZZZZ'})", txFor())).code).toBe('NOT_FOUND');
+    });
+  });
+
   // Story 9.2: `activePageId` membuat add(null)/children(null)/place() menargetkan halaman aktif sesi.
   describe('halaman aktif sesi (activePageId)', () => {
     const twoPages = () => {
@@ -391,7 +647,7 @@ describe('@lakar/exec', () => {
       const ts = errRun(await runSnippet('const a = 1;\nconst b: number = 2', txFor()));
       expect(ts.message).toMatch(/^baris 2:\d+: SyntaxError/);
       const ref = errRun(await runSnippet('fetch("x")', txFor()));
-      expect(ref.hint).toContain('add, update, replace, move, duplicate, remove, setComponent, resetOverride, detach, setTokens, setTokenModes, renameToken, importCssVariables, importDtcgTokens, get, find, children, getTokens, place, iconSearch, photo, keep, console.log');
+      expect(ref.hint).toContain('add, update, replace, move, duplicate, remove, setComponent, resetOverride, detach, arrange, setTokens, setTokenModes, setFlows, setInteractions, getInteractions, listFlows, renameToken, getKeyframes, setKeyframes, renameKeyframe, importCssVariables, importDtcgTokens, get, find, children, getTokens, analyze, diff, place, iconSearch, photo, keep, console.log');
     });
 
     it('error host yang ditangkap snippet tidak membatalkan transaksi; e.code tersedia', async () => {
@@ -448,7 +704,7 @@ describe('@lakar/exec', () => {
     const B = `const b = ${BOARD('Ikon')};`;
     const icons = async (code: string) => {
       const { r, c } = await commitRun(`${B}\n${code}`);
-      const board = c.doc.pages[0]!.children[0]!;
+      const board = c.doc.pages[0]!.children[0]! as BoardNode;
       return { r, c, nodes: board.children as Record<string, unknown>[] };
     };
 
@@ -523,7 +779,7 @@ describe('@lakar/exec', () => {
     it('ref terimpor → info foto; dipakai di fill image', async () => {
       const { r, c } = await commitRun(`const b=${BOARD()}; const p = photo('pexels:2014422'); add(b, {type:'rect', name:'Image / Kamar', width:200, height:120, fills:[{type:'image', assetId:p.assetId, fit:'cover'}]}); p`);
       expect(r.value).toEqual(FAKE_PHOTO);
-      const rect = c.doc.pages[0]!.children[0]!.children[0] as { fills: unknown[] };
+      const rect = (c.doc.pages[0]!.children[0] as BoardNode).children[0] as { fills: unknown[] };
       expect(rect.fills).toEqual([{ type: 'image', assetId: FAKE_PHOTO.assetId, fit: 'cover' }]);
     });
 

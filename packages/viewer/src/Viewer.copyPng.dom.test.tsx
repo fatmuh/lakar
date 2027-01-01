@@ -8,6 +8,7 @@ import { SCHEMA_VERSION, type LakarDocument } from '@lakar/schema';
 import { dom, fail, renderUi } from './test/dom';
 import { BOARD, CARD, makeDoc, SLUG, type Extra } from './test/fixtures';
 import { Viewer } from './Viewer';
+import { openMenuPanel } from './test/panels';
 
 const PNG = new Uint8Array([137, 80, 78, 71]);
 
@@ -228,13 +229,14 @@ describe('Viewer — Copy as PNG', () => {
     d.on('GET', `/viewer/docs/${SLUG}/history`, () => ({
       entries: [
         { rev: 2, description: 'Add card', opsSummary: '', opCount: 1, at: new Date().toISOString(), session: 's1', snapshot: true },
-        { rev: 1, description: 'Seed', opsSummary: '', opCount: 1, at: new Date().toISOString(), session: 's1', snapshot: true },
+        // Satu jam sebelumnya: checkpoint autosave tersendiri (jeda ≥ 30 menit), jadi bisa dipratinjau.
+        { rev: 1, description: 'Seed', opsSummary: '', opCount: 1, at: new Date(Date.now() - 3_600_000).toISOString(), session: 's1', snapshot: true },
       ],
     }));
     d.on('GET', `/viewer/docs/${SLUG}/revs/1`, () => ({ doc: makeDoc(1) }));
     const v = renderUi(<Viewer slug={SLUG} />);
     await waitFor(() => expect(layer(BOARD)).not.toBeNull());
-    await v.user.click(screen.getByRole('tab', { name: 'History' }));
+    await openMenuPanel(v.user, 'History');
     await v.user.click(await screen.findByTitle('Preview this version'));
     await waitFor(() => expect(screen.getAllByText(/Previewing/).length).toBeGreaterThan(0));
     const menu = await openMenu(CARD);

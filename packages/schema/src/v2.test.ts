@@ -1,6 +1,6 @@
 // Skema v2 (story 22): fill efek `conic`, `noise` (grain ber-seed), `mesh` (medan warna titik kendali).
 import { describe, expect, it } from 'vitest';
-import { Fill, LakarDocument, NodeInput, SCHEMA_VERSION, jsonSchemas, resolveTokens, zodToLakarError, type LakarDocument as Doc } from './index.js';
+import { Fill, LakarDocument, NodeInput, SCHEMA_VERSION, jsonSchemas, resolveTokens, zodToLakarError, type LakarDocument as Doc, type ResolvedBoardNode } from './index.js';
 
 const stops = [
   { offset: 0, color: '#22C55E' },
@@ -15,8 +15,8 @@ const codeOf = (input: unknown) => {
 const mesh6 = ['#0B1020', '#123B2A', '#0B1020', '#22C55E', '#0EA5E9', '#0B1020'];
 
 describe('skema v2: fill efek', () => {
-  it('SCHEMA_VERSION 10 (v2 dimigrasi lewat @lakar/core)', () => {
-    expect(SCHEMA_VERSION).toBe(10);
+  it('SCHEMA_VERSION 24 (v2 dimigrasi lewat @lakar/core)', () => {
+    expect(SCHEMA_VERSION).toBe(24);
   });
 
   it.each([
@@ -90,7 +90,7 @@ describe('skema v2: fill efek', () => {
         },
       ],
     });
-    const fills = resolveTokens(doc).pages[0]!.children[0]!.fills!;
+    const fills = (resolveTokens(doc).pages[0]!.children[0] as ResolvedBoardNode).fills!;
     expect(fills[0]).toMatchObject({ type: 'mesh', colors: ['#22C55E', '#000000', '#000000', '#000000'] });
     expect(fills[1]).toMatchObject({ type: 'conic', stops: [{ color: '#22C55E' }, { color: '#000000' }] });
     const bad = (fill: unknown) => {

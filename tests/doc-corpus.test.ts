@@ -5,8 +5,8 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { beginTransaction, migrateDocument, parseDocument } from '../packages/core/src/index.ts';
-import { expandInstances, HTML_TAGS, instanceIssues, NODE_TYPES, resolveDocument, resolveTokens, SCHEMA_VERSION, SVG_PRESENTATION_ATTRS, TOKEN_TYPES, type LakarDocument } from '../packages/schema/src/index.ts';
-import { boardsOf, loadDocCorpus, missingVersions, type CorpusDoc } from './support/doc-corpus.ts';
+import { expandInstances, HTML_TAGS, instanceIssues, NODE_TYPES, resolveDocument, resolveTokens, SCHEMA_VERSION, SVG_PRESENTATION_ATTRS, TOKEN_TYPES, type BoardNode, type LakarDocument, type ResolvedBoardNode } from '../packages/schema/src/index.ts';
+import { boardsOf, loadDocCorpus, missingVersions, pageRootsOf, type CorpusDoc } from './support/doc-corpus.ts';
 
 const corpus = loadDocCorpus();
 
@@ -100,6 +100,13 @@ describe('korpus dokumen: migrasi, validasi, resolveDocument', () => {
     expect(new Set(boards.map((b) => b.page))).toEqual(new Set(doc.pages.map((p) => p.name)));
   });
 
+  it('pageRootsOf memuat node bebas v20 sedangkan boardsOf tetap khusus board', () => {
+    const d = corpus.find((x) => x.version === 20 && x.name === 'free-nodes')!;
+    const doc = parseDocument(d.raw);
+    expect(pageRootsOf(doc).map((b) => b.id)).toEqual(expect.arrayContaining(['Board001', 'FreeRect', 'FreeCard']));
+    expect(boardsOf(doc).map((b) => b.id)).toEqual(['Board001']);
+  });
+
   it('migrasi tidak memutasi raw fixture', () => {
     const v1 = corpus.find((d) => d.version === 1)!;
     const before = JSON.stringify(v1.raw);
@@ -132,7 +139,7 @@ describe('korpus dokumen: migrasi token v2 → v3 (AD-11)', () => {
     const types = new Set(v3.flatMap((doc) => Object.values(doc.tokens ?? {}).map((t) => t.type)));
     expect(TOKEN_TYPES.filter((t) => !types.has(t)), 'tipe token tanpa fixture v3').toEqual([]);
     expect(v3.some((doc) => doc.tokenModes?.join() === 'light,dark' && Object.values(doc.tokens ?? {}).some((t) => t.modes))).toBe(true);
-    const boards = v3.flatMap((doc) => doc.pages.flatMap((p) => p.children));
+    const boards = v3.flatMap((doc) => doc.pages.flatMap((p) => p.children as BoardNode[]));
     expect(boards.some((b) => b.themeMode === 'dark')).toBe(true);
     expect(boards.some((b) => b.themeMode === undefined)).toBe(true);
   });
@@ -140,7 +147,7 @@ describe('korpus dokumen: migrasi token v2 → v3 (AD-11)', () => {
   it('fixture v3 tema-mode: board gelap memakai nilai mode dark, board terang memakai value/modes.light', () => {
     const d = corpus.find((x) => x.version === 3 && x.name === 'tema-mode')!;
     const r = resolveTokens(parseDocument(d.raw));
-    const [light, dark] = r.pages[0]!.children;
+    const [light, dark] = r.pages[0]!.children as ResolvedBoardNode[];
     expect(light!.fills).toEqual([{ type: 'solid', color: '#FFFFFF' }]);
     expect(dark!.fills).toEqual([{ type: 'solid', color: '#0B0C0F' }]);
     expect(light!.children[0]).toMatchObject({ gap: 16, padding: 16, maxWidth: 350, radius: 16 });
@@ -150,7 +157,7 @@ describe('korpus dokumen: migrasi token v2 → v3 (AD-11)', () => {
     expect(icon(dark)[0]!.color).toBe('#60A5FA');
     expect([icon(light)[1]!.weight, icon(dark)[1]!.weight]).toEqual([600, 700]);
     const forced = resolveTokens(parseDocument(d.raw), { mode: 'dark' });
-    expect(forced.pages[0]!.children[0]!.fills).toEqual([{ type: 'solid', color: '#0B0C0F' }]);
+    expect((forced.pages[0]!.children[0] as ResolvedBoardNode).fills).toEqual([{ type: 'solid', color: '#0B0C0F' }]);
   });
 });
 
@@ -347,18 +354,18 @@ describe("korpus dokumen: migrasi v7 → v8 (board height:'hug', spec-board-hug-
   });
 
   it.each(corpus.filter((d) => d.version < 8).map((d): [string, CorpusDoc] => [`v${d.version}/${d.name}`, d]))('%s: tinggi board tetap angka setelah migrasi', (_label, d) => {
-    for (const p of parseDocument(d.raw).pages) for (const b of p.children) expect(typeof b.height, `${d.path} ${b.id}`).toBe('number');
+    for (const p of parseDocument(d.raw).pages) for (const b of p.children as BoardNode[]) expect(typeof b.height, `${d.path} ${b.id}`).toBe('number');
   });
 
   it("fixture v8 memuat board height:'hug' (landing) di samping board bertinggi angka", () => {
-    const boards = corpus.filter((d) => d.version === 8).flatMap((d) => parseDocument(d.raw).pages.flatMap((p) => p.children));
+    const boards = corpus.filter((d) => d.version === 8).flatMap((d) => parseDocument(d.raw).pages.flatMap((p) => p.children as BoardNode[]));
     expect(boards.some((b) => b.height === 'hug' && b.screen === 'landing')).toBe(true);
     expect(boards.some((b) => typeof b.height === 'number')).toBe(true);
   });
 
   it("jalur mutasi core: hug ↔ angka lewat update; 'fill' dan string lain ditolak SCHEMA_INVALID", () => {
     const doc = parseDocument(corpus.find((x) => x.version === 8)!.raw);
-    const hug = doc.pages.flatMap((p) => p.children).find((b) => b.height === 'hug')!;
+    const hug = doc.pages.flatMap((p) => p.children as BoardNode[]).find((b) => b.height === 'hug')!;
     const tx = beginTransaction(doc, { sessionId: 'tes-korpus' });
     tx.update(hug.id, { height: 2400 });
     const fixed = tx.commit('fixed').doc;

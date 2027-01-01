@@ -7,6 +7,8 @@ import { z } from 'zod';
 import { LakarError } from './errors.js';
 import { ICON_LIBS, ICON_NAME_PATTERN } from './icons.js';
 import { componentIssues } from './component-issues.js';
+import { breakpointIssues } from './breakpoint-issues.js';
+import { AnimationEasing, KeyframesTable, LayerAnimations } from './animation.js';
 import { NODE_ADDRESS_PATTERN } from './selection.js';
 
 // v4 (epic editor-canvas story 7, AD-13) menambah `layout:'grid'` + track bertipe, `columnGap`/`rowGap`, dan
@@ -24,7 +26,35 @@ import { NODE_ADDRESS_PATTERN } from './selection.js';
 // ke baris berikut, CSS flex-wrap); dokumen v8 dimigrasi identitas (`@lakar/core` MIGRATIONS[8]).
 // v10 (story komentar canvas, epic kolaborasi-agen) menambah `comments` opsional di root dokumen; dokumen v9
 // dimigrasi identitas (`@lakar/core` MIGRATIONS[9]).
-export const SCHEMA_VERSION = 10 as const;
+// v12 (spec-comment-to-fix) menambah `fixRequest` opsional pada thread komentar (mailbox "minta agen memperbaiki");
+// dokumen v11 dimigrasi identitas (`@lakar/core` MIGRATIONS[11]).
+// v13 (spec-prototype-mode) menambah `interactions` opsional pada node anak dan board serta `flows` opsional di
+// root dokumen; dokumen v12 dimigrasi identitas (`@lakar/core` MIGRATIONS[12]).
+// v14 (spec-resize-constraints) menambah `constraints` opsional pada node anak `position:'absolute'`; dokumen v13
+// dimigrasi identitas (`@lakar/core` MIGRATIONS[13]).
+// v15 (spec-rich-text) menambah `decoration` dan `runs` (gaya per rentang karakter) opsional pada node teks;
+// dokumen v14 dimigrasi identitas (`@lakar/core` MIGRATIONS[14]).
+// v16 (spec-variant-set) menambah `variantOf` opsional pada master dan `variant` opsional pada instance;
+// dokumen v15 dimigrasi identitas (`@lakar/core` MIGRATIONS[15]).
+// v17 (spec-animation) menambah tabel `keyframes` level dokumen, `animations` pada node anak dan board,
+// serta properti perspective typed; dokumen v16 dimigrasi identitas (`@lakar/core` MIGRATIONS[16]).
+// v18 (spec-prototype-interactions) memperluas trigger/transisi prototype typed (`click`, `afterDelay`, `key`,
+// smartAnimate/move/push/slideIn/slideOut) sambil mempertahankan alias input v13 (`tap`, `drag`, `slide`);
+// dokumen v17 dimigrasi identitas (`@lakar/core` MIGRATIONS[17]).
+// v19 (spec-breakpoints) menambah `breakpoint` opsional pada board: varian responsif overrides-only yang
+// menggambar live base board pada lebar sendiri; dokumen v18 dimigrasi identitas (`@lakar/core` MIGRATIONS[18]).
+// v20 (spec-free-canvas-nodes, paritas Figma) mengizinkan node non-board langsung di halaman ("node bebas"): wajib
+// `position:'absolute'` dengan x/y koordinat halaman, tanpa ukuran `fill` dan tanpa constraints; dokumen v19
+// dimigrasi identitas (`@lakar/core` MIGRATIONS[19]).
+// v21 (spec-code-prototype) menambah `codePrototypes` opsional di dokumen: halaman HTML hidup tulisan agen di samping
+// board; dokumen v20 dimigrasi identitas (`@lakar/core` MIGRATIONS[20]).
+// v22 (spec-prototype-polish) menambah `prototype` opsional pada thread komentar: pin di elemen prototype kode; dokumen
+// v21 dimigrasi identitas (`@lakar/core` MIGRATIONS[21]).
+// v23 (spec-app-preview) menambah `url` pada prototype kode sebagai pengganti `html`: aplikasi yang sedang berjalan;
+// dokumen v22 dimigrasi identitas (`@lakar/core` MIGRATIONS[22]).
+// v24 (spec-app-bridge) menambah `path` opsional pada pin komentar di prototype: halaman aplikasi berjalan tempat
+// elemennya berada; dokumen v23 dimigrasi identitas (`@lakar/core` MIGRATIONS[23]).
+export const SCHEMA_VERSION = 24 as const;
 
 // ---------------------------------------------------------------------------
 // Primitif
@@ -40,6 +70,8 @@ export const TOKEN_NAME_PATTERN = /^[a-z0-9][a-z0-9-]*(\.[a-z0-9][a-z0-9-]*)*$/;
 export const COLOR_MESSAGE = 'warna harus #RRGGBB atau #RRGGBBAA';
 export const COLOR_HINT = 'warna ditulis hex #RRGGBB atau #RRGGBBAA (mis. "#1A1A1AFF"), atau referensi token {$token:"colors.nama"}; rgba()/nama warna tidak didukung';
 export const XY_HINT = 'x/y hanya untuk board/node absolute (tambahkan position:"absolute" pada node, atau hapus x/y)';
+export const CONSTRAINTS_HINT = 'constraints hanya untuk node position:"absolute" (perilaku saat parent di-resize lewat update)';
+export const RUNS_HINT = 'runs: rentang harus di dalam content (start+length <= jumlah karakter), terurut, dan tidak tumpang-tindih';
 
 export const Id = z.string().regex(ID_PATTERN, 'ID harus 8 karakter [A-Za-z0-9]');
 export const Slug = z.string().regex(SLUG_PATTERN, `slug harus cocok ${SLUG_PATTERN.source}`);
@@ -266,6 +298,13 @@ const effectShape = {
   backdropBlur: Size.optional(),
   rotation: Px.optional(),
   shadows: z.array(Shadow).optional(),
+  /** Cermin horizontal/vertikal (paritas Figma ⇧H/⇧V, v20): `scale(-1,1)`/`scale(1,-1)` sesudah rotasi. */
+  flipX: z.boolean().optional(),
+  flipY: z.boolean().optional(),
+  /** Disembunyikan (Figma ⇧⌘H, v20): tidak dirender dan tidak mengambil ruang di auto layout. */
+  hidden: z.boolean().optional(),
+  /** Dikunci (Figma ⇧⌘L, v20): tidak bisa dipilih/digeser di kanvas; hanya perilaku editor, render tidak berubah. */
+  locked: z.boolean().optional(),
 };
 
 /** Visual tanpa radius (ellipse, path). */
@@ -288,11 +327,23 @@ const sizingShape = {
   maxHeight: tok(Size).optional(),
 };
 
+/**
+ * Constraint resize (v14): perilaku anak `position:'absolute'` saat `width`/`height` parent berubah lewat `update`.
+ * Sumbu: 'start' (tetap, default), 'end' (ikut tepi akhir), 'center' (geser setengah delta), 'stretch' (ukuran
+ * ikut delta), 'scale' (posisi+ukuran diskalakan rasio). Tanpa padanan lain — hanya memindah `x/y`/`width`/`height`
+ * angka saat commit; tidak disimpan sebagai perilaku render.
+ */
+export const ConstraintAxis = z.enum(['start', 'end', 'center', 'stretch', 'scale']);
+export type ConstraintAxis = z.infer<typeof ConstraintAxis>;
+export const Constraints = z.object({ h: ConstraintAxis.optional(), v: ConstraintAxis.optional() }).strict();
+export type Constraints = z.infer<typeof Constraints>;
+
 /** Posisi node anak: x/y hanya bersama position:'absolute' (lihat `xyOnlyWhenAbsolute`). */
 const positionShape = {
   position: z.literal('absolute').optional(),
   x: Px.optional(),
   y: Px.optional(),
+  constraints: Constraints.optional(),
 };
 
 // ---------------------------------------------------------------------------
@@ -337,7 +388,84 @@ const gridItemShape = {
   gridRow: GridPlacement.optional(),
 };
 
-const childBase = { name: Name, ...positionShape, ...gridItemShape };
+// ---------------------------------------------------------------------------
+// Prototipe (v13): interaksi pada node anak/board dan flow di root dokumen (spec-prototype-mode).
+// ---------------------------------------------------------------------------
+
+/** Trigger interaksi prototype. `tap`/`drag` adalah alias kompatibilitas v13; trigger kanonik baru adalah
+ * click/hover/press/afterDelay/key. */
+export const INTERACTION_TRIGGERS = ['click', 'hover', 'press', 'afterDelay', 'key', 'tap', 'drag'] as const;
+export type InteractionTrigger = (typeof INTERACTION_TRIGGERS)[number];
+
+/** Kind transisi antar board (mode Present). `slide` adalah alias kompatibilitas v13 untuk slideIn. */
+export const PROTOTYPE_TRANSITION_KINDS = ['instant', 'dissolve', 'smartAnimate', 'moveIn', 'moveOut', 'push', 'slideIn', 'slideOut', 'slide'] as const;
+export type PrototypeTransitionKind = (typeof PROTOTYPE_TRANSITION_KINDS)[number];
+
+/**
+ * Transisi antar board. v18 memakai easing typed v17; `string` tetap diterima khusus kompatibilitas input
+ * v13 yang membolehkan easing CSS bebas. Nilai legacy tidak dinormalisasi diam-diam di dokumen.
+ */
+export const Transition = z
+  .object({
+    kind: z.enum(PROTOTYPE_TRANSITION_KINDS),
+    direction: z.enum(['left', 'right', 'up', 'down']).optional(),
+    durationMs: Positive.optional(),
+    easing: z.union([AnimationEasing, z.string().min(1)]).optional(),
+  })
+  .strict();
+export type Transition = z.infer<typeof Transition>;
+
+/** Aksi interaksi: `navigate` ke board (`boardId`), `back` ke board sebelumnya (riwayat Present), atau `openLink`. */
+export const InteractionAction = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('navigate'), boardId: Id }).strict(),
+  z.object({ kind: z.literal('back') }).strict(),
+  z.object({ kind: z.literal('openLink'), url: z.string().min(1) }).strict(),
+]);
+export type InteractionAction = z.infer<typeof InteractionAction>;
+
+/** Interaksi prototipe satu node: trigger → aksi (+ transisi opsional). `id` unik per node (kunci UI). */
+export const Interaction = z
+  .object({
+    id: Id,
+    trigger: z.enum(INTERACTION_TRIGGERS),
+    action: InteractionAction,
+    transition: Transition.optional(),
+    /** Wajib untuk trigger `afterDelay`: tunda sejak board aktif, ms. */
+    delayMs: z.number().int().min(1).max(600000).optional(),
+    /** Wajib untuk trigger `key`: nilai `KeyboardEvent.key` (1–64 karakter). */
+    key: z.string().min(1).max(64).optional(),
+  })
+  .strict()
+  .superRefine((i, ctx) => {
+    if (i.trigger === 'afterDelay' && i.delayMs === undefined) ctx.addIssue({ code: 'custom', path: ['delayMs'], message: 'trigger afterDelay memerlukan delayMs integer 1..600000' });
+    if (i.trigger !== 'afterDelay' && i.delayMs !== undefined) ctx.addIssue({ code: 'custom', path: ['delayMs'], message: 'delayMs hanya untuk trigger afterDelay' });
+    if (i.trigger === 'key' && i.key === undefined) ctx.addIssue({ code: 'custom', path: ['key'], message: 'trigger key memerlukan key (nilai KeyboardEvent.key)' });
+    if (i.trigger !== 'key' && i.key !== undefined) ctx.addIssue({ code: 'custom', path: ['key'], message: 'key hanya untuk trigger key' });
+  });
+export type Interaction = z.infer<typeof Interaction>;
+
+/** Flow prototipe: titik masuk mode Present. `startBoardId` wajib id board (divalidasi saat commit `setFlows`). */
+export const Flow = z.object({ id: Id, name: Name, startBoardId: Id }).strict();
+export type Flow = z.infer<typeof Flow>;
+
+/** Interaksi pada node anak (dipakai semua childShape lewat childBase) dan board. `id` unik per node (kunci UI/koneksi). */
+const interactionShape = {
+  interactions: z
+    .array(Interaction)
+    .superRefine((arr, ctx) => {
+      const seen = new Set<string>();
+      for (const i of arr) {
+        if (seen.has(i.id)) ctx.addIssue({ code: 'custom', message: `interactions: id duplikat ${i.id}` });
+        seen.add(i.id);
+      }
+    })
+    .optional(),
+};
+
+/** Animasi per-layer (v17): dipakai semua childShape lewat childBase dan board root (amandemen spec-animation). */
+const animationShape = { animations: LayerAnimations.optional() };
+
+const childBase = { name: Name, ...positionShape, ...gridItemShape, ...interactionShape, ...animationShape };
 
 /**
  * Tag semantik HTML untuk ekspor (v7, AD-1): hanya tag yang reset UA-nya ditulis codegen (`tagResetDecls` di render
@@ -364,11 +492,13 @@ export const VISIBLE_BIND = 'visible';
 const ComponentName = z.string().regex(COMPONENT_NAME_PATTERN, `nama prop/slot komponen harus cocok ${COMPONENT_NAME_PATTERN.source} (mis. "title", "showBadge")`);
 /** Properti node yang boleh di-override/di-bind (diisi setelah semua shape didefinisikan; dipakai saat parse). */
 const overridableSet = new Set<string>();
+/** Subset yang boleh menjadi target bind prop komponen; array runtime `animations`/`interactions` tidak bindable. */
+const bindableSet = new Set<string>();
 const OverridableKey = z.string().refine((p) => overridableSet.has(p), {
   message: 'properti tidak bisa di-override/di-bind (type, id, children, dan component dilarang; pakai nama properti node)',
 });
-const BindProp = z.string().refine((p) => p === VISIBLE_BIND || overridableSet.has(p), {
-  message: `bind.prop harus properti node (mis. "content", "fills") atau "${VISIBLE_BIND}"`,
+const BindProp = z.string().refine((p) => p === VISIBLE_BIND || bindableSet.has(p), {
+  message: `bind.prop harus properti node bindable (mis. "content", "fills") atau "${VISIBLE_BIND}"`,
 });
 export const ComponentBind = z.object({ nodeId: Id, prop: BindProp }).strict();
 export type ComponentBind = z.infer<typeof ComponentBind>;
@@ -413,8 +543,30 @@ export const ComponentDef = z
   });
 export type ComponentDef = z.infer<typeof ComponentDef>;
 
+/**
+ * Peta axis → nilai varian (v16). Nama axis = nama prop `enum` yang dideklarasikan master; nilai = salah satu
+ * `options`-nya (divalidasi struktural di `componentIssues`, bukan di skema ini).
+ */
+export const VariantValues = z.record(ComponentName, z.string().min(1));
+export type VariantValues = z.infer<typeof VariantValues>;
+
+/** Nama variant set (v16): label bebas, dipakai `variantOf.set` dan pesan error. */
+export const VariantSetName = z.string().min(1).max(80);
+
+/**
+ * Penanda master-varian (v16): master ini adalah varian dari set `set` pada nilai axis `props`. Instance
+ * menyebut `componentId` salah satu master set dan memilih varian lewat `variant` (axis → nilai); ekspansi
+ * me-resolve master yang nilai axis-nya cocok. Semua master dalam satu set wajib axis yang sama, kombinasi unik.
+ */
+export const VariantOf = z.object({ set: VariantSetName, props: VariantValues }).strict();
+export type VariantOf = z.infer<typeof VariantOf>;
+
 /** Kunci `component` pada shape node yang boleh menjadi master. */
-const masterShape = { component: ComponentDef.optional() };
+const masterShape = {
+  component: ComponentDef.optional(),
+  /** v16: bila diisi, master adalah varian dalam set bernama; instance memilihnya lewat `variant`. */
+  variantOf: VariantOf.optional(),
+};
 
 /** Kunci override: id node master, atau path relatif ke dalam instance bersarang (`<J>/<U>`). */
 const OverrideKey = z.string().regex(NODE_ADDRESS_PATTERN, 'kunci override: id node master atau path id dipisah "/" (mis. "Ab12Cd34/Ef56Gh78")');
@@ -429,6 +581,11 @@ const instanceShape = {
   props: z.record(ComponentName, InstancePropValue).optional(),
   /** `{kunci: {properti: nilai}}`; `null` menghapus properti master. Nilai divalidasi pada node hasil ekspansi. */
   overrides: z.record(OverrideKey, z.record(OverridableKey, z.unknown())).optional(),
+  /**
+   * v16: pilih varian dalam set master `componentId` (axis → nilai, wajib lengkap semua axis set). Ekspansi
+   * me-resolve master yang `variantOf.props`-nya cocok; `props`/`overrides`/`slots` berlaku pada master itu.
+   */
+  variant: VariantValues.optional(),
 };
 
 const PadValue = tok(Size);
@@ -444,6 +601,17 @@ export type BoardHeight = z.infer<typeof BoardHeight>;
 /** Board ber-`height:'hug'`? (struktural: dipakai juga untuk board ter-resolve dan view). */
 export const isHugBoard = (b: { readonly height?: unknown }): boolean => b.height === 'hug';
 
+/** Metadata breakpoint board (v19): board ini menggambar isi base board live dan hanya menyimpan override. */
+export const BreakpointDef = z
+  .object({
+    /** ID base board biasa di halaman yang sama. */
+    baseId: Id,
+    /** `{layerBaseEfektif: {properti: nilai}}`; format nested sama dengan override instance. */
+    overrides: z.record(OverrideKey, z.record(OverridableKey, z.unknown())).optional(),
+  })
+  .strict();
+export type BreakpointDef = z.infer<typeof BreakpointDef>;
+
 const boardShape = {
   type: z.literal('board'),
   name: Name,
@@ -458,6 +626,14 @@ const boardShape = {
   fills: z.array(Fill).optional(),
   /** Mode tema board (AD-11); wajib ada di `tokenModes`. Ketiadaan = mode pertama `tokenModes`. */
   themeMode: ModeName.optional(),
+  /** Grup section bernama (v11, spec-section-groups): nama grup kanvas pembungkus board; ketiadaan = tanpa section. */
+  section: z.string().min(1).max(120).optional(),
+  /** Interaksi prototipe level board (v13); bentuk sama dengan `childBase.interactions`. */
+  ...interactionShape,
+  /** Animasi board root (v17, amandemen: board boleh beranimasi). */
+  ...animationShape,
+  /** v19: metadata breakpoint; ketiadaan = base/board biasa. */
+  breakpoint: BreakpointDef.optional(),
 };
 
 const frameShape = {
@@ -484,6 +660,44 @@ const frameShape = {
   ...visualShape,
 };
 
+/** Dekorasi teks (v15): `none` menghapus dekorasi bawaan, `underline` garis bawah, `strikethrough` coret. */
+export const TEXT_DECORATIONS = ['none', 'underline', 'strikethrough'] as const;
+export const TextDecoration = z.enum(TEXT_DECORATIONS);
+export type TextDecoration = z.infer<typeof TextDecoration>;
+
+/**
+ * Override gaya untuk satu rentang karakter (v15). Subset properti teks yang berlaku per karakter; properti
+ * yang tidak diisi mewarisi nilai level node. `size`/`lineHeight` di sini mengubah metrik baris (seperti Figma).
+ */
+export const TextRunStyle = z
+  .object({
+    family: tok(FontFamily).optional(),
+    weight: tok(Weight).optional(),
+    style: z.enum(['normal', 'italic']).optional(),
+    size: tok(Positive).optional(),
+    lineHeight: tok(Positive).optional(),
+    letterSpacing: tok(Px).optional(),
+    color: Color.optional(),
+    decoration: TextDecoration.optional(),
+  })
+  .strict();
+export type TextRunStyle = z.infer<typeof TextRunStyle>;
+
+/**
+ * Satu rentang bergaya di dalam `content` (v15): `start`/`length` dalam satuan karakter JS (UTF-16 code unit,
+ * seperti `String.slice`). Rentang harus di dalam `content`, terurut menaik, dan tidak tumpang-tindih —
+ * divalidasi refine `runsWithinContent` (pesan `RUNS_HINT`).
+ */
+export const TextRun = z
+  .object({
+    start: z.number().int().min(0),
+    length: z.number().int().min(1),
+    /** Override gaya untuk rentang; boleh {} sebagai penanda batas (mewarisi node sepenuhnya). */
+    style: TextRunStyle,
+  })
+  .strict();
+export type TextRun = z.infer<typeof TextRun>;
+
 const textShape = {
   type: z.literal('text'),
   ...childBase,
@@ -500,6 +714,10 @@ const textShape = {
   wrap: z.enum(['auto', 'wrap', 'fixed']).optional(),
   numeric: z.enum(['proportional', 'tabular']).optional(),
   color: Color.optional(),
+  /** v15: dekorasi untuk seluruh teks; ditimpa per rentang oleh `runs[].style.decoration`. */
+  decoration: TextDecoration.optional(),
+  /** v15: gaya per rentang karakter di atas gaya node (rich text). Patch `content` tanpa `runs` meresetnya. */
+  runs: z.array(TextRun).optional(),
   ...sizingShape,
   ...effectShape,
 };
@@ -594,16 +812,61 @@ const iconShape = {
   ...effectShape,
 };
 
-type Positioned = { position?: 'absolute' | undefined; x?: number | undefined; y?: number | undefined };
+type Positioned = { position?: 'absolute' | undefined; x?: number | undefined; y?: number | undefined; constraints?: unknown };
 const xyOnlyWhenAbsolute = (v: Positioned, ctx: z.RefinementCtx) => {
   if (v.position !== 'absolute' && (v.x !== undefined || v.y !== undefined)) {
     ctx.addIssue({ code: 'custom', message: XY_HINT, path: [v.x !== undefined ? 'x' : 'y'] });
+  }
+  if (v.position !== 'absolute' && v.constraints !== undefined) {
+    ctx.addIssue({ code: 'custom', message: CONSTRAINTS_HINT, path: ['constraints'] });
+  }
+};
+
+/**
+ * Node bebas (v20, anak non-board halaman): diletakkan dengan koordinat halaman — wajib `position:'absolute'` dan
+ * x/y angka; ukuran `fill` dan constraints tidak bermakna tanpa parent. Board tidak terkena aturan ini.
+ */
+export function pageRootIssues(n: { type?: unknown; position?: unknown; x?: unknown; y?: unknown; width?: unknown; height?: unknown; constraints?: unknown }): { path: string[]; message: string }[] {
+  if (n.type === 'board') return [];
+  const out: { path: string[]; message: string }[] = [];
+  const hint = 'node langsung di halaman (node bebas) wajib position:"absolute" dengan x/y koordinat halaman';
+  if (n.position !== 'absolute') out.push({ path: ['position'], message: hint });
+  for (const k of ['x', 'y'] as const) if (typeof n[k] !== 'number') out.push({ path: [k], message: hint });
+  for (const k of ['width', 'height'] as const) if (n[k] === 'fill') out.push({ path: [k], message: `node bebas tidak punya parent untuk diisi: ${k} "fill" tidak boleh (pakai angka atau "hug")` });
+  if (n.constraints !== undefined) out.push({ path: ['constraints'], message: 'node bebas tidak punya parent: constraints tidak boleh' });
+  return out;
+}
+const pageRootRefine = (p: { children: readonly Record<string, unknown>[] }, ctx: z.RefinementCtx) => {
+  p.children.forEach((c, i) => {
+    for (const issue of pageRootIssues(c)) ctx.addIssue({ code: 'custom', path: ['children', i, ...issue.path], message: issue.message });
+  });
+};
+
+/** Board (bukan node bebas) — penyaring anak halaman v20. */
+export const isBoard = <N extends { type: string }>(n: N): n is Extract<N, { type: 'board' }> => n.type === 'board';
+/** Board halaman saja (urutan dokumen); node bebas dilewati. */
+export const pageBoards = <N extends { type: string }>(p: { readonly children: readonly N[] }): Extract<N, { type: 'board' }>[] => p.children.filter(isBoard);
+
+/** `runs` (v15): tiap rentang harus di dalam `content`, terurut menaik, dan tidak tumpang-tindih. */
+const runsWithinContent = (
+  v: { content?: unknown; runs?: readonly { start: number; length: number }[] | undefined },
+  ctx: z.RefinementCtx,
+) => {
+  if (!v.runs?.length || typeof v.content !== 'string') return;
+  const len = v.content.length;
+  let end = -1;
+  for (const r of v.runs) {
+    if (r.start + r.length > len || r.start < end) {
+      ctx.addIssue({ code: 'custom', message: RUNS_HINT, path: ['runs'] });
+      return;
+    }
+    end = r.start + r.length;
   }
 };
 
 export const BoardInput = z.object(boardShape).strict();
 export const FrameInput = z.object(frameShape).strict().superRefine(xyOnlyWhenAbsolute);
-export const TextInput = z.object(textShape).strict().superRefine(xyOnlyWhenAbsolute);
+export const TextInput = z.object(textShape).strict().superRefine(xyOnlyWhenAbsolute).superRefine(runsWithinContent);
 export const RectInput = z.object(rectShape).strict().superRefine(xyOnlyWhenAbsolute);
 export const EllipseInput = z.object(ellipseShape).strict().superRefine(xyOnlyWhenAbsolute);
 export const PathInput = z.object(pathShape).strict().superRefine(xyOnlyWhenAbsolute);
@@ -621,10 +884,16 @@ export type InstanceInput = InstanceFields & { slots?: Record<string, ChildNode[
 
 // Kunci yang boleh di-override/di-bind: semua kunci shape node anak kecuali type/id/children/component.
 for (const shape of [frameShape, textShape, rectShape, ellipseShape, pathShape, iconShape]) {
-  for (const k of Object.keys(shape)) if (k !== 'type' && k !== 'component') overridableSet.add(k);
+  for (const k of Object.keys(shape)) {
+    if (k === 'type' || k === 'component') continue;
+    overridableSet.add(k);
+    if (k !== 'animations' && k !== 'interactions') bindableSet.add(k);
+  }
 }
-/** Properti yang boleh menjadi kunci override instance dan target bind prop (urut abjad). */
+/** Properti yang boleh menjadi kunci override instance (urut abjad). */
 export const OVERRIDABLE_PROPS: readonly string[] = Object.freeze([...overridableSet].sort());
+/** Properti yang boleh menjadi target bind prop komponen (urut abjad; `animations`/`interactions` tidak termasuk). */
+export const BINDABLE_PROPS: readonly string[] = Object.freeze([...bindableSet].sort());
 
 // ---------------------------------------------------------------------------
 // Node tersimpan: input + id (+ children untuk kontainer, + slots untuk instance).
@@ -641,6 +910,8 @@ export type LeafNode = TextNode | RectNode | EllipseNode | PathNode | IconNode;
 export type ChildNode = FrameNode | LeafNode | InstanceNode;
 export type BoardNode = BoardInput & { id: string; children: ChildNode[] };
 export type AnyNode = BoardNode | ChildNode;
+/** Anak langsung halaman (v20): board, atau node bebas (non-board absolute berkoordinat halaman). */
+export type PageChild = BoardNode | ChildNode;
 export type NodeInput = BoardInput | FrameInput | TextInput | RectInput | EllipseInput | PathInput | IconInput | InstanceInput;
 
 /**
@@ -650,7 +921,7 @@ export type NodeInput = BoardInput | FrameInput | TextInput | RectInput | Ellips
 export type ExpandedFrameNode = FrameInput & { id: string; children: ExpandedChildNode[] };
 export type ExpandedChildNode = ExpandedFrameNode | LeafNode;
 export type ExpandedBoardNode = BoardInput & { id: string; children: ExpandedChildNode[] };
-export type ExpandedPage = { id: string; name: string; children: ExpandedBoardNode[] };
+export type ExpandedPage = { id: string; name: string; children: (ExpandedBoardNode | ExpandedChildNode)[] };
 
 /** Alamat node pada dokumen ter-ekspansi: id tersimpan atau alamat komposit. */
 const Address = z.string().regex(NODE_ADDRESS_PATTERN, 'alamat node: ID 8 karakter [A-Za-z0-9] atau ID dipisah "/"');
@@ -683,11 +954,14 @@ function nodeBranch(id: z.ZodString, leaves: readonly z.ZodType[], withInstance:
   const options = [frame, ...leaves, ...(withInstance ? [instance] : [])] as unknown as [typeof TextInput, ...(typeof TextInput)[]];
   child = z.discriminatedUnion('type', options);
   const board = z.object({ ...boardShape, id, children: z.array(child) }).strict();
-  const page = z.object({ id: Id, name: Name, children: z.array(board) }).strict();
+  // v20: anak halaman = board atau node bebas (aturan posisi node bebas di `pageRootIssues`).
+  const root = z.discriminatedUnion('type', [board, ...options] as unknown as [typeof TextInput, ...(typeof TextInput)[]]);
+  // `background` (v20, paritas Figma panel Page): warna latar kanvas halaman; tanpa = latar kanvas aplikasi.
+  const page = z.object({ id: Id, name: Name, background: HexColor.optional(), children: z.array(root) }).strict().superRefine(pageRootRefine);
   return { frame, instance, child, board, page };
 }
 
-export const TextNode = z.object({ ...textShape, id: Id }).strict().superRefine(xyOnlyWhenAbsolute);
+export const TextNode = z.object({ ...textShape, id: Id }).strict().superRefine(xyOnlyWhenAbsolute).superRefine(runsWithinContent);
 export const RectNode = z.object({ ...rectShape, id: Id }).strict().superRefine(xyOnlyWhenAbsolute);
 export const EllipseNode = z.object({ ...ellipseShape, id: Id }).strict().superRefine(xyOnlyWhenAbsolute);
 export const PathNode = z.object({ ...pathShape, id: Id }).strict().superRefine(xyOnlyWhenAbsolute);
@@ -719,11 +993,11 @@ export const NodeInput = z.discriminatedUnion('type', [
   InstanceInput,
 ] as unknown as [typeof TextInput, ...(typeof TextInput)[]]) as unknown as z.ZodType<NodeInput>;
 
-export const Page = z.object({ id: Id, name: Name, children: z.array(BoardNode) }).strict();
-export type Page = z.infer<typeof Page>;
+export const Page = stored.page as unknown as z.ZodType<{ id: string; name: string; background?: string; children: PageChild[] }>;
+export type Page = { id: string; name: string; background?: string; children: PageChild[] };
 
 // ---------------------------------------------------------------------------
-// Komentar canvas (v10, epic kolaborasi-agen)
+// Komentar canvas (v10, epic kolaborasi-agen; fixRequest v11, spec-comment-to-fix)
 // ---------------------------------------------------------------------------
 
 /** Penulis pesan komentar: `user` (aplikasi) atau `agent` (sesi MCP; `name` = harness, mis. "Claude Code"). */
@@ -739,23 +1013,119 @@ export const CommentMessage = z
 export type CommentMessage = z.infer<typeof CommentMessage>;
 
 /**
+ * Permintaan "agen, perbaiki komentar ini" (v11, spec-comment-to-fix): mailbox di thread — pengguna membukanya dari
+ * aplikasi (`open`, `agent` = harness yang dituju bila dipilih), agen menutupnya (`done`/`failed` + `note` opsional,
+ * `agent` = harness penutup), pengguna membatalkannya (`cancelled`). `at` = waktu transisi terakhir. Permintaan baru
+ * boleh dibuka lagi setelah status terminal.
+ */
+export const CommentFixRequest = z
+  .object({
+    status: z.enum(['open', 'done', 'failed', 'cancelled']),
+    agent: z.string().max(80).optional(),
+    at: z.string(),
+    note: z.string().max(COMMENT_TEXT_MAX).optional(),
+  })
+  .strict();
+export type CommentFixRequest = z.infer<typeof CommentFixRequest>;
+
+/** Panjang maksimum selektor CSS dan label elemen pada pin prototype. */
+export const PROTOTYPE_SELECTOR_MAX = 500;
+export const PROTOTYPE_LABEL_MAX = 80;
+export const PROTOTYPE_PATH_MAX = 500;
+/** Path di origin yang sama: `//host` dan `/\\host` akan pindah origin. */
+export const PROTOTYPE_PATH = /^\/(?![/\\])[^\s?]*$/;
+const Fraction = z.number().min(0).max(1);
+
+/**
+ * Jangkar komentar di prototype kode (v22): `selector` = elemen di halamannya (tanpa selector = prototype itu sendiri),
+ * `label` = nama elemen saat komentar dibuat, `at` = titik pin relatif kotak elemen/prototype (0–1, default kiri-atas).
+ * `path` (v24) = halaman aplikasi berjalan (`/settings`, atau `/#/settings`); tanpa query karena bisa memuat token.
+ */
+export const CommentPrototype = z
+  .object({
+    id: Id,
+    selector: z.string().min(1).max(PROTOTYPE_SELECTOR_MAX).optional(),
+    label: z.string().min(1).max(PROTOTYPE_LABEL_MAX).optional(),
+    at: z.tuple([Fraction, Fraction]).optional(),
+    path: z.string().max(PROTOTYPE_PATH_MAX).regex(PROTOTYPE_PATH, 'path harus diawali satu "/" tanpa spasi dan query').optional(),
+  })
+  .strict();
+export type CommentPrototype = z.infer<typeof CommentPrototype>;
+
+/**
  * Thread komentar di canvas: `nodeId` = pin di layer (komentar mengikuti layer itu di UI), tanpa `nodeId` = pin
  * bebas. `x,y` selalu disimpan dalam koordinat halaman — untuk pin layer ini posisi pin saat komentar dibuat
- * (fallback bila layer dihapus/dipindah). `resolvedAt` ada hanya saat `status:'resolved'`.
+ * (fallback bila layer dihapus/dipindah). `prototype` (v22) = pin di prototype kode, tidak bersama `nodeId`. `resolvedAt` ada hanya saat `status:'resolved'`.
  */
 export const CommentThread = z
   .object({
     id: Id,
     pageId: Id,
     nodeId: Id.optional(),
+    prototype: CommentPrototype.optional(),
     x: z.number().finite(),
     y: z.number().finite(),
     status: z.enum(['open', 'resolved']),
     resolvedAt: z.string().optional(),
+    fixRequest: CommentFixRequest.optional(),
     messages: z.array(CommentMessage).min(1),
   })
   .strict();
 export type CommentThread = z.infer<typeof CommentThread>;
+
+// ---------------------------------------------------------------------------
+// Prototype kode (v21, spec-code-prototype)
+// ---------------------------------------------------------------------------
+
+/** Batas HTML satu prototype (byte UTF-8): satu op tetap muat di frame 1 MiB server sync sesudah escape JSON. */
+export const CODE_PROTOTYPE_HTML_MAX = 400_000;
+export const CODE_PROTOTYPE_NAME_MAX = 120;
+/** Jumlah prototype per dokumen. */
+export const CODE_PROTOTYPES_MAX = 30;
+
+const utf8Length = (s: string): number => {
+  let n = 0;
+  for (let i = 0; i < s.length; i++) {
+    const c = s.charCodeAt(i);
+    // Pasangan surrogate = 4 byte, dihitung 2 per unit.
+    n += c < 0x80 ? 1 : c < 0x800 || (c >= 0xd800 && c <= 0xdfff) ? 2 : 3;
+  }
+  return n;
+};
+
+export const APP_URL_MAX = 2000;
+/** Alamat aplikasi: http(s) tanpa kredensial (`user:pass@`) supaya dokumen yang dibagikan tidak membawa rahasia. */
+export const AppUrl = z
+  .url({ protocol: /^https?$/, error: 'url harus alamat http(s)' })
+  .max(APP_URL_MAX)
+  .regex(/^https?:\/\/[^\s/?#@\\]+(?:[/?#]\S*)?$/i, 'url harus alamat http(s) tanpa spasi dan kredensial');
+
+/**
+ * Halaman HTML hidup di canvas (`html` = satu dokumen mandiri berisi CSS dan JS), satu-satunya tempat kode mentah di
+ * dokumen (pengecualian AD-1). Bukan node: tidak ikut resolve, render board, codegen, atau check. `sourceId` = board
+ * asalnya (boleh menggantung bila board dihapus). `x,y` koordinat halaman `pageId`. `url` (v23) menggantikan `html`:
+ * aplikasi pengguna yang sedang berjalan, ditampilkan dari alamatnya.
+ */
+export const CodePrototype = z
+  .object({
+    id: Id,
+    pageId: Id,
+    name: z.string().trim().min(1).max(CODE_PROTOTYPE_NAME_MAX),
+    x: z.number().finite(),
+    y: z.number().finite(),
+    width: z.number().finite().min(120).max(10000),
+    height: z.number().finite().min(120).max(10000),
+    html: z
+      .string()
+      .min(1, 'html tidak boleh kosong')
+      .refine((s) => utf8Length(s) <= CODE_PROTOTYPE_HTML_MAX, `html maks ${CODE_PROTOTYPE_HTML_MAX} byte`)
+      .optional(),
+    url: AppUrl.optional(),
+    sourceId: Id.optional(),
+  })
+  .strict()
+  .refine((p) => (p.html === undefined) !== (p.url === undefined), 'prototype berisi html ATAU url (tepat satu)');
+export type CodePrototype = z.infer<typeof CodePrototype>;
 
 const documentShape = {
   schemaVersion: z.literal(SCHEMA_VERSION),
@@ -767,6 +1137,12 @@ const documentShape = {
   tokenModes: TokenModes.optional(),
   /** Thread komentar canvas (v10); opsional — dokumen tanpa komentar tetap valid. */
   comments: z.array(CommentThread).optional(),
+  /** Flow prototipe (v13); `startBoardId` board dihapus tidak dibersihkan otomatis (Present jatuh ke board pertama). */
+  flows: z.array(Flow).optional(),
+  /** Tabel keyframes bersama level dokumen (v17); referensi node memakai `keyframesRef`. */
+  keyframes: KeyframesTable.optional(),
+  /** Prototype kode di canvas (v21); opsional. */
+  codePrototypes: z.array(CodePrototype).max(CODE_PROTOTYPES_MAX).optional(),
 };
 
 export const LakarDocument = z
@@ -775,12 +1151,13 @@ export const LakarDocument = z
   .superRefine((d, ctx) => {
     for (const i of tokenModeIssues(d)) ctx.addIssue({ code: 'custom', path: i.path, message: i.message });
     for (const i of componentIssues(d)) ctx.addIssue({ code: 'custom', path: i.path, message: i.message });
+    for (const i of breakpointIssues(d)) ctx.addIssue({ code: 'custom', path: i.path, message: i.message });
   });
 export type LakarDocument = z.infer<typeof LakarDocument>;
 export type ExpandedDocument = Omit<LakarDocument, 'pages'> & { pages: ExpandedPage[] };
 
 const expandedLeaves = [
-  z.object({ ...textShape, id: Address }).strict().superRefine(xyOnlyWhenAbsolute),
+  z.object({ ...textShape, id: Address }).strict().superRefine(xyOnlyWhenAbsolute).superRefine(runsWithinContent),
   z.object({ ...rectShape, id: Address }).strict().superRefine(xyOnlyWhenAbsolute),
   z.object({ ...ellipseShape, id: Address }).strict().superRefine(xyOnlyWhenAbsolute),
   z.object({ ...pathShape, id: Address }).strict().superRefine(xyOnlyWhenAbsolute),
@@ -824,7 +1201,7 @@ export type TokenModeIssue = { path: (string | number)[]; message: string };
 export function tokenModeIssues(doc: {
   tokens?: Readonly<Record<string, { modes?: Readonly<Record<string, unknown>> | undefined }>> | undefined;
   tokenModes?: readonly string[] | undefined;
-  pages: readonly { children: readonly { themeMode?: string | undefined }[] }[];
+  pages: readonly { children: readonly { type?: string; themeMode?: string | undefined }[] }[];
 }): TokenModeIssue[] {
   const out: TokenModeIssue[] = [];
   const declared = doc.tokenModes;
@@ -846,8 +1223,14 @@ export function tokenModeIssues(doc: {
  * Board `boardId` di halaman mana pun (generik: dokumen tersimpan maupun ter-resolve), atau undefined.
  * Render memegang salinannya sendiri (dist render dimuat di Chromium tanpa bundler).
  */
-export function findBoard<B extends { id: string }>(doc: { pages: readonly { children: readonly B[] }[] }, boardId: string): B | undefined {
-  for (const p of doc.pages) for (const b of p.children) if (b.id === boardId) return b;
+export function findBoard<B extends { id: string; type: string }>(doc: { pages: readonly { children: readonly B[] }[] }, boardId: string): Extract<B, { type: 'board' }> | undefined {
+  for (const p of doc.pages) for (const b of p.children) if (b.id === boardId && b.type === 'board') return b as Extract<B, { type: 'board' }>;
+  return undefined;
+}
+
+/** Anak halaman `rootId` (board atau node bebas, v20) beserta halamannya, atau undefined. */
+export function findRoot<R extends { id: string }>(doc: { pages: readonly { id: string; children: readonly R[] }[] }, rootId: string): { root: R; pageId: string } | undefined {
+  for (const p of doc.pages) for (const r of p.children) if (r.id === rootId) return { root: r, pageId: p.id };
   return undefined;
 }
 
@@ -888,11 +1271,15 @@ function describe(i: Issue): string {
   return `${path}: ${i.message}`;
 }
 
-/** Ringkas issue zod jadi satu baris + hint (dipakai core/daemon untuk SCHEMA_INVALID). Prioritas hint: x/y, warna, katalog. */
+/** Ringkas issue zod jadi satu baris + hint (dipakai core/daemon untuk SCHEMA_INVALID). Prioritas hint: x/y, constraints, warna, katalog. */
 export function zodToLakarError(err: z.ZodError, context: string): LakarError {
   const all = [...walkIssues(err.issues)];
   // x/y pada node flow terdeteksi lewat refinement XY_HINT di setiap tipe anak (board punya x/y di shape-nya).
   const xyIssue = all.some((i) => i.message === XY_HINT);
+  // constraints pada node flow terdeteksi lewat refinement CONSTRAINTS_HINT yang sama.
+  const constraintsIssue = all.some((i) => i.message === CONSTRAINTS_HINT);
+  // runs teks yang keluar batas/tidak terurut terdeteksi lewat refinement RUNS_HINT.
+  const runsIssue = all.some((i) => i.message === RUNS_HINT);
   const colorIssue = all.some((i) => i.message === COLOR_MESSAGE);
   // Hanya discriminator node (bukan mis. Fill yang juga discriminatedUnion pada `type`).
   const catalogIssue = all.some(
@@ -904,10 +1291,14 @@ export function zodToLakarError(err: z.ZodError, context: string): LakarError {
   );
   const hint = xyIssue
     ? XY_HINT
-    : colorIssue
-      ? COLOR_HINT
-      : catalogIssue
-        ? CATALOG_HINT
-        : `periksa properti node terhadap skema Lakar v1 (${NODE_TYPES.join('/')})`;
+    : constraintsIssue
+      ? CONSTRAINTS_HINT
+      : runsIssue
+        ? RUNS_HINT
+        : colorIssue
+          ? COLOR_HINT
+          : catalogIssue
+            ? CATALOG_HINT
+            : `periksa properti node terhadap skema Lakar v1 (${NODE_TYPES.join('/')})`;
   return new LakarError('SCHEMA_INVALID', `${context}: ${err.issues.map(describe).join('; ')}`, { hint });
 }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { LakarError, XY_HINT, type LakarDocument } from '@lakar/schema';
-import { beginTransaction, createDocument, parseDocument, transact, type Transaction } from './index.js';
+import { CONSTRAINTS_HINT, LakarError, RUNS_HINT, XY_HINT, type LakarDocument } from '@lakar/schema';
+import { applyOps, beginTransaction, createDocument, parseDocument, transact, type Transaction } from './index.js';
 
 const fixedNow = () => new Date('2026-11-17T00:00:00.000Z');
 /** Sumber acak deterministik (LCG) supaya dua transaksi menghasilkan ID yang sama. */
@@ -104,6 +104,24 @@ describe('update', () => {
     expect(r.entry!.opsSummary).toBe('update×1');
   });
 
+  it('updates metadata: patch sukses dicatat mentah, undefined dibuang, op gagal tidak ikut', () => {
+    const { doc, home, isi, judul } = fixture();
+    const tx = beginTransaction(doc, { sessionId: 's' });
+    tx.update(isi, { gap: 12, padding: undefined });
+    expect(code(() => tx.update(judul, { x: 1 }))).toBe('SCHEMA_INVALID');
+    tx.update(judul, { content: 'Baru' });
+    const none = tx.add(home, { type: 'frame', name: 'Bebas', layout: 'none', width: 100, height: 100 });
+    const c = tx.add(none, { type: 'text', name: 'Label', content: 'A', size: 12 });
+    tx.update(c, { x: 5 });
+    const r = tx.commit('updates');
+    expect(r.updates).toEqual([
+      { id: isi, patch: { gap: 12 } },
+      { id: judul, patch: { content: 'Baru' } },
+      // implicitAbsolute menambah position di dokumen, tetapi feedback menilai patch yang diminta agen.
+      { id: c, patch: { x: 5 } },
+    ]);
+  });
+
   it.each([
     ['type', { type: 'rect' }, /replace/],
     ['id', { id: 'AAAAAAAA' }, /ID tidak bisa diubah/],
@@ -172,6 +190,101 @@ describe('update', () => {
     expect(code(() => tx.update(home, { screen: 'tv' }))).toBe('SCHEMA_INVALID');
     const r = tx.commit('board');
     expect(find(r.doc, home)).toMatchObject({ x: 1000, name: '[WIP] Home', screen: 'mobile' });
+  });
+
+  it('update board section (v11): set nama, update {section:null} menghapus; string kosong/non-string → SCHEMA_INVALID', () => {
+    const { doc, home } = fixture();
+    const tx = beginTransaction(doc, { sessionId: 's' });
+    tx.update(home, { section: 'Hero' });
+    expect(code(() => tx.update(home, { section: '' }))).toBe('SCHEMA_INVALID');
+    expect(code(() => tx.update(home, { section: 5 }))).toBe('SCHEMA_INVALID');
+    const r = tx.commit('section');
+    expect(find(r.doc, home)).toMatchObject({ section: 'Hero' });
+    const tx2 = beginTransaction(r.doc, { sessionId: 's' });
+    tx2.update(home, { section: null });
+    const r2 = tx2.commit('unsection');
+    expect((find(r2.doc, home) as { section?: string }).section).toBeUndefined();
+  });
+
+  it('constraints (v14): resize parent menyesuaikan anak absolute per sumbu; anak tanpa constraints diam', () => {
+    const { doc, home } = fixture();
+    const tx = beginTransaction(doc, { sessionId: 's' });
+    const kanvas = tx.add(home, { type: 'frame', name: 'Kanvas', layout: 'none', width: 200, height: 100 });
+    const end = tx.add(kanvas, { type: 'rect', name: 'End', x: 150, y: 80, width: 20, height: 10, constraints: { h: 'end', v: 'end' } });
+    const center = tx.add(kanvas, { type: 'rect', name: 'Center', x: 90, y: 40, width: 20, height: 10, constraints: { h: 'center' } });
+    const stretch = tx.add(kanvas, { type: 'rect', name: 'Stretch', x: 0, y: 0, width: 200, height: 20, constraints: { h: 'stretch', v: 'start' } });
+    const scale = tx.add(kanvas, { type: 'rect', name: 'Scale', x: 50, y: 25, width: 40, height: 10, constraints: { h: 'scale', v: 'scale' } });
+    const bebas = tx.add(kanvas, { type: 'rect', name: 'Bebas', x: 10, y: 10, width: 5, height: 5 });
+    tx.update(kanvas, { width: 300, height: 200 });
+    const d = tx.commit('resize').doc;
+    expect(parseDocument(d)).toEqual(d);
+    expect(find(d, end)).toMatchObject({ x: 250, y: 180, width: 20, height: 10 });
+    expect(find(d, center)).toMatchObject({ x: 140, y: 40 });
+    expect(find(d, stretch)).toMatchObject({ x: 0, y: 0, width: 300, height: 20 });
+    expect(find(d, scale)).toMatchObject({ x: 75, y: 50, width: 60, height: 20 });
+    expect(find(d, bebas)).toMatchObject({ x: 10, y: 10, width: 5, height: 5 });
+  });
+
+  it('constraints merambat rekursif saat anak stretch/scale ikut berubah ukuran', () => {
+    const { doc, home } = fixture();
+    const tx = beginTransaction(doc, { sessionId: 's' });
+    const luar = tx.add(home, { type: 'frame', name: 'Luar', layout: 'none', width: 100, height: 100 });
+    const dalam = tx.add(luar, { type: 'frame', name: 'Dalam', layout: 'none', x: 0, y: 0, width: 50, height: 50, constraints: { h: 'stretch', v: 'stretch' } });
+    const cucu = tx.add(dalam, { type: 'rect', name: 'Cucu', x: 40, y: 10, width: 10, height: 10, constraints: { h: 'end' } });
+    tx.update(luar, { width: 200 });
+    const d = tx.commit('resize').doc;
+    expect(find(d, dalam)).toMatchObject({ width: 150, height: 50 });
+    expect(find(d, cucu)).toMatchObject({ x: 140, y: 10 });
+  });
+
+  it('constraints pada node flow → SCHEMA_INVALID + CONSTRAINTS_HINT', () => {
+    const { doc, isi, judul } = fixture();
+    expect(code(() => beginTransaction(doc, { sessionId: 's' }).update(judul, { constraints: { h: 'end' } }))).toBe('SCHEMA_INVALID');
+    const e = caught(() => beginTransaction(doc, { sessionId: 's' }).add(isi, { type: 'rect', name: 'R', width: 10, height: 10, constraints: { v: 'end' } }));
+    expect(e.code).toBe('SCHEMA_INVALID');
+    expect(e.hint).toBe(CONSTRAINTS_HINT);
+    const tx = beginTransaction(doc, { sessionId: 's' });
+    tx.update(judul, { position: 'absolute', x: 0, y: 0, constraints: { h: 'center' } });
+    expect(find(tx.commit('c').doc, judul)).toMatchObject({ position: 'absolute', constraints: { h: 'center' } });
+  });
+
+  it('runs (v15): gaya per rentang divalidasi; patch content tanpa runs meresetnya', () => {
+    const { doc, isi } = fixture();
+    const tx = beginTransaction(doc, { sessionId: 's' });
+    const teks = tx.add(isi, { type: 'text', name: 'Campur', content: 'Halo dunia', size: 16, runs: [{ start: 5, length: 5, style: { weight: 700, color: '#FF0000' } }] });
+    const d1 = tx.commit('runs').doc;
+    expect(find(d1, teks)).toMatchObject({ runs: [{ start: 5, length: 5, style: { weight: 700, color: '#FF0000' } }] });
+    // Patch content tanpa runs → rentang lama dihapus (offset tak lagi berarti).
+    const tx2 = beginTransaction(d1, { sessionId: 's' });
+    tx2.update(teks, { content: 'Halo' });
+    expect(find(tx2.commit('reset').doc, teks)!.runs).toBeUndefined();
+    // Patch content + runs bersama → rentang baru divalidasi dan disimpan.
+    const tx3 = beginTransaction(d1, { sessionId: 's' });
+    tx3.update(teks, { content: 'Halo semua', runs: [{ start: 0, length: 4, style: { style: 'italic' } }] });
+    expect(find(tx3.commit('both').doc, teks)).toMatchObject({ runs: [{ start: 0, length: 4, style: { style: 'italic' } }] });
+  });
+
+  it('runs keluar batas / tidak terurut / tumpang-tindih → SCHEMA_INVALID + RUNS_HINT', () => {
+    const { doc, isi } = fixture();
+    const base = { type: 'text' as const, name: 'R', content: 'abcd', size: 16 };
+    expect(code(() => beginTransaction(doc, { sessionId: 's' }).add(isi, { ...base, runs: [{ start: 3, length: 5, style: {} }] }))).toBe('SCHEMA_INVALID');
+    expect(code(() => beginTransaction(doc, { sessionId: 's' }).add(isi, { ...base, runs: [{ start: 1, length: 2, style: {} }, { start: 2, length: 1, style: {} }] }))).toBe('SCHEMA_INVALID');
+    const e = caught(() => beginTransaction(doc, { sessionId: 's' }).add(isi, { ...base, runs: [{ start: 9, length: 1, style: {} }] }));
+    expect(e.code).toBe('SCHEMA_INVALID');
+    expect(e.hint).toBe(RUNS_HINT);
+  });
+
+  it('decoration (v15): underline/strikethrough/none di level node dan per rentang', () => {
+    const { doc, isi } = fixture();
+    const tx = beginTransaction(doc, { sessionId: 's' });
+    const t = tx.add(isi, {
+      type: 'text', name: 'D', content: 'abc def', size: 16, decoration: 'underline',
+      runs: [{ start: 4, length: 3, style: { decoration: 'strikethrough' } }],
+    });
+    const d = tx.commit('deco').doc;
+    expect(parseDocument(d)).toEqual(d);
+    expect(find(d, t)).toMatchObject({ decoration: 'underline', runs: [{ start: 4, length: 3, style: { decoration: 'strikethrough' } }] });
+    expect(code(() => beginTransaction(doc, { sessionId: 's' }).add(isi, { type: 'text', name: 'X', content: 'x', size: 16, decoration: 'blink' }))).toBe('SCHEMA_INVALID');
   });
 });
 
@@ -262,7 +375,6 @@ describe('move', () => {
     ['ke keturunan sendiri', (f: ReturnType<typeof fixture>) => [f.home, f.isi]],
     ['ke daun', (f: ReturnType<typeof fixture>) => [f.garis, f.judul]],
     ['board ke frame', (f: ReturnType<typeof fixture>) => [f.kedua, f.isi]],
-    ['anak ke halaman', (f: ReturnType<typeof fixture>) => [f.judul, null]],
     ['index pecahan', (f: ReturnType<typeof fixture>) => [f.judul, f.home, 0.5]],
     ['index negatif', (f: ReturnType<typeof fixture>) => [f.judul, f.home, -1]],
     ['index > len', (f: ReturnType<typeof fixture>) => [f.judul, f.home, 3]],
@@ -421,7 +533,7 @@ describe('commit', () => {
       tx.update(judul, { x: 1 });
     } catch {}
     const r = tx.commit('baca saja');
-    expect(r).toEqual({ doc, entry: null, created: [], inverse: [] });
+    expect(r).toEqual({ doc, entry: null, created: [], inverse: [], updates: [] });
     expect(r.doc).toBe(doc);
     expect(tx.open).toBe(false);
   });
@@ -521,7 +633,7 @@ describe('transact', () => {
   it('tanpa op → entry null, dokumen asli', async () => {
     const doc = createDocument();
     const r = await transact(doc, { sessionId: 's', description: 'baca' }, () => 2);
-    expect(r).toEqual({ value: 2, doc, entry: null, created: [], inverse: [] });
+    expect(r).toEqual({ value: 2, doc, entry: null, created: [], inverse: [], updates: [] });
   });
 
   it('commit gagal (TOKEN_UNKNOWN) dilempar, dokumen utuh', async () => {
@@ -726,6 +838,30 @@ describe('renameToken', () => {
     expectAtomic(f.doc, () => {}, (tx) => tx.renameToken(42, 'colors.b'), 'SCHEMA_INVALID');
   });
 
+  // spec-collab-backlog-gaps: `a.b` dan `a-b` sama-sama `--a-b` di CSS → commit yang menciptakannya CONFLICT.
+  it('kolisi variabel CSS: setTokens/renameToken yang menciptakannya → CONFLICT saat commit; kolisi lama tidak menghalangi commit lain', () => {
+    const f = withTokens();
+    const viaSet = beginTransaction(f.doc, { sessionId: 's' });
+    viaSet.setTokens({ 'colors-a': '#222222' });
+    const e1 = caught(() => viaSet.commit('kolisi set'));
+    expect(e1.code).toBe('CONFLICT');
+    expect(e1.message).toContain('--colors-a');
+    const viaRename = beginTransaction(f.doc, { sessionId: 's' });
+    viaRename.renameToken('colors.z', 'colors-a');
+    expect(caught(() => viaRename.commit('kolisi rename')).code).toBe('CONFLICT');
+    // Hapus lama + tambah nama yang dulu bertabrakan di transaksi yang sama → lolos (dicek pada hasil akhir).
+    const swap = beginTransaction(f.doc, { sessionId: 's' });
+    swap.setTokens({ 'spacing.s': null, 'spacing-s': { type: 'spacing', value: 4 } });
+    swap.update(f.isi, { padding: [{ $token: 'spacing-s' }, 16] });
+    expect(swap.commit('ganti nama manual').doc.tokens!['spacing-s']).toBeDefined();
+    // Dokumen lama yang sudah berisi pasangan bertabrakan: commit lain tetap jalan (AD-4).
+    const legacy: LakarDocument = { ...f.doc, tokens: { ...f.doc.tokens, 'colors-a': { type: 'color', value: '#222222' } } };
+    const other = beginTransaction(legacy, { sessionId: 's' });
+    other.setTokens({ 'colors.z': '#333333' });
+    other.update(f.judul, { name: 'Judul Baru' });
+    expect(other.commit('commit lain').doc.tokens!['colors.z']).toMatchObject({ value: '#333333' });
+  });
+
   it('from === to tanpa efek dan tanpa invers', () => {
     const f = withTokens();
     const tx = beginTransaction(f.doc, { sessionId: 's' });
@@ -744,5 +880,60 @@ describe('renameToken', () => {
     const r = tx.commit('flat');
     expect(r.doc.tokens!['radius.md']).toEqual({ type: 'radius', value: 8 });
     expect(find(r.doc, f.garis)!.radius).toEqual({ $token: 'radius.md' });
+  });
+});
+
+describe('node bebas di halaman (v20, paritas Figma: shape di luar board)', () => {
+  const rect = { type: 'rect', name: 'Kotak', width: 80, height: 40 } as const;
+
+  it('add(null | pageId, shape) dengan x/y → node bebas absolute di halaman; tanpa position diisi otomatis', () => {
+    const f = fixture();
+    const tx = beginTransaction(f.doc, { sessionId: 's' });
+    const a = tx.add(null, { ...rect, x: 900, y: -40 });
+    const pageId = f.doc.pages[0]!.id;
+    const b = tx.add(pageId, { ...rect, name: 'B', position: 'absolute', x: 10, y: 10 });
+    const doc = tx.commit('x').doc;
+    const roots = doc.pages[0]!.children.map((c) => c.id);
+    expect(roots).toEqual([f.home, f.kedua, a, b]);
+    expect(find(doc, a)).toMatchObject({ type: 'rect', position: 'absolute', x: 900, y: -40 });
+  });
+
+  it('tanpa x/y, ukuran fill, atau constraints → SCHEMA_INVALID, tidak berubah', () => {
+    const f = fixture();
+    expectAtomic(f.doc, () => {}, (tx) => tx.add(null, rect), 'SCHEMA_INVALID');
+    expectAtomic(f.doc, () => {}, (tx) => tx.add(null, { ...rect, x: 0, y: 0, width: 'fill' }), 'SCHEMA_INVALID');
+    expect(caught(() => beginTransaction(f.doc, { sessionId: 's' }).add(null, rect)).message).toMatch(/node bebas/);
+  });
+
+  it('move anak board ke halaman + update x/y halaman = satu commit; invers mengembalikan ke board', async () => {
+    const f = fixture();
+    const tx = beginTransaction(f.doc, { sessionId: 's' });
+    tx.move(f.judul, null);
+    tx.update(f.judul, { position: 'absolute', x: 1200, y: 30 });
+    const r = tx.commit('x');
+    expect(r.doc.pages[0]!.children.at(-1)).toMatchObject({ id: f.judul, position: 'absolute', x: 1200, y: 30 });
+    const undone = (await transact(r.doc, { sessionId: 's', description: 'undo' }, (tx) => applyOps(tx, r.inverse))).doc;
+    expect(childIds(undone, f.isi)).toEqual([f.judul, f.garis]);
+    expect(find(undone, f.judul)!.position).toBeUndefined();
+  });
+
+  it('move ke halaman tanpa update posisi → commit SCHEMA_INVALID (anak flow tanpa x/y)', () => {
+    const f = fixture();
+    const tx = beginTransaction(f.doc, { sessionId: 's' });
+    tx.move(f.judul, null);
+    expect(code(() => tx.commit('x'))).toBe('SCHEMA_INVALID');
+  });
+
+  it('node bebas masuk ke board: move(id, boardId) + update x/y relatif board', () => {
+    const f = fixture();
+    const t0 = beginTransaction(f.doc, { sessionId: 's' });
+    const a = t0.add(null, { ...rect, x: 600, y: 600 });
+    const doc = t0.commit('x').doc;
+    const tx = beginTransaction(doc, { sessionId: 's' });
+    tx.move(a, f.kedua);
+    tx.update(a, { x: 20, y: 30 });
+    const out = tx.commit('x').doc;
+    expect(childIds(out, f.kedua)).toEqual([a]);
+    expect(out.pages[0]!.children.map((c) => c.id)).toEqual([f.home, f.kedua]);
   });
 });

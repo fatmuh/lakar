@@ -50,6 +50,8 @@ export type Session = {
   client?: string;
   /** Harness agen di balik klien (MCP `clientInfo.name`, mis. `claude-code`), dari header `x-lakar-agent`. */
   agent?: string;
+  /** Model agen (opsional), dari header `x-lakar-model` (spec-design-batch item 4). */
+  model?: string;
   /** `keep` snippet; diganti hanya oleh execute sukses. */
   keep: Record<string, unknown>;
   /** editId → snippet gagal (urutan sisip = urutan LRU). */
@@ -152,8 +154,18 @@ export function authorOf(session: Pick<Session, 'client' | 'agent'>): { client?:
 
 export class Sessions {
   readonly #map = new Map<string, Session>();
-  create(client?: string, agent?: string): Session {
-    const s: Session = { id: randomUUID(), createdAt: new Date().toISOString(), executes: 0, keep: {}, failed: new Map(), log: [], ...(client ? { client } : {}), ...(agent ? { agent } : {}) };
+  create(client?: string, agent?: string, model?: string): Session {
+    const s: Session = {
+      id: randomUUID(),
+      createdAt: new Date().toISOString(),
+      executes: 0,
+      keep: {},
+      failed: new Map(),
+      log: [],
+      ...(client ? { client } : {}),
+      ...(agent ? { agent } : {}),
+      ...(model ? { model } : {}),
+    };
     this.#map.set(s.id, s);
     return s;
   }

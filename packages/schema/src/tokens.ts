@@ -147,6 +147,9 @@ export function tokenSlot(nodeType: string, propPath: readonly (string | number)
       return undefined;
     case 'color':
       return colorSlot('color');
+    // runs[i].style.<prop> (v15): slot = slot properti yang sama di level node teks.
+    case 'runs':
+      return rest[1] === 'style' && rest.length === 3 ? tokenSlot(nodeType, [rest[2]!]) : undefined;
     case 'radius':
       return lengthSlot('radius', 'radius');
     case 'size':
@@ -199,6 +202,23 @@ export function findTokenUses(pages: unknown): TokenUse[] {
 // Resolusi
 // ---------------------------------------------------------------------------
 
+/**
+ * Mode efektif sebuah board (AD-11): `forced` (mode paksa dari opsi resolusi) ?? `board.themeMode` ??
+ * elemen pertama `tokenModes`. Sama persis dengan pemilihan mode di `resolveTokens` — diekspor untuk
+ * introspeksi baca-saja (spec-perceptual-parity) supaya konsumen tidak meniru logikanya.
+ */
+export function tokenModeOf(board: { themeMode?: string | undefined } | undefined, tokenModes: readonly string[] | undefined, forced?: string): string | undefined {
+  return forced ?? board?.themeMode ?? tokenModes?.[0];
+}
+
+/**
+ * Nilai token `def` pada `mode`: `modes[mode]` bila ada, kalau tidak `value` dasar (fallback AD-11).
+ * Sama persis dengan penggantian ref di `resolveTokens`; dipakai untuk provenance token baca-saja.
+ */
+export function tokenValueAt(def: { value: unknown; modes?: Readonly<Record<string, unknown>> | undefined }, mode: string | undefined): unknown {
+  return mode !== undefined && def.modes && Object.hasOwn(def.modes, mode) ? def.modes[mode] : def.value;
+}
+
 export type ResolveTokensOptions = {
   /** Paksa satu mode untuk semua board (harus ada di `tokenModes`). Default: `themeMode` board, lalu mode pertama. */
   mode?: string;
@@ -239,18 +259,15 @@ export function resolveTokens(doc: Doc, opts: ResolveTokensOptions = {}): Resolv
       hint: 'pakai token yang tipenya diterima slot (warna → color, radius/gap/padding/ukuran → radius|spacing|container|breakpoint, teks → fontSize/fontFamily/fontWeight/lineHeight/letterSpacing), atau tulis nilai langsung',
     });
   }
-  const valueOf = (name: string, mode: string | undefined): unknown => {
-    const t = tokens[name]!;
-    return mode !== undefined && t.modes && Object.hasOwn(t.modes, mode) ? t.modes[mode] : t.value;
-  };
+  const valueOf = (name: string, mode: string | undefined): unknown => tokenValueAt(tokens[name]!, mode);
   const replace = (v: unknown, mode: string | undefined): unknown => {
     if (isTokenRef(v)) return valueOf(v.$token, mode);
     if (Array.isArray(v)) return v.map((x) => replace(x, mode));
     if (typeof v === 'object' && v !== null) return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, replace(x, mode)]));
     return v;
   };
-  const modeOf = (b: BoardNode | undefined) => opts.mode ?? b?.themeMode ?? modes?.[0];
-  const pages = doc.pages.map((p) => ({ ...p, children: p.children.map((b) => replace(b, modeOf(b))) }));
+  const modeOf = (b: BoardNode | undefined) => tokenModeOf(b, modes, opts.mode);
+  const pages = doc.pages.map((p) => ({ ...p, children: p.children.map((b) => replace(b, modeOf(b.type === 'board' ? b : undefined))) }));
   const resolved = { ...doc, pages };
   // Dokumen ter-ekspansi (id boleh alamat komposit, tanpa instance) atau dokumen tersimpan berisi instance.
   const r = (hasInstances(doc) ? LakarDocument : ExpandedLakarDocument).safeParse(resolved);
@@ -259,7 +276,10 @@ export function resolveTokens(doc: Doc, opts: ResolveTokensOptions = {}): Resolv
     const culprits = r.error.issues.flatMap((i) => {
       const under = (p: (string | number)[]) => i.path.every((seg, k) => String(p[k]) === String(seg));
       // Nilai efektif: mode board pemilik ref (path `pages.<p>.children.<b>...`) atau mode paksa.
-      const board = (path: (string | number)[]) => doc.pages[Number(path[1])]?.children[Number(path[3])];
+      const board = (path: (string | number)[]) => {
+        const b = doc.pages[Number(path[1])]?.children[Number(path[3])];
+        return b?.type === 'board' ? b : undefined;
+      };
       return refs
         .filter((ref) => under(ref.path))
         .map((ref) => `${ref.path.join('.')} ← ${ref.token}=${JSON.stringify(valueOf(ref.token, modeOf(board(ref.path))))}`);

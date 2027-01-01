@@ -2,13 +2,16 @@
 // w2am0). Murni, tanpa DOM dan tanpa IO: deteksi isi clipboard, target parent dari seleksi, dan teks toast/report dari
 // laporan importer daemon (AD-15; importer tidak ada di viewer).
 import type { LakarDocument } from '@lakar/schema';
+import { containsPoint, type GeoNode, type Point } from './gesture.js';
 
 /** Laporan importer (bentuk respons route paste daemon). */
 export type PasteDropKind = 'element' | 'attribute' | 'value' | 'request' | 'property' | 'font' | 'layout';
-export type PasteDrop = { kind: PasteDropKind; name: string; count: number };
+export type PasteDrop = { kind: PasteDropKind; name: string; count: number; reason?: string };
 export type SvgPasteReport = { kind: 'svg'; paths: number; kept: string[]; dropped: PasteDrop[] };
 export type HtmlPasteReport = { kind: 'html'; layers: number; autoLayout: number; texts: number; images: number; vectors: number; dropped: PasteDrop[] };
-export type PasteReport = SvgPasteReport | HtmlPasteReport;
+export type ToolPasteReport = { kind: 'figma' | 'pen' | 'lakar'; layers: number; autoLayout: number; texts: number; images?: number; vectors?: number; dropped: PasteDrop[] };
+export type ImagePasteReport = { kind: 'image'; layers: number; images: number; dropped: PasteDrop[] };
+export type PasteReport = SvgPasteReport | HtmlPasteReport | ToolPasteReport | ImagePasteReport;
 
 /**
  * Teks yang dianggap SVG: elemen pertama `<svg` sesudah BOM, spasi, komentar, prolog `<?xml …?>`, dan DOCTYPE.
@@ -31,6 +34,11 @@ export function svgFromText(text: string | undefined): string | undefined {
  * Pilihan paste dari clipboard: file SVG dulu (nama file = nama layer), lalu teks SVG; selain itu undefined (paste
  * dibiarkan, tanpa `preventDefault`).
  */
+/** File gambar raster pertama (PNG/JPEG/WebP/GIF) dari clipboard/drop: Ctrl+V gambar dan drop file (paritas Figma). */
+export function rasterImages<F extends { type: string; name: string }>(files: readonly F[]): F[] {
+  return files.filter((f) => (f.type ? /^image\/(png|jpeg|webp|gif)$/.test(f.type) : /\.(png|jpe?g|webp|gif)$/i.test(f.name)));
+}
+
 export function clipboardSvg<F extends { type: string; name: string }>(input: { files: readonly F[]; text: string | undefined }): { file: F; name: string | undefined } | { text: string } | undefined {
   const file = input.files.find(isSvgFile);
   if (file) return { file, name: fileLayerName(file.name) };
@@ -38,24 +46,105 @@ export function clipboardSvg<F extends { type: string; name: string }>(input: { 
   return text ? { text } : undefined;
 }
 
+/** HTML clipboard tool desain: `<span data-buffer>` berisi payload fig-kiwi (Figma dan yang kompatibel). */
+export const isFigmaEnvelope = (html: string | undefined): boolean => !!html && /data-buffer="<!--\(figma\)|data-buffer="[^"]{100,}"/i.test(html);
+
 /**
- * Pilihan paste dari clipboard (story 4): SVG lebih dulu (file, lalu teks; editor kode juga menaruh `text/html`
- * berwarna untuk teks SVG), lalu `text/html` yang berisi markup; selain itu undefined (paste dibiarkan).
+ * Clipboard internal Lakar (spec-clipboard-internal): envelope `{"$lakar":1,"nodes":[…]}` di text/plain.
+ * `nodes` = pohon node Lakar mentah (id ikut; daemon yang membuang). Ditulis `copySelection` sebagai
+ * ClipboardItem text/plain + image/png (aplikasi lain menerima gambarnya).
+ */
+export function lakarEnvelope(nodes: readonly unknown[], keyframes?: Record<string, unknown>): string {
+  return keyframes && Object.keys(keyframes).length ? JSON.stringify({ $lakar: 2, nodes, keyframes }) : JSON.stringify({ $lakar: 1, nodes });
+}
+
+/** Kumpulkan definisi keyframes custom yang dirujuk node salinan (node, anak, slot, overrides). */
+export function keyframesForNodes(nodes: readonly unknown[], all: Record<string, unknown> | undefined): Record<string, unknown> {
+  const used = new Set<string>();
+  const scan = (v: unknown): void => {
+    if (Array.isArray(v)) return v.forEach(scan);
+    if (!v || typeof v !== 'object') return;
+    const o = v as Record<string, unknown>;
+    if (typeof o.keyframesRef === 'string') used.add(o.keyframesRef);
+    for (const x of Object.values(o)) scan(x);
+  };
+  scan(nodes);
+  return Object.fromEntries([...used].filter((k) => all?.[k] !== undefined).map((k) => [k, all![k]]));
+}
+
+/** text/plain = envelope clipboard internal Lakar? Cek marker tanpa parse penuh, lalu validasi struktur. */
+export function isLakarJson(text: string | undefined): boolean {
+  const s = text?.trim();
+  if (!s || !s.startsWith('{"$lakar"')) return false;
+  try {
+    const p = JSON.parse(s) as { $lakar?: unknown; nodes?: unknown };
+    return (p.$lakar === 1 || p.$lakar === 2) && Array.isArray(p.nodes) && p.nodes.length > 0;
+  } catch {
+    return false;
+  }
+}
+
+/** Copy/paste properties (Ctrl/⌘+Alt+C/V, paritas Figma): `{"$lakarProps":1,"props":{…}}` di text/plain. */
+export function lakarPropsEnvelope(props: Record<string, unknown>): string {
+  return JSON.stringify({ $lakarProps: 1, props });
+}
+
+/** text/plain = envelope properti Lakar (bukan pohon node — tidak lewat route paste; jadi op update). */
+export function isLakarPropsJson(text: string | undefined): Record<string, unknown> | undefined {
+  const s = text?.trim();
+  if (!s || !s.startsWith('{"$lakarProps"')) return undefined;
+  try {
+    const p = JSON.parse(s) as { $lakarProps?: unknown; props?: unknown };
+    return p.$lakarProps === 1 && p.props && typeof p.props === 'object' && Object.keys(p.props).length ? (p.props as Record<string, unknown>) : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** text/plain JSON pohon node .pen (pen.dev): objek/array dengan properti `type` string di dalamnya. */
+export function isPenJson(text: string | undefined): boolean {
+  const s = text?.trim();
+  if (!s || (s[0] !== '{' && s[0] !== '[') || !/"type"\s*:/.test(s)) return false;
+  try {
+    const p: unknown = JSON.parse(s);
+    const nodes = Array.isArray(p) ? p : [p, ...(['objects', 'children', 'layers', 'nodes'] as const).map((k) => (p as Record<string, unknown>)?.[k])].flat().filter(Boolean);
+    return nodes.some((n) => !!n && typeof n === 'object' && typeof (n as { type?: unknown }).type === 'string');
+  } catch {
+    return false;
+  }
+}
+
+/** File clipboard kandidat raster: MIME image/* atau ekstensi raster umum. Format final diputus daemon dari magic bytes. */
+export const isRasterFile = (f: { type: string; name: string }): boolean => f.type.startsWith('image/') || /\.(png|jpe?g|webp|gif|avif|bmp|tiff?|heic|heif)$/i.test(f.name);
+
+/**
+ * Pilihan paste dari clipboard (story 4 + spec-paste-design-tools): SVG lebih dulu (file, lalu teks), lalu
+ * envelope Figma (`data-buffer` kiwi), JSON .pen, lalu `text/html` yang berisi markup; selain itu undefined.
  */
 export function clipboardPaste<F extends { type: string; name: string }>(input: {
   files: readonly F[];
   text: string | undefined;
   html: string | undefined;
-}): { file: F; name: string | undefined } | { text: string } | { html: string } | undefined {
+  /** Base64 buffer dari MIME kustom (application/x-figma-design, dst.) bila viewer membacanya. */
+  toolBuffer?: string | undefined;
+}): { file: F; name: string | undefined } | { images: readonly F[] } | { text: string } | { html: string } | { figma: string } | { pen: string } | { lakar: string } | undefined {
+  if (input.toolBuffer) return { figma: input.toolBuffer };
   const svg = clipboardSvg(input);
   if (svg) return svg;
+  if (isFigmaEnvelope(input.html)) return { figma: input.html! };
+  // Envelope Lakar sebelum pen: `nodes`-nya cocok dengan deteksi isPenJson (objek bertipe).
+  if (isLakarJson(input.text)) return { lakar: input.text! };
+  // Envelope properti ($lakarProps) juga cocok isPenJson — bukan pohon node; Ctrl+V mengabaikannya (hanya Ctrl/⌘+Alt+V).
+  if (isLakarPropsJson(input.text)) return undefined;
+  if (isPenJson(input.text)) return { pen: input.text! };
   // Kode HTML disalin dari editor/chat: text/plain berisi markup (text/html, bila ada, hanya pewarnaan sintaks).
   if (htmlSource(input.text)) return { html: input.text! };
   const html = input.html?.trim() ? input.html : undefined;
-  if (!html || !/<[a-z!]/i.test(html)) return undefined;
-  // Salin gambar dari browser: file gambar + text/html berisi satu <img> saja → bukan potongan HTML (dibiarkan).
-  if (input.files.some((f) => f.type.startsWith('image/')) && isImageOnly(html)) return undefined;
-  return { html };
+  const images = input.files.filter(isRasterFile);
+  // Salin gambar dari browser: file gambar + text/html satu <img>. HTML itu hanya pembungkus file — paste sebagai image.
+  if (html && /<[a-z!]/i.test(html) && !(images.length && isImageOnly(html))) return { html };
+  if (images.length) return { images };
+  return undefined;
 }
 
 /** text/plain yang berupa kode HTML: diawali tag/DOCTYPE/komentar dan memuat tag penutup atau tag kosong. */
@@ -76,6 +165,13 @@ const isImageOnly = (html: string): boolean =>
 /** "Undo paste" hanya bila entri paste masih teratas di tumpukan undo jendela ini. */
 export const canUndoPaste = (undo: readonly unknown[], entry: unknown): boolean => entry !== undefined && undo[undo.length - 1] === entry;
 
+/**
+ * Paste tanpa toast (spec-shortcut-latency + spec-paste-raster-image): layer Lakar sendiri atau raster bersih yang
+ * tidak membuang apa pun. Hasilnya sudah tampil dan terpilih; undo lewat Ctrl/⌘+Z. Impor lintas alat dan laporan
+ * berisi yang dibuang tetap memakai toast karena laporannya informatif.
+ */
+export const silentPaste = (r: PasteReport): boolean => (r.kind === 'lakar' || r.kind === 'image') && r.dropped.length === 0;
+
 /** File SVG dari clipboard/drop. */
 export const isSvgFile = (f: { type: string; name: string }): boolean => f.type === 'image/svg+xml' || /\.svg$/i.test(f.name);
 
@@ -93,7 +189,7 @@ type TreeNode = { id: string; type: string; children?: TreeNode[] };
  * Tujuan paste dari seleksi (alamat terakhir dipilih): board/frame terpilih itu sendiri, selain itu kontainer leluhur
  * terdekat. Alamat isi instance (`I/…`) memakai instance terluar; instance bukan tujuan, jadi naik ke parent-nya.
  */
-export function pasteTarget(doc: Pick<LakarDocument, 'pages'>, selection: readonly string[]): { parentId: string } | { error: string } {
+export function pasteTarget(doc: Pick<LakarDocument, 'pages'>, selection: readonly string[], copied?: ReadonlySet<string>): { parentId: string } | { error: string } {
   const last = selection[selection.length - 1];
   if (!last) return { error: PASTE_NO_TARGET };
   const id = last.split('/')[0]!;
@@ -112,11 +208,63 @@ export function pasteTarget(doc: Pick<LakarDocument, 'pages'>, selection: readon
       if (!chain) continue;
       for (let i = chain.length - 1; i >= 0; i--) {
         const n = chain[i]!;
+        // Paritas Figma: menempel salinan frame yang sedang terpilih → di sebelahnya (parent-nya), bukan ke dalamnya.
+        if (copied?.has(n.id)) continue;
         if (n.type === 'board' || n.type === 'frame') return { parentId: n.id };
       }
+      // Tanpa kontainer: salinan board terpilih → board itu (daemon menaruh board baru di sebelahnya); node bebas
+      // (v20) → halaman, hasil paste juga node bebas di kanvas.
+      return chain[0]!.type === 'board' ? { parentId: chain[0]!.id } : { parentId: p.id };
     }
   }
   return { error: PASTE_NO_TARGET };
+}
+
+/** Kontainer board/frame terdalam yang memuat titik; isi instance/alamat komposit dilewati. */
+function containerAt(scene: readonly GeoNode[], p: Point): GeoNode | undefined {
+  let found: GeoNode | undefined;
+  let list: readonly GeoNode[] = scene;
+  for (;;) {
+    let hit: GeoNode | undefined;
+    for (let i = list.length - 1; i >= 0; i--) if (containsPoint(list[i]!.box, p)) {
+      hit = list[i];
+      break;
+    }
+    if (!hit || hit.id.includes('/') || hit.component === 'instance') break;
+    if (hit.type === 'board' || hit.type === 'frame') found = hit;
+    list = hit.children;
+  }
+  return found;
+}
+
+/**
+ * Tujuan paste kanvas pada titik halaman saat tidak ada seleksi (spec-paste-empty-target): kontainer valid di bawah
+ * titik itu bila ada; bila titik berada di luar semua kontainer (atau halaman masih kosong), tujuan adalah halaman
+ * itu sendiri dengan koordinat halaman — daemon membuat/menaruh board baru tepat di titik tersebut. Mode `boards`
+ * (clipboard berisi board) memilih board teratas sebagai jangkar koordinat, bukan frame terdalam.
+ */
+export function canvasPasteTarget(scene: readonly GeoNode[], p: Point, pageId: string, opts: { boards?: boolean } = {}): { parentId: string; x: number; y: number; center: true } | undefined {
+  if (!pageId) return undefined;
+  if (opts.boards) {
+    for (let i = scene.length - 1; i >= 0; i--) {
+      const b = scene[i]!;
+      if (b.type === 'board' && containsPoint(b.box, p)) return { parentId: b.id, x: p.x - b.box.x, y: p.y - b.box.y, center: true };
+    }
+    return { parentId: pageId, x: p.x, y: p.y, center: true };
+  }
+  const found = containerAt(scene, p);
+  if (found) return { parentId: found.id, x: p.x - found.box.x, y: p.y - found.box.y, center: true };
+  return { parentId: pageId, x: p.x, y: p.y, center: true };
+}
+
+/** Envelope clipboard internal Lakar berisi akar board (paste board → sibling halaman, spec-board-drop-sibling)? */
+export function lakarHasBoards(text: string): boolean {
+  try {
+    const p = JSON.parse(text) as { nodes?: unknown };
+    return Array.isArray(p.nodes) && p.nodes.some((n) => !!n && typeof n === 'object' && (n as { type?: unknown }).type === 'board');
+  } catch {
+    return false;
+  }
 }
 
 const KEPT_LABELS: Record<string, string> = {
@@ -142,8 +290,17 @@ export function joinList(items: readonly string[]): string {
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
-/** Judul toast/report: "Pasted SVG as 4 paths" / "Pasted 14 layers from HTML". */
-export const pasteTitle = (r: PasteReport): string => (r.kind === 'html' ? `Pasted ${plural(r.layers, 'layer')} from HTML` : `Pasted SVG as ${plural(r.paths, 'path')}`);
+/** Judul toast/report: "Pasted SVG as 4 paths" / "Pasted 14 layers from HTML" / "Pasted 8 layers from Figma". */
+export const pasteTitle = (r: PasteReport): string =>
+  r.kind === 'svg'
+    ? `Pasted SVG as ${plural(r.paths, 'path')}`
+    : r.kind === 'image'
+      ? r.layers === 1
+        ? 'Pasted image'
+        : `Pasted ${plural(r.layers, 'image')}`
+      : r.kind === 'lakar'
+        ? `Pasted ${plural(r.layers, 'layer')}`
+        : `Pasted ${plural(r.layers, 'layer')} from ${r.kind === 'html' ? 'HTML' : r.kind === 'figma' ? 'Figma' : 'a design tool'}`;
 
 const dropName = (d: PasteReport['dropped'][number]) => (d.kind === 'value' ? `${d.name} value` : d.name);
 /** Maks nama yang disebut di toast; sisanya diringkas menjadi "N more". */
@@ -151,7 +308,7 @@ const TOAST_NAMES_MAX = 4;
 
 /** Deskripsi toast: "Kept fill-rule, stroke caps and dashes. Not imported: filter, <mask> (no matching property)." */
 export function pasteDescription(r: PasteReport): string {
-  if (r.kind === 'html') return htmlKept(r);
+  if (r.kind !== 'svg') return htmlKept(r);
   const parts: string[] = [];
   const kept = r.kept.map((k) => KEPT_LABELS[k] ?? k);
   if (kept.length) parts.push(`Kept ${joinList(kept)}.`);
@@ -166,7 +323,7 @@ export function pasteDescription(r: PasteReport): string {
 }
 
 /** "Auto layout, text and 2 images kept as layers" (desain rkIyP); tanpa rincian → "Layers kept". */
-export function htmlKept(r: HtmlPasteReport): string {
+export function htmlKept(r: { autoLayout?: number; texts?: number; images?: number; vectors?: number }): string {
   const parts = [r.autoLayout ? 'auto layout' : '', r.texts ? 'text' : '', r.images ? plural(r.images, 'image') : '', r.vectors ? plural(r.vectors, 'vector') : ''].filter(Boolean);
   if (!parts.length) return 'Layers kept';
   const s = `${joinList(parts)} kept as layers`;
@@ -225,6 +382,18 @@ function htmlItems(r: HtmlPasteReport): PasteReportItem[] {
 /** Baris "Not imported" Paste Report (w2am0). */
 export function pasteReportItems(r: PasteReport): PasteReportItem[] {
   if (r.kind === 'html') return htmlItems(r);
+  if (r.kind === 'image')
+    return r.dropped.map((d) => ({
+      icon: 'imageOff' as const,
+      what: d.count > 1 ? `${d.count} × ${dropName(d)}` : dropName(d),
+      why: d.reason ? `${d.reason[0]!.toUpperCase()}${d.reason.slice(1)}` : 'Unsupported image format',
+    }));
+  if (r.kind === 'figma' || r.kind === 'pen')
+    return r.dropped.map((d) => ({
+      icon: 'code' as const,
+      what: d.count > 1 ? `${d.count} × ${dropName(d)}` : dropName(d),
+      why: 'No matching Lakar layer',
+    }));
   return r.dropped.map((d) => ({
     icon: d.kind === 'element' ? 'code' : 'paintbrush',
     what: d.count > 1 ? `${d.count} × ${dropName(d)}` : dropName(d),
@@ -234,12 +403,23 @@ export function pasteReportItems(r: PasteReport): PasteReportItem[] {
 
 /** Deskripsi header report: "4 paths in “Icon / Rocket” · 1 change in History" / "Auto layout and text kept as layers · 1 change in History". */
 export const pasteReportDescription = (r: PasteReport, layer: string): string =>
-  r.kind === 'html' ? `${htmlKept(r)} · 1 change in History` : `${plural(r.paths, 'path')} in “${layer}” · 1 change in History`;
+  r.kind === 'svg' ? `${plural(r.paths, 'path')} in “${layer}” · 1 change in History` : `${htmlKept(r)} · 1 change in History`;
 
 /** Teks "Copy report". */
 export function pasteReportText(r: PasteReport, layer: string): string {
   const items = pasteReportItems(r);
-  const lines = r.kind === 'html' ? [pasteTitle(r), pasteReportDescription(r, layer)] : [pasteTitle(r), pasteReportDescription(r, layer), pasteDescription(r)];
+  const lines = r.kind === 'svg' ? [pasteTitle(r), pasteReportDescription(r, layer), pasteDescription(r)] : [pasteTitle(r), pasteReportDescription(r, layer)];
   if (items.length) lines.push(`Not imported (${items.length}):`, ...items.map((i) => `- ${i.what}: ${i.why}`));
   return lines.join('\n');
 }
+
+/** ID akar envelope clipboard Lakar (asal salinan); bukan envelope → kosong. */
+export function envelopeIds(content: string): Set<string> {
+  try {
+    const env = JSON.parse(content) as { nodes?: { id?: unknown }[] };
+    return new Set((env.nodes ?? []).flatMap((n) => (n && typeof n.id === 'string' ? [n.id] : [])));
+  } catch {
+    return new Set();
+  }
+}
+

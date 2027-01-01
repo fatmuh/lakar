@@ -116,6 +116,11 @@ describe('checkPageUrl', () => {
       'http://127.1/',
       'http://0/',
       'http://[fe80::1%25eth0]/',
+      'http://localhost/',
+      'http://foo.localhost/',
+      'http://printer.local/',
+      'http://metadata.google.internal/',
+      'http://intranet/',
     ]) {
       const e = ((): NetError => {
         try {
@@ -130,6 +135,7 @@ describe('checkPageUrl', () => {
     }
     // Alamat publik tetap lolos.
     expect(checkPageUrl('http://[2606:4700:4700::1111]/').hostname).toBe('[2606:4700:4700::1111]');
+    expect(checkPageUrl('https://example.com./x').hostname).toBe('example.com.');
   });
 });
 

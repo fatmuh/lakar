@@ -5,6 +5,7 @@
 import { LakarError, errorMessage, type DocOp, type LakarDocument } from '@lakar/schema';
 import { parseDtcgTokens } from '@lakar/codegen';
 import type { ImportValue } from './cssImport.js';
+import { normalizeTokenJson } from './tokenJson.js';
 
 /** Batas ukuran file JSON (sama dengan `importDtcgTokens` di execute). */
 export const DTCG_IMPORT_MAX_CHARS = 256 * 1024;
@@ -29,12 +30,19 @@ export type DtcgImportPlan = {
 const EMPTY: DtcgImportPlan = { modes: [], rows: [], counts: { new: 0, update: 0, skipped: 0 }, ops: [], label: '' };
 
 /** Rencana impor `json` (isi file DTCG) ke `doc` (tanpa efek samping). */
-export function dtcgImportPlan(doc: LakarDocument, json: string): DtcgImportPlan {
+export function dtcgImportPlan(doc: LakarDocument, json: string, opts: { collection?: string } = {}): DtcgImportPlan {
   if (!json.trim()) return EMPTY;
   if (json.length > DTCG_IMPORT_MAX_CHARS) return { ...EMPTY, error: `File is larger than ${DTCG_IMPORT_MAX_CHARS / 1024} KB. Import it in parts.` };
   let parsed: ReturnType<typeof parseDtcgTokens>;
   try {
-    parsed = parseDtcgTokens(json, { tokens: doc.tokens ?? {}, ...(doc.tokenModes ? { modes: doc.tokenModes } : {}) });
+    // JSON apa pun (DTCG, Tokens Studio, ekspor Figma, JSON biasa) dinormalisasi ke DTCG; `collection` = segmen awal.
+    let root: unknown;
+    try {
+      root = JSON.parse(json);
+    } catch (e) {
+      return { ...EMPTY, error: `Could not read the JSON file: ${errorMessage(e)}` };
+    }
+    parsed = parseDtcgTokens(normalizeTokenJson(root, opts.collection), { tokens: doc.tokens ?? {}, ...(doc.tokenModes ? { modes: doc.tokenModes } : {}) });
   } catch (e) {
     return { ...EMPTY, error: e instanceof LakarError ? e.message : `Could not parse the DTCG file: ${errorMessage(e)}` };
   }
@@ -58,11 +66,11 @@ export function dtcgImportPlan(doc: LakarDocument, json: string): DtcgImportPlan
     skipped: parsed.skipped.length,
   };
   if (!parsed.entries.length) {
-    return { ...EMPTY, modes, rows, counts, error: 'No DTCG tokens to import. Tokens need a $value inside groups whose names form the token path.' };
+    return { ...EMPTY, modes, rows, counts, error: 'No variables to import. Use groups of values, e.g. {"spacing": {"4": 4}}, DTCG ($value) or Tokens Studio JSON.' };
   }
   const ops: DocOp[] = [];
   if (parsed.tokenModes) ops.push({ op: 'setTokenModes', modes: parsed.tokenModes });
   ops.push({ op: 'setTokens', tokens: Object.fromEntries(parsed.entries.map((e) => [e.token, { type: e.type, value: e.value, ...(e.modes ? { modes: e.modes } : {}) }])) });
   const n = parsed.entries.length;
-  return { modes, rows, counts, ops, label: `Import ${n} ${n === 1 ? 'token' : 'tokens'} from DTCG` };
+  return { modes, rows, counts, ops, label: `Import ${n} ${n === 1 ? 'variable' : 'variables'} from JSON` };
 }

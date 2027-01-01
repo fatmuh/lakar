@@ -1,5 +1,7 @@
 // Ikon garis gaya Lucide (24×24, stroke 2) yang dipakai desain viewer. Inline supaya tanpa dependensi tambahan.
 import type { CSSProperties, ReactElement } from 'react';
+import { HARNESS_MARKS, harnessMarkOf, type HarnessMarkData } from './harnessMarks';
+import { PARTS, type LayerIconName } from './layerIcons';
 
 type Shape = ['path', string] | ['circle', number, number, number] | ['rect', number, number, number, number, number];
 
@@ -15,6 +17,9 @@ const ICONS = {
   x: [['path', 'M18 6 6 18M6 6l12 12']],
   menu: [['path', 'M4 12h16M4 6h16M4 18h16']],
   chevronDown: [['path', 'm6 9 6 6 6-6']],
+  scrollText: [['path', 'M15 12h-5M15 8h-5M19 17V5a2 2 0 0 0-2-2H4'], ['path', 'M8 21h12a2 2 0 0 0 2-2v-1a1 1 0 0 0-1-1H11a1 1 0 0 0-1 1v1a2 2 0 1 1-4 0V5a2 2 0 1 0-4 0v2a1 1 0 0 0 1 1h3']],
+  calendar: [['path', 'M8 2v4M16 2v4M3 10h18'], ['rect', 3, 4, 18, 18, 2]],
+  circleArrowUp: [['circle', 12, 12, 10], ['path', 'm16 12-4-4-4 4M12 16V8']],
   chevronRight: [['path', 'm9 18 6-6-6-6']],
   chevronLeft: [['path', 'm15 18-6-6 6-6']],
   pointer: [['path', 'M4.037 4.688a.495.495 0 0 1 .651-.651l16 6.5a.5.5 0 0 1-.063.947l-6.124 1.58a2 2 0 0 0-1.438 1.435l-1.579 6.126a.5.5 0 0 1-.947.063z']],
@@ -76,6 +81,12 @@ const ICONS = {
   ],
   server: [['rect', 2, 2, 20, 8, 2], ['rect', 2, 14, 20, 8, 2], ['path', 'M6 6h.01M6 18h.01']],
   activity: [['path', 'M22 12h-2.48a2 2 0 0 0-1.93 1.46l-2.35 8.36a.25.25 0 0 1-.48 0L9.24 2.18a.25.25 0 0 0-.48 0l-2.35 8.36A2 2 0 0 1 4.49 12H2']],
+  cloud: [['path', 'M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z']],
+  users: [['path', 'M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75'], ['circle', 9, 7, 4]],
+  userPlus: [['path', 'M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M19 8v6M22 11h-6'], ['circle', 9, 7, 4]],
+  mail: [['rect', 2, 4, 20, 16, 2], ['path', 'm22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7']],
+  mailCheck: [['path', 'M22 13V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v12c0 1.1.9 2 2 2h8'], ['path', 'm22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7'], ['path', 'm16 19 2 2 4-4']],
+  logOut: [['path', 'M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4'], ['path', 'm16 17 5-5-5-5'], ['path', 'M21 12H9']],
   loaderCircle: [['path', 'M21 12a9 9 0 1 1-6.219-8.56']],
   circleX: [['circle', 12, 12, 10], ['path', 'm15 9-6 6M9 9l6 6']],
   crosshair: [['circle', 12, 12, 10], ['path', 'M22 12h-4M6 12H2M12 6V2M12 22v-4']],
@@ -87,6 +98,7 @@ const ICONS = {
   archiveRestore: [['rect', 2, 3, 20, 5, 1], ['path', 'M4 8v11a2 2 0 0 0 2 2h2M20 8v11a2 2 0 0 1-2 2h-2m-7-6 3-3 3 3M12 12v9']],
   trash: [['path', 'M3 6h18M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2']],
   history: [['path', 'M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8'], ['path', 'M3 3v5h5'], ['path', 'M12 7v5l4 2']],
+  tag: [['path', 'M12.586 2.586A2 2 0 0 0 11.172 2H4a2 2 0 0 0-2 2v7.172a2 2 0 0 0 .586 1.414l8.704 8.704a2.426 2.426 0 0 0 3.42 0l6.58-6.58a2.426 2.426 0 0 0 0-3.42z'], ['circle', 7.5, 7.5, 0.5]],
   rotateCcw: [['path', 'M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8'], ['path', 'M3 3v5h5']],
   gitCompare: [['circle', 18, 18, 3], ['circle', 6, 6, 3], ['path', 'M13 6h3a2 2 0 0 1 2 2v7'], ['path', 'M11 18H8a2 2 0 0 1-2-2V9']],
   arrowUpRight: [['path', 'M7 7h10v10M7 17 17 7']],
@@ -95,6 +107,7 @@ const ICONS = {
   arrowDown: [['path', 'M12 5v14M19 12l-7 7-7-7']],
   externalLink: [['path', 'M15 3h6v6M10 14 21 3'], ['path', 'M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6']],
   tablet: [['rect', 4, 2, 16, 20, 2], ['path', 'M12 18h.01']],
+  monitor: [['rect', 2, 3, 20, 14, 2], ['path', 'M8 21h8M12 17v4']],
   smartphone: [['rect', 5, 2, 14, 20, 2], ['path', 'M12 18h.01']],
   undo2: [['path', 'M9 14 4 9l5-5'], ['path', 'M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5a5.5 5.5 0 0 1-5.5 5.5H11']],
   redo2: [['path', 'm15 14 5-5-5-5'], ['path', 'M20 9H9.5A5.5 5.5 0 0 0 4 14.5A5.5 5.5 0 0 0 9.5 20H13']],
@@ -124,6 +137,9 @@ const ICONS = {
   ungroup: [['rect', 5, 4, 8, 6, 1], ['rect', 11, 14, 8, 6, 1]],
   bringForward: [['rect', 8, 8, 8, 8, 2], ['path', 'M4 10a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2M14 20a2 2 0 0 0 2 2h4a2 2 0 0 0 2-2v-4a2 2 0 0 0-2-2']],
   sendBackward: [['rect', 14, 14, 8, 8, 2], ['rect', 2, 2, 8, 8, 2], ['path', 'M7 14v1a2 2 0 0 0 2 2h1M14 7h1a2 2 0 0 1 2 2v1']],
+  // Paritas Figma (spec-canvas-shortcuts): bring-to-front/send-to-back.
+  bringToFront: [['rect', 8, 8, 8, 8, 2], ['path', 'M4 16a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2']],
+  sendToBack: [['rect', 8, 8, 8, 8, 2], ['path', 'M20 8a2 2 0 0 0 2-2 2 2 0 0 0-2-2h-10a2 2 0 0 0-2 2M4 8v6a2 2 0 0 0 2 2h2']],
   alignLeft: [['rect', 6, 14, 9, 6, 2], ['rect', 6, 4, 16, 6, 2], ['path', 'M2 2v20']],
   alignCenterX: [['path', 'M12 2v20M8 10H4a2 2 0 0 1-2-2V6c0-1.1.9-2 2-2h4M16 10h4a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2h-4M8 20H7a2 2 0 0 1-2-2v-2c0-1.1.9-2 2-2h1M16 14h1a2 2 0 0 1 2 2v2a2 2 0 0 1-2 2h-1']],
   alignRight: [['rect', 2, 4, 16, 6, 2], ['rect', 9, 14, 9, 6, 2], ['path', 'M22 22V2']],
@@ -191,6 +207,35 @@ const ICONS = {
     ['path', 'M18.376 2.622a1 1 0 1 1 3.002 3.002L17.36 9.643a.5.5 0 0 0 0 .707l.944.944a2.41 2.41 0 0 1 0 3.408l-.944.944a.5.5 0 0 1-.707 0L8.354 7.348a.5.5 0 0 1 0-.707l.944-.944a2.41 2.41 0 0 1 3.408 0l.944.944a.5.5 0 0 0 .707 0z'],
     ['path', 'M9 8c-1.804 2.71-3.97 3.46-6.583 3.948a.507.507 0 0 0-.302.819l7.32 8.883a1 1 0 0 0 1.185.204C12.735 20.405 16 16.792 16 15'],
   ],
+  // Prototipe (spec-prototype-mode): tombol Present dan bendera awal flow di canvas.
+  play: [['path', 'm6 4 14 8-14 8V4z']],
+  pause: [['rect', 6, 4, 4, 16, 1], ['rect', 14, 4, 4, 16, 1]],
+  flag: [['path', 'M4 22V4c4-2 8 2 16 0v12c-8 2-12-2-16 0']],
+  // Panel Design ala Figma (spec-design-panel-figma): ikon baris field, toggle, dan efek.
+  gripVertical: [['circle', 9, 5, 1], ['circle', 9, 12, 1], ['circle', 9, 19, 1], ['circle', 15, 5, 1], ['circle', 15, 12, 1], ['circle', 15, 19, 1]],
+  pipette: [['path', 'm2 22 1-1h3l9-9'], ['path', 'M3 21v-3l9-9'], ['path', 'm15 6 3.4-3.4a2.1 2.1 0 1 1 3 3L18 9l.4.4a2.1 2.1 0 1 1-3 3l-3.8-3.8a2.1 2.1 0 1 1 3-3l.4.4Z']],
+  droplet: [['path', 'M12 22a7 7 0 0 0 7-7c0-2-1-3.9-3-5.5s-3.5-4-4-6.5c-.5 2.5-2 4.9-4 6.5C6 11.1 5 13 5 15a7 7 0 0 0 7 7z']],
+  blend: [['circle', 15, 9, 6], ['circle', 9, 15, 6]],
+  paintSolid: [['rect', 4, 4, 16, 16, 3], ['path', 'M8 8h8v8H8z']],
+  paintLinear: [['rect', 4, 4, 16, 16, 3], ['path', 'M4 15 15 4M9 20 20 9']],
+  paintRadial: [['rect', 4, 4, 16, 16, 3], ['circle', 12, 12, 4]],
+  eyeOff: [['path', 'M10.733 5.076a10.744 10.744 0 0 1 11.205 6.575 1 1 0 0 1 0 .696 10.747 10.747 0 0 1-1.444 2.49'], ['path', 'M14.084 14.158a3 3 0 0 1-4.242-4.242'], ['path', 'M17.479 17.499a10.75 10.75 0 0 1-15.417-5.151 1 1 0 0 1 0-.696 10.75 10.75 0 0 1 4.446-5.143'], ['path', 'm2 2 20 20']],
+  unlock: [['rect', 3, 11, 18, 11, 2], ['path', 'M7 11V7a5 5 0 0 1 9.9-1']],
+  flipHorizontal: [['path', 'M8 3H5a2 2 0 0 0-2 2v14c0 1.1.9 2 2 2h3'], ['path', 'M16 3h3a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-3'], ['path', 'M12 20v2M12 14v2M12 8v2M12 2v2']],
+  flipVertical: [['path', 'M21 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v3'], ['path', 'M21 16v3a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-3'], ['path', 'M4 12H2M10 12H8M16 12h-2M22 12h-2']],
+  rotateCw: [['path', 'M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8'], ['path', 'M21 3v5h-5']],
+  upload: [['path', 'M12 3v12'], ['path', 'm17 8-5-5-5 5'], ['path', 'M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4']],
+  variables: [['path', 'M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z'], ['circle', 12, 12, 3]],
+  settings2: [['path', 'M20 7h-9'], ['path', 'M14 17H5'], ['circle', 17, 17, 3], ['circle', 7, 7, 3]],
+  moveVertical: [['path', 'm8 18 4 4 4-4'], ['path', 'm8 6 4-4 4 4'], ['path', 'M12 2v20']],
+  betweenHorizontalStart: [['rect', 3, 8, 7, 13, 1], ['path', 'm15 2-3 3 3 3'], ['rect', 14, 8, 7, 13, 1]],
+  betweenVerticalStart: [['rect', 8, 3, 13, 7, 1], ['path', 'm9 22-3-3 3-3'], ['rect', 8, 14, 13, 7, 1]],
+  wrapText: [['path', 'm16 16-2 2 2 2'], ['path', 'M3 12h15a3 3 0 1 1 0 6h-4'], ['path', 'M3 18h7'], ['path', 'M3 6h18']],
+  stretchVertical: [['rect', 4, 2, 6, 20, 2], ['rect', 14, 2, 6, 20, 2]],
+  squareRoundCorner: [['path', 'M21 11a8 8 0 0 0-8-8'], ['path', 'M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4']],
+  arrowUpLeft: [['path', 'M7 17V7h10'], ['path', 'M17 17 7 7']],
+  arrowDownLeft: [['path', 'M17 7 7 17'], ['path', 'M17 17H7V7']],
+  arrowDownRight: [['path', 'm7 7 10 10'], ['path', 'M17 7v10H7']],
 } satisfies Record<string, Shape[]>;
 
 export type IconName = keyof typeof ICONS;
@@ -219,6 +264,67 @@ export function Icon({ name, size = 16, className, style }: { name: IconName; si
   );
 }
 
+/**
+ * Mark brand penyedia sign-in (spec-first-run-signin): fill-based, bukan stroke lucide —
+ * `google` memakai warna resmi multiwarna, `github` mengikuti `currentColor`. Bukan dari
+ * `@lakar/icons` (larangan arah dependensi tetap berlaku); path inline dari mark resmi.
+ */
+const BRAND_ICONS = {
+  google: [
+    ['#4285F4', 'M23.49 12.27c0-.79-.07-1.54-.19-2.27H12v4.51h6.47c-.29 1.48-1.14 2.73-2.4 3.58v3h3.86c2.26-2.09 3.56-5.17 3.56-8.82z'],
+    ['#34A853', 'M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.86-3c-1.08.72-2.45 1.16-4.07 1.16-3.13 0-5.78-2.11-6.73-4.96H1.29v3.09C3.26 21.3 7.31 24 12 24z'],
+    ['#FBBC05', 'M5.27 14.29c-.25-.72-.38-1.49-.38-2.29s.14-1.57.38-2.29V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.98-3.09z'],
+    ['#EA4335', 'M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.98 3.09C6.22 6.86 8.87 4.75 12 4.75z'],
+  ],
+  github: [
+    [
+      'currentColor',
+      'M12 .297c-6.63 0-12 5.373-12 12 0 5.303 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.76-1.605-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12',
+    ],
+  ],
+} as const satisfies Record<string, readonly (readonly [string, string])[]>;
+
+export type BrandIconName = keyof typeof BRAND_ICONS;
+
+export function BrandIcon({ name, size = 16, className }: { name: BrandIconName; size?: number; className?: string }): ReactElement {
+  return (
+    <svg className={className} width={size} height={size} viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+      {BRAND_ICONS[name].map(([fill, d], i) => (
+        <path key={i} fill={fill} d={d} />
+      ))}
+    </svg>
+  );
+}
+
+/**
+ * Mark merek harness (monokrom `currentColor`, `harnessMarks.ts`) untuk tile agen berwarna; client tak dikenal →
+ * ikon `squareTerminal`. `aria-hidden`: nama harness sudah tertulis di sebelah tile.
+ */
+export function HarnessMark({ client, size = 16, className }: { client: string | undefined; size?: number; className?: string }): ReactElement {
+  const name = harnessMarkOf(client);
+  if (name === undefined) return <Icon name="squareTerminal" size={size} className={className} />;
+  const mark: HarnessMarkData = HARNESS_MARKS[name];
+  const rule = mark.evenodd ? 'evenodd' : undefined;
+  return (
+    <svg data-harness={name} className={className} width={size} height={size} viewBox={mark.viewBox} aria-hidden="true" focusable="false">
+      {mark.paths.map((d, i) => (
+        <path key={i} fill="currentColor" fillRule={rule} clipRule={rule} d={d} />
+      ))}
+    </svg>
+  );
+}
+
+/** Glyph 16×16 tipe layer untuk baris pohon Layers (path data di layerIcons.ts; slot 16px, baris 28px). */
+export function LayerIcon({ name, size = 16, className, style }: { name: LayerIconName; size?: number; className?: string; style?: CSSProperties }): ReactElement {
+  return (
+    <svg data-icon={name} className={className} style={style} width={size} height={size} viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth={1} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
+      {PARTS[name].map((p, i) => (
+        <path key={i} d={p.d} fill={p.paint === 'fill' ? 'currentColor' : 'none'} stroke={p.paint === 'fill' ? 'none' : 'currentColor'} strokeDasharray={p.dash?.join(' ')} />
+      ))}
+    </svg>
+  );
+}
+
 /** Ikon tipe node untuk Layers dan Inspect. */
 export const NODE_ICON: Record<string, IconName> = {
   // Desain (Layer Row): board memakai ikon frame (#) sama seperti frame.
@@ -230,3 +336,12 @@ export const NODE_ICON: Record<string, IconName> = {
   path: 'spline',
   icon: 'star',
 };
+
+/** Logo Lakar asli (design/Lakar.svg): script "L" kaligrafi, fill via currentColor. */
+export function LakarMark({ size = 16, className, style }: { size?: number; className?: string; style?: CSSProperties }): ReactElement {
+  return (
+    <svg className={className} style={style} width={size} height={size} viewBox="125.17 12.32 1247.05 1478.38" aria-hidden="true" focusable="false">
+      <path fill="currentColor" d="M 125.167969 1157.773438 C 227.242188 1119.96875 326.761719 1065.089844 423.726562 993.148438 C 449.566406 973.976562 474.441406 954.175781 498.355469 933.75 C 481.4375 850.15625 470.90625 760.269531 466.761719 664.085938 C 461.210938 535.417969 467.597656 410.429688 485.914062 289.132812 C 498.738281 212.164062 527.070312 149.054688 570.898438 99.792969 C 614.945312 50.289062 667.792969 21.132812 729.441406 12.324219 C 790.945312 3.539062 847.742188 16.582031 899.832031 51.453125 C 951.90625 86.3125 988.511719 136.976562 1009.644531 203.445312 C 1041.074219 309.820312 1037.332031 424.664062 998.417969 547.972656 C 964.105469 656.707031 904.867188 764.628906 820.710938 871.734375 C 786.4375 915.355469 749.441406 957.09375 709.726562 996.941406 C 770.089844 1199.390625 864.472656 1300.617188 992.878906 1300.617188 C 1085.566406 1300.617188 1162.976562 1262.648438 1225.105469 1186.714844 L 1372.21875 1307.078125 C 1272.066406 1429.492188 1145.621094 1490.695312 992.878906 1490.695312 C 872.675781 1490.695312 770.035156 1444.085938 684.953125 1350.867188 C 632.78125 1293.710938 589.515625 1220.796875 555.148438 1132.125 C 549.140625 1136.714844 543.085938 1141.269531 536.992188 1145.792969 C 425.492188 1228.523438 310.222656 1291.933594 191.183594 1336.019531 Z M 664.476562 762.835938 C 666.746094 760 669.003906 757.152344 671.25 754.296875 C 741.144531 665.339844 789.777344 577.496094 817.148438 490.769531 C 844.414062 404.378906 847.816406 326.554688 827.355469 257.304688 C 820.429688 235.582031 809.339844 219.613281 794.09375 209.40625 C 782.351562 201.546875 769.761719 198.574219 756.324219 200.496094 C 740.59375 202.742188 726.121094 211.292969 712.902344 226.144531 C 693.386719 248.082031 680.222656 279.492188 673.40625 320.378906 C 657.226562 427.636719 651.644531 539.476562 656.664062 655.902344 C 658.246094 692.679688 660.851562 728.324219 664.476562 762.835938 Z M 664.476562 762.835938 " />
+    </svg>
+  );
+}

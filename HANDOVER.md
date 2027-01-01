@@ -2,6 +2,33 @@
 
 Catatan serah-terima untuk melanjutkan di ADE atau IDE lain. Aturan dan jebakan repo ada di [AGENTS.md](AGENTS.md).
 
+## Update 2026-11-24 — gelombang Figma-parity + cloud collab MERGED ke `dev` + alur nightly
+
+**Semua PR #64–#78 sudah merged ke branch `dev`** (bukan `main` — fitur masuk nightly dulu, `main` untuk rilis stabil).
+Penomoran ulang skema yang dilakukan saat merge: section-groups tetap v11, comment-to-fix direnomor ke v12
+(`MIGRATIONS[11]`), prototype mode direnomor ke v13 (`MIGRATIONS[12]`, fixture `tests/fixtures/docs/v13/prototype`,
+goldens `v13-prototype.*`). Stack cloud (#70–#78, cabang dari v10) di-merge lewat `feat/cloud-signin` — tidak
+menyentuh `SCHEMA_VERSION`, konfliknya union di wiring `services/*`, `comments.ts` (mailbox fix + room commit),
+`Canvas.tsx` (ConnectionLayer + PeerLayer berdampingan), `Viewer.tsx` (tab prototype; checks tab tetap dibuang —
+UI Checks sudah dihapus dev), `recordOps` fasad ditambah `setFlows`.
+
+Perbaikan bug laten yang tertangkap saat merge:
+- `files.test.ts`: marker konflik ter-commit oleh merge `feat/named-versions` (union ulang benar).
+- Fixture `v11-section-groups`: board tanpa children → `walkBoard` yield 0 (di-fix saat merge #67).
+- Tes `nodeId di board lain` di export-file: judul janji `EXPORT_FAILED` tapi assertion tak pernah ditulis.
+
+**Pemisahan repo cloud**: `services/api` + `services/sync` + `deploy/` dipindah ke repo private
+`fatmuh/lakar-cloud` (public repo ini MIT). Repo private memasang `fatmuh/lakar` sebagai submodule `lakar/`
+(branch `dev`) — `@lakar/schema`/`@lakar/core` di-resolve lewat pnpm workspace di sana; PR cloud → repo private,
+PR kode publik → repo ini. Tes e2e terhadap server sync sungguhan (`tests/rooms.test.ts`, `packages/mcp/src/
+sync-client.test.ts`) ikut pindah. Klien cloud (viewer rooms, daemon `room-client.ts`, mcp `sync-client.ts`)
+tetap publik — kontraknya lewat protokol WS/HTTP, bukan impor kode.
+
+**Alur dev → main**: PR fitur menargetkan `dev`. Nightly build: `.github/workflows/nightly.yml` (01:00 WIB +
+manual dispatch) memanggil `release.yml` (`workflow_call`, input `nightly`) → installer 4 OS → rilis pra-rilis
+`nightly` yang tag-nya dipindah ke tip dev terbaru. Rilis stabil tetap tag `v*` di `main` (merge `dev` → `main`
+saat siap rilis).
+
 ## Branch dan PR
 
 Semua PR ada di repo GitHub `fatmuh/lakar` (dulu `adamramadhn/lakar`; alamat lama di-redirect).
@@ -163,7 +190,7 @@ pnpm lakard       # daemon + viewer di http://127.0.0.1:7466/app/
 
 ### 5. Hubungkan agen (MCP)
 
-Buka viewer → Settings → Connections → "Install in an agent". Lakar mendeteksi Claude Code, Codex, Pi, dan OpenCode lalu menulis config MCP-nya (dengan backup `.bak` dan Undo). Ini satu klik — tidak perlu edit file JSON manual.
+Buka viewer → Settings → Connections → "Install in an agent". Lakar mendeteksi 16 harness (Amp, Claude Code, Claude Desktop, Cline, Codex, Continue, Cursor, Gemini CLI, Goose, JetBrains Junie, Kiro, OpenCode, Pi, VS Code, Windsurf, Zed) lalu menulis config MCP-nya (dengan backup `.bak` dan Undo); klien lain lewat "Other MCP client". Ini satu klik — tidak perlu edit file JSON manual.
 
 ### 6. Pencil / pen.dev (file `.pen` dan aturan desain)
 

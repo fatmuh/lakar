@@ -8,7 +8,7 @@ Referensi lengkap fungsi global di snippet `execute` (sandbox QuickJS sinkron). 
 
 `add(parentId: string | null, node: {type: 'board'|'frame'|'text'|'rect'|'ellipse'|'path'|'icon'|'instance', name, ...}): string`
 
-Tambah node ke board/frame parentId (null = halaman aktif sesi — default halaman pertama; khusus board). Katalog tertutup: board, frame, text, rect, ellipse, path, icon, instance (bagian Komponen). parentId '<instanceId>/<idFrameSlot>' mengisi slot instance. Anak ditambahkan satu per satu (tanpa children bersarang). Mengembalikan ID 8 karakter secara sinkron. Icon: {type:'icon', lib:'lucide'|'simple-icons', icon:<nama kanonik>, size, color?, strokeWidth?, filled?}; alias dikonversi ke nama kanonik (lucide 'home' → 'house'), name default 'Icon / <lib> / <icon>', version diisi otomatis (jangan dikirim); nama tidak dikenal → ICON_UNKNOWN + 3 saran (cari dengan iconSearch).
+Tambah node ke board/frame parentId (null = halaman aktif sesi — default halaman pertama: board, atau node bebas di kanvas di luar board dengan x/y koordinat halaman, tanpa ukuran fill/constraints). Katalog tertutup: board, frame, text, rect, ellipse, path, icon, instance (bagian Komponen). parentId '<instanceId>/<idFrameSlot>' mengisi slot instance. Anak ditambahkan satu per satu (tanpa children bersarang). Mengembalikan ID 8 karakter secara sinkron. Icon: {type:'icon', lib:'lucide'|'simple-icons', icon:<nama kanonik>, size, color?, strokeWidth?, filled?}; alias dikonversi ke nama kanonik (lucide 'home' → 'house'), name default 'Icon / <lib> / <icon>', version diisi otomatis (jangan dikirim); nama tidak dikenal → ICON_UNKNOWN + 3 saran (cari dengan iconSearch).
 
 - Mengembalikan: ID node baru (string 8 karakter)
 - Error: SCHEMA_INVALID, NOT_FOUND, ICON_UNKNOWN
@@ -23,7 +23,7 @@ add(b, {type:'icon', lib:'lucide', icon:'home', size:24, color:'#1A1A1A'});
 
 `update(id: string, patch: {...}): void`
 
-Merge dangkal properti ke node; null menghapus properti opsional. type/id/children tidak bisa diubah (ganti tipe → replace). id '<instanceId>/<idNodeMaster>' (isi instance) atau properti node pada instance (mis. fills) menjadi override instance itu; master tetap.
+Merge dangkal properti ke node; null menghapus properti opsional. type/id/children tidak bisa diubah (ganti tipe → replace). id '<instanceId>/<idNodeMaster>' (isi instance) atau properti node pada instance (mis. fills) menjadi override instance itu; master tetap. id '<breakpointBoardId>/<idLayerBase>' menjadi override breakpoint board itu; base dan breakpoint wider tetap. Properti tambahan per tipe: anak position:'absolute' boleh membawa constraints:{h,v} (start|end|center|stretch|scale — perilaku saat parent di-resize lewat update); teks boleh membawa decoration:'underline'|'strikethrough'|'none' dan runs:[{start,length,style}] — gaya per rentang karakter (style subset: family/weight/style/size/lineHeight/letterSpacing/color/decoration, rentang terurut di dalam content). Patch content tanpa runs mereset rentang lama. Master boleh membawa variantOf:{set, props:{axis→nilai}} (axis = prop enum master) dan instance variant:{axis→nilai} untuk memilih varian lain dalam set componentId-nya.
 
 - Mengembalikan: undefined
 - Error: SCHEMA_INVALID, NOT_FOUND, ICON_UNKNOWN
@@ -100,7 +100,7 @@ remove(t);
 
 `setComponent(id: string, component?: {props: [{name, type:'text'|'boolean'|'enum', default, options?, binds:[{nodeId, prop}]}], slots: [{name, nodeId}]} | null): void`
 
-Jadikan node anak (frame/text/rect/ellipse/path/icon) master komponen; tanpa component = {props:[], slots:[]} (master yang sudah ada tidak berubah). props: nama [a-z][A-Za-z0-9]*, binds menulis nilai prop ke properti node di dalam master (prop boolean + prop:'visible' menyembunyikan node). slots: frame turunan master yang isinya diganti per instance. null melepas status master: semua instancenya di-detach di commit yang sama. Sisipkan instance dengan add(parentId, {type:'instance', name, componentId: id, props?}).
+Jadikan node anak (frame/text/rect/ellipse/path/icon) master komponen; tanpa component = {props:[], slots:[]} (master yang sudah ada tidak berubah). props: nama [a-z][A-Za-z0-9]*, binds menulis nilai prop ke properti node di dalam master (prop boolean + prop:'visible' menyembunyikan node). slots: frame turunan master yang isinya diganti per instance. null melepas status master: semua instancenya di-detach di commit yang sama. Sisipkan instance dengan add(parentId, {type:'instance', name, componentId: id, props?}). Variant set: update(master, {variantOf:{set, props:{axis→nilai}}}) menandai master sebagai varian (axis = prop enum-nya; satu set wajib axis sama + kombinasi unik); instance memilih lewat field variant saat add atau update(inst, {variant:{axis→nilai}}); override ikut by name-path saat berpindah dalam satu set.
 
 - Mengembalikan: undefined
 - Error: SCHEMA_INVALID, NOT_FOUND
@@ -115,9 +115,9 @@ add(b, {type:'instance', name:'Kartu promo', componentId:k, props:{title:'Promo'
 
 ### resetOverride
 
-`resetOverride(address: string, props?: string[]): void`
+`resetOverride(address: string, props?: string[], scope?: 'self'|'subtree'|'owner'): void`
 
-Hapus override isi instance: address = '<instanceId>/<idNodeMaster>' (atau ID instance untuk override akar, mis. fills); props = hanya properti itu, tanpa props = semua. Properti kembali mengikuti master. Override yatim (LC-32) juga bisa dibersihkan dengan ini.
+Hapus override isi instance/breakpoint: address = '<instanceId>/<idNodeMaster>' (atau ID instance untuk override akar) atau '<breakpointBoardId>/<idLayerBase>'; props = hanya properti itu, tanpa props = semua. scope 'self' (default) hanya entri alamat; 'subtree' entri itu + turunannya dalam master (bukan prefix string); 'owner' semua override instance itu termasuk kunci yatim. Properti kembali mengikuti master/base+cascade wider. Override yatim (LC-32) juga bisa dibersihkan dengan scope owner atau alamat persisnya.
 
 - Mengembalikan: undefined
 - Error: SCHEMA_INVALID, NOT_FOUND
@@ -151,6 +151,22 @@ const f = detach(i);
 get(f).type;
 ```
 
+### arrange
+
+`arrange(ids: string[], opts: {mode:'align', align:'left'|'hcenter'|'right'|'top'|'vcenter'|'bottom'} | {mode:'spread', axis:'x'|'y', gap?: number} | {mode:'grid', cols: number, gap?: number}): {moved: number}`
+
+Ratakan posisi node dalam koordinat absolut dokumen (x/y tiap node dihitung dari rantai parent; node di parent berbeda tetap sejajar). mode 'align' + align 'left'|'hcenter'|'right' (atau 'top'|'vcenter'|'bottom') menyamakan tepi/tengah kotak kelompok. mode 'spread' + axis 'x'|'y' memberi jarak antar merata: gap angka = jarak tetap dari tepi kiri/atas kelompok, tanpa gap = sisa ruang dibagi rata (urutan node mengikuti posisi sekarang). mode 'grid' + cols menyusun ulang dalam baris×kolom dari pojok kiri-atas kelompok (urutan membaca y lalu x; gap default 24; lebar kolom = node terlebar di kolom itu, tinggi baris = node tertinggi di baris itu). Syarat: tiap node punya x/y numerik — board atau anak dengan position:'absolute'. Anak layout auto tidak punya x/y → SCHEMA_INVALID (atur dulu lewat update, atau rapikan lewat gap/order parent-nya). Lebar/tinggi non-numerik (hug/fill) dihitung 0. Hasil: {moved} = jumlah node yang berubah posisi.
+
+- Mengembalikan: {moved: number}
+- Error: SCHEMA_INVALID, NOT_FOUND
+
+```js
+const a = add(null, {type:'board', name:'Kartu', x:0, y:0, width:390, height:844, screen:'mobile'});
+const c = add(null, {type:'board', name:'Detail', x:600, y:300, width:390, height:844, screen:'mobile'});
+const d = add(null, {type:'board', name:'Profil', x:1200, y:900, width:390, height:844, screen:'mobile'});
+arrange([a, c, d], {mode:'spread', axis:'x', gap:80});
+```
+
 ### setTokens
 
 `setTokens(map: {[name: string]: string | number | {type, value, modes?} | null}): void`
@@ -182,6 +198,72 @@ const b = add(null, {type:'board', name:'Beranda', x:0, y:0, width:390, height:8
 update(b, {themeMode:'dark', fills:[{type:'solid', color:{$token:'colors.bg'}}]});
 ```
 
+### setFlows
+
+`setFlows(flows: {id, name, startBoardId}[] | null): void`
+
+Ganti seluruh daftar flow prototipe (titik masuk mode Present; daftar utuh, bukan patch per-flow): {id: ID 8 karakter unik, name, startBoardId: ID board yang ada — board yang dibuat op sebelumnya di snippet yang sama sudah bisa dipakai}. null menghapus flows. Interaksi antar-board dipasang lewat properti `interactions` pada node/board (lihat update).
+
+- Mengembalikan: undefined
+- Error: SCHEMA_INVALID
+
+```js
+const b = add(null, {type:'board', name:'Beranda', x:0, y:0, width:390, height:844, screen:'mobile'});
+const c = add(null, {type:'board', name:'Detail', x:480, y:0, width:390, height:844, screen:'mobile'});
+const card = add(b, {type:'frame', name:'Kartu', width:342, height:64});
+add(card, {type:'rect', name:'Tombol', width:120, height:40, interactions:[{id:'Intr0001', trigger:'tap', action:{kind:'navigate', boardId:c}, transition:{kind:'slide', direction:'left'}}]});
+setFlows([{id:'Flow0001', name:'Alur utama', startBoardId:b}]);
+```
+
+### setInteractions
+
+`setInteractions(id, interactions: Interaction[] | null): void`
+
+Ganti daftar interactions prototype pada satu node/board. Trigger kanonik click/hover/press/afterDelay/key; tap/drag adalah alias kompatibilitas. smartAnimate mencocokkan layer lintas board berdasarkan name-path, jadi beri nama konsisten untuk layer yang harus morph.
+
+- Mengembalikan: undefined
+- Error: SCHEMA_INVALID, NOT_FOUND
+
+```js
+const b = add(null, {type:'board', name:'Beranda', x:0, y:0, width:390, height:844, screen:'mobile'});
+const c = add(null, {type:'board', name:'Detail', x:480, y:0, width:390, height:844, screen:'mobile'});
+const card = add(b, {type:'frame', name:'Kartu', width:342, height:64});
+add(card, {type:'text', name:'Label', content:'Detail', size:16, lineHeight:24});
+setInteractions(card, [{id:'Intr0001', trigger:'click', action:{kind:'navigate', boardId:c}, transition:{kind:'smartAnimate', durationMs:300, easing:'easeInOut'}}]);
+```
+
+### getInteractions
+
+`getInteractions(id?): {owners} | {id, interactions}`
+
+Baca interactions prototype. Tanpa id: semua pemilik interactions di dokumen. Dengan id: interactions node/board itu (array kosong bila tidak ada).
+
+- Mengembalikan: {owners: [{id,name,type,interactions}]} | {id, interactions}
+- Error: NOT_FOUND, EXEC_ERROR
+
+```js
+const b = add(null, {type:'board', name:'Beranda', x:0, y:0, width:390, height:844, screen:'mobile'});
+const c = add(null, {type:'board', name:'Detail', x:480, y:0, width:390, height:844, screen:'mobile'});
+update(b, {interactions:[{id:'Intr0001', trigger:'afterDelay', delayMs:800, action:{kind:'navigate', boardId:c}, transition:{kind:'dissolve'}}]});
+getInteractions(b);
+```
+
+### listFlows
+
+`listFlows(): PrototypeFlowAnalysis`
+
+Analisis graf prototype antar-board: starting points, reachable/unreachable, dead ends, SCC cycles, dan edge navigate yang targetnya hilang (dangling).
+
+- Mengembalikan: {boards, edges, startingPoints, reachable, unreachable, deadEnds, cycles, flows, dangling}
+- Error: EXEC_ERROR
+
+```js
+const b = add(null, {type:'board', name:'Beranda', x:0, y:0, width:390, height:844, screen:'mobile'});
+const c = add(null, {type:'board', name:'Detail', x:480, y:0, width:390, height:844, screen:'mobile'});
+update(b, {interactions:[{id:'Intr0001', trigger:'click', action:{kind:'navigate', boardId:c}}]});
+listFlows();
+```
+
 ### renameToken
 
 `renameToken(from: string, to: string): void`
@@ -196,6 +278,47 @@ setTokens({'colors.primary': '#0F62FE'});
 const b = add(null, {type:'board', name:'Beranda', x:0, y:0, width:390, height:844, screen:'mobile'});
 add(b, {type:'rect', name:'Aksen', width:40, height:40, fills:[{type:'solid', color:{$token:'colors.primary'}}]});
 renameToken('colors.primary', 'colors.brand');
+```
+
+### getKeyframes
+
+`getKeyframes(): {[name: string]: KeyframesDef}`
+
+Baca tabel keyframes animasi custom v17 apa adanya. Preset bawaan tidak tercantum; pakai presetId pada properti animations node.
+
+- Mengembalikan: {[name: string]: KeyframesDef}
+- Error: EXEC_ERROR
+
+```js
+setKeyframes({rise:{steps:[{offset:0,props:{opacity:0}},{offset:1,props:{opacity:1}}]}});
+getKeyframes();
+```
+
+### setKeyframes
+
+`setKeyframes(map: {[name: string]: KeyframesDef | null}): void`
+
+Merge definisi keyframes v17; null menghapus. Seluruh map divalidasi atomically; nama masih dirujuk tidak bisa dihapus (CONFLICT).
+
+- Mengembalikan: undefined
+- Error: SCHEMA_INVALID, CONFLICT
+
+```js
+setKeyframes({rise:{steps:[{offset:0,props:{opacity:0,translate:[0,24]}},{offset:1,props:{opacity:1,translate:[0,0]}}]}});
+```
+
+### renameKeyframe
+
+`renameKeyframe(from: string, to: string): void`
+
+Rename definisi keyframes dan update semua referensi pada node, slot, serta override instance dalam satu transaksi.
+
+- Mengembalikan: undefined
+- Error: SCHEMA_INVALID, KEYFRAME_UNKNOWN, CONFLICT
+
+```js
+setKeyframes({rise:{steps:[{offset:0,props:{opacity:0}},{offset:1,props:{opacity:1}}]}});
+renameKeyframe('rise', 'enter');
 ```
 
 ### importCssVariables
@@ -234,7 +357,7 @@ add(b, {type:'rect', name:'Kartu', width:120, height:80, radius:{$token:'radius-
 
 `get(id: string): NodeView`
 
-Baca satu node sebagai salinan datar: properti tersimpan (token apa adanya) + parentId, path (nama board→node), childIds (board/frame), measuredHeight (board height:"hug", render terakhir sebelum snippet). Melihat perubahan snippet ini. Instance dibaca tersimpan (componentId, props, overrides, slots; tanpa childIds, isi slot lewat children(instanceId)); isinya lewat alamat '<instanceId>/<idNodeMaster>' = node efektif (props/override diterapkan, id/parentId/childIds beralamat komposit).
+Baca satu node sebagai salinan datar: properti tersimpan (token apa adanya) + parentId, path (nama board→node), childIds (board/frame), measuredHeight (board height:"hug", render terakhir sebelum snippet). Melihat perubahan snippet ini. Instance dibaca tersimpan (componentId, props, overrides, slots; tanpa childIds, isi slot lewat children(instanceId)); isinya lewat alamat '<instanceId>/<idNodeMaster>' = node efektif. Layer breakpoint dibaca lewat '<breakpointBoardId>/<idLayerBase>' (override cascade diterapkan; id/parentId/childIds beralamat komposit).
 
 - Mengembalikan: NodeView
 - Error: SCHEMA_INVALID, NOT_FOUND
@@ -289,6 +412,38 @@ setTokenModes(['light', 'dark']);
 setTokens({'colors.bg': {type:'color', value:'#FFFFFF', modes:{dark:'#0B0C0F'}}, 'spacing.4': 16});
 const { tokens, modes } = getTokens();
 [modes, tokens['colors.bg'].modes.dark];
+```
+
+### analyze
+
+`analyze(opts?: {scope?: string, limit?: number, minCluster?: number}): {nodes, colors: {value,count}[], literalColors, tokenColors, typography: {family,weight,size,count}[], spacing: {gaps:{value,count}[], paddings:{value,count}[]}, clusters: {shape,count,ids}[]}`
+
+Audit konsistensi desain sebelum melapor selesai — output rapi memakai sedikit nilai berbeda dan warna bertoken. scope = ID node: hanya subtree-nya (termasuk dirinya); tanpa argumen = seluruh dokumen. limit = maks entri per kategori (default 10). minCluster = minimum pengulangan struktur yang dilaporkan (default 3). Warna dikumpulkan dari fills (solid + stop gradien), strokes, shadows, dan color teks/icon; hex literal dilaporkan apa adanya, ref {$token} sebagai "$token <nama>" (bandingkan literalColors vs tokenColors). Tipografi dari node text (family/weight/size; default = "(default)"/400). Spacing dari gap/columnGap/rowGap dan komponen padding wadah (ref token dilaporkan "$token <nama>"). clusters = subtree bertipe sama (tipe node + tipe anak rekursif, properti diabaikan) yang muncul ≥ minCluster kali — kandidat setComponent.
+
+- Mengembalikan: {nodes, colors, literalColors, tokenColors, typography, spacing:{gaps,paddings}, clusters}
+- Error: SCHEMA_INVALID, NOT_FOUND
+
+```js
+const b = add(null, {type:'board', name:'Beranda', x:0, y:0, width:390, height:844, screen:'mobile'});
+add(b, {type:'text', name:'Judul', content:'Halo', size:32, color:'#1A1A1A'});
+add(b, {type:'text', name:'Isi', content:'Teks', size:16, lineHeight:24, color:'#1A1A1A'});
+analyze({scope: b}).colors;
+```
+
+### diff
+
+`diff(opts?: {scope?: string, limit?: number}): {added: {id,type,name,path}[], removed: {id,type,name,path}[], changed: {id,type,name,path,props:{[key]:{from?,to?}}}[], moved: {id,type,name,path,from:{parentId,index},to:{parentId,index}}[], docChanged: string[], summary: {added,removed,changed,moved}}`
+
+Perubahan struktural dokumen sejak snippet ini mulai — baseline = dokumen awal execute ini (bukan commit terakhir), jadi diff() di akhir snippet menjawab "apa yang berubah karena kode ini". added/removed = node masuk/keluar (id + path); changed = id sama dengan properti berbeda (per kunci: {from,to}; tidak ada di sisi = kunci baru/dihapus); moved = id sama dengan parent atau urutan saudara berbeda (from/to {parentId,index}); docChanged = kunci root yang berubah (tokens, tokenModes, flows, …). Properti struktur (children, slots) tidak di-diff sebagai properti — keanggotaannya muncul di added/removed/moved. scope = ID node: hanya subtree-nya di kedua versi; limit (default 50) memotong tiap daftar, summary memuat total sebenarnya.
+
+- Mengembalikan: {added, removed, changed, moved, docChanged, summary}
+- Error: SCHEMA_INVALID, NOT_FOUND
+
+```js
+const b = add(null, {type:'board', name:'Beranda', x:0, y:0, width:390, height:844, screen:'mobile'});
+add(b, {type:'rect', name:'Kartu', width:100, height:80, fills:[{type:'solid', color:'#1A1A1A'}]});
+update(b, {name:'Beranda 2'});
+diff();
 ```
 
 ### place
@@ -445,8 +600,8 @@ add(b, {type:'frame', name:'Kartu terangkat', width:200, height:120, radius:12, 
 ## Komponen
 
 - Master = node anak biasa ber-`component` (`setComponent(id, def?)`). Instance = `{type:'instance', name, componentId, props?, position?, x?, y?}`: isinya tidak disimpan, selalu mengikuti master (ubah master → semua instance berubah, override tetap).
-- Isi instance dialamati `'<instanceId>/<idNodeMaster>'` (bersarang: `I/J/x`). `get(alamat)` = node efektif; `update(alamat, patch)` = override di instance terluar; `resetOverride(alamat, props?)` mengembalikan ke master. move/remove/replace pada isi instance → SCHEMA_INVALID.
-- Props `{name, type:'text'|'boolean'|'enum', default, options?, binds:[{nodeId, prop}]}`; nilai per instance di `props`. Slot `{name, nodeId:<frame>}`: `add('<instanceId>/<idFrameSlot>', node)` mengisi slot (isi slot = node tersimpan biasa, ID sendiri).
+- Isi instance dialamati `'<instanceId>/<idNodeMaster>'` (bersarang: `I/J/x`). `get(alamat)` = node efektif; `update(alamat, patch)` = override di instance terluar; `resetOverride(alamat, props?, scope?)` mengembalikan ke master (`'self'` default, `'subtree'` termasuk turunan layer, `'owner'` semua override instance). move/remove/replace pada isi instance → SCHEMA_INVALID.
+- Props `{name, type:'text'|'boolean'|'enum', default, options?, binds:[{nodeId, prop}]}`; nilai per instance di `props`. Slot `{name, nodeId:<frame>}`: `add('<instanceId>/<idFrameSlot>', node)` mengisi slot (isi slot = node tersimpan biasa, ID sendiri). Saat `variant`/`componentId` berpindah dalam satu variant set, override dipindah by name-path; layer tanpa padanan (mis. direname) dibuang dari peta aktif, sedang props dan isi slot tidak berubah. Kirim `overrides` eksplisit di patch yang sama untuk menimpa carry.
 - `detach(instanceId)` → node biasa ber-ID baru. Menghapus master men-detach semua instancenya di commit yang sama. Override/prop yang tidak lagi cocok dengan master diabaikan dan dilaporkan check LC-32.
 
 ```js
@@ -462,6 +617,12 @@ add(a + '/' + isi, {type:'text', name:'Catatan', content:'Diskon 20%', size:14, 
 update(k, {fills:[{type:'solid', color:'#FFFFFF'}]});
 get(a + '/' + t).content;
 ```
+
+## Breakpoint
+
+- Breakpoint board = board biasa ber-metadata `breakpoint:{baseId,overrides?}`; children tersimpan tetap kosong dan isi base digambar live pada width breakpoint. Buat lewat tool MCP create_breakpoint atau add(null,{type:'board',...,breakpoint:{baseId}}) (width unik per base, satu halaman, base bukan breakpoint).
+- Layer efektifnya dialamati `'<breakpointBoardId>/<idLayerBase>'` (lanjutan instance: `'<bp>/<instanceId>/<masterLayer>'`). `get` membaca nilai cascade; `update` menulis override ke breakpoint itu saja; `resetOverride` mengembalikan warisan base+wider. Struktur (add/move/remove/replace/duplicate di alamat virtual atau board breakpoint) ditolak — ubah struktur di base.
+- Cascade desktop-first mengikuti max-width: breakpoint lebih sempit mewarisi properti override breakpoint lebih lebar satu base, lalu menimpanya per properti. `null` pada override menghapus properti base.
 
 ## Respons execute
 

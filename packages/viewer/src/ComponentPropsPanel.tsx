@@ -32,6 +32,7 @@ import {
 } from './componentProps';
 import { Menu, type Item } from './FileMenu';
 import { Icon, NODE_ICON, type IconName } from './icons';
+import { Select } from './Select';
 
 /**
  * Penjalan aksi komponen milik Viewer: `build` dievaluasi pada dokumen tersimpan terbaru (sesudah aksi sebelumnya
@@ -109,17 +110,18 @@ function TextInput({ value, onCommit, disabled, label, mono, validate, autoFocus
   );
 }
 
-function Select({ value, options, onPick, disabled, label }: { value: string; options: readonly (readonly [string, string])[]; onPick: (v: string) => void; disabled: boolean; label: string }) {
+function PropSelect({ value, options, onPick, disabled, label }: { value: string; options: readonly (readonly [string, string])[]; onPick: (v: string) => void; disabled: boolean; label: string }) {
   return (
     <label className={`dp-select${disabled ? ' disabled' : ''}`}>
-      <select value={value} disabled={disabled} aria-label={label} onChange={(e) => onPick(e.currentTarget.value)}>
-        {!options.some(([v]) => v === value) && <option value={value}>{value || '—'}</option>}
-        {options.map(([v, l]) => (
-          <option key={v} value={v}>
-            {l}
-          </option>
-        ))}
-      </select>
+      <Select
+        size="sm"
+        className="bare"
+        value={value}
+        disabled={disabled}
+        aria-label={label}
+        onChange={onPick}
+        options={[...(!options.some(([v]) => v === value) ? [{ value, label: value || '—' }] : []), ...options.map(([v, l]) => ({ value: v, label: l }))]}
+      />
       <Icon name="chevronDown" size={12} className="dp-select-chevron" />
     </label>
   );
@@ -211,7 +213,7 @@ function PropEditor({ row, model, edit, disabled, onRenamed }: { row: MasterProp
             <span className="cp-state">{p.default ? 'True' : 'False'}</span>
           </div>
         ) : (
-          <Select label="Default value" value={p.default} options={p.options.map((o) => [o, o] as const)} disabled={disabled} onPick={(v) => change('Change property default', { default: v })} />
+          <PropSelect label="Default value" value={p.default} options={p.options.map((o) => [o, o] as const)} disabled={disabled} onPick={(v) => change('Change property default', { default: v })} />
         )}
       </Field>
       {p.type === 'enum' && (
@@ -235,7 +237,7 @@ function PropEditor({ row, model, edit, disabled, onRenamed }: { row: MasterProp
             const props = allowed.includes(b.prop) ? allowed : [b.prop, ...allowed];
             return (
               <div key={`${b.nodeId}:${b.prop}:${i}`} className="cp-bind-row">
-                <Select
+                <PropSelect
                   label="Bound layer"
                   value={b.nodeId}
                   options={bindable.some((l) => l.id === b.nodeId) ? layerOptions : [[b.nodeId, layer?.name ?? 'Missing layer'], ...layerOptions]}
@@ -246,7 +248,7 @@ function PropEditor({ row, model, edit, disabled, onRenamed }: { row: MasterProp
                     if (prop) setBinds(p.binds.map((x, j) => (j === i ? { nodeId: id, prop } : x)), 'Change binding');
                   }}
                 />
-                <Select label="Bound property" value={b.prop} options={props.map((x) => [x, bindLabel(x)] as const)} disabled={disabled} onPick={(prop) => setBinds(p.binds.map((x, j) => (j === i ? { ...x, prop } : x)), 'Change binding')} />
+                <PropSelect label="Bound property" value={b.prop} options={props.map((x) => [x, bindLabel(x)] as const)} disabled={disabled} onPick={(prop) => setBinds(p.binds.map((x, j) => (j === i ? { ...x, prop } : x)), 'Change binding')} />
                 <button type="button" className="dp-icon-btn" title="Remove binding" aria-label="Remove binding" disabled={disabled} onClick={() => setBinds(p.binds.filter((_, j) => j !== i), 'Remove binding')}>
                   <Icon name="minus" size={14} />
                 </button>
@@ -422,7 +424,7 @@ function InstancePropControl({ row, instanceId, edit, disabled }: { row: Instanc
       </div>
     );
   }
-  return <Select label={row.name} value={String(row.value)} options={row.options.map((o) => [o, o] as const)} disabled={disabled} onPick={set} />;
+  return <PropSelect label={row.name} value={String(row.value)} options={row.options.map((o) => [o, o] as const)} disabled={disabled} onPick={set} />;
 }
 
 const INSERT_IN_SLOT: { kind: InsertKind; label: string }[] = [

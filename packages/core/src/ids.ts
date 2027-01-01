@@ -54,5 +54,6 @@ export function collectIds(doc: Doc): string[] {
   }
   // ID thread komentar (v10) ikut namespace yang sama — jangan sampai dialokasikan ke node/thread baru.
   for (const t of doc.comments ?? []) ids.push(t.id);
+  for (const p of doc.codePrototypes ?? []) ids.push(p.id);
   return ids;
 }

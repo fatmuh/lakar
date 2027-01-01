@@ -28,10 +28,16 @@ describe('sidebarShortcut', () => {
     expect(sidebarShortcut(key('Backslash', { ctrlKey: true, altKey: true }))).toBeUndefined();
   });
 
-  it('tidak bentrok dengan shortcut aksi edit', () => {
-    for (const k of [key('Backslash', { ctrlKey: true }), key('BracketLeft', { ctrlKey: true, altKey: true }), key('BracketRight', { ctrlKey: true, altKey: true })]) {
-      expect(shortcutAction(k)).toBeUndefined();
-    }
+  it('Ctrl/⌘+\\ tidak bentrok dengan shortcut aksi edit', () => {
+    expect (shortcutAction(key('Backslash', { ctrlKey: true }))).toBeUndefined();
+  });
+
+  // ⌥⌘[ / ⌥⌘] juga alias Figma untuk send to back / bring to front: Viewer memakai z-order bila ada seleksi,
+  // toggle sidebar bila seleksi kosong (Viewer.sidebars/shortcuts DOM test).
+  it('⌥⌘[ / ⌥⌘] = alias z-order Figma; sidebar hanya saat tanpa seleksi', () => {
+    expect(shortcutAction(key('BracketLeft', { ctrlKey: true, altKey: true }))).toEqual({ action: 'back' });
+    expect(shortcutAction(key('BracketRight', { ctrlKey: true, altKey: true }))).toEqual({ action: 'front' });
+    expect(sidebarShortcut(key('BracketLeft', { ctrlKey: true, altKey: true }))).toBe('left');
   });
 });
 

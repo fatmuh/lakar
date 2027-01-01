@@ -4,7 +4,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { agentOf } from './events.js';
+import { agentOf, modelOf } from './events.js';
 import { buildServer, loadConfig, type ActivityEvent } from './index.js';
 
 const baseConfig = { ...loadConfig({}), unsplashKeyFile: '/nonexistent/lakar-test/unsplash-access-key', pexelsKeyFile: '/nonexistent/lakar-test/pexels-api-key' };
@@ -52,6 +52,33 @@ describe('POST /sessions + x-lakar-agent', () => {
       const oldEvents = events.filter((e) => (e.type === 'call' ? e.call.session : e.session.id) === old.slice(0, 8));
       expect(oldEvents.length).toBe(3);
       for (const e of oldEvents) expect('agent' in (e.type === 'call' ? e.call : e.session)).toBe(false);
+    } finally {
+      await app.close();
+    }
+  });
+});
+
+// spec-design-batch item 4 (desain faoGf "Where does the model name come from?"): header opsional x-lakar-model.
+describe('POST /sessions + x-lakar-model', () => {
+  it('modelOf: pola yang sama dengan agentOf', () => {
+    expect(modelOf({ 'x-lakar-model': ' Opus 5.5 ' })).toBe('Opus 5.5');
+    expect(modelOf({})).toBeUndefined();
+    expect(modelOf({ 'x-lakar-model': 'x'.repeat(65) })).toBeUndefined();
+  });
+
+  it('header → model di event session; tanpa header → tanpa field model (bentuk lama)', async () => {
+    const dataDir = await mkdtemp(join(root, 'data-'));
+    const { app, activity } = buildServer({ config: { ...baseConfig, port: 0, dataDir }, render: fakeRender });
+    const events: ActivityEvent[] = [];
+    activity.subscribe((e) => events.push(e));
+    try {
+      const sid = (await app.inject({ method: 'POST', url: '/sessions', payload: { client: 'lakar-mcp' }, headers: { 'x-lakar-agent': 'claude-code', 'x-lakar-model': 'Opus 5.5' } })).json().data.sessionId as string;
+      await app.inject({ method: 'POST', url: '/skills/read', payload: {}, headers: { 'x-lakar-session': sid } });
+      expect(events.find((e) => e.type === 'session' && e.session.id === sid.slice(0, 8))).toMatchObject({ session: { agent: 'claude-code', model: 'Opus 5.5' } });
+      const old = (await app.inject({ method: 'POST', url: '/sessions', payload: { client: 'lakar-mcp' }, headers: { 'x-lakar-agent': 'codex' } })).json().data.sessionId as string;
+      await app.inject({ method: 'POST', url: '/skills/read', payload: {}, headers: { 'x-lakar-session': old } });
+      const ev = events.find((e) => e.type === 'session' && e.session.id === old.slice(0, 8));
+      expect(ev && ev.type === 'session' && 'model' in ev.session).toBe(false);
     } finally {
       await app.close();
     }

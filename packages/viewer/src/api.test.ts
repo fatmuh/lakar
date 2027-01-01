@@ -227,6 +227,17 @@ describe('kelola file', () => {
     expect(calls.filter((c) => c.path === '/screenshot')).toHaveLength(1);
   });
 
+  it('createFile mengirim preset blank apa adanya', async () => {
+    const calls = fakeFetch((c) => {
+      if (c.path === '/viewer/docs' && c.method === 'POST') return ok({ slug: 'empty-canvas', rev: 1 });
+      throw new Error(`tak terduga ${c.method} ${c.path}`);
+    });
+    const api = await freshApi();
+    await expect(api.createFile('Empty Canvas', { preset: 'blank' })).resolves.toEqual({ slug: 'empty-canvas', rev: 1 });
+    expect(calls).toHaveLength(1);
+    expect(calls[0]!.body).toEqual({ name: 'Empty Canvas', board: { preset: 'blank' } });
+  });
+
   it('gagal → ApiError, pendengar tidak dipanggil', async () => {
     fakeFetch(() => ({ status: 409, body: { ok: false, error: { code: 'CONFLICT', message: 'dokumen b sudah ada', hint: 'pilih nama lain', retryable: false } } }));
     const api = await freshApi();
@@ -449,6 +460,86 @@ describe('exportPng (aplikasi 2)', () => {
     await mod.api.exportPng('my-landing', 'Bbbbbbb1', 2, 'Card0001');
     await mod.api.exportPng('my-landing', 'Bbbbbbb1', 2);
     expect(seen).toEqual([{ boardId: 'Bbbbbbb1', scale: 2, nodeId: 'Card0001' }, { boardId: 'Bbbbbbb1', scale: 2 }]);
+  });
+});
+
+describe('exportDownload (spec-viewer-export-download)', () => {
+  it('zip → blob + nama dari filename*= UTF-8; body membawa semua baris; error AD-11 → ApiError', async () => {
+    const mod = await (async () => {
+      vi.resetModules();
+      return import('./api.ts');
+    })();
+    const seen: { path: string; body: unknown }[] = [];
+    vi.stubGlobal('fetch', async (path: string, init: { body: string }) => {
+      seen.push({ path, body: JSON.parse(init.body) });
+      if (JSON.parse(init.body).boardId === 'nope') {
+        return new Response(JSON.stringify({ ok: false, error: { code: 'NOT_FOUND', message: 'board nope tidak ada', hint: 'pilih board lain' } }), { status: 404 });
+      }
+      return new Response(new Uint8Array([80, 75, 3, 4]), {
+        status: 200,
+        headers: { 'content-type': 'application/zip', 'content-disposition': `attachment; filename="Ikon ?-.zip"; filename*=UTF-8''${encodeURIComponent('Ikon é-.zip')}` },
+      });
+    });
+    const body = { boardId: 'B1', nodeId: 'N1', name: 'Ikon é', exports: [{ scale: 2 as const, format: 'png' as const, suffix: '@2x' }, { scale: 1 as const, format: 'svg' as const, suffix: '' }] };
+    const r = await mod.api.exportDownload('my-landing', body);
+    expect(r.blob.size).toBe(4);
+    expect(r.filename).toBe('Ikon é-.zip');
+    expect(seen[0]).toEqual({ path: '/viewer/docs/my-landing/export-download', body });
+    await expect(mod.api.exportDownload('my-landing', { ...body, boardId: 'nope' })).rejects.toMatchObject({ code: 'NOT_FOUND', status: 404 });
+  });
+
+  it('header deadline daemon didekode menjadi outOfTime + unfinished; respons biasa default false/[]', async () => {
+    const mod = await (async () => {
+      vi.resetModules();
+      return import('./api.ts');
+    })();
+    const rows = [
+      { index: 1, scale: 2, format: 'png', suffix: '@2x' },
+      { index: 2, scale: 1, format: 'svg', suffix: '-é' },
+    ];
+    vi.stubGlobal('fetch', async () =>
+      new Response(new Uint8Array([80, 75, 3, 4]), {
+        status: 200,
+        headers: {
+          'content-type': 'application/zip',
+          'content-disposition': 'attachment; filename="card.zip"',
+          'x-lakar-export-out-of-time': 'true',
+          'x-lakar-export-unfinished': encodeURIComponent(JSON.stringify(rows)),
+        },
+      }),
+    );
+    const body = { boardId: 'B1', exports: [{ scale: 1 as const, format: 'png' as const, suffix: '' }] };
+    const partial = await mod.api.exportDownload('doc', body);
+    expect(partial.outOfTime).toBe(true);
+    expect(partial.unfinished).toEqual(rows);
+
+    vi.stubGlobal('fetch', async () => new Response(new Uint8Array([1]), { status: 200, headers: { 'content-type': 'application/zip' } }));
+    const complete = await mod.api.exportDownload('doc', body);
+    expect(complete.outOfTime).toBe(false);
+    expect(complete.unfinished).toEqual([]);
+
+    vi.stubGlobal('fetch', async () =>
+      new Response(new Uint8Array([1]), {
+        status: 200,
+        headers: { 'content-type': 'application/zip', 'x-lakar-export-out-of-time': 'true', 'x-lakar-export-unfinished': '%GG' },
+      }),
+    );
+    const malformed = await mod.api.exportDownload('doc', body);
+    expect(malformed.outOfTime).toBe(true);
+    expect(malformed.unfinished).toEqual([]);
+  });
+
+  it('satu berkas → fallback ekstensi format bila header tak bernama; filename* rusak → filename=', async () => {
+    const mod = await (async () => {
+      vi.resetModules();
+      return import('./api.ts');
+    })();
+    vi.stubGlobal('fetch', async () => new Response(new Uint8Array([137, 80]), { status: 200, headers: { 'content-type': 'image/png', 'content-disposition': "attachment; filename*=UTF-8''%GG; filename=\"a.png\"" } }));
+    const r = await mod.api.exportDownload('doc', { boardId: 'B1', exports: [{ scale: 1, format: 'png', suffix: '' }] });
+    expect(r.filename).toBe('a.png');
+    vi.stubGlobal('fetch', async () => new Response(new Uint8Array([137, 80]), { status: 200, headers: { 'content-type': 'image/png' } }));
+    const noName = await mod.api.exportDownload('doc', { boardId: 'B1', exports: [{ scale: 1, format: 'png', suffix: '' }] });
+    expect(noName.filename).toBe('export.png');
   });
 });
 

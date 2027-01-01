@@ -15,7 +15,7 @@ import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import type { PhotoInfo, PhotoLibraryPort } from '@lakar/ports';
 import { LakarError } from '@lakar/schema';
-import { imageSize, rasterType, solidPng, writeAsset, writeAssetMeta, writeFileAtomic, type AssetMeta } from '../assets.js';
+import { imageSize, rasterType, readAssetMeta, solidPng, writeAsset, writeAssetMeta, writeFileAtomic, type AssetMeta } from '../assets.js';
 import { NetError, SafeNet } from './net.js';
 import {
   IMAGE_MAX_BYTES,
@@ -742,12 +742,32 @@ export class PhotoService implements PhotoLibraryPort {
     return this.#remote.has(assetId);
   }
 
+  /** Meta aset jarak jauh; yang diterima dari file bersama (di luar indeks ref) dibaca dari sidecar-nya. */
+  async remoteMeta(assetId: string): Promise<AssetMeta | undefined> {
+    const known = this.#remote.get(assetId);
+    if (known) return known;
+    const meta = await readAssetMeta(this.#dataDir, assetId);
+    if (!meta?.remote) return undefined;
+    this.#remote.set(assetId, meta);
+    return meta;
+  }
+
+  /**
+   * Terima meta foto jarak jauh dari file bersama (spec-room-assets). Tidak menimpa yang sudah ada, dan tidak masuk
+   * indeks ref: `photo(ref)` di sini tetap mengambil datanya sendiri dari API.
+   */
+  async adoptRemote(assetId: string, meta: AssetMeta): Promise<void> {
+    if (await this.remoteMeta(assetId)) return;
+    await writeAssetMeta(this.#dataDir, assetId, meta);
+    this.#remote.set(assetId, meta);
+  }
+
   /**
    * Byte aset jarak jauh untuk rute `/assets/<id>`: cache render segar → ambil URL hotlink resmi (timeout 10 dtk)
    * → cache basi → placeholder PNG berwarna foto. undefined bila `assetId` bukan aset jarak jauh.
    */
   async remoteAsset(assetId: string): Promise<{ type: string; body: Buffer; placeholder: boolean } | undefined> {
-    const meta = this.#remote.get(assetId);
+    const meta = await this.remoteMeta(assetId);
     if (!meta?.remote) return undefined;
     const url = meta.remote.url;
     const key = sha256(url);

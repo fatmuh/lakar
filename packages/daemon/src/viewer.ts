@@ -1,6 +1,7 @@
 // Route baca untuk viewer (Viewer B slice 1): daftar dan isi dokumen di `/viewer/*`, aset statis hasil build
 // `packages/viewer` di `/app/*`. Route di file ini tidak menulis ke store atau salinan memori; route tulis viewer
 // (kelola file, Restore, unggah gambar) ada di `files.ts`, dan edit layer memakai `/execute` biasa.
+import { allowAppFrame } from './app-preview.js';
 import type { FastifyInstance } from 'fastify';
 import { readFile, stat } from 'node:fs/promises';
 import { extname, resolve, sep } from 'node:path';
@@ -10,6 +11,7 @@ import { LakarError, SLUG_PATTERN, errorMessage, type HistoryEntry, type LakarDo
 import type { CheckCounts, CheckLedger } from './checks.js';
 import { notFound } from './errors.js';
 import { VIEWER_CLIENT, isAgentName } from './events.js';
+import type { RoomRegistry } from './rooms.js';
 import type { Sessions } from './sessions.js';
 import type { DocStore } from './store.js';
 
@@ -18,6 +20,8 @@ export const VIEWER_DIST_DIR = fileURLToPath(new URL('../../viewer/dist/', impor
 
 export type ViewerDocSummary = {
   slug: string;
+  /** Nama tampilan file (case-sensitive, mis. `My Landing`); tidak ada → tampilkan slug. Aditif. */
+  name?: string;
   rev: number;
   updatedAt: string;
   boardCount: number;
@@ -30,6 +34,11 @@ export type ViewerDocSummary = {
   lastAgent?: string;
   /** Hasil check terakhir yang mencakup semua board pada rev terkini (opsional; hanya memori daemon). */
   check?: CheckCounts;
+  /** Dokumen room `@lakar/sync` yang digabung (spec-collab-cloud story 5; `server`/`peers`/`connected` ikut bila remote). */
+  remote?: true;
+  server?: string;
+  peers?: number;
+  connected?: boolean;
 };
 
 type DocMeta = Pick<ViewerDocSummary, 'createdAt' | 'lastClient' | 'lastAgent'>;
@@ -49,6 +58,10 @@ export type ViewerHistoryEntry = {
   agent?: string;
   /** Isi versi ini tersimpan sebagai snapshot (bisa dipratinjau, dibandingkan, dan dipulihkan). */
   snapshot?: boolean;
+  /** Nama versi bernama yang menempel ke rev ini (spec-viewer-named-versions); snapshotnya di-pin. */
+  label?: string;
+  /** Deskripsi versi bernama (opsional, aditif). */
+  versionDescription?: string;
 };
 
 export type ViewerRoutesOptions = {
@@ -61,6 +74,15 @@ export type ViewerRoutesOptions = {
   checks?: CheckLedger;
   /** Direktori hasil build viewer (berisi `index.html`). */
   distDir: string;
+  /**
+   * Sajikan viewer statis `/app` + `/app/*` (default true). Mode `--headless` mematikannya:
+   * route `/viewer/*` tetap jalan (spec-collab-cloud story 6).
+   */
+  serveStatic?: boolean;
+  /** Port daemon untuk izin membingkai aplikasi berjalan (spec-app-preview); tidak ada = fitur mati (workspace cloud). */
+  appFramePort?: () => number;
+  /** Room `@lakar/sync` yang digabung (entri `remote` di daftar + replika untuk GET dokumen; story 5). */
+  rooms?: RoomRegistry;
   /** Pencatat masalah non-fatal (file rusak dilewati). Default `console.warn`. */
   log?: (message: string) => void;
 };
@@ -86,6 +108,22 @@ const isEnoent = (e: unknown) => {
   const code = (e as NodeJS.ErrnoException)?.code;
   return code === 'ENOENT' || code === 'ENOTDIR' || code === 'EISDIR';
 };
+
+/** Jumlah entri riwayat default `GET /viewer/docs/:slug/history` (rev terbaru dulu); `?limit=` 1..HISTORY_LIMIT_MAX. */
+export const HISTORY_LIMIT = 200;
+export const HISTORY_LIMIT_MAX = 500;
+
+/** `?limit=` riwayat → bilangan bulat 1..HISTORY_LIMIT_MAX; tanpa query → HISTORY_LIMIT; selain itu SCHEMA_INVALID. */
+export function parseHistoryLimit(raw: unknown): number {
+  if (raw === undefined) return HISTORY_LIMIT;
+  const n = typeof raw === 'string' && /^[1-9]\d{0,3}$/.test(raw) ? Number(raw) : NaN;
+  if (!(n >= 1 && n <= HISTORY_LIMIT_MAX)) {
+    throw new LakarError('SCHEMA_INVALID', `limit tidak valid: ${JSON.stringify(raw)}`, {
+      hint: `limit opsional = bilangan bulat 1–${HISTORY_LIMIT_MAX} (default ${HISTORY_LIMIT} entri terbaru)`,
+    });
+  }
+  return n;
+}
 
 const invalidSlug = (slug: string) =>
   new LakarError('SCHEMA_INVALID', `slug tidak valid: ${JSON.stringify(slug)}`, {
@@ -133,11 +171,11 @@ export const summarize = (slug: string, doc: LakarDocument, mtimeMs: number): Vi
   slug,
   rev: doc.rev,
   updatedAt: new Date(mtimeMs).toISOString(),
-  boardCount: doc.pages.reduce((n, p) => n + p.children.length, 0),
-  firstBoardId: doc.pages.find((p) => p.children.length > 0)?.children[0]?.id ?? null,
+  boardCount: doc.pages.reduce((n, p) => n + p.children.filter((c) => c.type === 'board').length, 0),
+  firstBoardId: doc.pages.flatMap((p) => p.children).find((c) => c.type === 'board')?.id ?? null,
 });
 
-const boardIdsOf = (doc: LakarDocument) => doc.pages.flatMap((p) => p.children.map((b) => b.id));
+const boardIdsOf = (doc: LakarDocument) => doc.pages.flatMap((p) => p.children.filter((b) => b.type === 'board').map((b) => b.id));
 
 /**
  * Klien penulis entri riwayat: `client` yang tercatat di entri (execute sejak aplikasi 11), lalu sesi yang masih
@@ -168,7 +206,7 @@ export function historyMeta(history: readonly HistoryEntry[], sessions?: Session
   return { ...(first ? { createdAt: first.at } : {}), ...(client ? { lastClient: client } : {}), ...(agent ? { lastAgent: agent } : {}) };
 }
 
-export function registerViewerRoutes(app: FastifyInstance, { docs, store, sessions, checks, distDir, log = (m) => console.warn(m) }: ViewerRoutesOptions): void {
+export function registerViewerRoutes(app: FastifyInstance, { docs, store, sessions, checks, distDir, serveStatic = true, appFramePort, rooms, log = (m) => console.warn(m) }: ViewerRoutesOptions): void {
   const root = resolve(distDir);
   /** Ringkasan dokumen dari file per `slug@mtime`: file yang tidak berubah tidak di-parse ulang. */
   const cache = new Map<string, { mtimeMs: number; summary: ViewerDocSummary; docId: string; boardIds: string[] }>();
@@ -221,6 +259,29 @@ export function registerViewerRoutes(app: FastifyInstance, { docs, store, sessio
         log(`lakard: viewer melewati ${slug}.lakar.json: ${errorMessage(e)}`);
       }
     }
+    // Room yang digabung muncul di Dashboard dengan penanda remote (tanpa riwayat/meta/check lokal).
+    for (const r of rooms?.list() ?? []) {
+      const doc = rooms?.doc(r.slug);
+      out.push({
+        slug: r.slug,
+        name: r.name,
+        rev: r.rev,
+        updatedAt: r.updatedAt,
+        boardCount: doc?.pages.reduce((n, p) => n + p.children.filter((c) => c.type === 'board').length, 0) ?? 0,
+        firstBoardId: doc?.pages.flatMap((p) => p.children).find((c) => c.type === 'board')?.id ?? null,
+        remote: true,
+        server: r.server,
+        peers: r.peers,
+        connected: r.connected,
+        ...(r.team ? { team: r.team } : {}),
+      });
+    }
+    // Nama tampilan dibaca per permintaan (sidecar kecil; rename nama saja tidak mengubah mtime dokumen).
+    for (const [i, d] of out.entries()) {
+      if (d.remote) continue;
+      const name = await store.readName(d.slug);
+      if (name) out[i] = { ...d, name };
+    }
     out.sort((a, b) => (a.updatedAt < b.updatedAt ? 1 : a.updatedAt > b.updatedAt ? -1 : a.slug.localeCompare(b.slug)));
     return reply.code(200).send({ ok: true, data: { docs: out } });
   });
@@ -228,15 +289,19 @@ export function registerViewerRoutes(app: FastifyInstance, { docs, store, sessio
   app.get<{ Params: { slug: string } }>('/viewer/docs/:slug', async (req, reply) => {
     const { slug } = req.params;
     if (!SLUG_PATTERN.test(slug)) throw invalidSlug(slug);
-    const doc = docs.get(slug) ?? (await peekDocument(store, slug));
+    const doc = rooms?.doc(slug) ?? docs.get(slug) ?? (await peekDocument(store, slug));
     if (!doc) throw docNotFound(slug);
     return reply.code(200).send({ ok: true, data: { doc } });
   });
 
-  // Riwayat revisi (baca-saja): urut rev turun; baris rusak dilewati oleh `readHistory`.
-  app.get<{ Params: { slug: string } }>('/viewer/docs/:slug/history', async (req, reply) => {
+  // Riwayat revisi (baca-saja): urut rev turun; baris rusak dilewati oleh `readHistory`. Dibatasi `limit` entri
+  // terbaru (default HISTORY_LIMIT, `?limit=` 1..HISTORY_LIMIT_MAX); terpotong → `truncated: true` (aditif).
+  app.get<{ Params: { slug: string }; Querystring: Record<string, unknown> }>('/viewer/docs/:slug/history', async (req, reply) => {
     const { slug } = req.params;
     if (!SLUG_PATTERN.test(slug)) throw invalidSlug(slug);
+    const limit = parseHistoryLimit(req.query?.limit);
+    // Dokumen room tidak punya riwayat di daemon (riwayat room = tanggung jawab sync server).
+    if (rooms?.doc(slug)) return reply.code(200).send({ ok: true, data: { entries: [] } });
     if (!docs.has(slug)) {
       const exists = await stat(store.docPath(slug)).then(
         (s) => s.isFile(),
@@ -246,6 +311,10 @@ export function registerViewerRoutes(app: FastifyInstance, { docs, store, sessio
     }
     const history = await store.readHistory(slug);
     const snapshots = await store.snapshotRevs(slug);
+    // Versi bernama (spec-viewer-named-versions): entri bertag membawa `label`.
+    const tags = await store.readVersions(slug);
+    const labels = new Map(tags.map((t) => [t.rev, t.name]));
+    const notes = new Map(tags.filter((t) => t.description).map((t) => [t.rev, t.description!]));
     const entries: ViewerHistoryEntry[] = history
       // `isHistoryEntry` store hanya memeriksa rev/opsSummary: lewati baris tanpa field yang dipakai di sini.
       .filter((h) => typeof h.sessionId === 'string' && typeof h.at === 'string' && typeof h.description === 'string')
@@ -264,37 +333,47 @@ export function registerViewerRoutes(app: FastifyInstance, { docs, store, sessio
           ...(agent ? { agent } : {}),
           // Opsional: hanya ditulis bila ada (bentuk entri lama tidak berubah).
           ...(snapshots.has(h.rev) ? { snapshot: true } : {}),
+          ...(labels.has(h.rev) ? { label: labels.get(h.rev) } : {}),
+          ...(notes.has(h.rev) ? { versionDescription: notes.get(h.rev) } : {}),
         };
       })
       .sort((a, b) => b.rev - a.rev);
-    return reply.code(200).send({ ok: true, data: { entries } });
+    const truncated = entries.length > limit;
+    return reply.code(200).send({ ok: true, data: { entries: truncated ? entries.slice(0, limit) : entries, ...(truncated ? { truncated: true } : {}) } });
   });
 
-  // Viewer statis. `/app` → `/app/` supaya path relatif aset benar.
-  app.get('/app', async (_req, reply) => reply.redirect('/app/', 302));
-  app.get<{ Params: { '*': string } }>('/app/*', async (req, reply) => {
-    const rel = req.params['*'] || 'index.html';
-    const indexPath = resolve(root, 'index.html');
-    if (rel.includes('\0')) throw notFound(`file viewer ${JSON.stringify(rel)} tidak ada`, 'periksa path');
-    const target = resolve(root, rel);
-    if (target !== root && !target.startsWith(root + sep)) {
-      throw notFound(`file viewer ${JSON.stringify(rel)} tidak ada`, 'periksa path');
-    }
-    const built = await stat(indexPath).then(
-      (s) => s.isFile(),
-      () => false,
-    );
-    if (!built) throw notFound(`viewer belum dibangun (${indexPath} tidak ada)`, 'jalankan pnpm build');
-    let body: Buffer;
-    try {
-      body = await readFile(target);
-    } catch (e) {
-      if (isEnoent(e)) throw notFound(`file viewer ${JSON.stringify(rel)} tidak ada`, 'periksa path');
-      throw e;
-    }
-    const type = MIME[extname(target).toLowerCase()] ?? 'application/octet-stream';
-    // Aset Vite ber-hash → immutable; index.html selalu divalidasi ulang.
-    const cache = rel.startsWith('assets/') ? 'public, max-age=31536000, immutable' : 'no-cache';
-    return reply.type(type).header('cache-control', cache).header('x-content-type-options', 'nosniff').send(body);
-  });
+  // Viewer statis. `/app` → `/app/` supaya path relatif aset benar. Mode --headless tidak menyajikannya.
+  if (serveStatic) {
+    app.get('/app', async (_req, reply) => reply.redirect('/app/', 302));
+    app.get<{ Params: { '*': string } }>('/app/*', async (req, reply) => {
+      const rel = req.params['*'] || 'index.html';
+      const indexPath = resolve(root, 'index.html');
+      if (rel.includes('\0')) throw notFound(`file viewer ${JSON.stringify(rel)} tidak ada`, 'periksa path');
+      const target = resolve(root, rel);
+      if (target !== root && !target.startsWith(root + sep)) {
+        throw notFound(`file viewer ${JSON.stringify(rel)} tidak ada`, 'periksa path');
+      }
+      const built = await stat(indexPath).then(
+        (s) => s.isFile(),
+        () => false,
+      );
+      if (!built) throw notFound(`viewer belum dibangun (${indexPath} tidak ada)`, 'jalankan pnpm build');
+      let body: Buffer;
+      try {
+        body = await readFile(target);
+      } catch (e) {
+        if (isEnoent(e)) throw notFound(`file viewer ${JSON.stringify(rel)} tidak ada`, 'periksa path');
+        throw e;
+      }
+      const type = MIME[extname(target).toLowerCase()] ?? 'application/octet-stream';
+      // Aset Vite ber-hash → immutable; index.html selalu divalidasi ulang.
+      const cache = rel.startsWith('assets/') ? 'public, max-age=31536000, immutable' : 'no-cache';
+      if (type.startsWith('text/html')) {
+        // Aplikasi yang ditampilkan di canvas tidak bisa membingkai Lakar di dalam dirinya.
+        reply.header('content-security-policy', "frame-ancestors 'none'");
+        if (appFramePort) body = Buffer.from(allowAppFrame(body.toString('utf8'), appFramePort()));
+      }
+      return reply.type(type).header('cache-control', cache).header('x-content-type-options', 'nosniff').send(body);
+    });
+  }
 }

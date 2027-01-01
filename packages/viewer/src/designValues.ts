@@ -16,11 +16,61 @@ export const formatNumber = (n: number): string => String(round2(n));
 
 export type NumberRules = { min?: number; max?: number; int?: boolean };
 
-/** Teks kolom → angka. Menerima satuan `px` di belakang. Kosong/tak valid/di luar batas → undefined. */
+/**
+ * Ekspresi aritmetika kolom angka seperti Figma (`100/2`, `8*3+4`, `-(10-4)`, `12px*2`): + − × ÷, kurung, minus
+ * unary, desimal, satuan `px` boleh di tiap angka. Parser rekursif kecil tanpa `eval`; tak valid → undefined.
+ */
+export function evalMath(text: string): number | undefined {
+  const toks = text.replace(/px/gi, '').match(/\d+\.?\d*|\.\d+|[-+*/()]|\S/g);
+  if (!toks) return undefined;
+  let i = 0;
+  const peek = () => toks[i];
+  const expr = (): number => {
+    let v = term();
+    while (peek() === '+' || peek() === '-') v = toks[i++] === '+' ? v + term() : v - term();
+    return v;
+  };
+  const term = (): number => {
+    let v = unary();
+    while (peek() === '*' || peek() === '/') v = toks[i++] === '*' ? v * unary() : v / unary();
+    return v;
+  };
+  const unary = (): number => {
+    if (peek() === '-') {
+      i++;
+      return -unary();
+    }
+    if (peek() === '+') {
+      i++;
+      return unary();
+    }
+    return atom();
+  };
+  const atom = (): number => {
+    const t = toks[i++];
+    if (t === '(') {
+      const v = expr();
+      if (toks[i++] !== ')') throw new Error('kurung');
+      return v;
+    }
+    if (t === undefined || !/^(\d+\.?\d*|\.\d+)$/.test(t)) throw new Error('angka');
+    return Number(t);
+  };
+  try {
+    const v = expr();
+    return i === toks.length && Number.isFinite(v) ? v : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** Teks kolom → angka. Menerima satuan `px` dan ekspresi aritmetika (`evalMath`). Kosong/tak valid/di luar batas → undefined. */
 export function parseNumber(text: string, rules: NumberRules = {}): number | undefined {
   const t = text.trim().replace(/px$/i, '').trim();
-  if (!/^[-+]?(\d+\.?\d*|\.\d+)$/.test(t)) return undefined;
-  let n = Number(t);
+  const plain = /^[-+]?(\d+\.?\d*|\.\d+)$/.test(t);
+  const m = plain ? Number(t) : /[-+*/()]/.test(t) ? evalMath(t) : undefined;
+  if (m === undefined) return undefined;
+  let n = plain ? m : round2(m);
   if (!Number.isFinite(n)) return undefined;
   if (rules.int) n = Math.round(n);
   if (rules.min !== undefined && n < rules.min) return undefined;
@@ -164,4 +214,10 @@ export function sameValue(a: unknown, b: unknown): boolean {
   const ka = Object.keys(a).filter((k) => (a as Record<string, unknown>)[k] !== undefined);
   const kb = Object.keys(b).filter((k) => (b as Record<string, unknown>)[k] !== undefined);
   return ka.length === kb.length && ka.every((k) => sameValue((a as Record<string, unknown>)[k], (b as Record<string, unknown>)[k]));
+}
+
+/** Derajat rotasi → rentang −180…180 (seperti Figma), dibulatkan 2 desimal; 0 tetap 0 (bukan −0). */
+export function normalizeDegrees(deg: number): number {
+  const n = round2((((deg + 180) % 360) + 360) % 360 - 180);
+  return n === 0 ? 0 : n === -180 ? 180 : n;
 }

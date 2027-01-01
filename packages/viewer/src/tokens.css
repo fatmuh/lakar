@@ -50,15 +50,18 @@
   --gallery: #b5b5b5;
   --accent: #3b82f6;
   --accent-soft: #3b82f622;
-  --agent: #f97316;
-  --agent-soft: #f9731618;
+  /* Agen = warna primer Lakar (tanpa oranye, spec-no-orange). */
+  --agent: var(--accent);
+  --agent-soft: var(--accent-soft);
   --codex: #0ea5e9;
   --codex-soft: #0ea5e918;
-  /* Warna agen tambahan (spec-canvas-agent-effects): sesi agen kedua dst. pada dokumen yang sama. */
+  /* Warna sesi agen: `lakar` = agen pertama (spec-agent-scan-build), sisanya agen kedua dst. pada dokumen yang sama. */
+  --agent-lakar: var(--agent);
   --agent-violet: #8b5cf6;
   --agent-emerald: #10b981;
   --agent-pink: #ec4899;
   /* Latar lembut warna sesi (spec-agent-identity-history): panel Activity, badge Live. */
+  --agent-lakar-soft: var(--agent-soft);
   --agent-violet-soft: #8b5cf618;
   --agent-emerald-soft: #10b98118;
   --agent-pink-soft: #ec489918;
@@ -69,8 +72,13 @@
   --danger: #dc2626;
   --danger-soft: #dc262614;
   --warning: #ca8a04;
+  /* Latar lembut peringatan (design/changelog.pen: banner offline "saved copy"). */
+  --warning-soft: #ca8a0414;
   --success: #16a34a;
   --success-soft: #16a34a1f;
+  /* Garis tipis & bayangan panel mengambang (first-run-signin-v2: hairline, shadow). */
+  --hairline: #0000000f;
+  --shadow: #0000001a;
 
   --font-ui: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
   --font-mono: 'JetBrains Mono', ui-monospace, 'SFMono-Regular', Consolas, monospace;
@@ -96,7 +104,6 @@
   --scrim: #00000099;
   --gallery: #9c9c9c;
   --accent-soft: #3b82f633;
-  --agent-soft: #f9731626;
   --codex-soft: #0ea5e926;
   --agent-violet-soft: #8b5cf626;
   --agent-emerald-soft: #10b98126;
@@ -106,6 +113,9 @@
   --danger: #f87171;
   --danger-soft: #f871711f;
   --warning: #eab308;
+  --warning-soft: #eab3081a;
   --success: #22c55e;
   --success-soft: #22c55e26;
+  --hairline: #ffffff12;
+  --shadow: #00000080;
 }

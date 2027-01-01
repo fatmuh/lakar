@@ -1,11 +1,11 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { existsSync, readdirSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { chmod, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createServer } from 'node:net';
 import { spawn } from 'node:child_process';
-import { createHash } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { crc32, deflateSync } from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 import { ChromiumRenderer, FontRegistry, IconCatalog, PACKAGE, PhotoService, RENDER_DIST_DIR, SafeNet, buildServer, loadConfig, startDaemon, type RunningDaemon } from './index.js';
@@ -16,6 +16,7 @@ import { chromiumInstalled } from '../../../tests/support/browser.ts';
 import { postJson } from '../../../tests/support/http.ts';
 import { testLog } from '../../../tests/support/log.ts';
 import { startFakeProviders, type FakeProviders } from '../../../tests/support/photos.ts';
+import { ALL_FORMATS, BufferSource, Input } from 'mediabunny';
 
 const TRACER = `const b=add(null,{type:'board',name:'Tracer',x:0,y:0,width:390,height:844,screen:'mobile'}); add(b,{type:'text',name:'Judul',content:'Halo dari Lakar',size:32})`;
 
@@ -75,10 +76,13 @@ describe('@lakar/daemon', () => {
     expect(typeof addr === 'object' && addr?.address).toBe('127.0.0.1');
   });
 
-  it('config: default port 7466, host terkunci, LAKAR_PORT tidak valid ditolak', () => {
+  it('config: default port 7466, host default 127.0.0.1 (non-loopback hanya bersama token, AD-C3), LAKAR_PORT tidak valid ditolak', () => {
     expect(loadConfig({}).port).toBe(7466);
     expect(loadConfig({ LAKAR_PORT: '0' }).port).toBe(0);
+    expect(loadConfig({}).host).toBe('127.0.0.1');
+    // Tanpa LAKAR_WORKSPACE_TOKEN, LAKAR_HOST tetap diabaikan (host terkunci, perilaku lama); bersama token berlaku (AD-C3).
     expect(loadConfig({ LAKAR_HOST: '0.0.0.0' } as NodeJS.ProcessEnv).host).toBe('127.0.0.1');
+    expect(loadConfig({ LAKAR_HOST: '0.0.0.0', LAKAR_WORKSPACE_TOKEN: 'x'.repeat(32) } as NodeJS.ProcessEnv).host).toBe('0.0.0.0');
     expect(() => loadConfig({ LAKAR_PORT: 'abc' })).toThrow(/LAKAR_PORT/);
   });
 
@@ -896,6 +900,20 @@ describe.skipIf(!browserInstalled)('check G0 (AD-8): execute + /layout-check', (
     expect(((await call('/boards', {}, sid)).body.data.boards as { id: string; heightMode?: string }[]).find((x) => x.id === b)!.heightMode).toBeUndefined();
   }, 60_000);
 
+  // spec-collab-backlog-gaps: board hug tanpa anak flow terukur 0 px → screenshot memakai lantai 1 px (model tetap).
+  it("board height:'hug' kosong: screenshot 200 dengan tinggi 1 px; model tetap hug", async () => {
+    const sid = await newSession();
+    await call('/docs/open', { slug: 'check-hug-kosong' }, sid);
+    const r = await call('/execute', { code: `add(null, {type:'board', name:'Kosong', x:0, y:0, width:640, height:'hug', screen:'landing'})`, description: 'board hug kosong' }, sid);
+    expect(r.status, JSON.stringify(r.body.error)).toBe(200);
+    const b = r.body.data.value as string;
+    const shot = await call('/screenshot', { boardId: b }, sid);
+    expect(shot.status, JSON.stringify(shot.body.error)).toBe(200);
+    expect(shot.body.data).toMatchObject({ width: 640, height: 1 });
+    const boards = (await call('/boards', {}, sid)).body.data.boards as { id: string; height: number; heightMode?: string }[];
+    expect(boards.find((x) => x.id === b)).toMatchObject({ height: 0, heightMode: 'hug' });
+  }, 60_000);
+
   it('setTokens yang dipakai 2 board → kedua board dirender dan diperiksa', async () => {
     const sid = await newSession();
     await call('/docs/open', { slug: 'check-token' }, sid);
@@ -1260,6 +1278,17 @@ describe('font lokal (registry + FONT_MISSING)', () => {
     }
   }, 60_000);
 
+  it('GET /status: fonts.entries berisi keluarga + weight + style (list_fonts agen)', async () => {
+    const r = await fetch(`${d.url}/status`);
+    expect(r.status).toBe(200);
+    const { data } = (await r.json()) as { data: { fonts: { entries: { family: string; weights: number[]; styles: string[] }[] } } };
+    const inter = data.fonts.entries.find((e) => e.family === 'Inter')!;
+    expect(inter.weights).toContain(400);
+    expect(inter.weights).toContain(900);
+    expect(inter.styles).toContain('normal');
+    expect(inter.styles).toContain('italic');
+  });
+
   it('GET /fonts: file registry → 200 font/woff2; traversal / id asing / file asing → 404', async () => {
     const ok = await fetch(`${d.url}/fonts/inter/inter-latin-400-normal.woff2`);
     expect(ok.status).toBe(200);
@@ -1378,6 +1407,32 @@ describe('aset gambar (/assets + fill image)', () => {
     expect(r3.status, JSON.stringify(r3.body.error)).toBe(200);
     expect(r3.body.data.png).toBe(r.body.data.png);
   }, 60_000);
+
+  it('POST /photos/import: dataBase64/path → assetId sha + tersaji di /assets; input salah → SCHEMA_INVALID/NOT_FOUND/401', async () => {
+    const png = solidPng(8, 4, [0x12, 0x34, 0x56]);
+    const r = await call('/photos/import', { dataBase64: png.toString('base64') }, s);
+    expect(r.status, JSON.stringify(r.body.error)).toBe(200);
+    expect(r.body.data).toEqual({ assetId: sha(png), mime: 'image/png', bytes: png.byteLength, width: 8, height: 4 });
+    const served = await fetch(`${d.url}/assets/${sha(png)}`);
+    expect(served.status).toBe(200);
+    expect(Buffer.from(await served.arrayBuffer())).toEqual(png);
+
+    // path: file lokal yang sama → assetId identik (idempoten menurut isi).
+    const tmp = join(dataDir, `impor-${randomBytes(4).toString('hex')}.png`);
+    await writeFile(tmp, png);
+    const r2 = await call('/photos/import', { path: tmp }, s);
+    expect(r2.status, JSON.stringify(r2.body.error)).toBe(200);
+    expect(r2.body.data.assetId).toBe(sha(png));
+    await rm(tmp);
+
+    for (const bad of [{}, { path: tmp, dataBase64: 'aGk=' }, { dataBase64: 'bm90LWludWw=' }, { dataBase64: png.toString('base64'), extra: 1 }, { path: '' }]) {
+      const e = await call('/photos/import', bad, s);
+      expect(e.status, JSON.stringify(bad)).toBe(400);
+      expect(e.body.error!.code).toBe('SCHEMA_INVALID');
+    }
+    expect((await call('/photos/import', { path: join(dataDir, 'tidak-ada.png') }, s)).status).toBe(404);
+    expect((await call('/photos/import', { dataBase64: png.toString('base64') })).status).toBe(401);
+  });
 });
 
 describe('lakard main', () => {
@@ -1419,4 +1474,170 @@ describe('lakard main', () => {
       await rm(tmp, { recursive: true, force: true });
     }
   });
+});
+
+
+describe('video export (spec-video-export)', () => {
+  let s: string;
+  let boardId = '';
+  beforeAll(async () => {
+    s = await newSession();
+    await call('/docs/open', { slug: 'video-export' }, s);
+    const r = await call('/execute', {
+      code: `const b=add(null,{type:'board',name:'Video',x:0,y:0,width:121,height:81,screen:'app',fills:[{type:'solid',color:'#FFFFFF'}]}); add(b,{type:'rect',name:'Kotak',x:10,y:10,width:40,height:30,position:'absolute',fills:[{type:'solid',color:'#FF0000'}]}); b`,
+    }, s);
+    expect(r.status, JSON.stringify(r.body.error)).toBe(200);
+    boardId = r.body.data.created[0].id;
+  });
+
+  it('parameter video tidak valid / field asing → 400 SCHEMA_INVALID; input PNG lama tetap sama', async () => {
+    for (const body of [
+      { type: 'video', durationSeconds: 0.5 },
+      { type: 'video', durationSeconds: 151 },
+      { type: 'video', fps: 0 },
+      { type: 'video', fps: 61 },
+      { type: 'video', format: 'gif' },
+      { type: 'video', extra: true },
+      { format: 'png', fps: 30 },
+      { type: 'video', format: 'png' },
+      { type: 'image', format: 'mp4' },
+      { durationSeconds: 2 },
+    ]) {
+      const r = await call('/export', body as Record<string, unknown>, s);
+      expect(r.status).toBe(400);
+      expect(r.body.error!.code).toBe('SCHEMA_INVALID');
+    }
+    const png = await call('/export', { id: boardId }, s);
+    expect(png.status, JSON.stringify(png.body.error)).toBe(200);
+    expect(png.body.data).toMatchObject({ scale: 1, width: 121, height: 81 });
+    expect(png.body.data.path).toMatch(/\.png$/);
+    expect(png.body.data.type).toBeUndefined();
+  });
+
+  it.skipIf(!browserInstalled)('mp4/webm frame-stepped: file valid, metadata additive, ukuran mengikuti board', async () => {
+    for (const format of ['mp4', 'webm'] as const) {
+      const r = await call('/export', { id: boardId, type: 'video', format, durationSeconds: 1, fps: 1 }, s);
+      expect(r.status, JSON.stringify(r.body.error)).toBe(200);
+      expect(r.body.data).toMatchObject({ type: 'video', format, codec: format === 'mp4' ? 'avc' : 'vp9', fps: 1, frames: 1, durationSeconds: 1, width: format === 'mp4' ? 122 : 121, height: format === 'mp4' ? 82 : 81 });
+      const bytes = await readFile(r.body.data.path);
+      expect(bytes.byteLength).toBe(r.body.data.bytes);
+      if (format === 'mp4') expect(bytes.subarray(4, 8).toString('latin1')).toBe('ftyp');
+      else expect([...bytes.subarray(0, 4)]).toEqual([0x1a, 0x45, 0xdf, 0xa3]);
+      const input = new Input({ source: new BufferSource(bytes), formats: ALL_FORMATS });
+      expect(await input.canRead()).toBe(true);
+      const track = await input.getPrimaryVideoTrack();
+      expect(track).not.toBeNull();
+      expect(await track!.getCodec()).toBe(format === 'mp4' ? 'avc' : 'vp9');
+      expect(await track!.getCodedWidth()).toBe(format === 'mp4' ? 122 : 121);
+      expect(await track!.getCodedHeight()).toBe(format === 'mp4' ? 82 : 81);
+      expect(await input.computeDuration()).toBeCloseTo(1, 5);
+      input.dispose();
+    }
+  }, 60_000);
+
+
+  it.skipIf(!browserInstalled)('determinisme frame-stepping: frame video mengikuti screenshot(time) dalam toleransi encode lossy', async () => {
+    const ffmpegDir = existsSync(browsersPath) ? readdirSync(browsersPath).find((f) => f.startsWith('ffmpeg-')) : undefined;
+    const ffmpeg = ffmpegDir ? join(browsersPath, ffmpegDir, readdirSync(join(browsersPath, ffmpegDir)).find((f) => f.startsWith('ffmpeg-'))!) : undefined;
+    expect(ffmpeg && existsSync(ffmpeg), `ffmpeg playwright tidak ada di ${browsersPath}`).toBe(true);
+    const renderer = new ChromiumRenderer({ browsersPath, pageUrl: () => `${d.url}/render/page`, timeoutMs: 15000, fonts: FontRegistry.load(), icons: IconCatalog.load() });
+    const doc = {
+      schemaVersion: SCHEMA_VERSION,
+      id: 'Dddddddd',
+      rev: 0,
+      keyframes: { move: { steps: [{ offset: 0, props: { translate: [0, 0] as [number, number] } }, { offset: 1, props: { translate: [80, 0] as [number, number] } }] } },
+      pages: [
+        {
+          id: 'Pppppppp',
+          name: 'P',
+          children: [
+            {
+              type: 'board' as const,
+              name: 'B',
+              id: 'Bbbbbbbb',
+              x: 0,
+              y: 0,
+              width: 120,
+              height: 60,
+              screen: 'app' as const,
+              fills: [{ type: 'solid' as const, color: '#FFFFFF' }],
+              children: [
+                {
+                  type: 'rect' as const,
+                  name: 'R',
+                  id: 'Rrrrrrrr',
+                  position: 'absolute' as const,
+                  x: 10,
+                  y: 15,
+                  width: 20,
+                  height: 20,
+                  fills: [{ type: 'solid' as const, color: '#FF0000' }],
+                  animations: [{ keyframesRef: 'move', trigger: 'load' as const, durationMs: 1000, iterations: 1, fillMode: 'both' as const, easing: 'linear' as const }],
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    };
+    const centroid = (png: Uint8Array) => {
+      const img = decodePng(png);
+      let sx = 0;
+      let sy = 0;
+      let n = 0;
+      for (let y = 0; y < img.height; y++) {
+        for (let x = 0; x < img.width; x++) {
+          const i = (y * img.width + x) * img.channels;
+          const r = img.pixels[i]!;
+          const g = img.pixels[i + 1]!;
+          const b = img.pixels[i + 2]!;
+          if (r > 120 && r > g * 1.5 && r > b * 1.5) {
+            sx += x;
+            sy += y;
+            n++;
+          }
+        }
+      }
+      expect(n).toBeGreaterThan(100);
+      return { x: sx / n, y: sy / n };
+    };
+    const decodeFrames = async (bytes: Uint8Array) => {
+      const tmp = await mkdtemp(join(tmpdir(), 'lakar-video-decode-'));
+      try {
+        const input = join(tmp, 'in.webm');
+        await writeFile(input, bytes);
+        await new Promise<void>((resolve, reject) => {
+          const child = spawn(ffmpeg!, ['-v', 'error', '-y', '-i', input, join(tmp, 'f-%02d.png')], { stdio: 'pipe' });
+          let err = '';
+          child.stderr.on('data', (c) => (err += c));
+          child.on('error', reject);
+          child.on('exit', (code) => (code === 0 ? resolve() : reject(new Error(`ffmpeg exit ${code}: ${err}`))));
+        });
+        return readdirSync(tmp)
+          .filter((f) => /^f-\d+\.png$/.test(f))
+          .sort()
+          .map((f) => new Uint8Array(readFileSync(join(tmp, f))));
+      } finally {
+        await rm(tmp, { recursive: true, force: true });
+      }
+    };
+    try {
+      const video = await renderer.video(doc, 'Bbbbbbbb', { format: 'webm', durationSeconds: 1, fps: 2 });
+      expect(video.frames).toBe(2);
+      const frames = await decodeFrames(video.data);
+      expect(frames).toHaveLength(2);
+      const shots = [await renderer.screenshot(doc, 'Bbbbbbbb', { time: 0 }), await renderer.screenshot(doc, 'Bbbbbbbb', { time: 500 })];
+      for (const i of [0, 1]) {
+        expect(readPngSize(frames[i]!)).toEqual(readPngSize(shots[i]!));
+        const vf = centroid(frames[i]!);
+        const sf = centroid(shots[i]!);
+        expect(Math.abs(vf.x - sf.x), `x frame ${i}: video ${vf.x}, screenshot ${sf.x}`).toBeLessThan(3);
+        expect(Math.abs(vf.y - sf.y), `y frame ${i}: video ${vf.y}, screenshot ${sf.y}`).toBeLessThan(3);
+      }
+      // Kontrol: kedua waktu memang berbeda jauh, jadi tes bukan kebetulan dua frame statis.
+      expect(centroid(shots[1]!).x - centroid(shots[0]!).x).toBeGreaterThan(25);
+    } finally {
+      await renderer.close();
+    }
+  }, 60_000);
 });

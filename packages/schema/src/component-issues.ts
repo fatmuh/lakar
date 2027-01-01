@@ -40,7 +40,9 @@ export function visitStored(doc: unknown, visit: (v: StoredVisit) => void): void
   doc.pages.forEach((p, pi) => {
     if (!isObj(p) || !Array.isArray(p.children)) return;
     p.children.forEach((b, bi) => {
-      if (isObj(b) && Array.isArray(b.children)) b.children.forEach((c, i) => walk(c, ['pages', pi, 'children', bi, 'children', i], pi, bi, undefined, false));
+      // Node bebas (v20): akar halaman non-board ikut dikunjungi seperti anak board (bisa master/instance).
+      if (isObj(b) && b.type !== 'board') walk(b, ['pages', pi, 'children', bi], pi, bi, undefined, false);
+      else if (isObj(b) && Array.isArray(b.children)) b.children.forEach((c, i) => walk(c, ['pages', pi, 'children', bi, 'children', i], pi, bi, undefined, false));
     });
   });
 }
@@ -54,11 +56,11 @@ export function hasInstances(doc: unknown): boolean {
   return found;
 }
 
-/** True bila dokumen memuat instance atau master (penentu jalur cepat). */
+/** True bila dokumen memuat instance atau master (penentu jalur cepat); `variantOf` yatim ikut dihitung. */
 export function hasComponents(doc: unknown): boolean {
   let found = false;
   visitStored(doc, ({ node }) => {
-    if (node.type === 'instance' || node.component !== undefined) found = true;
+    if (node.type === 'instance' || node.component !== undefined || node.variantOf !== undefined) found = true;
   });
   return found;
 }
@@ -74,7 +76,7 @@ export function componentIssues(doc: unknown): ComponentIssue[] {
   if (isObj(doc) && Array.isArray(doc.pages)) {
     for (const p of doc.pages) {
       if (isObj(p) && typeof p.id === 'string') outerIds.add(p.id);
-      if (isObj(p) && Array.isArray(p.children)) for (const b of p.children) if (isObj(b) && typeof b.id === 'string') outerIds.add(b.id);
+      if (isObj(p) && Array.isArray(p.children)) for (const b of p.children) if (isObj(b) && b.type === 'board' && typeof b.id === 'string') outerIds.add(b.id);
     }
   }
   visitStored(doc, (v) => {
@@ -90,8 +92,46 @@ export function componentIssues(doc: unknown): ComponentIssue[] {
       else if (v.inSlot) out.push({ path: [...v.path, 'component'], message: `master ${id} berada di isi slot instance; master hanya boleh di pohon board` });
       else masters.set(id, v);
     }
+    // v16: `variantOf` pada non-master langsung dilaporkan (master-nya ikut dikumpulkan di atas).
+    if (isObj(v.node.variantOf) && v.node.component === undefined) {
+      out.push({ path: [...v.path, 'variantOf'], message: `variantOf hanya pada node master (node dengan component); hapus variantOf atau jadikan master lewat setComponent` });
+    }
     if (v.node.type === 'instance') instances.push(v);
   });
+
+  // Variant set (v16): semua master satu `set` wajib axis yang sama dan kombinasi nilai unik; axis = prop enum
+  // master itu sendiri (nama ada + nilai salah satu options).
+  /** Kunci kombinasi nilai axis: entri diurut agar {a:1,b:2} ≡ {b:2,a:1}. */
+  const comboKey = (props: Obj) => Object.keys(props).sort().map((k) => `${k}=${String(props[k])}`).join('\n');
+  const axesOf = (props: Obj) => Object.keys(props).sort().join(',');
+  /** set → master pertama (acuan axis) dan peta kombinasi → id master. */
+  const sets = new Map<string, { axes: string; combos: Map<string, string> }>();
+  for (const [id, v] of masters) {
+    const vo = v.node.variantOf;
+    if (!isObj(vo) || typeof vo.set !== 'string' || !isObj(vo.props)) continue;
+    const comp = isObj(v.node.component) ? v.node.component : {};
+    const props = Array.isArray(comp.props) ? comp.props : [];
+    const enums = new Map<string, unknown[]>();
+    for (const p of props) if (isObj(p) && p.type === 'enum' && typeof p.name === 'string') enums.set(p.name, Array.isArray(p.options) ? p.options : []);
+    for (const [axis, value] of Object.entries(vo.props)) {
+      const opts = enums.get(axis);
+      if (opts === undefined) {
+        out.push({ path: [...v.path, 'variantOf', 'props', axis], message: `axis ${JSON.stringify(axis)} bukan prop enum master ${id}; nama axis harus nama prop bertipe enum` });
+      } else if (!opts.includes(value)) {
+        out.push({ path: [...v.path, 'variantOf', 'props', axis], message: `nilai axis ${JSON.stringify(axis)} harus salah satu options [${opts.map(String).join(', ')}]` });
+      }
+    }
+    const s = sets.get(vo.set) ?? { axes: axesOf(vo.props), combos: new Map<string, string>() };
+    if (!sets.has(vo.set)) sets.set(vo.set, s);
+    else if (axesOf(vo.props) !== s.axes) {
+      out.push({ path: [...v.path, 'variantOf', 'props'], message: `master ${id}: axis ${JSON.stringify(axesOf(vo.props))} ≠ axis set ${JSON.stringify(vo.set)} (${s.axes}); semua master dalam satu set wajib axis yang sama` });
+    }
+    const key = comboKey(vo.props);
+    const dup = s.combos.get(key);
+    if (dup !== undefined) {
+      out.push({ path: [...v.path, 'variantOf', 'props'], message: `kombinasi ${key.split('\n').join(', ')} sudah dipakai master ${dup} di set ${JSON.stringify(vo.set)}; kombinasi varian harus unik` });
+    } else s.combos.set(key, id);
+  }
   /** Tepi graf: master → komponen yang dipakai instance di dalamnya. */
   const edges = new Map<string, { to: string; path: (string | number)[] }[]>();
   for (const inst of instances) {
@@ -103,6 +143,23 @@ export function componentIssues(doc: unknown): ComponentIssue[] {
         message: `instance ${String(inst.node.id)}: komponen ${cid} tidak ada (componentId harus id node master yang membawa component di dokumen ini)`,
       });
       continue;
+    }
+    // v16: `variant` memilih master dalam set anchor — anchor wajib `variantOf`, axis lengkap, kombinasi ada.
+    const variant = inst.node.variant;
+    if (isObj(variant)) {
+      const anchor = masters.get(cid)!.node;
+      const vo = isObj(anchor.variantOf) && typeof anchor.variantOf.set === 'string' && isObj(anchor.variantOf.props) ? anchor.variantOf : undefined;
+      const s = vo ? sets.get(vo.set as string) : undefined;
+      if (!vo || !s) {
+        out.push({ path: [...inst.path, 'variant'], message: `instance ${String(inst.node.id)}: variant hanya untuk instance yang componentId-nya master varian (punya variantOf)` });
+      } else {
+        const want = axesOf(variant);
+        if (want !== s.axes) {
+          out.push({ path: [...inst.path, 'variant'], message: `instance ${String(inst.node.id)}: axis variant ${JSON.stringify(want)} ≠ axis set ${JSON.stringify(String(vo.set))} (${s.axes}); semua axis wajib diisi` });
+        } else if (!s.combos.has(comboKey(variant))) {
+          out.push({ path: [...inst.path, 'variant'], message: `instance ${String(inst.node.id)}: tidak ada varian ${comboKey(variant).split('\n').join(', ')} di set ${JSON.stringify(String(vo.set))}` });
+        }
+      }
     }
     if (inst.master !== undefined) {
       const list = edges.get(inst.master) ?? [];

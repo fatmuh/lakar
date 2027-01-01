@@ -332,6 +332,582 @@ code {
   white-space: pre-wrap;
 }
 
+/* Settings → Updates — "Update channel" (spec-update-channel): segmented lebar konten + baris catatan
+ * di bawahnya (help/warn/info/error), pola baris conn-render tapi tanpa kartu. */
+.update-channel {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.update-channel-segmented {
+  width: 240px;
+}
+.update-channel-segmented .segment:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.update-channel-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--text-secondary);
+}
+.update-channel-note > svg {
+  flex: none;
+  margin-top: 1px;
+}
+.update-channel-note span {
+  flex: 1;
+  min-width: 0;
+}
+.update-channel-note.error {
+  color: var(--danger);
+}
+
+/* Tautan "View full changelog →" di Settings → Updates (spec-changelog-screen). */
+.update-changelog-link {
+  display: inline-block;
+  margin-top: 10px;
+  color: var(--accent);
+  font-size: 12px;
+  font-weight: 500;
+}
+.update-changelog-link:hover {
+  text-decoration: underline;
+}
+
+/* ---- Settings → Changelog (spec-changelog-screen; design/changelog.pen board ay0Rc "spec") ----
+ * Toolbar pin saat .main di-scroll (sentinel + IntersectionObserver → .pinned). Rail 20 + gap 14, header 22,
+ * header → kartu 10, bawah grup 28 (terlipat 18). Badge 68×20. Semua warna lewat token (gelap + terang). */
+.changelog {
+  display: flex;
+  flex-direction: column;
+}
+.cl-sentinel {
+  height: 1px;
+  margin-bottom: -1px;
+}
+.cl-toolbar {
+  position: sticky;
+  /* Chromium menyempitkan area sticky sebesar padding scroller (.main padding-top 44 / 32 / 20) — offset
+     negatif agar toolbar pin rapat di tepi atas, bukan menyisakan celah tempat isi terlihat. */
+  top: -44px;
+  z-index: 3;
+  margin-top: -12px;
+  padding: 12px 0 12px;
+  background: var(--bg);
+  border-bottom: 1px solid transparent;
+}
+.cl-toolbar.pinned {
+  border-bottom-color: var(--border);
+  box-shadow: 0 8px 12px -10px var(--shadow);
+}
+.cl-toolbar-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.cl-segmented {
+  flex: none;
+  width: 200px;
+}
+.cl-segmented .segment {
+  flex: none;
+  width: 96px;
+}
+.cl-installed {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 12px;
+  border: 1px solid var(--border);
+  border-radius: 15px;
+  color: var(--text-secondary);
+  font-size: 12px;
+  white-space: nowrap;
+}
+.cl-installed .mono {
+  color: var(--text-primary);
+  font-size: 12px;
+  font-weight: 600;
+}
+.cl-installed-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--success);
+}
+.cl-github {
+  height: 30px;
+}
+.cl-caption {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 8px 0 0;
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+.cl-caption-warn {
+  flex: none;
+  color: var(--warning);
+}
+
+/* Kartu status (reuse state updater) dan baris info kanal. */
+.cl-status {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 8px;
+  padding: 12px 16px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+}
+.cl-status-icon {
+  flex: none;
+  color: var(--success);
+}
+.cl-status.info {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+.cl-status.info .cl-status-icon {
+  color: var(--accent);
+}
+.cl-status.warn {
+  border-color: var(--warning);
+  background: var(--warning-soft);
+}
+.cl-status.warn .cl-status-icon {
+  color: var(--warning);
+}
+.cl-status-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1;
+  min-width: 0;
+}
+.cl-status-text strong {
+  font-size: 13px;
+  font-weight: 600;
+}
+.cl-status-text span {
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+.cl-status .btn {
+  flex: none;
+  height: 32px;
+}
+.cl-info {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin-top: 8px;
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 1.45;
+}
+.cl-info > svg {
+  flex: none;
+  margin-top: 1px;
+}
+.cl-info span {
+  flex: 1;
+  min-width: 0;
+}
+.cl-info a {
+  flex: none;
+  color: var(--accent);
+  font-weight: 500;
+}
+
+/* Banner offline: salinan tersimpan ditampilkan (token warning-soft). */
+.cl-offline {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin-top: 20px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: var(--warning-soft);
+  color: var(--text-primary);
+  font-size: 12px;
+  line-height: 1.45;
+}
+.cl-offline > svg {
+  flex: none;
+  margin-top: 1px;
+  color: var(--warning);
+}
+.cl-offline span {
+  flex: 1;
+  min-width: 0;
+}
+.cl-offline .link-btn {
+  flex: none;
+  color: var(--accent);
+  font-size: 12px;
+}
+
+/* Daftar rilis + rail timeline. */
+.cl-list {
+  margin-top: 20px;
+}
+.cl-item {
+  position: relative;
+}
+.cl-release {
+  position: relative;
+  padding: 0 0 28px 34px;
+}
+.cl-release.collapsed {
+  padding-bottom: 18px;
+}
+.cl-item::before {
+  content: '';
+  position: absolute;
+  left: 10px;
+  top: 22px;
+  bottom: 0;
+  width: 1px;
+  background: var(--border);
+}
+.cl-item:last-child::before,
+.cl-item:has(+ .cl-older)::before {
+  display: none;
+}
+.cl-dot {
+  position: absolute;
+  left: 5px;
+  top: 6px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--surface-hover);
+  border: 1px solid var(--border);
+}
+.cl-release.dot-installed .cl-dot,
+.cl-release.dot-newer .cl-dot {
+  left: 6px;
+  top: 7px;
+  width: 8px;
+  height: 8px;
+  border: 0;
+  background: var(--success);
+  box-shadow: 0 0 0 4px var(--success-soft);
+}
+.cl-release.dot-newer .cl-dot {
+  background: var(--accent);
+  box-shadow: 0 0 0 4px var(--accent-soft);
+}
+.cl-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 22px;
+}
+.cl-title {
+  margin: 0;
+  font: inherit;
+}
+.cl-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  color: var(--text-secondary);
+}
+.cl-toggle:hover .cl-version {
+  text-decoration: underline;
+}
+.cl-version {
+  color: var(--text-primary);
+  font-size: 15px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.cl-version.nightly {
+  font-size: 13px;
+}
+.cl-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+  height: 18px;
+  padding: 0 7px;
+  border-radius: 5px;
+  font-size: 11px;
+  font-weight: 500;
+}
+.cl-pill.latest {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.cl-pill.installed {
+  background: var(--success-soft);
+  color: var(--success);
+}
+.cl-pill.installed::before {
+  content: '';
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.cl-date {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+  color: var(--text-secondary);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.cl-date > svg {
+  color: var(--text-muted);
+}
+.cl-rel {
+  color: var(--text-muted);
+  font-size: 12px;
+}
+.cl-meta {
+  margin-top: 8px;
+  color: var(--text-muted);
+  font-size: 12px;
+}
+.cl-notes-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  color: var(--text-muted);
+}
+.cl-notes-link:hover {
+  color: var(--text-primary);
+}
+.cl-card {
+  margin-top: 10px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+  overflow: hidden;
+}
+.cl-entries {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.cl-entry {
+  display: grid;
+  grid-template-columns: 68px minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 12px;
+  padding: 9px 16px;
+}
+.cl-entry + .cl-entry {
+  border-top: 1px solid var(--border);
+}
+.cl-badge {
+  display: inline-grid;
+  place-items: center;
+  width: 68px;
+  height: 20px;
+  border-radius: 5px;
+  background: var(--surface-hover);
+  color: var(--text-secondary);
+  font-size: 11px;
+  font-weight: 500;
+}
+.cl-badge.new {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.cl-badge.improved {
+  background: var(--component-soft);
+  color: var(--component);
+}
+.cl-badge.fixed {
+  background: var(--success-soft);
+  color: var(--success);
+}
+.cl-badge.breaking {
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+.cl-text {
+  color: var(--text-primary);
+  font-size: 13px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.cl-pr {
+  color: var(--text-muted);
+  font-size: 12px;
+  line-height: 20px;
+}
+.cl-pr:hover {
+  color: var(--text-primary);
+}
+.cl-more {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  width: 100%;
+  padding: 9px 16px;
+  border-top: 1px solid var(--border);
+  color: var(--accent);
+  font-size: 12px;
+  font-weight: 500;
+  text-align: left;
+}
+.cl-no-notes {
+  margin-top: 10px;
+  padding: 12px 16px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  color: var(--text-muted);
+  font-size: 13px;
+}
+.cl-marker {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: -10px 0 18px 34px;
+  color: var(--text-muted);
+  font-size: 12px;
+}
+.cl-marker::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: var(--border);
+}
+.cl-older {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-left: 34px;
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+/* State: kosong / error (inline, bukan dialog) dan skeleton (shimmer bersama, diam saat reduced motion). */
+.cl-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  margin-top: 20px;
+  padding: 48px 24px;
+  text-align: center;
+}
+.cl-empty-icon {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  margin-bottom: 4px;
+  border-radius: 9px;
+  background: var(--surface-hover);
+  color: var(--text-secondary);
+}
+.cl-empty strong {
+  font-size: 14px;
+  font-weight: 600;
+}
+.cl-empty p {
+  max-width: 360px;
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 1.5;
+}
+.cl-empty .btn {
+  margin-top: 6px;
+}
+.cl-skeleton {
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+  margin-top: 20px;
+}
+.cl-skel-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.cl-skeleton .cl-skel-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+}
+.cl-skeleton .cl-skel-version {
+  width: 84px;
+  height: 12px;
+}
+.cl-skeleton .cl-skel-date {
+  width: 120px;
+  height: 10px;
+}
+.cl-skel-card {
+  margin: 10px 0 0 34px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+.cl-skel-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 16px;
+}
+.cl-skel-row + .cl-skel-row {
+  border-top: 1px solid var(--border);
+}
+.cl-skeleton .cl-skel-badge {
+  flex: none;
+  width: 52px;
+  height: 14px;
+}
+.cl-skeleton .cl-skel-text {
+  height: 10px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .cl-skeleton .skeleton {
+    animation: none;
+  }
+}
+@media (max-width: 768px) {
+  .cl-toolbar {
+    top: -32px;
+  }
+}
+@media (max-width: 767.98px) {
+  .cl-toolbar {
+    top: -20px;
+  }
+}
+/* Konten sempit (< ~600px): tanggal pindah ke baris sendiri di bawah versi. */
+@container settings-main (max-width: 720px) {
+  .cl-head {
+    flex-wrap: wrap;
+  }
+  .cl-head .spacer {
+    display: none;
+  }
+  .cl-date {
+    order: 5;
+    flex-basis: 100%;
+  }
+}
+
 /* ---- Skeleton / spinner ---- */
 .skeleton {
   width: 100%;
@@ -598,9 +1174,22 @@ code {
   flex: 1;
 }
 .sidebar-footer {
+  display: flex;
+  align-items: center;
+  gap: 8px;
   padding: 16px 20px;
   color: var(--text-secondary);
   font-size: 13px;
+}
+.sidebar-footer a {
+  color: inherit;
+  text-decoration: none;
+}
+.sidebar-footer a:hover {
+  color: var(--text-primary);
+}
+.sidebar-footer span {
+  color: var(--text-muted);
 }
 .main {
   overflow-y: auto;
@@ -1191,7 +1780,48 @@ code {
 .modal.small {
   width: 420px;
 }
+/* Panel shortcut keyboard (Ctrl/⌘+Shift+?): grid dua kolom kelompok, kbd bergaya tombol. */
+.modal.shortcuts {
+  width: 640px;
+}
+.shortcuts-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px 28px;
+}
+.shortcuts-group h3 {
+  margin: 0 0 6px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-secondary);
+  text-transform: uppercase;
+  letter-spacing: 0.4px;
+}
+.shortcuts-group dl {
+  margin: 0;
+}
+.shortcuts-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 3px 0;
+  font-size: 12px;
+}
+.shortcuts-row dd {
+  margin: 0;
+}
+.shortcuts-row kbd {
+  padding: 2px 6px;
+  border-radius: 4px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text-secondary);
+  font: 11px/1.4 ui-monospace, monospace;
+  white-space: nowrap;
+}
 .modal form,
+.modal .modal-stack,
 .modal.confirm {
   display: flex;
   flex-direction: column;
@@ -1273,6 +1903,9 @@ code {
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 8px;
   margin-top: 2px;
+}
+.new-file .presets {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
 }
 /* Desain "Board Options": kotak 83px, padding 12, jarak 6; aktif = garis + latar accent-soft, ikon accent. */
 .preset {
@@ -1399,7 +2032,7 @@ code {
 .layers-panel .panel-tabs {
   border-bottom: 0;
 }
-/* Badge jumlah temuan di tab Checks (desain "Panel Tab" › Badge): pengganti pill layout_check di kanvas. */
+/* Badge jumlah di tab panel (mis. Comments, desain "Panel Tab" › Badge). */
 .panel-tab .tab-badge {
   display: inline-grid;
   place-items: center;
@@ -1412,14 +2045,6 @@ code {
   font-weight: 600;
   font-variant-numeric: tabular-nums;
   vertical-align: 1px;
-}
-.panel-tab .tab-badge.danger {
-  background: var(--danger-soft);
-  color: var(--danger);
-}
-.panel-tab .tab-badge.warning {
-  background: var(--surface-hover);
-  color: var(--warning);
 }
 .panel-tab {
   height: 25px;
@@ -1535,7 +2160,7 @@ button.panel-tab:hover {
   padding-right: 8px;
   border-radius: 5px;
   font-size: 12px;
-  color: var(--text-secondary);
+  color: var(--text-primary);
   cursor: default;
   user-select: none;
 }
@@ -1545,6 +2170,20 @@ button.panel-tab:hover {
 .layer-row.top {
   color: var(--text-primary);
   font-weight: 500;
+}
+/* Drag baris Layers (paritas Figma): garis sisip di atas/bawah baris, atau sorot kontainer tujuan. */
+.layer-row.drop-before {
+  box-shadow: inset 0 2px 0 var(--accent);
+}
+.layer-row.drop-after {
+  box-shadow: inset 0 -2px 0 var(--accent);
+}
+.layer-row.drop-inside {
+  outline: 1.5px solid var(--accent);
+  outline-offset: -1.5px;
+}
+.layer-row.dragging {
+  opacity: 0.5;
 }
 .layer-row.selected {
   background: var(--accent-soft);
@@ -1564,12 +2203,25 @@ button.panel-tab:hover {
 }
 .type-icon {
   flex: none;
-  color: var(--text-secondary);
+  color: var(--text-primary);
 }
 .layer-label {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+/* Rename inline di pohon Layers (Ctrl/⌘+R, paritas Figma): input menggantikan label di tempat. */
+.layer-rename {
+  flex: 1;
+  min-width: 0;
+  padding: 0 4px;
+  height: 20px;
+  font: inherit;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--accent);
+  border-radius: 4px;
+  outline: none;
 }
 .muted-note {
   padding: 4px 8px;
@@ -1612,6 +2264,13 @@ button.panel-tab:hover {
 .board-label.active {
   color: var(--accent);
 }
+.board-breakpoint-badge {
+  margin-left: 6px;
+  padding-left: 6px;
+  border-left: 1px solid var(--border);
+  color: var(--text-tertiary);
+  font-size: 10px;
+}
 .board {
   position: absolute;
   background: #ffffff;
@@ -1625,6 +2284,343 @@ button.panel-tab:hover {
 }
 .board .skeleton {
   border-radius: 0;
+}
+/* ---- Prototype kode (spec-code-prototype): bar judul + kontrol di atas halaman yang bisa dimainkan. ---- */
+.code-proto {
+  position: absolute;
+}
+.code-proto-view {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  background: #ffffff;
+  box-shadow: 0 1px 4px #00000026;
+}
+.code-proto-view iframe {
+  display: block;
+  border: 0;
+  outline: 0;
+  background: #ffffff;
+  transform-origin: 0 0;
+}
+.code-proto.selected .code-proto-view,
+.code-proto.playing .code-proto-view {
+  outline: 1.5px solid var(--accent);
+  outline-offset: 0;
+}
+.code-proto.playing .code-proto-view {
+  outline-offset: 2px;
+}
+.code-proto-bar {
+  position: absolute;
+  left: 0;
+  bottom: calc(100% + 4px);
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: 24px;
+  color: var(--text-secondary);
+  font-size: 11px;
+}
+.code-proto.selected .code-proto-bar,
+.code-proto.playing .code-proto-bar {
+  color: var(--accent);
+}
+.code-proto-name {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  cursor: default;
+  user-select: none;
+}
+.code-proto-name svg {
+  flex: none;
+}
+.code-proto-name span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.code-proto-rename {
+  flex: 1;
+  min-width: 0;
+  height: 20px;
+  padding: 0 4px;
+  border: 1px solid var(--accent);
+  border-radius: 4px;
+  outline: 0;
+  background: var(--surface);
+  color: var(--text-primary);
+  font: inherit;
+}
+.code-proto-tools {
+  display: flex;
+  flex: none;
+  gap: 1px;
+}
+.code-proto-tools .gap {
+  width: 6px;
+}
+.code-proto-tools button {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  color: var(--text-secondary);
+}
+/* Area sentuh diperluas ke atas dan bawah tanpa menimpa tombol sebelahnya. */
+.code-proto-tools button::after {
+  content: '';
+  position: absolute;
+  inset: -8px 0 -4px;
+}
+.code-proto-tools button[aria-pressed='true'],
+.code-proto-tools button[aria-expanded='true'] {
+  background: color-mix(in srgb, var(--text-primary) 10%, transparent);
+  color: var(--text-primary);
+}
+@media (hover: hover) {
+  .code-proto-tools button:hover {
+    background: color-mix(in srgb, var(--text-primary) 10%, transparent);
+    color: var(--text-primary);
+  }
+}
+.code-proto.playing .code-proto-tools .play {
+  background: var(--accent);
+  color: #ffffff;
+}
+.code-proto-cover {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: end center;
+  width: 100%;
+  height: 100%;
+  padding-bottom: 16px;
+}
+.code-proto-cover:focus-visible {
+  outline-offset: -2px;
+}
+.code-proto-cover span {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 13px 0 11px;
+  border-radius: 15px;
+  background: #171717;
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+  box-shadow: 0 2px 10px #00000030;
+}
+.canvas.hand .code-proto-cover,
+.canvas.inserting .code-proto-cover,
+.canvas.inserting .code-proto-name {
+  cursor: inherit;
+}
+.code-proto-resize {
+  position: absolute;
+  right: -5px;
+  bottom: -5px;
+  width: 9px;
+  height: 9px;
+  border: 1.5px solid var(--accent);
+  border-radius: 2px;
+  background: #ffffff;
+  cursor: nwse-resize;
+  touch-action: none;
+}
+.code-proto-resize::after {
+  content: '';
+  position: absolute;
+  inset: -8px;
+}
+/* Aplikasi berjalan (spec-app-preview): isi bingkai selama aplikasinya belum tampil. */
+.app-state {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 16px;
+  overflow: hidden;
+  background: var(--surface);
+  color: var(--text-primary);
+  font-size: 13px;
+  text-align: center;
+  text-wrap: balance;
+  user-select: none;
+}
+.app-state strong {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  font-weight: 600;
+}
+.app-state p {
+  max-width: 320px;
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 18px;
+}
+.app-state .btn {
+  margin-top: 8px;
+}
+.app-state.compact {
+  padding: 8px;
+  font-size: 11px;
+}
+.app-state.compact .btn {
+  height: 24px;
+  margin-top: 2px;
+  padding: 0 8px;
+  font-size: 11px;
+  white-space: nowrap;
+}
+.app-sizes {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.app-sizes .presets {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.app-sizes .preset {
+  position: relative;
+  cursor: pointer;
+}
+.app-sizes .preset:has(:focus-visible) {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.code-proto-tools button:disabled {
+  opacity: 0.4;
+}
+/* Error halaman (spec-prototype-polish): baris di bawah prototype. */
+.code-proto-error {
+  position: absolute;
+  top: calc(100% + 8px);
+  left: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 4px 0 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--text-primary);
+  font-size: 11px;
+  white-space: nowrap;
+}
+.code-proto-error > svg {
+  flex: none;
+  color: var(--danger);
+}
+.code-proto-error.connect > svg {
+  color: var(--accent);
+}
+.app-bridge-line {
+  display: flex;
+  gap: 8px;
+}
+.app-bridge-line .input {
+  flex: 1;
+  min-width: 0;
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 12px;
+}
+.code-proto-error .msg {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.code-proto-error .more {
+  flex: none;
+  color: var(--text-secondary);
+}
+.code-proto-error button {
+  flex: none;
+  height: 24px;
+  padding: 0 8px;
+  border-radius: 6px;
+  color: var(--accent);
+  font-weight: 500;
+}
+.code-proto-error button.icon {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  padding: 0;
+  color: var(--text-secondary);
+}
+.code-proto-error button.icon + button.icon {
+  margin-left: -4px;
+}
+@media (hover: hover) {
+  .code-proto-error button:hover {
+    background: color-mix(in srgb, var(--text-primary) 8%, transparent);
+  }
+}
+/* Kode baru dari agen: halaman terbuka dari atas mengikuti garis build (gerak yang sama dengan `.agent-build`). */
+.code-proto-line {
+  position: absolute;
+  inset: 0;
+  border-bottom: 1px solid var(--agent);
+  background: linear-gradient(to top, color-mix(in srgb, var(--agent) 13%, transparent), transparent 70px);
+  opacity: 0;
+  pointer-events: none;
+}
+.code-proto-view.reveal {
+  animation: code-proto-fade 200ms ease-out both;
+}
+@keyframes code-proto-fade {
+  from {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .code-proto-view.reveal {
+    animation: code-proto-open 1s linear backwards;
+  }
+  .code-proto-line {
+    animation: code-proto-line 1s linear;
+  }
+  .code-proto-cover:active span {
+    transform: scale(0.96);
+  }
+  .code-proto-cover span {
+    transition: transform 150ms ease-out;
+  }
+}
+@keyframes code-proto-open {
+  from {
+    clip-path: inset(0 0 100% 0);
+  }
+  to {
+    clip-path: inset(0);
+  }
+}
+@keyframes code-proto-line {
+  from {
+    clip-path: inset(100% 0 0 0);
+    transform: translateY(-100%);
+    opacity: 1;
+  }
+  to {
+    clip-path: inset(0);
+    transform: none;
+    opacity: 1;
+  }
 }
 /* Board DOM hidup (story 3): ukuran natural, diskalakan kamera; isi di shadow root (lepas dari gaya aplikasi). */
 .board-live {
@@ -1829,6 +2825,27 @@ button.panel-tab:hover {
 .layer-row .type-icon.component,
 .layer-row.selected .type-icon.component {
   color: var(--component);
+}
+/* Master hilang (spec-layer-type-icons): diamond putus-putus tetap --danger, juga di baris terpilih. */
+.layer-row .type-icon.missing,
+.layer-row.selected .type-icon.missing {
+  color: var(--danger);
+}
+/* Baris section virtual (board.section): pengelompokan visual, gaya sejajar baris board. */
+.layer-row.section {
+  color: var(--text-primary);
+  font-weight: 500;
+}
+/* Chip tag semantik frame/text (v7): `<nav>` mono di ujung baris; tak mengubah ikon. */
+.layer-tag {
+  margin-left: auto;
+  flex: none;
+  font: 10px var(--font-mono);
+  color: var(--text-muted);
+}
+/* Saat chip tag ada, titik agen menempel di kanannya (margin auto ganda dihindari). */
+.layer-tag + .layer-agent-dot {
+  margin-left: 6px;
 }
 /* Assets (desain C2xbUQ): pencarian, LOCAL COMPONENTS, kartu komponen (thumb 40×32, nama, meta, tombol +), hint. */
 .assets-components {
@@ -2433,14 +3450,30 @@ button.panel-tab:hover {
 .edit-submenu {
   z-index: 1;
 }
-/* Desain "Align & distribute" (J8r8Gq): 8 tombol ikon tinggi 28 berbagi lebar, jarak 6. */
-.dp-row.dp-align-row {
-  gap: 6px;
+/* Panel Design sebagai query container (desain E5 "shrink, don't scroll" di bawah 280px):
+   - ikon distribute pindah ke menu "···",
+   - baris tujuan/timing video & Code bertumpuk vertikal. */
+.design-panel {
+  container-type: inline-size;
 }
-.dp-row.dp-align-row > .dp-icon-btn {
-  flex: 1 1 0;
-  width: auto;
-  min-width: 0;
+@container (max-width: 280px) {
+  .dp-align-bar .dp-align-dist {
+    display: none;
+  }
+  .dp-align-bar .dp-align-more {
+    display: grid;
+  }
+  .export-dest-row,
+  .code-row {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 4px;
+  }
+}
+/* E6 read-only: grup seksi Design diredupkan (interaksi sudah dimatikan per kontrol); header seleksi,
+   catatan read-only, Code/Export/Theme yang tetap bisa dipakai tidak ikut redup. */
+.design-panel.readonly .dp-group:not(.code-section) {
+  opacity: 0.6;
 }
 .edit-ghost-slot {
   box-sizing: border-box;
@@ -2505,6 +3538,11 @@ button.panel-tab:hover {
   box-shadow: 0 14px 28px #00000059;
   pointer-events: none;
 }
+/* Salinan asli di posisi awal selama Alt+drag (duplikat ala Figma): tampil seperti node biasa, tanpa bayangan. */
+.edit-drag-preview.edit-dup-ghost {
+  opacity: 1;
+  box-shadow: none;
+}
 /* Smart guide dan label jarak (desain bagian 11, komponen Smart Guide `xUDJD` + Distance Label `CVzUp`): warna
    `danger` supaya tidak tertukar dengan seleksi `accent` dan agen `agent`. */
 .snap-guide {
@@ -2552,23 +3590,6 @@ button.panel-tab:hover {
   font-size: 10px;
   font-weight: 500;
   white-space: nowrap;
-}
-.canvas-waiting {
-  position: absolute;
-  inset: 0;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  color: var(--text-secondary);
-  text-align: center;
-  padding: 24px;
-}
-.canvas-waiting strong {
-  color: var(--text-primary);
-  font-size: 14px;
-  font-weight: 600;
 }
 .view-controls {
   position: absolute;
@@ -2761,6 +3782,9 @@ button.panel-tab:hover {
   color: var(--text-muted);
   font-size: 11px;
 }
+.export-note.warning {
+  color: var(--warning);
+}
 .export-note.danger {
   color: var(--danger);
 }
@@ -2846,11 +3870,12 @@ button.panel-tab:hover {
 .design-panel .selection-info {
   flex: 1;
 }
+/* Bagian panel (spec-design-panel-figma): padding [8,12,12,12], gap baris 6, header 28px, judul 11px/600. */
 .dp-group {
   display: flex;
   flex-direction: column;
   gap: 6px;
-  padding: 8px 14px 10px;
+  padding: 8px 12px 12px;
   border-bottom: 1px solid var(--border);
 }
 .dp-group.empty {
@@ -2859,7 +3884,7 @@ button.panel-tab:hover {
 .dp-group-header {
   display: flex;
   align-items: center;
-  min-height: 13px;
+  min-height: 28px;
 }
 .dp-group-header h3 {
   flex: 1;
@@ -2868,12 +3893,21 @@ button.panel-tab:hover {
   font-weight: 600;
   color: var(--text-primary);
 }
+/* Ringkasan redup opsional di header (mis. "3 tokens"). */
+.dp-group-summary {
+  color: var(--text-muted);
+  font-size: 11px;
+  font-weight: 400;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 .dp-header-btn {
   display: grid;
   place-items: center;
-  width: 18px;
-  height: 18px;
-  margin: -3px -3px -3px 0;
+  width: 24px;
+  height: 24px;
+  margin: -2px -4px -2px 0;
   border: 0;
   border-radius: 4px;
   background: transparent;
@@ -2884,10 +3918,11 @@ button.panel-tab:hover {
   background: var(--surface-hover);
   color: var(--text-primary);
 }
+/* Gap kolom dalam baris 8px (spec-design-panel-figma). */
 .dp-row {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   min-width: 0;
 }
 .dp-row > * {
@@ -2912,13 +3947,24 @@ button.panel-tab:hover {
   color: var(--text-secondary);
   font-size: 11px;
 }
-/* Label baris stroke vektor (desain J7AmQi: lebar tetap 44px). */
-.dp-row > .dp-vec-label {
-  flex: 0 0 44px;
-  margin-right: 0;
+/* Kolom field di samping grid alignment 3×3 (Gap, Row gap, Justify). */
+.dp-col {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  flex: 1 1 0;
+  min-width: 0;
 }
-.dp-row > .dp-sides {
-  flex: 0 0 148px;
+/* Baris "grid 3×3 + kolom field" di Auto layout. */
+.dp-auto-grid {
+  align-items: stretch;
+}
+/* Grid 2×2 di dalam baris (padding Independent T/R/B/L, sudut radius — desain E4); toggle 28×28 di ujung baris. */
+.dp-pad4,
+.dp-corners {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
 }
 .dp-field,
 .dp-select {
@@ -2972,28 +4018,18 @@ button.panel-tab:hover {
 .dp-inline::placeholder {
   color: var(--text-muted);
 }
-.dp-select select {
-  flex: 1;
-  min-width: 0;
-  height: 100%;
-  padding: 0 14px 0 0;
-  border: 0;
-  outline: 0;
-  appearance: none;
-  background: transparent;
-  color: var(--text-primary);
-  font: inherit;
-  font-size: 12px;
-  cursor: pointer;
-}
-.dp-select select option {
-  background: var(--modal);
-  color: var(--text-primary);
-}
 .dp-select-chevron {
   position: absolute;
   right: 8px;
   color: var(--text-secondary);
+  pointer-events: none;
+}
+/* Petunjuk nilai di dalam select efek (desain E3: "8"/"24" sebelum chevron). */
+.dp-select-hint {
+  flex: none;
+  margin-right: 14px;
+  color: var(--text-muted);
+  font-size: 10px;
   pointer-events: none;
 }
 .dp-token {
@@ -3157,6 +4193,43 @@ button.panel-tab:hover {
   width: 20px;
   height: 20px;
   margin-right: -2px;
+}
+/* Chip mode sizing di ujung field W/H (spec-design-panel-figma: "1440 · Fill ▾"). */
+.dp-chip {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 1px;
+  height: 20px;
+  padding: 0 4px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text-secondary);
+  font: 500 10px var(--font-ui);
+  white-space: nowrap;
+  cursor: pointer;
+}
+.dp-chip svg {
+  flex: none;
+  color: var(--text-muted);
+}
+.dp-chip:hover {
+  background: var(--surface-hover);
+  color: var(--text-primary);
+}
+/* Bila field punya chip, tombol token ikut flow setelah chip (tidak menumpang di atasnya). */
+.dp-field:has(> .dp-chip) > .dp-token-btn {
+  position: static;
+  margin: 0 -4px 0 -2px;
+  background: transparent;
+}
+/* Petunjuk redup di ujung field (mis. "wrap only" pada Row gap). */
+.dp-field-hint {
+  flex: none;
+  color: var(--text-muted);
+  font-size: 10px;
+  white-space: nowrap;
 }
 /* Token Picker (desain 07 ISYSp): 300 lebar, --modal, radius 10, bayangan 0 16 40. */
 .token-picker {
@@ -3364,10 +4437,24 @@ button.panel-tab:hover {
 .dp-seg-item.active:disabled {
   opacity: 0.7;
 }
+/* Baris paint (spec-design-panel-figma): gap 4px; grip muncul saat hover; opacity kotak sendiri 52px. */
 .dp-paint {
   display: flex;
   align-items: center;
-  gap: 2px;
+  gap: 4px;
+}
+.dp-grip {
+  flex: none;
+  width: 12px;
+  margin-left: -10px;
+  margin-right: -2px;
+  color: var(--text-muted);
+  opacity: 0;
+  transition: opacity 0.1s;
+}
+.dp-paint:hover .dp-grip,
+.dp-paint:focus-within .dp-grip {
+  opacity: 1;
 }
 .dp-paint.drop-over .dp-paint-box {
   box-shadow: inset 0 2px 0 var(--accent);
@@ -3383,7 +4470,8 @@ button.panel-tab:hover {
   background: var(--input);
   min-width: 0;
 }
-.dp-paint-box:focus-within {
+.dp-paint-box:focus-within,
+.dp-paint-op:focus-within {
   box-shadow: inset 0 0 0 1px var(--accent);
 }
 .dp-paint-value {
@@ -3395,20 +4483,32 @@ button.panel-tab:hover {
   font-size: 12px;
 }
 .dp-paint-value .dp-inline,
-.dp-paint-opacity .dp-inline {
+.dp-paint-op .dp-inline {
   font-family: var(--font-mono);
 }
-.dp-paint-opacity {
+/* Kotak opacity terpisah di kanan (nilai % sendiri). */
+.dp-paint-op {
   flex: none;
-  width: 42px;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  width: 52px;
+  height: 28px;
+  padding: 0 6px;
+  border-radius: 5px;
+  background: var(--input);
   color: var(--text-secondary);
   font-family: var(--font-mono);
   font-size: 12px;
-  text-align: right;
 }
-.dp-paint-opacity .dp-inline {
+.dp-paint-op .dp-inline {
   text-align: right;
   color: var(--text-secondary);
+}
+.dp-op-pct {
+  flex: none;
+  color: var(--text-muted);
+  font-size: 10px;
 }
 .dp-muted {
   color: var(--text-muted);
@@ -3435,6 +4535,10 @@ button.panel-tab:hover {
   border-radius: 3px;
   box-shadow: inset 0 0 0 1px var(--border);
   background-color: transparent;
+}
+/* Swatch bergaris untuk nilai paint campur (desain E2 "Mixed fills") — kelas pada <i> di dalam .dp-swatch. */
+.dp-swatch i.dp-swatch-mixed {
+  background: repeating-linear-gradient(45deg, var(--border) 0 3px, transparent 3px 6px);
 }
 .dp-swatch input[type='color'] {
   position: absolute;
@@ -3467,6 +4571,7 @@ button.panel-tab:hover {
   background: var(--surface-hover);
   color: var(--text-primary);
 }
+/* State aktif toggle (wrap, stretch, independent padding/corners, settings terbuka): aksen lembut sesuai desain. */
 .dp-icon-btn.active {
   background: var(--accent-soft);
   color: var(--accent);
@@ -3474,6 +4579,102 @@ button.panel-tab:hover {
 .dp-icon-btn:disabled {
   cursor: default;
   opacity: 0.5;
+}
+/* Baris Align & distribute di atas seksi Position (spec-design-panel-figma). */
+.dp-align-bar {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+/* Tombol "···" pembungkus ikon distribute; tersembunyi selama lebar cukup (desain E5). */
+.dp-align-more {
+  display: none;
+}
+/* Grid 3×3 pemilih align×justify di Auto layout (76×76, desain). */
+.dp-agrid {
+  flex: none;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  grid-template-rows: repeat(3, 1fr);
+  gap: 2px;
+  width: 76px;
+  height: 76px;
+  padding: 3px;
+  border-radius: 6px;
+  background: var(--input);
+}
+.dp-agrid-cell {
+  display: grid;
+  place-items: center;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 2px;
+  background: transparent;
+  cursor: pointer;
+}
+.dp-agrid-cell::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-radius: 1.5px;
+  background: var(--text-muted);
+}
+.dp-agrid-cell:hover {
+  background: var(--surface-hover);
+}
+.dp-agrid-cell.active {
+  background: var(--accent-soft);
+}
+.dp-agrid-cell.active::before {
+  background: var(--accent);
+}
+.dp-agrid-cell:disabled {
+  cursor: default;
+  opacity: 0.45;
+}
+/* Daftar Effects: tiap baris = settings + select jenis + minus (spec-design-panel-figma). */
+.dp-fx {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.dp-fx-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.dp-fx-row > .dp-select {
+  flex: 1 1 0;
+  min-width: 0;
+}
+/* Editor efek terindentasi di bawah barisnya (seperti .dp-fill-editor). */
+.dp-fx-edit {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-left: 12px;
+  padding-left: 10px;
+  border-left: 1px solid var(--border);
+}
+/* Blok advanced stroke (cap/join/dash/miter) — hanya vektor, di balik tombol settings (desain E3). */
+.dp-stroke-adv {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-left: 12px;
+  padding-left: 10px;
+  border-left: 1px solid var(--border);
+}
+.dp-dashline {
+  display: block;
+  width: 100%;
+  height: 4px;
+  color: var(--text-secondary);
+}
+.dp-dashline line {
+  stroke: currentColor;
+  stroke-width: 1.5;
 }
 .copy-menu-btn.done {
   color: var(--success);
@@ -3491,135 +4692,6 @@ button.panel-tab:hover {
   padding-left: 10px;
   border-left: 1px solid var(--border);
 }
-.checks-summary {
-  padding: 14px;
-  border-bottom: 1px solid var(--border);
-}
-.stats {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 8px;
-}
-.stat {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  padding: 10px 12px;
-  border-radius: 8px;
-  background: var(--surface);
-  border: 1px solid var(--border);
-}
-.stat-value {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 18px;
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-}
-.stat-label {
-  color: var(--text-secondary);
-  font-size: 11px;
-}
-.checks-meta {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  margin-top: 10px;
-  color: var(--text-muted);
-  font-size: 11px;
-}
-.findings {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding: 12px;
-}
-.finding {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  padding: 12px;
-  border-radius: 8px;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  text-align: left;
-}
-.finding.error {
-  border-color: var(--danger);
-}
-.finding:hover:not(:disabled) {
-  background: var(--surface-hover);
-}
-.finding.selected {
-  outline: 2px solid var(--accent);
-  outline-offset: -1px;
-}
-.finding:disabled {
-  cursor: default;
-}
-.finding-header {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-.rule {
-  padding: 1px 6px;
-  border-radius: 4px;
-  font-family: var(--font-mono);
-  font-size: 11px;
-  color: #fff;
-  flex: none;
-}
-.rule.error {
-  background: var(--danger);
-}
-.rule.warning {
-  background: var(--warning);
-  color: #1a1a1a;
-}
-.finding-title {
-  flex: 1;
-  font-size: 12px;
-  font-weight: 600;
-}
-.gate {
-  font-size: 10px;
-  color: var(--text-muted);
-}
-.finding-node {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  color: var(--text-secondary);
-  font-size: 11px;
-  min-width: 0;
-}
-.finding-node span {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.finding-detail {
-  color: var(--text-muted);
-  font-family: var(--font-mono);
-  font-size: 11px;
-  overflow-wrap: anywhere;
-}
-.passed-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  height: 35px;
-  padding: 0 12px;
-  color: var(--text-secondary);
-  font-size: 12px;
-}
-.passed-row .ok {
-  color: var(--success);
-}
-
 /* ---- Settings → Connections (desain e7hIme) ---- */
 .connect-actions {
   display: flex;
@@ -3834,29 +4906,12 @@ button.panel-tab:hover {
 .conn-code-card[aria-busy='true'] {
   padding: 16px;
 }
-/* Desain "Harness Tabs": pil 25px (aktif berlatar surface-hover), bar padding 10 dengan garis bawah. */
-.conn-tabs {
-  display: flex;
-  gap: 4px;
-  padding: 10px;
-  border-bottom: 1px solid var(--border);
-  overflow-x: auto;
+/* Pemilih harness dialog Manual setup (katalog 17 entri tidak muat sebagai tab). */
+.conn-harness-pick {
+  padding: 12px 16px 0;
 }
-.conn-tab {
-  height: 25px;
-  padding: 0 10px;
-  border-radius: 6px;
-  color: var(--text-secondary);
-  font-size: 12px;
-  font-weight: 500;
-  white-space: nowrap;
-}
-.conn-tab:hover {
-  color: var(--text-primary);
-}
-.conn-tab.active {
-  color: var(--text-primary);
-  background: var(--surface-hover);
+.conn-harness-pick .select {
+  width: 100%;
 }
 .conn-code-head {
   display: flex;
@@ -3894,6 +4949,146 @@ button.panel-tab:hover {
   color: var(--text-secondary);
   font-size: 12px;
 }
+/* ---- Connect to AI + Personal access tokens (workspace cloud, spec-connect-to-ai) ---- */
+.connect-clients {
+  overflow: hidden;
+}
+/* Spesifisitas dinaikkan: blok ini ada sebelum aturan dasar `.conn-install` di bawah. */
+.conn-install.connect-client {
+  align-items: flex-start;
+}
+.conn-install.connect-client:hover {
+  background: none;
+}
+.connect-client .conn-install-actions {
+  flex: none;
+}
+.connect-url {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 14px 16px;
+  border-bottom: 1px solid var(--border);
+}
+.connect-url-label {
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 500;
+}
+.connect-cmds {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 8px;
+}
+.connect-or {
+  margin-top: 4px;
+  color: var(--text-muted);
+  font-size: 12px;
+}
+.connect-cmd {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 4px 4px 4px 10px;
+  background: var(--canvas);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+.connect-cmd code {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--text-primary);
+}
+.connect-cmd .btn {
+  flex: none;
+}
+.connect-empty {
+  padding: 14px 16px;
+}
+.pat-form {
+  display: flex;
+  gap: 8px;
+  padding: 16px;
+}
+.pat-form .input {
+  flex: 1;
+  height: 32px;
+  font-size: 13px;
+}
+.pat-form .select-trigger {
+  flex: none;
+  width: 112px;
+}
+.pat-created {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 14px 16px;
+  border-top: 1px solid var(--border);
+  background: var(--surface-hover);
+}
+.pat-created-title {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.45;
+}
+.pat-created-title > svg {
+  flex: none;
+  margin-top: 1px;
+  color: var(--success);
+}
+.pat-created-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+.pat-list {
+  border-top: 1px solid var(--border);
+}
+.pat-empty {
+  margin: 0;
+  padding: 14px 16px;
+  color: var(--text-muted);
+  font-size: 12px;
+}
+.pat-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 16px;
+}
+.pat-row + .pat-row {
+  border-top: 1px solid var(--border);
+}
+.pat-info {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-size: 13px;
+}
+.pat-info strong {
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pat-meta {
+  color: var(--text-muted);
+  font-size: 12px;
+}
 /* ---- Install in an agent (desain section 11, story 8.11): baris harness + 5 state ---- */
 .conn-section-head {
   display: flex;
@@ -3907,20 +5102,110 @@ button.panel-tab:hover {
 .conn-section-head .btn {
   flex: none;
 }
-.conn-installs[aria-busy='true'] {
-  padding: 16px;
+/* Kartu daftar (board pe7T3): klip sudut r10; viewport scroll + footer Other tersemat di luar scroll. */
+.conn-installs {
+  overflow: hidden;
+}
+.conn-install-viewport {
+  position: relative;
+}
+.conn-install-scroll {
+  max-height: min(480px, calc(100vh - 320px));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scroll-padding-top: 28px;
+  scrollbar-width: thin;
+  scrollbar-color: #ffffff29 transparent;
+}
+:root:not([data-theme='dark']) .conn-install-scroll {
+  scrollbar-color: #0000002e transparent;
+}
+.conn-install-scroll::-webkit-scrollbar {
+  width: 12px;
+}
+.conn-install-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+.conn-install-scroll::-webkit-scrollbar-thumb {
+  min-height: 32px;
+  border: 3px solid transparent;
+  border-radius: 6px;
+  background: #ffffff29 padding-box;
+}
+.conn-install-scroll::-webkit-scrollbar-thumb:hover {
+  background-color: #ffffff47;
+}
+:root:not([data-theme='dark']) .conn-install-scroll::-webkit-scrollbar-thumb {
+  background-color: #0000002e;
+}
+:root:not([data-theme='dark']) .conn-install-scroll::-webkit-scrollbar-thumb:hover {
+  background-color: #0000004d;
+}
+/* Fade tepi 24px: hanya ke arah yang masih bisa discroll; fade atas di bawah header grup sticky (28px). */
+.conn-fade {
+  position: absolute;
+  left: 0;
+  right: 12px;
+  height: 24px;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 120ms ease-out;
+}
+.conn-fade.on {
+  opacity: 1;
+}
+.conn-fade.top {
+  top: 0;
+  background: linear-gradient(var(--surface), transparent);
+}
+.conn-install-viewport.has-headers .conn-fade.top {
+  top: 28px;
+}
+.conn-fade.bottom {
+  bottom: 0;
+  background: linear-gradient(transparent, var(--surface));
+}
+.conn-group-head {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 16px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+  color: var(--text-secondary);
+  font-size: 11px;
+  font-weight: 600;
+}
+.conn-group-head + .conn-install-group + .conn-group-head {
+  border-top: 1px solid var(--border);
+}
+.conn-group-head .mono {
+  color: var(--text-muted);
+  font-weight: 400;
 }
 .conn-install {
   display: flex;
   align-items: center;
   gap: 12px;
+  min-height: 64px;
   padding: 14px 16px;
+}
+.conn-install:hover {
+  background: var(--thumb);
 }
 .conn-install + .conn-install {
   border-top: 1px solid var(--border);
 }
-.conn-install.failed {
+.conn-install.failed,
+.conn-install.failed:hover {
   background: var(--danger-soft);
+}
+.conn-install-footer {
+  border-top: 1px solid var(--border);
 }
 .conn-install-icon {
   flex: none;
@@ -3933,11 +5218,27 @@ button.panel-tab:hover {
   color: var(--text-secondary);
 }
 .conn-install-icon.dim {
-  opacity: 0.5;
+  opacity: 0.45;
+}
+.conn-logo {
+  width: 20px;
+  height: 20px;
+  object-fit: contain;
+}
+/* Mark monokrom: varian gelap (#F2F2F2) di tema gelap, varian terang (#171717) selain itu. */
+.conn-logo.on-dark,
+:root[data-theme='dark'] .conn-logo.on-light {
+  display: none;
+}
+:root[data-theme='dark'] .conn-logo.on-dark {
+  display: block;
 }
 .conn-install-info {
   flex: 1;
   min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
 }
 .conn-install-title {
   display: flex;
@@ -3945,9 +5246,11 @@ button.panel-tab:hover {
   gap: 8px;
   font-size: 13px;
 }
+.conn-install-title strong {
+  font-weight: 600;
+}
 .conn-install-sub {
   display: block;
-  margin-top: 2px;
   color: var(--text-muted);
   font-size: 12px;
   overflow-wrap: anywhere;
@@ -3955,20 +5258,217 @@ button.panel-tab:hover {
 .conn-install-sub.danger {
   color: var(--danger);
 }
+/* Path satu baris dengan elipsis tengah: direktori terpotong, nama file selalu utuh. */
+.conn-path {
+  display: flex;
+  min-width: 0;
+  white-space: nowrap;
+}
+.conn-path-dir {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.conn-path-file {
+  flex: none;
+}
+.conn-path-note {
+  flex: none;
+  white-space: pre;
+  color: var(--text-secondary);
+}
 .conn-install-actions {
   flex: none;
   display: flex;
   align-items: center;
   gap: 8px;
 }
+.conn-install-actions .btn {
+  gap: 6px;
+}
 .conn-install-actions .btn:disabled {
-  opacity: 0.35;
+  opacity: 0.4;
+}
+.conn-get {
+  color: var(--text-secondary);
+  text-decoration: none;
+}
+.conn-get:hover {
+  color: var(--text-primary);
+}
+.conn-install-skeletons .skeleton-row:hover {
+  background: none;
+}
+.conn-install-skeletons .conn-install-info {
+  gap: 6px;
+}
+.conn-install-skeletons .skeleton.line {
+  width: 40%;
+}
+.conn-install-skeletons .skeleton.line.short {
+  width: 60%;
+}
+.conn-install-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 28px 24px;
+  text-align: center;
+  font-size: 13px;
+}
+.conn-install-empty p {
+  max-width: 420px;
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+.conn-install-empty-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 8px;
+}
+.conn-install-empty-actions .ghost {
+  background: transparent;
+  border-color: transparent;
+}
+.conn-count {
+  color: var(--text-muted);
+  font-size: 11px;
 }
 .status-pill.muted {
   color: var(--text-muted);
 }
 .status-pill.muted::before {
   content: none;
+}
+
+/* ---- Lakar Cloud (spec-cloud-auth story D): kartu sign-in di Settings → Connections.
+   Mengikuti konvensi conn-card: kepala `conn-daemon` + body terpisah garis atas. ---- */
+.cloud-head {
+  padding: 14px 16px;
+}
+.cloud-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px 16px;
+  border-top: 1px solid var(--border);
+}
+/* Pesan "not configured" — baris info seperti conn-render, tanpa latar error. */
+.cloud-empty {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 12px 16px;
+  border-top: 1px solid var(--border);
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 1.45;
+}
+.cloud-empty > svg {
+  flex: none;
+  margin-top: 1px;
+  color: var(--accent);
+}
+/* Baris akun signed-in: avatar inisial + nama/email + Sign out. */
+.cloud-user {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 12px 16px;
+  border-top: 1px solid var(--border);
+}
+.cloud-avatar {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: var(--accent);
+  color: var(--btn-text);
+  font-size: 13px;
+  font-weight: 600;
+  text-transform: uppercase;
+}
+.cloud-user-info {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  flex: 1;
+  min-width: 0;
+}
+.cloud-user-title {
+  font-size: 13px;
+}
+.cloud-user-title strong {
+  font-weight: 600;
+}
+.cloud-user-sub {
+  color: var(--text-secondary);
+  font-size: 12px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* Sign out workspace cloud = form POST gateway (CloudAccount.tsx): form ikut sebagai item flex baris akun. */
+.cloud-signout {
+  flex: none;
+  margin: 0;
+}
+/* Section Account Settings → General (workspace cloud): baris akun tanpa garis/padding kartu Connections. */
+.cloud-user.settings-account {
+  padding: 0;
+  border-top: 0;
+}
+.settings-account-loading {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+/* Tombol provider OAuth selebar kartu (satu per baris). */
+.cloud-providers {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.cloud-btn {
+  width: 100%;
+}
+/* Form magic link: input fleksibel + tombol primary. */
+.cloud-email {
+  display: flex;
+  gap: 8px;
+}
+.cloud-email .input {
+  flex: 1;
+  min-width: 0;
+}
+.cloud-note {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 1.45;
+}
+/* CTA sign-in di dialog Share (story D): blok aksi di bawah teks modal. */
+.share-signin {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 4px 0 8px;
+}
+.share-signin-note {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: 13px;
 }
 
 /* Dialog Confirm Install: file tujuan + badge "Adds N lines" + pratinjau + catatan backup/restart. */
@@ -4198,8 +5698,7 @@ button.panel-tab:hover {
 .viewer-topbar,
 .layers-toggle,
 .layers-scrim,
-.sheet-grabber,
-.sheet-checks {
+.sheet-grabber {
   display: none;
 }
 /* Tablet: kanvas + panel kanan 300px; Layers/Pages jadi laci di atas kanvas lewat tombol "Layers". */
@@ -4400,16 +5899,6 @@ button.panel-tab:hover {
   .side-panel .panel-tab.tab-history:not(.active) {
     display: none;
   }
-  .sheet-checks {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    height: 26px;
-    margin-left: auto;
-    padding: 0 4px;
-    border-radius: 6px;
-    font-size: 12px;
-  }
   /* Toolbar kanvas dan toast duduk di atas sheet (`--sheet-h` ditulis BottomSheet). Zoom lewat pinch. */
   .viewer .view-controls {
     bottom: calc(var(--sheet-h, 54px) + 12px);
@@ -4420,10 +5909,6 @@ button.panel-tab:hover {
   .viewer .zoom-btn,
   .viewer .zoom-level {
     display: none;
-  }
-  /* Pesan Waiting di tengah area kanvas yang terlihat (di atas toolbar dan sheet). */
-  .viewer .canvas-waiting {
-    bottom: calc(var(--sheet-h, 54px) + 56px);
   }
   .viewer .toast {
     bottom: calc(var(--sheet-h, 54px) + 64px);
@@ -4554,7 +6039,8 @@ button.panel-tab:hover {
   .modal {
     width: calc(100vw - 32px);
   }
-  .presets {
+  .presets,
+  .new-file .presets {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .offline-banner {
@@ -4602,13 +6088,15 @@ button.panel-tab:hover {
     font-size: 24px;
   }
   .main-header .new-file-btn,
-  .main-header .new-folder-btn {
+  .main-header .new-folder-btn,
+  .main-header .team-action {
     width: 34px;
     height: 34px;
     padding: 0;
   }
   .new-file-btn .btn-label,
-  .new-folder-btn .btn-label {
+  .new-folder-btn .btn-label,
+  .main-header .team-action .btn-label {
     display: none;
   }
   .main-header .new-folder-btn {
@@ -4823,7 +6311,7 @@ button.panel-tab:hover {
   border-radius: 6px;
 }
 .tool-call.running {
-  background: var(--agent-soft);
+  background: var(--agent-lakar-soft);
 }
 .tool-call-status {
   padding-top: 1px;
@@ -4834,7 +6322,7 @@ button.panel-tab:hover {
   color: var(--success);
 }
 .tool-call.running .tool-call-status {
-  color: var(--agent);
+  color: var(--agent-lakar);
 }
 .tool-call.warning .tool-call-status {
   color: var(--warning);
@@ -4946,55 +6434,48 @@ button.panel-tab:hover {
 }
 .agent-outline,
 .agent-node-outline,
-.agent-cursor {
+.agent-cursor,
+.agent-build {
   --who: var(--agent);
 }
 .agent-outline.codex,
 .agent-node-outline.codex,
-.agent-cursor.codex {
+.agent-cursor.codex,
+.agent-build.codex {
   --who: var(--codex);
 }
-/* Agent Outline: putus-putus 2px radius 3; berdenyut saat working, idle → 0.45. */
+/* Agent Outline: putus-putus 1px (seleksi pengguna solid 1.5px + handle, warnanya sama); terang saat bekerja,
+   idle → 0.45. Gerak dibawa garis scan, bukan denyut. */
 .agent-outline {
   position: absolute;
-  border: 2px dashed var(--who);
-  border-radius: 3px;
+  overflow: hidden;
+  box-sizing: border-box;
+  border: 1px dashed var(--who);
+  border-radius: 4px;
   opacity: 0.45;
 }
 .agent-outline.working {
   opacity: 1;
-  animation: agent-pulse 1.6s ease-in-out infinite;
 }
-/* Agent Node Outline: fill agen 6%, garis 1.5px, radius 8 (4 untuk node rendah, dari inline style). */
+/* Agent Node Outline: node lokasi saat working; radius 8 (4 untuk node rendah, dari inline style). */
 .agent-node-outline {
   position: absolute;
+  overflow: hidden;
   box-sizing: border-box;
-  border: 1.5px solid var(--who);
-  background: color-mix(in srgb, var(--who) 6%, transparent);
-}
-.agent-node-outline.working {
-  animation: agent-pulse 1.6s ease-in-out infinite;
+  border: 1px dashed var(--who);
+  background: color-mix(in srgb, var(--who) 4%, transparent);
 }
 /*
- * Sorotan perubahan agen (story 3, motion card c8ILCm bagian 06): outline node berubah solid 2px + fill 8%, lalu pudar
- * 1.5 dtk ease-out; node baru fade + naik 8px (180ms, stagger 40ms dari inline delay) lalu pudar.
+ * Sorotan perubahan agen: outline node berubah solid 1px, lalu pudar 1.5 dtk ease-out; node baru fade + naik 8px
+ * (180ms, stagger 40ms dari inline delay) lalu pudar.
  */
 .agent-node-outline.changed {
-  border-width: 2px;
-  background: color-mix(in srgb, var(--who) 8%, transparent);
+  overflow: visible;
+  border-style: solid;
   animation: agent-changed-fade 1.5s ease-out both;
 }
 .agent-node-outline.changed.created {
   animation: agent-changed 1.68s ease-out both;
-}
-@keyframes agent-pulse {
-  0%,
-  100% {
-    opacity: 1;
-  }
-  50% {
-    opacity: 0.4;
-  }
 }
 @keyframes agent-changed-fade {
   from {
@@ -5036,56 +6517,6 @@ button.panel-tab:hover {
   stroke-linejoin: round;
   filter: drop-shadow(0 1px 2px rgb(0 0 0 / 0.35));
 }
-.agent-cursor-tag {
-  position: absolute;
-  left: 12px;
-  top: 16px;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  max-width: 260px;
-  padding: 4px 8px;
-  border-radius: 6px;
-  background: var(--who);
-  color: #ffffff;
-  box-shadow: 0 2px 8px rgb(0 0 0 / 0.25);
-  white-space: nowrap;
-}
-.agent-cursor-name {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 11px;
-  font-weight: 600;
-  line-height: 14px;
-}
-.agent-cursor-spinner {
-  width: 10px;
-  height: 10px;
-  flex: none;
-  border-radius: 50%;
-  border: 1.5px solid rgb(255 255 255 / 0.4);
-  border-top-color: #ffffff;
-  animation: spin 0.9s linear infinite;
-}
-.agent-cursor-action {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  font-family: var(--font-mono);
-  font-size: 10px;
-  line-height: 14px;
-  opacity: 0.9;
-  animation: agent-text-in 150ms linear;
-}
-@keyframes agent-text-in {
-  from {
-    opacity: 0;
-  }
-  to {
-    opacity: 0.9;
-  }
-}
-
 /* ---- State agen pada baris Layers (Layer Row/agent, node baru, node berubah) ---- */
 .layer-row.agent,
 .layer-row.created,
@@ -5465,16 +6896,8 @@ button.panel-tab:hover {
 
 @media (prefers-reduced-motion: reduce) {
   .spin,
-  .agent-outline.working,
-  .agent-node-outline.working,
-  .agent-cursor-spinner,
-  .agent-cursor-action,
   .layer-row.agent .layer-agent-dot::after {
     animation: none;
-  }
-  /* Outline solid tanpa denyut. */
-  .agent-outline {
-    border-style: solid;
   }
   /* Tanpa fade/rise/slide: sorotan kanvas tampil diam 1.5 dtk lalu hilang sekaligus (story 3); titik Layers 3 dtk. */
   .agent-node-outline.changed,
@@ -6208,87 +7631,10 @@ button.panel-tab:hover {
   max-width: 45%;
 }
 
-/* State Waiting (desain "Viewer — Desktop — Waiting"): kotak board putus-putus, judul, teks, petunjuk open_doc. */
-.canvas-waiting {
-  gap: 0;
-}
-.waiting-board {
-  display: grid;
-  place-items: center;
-  width: min(440px, 100%);
-  height: 240px;
-  margin-bottom: 14px;
-  border: 1px dashed var(--border);
-  border-radius: 8px;
-  color: var(--text-muted);
-}
-.canvas-waiting strong {
-  font-size: 16px;
-  margin-bottom: 14px;
-}
-.canvas-waiting > span {
-  max-width: 360px;
-  font-size: 13px;
-  line-height: 1.5;
-  margin-bottom: 14px;
-}
-.waiting-hint {
-  display: inline-flex;
-  gap: 8px;
-  padding: 6px 10px;
-  border-radius: 6px;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  color: var(--text-primary);
-  font-size: 12px;
-  max-width: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.waiting-hint span {
-  color: var(--text-secondary);
-}
-
-/* Marker temuan layout_check (desain "Warning Outline", "Warning Marker", "Board Warning Marker"). */
-.marker-layer {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-}
-.finding-outline {
-  position: absolute;
-  border: 1px dashed var(--danger);
-}
-.finding-outline.warning {
-  border-color: var(--warning);
-}
-.finding-marker {
-  position: absolute;
-  display: grid;
-  place-items: center;
-  width: 20px;
-  height: 20px;
-  border-radius: 50%;
-  border: 2px solid var(--canvas);
-  background: var(--danger);
-  color: #ffffff;
-  pointer-events: auto;
-  z-index: 3;
-}
-.finding-marker.warning {
-  background: var(--warning);
-  color: #1a1a1a;
-}
-.canvas.previewing .marker-layer {
-  display: none;
-}
-
 /* Offline (desain "Viewer — Desktop — Offline"): board diredupkan, pill "Last synced …" di tengah atas. */
 .canvas.stale .board,
 .canvas.stale .board-label,
-.canvas.stale .selection,
-.canvas.stale .marker-layer {
+.canvas.stale .selection {
   opacity: 0.45;
 }
 .stale-pill {
@@ -6764,9 +8110,7 @@ button.panel-tab:hover {
   }
   /* Desain mobile: tanpa tombol Layers (laci dibuka dari nama file) dan tanpa Export. */
   .viewer .layers-toggle,
-  .viewer .export,
-  .viewer .theme-btn,
-  .viewer .theme-panel {
+  .viewer .export {
     display: none;
   }
   .session-card.open .session-chevron {
@@ -6814,110 +8158,14 @@ button.panel-tab:hover {
   }
 }
 
-/* ---- Panel Theme (epic token-tema story 3, desain 07 Theme & tokens gXCqM/Ci5XZ, njMhO/IDR9G) ---- */
-.theme-btn {
-  height: 32px;
-  font-size: 13px;
-  gap: 6px;
-}
-.theme-btn.active {
-  background: var(--surface-hover);
-}
-.theme-panel {
-  position: absolute;
-  top: 58px;
-  left: 16px;
-  z-index: 6;
-  width: min(828px, calc(100% - 32px));
-  height: min(720px, calc(100% - 74px));
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-  background: var(--modal);
-  border: 1px solid var(--border);
-  border-radius: 12px;
-  box-shadow: 0 24px 60px #00000059;
-  color: var(--text-primary);
-  font-size: 12px;
-}
-.theme-header {
-  flex: none;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 12px 12px 12px 16px;
-  border-bottom: 1px solid var(--border);
-}
-.theme-header strong {
-  font-size: 14px;
-  font-weight: 600;
-}
+/* ---- Seksi Theme di tab Design (spec-viewer-merged-design-tab, desain viewer-panel-redesign) ---- */
 .theme-spacer {
   flex: 1;
-}
-.theme-body {
-  flex: 1;
-  min-height: 0;
-  display: flex;
-}
-.theme-types {
-  flex: none;
-  width: 200px;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  padding: 10px;
-  border-right: 1px solid var(--border);
-  overflow-y: auto;
-}
-.theme-types-label {
-  padding: 0 0 2px;
-  font-size: 11px;
-  font-weight: 600;
-  color: var(--text-muted);
-}
-.theme-type {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  height: 30px;
-  padding: 0 10px;
-  border: 0;
-  border-radius: 6px;
-  background: transparent;
-  color: var(--text-secondary);
-  font: inherit;
-  font-size: 12px;
-  font-weight: 500;
-  text-align: left;
-  cursor: pointer;
-}
-.theme-type:hover,
-.theme-type.active {
-  background: var(--surface-hover);
-  color: var(--text-primary);
-}
-.theme-type-label {
-  flex: 1;
-  min-width: 0;
 }
 .theme-type-count {
   font-size: 11px;
   font-weight: 400;
   color: var(--text-muted);
-}
-.theme-table {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-}
-.theme-toolbar {
-  flex: none;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 10px 14px;
 }
 .theme-filter {
   flex: 1;
@@ -6942,54 +8190,6 @@ button.panel-tab:hover {
 }
 .theme-filter input::placeholder {
   color: var(--text-muted);
-}
-.theme-row {
-  display: grid;
-  align-items: center;
-  padding: 0 14px;
-  border-bottom: 1px solid var(--border);
-}
-.theme-head {
-  flex: none;
-  height: 32px;
-}
-.theme-head .theme-cell {
-  font-size: 11px;
-  font-weight: 600;
-  color: var(--text-muted);
-}
-.theme-cell {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-  height: 100%;
-}
-.theme-mode {
-  gap: 6px;
-}
-.theme-mode-label {
-  padding: 0;
-  border: 0;
-  background: transparent;
-  color: inherit;
-  font: inherit;
-  cursor: text;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.theme-mode-label:disabled {
-  cursor: default;
-}
-.badge.small {
-  padding: 1px 6px;
-  font-size: 10px;
-  line-height: 12px;
-  font-weight: 400;
-}
-.theme-actions {
-  justify-content: flex-end;
 }
 .theme-icon-btn {
   display: grid;
@@ -7025,42 +8225,12 @@ button.panel-tab:hover {
   color: var(--danger);
   box-shadow: inset 0 0 0 1px var(--danger);
 }
-.theme-rows {
-  flex: 1;
-  min-height: 0;
-  overflow-y: auto;
-}
-.theme-group {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  width: 100%;
-  padding: 10px 14px 4px;
-  border: 0;
-  background: transparent;
-  color: var(--text-secondary);
-  font-family: var(--font-mono);
-  font-size: 11px;
-  font-weight: 600;
-  text-align: left;
-  cursor: pointer;
-}
-.theme-group svg {
-  color: var(--text-muted);
-  transition: transform 0.12s;
-}
-.theme-group.collapsed svg {
-  transform: rotate(-90deg);
-}
 .theme-token {
   height: 34px;
 }
 .theme-token:hover,
 .theme-token.selected {
   background: var(--surface-hover);
-}
-.theme-name {
-  padding-right: 8px;
 }
 .theme-name-icon {
   flex: none;
@@ -7083,15 +8253,6 @@ button.panel-tab:hover {
 .theme-name-text:disabled {
   cursor: default;
 }
-.theme-usage {
-  flex: none;
-  visibility: hidden;
-  font-size: 11px;
-  color: var(--text-muted);
-}
-.theme-token:hover .theme-usage {
-  visibility: visible;
-}
 .theme-value {
   height: 24px;
   max-width: 100%;
@@ -7111,15 +8272,6 @@ button.panel-tab:hover {
   padding: 0;
   background: transparent;
 }
-.theme-value.static {
-  display: inline-flex;
-  align-items: center;
-  cursor: default;
-}
-.theme-value:disabled,
-.theme-inherited:disabled {
-  cursor: default;
-}
 .theme-value:hover:not(:disabled):not(.plain) {
   color: var(--text-primary);
 }
@@ -7134,9 +8286,6 @@ button.panel-tab:hover {
   font-family: var(--font-mono);
   font-size: 12px;
   cursor: text;
-}
-.theme-inherited.static {
-  cursor: default;
 }
 .theme-input {
   width: 100%;
@@ -7175,23 +8324,6 @@ button.panel-tab:hover {
   gap: 8px;
   padding: 10px 14px;
   border-top: 1px solid var(--border);
-}
-.theme-add {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  color: var(--accent);
-  font: inherit;
-  font-size: 12px;
-  font-weight: 500;
-  cursor: pointer;
-}
-.theme-add:disabled {
-  cursor: default;
-  opacity: 0.5;
 }
 .theme-hint {
   display: inline-flex;
@@ -7492,7 +8624,7 @@ button.panel-tab:hover {
   color: var(--accent);
 }
 .tk-str {
-  color: var(--agent);
+  color: var(--agent-violet);
 }
 .tk-sel {
   color: var(--success);
@@ -7949,9 +9081,20 @@ button.panel-tab:hover {
 /* ---- Efek canvas saat agen bekerja (spec-canvas-agent-effects, desain bagian 04 "Agents at work") ----
    Warna per sesi agen (agentEffects.ts AGENT_COLORS), label "✦ Generating", board scan, reveal/exit kursor, baris
    Activity baru. Hanya opacity/transform/filter yang dianimasikan. */
+.agent-outline.lakar,
+.agent-node-outline.lakar,
+.agent-cursor.lakar,
+.agent-build.lakar,
+.layer-row.lakar,
+.change-tag.lakar,
+.agent-node-outline.lakar .change-tag,
+.agent-generating.lakar {
+  --who: var(--agent-lakar);
+}
 .agent-outline.violet,
 .agent-node-outline.violet,
 .agent-cursor.violet,
+.agent-build.violet,
 .layer-row.violet,
 .change-tag.violet,
 .agent-node-outline.violet .change-tag,
@@ -7961,6 +9104,7 @@ button.panel-tab:hover {
 .agent-outline.emerald,
 .agent-node-outline.emerald,
 .agent-cursor.emerald,
+.agent-build.emerald,
 .layer-row.emerald,
 .change-tag.emerald,
 .agent-node-outline.emerald .change-tag,
@@ -7970,6 +9114,7 @@ button.panel-tab:hover {
 .agent-outline.pink,
 .agent-node-outline.pink,
 .agent-cursor.pink,
+.agent-build.pink,
 .layer-row.pink,
 .change-tag.pink,
 .agent-node-outline.pink .change-tag,
@@ -7978,6 +9123,14 @@ button.panel-tab:hover {
 }
 /* Warna sesi di panel Activity, badge Live Dashboard, dan Settings → Connections (spec-agent-identity-history):
    sama dengan kursor canvas dan Layers. History tetap memakai warna harness (agent/codex). */
+.harness-icon.lakar,
+.live-badge.lakar,
+.agent-commit.lakar,
+.conn-agent-icon.lakar,
+.conn-agent-status.live.lakar {
+  --who: var(--agent-lakar);
+  --who-soft: var(--agent-lakar-soft);
+}
 .harness-icon.violet,
 .live-badge.violet,
 .agent-commit.violet,
@@ -8002,37 +9155,64 @@ button.panel-tab:hover {
   --who: var(--agent-pink);
   --who-soft: var(--agent-pink-soft);
 }
-.harness-icon:is(.violet, .emerald, .pink),
-.live-badge:is(.violet, .emerald, .pink) {
+.harness-icon:is(.lakar, .violet, .emerald, .pink),
+.live-badge:is(.lakar, .violet, .emerald, .pink) {
   background: var(--who-soft);
   color: var(--who);
 }
-.conn-agent-icon:is(.violet, .emerald, .pink) {
+.conn-agent-icon:is(.lakar, .violet, .emerald, .pink) {
   background: var(--who);
 }
-.conn-agent-status.live:is(.violet, .emerald, .pink) {
+.conn-agent-status.live:is(.lakar, .violet, .emerald, .pink) {
   color: var(--who);
 }
-/* Board yang sedang dikerjakan: border solid 2px warna agen (menggantikan denyut putus-putus) + scan. */
-.agent-outline.working {
-  overflow: hidden;
-  border-style: solid;
-  animation: none;
-}
-.agent-scan {
+/* Garis scan (spec-agent-scan-build): garis 1px + jejak 96px menyapu atas → bawah, jeda, lalu ulang. Elemen setinggi
+   wilayah dengan garis di tepi bawahnya, jadi cukup `transform`. Lama putaran dari inline style (scanMs). */
+.agent-scan,
+.agent-build-line {
   position: absolute;
   inset: 0;
-  background: linear-gradient(90deg, transparent 0%, transparent 70%, color-mix(in srgb, var(--who) 14%, transparent) 99%, color-mix(in srgb, var(--who) 70%, transparent) 99.5%, transparent 100%);
-  transform: translateX(-100%);
-  animation: agent-scan 3s linear infinite;
-  will-change: transform;
+  border-bottom: 1px solid var(--who);
+  background: linear-gradient(to top, color-mix(in srgb, var(--who) 13%, transparent), transparent min(96px, 60%));
+  transform: translateY(-101%);
+  will-change: transform, opacity;
+}
+.agent-scan {
+  animation: agent-scan 2.4s linear infinite;
 }
 @keyframes agent-scan {
-  from {
-    transform: translateX(-100%);
+  0% {
+    transform: translateY(-101%);
+    opacity: 0.8;
   }
+  72% {
+    transform: translateY(0);
+    opacity: 0.8;
+  }
+  80%,
+  100% {
+    transform: translateY(0);
+    opacity: 0;
+  }
+}
+/* Garis build: sekali turun di wilayah node baru (linear, sama dengan jeda unit di agentFx), lalu pudar. */
+.agent-build {
+  position: absolute;
+  overflow: hidden;
+}
+.agent-build-line {
+  animation:
+    agent-build linear forwards,
+    agent-build-out linear forwards;
+}
+@keyframes agent-build {
   to {
-    transform: translateX(100%);
+    transform: translateY(0);
+  }
+}
+@keyframes agent-build-out {
+  to {
+    opacity: 0;
   }
 }
 /* Label "✦ Generating · nama" di atas board (menggantikan label board). */
@@ -8120,7 +9300,8 @@ button.panel-tab:hover {
   .tool-call.chunk-in {
     animation: none;
   }
-  .agent-scan {
+  .agent-scan,
+  .agent-build {
     display: none;
   }
   .agent-cursor.exiting {
@@ -8141,9 +9322,9 @@ button.panel-tab:hover {
 .comment-avatar {
   --who: var(--avatar);
 }
-.comment-pin.agent,
-.comment-avatar.agent {
-  --who: var(--agent);
+.comment-pin.lakar,
+.comment-avatar.lakar {
+  --who: var(--agent-lakar);
 }
 .comment-pin.codex,
 .comment-avatar.codex {
@@ -8389,6 +9570,178 @@ button.panel-tab:hover {
   color: var(--accent);
 }
 
+/* Mailbox "Ask agent to fix" (spec-comment-to-fix): split-button + ghost Copy prompt, status + Stop, chip hasil. */
+.comment-fix-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.comment-fix-split {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  display: inline-flex;
+}
+.comment-fix-btn {
+  flex: 1;
+  min-width: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: 26px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 999px 0 0 999px;
+  background: var(--accent);
+  color: #ffffff;
+  font: 500 11px var(--font-ui);
+  cursor: pointer;
+  white-space: nowrap;
+}
+.comment-fix-btn:hover {
+  filter: brightness(1.08);
+}
+.comment-fix-caret {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 26px;
+  padding: 0;
+  border: 0;
+  border-left: 1px solid rgb(255 255 255 / 0.28);
+  border-radius: 0 999px 999px 0;
+  background: var(--accent);
+  color: #ffffff;
+  cursor: pointer;
+}
+.comment-fix-caret:hover {
+  filter: brightness(1.08);
+}
+.comment-fix-btn:disabled,
+.comment-fix-caret:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.comment-fix-menu {
+  position: absolute;
+  bottom: calc(100% + 4px);
+  left: 0;
+  z-index: 8;
+  display: flex;
+  flex-direction: column;
+  min-width: 150px;
+  padding: 4px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.28);
+}
+.comment-fix-menu button {
+  display: block;
+  width: 100%;
+  padding: 5px 8px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--text-primary);
+  font: 400 11px var(--font-ui);
+  text-align: left;
+  cursor: pointer;
+}
+.comment-fix-menu button:hover {
+  background: var(--surface-hover);
+}
+.comment-fix-copy {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 26px;
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text-secondary);
+  font: 500 11px var(--font-ui);
+  cursor: pointer;
+  white-space: nowrap;
+}
+.comment-fix-copy:hover {
+  background: var(--surface-hover);
+  color: var(--text-primary);
+}
+.comment-fix-copy:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.comment-fix-status {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 26px;
+  padding: 0 4px 0 8px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  color: var(--text-secondary);
+  font-size: 11px;
+}
+.comment-fix-status > svg {
+  flex: none;
+  color: var(--accent);
+  animation: comment-fix-spin 1s linear infinite;
+}
+@keyframes comment-fix-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.comment-fix-status-text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.comment-fix-stop {
+  flex: none;
+  height: 20px;
+  padding: 0 9px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--surface-hover);
+  color: var(--text-primary);
+  font: 500 10px var(--font-ui);
+  cursor: pointer;
+}
+.comment-fix-stop:hover {
+  color: var(--danger);
+}
+.comment-fix-stop:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.comment-fix-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  align-self: flex-start;
+  height: 22px;
+  padding: 0 9px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 500;
+}
+.comment-fix-chip.done {
+  background: var(--success-soft, var(--surface-hover));
+  color: var(--success);
+}
+.comment-fix-chip.failed {
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
 /* Panel Comments di sidebar kiri (desain 05): chip filter, daftar thread, footer toggle. */
 .comments-panel {
   display: flex;
@@ -8538,4 +9891,5381 @@ button.panel-tab:hover {
 }
 .comments-footer .follow-info {
   margin-right: auto;
+}
+
+/* ---- Seksi collapsible di tab Design: Theme + Export (spec-viewer-merged-design-tab) ---- */
+.dp-section-head {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: 34px;
+  padding: 0 8px 0 0;
+  border-top: 1px solid var(--border);
+}
+.dp-section-toggle {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 100%;
+  padding: 0 4px 0 10px;
+  border: 0;
+  background: transparent;
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+.dp-section-toggle:hover {
+  background: var(--surface-hover);
+}
+.dp-section-caret {
+  flex: none;
+  color: var(--text-muted);
+  transform: rotate(-90deg);
+  transition: transform 0.12s;
+}
+.dp-section-caret.open {
+  transform: none;
+}
+.dp-section-title {
+  flex: none;
+}
+.dp-section-summary {
+  flex: 1;
+  min-width: 0;
+  color: var(--text-muted);
+  font-size: 11px;
+  font-weight: 400;
+  text-align: right;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.theme-menu-sep {
+  height: 1px;
+  margin: 4px 6px;
+  background: var(--border);
+}
+
+/* Seksi Theme: body, switch mode, grup per jenis token, baris token. */
+.theme-section {
+  position: relative;
+}
+.theme-section-body {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 4px 0 8px;
+}
+.theme-mode-row {
+  padding: 2px 10px 6px;
+}
+.theme-mode-row .segmented {
+  width: 100%;
+}
+.theme-mode-row .segment {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: 26px;
+}
+.theme-mode-row .select {
+  width: 100%;
+}
+.theme-section .theme-filter {
+  margin: 0 10px 4px;
+}
+.theme-type-head {
+  display: flex;
+  align-items: center;
+  height: 28px;
+  padding: 0 8px 0 10px;
+  border-top: 1px solid var(--border);
+}
+.theme-type-toggle {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: 11px;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+.theme-type-toggle svg {
+  color: var(--text-muted);
+  transition: transform 0.12s;
+}
+.theme-type-toggle.folded svg {
+  transform: rotate(-90deg);
+}
+.theme-type-toggle .theme-type-count {
+  margin-left: auto;
+  font-weight: 400;
+}
+.theme-type-head .theme-icon-btn {
+  margin-left: 8px;
+}
+/* Baris "Board theme" (spec-design-panel-figma): selalu tampil saat seleksi board —
+   label + segmented/select + helper; berlaku ke semua layer board. */
+.theme-board {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 4px 12px 8px;
+  border-bottom: 1px solid var(--border);
+}
+.theme-board .dp-field-label {
+  color: var(--text-secondary);
+}
+.theme-section .theme-token {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 30px;
+  padding: 0 8px 0 12px;
+}
+.theme-section .theme-token .theme-name-text {
+  flex: 1;
+  min-width: 0;
+}
+.theme-section .theme-token .theme-input {
+  flex: 1;
+  min-width: 0;
+}
+.theme-token.draft {
+  border-top: 1px solid var(--accent-soft, var(--border));
+}
+.theme-more {
+  display: block;
+  width: 100%;
+  padding: 4px 12px;
+  border: 0;
+  background: transparent;
+  color: var(--accent);
+  font: inherit;
+  font-size: 11px;
+  text-align: left;
+  cursor: pointer;
+}
+.theme-more:hover {
+  text-decoration: underline;
+}
+.theme-section .theme-footer {
+  border-top: 0;
+  padding: 6px 12px 0;
+}
+.theme-section .theme-confirm {
+  top: auto;
+  bottom: 8px;
+  right: 8px;
+  left: 8px;
+  width: auto;
+}
+
+/* Seksi Export (spec-design-panel-figma): preset "scale ▾, format ▾, suffix, −" setinggi 28px,
+   kontrol timing video kondisional, tombol Export netral penuh 32px. Desktop tanpa form Folder/Name;
+   browser mempertahankan Name sebagai override basis nama. */
+.export-section-body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 6px 10px 12px;
+}
+.export-preset {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.export-preset .export-scale {
+  flex: none;
+  width: 56px;
+}
+.export-preset .export-format {
+  flex: none;
+  width: 64px;
+}
+.export-preset .export-suffix {
+  flex: 1 1 0;
+  min-width: 0;
+  height: 28px;
+  padding: 0 8px;
+  font-size: 12px;
+}
+.export-dest {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.export-dest-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.export-dest-label {
+  flex: none;
+  width: 44px;
+  color: var(--text-muted);
+  font-size: 11px;
+}
+/* Input Name browser/timing video dengan satuan redup (".png"/"sec"/"fps") di dalam kotak yang sama. */
+.export-dest-input {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: 28px;
+  padding: 0 8px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: var(--input);
+}
+.export-dest-input .input {
+  flex: 1;
+  min-width: 0;
+  height: 26px;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  font-size: 12px;
+}
+.export-dest-input .input:focus {
+  box-shadow: none;
+}
+.export-ext {
+  flex: none;
+  color: var(--text-muted);
+  font-size: 11px;
+  white-space: nowrap;
+}
+.export-preview-toggle {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 26px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+}
+.export-preview-toggle:hover:not(:disabled) {
+  color: var(--text-primary);
+}
+.export-preview-toggle:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+.export-preview-img {
+  display: block;
+  max-width: 100%;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--canvas);
+}
+/* Seksi Code (spec-design-panel-figma): satu baris "format ▾ + Export…". */
+.code-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.code-export-btn {
+  flex: none;
+  height: 28px;
+  padding: 0 12px;
+  font-size: 12px;
+}
+
+/* Picker preset perangkat saat tool Frame aktif (spec-viewer-device-presets): popover di atas toolbar kanvas,
+   grup vertikal ringkas — klik preset menyisipkan board di kanan board terakhir halaman. */
+.frame-presets {
+  position: absolute;
+  left: 50%;
+  bottom: 76px;
+  transform: translateX(-50%);
+  display: flex;
+  gap: 14px;
+  max-height: 260px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  box-shadow: 0 4px 16px #00000024;
+  overflow-y: auto;
+}
+
+.frame-presets-group {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 148px;
+}
+
+.frame-presets-label {
+  font-size: 10px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.6px;
+  color: var(--muted);
+  padding: 2px 8px 5px;
+}
+
+.frame-preset {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 4px 8px;
+  border: 0;
+  border-radius: 5px;
+  background: none;
+  color: var(--fg);
+  font: inherit;
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.frame-preset:hover {
+  background: var(--hover, #ffffff14);
+}
+
+.frame-preset-size {
+  color: var(--muted);
+  font-size: 10.5px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* Versi bernama di tab History (spec-viewer-named-versions): chip label aksen + input inline. */
+.history-version {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 6px;
+  border-radius: 5px;
+  background: var(--accent-soft, rgba(88, 140, 255, 0.16));
+  color: var(--accent, #7ea2ff);
+  font-size: 10.5px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.history-version-remove {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+  height: 14px;
+  padding: 0;
+  border: 0;
+  border-radius: 3px;
+  background: none;
+  color: inherit;
+  font-size: 12px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.history-version-remove:hover {
+  background: #ffffff26;
+}
+
+.history-naming {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.history-naming .input {
+  flex: 1;
+  min-width: 0;
+}
+
+/* Section board (spec-section-groups): bingkai grup + label di belakang board anggota. */
+.canvas-section {
+  position: absolute;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--fg) 3%, transparent);
+  pointer-events: none;
+}
+.canvas-section-name {
+  position: absolute;
+  top: -20px;
+  left: 0;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--fg-dim, var(--fg));
+  opacity: 0.75;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  max-width: 100%;
+}
+.menu-section-input {
+  width: 100%;
+  margin: 4px 0;
+  padding: 5px 8px;
+  font-size: 12px;
+  color: var(--fg);
+  background: var(--field, transparent);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  outline: none;
+}
+
+/* ---------------------------------------------------------------------------
+ * Prototipe (spec-prototype-mode): garis koneksi di kanvas, flag flow, panel
+ * Prototype, dan mode Present (`#/p/<slug>`).
+ * ------------------------------------------------------------------------- */
+
+/* Lapisan SVG garis koneksi: di atas board, di bawah overlay seleksi; tanpa pointer. */
+.connection-layer {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+}
+.conn-line {
+  fill: none;
+  stroke: #7c5cff;
+  stroke-width: 1.5;
+}
+.conn-arrow {
+  fill: #7c5cff;
+}
+.conn-label {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: #7c5cff;
+  color: #fff;
+  font: 500 10px var(--font-ui);
+  white-space: nowrap;
+}
+/* Bendera flow di atas label board (titik masuk Present). */
+.flow-flag {
+  position: absolute;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: #7c5cff;
+  color: #fff;
+  font: 600 10px var(--font-ui);
+  white-space: nowrap;
+}
+
+/* Panel Prototype. */
+.prototype-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 12px;
+}
+.proto-head {
+  display: flex;
+}
+.proto-present {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 14px;
+  border: 0;
+  border-radius: 6px;
+  background: #7c5cff;
+  color: #fff;
+  font: 600 12px var(--font-ui);
+  cursor: pointer;
+}
+.proto-present:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.proto-section h3 {
+  margin: 0 0 8px;
+  font: 600 11px var(--font-ui);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-secondary);
+}
+.proto-hint {
+  margin: 0 0 8px;
+  color: var(--text-secondary);
+  font: 400 11px var(--font-ui);
+}
+.proto-target {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 8px;
+  font: 500 12px var(--font-ui);
+  color: var(--text-primary);
+}
+.proto-flow,
+.proto-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 6px;
+}
+.proto-interaction {
+  margin-bottom: 8px;
+  padding: 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+.proto-select,
+.proto-name,
+.proto-url,
+.proto-num {
+  min-width: 0;
+  flex: 1;
+  padding: 4px 6px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--bg);
+  color: var(--text-primary);
+  font: 400 11px var(--font-ui);
+}
+.proto-num {
+  flex: 0 0 64px;
+}
+.proto-icon-btn {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  padding: 4px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+.proto-icon-btn:hover:not(:disabled) {
+  background: var(--hover);
+  color: var(--text-primary);
+}
+.proto-add {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 8px;
+  border: 1px dashed var(--border);
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text-secondary);
+  font: 500 11px var(--font-ui);
+  cursor: pointer;
+}
+.proto-add:hover:not(:disabled) {
+  color: var(--text-primary);
+  border-color: var(--text-secondary);
+}
+.proto-add:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+/* Mode Present: layar penuh gelap, board fit di tengah, bilah kontrol bawah. */
+.present {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  background: #16161a;
+}
+.present-stage {
+  position: relative;
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+.present-board {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  flex: none;
+  transform-origin: center;
+  box-shadow: 0 8px 40px rgba(0, 0, 0, 0.5);
+}
+.present-host {
+  overflow: hidden;
+}
+.present-error,
+.present-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  margin: auto;
+  color: #d4d4d8;
+  font: 400 13px var(--font-ui);
+  text-align: center;
+}
+.present-empty button {
+  padding: 6px 14px;
+  border: 0;
+  border-radius: 6px;
+  background: #7c5cff;
+  color: #fff;
+  font: 600 12px var(--font-ui);
+  cursor: pointer;
+}
+.present-bar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  background: rgba(24, 24, 27, 0.9);
+}
+.present-title {
+  flex: 1;
+  overflow: hidden;
+  color: #a1a1aa;
+  font: 500 12px var(--font-ui);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.present-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: #a1a1aa;
+  cursor: pointer;
+}
+.present-btn:hover,
+.present-btn.active {
+  background: rgba(255, 255, 255, 0.08);
+  color: #fafafa;
+}
+.present-hotspot {
+  position: absolute;
+  border: 1px solid #7c5cff;
+  background: rgba(124, 92, 255, 0.12);
+  pointer-events: none;
+}
+/* Transisi masuk board (Present). Arah = arah gerak layar baru (konvensi Figma): "slide left" bergerak ke
+   kiri, jadi board masuk dari sisi kanan. */
+.present-board.enter-dissolve {
+  animation: present-dissolve both;
+}
+.present-board.enter-slide-left {
+  animation: present-slide-left both;
+}
+.present-board.enter-slide-right {
+  animation: present-slide-right both;
+}
+.present-board.enter-slide-up {
+  animation: present-slide-up both;
+}
+.present-board.enter-slide-down {
+  animation: present-slide-down both;
+}
+@keyframes present-dissolve {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes present-slide-left {
+  from {
+    translate: 100% 0;
+  }
+}
+@keyframes present-slide-right {
+  from {
+    translate: -100% 0;
+  }
+}
+@keyframes present-slide-up {
+  from {
+    translate: 0 100%;
+  }
+}
+@keyframes present-slide-down {
+  from {
+    translate: 0 -100%;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .present-board[class*='enter-'] {
+    animation: none;
+  }
+}
+
+/* Badge "Remote" pada kartu file room (story 5): dokumen jarak jauh dari sync server. */
+.remote-badge {
+  margin-left: 6px;
+  padding: 1px 6px;
+  border-radius: 8px;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 14px;
+  color: var(--accent, #5b5bd6);
+  background: color-mix(in srgb, var(--accent, #5b5bd6) 12%, transparent);
+  white-space: nowrap;
+}
+
+/* ---- Peer room @lakar/sync (collab story 5): chip inisial di topbar viewer + kursor berlabel di canvas.
+   Warna per peer (rooms.ts PEER_COLORS) memakai token --who yang sama dengan sesi agen. */
+.peer-chip,
+.peer-cursor,
+.layer-peer {
+  --who: var(--agent);
+}
+.peer-chip.codex,
+.peer-cursor.codex,
+.layer-peer.codex {
+  --who: var(--codex);
+}
+.peer-chip.violet,
+.peer-cursor.violet,
+.layer-peer.violet {
+  --who: var(--agent-violet);
+}
+.peer-chip.emerald,
+.peer-cursor.emerald,
+.layer-peer.emerald {
+  --who: var(--agent-emerald);
+}
+.peer-chip.pink,
+.peer-cursor.pink,
+.layer-peer.pink {
+  --who: var(--agent-pink);
+}
+/* Grup chip di topbar viewer: manusia bulat, agen kotak membulat (desain BXo7d). */
+.viewer-peer-chips {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: 6px;
+}
+.peer-chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--who);
+  color: #ffffff;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: 0.02em;
+  user-select: none;
+  box-shadow: 0 0 0 2px var(--bg, #ffffff);
+}
+.canvas-actions .peer-chip {
+  box-shadow: 0 0 0 2px var(--surface);
+}
+.peer-chip.agent {
+  border-radius: 6px;
+}
+.peer-chip.more {
+  background: var(--surface-hover);
+  color: var(--text-secondary);
+}
+.peer-chip.offline {
+  opacity: 0.45;
+}
+/* Kursor peer di canvas: ujung pointer di (0,0); posisi dari transform (luncur di JS). */
+.peer-layer {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+.peer-cursor {
+  position: absolute;
+  left: 0;
+  top: 0;
+  will-change: transform;
+}
+.peer-cursor-pointer {
+  position: absolute;
+  left: -1px;
+  top: -1px;
+  display: block;
+  fill: var(--who);
+  stroke: #ffffff;
+  stroke-width: 1.2;
+  stroke-linejoin: round;
+  filter: drop-shadow(0 1px 2px rgb(0 0 0 / 0.35));
+}
+.peer-cursor-tag {
+  position: absolute;
+  left: 12px;
+  top: 16px;
+  display: flex;
+  align-items: center;
+  max-width: 200px;
+  padding: 4px 8px;
+  border-radius: 6px;
+  background: var(--who);
+  color: #ffffff;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 14px;
+  box-shadow: 0 2px 8px rgb(0 0 0 / 0.25);
+  white-space: nowrap;
+}
+.peer-cursor-body {
+  transform-origin: 0 0;
+  animation: agent-cursor-in 180ms cubic-bezier(0.33, 1, 0.68, 1) both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .peer-cursor-body {
+    animation: none;
+  }
+}
+
+/* ---- Presence ala Figma: seleksi peer, Follow/Spotlight, cursor chat. Warna --who sama dengan chip/kursor. ---- */
+.peer-selection,
+.peer-selection-tag,
+.peer-follow-frame,
+.peer-follow-pill {
+  --who: var(--agent);
+}
+.peer-selection.codex,
+.peer-selection-tag.codex,
+.peer-follow-frame.codex,
+.peer-follow-pill.codex {
+  --who: var(--codex);
+}
+.peer-selection.violet,
+.peer-selection-tag.violet,
+.peer-follow-frame.violet,
+.peer-follow-pill.violet {
+  --who: var(--agent-violet);
+}
+.peer-selection.emerald,
+.peer-selection-tag.emerald,
+.peer-follow-frame.emerald,
+.peer-follow-pill.emerald {
+  --who: var(--agent-emerald);
+}
+.peer-selection.pink,
+.peer-selection-tag.pink,
+.peer-follow-frame.pink,
+.peer-follow-pill.pink {
+  --who: var(--agent-pink);
+}
+.peer-follow-frame.self {
+  --who: var(--accent);
+}
+/* Desktop: chip peer di pojok kanan atas canvas (topbar viewer hanya ada di mobile). */
+.canvas-actions .viewer-peer-chips {
+  height: 32px;
+  margin-left: 0;
+  padding: 0 6px 0 8px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+}
+@media (max-width: 767.98px) {
+  .canvas-actions .viewer-peer-chips {
+    display: none;
+  }
+}
+/* Chip peer = tombol Follow. */
+button.peer-chip {
+  border: 0;
+  padding: 0;
+  font-family: inherit;
+  cursor: pointer;
+}
+button.peer-chip:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.peer-chip.following {
+  box-shadow:
+    0 0 0 2px var(--bg, #ffffff),
+    0 0 0 4px var(--who);
+}
+.peer-spotlight {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 22px;
+  min-width: 22px;
+  margin-left: 2px;
+  padding: 0 4px;
+  border: 0;
+  border-radius: 11px;
+  background: transparent;
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.peer-spotlight:hover {
+  background: var(--surface-hover);
+  color: var(--text);
+}
+.peer-spotlight.on {
+  padding: 0 8px 0 6px;
+  background: var(--accent);
+  color: #ffffff;
+}
+.peer-spotlight:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+/* Seleksi peer: outline 1.5px warna peer + tag nama di sudut kiri atas (di bawah seleksi kita). */
+.peer-selection {
+  position: absolute;
+  pointer-events: none;
+  outline: 1.5px solid var(--who);
+}
+/* Node yang sedang diedit peer (lock sync server): outline lebih tebal + rona tipis warna peer. */
+.peer-selection.locked {
+  outline-width: 2px;
+  background: color-mix(in srgb, var(--who) 8%, transparent);
+}
+/* Deret tag peer di sudut kiri atas node: satu baris, tidak menumpuk saat beberapa peer menandai node yang sama. */
+.peer-selection-tags {
+  position: absolute;
+  display: flex;
+  gap: 2px;
+  transform: translateY(-100%);
+  margin-top: -2px;
+  pointer-events: none;
+}
+.peer-selection-tag {
+  flex: none;
+  max-width: 160px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  padding: 1px 5px;
+  border-radius: 3px 3px 3px 0;
+  background: var(--who);
+  color: #ffffff;
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 14px;
+  white-space: nowrap;
+  pointer-events: none;
+}
+/* Follow/Spotlight: bingkai warna peer di tepi canvas + pill status di atas tengah. */
+.peer-follow-frame {
+  position: absolute;
+  inset: 0;
+  border: 2px solid var(--who);
+  pointer-events: none;
+  z-index: 5;
+}
+.peer-follow-pill {
+  position: absolute;
+  top: 10px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 6;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 4px 4px 10px;
+  border-radius: 8px;
+  background: var(--who);
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 16px;
+  box-shadow: 0 2px 8px rgb(0 0 0 / 0.2);
+  white-space: nowrap;
+}
+.peer-follow-pill button {
+  border: 0;
+  border-radius: 5px;
+  padding: 2px 8px;
+  background: rgb(255 255 255 / 0.22);
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.peer-follow-pill button:hover {
+  background: rgb(255 255 255 / 0.34);
+}
+/* Cursor chat: gelembung peer menggantikan tag nama; input lokal mengikuti kursor kita. */
+.peer-cursor-chat {
+  position: absolute;
+  left: 12px;
+  top: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  width: max-content;
+  max-width: 240px;
+  padding: 6px 10px 7px;
+  border-radius: 4px 14px 14px 14px;
+  background: var(--who);
+  color: #ffffff;
+  box-shadow: 0 2px 8px rgb(0 0 0 / 0.25);
+}
+.peer-cursor-chat-name {
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 12px;
+  opacity: 0.8;
+}
+.peer-cursor-chat-text {
+  font-size: 13px;
+  line-height: 18px;
+  overflow-wrap: anywhere;
+}
+.cursor-chat {
+  position: absolute;
+  z-index: 7;
+  transform: translate(12px, 16px);
+}
+.cursor-chat-input {
+  width: 220px;
+  padding: 7px 12px;
+  border: 0;
+  border-radius: 4px 14px 14px 14px;
+  background: var(--accent);
+  color: #ffffff;
+  font: inherit;
+  font-size: 13px;
+  line-height: 18px;
+  box-shadow: 0 2px 8px rgb(0 0 0 / 0.25);
+  outline: none;
+}
+.cursor-chat-input::placeholder {
+  color: rgb(255 255 255 / 0.7);
+}
+
+/* ---- Dialog Share (plan-share-link-ui, mockup KxNaI) ---- */
+.share-dialog {
+  width: 560px;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+.share-head {
+  position: relative;
+}
+.share-close {
+  position: absolute;
+  top: -8px;
+  right: -8px;
+}
+.share-loading {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 24px 0;
+  color: var(--text-secondary);
+  font-size: 13px;
+}
+.share-sec-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.share-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--text-muted);
+  font-size: 11px;
+}
+.share-url {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--text-muted);
+}
+.share-url-input {
+  flex: 1;
+  min-width: 0;
+  font-size: 12.5px;
+  color: var(--text-secondary);
+}
+.share-expires {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+.perm-list {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  overflow: hidden;
+}
+.perm-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+}
+.perm-row + .perm-row {
+  border-top: 1px solid var(--border);
+}
+.perm-icon {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  flex: none;
+  border-radius: 8px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  color: var(--text-secondary);
+}
+.perm-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.perm-title {
+  font-size: 13px;
+  font-weight: 500;
+}
+.perm-desc {
+  font-size: 11.5px;
+  color: var(--text-muted);
+}
+.perm-always {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 8px;
+  border-radius: 99px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  color: var(--text-muted);
+  font-size: 11px;
+}
+.share-new {
+  margin-left: 8px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--accent);
+  font-size: 11px;
+  cursor: pointer;
+}
+.share-new:hover {
+  text-decoration: underline;
+}
+.share-new:disabled {
+  color: var(--text-muted);
+  text-decoration: none;
+}
+.link-list {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  overflow: hidden;
+}
+.link-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 12px;
+}
+.link-row + .link-row {
+  border-top: 1px solid var(--border);
+}
+.link-icon {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  flex: none;
+  border-radius: 7px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  color: var(--text-muted);
+}
+.link-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.link-url {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12.5px;
+  font-weight: 500;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.link-url .chip {
+  flex: none;
+  padding: 2px 7px;
+  border-radius: 99px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 10.5px;
+  font-weight: 500;
+}
+.link-url .chip.expired {
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+.link-sub {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--text-muted);
+  font-size: 11px;
+}
+.link-confirm {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+.link-revoke {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--danger);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+}
+.link-revoke:hover {
+  text-decoration: underline;
+}
+.link-revoke:disabled {
+  color: var(--text-muted);
+  text-decoration: none;
+}
+.link-keep {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 12px;
+  cursor: pointer;
+}
+.link-keep:hover {
+  color: var(--text-primary);
+}
+.link-pick {
+  flex: none;
+}
+.snapshot-note {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px;
+  border-radius: 8px;
+  border: 1px solid var(--warning);
+  background: color-mix(in srgb, var(--warning) 10%, transparent);
+}
+.snapshot-icon {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  flex: none;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--warning) 18%, transparent);
+  color: var(--warning);
+}
+.snapshot-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-size: 11.5px;
+  color: var(--text-secondary);
+  line-height: 1.45;
+}
+.snapshot-text strong {
+  color: var(--text-primary);
+  font-size: 12.5px;
+}
+.share-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+}
+.share-foot-note {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-muted);
+  font-size: 11.5px;
+}
+.share-empty {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: 13px;
+}
+
+/* Tombol Share di topbar viewer (plan-share-link-ui): berlabel, aksen seperti mockup. */
+.viewer-topbar-share {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 12px;
+  margin-left: 6px;
+  border-radius: 6px;
+  background: var(--accent);
+  color: #ffffff;
+  font-size: 13px;
+  font-weight: 500;
+}
+.viewer-topbar-share:hover {
+  opacity: 0.9;
+}
+.viewer-topbar-share:disabled {
+  opacity: 0.5;
+}
+
+/* ---- Gate sign-in first-run (spec-first-run-signin task D; desain first-run-signin-v2): layar
+   penuh di area body. Panel terbagi: kolom sign-in kiri + panel kanvas kanan (vinyet + benefit/
+   caption); di bawah 900px panel menumpuk satu kolom dan vinyet disembunyikan. Semua metode
+   sign-in setara visual — aksen hanya di ring fokus field email dan strip status. ---- */
+.onboarding {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  overflow: auto;
+  padding: 32px 16px;
+  background: var(--bg);
+}
+.onboarding-panel {
+  display: flex;
+  width: min(840px, 100%);
+  margin: auto;
+  overflow: hidden;
+  border: 1px solid var(--hairline);
+  border-radius: 16px;
+  background: var(--surface);
+  box-shadow: 0 24px 64px var(--shadow);
+}
+.onboarding-column {
+  flex: 0 0 420px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+  padding: 40px 48px;
+}
+.onboarding-content {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 28px;
+}
+.onboarding-brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+/* Tile brand = treatment app icon (lakar-brand.pen): gradient sky → royal blue,
+   flare halus di atas, edge light; mark putih script "L" (LakarMark). */
+.onboarding-logo {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 7px;
+  background: radial-gradient(120% 90% at 50% -20%, rgba(255, 255, 255, 0.45), rgba(255, 255, 255, 0) 55%),
+    linear-gradient(135deg, #5ea3ff, #2563eb);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.4);
+  color: #fff;
+}
+.onboarding-wordmark {
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: -0.4px;
+}
+.onboarding-heading {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.onboarding-heading-badge {
+  gap: 16px;
+}
+.onboarding-title {
+  margin: 0;
+  font-size: 26px;
+  font-weight: 600;
+  line-height: 1.2;
+  letter-spacing: -0.7px;
+  text-wrap: balance;
+}
+.onboarding-title:focus {
+  outline: none;
+}
+.onboarding-tagline {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: 14px;
+  line-height: 1.5;
+}
+.onboarding-badge {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.onboarding-badge.success {
+  background: var(--success-soft);
+  color: var(--success);
+}
+.onboarding-sent-body {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+}
+/* Alamat tujuan sebagai chip data, bukan prosa. */
+.onboarding-address {
+  max-width: 100%;
+  padding: 6px 10px;
+  border: 1px solid var(--hairline);
+  border-radius: 6px;
+  background: var(--surface-hover);
+  color: var(--text-primary);
+  font-size: 13px;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+.onboarding-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.onboarding-stack-tight {
+  gap: 8px;
+}
+.onboarding-providers {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+/* Tombol lebar penuh 40px: sekunder terisi (surface-hover + hairline), .primary, atau .ghost. */
+.onboarding-btn {
+  width: 100%;
+  height: 40px;
+  padding: 0 16px;
+  border-radius: 8px;
+  border-color: var(--hairline);
+  background: var(--surface-hover);
+  color: var(--text-primary);
+}
+.onboarding-btn:not(.primary):not(.ghost):hover:not(:disabled) {
+  border-color: var(--border);
+  background: color-mix(in srgb, var(--surface-hover) 92%, var(--text-primary));
+}
+.onboarding-btn.ghost {
+  border-color: transparent;
+  background: transparent;
+  color: var(--text-secondary);
+}
+.onboarding-btn.ghost:hover {
+  background: var(--surface-hover);
+  color: var(--text-primary);
+}
+.onboarding-divider {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: var(--text-muted);
+  font-size: 12px;
+}
+.onboarding-divider::before,
+.onboarding-divider::after {
+  content: '';
+  flex: 1;
+  border-top: 1px solid var(--border);
+}
+/* Magic link: field memuat tombol "Send link" inset; ring aksen hanya saat input difokus. */
+.onboarding-email {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0;
+}
+.onboarding-email-field {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 40px;
+  padding: 0 4px 0 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--input);
+}
+.onboarding-email-field:has(input:focus) {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 25%, transparent);
+}
+.onboarding-email-input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--text-muted);
+  cursor: text;
+}
+.onboarding-email-input svg {
+  flex: none;
+}
+.onboarding-email-input input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  background: none;
+  outline: 0;
+  padding: 0;
+  font: 400 13px var(--font-ui);
+  color: var(--text-primary);
+}
+.onboarding-email-input input::placeholder {
+  color: var(--text-muted);
+}
+.onboarding-email-send {
+  flex: none;
+  gap: 6px;
+  height: 32px;
+  padding: 0 12px;
+}
+.onboarding-hint {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 12px;
+  line-height: 1.5;
+}
+.onboarding-hint.danger {
+  color: var(--danger);
+}
+/* S2: strip status beraksen — satu-satunya elemen aksen di state menunggu. */
+.onboarding-status {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  margin: 0;
+  padding: 0 14px;
+  border-radius: 8px;
+  background: var(--accent-soft);
+  color: var(--text-primary);
+  font-size: 13px;
+  font-weight: 500;
+}
+.onboarding-status svg {
+  flex: none;
+  color: var(--accent);
+}
+.onboarding-account {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px;
+  border: 1px solid var(--hairline);
+  border-radius: 10px;
+  background: var(--surface-hover);
+}
+.onboarding-avatar {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: var(--avatar);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 600;
+}
+.onboarding-identity {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.onboarding-identity > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.onboarding-identity-name {
+  color: var(--text-primary);
+  font-size: 13px;
+  font-weight: 500;
+}
+.onboarding-identity-email {
+  color: var(--text-muted);
+  font-size: 12px;
+}
+.onboarding-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 14px;
+  border: 1px solid var(--hairline);
+  border-radius: 10px;
+  background: var(--surface-hover);
+}
+.onboarding-note-icon {
+  flex: none;
+  color: var(--warning);
+}
+.onboarding-note-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+.onboarding-note-title {
+  margin: 0;
+  color: var(--text-primary);
+  font-size: 13px;
+  font-weight: 500;
+}
+.onboarding-note-text {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 1.5;
+}
+/* Panel kanan: kanvas mini + kaki (benefit di S1, caption di state lain). */
+.onboarding-pane {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+  padding: 40px;
+  border-left: 1px solid var(--hairline);
+  background: var(--canvas);
+}
+.onboarding-vignette {
+  flex: 1;
+  display: grid;
+  place-items: center;
+}
+.onboarding-vignette-art {
+  position: relative;
+  width: 300px;
+  height: 236px;
+}
+.onboarding-mock {
+  position: absolute;
+  left: 7px;
+  top: 7px;
+  width: 236px;
+  height: 168px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px;
+  border: 1px solid var(--hairline);
+  border-radius: 10px;
+  background: var(--surface);
+  box-shadow: 0 12px 32px var(--shadow);
+}
+.onboarding-mock > span {
+  display: block;
+  flex: none;
+  border-radius: 3px;
+  background: var(--border);
+}
+.onboarding-mock > .onboarding-mock-bar {
+  width: 72px;
+  height: 8px;
+  border-radius: 4px;
+}
+.onboarding-mock > .onboarding-mock-hero {
+  height: 64px;
+  border-radius: 6px;
+  background: var(--thumb);
+}
+.onboarding-mock-line {
+  height: 6px;
+}
+.onboarding-mock-line.short {
+  width: 120px;
+}
+.onboarding-mock-back {
+  position: absolute;
+  left: 121px;
+  top: 123px;
+  width: 170px;
+  height: 110px;
+  border: 1px solid var(--hairline);
+  border-radius: 10px;
+  background: var(--surface);
+  opacity: 0.7;
+}
+.onboarding-selection {
+  position: absolute;
+  left: 3px;
+  top: 3px;
+  width: 244px;
+  height: 176px;
+  border: 1.5px solid var(--accent);
+  border-radius: 12px;
+}
+.onboarding-selection > span {
+  position: absolute;
+  width: 8px;
+  height: 8px;
+  border: 1.5px solid var(--accent);
+  border-radius: 2px;
+  background: var(--surface);
+}
+.onboarding-selection > span:nth-child(1) {
+  left: -4.5px;
+  top: -4.5px;
+}
+.onboarding-selection > span:nth-child(2) {
+  right: -4.5px;
+  top: -4.5px;
+}
+.onboarding-selection > span:nth-child(3) {
+  left: -4.5px;
+  bottom: -4.5px;
+}
+.onboarding-selection > span:nth-child(4) {
+  right: -4.5px;
+  bottom: -4.5px;
+}
+.onboarding-cursor {
+  position: absolute;
+  left: 233px;
+  top: 185px;
+  color: var(--agent);
+}
+.onboarding-agent-tag {
+  position: absolute;
+  left: 249px;
+  top: 199px;
+  padding: 3px 8px;
+  border-radius: 6px;
+  background: var(--agent);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 600;
+}
+.onboarding-benefits {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.onboarding-benefits li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: var(--text-secondary);
+  font-size: 13px;
+  line-height: 1.4;
+}
+.onboarding-benefit-icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 28px;
+  height: 28px;
+  border: 1px solid var(--hairline);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--text-primary);
+}
+.onboarding-caption {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 12px;
+  line-height: 1.5;
+}
+/* Tinggi panel 600px seperti desain hanya bila jendela cukup lega; selain itu ikut isi. */
+@media (min-width: 900px) and (min-height: 720px) {
+  .onboarding-panel {
+    min-height: 600px;
+  }
+}
+@media (max-width: 899px) {
+  .onboarding-panel {
+    flex-direction: column;
+    width: min(480px, 100%);
+  }
+  .onboarding-column {
+    flex: none;
+    padding: 32px;
+  }
+  .onboarding-pane {
+    flex: none;
+    padding: 24px 32px;
+    border-left: 0;
+    border-top: 1px solid var(--hairline);
+  }
+  .onboarding-vignette {
+    display: none;
+  }
+}
+@media (max-width: 480px) {
+  .onboarding-column {
+    padding: 24px;
+  }
+  .onboarding-pane {
+    padding: 20px 24px;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .onboarding-panel {
+    animation: onboarding-in 150ms ease-out;
+  }
+}
+@keyframes onboarding-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+/* ---- Account chip di sidebar Dashboard (spec-first-run-signin task E): blok identitas yang
+   menjadi status akun cloud. Seluruh baris <a> ke Connections; state expired pakai titik --warning. ---- */
+.account-chip {
+  text-decoration: none;
+  color: inherit;
+  border-radius: 6px;
+}
+.account-chip:hover {
+  background: var(--surface-hover);
+}
+.account-chip-info {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  flex: 1;
+  min-width: 0;
+}
+.account-chip-avatar {
+  width: 24px;
+  height: 24px;
+  font-size: 11px;
+}
+.account-chip-name {
+  font-size: 13px;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.account-chip-sub {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--text-secondary);
+  font-size: 12px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.account-chip-sub.expired {
+  color: var(--text-secondary);
+}
+.account-chip-dot {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--warning);
+}
+.account-chip-signin {
+  margin-left: auto;
+}
+
+/* ---- spec-design-batch item 1 (desain ui-polish-batch.pen o5ewg): aksi header Theme + state dialog impor ---- */
+.theme-header {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 0 12px 10px;
+}
+.theme-header-btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 0;
+  height: 28px;
+  padding: 0 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 11px;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.theme-header-btn:hover:not(:disabled) {
+  background: var(--surface-hover);
+}
+/* Fokus keyboard: cincin 2 px $accent, offset 0. */
+.theme-header-btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 0;
+}
+.theme-header-btn:disabled {
+  border-color: transparent;
+  background: var(--input);
+  color: var(--text-muted);
+  cursor: default;
+}
+/* Tooltip Import: tampil sesudah 500 ms hover (atau segera saat fokus keyboard). */
+.theme-tip {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 5;
+  padding: 5px 8px;
+  border-radius: 6px;
+  background: #0f0f0f;
+  color: #f2f2f2;
+  font-size: 11px;
+  font-weight: 400;
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    opacity 120ms linear,
+    visibility 0s linear 120ms;
+}
+.theme-header-btn:hover .theme-tip {
+  opacity: 1;
+  visibility: visible;
+  transition-delay: 500ms, 500ms;
+}
+.theme-header-btn:focus-visible .theme-tip {
+  opacity: 1;
+  visibility: visible;
+  transition-delay: 0s;
+}
+.css-import-dialog .code-body {
+  position: relative;
+}
+.css-import-drop {
+  position: absolute;
+  inset: 8px;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border: 1.5px dashed var(--accent);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--accent) 10%, var(--modal));
+  color: var(--text-primary);
+  font-size: 13px;
+  font-weight: 500;
+  pointer-events: none;
+}
+.css-import-hint {
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 32px 16px;
+  text-align: center;
+}
+.css-import-hint strong {
+  color: var(--text-primary);
+  font-size: 13px;
+  font-weight: 600;
+}
+.css-import-hint small {
+  color: var(--text-muted);
+}
+.css-import-banner {
+  display: flex;
+  gap: 10px;
+  margin: 10px 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--danger);
+  border-radius: 8px;
+  background: var(--danger-soft);
+  color: var(--text-secondary);
+  font-size: 11px;
+  line-height: 1.5;
+}
+.css-import-banner > svg {
+  flex: none;
+  margin-top: 2px;
+  color: var(--danger);
+}
+.css-import-banner strong {
+  display: block;
+  margin-bottom: 4px;
+  color: var(--text-primary);
+  font-size: 12px;
+  font-weight: 600;
+}
+.css-import-skips {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0 0 4px;
+  padding: 0;
+  list-style: none;
+}
+.css-import-skips li {
+  display: flex;
+  flex-direction: column;
+}
+.css-import-skips .mono {
+  color: var(--text-primary);
+}
+.css-import-stat.muted {
+  color: var(--text-muted);
+}
+/* Baris sumber yang dilewati di panel kode berkas: fill $danger-soft, gutter $danger. */
+.code-snippet > div.skipped {
+  background: var(--danger-soft);
+  box-shadow: inset 2px 0 0 var(--danger);
+}
+
+/* ---- spec-design-batch item 2 (desain T1eNQ8 + e1lVR): daftar track grid per sumbu + pita di canvas ---- */
+.grid-tracks-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.grid-tracks {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+.grid-tracks-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 24px;
+}
+.grid-tracks-title {
+  color: var(--text-secondary);
+  font-size: 11px;
+  font-weight: 600;
+}
+.grid-tracks-count {
+  flex: 1;
+  color: var(--text-muted);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+.grid-tracks-head .dp-icon-btn {
+  height: 24px;
+  width: 24px;
+}
+/* Daftar bergulir sesudah 8 baris (max-height 252) dengan fade 12 px atas/bawah. */
+.grid-tracks-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-height: 252px;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+  mask-image: linear-gradient(to bottom, transparent 0, #000 12px, #000 calc(100% - 12px), transparent 100%);
+}
+.grid-tracks-list:not(:has(> :nth-child(9))) {
+  mask-image: none;
+}
+.grid-track {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  border-radius: 6px;
+}
+.grid-track.hot {
+  background: var(--surface-hover);
+}
+/* Metrik baris: h 28 · indeks 14 · pemilih jenis 70 · hapus 18 · jarak dalam 6; baris max minmax menjorok 96. */
+.grid-track-main {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 2px 0 4px;
+}
+.grid-track-index {
+  flex: none;
+  width: 14px;
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.grid-track-kind {
+  flex: none;
+  width: 70px;
+  height: 24px;
+  padding: 0 4px;
+  border: 0;
+  border-radius: 5px;
+  background: var(--input);
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 11px;
+}
+.grid-track-kind:focus-visible,
+.grid-track-remove:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 0;
+}
+.grid-track-field {
+  position: relative;
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  height: 24px;
+  padding: 0 6px;
+  border: 1px solid transparent;
+  border-radius: 5px;
+  background: var(--input);
+}
+.grid-track-field:focus-within {
+  border-color: var(--accent);
+}
+.grid-track-field.invalid {
+  border-color: var(--danger);
+}
+.grid-track-input {
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--text-primary);
+  font-size: 11px;
+}
+.grid-track-suffix {
+  flex: none;
+  color: var(--text-muted);
+  font-size: 10px;
+}
+.grid-track-error {
+  position: absolute;
+  top: calc(100% + 2px);
+  left: 0;
+  right: 0;
+  z-index: 2;
+  padding: 3px 6px;
+  border-radius: 4px;
+  background: var(--modal);
+  color: var(--danger);
+  font-size: 10.5px;
+  box-shadow: 0 4px 12px rgb(0 0 0 / 0.2);
+}
+.grid-track-remove {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+.grid-track.hot .grid-track-remove:not(:disabled) {
+  color: var(--text-primary);
+}
+.grid-track-remove:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.grid-track-max {
+  display: flex;
+  padding: 0 26px 0 96px;
+}
+.grid-track-warn {
+  padding: 0 4px 2px 24px;
+  color: var(--warning);
+  font-size: 10.5px;
+  line-height: 1.4;
+}
+.grid-tracks-empty,
+.grid-tracks-mixed {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 6px 4px;
+  color: var(--text-muted);
+  font-size: 11px;
+  line-height: 1.45;
+}
+.grid-tracks-preview {
+  display: block;
+  padding: 4px 6px;
+  border-radius: 5px;
+  background: var(--input);
+  color: var(--text-secondary);
+  font-size: 10.5px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.grid-track-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 4;
+  pointer-events: none;
+}
+.grid-track-band {
+  position: fixed;
+  box-sizing: border-box;
+  border: 1px dashed var(--accent);
+  background: #3b82f610;
+}
+.grid-track-band.hot {
+  border-style: solid;
+  background: #3b82f62e;
+}
+.grid-track-chip {
+  position: absolute;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: 3px;
+  background: var(--modal);
+  color: var(--text-secondary);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  line-height: 16px;
+  white-space: nowrap;
+}
+.grid-track-chip.col {
+  bottom: calc(100% + 4px);
+  left: 50%;
+  transform: translateX(-50%);
+}
+.grid-track-chip.row {
+  top: 50%;
+  right: calc(100% + 4px);
+  transform: translateY(-50%);
+}
+.grid-track-band.hot .grid-track-chip {
+  background: var(--accent);
+  color: #ffffff;
+}
+
+/* ---- spec-design-batch item 3 (desain kT7CL + L9M0S6): aksi entri History + dialog Compare with current ---- */
+/* Aksi entri lama tampil saat di-hover/terfokus (HistoryPanel `hot`); baris pilih fill $accent-soft r 8. */
+.history-entry.hot .history-select.clickable {
+  background: var(--accent-soft);
+}
+.history-actions .btn.ghost {
+  border-color: transparent;
+  background: transparent;
+}
+.history-actions .btn.ghost:hover:not(:disabled) {
+  background: var(--surface-hover);
+}
+/* Dialog 1000 × 680, radius 12; masuk opacity + scale .98 → 1, 160 ms. */
+.modal.compare-dialog {
+  display: flex;
+  flex-direction: column;
+  width: 1000px;
+  height: min(680px, calc(100vh - 32px));
+  padding: 0;
+  overflow: hidden;
+  animation: compare-in 160ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+@keyframes compare-in {
+  from {
+    opacity: 0;
+    transform: scale(0.98);
+  }
+}
+.compare-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 14px 16px;
+  border-bottom: 1px solid var(--border);
+}
+.compare-titles {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+.compare-titles h2 {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+}
+.compare-titles span {
+  overflow: hidden;
+  color: var(--text-secondary);
+  font-size: 12px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.compare-revs {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-muted);
+}
+.compare-rev {
+  height: 22px;
+  padding: 0 8px;
+  border-radius: 6px;
+  background: var(--input);
+  color: var(--text-secondary);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  line-height: 22px;
+}
+.compare-rev.current {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.compare-summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--border);
+  font-size: 12px;
+}
+.compare-count {
+  height: 22px;
+  padding: 0 8px;
+  border-radius: 6px;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 22px;
+  font-variant-numeric: tabular-nums;
+}
+.compare-count.added {
+  background: var(--success-soft);
+  color: var(--success);
+}
+.compare-count.changed {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.compare-count.removed {
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+.compare-across {
+  color: var(--text-secondary);
+}
+.compare-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--text-secondary);
+}
+.compare-body {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+.compare-body.loading {
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+.compare-boards {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 2px;
+  width: 220px;
+  padding: 10px 8px;
+  overflow-y: auto;
+  border-right: 1px solid var(--border);
+}
+.compare-boards-label {
+  padding: 8px 8px 4px;
+  color: var(--text-muted);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+}
+.compare-board-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 30px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+}
+.compare-board-row:hover {
+  background: var(--surface-hover);
+}
+.compare-board-row.active {
+  background: var(--accent-soft);
+}
+.compare-board-row.muted {
+  color: var(--text-secondary);
+}
+.compare-board-row:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+.compare-board-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.compare-board-counts {
+  display: inline-flex;
+  gap: 4px;
+}
+.compare-board-counts .compare-count {
+  height: 18px;
+  padding: 0 5px;
+  font-size: 10px;
+  line-height: 18px;
+}
+.compare-main {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+  padding: 12px 16px;
+  overflow-y: auto;
+}
+.compare-panes {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+.compare-pane {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  margin: 0;
+}
+.compare-pane figcaption {
+  color: var(--text-secondary);
+  font-size: 11px;
+}
+.compare-stage {
+  display: grid;
+  place-items: center;
+  height: 220px;
+  padding: 16px;
+  border-radius: 8px;
+  background: var(--canvas);
+  overflow: hidden;
+}
+.compare-stage.missing {
+  border: 1px dashed var(--border);
+  background: transparent;
+}
+.compare-stage-note {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  color: var(--text-secondary);
+  font-size: 11px;
+  text-align: center;
+}
+.compare-stage-note strong {
+  color: var(--text-primary);
+  font-size: 12px;
+}
+.compare-shot {
+  position: relative;
+  max-width: 100%;
+  max-height: 100%;
+}
+.compare-shot img {
+  display: block;
+  max-width: 100%;
+  max-height: 188px;
+  border-radius: 4px;
+  animation: compare-fade 120ms linear both;
+}
+@keyframes compare-fade {
+  from {
+    opacity: 0;
+  }
+}
+.compare-hl {
+  position: absolute;
+  box-sizing: border-box;
+  border: 1.5px solid;
+  border-radius: 2px;
+  pointer-events: none;
+}
+.compare-hl.added {
+  border-color: var(--success);
+  background: color-mix(in srgb, var(--success) 10%, transparent);
+}
+.compare-hl.changed {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+}
+.compare-skeleton {
+  width: 100%;
+  height: 100%;
+  border-radius: 6px;
+  opacity: 0;
+}
+.compare-skeleton.on {
+  opacity: 1;
+  background: linear-gradient(90deg, #2f2f2f 0%, #3a3a3a 50%, #2f2f2f 100%) 0 0 / 200% 100%;
+  animation: compare-shimmer 1.2s linear infinite;
+}
+@keyframes compare-shimmer {
+  to {
+    background-position: -200% 0;
+  }
+}
+.compare-empty {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 24px;
+  border: 1px dashed var(--border);
+  border-radius: 8px;
+  color: var(--text-secondary);
+  font-size: 12px;
+  text-align: center;
+}
+.compare-empty strong {
+  color: var(--text-primary);
+  font-size: 13px;
+}
+.compare-changes-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 6px;
+  font-size: 12px;
+}
+.compare-changes-head small {
+  color: var(--text-muted);
+}
+.compare-legend {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+  color: var(--text-muted);
+  font-size: 11px;
+}
+.compare-legend i {
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+}
+.compare-legend i.added {
+  background: var(--success);
+}
+.compare-legend i.changed {
+  background: var(--accent);
+}
+.compare-legend i.removed {
+  background: var(--danger);
+}
+.compare-changes ul {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.compare-change {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 28px;
+  padding: 0 8px;
+  border-radius: 6px;
+  font-size: 12px;
+}
+.compare-change:hover {
+  background: var(--surface-hover);
+}
+.compare-change-sign {
+  width: 12px;
+  font-weight: 700;
+  text-align: center;
+}
+.compare-change.added .compare-change-sign {
+  color: var(--success);
+}
+.compare-change.changed .compare-change-sign {
+  color: var(--accent);
+}
+.compare-change.removed .compare-change-sign {
+  color: var(--danger);
+}
+.compare-change-name {
+  max-width: 40%;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.compare-change-type {
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+  font-size: 10px;
+}
+.compare-change-detail {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text-secondary);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.compare-changes-empty {
+  color: var(--text-muted);
+  font-size: 12px;
+}
+.compare-foot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 16px;
+  border-top: 1px solid var(--border);
+}
+.compare-note {
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+/* Reduced motion: dialog dan gambar hanya opacity; shimmer skeleton diam #2F2F2F. */
+@media (prefers-reduced-motion: reduce) {
+  .modal.compare-dialog {
+    animation-name: compare-fade;
+  }
+  .compare-skeleton.on {
+    background: #2f2f2f;
+    animation: none;
+  }
+}
+
+/* Reduced motion: kursor masuk/keluar hanya opacity, 120 ms linear (bukan tanpa animasi); luncur tetap lompat. */
+@keyframes agent-cursor-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes agent-cursor-fade-out {
+  to {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .agent-cursor-body {
+    animation: agent-cursor-fade-in 120ms linear both;
+  }
+  .agent-cursor.exiting {
+    display: block;
+  }
+  .agent-cursor.exiting .agent-cursor-body {
+    animation: agent-cursor-fade-out 120ms linear both;
+  }
+}
+
+/* ---- spec-design-batch item 5 (desain c5NBC): grup CUSTOM strip frame-presets + dialog Custom size ---- */
+.frame-presets-anchor {
+  position: absolute;
+  left: 50%;
+  bottom: 76px;
+  z-index: 5;
+  transform: translateX(-50%);
+}
+.frame-presets-anchor > .frame-presets {
+  position: static;
+  transform: none;
+}
+.frame-preset-custom {
+  position: relative;
+  display: flex;
+}
+.frame-preset-custom > .frame-preset {
+  flex: 1;
+  min-width: 0;
+  padding-right: 24px;
+}
+/* × muncul saat baris di-hover/terfokus (hapus tanpa konfirmasi, toast Undo). */
+.frame-preset-remove {
+  position: absolute;
+  top: 50%;
+  right: 4px;
+  display: grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text-muted);
+  opacity: 0;
+  transform: translateY(-50%);
+  cursor: pointer;
+}
+.frame-preset-custom:hover .frame-preset-remove,
+.frame-preset-remove:focus-visible {
+  opacity: 1;
+}
+.frame-preset-remove:hover {
+  color: var(--text-primary);
+  background: var(--surface-hover);
+}
+.frame-preset-new {
+  justify-content: flex-start;
+  align-items: center;
+  gap: 6px;
+  color: var(--accent);
+}
+/* Dialog 8 px di atas strip, di tengahnya; masuk opacity + translateY 4 → 0, 150 ms. */
+.custom-size-dialog {
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + 8px);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: 260px;
+  padding: 14px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--modal);
+  box-shadow: 0 16px 40px #00000040;
+  transform: translateX(-50%);
+  animation: custom-size-in 150ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+@keyframes custom-size-in {
+  from {
+    opacity: 0;
+    translate: 0 4px;
+  }
+}
+.custom-size-title {
+  font-size: 13px;
+  font-weight: 600;
+}
+.custom-size-name,
+.custom-size-field {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 8px;
+  border: 1px solid transparent;
+  border-radius: 5px;
+  background: var(--input);
+  font-size: 12px;
+}
+.custom-size-name:focus-within,
+.custom-size-field:focus-within {
+  border-color: var(--accent);
+}
+.custom-size-field.invalid {
+  border-color: var(--danger);
+}
+.custom-size-name > span,
+.custom-size-field > span,
+.custom-size-field > small {
+  flex: none;
+  color: var(--text-muted);
+  font-size: 11px;
+}
+.custom-size-name input,
+.custom-size-field input {
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 12px;
+}
+.custom-size-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.custom-size-row > .custom-size-field {
+  flex: 1;
+  min-width: 0;
+}
+.custom-size-hint {
+  color: var(--text-muted);
+  font-size: 11px;
+}
+.custom-size-error {
+  color: var(--danger);
+  font-size: 11px;
+}
+.custom-size-save {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+.custom-size-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .custom-size-dialog {
+    animation-name: compare-fade;
+  }
+}
+
+/* ---- OTP sign-in (spec-signin-otp-choice): satu input asli tak terlihat di atas enam kotak.
+   Kotak gate 44×52, compact 36×40, gap 8px dan pemisah 3·3. Shake dimatikan oleh reduced-motion. ---- */
+.otp-input {
+  position: relative;
+  width: max-content;
+  max-width: 100%;
+}
+.otp-input input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  border: 0;
+  padding: 0;
+  cursor: text;
+}
+.otp-input input:disabled {
+  cursor: default;
+}
+.otp-boxes {
+  display: flex;
+  gap: 8px;
+  pointer-events: none;
+}
+.otp-box {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 52px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--input);
+  color: var(--text-primary);
+  font: 600 22px/1 var(--font-mono);
+  transition: border-color 120ms ease, background 120ms ease, color 150ms ease, opacity 120ms ease;
+}
+.otp-box.split {
+  margin-right: 8px;
+}
+.otp-input:focus-within .otp-box {
+  border-color: var(--accent);
+}
+.otp-input.error .otp-box {
+  border: 1.5px solid var(--danger);
+  background: var(--danger-soft);
+  color: var(--danger);
+  animation: otp-shake 180ms ease;
+}
+.otp-input.success .otp-box {
+  border-color: var(--success);
+  background: var(--success-soft);
+  color: var(--success);
+}
+.otp-input.verifying .otp-boxes {
+  opacity: 0.6;
+}
+.otp-input.disabled .otp-box {
+  opacity: 0.55;
+}
+.otp-input.compact .otp-box {
+  width: 36px;
+  height: 40px;
+  border-radius: 7px;
+  font-size: 18px;
+}
+@keyframes otp-shake {
+  0%, 100% { transform: translateX(0); }
+  25% { transform: translateX(-6px); }
+  75% { transform: translateX(6px); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .otp-input.error .otp-box { animation: none; }
+}
+/* Text button 28px (label 12px) — aksi sekunder method email. */
+.text-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 28px;
+  padding: 0 4px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--accent);
+  font: 500 12px var(--font-ui);
+  cursor: pointer;
+}
+.text-btn:hover:not(:disabled) {
+  background: var(--accent-soft);
+}
+.text-btn:disabled {
+  color: var(--text-muted);
+  cursor: default;
+  opacity: 0.45;
+}
+.onboarding-email-hintrow {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+.onboarding-email-hintrow .onboarding-hint {
+  flex: 1;
+}
+.onboarding-email-hintrow .text-btn {
+  flex: none;
+  margin-top: -4px;
+}
+.onboarding-otp-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 28px;
+}
+.onboarding-otp-expiry {
+  color: var(--text-muted);
+  font-size: 12px;
+}
+.onboarding-otp-expiry.warning {
+  color: var(--warning);
+}
+.onboarding-otp-expiry.danger {
+  color: var(--danger);
+}
+.onboarding-text-link {
+  align-self: flex-start;
+}
+/* Consent login web (AD-C10): Cancel + Allow berdampingan sama lebar; App ID (URL CIMD) boleh patah. */
+.onboarding-consent-actions {
+  display: flex;
+  gap: 10px;
+}
+.onboarding-consent-actions .onboarding-btn {
+  flex: 1;
+  width: auto;
+}
+.onboarding-consent-id {
+  overflow-wrap: anywhere;
+}
+/* Halaman MCP login web (amandemen AD-C10): URL + tab klien 3×2 (pola .segmented) di atas satu panel.
+   Konten rata atas supaya judul/URL/tab tidak bergeser saat tinggi panel berubah antar tab. */
+.onboarding-mcp .onboarding-content {
+  justify-content: flex-start;
+}
+/* Kolom sedikit lebih lebar dari gate (420px) supaya label tab ("Claude Code") dan perintah tidak terpotong. */
+@media (min-width: 900px) {
+  .onboarding-mcp .onboarding-column {
+    flex-basis: 460px;
+  }
+}
+.mcp-url {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.mcp-tabs {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 2px;
+  padding: 3px;
+  border-radius: 8px;
+  background: var(--input);
+}
+.mcp-tab {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  height: 30px;
+  padding: 0 8px;
+  border-radius: 6px;
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 500;
+}
+.mcp-tab:hover {
+  color: var(--text-primary);
+}
+.mcp-tab.active {
+  background: var(--surface-hover);
+  color: var(--text-primary);
+}
+.mcp-tab:focus-visible {
+  outline-offset: -2px;
+}
+.mcp-tab-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.conn-install-icon.mcp-tab-logo {
+  width: 16px;
+  height: 16px;
+  border-radius: 0;
+  background: none;
+}
+.mcp-tab-logo .conn-logo {
+  width: 16px;
+  height: 16px;
+}
+.mcp-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.mcp-panel[hidden] {
+  display: none;
+}
+.mcp-note {
+  padding: 12px;
+}
+.onboarding-note-icon.mcp-note-icon {
+  color: var(--text-muted);
+}
+/* Layar sempit: grid tab 2×3 supaya label tetap utuh. */
+@media (max-width: 480px) {
+  .mcp-tabs {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* Compact OTP di kartu Connections: expiry duduk di kanan baris kode; aksi dibungkus rapat. */
+.cloud-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.cloud-otp-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.cloud-otp-expiry {
+  margin-left: auto;
+  color: var(--text-muted);
+  font-size: 11px;
+  white-space: nowrap;
+}
+.cloud-otp-expiry.warning {
+  color: var(--warning);
+}
+.cloud-otp-expiry.danger {
+  color: var(--danger);
+}
+.cloud-email {
+  flex-wrap: wrap;
+}
+.cloud-email .text-btn {
+  flex-basis: 100%;
+  justify-content: flex-start;
+}
+
+/* ---- Indikator "agent is working" berbasis mutasi (spec-agent-working-indicator) ----
+   Garis 1px statis (spec-agent-scan-build), hanya di board tanpa outline kehadiran sesi itu; seluruh lapisan induk pointer-events:none. Warna sesi sama dengan kursor agen. */
+.agent-working {
+  --who: var(--agent);
+}
+.agent-working.codex {
+  --who: var(--codex);
+}
+.agent-working.lakar {
+  --who: var(--agent-lakar);
+}
+.agent-working.violet {
+  --who: var(--agent-violet);
+}
+.agent-working.emerald {
+  --who: var(--agent-emerald);
+}
+.agent-working.pink {
+  --who: var(--agent-pink);
+}
+.agent-working-board,
+.agent-working-node {
+  position: absolute;
+  box-sizing: border-box;
+  border: 1px dashed var(--who);
+  pointer-events: none;
+}
+.agent-working-board {
+  border-radius: 5px;
+}
+.agent-working-node {
+  background: color-mix(in srgb, var(--who) 4%, transparent);
+}
+
+/* Seksi Animation inspector (spec-animation-inspector): row ringkas 28px, editor keyframes bersarang ringan. */
+.anim-motion-row {
+  display: flex;
+}
+.anim-motion-toggle {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  width: 100%;
+  height: 28px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 5px;
+  background: var(--input);
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+.anim-motion-toggle:hover {
+  color: var(--text-primary);
+}
+.anim-motion-toggle span {
+  flex: 1;
+  text-align: left;
+}
+.anim-motion-toggle strong {
+  color: var(--text-muted);
+  font-size: 11px;
+  font-weight: 500;
+}
+.anim-motion-toggle[aria-pressed='true'] svg {
+  color: var(--accent);
+}
+.anim-note,
+.anim-warning,
+.anim-error,
+.anim-empty {
+  padding: 6px 8px;
+  border-radius: 5px;
+  font-size: 11px;
+  line-height: 1.4;
+}
+.anim-note {
+  background: var(--surface-hover);
+  color: var(--text-secondary);
+}
+.anim-warning {
+  background: var(--warning-soft, var(--surface-hover));
+  color: var(--warning, var(--text-secondary));
+}
+.anim-error {
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+.anim-empty {
+  color: var(--text-muted);
+}
+.anim-row {
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  overflow: hidden;
+}
+.anim-row-head {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  padding-right: 2px;
+}
+.anim-row-toggle {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  height: 30px;
+  padding: 0 4px 0 8px;
+  border: 0;
+  background: transparent;
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+  text-align: left;
+}
+.anim-row-toggle > svg {
+  flex: none;
+  color: var(--text-muted);
+  transition: transform 120ms ease;
+  transform: rotate(-90deg);
+}
+.anim-row.open .anim-row-toggle > svg,
+.anim-subtoggle[aria-expanded='true'] > svg {
+  transform: rotate(0deg);
+}
+.anim-row-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.anim-row-meta {
+  margin-left: auto;
+  flex: none;
+  color: var(--text-muted);
+  font-size: 10px;
+  white-space: nowrap;
+}
+.anim-row-body {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px;
+  border-top: 1px solid var(--border);
+  background: color-mix(in srgb, var(--surface-hover) 35%, transparent);
+}
+.anim-grid,
+.anim-step-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+.anim-select,
+.anim-field {
+  width: 100%;
+}
+.anim-field.anim-mono input {
+  font-family: var(--font-mono);
+  font-size: 11px;
+}
+.anim-keyframes {
+  margin-top: 4px;
+  border-top: 1px solid var(--border);
+  padding-top: 6px;
+}
+.anim-keyframes-head {
+  display: flex;
+  align-items: center;
+  min-height: 26px;
+}
+.anim-subtoggle {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  height: 26px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.anim-subtoggle > svg {
+  color: var(--text-muted);
+  transition: transform 120ms ease;
+  transform: rotate(-90deg);
+}
+.anim-count {
+  margin-left: auto;
+  color: var(--text-muted);
+  font-weight: 400;
+}
+.anim-keyframes-body {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.anim-key-row {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  border-radius: 5px;
+}
+.anim-key-row.active {
+  background: var(--surface-hover);
+}
+.anim-key-name {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  height: 28px;
+  padding: 0 4px 0 8px;
+  border: 0;
+  background: transparent;
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+  text-align: left;
+}
+.anim-key-name > span:first-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.anim-key-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 4px;
+  padding: 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+.anim-key-edit-head {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 6px;
+  align-items: center;
+}
+.anim-key-edit-head .dp-header-btn {
+  display: inline-flex;
+  gap: 3px;
+  width: auto;
+  height: 28px;
+  margin: 0;
+  padding: 0 7px;
+  font-size: 11px;
+}
+.anim-step {
+  padding: 6px;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+}
+.anim-step-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 22px;
+  margin-bottom: 4px;
+  color: var(--text-secondary);
+  font-size: 11px;
+  font-weight: 500;
+}
+
+/* Node bebas (v20, paritas Figma): shape langsung di kanvas — tanpa latar/bayangan board, tidak di-clip. */
+.board.free-root {
+  background: transparent;
+  box-shadow: none;
+}
+.board-live.free {
+  overflow: visible;
+}
+.canvas:not(.hand) .board.free-root:hover,
+.board.free-root.selected {
+  outline: none;
+}
+
+/* Panel preset Frame di sidebar kanan selama tool Frame aktif (paritas Figma): judul "Frame", grup bisa dilipat,
+   baris nama + ukuran selebar panel; dialog Custom size tampil inline di bawah grup Custom. */
+.frame-presets-panel {
+  padding: 12px 8px;
+}
+.frame-presets-panel-title {
+  padding: 0 8px 8px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+.frame-presets-panel .frame-presets {
+  position: static;
+  transform: none;
+  flex-direction: column;
+  gap: 6px;
+  max-height: none;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+  overflow: visible;
+}
+.frame-presets-panel .frame-presets-group {
+  min-width: 0;
+}
+.frame-presets-panel .frame-presets-label {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  width: 100%;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: 5px;
+  background: none;
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0;
+  text-transform: capitalize;
+  text-align: left;
+  cursor: pointer;
+}
+.frame-presets-panel .frame-presets-label:hover {
+  background: var(--surface-hover);
+}
+.frame-presets-panel .frame-presets-group.custom .frame-presets-label {
+  padding-left: 24px;
+  cursor: default;
+}
+.frame-presets-panel .frame-preset {
+  padding: 6px 8px 6px 24px;
+  color: var(--text-primary);
+}
+.frame-presets-panel .frame-preset:hover {
+  background: var(--surface-hover);
+}
+.frame-presets-panel .custom-size-dialog {
+  position: static;
+  width: auto;
+  margin: 4px 8px 0;
+  transform: none;
+  box-shadow: none;
+}
+
+/* Zona tarik sepanjang sisi seleksi (paritas Figma): 8 px transparan berpusat di garis; handle tetap di atasnya. */
+.selection > .edge {
+  position: absolute;
+  pointer-events: auto;
+}
+.selection > .edge.n,
+.selection > .edge.s {
+  left: 0;
+  right: 0;
+  height: 8px;
+}
+.selection > .edge.n {
+  top: -4px;
+}
+.selection > .edge.s {
+  bottom: -4px;
+}
+.selection > .edge.e,
+.selection > .edge.w {
+  top: 0;
+  bottom: 0;
+  width: 8px;
+}
+.selection > .edge.w {
+  left: -4px;
+}
+.selection > .edge.e {
+  right: -4px;
+}
+
+/* Color picker kustom (paritas Figma): popover di kiri sidebar kanan, tidak menutupi kontrol panel. */
+.dp-swatch.open i {
+  box-shadow: 0 0 0 2px var(--accent);
+}
+.color-picker {
+  position: fixed;
+  z-index: 70;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 0 0 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--modal, var(--surface));
+  box-shadow: 0 12px 32px #00000038;
+  color: var(--text-primary);
+  font-size: 11px;
+  user-select: none;
+}
+.color-picker-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 36px;
+  padding: 0 8px 0 12px;
+  border-bottom: 1px solid var(--border);
+  font-weight: 600;
+}
+.color-picker-close {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border: 0;
+  border-radius: 5px;
+  background: none;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+.color-picker-close:hover {
+  background: var(--surface-hover);
+  color: var(--text-primary);
+}
+.color-picker-sv {
+  position: relative;
+  height: 160px;
+  margin: 0 12px;
+  border-radius: 4px;
+  background-image: linear-gradient(to top, #000, transparent), linear-gradient(to right, #fff, transparent) !important;
+  background-blend-mode: normal;
+  cursor: crosshair;
+  touch-action: none;
+}
+.color-picker-sv::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 4px;
+  box-shadow: inset 0 0 0 1px #0000001a;
+}
+.color-picker-thumb {
+  position: absolute;
+  width: 12px;
+  height: 12px;
+  margin: -6px 0 0 -6px;
+  border: 2px solid #fff;
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px #00000040, 0 1px 3px #00000040;
+  pointer-events: none;
+}
+.color-picker-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 12px;
+}
+.color-picker-eye {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 24px;
+  height: 24px;
+  border: 0;
+  border-radius: 5px;
+  background: none;
+  color: var(--text-primary);
+  cursor: pointer;
+}
+.color-picker-eye:hover {
+  background: var(--surface-hover);
+}
+.color-picker-sliders {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 8px;
+}
+.color-picker-hue,
+.color-picker-alpha {
+  position: relative;
+  height: 12px;
+  border-radius: 6px;
+  cursor: pointer;
+  touch-action: none;
+}
+.color-picker-hue {
+  background: linear-gradient(to right, #f00, #ff0, #0f0, #0ff, #00f, #f0f, #f00);
+}
+.color-picker-alpha {
+  background: repeating-conic-gradient(#d4d4d4 0 25%, #fff 0 50%) 0 0 / 8px 8px;
+}
+.color-picker-alpha > span {
+  position: absolute;
+  inset: 0;
+  border-radius: 6px;
+}
+.color-picker-knob {
+  position: absolute;
+  top: 50%;
+  width: 14px;
+  height: 14px;
+  margin: -7px 0 0 -7px;
+  border: 2px solid #fff;
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px #00000040, 0 1px 3px #00000040;
+  pointer-events: none;
+}
+.color-picker-fields {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: 28px;
+  margin: 0 12px;
+  padding: 0 8px;
+  border-radius: 5px;
+  background: var(--surface-input, var(--surface-hover));
+}
+.color-picker-mode {
+  flex: none;
+  padding-right: 6px;
+  border-right: 1px solid var(--border);
+  color: var(--text-secondary);
+}
+.color-picker-hex,
+.color-picker-pct {
+  min-width: 0;
+  height: 100%;
+  border: 0;
+  background: none;
+  color: var(--text-primary);
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+  outline: none;
+}
+.color-picker-hex {
+  flex: 1;
+  padding-left: 6px;
+  text-transform: uppercase;
+}
+.color-picker-pct {
+  width: 30px;
+  text-align: right;
+}
+.color-picker-unit {
+  color: var(--text-secondary);
+}
+.color-picker-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.color-picker .dp-segmented,
+.color-picker .paint-stops,
+.color-picker .paint-angle {
+  margin: 0 12px;
+}
+.paint-stops {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.paint-stop {
+  border-radius: 5px;
+}
+.paint-stop.selected {
+  background: var(--accent-soft);
+}
+
+/* ---- Manajer Variables (paritas Figma "Local variables"): Collections/Groups kiri, tabel per group kanan ---- */
+.theme-header {
+  flex-wrap: wrap;
+}
+.theme-header .theme-vars-btn {
+  flex: 1 1 100%;
+}
+.vars-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: var(--scrim);
+}
+.vars-modal {
+  display: grid;
+  grid-template-columns: 220px minmax(0, 1fr);
+  width: min(960px, 100%);
+  height: min(620px, 100%);
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--modal);
+  box-shadow: 0 24px 60px #00000059;
+  color: var(--text-primary);
+  font-size: 12px;
+}
+.vars-side {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 10px 8px;
+  border-right: 1px solid var(--border);
+}
+.vars-side-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 28px;
+  padding: 0 4px 0 8px;
+  color: var(--text-secondary);
+  font-size: 11px;
+  font-weight: 600;
+}
+.vars-side-head:not(:first-child) {
+  margin-top: 10px;
+}
+.vars-list {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.vars-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  height: 28px;
+  padding: 0 8px 0 16px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-primary);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.vars-item span:first-child {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.vars-item:hover {
+  background: var(--surface-hover);
+}
+.vars-item.active {
+  background: var(--accent-soft);
+  font-weight: 500;
+}
+.vars-count {
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+.vars-empty-side {
+  padding: 4px 16px;
+  color: var(--text-muted);
+}
+.vars-list .theme-input,
+.vars-head .theme-input,
+.vars-table .theme-input {
+  width: 100%;
+  height: 26px;
+}
+.vars-main {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+.vars-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 48px;
+  padding: 0 10px 0 16px;
+  border-bottom: 1px solid var(--border);
+}
+.vars-head h2 {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  font-size: 13px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.vars-search {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 180px;
+  height: 28px;
+  padding: 0 8px;
+  border-radius: 6px;
+  background: var(--input);
+  color: var(--text-muted);
+}
+.vars-search input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--text-primary);
+  font: inherit;
+}
+.vars-btn,
+.vars-create {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--text-primary);
+  font: inherit;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.vars-btn:hover:not(:disabled),
+.vars-create:hover:not(:disabled) {
+  background: var(--surface-hover);
+}
+.vars-create {
+  border-color: transparent;
+  background: transparent;
+  color: var(--text-secondary);
+}
+.vars-icon-btn {
+  display: inline-grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+.vars-icon-btn:hover:not(:disabled) {
+  background: var(--surface-hover);
+  color: var(--text-primary);
+}
+.vars-btn:disabled,
+.vars-create:disabled,
+.vars-icon-btn:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.vars-menu-anchor {
+  position: relative;
+}
+.vars-menu {
+  position: absolute;
+  top: calc(100% + 4px);
+  right: 0;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  min-width: 200px;
+  padding: 4px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--modal);
+  box-shadow: 0 12px 32px #00000040;
+}
+.vars-menu-anchor.up .vars-menu {
+  top: auto;
+  right: auto;
+  bottom: calc(100% + 4px);
+  left: 0;
+}
+.vars-menu button {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 8px;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-primary);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.vars-menu button:hover {
+  background: var(--surface-hover);
+}
+.vars-menu small {
+  flex-basis: 100%;
+  color: var(--text-muted);
+  font-size: 11px;
+}
+.vars-table-wrap {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+.vars-table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+}
+.vars-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  height: 32px;
+  padding: 0 8px;
+  border-bottom: 1px solid var(--border);
+  background: var(--modal);
+  color: var(--text-secondary);
+  font-size: 11px;
+  font-weight: 500;
+  text-align: left;
+}
+.vars-table th.vars-name-col,
+.vars-table td.vars-name-col {
+  width: 38%;
+  padding-left: 16px;
+}
+.vars-table .vars-add-col {
+  width: 40px;
+  text-align: center;
+}
+.vars-mode {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: default;
+}
+.vars-group-row th {
+  height: 32px;
+  padding: 10px 16px 2px;
+  color: var(--text-secondary);
+  font-size: 11px;
+  font-weight: 600;
+  text-align: left;
+}
+.vars-row td {
+  height: 36px;
+  padding: 0 8px;
+  border-bottom: 1px solid var(--hairline, var(--border));
+}
+.vars-row:hover td {
+  background: var(--surface-hover);
+}
+.vars-cell-inner {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.vars-cell-inner .theme-input {
+  flex: 1;
+  min-width: 0;
+}
+.vars-type {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 4px;
+  background: var(--input);
+  color: var(--text-secondary);
+}
+.vars-name,
+.vars-value {
+  min-width: 0;
+  overflow: hidden;
+  padding: 2px 4px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text-primary);
+  font: inherit;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: text;
+}
+.vars-value:hover:not(:disabled),
+.vars-name:hover:not(:disabled) {
+  background: var(--input);
+}
+.vars-cell.inherited .vars-value {
+  color: var(--text-muted);
+}
+.vars-delete {
+  opacity: 0;
+}
+.vars-row:hover .vars-delete,
+.vars-delete:focus-visible {
+  opacity: 1;
+}
+.vars-empty {
+  padding: 32px 16px;
+  color: var(--text-muted);
+  text-align: center;
+}
+.vars-foot {
+  display: flex;
+  align-items: center;
+  height: 44px;
+  padding: 0 8px;
+  border-top: 1px solid var(--border);
+}
+
+/* ---- Panel kanan ringkas (paritas Figma UI3): kontrol 24 px, teks 11 px, jarak baris 6 px, padding seksi 12 px ----
+   Ditaruh di akhir agar menimpa ukuran 28 px lama tanpa mengubah struktur; hanya berlaku di dalam .panel-body. */
+.panel-body {
+  font-size: 11px;
+}
+.panel-body .design-panel .selection-header,
+.panel-body .selection-header {
+  gap: 8px;
+  padding: 8px 12px;
+}
+.panel-body .type-badge {
+  width: 24px;
+  height: 24px;
+}
+.panel-body .dp-group {
+  gap: 6px;
+  padding: 6px 12px 12px;
+}
+.panel-body .dp-group.empty {
+  padding-bottom: 6px;
+}
+.panel-body .dp-group-header {
+  min-height: 28px;
+}
+.panel-body .dp-group-header h3 {
+  font-size: 11px;
+  font-weight: 600;
+}
+.panel-body .dp-field,
+.panel-body .dp-select,
+.panel-body .dp-tokenfield,
+.panel-body .dp-paint-box,
+.panel-body .dp-paint-op,
+.panel-body .dp-seg {
+  height: 24px;
+  font-size: 11px;
+}
+.panel-body .dp-field,
+.panel-body .dp-select {
+  gap: 6px;
+  padding: 0 6px;
+}
+.panel-body .dp-field-value,
+.panel-body .dp-inline,
+.panel-body .dp-select .select-trigger,
+.panel-body .dp-paint-value {
+  font-size: 11px;
+}
+/* Figma menampilkan hex/opacity dengan font UI, bukan monospace. */
+.panel-body .dp-paint-value,
+.panel-body .dp-paint-value .dp-inline,
+.panel-body .dp-paint-op,
+.panel-body .dp-paint-op .dp-inline {
+  font-family: var(--font-ui);
+}
+.panel-body .dp-paint-op {
+  width: 48px;
+}
+.panel-body .dp-icon-btn {
+  width: 24px;
+  height: 24px;
+  border-radius: 4px;
+}
+.panel-body .dp-icon-btn.boxed {
+  width: 24px;
+}
+.panel-body .segmented {
+  padding: 2px;
+  border-radius: 6px;
+}
+.panel-body .segment {
+  height: 20px;
+  border-radius: 4px;
+  font-size: 11px;
+}
+.panel-body .dp-seg {
+  padding: 2px;
+}
+.panel-body .dp-section-head {
+  height: 32px;
+}
+.panel-body .dp-section-toggle {
+  padding-left: 12px;
+  font-size: 11px;
+}
+.panel-body .theme-header {
+  gap: 6px;
+  padding: 0 12px 8px;
+}
+.panel-body .theme-header-btn {
+  height: 24px;
+}
+.panel-body .dp-swatch {
+  width: 14px;
+  height: 14px;
+}
+.panel-body .anim-motion-toggle {
+  height: 24px;
+  padding: 0 6px;
+  font-size: 11px;
+}
+/* Dua aksi sekunder Theme berbagi satu baris di bawah "Open variables". */
+.panel-body .theme-header .theme-header-btn:not(.theme-vars-btn) {
+  flex: 1 1 0;
+  padding: 0 6px;
+}
+.panel-body .export-preset .export-suffix,
+.panel-body .export-dest-row > .input,
+.panel-body .export-dest-input {
+  height: 24px;
+  font-size: 11px;
+}
+.panel-body .export-dest-input .input {
+  height: 22px;
+}
+
+/* ---- Panel kanan paritas Figma UI3: setiap baris = grid [field | field | ikon 24 px], jarak 8 px, kiri 16 px ----
+   Elemen tunggal melebar dua kolom field (kecuali .dp-half), tombol ikon selalu di kolom ketiga sehingga semua
+   field dan ikon lurus vertikal antar-seksi. Baris dengan banyak kontrol (shadow, stroke) tetap flex. */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+.panel-body .selection-header {
+  min-height: 48px;
+  padding: 8px 8px 8px 16px;
+}
+.panel-body .selection-info strong {
+  font-size: 12px;
+  font-weight: 600;
+}
+.panel-body .selection-info.component strong {
+  color: var(--component);
+}
+.panel-body .dp-group {
+  gap: 8px;
+  padding: 4px 8px 12px 16px;
+}
+.panel-body .dp-group.empty {
+  padding-bottom: 4px;
+}
+.panel-body .dp-group-header {
+  min-height: 36px;
+  margin-bottom: -4px;
+}
+.panel-body .dp-group-header .dp-header-btn,
+.panel-body .dp-group-header > .dp-icon-btn {
+  width: 24px;
+  height: 24px;
+  margin: 0;
+}
+.design-panel .dp-group .dp-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 24px;
+  column-gap: 8px;
+  align-items: center;
+}
+.design-panel .dp-group .dp-row > :only-child:not(.dp-half),
+.design-panel .dp-group .dp-row > .dp-seg,
+.design-panel .dp-group .dp-row > .dp-pad4,
+.design-panel .dp-group .dp-row > .dp-corners {
+  grid-column: 1 / 3;
+}
+.design-panel .dp-group .dp-row > .dp-icon-btn {
+  grid-column: 3;
+  justify-self: center;
+}
+.design-panel .dp-group .dp-row:has(> :nth-child(3):not(.dp-icon-btn)),
+.design-panel .dp-group .dp-row:has(> .dp-icon-btn + .dp-icon-btn) {
+  display: flex;
+}
+.design-panel .dp-pad4,
+.design-panel .dp-corners {
+  gap: 8px;
+}
+/* Align: dua kelompok tombol bersambung (Figma), "···" di kolom ikon. */
+.design-panel .dp-align-bar .dp-align-more {
+  display: grid;
+}
+.dp-align-group {
+  display: flex;
+  height: 24px;
+  border-radius: 5px;
+  background: var(--input);
+  overflow: hidden;
+}
+.dp-align-group > .dp-icon-btn {
+  flex: 1 1 0;
+  width: auto;
+  height: 24px;
+  border-radius: 0;
+}
+/* Kotak alignment auto layout memenuhi kolom pertama (Figma). */
+.design-panel .dp-auto-grid {
+  align-items: start;
+}
+.design-panel .dp-auto-grid .dp-agrid {
+  width: 100%;
+  height: 72px;
+}
+.design-panel .dp-auto-grid .dp-col {
+  gap: 8px;
+}
+/* Paint row: pegangan drag di padding kiri (muncul saat hover), opacity dan "−" sejajar kolom ikon. */
+.panel-body .dp-paint {
+  position: relative;
+  gap: 8px;
+}
+.panel-body .dp-grip {
+  position: absolute;
+  left: -14px;
+  margin: 0;
+}
+.panel-body .dp-paint > .dp-icon-btn {
+  width: 24px;
+}
+.panel-body .dp-section-toggle {
+  padding-left: 12px;
+}
+/* Color picker paritas Figma: tab judul, ikon jenis paint, "On this page". */
+.color-picker-tab {
+  padding: 3px 8px;
+  border-radius: 5px;
+  background: var(--surface-hover);
+  color: var(--text-primary);
+  font-size: 11px;
+  font-weight: 600;
+}
+.color-picker .paint-types {
+  justify-content: flex-start;
+  width: max-content;
+  margin: 0 12px;
+  background: transparent;
+}
+.color-picker .paint-types .dp-seg-item {
+  flex: none;
+  width: 28px;
+  height: 24px;
+}
+.color-picker .paint-types .dp-seg-item.active {
+  background: var(--surface-hover);
+  color: var(--text-primary);
+}
+.color-picker-doc {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+}
+.color-picker-doc-label {
+  color: var(--text-secondary);
+  font-size: 11px;
+  font-weight: 500;
+}
+.color-picker-swatches {
+  display: grid;
+  grid-template-columns: repeat(8, 1fr);
+  gap: 6px;
+}
+.color-picker-swatch {
+  aspect-ratio: 1;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: repeating-conic-gradient(#d4d4d4 0 25%, #fff 0 50%) 50% / 8px 8px;
+  cursor: pointer;
+  overflow: hidden;
+}
+.color-picker-swatch i {
+  display: block;
+  width: 100%;
+  height: 100%;
+  box-shadow: inset 0 0 0 1px #0000001f;
+}
+.color-picker-swatch.active,
+.color-picker-swatch:hover {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.color-picker .color-picker-doc {
+  margin: 0 12px;
+}
+/* Mata/gembok baris Layers (paritas Figma): muncul saat hover; tetap tampil bila layer tersembunyi/terkunci. */
+.layer-state {
+  display: flex;
+  gap: 2px;
+  margin-left: auto;
+  flex: none;
+}
+.layer-tag + .layer-state,
+.layer-agent-dot + .layer-state {
+  margin-left: 4px;
+}
+.layer-state-btn {
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text-muted);
+  visibility: hidden;
+}
+.layer-state-btn:hover {
+  background: var(--surface-hover);
+  color: var(--text-primary);
+}
+.layer-row:hover .layer-state-btn,
+.layer-state-btn.on,
+.layer-state-btn:focus-visible {
+  visibility: visible;
+}
+.layer-row.is-hidden > .layer-label,
+.layer-row.is-hidden > .type-icon {
+  opacity: 0.45;
+}
+/* Zona putar di luar sudut seleksi (paritas Figma): 14px, menempel ke sudut di sisi luar; kursor panah melengkung. */
+.selection .rotate-zone {
+  position: absolute;
+  width: 14px;
+  height: 14px;
+  pointer-events: auto;
+  cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24'%3E%3Cpath d='M6 15a8 8 0 0 1 9-9' fill='none' stroke='white' stroke-width='4' stroke-linecap='round'/%3E%3Cpath d='M6 15a8 8 0 0 1 9-9' fill='none' stroke='black' stroke-width='1.6' stroke-linecap='round'/%3E%3Cpath d='M13 3l3 3-3 3M3 13l3 3 3-3' fill='none' stroke='black' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") 12 12, alias;
+}
+.selection .rotate-zone.nw {
+  left: -16px;
+  top: -16px;
+}
+.selection .rotate-zone.ne {
+  left: calc(100% + 2px);
+  top: -16px;
+}
+.selection .rotate-zone.se {
+  left: calc(100% + 2px);
+  top: calc(100% + 2px);
+}
+.selection .rotate-zone.sw {
+  left: -16px;
+  top: calc(100% + 2px);
+}
+/* Quick actions (⌘/, paritas Figma): input di atas, daftar hasil berkelompok, item aktif disorot. */
+.modal.quick-actions {
+  width: 520px;
+  padding: 8px;
+  align-self: flex-start;
+  margin-top: 12vh;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+.quick-input {
+  width: 100%;
+  height: 36px;
+  padding: 0 10px;
+  border: 0;
+  border-bottom: 1px solid var(--border);
+  background: transparent;
+  color: var(--text-primary);
+  font-size: 13px;
+  outline: none;
+}
+.quick-list {
+  max-height: 360px;
+  overflow-y: auto;
+  padding-top: 4px;
+}
+.quick-group {
+  padding: 8px 10px 4px;
+  font-size: 11px;
+  color: var(--text-muted);
+}
+.quick-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 30px;
+  padding: 0 10px;
+  border-radius: 6px;
+  font-size: 12px;
+  color: var(--text-primary);
+  cursor: default;
+}
+.quick-item.active {
+  background: var(--accent);
+  color: #fff;
+}
+.quick-item.disabled {
+  opacity: 0.45;
+}
+.quick-label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.quick-hint {
+  flex: none;
+  font-size: 11px;
+  opacity: 0.7;
+}
+.quick-empty {
+  padding: 16px 10px;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+/* ---- Daftar peer ("+N"), penanda pengikut, dan titik peer di panel Layers. ---- */
+.peer-list {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 40;
+  width: 288px;
+  max-width: calc(100vw - 24px);
+  max-height: 320px;
+  overflow-y: auto;
+  padding: 6px;
+  border-radius: 9px;
+  border: 1px solid var(--border);
+  background: var(--modal);
+  box-shadow: 0 12px 32px #00000052;
+}
+.peer-list-head {
+  padding: 4px 6px 6px;
+  color: var(--text-secondary);
+  font-size: 11px;
+  font-weight: 600;
+}
+.peer-list ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.peer-list-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px;
+  border-radius: 6px;
+}
+.peer-list-row:hover {
+  background: var(--surface-hover);
+}
+.peer-list-row .peer-chip {
+  flex: none;
+  box-shadow: none;
+}
+.peer-list-text {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  flex-direction: column;
+  gap: 1px;
+}
+.peer-list-name {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  overflow: hidden;
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.peer-list-badge {
+  padding: 0 4px;
+  border-radius: 3px;
+  background: var(--surface-hover);
+  color: var(--text-secondary);
+  font-size: 10px;
+  font-weight: 600;
+}
+.peer-list-meta {
+  overflow: hidden;
+  color: var(--text-secondary);
+  font-size: 11px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.peer-list-follow {
+  flex: none;
+  height: 24px;
+  padding: 0 8px;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.peer-list-follow:hover {
+  background: var(--surface-hover);
+}
+.peer-list-follow.on {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: #ffffff;
+}
+.peer-list-follow:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+/* Penanda "Rina is following you" di samping chip. */
+.peer-followers {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 180px;
+  height: 22px;
+  padding: 0 6px;
+  overflow: hidden;
+  border-radius: 11px;
+  background: var(--surface-hover);
+  color: var(--text-secondary);
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.peer-followers-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.peer-followers-count {
+  display: none;
+}
+@media (max-width: 767.98px) {
+  .peer-followers-text {
+    display: none;
+  }
+  .peer-followers-count {
+    display: inline;
+  }
+}
+/* Titik peer di ujung baris Layers: dipilih = titik penuh; diedit (lock) = cincin tebal warna peer. */
+.layer-peers {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 2px;
+  margin-left: auto;
+}
+.layer-tag + .layer-peers,
+.layer-agent-dot + .layer-peers {
+  margin-left: 4px;
+}
+.layer-peer {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--who);
+}
+.layer-peer.editing {
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--who) 35%, transparent);
+}
+
+/* ---- Share kolaborasi live (tombol Share ala Figma, CollabShareDialog) ---- */
+/* Tombol Share desktop: paling kanan grup kanan atas canvas, aksen seperti Figma. */
+.canvas-share-btn {
+  display: inline-flex;
+  align-items: center;
+  height: 32px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 6px;
+  background: var(--accent);
+  color: #ffffff;
+  font: 600 12.5px var(--font-ui);
+  cursor: pointer;
+}
+.canvas-share-btn:hover {
+  opacity: 0.9;
+}
+.canvas-share-btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+@media (max-width: 767.98px) {
+  .canvas-share-btn {
+    display: none;
+  }
+}
+.share-tabs {
+  display: flex;
+  gap: 4px;
+  margin-top: -6px;
+  border-bottom: 1px solid var(--border);
+}
+.share-tabs button {
+  height: 32px;
+  margin-bottom: -1px;
+  padding: 0 10px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: var(--text-secondary);
+  font: 600 12.5px var(--font-ui);
+  cursor: pointer;
+}
+.share-tabs button:hover {
+  color: var(--text-primary);
+}
+.share-tabs button.on {
+  border-bottom-color: var(--accent);
+  color: var(--text-primary);
+}
+.share-tabs button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+.collab-intro {
+  display: flex;
+  gap: 12px;
+  padding: 12px 14px;
+  border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent);
+  border-radius: 8px;
+  background: var(--accent-soft);
+}
+.collab-intro-icon {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  background: var(--accent);
+  color: #ffffff;
+}
+.collab-intro-text {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  color: var(--text-primary);
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+.collab-intro-text strong {
+  color: var(--text-primary);
+  font-size: 13px;
+}
+.share-access {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  color: var(--text-primary);
+  font-size: 13px;
+  font-weight: 500;
+}
+.share-access-desc {
+  margin: -10px 0 0;
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 1.45;
+}
+.collab-people {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.collab-people ul {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-height: 180px;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+.collab-people li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 5px 0;
+}
+.collab-people .peer-chip {
+  flex: none;
+  box-shadow: none;
+}
+.peer-chip.self {
+  --who: var(--accent);
+}
+.collab-people-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text-primary);
+  font-size: 12.5px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.collab-people-you {
+  color: var(--text-muted);
+}
+.collab-people-access {
+  flex: none;
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+/* Peserta lewat link view: badge di samping chip peer. */
+.peer-view-only {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 22px;
+  padding: 0 7px;
+  border-radius: 11px;
+  background: var(--surface-hover);
+  color: var(--text-secondary);
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+/* ---- Header file editor ringkas (kiri atas): judul kecil, rename klik dua kali, project di bawahnya. ---- */
+.layers-panel .file-header {
+  padding: 10px 12px 9px;
+}
+.layers-panel .file-row .file-title {
+  font-size: 12px;
+  line-height: 18px;
+  cursor: default;
+}
+.file-title-input {
+  flex: 1;
+  min-width: 0;
+  height: 22px;
+  margin: -2px 0 -2px -5px;
+  padding: 0 4px;
+  border: 1px solid var(--accent);
+  border-radius: 4px;
+  outline: none;
+  background: var(--input);
+  color: var(--text-primary);
+  font: 600 12px var(--font-ui);
+}
+.layers-panel .file-meta {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 1px;
+  color: var(--text-secondary);
+  font-size: 11px;
+  line-height: 15px;
+}
+.layers-panel .file-meta > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.layers-panel .file-meta svg {
+  flex: none;
+  color: var(--text-muted);
+}
+/* Menu judul file (editor): varian ringkas. */
+.menu.compact {
+  min-width: 196px;
+  padding: 4px;
+  border-radius: 8px;
+}
+.menu.compact .menu-item {
+  gap: 8px;
+  height: 26px;
+  padding: 0 8px;
+  border-radius: 5px;
+  font-size: 12px;
+}
+.menu.compact .menu-item svg {
+  width: 13px;
+  height: 13px;
+}
+.menu.compact .menu-shortcut {
+  font-size: 11px;
+}
+.menu.compact .menu-heading {
+  padding: 4px 8px 2px;
+  font-size: 10.5px;
+}
+.menu.compact .menu-separator {
+  margin: 3px 0;
+}
+
+/* ---- Version history (paritas Figma): toolbar Save version, judul versi, deskripsi, dialog judul + deskripsi. ---- */
+.history-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 0 6px;
+}
+.history-toolbar-title {
+  flex: 1;
+  color: var(--text-primary);
+  font-size: 12px;
+  font-weight: 600;
+}
+.history-save {
+  gap: 4px;
+}
+.history-version-title {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text-primary);
+  font-size: 12.5px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.history-entry.autosave .history-version-title {
+  color: var(--text-secondary);
+  font-weight: 500;
+}
+.history-head .history-time {
+  margin-left: auto;
+  flex: none;
+  color: var(--text-muted);
+  font-size: 11px;
+}
+.history-tag {
+  flex: none;
+  color: var(--accent);
+}
+.history-entry.named .history-node {
+  border-color: var(--accent);
+  background: var(--accent);
+}
+.history-description {
+  margin-top: 2px;
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 17px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.version-dialog form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.version-dialog .field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.version-description {
+  min-height: 84px;
+  padding: 8px 10px;
+  resize: vertical;
+  font: inherit;
+  line-height: 18px;
+}
+.history-summary {
+  margin-top: 2px;
+  overflow: hidden;
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 17px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* Panel fokus (Comments/Version history/Activity): tombol × di ujung strip tab. */
+.panel-tabs-close {
+  margin-left: auto;
+  flex: none;
+  width: 24px;
+  height: 24px;
+}
+.history-toolbar-title {
+  color: var(--text-muted);
+  font-weight: 500;
+}
+.panel-tabs:has(.panel-tabs-close) {
+  align-items: center;
+}
+
+/* Dialog Join room satu kolom (spec-cloud-share-polish): status link di bawah input. */
+.join-link-hint {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 16px;
+  margin: 0;
+}
+.join-link-hint:not(.danger) svg {
+  color: var(--success, var(--accent));
+}
+
+/* ------------------------------------------------------------------------------------------------
+   Select kustom (Select.tsx) — nilai dari komponen "Select" di lakar-meta/design/lakar-ui.pen.
+   Pemicu: md 32px (dialog/pengaturan), sm 24px (panel Design). `.bare` = pemicu transparan di dalam
+   kotak `.dp-select` yang sudah ada (label + chevron + fokus milik kotak). Menu: portal fixed di <body>.
+   ------------------------------------------------------------------------------------------------ */
+.select-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  height: 32px;
+  padding: 0 8px 0 10px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: var(--input);
+  color: var(--text-primary);
+  font: 400 13px var(--font-ui);
+  text-align: left;
+  cursor: pointer;
+  outline: 0;
+  transition: background-color 120ms ease, border-color 120ms ease;
+}
+.select-trigger:hover:not(:disabled) {
+  background: var(--surface-hover);
+  border-color: var(--text-muted);
+}
+.select-trigger:focus-visible,
+.select-trigger.open {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+.select-trigger.open {
+  background: var(--input);
+}
+.select-trigger:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.select-trigger.sm {
+  height: 24px;
+  padding: 0 6px 0 8px;
+  border: 0;
+  border-radius: 5px;
+  font-size: 12px;
+}
+.select-trigger.sm:focus-visible {
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+.select-trigger.sm.open {
+  background: var(--surface-hover);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+.select-value {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.select-trigger.placeholder .select-value {
+  color: var(--text-muted);
+}
+.select-lead,
+.select-chevron {
+  flex: none;
+  color: var(--text-secondary);
+}
+.select-chevron {
+  transition: transform 120ms ease;
+}
+.select-trigger.open .select-chevron {
+  transform: rotate(180deg);
+}
+@media (prefers-reduced-motion: reduce) {
+  .select-trigger,
+  .select-chevron {
+    transition: none;
+  }
+}
+/* Di dalam kotak .dp-select: kotak yang menggambar latar/fokus/chevron, pemicu hanya mengisi ruang. */
+.select-trigger.bare,
+.select-trigger.bare:hover:not(:disabled),
+.select-trigger.bare:focus-visible,
+.select-trigger.bare.open {
+  flex: 1;
+  height: 100%;
+  padding: 0 14px 0 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  font: inherit;
+  font-size: inherit;
+}
+.select-trigger.bare .select-chevron {
+  display: none;
+}
+.dp-select:has(.select-trigger.open) {
+  background: var(--surface-hover);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+.dp-select:has(.select-trigger:hover:not(:disabled)) {
+  background: var(--surface-hover);
+}
+/* Pemakaian lama berukuran tetap. */
+.select-trigger.grid-track-kind {
+  flex: none;
+  width: 70px;
+  font-size: 11px;
+}
+.select-trigger.proto-select {
+  flex: 1;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--bg);
+  font-size: 11px;
+}
+
+.select-menu {
+  position: fixed;
+  z-index: 80;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  max-width: min(360px, calc(100vw - 16px));
+  padding: 5px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border-radius: 9px;
+  border: 1px solid var(--border);
+  background: var(--modal);
+  box-shadow: 0 12px 32px #00000052;
+  color: var(--text-primary);
+  font: 400 13px var(--font-ui);
+}
+.select-option {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 6px;
+  line-height: 16px;
+  cursor: pointer;
+  user-select: none;
+}
+.select-option.active:not(.disabled) {
+  background: var(--surface-hover);
+}
+.select-option.disabled {
+  cursor: default;
+}
+.select-option.disabled,
+.select-option.disabled .select-option-desc,
+.select-option.disabled .select-option-icon {
+  color: var(--text-muted);
+}
+.select-check {
+  flex: none;
+  height: 16px;
+  color: var(--text-primary);
+  visibility: hidden;
+}
+.select-option.selected .select-check {
+  visibility: visible;
+}
+.select-option-icon {
+  flex: none;
+  height: 16px;
+  color: var(--text-secondary);
+}
+.select-option-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.select-option-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.select-option-desc {
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 1.35;
+  white-space: normal;
+}
+.select-section {
+  padding: 6px 10px 4px;
+  color: var(--text-muted);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.4px;
+  text-transform: uppercase;
+}
+.select-section:not(:first-child) {
+  margin-top: 4px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+}
+
+/* ---- Tim (spec-teams): sidebar, halaman tim, anggota + undangan. ---- */
+.teams-nav {
+  padding-top: 0;
+}
+.teams-nav .nav-item.static {
+  padding-right: 4px;
+}
+.team-mark {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 5px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 10.5px;
+  font-weight: 700;
+}
+.team-link-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.team-new {
+  width: 100%;
+  text-align: left;
+}
+.team-page .main-header {
+  margin-bottom: 28px;
+}
+.team-page .main-header h1 {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.team-people-btn {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  padding: 3px;
+  border-radius: 17px;
+}
+.team-people-btn:hover {
+  background: var(--surface-hover);
+}
+.team-people-btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.team-avatar {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 11.5px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+/* Avatar bertumpuk: latar solid supaya huruf di belakangnya tidak tembus. */
+.team-people-btn .team-avatar {
+  background: color-mix(in srgb, var(--accent) 16%, var(--bg));
+  border: 2px solid var(--bg);
+  box-sizing: content-box;
+  margin: -2px 0;
+}
+.team-people-btn .team-avatar + .team-avatar {
+  margin-left: -9px;
+}
+.team-people-btn .team-avatar.more {
+  background: var(--surface-hover);
+  color: var(--text-secondary);
+}
+.team-files {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.team-file {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 8px;
+  border-radius: 8px;
+  cursor: pointer;
+}
+.team-file:hover,
+.team-file.menu-open {
+  background: var(--surface-hover);
+}
+.team-file[aria-busy='true'] {
+  cursor: progress;
+}
+.team-file .thumb.mini {
+  flex: none;
+  width: 84px;
+  height: 52px;
+  padding: 4px;
+}
+.team-file-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+  min-width: 0;
+}
+.team-file-title {
+  max-width: 100%;
+  overflow: hidden;
+  color: var(--text-primary);
+  font-size: 14px;
+  font-weight: 500;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.team-file-meta {
+  color: var(--text-secondary);
+  font-size: 12.5px;
+}
+.team-file:hover .more-btn,
+.team-file:focus-within .more-btn,
+.team-file.menu-open .more-btn {
+  opacity: 1;
+}
+.team-people {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+.team-invite {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.team-invite > .btn {
+  align-self: flex-start;
+}
+.team-invite-foot {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+.team-invite-foot span {
+  flex: 1;
+}
+.team-people .collab-people ul {
+  max-height: 264px;
+}
+.team-people .collab-people li {
+  min-height: 34px;
+}
+.team-email {
+  display: block;
+  overflow: hidden;
+  color: var(--text-muted);
+  font-size: 11.5px;
+  text-overflow: ellipsis;
+}
+.join-team-error {
+  color: var(--danger);
+}
+.collab-intro-text a {
+  color: var(--accent);
 }

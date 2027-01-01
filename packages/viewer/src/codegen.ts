@@ -4,6 +4,9 @@
 
 export type InsertKind = 'frame' | 'rect' | 'ellipse' | 'text' | 'image' | 'icon';
 
+/** Preset perangkat untuk board baru (spec-viewer-device-presets): nama/ukuran/screen menggantikan default 400×300 'Frame'. */
+export type BoardPreset = { name: string; width: number; height: number; screen: 'landing' | 'app' | 'mobile' };
+
 /** Urutan tool/menu sisip dengan label UI dan shortcut. */
 export const INSERT_KINDS: readonly { kind: InsertKind; label: string; key: string }[] = [
   { kind: 'frame', label: 'Frame', key: 'F' },
@@ -25,7 +28,8 @@ export const IMAGE_MAX_BYTES = 20 * 1024 * 1024;
 export const IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/webp', 'image/gif'] as const;
 
 /** Data tambahan per tipe: gambar terunggah dan ikon terpilih. */
-export type InsertExtra = { image?: { assetId: string; width: number; height: number }; icon?: { lib: string; icon: string } };
+/** `textColor`: warna teks otomatis kontras terhadap latar titik sisip (alat Text). */
+export type InsertExtra = { image?: { assetId: string; width: number; height: number }; icon?: { lib: string; icon: string }; textColor?: string };
 
 const SHAPE_FILL = [{ type: 'solid', color: '#D9D9D9' }];
 
@@ -45,7 +49,7 @@ export function nodeProps(kind: InsertKind, extra: InsertExtra = {}): Record<str
     case 'ellipse':
       return { type: 'ellipse', name: 'Ellipse', width: 120, height: 120, fills: SHAPE_FILL };
     case 'text':
-      return { type: 'text', name: 'Text', content: 'Text', family: 'Inter', size: 16, color: '#111111' };
+      return { type: 'text', name: 'Text', content: 'Text', family: 'Inter', size: 16, color: extra.textColor ?? '#111111' };
     case 'image': {
       if (!extra.image) throw new Error('image butuh assetId');
       return { type: 'rect', name: 'Image', ...imageBox(extra.image.width, extra.image.height), fills: [{ type: 'image', assetId: extra.image.assetId, fit: 'cover' }] };
@@ -73,9 +77,20 @@ const sentence = (...parts: (string | string[])[]) => parts.flat().join(' ');
 
 const r = (n: number) => Math.round(n);
 
-/** Sisip node `kind` ke board `board` di (x, y) koordinat board. */
-export function insertIntoBoard(kind: InsertKind, board: { id: string; name: string }, x: number, y: number, extra: InsertExtra = {}): { code: string; description: string } {
-  const node = { ...nodeProps(kind, extra), position: 'absolute', x: r(x), y: r(y) };
+/**
+ * Tipe yang ukurannya bisa dibentuk dengan drag tool sisip; Image/Icon memakai ukuran default. Text (Figma): klik =
+ * lebar otomatis, drag = kotak berlebar tetap (teks membungkus, tinggi hug) — hanya lebar drag yang dipakai.
+ */
+export const SIZED_INSERT_KINDS: ReadonlySet<InsertKind> = new Set<InsertKind>(['frame', 'rect', 'ellipse', 'text']);
+
+/** Ukuran hasil drag tool sisip (px, dibulatkan, minimal 1). */
+export type InsertSize = { width: number; height: number };
+const sized = (size: InsertSize, kind?: InsertKind) =>
+  kind === 'text' ? { width: Math.max(1, r(size.width)) } : { width: Math.max(1, r(size.width)), height: Math.max(1, r(size.height)) };
+
+/** Sisip node `kind` ke board `board` di (x, y) koordinat board; `size` (drag) menggantikan ukuran default. */
+export function insertIntoBoard(kind: InsertKind, board: { id: string; name: string }, x: number, y: number, extra: InsertExtra = {}, size?: InsertSize, name?: string): { code: string; description: string } {
+  const node = { ...nodeProps(kind, extra), ...(name ? { name } : {}), ...(size && SIZED_INSERT_KINDS.has(kind) ? sized(size, kind) : {}), position: 'absolute', x: r(x), y: r(y) };
   const words = nameWords(board.name, 4);
   return {
     code: `add(${JSON.stringify(board.id)}, ${JSON.stringify(node)});`,
@@ -83,8 +98,39 @@ export function insertIntoBoard(kind: InsertKind, board: { id: string; name: str
   };
 }
 
-const boardNode = (x: string, y: string) =>
-  `{type: 'board', name: 'Frame', x: ${x}, y: ${y}, width: ${NEW_BOARD.width}, height: ${NEW_BOARD.height}, screen: 'app', fills: [{type: 'solid', color: '#FFFFFF'}]}`;
+/**
+ * Node bebas (v20, paritas Figma): shape/teks/gambar/ikon langsung di kanvas pada (x, y) koordinat halaman `pageId`
+ * (tanpa itu halaman pertama), di luar board mana pun. `size` = ukuran hasil drag (hanya `SIZED_INSERT_KINDS`).
+ */
+export function insertFreeAt(kind: InsertKind, x: number, y: number, pageId?: string, extra: InsertExtra = {}, size?: InsertSize, name?: string): { code: string; description: string } {
+  const node = { ...nodeProps(kind, extra), ...(name ? { name } : {}), ...(size && SIZED_INSERT_KINDS.has(kind) ? sized(size, kind) : {}), position: 'absolute', x: r(x), y: r(y) };
+  return {
+    code: `add(${pageId ? JSON.stringify(pageId) : 'null'}, ${JSON.stringify(node)});`,
+    description: sentence('Insert', KIND_WORD[kind], 'on canvas'),
+  };
+}
+
+/** Kontainer tujuan gambar yang di-paste/di-drop: ukuran untuk menengahkan; `flow` = auto layout (gambar ikut aliran). */
+export type ImageParent = { id: string; name: string; w: number; h: number; flow: boolean };
+
+/**
+ * Gambar raster dari clipboard/drop file (paritas Figma) ke kontainer `parent`. `at` = titik koordinat parent yang
+ * menjadi pusat gambar (titik drop / pusat viewport); tanpa itu gambar di tengah parent. Auto layout: tanpa posisi.
+ */
+export function insertImageInto(parent: ImageParent, image: { assetId: string; width: number; height: number }, at?: { x: number; y: number }, fileName?: string): { code: string; description: string } {
+  const props = nodeProps('image', { image });
+  const box = imageBox(image.width, image.height);
+  const base = fileName?.replace(/\.[a-z0-9]+$/i, '').replace(/[\u0000-\u001f\u007f]/g, ' ').trim();
+  const name = base && !/^image$/i.test(base) ? base.slice(0, 80) : 'Image';
+  const c = at ?? { x: parent.w / 2, y: parent.h / 2 };
+  const node = parent.flow ? { ...props, name } : { ...props, name, position: 'absolute', x: r(c.x - box.width / 2), y: r(c.y - box.height / 2) };
+  return { code: `add(${JSON.stringify(parent.id)}, ${JSON.stringify(node)});`, description: sentence('Paste image into', nameWords(parent.name, 4)) };
+}
+
+const boardNode = (x: string, y: string, preset?: BoardPreset, size?: InsertSize, name?: string) => {
+  const p = preset ?? { name: name ?? 'Frame', ...(size ? sized(size) : NEW_BOARD), screen: 'app' as const };
+  return `{type: 'board', name: ${JSON.stringify(p.name)}, x: ${x}, y: ${y}, width: ${p.width}, height: ${p.height}, screen: ${JSON.stringify(p.screen)}, fills: [{type: 'solid', color: '#FFFFFF'}]}`;
+};
 
 /** Jarak board baru tanpa klik dari board terakhir halaman. */
 export const BOARD_GAP = 80;
@@ -96,17 +142,20 @@ export function nextBoardPosition(boards: readonly { x: number; y: number; width
 }
 
 /**
- * Board baru 400×300 di (x, y) koordinat halaman (tool Frame di area kosong). `pageId` = halaman aktif
- * (`add(pageId, …)`); tanpa itu halaman pertama (`add(null, …)`).
+ * Board baru di (x, y) koordinat halaman (tool Frame di area kosong). `pageId` = halaman aktif (`add(pageId, …)`);
+ * tanpa itu halaman pertama (`add(null, …)`). `preset` menggantikan default 400×300 'Frame' (spec-viewer-device-presets).
  */
-export function insertBoardAt(x: number, y: number, pageId?: string): { code: string; description: string } {
-  return { code: `add(${pageId ? JSON.stringify(pageId) : 'null'}, ${boardNode(String(r(x)), String(r(y)))});`, description: 'Add new frame board to page' };
+export function insertBoardAt(x: number, y: number, pageId?: string, preset?: BoardPreset, size?: InsertSize, name?: string): { code: string; description: string } {
+  return {
+    code: `add(${pageId ? JSON.stringify(pageId) : 'null'}, ${boardNode(String(r(x)), String(r(y)), preset, size, name)});`,
+    description: preset ? sentence('Insert', nameWords(preset.name, 4), 'board') : 'Add new frame board to page',
+  };
 }
 
-/** Board baru 400×300 tanpa klik (menu "+" tanpa board) di halaman `pageId`: posisi dari `nextBoardPosition`. */
-export function insertBoardPlaced(pageId: string, boards: readonly { x: number; y: number; width: number }[]): { code: string; description: string } {
+/** Board baru tanpa klik (menu "+" / preset device) di halaman `pageId`: posisi dari `nextBoardPosition`. */
+export function insertBoardPlaced(pageId: string, boards: readonly { x: number; y: number; width: number }[], preset?: BoardPreset, name?: string): { code: string; description: string } {
   const p = nextBoardPosition(boards);
-  return insertBoardAt(p.x, p.y, pageId);
+  return insertBoardAt(p.x, p.y, pageId, preset, undefined, name);
 }
 
 // Tujuan sisipan (aplikasi 8): board baru dari viewer membawa ID halaman aktif.
@@ -115,21 +164,24 @@ type BoardBox = { id: string; name: string; x: number; y: number; width: number 
 
 /**
  * Tujuan sisipan yang sudah ditentukan (klik kanvas atau menu "+"); Image/Icon menunggu file/ikon dulu. Tanpa
- * `board`: board baru di halaman `pageId` pada (x, y), atau `placed` = kanan board terakhir `pageBoards`.
+ * `board`: board baru di halaman `pageId` pada (x, y), atau `placed` = kanan board terakhir `pageBoards`. `size` =
+ * ukuran hasil drag tool sisip (hanya `SIZED_INSERT_KINDS`).
  */
 export type InsertTarget = {
   kind: InsertKind;
   board?: { id: string; name: string };
   x: number;
   y: number;
+  size?: InsertSize;
   pageId?: string;
   placed?: { pageId: string; pageBoards: readonly { x: number; y: number; width: number }[] };
 };
 
-/** Klik kanvas: di atas board → sisip ke board itu; area kosong → board baru di halaman aktif `page`. */
-export function canvasInsertTarget(kind: InsertKind, at: { boardId?: string | undefined; x: number; y: number }, boards: readonly BoardBox[], page: { id: string } | undefined): InsertTarget {
+/** Klik/drag kanvas: di atas board → sisip ke board itu; area kosong → board baru di halaman aktif `page`. */
+export function canvasInsertTarget(kind: InsertKind, at: { boardId?: string | undefined; x: number; y: number; size?: InsertSize | undefined }, boards: readonly BoardBox[], page: { id: string } | undefined): InsertTarget {
   const b = at.boardId ? boards.find((x) => x.id === at.boardId) : undefined;
-  return b ? { kind, board: { id: b.id, name: b.name }, x: at.x, y: at.y } : { kind, x: at.x, y: at.y, ...(page ? { pageId: page.id } : {}) };
+  const size = at.size && SIZED_INSERT_KINDS.has(kind) ? { size: at.size } : {};
+  return b ? { kind, board: { id: b.id, name: b.name }, x: at.x, y: at.y, ...size } : { kind, x: at.x, y: at.y, ...(page ? { pageId: page.id } : {}), ...size };
 }
 
 /**

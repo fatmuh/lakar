@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { afterAll, describe, expect, it } from 'vitest';
 import { parseDocument } from '../packages/core/src/index.ts';
 import { IconCatalog } from '../packages/icons/src/index.ts';
-import { expandInstances, type ExpandedChildNode, type IconGlyph, type LakarDocument } from '../packages/schema/src/index.ts';
+import { expandInstances, type BoardNode, type ExpandedBoardNode, type ExpandedChildNode, type IconGlyph, type LakarDocument } from '../packages/schema/src/index.ts';
 import {
   boxPaintDecls,
   childLayoutDecls,
@@ -58,7 +58,9 @@ type Walked = { n: ExpandedChildNode; layout: ParentLayout; scrollY: number; neg
 
 /** Semua node ter-ekspansi board `boardId` beserta konteks parent (urutan pohon, gap negatif seperti render). */
 function walkBoard(doc: LakarDocument, boardId: string): Walked[] {
-  const b = expandInstances(doc).pages.flatMap((p) => p.children).find((x) => x.id === boardId)!;
+  const r = expandInstances(doc).pages.flatMap((p) => p.children).find((x) => x.id === boardId)!;
+  // Node bebas (v20): akar tunggal di pembungkus kolom (sama dengan `mountRootNode` render).
+  const b = (r.type === 'board' ? r : { children: [r] }) as ExpandedBoardNode;
   const out: Walked[] = [];
   const walk = (nodes: readonly ExpandedChildNode[], layout: ParentLayout, scrollY: number, gap: unknown) => {
     let flow = 0;
@@ -155,7 +157,8 @@ describe('codegen: komponen setara dengan inline (story 2)', () => {
         if (Array.isArray(x.children)) walk(x.children);
       }
     };
-    for (const p of doc.pages) for (const b of p.children) walk(b.children);
+    // Node bebas (v20): akar halaman itu sendiri bisa instance.
+    for (const p of doc.pages) for (const b of p.children) walk(b.type === 'board' ? (b as BoardNode).children : [b]);
     const masters = new Set(nodes.filter((id) => !boards(doc).some((b) => b.id === id)));
     for (const id of [...nodes, ...stored]) {
       const icons = glyphsFor(doc, id);
@@ -207,12 +210,12 @@ describe('codegen: fixture komponen', () => {
   it('mengubah master mengubah berkas komponen tanpa mengubah berkas utama', () => {
     // Tanpa instance yang memang di-inline (InsKrt06): isinya salinan master.
     const base = structuredClone(fixture);
-    const daftar = base.pages[0]!.children[0]!.children[1] as { children: { id: string }[] };
+    const daftar = (base.pages[0]!.children[0] as BoardNode).children[1] as { children: { id: string }[] };
     daftar.children = daftar.children.filter((c) => c.id !== 'InsKrt06');
     const files = (target: CodegenTarget, d: LakarDocument) =>
       Object.fromEntries(generateCode(d, { nodeId: 'BrdCgK01', target, icons: glyphsFor(d, 'BrdCgK01') }).files.map((f) => [f.path, f.contents]));
     const changed = structuredClone(base);
-    const krt = (changed.pages[0]!.children[0]!.children[0] as { children: Record<string, unknown>[] }).children[1]!;
+    const krt = ((changed.pages[0]!.children[0] as BoardNode).children[0] as { children: Record<string, unknown>[] }).children[1]!;
     krt.padding = 24;
     krt.fills = [{ type: 'solid', color: '#F9FAFB' }];
     for (const target of TARGETS) {
@@ -293,7 +296,7 @@ function expected({ n, layout, scrollY, negativeGap }: Walked): { decls: CssDecl
   }
   // Tag semantik (v7): reset UA mendahului deklarasi node.
   const reset = n.type === 'frame' || n.type === 'text' ? tagResetDecls(n.tag) : [];
-  return { decls: mergeDecls([...reset, ...own, ...childLayoutDecls(n, layout, { negativeGap }), ...effectDecls(n, scrollY, filters)]), after };
+  return { decls: mergeDecls([...reset, ...own, ...childLayoutDecls(n, layout, { negativeGap }), ...effectDecls(n, scrollY, filters, (n.animations ?? []).map((a) => a.perspective).find((v): v is number => typeof v === 'number'))]), after };
 }
 
 describe('codegen: deklarasi per properti sama dengan css.ts', () => {
@@ -312,6 +315,8 @@ describe('codegen: deklarasi per properti sama dengan css.ts', () => {
       };
       index(tree.root);
       for (const w of walkBoard(doc, b.id)) {
+        // Akar node bebas (v20) = akar ekspor (position relative, tanpa x/y halaman), bukan anak board: turunannya saja.
+        if (w.n.id === b.id) continue;
         const e = byId.get(w.n.id)!;
         const want = expected(w);
         expect(e.decls, w.n.id).toEqual(want.decls);

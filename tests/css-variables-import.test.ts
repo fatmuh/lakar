@@ -6,7 +6,7 @@ import { beginTransaction, createDocument } from '../packages/core/src/index.ts'
 import { runSnippet } from '../packages/exec/src/index.ts';
 import { cssVarName } from '../packages/render/src/css.ts';
 import { CSS_IMPORT_MODE_NAME, CSS_IMPORT_TOKEN_NAME, parseCssVariables } from '../packages/render/src/css-vars.ts';
-import { MODE_NAME_PATTERN, TOKEN_NAME_PATTERN, TokenName, resolveDocument, type LakarDocument } from '../packages/schema/src/index.ts';
+import { MODE_NAME_PATTERN, TOKEN_NAME_PATTERN, TokenName, resolveDocument, type LakarDocument, type ResolvedBoardNode } from '../packages/schema/src/index.ts';
 import type { IconCatalogPort } from '../packages/ports/src/index.ts';
 
 const icons: IconCatalogPort = {
@@ -71,7 +71,7 @@ describe('importCssVariables (parser asli)', () => {
       "const b = add(null, {type:'board', name:'Gelap', x:0, y:0, width:390, height:844, screen:'mobile', themeMode:'dark', fills:[{type:'solid', color:{$token:'colors.bg'}}]});" +
         "add(b, {type:'text', name:'Judul', content:'Halo', size:{$token:'text.lg'}, lineHeight:{$token:'leading.7'}, weight:{$token:'font.weight.semibold'}, letterSpacing:{$token:'tracking.tight'}, family:{$token:'font.sans'}, color:{$token:'colors.text.primary'}});",
     );
-    const board = resolveDocument(used.doc).pages[0]!.children[0]!;
+    const board = resolveDocument(used.doc).pages[0]!.children[0]! as ResolvedBoardNode;
     expect(board.fills).toEqual([{ type: 'solid', color: '#0F0F0F' }]);
     expect(board.children[0]).toMatchObject({ size: 20, lineHeight: 28, weight: 600, letterSpacing: -0.02, family: 'Inter', color: '#F5F5F5' });
   });
@@ -83,7 +83,7 @@ describe('importCssVariables (parser asli)', () => {
     expect(value.tokens).toEqual([{ variable: '--colors-bg', token: 'colors.bg', type: 'color', status: 'update' }]);
     expect(value.modes).toEqual(['light', 'dark', 'dim']);
     expect(doc.tokens!['colors.bg']).toEqual({ type: 'color', value: '#FAFAFA', modes: { dark: '#0F0F0F', dim: '#333333' } });
-    expect(resolveDocument(doc).pages[0]!.children[0]!.fills).toEqual([{ type: 'solid', color: '#FAFAFA' }]);
+    expect((resolveDocument(doc).pages[0]!.children[0] as ResolvedBoardNode).fills).toEqual([{ type: 'solid', color: '#FAFAFA' }]);
   });
 
   it('pola nama/mode di render sama dengan schema', () => {

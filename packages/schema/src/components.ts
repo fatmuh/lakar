@@ -3,6 +3,7 @@
 // (kecuali codegen nanti). Murni: input tidak dimutasi, deterministik, tanpa IO.
 import { componentIssues, hasComponents, hasInstances, visitStored } from './component-issues.js';
 import { LakarError } from './errors.js';
+import { flattenOverrides, splitFlatOverrideKey } from './override-map.js';
 import {
   EXPANDED_NODE_SHALLOW,
   ExpandedLakarDocument,
@@ -78,7 +79,7 @@ function invalidKeys(node: Mut, candidates: readonly string[]): string[] | 'all'
  * Terapkan `patch` (null menghapus) ke `target`. Properti yang membuat node tidak sah dikembalikan ke nilai
  * sebelumnya dan dikembalikan sebagai daftar; atribusi gagal → seluruh patch dikembalikan (AD-12: diabaikan).
  */
-function applyLenient(target: Mut, patch: Readonly<Record<string, unknown>>): string[] {
+export function applyLenient(target: Mut, patch: Readonly<Record<string, unknown>>): string[] {
   const before = new Map<string, unknown>();
   for (const [prop, value] of Object.entries(patch)) {
     if (value === undefined) continue;
@@ -109,12 +110,53 @@ type Expander = {
   setBoard(id: string): void;
 };
 
+type MasterNode = ChildNode & { component: ComponentDef };
+
+type MasterIndex = {
+  masters: Map<string, MasterNode>;
+  /** v16: indeks variant set → kombinasi axis → master (kunci = entri diurut, sama seperti comboKey di component-issues). */
+  variantSets: Map<string, Map<string, MasterNode>>;
+};
+
+/** Kunci kombinasi axis varian: entri diurut supaya {a:1,b:2} ≡ {b:2,a:1}. */
+const variantKey = (props: Record<string, string>) => Object.keys(props).sort().map((k) => `${k}=${props[k]}`).join('\n');
+
+/** Indeks master dokumen (id → node) + variant set-nya; dipakai ekspansi dan introspeksi baca-saja. */
+function masterIndex(doc: Doc): MasterIndex {
+  const masters = new Map<string, MasterNode>();
+  visitStored(doc, ({ node }) => {
+    if (node.component !== undefined) masters.set(node.id as string, node as unknown as MasterNode);
+  });
+  const variantSets = new Map<string, Map<string, MasterNode>>();
+  for (const m of masters.values()) {
+    const vo = (m as { variantOf?: { set: string; props: Record<string, string> } }).variantOf;
+    if (!vo) continue;
+    const key = variantKey(vo.props);
+    const s = variantSets.get(vo.set) ?? new Map<string, MasterNode>();
+    if (!variantSets.has(vo.set)) variantSets.set(vo.set, s);
+    s.set(key, m);
+  }
+  return { masters, variantSets };
+}
+
+/**
+ * Master yang dipakai instance `inst` sesudah pemilihan varian (v16) — persis langkah pemilihan master di
+ * ekspansi: anchor = master `componentId`; bila instance menyebut `variant` dan anchor bagian variant set,
+ * master yang kombinasi axis-nya cocok menggantikannya (fallback anchor). `undefined` bila `componentId`
+ * tidak merujuk master. Baca-saja untuk introspeksi (spec-perceptual-parity); tanpa validasi struktural.
+ */
+export function masterForInstance(doc: Doc, inst: { componentId: string; variant?: Record<string, string> | undefined }): MasterNode | undefined {
+  const { masters, variantSets } = masterIndex(doc);
+  const anchor = masters.get(inst.componentId);
+  if (!anchor) return undefined;
+  const vo = (anchor as { variantOf?: { set: string } }).variantOf;
+  if (inst.variant && vo) return variantSets.get(vo.set)?.get(variantKey(inst.variant)) ?? anchor;
+  return anchor;
+}
+
 /** Pabrik ekspansi untuk satu dokumen yang lolos `componentIssues`. */
 function expander(doc: Doc): Expander {
-  const masters = new Map<string, ChildNode & { component: ComponentDef }>();
-  visitStored(doc, ({ node }) => {
-    if (node.component !== undefined) masters.set(node.id as string, node as unknown as ChildNode & { component: ComponentDef });
-  });
+  const { masters, variantSets } = masterIndex(doc);
   const issues: InstanceIssue[] = [];
   let count = 0;
   let boardId = '';
@@ -143,30 +185,44 @@ function expander(doc: Doc): Expander {
 
   const expand = (inst: InstanceNode, addr: string, owner: string | undefined, stack: readonly string[]): Mut | null => {
     const cid = inst.componentId;
-    const master = masters.get(cid);
+    const anchor = masters.get(cid);
     // Sudah dijamin componentIssues; penjaga defensif bila dipanggil dengan dokumen yang tidak tervalidasi.
-    if (!master || stack.includes(cid)) {
-      throw new LakarError('SCHEMA_INVALID', `komponen tidak valid: instance ${addr} merujuk ${cid} (${master ? 'siklus' : 'tidak ada'})`, {
+    if (!anchor || stack.includes(cid)) {
+      throw new LakarError('SCHEMA_INVALID', `komponen tidak valid: instance ${addr} merujuk ${cid} (${anchor ? 'siklus' : 'tidak ada'})`, {
         hint: 'instance hanya boleh merujuk master di dokumen yang sama, tanpa siklus',
       });
     }
+    // v16: `variant` memilih master lain dalam set yang sama dengan anchor (dok sudah lolos componentIssues,
+    // jadi kombinasi yang sah selalu ada; fallback anchor untuk panggilan defensif tanpa validasi).
+    let master = anchor;
+    const vo = (anchor as { variantOf?: { set: string } }).variantOf;
+    if (inst.variant && vo) {
+      const key = Object.keys(inst.variant).sort().map((k) => `${k}=${inst.variant![k]}`).join('\n');
+      master = variantSets.get(vo.set)?.get(key) ?? anchor;
+    }
+    const mid = master.id as string;
     const mark = issues.length;
     const issue = (kind: InstanceIssueKind, key: string, detail: string) => {
       if (owner === undefined) issues.push({ boardId, instanceId: inst.id, instanceName: inst.name, kind, key, detail });
     };
-    const root = copy(master, addr, [...stack, cid])!;
+    const root = copy(master, addr, mid === cid ? [...stack, cid] : [...stack, cid, mid])!;
     root.id = addr;
     for (const k of ROOT_KEYS) {
       delete root[k];
       if (inst[k] !== undefined) root[k] = inst[k];
     }
+    // v17: `animations` langsung pada instance mengganti daftar akar master; ketiadaan berarti animasi master
+    // tetap berlaku. Override root `<instanceId>` masih dapat menghapus/menggantinya setelah ini.
+    if (inst.animations !== undefined) root.animations = inst.animations;
     const index = new Map<string, Mut>();
     const walk = (n: Mut) => {
       index.set(n.id, n);
       n.children?.forEach(walk);
     };
     walk(root);
-    const full = (key: string) => (key === cid ? addr : `${addr}/${key}`);
+    // Kunci akar = componentId (anchor) ATAU id master ter-resolve — override/bind yang menyebut salah satunya
+    // tetap mengenai akar saat `variant` menukar master (v16).
+    const full = (key: string) => (key === cid || key === mid ? addr : `${addr}/${key}`);
     const at = (key: string) => index.get(full(key));
     /** Node ada di salinan tetapi dibuang instance bersarang (tersembunyi/terganti slot): diam, bukan yatim. */
     const gone = (key: string) => removed.has(full(key));
@@ -176,7 +232,7 @@ function expander(doc: Doc): Expander {
     const hidden = new Set<Mut>();
     const given = inst.props ?? {};
     for (const name of Object.keys(given)) {
-      if (!def.props.some((p) => p.name === name)) issue('prop', name, `tidak ada di master ${cid}`);
+      if (!def.props.some((p) => p.name === name)) issue('prop', name, `tidak ada di master ${mid}`);
     }
     for (const p of def.props) {
       let value: string | boolean = p.default;
@@ -189,7 +245,7 @@ function expander(doc: Doc): Expander {
       for (const b of p.binds) {
         const target = at(b.nodeId);
         if (!target) {
-          if (!gone(b.nodeId)) issue('bind', `${p.name}.${b.nodeId}`, `node ${b.nodeId} tidak ada di master ${cid}`);
+          if (!gone(b.nodeId)) issue('bind', `${p.name}.${b.nodeId}`, `node ${b.nodeId} tidak ada di master ${mid}`);
         } else if (b.prop === VISIBLE_BIND) {
           if (p.type !== 'boolean') issue('bind', `${p.name}.${b.nodeId}`, `bind "${VISIBLE_BIND}" hanya untuk prop boolean (bertipe ${p.type})`);
           else if (value === false) hidden.add(target);
@@ -199,26 +255,39 @@ function expander(doc: Doc): Expander {
       }
     }
 
-    // Override: merge dangkal per node; null menghapus properti master. Properti yang tidak lagi sah diabaikan.
-    for (const [key, patch] of Object.entries(inst.overrides ?? {})) {
+    // Override: aljabar internal pipih per properti (null menghapus properti master), lalu dikelompokkan
+    // per layer hanya untuk validasi lenient terhadap node efektif. Properti yang tidak lagi sah diabaikan.
+    const flat = flattenOverrides(inst.overrides);
+    const patches = new Map<string, Record<string, unknown>>();
+    for (const [flatKey, value] of flat) {
+      const { layerKey, prop } = splitFlatOverrideKey(flatKey);
+      let patch = patches.get(layerKey);
+      if (!patch) patches.set(layerKey, (patch = {}));
+      patch[prop] = value;
+    }
+    // Entri kosong warisan tetap ikut diperiksa keberadaannya: pipih per properti tidak bisa mewakilinya,
+    // tetapi diagnosa override yatim lama tidak boleh hilang.
+    const overrideKeys = new Set([...Object.keys(inst.overrides ?? {}), ...patches.keys()]);
+    for (const key of overrideKeys) {
+      const patch = patches.get(key) ?? {};
       const target = at(key);
       if (!target) {
-        if (!gone(key)) issue('override', key, `node master tidak ada lagi di ${cid}; override diabaikan`);
+        if (!gone(key)) issue('override', key, `node master tidak ada lagi di ${mid}; override diabaikan`);
         continue;
       }
       const bad = applyLenient(target, patch);
-      if (bad.length) issue('override', key, `${bad.join(', ')} tidak sah lagi untuk ${target.type} di master ${cid}; override properti itu diabaikan`);
+      if (bad.length) issue('override', key, `${bad.join(', ')} tidak sah lagi untuk ${target.type} di master ${mid}; override properti itu diabaikan`);
     }
 
     // Slot: isi tersimpan instance menggantikan anak frame slot (prefiks pemilik instance).
     const slots = inst.slots ?? {};
     for (const name of Object.keys(slots)) {
-      if (!def.slots.some((s) => s.name === name)) issue('slot', name, `tidak ada di master ${cid}; isinya tidak ditampilkan`);
+      if (!def.slots.some((s) => s.name === name)) issue('slot', name, `tidak ada di master ${mid}; isinya tidak ditampilkan`);
     }
     for (const s of def.slots) {
       const target = at(s.nodeId);
       if (!target || target.type !== 'frame') {
-        if (target || !gone(s.nodeId)) issue('slot', s.name, target ? `node ${s.nodeId} bukan frame` : `frame ${s.nodeId} tidak ada di master ${cid}`);
+        if (target || !gone(s.nodeId)) issue('slot', s.name, target ? `node ${s.nodeId} bukan frame` : `frame ${s.nodeId} tidak ada di master ${mid}`);
         continue;
       }
       if (!Object.hasOwn(slots, s.name)) continue;
@@ -279,10 +348,14 @@ export function expandInstances(doc: Doc): ExpandedDocument {
   const x = expander(doc);
   const pages = doc.pages.map((p) => ({
     ...p,
-    children: p.children.map((b) => {
-      x.setBoard(b.id);
-      return { ...b, children: b.children.map((c) => x.copy(c, undefined, [])).filter((c): c is Mut => c !== null) };
-    }),
+    children: p.children
+      .map((b) => {
+        x.setBoard(b.id);
+        // Node bebas (v20): diekspansi seperti anak board; akar instance yang tersembunyi hilang dari halaman.
+        if (b.type !== 'board') return x.copy(b, undefined, []);
+        return { ...b, children: b.children.map((c) => x.copy(c, undefined, [])).filter((c): c is Mut => c !== null) };
+      })
+      .filter((b) => b !== null),
   }));
   const out = { ...doc, pages };
   const r = ExpandedLakarDocument.safeParse(out);

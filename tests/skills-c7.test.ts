@@ -69,8 +69,8 @@ describe('C7: isi skill bebas sumber terlarang', () => {
     if (!sources.missing.length) expect(phrases.size).toBeGreaterThan(50);
   });
 
-  it('kedelapan belas file skill ada (8 domain + selection + opsional, tanpa polish)', () => {
-    expect(skillFiles).toEqual(['accessibility.md', 'api.md', 'break-ui.md', 'color.md', 'core.md', 'export-code.md', 'icons.md', 'interface.md', 'landing.md', 'layout.md', 'mobile.md', 'review.md', 'selection.md', 'typography.md', 'ui.md', 'variants.md', 'webapp.md', 'writing.md']);
+  it('19 file skill ada (design-process + 8 domain + selection + opsional, tanpa polish)', () => {
+    expect(skillFiles).toEqual(['accessibility.md', 'api.md', 'break-ui.md', 'color.md', 'core.md', 'design-process.md', 'export-code.md', 'icons.md', 'interface.md', 'landing.md', 'layout.md', 'mobile.md', 'review.md', 'selection.md', 'typography.md', 'ui.md', 'variants.md', 'webapp.md', 'writing.md']);
   });
 
   it.each(skillFiles)('%s tanpa frasa sumber dan token terlarang', (f) => {

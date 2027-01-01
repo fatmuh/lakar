@@ -2,7 +2,7 @@
 // node terpilih, tab panel kanan, dan kamera per halaman disimpan di sini lalu dipulihkan saat tab dibuka lagi.
 
 export type Camera = { x: number; y: number; z: number };
-export type PanelTab = 'activity' | 'design' | 'checks' | 'history';
+export type PanelTab = 'activity' | 'design' | 'prototype' | 'history' | 'comments';
 
 export type ViewState = {
   pageIndex: number;
@@ -14,7 +14,7 @@ export type ViewState = {
 
 const states = new Map<string, ViewState>();
 
-const fresh = (): ViewState => ({ pageIndex: 0, selectedId: undefined, panel: 'activity', cameras: new Map() });
+const fresh = (): ViewState => ({ pageIndex: 0, selectedId: undefined, panel: 'design', cameras: new Map() });
 
 export const getViewState = (slug: string): ViewState | undefined => states.get(slug);
 

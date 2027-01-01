@@ -1,25 +1,36 @@
 // Settings (desain 02 "Settings — Dark/Light", tablet/mobile): judul (nama tab) + sub-nav General / Connections /
-// Updates (desktop: kolom 200px di kiri; ≤768px: tab horizontal di atas). General berisi Appearance (Light / Dark /
+// Updates / Changelog (desktop: kolom 200px di kiri; ≤768px: tab horizontal di atas). General berisi Appearance (Light / Dark /
 // System, theme.ts) dan "About" dari `GET /status` (versi, channel, daemon, folder data + Copy build info + lisensi
 // sumber terbuka — revisi About desain "Settings · About" section 11). Tab Updates hanya ada di aplikasi desktop
-// (updates.ts `isDesktop`). Profile, Language, Notifications sengaja tidak ada (aplikasi lokal tanpa akun, UI hanya
-// bahasa Inggris, isi Notifications belum didesain).
+// (updates.ts `isDesktop`). Language dan Notifications sengaja tidak ada (UI hanya bahasa Inggris, isi Notifications
+// belum didesain).
+// Varian (spec-viewer-cloud-parity):
+// - Workspace cloud (`/status` `cloud:true`): section "Account" di atas Appearance (akun gateway + Sign out form POST,
+//   `CloudAccount.tsx`); About memakai deskripsi cloud dan Version dari `/status.build` (fallback versi lakard), tanpa
+//   Channel/Daemon/Data folder (Daemon tetap ada di Copy build info).
+// - Aplikasi desktop (Tauri): Version = versi aplikasi (`app_version` updater), Channel dari state updater (fallback
+//   nightly/stable dari versi); Daemon + Data folder tetap.
+// - Browser lokal: seperti semula (versi lakard, channel stable).
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { api, type DaemonStatus } from './api';
+import { CloudAccountSection } from './CloudAccount';
+import { knownCloudStatus, useCloudWorkspace } from './cloudWorkspace';
 import { CopyButton, copyText } from './Connections';
-import { CONNECTIONS_HASH, SETTINGS_HASH, UPDATES_HASH } from './files';
+import { CHANGELOG_HASH, CONNECTIONS_HASH, SETTINGS_HASH, UPDATES_HASH } from './files';
 import { useRetry } from './hooks';
 import { Icon, type IconName } from './icons';
 import { Modal } from './NewFileDialog';
 import { THEME_PREFS, useTheme, type ThemePref } from './theme';
-import { isDesktop } from './updates';
+import { isDesktop, isNightlyVersion, useUpdateState } from './updates';
 
-export type SettingsTab = 'general' | 'connections' | 'updates';
+export type SettingsTab = 'general' | 'connections' | 'updates' | 'changelog';
 
 const TABS: { id: SettingsTab; label: string; icon: IconName; href: string }[] = [
   { id: 'general', label: 'General', icon: 'settings', href: SETTINGS_HASH },
   { id: 'connections', label: 'Connections', icon: 'plug', href: CONNECTIONS_HASH },
   { id: 'updates', label: 'Updates', icon: 'download', href: UPDATES_HASH },
+  // Changelog (spec-changelog-screen) tampil juga di browser: datanya dari lakard, bukan updater aplikasi.
+  { id: 'changelog', label: 'Changelog', icon: 'scrollText', href: CHANGELOG_HASH },
 ];
 
 /** Kerangka halaman Settings: judul, sub-nav/tab, isi. */
@@ -139,20 +150,50 @@ function LicensesDialog({ onClose }: { onClose: () => void }) {
   );
 }
 
-/** "About" (desain "Settings · About"): versi/channel/daemon/data folder + Copy build info + lisensi. */
+/** Commit build dipotong 7 karakter (gaya `git --short`). */
+const shortCommit = (c: string) => c.slice(0, 7);
+
+/** Versi tampil About cloud: `build.version` (fallback versi lakard) + ` · <commit 7>` bila commit diketahui. */
+export function cloudVersionText(status: DaemonStatus): string {
+  const version = status.build?.version ?? status.version;
+  const commit = status.build?.commit;
+  return commit ? `${version} · ${shortCommit(commit)}` : version;
+}
+
+/**
+ * "About" (desain "Settings · About"): versi/channel/daemon/data folder + Copy build info + lisensi. Workspace cloud
+ * diturunkan dari `status.cloud === true` (status milik About sendiri); aplikasi desktop memakai versi + channel
+ * updater (`useUpdateState`), browser lokal tetap versi lakard + channel stable.
+ */
 function About() {
   const [status, setStatus] = useState<StatusState>(undefined);
   const [licenses, setLicenses] = useState(false);
   const [copied, setCopied] = useState(false);
+  const updates = useUpdateState();
+  const desktop = isDesktop();
   const load = useCallback(() => {
     api.status().then(setStatus, () => setStatus(null));
   }, []);
   useEffect(load, [load]);
   useRetry(load);
 
-  const buildInfo = status
-    ? [`Lakar ${status.version}`, 'Channel: stable', `Daemon: lakard ${status.version}`, `Node: ${status.node ?? 'unknown'}`, `Data folder: ${status.dataDir}`].join('\n')
-    : '';
+  // `/status` gagal (null) → status cloud terakhir yang diketahui, agar workspace cloud tidak jatuh ke baris desktop.
+  const cloud = status ? status.cloud === true : knownCloudStatus()?.cloud === true;
+  // Aplikasi desktop: versi rilis aplikasi (bukan versi lakard dari @lakar/schema); belum dimuat → versi lakard.
+  const appVersion = desktop ? updates.appVersion : undefined;
+  const version = appVersion ?? status?.version;
+  const channel = desktop ? (updates.channel ?? (isNightlyVersion(appVersion) ? 'nightly' : 'stable')) : 'stable';
+
+  const buildInfo = !status
+    ? ''
+    : cloud
+      ? [
+          `Lakar Cloud ${status.build?.version ?? status.version}`,
+          ...(status.build?.commit ? [`Commit: ${status.build.commit}`] : []),
+          `Daemon: lakard ${status.version}`,
+          `Node: ${status.node ?? 'unknown'}`,
+        ].join('\n')
+      : [`Lakar ${version}`, `Channel: ${channel}`, `Daemon: lakard ${status.version}`, `Node: ${status.node ?? 'unknown'}`, `Data folder: ${status.dataDir}`].join('\n');
   const copyBuild = async () => {
     try {
       await copyText(buildInfo);
@@ -167,19 +208,25 @@ function About() {
   return (
     <>
       <div className="settings-about" aria-busy={status === undefined}>
-        <AboutRow label="Version">{value(<span className="mono">{status?.version}</span>)}</AboutRow>
-        <AboutRow label="Channel">{value('stable')}</AboutRow>
-        <AboutRow label="Daemon">{value(<span className="mono">lakard {status?.version}</span>)}</AboutRow>
-        <AboutRow label="Data folder">
-          {value(
-            <>
-              <span className="mono settings-path" title={status?.dataDir}>
-                {status?.dataDir}
-              </span>
-              {status && <CopyButton text={status.dataDir} />}
-            </>,
-          )}
-        </AboutRow>
+        {cloud ? (
+          <AboutRow label="Version">{value(<span className="mono">{status ? cloudVersionText(status) : ''}</span>)}</AboutRow>
+        ) : (
+          <>
+            <AboutRow label="Version">{value(<span className="mono">{version}</span>)}</AboutRow>
+            <AboutRow label="Channel">{value(channel)}</AboutRow>
+            <AboutRow label="Daemon">{value(<span className="mono">lakard {status?.version}</span>)}</AboutRow>
+            <AboutRow label="Data folder">
+              {value(
+                <>
+                  <span className="mono settings-path" title={status?.dataDir}>
+                    {status?.dataDir}
+                  </span>
+                  {status && <CopyButton text={status.dataDir} />}
+                </>,
+              )}
+            </AboutRow>
+          </>
+        )}
       </div>
       <div className="about-actions">
         <button type="button" className="btn" disabled={!status} onClick={() => void copyBuild()}>
@@ -195,14 +242,27 @@ function About() {
   );
 }
 
-/** Settings → General. */
+const ABOUT_LOCAL = 'Lakar runs locally. Your files stay on this computer, served by lakard.';
+const ABOUT_CLOUD = 'Lakar Cloud workspace. Your files are stored in your Lakar workspace and sync live across browsers and connected agents.';
+
+/**
+ * Settings → General. Section Account hanya bila `cloud === true`. Deskripsi About: aplikasi desktop selalu lokal;
+ * di browser menunggu `/status` (kosong selama belum terjawab, agar workspace cloud tidak sempat menampilkan copy lokal).
+ */
 export function SettingsGeneral() {
+  const cloud = useCloudWorkspace();
+  const aboutDescription = isDesktop() || cloud === false ? ABOUT_LOCAL : cloud === true ? ABOUT_CLOUD : '';
   return (
     <div className="settings-sections">
+      {cloud === true && (
+        <SettingsSection title="Account" description="The Lakar account signed in to this workspace.">
+          <CloudAccountSection />
+        </SettingsSection>
+      )}
       <SettingsSection title="Appearance" description="Choose how the app looks. System follows your OS setting.">
         <Appearance />
       </SettingsSection>
-      <SettingsSection title="About" description="Lakar runs locally. Your files stay on this computer, served by lakard.">
+      <SettingsSection title="About" description={aboutDescription}>
         <About />
       </SettingsSection>
     </div>

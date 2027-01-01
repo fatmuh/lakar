@@ -35,10 +35,93 @@ export function measureLiveSize(root: ParentNode, boardId: string, id: string): 
  * Geometri halaman (editor-canvas story 6): board terukur apa adanya, board yang belum ter-mount menjadi stub tanpa
  * anak dengan kotak dari dokumen, supaya aksi board (urutan z, align, pilih semua) tetap tahu posisinya.
  */
-export function pageGeometry(boards: readonly { id: string; name: string; x: number; y: number; width: number; height: number }[], measured: (id: string) => GeoNode | undefined): GeoNode[] {
+export function pageGeometry(boards: readonly { id: string; name: string; x: number; y: number; width: number; height: number; free?: string | undefined }[], measured: (id: string) => GeoNode | undefined): GeoNode[] {
   return boards.map(
-    (b) => measured(b.id) ?? { id: b.id, type: 'board', name: b.name, box: { x: b.x, y: b.y, w: b.width, h: b.height }, parentId: undefined, absolute: true, x: b.x, y: b.y, layout: 'column', children: [] },
+    (b) =>
+      measured(b.id) ?? {
+        id: b.id,
+        // Node bebas (v20) belum ter-mount: stub bertipe node-nya (bukan board) supaya aksi tidak memperlakukannya board.
+        type: b.free ?? 'board',
+        name: b.name,
+        box: { x: b.x, y: b.y, w: b.width, h: b.height },
+        parentId: undefined,
+        absolute: true,
+        x: b.x,
+        y: b.y,
+        layout: b.free ? (b.free === 'frame' ? 'none' : undefined) : 'column',
+        children: [],
+      },
   );
+}
+
+/** Penanda ukuran `fill` tersimpan (untuk dibekukan saat node keluar ke kanvas). */
+const fillOf = (n: { width?: unknown; height?: unknown }) => (n.width === 'fill' || n.height === 'fill' ? { w: n.width === 'fill', h: n.height === 'fill' } : undefined);
+
+/**
+ * Pohon geometri node bebas (v20) `node` di posisi halaman `at` dari DOM live `host` (pembungkus `mountRootNode`):
+ * skala = lebar layar host ÷ `offsetWidth`; kotak relatif pojok host. Belum ter-mount → undefined.
+ */
+export function measureRoot(host: HTMLElement, node: ChildNode, at: { x: number; y: number }, kinds?: ReadonlyMap<string, 'master' | 'instance'>): GeoNode | undefined {
+  const els = new Map<string, Element>();
+  for (const el of host.shadowRoot?.querySelectorAll(`[${NODE_ATTR}]`) ?? []) {
+    const id = el.getAttribute(NODE_ATTR);
+    if (id && !els.has(id)) els.set(id, el);
+  }
+  if (!els.has(node.id)) return undefined;
+  const hr = host.getBoundingClientRect();
+  const k = host.offsetWidth > 0 && hr.width > 0 ? hr.width / host.offsetWidth : 1;
+  const boxOf = (el: Element) => {
+    const r = el.getBoundingClientRect();
+    return { x: at.x + (r.left - hr.left) / k, y: at.y + (r.top - hr.top) / k, w: r.width / k, h: r.height / k };
+  };
+  const g = geoChild(els, boxOf, kinds, node, undefined, 'none');
+  if (!g) return undefined;
+  return { ...g, absolute: true, x: at.x, y: at.y };
+}
+
+/** Node anak (atau akar node bebas, `parentId` undefined) → GeoNode dari elemen terukur `els`. */
+function geoChild(
+  els: ReadonlyMap<string, Element>,
+  boxOf: (el: Element) => { x: number; y: number; w: number; h: number },
+  kinds: ReadonlyMap<string, 'master' | 'instance'> | undefined,
+  n: ChildNode,
+  parentId: string | undefined,
+  parentLayout: 'row' | 'column' | 'grid' | 'none',
+): GeoNode | undefined {
+  const el = els.get(n.id);
+  if (!el) return undefined;
+  const absolute = parentLayout === 'none' || n.position === 'absolute';
+  const layout = n.type === 'frame' ? (n.layout ?? 'none') : undefined;
+  const g: GeoNode = {
+    id: n.id,
+    type: n.type,
+    name: n.name,
+    box: boxOf(el),
+    parentId,
+    absolute,
+    x: absolute ? (n.x ?? 0) : 0,
+    y: absolute ? (n.y ?? 0) : 0,
+    layout,
+    children: [],
+  };
+  const fill = fillOf(n as { width?: unknown; height?: unknown });
+  if (fill) g.fill = fill;
+  const st = n as { hidden?: unknown; locked?: unknown; flipX?: unknown; flipY?: unknown };
+  if (st.hidden === true) g.hidden = true;
+  if (st.locked === true) g.locked = true;
+  if (st.flipX === true) g.flipX = true;
+  if (st.flipY === true) g.flipY = true;
+  const rot = (n as { rotation?: unknown }).rotation;
+  if (typeof rot === 'number' && rot) g.rotation = rot;
+  // Master/instance dari dokumen tersimpan (epic komponen story 4): akar instance hasil ekspansi bertipe node master.
+  const kind = kinds?.get(n.id);
+  if (kind) g.component = kind;
+  if (n.type === 'frame')
+    for (const c of n.children) {
+      const cg = geoChild(els, boxOf, kinds, c, n.id, layout ?? 'none');
+      if (cg) g.children.push(cg);
+    }
+  return g;
 }
 
 /**
@@ -59,32 +142,7 @@ export function measureBoard(host: HTMLElement, board: BoardNode, at: { x: numbe
     const r = el.getBoundingClientRect();
     return { x: at.x + (r.left - br.left) / k, y: at.y + (r.top - br.top) / k, w: r.width / k, h: r.height / k };
   };
-  const child = (n: ChildNode, parentId: string, parentLayout: 'row' | 'column' | 'grid' | 'none'): GeoNode | undefined => {
-    const el = els.get(n.id);
-    if (!el) return undefined;
-    const absolute = parentLayout === 'none' || n.position === 'absolute';
-    const layout = n.type === 'frame' ? (n.layout ?? 'none') : undefined;
-    const g: GeoNode = {
-      id: n.id,
-      type: n.type,
-      name: n.name,
-      box: boxOf(el),
-      parentId,
-      absolute,
-      x: absolute ? (n.x ?? 0) : 0,
-      y: absolute ? (n.y ?? 0) : 0,
-      layout,
-      children: [],
-    };
-    // Master/instance dari dokumen tersimpan (epic komponen story 4): akar instance hasil ekspansi bertipe node master.
-    const kind = kinds?.get(n.id);
-    if (kind) g.component = kind;
-    if (n.type === 'frame') for (const c of n.children) {
-      const cg = child(c, n.id, layout ?? 'none');
-      if (cg) g.children.push(cg);
-    }
-    return g;
-  };
+  const child = (n: ChildNode, parentId: string, parentLayout: 'row' | 'column' | 'grid' | 'none'): GeoNode | undefined => geoChild(els, boxOf, kinds, n, parentId, parentLayout);
   const root: GeoNode = {
     id: board.id,
     type: 'board',

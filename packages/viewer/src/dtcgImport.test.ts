@@ -43,7 +43,7 @@ describe('dtcgImportPlan', () => {
         },
       },
     ]);
-    expect(p.label).toBe('Import 3 tokens from DTCG');
+    expect(p.label).toBe('Import 3 variables from JSON');
     expect(p.error).toBeUndefined();
   });
 
@@ -53,7 +53,7 @@ describe('dtcgImportPlan', () => {
     expect(p.counts).toEqual({ new: 0, update: 1, skipped: 0 });
     expect(p.rows[0]).toMatchObject({ status: 'update', token: 'colors.bg' });
     expect(p.ops).toEqual([{ op: 'setTokens', tokens: { 'colors.bg': { type: 'color', value: '#111111', modes: { dark: '#222222' } } } }]);
-    expect(p.label).toBe('Import 1 token from DTCG');
+    expect(p.label).toBe('Import 1 variable from JSON');
   });
 
   it('kosong → tanpa pesan; JSON rusak → pesan; tanpa token sah → pesan + tanpa op; terlalu besar → pesan ukuran', () => {
@@ -62,7 +62,7 @@ describe('dtcgImportPlan', () => {
     expect(dtcgImportPlan(doc(), '{oops').error).toBeTruthy();
     const none = dtcgImportPlan(doc(), JSON.stringify({ a: { $type: 'shadow', $value: {} } }));
     expect(none.ops).toEqual([]);
-    expect(none.error).toMatch(/^No DTCG tokens/);
+    expect(none.error).toMatch(/^No variables to import/);
     expect(none.counts.skipped).toBe(1);
     expect(dtcgImportPlan(doc(), 'a'.repeat(DTCG_IMPORT_MAX_CHARS + 1)).error).toMatch(/larger than 256 KB/);
   });

@@ -1,0 +1,20 @@
+name: lakar_flutter_parity
+description: Pixel parity harness for the Lakar flutter codegen target (tests/flutter-parity.test.ts). Not published.
+publish_to: none
+
+environment:
+  sdk: ^3.14.0
+  flutter: ">=3.50.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_svg: ^2.5.1
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+
+flutter:
+  assets:
+    - assets/

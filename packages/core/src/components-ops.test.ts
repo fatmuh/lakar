@@ -1,7 +1,7 @@
 // Op komponen (epic komponen story 3, AD-12 + AD-8): matriks spec komponen-3-ops — setComponent, override lewat
 // alamat komposit, resetOverride, slot, detach, hapus master yang men-detach instance, dan invers bolak-balik.
 import { describe, expect, it } from 'vitest';
-import { LakarError, instanceIssues, resolveDocument, type DocOp, type LakarDocument } from '@lakar/schema';
+import { LakarError, instanceIssues, resolveDocument, type BoardNode, type DocOp, type LakarDocument } from '@lakar/schema';
 import { applyOps, beginTransaction, createDocument, transact } from './index.js';
 
 const seeded = (seed = 42) => {
@@ -134,6 +134,7 @@ describe('override lewat alamat komposit', () => {
     const { done } = await roundTrip(f.doc, [{ op: 'update', id: addr, patch: { content: 'Promo' } }]);
     expect(stored(done.doc, f.i1)!.overrides).toEqual({ [f.t]: { content: 'Promo' } });
     expect(done.inverse).toEqual([{ op: 'resetOverride', id: addr, props: ['content'] }]);
+    expect(done.updates).toEqual([{ id: addr, patch: { content: 'Promo' } }]);
     const edited = await run(done.doc, [{ op: 'update', id: f.t, patch: { content: 'Baru', color: '#FF0000' } }]);
     expect(effective(edited.doc, addr)).toMatchObject({ content: 'Promo', color: '#FF0000' });
     expect(effective(edited.doc, `${f.i2}/${f.t}`)).toMatchObject({ content: 'Halo', color: '#FF0000' });
@@ -301,7 +302,7 @@ describe('detach dan hapus master', () => {
     expect(done.doc.rev).toBe(prep.doc.rev + 1);
     expect(stored(done.doc, f.m)).toBeUndefined();
     expect(instancesOf(done.doc, f.m)).toEqual([]);
-    const home = done.doc.pages[0]!.children[0]!;
+    const home = done.doc.pages[0]!.children[0]! as BoardNode;
     expect(home.children.map((c) => c.type)).toEqual(['frame', 'frame']);
     expect(home.children.map((c) => shape(effective(done.doc, c.id)))).toEqual(before);
   });
@@ -344,7 +345,7 @@ describe('detach dan hapus master', () => {
     const { done } = await roundTrip(doc, [{ op: 'remove', id: wrap }]);
     expect(stored(done.doc, inner)).toBeUndefined();
     expect(instancesOf(done.doc, f.m)).toEqual([]);
-    expect(done.doc.pages[0]!.children[0]!.children.map((c) => c.type)).toEqual(['frame', 'frame']);
+    expect((done.doc.pages[0]!.children[0] as BoardNode).children.map((c) => c.type)).toEqual(['frame', 'frame']);
   });
 });
 
@@ -398,5 +399,180 @@ describe('pohon dan alamat', () => {
     expect(() => tx.setComponent(s, { props: [], slots: [] })).toThrow(/isi slot/);
     // op yang gagal tidak meninggalkan jejak; transaksi tetap bisa di-commit.
     expect(tx.commit('tetap sah').entry).not.toBeNull();
+  });
+});
+
+// spec-override-engine fase 1: carry variant by name-path dan reset semantics umum.
+describe('carry override saat variant berpindah', () => {
+  const tone = { name: 'tone', type: 'enum', options: ['solid', 'ghost'], default: 'solid', binds: [] };
+  /**
+   * Master solid/ghost satu set. Name-path sama: Label, Label#2, Row/Label, Row/Part.
+   * Part adalah instance komponen C yang berisi text Dalam — menguji kunci nested `J/X`.
+   */
+  function variantFixture() {
+    const tx = beginTransaction(createDocument(seeded(11)), { sessionId: 's', random: seeded(12) });
+    const home = tx.add(null, boardIn('Home'));
+    const c = tx.add(home, { type: 'frame', name: 'Part master', layout: 'column' });
+    const x = tx.add(c, { type: 'text', name: 'Dalam', content: 'dalam', size: 11 });
+    tx.setComponent(c, { props: [], slots: [] });
+    const make = (name: string, toneValue: 'solid' | 'ghost') => {
+      const m = tx.add(home, { type: 'frame', name, layout: 'column', fills: [{ type: 'solid', color: '#FFFFFF' }] });
+      const title = tx.add(m, { type: 'text', name: 'Label', content: `${toneValue} utama`, size: 14 });
+      const second = tx.add(m, { type: 'text', name: 'Label', content: `${toneValue} kedua`, size: 12 });
+      const row = tx.add(m, { type: 'frame', name: 'Row', layout: 'row' });
+      const caption = tx.add(row, { type: 'text', name: 'Label', content: `${toneValue} caption`, size: 10 });
+      const part = tx.add(m, { type: 'instance', name: 'Part', componentId: c });
+      const body = tx.add(m, { type: 'frame', name: 'Body', layout: 'column' });
+      const label = { name: 'label', type: 'text', default: `${toneValue} utama`, binds: [{ nodeId: title, prop: 'content' }] };
+      tx.setComponent(m, { props: [tone, label], slots: [{ name: 'body', nodeId: body }] });
+      tx.update(m, { variantOf: { set: 'tombol', props: { tone: toneValue } } });
+      return { m, title, second, row, caption, part, body };
+    };
+    const solid = make('Tombol solid', 'solid');
+    const ghost = make('Tombol ghost', 'ghost');
+    const i = tx.add(home, { type: 'instance', name: 'Tombol', componentId: solid.m, props: { label: 'Keep me' } });
+    const doc = tx.commit('variant fixture').doc;
+    return { doc, home, c, x, solid, ghost, i };
+  }
+
+  it('root alias, sibling duplikat #2, layer dalam frame, dan nested instance dipindah deterministik; undo persis', async () => {
+    const f = variantFixture();
+    const rootFill = [{ type: 'solid', color: '#FEF3C7' }];
+    const withOverrides = await run(f.doc, [
+      { op: 'update', id: f.i, patch: { fills: rootFill } },
+      { op: 'update', id: `${f.i}/${f.solid.title}`, patch: { content: 'Judul override' } },
+      { op: 'update', id: `${f.i}/${f.solid.second}`, patch: { color: '#FF0000' } },
+      { op: 'update', id: `${f.i}/${f.solid.caption}`, patch: { size: 13 } },
+      { op: 'update', id: `${f.i}/${f.solid.part}/${f.x}`, patch: { content: 'nested override' } },
+      { op: 'add', parentId: `${f.i}/${f.solid.body}`, node: { type: 'text', name: 'Isi slot', content: 'slot tetap', size: 12 }, ref: 'slotText' },
+    ]);
+    const before = content(withOverrides.doc);
+    const slotsBefore = stored(withOverrides.doc, f.i)!.slots;
+    const { done, undone, redone } = await roundTrip(withOverrides.doc, [{ op: 'update', id: f.i, patch: { variant: { tone: 'ghost' } } }]);
+    expect(stored(done.doc, f.i)!.overrides).toEqual({
+      [f.solid.m]: { fills: rootFill },
+      [f.ghost.title]: { content: 'Judul override' },
+      [f.ghost.second]: { color: '#FF0000' },
+      [f.ghost.caption]: { size: 13 },
+      [`${f.ghost.part}/${f.x}`]: { content: 'nested override' },
+    });
+    expect(effective(done.doc, `${f.i}/${f.ghost.title}`)!.content).toBe('Judul override');
+    expect(effective(done.doc, `${f.i}/${f.ghost.part}/${f.x}`)!.content).toBe('nested override');
+    // Props dan isi slot bukan override: tidak diterjemahkan, tidak dibuang.
+    expect(stored(done.doc, f.i)!.props).toEqual({ label: 'Keep me' });
+    expect(stored(done.doc, f.i)!.slots).toEqual(slotsBefore);
+    expect(content(undone.doc)).toEqual(before);
+    expect(content(redone.doc)).toEqual(content(done.doc));
+
+    // variant:null membawa override kembali dari master ghost ke anchor solid dengan aturan yang sama.
+    const back = await roundTrip(done.doc, [{ op: 'update', id: f.i, patch: { variant: null } }]);
+    expect(stored(back.done.doc, f.i)!.overrides).toEqual({
+      [f.solid.m]: { fills: rootFill },
+      [f.solid.title]: { content: 'Judul override' },
+      [f.solid.second]: { color: '#FF0000' },
+      [f.solid.caption]: { size: 13 },
+      [`${f.solid.part}/${f.x}`]: { content: 'nested override' },
+    });
+  });
+
+  it('layer yang direname di target tidak kebawa dan tetap dipulihkan persis oleh undo', async () => {
+    const f = variantFixture();
+    const renamed = await run(f.doc, [{ op: 'update', id: f.ghost.caption, patch: { name: 'Caption' } }]);
+    const withOverrides = await run(renamed.doc, [
+      { op: 'update', id: `${f.i}/${f.solid.caption}`, patch: { size: 13 } },
+      { op: 'update', id: `${f.i}/${f.solid.second}`, patch: { color: '#FF0000' } },
+    ]);
+    const before = content(withOverrides.doc);
+    const { done, undone } = await roundTrip(withOverrides.doc, [{ op: 'update', id: f.i, patch: { variant: { tone: 'ghost' } } }]);
+    expect(stored(done.doc, f.i)!.overrides).toEqual({ [f.ghost.second]: { color: '#FF0000' } });
+    expect(content(undone.doc)).toEqual(before);
+  });
+
+  it('pindah componentId ke anchor lain dalam set melakukan carry; ke master luar set tidak', async () => {
+    const f = variantFixture();
+    const withOverrides = await run(f.doc, [{ op: 'update', id: `${f.i}/${f.solid.title}`, patch: { content: 'Judul override' } }]);
+    const carried = await roundTrip(withOverrides.doc, [{ op: 'update', id: f.i, patch: { componentId: f.ghost.m } }]);
+    expect(stored(carried.done.doc, f.i)!.overrides).toEqual({ [f.ghost.title]: { content: 'Judul override' } });
+
+    const tx = beginTransaction(carried.done.doc, { sessionId: 's', random: seeded(13) });
+    const outside = tx.add(f.home, { type: 'frame', name: 'Luar', layout: 'column' });
+    const outsideTitle = tx.add(outside, { type: 'text', name: 'Label', content: 'luar', size: 14 });
+    tx.setComponent(outside, { props: [], slots: [] });
+    const seededDoc = tx.commit('master luar').doc;
+    // Samakan anchor kembali ke solid dengan override ghost yang masih valid sebagai kunci tersimpan.
+    const back = await run(seededDoc, [{ op: 'update', id: f.i, patch: { componentId: f.solid.m, overrides: { [f.solid.title]: { content: 'tetap' } } } }]);
+    const moved = await run(back.doc, [{ op: 'update', id: f.i, patch: { componentId: outside } }]);
+    expect(stored(moved.doc, f.i)!.overrides).toEqual({ [f.solid.title]: { content: 'tetap' } });
+    expect(stored(moved.doc, f.i)!.overrides![outsideTitle]).toBeUndefined();
+  });
+
+  it('patch overrides eksplisit pada op yang sama menang atas carry (escape hatch)', async () => {
+    const f = variantFixture();
+    const withOverrides = await run(f.doc, [{ op: 'update', id: `${f.i}/${f.solid.title}`, patch: { content: 'Judul override' } }]);
+    const explicit = { Zzzzzzz1: { content: 'manual' } };
+    const done = await run(withOverrides.doc, [{ op: 'update', id: f.i, patch: { variant: { tone: 'ghost' }, overrides: explicit } }]);
+    expect(stored(done.doc, f.i)!.overrides).toEqual(explicit);
+  });
+});
+
+describe('resetOverride scope subtree/owner', () => {
+  it('subtree membersihkan target dan turunan tree master (bukan prefix string); self tetap hanya entri target', async () => {
+    const f = fixture();
+    const withOverrides = await run(f.doc, [
+      { op: 'update', id: `${f.i1}/${f.t}`, patch: { content: 'Judul override' } },
+      { op: 'update', id: `${f.i1}/${f.b}`, patch: { gap: 20 } },
+      { op: 'update', id: `${f.i1}/${f.s0}`, patch: { content: 'Isi override' } },
+    ]);
+    const before = content(withOverrides.doc);
+    const { done, undone } = await roundTrip(withOverrides.doc, [{ op: 'resetOverride', id: `${f.i1}/${f.b}`, scope: 'subtree' }]);
+    expect(stored(done.doc, f.i1)!.overrides).toEqual({ [f.t]: { content: 'Judul override' } });
+    expect(content(undone.doc)).toEqual(before);
+
+    const self = await run(withOverrides.doc, [{ op: 'resetOverride', id: `${f.i1}/${f.b}` }]);
+    expect(stored(self.doc, f.i1)!.overrides).toEqual({
+      [f.t]: { content: 'Judul override' },
+      [f.s0]: { content: 'Isi override' },
+    });
+  });
+
+  it('props selektif berlaku ke seluruh entri subtree; owner membersihkan juga kunci yatim', async () => {
+    const f = fixture();
+    const base = await run(f.doc, [
+      { op: 'update', id: `${f.i1}/${f.b}`, patch: { gap: 20, padding: 8 } },
+      { op: 'update', id: `${f.i1}/${f.s0}`, patch: { content: 'Isi override', color: '#FF0000' } },
+    ]);
+    const withOrphan = await run(base.doc, [
+      { op: 'update', id: f.i1, patch: { overrides: { ...stored(base.doc, f.i1)!.overrides, Zzzzzzz1: { content: 'basi' } } } },
+    ]);
+    const partial = await roundTrip(withOrphan.doc, [{ op: 'resetOverride', id: `${f.i1}/${f.b}`, props: ['gap', 'color'], scope: 'subtree' }]);
+    expect(stored(partial.done.doc, f.i1)!.overrides).toEqual({
+      [f.b]: { padding: 8 },
+      [f.s0]: { content: 'Isi override' },
+      Zzzzzzz1: { content: 'basi' },
+    });
+    const owner = await roundTrip(withOrphan.doc, [{ op: 'resetOverride', id: f.i1, scope: 'owner' }]);
+    expect(stored(owner.done.doc, f.i1)!.overrides).toBeUndefined();
+  });
+
+  it('subtree nested instance menyertakan kunci J/X; scope tidak sah ditolak actionable', async () => {
+    const tx = beginTransaction(createDocument(seeded(21)), { sessionId: 's', random: seeded(22) });
+    const home = tx.add(null, boardIn('Home'));
+    const c = tx.add(home, { type: 'frame', name: 'Part master', layout: 'column' });
+    const x = tx.add(c, { type: 'text', name: 'Dalam', content: 'dalam', size: 11 });
+    tx.setComponent(c, { props: [], slots: [] });
+    const m = tx.add(home, { type: 'frame', name: 'Master', layout: 'column' });
+    const j = tx.add(m, { type: 'instance', name: 'Part', componentId: c });
+    const sibling = tx.add(m, { type: 'text', name: 'Sibling', content: 'sibling', size: 12 });
+    tx.setComponent(m, { props: [], slots: [] });
+    const i = tx.add(home, { type: 'instance', name: 'Inst', componentId: m });
+    const doc = tx.commit('nested fixture').doc;
+    const withOverrides = await run(doc, [
+      { op: 'update', id: `${i}/${j}`, patch: { fills: [{ type: 'solid', color: '#EEEEEE' }] } },
+      { op: 'update', id: `${i}/${j}/${x}`, patch: { content: 'nested override' } },
+      { op: 'update', id: `${i}/${sibling}`, patch: { content: 'sibling override' } },
+    ]);
+    const done = await roundTrip(withOverrides.doc, [{ op: 'resetOverride', id: `${i}/${j}`, scope: 'subtree' }]);
+    expect(stored(done.done.doc, i)!.overrides).toEqual({ [sibling]: { content: 'sibling override' } });
+    expect((await rejects(run(withOverrides.doc, [{ op: 'resetOverride', id: `${i}/${j}`, scope: 'everything' as never }]))).code).toBe('SCHEMA_INVALID');
   });
 });

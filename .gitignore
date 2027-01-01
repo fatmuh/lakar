@@ -1,5 +1,6 @@
 node_modules/
 dist/
+dist-login/
 *.tsbuildinfo
 coverage/
 bench/runs/
@@ -12,3 +13,6 @@ _bmad/
 .claude/skills/
 .claude/worktrees/
 design/
+tests/.flutter-parity/
+tests/flutter-parity/.dart_tool/
+tests/flutter-parity/build/

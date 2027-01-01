@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import type { ResolvedBoardNode } from '@lakar/schema';
 import { FOLLOW_SETTLE_MS, followWait, regionInView, regionTouchesView } from './agentEffects.ts';
-import { filledSince, SKELETON_FILL_MS, SKELETON_STAGGER_MS, SKELETON_SWEEP_MS, skeletonCss, skeletonEntries, skeletonLabel } from './skeleton.ts';
+import { filledSince, SKELETON_FILL_MS, skeletonCss, skeletonEntries, skeletonLabel, skeletonScale } from './skeleton.ts';
 
 const fr = (id: string, name: string, children: unknown[] = []) => ({ type: 'frame', id, name, children });
 const board = (children: unknown[]) => ({ type: 'board', id: 'Board001', name: '[WIP] B', children }) as unknown as ResolvedBoardNode;
@@ -24,19 +24,27 @@ describe('skeletonCss', () => {
     expect(skeletonCss([])).toBe('');
   });
 
-  it('sapuan transform saja, ≤ 3 dtk, stagger per placeholder, hanya saat Generating; label di-escape', () => {
+  it('kerangka: warna dan skala dari variabel host, label di-escape, tanpa animasi sendiri (scan milik AgentLayer)', () => {
     const css = skeletonCss([
       { id: 'Skel0001', label: 'Hero' },
       { id: 'Skel0002', label: 'Kata "kutip" \\ baris\nbaru' },
     ]);
-    expect(SKELETON_SWEEP_MS).toBeLessThanOrEqual(3000);
-    expect(css).toContain(`animation:lakar-skel-sweep ${SKELETON_SWEEP_MS}ms linear 0ms infinite`);
-    expect(css).toContain(`animation:lakar-skel-sweep ${SKELETON_SWEEP_MS}ms linear ${SKELETON_STAGGER_MS}ms infinite`);
     expect(css).toContain('content:"Kata \\"kutip\\" \\\\ baris baru"');
-    // Keyframes hanya transform/opacity.
-    for (const m of css.matchAll(/@keyframes [\w-]+\{(.*)\}/g)) expect(m[1]!.replace(/(transform|opacity):[^;}]+/g, '')).not.toMatch(/[a-z-]+:/);
-    expect(css.match(/::after\{/g)).toHaveLength(3); // 2 sapuan + blok reduced motion
-    expect(css).toMatch(/:host\(\[data-generating\]\) \[data-lakar-id="Skel0001"\]::after/);
+    expect(css).toContain('border:calc(1px*var(--lakar-skel-k,1)) dashed');
+    expect(css).toContain('color:var(--lakar-skel,#667085)');
+    expect(css).not.toMatch(/animation:|::after/);
+  });
+
+  it('placeholder pendek (navbar): label dipusatkan; tinggi dari height atau minHeight', () => {
+    const b = board([{ ...fr('Skel0001', '[Skeleton] Navbar'), minHeight: 72 }, { ...fr('Skel0002', '[Skeleton] Hero'), height: 876 }]);
+    expect(skeletonEntries(b)).toEqual([{ id: 'Skel0001', label: 'Navbar', short: true }, { id: 'Skel0002', label: 'Hero' }]);
+    const [nav, hero] = skeletonCss(skeletonEntries(b)).split('\n').filter((r) => r.includes('::before'));
+    expect(nav).toContain('align-items:center');
+    expect(hero).not.toContain('align-items:center');
+  });
+
+  it('skala balik zoom: garis ± 1px layar, tidak menipis di bawah 1 dan tidak lebih dari 4', () => {
+    expect([2, 1, 0.5, 0.33, 0.1].map(skeletonScale)).toEqual([1, 1, 2, 3, 4]);
   });
 
   it('baru diisi: tint memudar sekali, tanpa label; reduced motion mematikannya', () => {

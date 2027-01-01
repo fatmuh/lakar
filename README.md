@@ -22,6 +22,16 @@ pnpm test       # typecheck + vitest
 Prasyarat: Node ≥ 26, pnpm 12.21.0. Rilis stabil bertag `v*`; build harian ada di
 rilis `nightly` (dari branch `dev`).
 
+Tanpa memasang apa pun: workspace cloud di [app.lakar.dev](https://app.lakar.dev) punya
+panel **Settings → Connections → Connect to AI** berisi link install satu klik (Claude,
+VS Code, Grok Build) dan perintah untuk Claude Code dan Codex ke server MCP remote
+`https://mcp.lakar.dev/mcp`, plus personal access token untuk klien yang hanya bisa
+mengirim header. Repo ini juga marketplace plugin tipis ([`plugins/lakar`](plugins/lakar)) untuk
+Claude Code (`claude plugin marketplace add fatmuh/lakar` lalu
+`claude plugin install lakar@lakar`), Codex, dan Grok Build/Cursor: isinya hanya
+entri MCP itu dan satu skill pengarah, sedangkan prosedur desain disajikan server lewat
+tool `read_skill`.
+
 ## Struktur
 
 | Path | Isi |

@@ -111,7 +111,7 @@ export const stream = {
     act(() => openStream().emit('hello', { sessions: [], recent: [], ...hello }));
   },
   /** Event sesudah hello; `seq` diisi otomatis bila tidak ada. */
-  event(type: 'call' | 'session' | 'change' | 'selection' | 'openTab', payload: Record<string, unknown>) {
+  event(type: 'call' | 'session' | 'change' | 'selection' | 'openTab' | 'peers' | 'presence' | 'auth', payload: Record<string, unknown>) {
     const ev = { seq: nextSeq(), type, ...payload };
     act(() => openStream().emit(type, ev));
   },
@@ -190,4 +190,21 @@ export function dom(): DomStubs {
 export function renderUi(ui: ReactElement, options?: RenderOptions) {
   const user = userEvent.setup();
   return { user, ...render(ui, options) };
+}
+
+/** Nilai `Select` kustom (pemicu role=combobox) — pengganti `(el as HTMLSelectElement).value`. */
+export function selectValue(trigger: HTMLElement): string {
+  return trigger.getAttribute('data-value') ?? '';
+}
+
+/**
+ * Pilih opsi `value` pada `Select` kustom: buka menu (klik pemicu) lalu klik opsinya — pengganti
+ * `user.selectOptions`/`fireEvent.change` pada `<select>` native.
+ */
+export function pickOption(trigger: HTMLElement, value: string): void {
+  act(() => trigger.click());
+  const list = document.getElementById(trigger.getAttribute('aria-controls') ?? '');
+  const opt = list?.querySelector<HTMLElement>(`[role="option"][data-value="${CSS.escape(value)}"]`);
+  if (!opt) throw new Error(`opsi ${value} tidak ada di ${trigger.getAttribute('aria-label') ?? 'select'}`);
+  act(() => opt.click());
 }

@@ -6,7 +6,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { SESSION_HEADER, type LakarDocument } from '@lakar/schema';
+import { SESSION_HEADER, type BoardNode, type LakarDocument } from '@lakar/schema';
 import { buildServer, loadConfig, TOOL_ROUTES } from './index.js';
 import { NetError } from './photos/net.js';
 import type { HtmlSnapshot } from './paste/html-page.js';
@@ -91,7 +91,7 @@ describe('POST /viewer/docs/:slug/import-url', () => {
     try {
       const slug = await t.create('Impor Satu');
       const before = await t.doc(slug);
-      const firstBoard = before.pages[0]!.children[0]!;
+      const firstBoard = before.pages[0]!.children[0]! as BoardNode;
       const r = await t.post(`/viewer/docs/${slug}/import-url`, { url: 'https://example.com/', width: 768 });
       expect(r.statusCode, r.body).toBe(200);
       const data = r.json().data;
@@ -123,7 +123,7 @@ describe('POST /viewer/docs/:slug/import-url', () => {
       for (const url of ['http://127.0.0.1/', 'file:///etc/passwd', 'http://user:pass@example.com/']) {
         const r = await t.post(`/viewer/docs/${slug}/import-url`, { url });
         expect(r.statusCode, `${url} → ${r.body}`).toBe(400);
-        expect(r.json().error.code).toBe('SCHEMA_INVALID');
+        expect(r.json().error).toMatchObject({ code: 'SCHEMA_INVALID', detailCode: 'URL_BLOCKED' });
       }
       expect(called).toBe(0);
     } finally {
@@ -152,11 +152,15 @@ describe('POST /viewer/docs/:slug/import-url', () => {
         'http://[fe80::1]/',
         'http://[::ffff:127.0.0.1]/',
         'http://user:pass@example.com/',
+        'http://localhost:7466/status',
+        'http://printer.local/',
+        'http://metadata.google.internal/',
+        'http://intranet/',
         'bukan-url',
       ]) {
         const r = await t.post(`/viewer/docs/${slug}/import-url`, { url });
         expect(r.statusCode, `${url} → ${r.body}`).toBe(400);
-        expect(r.json().error.code).toBe('SCHEMA_INVALID');
+        expect(r.json().error).toMatchObject({ code: 'SCHEMA_INVALID', detailCode: 'URL_BLOCKED' });
       }
       expect((await t.doc(slug)).rev).toBe(rev);
     } finally {

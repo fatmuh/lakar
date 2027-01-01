@@ -10,7 +10,7 @@ import type { EditAction } from './editActions';
 import { Icon, type IconName } from './icons';
 
 const IS_MAC = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
-const mod = (k: string, shift = false) => (IS_MAC ? `${shift ? '⇧' : ''}⌘${k}` : `Ctrl+${shift ? 'Shift+' : ''}${k}`);
+export const mod = (k: string, shift = false) => (IS_MAC ? `${shift ? '⇧' : ''}⌘${k}` : `Ctrl+${shift ? 'Shift+' : ''}${k}`);
 const alt = (k: string, shift = false) => (IS_MAC ? `${shift ? '⇧' : ''}⌥${k}` : `Alt+${shift ? 'Shift+' : ''}${k}`);
 
 /** Label, ikon, dan shortcut tiap aksi (menu, panel Design, tooltip). `shortcut` ditampilkan di menu; `hint` hanya tooltip. */
@@ -22,6 +22,12 @@ export const ACTION_META: Record<EditAction, { label: string; icon: IconName; sh
   delete: { label: 'Delete', icon: 'trash', shortcut: 'Del', danger: true },
   forward: { label: 'Bring forward', icon: 'bringForward', shortcut: mod(']') },
   backward: { label: 'Send backward', icon: 'sendBackward', shortcut: mod('[') },
+  front: { label: 'Bring to front', icon: 'bringToFront', shortcut: ']' },
+  back: { label: 'Send to back', icon: 'sendToBack', shortcut: '[' },
+  'wrap-frame': { label: 'Frame selection', icon: 'frame', shortcut: IS_MAC ? '⌥⌘G' : 'Ctrl+Alt+G' },
+  'auto-layout': { label: 'Add auto layout', icon: 'layoutGrid', shortcut: '⇧A' },
+  unlayout: { label: 'Remove auto layout', icon: 'squareDashed', shortcut: alt('A', true) },
+  'fit-content': { label: 'Resize to fit', icon: 'fit', shortcut: IS_MAC ? '⌥⇧⌘R' : 'Ctrl+Alt+Shift+R' },
   'align-left': { label: 'Align left', icon: 'alignLeft', hint: alt('A') },
   'align-center': { label: 'Align center', icon: 'alignCenterX', hint: alt('H') },
   'align-right': { label: 'Align right', icon: 'alignRight', hint: alt('D') },
@@ -32,6 +38,11 @@ export const ACTION_META: Record<EditAction, { label: string; icon: IconName; sh
   'distribute-v': { label: 'Distribute vertically', icon: 'distributeY', hint: alt('V', true) },
   'create-component': { label: 'Create component', icon: 'component', shortcut: IS_MAC ? '⌥⌘K' : 'Ctrl+Alt+K', component: true },
   detach: { label: 'Detach instance', icon: 'unlink', shortcut: IS_MAC ? '⌥⌘B' : 'Ctrl+Alt+B' },
+  'tidy-up': { label: 'Tidy up', icon: 'layoutGrid', shortcut: IS_MAC ? '⌃⌥T' : 'Ctrl+Alt+T' },
+  hide: { label: 'Show/Hide', icon: 'eyeOff', shortcut: mod('H', true) },
+  lock: { label: 'Lock/Unlock', icon: 'lock', shortcut: mod('L', true) },
+  'flip-h': { label: 'Flip horizontal', icon: 'flipHorizontal', shortcut: '⇧H' },
+  'flip-v': { label: 'Flip vertical', icon: 'flipVertical', shortcut: '⇧V' },
 };
 
 /** Tooltip tombol: label + shortcut/hint. */
@@ -48,13 +59,24 @@ const MAIN: Entry[] = [
   { action: 'detach', optional: true },
   { action: 'group', separator: true },
   { action: 'ungroup' },
+  { action: 'wrap-frame' },
+  { action: 'auto-layout' },
+  { action: 'unlayout', optional: true },
+  { action: 'fit-content', optional: true },
   { action: 'duplicate', separator: true },
   { action: 'copy-png' },
   { action: 'delete' },
+  { action: 'hide', separator: true },
+  { action: 'lock' },
+  { action: 'flip-h' },
+  { action: 'flip-v' },
   { action: 'forward', separator: true },
   { action: 'backward' },
+  { action: 'front' },
+  { action: 'back' },
   { submenu: 'align', separator: true },
   { submenu: 'distribute' },
+  { action: 'tidy-up', optional: true },
 ];
 const SUB: Record<'align' | 'distribute', { label: string; icon: IconName; items: { action: EditAction; separator?: boolean }[] }> = {
   align: {
@@ -74,7 +96,13 @@ export function EditMenu({
   onAction,
   onClose,
   onExportCode,
+  onCreatePrototype,
+  onAddComment,
+  onSection,
+  clipboard,
 }: {
+  /** Klik kanan → Add comment (C): komposer komentar di titik klik; undefined = item disembunyikan. */
+  onAddComment?: (() => void) | undefined;
   x: number;
   y: number;
   enabled: Record<EditAction, boolean>;
@@ -82,11 +110,18 @@ export function EditMenu({
   onClose: () => void;
   /** undefined = item Export code… disembunyikan; null = tampil nonaktif (seleksi lebih dari satu node). */
   onExportCode?: (() => void) | null | undefined;
+  /** Create prototype (spec-code-prototype): salin prompt agen untuk board terpilih; undefined = item disembunyikan. */
+  onCreatePrototype?: (() => void) | undefined;
+  /** Section board (spec-section-groups): nama section bersama board terpilih (null = campuran/tanpa) + setter. */
+  onSection?: { current: string | null; set: (name: string | null) => void } | undefined;
+  /** Copy/Paste di kepala menu (paritas Figma). `copy` null = nonaktif (tanpa seleksi). */
+  clipboard?: { copy: (() => void) | null; paste: (() => void) | null; copySvg?: (() => void) | null; copyCss?: (() => void) | null } | undefined;
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const subRef = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState({ left: x, top: y });
   const [sub, setSub] = useState<{ key: 'align' | 'distribute'; left: number; top: number; focus: boolean } | undefined>(undefined);
+  const [secInput, setSecInput] = useState(false);
   useLayoutEffect(() => {
     const before = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     return () => {
@@ -172,7 +207,36 @@ export function EditMenu({
       }}
     >
       <div ref={ref} className="menu edit-menu" role="menu" tabIndex={-1} aria-label="Layer actions" style={pos} onKeyDown={(e) => nav(e, ref.current, false)}>
-        {MAIN.map((en) => {
+        {clipboard && (
+          <>
+            <div className="menu-group" role="none">
+              <button type="button" role="menuitem" className="menu-item" disabled={!clipboard.copy} onMouseEnter={() => setSub(undefined)} onClick={() => (onClose(), clipboard.copy?.())}>
+                <Icon name="copy" size={15} />
+                <span className="menu-label">Copy</span>
+                <span className="menu-shortcut" aria-hidden="true">{mod('C')}</span>
+              </button>
+            </div>
+            {(['copySvg', 'copyCss'] as const).map((k) =>
+              clipboard[k] === undefined ? null : (
+                <div key={k} className="menu-group" role="none">
+                  <button type="button" role="menuitem" className="menu-item" disabled={!clipboard[k]} onMouseEnter={() => setSub(undefined)} onClick={() => (onClose(), clipboard[k]?.())}>
+                    <Icon name={k === 'copySvg' ? 'image' : 'codeXml'} size={15} />
+                    <span className="menu-label">{k === 'copySvg' ? 'Copy as SVG' : 'Copy as CSS'}</span>
+                  </button>
+                </div>
+              ),
+            )}
+            <div className="menu-group" role="none">
+              <button type="button" role="menuitem" className="menu-item" disabled={!clipboard.paste} onMouseEnter={() => setSub(undefined)} onClick={() => (onClose(), clipboard.paste?.())}>
+                <Icon name="clipboardPaste" size={15} />
+                <span className="menu-label">Paste</span>
+                <span className="menu-shortcut" aria-hidden="true">{mod('V')}</span>
+              </button>
+            </div>
+          </>
+        )}
+        {MAIN.map((en, i) => {
+          if (clipboard && i === 0 && 'action' in en && !(en.optional && !enabled[en.action])) return item(en.action, true);
           if ('action' in en) return en.optional && !enabled[en.action] ? null : item(en.action, en.separator);
           const s = SUB[en.submenu];
           const can = s.items.some((it) => enabled[it.action]);
@@ -205,9 +269,84 @@ export function EditMenu({
             </div>
           );
         })}
-        {onExportCode !== undefined && (
+        {onSection !== undefined && (
           <div className="menu-group" role="none">
             <div className="menu-separator" role="separator" />
+            {secInput ? (
+              <input
+                ref={(el) => el?.focus()}
+                className="menu-section-input"
+                defaultValue={onSection.current ?? ''}
+                placeholder="Section name"
+                maxLength={120}
+                onMouseEnter={() => setSub(undefined)}
+                onKeyDown={(e) => {
+                  e.stopPropagation();
+                  if (e.key === 'Enter' && e.currentTarget.value.trim()) {
+                    onSection.set(e.currentTarget.value.trim());
+                    onClose();
+                  } else if (e.key === 'Escape') {
+                    setSecInput(false);
+                  }
+                }}
+                onBlur={() => setSecInput(false)}
+              />
+            ) : (
+              <>
+                <button type="button" role="menuitem" className="menu-item" onMouseEnter={() => setSub(undefined)} onClick={() => setSecInput(true)}>
+                  <Icon name="folder" size={15} />
+                  <span className="menu-label">{onSection.current ? `Section · ${onSection.current}` : 'Move to section…'}</span>
+                </button>
+                {onSection.current && (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="menu-item"
+                    onMouseEnter={() => setSub(undefined)}
+                    onClick={() => {
+                      onSection.set(null);
+                      onClose();
+                    }}
+                  >
+                    <Icon name="x" size={15} />
+                    <span className="menu-label">Remove from section</span>
+                  </button>
+                )}
+              </>
+            )}
+          </div>
+        )}
+        {onAddComment && (
+          <div className="menu-group" role="none">
+            <div className="menu-separator" role="separator" />
+            <button
+              type="button"
+              role="menuitem"
+              className="menu-item"
+              onMouseEnter={() => setSub(undefined)}
+              onClick={() => {
+                onClose();
+                onAddComment();
+              }}
+            >
+              <Icon name="messageCircle" size={15} />
+              <span className="menu-label">Add comment</span>
+              <span className="menu-shortcut">C</span>
+            </button>
+          </div>
+        )}
+        {onCreatePrototype && (
+          <div className="menu-group" role="none">
+            <div className="menu-separator" role="separator" />
+            <button type="button" role="menuitem" className="menu-item" title="Copy a prompt that asks your agent to build a live prototype" onMouseEnter={() => setSub(undefined)} onClick={() => (onClose(), onCreatePrototype())}>
+              <Icon name="play" size={15} />
+              <span className="menu-label">Create prototype</span>
+            </button>
+          </div>
+        )}
+        {onExportCode !== undefined && (
+          <div className="menu-group" role="none">
+            {!onCreatePrototype && <div className="menu-separator" role="separator" />}
             <button
               type="button"
               role="menuitem"

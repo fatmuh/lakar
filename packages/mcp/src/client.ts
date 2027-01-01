@@ -26,34 +26,84 @@ export class VersionMismatchError extends Error {
   }
 }
 
-export type SessionInfo = { sessionId: string; version?: string; schemaVersion?: number };
+/** Respons `POST /sessions`; `publicOrigin` hanya ada di workspace cloud (`LAKAR_PUBLIC_ORIGIN`, AD-C6). */
+export type SessionInfo = { sessionId: string; version?: string; schemaVersion?: number; publicOrigin?: string };
 
-/** Harness agen di balik server MCP (`clientInfo` dari initialize), mis. `{name: 'claude-code', version: '2.1.0'}`. */
-export type AgentInfo = { name: string; version?: string };
+/**
+ * Harness agen di balik server MCP (`clientInfo` dari initialize), mis. `{name: 'claude-code', version: '2.1.0'}`.
+ * `model` opsional (spec-design-batch item 4): ekstensi `clientInfo.model` bila harness mengirimnya, atau env
+ * `LAKAR_AGENT_MODEL` proses MCP; dipakai tag kursor "Claude Code · Opus 5.5".
+ */
+export type AgentInfo = { name: string; version?: string; model?: string };
 /** Header harness agen saat membuat sesi (sama dengan `AGENT_HEADER` di daemon events.ts). */
 export const AGENT_HEADER = 'x-lakar-agent';
+/** Header model agen opsional saat membuat sesi (sama dengan `MODEL_HEADER` di daemon events.ts). */
+export const MODEL_HEADER = 'x-lakar-model';
 
 /** Nilai header aman: hanya ASCII tampak + spasi, dipangkas, maks 64 karakter; kosong → undefined. */
+const headerValue = (v: unknown): string | undefined => {
+  if (typeof v !== 'string') return undefined;
+  const t = v.replace(/[^ -~]/g, '').trim().slice(0, 64).trim();
+  return t || undefined;
+};
+
+/** Header harness dari `clientInfo.name`. */
 export function agentHeader(info: AgentInfo | undefined): string | undefined {
-  const v = info?.name
-    ?.replace(/[^ -~]/g, '')
-    .trim()
-    .slice(0, 64)
-    .trim();
-  return v || undefined;
+  return headerValue(info?.name);
 }
 
-export type DaemonClientOptions = { agent?: () => AgentInfo | undefined };
+/** Header model: `clientInfo.model` (ekstensi), lalu env `LAKAR_AGENT_MODEL`; tidak ada → undefined. */
+export function modelHeader(info: AgentInfo | undefined, env: Record<string, string | undefined> = process.env): string | undefined {
+  return headerValue(info?.model) ?? headerValue(env.LAKAR_AGENT_MODEL);
+}
+
+export type DaemonClientOptions = {
+  agent?: () => AgentInfo | undefined;
+  /**
+   * Token workspace cloud (AD-C3): dikirim sebagai `Authorization: Bearer` di setiap request ke lakard cloud mode.
+   * Tanpa opsi ini tidak ada header tambahan (lakard lokal tetap seperti dulu).
+   */
+  token?: string;
+};
+
+/**
+ * Satu bentuk transport untuk dua backend: `DaemonClient` (HTTP ke lakard) dan `FileClient`
+ * (mode `--file`, tanpa daemon). `setAgent` dipanggil sesudah initialize MCP, saat `clientInfo` diketahui.
+ */
+export type LakarTransport = {
+  call<T>(path: string, body?: unknown): Promise<ApiResult<T>>;
+  status<T>(): Promise<ApiResult<T>>;
+  setAgent(provider: () => AgentInfo | undefined): void;
+  /**
+   * Origin publik workspace cloud (AD-C6) bila backend mengenalnya, dasar link viewer "Open in Lakar".
+   * Opsional: backend tanpa origin publik (`FileClient`, lakard lokal) → tanpa link.
+   */
+  publicOrigin?(): string | undefined;
+};
 
 export class DaemonClient {
   readonly url: string;
   /** Promise sesi dibagi semua pemanggil paralel; direset bila gagal atau 401. */
   #sessionPromise: Promise<string> | undefined;
-  readonly #agent: (() => AgentInfo | undefined) | undefined;
+  #agent: (() => AgentInfo | undefined) | undefined;
+  readonly #auth: Record<string, string>;
+  /** `publicOrigin` dari respons `/sessions` terakhir (diperbarui setiap sesi baru, mis. sesudah daemon restart). */
+  #publicOrigin: string | undefined;
 
   constructor(url: string, options: DaemonClientOptions = {}) {
     this.url = url.replace(/\/+$/, '');
     this.#agent = options.agent;
+    this.#auth = options.token ? { authorization: `Bearer ${options.token}` } : {};
+  }
+
+  /** Origin publik workspace cloud dari sesi terakhir; undefined sebelum sesi pertama atau di lakard lokal. */
+  publicOrigin(): string | undefined {
+    return this.#publicOrigin;
+  }
+
+  /** Ganti penyedia info agen (backend lain: FileClient menyalurkan ke FileTransport). */
+  setAgent(provider: () => AgentInfo | undefined): void {
+    this.#agent = provider;
   }
 
   async #request<T>(path: string, body: unknown, session?: string, method: 'POST' | 'GET' = 'POST', extra: Record<string, string> = {}): Promise<{ status: number; result: ApiResult<T> }> {
@@ -61,7 +111,7 @@ export class DaemonClient {
     try {
       res = await fetch(`${this.url}${path}`, {
         method,
-        headers: method === 'POST' ? { 'content-type': 'application/json', ...(session ? { [SESSION_HEADER]: session } : {}), ...extra } : {},
+        headers: method === 'POST' ? { 'content-type': 'application/json', ...(session ? { [SESSION_HEADER]: session } : {}), ...extra, ...this.#auth } : { ...this.#auth },
         ...(method === 'POST' ? { body: JSON.stringify(body ?? {}) } : {}),
         signal: AbortSignal.timeout(60_000),
       });
@@ -107,8 +157,11 @@ export class DaemonClient {
       const p = (async () => {
         // Harness agen (clientInfo MCP) sebagai header: dipakai viewer untuk nama dan warna kursor agen.
         let agent: string | undefined;
+        let model: string | undefined;
         try {
-          agent = agentHeader(this.#agent?.());
+          const info = this.#agent?.();
+          agent = agentHeader(info);
+          model = modelHeader(info);
         } catch {
           agent = undefined;
         }
@@ -117,7 +170,7 @@ export class DaemonClient {
           { client: CLIENT_NAME, version: LAKAR_VERSION, schemaVersion: SCHEMA_VERSION },
           undefined,
           'POST',
-          agent ? { [AGENT_HEADER]: agent } : {},
+          { ...(agent ? { [AGENT_HEADER]: agent } : {}), ...(model ? { [MODEL_HEADER]: model } : {}) },
         );
         if (!result.ok) {
           if (result.error.code === 'VERSION_MISMATCH') throw new VersionMismatchError(result.error);
@@ -132,6 +185,9 @@ export class DaemonClient {
             retryable: false,
           });
         }
+        // Origin publik ikut respons sesi (tanpa GET /status tambahan); hanya string http(s) yang dipakai.
+        const origin = result.data.publicOrigin;
+        this.#publicOrigin = typeof origin === 'string' && /^https?:\/\//.test(origin) ? origin : undefined;
         return result.data.sessionId;
       })();
       this.#sessionPromise = p;
@@ -143,7 +199,7 @@ export class DaemonClient {
   }
 
   /** Panggil endpoint daemon dalam sesi. Sesi hilang (daemon restart, HTTP 401) → sesi baru, ulang sekali. */
-  async call<T>(path: string, body: unknown): Promise<ApiResult<T>> {
+  async call<T>(path: string, body: unknown = {}): Promise<ApiResult<T>> {
     const pending = this.#session();
     const first = await this.#request<T>(path, body, await pending);
     if (first.status !== 401) return first.result;

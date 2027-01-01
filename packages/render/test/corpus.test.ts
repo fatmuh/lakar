@@ -1,13 +1,13 @@
-// Tes render korpus dokumen (spine model-dokumen AD-3): setiap board di setiap fixture `tests/fixtures/docs/v<n>`
+// Tes render korpus dokumen (spine model-dokumen AD-3): setiap akar halaman (board dan node bebas v20) di setiap fixture `tests/fixtures/docs/v<n>`
 // dirender di Chromium setelah migrasi + resolveDocument (ekspansi instance + token), dan wajib `ok: true`. Tanpa golden piksel.
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { resolveDocument, type ResolvedFrameNode } from '@lakar/schema';
+import { resolveDocument, type ResolvedBoardNode, type ResolvedFrameNode } from '@lakar/schema';
 import { vectorToSvg } from '../src/svg.js';
 // Tes boleh memakai core lewat path relatif (manifest render TIDAK bergantung pada @lakar/core).
 import { parseDocument } from '../../core/src/index.js';
-import { boardsOf, DOC_CORPUS_ASSETS_DIR, loadDocCorpus } from '../../../tests/support/doc-corpus.ts';
+import { pageRootsOf, DOC_CORPUS_ASSETS_DIR, loadDocCorpus } from '../../../tests/support/doc-corpus.ts';
 import { addAsset, browserInstalled, comparePngs, currentPage, interFaces, render, start, stop } from './harness.js';
 
 const SVG_FIXTURES = join(import.meta.dirname, '..', '..', '..', 'tests', 'fixtures', 'svg', 'ikon-vektor');
@@ -16,10 +16,10 @@ const faces = [...[400, 500, 600, 700].flatMap((w) => interFaces(w, 'normal')), 
 
 const cases = loadDocCorpus().flatMap((d) => {
   const doc = resolveDocument(parseDocument(d.raw));
-  return boardsOf(doc).map((b) => ({ label: `v${d.version}/${d.name} › ${b.page} › ${b.name} (${b.id})`, doc, boardId: b.id }));
+  return pageRootsOf(doc).map((b) => ({ label: `v${d.version}/${d.name} › ${b.page} › ${b.name} (${b.id})`, doc, boardId: b.id }));
 });
 
-describe.skipIf(!browserInstalled)('korpus dokumen: render setiap board', () => {
+describe.skipIf(!browserInstalled)('korpus dokumen: render setiap akar halaman', () => {
   beforeAll(async () => {
     await start();
     for (const f of readdirSync(DOC_CORPUS_ASSETS_DIR).filter((n) => n.endsWith('.png'))) {
@@ -32,6 +32,7 @@ describe.skipIf(!browserInstalled)('korpus dokumen: render setiap board', () => 
 
   it('korpus punya board untuk dirender', () => {
     expect(cases.length).toBeGreaterThan(0);
+    expect(cases.some((c) => c.label.includes('v20/free-nodes') && c.label.includes('FreeCard')), 'node bebas v20 ikut korpus render').toBe(true);
   });
 
   it.each(cases.map((c): [string, (typeof cases)[number]] => [c.label, c]))('%s', async (label, c) => {
@@ -86,7 +87,7 @@ describe.skipIf(!browserInstalled)('korpus dokumen: render setiap board', () => 
     const c = v6().find((x) => x.boardId === boardId)!;
     const { result, png } = await render(c.doc, c.boardId, faces);
     expect(result.ok).toBe(true);
-    const board = c.doc.pages.flatMap((p) => p.children).find((b) => b.id === boardId)!;
+    const board = c.doc.pages.flatMap((p) => p.children).find((b) => b.id === boardId)! as ResolvedBoardNode;
     const frame = board.children[0] as ResolvedFrameNode;
     const out = vectorToSvg(frame);
     expect(out.dropped).toEqual([]);

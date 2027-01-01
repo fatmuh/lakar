@@ -5,20 +5,35 @@
 // sehingga op gagal yang ditangkap snippet tidak meninggalkan jejak. Setiap op sukses mencatat op inversnya (AD-8);
 // commit mengembalikan daftar invers yang, diterapkan sebagai transaksi baru, mengembalikan isi dokumen. Tanpa IO.
 import {
+  CommentThread,
   ComponentDef,
+  KEYFRAMES_MAX,
+  KeyframeName,
+  KeyframesDef,
+  CONSTRAINTS_HINT,
+  Flow,
   ID_PATTERN,
+  Interaction,
   INSTANCE_KEYS,
   LakarError,
   NodeInput,
   OVERRIDABLE_PROPS,
+  CODE_PROTOTYPES_MAX,
+  CodePrototype,
+  Page,
+  RESET_OVERRIDE_SCOPES,
   TokenDef,
   TokenModes,
   TokenName,
   TokenValue,
   XY_HINT,
+  breakpointBoards,
   expandInstanceAt,
+  expandedDocumentNodeAt,
   expandedNodeAt,
+  findKeyframeUses,
   isTokenValueOf,
+  renameKeyframeRefs,
   resolveDocument,
   suggestTokens,
   zodToLakarError,
@@ -30,9 +45,13 @@ import {
   type HistoryEntry,
   type InstanceNode,
   type LakarDocument as Doc,
+  type PageChild,
+  pageRootIssues,
+  type ResetOverrideScope,
   type TokenDef as TokenDefT,
 } from '@lakar/schema';
-import { detachedNode, instancesOf, isComposite, mastersIn, pruneSlots, remapAfterDetach, remapComponentIds, slotList, slotTarget } from './components.js';
+import { carryOverridesForVariant, detachedNode, instancesOf, isComposite, mastersIn, overrideSubtreeResetKeys, pruneSlots, remapAfterDetach, remapComponentIds, slotList, slotTarget } from './components.js';
+import { remapIdsDeep } from './copy.js';
 import { host } from './host.js';
 import { isPlainObject } from './object.js';
 import { IdAllocator, collectIds, type RandomSource } from './ids.js';
@@ -49,10 +68,23 @@ export type OpKind =
   | 'insert'
   | 'setTokens'
   | 'setTokenModes'
+  | 'setFlows'
+  | 'setInteractions'
   | 'renameToken'
+  | 'setKeyframes'
+  | 'renameKeyframe'
   | 'setComponent'
   | 'resetOverride'
-  | 'detach';
+  | 'detach'
+  | 'setComments'
+  | 'insertPage'
+  | 'removePage'
+  | 'renamePage'
+  | 'setPageBackground'
+  | 'movePage'
+  | 'addCodePrototype'
+  | 'updateCodePrototype'
+  | 'removeCodePrototype';
 
 /**
  * Hasil commit. `entry === null` berarti tidak ada op yang sukses: tidak ada revisi baru, `doc` adalah
@@ -60,7 +92,10 @@ export type OpKind =
  * sebagai transaksi baru pada `doc`, mengembalikan `pages`/`tokens`/`tokenModes` seperti sebelum commit ini
  * (ID node sama); kosong bila tidak ada op yang berefek.
  */
-export type CommitResult = { doc: Doc; entry: HistoryEntry | null; created: CreatedEntry[]; inverse: DocOp[] };
+/** Patch op `update` yang sukses (nilai `undefined` tidak dicatat); dipakai feedback pasca-commit. */
+export type RecordedUpdate = { id: string; patch: Record<string, unknown> };
+
+export type CommitResult = { doc: Doc; entry: HistoryEntry | null; created: CreatedEntry[]; inverse: DocOp[]; updates: RecordedUpdate[] };
 
 export interface Transaction {
   /**
@@ -93,19 +128,54 @@ export interface Transaction {
   /** Ganti daftar mode tema dokumen (elemen pertama = default); `null` menghapus `tokenModes`. Konsistensi dicek saat commit. */
   setTokenModes(modes: unknown): void;
   /**
+   * Ganti seluruh daftar flow prototipe (v11): array `{id, name, startBoardId}` (id unik, startBoardId harus
+   * board yang ada) atau `null` untuk menghapus `flows`. Bukan patch per-flow — kirim daftar utuh.
+   */
+  setFlows(flows: unknown): void;
+  /** Ganti daftar interactions satu node/board; `null` menghapus kunci. Alamat komposit menjadi override instance. */
+  setInteractions(id: string, interactions: unknown): void;
+  /**
    * Ganti nama token `from` → `to`: definisi pindah (posisi kunci tetap) dan setiap ref `{$token: from}` di semua
    * halaman ikut berganti. `from` tidak ada → TOKEN_UNKNOWN; `to` sudah ada → CONFLICT; `from === to` tanpa efek.
    */
   renameToken(from: unknown, to: unknown): void;
   /**
+   * Patch tabel keyframes dokumen (v17): `null` menghapus; objek mengganti/menambah. Seluruh peta divalidasi
+   * lebih dulu; menghapus definisi yang masih dirujuk animations mana pun → CONFLICT.
+   */
+  setKeyframes(map: unknown): void;
+  /** Ganti nama keyframes `from` → `to` beserta semua `keyframesRef` di node/slot/override secara atomik. */
+  renameKeyframe(from: unknown, to: unknown): void;
+  /**
    * Jadikan node anak master (`component` = `{props, slots}`) atau lepas status master (`null`): instance master
    * itu di-detach di op yang sama. Bind/slot harus menunjuk node di dalam master (slot: frame turunan).
    */
   setComponent(id: string, component: unknown): void;
-  /** Hapus override pada `address` (ID instance = akar, atau komposit); `props` = hanya properti itu. */
-  resetOverride(address: string, props?: unknown): void;
+  /** Hapus override pada `address`; `props` = hanya properti itu, `scope` = self/subtree/owner. */
+  resetOverride(address: string, props?: unknown, scope?: unknown): void;
   /** Ganti instance dengan node biasa ber-ID baru; `null` bila akarnya disembunyikan prop sendiri (instance dihapus). */
   detach(id: string): string | null;
+  /** Ganti seluruh daftar komentar dokumen; `null` menghapus field `comments`. Tiap entri divalidasi `CommentThread`. */
+  setComments(comments: unknown): void;
+  /**
+   * Sisipkan halaman tersimpan utuh (`{id, name, children}`) pada `index` (default akhir). ID halaman dan semua
+   * ID node di dalamnya harus belum dipakai → CONFLICT. Dipakai op `insertPage` (klien sync) dan invers `removePage`.
+   */
+  insertPage(page: unknown, index?: number): string;
+  /** Hapus halaman `id` beserta seluruh board-nya; halaman terakhir tidak boleh dihapus. Inversnya `insertPage`. */
+  removePage(id: string): void;
+  /** Ganti nama halaman `id`; nama harus string tidak kosong. Inversnya renamePage ke nama lama. */
+  renamePage(id: unknown, name: unknown): void;
+  /** Warna latar kanvas halaman `id` (hex; `null` menghapus). Inversnya setPageBackground ke nilai lama. */
+  setPageBackground(id: unknown, background: unknown): void;
+  /** Pindahkan halaman `id` ke posisi `index` (0..jumlah-1); halaman lain bergeser. Inversnya movePage ke indeks lama. */
+  movePage(id: unknown, index: unknown): void;
+  /** Tambah prototype kode (v21) utuh; ID di payload harus belum dipakai, `pageId` harus ada. Inversnya hapus. */
+  addCodePrototype(prototype: unknown): string;
+  /** Patch prototype kode `id`; `id`/`pageId` tidak bisa diubah. Inversnya nilai lama kunci yang berubah. */
+  updateCodePrototype(id: unknown, patch: unknown): void;
+  /** Hapus prototype kode `id`. Inversnya `addCodePrototype`. */
+  removeCodePrototype(id: unknown): void;
   /**
    * Salinan kerja hidup (melihat op yang sudah sukses di transaksi ini). Hanya-baca menurut kontrak:
    * pemanggil tidak boleh memutasinya. Melempar bila transaksi sudah ditutup.
@@ -127,6 +197,20 @@ const FORBIDDEN_PATCH_KEYS: Record<string, string> = {
 
 const CONTENT_HINT =
   'isi instance diubah lewat update(alamat, patch) (menjadi override) atau resetOverride(alamat); untuk mengubah strukturnya ubah master atau detach(instanceId); slot diisi lewat parent "<instanceId>/<frameSlot>"';
+
+const BREAKPOINT_CONTENT_HINT =
+  'Layer breakpoint berasal dari board dasar. Tambah, pindah, atau hapus layer di board dasar; di breakpoint hanya style, teks, ukuran, dan visibility yang bisa diubah sebagai override. Gunakan resetOverride untuk kembali mewarisi.';
+
+/** Board breakpoint pemilik alamat komposit (`<boardBreakpoint>/<layerBase>`), bila ada. */
+function breakpointRoot(doc: Doc, address: unknown): BoardNode | undefined {
+  if (typeof address !== 'string' || !address.includes('/')) return undefined;
+  const loc = locate(doc, address.split('/')[0]!);
+  return loc?.node.type === 'board' && loc.node.breakpoint !== undefined ? loc.node : undefined;
+}
+
+function refuseBreakpointStructure(op: string): never {
+  throw new LakarError('SCHEMA_INVALID', `${op}: struktur layer breakpoint tidak bisa diubah langsung`, { hint: BREAKPOINT_CONTENT_HINT });
+}
 
 function requireId(op: OpKind, what: string, v: unknown): string {
   if (isComposite(v)) {
@@ -171,6 +255,55 @@ function sameValue(a: unknown, b: unknown): boolean {
  * Patch `update` yang mengubah properti `after` kembali ke `before`: hanya kunci yang berbeda, nilai lama atau
  * `null` (kunci dulu tidak ada). Kosong → `undefined`.
  */
+const numOr = (v: unknown): number | undefined => (typeof v === 'number' && Number.isFinite(v) ? v : undefined);
+
+type Dims = { x?: number; y?: number; width?: number; height?: number };
+
+/**
+ * Propagasi `constraints` (v14) satu tingkat lalu rekursif ke anak yang ikut berubah ukuran (stretch/scale).
+ * `kids` = anak node SESUDAH patch (objeknya dimutasi di tempat); `dw`/`dh` = delta ukuran parent;
+ * `oldW`/`oldH` = ukuran parent SEBELUM (untuk 'scale'). Invers per anak didorong ke `inv` (urutan: parent
+ * dulu, baru anak — replay undo menormalkan parent sebelum memulihkan posisi anak).
+ */
+function cascadeConstraints(kids: readonly AnyNode[], dw: number, dh: number, oldW: number | undefined, oldH: number | undefined, inv: DocOp[]): void {
+  for (const c of kids) {
+    const b = c as AnyNode & Dims & { children?: AnyNode[]; position?: unknown; constraints?: { h?: string; v?: string } };
+    const con = b.constraints;
+    if (!con || b.position !== 'absolute') continue;
+    const old: Dims = { x: b.x, y: b.y, width: b.width, height: b.height };
+    const patch: Record<string, number> = {};
+    if (con.h === 'end' && b.x !== undefined) patch.x = b.x + dw;
+    else if (con.h === 'center' && b.x !== undefined) patch.x = b.x + dw / 2;
+    else if (con.h === 'stretch' && b.width !== undefined) patch.width = b.width + dw;
+    else if (con.h === 'scale' && oldW) {
+      const k = (oldW + dw) / oldW;
+      if (b.x !== undefined) patch.x = b.x * k;
+      if (b.width !== undefined) patch.width = b.width * k;
+    }
+    if (con.v === 'end' && b.y !== undefined) patch.y = b.y + dh;
+    else if (con.v === 'center' && b.y !== undefined) patch.y = b.y + dh / 2;
+    else if (con.v === 'stretch' && b.height !== undefined) patch.height = b.height + dh;
+    else if (con.v === 'scale' && oldH) {
+      const k = (oldH + dh) / oldH;
+      if (b.y !== undefined) patch.y = b.y * k;
+      if (b.height !== undefined) patch.height = b.height * k;
+    }
+    if (!Object.keys(patch).length) continue;
+    Object.assign(b, patch);
+    const back: Record<string, number | undefined> = {};
+    for (const k of Object.keys(patch)) back[k] = (old as Record<string, number | undefined>)[k];
+    inv.push({ op: 'update', id: b.id, patch: back });
+    const nw = numOr(b.width);
+    const nh = numOr(b.height);
+    const dw2 = nw !== undefined && old.width !== undefined ? nw - old.width : 0;
+    const dh2 = nh !== undefined && old.height !== undefined ? nh - old.height : 0;
+    if ((dw2 || dh2) && b.children?.length) cascadeConstraints(b.children, dw2, dh2, old.width, old.height, inv);
+  }
+}
+
+/** Patch `update` yang mengubah properti `after` kembali ke `before`: hanya kunci yang berbeda, nilai lama atau
+ * `null` (kunci dulu tidak ada). Kosong → `undefined`.
+ */
 function revertPatch(before: AnyNode, after: AnyNode): Record<string, unknown> | undefined {
   const b = propsOf(before);
   const a = propsOf(after);
@@ -206,11 +339,14 @@ function mergePatch(op: OpKind, node: AnyNode, patch: unknown): NodeInput {
     if (value === null) delete merged[key];
     else merged[key] = value;
   }
+  // Rich text (v15): patch yang mengubah `content` tanpa `runs` menghapus rentang bergaya — offset lama tidak
+  // lagi menunjuk karakter yang sama (jelas & aman; agen yang menjaga gaya mengirim `runs` di patch yang sama).
+  if (merged.type === 'text' && Object.hasOwn(patch, 'content') && !Object.hasOwn(patch, 'runs')) delete merged.runs;
   const parsed = NodeInput.safeParse(merged);
   if (!parsed.success) {
     const e = zodToLakarError(parsed.error, `${op} ${node.type} ${node.id}`);
-    // x/y pada node flow sudah membawa XY_HINT; selain itu tambahkan cara menghapus/ganti tipe.
-    const hint = e.hint === XY_HINT ? e.hint : `${e.hint}; null menghapus properti opsional (properti wajib tidak bisa dihapus); ganti tipe → replace`;
+    // x/y/constraints pada node flow sudah membawa hint spesifik; selain itu tambahkan cara menghapus/ganti tipe.
+    const hint = e.hint === XY_HINT || e.hint === CONSTRAINTS_HINT ? e.hint : `${e.hint}; null menghapus properti opsional (properti wajib tidak bisa dihapus); ganti tipe → replace`;
     throw new LakarError('SCHEMA_INVALID', e.message, { hint });
   }
   return parsed.data;
@@ -226,6 +362,29 @@ function implicitAbsolute(parent: AnyNode | null | undefined, raw: unknown): unk
   if (!isPlainObject(raw) || Object.hasOwn(raw, 'position') || raw.type === 'board') return raw;
   const has = (v: unknown) => v !== undefined && v !== null;
   return has(raw.x) || has(raw.y) ? { ...raw, position: 'absolute' } : raw;
+}
+
+/**
+ * Node bebas (v20, anak non-board halaman) selalu absolut: input polos tanpa kunci `position` mendapat
+ * `position:'absolute'` eksplisit, seperti anak frame `layout:'none'`. x/y tetap wajib (aturan `pageRootIssues`).
+ */
+function implicitPageAbsolute(raw: unknown): unknown {
+  if (!isPlainObject(raw) || Object.hasOwn(raw, 'position') || raw.type === 'board') return raw;
+  return { ...raw, position: 'absolute' };
+}
+
+/** Aturan node bebas (v20) segera saat op, supaya error menunjuk op itu (bukan validasi akhir dokumen). */
+function assertPageRoot(opName: string, node: Record<string, unknown>): void {
+  const issues = pageRootIssues(node);
+  if (!issues.length) return;
+  throw new LakarError('SCHEMA_INVALID', `${opName}: ${issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; ')}`, {
+    hint: 'node bebas di halaman: {type, position:"absolute", x, y, ...} dengan x/y koordinat halaman; atau tambahkan ke board: add(boardId, {...})',
+  });
+}
+
+/** Alamat asal untuk invers `move`: node bebas (v20) kembali ke halamannya lewat ID halaman, sisanya `parentAddress`. */
+function rootAddress(loc: Location): string | null {
+  return !loc.slot && !loc.parent && loc.node.type !== 'board' ? loc.page.id : parentAddress(loc);
 }
 
 /** Bangun node tersimpan dari input tervalidasi; anak hanya untuk kontainer. */
@@ -263,6 +422,41 @@ function requireTokenName(what: string, v: unknown): string {
   return v;
 }
 
+const KEYFRAMES_HINT =
+  'setKeyframes({rise:{steps:[{offset:0,props:{opacity:0}}]}, old:null}): nama [a-z0-9-] (maks 64), steps 1..100 dengan offset 0..1 urut naik; null menghapus definisi';
+const KEYFRAME_RENAME_HINT = "renameKeyframe('rise', 'enter'): nama lama harus ada, nama baru belum dipakai; nama keyframes cocok [a-z0-9-]";
+
+function requireKeyframeName(op: OpKind, what: string, v: unknown): string {
+  if (typeof v !== 'string' || !KeyframeName.safeParse(v).success) {
+    throw new LakarError('SCHEMA_INVALID', `${op}: ${what} harus nama keyframes [a-z0-9-] (maks 64), bukan ${JSON.stringify(v) ?? 'undefined'}`, { hint: op === 'renameKeyframe' ? KEYFRAME_RENAME_HINT : KEYFRAMES_HINT });
+  }
+  return v;
+}
+
+type KeyframePatchEntry = { name: string } & ({ kind: 'delete' } | { kind: 'def'; def: KeyframesDef });
+
+/** Validasi seluruh patch keyframes sebelum tabel disentuh; satu entri salah → seluruh op ditolak. */
+function parseKeyframePatch(map: unknown): KeyframePatchEntry[] {
+  if (!isPlainObject(map)) {
+    throw new LakarError('SCHEMA_INVALID', `setKeyframes: argumen harus objek {nama: definisi|null}, bukan ${Array.isArray(map) ? 'array' : JSON.stringify(map) ?? 'undefined'}`, { hint: KEYFRAMES_HINT });
+  }
+  const problems: string[] = [];
+  const out: KeyframePatchEntry[] = [];
+  for (const [name, value] of Object.entries(map)) {
+    if (!KeyframeName.safeParse(name).success) problems.push(`nama keyframes tidak valid: ${JSON.stringify(name)}`);
+    if (value === null) out.push({ name, kind: 'delete' });
+    else {
+      const d = KeyframesDef.safeParse(value);
+      if (d.success) out.push({ name, kind: 'def', def: d.data });
+      else problems.push(zodToLakarError(d.error, name).message);
+    }
+  }
+  if (problems.length) throw new LakarError('SCHEMA_INVALID', `setKeyframes: ${problems.join('; ')}`, { hint: KEYFRAMES_HINT });
+  return out;
+}
+
+const keyframeUseLabel = (u: ReturnType<typeof findKeyframeUses>[number]): string => `${u.nodeId ?? 'node'} (${u.path.join('.')})`;
+
 /** Ganti setiap ref `{$token: from}` di dalam nilai JSON (in place); mengembalikan jumlah ref yang diganti. */
 function renameRefs(value: unknown, from: string, to: string): number {
   if (Array.isArray(value)) return value.reduce<number>((n, v) => n + renameRefs(v, from, to), 0);
@@ -278,7 +472,26 @@ function renameRefs(value: unknown, from: string, to: string): number {
   return n;
 }
 
+const CODE_PROTOTYPE_HINT =
+  'prototype kode: {id, pageId, name, x, y, width, height, html | url, sourceId?}; html = satu dokumen HTML mandiri (CSS dan JS di dalamnya), url = alamat http(s) aplikasi yang sedang berjalan';
+const CODE_PROTOTYPE_PATCH_KEYS = ['name', 'x', 'y', 'width', 'height', 'html', 'url', 'sourceId'] as const;
+
+/** Ganti daftar prototype kode; daftar kosong menghapus kuncinya. */
+function setCodePrototypes(w: Doc, list: CodePrototype[]): void {
+  if (list.length) w.codePrototypes = list;
+  else delete w.codePrototypes;
+}
+
+function codePrototypeAt(w: Doc, opName: OpKind, id: unknown): { list: CodePrototype[]; i: number } {
+  const list = w.codePrototypes ?? [];
+  const i = list.findIndex((p) => p.id === id);
+  if (i < 0) throw new LakarError('NOT_FOUND', `${opName}: prototype ${JSON.stringify(id) ?? 'undefined'} tidak ada`, { hint: 'pakai id dari read_prototype tanpa argumen' });
+  return { list, i };
+}
+
 const TOKEN_MODES_HINT = 'setTokenModes(["light","dark"]): nama mode [a-z0-9-] (maks 32), minimal satu, tanpa duplikat, elemen pertama = default; null menghapus tokenModes';
+const FLOWS_HINT =
+  'setFlows([{id:"Ab12Cd34", name:"Onboarding", startBoardId:"Ef56Gh78"}]): daftar utuh (bukan patch); id unik 8 karakter, startBoardId harus ID board yang ada; null menghapus flows';
 
 /** Satu entri `setTokens` tervalidasi: hapus, nilai datar, atau definisi bertipe lengkap. */
 type TokenPatchEntry = { name: string } & ({ kind: 'delete' } | { kind: 'flat'; value: string | number } | { kind: 'def'; def: TokenDefT });
@@ -316,6 +529,37 @@ function parseTokenPatch(map: unknown, existing: Readonly<Record<string, TokenDe
 }
 
 /**
+ * Kunci variabel CSS token (salinan aturan `cssVarName` @lakar/render tanpa prefiks `--`): titik → `-`, jadi
+ * `a.b` dan `a-b` sama-sama `--a-b`. Core tidak bergantung pada render; kedua aturan harus tetap sama.
+ */
+export const tokenCssKey = (name: string): string => name.replace(/\./g, '-');
+
+/**
+ * Tolak commit yang MENCIPTAKAN tabrakan variabel CSS (spec-collab-backlog-gaps): nama token yang belum ada di
+ * `before` dan memetakan ke variabel CSS yang sama dengan token lain di `after` → CONFLICT. Tabrakan lama yang
+ * sudah ada di dokumen (dibuat sebelum guard ini) tidak menggagalkan commit lain — input lama tetap valid (AD-4).
+ */
+export function assertNoCssVarCollision(before: Readonly<Record<string, unknown>> | undefined, after: Readonly<Record<string, unknown>> | undefined): void {
+  if (!after) return;
+  const byKey = new Map<string, string[]>();
+  for (const name of Object.keys(after)) {
+    const key = tokenCssKey(name);
+    const group = byKey.get(key);
+    if (group) group.push(name);
+    else byKey.set(key, [name]);
+  }
+  for (const [key, names] of byKey) {
+    if (names.length < 2) continue;
+    const fresh = names.find((n) => !before || !Object.hasOwn(before, n));
+    if (fresh === undefined) continue;
+    const other = names.find((n) => n !== fresh)!;
+    throw new LakarError('CONFLICT', `token ${fresh} bertabrakan dengan token ${other}: keduanya menjadi variabel CSS --${key}`, {
+      hint: 'titik dan tanda hubung sama-sama menjadi "-" di variabel CSS; pilih nama lain, atau rename/hapus token yang lama dulu',
+    });
+  }
+}
+
+/**
  * Transaksi copy-on-write (AD-4): semua op bekerja di `structuredClone(doc)`.
  * `commit` mengembalikan dokumen baru (rev +1) + entri riwayat; `rollback` membuang salinan kerja.
  * Dokumen asli tidak pernah dimutasi.
@@ -330,7 +574,17 @@ export function beginTransaction(doc: Doc, opts: TransactionOptions): Transactio
   const inverses: DocOp[][] = [];
   /** Token baru dari nilai datar di transaksi ini: tipenya diinferensi saat commit (AD-11, seperti migrasi). */
   const pendingFlat = new Set<string>();
+  /** Patch update yang sukses, urut pemanggilan; bukan invers/internal (cascade constraints tidak ikut). */
+  const updates: RecordedUpdate[] = [];
   const now = opts.now ?? (() => new Date());
+
+  /** Catat patch mentah op update yang sudah lolos dan diterapkan; kunci `undefined` bukan tulisan. */
+  const recordUpdate = (id: string, patch: unknown): void => {
+    if (!isPlainObject(patch)) return;
+    const clean: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(patch)) if (v !== undefined) clean[k] = host.structuredClone(v);
+    if (Object.keys(clean).length) updates.push({ id, patch: clean });
+  };
 
   const live = (): Doc => {
     if (!work) throw new Error('transaksi sudah ditutup (commit/rollback)');
@@ -436,6 +690,67 @@ export function beginTransaction(doc: Doc, opts: TransactionOptions): Transactio
     return { apply, inv };
   };
 
+  /**
+   * Siapkan override breakpoint pada alamat `<boardBreakpoint>/<layerBase>` tanpa memutasi: validasi terhadap
+   * node efektif hasil cascade, lalu tulis hanya ke map milik breakpoint board itu (bukan base/wider).
+   */
+  const prepareBreakpointOverride = (w: Doc, opName: OpKind, board: BoardNode, address: string, patch: Record<string, unknown>) => {
+    for (const key of Object.keys(patch)) {
+      if (Object.hasOwn(FORBIDDEN_PATCH_KEYS, key) || key === 'component') {
+        throw new LakarError('SCHEMA_INVALID', `${opName}: properti ${key} pada layer breakpoint ${address} tidak bisa di-override`, { hint: OVERRIDE_HINT });
+      }
+      if (!OVERRIDABLE_PROPS.includes(key)) {
+        throw new LakarError('SCHEMA_INVALID', `${opName}: properti ${key} tidak dikenal untuk override`, { hint: OVERRIDE_HINT });
+      }
+    }
+    const hit = expandedDocumentNodeAt(w, address);
+    if (!hit) {
+      throw new LakarError('NOT_FOUND', `${opName}: layer breakpoint ${address} tidak ada`, {
+        hint: 'alamat = <breakpointBoardId>/<idLayerBase> dari seleksi/inspect; layer yang dihapus di base tidak bisa dialamati',
+      });
+    }
+    const norm = implicitAbsolute(hit.parent as AnyNode | null, patch) as Record<string, unknown>;
+    mergePatch(opName, hit.node as unknown as AnyNode, norm);
+    const key = address.slice(board.id.length + 1);
+    const old = board.breakpoint?.overrides?.[key] ?? {};
+    const restore: Record<string, unknown> = {};
+    const fresh: string[] = [];
+    for (const [prop, value] of Object.entries(norm)) {
+      if (value === undefined) continue;
+      if (!Object.hasOwn(old, prop)) fresh.push(prop);
+      else if (!sameValue(old[prop], value)) restore[prop] = host.structuredClone(old[prop]);
+    }
+    const inv: DocOp[] = [];
+    if (Object.keys(restore).length) inv.push({ op: 'update', id: address, patch: restore });
+    if (fresh.length) inv.push({ op: 'resetOverride', id: address, props: fresh });
+    const apply = () => {
+      const target = locate(live(), board.id)!.node as BoardNode;
+      const meta = { ...(target.breakpoint ?? { baseId: board.breakpoint!.baseId }) };
+      const entry: Record<string, unknown> = { ...(meta.overrides?.[key] ?? {}) };
+      for (const [prop, value] of Object.entries(norm)) if (value !== undefined) entry[prop] = value;
+      meta.overrides = { ...(meta.overrides ?? {}), [key]: entry };
+      target.breakpoint = meta;
+    };
+    return { apply, inv };
+  };
+
+  /** Kunci override breakpoint yang termasuk subtree alamat efektif `key` (fallback key sendiri untuk yatim). */
+  const breakpointSubtreeKeys = (w: Doc, board: BoardNode, key: string): Set<string> => {
+    const hit = expandedDocumentNodeAt(w, `${board.id}/${key}`);
+    if (!hit) return new Set([key]);
+    const prefix = `${board.id}/`;
+    const out = new Set<string>([key]);
+    const walk = (n: { id: string; type: string; children?: readonly unknown[] }) => {
+      if (n.type !== 'frame') return;
+      for (const c of n.children as { id: string; type: string; children?: readonly unknown[] }[]) {
+        if (c.id.startsWith(prefix)) out.add(c.id.slice(prefix.length));
+        walk(c);
+      }
+    };
+    walk(hit.node as never);
+    return out;
+  };
+
   return {
     get open() {
       return work !== undefined;
@@ -448,6 +763,7 @@ export function beginTransaction(doc: Doc, opts: TransactionOptions): Transactio
     add(parentId, raw) {
       return op('add', (w, undo) => {
         if (isComposite(parentId)) {
+          if (breakpointRoot(w, parentId)) refuseBreakpointStructure('add');
           // Isi slot instance (AD-12): parent = "<instanceId>/<frameSlot>".
           const t = slotTarget(w, 'add', parentId);
           const input = parseInput('add', implicitAbsolute(t.frame, raw));
@@ -459,28 +775,21 @@ export function beginTransaction(doc: Doc, opts: TransactionOptions): Transactio
           return id;
         }
         const pid = parentId === null ? null : requireId('add', 'parentId', parentId);
-        // Parent dicari tanpa throw dulu (normalisasi x/y); urutan error lama tetap (skema → parent).
-        const input = parseInput('add', implicitAbsolute(pid === null ? null : locate(w, pid)?.node, raw));
-        let target: Container | null = null;
         // ID halaman (viewer: board baru di halaman aktif); halaman bukan node, jadi dicari terpisah.
         const page = pid === null ? w.pages[0]! : w.pages.find((p) => p.id === pid);
-        if (page && pid !== null) {
-          if (input.type !== 'board') {
-            throw new LakarError('SCHEMA_INVALID', `add(pageId, …) hanya untuk board, bukan ${input.type}`, {
-              hint: 'anak halaman hanya board; tambahkan node anak ke dalam board: add(boardId, {...})',
-            });
-          }
-        } else if (pid === null) {
-          if (input.type !== 'board') {
-            throw new LakarError('SCHEMA_INVALID', `add(null, …) hanya untuk board, bukan ${input.type}`, {
-              hint: 'anak halaman hanya board; tambahkan node anak (frame, text, rect, ellipse, path, icon) ke dalam board: add(boardId, {...})',
-            });
-          }
+        const toPage = pid === null || page !== undefined;
+        // Parent dicari tanpa throw dulu (normalisasi x/y); urutan error lama tetap (skema → parent).
+        const input = parseInput('add', toPage ? implicitPageAbsolute(raw) : implicitAbsolute(locate(w, pid!)?.node, raw));
+        let target: Container | null = null;
+        if (toPage) {
+          // Node non-board langsung di halaman = node bebas (v20, paritas Figma): koordinat halaman.
+          if (input.type !== 'board') assertPageRoot(pid === null ? 'add(null, …)' : 'add(pageId, …)', input as Record<string, unknown>);
         } else {
           const parent = mustLocate(w, 'add', pid, 'parent');
           if (input.type === 'board') {
             throw new LakarError('SCHEMA_INVALID', 'board hanya boleh menjadi anak halaman', { hint: 'pakai add(null, {type:"board",...})' });
           }
+          if (parent.node.type === 'board' && parent.node.breakpoint !== undefined) refuseBreakpointStructure('add');
           if (!isContainer(parent.node)) {
             throw new LakarError('SCHEMA_INVALID', `node ${parent.node.type} ${pid} tidak bisa punya anak`, {
               hint: 'hanya board dan frame yang bisa punya anak; tambahkan ke board atau frame',
@@ -490,7 +799,7 @@ export function beginTransaction(doc: Doc, opts: TransactionOptions): Transactio
         }
         const id = ids.next();
         const node = buildNode(input, id, undefined);
-        if (target === null) page!.children.push(node as BoardNode);
+        if (target === null) page!.children.push(node as PageChild);
         else target.children.push(node as ChildNode);
         createdIds.push(id);
         undo({ op: 'remove', id });
@@ -501,6 +810,15 @@ export function beginTransaction(doc: Doc, opts: TransactionOptions): Transactio
     update(id, patch) {
       op('update', (w, undo) => {
         if (isComposite(id)) {
+          const bp = breakpointRoot(w, id);
+          if (bp) {
+            if (!isPlainObject(patch)) mergePatch('update', bp, patch);
+            const prep = prepareBreakpointOverride(w, 'update', bp, id, patch as Record<string, unknown>);
+            prep.apply();
+            prep.inv.forEach(undo);
+            recordUpdate(id, patch);
+            return;
+          }
           // Alamat komposit (AD-12) → override pada instance terluar (segmen pertama).
           const iid = id.split('/')[0]!;
           const loc = mustLocate(w, 'update', iid, 'instance');
@@ -509,6 +827,7 @@ export function beginTransaction(doc: Doc, opts: TransactionOptions): Transactio
           const prep = prepareOverride(w, 'update', loc.node, id, patch as Record<string, unknown>);
           prep.apply();
           prep.inv.forEach(undo);
+          recordUpdate(id, patch);
           return;
         }
         const loc = mustLocate(w, 'update', requireId('update', 'id', id));
@@ -518,13 +837,28 @@ export function beginTransaction(doc: Doc, opts: TransactionOptions): Transactio
           // Kunci non-instance pada instance = override akar (kunci componentId), mis. fills dari panel Design.
           const mine: Record<string, unknown> = {};
           const rest: Record<string, unknown> = {};
-          for (const [k, v] of Object.entries(patch)) (INSTANCE_KEYS.includes(k) || Object.hasOwn(FORBIDDEN_PATCH_KEYS, k) ? mine : rest)[k] = v;
+          for (const [k, v] of Object.entries(patch)) ((INSTANCE_KEYS.includes(k) && k !== 'animations') || Object.hasOwn(FORBIDDEN_PATCH_KEYS, k) ? mine : rest)[k] = v;
           if (Object.keys(rest).length) {
             over = prepareOverride(w, 'update', loc.node, loc.node.id, rest);
             own = mine;
           }
         }
         const input = mergePatch('update', loc.node, implicitAbsolute(loc.parent, own));
+        // Carry variant (spec-override-engine): penukaran `variant` atau anchor `componentId` dalam satu set
+        // menerjemahkan override lama by name-path. Patch overrides eksplisit tetap menang (mekanisme escape hatch).
+        if (loc.node.type === 'instance' && isPlainObject(patch)) {
+          const before = loc.node;
+          const after = input as InstanceNode;
+          const componentChanged = Object.hasOwn(patch, 'componentId') && after.componentId !== before.componentId;
+          const variantChanged = Object.hasOwn(patch, 'variant') && !sameValue(after.variant, before.variant);
+          if ((componentChanged || variantChanged) && patch.overrides === undefined) {
+            const carried = carryOverridesForVariant(w, before, { componentId: after.componentId, variant: after.variant });
+            if (carried) {
+              if (Object.keys(carried.overrides).length) (input as { overrides?: unknown }).overrides = carried.overrides;
+              else delete (input as { overrides?: unknown }).overrides;
+            }
+          }
+        }
         const vanishing = loc.node.type !== 'board' && loc.node.type !== 'instance' && loc.node.component !== undefined && (input as { component?: unknown }).component === undefined;
         const apply = (steps: DocOp[][]) => {
           const at = steps.length ? mustLocate(live(), 'update', loc.node.id) : loc;
@@ -534,27 +868,47 @@ export function beginTransaction(doc: Doc, opts: TransactionOptions): Transactio
           over?.apply();
           over?.inv.forEach(undo);
           if (revert) undo({ op: 'update', id: next.id, patch: revert });
+          // Propagasi constraints (v14): resize width/height angka → anak absolute ber-constraints menyesuaikan
+          // (rekursif untuk stretch/scale). Inversnya didaftarkan SESUDAH invers parent: undo menormalkan
+          // ukuran parent dulu (constraint-nya berjalan lagi mundur), lalu posisi anak dipulihkan persis.
+          const bw = numOr((at.node as Dims).width);
+          const bh = numOr((at.node as Dims).height);
+          const aw = numOr((next as Dims).width);
+          const ah = numOr((next as Dims).height);
+          const dw = aw !== undefined && bw !== undefined ? aw - bw : 0;
+          const dh = ah !== undefined && bh !== undefined ? ah - bh : 0;
+          if ((dw || dh) && 'children' in next && next.children.length) {
+            const cinv: DocOp[] = [];
+            cascadeConstraints(next.children, dw, dh, bw, bh, cinv);
+            cinv.forEach(undo);
+          }
           undoSteps(steps, undo);
         };
         // Lepas status master lewat patch component:null → instancenya di-detach dulu (AD-12).
         if (vanishing) withRollback(() => apply(detachAll(live(), 'update', new Set([loc.node.id]))));
         else apply([]);
+        recordUpdate(id, patch);
       });
     },
 
     replace(id, raw) {
       op('replace', (w, undo) => {
+        if (breakpointRoot(w, id)) refuseBreakpointStructure('replace');
         const loc = mustLocate(w, 'replace', requireId('replace', 'id', id));
         if (isPlainObject(raw) && (Object.hasOwn(raw, 'id') || Object.hasOwn(raw, 'children'))) {
           throw new LakarError('SCHEMA_INVALID', 'replace: node pengganti tidak boleh membawa id atau children', {
             hint: 'ID dan posisi dipertahankan otomatis; anak dipertahankan bila tipe baru frame/board',
           });
         }
-        const input = parseInput('replace', implicitAbsolute(loc.parent, raw));
+        // Node bebas (v20): pengganti tetap absolute di halaman; x/y lama dipakai bila pengganti tidak membawanya.
+        const freeRoot = !loc.parent && !loc.slot && loc.node.type !== 'board';
+        const carried = freeRoot && isPlainObject(raw) && raw.type !== 'board' ? { x: (loc.node as { x?: unknown }).x, y: (loc.node as { y?: unknown }).y, ...implicitPageAbsolute(raw) as Record<string, unknown> } : raw;
+        const input = parseInput('replace', freeRoot ? carried : implicitAbsolute(loc.parent, raw));
+        if (freeRoot && input.type !== 'board') assertPageRoot('replace', input as Record<string, unknown>);
         const old = loc.node;
         if (old.type === 'board' && input.type !== 'board') {
           throw new LakarError('SCHEMA_INVALID', `replace: board ${old.id} hanya bisa diganti dengan board, bukan ${input.type}`, {
-            hint: 'anak halaman hanya board; untuk mengubah properti board pakai update atau replace dengan {type:"board",...}',
+            hint: 'board hanya bisa diganti board; untuk mengubah properti board pakai update atau replace dengan {type:"board",...}',
           });
         }
         if (old.type !== 'board' && input.type === 'board') {
@@ -588,18 +942,17 @@ export function beginTransaction(doc: Doc, opts: TransactionOptions): Transactio
 
     move(id, parentId, index) {
       op('move', (w, undo) => {
+        if (breakpointRoot(w, id) || breakpointRoot(w, parentId)) refuseBreakpointStructure('move');
         const loc = mustLocate(w, 'move', requireId('move', 'id', id));
         const node = loc.node;
         let dest: AnyNode[];
         let slot: ReturnType<typeof slotTarget> | undefined;
-        if (parentId === null) {
-          if (node.type !== 'board') {
-            throw new LakarError('SCHEMA_INVALID', `move(id, null): hanya board yang bisa menjadi anak halaman, bukan ${node.type}`, {
-              hint: 'pindahkan node anak ke board atau frame: move(id, boardId|frameId, index?)',
-            });
-          }
-          dest = loc.page.children;
-        } else if (isComposite(parentId)) {
+        const toPage = parentId === null ? loc.page : node.type !== 'board' && !isComposite(parentId) ? w.pages.find((p) => p.id === parentId) : undefined;
+        if (toPage) {
+          // Board: urutan di halamannya. Node lain → node bebas (v20) di halaman itu (null = halaman node sekarang);
+          // pemanggil mengirim update position/x/y koordinat halaman di transaksi yang sama.
+          dest = toPage.children;
+        } else if (isComposite(parentId!)) {
           // Ke slot instance (AD-12); daftar slot baru dibuat hanya bila op lolos validasi.
           slot = slotTarget(w, 'move', parentId);
           if (node.type === 'board') throw new LakarError('SCHEMA_INVALID', 'move: board hanya boleh menjadi anak halaman', { hint: 'untuk mengubah urutan board pakai move(boardId, null, index)' });
@@ -620,6 +973,7 @@ export function beginTransaction(doc: Doc, opts: TransactionOptions): Transactio
               hint: 'pilih parent di luar subtree node yang dipindah',
             });
           }
+          if (target.node.type === 'board' && target.node.breakpoint !== undefined) refuseBreakpointStructure('move');
           if (!isContainer(target.node)) {
             throw new LakarError('SCHEMA_INVALID', `move: node ${target.node.type} ${pid} tidak bisa punya anak`, {
               hint: 'hanya board dan frame yang bisa punya anak; pindahkan ke board atau frame',
@@ -645,30 +999,25 @@ export function beginTransaction(doc: Doc, opts: TransactionOptions): Transactio
         if (orphanBack) {
           undo({ op: 'remove', id: node.id });
           undo(orphanBack);
-        } else undo({ op: 'move', id: node.id, parentId: parentAddress(loc), index: loc.index });
+        } else undo({ op: 'move', id: node.id, parentId: rootAddress(loc), index: loc.index });
       });
     },
 
     duplicate(id, patch) {
       return op('duplicate', (w, undo) => {
+        if (breakpointRoot(w, id)) refuseBreakpointStructure('duplicate');
         const loc = mustLocate(w, 'duplicate', requireId('duplicate', 'id', id));
-        const rootInput = patch === undefined ? undefined : mergePatch('duplicate', loc.node, implicitAbsolute(loc.parent, patch));
-        const copy = host.structuredClone(loc.node);
-        const fresh: string[] = [];
-        const renamed = new Map<string, string>();
-        // subtree ikut isi slot instance, jadi salinan isi slot juga mendapat ID baru.
-        for (const n of subtree(copy)) {
-          const nid = ids.next();
-          renamed.set(n.id, nid);
-          n.id = nid;
-          fresh.push(nid);
-        }
-        // Patch dibangun dari properti asal: isi slot instance diambil dari salinan (ID baru), kecuali patch membawa slots sendiri.
-        const keepSlots = copy.type === 'instance' && copy.slots && !(isPlainObject(patch) && Object.hasOwn(patch, 'slots'));
-        const input = rootInput && keepSlots ? ({ ...rootInput, slots: (copy as InstanceNode).slots } as NodeInput) : rootInput;
-        const root = input ? buildNode(input, copy.id, 'children' in copy ? copy.children : undefined) : copy;
-        // Salinan master menjadi master baru: bind/slot menunjuk node salinan, bukan node master asal.
-        for (const n of subtree(root)) remapComponentIds(n, renamed);
+        // Satu pintu salinan (spec-paste-id-uniqueness): ID baru untuk seluruh subtree termasuk isi slot instance;
+        // bind/slot master salinan menunjuk node salinan; varian yang kombinasinya sudah dipakai dilepas dari set.
+        const { node: copy, map, fresh } = remapIdsDeep(loc.node, ids, { doc: w });
+        // Patch di atas salinan (isi slot ber-ID baru ikut, kecuali patch membawa slots sendiri); pesan error tetap
+        // menyebut ID sumber.
+        const root =
+          patch === undefined
+            ? copy
+            : buildNode(mergePatch('duplicate', { ...copy, id: loc.node.id } as AnyNode, implicitAbsolute(loc.parent, patch)), copy.id, 'children' in copy ? copy.children : undefined);
+        // `component` dari patch boleh menunjuk node asal: petakan ke salinan juga (idempoten untuk salinan).
+        remapComponentIds(root, map);
         loc.siblings.splice(loc.index + 1, 0, root);
         createdIds.push(...fresh);
         undo({ op: 'remove', id: root.id });
@@ -678,7 +1027,13 @@ export function beginTransaction(doc: Doc, opts: TransactionOptions): Transactio
 
     remove(id) {
       op('remove', (w, undo) => {
+        if (breakpointRoot(w, id)) refuseBreakpointStructure('remove');
         const loc = mustLocate(w, 'remove', requireId('remove', 'id', id));
+        if (loc.node.type === 'board' && breakpointBoards(w, loc.node.id).length) {
+          throw new LakarError('CONFLICT', `remove: base board ${loc.node.id} masih dirujuk breakpoint`, {
+            hint: 'hapus breakpoint board yang merujuknya lebih dulu (boleh dalam transaksi yang sama), atau ubah baseId breakpoint itu',
+          });
+        }
         const masters = mastersIn(loc.node);
         const removeAt = (at: Location) => {
           // Board: parent = ID halamannya (bisa bukan halaman pertama); isi slot: alamat slot.
@@ -700,6 +1055,7 @@ export function beginTransaction(doc: Doc, opts: TransactionOptions): Transactio
 
     insert(parentId, raw, index) {
       return op('insert', (w, undo) => {
+        if (breakpointRoot(w, parentId)) refuseBreakpointStructure('insert');
         const slot = isComposite(parentId) ? slotTarget(w, 'insert', parentId) : undefined;
         const pid = parentId === null || slot ? null : requireId('insert', 'parentId', parentId);
         if (!isPlainObject(raw)) {
@@ -717,18 +1073,16 @@ export function beginTransaction(doc: Doc, opts: TransactionOptions): Transactio
           dest = slot.instance.slots?.[slot.name] ?? [];
           node = parsed.data;
         } else if (page) {
-          if (raw.type !== 'board') {
-            throw new LakarError('SCHEMA_INVALID', `insert(pageId, …) hanya untuk board, bukan ${JSON.stringify(raw.type) ?? 'undefined'}`, {
-              hint: 'anak halaman hanya board; sisipkan node anak ke board atau frame',
-            });
-          }
-          const parsed = BoardNode.safeParse(raw);
+          // Board, atau node bebas (v20) yang wajib absolute berkoordinat halaman.
+          const parsed = raw.type === 'board' ? BoardNode.safeParse(raw) : ChildNode.safeParse(raw);
           if (!parsed.success) throw zodToLakarError(parsed.error, 'insert');
+          if (raw.type !== 'board') assertPageRoot('insert(pageId, …)', parsed.data as Record<string, unknown>);
           dest = page.children;
           node = parsed.data;
         } else {
           const parent = mustLocate(w, 'insert', pid!, 'parent');
           if (raw.type === 'board') throw new LakarError('SCHEMA_INVALID', 'board hanya boleh menjadi anak halaman', { hint: 'insert(pageId | null, board)' });
+          if (parent.node.type === 'board' && parent.node.breakpoint !== undefined) refuseBreakpointStructure('insert');
           if (!isContainer(parent.node)) {
             throw new LakarError('SCHEMA_INVALID', `node ${parent.node.type} ${pid} tidak bisa punya anak`, {
               hint: 'hanya board dan frame yang bisa punya anak; sisipkan ke board atau frame',
@@ -795,6 +1149,61 @@ export function beginTransaction(doc: Doc, opts: TransactionOptions): Transactio
       });
     },
 
+    setKeyframes(map) {
+      op('setKeyframes', (w, undo) => {
+        const entries = parseKeyframePatch(map);
+        const current = { ...(w.keyframes ?? {}) };
+        const next = { ...current };
+        for (const e of entries) {
+          if (e.kind === 'delete') delete next[e.name];
+          else next[e.name] = e.def;
+        }
+        if (Object.keys(next).length > KEYFRAMES_MAX) {
+          throw new LakarError('SCHEMA_INVALID', `setKeyframes: hasilnya ${Object.keys(next).length} definisi; maksimum ${KEYFRAMES_MAX} per dokumen`, { hint: KEYFRAMES_HINT });
+        }
+        // Delete yang masih dirujuk ditolak sebelum tabel berubah; hint menyebut maksimal 5 pemakai pertama.
+        const deleted = new Set(entries.filter((e) => e.kind === 'delete' && Object.hasOwn(current, e.name)).map((e) => e.name));
+        if (deleted.size) {
+          const uses = findKeyframeUses(w).filter((u) => deleted.has(u.name));
+          if (uses.length) {
+            const names = [...new Set(uses.map((u) => u.name))].join(', ');
+            throw new LakarError('CONFLICT', `setKeyframes: keyframes ${names} masih dirujuk animations`, {
+              hint: `pemakaian: ${uses.slice(0, 5).map(keyframeUseLabel).join('; ')}${uses.length > 5 ? '; …' : ''}. Hapus atau ganti keyframesRef pada node itu dulu`,
+            });
+          }
+        }
+        const revert: Record<string, unknown> = {};
+        for (const e of entries) {
+          if (sameValue(current[e.name], next[e.name])) continue;
+          revert[e.name] = Object.hasOwn(current, e.name) ? host.structuredClone(current[e.name]) : null;
+        }
+        if (!Object.keys(revert).length) return;
+        w.keyframes = next;
+        undo({ op: 'setKeyframes', keyframes: revert });
+      });
+    },
+
+    renameKeyframe(fromRaw, toRaw) {
+      op('renameKeyframe', (w, undo) => {
+        const from = requireKeyframeName('renameKeyframe', 'from', fromRaw);
+        const to = requireKeyframeName('renameKeyframe', 'to', toRaw);
+        const table = w.keyframes ?? {};
+        if (!Object.hasOwn(table, from)) {
+          throw new LakarError('KEYFRAME_UNKNOWN', `renameKeyframe: keyframes ${from} tidak ada`, { hint: KEYFRAME_RENAME_HINT });
+        }
+        if (from === to) return;
+        if (Object.hasOwn(table, to)) {
+          throw new LakarError('CONFLICT', `renameKeyframe: nama ${to} sudah dipakai keyframes lain`, {
+            hint: 'pilih nama baru yang belum ada, atau hapus keyframes itu dulu dengan setKeyframes({nama: null})',
+          });
+        }
+        // Posisi kunci dipertahankan; semua referensi tersimpan/slot/override pindah dalam op yang sama.
+        w.keyframes = Object.fromEntries(Object.entries(table).map(([k, v]) => [k === from ? to : k, v]));
+        renameKeyframeRefs(w.pages, from, to);
+        undo({ op: 'renameKeyframe', from: to, to: from });
+      });
+    },
+
     setTokenModes(modes) {
       op('setTokenModes', (w, undo) => {
         const revert: DocOp = { op: 'setTokenModes', modes: w.tokenModes ? [...w.tokenModes] : null };
@@ -807,6 +1216,71 @@ export function beginTransaction(doc: Doc, opts: TransactionOptions): Transactio
         if (!r.success) throw new LakarError('SCHEMA_INVALID', zodToLakarError(r.error, 'setTokenModes').message, { hint: TOKEN_MODES_HINT });
         if (!sameValue(w.tokenModes, r.data)) undo(revert);
         w.tokenModes = r.data;
+      });
+    },
+
+    setInteractions(id, raw) {
+      op('setInteractions', (w, undo) => {
+        const r = raw === null ? { success: true as const, data: null } : Interaction.array().safeParse(raw);
+        if (!r.success) throw new LakarError('SCHEMA_INVALID', zodToLakarError(r.error, 'setInteractions').message, { hint: 'setInteractions(id, interactions|null): interactions berisi objek Interaction v18; null menghapus kunci' });
+        const value = r.data;
+        const patch = { interactions: value };
+        if (isComposite(id)) {
+          const bp = breakpointRoot(w, id);
+          if (bp) {
+            const prep = prepareBreakpointOverride(w, 'setInteractions', bp, id, patch);
+            prep.apply();
+            prep.inv.forEach(undo);
+            recordUpdate(id, patch);
+            return;
+          }
+          const iid = id.split('/')[0]!;
+          const loc = mustLocate(w, 'setInteractions', iid, 'instance');
+          if (loc.node.type !== 'instance') throw new LakarError('NOT_FOUND', `setInteractions: isi instance ${id} tidak ada (${iid} bukan instance)`, { hint: CONTENT_HINT });
+          const prep = prepareOverride(w, 'setInteractions', loc.node, id, patch);
+          prep.apply();
+          prep.inv.forEach(undo);
+          recordUpdate(id, patch);
+          return;
+        }
+        const loc = mustLocate(w, 'setInteractions', requireId('setInteractions', 'id', id));
+        // Untuk instance, interactions adalah properti instance sendiri (bukan override root), sama seperti update.
+        const input = mergePatch('setInteractions', loc.node, patch);
+        const next = buildNode(input, loc.node.id, 'children' in loc.node ? loc.node.children : undefined);
+        const revert = revertPatch(loc.node, next);
+        loc.siblings[loc.index] = next;
+        if (revert) undo({ op: 'update', id: next.id, patch: revert });
+        recordUpdate(id, patch);
+      });
+    },
+
+    setFlows(raw) {
+      op('setFlows', (w, undo) => {
+        const revert: DocOp = { op: 'setFlows', flows: w.flows ? (host.structuredClone(w.flows) as unknown as Record<string, unknown>[]) : null };
+        if (raw === null) {
+          if (w.flows !== undefined) undo(revert);
+          delete w.flows;
+          return;
+        }
+        const r = Flow.array().safeParse(raw);
+        if (!r.success) throw new LakarError('SCHEMA_INVALID', zodToLakarError(r.error, 'setFlows').message, { hint: FLOWS_HINT });
+        const flows = r.data;
+        const seen = new Set<string>();
+        for (const f of flows) {
+          if (seen.has(f.id)) {
+            throw new LakarError('SCHEMA_INVALID', `setFlows: id flow ${f.id} dipakai lebih dari sekali`, { hint: FLOWS_HINT });
+          }
+          seen.add(f.id);
+        }
+        const boards = new Set(w.pages.flatMap((p) => p.children.filter((b) => b.type === 'board').map((b) => b.id)));
+        const dangling = flows.find((f) => !boards.has(f.startBoardId));
+        if (dangling) {
+          throw new LakarError('SCHEMA_INVALID', `setFlows: startBoardId ${dangling.startBoardId} pada flow ${dangling.id} bukan board dokumen`, {
+            hint: 'startBoardId harus ID board yang ada; board baru di permintaan yang sama sudah bisa dipakai sesudah op add-nya',
+          });
+        }
+        if (!sameValue(w.flows, flows)) undo(revert);
+        w.flows = flows;
       });
     },
 
@@ -881,13 +1355,45 @@ export function beginTransaction(doc: Doc, opts: TransactionOptions): Transactio
       });
     },
 
-    resetOverride(address, props) {
+    resetOverride(address, props, scope) {
       op('resetOverride', (w, undo) => {
         if (typeof address !== 'string' || !(ID_PATTERN.test(address) || isComposite(address))) {
           throw new LakarError('SCHEMA_INVALID', `resetOverride: alamat harus ID instance atau alamat komposit "<instanceId>/<idNodeMaster>", bukan ${JSON.stringify(address) ?? 'undefined'}`, { hint: RESET_HINT });
         }
         if (props !== undefined && (!Array.isArray(props) || props.length === 0 || props.some((p) => typeof p !== 'string' || !p))) {
           throw new LakarError('SCHEMA_INVALID', `resetOverride: props harus array nama properti tak kosong, bukan ${JSON.stringify(props) ?? 'undefined'}`, { hint: RESET_HINT });
+        }
+        if (scope !== undefined && (typeof scope !== 'string' || !RESET_OVERRIDE_SCOPES.includes(scope as ResetOverrideScope))) {
+          throw new LakarError('SCHEMA_INVALID', `resetOverride: scope harus 'self', 'subtree', atau 'owner', bukan ${JSON.stringify(scope)}`, { hint: RESET_HINT });
+        }
+        const bp = breakpointRoot(w, address);
+        if (bp) {
+          const key = address.slice(bp.id.length + 1);
+          const old = bp.breakpoint?.overrides;
+          if (!old) return;
+          const resetScope = (scope ?? 'self') as ResetOverrideScope;
+          const keys = resetScope === 'owner' ? new Set(Object.keys(old)) : resetScope === 'subtree' ? breakpointSubtreeKeys(w, bp, key) : new Set([key]);
+          const overrides = { ...old };
+          let changed = false;
+          for (const k of keys) {
+            const entry = overrides[k];
+            if (!entry) continue;
+            const next = { ...entry };
+            for (const prop of (props as string[] | undefined) ?? Object.keys(entry)) delete next[prop];
+            if (Object.keys(next).length === Object.keys(entry).length) continue;
+            changed = true;
+            if (Object.keys(next).length) overrides[k] = next;
+            else delete overrides[k];
+          }
+          if (!changed) return;
+          const beforeMeta = host.structuredClone(bp.breakpoint);
+          const target = locate(live(), bp.id)!.node as BoardNode;
+          const meta = { ...(target.breakpoint ?? { baseId: bp.breakpoint!.baseId }) };
+          if (Object.keys(overrides).length) meta.overrides = overrides;
+          else delete meta.overrides;
+          target.breakpoint = meta;
+          undo({ op: 'update', id: bp.id, patch: { breakpoint: beforeMeta } });
+          return;
         }
         const iid = address.split('/')[0]!;
         const loc = mustLocate(w, 'resetOverride', iid, 'instance');
@@ -897,14 +1403,27 @@ export function beginTransaction(doc: Doc, opts: TransactionOptions): Transactio
         const inst = loc.node;
         const key = address === iid ? inst.componentId : address.slice(iid.length + 1);
         const old = inst.overrides;
-        const entry = old?.[key];
-        if (!old || !entry) return;
-        const next = { ...entry };
-        for (const p of (props as string[] | undefined) ?? Object.keys(entry)) delete next[p];
-        if (Object.keys(next).length === Object.keys(entry).length) return;
+        if (!old) return;
+        const resetScope = (scope ?? 'self') as ResetOverrideScope;
+        const keys =
+          resetScope === 'owner'
+            ? new Set(Object.keys(old))
+            : resetScope === 'subtree'
+              ? overrideSubtreeResetKeys(w, inst, key)
+              : new Set([key]);
         const overrides = { ...old };
-        if (Object.keys(next).length) overrides[key] = next;
-        else delete overrides[key];
+        let changed = false;
+        for (const k of keys) {
+          const entry = overrides[k];
+          if (!entry) continue;
+          const next = { ...entry };
+          for (const p of (props as string[] | undefined) ?? Object.keys(entry)) delete next[p];
+          if (Object.keys(next).length === Object.keys(entry).length) continue;
+          changed = true;
+          if (Object.keys(next).length) overrides[k] = next;
+          else delete overrides[k];
+        }
+        if (!changed) return;
         if (Object.keys(overrides).length) inst.overrides = overrides;
         else delete inst.overrides;
         // Peta lama utuh: selalu bisa diterapkan, juga untuk kunci yatim atau nilai yang sudah basi.
@@ -921,10 +1440,207 @@ export function beginTransaction(doc: Doc, opts: TransactionOptions): Transactio
       });
     },
 
+    setComments(raw) {
+      op('setComments', (w, undo) => {
+        const revert: DocOp = { op: 'setComments', comments: w.comments ? host.structuredClone(w.comments) : null };
+        if (raw === null) {
+          // Hanya invers bila memang ada field sebelumnya — idempotent terhadap doc tanpa komentar.
+          if (w.comments !== undefined) undo(revert);
+          delete w.comments;
+          return;
+        }
+        if (!Array.isArray(raw)) {
+          throw new LakarError('SCHEMA_INVALID', `setComments: comments harus array CommentThread atau null, bukan ${JSON.stringify(raw) ?? 'undefined'}`, {
+            hint: 'setComments menerima array CommentThread utuh ({id, pageId, nodeId?, x, y, status, messages[]}) atau null',
+          });
+        }
+        const next: CommentThread[] = [];
+        raw.forEach((t, i) => {
+          const r = CommentThread.safeParse(t);
+          if (!r.success) throw new LakarError('SCHEMA_INVALID', `setComments comments[${i}]: ${zodToLakarError(r.error, 'CommentThread').message}`, {
+            hint: 'setComments menerima array CommentThread utuh ({id, pageId, nodeId?, x, y, status, messages[]}) atau null',
+          });
+          next.push(r.data);
+        });
+        if (!sameValue(w.comments ?? null, next.length ? next : null)) undo(revert);
+        if (next.length === 0) delete w.comments;
+        else w.comments = next;
+      });
+    },
+
+    insertPage(raw, index) {
+      return op('insertPage', (w, undo) => {
+        if (!isPlainObject(raw)) {
+          throw new LakarError('SCHEMA_INVALID', `insertPage: page harus objek {id, name, children}, bukan ${Array.isArray(raw) ? 'array' : JSON.stringify(raw) ?? 'undefined'}`, {
+            hint: 'insertPage menerima halaman tersimpan utuh (mis. dari op invers removePage)',
+          });
+        }
+        const parsed = Page.safeParse(raw);
+        if (!parsed.success) throw zodToLakarError(parsed.error, 'insertPage');
+        const page = parsed.data;
+        if (index !== undefined && (typeof index !== 'number' || !Number.isInteger(index) || index < 0 || index > w.pages.length)) {
+          throw new LakarError('SCHEMA_INVALID', `insertPage: index harus integer 0..${w.pages.length}, bukan ${JSON.stringify(index) ?? 'undefined'}`, {
+            hint: 'index = posisi di daftar pages; hilangkan index untuk menaruh di akhir',
+          });
+        }
+        // ID halaman + seluruh ID node di dalamnya harus unik (payload membawa ID sendiri).
+        const fresh = [page.id, ...page.children.flatMap((b) => subtree(b).map((n) => n.id))];
+        const taken = new Set(collectIds(w));
+        const seen = new Set<string>();
+        for (const nid of fresh) {
+          if (taken.has(nid) || seen.has(nid)) {
+            throw new LakarError('CONFLICT', `insertPage: ID ${nid} sudah dipakai di dokumen`, {
+              hint: 'halaman dengan ID ini sudah ada (mis. undo yang sudah diterapkan); muat ulang dokumen',
+            });
+          }
+          seen.add(nid);
+        }
+        w.pages.splice(index ?? w.pages.length, 0, page);
+        for (const nid of fresh) ids.reserve(nid);
+        undo({ op: 'removePage', id: page.id });
+        return page.id;
+      });
+    },
+
+    removePage(id) {
+      op('removePage', (w, undo) => {
+        const pid = requireId('removePage', 'id', id);
+        const i = w.pages.findIndex((p) => p.id === pid);
+        if (i < 0) {
+          throw new LakarError('SCHEMA_INVALID', `removePage: halaman ${pid} tidak ada`, { hint: 'pakai id halaman dari list_pages' });
+        }
+        if (w.pages.length <= 1) {
+          throw new LakarError('SCHEMA_INVALID', 'removePage: tidak bisa menghapus halaman terakhir dokumen', { hint: 'dokumen wajib punya minimal satu halaman' });
+        }
+        const page = w.pages.splice(i, 1)[0]!;
+        // Thread komentar milik halaman ini ikut dihapus: `pageId` wajib di skema CommentThread,
+        // jadi tidak boleh dibiarkan menggantung ke halaman yang sudah tidak ada. Invers memulihkan
+        // daftar komentar utuh (setComments direplay sebelum insertPage — keduanya independen).
+        if (w.comments?.some((t) => t.pageId === pid)) {
+          undo({ op: 'setComments', comments: host.structuredClone(w.comments) });
+          const kept = w.comments.filter((t) => t.pageId !== pid);
+          if (kept.length) w.comments = kept;
+          else delete w.comments;
+        }
+        // Invers menyimpan isi halaman + posisi (undo memulihkan utuh di tempat yang sama).
+        undo({ op: 'insertPage', page: host.structuredClone(page), index: i });
+        // Prototype kode halaman ini ikut dihapus; dipulihkan sesudah halamannya ada lagi.
+        const gone = (w.codePrototypes ?? []).filter((p) => p.pageId === pid);
+        if (gone.length) {
+          setCodePrototypes(w, w.codePrototypes!.filter((p) => p.pageId !== pid));
+          for (const p of gone) undo({ op: 'addCodePrototype', prototype: { ...p } });
+        }
+      });
+    },
+
+    addCodePrototype(raw) {
+      return op('addCodePrototype', (w, undo) => {
+        const r = CodePrototype.safeParse(raw);
+        if (!r.success) throw new LakarError('SCHEMA_INVALID', zodToLakarError(r.error, 'addCodePrototype').message, { hint: CODE_PROTOTYPE_HINT });
+        const list = w.codePrototypes ?? [];
+        if (list.length >= CODE_PROTOTYPES_MAX) {
+          throw new LakarError('SCHEMA_INVALID', `addCodePrototype: dokumen sudah punya ${list.length} prototype (maks ${CODE_PROTOTYPES_MAX})`, { hint: 'hapus prototype yang tidak dipakai dulu' });
+        }
+        if (!w.pages.some((p) => p.id === r.data.pageId)) {
+          throw new LakarError('SCHEMA_INVALID', `addCodePrototype: halaman ${r.data.pageId} tidak ada`, { hint: 'pakai id halaman dari list_pages' });
+        }
+        if (collectIds(w).includes(r.data.id)) {
+          throw new LakarError('CONFLICT', `addCodePrototype: ID ${r.data.id} sudah dipakai di dokumen`, { hint: 'prototype dengan ID ini sudah ada; muat ulang dokumen' });
+        }
+        ids.reserve(r.data.id);
+        setCodePrototypes(w, [...list, r.data]);
+        undo({ op: 'removeCodePrototype', id: r.data.id });
+        return r.data.id;
+      });
+    },
+
+    updateCodePrototype(id, patch) {
+      op('updateCodePrototype', (w, undo) => {
+        const { list, i } = codePrototypeAt(w, 'updateCodePrototype', id);
+        if (!isPlainObject(patch) || Object.keys(patch).some((k) => !(CODE_PROTOTYPE_PATCH_KEYS as readonly string[]).includes(k))) {
+          throw new LakarError('SCHEMA_INVALID', `updateCodePrototype: patch harus objek berisi ${CODE_PROTOTYPE_PATCH_KEYS.join('/')}`, { hint: CODE_PROTOTYPE_HINT });
+        }
+        const old = list[i]!;
+        const merged: Record<string, unknown> = { ...old, ...patch };
+        for (const k of ['html', 'url', 'sourceId']) if (merged[k] === null) delete merged[k];
+        const r = CodePrototype.safeParse(merged);
+        if (!r.success) throw new LakarError('SCHEMA_INVALID', zodToLakarError(r.error, 'updateCodePrototype').message, { hint: CODE_PROTOTYPE_HINT });
+        const revert: Record<string, unknown> = {};
+        for (const k of CODE_PROTOTYPE_PATCH_KEYS) if (old[k] !== r.data[k]) revert[k] = old[k] ?? null;
+        if (!Object.keys(revert).length) return;
+        undo({ op: 'updateCodePrototype', id: old.id, patch: revert });
+        setCodePrototypes(w, list.with(i, r.data));
+      });
+    },
+
+    removeCodePrototype(id) {
+      op('removeCodePrototype', (w, undo) => {
+        const { list, i } = codePrototypeAt(w, 'removeCodePrototype', id);
+        undo({ op: 'addCodePrototype', prototype: { ...list[i]! } });
+        setCodePrototypes(w, list.filter((_, j) => j !== i));
+      });
+    },
+
+    setPageBackground(id, background) {
+      op('setPageBackground', (w, undo) => {
+        const pid = requireId('setPageBackground', 'id', id);
+        if (background !== null && (typeof background !== 'string' || !/^#[0-9A-Fa-f]{6}(?:[0-9A-Fa-f]{2})?$/.test(background))) {
+          throw new LakarError('SCHEMA_INVALID', `setPageBackground: background harus hex #RRGGBB/#RRGGBBAA atau null, bukan ${JSON.stringify(background) ?? 'undefined'}`, {
+            hint: 'setPageBackground menerima {id, background}; null mengembalikan latar bawaan',
+          });
+        }
+        const i = w.pages.findIndex((p) => p.id === pid);
+        if (i < 0) throw new LakarError('SCHEMA_INVALID', `setPageBackground: halaman ${pid} tidak ada`, { hint: 'pakai id halaman dari list_pages' });
+        const prev = (w.pages[i] as { background?: string }).background ?? null;
+        if (prev === background) return;
+        undo({ op: 'setPageBackground', id: pid, background: prev });
+        const { background: _old, ...rest } = w.pages[i] as typeof w.pages[number] & { background?: string };
+        w.pages[i] = (background === null ? rest : { ...rest, background }) as typeof w.pages[number];
+      });
+    },
+
+    renamePage(id, name) {
+      op('renamePage', (w, undo) => {
+        const pid = requireId('renamePage', 'id', id);
+        if (typeof name !== 'string' || name.trim() === '') {
+          throw new LakarError('SCHEMA_INVALID', `renamePage: name harus string tidak kosong, bukan ${JSON.stringify(name) ?? 'undefined'}`, {
+            hint: 'renamePage menerima {id, name}; id = ID halaman dari list_pages',
+          });
+        }
+        const i = w.pages.findIndex((p) => p.id === pid);
+        if (i < 0) {
+          throw new LakarError('SCHEMA_INVALID', `renamePage: halaman ${pid} tidak ada`, { hint: 'pakai id halaman dari list_pages' });
+        }
+        const prev = w.pages[i]!.name;
+        if (prev === name) return;
+        undo({ op: 'renamePage', id: pid, name: prev });
+        w.pages[i] = { ...w.pages[i]!, name };
+      });
+    },
+
+    movePage(id, index) {
+      op('movePage', (w, undo) => {
+        const pid = requireId('movePage', 'id', id);
+        const i = w.pages.findIndex((p) => p.id === pid);
+        if (i < 0) {
+          throw new LakarError('SCHEMA_INVALID', `movePage: halaman ${pid} tidak ada`, { hint: 'pakai id halaman dari list_pages' });
+        }
+        if (typeof index !== 'number' || !Number.isInteger(index) || index < 0 || index >= w.pages.length) {
+          throw new LakarError('SCHEMA_INVALID', `movePage: index harus integer 0..${w.pages.length - 1}, bukan ${JSON.stringify(index) ?? 'undefined'}`, {
+            hint: 'index = posisi tujuan di daftar pages (0 = paling kiri)',
+          });
+        }
+        if (i === index) return;
+        undo({ op: 'movePage', id: pid, index: i });
+        const page = w.pages.splice(i, 1)[0]!;
+        w.pages.splice(index, 0, page);
+      });
+    },
+
     commit(description) {
       const w = live();
       work = undefined;
-      if (ops.size === 0) return { doc, entry: null, created: [], inverse: [] };
+      if (ops.size === 0) return { doc, entry: null, created: [], inverse: [], updates: [] };
       const inverse = inverses.reverse().flat();
       // AD-11: token baru dari nilai datar mendapat tipe dari pemakaiannya (ref slot lain di-detach), seperti migrasi.
       const fresh = [...pendingFlat].filter((n) => Object.hasOwn(w.tokens ?? {}, n));
@@ -946,6 +1662,8 @@ export function beginTransaction(doc: Doc, opts: TransactionOptions): Transactio
         }
         w.pages = inferred.pages as Doc['pages'];
       }
+      // Nama token baru yang memetakan ke variabel CSS yang sama dengan token lain → CONFLICT (saat commit).
+      assertNoCssVarCollision(doc.tokens, w.tokens);
       // AD-16: ref token tak dikenal → TOKEN_UNKNOWN, token salah tipe → SCHEMA_INVALID, keduanya saat
       // commit. Transaksi sudah tertutup; dokumen asli tidak tersentuh (salinan kerja dibuang).
       resolveDocument(w);
@@ -958,7 +1676,7 @@ export function beginTransaction(doc: Doc, opts: TransactionOptions): Transactio
         const hit = index.get(cid);
         if (hit) created.push({ id: cid, name: hit.node.name, path: hit.path });
       }
-      return { doc: w, entry, created, inverse };
+      return { doc: w, entry, created, inverse, updates };
     },
 
     rollback() {

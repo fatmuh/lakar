@@ -30,6 +30,34 @@ export type MigrationRegistry = Readonly<Record<number, Migration>>;
  *   dan tetap angka (tidak diubah menjadi hug), jadi langkahnya identitas yang menaikkan versi.
  * - 8 → 9 (story flex-wrap, epic adopsi-open-pencil): v9 hanya menambah `wrap?:boolean` pada frame; dokumen v8
  *   valid apa adanya, jadi langkahnya identitas yang menaikkan versi.
+ * - 9 → 10 (epic kolaborasi-agen story 9.3): v10 hanya menambah `comments` opsional di root dokumen; dokumen v9
+ *   valid apa adanya, jadi langkahnya identitas yang menaikkan versi.
+ * - 10 → 11 (spec-section-groups): v11 hanya menambah `section` opsional pada board; dokumen v10 valid apa adanya,
+ *   jadi langkahnya identitas yang menaikkan versi.
+ * - 11 → 12 (spec-comment-to-fix): v12 hanya menambah `fixRequest` opsional pada thread komentar; dokumen v11
+ *   valid apa adanya, jadi langkahnya identitas yang menaikkan versi.
+ * - 12 → 13 (spec-prototype-mode): v13 hanya menambah `interactions` opsional pada node anak/board dan `flows`
+ *   opsional di root dokumen; dokumen v12 valid apa adanya, jadi langkahnya identitas yang menaikkan versi.
+ * - 13 → 14 (spec-resize-constraints): v14 hanya menambah `constraints` opsional pada node anak `position:'absolute'`;
+ *   dokumen v13 valid apa adanya, jadi langkahnya identitas yang menaikkan versi.
+ * - 14 → 15 (spec-rich-text): v15 hanya menambah `decoration`/`runs` opsional pada node teks; dokumen v14 valid
+ *   apa adanya, jadi langkahnya identitas yang menaikkan versi.
+ * - 15 → 16 (spec-variant-set): v16 hanya menambah `variantOf` opsional pada master dan `variant` opsional pada
+ *   instance; dokumen v15 valid apa adanya, jadi langkahnya identitas yang menaikkan versi.
+ * - 16 → 17 (spec-animation): v17 hanya menambah `keyframes`/`animations`/perspective opsional; dokumen v16
+ *   valid apa adanya, jadi langkahnya identitas yang menaikkan versi.
+ * - 17 → 18 (spec-prototype-interactions): v18 hanya memperluas bentuk interaction/transition opsional;
+ *   dokumen v17 valid apa adanya, jadi langkahnya identitas yang menaikkan versi.
+ * - 18 → 19 (spec-breakpoints): v19 hanya menambah `breakpoint` opsional pada board; dokumen v18 valid apa
+ *   adanya, jadi langkahnya identitas yang menaikkan versi.
+ * - 19 → 20 (spec-free-canvas-nodes): v20 hanya mengizinkan node bebas (non-board) di halaman; dokumen v19 hanya
+ *   berisi board di halaman dan tetap valid, jadi langkahnya identitas yang menaikkan versi.
+ * - 20 → 21 (spec-code-prototype): v21 hanya menambah `codePrototypes` opsional di root dokumen; dokumen v20 valid
+ *   apa adanya, jadi langkahnya identitas yang menaikkan versi.
+ * - 21 → 22 (spec-prototype-polish): v22 hanya menambah `prototype` opsional pada thread komentar; dokumen v21 valid
+ *   apa adanya, jadi langkahnya identitas yang menaikkan versi.
+ * - 22 → 23 (spec-app-preview): v23 hanya menambah `url` opsional pada prototype kode; dokumen v22 valid apa adanya.
+ * - 23 → 24 (spec-app-bridge): v24 hanya menambah `path` opsional pada pin komentar di prototype; dokumen v23 valid apa adanya.
  */
 export const MIGRATIONS: MigrationRegistry = Object.freeze({
   1: (d: RawDocument): RawDocument => ({ ...d, schemaVersion: 2 }),
@@ -45,6 +73,34 @@ export const MIGRATIONS: MigrationRegistry = Object.freeze({
   7: (d: RawDocument): RawDocument => ({ ...d, schemaVersion: 8 }),
   8: (d: RawDocument): RawDocument => ({ ...d, schemaVersion: 9 }),
   9: (d: RawDocument): RawDocument => ({ ...d, schemaVersion: 10 }),
+  // 10 → 11 (spec-section-groups): v11 hanya menambah `section?` pada board; dokumen v10 valid apa adanya.
+  10: (d: RawDocument): RawDocument => ({ ...d, schemaVersion: 11 }),
+  // 11 → 12 (spec-comment-to-fix): v12 hanya menambah `fixRequest?` pada thread komentar; dokumen v11 valid apa adanya.
+  11: (d: RawDocument): RawDocument => ({ ...d, schemaVersion: 12 }),
+  // 12 → 13 (spec-prototype-mode): v13 hanya menambah `interactions?`/`flows?`; dokumen v12 valid apa adanya.
+  12: (d: RawDocument): RawDocument => ({ ...d, schemaVersion: 13 }),
+  // 13 → 14 (spec-resize-constraints): v14 hanya menambah `constraints?` pada anak absolute; dokumen v13 valid apa adanya.
+  13: (d: RawDocument): RawDocument => ({ ...d, schemaVersion: 14 }),
+  // 14 → 15 (spec-rich-text): v15 hanya menambah `decoration?`/`runs?` pada teks; dokumen v14 valid apa adanya.
+  14: (d: RawDocument): RawDocument => ({ ...d, schemaVersion: 15 }),
+  // 15 → 16 (spec-variant-set): v16 hanya menambah `variantOf?`/`variant?`; dokumen v15 valid apa adanya.
+  15: (d: RawDocument): RawDocument => ({ ...d, schemaVersion: 16 }),
+  // 16 → 17 (spec-animation): v17 hanya menambah animasi opsional; dokumen v16 valid apa adanya.
+  16: (d: RawDocument): RawDocument => ({ ...d, schemaVersion: 17 }),
+  // 17 → 18 (spec-prototype-interactions): v18 hanya memperluas interactions/transition opsional; dokumen v17 valid apa adanya.
+  17: (d: RawDocument): RawDocument => ({ ...d, schemaVersion: 18 }),
+  // 18 → 19 (spec-breakpoints): v19 hanya menambah metadata breakpoint opsional; dokumen v18 valid apa adanya.
+  18: (d: RawDocument): RawDocument => ({ ...d, schemaVersion: 19 }),
+  // 19 → 20 (spec-free-canvas-nodes): node bebas di halaman opsional; dokumen v19 valid apa adanya.
+  19: (d: RawDocument): RawDocument => ({ ...d, schemaVersion: 20 }),
+  // 20 → 21 (spec-code-prototype): v21 hanya menambah `codePrototypes?`; dokumen v20 valid apa adanya.
+  20: (d: RawDocument): RawDocument => ({ ...d, schemaVersion: 21 }),
+  // 21 → 22 (spec-prototype-polish): v22 hanya menambah `prototype?` pada thread komentar; dokumen v21 valid apa adanya.
+  21: (d: RawDocument): RawDocument => ({ ...d, schemaVersion: 22 }),
+  // 22 → 23 (spec-app-preview): v23 hanya menambah `url?` pada prototype kode; dokumen v22 valid apa adanya.
+  22: (d: RawDocument): RawDocument => ({ ...d, schemaVersion: 23 }),
+  // 23 → 24 (spec-app-bridge): v24 hanya menambah `path?` pada pin komentar di prototype; dokumen v23 valid apa adanya.
+  23: (d: RawDocument): RawDocument => ({ ...d, schemaVersion: 24 }),
 });
 
 export type MigrateOptions = { migrations?: MigrationRegistry; target?: number };

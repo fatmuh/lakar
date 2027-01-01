@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, sep } from 'node:path';
-import { DOMAIN_SKILLS, PACKAGE, RETIRED_SKILLS, SKILL_NAMES, SKILLS_DIR, estimateTokens, isSkillName, listSkills, readSkill, splitCode } from './index.js';
+import { DOMAIN_SKILLS, PACKAGE, PROCESS_SKILLS, RETIRED_SKILLS, SKILL_NAMES, SKILLS_DIR, estimateTokens, isSkillName, listSkills, readSkill, splitCode } from './index.js';
 
 describe('@lakar/skills', () => {
   let dir: string;
@@ -15,7 +15,8 @@ describe('@lakar/skills', () => {
 
   it('mengekspor nama paket dan daftar nama tertutup', () => {
     expect(PACKAGE).toBe('@lakar/skills');
-    expect(SKILL_NAMES).toEqual(['core', 'landing', 'mobile', 'webapp', 'layout', 'typography', 'color', 'accessibility', 'ui', 'interface', 'writing', 'review', 'icons', 'api', 'selection', 'break-ui', 'variants', 'export-code']);
+    expect(SKILL_NAMES).toEqual(['core', 'design-process', 'landing', 'mobile', 'webapp', 'layout', 'typography', 'color', 'accessibility', 'ui', 'interface', 'writing', 'review', 'icons', 'api', 'selection', 'break-ui', 'variants', 'export-code']);
+    expect(PROCESS_SKILLS).toEqual(['design-process']);
     expect(DOMAIN_SKILLS).toEqual(['layout', 'typography', 'color', 'accessibility', 'ui', 'interface', 'writing', 'review']);
     expect(isSkillName('core')).toBe(true);
     expect(isSkillName('lain')).toBe(false);
