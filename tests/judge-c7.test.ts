@@ -1,5 +1,5 @@
-// Penjaga C7 juri: rubrik dan kriteria hanya ada di teks juri (bench/runs/**, gitignored). Frasanya tidak boleh muncul
-// di protokol agen, skill, server MCP, atau prompt agen hasil render; modul agen tidak mengimpor judge/*.
+// Judge C7 guard: the rubric and criteria only live in the judge texts (bench/runs/**, gitignored). Their phrases must not appear
+// in the agent protocol, skills, MCP server, or rendered agent prompts; agent modules do not import judge/*.
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -11,9 +11,9 @@ const ROOT = join(import.meta.dirname, '..');
 const BENCH_SRC = join(ROOT, 'bench/src');
 const ALLOW_MISSING = process.env.LAKAR_C7_ALLOW_MISSING_SOURCES === '1';
 const missing = [DESIGN_MD_PATH, GOLDEN_SET_PATH].filter((p) => !existsSync(p));
-if (missing.length && ALLOW_MISSING) console.warn(`[judge-c7] LAKAR_C7_ALLOW_MISSING_SOURCES=1: sumber tidak ada, cek frasa dilewati: ${missing.join(', ')}`);
+if (missing.length && ALLOW_MISSING) console.warn(`[judge-c7] LAKAR_C7_ALLOW_MISSING_SOURCES=1: sources missing, phrase check skipped: ${missing.join(', ')}`);
 
-/** Modul agen: runner generik, adaptor Lakar, adaptor pen.dev (bukan tes). */
+/** Agent modules: generic runner, Lakar adapter, pen.dev adapter (not tests). */
 function agentModules(): string[] {
   const out = ['claude-runner.ts'];
   for (const d of ['lakar', 'pendev']) for (const f of readdirSync(join(BENCH_SRC, d))) if (f.endsWith('.ts') && !f.endsWith('.test.ts')) out.push(`${d}/${f}`);
@@ -21,11 +21,11 @@ function agentModules(): string[] {
 }
 
 describe('C7 juri', () => {
-  it('sumber teks juri ada (kecuali LAKAR_C7_ALLOW_MISSING_SOURCES=1)', () => {
+  it('the judge text sources exist (unless LAKAR_C7_ALLOW_MISSING_SOURCES=1)', () => {
     if (!ALLOW_MISSING) expect(missing).toEqual([]);
   });
 
-  it.skipIf(missing.length > 0 && ALLOW_MISSING)('frasa rubrik/kriteria juri tidak ada di protokol, skill, server MCP, prompt agen', () => {
+  it.skipIf(missing.length > 0 && ALLOW_MISSING)('judge rubric/criteria phrases are not in the protocol, skills, MCP server, or agent prompts', () => {
     const protocol = loadProtocol();
     const design = readFileSync(DESIGN_MD_PATH, 'utf8');
     const golden = readFileSync(GOLDEN_SET_PATH, 'utf8');
@@ -38,14 +38,14 @@ describe('C7 juri', () => {
     }
   });
 
-  it.skipIf(missing.length > 0 && ALLOW_MISSING)('penjaga mendeteksi injeksi frasa kriteria ke skill', () => {
+  it.skipIf(missing.length > 0 && ALLOW_MISSING)('the guard detects a criteria phrase injected into a skill', () => {
     const protocol = loadProtocol();
     const t = buildJudgeText(readFileSync(DESIGN_MD_PATH, 'utf8'), readFileSync(GOLDEN_SET_PATH, 'utf8'), 'A', protocol.prompts.A);
     const line = t.secret.split('\n').find((l) => l.startsWith('2. '))!;
     expect(judgeC7Problems(t.secret, [{ name: 'skill palsu', text: `Catatan: ${line}` }]).length).toBeGreaterThan(0);
   });
 
-  it.each(agentModules())('modul agen %s tidak mengimpor judge/*', (f) => {
+  it.each(agentModules())('agent module %s does not import judge/*', (f) => {
     const text = readFileSync(join(BENCH_SRC, f), 'utf8');
     expect(text.match(/from\s+['"][^'"]*judge\/[^'"]*['"]|import\(['"][^'"]*judge\//g) ?? []).toEqual([]);
   });

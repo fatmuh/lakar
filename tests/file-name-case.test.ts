@@ -1,12 +1,12 @@
-// Windows dan macOS tidak membedakan huruf besar/kecil nama file: `./Teams` dan `./teams` di satu folder dibaca sebagai
-// satu modul, sehingga build rilis gagal walau CI Linux hijau.
+// Windows and macOS do not distinguish upper/lower case in file names: `./Teams` and `./teams` in one folder are read as
+// one module, so the release build fails while Linux CI is green.
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { expect, it } from 'vitest';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 
-/** Kelompok path yang sama bila huruf besar/kecil (dan ekstensi modul TypeScript) diabaikan. */
+/** Groups of paths that are equal when case (and TypeScript module extensions) is ignored. */
 export function caseCollisions(files: readonly string[]): string[][] {
   const groups = new Map<string, Set<string>>();
   for (const f of files) {

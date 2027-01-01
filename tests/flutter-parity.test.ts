@@ -1,11 +1,11 @@
-// Uji paritas target flutter (spec-flutter-codegen story 2): keluaran @lakar/codegen `target:'flutter'` untuk setiap
-// board korpus ditulis ke proyek Flutter kerja (template tests/flutter-parity/), lalu `flutter analyze` (0 error dan 0
-// warning) dan `flutter test` merender tiap widget pada DPR 1 ke PNG. PNG dibandingkan dengan render acuan Chromium
-// (`renderBoard`, sama dengan tests/codegen-parity.test.ts) memakai ambang R5 (selisih kanal > 24 pada < 1% luas),
-// kecuali kasus di FLUTTER_KNOWN yang mencatat ambang dan alasannya sendiri.
-// Skip bersih bila Flutter (`LAKAR_FLUTTER` atau `flutter` di PATH) atau chromium-headless-shell tidak ada; CI job
-// flutter-parity memasang keduanya dan menyetel LAKAR_FLUTTER_REQUIRED=1 agar ketiadaan SDK menjadi kegagalan.
-// Diagnosis: LAKAR_PARITY_LOG=1 mencetak rasio; kasus gagal menulis PNG acuan/flutter/diff di packages/render/test/out/flutter-parity/.
+// Flutter target parity test (spec-flutter-codegen story 2): the @lakar/codegen `target:'flutter'` output for every
+// corpus board is written into a working Flutter project (template tests/flutter-parity/), then `flutter analyze` (0 errors and 0
+// warnings) and `flutter test` renders each widget at DPR 1 to PNG. The PNG is compared with the Chromium reference render
+// (`renderBoard`, same as tests/codegen-parity.test.ts) using the R5 threshold (channel difference > 24 on < 1% of the area),
+// except cases in FLUTTER_KNOWN that record their own threshold and reason.
+// Skips cleanly when Flutter (`LAKAR_FLUTTER` or `flutter` on PATH) or chromium-headless-shell is missing; the CI job
+// flutter-parity installs both and sets LAKAR_FLUTTER_REQUIRED=1 so a missing SDK becomes a failure.
+// Diagnosis: LAKAR_PARITY_LOG=1 prints ratios; failing cases write reference/flutter/diff PNGs in packages/render/test/out/flutter-parity/.
 import { spawnSync } from 'node:child_process';
 import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -28,15 +28,15 @@ const FLUTTER = process.env.LAKAR_FLUTTER ?? 'flutter';
 const flutterAvailable = spawnSync(FLUTTER, ['--version'], { encoding: 'utf8' }).status === 0;
 
 /**
- * Kasus yang belum memenuhi ambang R5 beserta ambang sementara dan alasannya. Tiap entri harus mengecil seiring
- * perbaikan; entri yang lolos R5 dilaporkan agar dihapus.
+ * Cases that do not meet the R5 threshold yet, with a temporary threshold and reason. Each entry should shrink as things
+ * are fixed; entries that pass R5 are reported so they can be removed.
  */
 const FLUTTER_KNOWN: Readonly<Record<string, { maxRatio: number; reason: string }>> = {
-  'v2-fill-efek Galeri fill (BrdFx001)': { maxRatio: 0.1, reason: 'saudara fill dengan padding berbeda (warning flutter-approximated): Expanded membagi rata' },
-  'v6-ikon-vektor Ikon / zigzag (BrdZig01)': { maxRatio: 0.04, reason: 'flutter_svg tidak menerapkan stroke-dashoffset (warning flutter-approximated)' },
-  'landing Landing / Mobile gelap (BrdLnd02)': { maxRatio: 0.025, reason: 'rasterisasi glyph Skia vs Chromium pada teks terang di atas latar gelap (tepi antialias; Linux 1.9%)' },
-  'v7-html-paste Card sample (Sv0jOb4h)': { maxRatio: 0.02, reason: 'tepi antialias glyph dan stroke Skia vs Chromium di Linux (1.3%; macOS < 1%)' },
-  'v7-html-paste Pricing sample (UwrGw3xt)': { maxRatio: 0.02, reason: 'tepi antialias glyph dan stroke Skia vs Chromium di Linux (1.2%; macOS < 1%)' },
+  'v2-fill-efek Galeri fill (BrdFx001)': { maxRatio: 0.1, reason: 'fill siblings with different padding (flutter-approximated warning): Expanded splits evenly' },
+  'v6-ikon-vektor Ikon / zigzag (BrdZig01)': { maxRatio: 0.04, reason: 'flutter_svg does not apply stroke-dashoffset (flutter-approximated warning)' },
+  'landing Landing / Mobile gelap (BrdLnd02)': { maxRatio: 0.025, reason: 'Skia vs Chromium glyph rasterization of light text on a dark background (antialiased edges; Linux 1.9%)' },
+  'v7-html-paste Card sample (Sv0jOb4h)': { maxRatio: 0.02, reason: 'antialiased glyph and stroke edges, Skia vs Chromium on Linux (1.3%; macOS < 1%)' },
+  'v7-html-paste Pricing sample (UwrGw3xt)': { maxRatio: 0.02, reason: 'antialiased glyph and stroke edges, Skia vs Chromium on Linux (1.2%; macOS < 1%)' },
 };
 
 const faces = [...[400, 500, 600, 700].flatMap((w) => interFaces(w, 'normal')), ...interFaces(400, 'italic')];
@@ -51,7 +51,7 @@ const docs: { label: string; doc: LakarDocument }[] = [
 
 type Case = { id: string; label: string; doc: LakarDocument; boardId: string; icons: IconGlyph[] };
 
-/** Ikon dokumen ter-ekspansi + yang diminta ekspor, glyph dari katalog asli (sama dengan render acuan). */
+/** Icons of the expanded document + those the export asks for, glyphs from the real catalog (same as the reference render). */
 function glyphsFor(doc: LakarDocument, nodeId: string): IconGlyph[] {
   const refs = new Map<string, { lib: string; icon: string }>();
   const walk = (v: unknown) => {
@@ -67,8 +67,8 @@ function glyphsFor(doc: LakarDocument, nodeId: string): IconGlyph[] {
   return catalog.glyphs([...refs.values()]);
 }
 
-// Semua akar halaman: board dan node bebas v20. Harness Flutter memberi ruang layout lapang untuk akar hug;
-// PNG tetap diambil dari RepaintBoundary widget sehingga ukurannya intrinsik seperti screenshot elemen Chromium.
+// All page roots: boards and v20 free nodes. The Flutter harness gives hug roots roomy layout space;
+// the PNG is still taken from the widget RepaintBoundary, so its size is intrinsic like a Chromium element screenshot.
 const cases: Case[] = docs.flatMap(({ label, doc }) =>
   doc.pages
     .flatMap((p) => p.children)
@@ -78,7 +78,7 @@ cases.forEach((c, i) => (c.id = `c${String(i + 1).padStart(3, '0')}`));
 
 const dartStr = (s: string) => `'${s.replace(/\\/g, '\\\\').replace(/'/g, "\\'").replace(/\$/g, '\\$')}'`;
 
-/** Proyek kerja: template + font + aset korpus + satu folder `lib/cases/<id>/` per kasus + registri `lib/cases.dart`. */
+/** Working project: template + fonts + corpus assets + one `lib/cases/<id>/` folder per case + the `lib/cases.dart` registry. */
 function writeProject(): void {
   mkdirSync(WORK, { recursive: true });
   for (const d of ['lib', 'build/parity', 'assets', 'fonts']) rmSync(join(WORK, d), { recursive: true, force: true });
@@ -90,7 +90,7 @@ function writeProject(): void {
   for (const f of readdirSync(DOC_CORPUS_ASSETS_DIR).filter((n) => n.endsWith('.png'))) copyFileSync(join(DOC_CORPUS_ASSETS_DIR, f), join(WORK, 'assets', f.replace(/\.png$/, '')));
   mkdirSync(join(WORK, 'fonts'), { recursive: true });
   const fontFiles: string[] = [];
-  // Face yang sama dengan render acuan, dari WOFF 1.0 yang dikonversi ke TTF (FreeType Flutter Linux tidak memuat WOFF/WOFF2).
+  // The same faces as the reference render, from WOFF 1.0 converted to TTF (Flutter Linux FreeType does not load WOFF/WOFF2).
   for (const f of faces) {
     const woff = f.url.split('/').at(-1)!.replace(/\.woff2$/, '.woff');
     const name = woff.replace(/\.woff$/, '.ttf');
@@ -150,7 +150,7 @@ function run(args: string[]): { status: number | null; out: string } {
 }
 
 async function reference(c: Case): Promise<Buffer> {
-  // Mesh dan noise dilewati target flutter (warning mesh-fill / flutter-approximated): acuan tanpa keduanya.
+  // Mesh and noise are skipped by the flutter target (mesh-fill / flutter-approximated warnings): the reference lacks both.
   const { result, png } = await render(resolveDocument(withoutFillTypes(c.doc, ['mesh', 'noise'])), c.boardId, faces, currentPage(), { icons: c.icons });
   expect(result.ok, JSON.stringify(result)).toBe(true);
   return png!;
@@ -159,17 +159,17 @@ async function reference(c: Case): Promise<Buffer> {
 const required = process.env.LAKAR_FLUTTER_REQUIRED === '1';
 
 describe('flutter parity: prasyarat', () => {
-  it.runIf(required)('Flutter SDK dan chromium-headless-shell terpasang (LAKAR_FLUTTER_REQUIRED=1)', () => {
-    expect(flutterAvailable, `${FLUTTER} --version gagal`).toBe(true);
-    expect(browserInstalled, 'chromium-headless-shell tidak terpasang').toBe(true);
+  it.runIf(required)('Flutter SDK and chromium-headless-shell installed (LAKAR_FLUTTER_REQUIRED=1)', () => {
+    expect(flutterAvailable, `${FLUTTER} --version failed`).toBe(true);
+    expect(browserInstalled, 'chromium-headless-shell is not installed').toBe(true);
   });
 });
 
-describe.skipIf(!flutterAvailable || !browserInstalled)('flutter parity: keluaran korpus lolos analyze dan cocok piksel dengan render Chromium', () => {
+describe.skipIf(!flutterAvailable || !browserInstalled)('flutter parity: corpus output passes analyze and matches the Chromium render in pixels', () => {
   let rendered = { status: null as number | null, out: '' };
   beforeAll(async () => {
     writeProject();
-    expect(run(['pub', 'get', '--offline']).status === 0 || run(['pub', 'get']).status === 0, 'flutter pub get gagal').toBe(true);
+    expect(run(['pub', 'get', '--offline']).status === 0 || run(['pub', 'get']).status === 0, 'flutter pub get failed').toBe(true);
     rendered = run(['test', 'test/render_test.dart', '--reporter', 'expanded']);
     await start();
     for (const f of readdirSync(DOC_CORPUS_ASSETS_DIR).filter((n) => n.endsWith('.png'))) addAsset(readFileSync(join(DOC_CORPUS_ASSETS_DIR, f)));
@@ -178,20 +178,20 @@ describe.skipIf(!flutterAvailable || !browserInstalled)('flutter parity: keluara
     await stop();
   });
 
-  it('flutter analyze: 0 error dan 0 warning pada semua keluaran', () => {
+  it('flutter analyze: 0 errors and 0 warnings on all outputs', () => {
     const r = run(['analyze', '--no-fatal-infos', 'lib']);
     const issues = r.out.split('\n').filter((l) => /^\s*(error|warning) •/.test(l));
     expect(issues, r.out).toEqual([]);
     expect(r.status, r.out).toBe(0);
   }, 10 * 60_000);
 
-  it('flutter test merender semua kasus', () => {
+  it('flutter test renders all cases', () => {
     expect(rendered.status, rendered.out.slice(-8000)).toBe(0);
   });
 
   it.each(cases.map((c): [string, Case] => [c.label, c]))('%s', async (_label, c) => {
     const png = join(WORK, 'build', 'parity', `${c.id}.png`);
-    expect(existsSync(png), `PNG ${c.id} tidak ada`).toBe(true);
+    expect(existsSync(png), `PNG ${c.id} does not exist`).toBe(true);
     const exp = readFileSync(png);
     const ref = await reference(c);
     const r = await comparePngs(exp, ref, PARITY_TOLERANCE, 0);
@@ -208,6 +208,6 @@ describe.skipIf(!flutterAvailable || !browserInstalled)('flutter parity: keluara
       if (r.diff) writeFileSync(join(FLUTTER_OUT, `${safe}.diff.png`), Buffer.from(r.diff, 'base64'));
     }
     expect(ok, `${c.label}: ${(ratio * 100).toFixed(3)}% piksel berbeda (ambang < ${(max * 100).toFixed(2)}%) ${r.reason ?? ''}${known ? ` — known: ${known.reason}` : ''}`).toBe(true);
-    if (known && ratio < PARITY_MAX_RATIO) console.warn(`${c.label} kini lolos R5; hapus dari FLUTTER_KNOWN`);
+    if (known && ratio < PARITY_MAX_RATIO) console.warn(`${c.label} now passes R5; remove it from FLUTTER_KNOWN`);
   }, 60_000);
 });

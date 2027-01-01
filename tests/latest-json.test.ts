@@ -1,5 +1,5 @@
-// apps/desktop/scripts/make-latest-json.mjs: peta sig → platform, URL rilis, dan kegagalan yang jelas
-// (pola release.test.ts: skrip dipanggil lewat spawn, tidak diimpor ke typecheck .mjs).
+// apps/desktop/scripts/make-latest-json.mjs: sig → platform map, release URLs, and clear failures
+// (the release.test.ts pattern: the script is spawned, not imported, to keep .mjs out of typecheck).
 import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -10,7 +10,7 @@ const ROOT = join(import.meta.dirname, '..');
 const SCRIPT = join(ROOT, 'apps/desktop/scripts/make-latest-json.mjs');
 const dirs: string[] = [];
 
-/** Direktori fixture sementara; `files` = nama → isi (`.sig` apa adanya, installer tidak perlu ada). */
+/** Temporary fixture directory; `files` = name → content (`.sig` as it is, the installer need not exist). */
 function fixture(files: Record<string, string>): string {
   const dir = mkdtempSync(join(tmpdir(), 'lakar-latest-json-'));
   dirs.push(dir);
@@ -39,7 +39,7 @@ const SIGS: Record<string, string> = {
 const ARGS = ['--version', '0.2.0', '--tag', 'v0.2.0', '--repo', 'fatmuh/lakar'];
 
 describe('make-latest-json.mjs', () => {
-  it('sig lengkap → latest.json dengan 4 platform dan URL rilis yang benar', () => {
+  it('complete sigs → latest.json with 4 platforms and the right release URLs', () => {
     const dir = fixture(SIGS);
     const r = run(['--dir', dir, ...ARGS]);
     expect(r.status, r.stderr).toBe(0);
@@ -53,21 +53,21 @@ describe('make-latest-json.mjs', () => {
       'darwin-aarch64': { signature: 'SIG-MAC-ARM', url: `${base}/Lakar_0.2.0_aarch64.app.tar.gz` },
       'linux-x86_64': { signature: 'SIG-LINUX', url: `${base}/lakar_0.2.0_amd64.AppImage` },
     });
-    // .msi.sig dan .deb.sig tidak masuk latest.json.
+    // .msi.sig and .deb.sig do not go into latest.json.
     const urls = Object.values(latest.platforms as Record<string, { url: string }>).map((p) => p.url);
     expect(urls.some((u) => u.endsWith('.msi') || u.endsWith('.deb'))).toBe(false);
   });
 
-  it('--notes-file → notes masuk; --out menulis ke path lain', () => {
-    const dir = fixture({ ...SIGS, 'notes.md': '  Isi catatan rilis  ' });
+  it('--notes-file → notes included; --out writes to another path', () => {
+    const dir = fixture({ ...SIGS, 'notes.md': '  Release notes body  ' });
     const out = join(dir, 'sub', 'latest.json');
     const r = run(['--dir', dir, ...ARGS, '--notes-file', join(dir, 'notes.md'), '--out', out]);
     expect(r.status, r.stderr).toBe(0);
     const latest = JSON.parse(readFileSync(out, 'utf8'));
-    expect(latest.notes).toBe('Isi catatan rilis');
+    expect(latest.notes).toBe('Release notes body');
   });
 
-  it('platform kurang → gagal dan menyebut platformnya', () => {
+  it('missing platform → fails and names the platform', () => {
     const { 'lakar_0.2.0_amd64.AppImage.sig': _gone, ...rest } = SIGS;
     const dir = fixture(rest);
     const r = run(['--dir', dir, ...ARGS]);
@@ -75,21 +75,21 @@ describe('make-latest-json.mjs', () => {
     expect(r.stderr).toContain('linux-x86_64');
   });
 
-  it('tanpa sig sama sekali → gagal', () => {
+  it('no sigs at all → fails', () => {
     const dir = fixture({ 'Lakar_0.2.0_x64-setup.exe': 'biner' });
     const r = run(['--dir', dir, ...ARGS]);
     expect(r.status).toBe(1);
     expect(r.stderr).toContain('.sig');
   });
 
-  it('sig duplikat per platform → gagal', () => {
+  it('duplicate sig per platform → fails', () => {
     const dir = fixture({ ...SIGS, 'Lakar_0.2.1_x64-setup.exe.sig': 'SIG-LAIN' });
     const r = run(['--dir', dir, ...ARGS]);
     expect(r.status).toBe(1);
     expect(r.stderr).toContain('windows-x86_64');
   });
 
-  it('argumen wajib kurang → gagal', () => {
+  it('missing required arguments → fails', () => {
     const dir = fixture(SIGS);
     const r = run(['--dir', dir, '--version', '0.2.0']);
     expect(r.status).toBe(1);

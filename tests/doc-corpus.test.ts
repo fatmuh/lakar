@@ -442,13 +442,13 @@ describe('document corpus: loader', () => {
     return path;
   };
 
-  it('folder ≠ schemaVersion → error menyebut path file', () => {
+  it('folder ≠ schemaVersion → the error names the file path', () => {
     write('v1/ok.lakar.json', JSON.stringify({ schemaVersion: 1 }));
     const bad = write('v1/salah-folder.lakar.json', JSON.stringify({ schemaVersion: 2 }));
     expect(() => loadDocCorpus(tmp)).toThrow(bad);
   });
 
-  it('JSON rusak → error menyebut path file', () => {
+  it('broken JSON → the error names the file path', () => {
     const bad = write('v2/rusak.lakar.json', '{ "schemaVersion": 2, ');
     expect(() => loadDocCorpus(tmp)).toThrow(bad);
   });
