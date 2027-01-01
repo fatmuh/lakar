@@ -1,5 +1,5 @@
-// Quick actions (paritas Figma ⌘/): palet pencarian aksi edit, tampilan, seleksi, halaman, dan layer. Daftar item
-// disusun Viewer; komponen ini hanya menyaring (semua kata harus cocok), navigasi panah, dan Enter menjalankan.
+// Quick actions (Figma ⌘/ parity): search palette for edit, view, selection, page and layer actions. The item list is
+// built by Viewer; this component only filters (every word must match), navigates with arrows, and runs on Enter.
 import { useMemo, useRef, useState } from 'react';
 import { Modal } from './NewFileDialog';
 import { filterQuick, type QuickItem } from './quickFilter';

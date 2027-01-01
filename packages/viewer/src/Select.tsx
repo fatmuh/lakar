@@ -1,25 +1,25 @@
-// Select kustom pengganti `<select>` native (spec-cloud-share-polish; desain: komponen "Select" di lakar-ui.pen).
-// Pola ARIA "select-only combobox": fokus tetap di tombol pemicu (role=combobox), opsi aktif ditunjuk lewat
-// aria-activedescendant, sehingga trap fokus Modal dan pintasan panel tidak terganggu. Listbox dirender lewat portal ke
-// <body> (position: fixed) supaya tidak terpotong overflow panel/dialog, dan dibalik ke atas bila ruang di bawah kurang.
+// Custom select replacing the native `<select>` (spec-cloud-share-polish; design: the "Select" component in lakar-ui.pen).
+// ARIA "select-only combobox" pattern: focus stays on the trigger button (role=combobox), the active option is pointed at with
+// aria-activedescendant, so the Modal focus trap and panel shortcuts are not disturbed. The listbox is portalled to
+// <body> (position: fixed) so panel/dialog overflow does not clip it, and flips up when there is not enough room below.
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { Icon, type IconName } from './icons';
 
 export type SelectOption<V extends string = string> = {
   value: V;
-  /** Teks/isi opsi (juga tampil di pemicu bila terpilih, kecuali `triggerLabel`). */
+  /** Option text/content (also shown on the trigger when selected, unless `triggerLabel`). */
   label: ReactNode;
-  /** Baris kedua kecil di bawah label (hanya di menu). */
+  /** Small second line under the label (menu only). */
   description?: ReactNode;
   disabled?: boolean;
-  /** Teks untuk type-ahead bila `label` bukan string. */
+  /** Type-ahead text when `label` is not a string. */
   textValue?: string;
-  /** Ikon lucide di depan label opsi. */
+  /** Lucide icon before the option label. */
   icon?: IconName;
 };
 
-/** Entri menu: opsi atau judul bagian. */
+/** Menu entry: an option or a section heading. */
 export type SelectItem<V extends string = string> = SelectOption<V> | { section: string };
 
 export type SelectProps<V extends string> = {
@@ -28,20 +28,20 @@ export type SelectProps<V extends string> = {
   onChange: (value: V) => void;
   'aria-label'?: string;
   id?: string;
-  /** `md` (32px, dialog/pengaturan) atau `sm` (24px, panel Design). */
+  /** `md` (32px, dialogs/settings) or `sm` (24px, Design panel). */
   size?: 'md' | 'sm';
   disabled?: boolean;
-  /** Teks pemicu saat tidak ada opsi yang cocok dengan `value` (mis. "Mixed"). */
+  /** Trigger text when no option matches `value` (e.g. "Mixed"). */
   placeholder?: ReactNode;
   className?: string;
   title?: string;
-  /** Ikon di depan nilai pada pemicu. */
+  /** Icon before the value on the trigger. */
   leadingIcon?: IconName;
-  /** Isi pemicu khusus (default: label opsi terpilih). */
+  /** Custom trigger content (default: the selected option's label). */
   renderValue?: (option: SelectOption<V> | undefined) => ReactNode;
   /** Perataan menu terhadap pemicu. */
   align?: 'start' | 'end';
-  /** Lebar minimum menu (px) bila lebih lebar dari pemicu, mis. opsi berdeskripsi di dialog Share (264). */
+  /** Minimum menu width (px) when wider than the trigger, e.g. options with descriptions in the Share dialog (264). */
   menuWidth?: number;
   onFocus?: () => void;
   onBlur?: () => void;
@@ -50,10 +50,10 @@ export type SelectProps<V extends string> = {
 const isOption = <V extends string>(i: SelectItem<V>): i is SelectOption<V> => !('section' in i);
 const textOf = <V extends string>(o: SelectOption<V>): string => o.textValue ?? (typeof o.label === 'string' || typeof o.label === 'number' ? String(o.label) : o.value);
 
-/** Jarak menu dari pemicu dan dari tepi viewport. */
+/** Menu gap from the trigger and from the viewport edges. */
 const GAP = 4;
 const EDGE = 8;
-/** Tinggi maksimum menu sebelum menggulir. */
+/** Maximum menu height before it scrolls. */
 const MENU_MAX = 320;
 /** Jeda pengetikan type-ahead. */
 const TYPEAHEAD_MS = 600;
@@ -119,7 +119,7 @@ export function Select<V extends string>({
     if (it.value !== value) onChange(it.value);
   };
 
-  // Posisi menu: di bawah pemicu, dibalik ke atas bila ruang bawah < ruang atas dan tidak muat.
+  // Menu position: below the trigger, flipped up when the room below is less than above and it does not fit.
   const measure = useCallback(() => {
     const t = triggerRef.current;
     if (!t) return;
@@ -152,7 +152,7 @@ export function Select<V extends string>({
     };
   }, [open, measure]);
 
-  // Klik di luar pemicu/menu menutup.
+  // A click outside the trigger/menu closes it.
   useEffect(() => {
     if (!open) return;
     const onDown = (e: PointerEvent) => {
@@ -171,7 +171,7 @@ export function Select<V extends string>({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, active, place !== undefined]);
 
-  /** Type-ahead: awalan yang diketik (diakumulasi selama jeda) → opsi aktif yang cocok. Satu huruf berulang = opsi berikutnya. */
+  /** Type-ahead: the typed prefix (accumulated within the delay) → matching active option. One repeated letter = next option. */
   const typeahead = (key: string): number | undefined => {
     const now = Date.now();
     const t = typed.current;
@@ -228,7 +228,7 @@ export function Select<V extends string>({
         choose(active);
         return;
       case 'Escape':
-        // Hanya menutup menu, bukan Modal/dialog di sekelilingnya.
+        // Closes only the menu, not the surrounding Modal/dialog.
         e.preventDefault();
         e.stopPropagation();
         close();
@@ -286,8 +286,8 @@ export function Select<V extends string>({
             aria-labelledby={triggerId}
             className={`select-menu ${size}`}
             style={style}
-            // Fokus tetap di pemicu; klik di menu (portal di luar popover pemilik) tidak dianggap "klik di luar"
-            // oleh popover yang mendengarkan pointerdown di window (Export, Theme, Tokens CSS).
+            // Focus stays on the trigger; a click in the menu (a portal outside the owning popover) is not treated as a "click outside"
+            // by popovers listening for pointerdown on window (Export, Theme, Tokens CSS).
             onMouseDown={(e) => e.preventDefault()}
             onPointerDown={(e) => e.stopPropagation()}
           >
@@ -304,7 +304,7 @@ export function Select<V extends string>({
                   onMouseEnter={() => !it.disabled && setActive(i)}
                   onClick={() => choose(i)}
                 >
-                  {/* Slot centang di kiri selalu ada supaya label sejajar (desain Select Option). */}
+                  {/* The check slot on the left is always there so labels line up (design Select Option). */}
                   <Icon name="check" size={14} className="select-check" />
                   {it.icon && <Icon name={it.icon} size={14} className="select-option-icon" />}
                   <span className="select-option-text">

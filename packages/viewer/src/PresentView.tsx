@@ -1,5 +1,5 @@
-// Prototype player Present (v13+v18): board live penuh layar, interaksi click/press/hover/drag/afterDelay/key,
-// transisi WAAPI parameterized, dan smart-animate name-path. tap/slide v13 tetap alias kompatibilitas.
+// Prototype Present player (v13+v18): full-screen live board, click/press/hover/drag/afterDelay/key interactions,
+// parameterized WAAPI transitions, and name-path smart-animate. v13 tap/slide remain compatibility aliases.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { resolveDocument, resolvedBoard, type Interaction, type InteractionTrigger, type LakarDocument, type ResolvedDocument, type Transition } from '@lakar/schema';
 import { api, errorText } from './api';
@@ -106,7 +106,7 @@ export function PresentView({ slug, flowId, onExit }: { slug: string; flowId?: s
     return () => { live = false; };
   }, [slug, flowId, pickStart]);
 
-  // Gambar file bersama yang selesai terunduh sesudah board dicat.
+  // Shared file images that finished downloading after the board was painted.
   useEffect(
     () => activityHub.listen({ onEvent: (e) => void (e.type === 'assets' && e.assets.slug === slug && e.assets.arrived && repaintAssets(document, e.assets.arrived)) }),
     [slug],
@@ -137,7 +137,7 @@ export function PresentView({ slug, flowId, onExit }: { slug: string; flowId?: s
     setCurrent({ boardId: target, ...(transition ? { transition } : {}), outgoing: animated ? { boardId: current.boardId, ...(transition ? { transition } : {}) } : undefined });
   }, [current, resolved]);
 
-  // Jalankan preset/smart animate setelah kedua board mounted; board keluar dibersihkan sesudah durasi transisi.
+  // Run the preset/smart animate once both boards are mounted; the outgoing board is removed after the transition duration.
   useEffect(() => {
     const stage = stageRef.current;
     if (!stage || !resolved || !current?.outgoing || mounted !== nav) return;
@@ -157,7 +157,7 @@ export function PresentView({ slug, flowId, onExit }: { slug: string; flowId?: s
     return () => clearTimeout(timer);
   }, [current, resolved, mounted]);
 
-  // Timer afterDelay: dihitung ulang tiap board aktif; interaksi pertama yang valid jalan.
+  // afterDelay timer: recalculated for each active board; the first valid interaction runs.
   useEffect(() => {
     if (!resolved || !current || !indexRef.current) return;
     const root = indexRef.current.resolved.get(current.boardId) as ({ children?: unknown[] } & NodeEntry) | undefined;

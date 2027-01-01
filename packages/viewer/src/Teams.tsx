@@ -1,6 +1,6 @@
-// Tim (spec-teams): bagian "Teams" di sidebar, halaman tim (`#/team/<id>`) berisi file bersama, dialog anggota + link
-// undangan, dan dialog pindah file. Isi file tim selalu dibuka lewat lakard (`openTeamFile`), sesudah itu file tampil
-// seperti dokumen lain. Daftar disegarkan berkala karena perubahan anggota lain tidak lewat stream lokal.
+// Teams (spec-teams): "Teams" section in the sidebar, team page (`#/team/<id>`) with shared files, members dialog + invite
+// links, and move file dialogs. Team file contents are always opened through lakard (`openTeamFile`), after which the file shows
+// like any other document. The list refreshes periodically because other members' changes do not come through the local stream.
 import { useCallback, useEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react';
 import { api, ApiError, OfflineError, type DocSummary, type Team, type TeamDetail, type TeamFile, type TeamInvite, type TeamInviteRole, type TeamMember } from './api';
 import { copyText } from './Connections';
@@ -18,7 +18,7 @@ import { Thumb } from './Thumb';
 
 const NAME_MAX = 80;
 const TITLE_MAX = 200;
-/** Jeda penyegaran halaman tim selama terlihat. */
+/** Team page refresh interval while visible. */
 const POLL_MS = 15_000;
 
 const count = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
@@ -26,7 +26,7 @@ const initialOf = (name: string) => name.trim().slice(0, 1).toUpperCase() || '?'
 
 // ---- Sidebar ----
 
-/** Bagian "Teams" di sidebar Dashboard; tidak tampil bila sync server tidak punya fitur tim. */
+/** "Teams" section in the Dashboard sidebar; hidden when the sync server has no team feature. */
 export function TeamsNav({ active }: { active: string | undefined }) {
   const list = useTeams();
   const [creating, setCreating] = useState(false);
@@ -61,7 +61,7 @@ export function TeamsNav({ active }: { active: string | undefined }) {
   );
 }
 
-/** Dialog satu kolom nama (tim baru, ganti nama tim, ganti nama file tim). */
+/** Single name field dialog (new team, rename team, rename team file). */
 function NameDialog({ title, text, label = 'Name', initial, max, action, busyAction, op, onSubmit, onClose }: { title: string; text?: string; label?: string; initial: string; max: number; action: string; busyAction: string; op: TeamOp; onSubmit: (name: string) => Promise<void>; onClose: () => void }) {
   const [name, setName] = useState(initial);
   const [busy, setBusy] = useState(false);
@@ -162,7 +162,7 @@ function NewTeamDialog({ signedIn, onClose }: { signedIn: boolean; onClose: () =
   );
 }
 
-/** Konfirmasi aksi merusak (hapus file/tim, keluarkan anggota, keluar dari tim). Fokus awal di Cancel. */
+/** Confirmation of destructive actions (delete file/team, remove member, leave team). Initial focus on Cancel. */
 function ConfirmDialog({ title, text, action, busyAction, op, onConfirm, onClose }: { title: string; text: string; action: string; busyAction: string; op: TeamOp; onConfirm: () => Promise<void>; onClose: () => void }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | undefined>(undefined);
@@ -200,11 +200,11 @@ function ConfirmDialog({ title, text, action, busyAction, op, onConfirm, onClose
   );
 }
 
-// ---- Halaman tim ----
+// ---- Team page ----
 
 type PageDialog = { type: 'people' } | { type: 'add' } | { type: 'renameTeam' } | { type: 'deleteTeam' } | { type: 'leave' } | { type: 'renameFile'; file: TeamFile } | { type: 'deleteFile'; file: TeamFile };
 
-/** Halaman tim: file bersama, anggota, dan undangan. `docs` = daftar dokumen lakard (thumbnail file yang terbuka). */
+/** Team page: shared files, members, and invites. `docs` = lakard document list (thumbnails of opened files). */
 export function TeamPage({ id, docs }: { id: string; docs: readonly DocSummary[] | undefined }) {
   const [detail, setDetail] = useState<TeamDetail | undefined>(undefined);
   const [failed, setFailed] = useState<{ text: string; gone: boolean; signIn: boolean } | undefined>(undefined);
@@ -233,7 +233,7 @@ export function TeamPage({ id, docs }: { id: string; docs: readonly DocSummary[]
       (e: unknown) => {
         if (mine !== seq.current) return;
         const gone = e instanceof ApiError && e.code === 'NOT_FOUND';
-        // Gangguan sementara tidak mengosongkan halaman yang sudah tampil; kehilangan akses langsung terlihat.
+        // A transient failure does not blank a page already shown; loss of access shows right away.
         setFailed({ text: teamErrorText(e, 'load'), gone, signIn: e instanceof ApiError && e.code === 'UNAUTHORIZED' });
         if (gone) {
           setDetail(undefined);
@@ -262,7 +262,7 @@ export function TeamPage({ id, docs }: { id: string; docs: readonly DocSummary[]
   const teamName = detail?.team.name;
   useEffect(() => {
     if (!teamName) return;
-    // Sesudah efek judul App.tsx (pola halaman folder).
+    // After the title effect in App.tsx (folder page pattern).
     const t = setTimeout(() => {
       document.title = `${teamName} · Lakar`;
     }, 0);
@@ -276,7 +276,7 @@ export function TeamPage({ id, docs }: { id: string; docs: readonly DocSummary[]
     api.openTeamFile(id, file.id).then(
       ({ slug }) => {
         setOpening(undefined);
-        // Pengguna sudah berpindah halaman selama file dibuka: jangan menariknya kembali.
+        // The user already moved to another page while the file was opening: do not pull them back.
         if (here.current) location.hash = docHash(slug);
       },
       (e: unknown) => {
@@ -566,7 +566,7 @@ const expiryText = (iso: string): string => {
   return Number.isFinite(t) ? `Works until ${new Date(t).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}.` : '';
 };
 
-/** Link undangan per peran (hanya owner): dibuat saat diminta, bisa diganti atau dimatikan. */
+/** Invite link per role (owner only): created on request, can be replaced or turned off. */
 function InviteLink({ team, server, version }: { team: Team; server: string | undefined; /** Naik = daftar undangan di server bisa berubah. */ version: number }) {
   const [invites, setInvites] = useState<TeamInvite[] | undefined>(undefined);
   const [role, setRole] = useState<TeamInviteRole>('editor');
@@ -692,7 +692,7 @@ function PeopleDialog({ team, members, server, onChanged, onClose }: { team: Tea
     api
       .setTeamRole(team.id, m.id, role)
       .then(() => {
-        // Menurunkan ke viewer mematikan link editor di server; link yang tampil harus ikut hilang.
+        // Demoting to viewer turns off the editor link on the server; the shown link must disappear too.
         setInviteVersion((n) => n + 1);
         return onChanged();
       })
@@ -763,9 +763,9 @@ function PeopleDialog({ team, members, server, onChanged, onClose }: { team: Tea
   );
 }
 
-// ---- Pindah file ke tim ----
+// ---- Move a file to a team ----
 
-/** Daftar pilihan satu klik dengan status tunggu, dipakai kedua dialog pindah file. */
+/** One-click choice list with a pending state, used by both move file dialogs. */
 function PickList({ label, items, busy, empty, onPick }: { label: string; items: readonly { id: string; name: string; icon: ReactNode }[]; busy: string | undefined; empty: string; onPick: (id: string) => void }) {
   return (
     <div className="move-list" role="group" aria-label={label}>
@@ -807,7 +807,7 @@ function MoveDialog({ title, children, error, busy, onClose }: { title: string; 
   );
 }
 
-/** Halaman tim → "Add file": pilih file lokal. */
+/** Team page → "Add file": pick a local file. */
 function AddFileDialog({ team, docs, onMoved, onClose }: { team: Team; docs: readonly DocSummary[]; onMoved: () => Promise<void>; onClose: () => void }) {
   const [busy, setBusy] = useState<string | undefined>(undefined);
   const [error, setError] = useState<string | undefined>(undefined);
@@ -832,7 +832,7 @@ function AddFileDialog({ team, docs, onMoved, onClose }: { team: Team; docs: rea
   );
 }
 
-/** Menu file lokal → "Move to team…": pilih tim, lalu file tim langsung terbuka di halaman timnya. */
+/** Local file menu → "Move to team…": pick a team, then the team file opens right away on its team page. */
 export function MoveToTeamDialog({ slug, name, onClose }: { slug: string; name: string; onClose: () => void }) {
   const teams = (useTeams()?.teams ?? []).filter((t) => canEditTeam(t.role));
   const [busy, setBusy] = useState<string | undefined>(undefined);
@@ -876,7 +876,7 @@ export function MoveToTeamDialog({ slug, name, onClose }: { slug: string; name: 
 
 export type TeamInviteState = { phase: 'loading' } | { phase: 'ready'; name: string; role: TeamInviteRole; members: number; joined: boolean; id: string } | { phase: 'error'; text: string; signIn: boolean };
 
-/** Isi undangan tim untuk dialog Join; `token` undefined → bukan undangan tim. */
+/** Team invite contents for the Join dialog; `token` undefined → not a team invite. */
 export function useTeamInvite(server: string | undefined, token: string | undefined): TeamInviteState | undefined {
   const [state, setState] = useState<TeamInviteState | undefined>(undefined);
   useEffect(() => {
@@ -886,7 +886,7 @@ export function useTeamInvite(server: string | undefined, token: string | undefi
     api.previewTeamInvite(server, token).then(
       (p) => live && setState({ phase: 'ready', id: p.team.id, name: p.team.name, role: p.role, members: p.members, joined: p.joined }),
       async (e: unknown) => {
-        // Server tanpa fitur tim juga menjawab 404; itu bukan undangan yang kedaluwarsa.
+        // A server without the team feature also answers 404; that is not an expired invite.
         const unsupported = e instanceof ApiError && e.code === 'NOT_FOUND' && !(await teamsAvailable());
         if (!live) return;
         setState({ phase: 'error', text: unsupported ? 'This Lakar server doesn’t support teams yet. Try again later.' : teamErrorText(e, 'join'), signIn: !(e instanceof OfflineError) && e instanceof ApiError && e.code === 'UNAUTHORIZED' });

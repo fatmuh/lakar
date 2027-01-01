@@ -1,6 +1,6 @@
-// Dialog ekspor prototype kode menjadi komponen React (spec-prototype-tsx-export): satu berkas `.tsx`, pratinjau
-// berwarna, salin, dan unduh (.zip bila memakai gambar dokumen). Konverternya sama dengan tool MCP `export_code`;
-// parsernya dimuat hanya saat dialog ini dibuka.
+// Dialog exporting a code prototype as a React component (spec-prototype-tsx-export): one `.tsx` file, highlighted
+// preview, copy, and download (.zip when it uses document images). The converter is the same as the MCP `export_code` tool;
+// its parser is loaded only when this dialog is opened.
 import { useEffect, useMemo, useState } from 'react';
 import type { PrototypeExport } from '@lakar/codegen/prototype';
 import { prototypeAssets, type CodePrototype } from '@lakar/schema';
@@ -17,7 +17,7 @@ import { zipFiles } from './zip';
 const EXTENSIONS: Record<string, string> = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp', 'image/gif': 'gif', 'image/svg+xml': 'svg', 'image/avif': 'avif' };
 
 type Image = { ext: string; bytes: Uint8Array };
-/** Gambar dokumen yang dipakai prototype; yang tidak terbaca dilewati (konverter menulis peringatan). */
+/** Document images used by the prototype; unreadable ones are skipped (the converter writes a warning). */
 async function loadImages(html: string): Promise<Map<string, Image>> {
   const all = await Promise.all(
     prototypeAssets(html).map(async (id) => {
@@ -37,7 +37,7 @@ export function PrototypeExportDialog({ prototype, onClose }: { prototype: CodeP
   const [copied, setCopied] = useState(false);
   const [note, setNote] = useState<string | undefined>(undefined);
 
-  // Diperbarui bila agen mengubah prototype selagi dialog terbuka.
+  // Updated when the agent changes the prototype while the dialog is open.
   useEffect(() => {
     let live = true;
     void Promise.all([import('@lakar/codegen/prototype'), loadImages(html)]).then(

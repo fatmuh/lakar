@@ -1,7 +1,7 @@
-// Kotak Search sidebar + dropdown hasil (desain 02 "Dashboard — Search" / "Search No Results"). Pola ARIA combobox:
-// ↑/↓ memindah baris aktif (melingkar), Enter membuka file, Escape pertama menutup dropdown dan Escape berikutnya
-// mengosongkan query. Dropdown di-portal ke <body> dengan posisi `fixed` dari rect kotak Search supaya tidak terpotong
-// `overflow` sidebar. Filter grid tetap memakai query yang sama (dipegang Dashboard).
+// Sidebar Search box + results dropdown (design 02 "Dashboard — Search" / "Search No Results"). ARIA combobox pattern:
+// ↑/↓ move the active row (wrapping), Enter opens the file, the first Escape closes the dropdown and the next one
+// clears the query. The dropdown is portalled to <body> with a `fixed` position from the Search box rect so the sidebar's
+// `overflow` does not clip it. The grid filter uses the same query (held by Dashboard).
 import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { createPortal } from 'react-dom';
 import type { DocSummary } from './api';
@@ -12,7 +12,7 @@ import { Icon } from './icons';
 import { docSubtitle, Thumb } from './Thumb';
 
 const IS_MAC = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
-/** Petunjuk pintasan di kotak Search (desain: "⌘F"); Dashboard memasang Ctrl/⌘ F. */
+/** Shortcut hint in the Search box (design: "⌘F"); Dashboard binds Ctrl/⌘ F. */
 const FIND_LABEL = IS_MAC ? '⌘F' : 'Ctrl F';
 const WIDTH = 340;
 const GAP = 6;
@@ -26,11 +26,11 @@ export function Search({
   onQuery,
   onCreate,
 }: {
-  /** File aktif; `undefined` = belum dimuat / gagal → dropdown tidak tampil. */
+  /** Active files; `undefined` = not loaded yet / failed → dropdown not shown. */
   docs: DocSummary[] | undefined;
   query: string;
   onQuery: (q: string) => void;
-  /** Tombol "New file “q”" saat tanpa hasil. */
+  /** "New file “q”" button when there are no results. */
   onCreate: (name: string) => void;
 }) {
   const id = useId();
@@ -46,7 +46,7 @@ export function Search({
   const current = Math.min(active, Math.max(0, results.length - 1));
   const activeDoc = shown ? results[current] : undefined;
 
-  // Posisi dropdown mengikuti kotak Search (scroll sidebar, ubah ukuran jendela, drawer mobile).
+  // The dropdown follows the Search box position (sidebar scroll, window resize, mobile drawer).
   useLayoutEffect(() => {
     if (!shown) return;
     const place = () => {
@@ -59,7 +59,7 @@ export function Search({
     place();
     window.addEventListener('resize', place);
     window.addEventListener('scroll', place, true);
-    // Drawer sidebar mobile bergeser lewat transisi transform: ikuti sampai diam.
+    // The mobile sidebar drawer slides with a transform transition: follow until it settles.
     const el = boxRef.current?.closest('.sidebar');
     el?.addEventListener('transitionend', place);
     return () => {
@@ -69,13 +69,13 @@ export function Search({
     };
   }, [shown]);
 
-  // Baris aktif selalu terlihat saat bernavigasi dengan keyboard.
+  // The active row stays visible while navigating by keyboard.
   useEffect(() => {
     if (activeDoc) document.getElementById(`${id}-opt-${current}`)?.scrollIntoView?.({ block: 'nearest' });
   }, [activeDoc, current, id]);
 
   const close = () => setOpen(false);
-  // Dibuka dari keadaan tertutup (fokus, klik, ↓): mulai lagi dari baris pertama.
+  // Opened from closed (focus, click, ↓): start from the first row again.
   const reopen = () => {
     if (!open) setActive(0);
     setOpen(true);
@@ -90,7 +90,7 @@ export function Search({
   };
 
   const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
-    if (e.nativeEvent.isComposing) return; // IME: Enter/↑↓ milik komposisi
+    if (e.nativeEvent.isComposing) return; // IME: Enter/↑↓ belong to the composition
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
       e.preventDefault();
       if (!shown) {
@@ -104,7 +104,7 @@ export function Search({
       if (activeDoc) openFile(activeDoc);
       else if (results.length === 0 && q) create();
     } else if (e.key === 'Escape') {
-      // Hanya bila ada yang ditutup/dikosongkan; cegah input type=search mengosongkan diri pada Escape pertama.
+      // Only when something is closed/cleared; stops an input type=search from clearing itself on the first Escape.
       if (!shown && !query) return;
       e.preventDefault();
       e.stopPropagation();
@@ -119,7 +119,7 @@ export function Search({
           <div
             className="search-pop"
             style={{ left: pos.left, top: pos.top, width: pos.width, maxHeight: pos.maxHeight }}
-            // Klik di dalam dropdown tidak memindahkan fokus dari input (blur menutup dropdown).
+            // A click inside the dropdown does not move focus from the input (blur closes the dropdown).
             onMouseDown={(e) => e.preventDefault()}
           >
             {results.length > 0 ? (

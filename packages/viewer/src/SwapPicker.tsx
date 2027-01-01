@@ -1,10 +1,10 @@
-// Pemilih komponen untuk "Swap component" (spec-swap-instance): pencarian + daftar komponen file ini. Tampilan dan
-// keyboard mengikuti Token Picker (fokus tetap di kotak cari, panah memindah pilihan, Enter memilih, Escape menutup).
+// Component picker for "Swap component" (spec-swap-instance): search + list of this file's components. Look and
+// keyboard follow the Token Picker (focus stays in the search box, arrows move the choice, Enter picks, Escape closes).
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { MasterInfo } from './componentModel';
 import { Icon } from './icons';
 
-/** Jangkar: tombol di panel Design, atau titik menu klik kanan. */
+/** Anchor: the button in the Design panel, or the right-click menu point. */
 export type SwapAnchor = HTMLElement | { x: number; y: number };
 
 const WIDTH = 260;
@@ -26,7 +26,7 @@ export function SwapPicker({ anchor, masters, current, title, onPick, onClose }:
     },
     [],
   );
-  // Di kiri panel Design (jarak 12) sejajar tombolnya, atau di titik klik; dijepit ke viewport.
+  // Left of the Design panel (gap 12) aligned with its button, or at the click point; clamped to the viewport.
   useLayoutEffect(() => {
     const el = ref.current;
     if (!el) return;
@@ -67,7 +67,7 @@ export function SwapPicker({ anchor, masters, current, title, onPick, onClose }:
         aria-label={title}
         style={pos ?? { left: -9999, top: -9999 }}
         onKeyDown={(e) => {
-          // Pintasan canvas (hapus, panah, …) tidak boleh ikut jalan selama pemilih terbuka.
+          // Canvas shortcuts (delete, arrows, …) must not run while the picker is open.
           e.stopPropagation();
           if (e.key === 'Escape' || e.key === 'Tab') {
             e.preventDefault();
