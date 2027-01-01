@@ -52,7 +52,7 @@ describe('DaemonClient + agent', () => {
     await new DaemonClient(d.url, { agent: () => undefined }).call('/boards', {});
     await new DaemonClient(d.url, {
       agent: () => {
-        throw new Error('belum initialize');
+        throw new Error('not initialized yet');
       },
     }).call('/boards', {});
     await new DaemonClient(d.url).call('/boards', {});

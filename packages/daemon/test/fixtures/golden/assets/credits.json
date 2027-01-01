@@ -1,5 +1,5 @@
 {
-  "note": "Aset lokal golden A/B/D (story G1 2.8): byte Wikimedia Commons yang diimpor lewat photo_search tanpa key Unsplash, lalu diperkecil (ImageMagick, JPEG q82-85) agar fixture kecil. Nama file = sha256 byte = assetId di dokumen golden.",
+  "note": "Local assets of goldens A/B/D (story G1 2.8): Wikimedia Commons bytes imported through photo_search without an Unsplash key, then made smaller (ImageMagick, JPEG q82-85) to keep the fixture small. File name = sha256 of the bytes = assetId in the golden document.",
   "assets": {
     "2756734761c6a8da8580ca260bc8915409a7a5e68a12dbac9cadc8efe986d55b": {
       "use": "B: Image / Avatar Raka (dipotong ke wajah, 160 × 160)",

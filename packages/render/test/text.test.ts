@@ -157,7 +157,7 @@ describe.skipIf(!browserInstalled)('render text and fonts (Chromium, no daemon)'
         await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
         return m.measureBoard(el).nodes.find((n) => n.id === ${JSON.stringify(t.id)}).width;
       })()`)) as number;
-      expect(Math.abs(withInter - without), `Inter ${withInter} vs tanpa face ${without}`).toBeGreaterThan(2);
+      expect(Math.abs(withInter - without), `Inter ${withInter} vs without the face ${without}`).toBeGreaterThan(2);
     } finally {
       await p.close();
     }
