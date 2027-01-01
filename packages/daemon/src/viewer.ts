@@ -119,7 +119,7 @@ export function parseHistoryLimit(raw: unknown): number {
   const n = typeof raw === 'string' && /^[1-9]\d{0,3}$/.test(raw) ? Number(raw) : NaN;
   if (!(n >= 1 && n <= HISTORY_LIMIT_MAX)) {
     throw new LakarError('SCHEMA_INVALID', `invalid limit: ${JSON.stringify(raw)}`, {
-      hint: `limit opsional = bilangan bulat 1–${HISTORY_LIMIT_MAX} (default ${HISTORY_LIMIT} entri terbaru)`,
+      hint: `optional limit = integer 1–${HISTORY_LIMIT_MAX} (default ${HISTORY_LIMIT} newest entries)`,
     });
   }
   return n;
@@ -256,7 +256,7 @@ export function registerViewerRoutes(app: FastifyInstance, { docs, store, sessio
         out.push(withCheck(summary, doc, boardIds));
       } catch (e) {
         cache.delete(slug);
-        log(`lakard: viewer melewati ${slug}.lakar.json: ${errorMessage(e)}`);
+        log(`lakard: viewer skipping ${slug}.lakar.json: ${errorMessage(e)}`);
       }
     }
     // Joined rooms show on the Dashboard with a remote mark (no local history/meta/check).

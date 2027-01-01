@@ -676,7 +676,7 @@ export class WikimediaProvider implements PhotoProvider {
       const data = parseJson(r.body, 'Wikimedia Commons') as { error?: { code?: unknown } };
       if (data && typeof data === 'object' && data.error) {
         if (data.error.code === 'maxlag') throw new WikimediaMaxlagError();
-        throw new NetError('bad-response', 'respons Wikimedia Commons berisi error', { retryable: false });
+        throw new NetError('bad-response', 'Wikimedia Commons response contains an error', { retryable: false });
       }
       return data;
     };

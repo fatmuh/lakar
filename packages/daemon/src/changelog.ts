@@ -316,7 +316,7 @@ export class ChangelogService {
       if (res.status === 429 || (res.status === 403 && res.headers.get('x-ratelimit-remaining') === '0')) {
         throw new FetchFailure('rate-limited', `GitHub is rate limiting requests (HTTP ${res.status})`);
       }
-      if (!res.ok) throw new FetchFailure('http', `GitHub menjawab HTTP ${res.status}`);
+      if (!res.ok) throw new FetchFailure('http', `GitHub answered HTTP ${res.status}`);
       let list: unknown;
       try {
         list = await res.json();

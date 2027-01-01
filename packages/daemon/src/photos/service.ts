@@ -185,7 +185,7 @@ function netToLakar(e: unknown, what: string, provider?: ProviderName): LakarErr
     }
     return new LakarError('EXEC_ERROR', `${what}: ${e.message}`, { hint: e.retryable ? RETRY_HINT : 'pick another candidate from photo_search', retryable: e.retryable });
   }
-  return new LakarError('EXEC_ERROR', `${what}: kesalahan tak terduga`, { hint: RETRY_HINT, retryable: true });
+  return new LakarError('EXEC_ERROR', `${what}: unexpected error`, { hint: RETRY_HINT, retryable: true });
 }
 
 function wikimediaReason(e: unknown): FallbackReason {
@@ -606,12 +606,12 @@ export class PhotoService implements PhotoLibraryPort {
     const at = new Date(this.#now()).toISOString();
     let error: string | undefined;
     const unsplash = this.#unsplashProvider();
-    if (!unsplash) error = `key Unsplash ${this.keyState().state}`;
+    if (!unsplash) error = `Unsplash key ${this.keyState().state}`;
     else {
       try {
         await unsplash.trackDownload(meta.remote.downloadLocation);
       } catch (e) {
-        error = e instanceof NetError ? e.message : 'kesalahan tak terduga';
+        error = e instanceof NetError ? e.message : 'unexpected error';
       }
     }
     if (error) meta.downloadErrors = [...(meta.downloadErrors ?? []), { docId, at, error }];

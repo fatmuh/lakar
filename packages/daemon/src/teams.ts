@@ -71,7 +71,7 @@ export function registerTeamRoutes(app: FastifyInstance, opts: TeamRoutesOptions
       ? reply.code(200).send({ ok: true, data: r.data })
       : reply.code(r.status >= 400 ? r.status : 502).send({
           ok: false,
-          error: { code: r.code ?? (r.status === 401 ? 'UNAUTHORIZED' : 'EXEC_ERROR'), message: r.message ?? `sync server menjawab HTTP ${r.status}`, hint: r.hint ?? '', retryable: r.status >= 500 },
+          error: { code: r.code ?? (r.status === 401 ? 'UNAUTHORIZED' : 'EXEC_ERROR'), message: r.message ?? `sync server answered HTTP ${r.status}`, hint: r.hint ?? '', retryable: r.status >= 500 },
         });
   const call = (method: 'GET' | 'POST' | 'PATCH' | 'DELETE', path: string, body?: unknown) => syncCall(opts, base(), path, { method, ...(body !== undefined ? { body: JSON.stringify(body) } : {}) });
 

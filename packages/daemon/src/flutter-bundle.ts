@@ -22,7 +22,7 @@ export function woffToSfnt(woff: Buffer): Buffer {
   if (woff.length < 44 || woff.toString('latin1', 0, 4) !== 'wOFF') throw new Error('not WOFF 1.0');
   const flavor = woff.readUInt32BE(4);
   const num = woff.readUInt16BE(12);
-  if (woff.length < 44 + num * 20) throw new Error('direktori tabel WOFF terpotong');
+  if (woff.length < 44 + num * 20) throw new Error('WOFF table directory is truncated');
   const tables: { tag: string; checksum: number; data: Buffer }[] = [];
   for (let i = 0; i < num; i++) {
     const o = 44 + i * 20;
@@ -30,7 +30,7 @@ export function woffToSfnt(woff: Buffer): Buffer {
     const off = woff.readUInt32BE(o + 4);
     const comp = woff.readUInt32BE(o + 8);
     const orig = woff.readUInt32BE(o + 12);
-    if (off + comp > woff.length) throw new Error(`tabel ${tag} terpotong`);
+    if (off + comp > woff.length) throw new Error(`table ${tag} is truncated`);
     const raw = woff.subarray(off, off + comp);
     const data = comp < orig ? inflateSync(raw) : Buffer.from(raw);
     if (data.length !== orig) throw new Error(`table ${tag} length mismatch`);

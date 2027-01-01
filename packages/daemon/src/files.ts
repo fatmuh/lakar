@@ -410,7 +410,7 @@ export function registerFileRoutes(
     await locked([slug], async () => {
       if (archived) {
         await store.remove(slug, true);
-        await keepFolders(`delete arsip ${slug}`, (f) => f.onRemoved(slug));
+        await keepFolders(`delete archive ${slug}`, (f) => f.onRemoved(slug));
         return;
       }
       if (!(await store.exists(slug))) {
@@ -664,7 +664,7 @@ export function registerFileRoutes(
           out.push({ ...summarize(slug, doc, mtimeMs), ...(name ? { name } : {}) });
         }
       } catch (e) {
-        log(`lakard: arsip melewati ${slug}.lakar.json: ${errorMessage(e)}`);
+        log(`lakard: archive skipping ${slug}.lakar.json: ${errorMessage(e)}`);
       }
     }
     out.sort((a, b) => (a.updatedAt < b.updatedAt ? 1 : a.updatedAt > b.updatedAt ? -1 : a.slug.localeCompare(b.slug)));

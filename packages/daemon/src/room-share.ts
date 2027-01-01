@@ -303,7 +303,7 @@ export function registerRoomShareRoutes(app: FastifyInstance, opts: RoomShareOpt
     if (!token) {
       // Same pattern as share snapshots: EXPORT_FAILED + "sign in" hint → the viewer shows the sign-in CTA.
       if (r.status === 401) throw new LakarError('EXPORT_FAILED', 'sync server rejected room creation: sign in to Lakar Cloud is required', { hint: 'sign in from Settings → Connections, then try again' });
-      throw new LakarError(r.status >= 500 ? 'EXEC_ERROR' : 'EXPORT_FAILED', `sync server menolak pembuatan room: ${r.message ?? `HTTP ${r.status}`}`, {
+      throw new LakarError(r.status >= 500 ? 'EXEC_ERROR' : 'EXPORT_FAILED', `sync server rejected room creation: ${r.message ?? `HTTP ${r.status}`}`, {
         hint: r.hint ?? 'check the sync server version, then try again',
         retryable: r.status >= 500,
       });

@@ -42,7 +42,7 @@ try {
   process.on('SIGINT', () => shutdown('SIGINT'));
   // Desktop app sidecar: parent dies/closes the pipe → stdin `end` → stop cleanly (no orphan process).
   if (process.env.LAKAR_EXIT_ON_STDIN_CLOSE === '1') {
-    const onClose = () => shutdown('stdin ditutup');
+    const onClose = () => shutdown('stdin closed');
     process.stdin.on('end', onClose);
     process.stdin.on('close', onClose);
     process.stdin.on('error', onClose);

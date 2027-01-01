@@ -127,7 +127,7 @@ async function call(
 
 /** Route error for a non-ok service response other than 401. */
 const rejected = (what: string, r: CloudReply) =>
-  new LakarError('EXPORT_FAILED', `service auth menolak ${what}: ${r.message ?? `HTTP ${r.status}`}`, {
+  new LakarError('EXPORT_FAILED', `auth service rejected ${what}: ${r.message ?? `HTTP ${r.status}`}`, {
     hint: 'check the @lakar/api service log, then try again',
     retryable: r.status >= 500,
   });
@@ -408,7 +408,7 @@ export function registerAuthRoutes(app: FastifyInstance, opts: AuthRoutesOptions
     if (me.status === 401) {
       return reply.code(401).send({ ok: false, error: { code: 'UNAUTHORIZED', message: 'session is invalid or expired', hint: 'sign in again from the Lakar app', retryable: false } });
     }
-    if (!me.ok) throw rejected('validasi session', me);
+    if (!me.ok) throw rejected('session validation', me);
     const user = cloudUserOf(me.data?.user);
     if (!user) {
       throw new LakarError('EXPORT_FAILED', 'auth service answered /api/auth/me without a user profile', { hint: 'check the @lakar/api service version, then try again', retryable: true });
@@ -454,7 +454,7 @@ export function registerAuthRoutes(app: FastifyInstance, opts: AuthRoutesOptions
     if (res.status === 401) {
       return reply.code(401).send({ ok: false, error: { code: 'UNAUTHORIZED', message: 'session is invalid or expired', hint: 'sign in again from the Lakar app', retryable: false } });
     }
-    if (!res.ok) throw rejected('validasi session', res);
+    if (!res.ok) throw rejected('session validation', res);
     const user = cloudUserOf(res.data?.user);
     if (!user) {
       throw new LakarError('EXPORT_FAILED', 'auth service answered /api/auth/me without a user profile', { hint: 'check the @lakar/api service version, then try again', retryable: true });

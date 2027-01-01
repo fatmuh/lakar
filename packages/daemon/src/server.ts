@@ -563,7 +563,7 @@ export function buildServer({
     const versionDiff = body?.version !== undefined && body.version !== LAKAR_VERSION;
     const schemaDiff = body?.schemaVersion !== undefined && body.schemaVersion !== SCHEMA_VERSION;
     if (versionDiff || schemaDiff) {
-      const who = body?.client ?? 'klien';
+      const who = body?.client ?? 'client';
       throw new LakarError(
         'VERSION_MISMATCH',
         `version mismatch: lakard ${LAKAR_VERSION} (schema ${SCHEMA_VERSION}), ${who} ${body?.version ?? '?'} (schema ${body?.schemaVersion ?? '?'})`,
@@ -1181,7 +1181,7 @@ export function buildServer({
   });
   app.get<{ Params: { file: string } }>('/render/:file', async (req, reply) => {
     const js = await readRenderModule(req.params.file);
-    if (js === undefined) throw fileNotFound(`modul render ${req.params.file}`);
+    if (js === undefined) throw fileNotFound(`render module ${req.params.file}`);
     return reply.type('text/javascript; charset=utf-8').send(js);
   });
   // Local fonts (AD-10): only woff2 files from the registry; other paths → 404.
@@ -1331,7 +1331,7 @@ export function buildServer({
   // miss); cold cache + network failure → placeholder in the photo's color (`no-store`, noted in screenshot/export responses).
   app.get<{ Params: { hash: string } }>('/assets/:hash', async (req, reply) => {
     const asset = await assetOf(req.params.hash);
-    if (!asset) throw fileNotFound(`aset ${req.params.hash}`);
+    if (!asset) throw fileNotFound(`asset ${req.params.hash}`);
     return reply.type(asset.type).header('cache-control', asset.cache).send(asset.body);
   });
 

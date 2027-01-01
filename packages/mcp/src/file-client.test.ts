@@ -78,7 +78,7 @@ describe('FileClient: konstruktor', () => {
     const dir = await mkdtemp(join(root, 'fc-bad-'));
     const f = join(dir, 'rusak.lakar.json');
     await writeFile(f, '{bukan json');
-    expect(() => client(f)).toThrow(/bukan JSON valid/);
+    expect(() => client(f)).toThrow(/is not valid JSON/);
   });
 });
 

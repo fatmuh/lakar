@@ -153,7 +153,7 @@ export class RenderPool {
     this.#closed = true;
     for (const w of this.#waiters.splice(0)) {
       clearTimeout(w.timer);
-      w.reject(renderFailed('pool render ditutup'));
+      w.reject(renderFailed('render pool closed'));
     }
     for (const s of this.#slots) {
       s.gen++;
@@ -229,7 +229,7 @@ export class RenderPool {
         const b = await this.#opts.launch();
         if (this.#closed) {
           await b.close().catch(() => {});
-          throw new Error('pool render ditutup');
+          throw new Error('render pool closed');
         }
         this.#browser = b;
         this.#browserVersion = b.version();

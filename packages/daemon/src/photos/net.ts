@@ -332,7 +332,7 @@ export class SafeNet {
       }
     } catch (e) {
       if (e instanceof NetError) throw e;
-      throw new NetError('network', `body ${url.hostname} terputus: ${sanitize(e)}`);
+      throw new NetError('network', `body of ${url.hostname} was cut off: ${sanitize(e)}`);
     }
     return Buffer.concat(chunks, total);
   }

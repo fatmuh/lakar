@@ -161,7 +161,7 @@ async function cloudCall(
       await session?.clear().catch(() => {});
       activity?.auth({ signedIn: false, reason: 'expired' });
     }
-    throw new LakarError('EXPORT_FAILED', `service share menolak ${init.method} ${path}: ${detail}`, {
+    throw new LakarError('EXPORT_FAILED', `share service rejected ${init.method} ${path}: ${detail}`, {
       hint:
         payload.error?.hint ||
         (res.status === 401

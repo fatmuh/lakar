@@ -99,7 +99,7 @@ export function parseJsoncTree(text: string): JsoncNode | null {
     const start = i;
     i++;
     while (i < text.length && text[i] !== '"') i += text[i] === '\\' ? 2 : 1;
-    if (i >= text.length) throw new Error('string tak tertutup');
+    if (i >= text.length) throw new Error('unterminated string');
     i++;
     return JSON.parse(text.slice(start, i)) as string;
   };
@@ -117,7 +117,7 @@ export function parseJsoncTree(text: string): JsoncNode | null {
         const keyStart = i;
         const key = str();
         skip();
-        if (text[i] !== ':') throw new Error('":" hilang');
+        if (text[i] !== ':') throw new Error('missing ":"');
         i++;
         const v = value();
         const prop: JsoncProp = { key, start: keyStart, value: v };
