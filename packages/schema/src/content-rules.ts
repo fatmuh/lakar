@@ -12,7 +12,7 @@ export type ForbiddenLang = keyof typeof FORBIDDEN_PHRASES;
 
 /**
  * Exceptions (applied in check LC-19, not here): text inside `Input /` (placeholder/field) and text named exactly
- * `Label` or with a `Label` ancestor (DESIGN.md: "Teks di dalam `Input /` dan layer `Label` dikecualikan").
+ * `Label` or with a `Label` ancestor (DESIGN.md exempts text inside `Input /` and `Label` layers).
  */
 /**
  * LC-19 exception: text inside `Input /`, and `Label` layers (form labels). Adam's decision 2026-11-19 (G1):

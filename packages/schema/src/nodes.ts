@@ -414,7 +414,7 @@ const paintShape = {
 
 const visualShape = { ...paintShape, radius: Radius.optional() };
 
-// Sizing: angka (fixed) | 'hug' | 'fill' + batas min/max.
+// Sizing: a number (fixed) | 'hug' | 'fill' + min/max limits.
 export const Dimension = z.union([tok(Size), z.literal('hug'), z.literal('fill')]);
 const sizingShape = {
   width: Dimension.optional(),
