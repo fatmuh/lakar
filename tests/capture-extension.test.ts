@@ -139,7 +139,7 @@ describe.skipIf(!chromiumInstalled(browsersPath))('Lakar Capture: real page → 
       ['::after', 95, 380],
       ['badan lencana', 50, 380],
     ] as const) {
-      expect(near(at(x, y, source), [255, 255, 255]), `${what} berwarna di halaman asli`).toBe(false);
+      expect(near(at(x, y, source), [255, 255, 255]), `${what} is colored on the original page`).toBe(false);
       expect(near(at(x, y), at(x, y, source)), `${what}: ${at(x, y)} vs ${at(x, y, source)}`).toBe(true);
     }
     // Title over an absolute background: there are white pixels on its row.
