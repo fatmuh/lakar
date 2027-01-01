@@ -1,8 +1,8 @@
-// Epic kode story 5 ujung ke ujung (Done-when epic kode): ekspor board yang sama lewat jalur viewer (codeExport.ts +
-// GET /viewer/render-deps) dan lewat tool MCP `export_code` (POST /viewer/export-code) menghasilkan berkas identik;
-// mengubah token / master lalu mengekspor ulang hanya mengubah berkas token / komponen (pemakai tetap var() dan
-// <Komponen/>); token dari Copy tokens as CSS yang diimpor lewat dialog Import CSS variables (cssImport.ts → op core)
-// membuat token, tipe, nilai, mode, dan tokenModes yang sama.
+// Epic kode story 5 end to end (epic kode Done-when): exporting the same board through the viewer path (codeExport.ts +
+// GET /viewer/render-deps) and through the MCP tool `export_code` (POST /viewer/export-code) gives identical files;
+// changing a token / master and exporting again only changes the token / component files (consumers keep var() and
+// <Component/>); tokens from Copy tokens as CSS imported through the Import CSS variables dialog (cssImport.ts → core ops)
+// give the same tokens, types, values, modes, and tokenModes.
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { copyFile, mkdir, mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -42,7 +42,7 @@ async function setup() {
   const sid = (await post('/sessions', { client: 'test-agent' })).json().data.sessionId as string;
   expect((await post('/docs/open', { slug: SLUG }, { 'x-lakar-session': sid })).statusCode).toBe(200);
   const doc = async () => (await app.inject({ method: 'GET', url: `/viewer/docs/${SLUG}` })).json().data.doc as LakarDocument;
-  /** Pengambil glyph viewer: GET /viewer/render-deps (sama dengan api.renderDeps). */
+  /** Viewer glyph fetcher: GET /viewer/render-deps (same as api.renderDeps). */
   const fetchGlyphs = async (keys: string[]): Promise<IconGlyph[]> => {
     const qs = new URLSearchParams(keys.map((k) => ['icon', k]));
     const r = await app.inject({ method: 'GET', url: `/viewer/render-deps?${qs}` });
@@ -50,7 +50,7 @@ async function setup() {
     return r.json().data.icons;
   };
   const viaViewer = async (s: CodeExportSettings, id = BOARD): Promise<Files> => (await exportCode(await doc(), id, s, fetchGlyphs)).files;
-  /** Jalur agen: respons daemon asli diformat seperti tool MCP (ringkasan JSON + satu blok `----- path -----` per berkas). */
+  /** Agent path: the real daemon response formatted like the MCP tool (JSON summary + one `----- path -----` block per file). */
   const viaMcp = async (s: CodeExportSettings, id = BOARD): Promise<Files> => {
     const r = await post('/viewer/export-code', { id, ...s }, { 'x-lakar-session': sid });
     expect(r.statusCode, r.body).toBe(200);
@@ -74,7 +74,7 @@ const changed = (a: Files, b: Files) => {
 };
 
 describe('export code viewer = export_code', () => {
-  it('kedua target, dengan/tanpa komponen, TS/JS, dengan/tanpa token: berkas identik byte', async () => {
+  it('both targets, with/without components, TS/JS, with/without tokens: byte-identical files', async () => {
     const t = await setup();
     const variants: CodeExportSettings[] = [
       DEFAULT_SETTINGS,
@@ -85,13 +85,13 @@ describe('export code viewer = export_code', () => {
     for (const s of variants) {
       const viewer = await t.viaViewer(s);
       expect(await t.viaMcp(s), JSON.stringify(s)).toEqual(viewer);
-      expect(viewer.some((f) => f.contents.includes('<svg')), 'glyph ikon ikut').toBe(true);
+      expect(viewer.some((f) => f.contents.includes('<svg')), 'icon glyphs included').toBe(true);
     }
-    // Node master sebagai berkas utama juga sama.
+    // A master node as the main file is the same too.
     expect(await t.viaMcp(DEFAULT_SETTINGS, MASTER)).toEqual(await t.viaViewer(DEFAULT_SETTINGS, MASTER));
   });
 
-  it('ubah token → hanya tokens.css; ubah master → berkas komponen master berubah, pemanggilan <Tombol …/> tetap', async () => {
+  it('change a token → only tokens.css; change a master → the master component file changes, the <Tombol …/> call stays', async () => {
     const t = await setup();
     for (const target of ['react-css', 'react-tailwind'] as const) {
       const s = { ...DEFAULT_SETTINGS, target };
@@ -105,8 +105,8 @@ describe('export code viewer = export_code', () => {
       const afterMaster = await t.viaMcp(s);
       const diff = changed(afterToken, afterMaster);
       expect(diff).toContain('components/Tombol.tsx'.replace('.tsx', target === 'react-css' ? '.module.css' : '.tsx'));
-      // Selain komponen, hanya berkas utama yang boleh berubah: salinan inline instance yang override-nya tidak bisa
-      // dinyatakan sebagai prop (warning instance-inlined, story 3) ikut memakai nilai master baru.
+      // Besides components, only the main file may change: inline copies of instances whose overrides cannot be
+      // expressed as props (warning instance-inlined, story 3) take the new master values too.
       expect(diff.every((p) => p.startsWith('components/Tombol.') || !p.includes('/')), diff.join(', ')).toBe(true);
       const calls = (f: Files) => f[0]!.contents.split('\n').filter((l) => l.includes('<Tombol'));
       expect(calls(afterMaster).length).toBeGreaterThan(0);
@@ -123,7 +123,7 @@ describe('Copy tokens as CSS → Import CSS variables', () => {
     return { plan, doc: tx.commit(plan.label).doc };
   };
 
-  it('impor ulang tokens.css ke dokumen asal (op dialog lewat core) → semua Update, token dan mode identik', async () => {
+  it('re-importing tokens.css into the source document (dialog ops through core) → all Update, tokens and modes identical', async () => {
     const t = await setup();
     const source = await t.doc();
     const { plan, doc } = importInto(source, tokensCss(source));
@@ -132,7 +132,7 @@ describe('Copy tokens as CSS → Import CSS variables', () => {
     expect(doc.tokenModes).toEqual(source.tokenModes);
   });
 
-  it('impor ke dokumen kosong → mode, variabel, nilai per mode sama; tokens.css/theme.css hasil ekspor ulang identik', async () => {
+  it('import into an empty document → same modes, variables, values per mode; re-exported tokens.css/theme.css identical', async () => {
     const t = await setup();
     const source = await t.doc();
     const css = tokensCss(source);
@@ -140,7 +140,7 @@ describe('Copy tokens as CSS → Import CSS variables', () => {
     expect(plan.counts.skipped).toBe(0);
     expect(doc.tokenModes).toEqual(source.tokenModes);
     expect(tokensCss(doc)).toBe(css);
-    // Nama tanpa '-' di segmen dan tipe yang bisa disimpulkan dari nilai/nama → definisi identik.
+    // Names without '-' in segments and types inferable from value/name → identical definitions.
     for (const [name, def] of Object.entries(source.tokens ?? {})) {
       if (name.includes('-')) continue;
       expect(doc.tokens?.[name], name).toEqual(def);

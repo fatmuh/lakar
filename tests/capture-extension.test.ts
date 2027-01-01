@@ -1,6 +1,6 @@
-// Ekstensi Lakar Capture ujung ke ujung (spec-browser-capture): skrip ekstensi yang sesungguhnya berjalan di halaman
-// contoh, isi clipboard-nya ditempel lewat daemon, lalu letak dan warna hasilnya dibandingkan dengan halaman asli.
-// `chrome.*` dipalsukan karena headless shell tidak memuat ekstensi.
+// Lakar Capture extension end to end (spec-browser-capture): the real extension script runs on a sample
+// page, its clipboard content is pasted through the daemon, then the resulting positions and colors are compared with the original page.
+// `chrome.*` is faked because the headless shell does not load extensions.
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { createServer, type Server } from 'node:http';
 import { tmpdir } from 'node:os';
@@ -43,7 +43,7 @@ const HTML = `<!doctype html><html><head><title>Halaman contoh</title><style>
 type Node = { id: string; type: string; name: string; children?: Node[] } & Record<string, unknown>;
 const all = (n: Node): Node[] => [n, ...(n.children ?? []).flatMap(all)];
 
-describe.skipIf(!chromiumInstalled(browsersPath))('Lakar Capture: halaman asli → clipboard → layer', () => {
+describe.skipIf(!chromiumInstalled(browsersPath))('Lakar Capture: real page → clipboard → layers', () => {
   let d: RunningDaemon;
   let tmp: string;
   let browser: Browser;
@@ -104,7 +104,7 @@ describe.skipIf(!chromiumInstalled(browsersPath))('Lakar Capture: halaman asli �
     return { mode: got.mode, data: r.body.data, root: (await read()).pages[0]!.children.find((n) => n.id === r.body.data.nodeId)! };
   }
 
-  it('halaman penuh: board baru, letak dan warna sama, isi pribadi tidak ikut', async () => {
+  it('full page: new board, same positions and colors, private content left out', async () => {
     const page = await open();
     await page.keyboard.press('Control+Enter');
     const c = await clip(page);
@@ -142,12 +142,12 @@ describe.skipIf(!chromiumInstalled(browsersPath))('Lakar Capture: halaman asli �
       expect(near(at(x, y, source), [255, 255, 255]), `${what} berwarna di halaman asli`).toBe(false);
       expect(near(at(x, y), at(x, y, source)), `${what}: ${at(x, y)} vs ${at(x, y, source)}`).toBe(true);
     }
-    // Judul di atas latar absolute: ada piksel putih di barisnya.
+    // Title over an absolute background: there are white pixels on its row.
     const title = Array.from({ length: 120 }, (_, i) => at(40 + i, 108));
     expect(title.some((p) => near(p, [255, 255, 255]))).toBe(true);
   }, 60_000);
 
-  it('satu elemen: klik → layer biasa, bukan board', async () => {
+  it('one element: click → an ordinary layer, not a board', async () => {
     const page = await open();
     await page.mouse.move(600, 24);
     await page.mouse.click(600, 24);
@@ -159,7 +159,7 @@ describe.skipIf(!chromiumInstalled(browsersPath))('Lakar Capture: halaman asli �
     expect(all(root).map((n) => n.content).filter(Boolean)).toEqual(['Contoh']);
   }, 60_000);
 
-  it('Escape menutup pemilih tanpa menyalin', async () => {
+  it('Escape closes the picker without copying', async () => {
     const page = await open();
     await page.locator('lakar-capture').waitFor({ state: 'attached' });
     await page.keyboard.press('Escape');

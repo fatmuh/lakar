@@ -1,4 +1,4 @@
-// Penjaga C7: teks check, temuan, hint, dan deskripsi MCP hanya memakai bahasa aturan produk.
+// C7 guard: check texts, findings, hints, and MCP descriptions use product rule language only.
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -15,12 +15,12 @@ const files = [
   'packages/mcp/src/server.ts',
 ];
 
-describe('C7: bahasa aturan produk di check, temuan, dan deskripsi MCP', () => {
-  it('daftar file tidak kosong', () => {
+describe('C7: product rule language in check, findings, and MCP descriptions', () => {
+  it('the file list is not empty', () => {
     expect(files.length).toBeGreaterThanOrEqual(6);
   });
 
-  it.each(files)('%s tanpa istilah terlarang', (f) => {
+  it.each(files)('%s without forbidden terms', (f) => {
     const text = readFileSync(join(ROOT, f), 'utf8');
     const hits = text.split('\n').flatMap((line, i) => (FORBIDDEN.test(line) ? [`${i + 1}: ${line.trim()}`] : []));
     expect(hits).toEqual([]);
