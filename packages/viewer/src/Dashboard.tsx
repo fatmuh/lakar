@@ -1,14 +1,14 @@
-// Dashboard — Recents (desain bagian 01) dan halaman Files / Archive / Settings (bagian 02): sidebar + grid/list dokumen.
-// Thumbnail = screenshot board pertama (Thumb.tsx). Search sidebar dengan dropdown hasil (Search.tsx), Ctrl/⌘ F memfokuskannya.
-// Kelola file: tombol New file, context menu kartu (klik kanan / "…" / pintasan F2, Del, Ctrl D, Shift F10); daftar
-// dimuat ulang lewat `api.onDocsChanged` dan saat agen selesai mengubah dokumen (stream aktivitas). Badge "Live" +
-// subjudul "<agen> is editing…" untuk dokumen yang sedang dikerjakan agen (live.ts).
-// Aksesibilitas: kartu/baris bukan tombol; judulnya tautan (aktif) / tombol (arsip) yang memegang fokus, pintasan
-// (`aria-keyshortcuts` + tooltip), dan klik seluruh kartu. Tombol "…" saudara tautan, tidak bersarang.
-// Tablet/mobile (≤768px, desain "Tablet/Mobile — Grid/List"): top bar Dashboard (menu, profil, Search / ikon search)
-// menggantikan title bar di browser; sidebar jadi laci. Mobile: New file jadi ikon "+", list dua baris.
-// Folder (aplikasi 10): halaman Files menampilkan "Folders" (Folder Item) lalu "Files"; `#/files/<id>` membuka folder
-// dengan breadcrumb `Files › <nama>`. New folder, menu folder, "Move to…", dan seret kartu/baris ke folder/breadcrumb.
+// Dashboard — Recents (design section 01) and the Files / Archive / Settings pages (section 02): sidebar + document grid/list.
+// Thumbnail = screenshot of the first board (Thumb.tsx). Sidebar search with a results dropdown (Search.tsx), Ctrl/⌘ F focuses it.
+// File management: New file button, card context menu (right-click / "…" / shortcuts F2, Del, Ctrl D, Shift F10); the list
+// reloads through `api.onDocsChanged` and when an agent finishes changing a document (activity stream). "Live" badge +
+// "<agent> is editing…" subtitle for documents an agent is working on (live.ts).
+// Accessibility: cards/rows are not buttons; their title is the link (active) / button (archived) that holds focus, shortcuts
+// (`aria-keyshortcuts` + tooltip) and whole card click. The "…" button is a sibling of the link, not nested.
+// Tablet/mobile (≤768px, design "Tablet/Mobile — Grid/List"): the Dashboard top bar (menu, profile, Search / search icon)
+// replaces the title bar in a browser; the sidebar becomes a drawer. Mobile: New file becomes a "+" icon, two-line list.
+// Folders (app 10): the Files page shows "Folders" (Folder Item) then "Files"; `#/files/<id>` opens a folder
+// with the breadcrumb `Files › <name>`. New folder, folder menu, "Move to…", and dragging cards/rows onto a folder/breadcrumb.
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react';
 import { AccountChip } from './AccountChip';
 import { activityHub } from './activity';
@@ -40,7 +40,7 @@ type View = 'grid' | 'list';
 const VIEW_KEY = 'lakar.viewer.view';
 const SORT_KEY = 'lakar.viewer.sort';
 const CONNECT_KEY = 'lakar.viewer.connectCollapsed';
-// Tautan Feedback di footer sidebar → issues repo (per lakar-ui.pen Sidebar > Footer).
+// Feedback link in the sidebar footer → repo issues (per lakar-ui.pen Sidebar > Footer).
 const FEEDBACK_URL = 'https://github.com/fatmuh/lakar/issues';
 
 function stored(key: string): string | null {
@@ -54,13 +54,13 @@ function store(key: string, value: string) {
   try {
     localStorage.setItem(key, value);
   } catch {
-    // penyimpanan tidak tersedia: tetap jalan
+    // storage unavailable: keep going
   }
 }
 
 export type DashboardPage = 'recents' | 'files' | 'archive' | 'team' | 'settings' | 'connections' | 'updates' | 'changelog';
 
-/** Tombol ke halaman Connections ("Install in an agent" memasang config; salin manual ada di sana). */
+/** Button to the Connections page ("Install in an agent" writes the config; manual copy is there). */
 function ConnectLink({ className = '' }: { className?: string }) {
   return (
     <a className={`btn ${className}`} href={CONNECTIONS_HASH}>
@@ -70,7 +70,7 @@ function ConnectLink({ className = '' }: { className?: string }) {
   );
 }
 
-/** Kartu sidebar "Connect an agent"; tombol "–" melipatnya (diingat per peramban). */
+/** "Connect an agent" sidebar card; the "–" button folds it (remembered per browser). */
 function ConnectCard() {
   const [collapsed, setCollapsed] = useState(() => stored(CONNECT_KEY) === '1');
   const toggle = () => {
@@ -147,7 +147,7 @@ function FirstRun() {
   );
 }
 
-/** Kartu/baris file: klik membuka (arsip: membuka menu), klik kanan / "…" membuka menu, pintasan di tautan judul. */
+/** File card/row: click opens (archive: opens the menu), right-click / "…" opens the menu, shortcuts on the title link. */
 function fileHandlers(archived: boolean, setMenu: (m: MenuState) => void, onDuplicate: (slug: string) => void) {
   return (d: DocSummary) => {
     const menuAt = (e: MouseEvent) => {
@@ -160,20 +160,20 @@ function fileHandlers(archived: boolean, setMenu: (m: MenuState) => void, onDupl
       const r = e.currentTarget.getBoundingClientRect();
       setMenu({ slug: d.slug, x: r.left, y: r.bottom + 4 });
     };
-    /** Klik di mana saja pada kartu/baris (bukan tombol "…"). Ctrl/⌘/klik tengah → tab baru tanpa berpindah. */
+    /** Click anywhere on the card/row (not the "…" button). Ctrl/⌘/middle click → new tab without switching. */
     const open = (e: MouseEvent<HTMLElement>) => {
       e.preventDefault();
       if (archived) return setMenu({ slug: d.slug, x: e.clientX, y: e.clientY });
       if (e.ctrlKey || e.metaKey || e.button === 1) openInNewTab(d.slug);
       else openDoc(d.slug);
     };
-    /** Pintasan di tautan/tombol judul (pemegang fokus kartu). Enter = klik bawaan elemen. */
+    /** Shortcuts on the title link/button (the card's focus holder). Enter = the element's native click. */
     const onKeyDown = (e: KeyboardEvent<HTMLElement>) => {
       const r = (e.currentTarget.closest('.card, .list-row') ?? e.currentTarget).getBoundingClientRect();
       const at = { slug: d.slug, x: r.left + 16, y: r.top + 16 };
       if (e.key === 'F2' && !archived) {
         e.preventDefault();
-        // Room remote (collab story 5): rename ditolak daemon → buka menu biasa (berisi Leave room).
+        // Remote room (collab story 5): the daemon rejects rename → open the normal menu (with Leave room).
         setMenu(d.remote ? at : { ...at, dialog: 'rename' });
       } else if (e.key === 'Delete') {
         e.preventDefault();
@@ -191,7 +191,7 @@ function fileHandlers(archived: boolean, setMenu: (m: MenuState) => void, onDupl
   };
 }
 
-/** Judul kartu/baris: tautan dokumen (Enter membuka) atau, di Archive, tombol yang membuka menu. */
+/** Card/row title: document link (Enter opens) or, in Archive, a button that opens the menu. */
 function FileLink({ d, archived, className, onOpen, onKeyDown }: { d: DocSummary; archived: boolean; className: string; onOpen: (e: MouseEvent<HTMLElement>) => void; onKeyDown: (e: KeyboardEvent<HTMLElement>) => void }) {
   const click = (e: MouseEvent<HTMLElement>) => {
     e.stopPropagation();
@@ -220,7 +220,7 @@ function FileLink({ d, archived, className, onOpen, onKeyDown }: { d: DocSummary
   );
 }
 
-/** Nilai kolom List yang belum diketahui daemon (tanpa riwayat, sesi lama, atau belum dicek sejak perubahan). */
+/** Value of a List column the daemon does not know yet (no history, old session, or not checked since a change). */
 function Unknown({ title }: { title?: string }) {
   return (
     <span className="list-unknown" title={title}>
@@ -229,7 +229,7 @@ function Unknown({ title }: { title?: string }) {
   );
 }
 
-/** Kolom "Last agent" (desain `List Row`): avatar huruf awal + nama harness; edit dari aplikasi = "You". */
+/** "Last agent" column (`List Row` design): initial avatar + harness name; an edit from the app = "You". */
 function LastAgent({ client, agent }: { client: string | undefined; agent: string | undefined }) {
   const v = lastAgentView(client, agent);
   return (
@@ -248,7 +248,7 @@ function LastAgent({ client, agent }: { client: string | undefined; agent: strin
   );
 }
 
-/** Kolom "Checks": hasil check terakhir yang mencakup semua board pada rev terkini. */
+/** "Checks" column: the last check result covering all boards at the current rev. */
 function CheckStatus({ check }: { check: DocSummary['check'] }) {
   const v = checkView(check);
   return (
@@ -284,15 +284,15 @@ function LiveBadge({ live }: { live: LiveDoc }) {
 
 const liveSubtitle = (live: LiveDoc | undefined, d: DocSummary) => (live?.running ? `${live.label} is editing…` : live ? `${live.label} · ${relativeTime(d.updatedAt)}` : docSubtitle(d));
 
-/** Project bawaan Drafts: file tanpa folder. Bukan folder tersimpan — tidak bisa di-rename atau dihapus. */
+/** Built-in Drafts project: files without a folder. Not a stored folder — cannot be renamed or deleted. */
 const DRAFTS_FOLDER = { id: DRAFTS_ID, name: DRAFTS_NAME, createdAt: '' };
 const TITLES: Record<Exclude<DashboardPage, 'team' | 'settings' | 'connections' | 'updates' | 'changelog'>, string> = { recents: 'Recents', files: 'Projects', archive: 'Archive' };
 const NO_FOLDERS: FolderState = { folders: [], membership: {} };
 
-/** Urut nama folder tanpa peka huruf besar (daemon sudah mengurutkan; dijaga juga di sini). */
+/** Folder name order, case-insensitive (the daemon already sorts; also kept here). */
 const byFolderName = <T extends { name: string }>(folders: readonly T[]): T[] => [...folders].sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }));
 
-/** Breadcrumb halaman folder: "Files" (tautan + target lepas ke root) › nama folder. */
+/** Folder page breadcrumb: "Files" (link + drop target back to root) › folder name. */
 function Breadcrumb({ name, onDropRoot }: { name: string; onDropRoot: (slug: string) => void }) {
   const drop = useDropTarget(onDropRoot);
   return (
@@ -306,7 +306,7 @@ function Breadcrumb({ name, onDropRoot }: { name: string; onDropRoot: (slug: str
   );
 }
 
-/** Kontrol urut halaman Files (desain "Filter Bar" → "Sort": Last edited ▾). */
+/** Files page sort control ("Filter Bar" → "Sort" design: Last edited ▾). */
 function SortControl({ sort, onSort }: { sort: SortKey; onSort: (s: SortKey) => void }) {
   const [at, setAt] = useState<{ x: number; y: number } | undefined>(undefined);
   return (
@@ -345,9 +345,9 @@ function SortControl({ sort, onSort }: { sort: SortKey; onSort: (s: SortKey) => 
   );
 }
 
-/** Stream aktivitas agen: badge Live dan muat ulang daftar saat agen selesai mengubah dokumen. */
+/** Agent activity stream: Live badge and list reload when an agent finishes changing a document. */
 function useLive(onDocChange: () => void) {
-  // Stream dibagi lewat `activityHub` (satu koneksi per jendela, juga dipakai Viewer dan Connections).
+  // The stream is shared through `activityHub` (one connection per window, also used by Viewer and Connections).
   const activity = useSyncExternalStore(activityHub.subscribeState, activityHub.getState);
   const change = useRef(onDocChange);
   change.current = onDocChange;
@@ -355,7 +355,7 @@ function useLive(onDocChange: () => void) {
     let timer: ReturnType<typeof setTimeout> | undefined;
     const stop = activityHub.listen({
       onEvent: (event) => {
-        // Execute/rename agen selesai (rev baru) → daftar + thumbnail usang. Digabung supaya rentetan call cukup sekali.
+        // An agent execute/rename finished (new rev) → list + thumbnail are stale. Batched so a burst of calls needs one reload.
         if (event.type === 'call' && event.call.status !== 'running' && event.call.status !== 'error' && typeof event.call.rev === 'number') {
           clearTimeout(timer);
           timer = setTimeout(() => change.current(), 400);
@@ -383,35 +383,35 @@ export function Dashboard({
 }: {
   page?: DashboardPage;
   folder?: string;
-  /** Id tim halaman `team`. */
+  /** Team id of the `team` page. */
   team?: string;
-  /** Tab awal halaman Changelog dari `#/settings/changelog?channel=…`. */
+  /** Initial tab of the Changelog page from `#/settings/changelog?channel=…`. */
   channel?: 'stable' | 'nightly';
   menuOpen: boolean;
   onCloseMenu: () => void;
-  /** Tombol menu top bar tablet/mobile (laci sidebar). */
+  /** Tablet/mobile top bar menu button (sidebar drawer). */
   onOpenMenu?: () => void;
 }) {
   const [docs, setDocs] = useState<DocSummary[] | undefined>(undefined);
   const [archive, setArchive] = useState<DocSummary[] | undefined>(undefined);
   const [error, setError] = useState<string | undefined>(undefined);
-  /** lakard tidak terjangkau saat memuat (desain "Dashboard — Offline": "Can't load your files"). */
+  /** lakard unreachable during load ("Dashboard — Offline" design: "Can't load your files"). */
   const [offline, setOffline] = useState(false);
   const [status, setStatus] = useState<DaemonStatus | undefined>(undefined);
-  // Sidebar: workspace cloud (`/status` `cloud:true`, atau status terakhir yang diketahui sebelum `/status` milik halaman ini terjawab).
+  // Sidebar: cloud workspace (`/status` `cloud:true`, or the last known status before this page's `/status` is answered).
   const cloudWorkspace = status ? status.cloud === true : knownCloudStatus()?.cloud === true;
   const [view, setView] = useState<View>(() => (stored(VIEW_KEY) === 'list' ? 'list' : 'grid'));
   const [sort, setSort] = useState<SortKey>(() => parseSort(stored(SORT_KEY)));
   const [query, setQuery] = useState('');
   const [menu, setMenu] = useState<MenuState | undefined>(undefined);
-  /** Nama awal dialog New file; `undefined` = dialog tertutup. */
+  /** Initial name of the New file dialog; `undefined` = dialog closed. */
   const [creating, setCreating] = useState<string | undefined>(undefined);
   const [notice, setNotice] = useState<string | undefined>(undefined);
-  /** Folder + keanggotaan (hanya dimuat di halaman Files); gagal dimuat berarti tanpa folder (daftar datar). */
+  /** Folders + membership (only loaded on the Files page); a failed load means no folders (flat list). */
   const [folderState, setFolderState] = useState<FolderState | undefined>(undefined);
   const [folderMenu, setFolderMenu] = useState<FolderMenuTarget | undefined>(undefined);
   const [newFolder, setNewFolder] = useState(false);
-  /** Gagal memuat folder (halaman folder menampilkan error, bukan "Folder not found"). */
+  /** Folder load failed (the folder page shows an error, not "Folder not found"). */
   const [folderError, setFolderError] = useState<string | undefined>(undefined);
   const archivedPage = page === 'archive';
   const filesPage = page === 'files';
@@ -446,9 +446,9 @@ export function Dashboard({
   }, [page]);
   useEffect(load, [load]);
   useRetry(load);
-  // Kelola file dari aplikasi → daftar langsung diperbarui tanpa reload.
+  // File management from the app → the list updates at once without a reload.
   useEffect(() => api.onDocsChanged(load), [load]);
-  // Dokumen baru dari agen muncul saat tab kembali aktif.
+  // New documents from agents show up when the tab becomes active again.
   useEffect(() => {
     const onVisible = () => document.visibilityState === 'visible' && load();
     document.addEventListener('visibilitychange', onVisible);
@@ -460,7 +460,7 @@ export function Dashboard({
     setFolderMenu(undefined);
   }, [page, folder]);
 
-  // Ctrl/⌘ F: fokus Search yang terlihat (sidebar desktop / top bar tablet). Abaikan saat dialog/menu terbuka.
+  // Ctrl/⌘ F: focus the visible Search (desktop sidebar / tablet top bar). Ignore while a dialog/menu is open.
   useEffect(() => {
     const onKey = (e: globalThis.KeyboardEvent) => {
       if (!(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey || e.key.toLowerCase() !== 'f') return;
@@ -486,22 +486,22 @@ export function Dashboard({
 
   const folders = folderState?.folders ?? NO_FOLDERS.folders;
   const membership = folderState?.membership ?? NO_FOLDERS.membership;
-  // Semua file berada di sebuah project: folder bernama, atau Drafts (file tanpa folder, `#/files/drafts`).
+  // Every file is in a project: a named folder, or Drafts (files without a folder, `#/files/drafts`).
   const draftsPage = filesPage && folder === DRAFTS_ID;
-  /** Halaman Projects (akar Files): hanya kartu project, tanpa file lepas. */
+  /** Projects page (Files root): project cards only, no loose files. */
   const projectsRoot = filesPage && folder === undefined;
   const currentFolder = draftsPage ? DRAFTS_FOLDER : filesPage && folder !== undefined ? folders.find((f) => f.id === folder) : undefined;
-  /** `#/files/<id>` dengan id yang tidak dikenal (sesudah folder dimuat). */
+  /** `#/files/<id>` with an unknown id (after folders have loaded). */
   const folderMissing = filesPage && folder !== undefined && folderState !== undefined && !currentFolder && !folderError;
-  /** Halaman folder dengan daftar folder yang gagal dimuat. */
+  /** Folder page whose folder list failed to load. */
   const folderLoadFailed = filesPage && folder !== undefined && !currentFolder && folderError !== undefined;
-  // Halaman Files menunggu folder dimuat supaya file di folder tidak sempat tampil di root.
+  // The Files page waits for folders to load so that files in folders never show at the root.
   const list = useMemo(() => {
     if (archivedPage) return archive;
     if (!filesPage) return docs;
     if (folderState === undefined || docs === undefined) return undefined;
     if (projectsRoot) return [];
-    // File tim punya halaman sendiri; Projects hanya berisi file milik pengguna.
+    // Team files have their own page; Projects only holds the user's own files.
     return inFolder(docs.filter((d) => !d.team), membership, draftsPage ? null : (currentFolder?.id ?? null));
   }, [archivedPage, archive, filesPage, docs, folderState, membership, currentFolder, projectsRoot, draftsPage]);
   const shown = useMemo(() => {
@@ -509,7 +509,7 @@ export function Dashboard({
     const hit = (list ?? []).filter((d) => displayName(d).toLowerCase().includes(q) || d.slug.toLowerCase().includes(q));
     return filesPage ? sortDocs(hit, sort) : hit;
   }, [list, query, filesPage, sort]);
-  /** Jumlah file aktif per folder (meta Folder Item). */
+  /** Number of active files per folder (Folder Item meta). */
   const counts = useMemo(() => {
     const n = new Map<string, number>();
     for (const d of docs ?? []) {
@@ -519,7 +519,7 @@ export function Dashboard({
     }
     return n;
   }, [docs, membership]);
-  // Kartu project selalu tampil di halaman Projects (Drafts ada walau belum ada folder).
+  // The project card always shows on the Projects page (Drafts exists even without folders).
   const showFolders = projectsRoot && folderState !== undefined && !error && !offline;
   const moveTo = useCallback(
     (slug: string, id: string | null) => {
@@ -528,7 +528,7 @@ export function Dashboard({
     },
     [membership],
   );
-  // Judul tab browser = nama project (dijadwalkan sesudah efek judul App.tsx); project hilang → kembali 'Projects · Lakar'.
+  // Browser tab title = project name (scheduled after App.tsx's title effect); project gone → back to 'Projects · Lakar'.
   const folderName = currentFolder?.name;
   useEffect(() => {
     if (!filesPage || folder === undefined) return;
@@ -537,8 +537,8 @@ export function Dashboard({
     }, 0);
     return () => clearTimeout(t);
   }, [filesPage, folderName, folder]);
-  // Slug arsip juga terpakai (server memberi sufiks agar Unarchive tidak bentrok); arsip hanya diketahui bila sudah
-  // dimuat, selain itu pratinjau mengandalkan hasil server.
+  // Archived slugs count as used too (the server adds a suffix so Unarchive does not clash); the archive is only known
+  // when loaded, otherwise the preview relies on the server result.
   const taken = useMemo(() => new Set([...(docs ?? []), ...(archive ?? [])].map((d) => d.slug)), [docs, archive]);
   const duplicate = useCallback((slug: string) => {
     api.duplicateFile(slug).catch((e: unknown) => setNotice(fileErrorText(e, 'duplicate', slug, errorText)));
@@ -558,19 +558,19 @@ export function Dashboard({
   );
   const dragProps = (slug: string) => (filesPage ? dragSource(slug) : {});
   const menuFolder = folderMenu ? folders.find((f) => f.id === folderMenu.id) : undefined;
-  /** Recents tanpa file sama sekali: first-run (desain "Recents — Empty"), tanpa view toggle. */
+  /** Recents with no file at all: first-run ("Recents — Empty" design), without the view toggle. */
   const firstRun = page === 'recents' && docs !== undefined && docs.length === 0 && !error && !offline;
   const loadFailed = !!error || offline;
   const showToggle = !loadFailed && !folderMissing && !firstRun && !(archivedPage && archive?.length === 0) && !(list?.length === 0 && !showFolders);
 
-  // Tombol search mobile: buka laci lalu fokus Search sidebar sesudah laci ter-render terlihat (efek di bawah).
+  // Mobile search button: open the drawer, then focus the sidebar Search once the drawer renders visibly (effect below).
   const focusSearch = useRef(false);
   const openSearch = () => {
     focusSearch.current = true;
     if (menuOpen) document.querySelector<HTMLInputElement>('.sidebar .search input')?.focus();
     else onOpenMenu?.();
   };
-  // Laci terbuka: Escape menutupnya (Search menghentikan Escape miliknya sendiri lebih dulu).
+  // Drawer open: Escape closes it (Search stops its own Escape first).
   useEffect(() => {
     if (!menuOpen) return;
     const onKey = (e: globalThis.KeyboardEvent) => {
@@ -602,7 +602,7 @@ export function Dashboard({
       </EmptyState>
     );
   else if (offline && (list === undefined || list.length === 0) && !showFolders)
-    // Workspace cloud (status terakhir yang diketahui; `/status` gagal saat offline): tanpa rujukan lakard/Connections.
+    // Cloud workspace (last known status; `/status` fails offline): no lakard/Connections references.
     body = knownCloudStatus()?.cloud ? (
       <EmptyState icon="wifiOff" title="Can't load your files" className="centered">
         Your files are stored in your Lakar workspace. They'll appear as soon as it's reachable again.
@@ -798,8 +798,8 @@ export function Dashboard({
         <TeamsNav active={page === 'team' ? team : undefined} />
         <ConnectCard />
         <div className="sidebar-spacer" />
-        {/* Footer per lakar-ui.pen: tautan What's new (halaman Changelog, spec-changelog-screen) dan Feedback
-            (issues GitHub, dibuka di browser sistem di desktop). */}
+        {/* Footer per lakar-ui.pen: What's new link (Changelog page, spec-changelog-screen) and Feedback
+            (GitHub issues, opened in the system browser on desktop). */} */}
         <footer className="sidebar-footer">
           <a href={CHANGELOG_HASH}>What’s new</a>
           <span aria-hidden="true">•</span>
