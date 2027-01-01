@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { runInNewContext } from 'node:vm';
 import { gunzipSync } from 'node:zlib';
-import type { Browser } from 'playwright-core';
+import type { Browser, Page } from 'playwright-core';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { MOTION_CLOCK } from '../packages/codegen/src/capture-motion/clock.ts';
 import { readCapture, type CaptureData } from '../packages/codegen/src/capture.ts';
@@ -50,7 +50,7 @@ describe.skipIf(!chromiumInstalled(browsersPath))('Lakar Capture with motion', (
   });
 
   /** Open the page with the extension and call its `run`. `reloads` = the browser lets the page be loaded again. */
-  async function record(call: string, reloads: boolean) {
+  async function record(call: string | ((page: Page) => Promise<void>), reloads: boolean) {
     const context = await browser.newContext({ viewport: { width: 800, height: 600 } });
     const page = await context.newPage();
     await page.route('**/*', (r) => r.fulfill({ contentType: 'text/html', body: PAGE }));
@@ -105,7 +105,7 @@ describe.skipIf(!chromiumInstalled(browsersPath))('Lakar Capture with motion', (
     await page.goto('http://motion.test/');
     await page.waitForTimeout(1500);
     const { run } = await open();
-    await run(call);
+    await (typeof call === 'string' ? run(call) : call(page));
     // The extension may copy at any time (`clipboardWrite`); a page needs a gesture, which `evaluate` counts as.
     const gesture = setInterval(() => void page.evaluate(() => 0).catch(() => undefined), 500);
     let late: NodeJS.Timeout | undefined;
@@ -146,8 +146,14 @@ describe.skipIf(!chromiumInstalled(browsersPath))('Lakar Capture with motion', (
     expect(later).toBeGreaterThan(after.clock);
   }, 100_000);
 
-  it('records from now on and says so when the page cannot be loaded again', async () => {
-    const { data, found } = await record(`lakarRun('page', 'playable')`, false);
+  it('Playable chosen in the bar: records from now on and says so when the page cannot be loaded again', async () => {
+    const choose = async (page: Page) => {
+      await page.keyboard.press('Tab');
+      await page.keyboard.press('ArrowRight');
+      await page.keyboard.press('ControlOrMeta+Enter');
+    };
+    const { data, found } = await record(choose, false);
+    expect(data).toMatchObject({ mode: 'page', motion: 'playable' });
     expect(data.recording!.skipped).toContainEqual(expect.objectContaining({ name: 'opening' }));
     expect(found).toContainEqual(expect.objectContaining({ trigger: 'hover', durationMs: 250 }));
     expect(found).toContainEqual(expect.objectContaining({ props: 'rotate', iterations: 'infinite' }));

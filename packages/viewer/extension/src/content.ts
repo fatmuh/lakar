@@ -250,6 +250,8 @@ function start(): void {
     highlight(current);
     showSize();
   });
+  /** Keys that belong to the focused control of the bar. Enter does nothing on a choice, so there it copies. */
+  const ownKey = (key: string) => !!root.activeElement && (root.activeElement.localName === 'input' ? key === ' ' || key.startsWith('Arrow') : key === 'Enter' || key === ' ');
   on('keydown', (e) => {
     const take = () => {
       e.preventDefault();
@@ -258,7 +260,7 @@ function start(): void {
     if (e.key === 'Escape') {
       take();
       close();
-    } else if (busy || (root.activeElement && /^(Enter| )$/.test(e.key)) || (root.activeElement?.localName === 'input' && e.key.startsWith('Arrow'))) return;
+    } else if (busy || ownKey(e.key)) return;
     else if (e.key === 'ArrowUp' && current) {
       take();
       const up = parentOf(current);
