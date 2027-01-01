@@ -18,7 +18,7 @@ function dialog(initialCss?: string) {
   return { onImport, onClose, paste };
 }
 
-describe('ImportCssDialog — state (desain o5ewg)', () => {
+describe('ImportCssDialog — states (design o5ewg)', () => {
   it('empty: paste/drop hint + "Waiting for CSS" footer; Import disabled', () => {
     dialog();
     expect(screen.getByText('Paste a stylesheet or drop a .css file')).toBeTruthy();

@@ -65,7 +65,7 @@ describe('initTheme / setTheme', () => {
 
   const load = () => import('./theme.ts');
 
-  it('tersimpan light → terang walau OS gelap', async () => {
+  it('stored light → light even if the OS is dark', async () => {
     store.set('lakar.viewer.theme', 'light');
     osDark = true;
     const t = await load();

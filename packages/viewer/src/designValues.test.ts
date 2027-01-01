@@ -104,7 +104,7 @@ describe('designValues', () => {
 });
 
 describe('evalMath / parseNumber with expressions (Figma parity)', () => {
-  it('operator, kurung, minus unary, px', () => {
+  it('operators, parentheses, unary minus, px', () => {
     expect(evalMath('100/2')).toBe(50);
     expect(evalMath('8*3+4')).toBe(28);
     expect(evalMath('-(10-4)')).toBe(-6);
@@ -125,7 +125,7 @@ describe('evalMath / parseNumber with expressions (Figma parity)', () => {
 });
 
 describe('normalizeDegrees', () => {
-  it('rentang −180…180', () => {
+  it('range −180…180', () => {
     expect(normalizeDegrees(370)).toBe(10);
     expect(normalizeDegrees(-190)).toBe(170);
     expect(normalizeDegrees(180)).toBe(180);

@@ -6,7 +6,7 @@ describe('sheetHeights', () => {
   it('viewer 756: collapsed 54, half 356, full 748', () => {
     expect(sheetHeights(756)).toEqual({ collapsed: 54, half: 356, full: 748 });
   });
-  it('viewer pendek: half = 50%', () => {
+  it('short viewer: half = 50%', () => {
     expect(sheetHeights(500).half).toBe(250);
   });
 });
@@ -90,7 +90,7 @@ describe('grabberTap', () => {
   });
 });
 
-describe('drawBox (drag tool sisip)', () => {
+describe('drawBox (insert tool drag)', () => {
   const none = { square: false, center: false };
   it('bottom right: position of the press point, size = difference', () => {
     expect(drawBox({ x: 10, y: 20 }, { x: 110, y: 80 }, none)).toEqual({

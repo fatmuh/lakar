@@ -23,7 +23,7 @@ export type LoginBootstrap = {
   error?: string;
   consent?: { kind: 'cimd' | 'dcr'; clientId?: string; redirectHost: string; userEmail: string; userName?: string };
   errorPage?: { title: string; detail: string; action?: { label: string; href: string } };
-  /** View `mcp`: `url` = `MCP_PUBLIC_URL` (absolut), `appUrl` = `APP_PUBLIC_ORIGIN`. */
+  /** View `mcp`: `url` = `MCP_PUBLIC_URL` (absolute), `appUrl` = `APP_PUBLIC_ORIGIN`. */
   mcp?: { url: string; appUrl: string };
 };
 

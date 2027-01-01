@@ -68,20 +68,20 @@ describe('Settings — Updates', () => {
   });
 
   it('check fails: "Check failed" badge + message; "Try again" checks again', async () => {
-    const calls = setTauri({ check_update: new Error('jaringan putus') });
+    const calls = setTauri({ check_update: new Error('network down') });
     const { u, SettingsUpdates } = await setup();
     await act(async () => {
       await u.checkForUpdate();
     });
     const { getByText } = renderUi(<SettingsUpdates />);
     getByText('Check failed');
-    getByText('jaringan putus');
+    getByText('network down');
     const user = userEvent.setup();
     await user.click(getByText('Try again'));
     expect(calls.filter((c) => c[0] === 'check_update')).toHaveLength(2);
   });
 
-  it('kebijakan "Download updates" menawarkan Automatically / Ask me first', async () => {
+  it('the "Download updates" policy offers Automatically / Ask me first', async () => {
     setTauri({ check_update: null });
     const { SettingsUpdates } = await setup();
     const { getByLabelText } = renderUi(<SettingsUpdates />);
@@ -91,7 +91,7 @@ describe('Settings — Updates', () => {
 });
 
 describe('UpdateBanner (Recents)', () => {
-  it('update terunduh → banner "ready to install"; "Restart now" memasang + relaunch', async () => {
+  it('downloaded update → "ready to install" banner; "Restart now" installs + relaunches', async () => {
     const calls = setTauri({ check_update: META, download_update: null, install_update: null, relaunch_app: null });
     const { u, UpdateBanner } = await setup();
     await act(async () => {
@@ -105,7 +105,7 @@ describe('UpdateBanner (Recents)', () => {
     await vi.waitFor(() => expect(calls.map((c) => c[0])).toEqual(['check_update', 'download_update', 'install_update', 'relaunch_app']));
   });
 
-  it('habis restart → banner "Updated to Lakar x.y"; Dismiss menutupnya permanen', async () => {
+  it('after restart → "Updated to Lakar x.y" banner; Dismiss closes it for good', async () => {
     localStorage.setItem('lakar.viewer.updatedTo', JSON.stringify({ version: '0.10.0' }));
     setTauri({ app_version: '0.10.0', check_update: null });
     const { u, UpdateBanner } = await setup();

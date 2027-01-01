@@ -21,11 +21,11 @@ export type ComponentInfo = {
   masters: readonly MasterInfo[];
   /** id master → info. */
   masterById: ReadonlyMap<string, MasterInfo>;
-  /** id instance tersimpan → node instance tersimpan (componentId, overrides, …). */
+  /** stored instance id → stored instance node (componentId, overrides, …). */
   instances: ReadonlyMap<string, Raw>;
   /** All stored nodes (including slot content) → info. */
   stored: ReadonlyMap<string, StoredInfo>;
-  /** id board breakpoint tersimpan → node board-nya (metadata `breakpoint`). */
+  /** stored breakpoint board id → its board node (`breakpoint` metadata). */
   breakpoints: ReadonlyMap<string, Raw>;
 };
 
@@ -206,7 +206,7 @@ export function overrideSummary(instance: Raw, nameOf: (key: string) => string |
   return { count, text };
 }
 
-/** Reset all: buang seluruh peta override instance (invers core memulihkannya utuh). */
+/** Reset all: drop the whole instance override map (the core inverse restores it intact). */
 export const resetAllOps = (instanceId: string): DocOp[] => [{ op: 'update', id: instanceId, patch: { overrides: null } }];
 
 /** `N instance(s)` for Assets meta and the master header. */

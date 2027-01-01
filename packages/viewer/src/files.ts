@@ -73,7 +73,7 @@ export const SETTINGS_HASH = '#/settings';
 export const CONNECTIONS_HASH = '#/settings/connections';
 /** Hash of Settings → Updates (only meaningful in the desktop app). */
 export const UPDATES_HASH = '#/settings/updates';
-/** Hash Settings → Changelog (spec-changelog-screen); `?channel=nightly|stable` membuka tab tertentu. */
+/** Settings → Changelog hash (spec-changelog-screen); `?channel=nightly|stable` opens a given tab. */
 export const CHANGELOG_HASH = '#/settings/changelog';
 
 /**
@@ -121,7 +121,7 @@ export function parseRoute(hash: string): Route {
     try {
       return { name: 'viewer', slug: decodeURIComponent(m[1]!) };
     } catch {
-      // hash rusak → dashboard
+      // broken hash → dashboard
     }
   }
   const p = /^#\/p\/([^/?#]+)\/?(?:\?(.*))?$/.exec(hash);
@@ -130,7 +130,7 @@ export function parseRoute(hash: string): Route {
       const flow = new URLSearchParams(p[2] ?? '').get('f') ?? undefined;
       return { name: 'present', slug: decodeURIComponent(p[1]!), ...(flow ? { flow } : {}) };
     } catch {
-      // hash rusak → dashboard
+      // broken hash → dashboard
     }
   }
   return { name: 'recents' };
@@ -232,7 +232,7 @@ export const byEdited = <T extends { slug: string; name?: string; updatedAt: str
 
 export const sortDocs = <T extends { slug: string; name?: string; updatedAt: string }>(docs: readonly T[], key: SortKey): T[] => (key === 'name' ? byName(docs) : byEdited(docs));
 
-// ---- Pesan error kelola file ----
+// ---- File management error messages ----
 
 export type FileOp = 'load' | 'create' | 'rename' | 'duplicate' | 'archive' | 'unarchive' | 'delete' | 'move' | 'folder' | 'copy' | 'leave';
 

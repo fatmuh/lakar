@@ -260,7 +260,7 @@ export function ColorPickerBody({ value, onChange }: { value: string | undefined
   );
 }
 
-/** Color picker mengambang (swatch tunggal): FloatingPanel + ColorPickerBody. */
+/** Floating color picker (single swatch): FloatingPanel + ColorPickerBody. */
 export function ColorPicker({ anchor, value, onChange, onClose, label = 'Color picker' }: { anchor: HTMLElement; value: string | undefined; onChange: (hex: string) => void; onClose: () => void; label?: string }) {
   return (
     <FloatingPanel anchor={anchor} label={label} onClose={onClose}>

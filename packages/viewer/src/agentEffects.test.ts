@@ -33,7 +33,7 @@ const T0 = Date.parse('2026-11-23T10:00:00.000Z');
 const iso = (ms: number) => new Date(ms).toISOString();
 
 describe('agent identity and color', () => {
-  it('whoOf: agent mendahului client; harnessLabel mengenal harness umum', () => {
+  it('whoOf: agent comes before client; harnessLabel knows the common harnesses', () => {
     expect(whoOf({ client: 'lakar-mcp', agent: 'claude-code' })).toBe('claude-code');
     expect(whoOf({ client: 'lakar-mcp' })).toBe('lakar-mcp');
     expect(harnessLabel(whoOf({ client: 'lakar-mcp', agent: 'claude-code' }))).toBe('Claude Code');
@@ -245,7 +245,7 @@ describe('colors are shared among Live sessions only', () => {
 
 // ---- spec-progressive-live-build ----
 
-/** Pohon uji: id + anak. */
+/** Test tree: id + children. */
 type Tree = { id: string; children: Tree[] };
 const t = (id: string, ...children: Tree[]): Tree => ({ id, children });
 const leaf = (id: string) => t(id);
@@ -258,14 +258,14 @@ const pick = (roots: Tree[], opts?: Parameters<typeof revealUnits>[3]) => {
 /** Small landing board: Page → navbar (logo, 3 links, 2 buttons) + hero (text + CTA, 3 row mockup). */
 function landing(): Tree {
   const btn = (id: string) => t(id, leaf(`${id}/label`));
-  const row = (id: string) => t(id, leaf(`${id}/ikon`), leaf(`${id}/teks`), leaf(`${id}/status`));
+  const row = (id: string) => t(id, leaf(`${id}/icon`), leaf(`${id}/text`), leaf(`${id}/status`));
   const nav = t('nav', t('logo', leaf('mark'), leaf('word')), t('links', leaf('l1'), leaf('l2'), leaf('l3')), t('act', btn('b1'), btn('b2')));
   const copy = t('copy', leaf('over'), leaf('h1'), leaf('sub'), t('cta', btn('c1'), btn('c2')), leaf('penguat'));
   const mock = t('mock', t('head', leaf('judul'), leaf('meta')), t('rows', row('r1'), row('r2'), row('r3')));
   return t('board', t('page', nav, t('hero', copy, mock)));
 }
 
-describe('reveal bertahap: pilihan unit', () => {
+describe('progressive reveal: unit selection', () => {
   it('a new board is split into blocks in document order (top → bottom); split containers become shells', () => {
     const { units, shells } = pick([landing()]);
     expect(units.length).toBeGreaterThan(5);
@@ -313,7 +313,7 @@ describe('reveal bertahap: pilihan unit', () => {
   });
 });
 
-describe('reveal bertahap: jadwal', () => {
+describe('progressive reveal: schedule', () => {
   it('60ms delay for few units; compressed so the total ≤ limit; one unit has no delay', () => {
     expect(revealSchedule(0).total).toBe(0);
     expect(revealSchedule(1)).toEqual({ step: 0, duration: REVEAL_MS, total: REVEAL_MS });

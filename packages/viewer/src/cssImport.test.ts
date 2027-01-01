@@ -79,7 +79,7 @@ describe('importPlan', () => {
 });
 
 // spec-design-batch item 1 (design o5ewg): "not CSS" state, skipped entry line numbers, toast labels.
-describe('state dialog impor & label toast (desain o5ewg)', () => {
+describe('import dialog states & toast labels (design o5ewg)', () => {
   it('JSON or text without rule blocks → notCss, no ops and no rows', () => {
     for (const text of ['{"colors": {"bg": {"$value": "#fff"}}}', '[1, 2]', 'just some words', '--brand: #f97316;']) {
       const p = importPlan(doc(), text);

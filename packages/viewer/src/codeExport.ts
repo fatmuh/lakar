@@ -58,7 +58,7 @@ export function fileIcon(path: string): FileIconName {
   return 'fileCode';
 }
 
-/** Meta tab pratinjau ("TSX · Tailwind v4", "CSS Modules", …). */
+/** Preview tab meta ("TSX · Tailwind v4", "CSS Modules", …). */
 export function fileMeta(path: string, target: CodegenTarget): string {
   if (path === 'tokens.css') return 'CSS variables';
   if (path === 'fonts.css') return 'Font files';

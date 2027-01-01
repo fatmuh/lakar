@@ -50,10 +50,10 @@ export function evalMath(text: string): number | undefined {
     const t = toks[i++];
     if (t === '(') {
       const v = expr();
-      if (toks[i++] !== ')') throw new Error('kurung');
+      if (toks[i++] !== ')') throw new Error('parenthesis');
       return v;
     }
-    if (t === undefined || !/^(\d+\.?\d*|\.\d+)$/.test(t)) throw new Error('angka');
+    if (t === undefined || !/^(\d+\.?\d*|\.\d+)$/.test(t)) throw new Error('number');
     return Number(t);
   };
   try {
@@ -164,7 +164,7 @@ export function formatPadding(v: unknown): string {
 
 export type ShadowSpec = { type: 'drop' | 'inner'; x: number; y: number; blur: number; spread?: number };
 
-/** `[drop|inner] x y blur [spread]` → bagian geometri shadow; blur negatif/tak valid → undefined. */
+/** `[drop|inner] x y blur [spread]` → geometry part of the shadow; negative/invalid blur → undefined. */
 export function parseShadow(text: string, fallbackType: 'drop' | 'inner' = 'drop'): ShadowSpec | undefined {
   const parts = text.trim().split(/[\s,]+/).filter(Boolean);
   let type = fallbackType;

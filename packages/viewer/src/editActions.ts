@@ -13,7 +13,7 @@ export type AlignAction = 'align-left' | 'align-center' | 'align-right' | 'align
 export type DistributeAction = 'distribute-h' | 'distribute-v';
 /** Component actions (components epic story 4): make the selection a master, and detach instances. */
 export type ComponentAction = 'create-component' | 'detach';
-/** Status layer paritas Figma (v20): Show/Hide ⇧⌘H, Lock/Unlock ⇧⌘L, Flip horizontal ⇧H / vertical ⇧V. */
+/** Figma parity layer status (v20): Show/Hide ⇧⌘H, Lock/Unlock ⇧⌘L, Flip horizontal ⇧H / vertical ⇧V. */
 export type LayerStateAction = 'hide' | 'lock' | 'flip-h' | 'flip-v';
 export const LAYER_STATE_ACTIONS: readonly LayerStateAction[] = ['hide', 'lock', 'flip-h', 'flip-v'];
 /**
@@ -706,7 +706,7 @@ export function shortcutAction(e: ShortcutKey, { mac = IS_MAC }: { mac?: boolean
     if (e.code === 'BracketRight' || e.code === 'BracketLeft') return { action: e.code === 'BracketRight' ? (e.shiftKey ? 'front' : 'forward') : e.shiftKey ? 'back' : 'backward' };
     if (e.key === 'Backspace') return { action: 'ungroup' };
     if (e.shiftKey) {
-      // Ctrl/⌘+Shift+V paste over selection, Ctrl/⌘+Shift+R paste to replace (paritas Figma).
+      // Ctrl/⌘+Shift+V paste over selection, Ctrl/⌘+Shift+R paste to replace (Figma parity).
       if (e.code === 'KeyV') return { pasteOver: true };
       if (e.code === 'KeyR') return { pasteReplace: true };
       if (e.code === 'KeyH') return { action: 'hide' };
@@ -728,7 +728,7 @@ export function shortcutAction(e: ShortcutKey, { mac = IS_MAC }: { mac?: boolean
   if (e.altKey && !mod) {
     if (e.code === 'Comma' || e.code === 'Period') return { textStyle: `${e.shiftKey ? 'leading' : 'spacing'}${e.code === 'Comma' ? '-' : '+'}` };
     if (e.shiftKey && e.code === 'KeyA') return { action: 'unlayout' };
-    // Alt+panah: resize 1px (Shift 10px) — →/↓ membesar, ←/↑ mengecil (paritas Figma).
+    // Alt+arrow: resize 1px (Shift 10px) — →/↓ grows, ←/↑ shrinks (Figma parity).
     const rs = ARROWS[e.key];
     if (rs) return { resize: [rs[0] * (e.shiftKey ? 10 : 1), rs[1] * (e.shiftKey ? 10 : 1)] };
     const a = (e.shiftKey ? DISTRIBUTE_CODES : ALIGN_CODES)[e.code];
@@ -792,7 +792,7 @@ export function viewShortcut(e: ShortcutKey): { view: ViewKey; tab?: number } | 
   return undefined;
 }
 
-// --- Seleksi navigasi (paritas Figma) ---
+// --- Navigation selection (Figma parity) ---
 
 /** Ctrl+Shift+A: invert the selection within `selectAllIds` scope (siblings of the primary board / boards when nothing is selected). */
 export function selectInverseIds(scene: readonly GeoNode[], ids: readonly string[]): string[] {

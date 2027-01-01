@@ -36,7 +36,7 @@ describe('createWebSignInBackend', () => {
     await expect(backend.sendEmail('a@b.co', 'otp')).rejects.toMatchObject({ code: 'RATE_LIMITED', message: 'RATE_LIMITED', hint: '', status: 429 });
   });
 
-  it('respons non-JSON → ApiError HTTP_ERROR "HTTP <status>"', async () => {
+  it('non-JSON response → ApiError HTTP_ERROR "HTTP <status>"', async () => {
     const { backend } = setup(() => new Response('<html>bad gateway</html>', { status: 502 }));
     await expect(backend.sendEmail('a@b.co', 'otp')).rejects.toMatchObject({ code: 'HTTP_ERROR', message: 'HTTP 502', status: 502 });
   });

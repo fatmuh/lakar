@@ -45,7 +45,7 @@ describe('LoginApp — login', () => {
     expect(document.body.textContent).not.toContain('Your files stay on this device');
   });
 
-  it('klien pihak ketiga → tagline "Sign in to connect {clientName}…"', () => {
+  it('third-party client → tagline "Sign in to connect {clientName}…"', () => {
     renderLogin({ clientName: 'Claude', firstParty: false });
     expect(document.body.textContent).toContain('Sign in to connect Claude to your Lakar account.');
   });
@@ -84,7 +84,7 @@ describe('LoginApp — login', () => {
     expect(dom().daemon.find('POST', '/oauth/login/email')).toHaveLength(1);
   });
 
-  it('Email me a link instead → method link → layar link', async () => {
+  it('Email me a link instead → method link → link screen', async () => {
     dom().daemon.on('POST', '/oauth/login/email', () => ({ sent: true }));
     const { user } = renderLogin();
     await user.type(screen.getByPlaceholderText('you@example.com'), 'ana@studio.id');
@@ -93,7 +93,7 @@ describe('LoginApp — login', () => {
     expect(dom().daemon.find('POST', '/oauth/login/email')[0]!.body).toMatchObject({ method: 'link' });
   });
 
-  it('400 SCHEMA_INVALID email / 429 RATE_LIMITED / jaringan putus → copy gate', async () => {
+  it('400 SCHEMA_INVALID email / 429 RATE_LIMITED / network down → gate copy', async () => {
     dom().daemon.on('POST', '/oauth/login/email', () => {
       throw fail('SCHEMA_INVALID', 400, 'email must be a valid address');
     });

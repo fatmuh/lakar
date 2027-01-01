@@ -204,7 +204,7 @@ type Ctx = {
 const PENDING_MAX_MS = 3000;
 
 // ---------------------------------------------------------------------------
-// Komponen dasar (Section 00 DESIGN PANEL)
+// Basic components (Section 00 DESIGN PANEL)
 // ---------------------------------------------------------------------------
 
 function TokenChip({ name, onClick, disabled }: { name: string; onClick: () => void; disabled: boolean }) {
@@ -1028,7 +1028,7 @@ const fillCss = (f: FillLike) => gradientLayerCss(f as never) ?? 'repeating-coni
 const FILL_LABEL: Record<string, string> = { linear: 'Linear gradient', radial: 'Radial gradient', conic: 'Conic gradient', noise: 'Noise', mesh: 'Mesh gradient', image: 'Image' };
 
 // ---------------------------------------------------------------------------
-// Kelompok
+// Groups
 // ---------------------------------------------------------------------------
 
 /**
@@ -2092,7 +2092,7 @@ function StrokeGroup({ targets, ctx }: { targets: DesignTarget[]; ctx: Ctx }) {
   );
 }
 
-/** Blok lanjutan stroke path (desain E3): select Cap/Join, field Dash (ikon ellipsis) + Miter, strip pratinjau dash. */
+/** Extra stroke block for paths (design E3): Cap/Join selects, Dash field (ellipsis icon) + Miter, dash preview strip. */
 function StrokeAdvanced({ targets, ctx, disabled }: { targets: DesignTarget[]; ctx: Ctx; disabled: boolean }) {
   const cap = readField(targets, (n) => vectorValue(n, 'strokeLinecap'));
   const join = readField(targets, (n) => vectorValue(n, 'strokeLinejoin'));
@@ -2608,7 +2608,7 @@ export type DesignPanelProps = {
 /** Component info of the primary node for the panel (computed by Viewer from the stored document). */
 export type ComponentPanel =
   | { kind: 'master'; instances: number; model?: MasterModel | undefined; onSelectInstances?: (() => void) | undefined }
-  /** Beberapa instance terpilih (spec-swap-instance): tukar komponennya sekaligus. */
+  /** Several instances selected (spec-swap-instance): swap their component at once. */
   | { kind: 'instances'; masterName: string; onSwap: (anchor: HTMLElement) => void; onSelectInstances: () => void }
   | {
       kind: 'instance';

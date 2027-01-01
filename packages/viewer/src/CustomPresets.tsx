@@ -57,7 +57,7 @@ function SizeField({ label, value, onChange, invalid, autoFocus }: { label: 'W' 
   );
 }
 
-/** Dialog "Custom size" (desain c5NBC kartu c): Name opsional, W/H, Swap, Save to presets, Cancel / Add frame. */
+/** "Custom size" dialog (design c5NBC card c): optional Name, W/H, Swap, Save to presets, Cancel / Add frame. */
 export function CustomSizeDialog({ initial, onAdd, onClose }: { initial: CustomPreset | undefined; onAdd: (p: CustomPreset, save: boolean) => void; onClose: () => void }) {
   const [name, setName] = useState(initial?.name ?? '');
   const [w, setW] = useState(String(initial?.width ?? FALLBACK.width));

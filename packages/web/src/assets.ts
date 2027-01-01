@@ -181,5 +181,5 @@ export class WebAssets {
   }
 }
 
-/** URL pratinjau ikon statis web client (pengganti `/viewer/icons/:lib/:icon` daemon). */
+/** Static icon preview URL of the web client (replaces the daemon's `/viewer/icons/:lib/:icon`). */
 export const webIconPreviewUrl = (lib: string, icon: string) => `/icons/svg/${encodeURIComponent(lib)}/${encodeURIComponent(icon)}.svg`;

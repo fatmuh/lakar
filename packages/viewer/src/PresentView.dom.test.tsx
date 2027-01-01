@@ -82,7 +82,7 @@ async function present(doc = makeDoc()) {
   return { open };
 }
 
-describe('PresentView — trigger interaksi', () => {
+describe('PresentView — interaction triggers', () => {
   it('tap: clicking a node navigates to the target board', async () => {
     await present();
     fireEvent.click(await el('TapNode1'));

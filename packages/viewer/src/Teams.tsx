@@ -554,7 +554,7 @@ export function TeamPage({ id, docs }: { id: string; docs: readonly DocSummary[]
   );
 }
 
-// ---- Anggota + undangan ----
+// ---- Members + invitations ----
 
 const INVITE_TEXT: Record<TeamInviteRole, { label: string; desc: string }> = {
   editor: { label: 'can edit', desc: 'Edit, add and rename team files.' },

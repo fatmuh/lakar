@@ -9,7 +9,7 @@ import { useSignInFlow, type CloudSignIn, type SignInFlowOptions } from './signi
 export type { CloudSignIn, SignInPhase, SignInResult } from './signin/useSignInFlow';
 
 export type CloudSignInOptions = SignInFlowOptions & {
-  /** Backend sign-in (default daemon lokal). */
+  /** Sign-in backend (default: local daemon). */
   backend?: SignInBackend;
 };
 

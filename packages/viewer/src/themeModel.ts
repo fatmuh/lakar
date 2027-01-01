@@ -269,7 +269,7 @@ export function renameModeOps(doc: ThemeDoc, from: string, text: string): Built 
   return { ops, label: `Rename mode ${from} to ${to}` };
 }
 
-/** Mode efektif gabungan board terpilih (`themeMode` ?? mode pertama); undefined = campuran. */
+/** Effective mode shared by the selected boards (`themeMode` ?? first mode); undefined = mixed. */
 export function readThemeMode(targets: readonly DesignTarget[], modes: readonly string[]): string | undefined {
   const set = new Set(targets.map((t) => (typeof t.stored.themeMode === 'string' ? t.stored.themeMode : modes[0])));
   return set.size === 1 ? [...set][0] : undefined;
@@ -279,5 +279,5 @@ export function readThemeMode(targets: readonly DesignTarget[], modes: readonly 
 export const themeModeOps = (targets: readonly DesignTarget[], mode: string, modes: readonly string[]): DocOp[] =>
   opsFor(targets, () => ({ themeMode: mode === modes[0] ? null : mode }));
 
-/** Ikon segmen mode: light → sun, dark → moon, lainnya → contrast. */
+/** Mode segment icon: light → sun, dark → moon, others → contrast. */
 export const modeIcon = (m: string): ThemeIcon => (m === 'light' ? 'sun' : m === 'dark' ? 'moon' : 'contrast');

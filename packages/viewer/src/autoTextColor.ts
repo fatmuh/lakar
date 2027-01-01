@@ -15,7 +15,7 @@ export function parseRgb(css: string): [number, number, number, number] | undefi
   return [Number(m[1]), Number(m[2]), Number(m[3]), a];
 }
 
-/** Luminans relatif WCAG (0 = hitam, 1 = putih). */
+/** WCAG relative luminance (0 = black, 1 = white). */
 export function luminance([r, g, b]: readonly number[]): number {
   const ch = (v: number) => {
     const c = v / 255;

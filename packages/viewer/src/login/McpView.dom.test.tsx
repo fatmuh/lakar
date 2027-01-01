@@ -43,7 +43,7 @@ describe('McpView', () => {
     expect(screen.getByRole('link', { name: 'Open Lakar' })).not.toHaveAttribute('target');
   });
 
-  it('tab ber-ARIA: roving tabindex, aria-controls menunjuk panel, panel aria-labelledby tab', () => {
+  it('ARIA tabs: roving tabindex, aria-controls points at the panel, panel aria-labelledby the tab', () => {
     renderMcp();
     for (const t of screen.getAllByRole('tab')) {
       const selected = t.getAttribute('aria-selected') === 'true';

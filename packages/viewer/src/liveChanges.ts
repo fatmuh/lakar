@@ -122,7 +122,7 @@ export function lastAgentLabel(views: readonly SessionView[], since = -Infinity)
   return best?.label;
 }
 
-/** Kegagalan permintaan undo/redo: `transient` = offline/5xx (entri dikembalikan); `message` = pesan error daemon. */
+/** Undo/redo request failure: `transient` = offline/5xx (the entry comes back); `message` = the daemon's error message. */
 export type StepFailure = { transient: boolean; message?: string | undefined };
 
 /**

@@ -240,7 +240,7 @@ describe('App — workspace cloud', () => {
   });
 });
 
-describe('App — reporter fokus (PUT /viewer/focus)', () => {
+describe('App — focus reporter (PUT /viewer/focus)', () => {
   it('reports null on the Dashboard, the slug when a document opens, and again after the stream reconnects', async () => {
     daemon();
     location.hash = '#/';

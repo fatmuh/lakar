@@ -43,7 +43,7 @@ it('normalizeAppUrl', () => {
   for (const raw of ['', 'foo', 'file:///etc/passwd', 'javascript:alert(1)', 'http://u:p@localhost:4000', 'ftp://a.example']) expect(normalizeAppUrl(raw), raw).toBeUndefined();
 });
 
-describe('bingkai', () => {
+describe('frame', () => {
   it('an address not yet allowed is not touched until Load app; the permission is remembered', async () => {
     const { user, unmount } = canvas();
     expect(await screen.findByText('Load localhost:4000?')).toBeInTheDocument();
@@ -154,7 +154,7 @@ describe('bingkai', () => {
   });
 });
 
-describe('skrip sambungan (spec-app-bridge)', () => {
+describe('bridge script (spec-app-bridge)', () => {
   const say = (data: object) => act(() => void window.dispatchEvent(new MessageEvent('message', { data, source: frame()!.contentWindow })));
   const open = async (over: Partial<Props> = {}) => {
     allowApp(URL_);

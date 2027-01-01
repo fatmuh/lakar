@@ -4,7 +4,7 @@ import { slugify as daemonSlugify, withSuffix as daemonWithSuffix } from '../../
 import { byEdited, byName, cloudDocLink, CONNECTIONS_HASH, docHash, docLink, joinLink, localJoinLink, fileErrorText, folderHash, folderMeta, inFolder, parseRoute, parseSort, presentHash, previewSlug, searchDocs, SETTINGS_HASH, slugify, sortDocs, UPDATES_HASH, validSize, withSuffix, wrapIndex } from './files.ts';
 import { parseInvite } from './inviteLink.ts';
 
-describe('slugify (pratinjau = daemon)', () => {
+describe('slugify (preview = daemon)', () => {
   const names = ['My Landing', '  Café — Menu 2  ', '--a__b--', '!!!', '', 'Ünïcödé Ñame', 'x'.repeat(80), `a${'-'.repeat(70)}b`, 'Landing 2026 / v2'];
   it.each(names)('%j', (name) => {
     expect(slugify(name)).toBe(daemonSlugify(name));
@@ -28,7 +28,7 @@ describe('previewSlug', () => {
 });
 
 describe('validSize', () => {
-  it('bilangan bulat 1..10000', () => {
+  it('integers 1..10000', () => {
     expect([1, 10000, 375].every(validSize)).toBe(true);
     expect([0, 10001, 1.5, Number.NaN, -3].some(validSize)).toBe(false);
   });
@@ -68,7 +68,7 @@ describe('parseRoute', () => {
   ])('%j', (hash, route) => {
     expect(parseRoute(hash)).toEqual(route);
   });
-  it('konstanta hash Settings', () => {
+  it('Settings hash constants', () => {
     expect(parseRoute(SETTINGS_HASH)).toEqual({ name: 'settings' });
     expect(parseRoute('#/join?server=wss%3A%2F%2Fsync.lakar.dev&token=tok&name=Rimbun%20Kopi')).toEqual({ name: 'join', server: 'wss://sync.lakar.dev', token: 'tok', title: 'Rimbun Kopi' });
     expect(parseRoute('#/join?server=wss%3A%2F%2Fsync.lakar.dev&token=tok&name=%20')).toEqual({ name: 'join', server: 'wss://sync.lakar.dev', token: 'tok' });
@@ -114,7 +114,7 @@ describe('docLink / byName', () => {
     expect(typeof location).toBe('undefined');
     expect(localJoinLink('wss://s', 't')).toBe('http://127.0.0.1:7466/app/#/join?server=wss%3A%2F%2Fs&token=t');
   });
-  it('joinLink: room Lakar Cloud → link web app.lakar.dev; server self-host → link lokal', () => {
+  it('joinLink: Lakar Cloud room → app.lakar.dev web link; self-hosted server → local link', () => {
     expect(joinLink('wss://sync.lakar.dev', 'AbC_12-x', 'My Landing Page')).toBe('https://app.lakar.dev/r/My-Landing-Page#t=AbC_12-x');
     expect(joinLink('https://sync.lakar.dev', 'AbC_12-x')).toBe('https://app.lakar.dev/r/#t=AbC_12-x');
     expect(joinLink('wss://sync.example.com', 'tok', 'X')).toMatch(/\/app\/#\/join\?server=wss%3A%2F%2Fsync\.example\.com&token=tok$/);
@@ -136,7 +136,7 @@ describe('searchDocs', () => {
     expect(searchDocs(docs, '   ')).toEqual([]);
     expect(searchDocs(docs, 'pricing')).toEqual([]);
   });
-  it('maksimal `limit` (default 8)', () => {
+  it('at most `limit` (default 8)', () => {
     const many = Array.from({ length: 12 }, (_, i) => ({ slug: `file-${i}` }));
     expect(searchDocs(many, 'file')).toHaveLength(8);
     expect(searchDocs(many, 'file', 3).map((d) => d.slug)).toEqual(['file-0', 'file-1', 'file-2']);

@@ -14,7 +14,7 @@ const OUT_DIR = 'dist-login';
 /** The Fontsource package `files/` folder (same pattern as packages/web/scripts/build-assets.mjs). */
 const fontsourceFiles = (id: string) => join(dirname(fileURLToPath(import.meta.resolve(`@fontsource/${id}/unicode.json`))), 'files');
 
-/** `dist-login/login.html` → `dist-login/index.html` (server menyajikan `index.html`). */
+/** `dist-login/login.html` → `dist-login/index.html` (the server serves `index.html`). */
 function renameHtml(): Plugin {
   return {
     name: 'lakar-login-rename-html',

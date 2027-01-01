@@ -35,7 +35,7 @@ function panel(targets: DesignTarget[], editable = true, extra: Partial<DesignPa
   return onCommit;
 }
 
-describe('DesignPanel — struktur seksi (spec-design-panel-figma)', () => {
+describe('DesignPanel — section structure (spec-design-panel-figma)', () => {
   it('frame: title order Position → Auto layout → Appearance → Fill → Stroke → Effects → Animation, then Theme/Export/Code', () => {
     panel([t('a', {})], true, { onExportCode: vi.fn() });
     const headings = screen.getAllByRole('heading').map((h) => h.textContent);
@@ -195,7 +195,7 @@ describe('DesignPanel — Auto layout', () => {
     await waitFor(() => expect(onCommit).toHaveBeenCalledWith([{ op: 'update', id: 'a', patch: { rowGap: 20 } }], 'Change row gap'));
   });
 
-  it('field Pad H/V menulis kedua sisi sumbu (normalisasi tuple)', async () => {
+  it('Pad H/V field writes both sides of the axis (tuple normalization)', async () => {
     const onCommit = panel([t('a', { layout: 'column', padding: [4, 8] })]);
     const padH = screen.getByLabelText('Horizontal padding') as HTMLInputElement;
     expect(padH.value).toBe('8');
@@ -399,7 +399,7 @@ describe('DesignPanel — number fields like Figma', () => {
     await waitFor(() => expect(lastPatch(onCommit)).toMatchObject({ x: 11 }));
   });
 
-  it('Shift+↓ menurunkan 10', async () => {
+  it('Shift+↓ decreases by 10', async () => {
     const onCommit = panel([target()]);
     const w = screen.getByLabelText('W');
     w.focus();

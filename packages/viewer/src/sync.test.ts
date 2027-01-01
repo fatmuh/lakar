@@ -119,7 +119,7 @@ function fakeEventSource() {
 }
 
 describe('stream: event change', () => {
-  it('connectActivity meneruskan frame `change`', () => {
+  it('connectActivity forwards `change` frames', () => {
     const { FakeES, instances } = fakeEventSource();
     const got: unknown[] = [];
     const stop = connectActivity({ onHello: () => {}, onEvent: (e) => got.push(e), onConnection: () => {} }, { EventSource: FakeES });
@@ -227,7 +227,7 @@ describe('api: sync between windows', () => {
       if (r.path === '/sessions') return ok({ sessionId: 's1' });
       if (r.path === '/docs/open') return ok({ docId: 'Dddddddd', slug: 'a', rev: 1, created: false });
       if (r.path === '/screenshot') return ok({ boardId: 'A', width: 1, height: 1, mimeType: 'image/png', png: PNG });
-      throw new Error(`tak terduga ${r.path}`);
+      throw new Error(`unexpected ${r.path}`);
     });
     const { api } = await freshApi();
     const changed = vi.fn();
@@ -261,7 +261,7 @@ describe('api: cache memory limits', () => {
       if (r.path === '/sessions') return ok({ sessionId: 's1' });
       if (r.path === '/docs/open') return ok({ docId: 'Dddddddd', slug: 'a', rev, created: false });
       if (r.path === '/screenshot') return ok({ boardId: 'A', width: 1, height: 1, mimeType: 'image/png', png: PNG });
-      throw new Error(`tak terduga ${r.path}`);
+      throw new Error(`unexpected ${r.path}`);
     });
     const { api, REVOKE_DELAY_MS } = await freshApi();
     const s1 = await api.screenshot('a', 1, 'A');
@@ -279,7 +279,7 @@ describe('api: cache memory limits', () => {
       const m = /^\/viewer\/docs\/a\/revs\/(\d+)(\/screenshot)?$/.exec(r.path);
       if (m && m[2]) return ok({ boardId: body.boardId, width: 1, height: 1, mimeType: 'image/png', png: PNG });
       if (m) return ok({ doc: { id: 'Dddddddd', rev: Number(m[1]), pages: [] } });
-      throw new Error(`tak terduga ${r.path}`);
+      throw new Error(`unexpected ${r.path}`);
     });
     const { api, REV_SHOTS_MAX, REV_DOCS_MAX, REVOKE_DELAY_MS } = await freshApi();
     const first = await api.revScreenshot('a', 1, 'B');
@@ -300,7 +300,7 @@ describe('api: cache memory limits', () => {
     const revoked = stubBlobUrls();
     stubFetch((r, body) => {
       if (r.path === '/viewer/docs/a/revs/2/screenshot') return ok({ boardId: body.boardId, width: 1, height: 1, mimeType: 'image/png', png: PNG });
-      throw new Error(`tak terduga ${r.path}`);
+      throw new Error(`unexpected ${r.path}`);
     });
     const { api, REVOKE_DELAY_MS } = await freshApi();
     const shot = await api.revScreenshot('a', 2, 'B');

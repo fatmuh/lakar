@@ -41,7 +41,7 @@ export function zipFiles(entries: readonly ZipEntry[]): Uint8Array<ArrayBuffer> 
     const local = new Uint8Array(30 + name.length);
     const lv = new DataView(local.buffer);
     lv.setUint32(0, 0x04034b50, true);
-    lv.setUint16(4, 20, true); // versi minimum
+    lv.setUint16(4, 20, true); // minimum version
     lv.setUint16(6, 0x0800, true); // UTF-8 name
     lv.setUint16(8, 0, true); // store
     lv.setUint16(10, DOS_TIME, true);
@@ -67,7 +67,7 @@ export function zipFiles(entries: readonly ZipEntry[]): Uint8Array<ArrayBuffer> 
     cv.setUint32(20, data.length, true);
     cv.setUint32(24, data.length, true);
     cv.setUint16(28, name.length, true);
-    // extra, komentar, disk, atribut internal/eksternal = 0
+    // extra, comment, disk, internal/external attributes = 0
     cv.setUint32(42, offset, true);
     cen.set(name, 46);
     central.push(cen);

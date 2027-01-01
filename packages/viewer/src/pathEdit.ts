@@ -71,7 +71,7 @@ export function modelFromD(d: string): PathModel {
         break;
       }
       case 'Q': {
-        // Elevasi derajat eksak: C1 = P0 + ⅔(Q − P0), C2 = P + ⅔(Q − P).
+        // Exact degree elevation: C1 = P0 + ⅔(Q − P0), C2 = P + ⅔(Q − P).
         const c = ensure();
         const p0 = last();
         const q = { x: s.args[0], y: s.args[1] };
@@ -97,7 +97,7 @@ export function modelFromD(d: string): PathModel {
   return out;
 }
 
-/** Model → segmen absolut. */
+/** Model → absolute segments. */
 export function modelSegs(m: PathModel): PathSeg[] {
   const out: PathSeg[] = [];
   for (const s of m) {

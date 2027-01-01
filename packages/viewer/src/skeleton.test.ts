@@ -63,7 +63,7 @@ describe('filledSince', () => {
   });
 });
 
-describe('Follow berirama (regionInView, regionTouchesView, followWait)', () => {
+describe('paced Follow (regionInView, regionTouchesView, followWait)', () => {
   const cam = { x: 0, y: 0, z: 1 };
   it('a small block must be fully visible; a tall block needs ≥ 40% of the viewport; width needs 80%', () => {
     expect(regionInView({ x: 0, y: 100, width: 400, height: 60 }, cam, 800, 600)).toBe(true);
@@ -73,11 +73,11 @@ describe('Follow berirama (regionInView, regionTouchesView, followWait)', () => 
     expect(regionInView({ x: -100, y: 100, width: 1440, height: 200 }, cam, 800, 600)).toBe(true);
     expect(regionInView({ x: -900, y: 100, width: 1440, height: 200 }, cam, 800, 600)).toBe(false);
   });
-  it('board beririsan viewport', () => {
+  it('board intersects the viewport', () => {
     expect(regionTouchesView({ x: 0, y: 500, width: 400, height: 2000 }, cam, 800, 600)).toBe(true);
     expect(regionTouchesView({ x: 0, y: 700, width: 400, height: 2000 }, cam, 800, 600)).toBe(false);
   });
-  it('geseran berjarak ≥ FOLLOW_SETTLE_MS', () => {
+  it('moves spaced ≥ FOLLOW_SETTLE_MS', () => {
     expect(followWait(undefined, 5000)).toBe(0);
     expect(followWait(5000, 5400)).toBe(FOLLOW_SETTLE_MS - 400);
     expect(followWait(5000, 5000 + FOLLOW_SETTLE_MS + 1)).toBe(0);

@@ -344,7 +344,7 @@ export function propValue(p: ComponentProp, given: Record<string, unknown>): str
   return ok ? (g as string | boolean) : p.default;
 }
 
-/** Model Properties/Slots grup Instance. */
+/** Properties/Slots model of the Instance group. */
 export function instanceModel(doc: LakarDocument, info: ComponentInfo, instanceId: string): InstanceModel | undefined {
   const inst = info.instances.get(instanceId);
   const masterId = inst?.componentId as string | undefined;

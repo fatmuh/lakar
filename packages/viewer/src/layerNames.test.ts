@@ -10,7 +10,7 @@ const doc = (names: string[]) => ({
   ],
 });
 
-describe('penamaan layer bawaan (paritas Figma)', () => {
+describe('default layer naming (Figma parity)', () => {
   it('next number = largest "Base N" in the whole document + 1; manual names do not count', () => {
     expect(nextLayerName(doc([]), 'Ellipse')).toBe('Ellipse 1');
     expect(nextLayerName(doc(['Rectangle 2', 'Rectangle', 'Rectangle x', 'My Rectangle 9']), 'Rectangle')).toBe('Rectangle 8');

@@ -144,7 +144,7 @@ describe('ShareDialog — sign-in CTA', () => {
 
   const authStatus = (status: () => unknown) => dom().daemon.on('GET', '/viewer/auth/status', status);
   /** The share list is rejected by the service for credentials — what triggers the `signin` phase when signed out. */
-  const AUTH_FAIL = () => fail('EXPORT_FAILED', 502, 'service share menolak GET /api/shares: HTTP 401 — periksa LAKAR_CLOUD_KEY');
+  const AUTH_FAIL = () => fail('EXPORT_FAILED', 502, 'share service rejected GET /api/shares: HTTP 401 — check LAKAR_CLOUD_KEY');
   /** Fake blank window for `window.open('about:blank')` — the OAuth URL is filled in after the fetch. */
   const popup = () => {
     const w = { location: { href: '' }, close: vi.fn() };
@@ -209,7 +209,7 @@ describe('ShareDialog — sign-in CTA', () => {
     expect(dom().daemon.find('POST', '/viewer/auth/start')).toHaveLength(0);
   });
 
-  it('>1 provider OAuth → CTA membuka chooser inline (Continue with Google/GitHub)', async () => {
+  it('>1 OAuth provider → the CTA opens the inline chooser (Continue with Google/GitHub)', async () => {
     dom().daemon.on('GET', `/viewer/docs/${SLUG}/shares`, () => {
       throw AUTH_FAIL();
     });

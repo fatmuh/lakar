@@ -8,7 +8,7 @@ import { Icon, type IconName } from './icons';
 
 const MENU_ICON: Record<InsertKind, IconName> = { frame: 'frame', rect: 'square', ellipse: 'circle', text: 'text', image: 'image', icon: 'shapes' };
 
-type ImportActions = { /** Diberikan → "Import page from URL…" (epic adopsi open-pencil story 8). */ onImportUrl?: (() => void) | undefined; /** Diberikan → "Capture from your browser…" (spec-browser-capture). */ onCapture?: (() => void) | undefined };
+type ImportActions = { /** When given → "Import page from URL…" (epic adopsi open-pencil story 8). */ onImportUrl?: (() => void) | undefined; /** When given → "Capture from your browser…" (spec-browser-capture). */ onCapture?: (() => void) | undefined };
 
 /** Import items, the same in the "+" menu and the Import button. */
 function importItems({ onImportUrl, onCapture }: ImportActions, close: () => void): Item[] {
@@ -43,7 +43,7 @@ export function ImportButton({ disabled, disabledReason, ...actions }: { disable
 }
 
 /** Layers header "+" button + Add layer menu. Without a board (`hasBoard` false) only Frame (new board) is active. */
-export function AddLayerButton({ disabled, disabledReason, hasBoard, onPick, onImportUrl, onCapture, onShowApp }: { disabled: boolean; disabledReason: string; hasBoard: boolean; onPick: (kind: InsertKind) => void; /** Diberikan → item "Show running app…" (spec-app-preview). */ onShowApp?: (() => void) | undefined } & ImportActions) {
+export function AddLayerButton({ disabled, disabledReason, hasBoard, onPick, onImportUrl, onCapture, onShowApp }: { disabled: boolean; disabledReason: string; hasBoard: boolean; onPick: (kind: InsertKind) => void; /** When given → item "Show running app…" (spec-app-preview). */ onShowApp?: (() => void) | undefined } & ImportActions) {
   const [at, setAt] = useState<{ x: number; y: number } | undefined>(undefined);
   const items: Item[] = INSERT_KINDS.map(({ kind, label }) => {
     const needsBoard = kind !== 'frame' && !hasBoard;

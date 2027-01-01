@@ -21,7 +21,7 @@ describe('Import button', () => {
   it.each([
     ['Import page from URL…', 'Import from URL'],
     ['Capture from your browser…', 'Capture from your browser'],
-  ])('%s membuka dialognya', async (item, dialog) => {
+  ])('%s opens its dialog', async (item, dialog) => {
     const { user } = await openViewer();
     const button = screen.getByRole('button', { name: 'Import' });
     expect(button.parentElement!.nextElementSibling).toHaveTextContent('Export');

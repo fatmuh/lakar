@@ -82,11 +82,11 @@ describe('checkForUpdate', () => {
   });
   it('failure → failed with a message; retrying can recover', async () => {
     let ok = false;
-    tauri({ check_update: () => (ok ? META : new Error('jaringan')) });
+    tauri({ check_update: () => (ok ? META : new Error('network')) });
     const u = await load();
     await u.checkForUpdate();
     expect(u.getUpdateState().status).toBe('failed');
-    expect(u.getUpdateState().error).toBe('jaringan');
+    expect(u.getUpdateState().error).toBe('network');
     ok = true;
     await u.checkForUpdate();
     expect(u.getUpdateState().status).toBe('available');
@@ -161,7 +161,7 @@ describe('installAndRelaunch', () => {
 });
 
 describe('initUpdates + dismissUpdated', () => {
-  it('versi tersimpan == versi berjalan → justUpdated; Dismiss menghapusnya', async () => {
+  it('stored version == running version → justUpdated; Dismiss clears it', async () => {
     store.set(UPDATED_KEY, JSON.stringify({ version: '0.10.0', notes: 'n' }));
     tauri({ app_version: '0.10.0', check_update: null });
     const u = await load();
@@ -219,7 +219,7 @@ describe('initUpdates + dismissUpdated', () => {
   });
 });
 
-describe('helper murni', () => {
+describe('pure helpers', () => {
   it('isNightlyVersion recognizes the -nightly and -nightly.<ts> suffixes', () => {
     expect(isNightlyVersion('0.1.9-nightly.202611251800')).toBe(true);
     expect(isNightlyVersion('0.1.9-nightly')).toBe(true);
@@ -237,7 +237,7 @@ describe('helper murni', () => {
     expect(updateErrorText('CHANNEL_CHANGED: x', 'nightly')).toBeUndefined();
     expect(updateErrorText('RELEASE_NOT_FOUND: x', 'nightly')).toContain('No nightly build is available');
     expect(updateErrorText('RELEASE_NOT_FOUND: x', 'stable')).toContain('latest release');
-    expect(updateErrorText('jaringan putus', 'stable')).toBe('jaringan putus');
+    expect(updateErrorText('network down', 'stable')).toBe('network down');
   });
 });
 
@@ -285,7 +285,7 @@ describe('changeUpdateChannel', () => {
     const u = await load();
     u.initUpdates();
     await vi.waitFor(() => expect(u.getUpdateState().channel).toBe('stable'));
-    calls.length = 0; // buang panggilan init (app_version/update_channel/check_update)
+    calls.length = 0; // drop the init calls (app_version/update_channel/check_update)
     await u.changeUpdateChannel('nightly');
     expect(u.getUpdateState().channelError).toBe('save');
     expect(u.getUpdateState().channel).toBe('stable');

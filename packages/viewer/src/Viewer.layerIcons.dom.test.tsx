@@ -147,7 +147,7 @@ describe('Layers — section rows', () => {
 });
 
 describe('Layers — missing instance master', () => {
-  it('componentId tak terselesaikan → ikon instance-missing berkelas --danger', async () => {
+  it('unresolved componentId → instance-missing icon with class --danger', async () => {
     const d = doc([board('Brd00001', 'A', {}, [node('Ins00001', 'instance', { name: 'Legacy', componentId: 'MastXXXX' })])]);
     await openViewer(d);
     // Resolve failed → stored tree: the instance node shows with the dashed diamond glyph.

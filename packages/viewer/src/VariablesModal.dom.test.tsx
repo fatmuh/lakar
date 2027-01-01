@@ -24,7 +24,7 @@ const TOKENS = {
   'color.brand.primary': { type: 'color', value: '#3B82F6' },
 };
 
-describe('VariablesModal (Collections + Groups ala Figma)', () => {
+describe('VariablesModal (Figma-style Collections + Groups)', () => {
   it('collections, groups, a table per group; picking a group filters; editing a value = one setTokens commit', async () => {
     const user = userEvent.setup();
     const onCommit = vi.fn(async () => true);

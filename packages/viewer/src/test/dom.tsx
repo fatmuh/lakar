@@ -143,7 +143,7 @@ function matchMediaStub(query: string): MediaQueryList {
   } as MediaQueryList;
 }
 
-// ---- Instalasi ----
+// ---- Installation ----
 
 export type DomStubs = { daemon: FakeDaemon; animate: ReturnType<typeof vi.fn> };
 let current: DomStubs | undefined;

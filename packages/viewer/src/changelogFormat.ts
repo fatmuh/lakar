@@ -21,7 +21,7 @@ export function formatReleaseDate(iso: string): string {
   return `${DATE_FMT.format(d)} · ${TIME_FMT.format(d)}`;
 }
 
-/** Jam lokal `HH:mm`. */
+/** Local time `HH:mm`. */
 export function formatTime(d: Date): string {
   return TIME_FMT.format(d);
 }

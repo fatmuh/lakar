@@ -44,7 +44,7 @@ const doc = {
 
 const star: IconGlyph = { lib: 'lucide', icon: 'star', viewBox: [0, 0, 24, 24], kind: 'stroke', nodes: [['path', { d: 'M1 1h2' }]] };
 
-describe('ekspor', () => {
+describe('export', () => {
   it('glyphs are requested from the expanded document; result = generateCode with the same glyphs', async () => {
     expect(glyphKeys(doc, BOARD, DEFAULT_SETTINGS)).toEqual(['lucide/star']);
     const asked: string[][] = [];

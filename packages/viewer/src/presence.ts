@@ -6,7 +6,7 @@ import { liveSessionColors, type AgentColor, type FadePlan } from './agentEffect
 import { WORKING_INDICATOR_MS } from './agentWorking.js';
 import type { NodeInfo } from './format.js';
 
-/** `[x, y, w, h]` relatif board. */
+/** `[x, y, w, h]` relative to the board. */
 export type Rect = [number, number, number, number];
 /** Highlight window after an execute finishes. */
 export const CHANGED_WINDOW_MS = 10_000;
@@ -16,7 +16,7 @@ export const CHANGED_MAX = 12;
 export type ChangedNode = { id: string; boardId: string; rect: Rect; created: boolean };
 
 export type AgentPresence = {
-  /** Id sesi publik. */
+  /** Public session id. */
   session: string;
   /** Harness name (Claude Code, Codex, …). */
   label: string;
@@ -35,11 +35,11 @@ export type AgentPresence = {
   drafting?: boolean;
   /** Action line while working: `"{tool} · {call title}"`. */
   action?: string;
-  /** Board lokasi kursor. */
+  /** Board of the cursor location. */
   boardId: string;
   /** Location node (not a board); no value → cursor in the middle of the board. */
   nodeId?: string;
-  /** Bounds node lokasi relatif board. */
+  /** Location node bounds relative to the board. */
   rect?: Rect;
   /** Nodes changed/new from executes that finished ≤ `CHANGED_WINDOW_MS` ago (max 12, without boards). */
   changed: ChangedNode[];
@@ -47,7 +47,7 @@ export type AgentPresence = {
   createdBoards: string[];
   /** Highlight key (execute callId): changes → the animation replays. */
   changedKey?: string;
-  /** Node utama sorotan. */
+  /** Primary highlighted node. */
   primary?: string;
   /** Board touched by the highlight execute (the board label switches to the "Just changed · {label}" tag, story 3). */
   changedBoards: string[];

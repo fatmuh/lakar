@@ -198,12 +198,12 @@ export function CommentThreadCard({
   onClose,
 }: {
   thread: CommentThread;
-  /** Label lokasi (`threadLocation`). */
+  /** Location label (`threadLocation`). */
   location: string;
-  /** Koordinat layar pin. */
+  /** Pin screen coordinates. */
   x: number;
   y: number;
-  /** Menulis (request berjalan): input dinonaktifkan. */
+  /** Writing (request running): the input is disabled. */
   busy: boolean;
   /** Names of Live agent harnesses on this document ("Choose agent" menu). */
   fixAgents?: readonly string[] | undefined;

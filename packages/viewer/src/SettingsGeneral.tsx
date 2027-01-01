@@ -150,7 +150,7 @@ function LicensesDialog({ onClose }: { onClose: () => void }) {
   );
 }
 
-/** Commit build dipotong 7 karakter (gaya `git --short`). */
+/** Build commit cut to 7 characters (`git --short` style). */
 const shortCommit = (c: string) => c.slice(0, 7);
 
 /** Version shown in cloud About: `build.version` (fallback lakard version) + ` · <commit 7>` when the commit is known. */

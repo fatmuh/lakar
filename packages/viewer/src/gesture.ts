@@ -241,7 +241,7 @@ export type ReorderTarget = {
   noop: boolean;
 };
 
-/** Ketebalan bar drop (desain "Drop Indicator": 3px). */
+/** Drop bar thickness (design "Drop Indicator": 3px). */
 const BAR = 3;
 
 /** Drop index in `container` for node `dragged` with cursor `p` (axis = container layout direction). */

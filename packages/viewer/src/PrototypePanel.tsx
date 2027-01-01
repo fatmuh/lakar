@@ -56,7 +56,7 @@ export function PrototypePanel({ slug, doc, selection, editable, onCommit }: { s
   const boards = useMemo(() => roots.filter((r) => r.type === 'board'), [roots]);
   const flows = (doc.flows ?? []) as Flow[];
   const selectedId = selection[selection.length - 1];
-  // Node terpilih: alamat komposit → node ter-ekspansi (interaksi master + override); id instance → node tersimpan.
+  // Selected node: composite address → expanded node (master interactions + overrides); instance id → stored node.
   const selected = useMemo((): Raw | undefined => {
     if (!selectedId) return undefined;
     if (isComposite(selectedId)) return effectiveNode(doc, selectedId) as Raw | undefined;

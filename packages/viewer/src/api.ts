@@ -251,7 +251,7 @@ export type ShareLink = {
   permissions: SharePermissions;
   url: string;
   createdAt: string;
-  /** ISO kedaluwarsa; null = Never. */
+  /** ISO expiry; null = Never. */
   expiresAt: string | null;
   views: number;
   boards: { id: string; name: string; w: number; h: number }[];
@@ -263,7 +263,7 @@ export type ShareUpload = { token: string; url: string; boards: number };
 /** PATCH share body: partial permissions and/or expiry (null = Never). */
 export type SharePatch = { permissions?: Partial<SharePermissions>; expiresAt?: string | null };
 
-/** Font terpasang (GET /viewer/fonts). */
+/** Installed fonts (GET /viewer/fonts). */
 export type FontFamily = { family: string; weights: number[]; styles: string[] };
 export type LayoutCheck = { docId: string; rev: number; boards: unknown; summary: FindingSummary; findings: Finding[]; ranAt: number };
 
@@ -308,7 +308,7 @@ export type CommentFixResult = { slug: string; rev: number; threadId: string; fi
 // old `from './api'` imports and the same class identity working.
 export { ApiError, OfflineError };
 
-// ---- Status koneksi (banner offline) ----
+// ---- Connection status (offline banner) ----
 
 type Listener = () => void;
 let offline = false;
@@ -387,7 +387,7 @@ export function pngSize(bytes: Uint8Array): { width: number; height: number } {
   return { width: v.getUint32(16), height: v.getUint32(20) };
 }
 
-/** GET PNG mentah → Screenshot (object URL). Galat AD-11 JSON → ApiError; jaringan → OfflineError. */
+/** GET raw PNG → Screenshot (object URL). AD-11 JSON error → ApiError; network → OfflineError. */
 async function fetchPng(path: string): Promise<Screenshot> {
   let res: Response;
   try {
@@ -440,7 +440,7 @@ const commentsPath = (slug: string) => `/viewer/docs/${encodeURIComponent(slug)}
 const teamPath = (id: string, rest = '') => `/viewer/teams/${encodeURIComponent(id)}${rest}`;
 const harnessPath = (id: string) => `/viewer/connections/harnesses/${encodeURIComponent(id)}`;
 
-// ---- Klien ----
+// ---- Client ----
 
 class ViewerClient {
   #session: Promise<string> | undefined;
@@ -509,7 +509,7 @@ class ViewerClient {
     return request<CreatedGatewayToken>('POST', '/gateway/tokens', { name, expiresInDays });
   }
 
-  /** Cabut PAT (`DELETE /gateway/tokens/:id`). */
+  /** Revoke a PAT (`DELETE /gateway/tokens/:id`). */
   revokeGatewayToken(id: string) {
     return request<Record<string, never>>('DELETE', `/gateway/tokens/${encodeURIComponent(id)}`);
   }
@@ -585,7 +585,7 @@ class ViewerClient {
     return request('GET', `/viewer/rooms/${encodeURIComponent(slug)}/share`);
   }
 
-  // ---- Tim (spec-teams) ----
+  // ---- Teams (spec-teams) ----
 
   listTeams(): Promise<TeamList> {
     return request('GET', '/viewer/teams');
@@ -691,7 +691,7 @@ class ViewerClient {
     await request('DELETE', `/viewer/docs/${encodeURIComponent(slug)}/versions/${rev}`);
   }
 
-  /** File terarsip (GET /viewer/archive). */
+  /** Archived files (GET /viewer/archive). */
   async listArchive(): Promise<DocSummary[]> {
     const { docs } = await request<{ docs: DocSummary[] }>('GET', '/viewer/archive');
     return docs;
@@ -793,7 +793,7 @@ class ViewerClient {
     );
   }
 
-  /** Folder + keanggotaan (GET /viewer/folders). */
+  /** Folders + membership (GET /viewer/folders). */
   listFolders(): Promise<FolderState> {
     return request<FolderState>('GET', '/viewer/folders');
   }
@@ -1428,7 +1428,7 @@ export function exportFileName(disposition: string | null, fallback: string): st
 
 export const api = new ViewerClient();
 
-/** URL pratinjau SVG ikon katalog (GET /viewer/icons/:lib/:icon). */
+/** SVG preview URL of a catalog icon (GET /viewer/icons/:lib/:icon). */
 export const iconPreviewUrl = (lib: string, icon: string) => viewerHost().iconPreviewUrl?.(lib, icon) ?? `/viewer/icons/${encodeURIComponent(lib)}/${encodeURIComponent(icon)}`;
 
 export function errorText(e: unknown): string {

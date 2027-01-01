@@ -176,7 +176,7 @@ describe('Design panel targets and Escape', () => {
   });
 });
 
-describe('target sisip instance', () => {
+describe('instance insert target', () => {
   const info = componentInfo(doc());
   it('+ button: selected frame, leaf → parent, composite → the instance\'s parent, slot → slot address, empty → first board', () => {
     expect(instanceTarget(info, 'TagAAAAA', 'RowAAAAA', 'HomeAAAA')).toEqual({ parentId: 'RowAAAAA' });

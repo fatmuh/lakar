@@ -8,8 +8,8 @@ beforeAll(async () => {
   f = await import('./changelogFormat.ts');
 });
 
-describe('tanggal', () => {
-  it('format lokal 24 jam: 18:39 UTC → Dec 1, 2026 · 01:39 WIB', () => {
+describe('dates', () => {
+  it('24-hour local format: 18:39 UTC → Dec 1, 2026 · 01:39 WIB', () => {
     expect(f.formatReleaseDate('2026-11-30T18:39:00Z')).toBe('Dec 1, 2026 · 01:39');
     expect(f.formatReleaseDate('2026-11-28T08:12:00Z')).toBe('Nov 28, 2026 · 15:12');
     expect(f.formatReleaseDate('not a date')).toBe('');
@@ -22,7 +22,7 @@ describe('tanggal', () => {
   it('relative by local calendar day: Today / Yesterday / N days ago (≤ 6) / no label', () => {
     const now = Date.parse('2026-12-01T05:00:00Z'); // 12:00 WIB
     expect(f.relativeDay('2026-11-30T18:39:00Z', now)).toBe('Today'); // 01:39 WIB today
-    expect(f.relativeDay('2026-11-30T16:00:00Z', now)).toBe('Yesterday'); // 23:00 WIB kemarin
+    expect(f.relativeDay('2026-11-30T16:00:00Z', now)).toBe('Yesterday'); // 23:00 WIB yesterday
     expect(f.relativeDay('2026-11-28T08:12:00Z', now)).toBe('3 days ago');
     expect(f.relativeDay('2026-11-25T03:00:00Z', now)).toBe('6 days ago');
     expect(f.relativeDay('2026-11-24T03:00:00Z', now)).toBeUndefined();
@@ -31,7 +31,7 @@ describe('tanggal', () => {
   });
 });
 
-describe('versi', () => {
+describe('versions', () => {
   it('compareVersions: semver, prefix v, pre-release < release, numeric nightly stamp', () => {
     expect(f.compareVersions('v0.2.0', '0.1.8')).toBeGreaterThan(0);
     expect(f.compareVersions('v0.2.0', '0.2.0')).toBe(0);

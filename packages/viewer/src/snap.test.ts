@@ -15,7 +15,7 @@ const node = (id: string, box: Box, opts: Partial<GeoNode> = {}): GeoNode => ({
   children: [],
   ...opts,
 });
-/** Pasang parentId anak secara rekursif (pola gesture.test.ts). */
+/** Set the children's parentId recursively (gesture.test.ts pattern). */
 const tree = (n: GeoNode): GeoNode => {
   for (const c of n.children) {
     c.parentId = n.id;
@@ -127,16 +127,16 @@ describe('measure', () => {
     const a: Box = { x: 0, y: 0, w: 100, h: 100 };
     const b: Box = { x: 140, y: 300, w: 50, h: 50 };
     const [mx, my] = measure(a, b);
-    // Sumbu x: at = tengah celah y (100..300) = 200.
+    // x axis: at = middle of the y gap (100..300) = 200.
     expect(mx).toEqual({ axis: 'x', from: 100, to: 140, at: 200, value: 40 });
-    // Sumbu y: at = tengah celah x (100..140) = 120.
+    // y axis: at = middle of the x gap (100..140) = 120.
     expect(my).toEqual({ axis: 'y', from: 100, to: 300, at: 120, value: 200 });
   });
 
   it('overlap on one axis: the overlap is not a distance, only the gap axis is reported', () => {
     const a: Box = { x: 0, y: 0, w: 100, h: 100 };
     const b: Box = { x: 80, y: 120, w: 50, h: 50 };
-    // Irisan x 80..100 dibuang; y disjoint 100..120 → dilaporkan, at = tengah irisan proyeksi x = 90.
+    // x overlap 80..100 is dropped; y disjoint 100..120 → reported, at = middle of the x projection overlap = 90.
     expect(measure(a, b)).toEqual([{ axis: 'y', from: 100, to: 120, at: 90, value: 20 }]);
   });
 
@@ -173,7 +173,7 @@ describe('snapCandidates', () => {
     expect(ids.sort()).toEqual(['B', 'Row']);
   });
 
-  it('anak frame: saudara frame + frame + board', () => {
+  it('frame child: frame siblings + frame + board', () => {
     const roots = scene();
     const index = indexGeo(roots);
     const boxes = snapCandidates([index.get('A')!], index);

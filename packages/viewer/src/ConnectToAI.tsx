@@ -79,7 +79,7 @@ export function ConnectToAI({ mcpUrl }: { mcpUrl: string | undefined }) {
   );
 }
 
-/** Masa berlaku PAT (hari); maksimum 1 tahun (AD-C5). */
+/** PAT lifetime (days); at most 1 year (AD-C5). */
 const EXPIRY_OPTIONS = [
   { value: '30', label: '30 days' },
   { value: '90', label: '90 days' },

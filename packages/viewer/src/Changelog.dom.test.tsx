@@ -189,7 +189,7 @@ describe('Changelog — Nightly', () => {
   });
 });
 
-describe('Changelog — state jaringan', () => {
+describe('Changelog — network states', () => {
   it('never loaded + GitHub fails → inline error; Try again forces a refresh then the list shows', async () => {
     let ok = false;
     daemon({ stable: () => (ok ? data('stable', STABLE) : { channel: 'stable', releases: [], releasesUrl: 'x', error: { kind: 'network', message: 'fetch failed' } }) });
@@ -205,7 +205,7 @@ describe('Changelog — state jaringan', () => {
     expect(calls('stable').at(-1)!.query.get('refresh')).toBe('1');
   });
 
-  it('dibatasi GitHub → pesan rate limit', async () => {
+  it('rate limited by GitHub → rate limit message', async () => {
     daemon({ stable: { channel: 'stable', releases: [], releasesUrl: 'x', error: { kind: 'rate-limited', message: 'HTTP 403' } } });
     const { Changelog } = await setup();
     const { findByText } = renderUi(<Changelog />);
@@ -270,7 +270,7 @@ describe('Changelog — state jaringan', () => {
   });
 });
 
-describe('Changelog — aplikasi desktop', () => {
+describe('Changelog — desktop app', () => {
   async function boot(responses: Record<string, unknown>) {
     setTauri(responses);
     const { u, Changelog } = await setup();

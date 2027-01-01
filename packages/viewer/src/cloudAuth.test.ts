@@ -43,7 +43,7 @@ describe('shouldShowGate (fail-open)', () => {
 
 describe('gateErrorText → gate copy (daemon messages never raw)', () => {
   it('rate limit (HTTP 429 in the message) → err.ratelimit', () => {
-    const e = new ApiError('EXPORT_FAILED', 'service auth membatasi magic link (HTTP 429): slow down', 'tunggu beberapa menit…', 500);
+    const e = new ApiError('EXPORT_FAILED', 'service auth membatasi magic link (HTTP 429): slow down', 'wait a few minutes…', 500);
     expect(isRateLimited(e)).toBe(true);
     expect(gateErrorText(e)).toBe(GATE_ERRORS.ratelimit);
   });
@@ -51,7 +51,7 @@ describe('gateErrorText → gate copy (daemon messages never raw)', () => {
     expect(gateErrorText(new OfflineError())).toBe(GATE_ERRORS.network);
     expect(gateErrorText(new ApiError('EXPORT_FAILED', 'service auth tidak bisa dihubungi', '', 500))).toBe(GATE_ERRORS.network);
   });
-  it('SCHEMA_INVALID soal email → err.email', () => {
+  it('SCHEMA_INVALID about email → err.email', () => {
     expect(gateErrorText(new ApiError('SCHEMA_INVALID', 'invalid email', '', 400))).toBe(GATE_ERRORS.email);
     // SCHEMA_INVALID without email context stays generic.
     expect(gateErrorText(new ApiError('SCHEMA_INVALID', 'unknown provider', '', 400))).toBe(GATE_ERRORS.generic);

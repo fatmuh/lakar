@@ -1,4 +1,4 @@
-// Logika tab title bar: matriks I/O spec aplikasi 7.
+// Title bar tab logic: I/O matrix of spec app 7.
 import { describe, expect, it } from 'vitest';
 import { applyFileEvent, closeTab, onOpenInNewTab, openInNewTab, openTab, pruneTabs, readTabs, renameTab, serializeTabs } from './tabs.ts';
 
@@ -45,10 +45,10 @@ describe('readTabs / serializeTabs', () => {
   it('reload: localStorage + document hash', () => {
     expect(openTab(readTabs(serializeTabs(['a', 'b'])), 'c')).toEqual(['a', 'b', 'c']);
   });
-  it.each([null, '', '{', '{"a":1}', '[1,2]', '["a",3]', '[""]', 'null'])('rusak %j → []', (raw) => {
+  it.each([null, '', '{', '{"a":1}', '[1,2]', '["a",3]', '[""]', 'null'])('broken %j → []', (raw) => {
     expect(readTabs(raw)).toEqual([]);
   });
-  it('duplikat dibuang', () => {
+  it('duplicates are dropped', () => {
     expect(readTabs('["a","b","a"]')).toEqual(['a', 'b']);
   });
 });

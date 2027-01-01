@@ -1,4 +1,4 @@
-// Model editor track grid (spec-design-batch item 2, desain ui-polish-batch.pen T1eNQ8 + e1lVR).
+// Grid track editor model (spec-design-batch item 2, design ui-polish-batch.pen T1eNQ8 + e1lVR).
 import { describe, expect, it } from 'vitest';
 import { GRID_TRACKS_MAX, type GridTrack } from '@lakar/schema';
 import type { DesignTarget, Raw } from './designModel.js';
@@ -81,8 +81,8 @@ describe('switchKind — kind picker (design e1lVR card a)', () => {
   });
 });
 
-describe('langkah ↑/↓', () => {
-  it('px ±1 / Shift ±10 dijepit ≥ 0; fr Alt ±0.1, minimal 0.1', () => {
+describe('↑/↓ steps', () => {
+  it('px ±1 / Shift ±10 clamped ≥ 0; fr Alt ±0.1, minimum 0.1', () => {
     expect(stepTrack(10, 1)).toBe(11);
     expect(stepTrack(5, -1, { shift: true })).toBe(0);
     expect(stepTrack({ fr: 1 }, 1, { alt: true })).toEqual({ fr: 1.1 });
@@ -122,7 +122,7 @@ describe('list: add, delete, limits, mixed, ops', () => {
   });
 });
 
-describe('pita canvas', () => {
+describe('canvas bands', () => {
   it('computedTrackSizes reads the browser\'s computed px list; anything else → empty', () => {
     expect(computedTrackSizes('120px 200px 96.5px')).toEqual([120, 200, 96.5]);
     expect(computedTrackSizes('none')).toEqual([]);

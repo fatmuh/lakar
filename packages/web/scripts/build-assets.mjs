@@ -48,7 +48,7 @@ for (const id of FONT_PACKAGES) {
 }
 writeFileSync(join(out, 'fonts', 'manifest.json'), JSON.stringify({ families }));
 
-// ---- ikon ----
+// ---- icons ----
 const SVG_TAGS = new Set(['path', 'circle', 'ellipse', 'rect', 'line', 'polyline', 'polygon']);
 const xmlAttr = (v) => v.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
 /** Copy of the daemon's glyphSvg (server.ts): standalone neutral color SVG for previews. */
@@ -80,4 +80,4 @@ for (const e of index) {
 writeFileSync(join(out, 'icons', 'aliases.json'), JSON.stringify(aliases));
 writeFileSync(join(out, 'icons', 'search.json'), JSON.stringify(index));
 
-console.log(`web assets: ${families.length} keluarga font (${fontFiles} file), ${iconFiles} ikon → ${out}`);
+console.log(`web assets: ${families.length} font families (${fontFiles} files), ${iconFiles} icons → ${out}`);

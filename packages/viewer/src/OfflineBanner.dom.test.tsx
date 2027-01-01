@@ -17,7 +17,7 @@ const statusFails = () =>
   });
 
 describe('OfflineBanner', () => {
-  it('desktop: "Can\'t reach lakard" + perintah systemctl + Retry', async () => {
+  it('desktop: "Can\'t reach lakard" + systemctl command + Retry', async () => {
     statusIs(LOCAL);
     const { getByText } = renderUi(<OfflineBanner />);
     await waitFor(() => expect(dom().daemon.find('GET', '/status')).toHaveLength(1));

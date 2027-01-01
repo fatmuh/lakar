@@ -16,7 +16,7 @@ const mcp: McpServerConfig = {
 const snippet = (id: string) => HARNESSES.find((h) => h.id === id)!.snippet(mcp);
 
 describe('snippet harness', () => {
-  it.each(['claude-code', 'pi', 'other', 'cursor', 'claude-desktop', 'cline', 'gemini-cli', 'junie', 'kiro', 'windsurf'])('%s: JSON → mcpServers.lakar {command, args, env} persis', (id) => {
+  it.each(['claude-code', 'pi', 'other', 'cursor', 'claude-desktop', 'cline', 'gemini-cli', 'junie', 'kiro', 'windsurf'])('%s: JSON → mcpServers.lakar {command, args, env} exactly', (id) => {
     expect(JSON.parse(snippet(id))).toEqual({ mcpServers: { lakar: { command: mcp.command, args: mcp.args, env: { LAKAR_URL: 'http://127.0.0.1:7467' } } } });
   });
 
@@ -49,7 +49,7 @@ describe('snippet harness', () => {
     expect(MCP_TOOLS).toContain('visual_diff');
   });
 
-  it('amp / vscode / zed: key masing-masing (amp.mcpServers datar, servers + type stdio, context_servers + source custom)', () => {
+  it('amp / vscode / zed: their own keys (flat amp.mcpServers, servers + type stdio, context_servers + source custom)', () => {
     const entry = { command: mcp.command, args: mcp.args, env: { LAKAR_URL: 'http://127.0.0.1:7467' } };
     expect(JSON.parse(snippet('amp'))).toEqual({ 'amp.mcpServers': { lakar: entry } });
     expect(JSON.parse(snippet('vscode'))).toEqual({ servers: { lakar: { type: 'stdio', ...entry } } });
@@ -62,7 +62,7 @@ describe('snippet harness', () => {
     expect(snippet('continue').split('\n').slice(0, 5)).toEqual(['name: Lakar', 'version: 0.0.1', 'schema: v1', 'mcpServers:', '  - name: lakar']);
   });
 
-  it('17 entri id unik urut label, diakhiri fallback manual "other"', () => {
+  it('17 entries with unique ids ordered by label, ending with the manual fallback "other"', () => {
     const ids = HARNESSES.map((h) => h.id);
     expect(ids).toHaveLength(17);
     expect(ids[16]).toBe('other');

@@ -39,7 +39,7 @@ export type SelectProps<V extends string> = {
   leadingIcon?: IconName;
   /** Custom trigger content (default: the selected option's label). */
   renderValue?: (option: SelectOption<V> | undefined) => ReactNode;
-  /** Perataan menu terhadap pemicu. */
+  /** Menu alignment relative to the trigger. */
   align?: 'start' | 'end';
   /** Minimum menu width (px) when wider than the trigger, e.g. options with descriptions in the Share dialog (264). */
   menuWidth?: number;
@@ -55,7 +55,7 @@ const GAP = 4;
 const EDGE = 8;
 /** Maximum menu height before it scrolls. */
 const MENU_MAX = 320;
-/** Jeda pengetikan type-ahead. */
+/** Type-ahead typing pause. */
 const TYPEAHEAD_MS = 600;
 
 type Placement = { left: number; top?: number; bottom?: number; minWidth: number; maxHeight: number };

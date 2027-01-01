@@ -108,7 +108,7 @@ export function importPlan(doc: LakarDocument, css: string): ImportPlan {
   return { modes, rows, counts, selectors, ops, label: `Import ${n} ${n === 1 ? 'token' : 'tokens'} from CSS` };
 }
 
-/** Hint popover Copy tokens: `<token pertama> → --<variabel>`. */
+/** Copy tokens popover hint: `<first token> → --<variable>`. */
 export function tokenVarHint(doc: LakarDocument): string {
   const first = Object.keys(doc.tokens ?? {})[0];
   return first ? `${first} → ${cssVarName(first)}` : '';
@@ -116,7 +116,7 @@ export function tokenVarHint(doc: LakarDocument): string {
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
-/** Toast Copy tokens as CSS (desain o5ewg kartu 5): `Copied 48 tokens as CSS · 2 modes`. */
+/** Copy tokens as CSS toast (design o5ewg card 5): `Copied 48 tokens as CSS · 2 modes`. */
 export function copiedTokensLabel(doc: LakarDocument): string {
   const n = Object.keys(doc.tokens ?? {}).length;
   const m = (doc.tokenModes ?? []).length;

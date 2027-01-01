@@ -76,7 +76,7 @@ describe('Canvas — fade-in of new agent nodes', () => {
   });
 });
 
-describe('Canvas — indikator agent is working', () => {
+describe('Canvas — agent is working indicator', () => {
   const mark = (over: Partial<WorkingMark>): WorkingMark => ({
     key: 'board:B1',
     session: 'sess0001',
@@ -172,7 +172,7 @@ describe('Canvas — label Generating', () => {
   });
 });
 
-describe('Canvas — reveal bertahap (spec-progressive-live-build)', () => {
+describe('Canvas — progressive reveal (spec-progressive-live-build)', () => {
   /**
    * New section: a title + a row of three cards (each card has one child = atom). Section and row are split into shells;
    * units = title + three cards, in document order.
@@ -302,7 +302,7 @@ describe('Canvas — Follow agent to a new section', () => {
   });
 });
 
-describe('Canvas — label Generating execute pertama', () => {
+describe('Canvas — Generating label on the first execute', () => {
   const pending: PendingAgent[] = [{ session: 's1', label: 'Claude Code', color: 'violet', action: 'Build navbar and hero' }];
 
   it('target board not known yet: document level label, not on a board', () => {

@@ -259,7 +259,7 @@ describe('designModel', () => {
     expect(removeEffect([s], 'blur')).toEqual([{ op: 'update', id: 'd', patch: { blur: null } }]);
   });
 
-  it('efek bertipe: convertEffect shadow↔shadow, shadow→skalar, skalar→shadow, skalar↔skalar', () => {
+  it('typed effects: convertEffect shadow↔shadow, shadow→scalar, scalar→shadow, scalar↔scalar', () => {
     const drop = { type: 'drop', x: 0, y: 4, blur: 12, color: '#00000033' };
     const a = t('a', 'frame', { shadows: [drop] });
     expect(convertEffect([a], { index: 0 }, 'inner')).toEqual([{ op: 'update', id: 'a', patch: { shadows: [{ ...drop, type: 'inner' }] } }]);
@@ -271,7 +271,7 @@ describe('designModel', () => {
     expect(convertEffect([a], { index: 2 }, 'inner')).toEqual([]);
   });
 
-  it('padding sumbu/sisi (spec-design-panel-figma): edges, state sumbu (mixed), set axis/edge ternormalisasi', () => {
+  it('axis/side padding (spec-design-panel-figma): edges, axis state (mixed), set axis/edge normalized', () => {
     expect(paddingEdges(8)).toEqual([8, 8, 8, 8]);
     expect(paddingEdges([4, 8])).toEqual([4, 8, 4, 8]);
     expect(paddingEdges([1, 2, 3, 4])).toEqual([1, 2, 3, 4]);
@@ -302,7 +302,7 @@ describe('designModel', () => {
 
 describe('designModel: grid (v4)', () => {
   const fr = { fr: 1 };
-  it('layoutOf / parentLayoutOf / canEditXY mengenal grid', () => {
+  it('layoutOf / parentLayoutOf / canEditXY know grid', () => {
     expect(layoutOf({ layout: 'grid' })).toBe('grid');
     expect(parentLayoutOf('rect', { type: 'frame', layout: 'grid' })).toBe('grid');
     expect(canEditXY(t('a', 'rect', {}, { parentLayout: 'grid' }))).toBe(false);

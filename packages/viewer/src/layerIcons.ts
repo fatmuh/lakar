@@ -54,7 +54,7 @@ export const PARTS: Record<LayerIconName, readonly Part[]> = {
 };
 
 // ---------------------------------------------------------------------------
-// Aturan pemilihan glyph (murni; mudah diuji)
+// Glyph selection rules (pure; easy to test)
 // ---------------------------------------------------------------------------
 
 /** Loose tree node shape for icon selection: properties are read as `unknown`, only the relevant ones. */

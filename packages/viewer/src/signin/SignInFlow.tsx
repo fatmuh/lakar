@@ -51,7 +51,7 @@ export type SignInFlowProps = {
   /** Initial banner (English sentence from the server): hint line of the email form, or a danger hint on the code screen. */
   initialError?: string;
   initialPhase?: 'out' | 'otp-sent';
-  /** Pengganti tagline layar `out`. */
+  /** Replaces the `out` screen tagline. */
   tagline?: string;
   /** Subscribe to sign-ins finished outside the component; returns the unsubscribe function. */
   subscribeAuth?: (h: SignInAuthHandlers) => () => void;

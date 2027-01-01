@@ -125,6 +125,6 @@ export function saveCustomPresets(list: readonly CustomPreset[], storage: KV | u
   try {
     storage?.setItem(CUSTOM_PRESETS_KEY, JSON.stringify(list.slice(0, CUSTOM_PRESETS_MAX)));
   } catch {
-    // abaikan
+    // ignore
   }
 }

@@ -6,7 +6,7 @@
 import type { AuthStatus, CloudUser } from './api.js';
 import { ApiError, OfflineError } from './apiError.js';
 
-// ---- Keputusan gate ----
+// ---- Gate decision ----
 
 /** Dashboard routes where the gate may show at boot (viewer/present/join deep links never do). */
 export const GATE_BOOT_ROUTES = new Set(['recents', 'files', 'archive', 'team', 'settings', 'connections', 'updates', 'changelog']);
@@ -42,7 +42,7 @@ export function emitLocalSignOut(): void {
   for (const fn of signOutListeners) fn();
 }
 
-// ---- Deteksi error ----
+// ---- Error detection ----
 
 /**
  * Magic link rate limit: the daemon carries an `HTTP 429` marker in the message (triage T5, code stays EXPORT_FAILED);

@@ -422,7 +422,7 @@ export function shortAgo(ms: number, now: number): string {
   return `${Math.round(h / 24)}d`;
 }
 
-// ---- Klien stream ----
+// ---- Stream client ----
 
 export type EventSourceLike = {
   onopen: ((ev: unknown) => void) | null;
@@ -480,7 +480,7 @@ export function connectActivity(handlers: StreamHandlers, opts: { url?: string; 
       try {
         handlers.onEvent(JSON.parse(ev.data) as StreamEvent);
       } catch {
-        // event rusak dilewati
+        // broken events are skipped
       }
     };
     src.addEventListener('call', onData);

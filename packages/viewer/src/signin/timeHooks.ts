@@ -13,7 +13,7 @@ export function useNow(intervalMs: number): number {
   return now;
 }
 
-/** True selama browser melaporkan online (`navigator.onLine` + event online/offline). */
+/** True while the browser reports online (`navigator.onLine` + online/offline events). */
 export function useOnline(): boolean {
   return useSyncExternalStore(
     (l) => {

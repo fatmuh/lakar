@@ -32,7 +32,7 @@ async function openViewer() {
 }
 const row = (id: string) => document.querySelector<HTMLElement>(`[data-layer="${id}"]`)!;
 
-describe('Viewer — panel Layers seperti Figma', () => {
+describe('Viewer — Figma-like Layers panel', () => {
   it('double-clicking a row name → rename input; Enter → update name op', async () => {
     const d = await openViewer();
     fireEvent.doubleClick(row(CARD).querySelector('.layer-label')!);

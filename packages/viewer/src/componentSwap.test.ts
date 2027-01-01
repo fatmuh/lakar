@@ -108,7 +108,7 @@ describe('swapCandidates', () => {
   });
 });
 
-describe('seleksi', () => {
+describe('selection', () => {
   const d = doc([
     inst('InstAAAA', 'A', 'ButtonAA'),
     frame('GroupAAA', 'Group', [inst('InstBBBB', 'B', 'ButtonAA')], { locked: true }),

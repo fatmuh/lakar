@@ -4,7 +4,7 @@
 // The token is a capability: always in the `#` fragment (not sent with HTTP requests, never in server/CDN logs).
 // Pure module without DOM — used by the viewer (Share/Join dialogs) and packages/web (/r/ page).
 
-/** Origin web client resmi. */
+/** Origin of the official web client. */
 export const WEB_APP_ORIGIN = 'https://app.lakar.dev';
 /** The web client's default sync server (rooms without `s=` in the link). */
 export const DEFAULT_SYNC_SERVER = 'wss://sync.lakar.dev';

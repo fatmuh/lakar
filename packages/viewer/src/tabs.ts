@@ -88,7 +88,7 @@ export function openInNewTab(slug: string) {
   for (const l of newTabListeners) l(slug);
 }
 
-/** Dengarkan permintaan "Open in new tab"; kembalikan fungsi pelepas. */
+/** Listen for "Open in new tab" requests; returns the unsubscribe function. */
 export function onOpenInNewTab(l: (slug: string) => void): () => void {
   newTabListeners.add(l);
   return () => {

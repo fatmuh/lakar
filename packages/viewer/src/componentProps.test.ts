@@ -126,7 +126,7 @@ describe('bind property per type', () => {
   });
 });
 
-describe('definisi master', () => {
+describe('master definitions', () => {
   it('props/slots row model and slot candidate frames', () => {
     const m = masterModel(doc(), 'CardAAAA')!;
     expect(m.props).toEqual([expect.objectContaining({ name: 'title', defaultText: '“Hi”', bindText: 'Title' })]);

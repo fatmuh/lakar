@@ -183,8 +183,8 @@ describe('Install in an agent — order + row states', () => {
   });
 });
 
-describe('Install in an agent — alur', () => {
-  it('Install → dialog Confirm (path, "Adds N lines", pratinjau) → POST → pill Installed + toast Undo → revert + Rescan', async () => {
+describe('Install in an agent — flow', () => {
+  it('Install → Confirm dialog (path, "Adds N lines", preview) → POST → Installed pill + Undo toast → revert + Rescan', async () => {
     daemon();
     const { user } = renderUi(<Connections />);
     await loaded();
@@ -277,7 +277,7 @@ describe('Install in an agent — alur', () => {
     expect(labels()[0]).toBe('Codex');
   });
 
-  it('Set up manually (Other) → dialog Manual setup: pemilih 17 harness + snippet', async () => {
+  it('Set up manually (Other) → Manual setup dialog: picker of 17 harnesses + snippet', async () => {
     daemon();
     const { user } = renderUi(<Connections />);
     await loaded();
@@ -364,7 +364,7 @@ describe('Lakar Cloud — status', () => {
   });
 });
 
-describe('Lakar Cloud — alur', () => {
+describe('Lakar Cloud — flow', () => {
   /** Fake blank window for `window.open('about:blank')` — the OAuth URL is filled in after the fetch. */
   const popup = () => {
     const w = { location: { href: '' }, close: vi.fn() };
@@ -483,13 +483,13 @@ describe('Lakar Cloud — alur', () => {
     const { user } = renderUi(<Connections />);
     await cloudLoaded();
     const input = cloudCard().querySelector<HTMLInputElement>('.cloud-email input')!;
-    await user.type(input, 'salah@example.com');
+    await user.type(input, 'wrong@example.com');
     await user.click(cloudButtons().find((b) => b.textContent === 'Prefer a link? Email me a link instead')!);
     await waitFor(() => expect(cloudCard().textContent).toContain('Check your email'));
     await user.click(cloudButtons().find((b) => b.textContent === 'Use a different email')!);
     // Back to phase `out`: form + provider buttons again, the old email stays filled in.
     await waitFor(() => expect(cloudCard().querySelector('.cloud-email')).not.toBeNull());
-    expect(cloudCard().querySelector<HTMLInputElement>('.cloud-email input')!.value).toBe('salah@example.com');
+    expect(cloudCard().querySelector<HTMLInputElement>('.cloud-email input')!.value).toBe('wrong@example.com');
   });
 
   it('Sign out → POST logout → status refetched → provider buttons again', async () => {
@@ -570,7 +570,7 @@ describe('Lakar Cloud — OTP compact', () => {
   });
 });
 
-// ---- Workspace cloud (AD-C3, spec-lakard-cloud-mode): `/status` `cloud:true` menyembunyikan kontrol khusus desktop. ----
+// ---- Cloud workspace (AD-C3, spec-lakard-cloud-mode): `/status` `cloud:true` hides desktop-only controls. ----
 
 /** Fake cloud workspace daemon: `/status` `cloud:true` (harness routes stay registered to prove they are not called). */
 function cloudDaemon() {
@@ -757,7 +757,7 @@ describe('Connect to AI', () => {
     expect(sectionTitles()).not.toContain('Install in an agent');
   });
 
-  it('mcpUrl produksi → perintah plugin Claude Code ikut ditawarkan', async () => {
+  it('production mcpUrl → the Claude Code plugin command is offered too', async () => {
     connectDaemon('https://mcp.lakar.dev/mcp');
     renderUi(<Connections />);
     await waitFor(() => expect(connectSection()).not.toBeNull());

@@ -52,7 +52,7 @@ export type Harness = { id: string; label: string; file: string; homepage?: stri
 /** TOML string (basic string, JSON equivalent escapes for Windows paths). */
 const toml = (s: string) => JSON.stringify(s);
 
-/** Entri `{command, args, env}` standar MCP stdio. */
+/** Standard MCP stdio `{command, args, env}` entry. */
 const stdio = (m: McpServerConfig) => ({ command: m.command, args: m.args, env: m.env });
 /** JSON snippet `{<key>: {lakar: entry}}` (the key may be flat, like `amp.mcpServers`). */
 const jsonUnder = (key: string, entry: (m: McpServerConfig) => object) => (m: McpServerConfig) => JSON.stringify({ [key]: { lakar: entry(m) } }, null, 2);

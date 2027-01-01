@@ -174,7 +174,7 @@ export function PresentView({ slug, flowId, onExit }: { slug: string; flowId?: s
     return () => timers.forEach(clearTimeout);
   }, [resolved, current, go]);
 
-  // Pointer triggers + revert sementara hover/press.
+  // Pointer triggers + temporary hover/press revert.
   useEffect(() => {
     const stage = stageRef.current; const idx = indexRef.current;
     if (!stage || !idx) return;

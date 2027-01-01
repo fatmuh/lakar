@@ -38,7 +38,7 @@ describe('Viewer — Activity/History in the title menu', () => {
     await openMenuPanel(v.user, 'History');
     expect(tabNames()).toEqual(['Version history']);
     expect(screen.getByRole('tab', { name: 'Version history' })).toHaveAttribute('aria-selected', 'true');
-    // Menu kini mencentang Version history.
+    // The menu now ticks Version history.
     await v.user.click(screen.getByRole('button', { name: 'File menu' }));
     expect(
       within(screen.getByRole('menu')).getByRole('menuitemradio', {

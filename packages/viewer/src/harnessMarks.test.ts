@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { HARNESS_MARKS, harnessMarkOf } from './harnessMarks.ts';
 
 describe('harnessMarkOf', () => {
-  it('client dikenal → id mark', () => {
+  it('known client → mark id', () => {
     const cases: [string, string][] = [
       ['claude-code', 'claude-code'],
       ['Claude Code', 'claude-code'],

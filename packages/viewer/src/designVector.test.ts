@@ -12,7 +12,7 @@ const t = (id: string, type: string, stored: Raw = {}): DesignTarget => ({
 });
 const patches = (ops: unknown[]) => ops.map((o) => (o as { id: string; patch: Raw }).patch);
 
-describe('kontrol vektor', () => {
+describe('vector controls', () => {
   it('only for selections that are all paths', () => {
     expect(isVectorSelection([t('a', 'path')])).toBe(true);
     expect(isVectorSelection([t('a', 'path'), t('b', 'rect')])).toBe(false);

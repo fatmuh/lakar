@@ -5,7 +5,7 @@ import { isGroupFrame, isStraightLineD, layerIconName, type LayerIconNode } from
 
 const n = (type: string, extra: Record<string, unknown> = {}): LayerIconNode => ({ type, ...extra });
 
-describe('layerIconName — kontainer', () => {
+describe('layerIconName — containers', () => {
   it('board: screen landing/app → board; mobile → board-mobile', () => {
     expect(layerIconName(n('board', { screen: 'landing' }))).toBe('board');
     expect(layerIconName(n('board', { screen: 'app' }))).toBe('board');
@@ -24,7 +24,7 @@ describe('layerIconName — kontainer', () => {
     expect(layerIconName(n('board', { fills: [{ type: 'solid', color: '#fff' }], children: [] }))).toBe('board');
   });
 
-  it('frame: layout row/column/grid → glyph alirnya (wrap ikut row/column)', () => {
+  it('frame: layout row/column/grid → its flow glyph (wrap follows row/column)', () => {
     expect(layerIconName(n('frame', { layout: 'row' }))).toBe('frame-row');
     expect(layerIconName(n('frame', { layout: 'row', wrap: true }))).toBe('frame-row');
     expect(layerIconName(n('frame', { layout: 'column' }))).toBe('frame-column');
@@ -48,9 +48,9 @@ describe('isGroupFrame', () => {
   it.each([
     ['empty fills', { fills: [] }],
     ['empty shadows', { shadows: [] }],
-    ['padding nol', { padding: 0 }],
-    ['padding tupel nol', { padding: [0, 0] }],
-    ['padding tupel-4 nol', { padding: [0, 0, 0, 0] }],
+    ['zero padding', { padding: 0 }],
+    ['zero padding tuple', { padding: [0, 0] }],
+    ['zero padding 4-tuple', { padding: [0, 0, 0, 0] }],
     ['clip false', { clip: false }],
     ['radius only (no visible paint/clip)', { radius: 8 }],
     ['tag only (export metadata)', { tag: 'nav' }],
@@ -59,7 +59,7 @@ describe('isGroupFrame', () => {
   });
 
   it.each([
-    ['fills berisi', { fills: [{ type: 'solid', color: '#fff' }] }],
+    ['filled fills', { fills: [{ type: 'solid', color: '#fff' }] }],
     ['stroke', { stroke: { color: '#fff', width: 1, align: 'inside' } }],
     ['opacity', { opacity: 0.5 }],
     ['blend', { blend: 'multiply' }],
@@ -68,7 +68,7 @@ describe('isGroupFrame', () => {
     ['rotation', { rotation: 45 }],
     ['clip true', { clip: true }],
     ['padding > 0', { padding: 8 }],
-    ['padding tupel tak nol', { padding: [8, 0] }],
+    ['non-zero padding tuple', { padding: [8, 0] }],
     ['padding token', { padding: { $token: 'spacing.s' } }],
     ['layout row', { layout: 'row' }],
   ])('not a group: %s', (_label, extra) => {
@@ -88,7 +88,7 @@ describe('layerIconName — content and shapes', () => {
     expect(layerIconName(n('icon', { lib: 'lucide', icon: 'arrow-right' }))).toBe('icon');
   });
 
-  it('ellipse: inner>0 → ring; sweepDeg≠360 → arc; ring didahulukan', () => {
+  it('ellipse: inner>0 → ring; sweepDeg≠360 → arc; ring takes precedence', () => {
     expect(layerIconName(n('ellipse'))).toBe('ellipse');
     expect(layerIconName(n('ellipse', { sweepDeg: 360 }))).toBe('ellipse');
     expect(layerIconName(n('ellipse', { inner: 0.5 }))).toBe('ellipse-ring');

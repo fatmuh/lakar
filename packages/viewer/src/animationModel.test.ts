@@ -128,7 +128,7 @@ describe('animationModel — keyframes typed', () => {
   });
 });
 
-describe('animationModel — parsing easing/iterasi', () => {
+describe('animationModel — easing/iteration parsing', () => {
   it('cubic-bezier accepts the CSS form or bare numbers and rejects x out of range', () => {
     expect(parseCubicBezier('cubic-bezier(0.4, 0, 0.2, 1)')).toEqual({ cubicBezier: [0.4, 0, 0.2, 1] });
     expect(parseCubicBezier('0.1 0.2 0.3 0.4')).toEqual({ cubicBezier: [0.1, 0.2, 0.3, 0.4] });

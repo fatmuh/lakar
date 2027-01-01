@@ -130,7 +130,7 @@ describe('Account — workspace cloud', () => {
   });
 });
 
-describe('About — aplikasi desktop (Tauri)', () => {
+describe('About — desktop app (Tauri)', () => {
   /** Install __TAURI__.core on the jsdom window; `responses` = cmd → value (Error = invoke rejects). */
   function setTauri(responses: Record<string, unknown>) {
     (window as unknown as Record<string, unknown>).__TAURI__ = {
@@ -143,7 +143,7 @@ describe('About — aplikasi desktop (Tauri)', () => {
     };
   }
 
-  /** Modul segar (state updater singleton bersih) + initUpdates sampai versi/channel termuat. */
+  /** Fresh module (clean updater singleton state) + initUpdates until version/channel are loaded. */
   async function setup() {
     vi.resetModules();
     const u = await import('./updates');

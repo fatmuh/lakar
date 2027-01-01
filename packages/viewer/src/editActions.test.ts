@@ -158,7 +158,7 @@ describe('z order', () => {
       ],
     });
   });
-  it('paling depan → undefined; board send backward → parentId null', () => {
+  it('frontmost → undefined; board send backward → parentId null', () => {
     expect(planAction('forward', scene(), ['F'])).toBeUndefined();
     expect(planAction('backward', scene(), ['A'])).toBeUndefined();
     expect(planAction('backward', scene(), ['B2'])).toMatchObject({ ops: [{ op: 'move', id: 'B2', parentId: null, index: 0 }] });
@@ -192,7 +192,7 @@ describe('align and distribute', () => {
 });
 
 describe('actionState', () => {
-  it('menu mengikuti struktur seleksi', () => {
+  it('the menu follows the selection structure', () => {
     const s = actionState(scene(), ['A', 'C']);
     expect(s).toMatchObject({ group: true, ungroup: false, duplicate: true, delete: true, forward: true, backward: false, 'align-left': true, 'distribute-h': false });
     expect(actionState(scene(), ['F'])).toMatchObject({ ungroup: true, group: true, 'align-left': true });
@@ -223,7 +223,7 @@ describe('copy-png', () => {
     // copyProps needs code (physical key), this helper fills empty code — tested in the block below.
     expect(k('x', { ctrlKey: true, shiftKey: true })).toBeUndefined();
   });
-  it('Ctrl/⌘+Shift+V/R paste over/to replace; Ctrl/⌘+Alt+C/V properti; ⇧X swap fill', () => {
+  it('Ctrl/⌘+Shift+V/R paste over/to replace; Ctrl/⌘+Alt+C/V properties; ⇧X swap fill', () => {
     const k = (key: string, code: string, o: Partial<{ ctrlKey: boolean; metaKey: boolean; altKey: boolean; shiftKey: boolean }> = {}) =>
       shortcutAction({ key, code, ctrlKey: false, metaKey: false, altKey: false, shiftKey: false, ...o });
     expect(k('v', 'KeyV', { ctrlKey: true, shiftKey: true })).toEqual({ pasteOver: true });
@@ -266,13 +266,13 @@ describe('nudge, select all, text', () => {
     expect(textEditPlan('t', 'Hi', 'Hi', 'Hello')!.ops).toEqual([{ op: 'update', id: 't', patch: { content: 'Hello', name: 'Hello' } }]);
     expect(textEditPlan('t', 'x'.repeat(300), 'a', 'b')!.label.length).toBe(200);
   });
-  it('normalisasi innerText', () => {
+  it('innerText normalization', () => {
     expect(normalizeEditedText('a\r\nb\n', true)).toBe('a\nb');
     expect(normalizeEditedText('a\n', false)).toBe('a\n');
   });
 });
 
-describe('perbaikan review', () => {
+describe('review fixes', () => {
   it('an empty frame cannot be ungrouped (not a silent delete)', () => {
     const s = scene();
     s[0]!.children.push(node('E', { x: 100, y: 100, w: 10, h: 10 }, { type: 'frame', layout: 'none', absolute: true, parentId: 'B1' }));
@@ -287,7 +287,7 @@ describe('perbaikan review', () => {
     expect(ops).toContainEqual({ op: 'update', id: 'R', patch: { position: 'absolute', x: 0, y: 70 } });
     expect(ops.at(-1)).toEqual({ op: 'move', id: '@group', parentId: 'B1', index: 0 });
   });
-  it('duplikat membulatkan x/y pecahan', () => {
+  it('duplicate rounds fractional x/y', () => {
     const s = scene();
     s[0]!.children[0]!.x = 20.4;
     expect(planAction('duplicate', s, ['A'])).toMatchObject({ ops: [{ op: 'duplicate', id: 'A', patch: { x: 30, y: 40 } }] });
@@ -355,7 +355,7 @@ function componentScene(): GeoNode[] {
   ];
 }
 
-describe('aksi komponen (epic komponen story 4)', () => {
+describe('component actions (epic komponen story 4)', () => {
   it('create component: one node → setComponent; two nodes / instance → group + name + setComponent(@group)', () => {
     const s = componentScene();
     expect(planAction('create-component', s, ['F'])).toEqual({
@@ -413,7 +413,7 @@ describe('aksi komponen (epic komponen story 4)', () => {
 });
 
 /** Figma-parity shortcuts (spec-canvas-shortcuts): selection/rotate/text style intents, new actions, and view keys. */
-describe('shortcut paritas Figma (spec-canvas-shortcuts)', () => {
+describe('Figma parity shortcuts (spec-canvas-shortcuts)', () => {
   const k = (key: string, o: Partial<{ code: string; ctrlKey: boolean; metaKey: boolean; altKey: boolean; shiftKey: boolean }> = {}) =>
     shortcutAction({ key, code: o.code ?? '', ctrlKey: false, metaKey: false, altKey: false, shiftKey: false, ...o });
   const v = (key: string, o: Partial<{ code: string; ctrlKey: boolean; metaKey: boolean; altKey: boolean; shiftKey: boolean }> = {}) =>
@@ -437,7 +437,7 @@ describe('shortcut paritas Figma (spec-canvas-shortcuts)', () => {
     expect(k('[', { ctrlKey: true, code: 'BracketLeft' })).toEqual({ action: 'backward' });
   });
 
-  it('frame selection, auto layout, fit content, rename, master, varian', () => {
+  it('frame selection, auto layout, fit content, rename, master, variant', () => {
     expect(k('g', { ctrlKey: true, altKey: true, code: 'KeyG' })).toEqual({ action: 'wrap-frame' });
     expect(k('A', { shiftKey: true, code: 'KeyA' })).toEqual({ action: 'auto-layout' });
     expect(k('r', { ctrlKey: true, altKey: true, shiftKey: true, code: 'KeyR' })).toEqual({ action: 'fit-content' });
@@ -460,7 +460,7 @@ describe('shortcut paritas Figma (spec-canvas-shortcuts)', () => {
     expect(k('r', { metaKey: true, altKey: true, code: 'KeyR' })).toEqual({ textStyle: 'align-right' });
   });
 
-  it('resize Alt+panah 1px (Shift 10px)', () => {
+  it('resize Alt+arrow 1px (Shift 10px)', () => {
     expect(k('ArrowRight', { altKey: true })).toEqual({ resize: [1, 0] });
     expect(k('ArrowLeft', { altKey: true })).toEqual({ resize: [-1, 0] });
     expect(k('ArrowDown', { altKey: true, shiftKey: true })).toEqual({ resize: [0, 10] });
@@ -488,7 +488,7 @@ describe('shortcut paritas Figma (spec-canvas-shortcuts)', () => {
   });
 });
 
-describe('seleksi navigasi (paritas Figma)', () => {
+describe('navigation selection (Figma parity)', () => {
   it('selectInverseIds: complement of the selection in the selectAll scope', () => {
     const s = scene();
     expect(selectInverseIds(s, ['A'])).toEqual(['C', 'R', 'F']);
@@ -503,7 +503,7 @@ describe('seleksi navigasi (paritas Figma)', () => {
     expect(enterChildId(s, ['A'])).toBeUndefined();
     expect(enterChildId(s, ['A', 'C'])).toBeUndefined();
   });
-  it('parentIdOf: parent node primer; puncak → undefined', () => {
+  it('parentIdOf: parent of the primary node; top → undefined', () => {
     const s = scene();
     expect(parentIdOf(s, ['R2'])).toBe('R');
     expect(parentIdOf(s, ['A', 'R2'])).toBe('R');
@@ -562,7 +562,7 @@ describe('new action plans (Figma parity)', () => {
   });
 });
 
-describe('resizeOps (paritas Figma Alt+panah)', () => {
+describe('resizeOps (Figma parity Alt+arrow)', () => {
   it('numeric width/height ±Δ min 1; non number/board/composite skipped', () => {
     const n = (id: string, o: Partial<{ width: number; height: number }>) => ({ id, name: id, type: 'rect', ...o });
     expect(resizeOps([n('A', { width: 100, height: 50 })], 10, 0)).toEqual({ ops: [{ op: 'update', id: 'A', patch: { width: 110 } }], label: 'Resize A' });
@@ -573,7 +573,7 @@ describe('resizeOps (paritas Figma Alt+panah)', () => {
   });
 });
 
-describe('rotateOps / textStyleOps (paritas Figma)', () => {
+describe('rotateOps / textStyleOps (Figma parity)', () => {
   it('rotateOps: rotation += deg; boards/composite addresses skipped, no members → undefined', () => {
     expect(rotateOps([{ id: 'A', name: 'A', type: 'rect', rotation: 15 }], 15)).toEqual({ ops: [{ op: 'update', id: 'A', patch: { rotation: 30 } }], label: 'Rotate A' });
     expect(rotateOps([{ id: 'A', name: 'A', type: 'rect' }], -1)).toMatchObject({ ops: [{ op: 'update', id: 'A', patch: { rotation: -1 } }] });

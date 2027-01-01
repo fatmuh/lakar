@@ -44,7 +44,7 @@ describe('groupByDay', () => {
   });
 });
 
-describe('ketersediaan versi (snapshot)', () => {
+describe('version availability (snapshot)', () => {
   const e = (rev: number, snapshot?: boolean) => ({ rev, at: local(2, 1, 9), description: `rev ${rev}`, ...(snapshot !== undefined ? { snapshot } : {}) });
   it('preview/Compare: has a snapshot or is the current rev; Restore: only old versions with a snapshot', () => {
     expect(hasVersion(e(3, true), 7)).toBe(true);

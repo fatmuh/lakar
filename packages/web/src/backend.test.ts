@@ -55,7 +55,7 @@ function setup(access: 'edit' | 'view' = 'edit') {
 }
 
 describe('WebBackend', () => {
-  it('roomSlug: paritas tokenSlug daemon', () => {
+  it('roomSlug: parity with the daemon\'s tokenSlug', () => {
     expect(roomSlug('AbC_12xyz')).toBe('room-abc12');
     expect(roomSlug('___')).toBe('room-x');
   });

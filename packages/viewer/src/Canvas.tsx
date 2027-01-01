@@ -166,9 +166,9 @@ function applyOutline(host: HTMLDivElement, on: boolean) {
 }
 /** Follow agent camera pan duration (design section 04: 500ms). */
 const FOLLOW_MS = 500;
-/** Durasi luncur Agent Cursor (desain bagian 04, diperbarui spec-canvas-agent-effects: 180ms easeOutCubic). */
+/** Agent Cursor glide duration (design section 04, updated by spec-canvas-agent-effects: 180ms easeOutCubic). */
 const GLIDE_MS = 180;
-/** Durasi reveal/exit kursor (scale 0.5 ↔ 1 + opacity; CSS `agent-cursor-in/out`). */
+/** Cursor reveal/exit duration (scale 0.5 ↔ 1 + opacity; CSS `agent-cursor-in/out`). */
 const CURSOR_EXIT_MS = 180;
 
 /**
@@ -1009,7 +1009,7 @@ export function Canvas({
   const [spaceHeld, setSpaceHeld] = useState(false);
   /** Alt held: Alt+hover distance measure mode (design section 11 "Measure distance", GSpGv). */
   const [altHeld, setAltHeld] = useState(false);
-  /** Jangkar menu zoom (indikator zoom `.view-controls`, desain "Zoom menu" pSUKZ). */
+  /** Zoom menu anchor (zoom indicator `.view-controls`, design "Zoom menu" pSUKZ). */
   const [zoomMenuAt, setZoomMenuAt] = useState<{ x: number; y: number } | undefined>(undefined);
   /** Layer animation toggle for this session only (spec-animation); not saved to the document/localStorage. */
   const playMotion = useSyncExternalStore(subscribePlayMotion, getPlayMotion, getPlayMotion);
@@ -2320,7 +2320,7 @@ export function Canvas({
   );
 }
 
-/** Banner pratinjau versi (desain "Viewer — Desktop — History": Version Banner). */
+/** Version preview banner (design "Viewer — Desktop — History": Version Banner). */
 function PreviewBanner({ preview }: { preview: CanvasPreview }) {
   return (
     <div className="version-banner canvas-overlay-ui" role="status">

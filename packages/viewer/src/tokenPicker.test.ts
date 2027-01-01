@@ -48,7 +48,7 @@ const opsOf = (b: ReturnType<typeof applyTokenOps>) => {
   return b.ops;
 };
 
-describe('saringan slot (tabel @lakar/schema)', () => {
+describe('slot filter (@lakar/schema table)', () => {
   it('solid fill only accepts color', () => {
     const s = slotAccepts([target('R1', 'rect', { fills: [{ type: 'solid', color: '#FFFFFF' }] })], fillColorSpec(0).propPath);
     expect(s).toEqual({ accepts: ['color'], primary: 'color' });
@@ -103,7 +103,7 @@ describe('picker list', () => {
   });
 });
 
-describe('pasang token', () => {
+describe('attach tokens', () => {
   it('literal gap → ref; a node already using it gives no op', () => {
     const ts = [target('F1', 'frame', { gap: 16 }), target('F2', 'frame', { gap: { $token: 'space.4' } })];
     const b = applyTokenOps(ts, propSpec('gap', 'Gap'), 'space.4');

@@ -97,7 +97,7 @@ describe('OnboardingGate — S2 `waiting` (OAuth)', () => {
 });
 
 describe('OnboardingGate — S3 `sent` (magic link)', () => {
-  it('submit email → auth/start → S3; resend terkunci 30 dtk; "Use a different email" → S1', async () => {
+  it('submit email → auth/start → S3; resend locked for 30 s; "Use a different email" → S1', async () => {
     const bodies: unknown[] = [];
     dom().daemon.on('POST', '/viewer/auth/start', (req) => {
       bodies.push(req.body);

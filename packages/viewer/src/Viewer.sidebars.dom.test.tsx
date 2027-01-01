@@ -26,7 +26,7 @@ const toggle = (side: 'left' | 'right') => document.querySelector<HTMLButtonElem
 const key = (target: Element | Window, code: string, mods: { altKey?: boolean } = {}) =>
   fireEvent.keyDown(target, { key: code === 'Backslash' ? '\\' : code === 'BracketLeft' ? '[' : ']', code, ctrlKey: true, ...mods });
 
-describe('Viewer — tab Checks dihapus', () => {
+describe('Viewer — Checks tab removed', () => {
   it('the right panel only has Activity, Design, History; canvas without check markers', async () => {
     await openViewer();
     const tabs = [...document.querySelectorAll('.side-panel .panel-tab, [role="tab"]')].map((t) => t.textContent);
@@ -134,7 +134,7 @@ describe('Viewer — collapsible sidebars', () => {
     expect(toggle('left')).toHaveAccessibleName('Show left sidebar');
   });
 
-  it('localStorage rusak → kedua sidebar terbuka', async () => {
+  it('broken localStorage → both sidebars open', async () => {
     localStorage.setItem(SIDEBARS_KEY, '{nope');
     await openViewer();
     expect(viewer()).not.toHaveClass('left-collapsed');

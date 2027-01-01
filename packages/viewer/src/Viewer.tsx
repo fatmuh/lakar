@@ -489,7 +489,7 @@ export function Viewer({ slug }: { slug: string }) {
     try {
       sessionStorage.removeItem(REOPEN_SHARE_KEY);
     } catch {
-      // abaikan
+      // ignore
     }
     setShareAccess(acc === 'view' ? 'view' : 'edit');
     setShareTab('collab');
@@ -592,7 +592,7 @@ export function Viewer({ slug }: { slug: string }) {
   }, [selection, editText]);
   /** An execute from the viewer is in progress (repeated Delete is not sent twice). */
   const editing = useRef(0);
-  /** Tata letak tablet/mobile: laci Layers/Pages terbuka, state bottom sheet (mobile). */
+  /** Tablet/mobile layout: Layers/Pages drawer open, bottom sheet state (mobile). */
   const [layersOpen, setLayersOpen] = useState(false);
   const [sheet, setSheet] = useState<SheetState>('half');
   /** Collapsed sidebars (spec-viewer-collapsible-panels): desktop left + right, tablet right (left = drawer). */
@@ -1227,7 +1227,7 @@ export function Viewer({ slug }: { slug: string }) {
 
   // Instance slot content (story 5): POST /inspect (old route) does not walk slots.
   const selectedInSlot = !!selectedId && !!components && inSlotContent(components, selectedId);
-  // Inspect node terpilih: properti tersimpan + bounds terukur (POST /inspect).
+  // Inspect the selected node: stored properties + measured bounds (POST /inspect).
   useEffect(() => {
     // Preview: measured properties only exist for the current version, so Inspect shows only that version's JSON data.
     // Instance content (composite addresses): POST /inspect only accepts stored IDs (old route, AD-4).
@@ -1372,7 +1372,7 @@ export function Viewer({ slug }: { slug: string }) {
       }),
     [applyEdit],
   );
-  /** Commit Alt+drag duplikat: salinan (`refs` dup0, dup1, …) jadi seleksi seperti Figma. */
+  /** Commit an Alt+drag duplicate: the copies (`refs` dup0, dup1, …) become the selection, as in Figma. */
   const commitDuplicate = useCallback(
     (ops: DocOp[], description: string): Promise<number | undefined> =>
       applyEdit(ops, description).then((r) => {
@@ -3729,7 +3729,7 @@ function LayerTree({
   onHover?: ((id: string | undefined) => void) | undefined;
   /** A row dragged and dropped on another row (Figma): new order/parent; undefined = drag disabled. */
   onDropLayer?: ((dragId: string, targetId: string, zone: LayerDropZone) => void) | undefined;
-  /** Master/instance tersimpan (epic komponen story 4): ikon component/diamond ungu. */
+  /** Stored master/instance (epic komponen story 4): purple component/diamond icon. */
   kinds?: ReadonlyMap<string, 'master' | 'instance'> | undefined;
   /** Ids of instances whose master is missing (spec-layer-type-icons): dashed --danger diamond icon. */
   missing?: ReadonlySet<string> | undefined;

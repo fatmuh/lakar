@@ -16,7 +16,7 @@ export type ViewerHost = {
   /** `daemon` = local lakard (desktop/`/app/`); `web` = web client without a daemon (daemon-only features are hidden). */
   kind: 'daemon' | 'web';
   fetch: (input: string, init?: RequestInit) => Promise<Response>;
-  /** Konstruktor stream `/viewer/events`; undefined → `globalThis.EventSource`. */
+  /** `/viewer/events` stream constructor; undefined → `globalThis.EventSource`. */
   EventSource?: new (url: string) => HostEventSource;
   /** URL prefix of document images (`<assetBase><sha256>`); undefined → the daemon's `/assets/`. */
   assetBase?: string;

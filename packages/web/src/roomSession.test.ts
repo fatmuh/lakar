@@ -153,7 +153,7 @@ describe('RoomSession', () => {
     const r = await a.commitOps(ops, 'Add board');
     expect(r.doc.rev).toBe(1);
     expect(r.inverse.length).toBeGreaterThan(0);
-    await until(() => b.replica?.rev === 1, 'b menerima ops');
+    await until(() => b.replica?.rev === 1, 'b receives ops');
     // Deterministic contract: minted IDs are the same in both replicas and on the server.
     expect(JSON.stringify(b.replica)).toBe(JSON.stringify(a.replica));
     expect(JSON.stringify(a.replica)).toBe(JSON.stringify(server.doc));
@@ -240,7 +240,7 @@ describe('RoomSession', () => {
     await a.waitReady();
     const sock = [...server.clients.keys()][0]!;
     sock.serverClose(1006);
-    await until(() => !a.connected, 'putus');
+    await until(() => !a.connected, 'disconnected');
     await expect(a.commitOps(addBoard('x'), 'x')).rejects.toMatchObject({ code: 'EXEC_ERROR', retryable: true });
     await until(() => a.connected, 'reconnected');
   });

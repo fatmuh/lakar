@@ -114,7 +114,7 @@ export function ShareDialog({ slug, onClose, onTab }: { slug: string; onClose: (
     if (!v) signin.cancel();
   };
   const signinError = signin.error;
-  const [chooser, setChooser] = useState(false); // chooser provider inline (>1 OAuth diiklankan)
+  const [chooser, setChooser] = useState(false); // inline provider chooser (more than 1 OAuth provider advertised)
   const copyTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const updatedTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   /** `false` after unmount — used by both mount boot and SSE boot. */

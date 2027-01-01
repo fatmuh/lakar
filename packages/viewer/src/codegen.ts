@@ -51,7 +51,7 @@ export function nodeProps(kind: InsertKind, extra: InsertExtra = {}): Record<str
     case 'text':
       return { type: 'text', name: 'Text', content: 'Text', family: 'Inter', size: 16, color: extra.textColor ?? '#111111' };
     case 'image': {
-      if (!extra.image) throw new Error('image butuh assetId');
+      if (!extra.image) throw new Error('image needs assetId');
       return { type: 'rect', name: 'Image', ...imageBox(extra.image.width, extra.image.height), fills: [{ type: 'image', assetId: extra.image.assetId, fit: 'cover' }] };
     }
     case 'icon': {

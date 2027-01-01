@@ -653,7 +653,7 @@ function ScrollList({ children, headers }: { children: ReactNode; headers: boole
   );
 }
 
-/** "Install in an agent" (board 01–04 `design/agent-install-acp.pen`): katalog harness ter-scroll + footer Other. */
+/** "Install in an agent" (board 01–04 `design/agent-install-acp.pen`): scrollable harness catalog + Other footer. */
 function InstallAgents({ mcp, url }: { mcp: McpServerConfig | null | undefined; url: string | undefined }) {
   const [rows, setRows] = useState<HarnessRow[] | undefined>(undefined);
   const [order, setOrder] = useState<Order | undefined>(undefined);

@@ -58,7 +58,7 @@ describe('FocusReporter', () => {
     const r = new FocusReporter(h.send, 'a');
     r.refresh(); // window focused: send 'a'
     r.update('b'); // hash changes while PUT 'a' runs → waits
-    r.update('c'); // menggantikan 'b'
+    r.update('c'); // replaces 'b'
     expect(h.slugs()).toEqual(['a']);
     expect(h.inflight()).toBe(1);
     await h.drain();

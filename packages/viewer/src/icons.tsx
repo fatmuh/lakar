@@ -132,13 +132,13 @@ const ICONS = {
   panelRightClose: [['rect', 3, 3, 18, 18, 2], ['path', 'M15 3v18'], ['path', 'm8 9 3 3-3 3']],
   panelRightOpen: [['rect', 3, 3, 18, 18, 2], ['path', 'M15 3v18'], ['path', 'm10 15-3-3 3-3']],
   scan: [['path', 'M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2']],
-  // Aksi edit (story 6, desain "Context menu" / "Align & distribute"): lucide group, ungroup, bring-to-front,
+  // Edit actions (story 6, design "Context menu" / "Align & distribute"): lucide group, ungroup, bring-to-front,
   // send-to-back, align-*, align-*-space-around.
   group: [['path', 'M3 7V5c0-1.1.9-2 2-2h2M17 3h2c1.1 0 2 .9 2 2v2M21 17v2c0 1.1-.9 2-2 2h-2M7 21H5c-1.1 0-2-.9-2-2v-2'], ['rect', 7, 7, 7, 5, 1], ['rect', 10, 12, 7, 5, 1]],
   ungroup: [['rect', 5, 4, 8, 6, 1], ['rect', 11, 14, 8, 6, 1]],
   bringForward: [['rect', 8, 8, 8, 8, 2], ['path', 'M4 10a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2M14 20a2 2 0 0 0 2 2h4a2 2 0 0 0 2-2v-4a2 2 0 0 0-2-2']],
   sendBackward: [['rect', 14, 14, 8, 8, 2], ['rect', 2, 2, 8, 8, 2], ['path', 'M7 14v1a2 2 0 0 0 2 2h1M14 7h1a2 2 0 0 1 2 2v1']],
-  // Paritas Figma (spec-canvas-shortcuts): bring-to-front/send-to-back.
+  // Figma parity (spec-canvas-shortcuts): bring-to-front/send-to-back.
   bringToFront: [['rect', 8, 8, 8, 8, 2], ['path', 'M4 16a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2']],
   sendToBack: [['rect', 8, 8, 8, 8, 2], ['path', 'M20 8a2 2 0 0 0 2-2 2 2 0 0 0-2-2h-10a2 2 0 0 0-2 2M4 8v6a2 2 0 0 0 2 2h2']],
   alignLeft: [['rect', 6, 14, 9, 6, 2], ['rect', 6, 4, 16, 6, 2], ['path', 'M2 2v20']],
@@ -174,7 +174,7 @@ const ICONS = {
   moon: [['path', 'M20.985 12.486a9 9 0 1 1-9.473-9.472c.405-.022.617.46.402.803a6 6 0 0 0 8.268 8.268c.344-.215.825-.004.803.401']],
   contrast: [['circle', 12, 12, 10], ['path', 'M12 18a6 6 0 0 0 0-12v12z']],
   diamond: [['path', 'M2.7 10.3a2.41 2.41 0 0 0 0 3.41l7.59 7.59a2.41 2.41 0 0 0 3.41 0l7.59-7.59a2.41 2.41 0 0 0 0-3.41l-7.59-7.59a2.41 2.41 0 0 0-3.41 0Z']],
-  // Komponen (desain bagian 08): master = component, instance = diamond.
+  // Components (design section 08): master = component, instance = diamond.
   component: [
     ['path', 'M15.536 11.293a1 1 0 0 0 0 1.414l2.376 2.377a1 1 0 0 0 1.414 0l2.377-2.377a1 1 0 0 0 0-1.414l-2.377-2.377a1 1 0 0 0-1.414 0z'],
     ['path', 'M2.297 11.293a1 1 0 0 0 0 1.414l2.377 2.377a1 1 0 0 0 1.414 0l2.377-2.377a1 1 0 0 0 0-1.414L6.088 8.916a1 1 0 0 0-1.414 0z'],

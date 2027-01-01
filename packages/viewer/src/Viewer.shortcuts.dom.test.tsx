@@ -47,7 +47,7 @@ const key = (k: string, o: Partial<KeyboardEventInit> = {}) => fireEvent.keyDown
 const selectedLeftTab = () => [...document.querySelectorAll<HTMLElement>('.layers-panel [role="tab"]')].find((t) => t.getAttribute('aria-selected') === 'true')?.textContent;
 
 describe('Viewer — Figma parity shortcuts (view)', () => {
-  it('Ctrl/⌘+Shift+? membuka panel shortcut; Esc menutup', async () => {
+  it('Ctrl/⌘+Shift+? opens the shortcuts panel; Esc closes it', async () => {
     await openViewer();
     expect(document.querySelector('.modal.shortcuts')).toBeNull();
     key('?', { code: 'Slash', ctrlKey: true, shiftKey: true });
@@ -106,7 +106,7 @@ describe('Viewer — Figma parity shortcuts (view)', () => {
     input.remove();
 
     key('s', { code: 'KeyS', ctrlKey: true, altKey: true });
-    // Panel History terbuka; perilaku saveRequest → dialog Save version dicakup HistoryPanel.dom.test.tsx.
+    // The History panel is open; the saveRequest behaviour → Save version dialog is covered by HistoryPanel.dom.test.tsx.
     await waitFor(() => expect(document.querySelector('[aria-label="Version history"]')?.className).toContain('active'));
     key('Escape');
   });

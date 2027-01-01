@@ -124,7 +124,7 @@ describe('agentPresence', () => {
     expect(p!.primary).toBe('f1');
   });
 
-  it('sorotan maksimal 12 node', () => {
+  it('highlight at most 12 nodes', () => {
     const many = new Map(index);
     const bounds: Record<string, [number, number, number, number]> = {};
     for (let i = 0; i < 20; i++) {

@@ -159,7 +159,7 @@ describe('Canvas — free nodes on the page (v20)', () => {
 });
 
 describe('Canvas — Alt+drag an auto layout child (duplicate, not move)', () => {
-  /** Hero berisi auto layout Row (LA, LB). */
+  /** Hero holds the auto layout Row (LA, LB). */
   const docRow = (): LakarDocument => {
     const doc = makeDoc(1);
     const hero = (doc.pages[0]!.children as unknown as { children: unknown[] }[])[0]!;

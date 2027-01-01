@@ -112,7 +112,7 @@ describe('toCss', () => {
 });
 
 describe('toTailwind', () => {
-  it('frame flex row gap 8 padding 16 → flex flex-row gap-[8px] p-[16px] (matriks spec)', () => {
+  it('flex row frame gap 8 padding 16 → flex flex-row gap-[8px] p-[16px] (spec matrix)', () => {
     expect(toTailwind({ ...id, type: 'frame', layout: 'row', gap: 8, padding: 16 })).toBe('flex flex-row gap-[8px] p-[16px]');
   });
 
@@ -142,7 +142,7 @@ describe('toTailwind', () => {
     expect(toTailwind(node)).toBe("font-['JetBrains_Mono'] text-[16px] font-[600] leading-[24px] tracking-[-0.01em] text-[#111111] text-center");
   });
 
-  it('absolute, border, rounded, opacity, shadow, padding 4 sisi, align/justify, gradient', () => {
+  it('absolute, border, rounded, opacity, shadow, 4-side padding, align/justify, gradient', () => {
     const node = {
       ...id,
       type: 'frame',

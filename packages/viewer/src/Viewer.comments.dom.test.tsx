@@ -125,9 +125,9 @@ describe('Canvas — comment pins and popover', () => {
     expect(card).toHaveTextContent('New comment');
     expect(card).toHaveTextContent('Pinned to Card');
 
-    await user.type(screen.getByPlaceholderText('Write a comment…'), 'warnanya kurang');
+    await user.type(screen.getByPlaceholderText('Write a comment…'), 'the color is off');
     await user.click(screen.getByRole('button', { name: 'Send' }));
-    expect(comments.onDraftSubmit).toHaveBeenCalledWith('warnanya kurang');
+    expect(comments.onDraftSubmit).toHaveBeenCalledWith('the color is off');
 
     // Escape with focus in the draft input: the card closes itself (canvas shortcuts skip typing targets).
     await user.keyboard('{Escape}');
@@ -254,7 +254,7 @@ async function openViewer(threads: CommentThread[] = [PINNED]) {
     state.doc = { ...state.doc, rev: state.doc.rev + 1, comments: state.doc.comments!.filter((c) => c.id !== b.threadId) };
     return { slug: SLUG, rev: state.doc.rev, threadId: b.threadId };
   });
-  // Mailbox fix (spec-comment-to-fix): route path-param — `{agent?}` minta fix, `{outcome:'cancelled'}` batal.
+  // Fix mailbox (spec-comment-to-fix): path-param route — `{agent?}` requests a fix, `{outcome:'cancelled'}` cancels.
   d.on('POST', new RegExp(`^/viewer/docs/${SLUG}/comments/([A-Za-z0-9]+)/fix$`), (req, m) => {
     const threadId = m[1]!;
     const b = (req.body ?? {}) as { agent?: string; outcome?: string };

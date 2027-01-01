@@ -168,7 +168,7 @@ describe('code prototype on the canvas', () => {
     expect(playing()).toBe(true);
     rerender(<Canvas {...p} rev={4} doc={withProto(4, { ...PROTO, html: '<h1>New</h1>' }, { ...PROTO, id: 'Proto002', name: 'Second', y: 700 })} />);
     await waitFor(() => expect(document.querySelectorAll('.reveal')).toHaveLength(2));
-    // Dihapus selagi jalan: state main ikut dilepas.
+    // Deleted while running: the main state is released too.
     rerender(<Canvas {...p} rev={5} doc={withProto(5)} />);
     // The first one on an empty page also counts as new.
     rerender(<Canvas {...p} rev={6} doc={withProto(6, { ...PROTO, id: 'Proto003' })} />);
@@ -236,7 +236,7 @@ describe('code prototype on the canvas', () => {
     const p = props();
     const { rerender } = renderUi(<Canvas {...p} />);
     await waitFor(frame);
-    act(() => void window.dispatchEvent(new MessageEvent('message', { data: { lakar: 'error', message: 'palsu' }, source: window })));
+    act(() => void window.dispatchEvent(new MessageEvent('message', { data: { lakar: 'error', message: 'fake' }, source: window })));
     expect(screen.queryByRole('status')).toBeNull();
     say({ lakar: 'error', message: 'x failed' });
     expect(screen.getByRole('button', { name: 'Copy fix prompt' })).toBeTruthy();

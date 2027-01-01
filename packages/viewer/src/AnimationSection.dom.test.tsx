@@ -82,7 +82,7 @@ describe('AnimationSection — layer animation list', () => {
     expect(screen.getByRole('button', { name: 'Remove animation 1' })).toBeEnabled();
   });
 
-  it('mixed selection menampilkan note positional-row', () => {
+  it('mixed selection shows the positional-row note', () => {
     section([target('a', [fade]), target('b', [{ presetId: 'spin', durationMs: 1200 }])]);
     expect(screen.getByText(/Selected layers have different animations/)).toBeInTheDocument();
   });

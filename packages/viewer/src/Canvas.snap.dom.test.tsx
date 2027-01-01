@@ -55,7 +55,7 @@ function viewport(w: number, h: number) {
 
 const label = (id: string) => document.querySelector<HTMLElement>(`[data-board-label="${id}"]`)!;
 
-describe('Canvas — snapping & smart guide (desain fvbjN)', () => {
+describe('Canvas — snapping & smart guide (design fvbjN)', () => {
   it('moving board B near board A\'s right edge: snaps, the guide shows, the commit holds a round snapped position', async () => {
     const onCommit = vi.fn(async () => 2);
     renderUi(<Canvas {...baseProps({ doc: docTwo(), editable: true, selection: [B2], onCommit })} />);
@@ -104,7 +104,7 @@ describe('Canvas — Alt+hover distance measure (design GSpGv)', () => {
   });
 });
 
-describe('Canvas — menu zoom (desain pSUKZ)', () => {
+describe('Canvas — zoom menu (design pSUKZ)', () => {
   it('the zoom indicator opens a menu of five commands with shortcut labels', async () => {
     const { user } = renderUi(<Canvas {...baseProps({ camera: { x: 0, y: 0, z: 2 } })} />);
     expect(zoomLevel().textContent).toContain('200%');

@@ -174,7 +174,7 @@ describe('new, rename and delete token', () => {
     expect(renameTokenOps(tokens, 'colors.bg', 'Colors')).toHaveProperty('error');
   });
 
-  it('pemakaian = node unik', () => {
+  it('usage = unique nodes', () => {
     expect(tokenUsage(doc(), 'radius.md')).toBe(2);
     expect(tokenUsage(doc(), 'colors.bg')).toBe(3);
     expect(tokenUsage(doc(), 'spacing.4')).toBe(0);

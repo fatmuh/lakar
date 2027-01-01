@@ -79,7 +79,7 @@ describe('parseBootstrap', () => {
   it('mcp: absolute url + appUrl required; no rid/csrf; invalid value → fails', () => {
     const mcp = { url: 'https://mcp.lakar.dev/mcp', appUrl: 'https://app.lakar.dev' };
     expect(ok({ v: 1, view: 'mcp', mcp })).toEqual({ v: 1, view: 'mcp', mcp });
-    // Field mcp tak dikenal dibuang.
+    // Unknown mcp fields are dropped.
     expect(ok({ v: 1, view: 'mcp', mcp: { ...mcp, extra: 1 } }).mcp).toEqual(mcp);
     const reason = (v: unknown) => {
       const r = parseBootstrap(JSON.stringify(v));

@@ -44,7 +44,7 @@ const node = (id: string, box: Box, opts: Partial<GeoNode> = {}): GeoNode => ({
   children: [],
   ...opts,
 });
-/** Pasang parentId anak secara rekursif. */
+/** Set the children's parentId recursively. */
 const tree = (n: GeoNode): GeoNode => {
   for (const c of n.children) {
     c.parentId = n.id;
@@ -75,12 +75,12 @@ describe('hitPath + pickTarget', () => {
   const path = hitPath([b], { x: 20, y: 25 });
   it('path board → Row → card → text', () => expect(path.map((n) => n.id)).toEqual(['B', 'Row', 'A', 'tA']));
   it('first click picks a direct child of the board', () => expect(pickTarget(path, new Set(), new Set(), 'scope')?.id).toBe('Row'));
-  it('saudara seleksi terpilih (scope parent)', () => {
+  it('siblings of the selected node (parent scope)', () => {
     const p2 = hitPath([b], { x: 130, y: 25 });
     expect(pickTarget(p2, new Set(['A']), new Set(['Row']), 'scope')?.id).toBe('Bc');
   });
   it('the selected node stays selected when clicked again', () => expect(pickTarget(path, new Set(['A']), new Set(['Row']), 'scope')?.id).toBe('A'));
-  it('Ctrl/⌘ = terdalam', () => expect(pickTarget(path, new Set(), new Set(), 'deep')?.id).toBe('tA'));
+  it('Ctrl/⌘ = deepest', () => expect(pickTarget(path, new Set(), new Set(), 'deep')?.id).toBe('tA'));
   it('double-click enters a child of the selected node', () => expect(pickTarget(path, new Set(['A']), new Set(['Row']), 'enter')?.id).toBe('tA'));
   it('board background → board', () => {
     const p = hitPath([b], { x: 300, y: 280 });
@@ -97,7 +97,7 @@ describe('hitPath + pickTarget', () => {
   });
 });
 
-describe('seleksi', () => {
+describe('selection', () => {
   it('toggleSelection adds then removes', () => {
     expect(toggleSelection(['A'], 'B')).toEqual(['A', 'B']);
     expect(toggleSelection(['A', 'B'], 'A')).toEqual(['B']);
@@ -150,7 +150,7 @@ describe('resize', () => {
     expect(resizeOp(n, s, { x: 0, y: 10, w: 110, h: 50 })).toEqual({ op: 'update', id: 'n', patch: { width: 110 } });
     expect(resizeOp(n, s, s)).toBeUndefined();
   });
-  it('resizeOp absolute ikut x/y', () => {
+  it('resizeOp absolute includes x/y', () => {
     const n = node('n', s, { absolute: true, x: 4, y: 6 });
     expect(resizeOp(n, s, { x: 0, y: 10, w: 110.4, h: 70 })).toEqual({ op: 'update', id: 'n', patch: { width: 110, height: 70, x: -6 } });
   });
@@ -318,7 +318,7 @@ describe('reparent drop (spec-figma-parity-next §D)', () => {
 
   it('a flow child leaving its container → absolute on the board (pop out), empty canvas → free node (page, v20)', () => {
     const [b1] = makeBoards();
-    const a = b1.children[0]!.children[0]!; // kartu A, anak flow Row1
+    const a = b1.children[0]!.children[0]!; // card A, flow child of Row1
     const p = { x: 280, y: 240 };
     const db = { x: 250, y: 200, w: 100, h: 100 };
     const plan = reparentPlan(hitPath([b1], p), a, db, p);
@@ -432,7 +432,7 @@ describe('reparent drop (spec-figma-parity-next §D)', () => {
   });
 });
 
-describe('resizeBoxMod (modifier resize seperti Figma)', () => {
+describe('resizeBoxMod (Figma-like resize modifiers)', () => {
   const b = { x: 100, y: 100, w: 200, h: 100 };
   it('without modifiers same as resizeBox', () => {
     for (const h of ['n', 'e', 's', 'w', 'ne', 'nw', 'se', 'sw'] as const) expect(resizeBoxMod(b, h, 30, -20)).toEqual(resizeBox(b, h, 30, -20));
@@ -547,7 +547,7 @@ describe('rotateDelta / normAngle (rotate from a corner, Figma)', () => {
     expect(rotateDelta(c, 0, { x: 0, y: 10 }, 0, false)).toBe(90);
     expect(rotateDelta(c, 0, { x: 10, y: 2 }, 0, false)).toBeCloseTo(11.31, 2);
     expect(rotateDelta(c, 0, { x: 10, y: 2 }, 0, true)).toBe(15);
-    // Rotasi tersimpan 10°: total dibulatkan (10 + 11.31 → 15), jadi Δ = 5.
+    // Stored rotation 10°: the total is rounded (10 + 11.31 → 15), so Δ = 5.
     expect(rotateDelta(c, 0, { x: 10, y: 2 }, 10, true)).toBe(5);
   });
 });

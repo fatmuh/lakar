@@ -56,7 +56,7 @@ describe('parseInvite', () => {
 });
 
 describe('appDeepLink', () => {
-  it('query ter-encode', () => {
+  it('encoded query', () => {
     expect(appDeepLink('wss://sync.lakar.dev', TOKEN)).toBe(`lakar://join?server=wss%3A%2F%2Fsync.lakar.dev&token=${TOKEN}`);
   });
   it('an optional file name comes along as the room title and reads back', () => {

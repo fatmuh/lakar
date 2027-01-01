@@ -53,7 +53,7 @@ export type RoomSessionOptions = {
 
 /** WS close code: wrong token/room does not exist (@lakar/sync CLOSE_BAD_TOKEN). */
 const CLOSE_BAD_TOKEN = 4001;
-/** Kode close WS: room diarsip (CLOSE_ROOM_GONE @lakar/sync). */
+/** WS close code: room archived (CLOSE_ROOM_GONE of @lakar/sync). */
 const CLOSE_ROOM_GONE = 4000;
 const OPEN = 1;
 /** `detailCode` of ops rejected because another peer locked the node (same as daemon). */
@@ -179,7 +179,7 @@ export function normalizeRoomServer(url: string): string {
   return `${proto}//${u.host}`;
 }
 
-/** Seed deterministik commit (kontrak protokol). */
+/** Deterministic commit seed (protocol contract). */
 export async function applySeeded(doc: LakarDocument, ops: DocOp[], seed: string, at: string, sessionId: string, description: string): Promise<CommitOutcome> {
   const committed = await transact(doc, { sessionId, description, random: seededRandom(seed), now: () => new Date(at) }, (tx) => applyOps(tx, ops));
   return { doc: committed.doc, inverse: committed.inverse, created: committed.created, refs: committed.value.refs };
@@ -526,7 +526,7 @@ export class RoomSession {
     this.#sendOps(next);
   }
 
-  // ---- API publik ----
+  // ---- Public API ----
 
   /** Commit ops built on the latest replica (FIFO, one in flight). */
   commit(build: CommitBuild): Promise<CommitOutcome> {

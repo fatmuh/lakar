@@ -37,7 +37,7 @@ export function ExportButton({
 }) {
   const [open, setOpen] = useState(false);
   const [boardId, setBoardId] = useState<string | undefined>(undefined);
-  // Default 2x seperti desain (`Viewer — Desktop — Export`).
+  // Default 2x as in the design (`Viewer — Desktop — Export`).
   const [scale, setScale] = useState<1 | 2>(2);
   const [status, setStatus] = useState<Status>({ state: 'idle' });
   const root = useRef<HTMLDivElement>(null);

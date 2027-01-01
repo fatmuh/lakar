@@ -434,7 +434,7 @@ export function usePathTools({
     return true;
   };
 
-  // ---- Aksi (panel + keyboard) ----
+  // ---- Actions (panel + keyboard) ----
   const live = useRef({ model: current, node, geo, editing, map });
   live.current = { model: current, node, geo, editing, map };
   const act = useRef({

@@ -13,7 +13,7 @@ export type DesignTarget = {
   id: string;
   type: string;
   name: string;
-  /** Node tersimpan (ref `{$token}` utuh). */
+  /** Stored node (`{$token}` refs intact). */
   stored: Raw;
   /** The same node from `resolveDocument` (active mode token values); same as `stored` when unavailable. */
   resolved: Raw;
@@ -97,7 +97,7 @@ export function opsFor(targets: readonly DesignTarget[], patchFor: (t: DesignTar
 /** One property, the same for all nodes. */
 export const setProp = (targets: readonly DesignTarget[], key: string, value: unknown): DocOp[] => opsFor(targets, () => ({ [key]: value }));
 
-/** Deskripsi entri History: `Change width` / `Change width on 3 layers`. */
+/** History entry description: `Change width` / `Change width on 3 layers`. */
 export const describeEdit = (label: string, n: number) => (n > 1 ? `${label} on ${n} layers` : label);
 
 // ---------------------------------------------------------------------------
@@ -114,7 +114,7 @@ export function sizingMode(type: string, v: unknown): Sizing {
   return 'fixed';
 }
 
-/** Mode sizing gabungan seleksi (undefined = campuran). */
+/** Combined sizing mode of the selection (undefined = mixed). */
 export function readSizing(targets: readonly DesignTarget[], axis: Axis): Sizing | undefined {
   const modes = new Set(targets.map((t) => sizingMode(t.type, t.stored[axis])));
   return modes.size === 1 ? [...modes][0] : undefined;
@@ -148,7 +148,7 @@ export const canEditXY = (t: DesignTarget) => t.type === 'board' || t.stored.pos
 // Auto layout
 // ---------------------------------------------------------------------------
 
-/** Arah layout tersimpan (ketiadaan = none). */
+/** Stored layout direction (absent = none). */
 export const layoutOf = (n: Raw) => (n.layout === 'row' || n.layout === 'column' || n.layout === 'grid' ? n.layout : 'none');
 
 /**
@@ -506,7 +506,7 @@ export function setRadiusCorner(targets: readonly DesignTarget[], corner: number
 }
 
 // ---------------------------------------------------------------------------
-// Efek: shadow
+// Effects: shadow
 // ---------------------------------------------------------------------------
 
 export const SHADOW_DEFAULT = { type: 'drop', x: 0, y: 4, blur: 12, color: '#00000033' } as const;

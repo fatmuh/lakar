@@ -70,7 +70,7 @@ describe('ViewerClient', () => {
         if (++shots === 1) return { status: 401, body: { ok: false, error: { code: 'NOT_FOUND', message: 'unknown session', hint: 'create a new session', retryable: false } } };
         return ok({ boardId: 'Bbbbbbb1', width: 10, height: 10, mimeType: 'image/png', png: PNG });
       }
-      throw new Error(`tak terduga ${c.path}`);
+      throw new Error(`unexpected ${c.path}`);
     });
     const api = await freshApi();
     const shot = await api.screenshot('a', 1, 'Bbbbbbb1');
@@ -88,7 +88,7 @@ describe('ViewerClient', () => {
       if (c.path === '/sessions') return ok({ sessionId: 's1' });
       if (c.path === '/docs/open') return { ...ok({ docId: 'Dddddddd', slug: c.body.slug, rev: 1, created: false }), delayMs: c.body.slug === 'a' ? 30 : 0 };
       if (c.path === '/screenshot') return { ...ok({ boardId: c.body.boardId, width: 1, height: 1, mimeType: 'image/png', png: PNG }), delayMs: c.body.boardId === 'A' ? 30 : 0 };
-      throw new Error(`tak terduga ${c.path}`);
+      throw new Error(`unexpected ${c.path}`);
     });
     const api = await freshApi();
     await Promise.all([api.screenshot('a', 1, 'A'), api.screenshot('b', 1, 'B')]);
@@ -101,7 +101,7 @@ describe('ViewerClient', () => {
       if (c.path === '/viewer/docs') return docs(['a']);
       if (c.path === '/viewer/docs/a') return { status: 404, body: { ok: false, error: { code: 'NOT_FOUND', message: 'document a does not exist', hint: '', retryable: false } } };
       if (c.path === '/sessions') return ok({ sessionId: 's1' });
-      throw new Error(`tak terduga ${c.path}`);
+      throw new Error(`unexpected ${c.path}`);
     });
     const api = await freshApi();
     await api.listDocs();
@@ -117,7 +117,7 @@ describe('ViewerClient', () => {
       if (c.path === '/sessions') return ok({ sessionId: 's1' });
       if (c.path === '/docs/open') return ok({ docId: 'Dddddddd', slug: 'a', rev, created: false });
       if (c.path === '/screenshot') return ok({ boardId: 'A', width: 1, height: 1, mimeType: 'image/png', png: PNG });
-      throw new Error(`tak terduga ${c.path}`);
+      throw new Error(`unexpected ${c.path}`);
     });
     const api = await freshApi();
     await api.screenshot('a', 1, 'A');
@@ -137,7 +137,7 @@ describe('ViewerClient', () => {
       if (c.path === '/sessions') return ok({ sessionId: 's1' });
       if (c.path === '/docs/open') return ok({ docId: 'Dddddddd', slug: 'a', rev, created: false });
       if (c.path === '/screenshot') return ok({ boardId: 'A', width: 1, height: 1, mimeType: 'image/png', png: PNG });
-      throw new Error(`tak terduga ${c.path}`);
+      throw new Error(`unexpected ${c.path}`);
     });
     const api = await freshApi();
     const first = await api.screenshot('a', 3, 'A');
@@ -168,7 +168,7 @@ describe('List view columns (app 11)', () => {
   });
 });
 
-describe('kelola file', () => {
+describe('file management', () => {
   it('routes + write methods; success → the related slug\'s screenshot cache is dropped and listeners are called', async () => {
     let deleted = false;
     const calls = fakeFetch((c) => {
@@ -186,7 +186,7 @@ describe('kelola file', () => {
         return ok({ slug: 'a', deleted: true });
       }
       if (c.path === '/viewer/archive') return docs(['z']);
-      throw new Error(`tak terduga ${c.method} ${c.path}`);
+      throw new Error(`unexpected ${c.method} ${c.path}`);
     });
     const api = await freshApi();
     const changed = vi.fn();
@@ -227,10 +227,10 @@ describe('kelola file', () => {
     expect(calls.filter((c) => c.path === '/screenshot')).toHaveLength(1);
   });
 
-  it('createFile mengirim preset blank apa adanya', async () => {
+  it('createFile sends the blank preset as it is', async () => {
     const calls = fakeFetch((c) => {
       if (c.path === '/viewer/docs' && c.method === 'POST') return ok({ slug: 'empty-canvas', rev: 1 });
-      throw new Error(`tak terduga ${c.method} ${c.path}`);
+      throw new Error(`unexpected ${c.method} ${c.path}`);
     });
     const api = await freshApi();
     await expect(api.createFile('Empty Canvas', { preset: 'blank' })).resolves.toEqual({ slug: 'empty-canvas', rev: 1 });
@@ -249,7 +249,7 @@ describe('kelola file', () => {
   });
 });
 
-describe('folder (aplikasi 10)', () => {
+describe('folders (app 10)', () => {
   const folder = { id: 'fabcdefghij', name: 'Client work', createdAt: '2026-01-01T00:00:00.000Z' };
   it('method, path, body; the onDocsChanged listener is called after every write', async () => {
     const calls = fakeFetch((c) => {
@@ -258,7 +258,7 @@ describe('folder (aplikasi 10)', () => {
       if (c.path === `/viewer/folders/${folder.id}/rename`) return ok({ folder: { ...folder, name: 'Clients' } });
       if (c.path === `/viewer/folders/${folder.id}` && c.method === 'DELETE') return ok({ id: folder.id, deleted: true, moved: ['a'] });
       if (c.path === '/viewer/folders/move') return ok({ slug: c.body.slug, folder: c.body.folder });
-      throw new Error(`tak terduga ${c.method} ${c.path}`);
+      throw new Error(`unexpected ${c.method} ${c.path}`);
     });
     const api = await freshApi();
     const changed = vi.fn();
@@ -297,7 +297,7 @@ describe('folder (aplikasi 10)', () => {
   });
 });
 
-describe('History (aplikasi 3)', () => {
+describe('History (app 3)', () => {
   it('old version + snapshot screenshot cached per slug@rev without a session; failures not cached; restore → POST {rev} + listeners', async () => {
     let failShot = true;
     const calls = fakeFetch((c) => {
@@ -312,7 +312,7 @@ describe('History (aplikasi 3)', () => {
         return ok({ boardId: c.body.boardId, width: 1, height: 1, mimeType: 'image/png', png: PNG });
       }
       if (c.path === '/viewer/docs/a/restore') return ok({ slug: 'a', rev: 8, restoredFrom: 3 });
-      throw new Error(`tak terduga ${c.method} ${c.path}`);
+      throw new Error(`unexpected ${c.method} ${c.path}`);
     });
     const api = await freshApi();
     const changed = vi.fn();
@@ -414,14 +414,14 @@ describe('History (aplikasi 3)', () => {
   it('restore with a stale baseRev → ApiError CONFLICT 409 with a hint', async () => {
     fakeFetch((c) => {
       if (c.path === '/viewer/docs/a/restore') return { status: 409, body: { ok: false, error: { code: 'CONFLICT', message: 'document a has changed to r9', hint: 'there is a newer change', retryable: false } } };
-      throw new Error(`tak terduga ${c.path}`);
+      throw new Error(`unexpected ${c.path}`);
     });
     const api = await freshApi();
     await expect(api.restore('a', 3, 8)).rejects.toMatchObject({ code: 'CONFLICT', status: 409, hint: 'there is a newer change' });
   });
 });
 
-describe('exportPng (aplikasi 2)', () => {
+describe('exportPng (app 2)', () => {
   it('PNG → blob + name from content-disposition; AD-11 error → ApiError; odd name → fallback', async () => {
     const mod = await (async () => {
       vi.resetModules();
@@ -543,7 +543,7 @@ describe('exportDownload (spec-viewer-export-download)', () => {
   });
 });
 
-describe('layer manual (aplikasi 4)', () => {
+describe('manual layers (app 4)', () => {
   it('execute: /docs/open then POST /execute {code, description} with the viewer session; failure → ApiError with a hint', async () => {
     let fail = false;
     const calls = fakeFetch((c) => {
@@ -555,7 +555,7 @@ describe('layer manual (aplikasi 4)', () => {
         if (fail) return { status: 422, body: { ok: false, error: { code: 'RENDER_FAILED', message: 'render failed', hint: 'check the fonts', retryable: false } } };
         return ok({ docId: 'Dddddddd', rev: 2, created: [{ id: 'Nnnnnnn1', name: 'Rectangle' }], check: { boards: ['Bbbbbbb1'] } });
       }
-      throw new Error(`tak terduga ${c.path}`);
+      throw new Error(`unexpected ${c.path}`);
     });
     const api = await freshApi();
     const r = await api.execute('a', 'add("B", {})', 'Insert rectangle into Desktop board');

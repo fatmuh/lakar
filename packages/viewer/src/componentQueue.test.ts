@@ -37,7 +37,7 @@ function harness(opts: { fail?: (ops: DocOp[]) => boolean; editable?: boolean } 
 }
 const op = (id: string): DocOp[] => [{ op: 'remove', id }];
 
-describe('antrean aksi komponen', () => {
+describe('component action queue', () => {
   it('the second action is built from a document already holding the first action\'s rev; selection after the rev loads', async () => {
     const { q, log, doc } = harness();
     const seen: string[] = [];

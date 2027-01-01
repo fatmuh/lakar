@@ -27,7 +27,7 @@ function renderSection() {
   return { onCommit, onImportCss, onImportDtcg, ...ui };
 }
 
-describe('ThemeSection: header + menu aksi', () => {
+describe('ThemeSection: header + action menu', () => {
   it('collapsed shows a token count summary ("N tokens"); clicking opens the content', async () => {
     const t = renderSection();
     const head = t.getByRole('button', { name: /^Theme\d+ tokens/ });
@@ -49,7 +49,7 @@ describe('ThemeSection: header + menu aksi', () => {
     expect(t.onImportDtcg).toHaveBeenCalledTimes(1);
   });
 
-  it('menu ⋯: Copy tokens as CSS membuka popover; Copy DTCG JSON menyalin byte codegen', async () => {
+  it('⋯ menu: Copy tokens as CSS opens the popover; Copy DTCG JSON copies the codegen bytes', async () => {
     const t = renderSection();
     await t.user.click(t.getByRole('button', { name: 'Theme actions' }));
     for (const name of ['Copy tokens as CSS', 'Export DTCG JSON', 'Copy DTCG JSON']) {

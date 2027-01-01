@@ -25,7 +25,7 @@ export function OnboardingGate({
   onDone: (reason: GateDoneReason) => void;
   /** Reload `authStatus` (Try again in S4 — the daemon's providers cache only keeps successes). */
   onRetry: () => void;
-  /** Backend sign-in (default daemon lokal). */
+  /** Sign-in backend (default: local daemon). */
   backend?: SignInBackend;
   /** `web` = panel copy suited to the cloud; no daemon SSE subscription. */
   variant?: SignInVariant;
