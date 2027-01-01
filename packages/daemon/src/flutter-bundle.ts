@@ -1,7 +1,7 @@
-// Bundel aset ekspor Flutter (spec-flutter-export-assets): font registry dan gambar yang dirujuk hasil
-// `export_code {target:'flutter'}` ditulis ke `<dataDir>/exports/<slug>/flutter-<id>-r<rev>/` agar proyek Flutter
-// memakai face yang sama persis dengan render desain. Flutter hanya membaca TTF/OTF, jadi face `.woff` Fontsource
-// (subset latin, sama dengan yang dimuat Chromium untuk teks latin) dibongkar kembali menjadi sfnt TrueType.
+// Flutter export asset bundle (spec-flutter-export-assets): the font registry and the images referenced by
+// `export_code {target:'flutter'}` are written to `<dataDir>/exports/<slug>/flutter-<id>-r<rev>/` so the Flutter project
+// uses exactly the same faces as the design render. Flutter only reads TTF/OTF, so Fontsource `.woff` faces
+// (latin subset, the same one Chromium loads for latin text) are unpacked back into TrueType sfnt.
 import { mkdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { inflateSync } from 'node:zlib';
@@ -11,15 +11,15 @@ import type { FlutterFontFace } from '@lakar/codegen';
 import { readAsset, writeFileAtomic } from './assets.js';
 import type { FontRegistry } from './fonts.js';
 
-/** Subset Fontsource yang dibundel (cakupan Basic Latin + Latin-1 + tanda baca umum). */
+/** Fontsource subset that is bundled (Basic Latin + Latin-1 + common punctuation). */
 export const BUNDLE_SUBSET = 'latin';
 
 /**
- * WOFF 1.0 → sfnt (TTF/OTF) apa adanya: tabel di-inflate bila terkompresi, direktori tabel ditulis ulang urut tag,
- * data dirata 4 byte, checksum asli tabel dipertahankan. Bukan WOFF 1.0 / rusak → Error.
+ * WOFF 1.0 → sfnt (TTF/OTF) as is: tables are inflated when compressed, the table directory is rewritten in tag order,
+ * data is 4-byte aligned, original table checksums are kept. Not WOFF 1.0 / broken → Error.
  */
 export function woffToSfnt(woff: Buffer): Buffer {
-  if (woff.length < 44 || woff.toString('latin1', 0, 4) !== 'wOFF') throw new Error('bukan WOFF 1.0');
+  if (woff.length < 44 || woff.toString('latin1', 0, 4) !== 'wOFF') throw new Error('not WOFF 1.0');
   const flavor = woff.readUInt32BE(4);
   const num = woff.readUInt16BE(12);
   if (woff.length < 44 + num * 20) throw new Error('direktori tabel WOFF terpotong');
@@ -33,7 +33,7 @@ export function woffToSfnt(woff: Buffer): Buffer {
     if (off + comp > woff.length) throw new Error(`tabel ${tag} terpotong`);
     const raw = woff.subarray(off, off + comp);
     const data = comp < orig ? inflateSync(raw) : Buffer.from(raw);
-    if (data.length !== orig) throw new Error(`panjang tabel ${tag} tidak cocok`);
+    if (data.length !== orig) throw new Error(`table ${tag} length mismatch`);
     tables.push({ tag, checksum: woff.readUInt32BE(o + 16), data });
   }
   tables.sort((a, b) => (a.tag < b.tag ? -1 : a.tag > b.tag ? 1 : 0));
@@ -59,7 +59,7 @@ export function woffToSfnt(woff: Buffer): Buffer {
   return Buffer.concat(parts);
 }
 
-/** `U+0000-00FF,U+0131,…` → predikat codepoint. */
+/** `U+0000-00FF,U+0131,…` → codepoint predicate. */
 export function unicodeRangeTest(range: string): (cp: number) => boolean {
   const spans = range.split(',').map((s) => {
     const [a, b] = s.trim().replace(/^U\+/i, '').split('-');
@@ -72,17 +72,17 @@ export function unicodeRangeTest(range: string): (cp: number) => boolean {
 export type BundleWarning = { code: string; message: string };
 
 export type FlutterBundle = {
-  /** Folder bundel absolut: salin `fonts/` dan `assets/` ke akar proyek Flutter. */
+  /** Absolute bundle folder: copy `fonts/` and `assets/` to the Flutter project root. */
   dir: string;
   fonts: { family: string; weight: number; style: 'normal' | 'italic'; path: string }[];
   assets: { id: string; path: string }[];
-  /** Potongan `pubspec.yaml` (bagian `flutter:`) yang mendaftarkan font dan aset bundel. */
+  /** `pubspec.yaml` snippet (`flutter:` section) that registers the bundled fonts and assets. */
   pubspec: string;
 };
 
 export const fileSafe = (s: string) => s.replace(/[^A-Za-z0-9_-]+/g, '_');
 
-/** Potongan pubspec untuk font (dikelompokkan per keluarga, urut masukan) dan folder aset. */
+/** Pubspec snippet for fonts (grouped per family, input order) and the asset folder. */
 export function pubspecSnippet(fonts: FlutterBundle['fonts'], assetBase: string | undefined): string {
   const L = ['flutter:'];
   if (assetBase) L.push('  assets:', `    - ${assetBase}`);
@@ -132,8 +132,8 @@ async function bundleDocumentFont(dataDir: string, dir: string, f: FlutterFontFa
 }
 
 /**
- * Tulis bundel font + gambar satu ekspor Flutter. Face di luar registry, varian yang tidak ada, karakter di luar
- * subset latin, dan aset yang hilang tidak menggagalkan ekspor: dilaporkan sebagai warning (kode Inggris).
+ * Write the font + image bundle of one Flutter export. Faces outside the registry, missing variants, characters outside
+ * the latin subset, and missing assets do not fail the export: they are reported as warnings (English code).
  */
 export async function writeFlutterBundle(args: {
   dataDir: string;
@@ -194,8 +194,8 @@ export async function writeFlutterBundle(args: {
       assets.push({ id: a, path });
     }
   } catch (e) {
-    throw new LakarError('EXPORT_FAILED', `gagal menulis bundel Flutter ${dir}: ${errorMessage(e)}`, {
-      hint: `periksa izin dan ruang disk ${join(dataDir, 'exports')}; coba lagi`,
+    throw new LakarError('EXPORT_FAILED', `failed to write the Flutter bundle ${dir}: ${errorMessage(e)}`, {
+      hint: `check permissions and disk space of ${join(dataDir, 'exports')}; try again`,
       retryable: true,
     });
   }

@@ -1469,7 +1469,7 @@ describe('lakard main', () => {
     const child = spawn(process.execPath, [mainJs], { env: { ...process.env, LAKAR_PORT: '0', LAKAR_DATA_DIR: tmp } });
     try {
       await new Promise<void>((resolve, reject) => {
-        child.stdout.on('data', (c: Buffer) => c.toString().includes('mendengarkan http://127.0.0.1:') && resolve());
+        child.stdout.on('data', (c: Buffer) => c.toString().includes('listening on http://127.0.0.1:') && resolve());
         child.on('exit', () => reject(new Error('keluar sebelum listen')));
       });
       const exited = new Promise<number | null>((r) => child.on('exit', r));

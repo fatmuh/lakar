@@ -1133,7 +1133,7 @@ describe.skipIf(!browserInstalled)('layout_check dengan respons lakard asli', ()
       let out = '';
       child.stdout!.on('data', (c: Buffer) => {
         out += c.toString();
-        const m = /mendengarkan (http:\/\/127\.0\.0\.1:\d+)/.exec(out);
+        const m = /listening on (http:\/\/127\.0\.0\.1:\d+)/.exec(out);
         if (m) resolve(m[1]!);
       });
       child.on('exit', () => reject(new Error(`lakard keluar sebelum listen: ${out}`)));

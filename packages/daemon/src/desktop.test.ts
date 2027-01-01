@@ -231,7 +231,7 @@ describe('lakard main: LAKAR_EXIT_ON_STDIN_CLOSE', () => {
       await new Promise<void>((res, rej) => {
         child.stdout.on('data', (c: Buffer) => {
           out += c.toString();
-          if (out.includes('mendengarkan http://127.0.0.1:')) res();
+          if (out.includes('listening on http://127.0.0.1:')) res();
         });
         child.on('exit', () => rej(new Error('keluar sebelum listen')));
       });

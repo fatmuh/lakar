@@ -493,7 +493,7 @@ describe('Chromium hilang', () => {
         let out = '';
         child.stdout.on('data', (b: Buffer) => {
           out += b.toString();
-          const m = /mendengarkan (http:\/\/127\.0\.0\.1:\d+)/.exec(out);
+          const m = /listening on (http:\/\/127\.0\.0\.1:\d+)/.exec(out);
           if (m) resolve(m[1]!);
         });
         child.on('exit', () => reject(new Error(`keluar sebelum listen: ${out}`)));

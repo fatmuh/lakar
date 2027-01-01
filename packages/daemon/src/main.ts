@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Entry `lakard`. Service: systemctl --user {start,restart,status} lakard (tools/lakard/install-service.sh).
+// `lakard` entry. Service: systemctl --user {start,restart,status} lakard (tools/lakard/install-service.sh).
 // Manual: /opt/node-26/bin/node packages/daemon/dist/main.js
 import { IconCatalog } from '@lakar/icons';
 import { errorMessage } from '@lakar/schema';
@@ -17,13 +17,13 @@ try {
 }
 
 try {
-  // `--headless` (spec-collab-cloud story 6): server API penuh tanpa viewer statis `/app/` (deployment VPS).
+  // `--headless` (spec-collab-cloud story 6): full server API without the static `/app/` viewer (VPS deployment).
   const headless = process.argv.includes('--headless');
   const fonts = FontRegistry.load();
-  if (fonts.missing.length) console.warn(`lakard: paket font tidak ditemukan: ${fonts.missing.join(', ')}`);
-  // Katalog ikon dimuat saat start (bukan di permintaan pertama); paket hilang → gagal start yang jelas.
+  if (fonts.missing.length) console.warn(`lakard: font packages not found: ${fonts.missing.join(', ')}`);
+  // The icon catalog is loaded at start (not on the first request); a missing package → clear start failure.
   const icons = IconCatalog.load();
-  // Foto stok: key Unsplash (dan Pexels lama) dibaca dari file (bukan env) saat dibutuhkan; tanpa key → Wikimedia → Openverse.
+  // Stock photos: the Unsplash (and old Pexels) key is read from a file (not env) when needed; without a key → Wikimedia → Openverse.
   const photos = new PhotoService({ dataDir: config.dataDir, keyFile: config.pexelsKeyFile, unsplashKeyFile: config.unsplashKeyFile, unsplashAppName: config.unsplashAppName });
   const daemon = await startDaemon(config, { fonts, icons, photos, ...(headless ? { headless: true } : {}) });
   let closing = false;
@@ -40,37 +40,37 @@ try {
   };
   process.on('SIGTERM', () => shutdown('SIGTERM'));
   process.on('SIGINT', () => shutdown('SIGINT'));
-  // Sidecar aplikasi desktop: parent mati/menutup pipe → stdin `end` → berhenti rapi (tidak jadi proses yatim).
+  // Desktop app sidecar: parent dies/closes the pipe → stdin `end` → stop cleanly (no orphan process).
   if (process.env.LAKAR_EXIT_ON_STDIN_CLOSE === '1') {
     const onClose = () => shutdown('stdin ditutup');
     process.stdin.on('end', onClose);
     process.stdin.on('close', onClose);
     process.stdin.on('error', onClose);
-    process.stdin.on('data', () => {}); // isi stdin diabaikan; listener data menjaga stream mengalir sampai EOF
+    process.stdin.on('data', () => {}); // stdin content is ignored; the data listener keeps the stream flowing until EOF
   }
-  // Baris kesiapan dicetak SETELAH handler sinyal terpasang: pengawas (tes, tracer-e2e) boleh
-  // langsung mengirim SIGTERM begitu membaca baris ini tanpa membunuh proses lewat aksi default.
-  // `daemon.url` = URL internal (bind wildcard → 127.0.0.1): alamat bind non-default dicetak supaya jelas daemon
-  // mendengarkan di semua antarmuka (AD-C3). Default tetap byte-identik.
+  // The readiness line is printed AFTER the signal handlers are installed: supervisors (tests, tracer-e2e) may
+  // send SIGTERM as soon as they read this line without killing the process through the default action.
+  // `daemon.url` = internal URL (wildcard bind → 127.0.0.1): a non-default bind address is printed so it is clear the daemon
+  // listens on all interfaces (AD-C3). Default stays byte identical.
   const bind = config.host !== HOST ? `bind ${config.host}, ` : '';
-  console.log(`lakard: mendengarkan ${daemon.url} (${bind}data: ${config.dataDir}${headless ? ', headless: tanpa /app/' : ''})`);
+  console.log(`lakard: listening on ${daemon.url} (${bind}data: ${config.dataDir}${headless ? ', headless: no /app/' : ''})`);
   if (config.configPath) console.log(`lakard: config ${config.configPath}`);
   const ph = photos.status();
-  console.log(`lakard: foto stok ${ph.provider} (file key: ${ph.keyFile}, terimpor: ${ph.imported})`);
+  console.log(`lakard: stock photos ${ph.provider} (file key: ${ph.keyFile}, imported: ${ph.imported})`);
   void daemon.warmed.then(() => {
     const st = daemon.renderer.status();
-    if (st.ready === st.size) console.log(`lakard: pool render siap (${st.ready} halaman, chromium ${st.browserVersion ?? '?'})`);
-    else console.warn(`lakard: pool render belum siap (${st.ready}/${st.size}): ${st.lastError ?? 'tidak diketahui'}`);
+    if (st.ready === st.size) console.log(`lakard: render pool ready (${st.ready} pages, chromium ${st.browserVersion ?? '?'})`);
+    else console.warn(`lakard: render pool not ready (${st.ready}/${st.size}): ${st.lastError ?? 'unknown'}`);
   });
 } catch (e) {
   const err = e as NodeJS.ErrnoException;
   if (err.code === 'EADDRINUSE') {
     console.error(
-      `lakard: port ${config.port} di ${config.host} sudah dipakai proses lain. ` +
-        `Hentikan proses itu atau set LAKAR_PORT ke port lain (mis. LAKAR_PORT=7467). Daemon tidak mencoba port lain.`,
+      `lakard: port ${config.port} di ${config.host} is already used by another process. ` +
+        `Stop that process or set LAKAR_PORT to another port (e.g. LAKAR_PORT=7467). The daemon does not try other ports.`,
     );
   } else {
-    console.error(`lakard: gagal start: ${err.message}`);
+    console.error(`lakard: failed to start: ${err.message}`);
   }
   process.exit(1);
 }

@@ -1,25 +1,25 @@
-// Penanda onboarding instalasi (spec-first-run-signin task A): `<dataDir>/onboarding.json` mencatat
-// apakah layar sambutan sign-in Lakar Cloud pernah selesai/dilewati — per instalasi daemon (satu
-// keputusan lintas jendela/origin), bukan localStorage viewer. File bukan rahasia → mode 0644,
-// tulis atomik `writeFileAtomic`. File tidak ada/korup/version tak dikenal → dianggap tidak ada
-// (file tidak dihapus — biar pengguna bisa memeriksa; reset manual = hapus file).
-// Nilai efektif dihitung `effective()`: cloud off → `disabled` (tidak ditulis); penanda
-// `completed` → `completed`; penanda `skipped` TIDAK dipercaya lagi (spec-auth-hardening — gate
-// tidak boleh bisa dimatikan lewat file yang user tulis sendiri) → diperlakukan tak ada penanda;
-// session valid tanpa penanda → `completed` via `existing-session`; selain itu → `pending`.
+// Installation onboarding marker (spec-first-run-signin task A): `<dataDir>/onboarding.json` records
+// whether the Lakar Cloud sign-in welcome screen was ever completed/skipped — per daemon install (one
+// decision across windows/origins), not viewer localStorage. The file is not secret → mode 0644,
+// atomic `writeFileAtomic`. Missing/corrupt file/unknown version → treated as absent
+// (the file is not deleted — so the user can inspect it; manual reset = delete the file).
+// The effective value is computed by `effective()`: cloud off → `disabled` (not written); marker
+// `completed` → `completed`; marker `skipped` is NO LONGER trusted (spec-auth-hardening — the gate
+// must not be switchable through a file the user writes) → treated as no marker;
+// valid session without marker → `completed` via `existing-session`; otherwise → `pending`.
 import { mkdir, readFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { writeFileAtomic } from './assets.js';
 import type { CloudSession } from './session.js';
 
-/** Nama file penanda di dataDir (di luar `docs/` — bukan dokumen). */
+/** Marker file name in dataDir (outside `docs/` — not a document). */
 export const ONBOARDING_FILE = 'onboarding.json';
 
-/** Nilai penanda yang ditulis ke disk. */
+/** Marker value written to disk. */
 export type OnboardingSignin = 'skipped' | 'completed';
-/** Jalur yang menutup onboarding (audit file; `'skip'` = tombol "Continue without an account"). */
+/** The path that closed onboarding (audit in the file; `'skip'` = the "Continue without an account" button). */
 export type OnboardingVia = 'skip' | 'google' | 'github' | 'email' | 'existing-session';
-/** Nilai efektif yang dilaporkan daemon ke viewer (`onboarding.signin` di status auth). */
+/** Effective value reported by the daemon to the viewer (`onboarding.signin` in auth status). */
 export type EffectiveSignin = OnboardingSignin | 'pending' | 'disabled';
 
 export type OnboardingState = { version: 1; signin: OnboardingSignin; via: OnboardingVia; at: string };
@@ -27,7 +27,7 @@ export type OnboardingState = { version: 1; signin: OnboardingSignin; via: Onboa
 const isEnoent = (e: unknown) => (e as NodeJS.ErrnoException)?.code === 'ENOENT';
 const isVia = (v: unknown): v is OnboardingVia => v === 'skip' || v === 'google' || v === 'github' || v === 'email' || v === 'existing-session';
 
-/** Parse isi file → state; bentuk tak dikenal/version bukan 1 → undefined (file dibiarkan). */
+/** Parse file contents → state; unknown shape/version not 1 → undefined (file left alone). */
 const parseOnboarding = (text: string): OnboardingState | undefined => {
   let json: unknown;
   try {
@@ -44,9 +44,9 @@ const parseOnboarding = (text: string): OnboardingState | undefined => {
 };
 
 /**
- * Store penanda onboarding: satu file `onboarding.json` di dataDir (pemilik tunggal daemon, AD-1).
- * `load` membaca ulang dari disk tiap panggil — file kecil dan aksesnya jarang (status auth),
- * jadi perubahan dari luar (hapus manual) langsung terlihat.
+ * Onboarding marker store: one `onboarding.json` file in dataDir (single daemon owner, AD-1).
+ * `load` rereads from disk on every call — the file is small and rarely accessed (auth status),
+ * so outside changes (manual delete) show up immediately.
  */
 export class OnboardingStore {
   readonly path: string;
@@ -54,7 +54,7 @@ export class OnboardingStore {
     this.path = join(dataDir, ONBOARDING_FILE);
   }
 
-  /** Penanda tersimpan; tidak ada file ATAU isi tak dikenal → undefined (file dibiarkan utuh). */
+  /** Stored marker; no file OR unknown content → undefined (file left intact). */
   async load(): Promise<OnboardingState | undefined> {
     let text: string;
     try {
@@ -67,9 +67,9 @@ export class OnboardingStore {
   }
 
   /**
-   * Tulis penanda atomik mode 0644 (bukan rahasia). `completed` tidak pernah diturunkan ke
-   * `skipped` — POST /viewer/onboarding yang datang telat (skip diklik bersamaan callback
-   * sign-in landing) tidak boleh membuka kembali gate yang sudah selesai.
+   * Write the marker atomically with mode 0644 (not secret). `completed` is never downgraded to
+   * `skipped` — a late POST /viewer/onboarding (skip clicked while the landing sign-in callback
+   * arrives) must not reopen a gate that is already done.
    */
   async save(signin: OnboardingSignin, via: OnboardingVia): Promise<OnboardingState> {
     const cur = await this.load();
@@ -81,11 +81,11 @@ export class OnboardingStore {
   }
 
   /**
-   * Nilai efektif `onboarding.signin` (tabel spec): cloud off → `disabled` (tidak ditulis — bila
-   * cloud dinyalakan lagi, instalasi tetap `pending` dan gate tampil sekali); penanda ada → isi
-   * penanda; session valid tanpa penanda → `completed` (ditulis, via `existing-session`); selain
-   * itu → `pending` (tidak ditulis). Tulis `existing-session` best-effort — kegagalan tulis tidak
-   * boleh mengubah status jujur "sudah sign-in".
+   * Effective `onboarding.signin` value (spec table): cloud off → `disabled` (not written — when
+   * cloud is turned on again the install is still `pending` and the gate shows once); marker present → its
+   * content; valid session without marker → `completed` (written, via `existing-session`); otherwise
+   * → `pending` (not written). The `existing-session` write is best-effort — a write failure must
+   * not change the honest "signed in" status.
    */
   async effective({ cloudOn, session }: { cloudOn: boolean; session: CloudSession | undefined }): Promise<EffectiveSignin> {
     if (!cloudOn) return 'disabled';
