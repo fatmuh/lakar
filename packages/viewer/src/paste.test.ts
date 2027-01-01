@@ -379,20 +379,20 @@ describe('capture dari ekstensi browser (spec-browser-capture)', () => {
     expect(pickPaste({ text: '<svg/>' })).toEqual({ content: '<svg/>', kind: 'svg' });
   });
 
-  it('judul dan alasan laporan menyebut browser, bukan kode HTML', () => {
+  it('the title and reasons speak of the browser, not of HTML code; replaced letters are a detail, not a loss', () => {
     expect(pasteTitle({ ...report, dropped: [] })).toBe('Pasted 12 layers from your browser');
-    const items = pasteReportItems({
+    const full = {
       ...report,
       dropped: [
         { kind: 'request', name: 'external image', count: 2 },
-        { kind: 'font', name: 'letters outside Latin', count: 4 },
-        { kind: 'font', name: 'symbols and emoji', count: 1 },
+        { kind: 'font', name: 'other letters and symbols', count: 4, with: 'a font of this computer' },
         { kind: 'element', name: 'elements beyond the import limit', count: 1 },
       ],
-    });
-    expect(items.map((i) => i.what)).toEqual(['2 external images', '4 letters outside Latin', '1 symbol or emoji', 'Elements beyond the import limit']);
+    } satisfies Parameters<typeof pasteReportItems>[0];
+    const items = pasteReportItems(full);
+    expect(items.map((i) => i.what)).toEqual(['2 external images', 'Elements beyond the import limit']);
     expect(items[0]!.why).toMatch(/extension’s options/);
-    expect(items[1]!.why).toMatch(/can’t be exported/);
-    expect(items[3]!.why).toMatch(/one part of the page/);
+    expect(items[1]!.why).toMatch(/one part of the page/);
+    expect(pasteReportNotes(full)).toMatchObject([{ what: '4 letters and symbols' }]);
   });
 });

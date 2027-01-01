@@ -19,6 +19,7 @@ import type { BrowserChannel, ImportScripts } from './config.js';
 import type { FontRegistry } from './fonts.js';
 import { shootPrototype, type PrototypeShot, type PrototypeShotOptions } from './code-prototype-page.js';
 import { snapshotHtml, type HtmlSnapshot } from './paste/html-page.js';
+import { genericFonts, type GenericFontFiles } from './paste/generic-fonts.js';
 import { ISOLATED_BROWSER_ARGS, capturePage, type PageCaptureOptions } from './paste/page-capture.js';
 import { BrowserLaunchError, RenderPool, type Lease } from './pool.js';
 
@@ -143,7 +144,9 @@ export async function launchSystemBrowser(
     try {
       return await launch({ ...base, ...(c.channel ? { channel: c.channel } : { executablePath: c.executablePath! }) });
     } catch (e) {
-      const line = errorMessage(e).split('\n')[0]!;
+      const full = errorMessage(e);
+      // Callers look for this word: without it a missing process sandbox reads as any other failure.
+      const line = `${full.split('\n')[0]!}${/sandbox/i.test(full) && !/sandbox/i.test(full.split('\n')[0]!) ? ' (no usable sandbox)' : ''}`;
       const missing = MISSING.test(errorMessage(e));
       if (!missing) allMissing = false;
       failures.push(`${c.label}: ${missing ? 'tidak terpasang' : line}`);
@@ -191,6 +194,8 @@ export class ChromiumRenderer implements RenderPort<ResolvedDocument> {
   /** Host ini tidak bisa menjalankan sandbox proses Chromium (mis. userns dibatasi AppArmor). */
   #noSandbox = false;
   /** Import from URL: browsers in use, and imports waiting for their turn. */
+  #closed = false;
+  #generics: GenericFontFiles | undefined;
   readonly #guests = new Set<Browser>();
   readonly #waiting: (() => void)[] = [];
   #importing = 0;
@@ -504,12 +509,13 @@ export class ChromiumRenderer implements RenderPort<ResolvedDocument> {
    * Public web page → capture contents (Import from URL; `paste/page-capture.ts`). Runs in browsers of its own without a
    * network, so the render pool stays free. Site scripts need Chromium's process sandbox unless `importScripts` is `on`.
    */
-  async capturePage(page: { html: string; url: string }, opts: Omit<PageCaptureOptions, 'timeoutMs' | 'scripts'>): Promise<string> {
+  async capturePage(page: { html: string; url: string }, opts: Omit<PageCaptureOptions, 'timeoutMs' | 'scripts' | 'generics'>): Promise<string> {
     while (this.#importing >= IMPORTS_MAX) await new Promise<void>((r) => this.#waiting.push(r));
     this.#importing++;
     try {
       const mode = this.#opts.importScripts ?? 'auto';
       const launch = async (): Promise<Browser> => {
+        if (this.#closed) throw new Error('the renderer is closed');
         const args = [...CHROMIUM_ARGS, ...ISOLATED_BROWSER_ARGS];
         const sandboxed = this.#noSandbox
           ? undefined
@@ -519,6 +525,7 @@ export class ChromiumRenderer implements RenderPort<ResolvedDocument> {
               return undefined;
             });
         const browser = sandboxed ?? (await this.#launch({ args }));
+        if (this.#closed) await browser.close().catch(() => {});
         this.#guests.add(browser);
         browser.on('disconnected', () => this.#guests.delete(browser));
         return browser;
@@ -533,7 +540,7 @@ export class ChromiumRenderer implements RenderPort<ResolvedDocument> {
           return first ?? launch();
         },
         page,
-        { ...opts, scripts },
+        { ...opts, scripts, generics: (this.#generics ??= genericFonts(this.#opts.fonts)) },
       );
     } finally {
       this.#importing--;
@@ -577,6 +584,7 @@ export class ChromiumRenderer implements RenderPort<ResolvedDocument> {
   }
 
   async close(): Promise<void> {
+    this.#closed = true;
     await Promise.all([...this.#guests].map((b) => b.close().catch(() => {})));
     await this.#pool.close();
   }

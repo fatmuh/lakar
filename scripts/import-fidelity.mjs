@@ -11,6 +11,8 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { loadConfig, startDaemon } from '../packages/daemon/dist/index.js';
+import { FontRegistry } from '../packages/daemon/dist/fonts.js';
+import { genericFonts } from '../packages/daemon/dist/paste/generic-fonts.js';
 import { ISOLATED_BROWSER_ARGS, capturePage } from '../packages/daemon/dist/paste/page-capture.js';
 import { decodePng } from '../packages/daemon/dist/png.js';
 import { fetchPageHtml, fetchPublic } from '../packages/daemon/dist/url-fetch.js';
@@ -64,6 +66,7 @@ try {
   daemon = await startDaemon(config);
   process.env.PLAYWRIGHT_BROWSERS_PATH = config.browsersPath;
   const { chromium } = await import('playwright-core');
+  const generics = genericFonts(FontRegistry.load());
   const post = async (path, body) => {
     const r = await fetch(daemon.url + path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
     if (!r.ok) throw new Error(`${path}: ${(await r.text()).slice(0, 300)}`);
@@ -73,7 +76,8 @@ try {
     const name = `${new URL(url).hostname}${urls.length > 1 ? `-${n + 1}` : ''}`;
     try {
       const page = await fetchPageHtml(url);
-      let original;
+      // A page may be read twice (with and without scripts); only the picture of the kept reading counts.
+      const pictures = new Map();
       const payload = await capturePage(() => chromium.launch({ headless: true, args: [...CHROMIUM_ARGS, ...ISOLATED_BROWSER_ARGS] }), { html: page.html, url: page.finalUrl }, {
         width: Number(opt.width),
         height: Number(opt.height),
@@ -81,10 +85,12 @@ try {
         reader,
         fetch: fetchPublic,
         scripts: !opt['no-scripts'],
-        onRead: async (tab) => {
-          original = await tab.screenshot({ fullPage: true, animations: 'allow' });
+        generics,
+        onRead: async (tab, read) => {
+          pictures.set(read, await tab.screenshot({ fullPage: true, animations: 'allow' }));
         },
       });
+      const original = pictures.get(payload);
       const slug = `page-${n + 1}`;
       await post('/viewer/docs', { name: slug });
       const doc = await (await fetch(`${daemon.url}/viewer/docs/${slug}`)).json();

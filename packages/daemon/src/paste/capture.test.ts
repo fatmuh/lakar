@@ -42,13 +42,38 @@ describe('importCapture', () => {
     expect(all(r.node).find((n) => n.content === 'ab cd')).toMatchObject({ runs: [{ start: 3, length: 2, style: { color: '#FF0000', weight: 600 } }] });
   });
 
-  it('simbol di luar font dibuang dan rentang gaya ikut bergeser; huruf aksara lain tetap; keduanya dilaporkan', async () => {
+  it('symbols and letters no font here can draw stay, are marked for a font of the computer, and are reported once', async () => {
     const t = text('★ baru 日本', [0, 0, 100, 20]);
     t.text!.runs = [{ start: 2, length: 4, style: { color: 'rgb(255, 0, 0)' } }];
     const r = await importCapture(page([t, text('x', [0, 20, 100, 20])]), { fonts });
     const node = all(r.node).find((n) => n.type === 'text' && String(n.content).includes('baru'))!;
-    expect(node).toMatchObject({ content: ' baru 日本', runs: [{ start: 1, length: 4 }] });
-    expect(r.report.dropped).toEqual(expect.arrayContaining([{ kind: 'font', name: 'symbols and emoji', count: 1 }, { kind: 'font', name: 'letters outside Latin', count: 2 }]));
+    expect(node).toMatchObject({ content: '★ baru 日本', fallback: 'system', runs: [{ start: 2, length: 4 }] });
+    expect(all(r.node).find((n) => n.content === 'x')).not.toHaveProperty('fallback');
+    expect(r.report.dropped).toEqual([{ kind: 'font', name: 'other letters and symbols', count: 3, with: 'a font of this computer' }]);
+  });
+
+  it('a capture from an older extension keeps its measured size: only the rotation is read from `transform`', async () => {
+    const box = async (style: Record<string, string>) => all((await importCapture(page([el({ cls: 'tilt', box: [0, 0, 100, 50], style: { 'background-color': 'rgb(1, 2, 3)', ...style } }), text('x', [0, 60, 100, 20])]), { fonts })).node).find((n) => n.name === 'Tilt')!;
+    const old = await box({ transform: 'matrix(0, 1, -1, 0, 0, 0)' });
+    expect(old).toMatchObject({ rotation: 90 });
+    expect(old).not.toHaveProperty('transform');
+    expect(await box({ transform: 'matrix(2, 0, 0, 2, 0, 0)' })).not.toHaveProperty('transform');
+    expect(await box({ transform: 'matrix(2, 0, 0, 2, 0, 0)', 'transform-origin': '0px 0px' })).toMatchObject({ transform: { origin: [0, 0] } });
+  });
+
+  it('a layer drawn over a later one keeps its place on top; auto layout gives way', async () => {
+    const over = (z: string) => page([el({ cls: 'stack', box: [0, 0, 400, 100], style: { display: 'flex', 'flex-direction': 'column' }, children: [el({ cls: 'front', box: [0, 0, 400, 60], style: { 'background-color': 'rgb(1, 1, 1)', position: z ? 'relative' : 'static', 'z-index': z || 'auto' } }), el({ cls: 'behind', box: [0, 40, 400, 60], style: { 'background-color': 'rgb(2, 2, 2)', 'margin-top': '-20px' } })] })]);
+    const stack = async (z: string) => all((await importCapture(over(z), { fonts })).node).find((n) => n.children?.some((c) => c.name === 'Behind'))!;
+    expect((await stack('2')).children!.map((c) => c.name)).toEqual(['Behind', 'Front']);
+    expect((await stack('2')).layout ?? 'none').toBe('none');
+    expect((await stack('')).children!.map((c) => c.name)).toEqual(['Front', 'Behind']);
+  });
+
+  it('letter fills stay within what a document accepts', async () => {
+    const many = Array.from({ length: 12 }, () => 'linear-gradient(90deg, rgb(255, 0, 0), rgb(0, 0, 255))').join(', ');
+    const t = text('Shiny', [0, 0, 100, 20], { style: { 'background-image': many, 'background-clip': 'text', '-webkit-text-fill-color': 'rgba(0, 0, 0, 0)' } });
+    const r = await importCapture(page([t, text('x', [0, 20, 100, 20])]), { fonts });
+    expect(all(r.node).find((n) => n.content === 'Shiny')!.fills).toHaveLength(8);
   });
 
   it('gambar dipakai lewat rujukan; alamat web di gaya tidak pernah diteruskan', async () => {

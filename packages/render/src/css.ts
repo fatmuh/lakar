@@ -560,6 +560,8 @@ export function frameDecls(n: FrameLike): CssDecl[] {
 }
 
 export type TextLike = {
+  readonly content?: unknown;
+  readonly runs?: unknown;
   readonly weight?: unknown;
   readonly style?: unknown;
   readonly size?: unknown;
@@ -576,6 +578,7 @@ export type TextLike = {
   readonly fills?: unknown;
   readonly textStroke?: unknown;
   readonly wrapStyle?: unknown;
+  readonly indent?: unknown;
   readonly maxLines?: unknown;
   readonly features?: unknown;
   readonly variations?: unknown;
@@ -647,6 +650,7 @@ export function textDecls(n: TextLike, family: string, clip: boolean = isClipTex
   if (lh !== undefined) out.push(['line-height', lh]);
   if (ls !== undefined) out.push(['letter-spacing', ls]);
   if (typeof n.align === 'string') out.push(['text-align', n.align]);
+  if (isNum(n.indent) && n.indent !== 0) out.push(['text-indent', `${n.indent}px`]);
   if (n.numeric === 'tabular') out.push(['font-variant-numeric', 'tabular-nums']);
   const features = fontSettingsCss(n.features);
   const variations = fontSettingsCss(n.variations);
@@ -664,7 +668,8 @@ export function textDecls(n: TextLike, family: string, clip: boolean = isClipTex
   }
   const wrap = textWrapMode(n);
   if (wrap === 'auto') out.push(['white-space', 'pre']);
-  else out.push(['white-space', 'pre-wrap'], ['overflow-wrap', 'break-word']);
+  // A background per line would also cover the space a line ends with; `pre-line` drops it and differs in nothing else here.
+  else out.push(['white-space', markedLines(n) ? 'pre-line' : 'pre-wrap'], ['overflow-wrap', 'break-word']);
   // `fixed`: overflow tidak dipotong agar teks yang meluber tetap terlihat.
   if (wrap === 'fixed') out.push(['overflow', 'visible']);
   // `text-wrap` also sets the wrap mode, so it is only for text that does wrap.
@@ -672,6 +677,9 @@ export function textDecls(n: TextLike, family: string, clip: boolean = isClipTex
   if (isNum(n.maxLines)) out.push(['display', '-webkit-box'], ['-webkit-box-orient', 'vertical'], ['-webkit-line-clamp', String(n.maxLines)], ['overflow', 'hidden']);
   return out;
 }
+
+const markedLines = (n: TextLike): boolean =>
+  Array.isArray(n.runs) && n.runs.some((r: unknown) => isObj(r) && isObj(r.style) && r.style.background !== undefined) && typeof n.content === 'string' && !/ {2}|\t|^ | $|\n | \n/.test(n.content);
 
 /** `decoration` skema (v15) → nilai `text-decoration`; `strikethrough` = `line-through` CSS. */
 export function decorationCss(v: unknown): string | undefined {

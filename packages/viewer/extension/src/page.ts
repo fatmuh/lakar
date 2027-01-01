@@ -1,7 +1,9 @@
 // Pembaca halaman untuk Import from URL: kode yang sama dengan ekstensi, dijalankan daemon di Chromium terisolasi
 // (`packages/daemon/src/paste/page-capture.ts`). When the page's scripts did not run there, content that waits for a
 // script to appear is opened first.
-import { read } from './capture';
+import { read, settlePage, showAll } from './capture';
+import { listOf } from './fonts';
+import { elementsIn } from './prepare';
 
 /** Gambar yang ditunda skrip (`data-src`) dipasang; isi alir yang disembunyikan untuk animasi muncul ditampilkan. */
 function wake(): void {
@@ -55,14 +57,69 @@ function halt(): void {
   for (let id = requestAnimationFrame(() => undefined); id > 0; id--) cancelAnimationFrame(id);
 }
 
+type Generics = { faces: { family: string; weight: string; style: string; range: string; url: string }[]; names: Record<string, string> };
+
+/** Give generic font names (`system-ui`, `sans-serif`) the fonts the import will use. Only for a throwaway page. */
+function pinGenerics({ faces, names }: Generics): void {
+  for (const f of faces) document.fonts.add(new FontFace(f.family, `url("${f.url}") format("woff2")`, { weight: f.weight, style: f.style, unicodeRange: f.range }));
+  nameFonts(names);
+}
+
+function nameFonts(names: Generics['names']): void {
+  for (const el of elementsIn(document.documentElement, (e) => e.shadowRoot)) {
+    if (!('style' in el)) continue;
+    const own = getComputedStyle(el).fontFamily;
+    const list = listOf(own);
+    const next = list.map((f) => (Object.hasOwn(names, f.toLowerCase()) ? `"${names[f.toLowerCase()]}"` : f)).join(', ');
+    if (next !== list.join(', ')) (el as HTMLElement).style.setProperty('font-family', next, 'important');
+  }
+}
+
+let scrolled: { show(): () => void } | undefined;
+
+/** First half of reading: replace generic fonts and scroll through the page. The daemon then waits for what that loads. */
+export async function openPage(opts: { scripts?: boolean; generics?: Generics } = {}): Promise<void> {
+  if (!opts.scripts) {
+    placeStreamed();
+    wake();
+  }
+  if (opts.generics) pinGenerics(opts.generics);
+  showAll();
+  scrolled = await settlePage();
+}
+
+/** Until the page's scripts stop adding and removing content and the browser has time left over, or `max` ms passed. */
+export function built(max: number): Promise<void> {
+  return new Promise((done) => {
+    let idle = 0;
+    let timer = 0;
+    const finish = () => {
+      watch.disconnect();
+      clearTimeout(timer);
+      clearTimeout(last);
+      cancelIdleCallback(idle);
+      done();
+    };
+    const again = () => {
+      clearTimeout(timer);
+      cancelIdleCallback(idle);
+      timer = setTimeout(() => (idle = requestIdleCallback(finish)), 700);
+    };
+    const watch = new MutationObserver(again);
+    const last = setTimeout(finish, max);
+    watch.observe(document.documentElement, { childList: true, subtree: true });
+    again();
+  });
+}
+
 /** `scripts` = the page's own scripts ran, so what it hides is hidden on purpose. */
-export async function readPage(opts: { scripts?: boolean; /** Leave animations stopped afterwards. */ hold?: boolean } = {}): Promise<{ payload?: string; text?: number; error?: string }> {
+export async function readPage(opts: { scripts?: boolean; /** Leave animations stopped afterwards. */ hold?: boolean; generics?: Generics } = {}): Promise<{ payload?: string; text?: number; error?: string }> {
   try {
-    if (!opts.scripts) {
-      placeStreamed();
-      wake();
-    }
-    const { payload } = await read('page', { skip: () => false, ask: async () => undefined, onStep: () => undefined, ...(opts.scripts ? { onStill: halt } : {}), ...(opts.hold ? { hold: true } : {}) });
+    const { payload } = await read('page', { skip: () => false, ask: async () => undefined, onStep: () => undefined, ...(scrolled ? { scrolled } : {}), onStill: () => {
+        if (opts.scripts) halt();
+        // What scripts added while the page was scrolled.
+        if (opts.generics) nameFonts(opts.generics.names);
+      }, ...(opts.hold ? { hold: true } : {}) });
     return { payload, text: document.body.innerText.replace(/\s+/g, ' ').trim().length };
   } catch (e) {
     return { error: e instanceof Error ? e.message : String(e) };

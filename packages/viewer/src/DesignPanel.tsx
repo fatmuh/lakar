@@ -1644,6 +1644,11 @@ function TypographyGroup({ targets, ctx, fonts, doc }: { targets: DesignTarget[]
           onPick={(v) => ctx.run((ts) => setProp(ts, 'wrapStyle', v === 'normal' ? null : v), 'Change line breaks')}
         />
       </div>
+      {targets.some((t) => t.stored.indent) && (
+        <div className="dp-row">
+          <Field label="First line" state={readField(targets, (n) => n.indent ?? 0)} format={num} parse={(t) => parseNumber(t)} placeholder="0" scrub={{ step: 1 }} disabled={ctx.disabled} onCommit={(v) => ctx.run((ts) => setProp(ts, 'indent', Number(v) || null), 'Change first line indent')} />
+        </div>
+      )}
       {/* With a fill (gradient text) the letters no longer use this color. */}
       {!painted && (
         <ColorRow

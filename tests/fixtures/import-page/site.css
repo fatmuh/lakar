@@ -62,3 +62,15 @@ blockquote::after { content: ""; display: block; width: 60px; height: 4px; margi
 .dot { fill: #0f766e; transform-box: fill-box; transform-origin: center; transform: scale(2); }
 #made { min-height: 40px; }
 @media (prefers-color-scheme: dark) { body { background: #0b1220; color: #e5e9f0; } }
+
+.lines { width: 260px; }
+.lines span { background: #fde68a; padding: 2px 6px; line-height: 28px; }
+.indent { width: 300px; text-indent: 24px; }
+.breaks .gone { display: none; }
+.button { display: flex; width: 160px; height: 44px; align-items: center; justify-content: center; background: #e5e7eb; }
+.edge { width: 120px; height: 60px; border: 2px solid; border-image: linear-gradient(90deg, #2563eb, #10b981) 1; }
+.crossed { width: 200px; }
+.front { position: relative; z-index: 2; height: 40px; background: #dbeafe; }
+.behind { height: 40px; margin-top: -12px; padding-top: 16px; background: #1e3a8a; color: #fff; }
+.seen { opacity: 0; }
+.seen.on { opacity: 1; }

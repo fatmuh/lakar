@@ -73,57 +73,41 @@ function boxOf(v: unknown): SnapBox {
   return [v[0], v[1], Math.max(0, v[2]), Math.max(0, v[3])];
 }
 
-type Glyphs = { symbols: number; letters: number; /** Code point yang dipertahankan walau tidak ada di font Lakar. */ kept: Set<number>; clean(content: string, style: SnapStyle, runs?: readonly SnapRun[]): { content: string; runs: SnapRun[] } };
+type Glyphs = { count: number; /** Code points no font of the page or of Lakar can draw. */ kept: Set<number>; note(content: string, style: SnapStyle, runs?: readonly SnapRun[]): void };
 /** CSS family list → names. */
 const familyNames = (v: string | undefined) => (v ?? '').split(',').map((f) => f.trim().replace(/^(["'])(.*)\1$/, '$2')).filter(Boolean);
 
-/**
- * Karakter di luar font Lakar menggagalkan ekspor seluruh board (FONT_MISSING). Simbol dan emoji dibuang; huruf aksara
- * lain dipertahankan karena isinya penting. Keduanya dilaporkan.
- */
+/** Finds letters, symbols and emoji that only a font of the viewing computer can draw. They stay as they are. */
 function glyphsOf(fonts: FontLookup, page: PageFonts | undefined): Glyphs {
   const ranges = Object.values(fonts('Inter')?.unicodeRange ?? {}).flatMap((r) =>
     [...r.matchAll(/U\+([0-9a-f]+)(?:-([0-9a-f]+))?/gi)].map((m) => [Number.parseInt(m[1]!, 16), Number.parseInt(m[2] ?? m[1]!, 16)] as const),
   );
-  const drawn = (ch: string) => !ranges.length || /\s/.test(ch) || ranges.some(([a, b]) => ch.codePointAt(0)! >= a && ch.codePointAt(0)! <= b);
+  const drawn = (code: number) => !ranges.length || ranges.some(([a, b]) => code >= a && code <= b);
   const self: Glyphs = {
-    symbols: 0,
-    letters: 0,
+    count: 0,
     kept: new Set(),
-    clean(content, style, runs = []) {
+    note(content, style, runs = []) {
       const base = familyNames(style['font-family']);
-      // Characters the page's own fonts can draw always stay, including icon fonts.
-      const own = (ch: string, at: number) => {
-        if (!page) return false;
-        const run = runs.find((r) => at >= r.start && at < r.start + r.length)?.style['font-family'];
-        return page.draws(run ? familyNames(run) : base, ch.codePointAt(0)!);
-      };
       let at = 0;
-      let out = '';
-      let changed = false;
-      /** Posisi lama → posisi baru, untuk menggeser rentang gaya. */
-      const shift: number[] = [];
       for (const ch of content) {
-        for (let i = 0; i < ch.length; i++) shift.push(out.length);
         const here = at;
         at += ch.length;
-        if (drawn(ch) || own(ch, here)) out += ch;
-        else if (/[\p{L}\p{M}\p{N}]/u.test(ch) && !/[\ufe00-\ufe0f]/.test(ch)) {
-          self.letters++;
-          self.kept.add(ch.codePointAt(0)!);
-          out += ch;
-        } else {
-          // Penyambung emoji tak terlihat tidak dihitung.
-          if (!/[\u200b-\u200f\u2060\ufe00-\ufe0f\ufeff]/.test(ch)) self.symbols++;
-          changed = true;
-        }
+        const code = ch.codePointAt(0)!;
+        if (/[\s\p{Cc}\p{Cf}\ufe00-\ufe0f]/u.test(ch)) continue;
+        const run = page && runs.find((r) => here >= r.start && here < r.start + r.length)?.style['font-family'];
+        if (page ? page.draws(run ? familyNames(run) : base, code) : drawn(code)) continue;
+        self.count++;
+        self.kept.add(code);
       }
-      if (!changed) return { content, runs: [...runs] };
-      shift.push(out.length);
-      return { content: out, runs: runs.map((r) => ({ ...r, start: shift[r.start]!, length: shift[r.start + r.length]! - shift[r.start]! })).filter((r) => r.length > 0) };
     },
   };
   return self;
+}
+
+/** Text with such characters says so, which lets the board still be rendered and exported. */
+function markFallback(node: ImportedNode, kept: ReadonlySet<number>): void {
+  if (node.type === 'text' && [...String(node.content ?? '')].some((ch) => kept.has(ch.codePointAt(0)!))) node.fallback = 'system';
+  for (const c of node.children ?? []) markFallback(c, kept);
 }
 
 /** Snapshot dari JSON capture: hanya field yang dikenal, gaya dilengkapi dari `base`, rujukan gambar dibuka. */
@@ -150,7 +134,11 @@ function rebuild(raw: unknown, base: SnapStyle, images: Images, glyphs: Glyphs):
   const visit = (v: unknown, depth: number, parent: SnapStyle): SnapNode => {
     if (!v || typeof v !== 'object' || ++nodes > NODES_MAX || depth > SNAPSHOT_DEPTH_MAX + 2) throw new CaptureImportError('isi capture tidak sah atau terlalu besar');
     const o = v as Record<string, unknown>;
-    if (o.k === 'text') return { k: 'text', content: glyphs.clean(text(o.content, TEXT_MAX) ?? '', parent).content, box: boxOf(o.box), lines: count(o.lines) };
+    if (o.k === 'text') {
+      const content = text(o.content, TEXT_MAX) ?? '';
+      glyphs.note(content, parent);
+      return { k: 'text', content, box: boxOf(o.box), lines: count(o.lines) };
+    }
     if (o.k !== 'el' || typeof o.tag !== 'string' || !/^[a-z][a-z0-9-]{0,60}$/i.test(o.tag) || !Array.isArray(o.children)) throw new CaptureImportError('elemen capture tidak sah');
     const spec: SnapStyle = {};
     for (const k of SPEC_PROPS) {
@@ -173,8 +161,10 @@ function rebuild(raw: unknown, base: SnapStyle, images: Images, glyphs: Glyphs):
         for (const k of [...CAPTURE_STYLE_PROPS, RUN_SHIFT]) if (typeof (r.style as SnapStyle | undefined)?.[k] === 'string') own[k] = (r.style as SnapStyle)[k]!.slice(0, VALUE_MAX);
         runs.push({ start: r.start as number, length: r.length as number, style: own });
       }
-      const done = glyphs.clean(raw, el.style, runs);
-      el.text = { content: done.content, lines: count(t.lines), ...(typeof t.w === 'number' && t.w > 0 && t.w < 1e6 ? { w: t.w } : {}), ...(t.cut === true ? { cut: true as const } : {}), ...(done.runs.length ? { runs: done.runs } : {}), mixed: Array.isArray(t.mixed) ? t.mixed.filter((m): m is string => typeof m === 'string').slice(0, 50) : [] };
+      glyphs.note(raw, el.style, runs);
+      const line = Array.isArray(t.line) && t.line.length === 2 && t.line.every((n) => typeof n === 'number' && n >= 0 && n < 1000) ? (t.line as [number, number]) : undefined;
+      const at = Array.isArray(t.at) ? boxOf(t.at) : undefined;
+      el.text = { content: raw, ...(at ? { at } : {}), ...(line ? { line } : {}), lines: count(t.lines), ...(typeof t.w === 'number' && t.w > 0 && t.w < 1e6 ? { w: t.w } : {}), ...(t.cut === true ? { cut: true as const } : {}), ...(runs.length ? { runs } : {}), mixed: Array.isArray(t.mixed) ? t.mixed.filter((m): m is string => typeof m === 'string').slice(0, 50) : [] };
     }
     const img = o.img as Record<string, unknown> | undefined;
     if (img && typeof img === 'object') {
@@ -186,7 +176,11 @@ function rebuild(raw: unknown, base: SnapStyle, images: Images, glyphs: Glyphs):
     if (svg) el.svg = svg;
     if (o.svgComplex === true) el.svgComplex = true;
     const field = o.field as Record<string, unknown> | undefined;
-    if (field && typeof field.content === 'string' && field.content) el.field = { content: glyphs.clean(field.content.slice(0, TEXT_MAX), el.style).content || ' ', color: text(field.color, 200) ?? 'rgb(0, 0, 0)' };
+    if (field && typeof field.content === 'string' && field.content) {
+      const content = field.content.slice(0, TEXT_MAX);
+      glyphs.note(content, el.style);
+      el.field = { content, color: text(field.color, 200) ?? 'rgb(0, 0, 0)' };
+    }
     if (Array.isArray(o.pseudo)) el.pseudo = o.pseudo.filter((p): p is string => p === '::before' || p === '::after');
     el.children = o.children.map((c) => visit(c, depth + 1, el.style));
     return el;
@@ -251,6 +245,7 @@ export async function importCapture(content: string, opts: { name?: string; font
   const snap: HtmlSnapshot = { width: c.width, body, scripts: 0, truncated: c.truncated, requests: Array.from({ length: Math.min(c.missing, SNAPSHOT_ELEMENTS_MAX) }, (_x, i) => ({ type: 'image', url: String(i) })) };
   const imported = importHtml(snap, { ...(opts.name !== undefined && c.mode === 'element' ? { name: opts.name } : {}), fonts: opts.fonts, capture: true, ...(page ? { pageFonts: page } : {}), sizes });
   label(imported.node);
+  if (glyphs.kept.size) markFallback(imported.node, glyphs.kept);
   // Gagal ukur (browser mati, batas waktu) tidak menggagalkan paste: hasil tanpa pencocokan tetap berguna.
   const measure = opts.measure;
   if (measure && imported.origins) {
@@ -258,8 +253,7 @@ export async function importCapture(content: string, opts: { name?: string; font
     await settleCapture(imported.node, imported.origins, size, (doc, boardId) => measure(doc, boardId, [...glyphs.kept]), page !== undefined).catch(() => 0);
   }
   const dropped = [...imported.report.dropped];
-  if (glyphs.symbols) dropped.push({ kind: 'font', name: 'symbols and emoji', count: glyphs.symbols });
-  if (glyphs.letters) dropped.push({ kind: 'font', name: 'letters outside Latin', count: glyphs.letters });
+  if (glyphs.count) dropped.push({ kind: 'font', name: 'other letters and symbols', count: glyphs.count, with: 'a font of this computer' });
   const report: HtmlReport = { ...imported.report, autoLayout: autoLayouts(imported.node), dropped, source: 'capture' };
   const from = { url: c.url, ...(title ? { title } : {}) };
   const background = solid(c.background);

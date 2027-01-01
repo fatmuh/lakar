@@ -85,6 +85,7 @@ const contentFix = (label: string, t: TextNode, content: string): FindingFix | u
 export function lc01a(ctx: BoardContext): Finding[] {
   const out: Finding[] = [];
   for (const t of texts(ctx)) {
+    if (t.fallback) continue; // imported text, drawn with the computer's own font on purpose
     const found = [...new Set(emojiIn(t.content))];
     if (!found.length) continue;
     const list = found
@@ -104,6 +105,7 @@ export function lc01a(ctx: BoardContext): Finding[] {
 export function lc01b(ctx: BoardContext): Finding[] {
   const out: Finding[] = [];
   for (const t of texts(ctx)) {
+    if (t.fallback) continue;
     const g = leadingIconGlyph(t.content);
     if (!g) continue;
     const icon = GLYPH_ICON[String.fromCodePoint(g.codePoint)];

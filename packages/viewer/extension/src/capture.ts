@@ -5,6 +5,7 @@ import snapshot from 'virtual:snapshot';
 import { collectFonts } from './fonts';
 import { collectImages } from './images';
 import { toBase64, type ImageAnswer } from './messages';
+import { watchHidden } from './reveal';
 import { calm, elementsIn, flattenTransforms, freezeAnimations, materializePseudo, readCanvases, type ShadowOf } from './prepare';
 
 /** Pesan yang boleh ditampilkan apa adanya ke pengguna. */
@@ -24,18 +25,33 @@ function backdrop(el: Element | null): string {
 }
 
 /** Gulir sekali sampai bawah supaya gambar malas dan animasi muncul ikut termuat, lalu kembali ke atas. */
-async function settlePage(): Promise<void> {
+export async function settlePage(): Promise<{ show(): () => void }> {
+  const hidden = watchHidden();
   const step = Math.max(300, innerHeight * 0.9);
-  const end = performance.now() + 6000;
+  const end = performance.now() + 9000;
+  // What appears on scroll is told so once per frame, and a heavy page draws few of them.
+  const drawn = () => Promise.race([new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))), wait(450)]);
   for (let y = 0; y < Math.min(document.documentElement.scrollHeight, 40_000) && performance.now() < end; y += step) {
     scrollTo({ top: y, behavior: 'instant' });
-    await wait(90);
+    await Promise.all([drawn(), wait(90)]);
+    hidden.look();
   }
   scrollTo({ top: 0, behavior: 'instant' });
   const pending = [...document.images].filter((i) => !i.complete);
   await Promise.race([Promise.allSettled(pending.map((i) => i.decode())), wait(1500)]);
   await wait(250);
   await calm();
+  return hidden;
+}
+
+/** Parts the browser skips while they are off screen (`content-visibility: auto`) only have an estimated height. */
+export function showAll(): () => void {
+  const whole = new CSSStyleSheet();
+  whole.replaceSync('*{content-visibility:visible!important}');
+  document.adoptedStyleSheets = [...document.adoptedStyleSheets, whole];
+  return () => {
+    document.adoptedStyleSheets = document.adoptedStyleSheets.filter((s) => s !== whole);
+  };
 }
 
 async function gzip(text: string): Promise<string> {
@@ -63,7 +79,7 @@ function copy(html: string, text: string): boolean {
 
 export type Captured = { title: string; missing: number; truncated: boolean };
 
-type Options = { /** Called once animations and canvases are done, right before the tree is read. */ onStill?: () => void; /** Leave animations stopped and the page at the top. */ hold?: boolean; skip: (el: Element) => boolean; ask: (url: string) => Promise<ImageAnswer>; /** `part` 0–1 bila kemajuannya diketahui. */ onStep: (text: string, part?: number) => void };
+type Options = { /** Called once animations and canvases are done, right before the tree is read. */ onStill?: () => void; /** Leave animations stopped and the page at the top. */ hold?: boolean; /** The page was scrolled through already; `show` brings back what was only visible then. */ scrolled?: { show(): () => void }; skip: (el: Element) => boolean; ask: (url: string) => Promise<ImageAnswer>; /** `part` 0–1 bila kemajuannya diketahui. */ onStep: (text: string, part?: number) => void };
 
 /** Run `run` with the page prepared for measuring, then restore the page, even on failure. */
 function still<T>(root: Element, shadowOf: ShadowOf, run: (flat: ReturnType<typeof flattenTransforms>) => T): T {
@@ -87,9 +103,20 @@ export async function read(
 ): Promise<Captured & { payload: string; mode: CaptureMode; address: string }> {
   const mode: CaptureMode = target === 'page' ? 'page' : 'element';
   const at = { x: scrollX, y: scrollY };
+  const undo = showAll();
+  try {
+    return await readNow(target, opts, mode, at);
+  } finally {
+    if (!opts.hold) undo();
+  }
+}
+
+async function readNow(target: Element | 'page', opts: Options, mode: CaptureMode, at: { x: number; y: number }): Promise<Captured & { payload: string; mode: CaptureMode; address: string }> {
+  let hidden = opts.scrolled;
   if (mode === 'page') {
     opts.onStep('Loading the whole page…');
-    await settlePage();
+    if (hidden) await calm();
+    else hidden = await settlePage();
   }
   opts.onStep('Reading layers…');
   // Beri browser satu frame untuk menampilkan status sebelum pembacaan yang menahan halaman.
@@ -98,6 +125,7 @@ export async function read(
   const shadowOf = (el: Element) => (typeof chrome !== 'undefined' && chrome.dom && el instanceof HTMLElement ? chrome.dom.openOrClosedShadowRoot(el) : el.shadowRoot);
   await Promise.race([document.fonts.ready, wait(3000)]);
   const thaw = freezeAnimations();
+  const again = hidden?.show();
   const frames = await readCanvases(elementsIn(root, shadowOf));
   opts.onStill?.();
   const snap = still(root, shadowOf, (flat) =>
@@ -106,7 +134,10 @@ export async function read(
   const doc = document.documentElement;
   const size = { width: doc.clientWidth, height: Math.max(doc.scrollHeight, doc.clientHeight) };
   const background = mode === 'page' ? (opaque(getComputedStyle(doc).backgroundColor) ? getComputedStyle(doc).backgroundColor : backdrop(document.body)) : backdrop(root);
-  if (!opts.hold) thaw();
+  if (!opts.hold) {
+    again?.();
+    thaw();
+  }
   if (mode === 'page' && !opts.hold) scrollTo({ left: at.x, top: at.y, behavior: 'instant' });
   if (!snap.body) throw new CaptureError('There’s nothing visible to capture here.');
   const el = snap.body;

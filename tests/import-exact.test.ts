@@ -93,7 +93,7 @@ describe.skipIf(!chromiumInstalled(browsersPath))('Exact import of a whole page'
   it('keeps every text in place, with its fonts, and undoes in one step', async () => {
     const { before, data, doc, board } = await imported();
     const page = await openSite();
-    const wanted = await pageTexts(page, 'header a, h1, h2, section p, li, blockquote, .layered, .links, #boxes > div:not(.depth), .card3d', '.moved');
+    const wanted = await pageTexts(page, 'header a, h1, h2, section p, li, blockquote, .layered, .links, #boxes > div:not(.depth, .crossed), .card3d', '.moved');
     await page.close();
     const got = await boardTexts(browser, doc as unknown as LakarDocument, board.id, join(tmp, 'data'));
     expect(wanted.length).toBeGreaterThan(30);
@@ -148,6 +148,16 @@ describe.skipIf(!chromiumInstalled(browsersPath))('Exact import of a whole page'
     expect(box('Photo').fills).toMatchObject([{ type: 'solid' }, { type: 'image', placement: { size: [40, 20], position: [70, 5] } }]);
     expect(box('Dots').fills).toMatchObject([{ type: 'radial', placement: { size: [10, 10], repeat: 'both' } }]);
     expect(box('Oklab').fills).toMatchObject([{ type: 'linear', space: 'oklab' }]);
+    // The background of a wrapped inline box is drawn per line.
+    expect(byText(board, 'Each line of these highlighted words has its own background').runs).toMatchObject([{ start: 0, style: { background: '#FDE68A', backgroundPadding: [2, 6] } }]);
+    expect(byText(board, 'The first line of this paragraph starts a little further in than the ones below it')).toMatchObject({ indent: 24 });
+    expect(byText(board, 'One line only on wide screens')).toBeDefined();
+    expect(byText(board, 'Done ✓ 日本')).toMatchObject({ fallback: 'system' });
+    expect(box('Edge').children).toHaveLength(4);
+    expect(box('Edge').children![0]).toMatchObject({ height: 2, fills: [{ type: 'linear', placement: { size: [120, 60] } }] });
+    expect(box('Crossed').children!.map((n) => n.name)).toEqual(['Behind', 'Front']);
+    expect(byText(board, 'Seen while scrolling').opacity ?? 1).toBe(1);
+    expect(byText(board, 'Ready')).toBeDefined();
     // Scripts ran: both canvases, text a script wrote, and a closed shadow root.
     expect(byName(board, 'flat').fills).toMatchObject([{ type: 'image' }]);
     expect(all(board).filter((n) => n.type === 'rect' && n.width === 100 && n.height === 60)).toHaveLength(2);

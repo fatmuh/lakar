@@ -146,9 +146,12 @@ function charsOf(t: Buffer): CharRanges {
   } else {
     const segments = t.readUInt16BE(at + 6) / 2;
     const [ends, starts, deltas, offsets] = [at + 14, at + 16 + segments * 2, at + 16 + segments * 4, at + 16 + segments * 6];
+    // Real tables list each letter once; overlapping segments would cost minutes.
+    let steps = 0;
     for (let i = 0; i < segments; i++) {
       const [end, start, delta, offset] = [ends, starts, deltas, offsets].map((p) => t.readUInt16BE(p + i * 2)) as [number, number, number, number];
       for (let c = start; c <= end && c < 0xffff; c++) {
+        if (++steps > 0x10000) return [];
         let glyph = c + delta;
         if (offset) {
           const p = offsets + i * 2 + offset + (c - start) * 2;

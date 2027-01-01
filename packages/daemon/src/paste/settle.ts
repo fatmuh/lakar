@@ -51,7 +51,7 @@ function bare(n: ImportedNode, origins: ReadonlyMap<ImportedNode, Origin>, flat:
  * Font situs diganti font Lakar yang sering lebih lebar. Spasi huruf disesuaikan per font asal (bukan per teks) supaya
  * lebar totalnya sama dan gaya antar teks tetap seragam.
  */
-function matchWidths(root: ImportedNode, origins: ReadonlyMap<ImportedNode, Origin>, m: BoardMeasure): boolean {
+function matchWidths(root: ImportedNode, origins: ReadonlyMap<ImportedNode, Origin>, m: BoardMeasure, flat: boolean): boolean {
   const ink = new Map(m.texts.map((t) => [t.id, t]));
   const faces = new Map<string, { nodes: ImportedNode[]; extra: number; em: number }>();
   const visit = (n: ImportedNode) => {
@@ -72,8 +72,9 @@ function matchWidths(root: ImportedNode, origins: ReadonlyMap<ImportedNode, Orig
   let changed = false;
   for (const f of faces.values()) {
     const by = f.em ? Math.round((f.extra / f.em) * 200) / 200 : 0;
-    if (by < 0.005) continue;
-    for (const n of f.nodes) n.letterSpacing = Math.round(((num(n.letterSpacing) ? n.letterSpacing : 0) - Math.min(by, TIGHTEN_MAX)) * 1000) / 1000;
+    // New captures also spread letters of a narrower font, so no gap opens next to an inline icon or link.
+    if ((flat ? Math.abs(by) : by) < 0.005) continue;
+    for (const n of f.nodes) n.letterSpacing = Math.round(((num(n.letterSpacing) ? n.letterSpacing : 0) - Math.max(-TIGHTEN_MAX, Math.min(by, TIGHTEN_MAX))) * 1000) / 1000;
     changed = true;
   }
   return changed;
@@ -125,7 +126,7 @@ export async function settleCapture(root: ImportedNode, origins: ReadonlyMap<Imp
   let fresh = false;
   for (let round = 1; round <= ROUNDS; round++) {
     m = await measured(root, origins, size, measure, flat);
-    if (round === 1 && matchWidths(root, origins, m)) m = await measured(root, origins, size, measure, flat);
+    if (round === 1 && matchWidths(root, origins, m, flat)) m = await measured(root, origins, size, measure, flat);
     const at = new Map<string, Rect>(m.nodes.map((n) => [n.id, n]));
     const lines = new Map(m.texts.map((t) => [t.id, t]));
     let changed = false;

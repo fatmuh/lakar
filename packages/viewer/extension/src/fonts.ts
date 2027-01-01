@@ -13,7 +13,7 @@ const PARALLEL = 6;
 const GENERIC = /^(serif|sans-serif|monospace|cursive|fantasy|system-ui|ui-[a-z-]+|math|emoji|-apple-system|blinkmacsystemfont|inherit|initial)$/;
 
 type Ask = (url: string) => Promise<ImageAnswer>;
-type Face = { family: string; weight: string; style: string; range: string; url?: string; local: string[]; over: Partial<Pick<CaptureFont, 'ascent' | 'descent' | 'gap' | 'size'>> };
+type Face = { family: string; weight: string; style: string; range: string; /** Files in the order of `src`. */ urls: string[]; local: string[]; over: Partial<Pick<CaptureFont, 'ascent' | 'descent' | 'gap' | 'size'>> };
 
 const unquote = (s: string) => s.trim().replace(/^(["'])(.*)\1$/, '$2').trim();
 /** Split a comma-separated list outside brackets and quotes. */
@@ -47,7 +47,7 @@ async function faces(ask: Ask): Promise<Face[]> {
     const get = (k: string) => style.getPropertyValue(k);
     const family = unquote(get('font-family'));
     const local: string[] = [];
-    let url: string | undefined;
+    const urls: string[] = [];
     for (const part of listOf(get('src'))) {
       const own = /^local\((.*?)\)/.exec(part);
       if (own) {
@@ -56,17 +56,17 @@ async function faces(ask: Ask): Promise<Face[]> {
       }
       const m = /^url\((?:"([^"]*)"|'([^']*)'|([^)]*))\)/.exec(part);
       const format = /format\(\s*["']?([\w-]+)/.exec(part)?.[1] ?? '';
-      if (!m || url || !/^(|woff2?|truetype|opentype|collection)(-variations)?$/.test(format)) continue;
+      if (!m || !/^(|woff2?|truetype|opentype|collection)(-variations)?$/.test(format)) continue;
       try {
-        url = new URL((m[1] ?? m[2] ?? m[3] ?? '').trim(), base).href;
+        urls.push(new URL((m[1] ?? m[2] ?? m[3] ?? '').trim(), base).href);
       } catch {
         // Broken address: try the next source.
       }
     }
-    if (!family || (!url && !local.length)) return;
+    if (!family || (!urls.length && !local.length)) return;
     const pct = (k: string) => (/^[\d.]+%$/.test(get(k)) ? Number.parseFloat(get(k)) / 100 : undefined);
     const over = Object.fromEntries(([['ascent', 'ascent-override'], ['descent', 'descent-override'], ['gap', 'line-gap-override'], ['size', 'size-adjust']] as const).map(([k, p]) => [k, pct(p)] as const).filter(([, v]) => v !== undefined));
-    out.push({ family, weight: weightOf(get('font-weight')), style: styleOf(get('font-style')), range: get('unicode-range'), local, over, ...(url ? { url } : {}) });
+    out.push({ family, weight: weightOf(get('font-weight')), style: styleOf(get('font-style')), range: get('unicode-range'), local, over, urls });
   };
   const list = async (rules: CSSRuleList, base: string, depth: number): Promise<void> => {
     for (const r of rules) {
@@ -198,22 +198,31 @@ export async function collectFonts(body: SnapElement, ask: Ask): Promise<Capture
   const files: string[] = [];
   const byUrl = new Map<string, number>();
   let total = 0;
-  const urls = [...new Set([...wanted].slice(0, FACES_MAX).flatMap((f) => f.url ?? []))];
+  const asked = new Map<string, Promise<void>>();
+  const get = async (url: string) => {
+    const blob = await fetchBytes(url, ask).catch(() => undefined);
+    if (!blob?.size || blob.size > FILE_MAX || total + blob.size > TOTAL_MAX) return;
+    total += blob.size;
+    const data = await toBase64(blob);
+    byUrl.set(url, files.length);
+    files.push(data);
+  };
+  const queue = [...wanted].slice(0, FACES_MAX);
+  const fileOf = (f: Face) => f.urls.map((u) => byUrl.get(u)).find((n) => n !== undefined);
+  // The browser uses the first source that works, so later ones are only fetched when the earlier ones fail.
   const worker = async () => {
-    for (let url = urls.shift(); url; url = urls.shift()) {
-      const blob = await fetchBytes(url, ask).catch(() => undefined);
-      if (!blob?.size || blob.size > FILE_MAX || total + blob.size > TOTAL_MAX) continue;
-      total += blob.size;
-      const data = await toBase64(blob);
-      byUrl.set(url, files.length);
-      files.push(data);
-    }
+    for (let f = queue.shift(); f; f = queue.shift())
+      for (const url of f.urls.slice(0, 4)) {
+        if (!asked.has(url)) asked.set(url, get(url));
+        await asked.get(url);
+        if (byUrl.has(url)) break;
+      }
   };
   await Promise.all(Array.from({ length: PARALLEL }, worker));
   const list: CaptureFont[] = [];
   for (const f of [...wanted].slice(0, FACES_MAX)) {
-    const file = f.url ? byUrl.get(f.url) : undefined;
-    if (file === undefined && (f.url || !f.local.length)) {
+    const file = fileOf(f);
+    if (file === undefined && (f.urls.length || !f.local.length)) {
       failed.add(f.family);
       continue;
     }

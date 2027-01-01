@@ -6,6 +6,7 @@ import type { CaptureFont, CaptureFonts } from '@lakar/codegen/capture';
 import { DOCUMENT_FONT_FACES_MAX, DOCUMENT_FONT_NAME_MAX, DOCUMENT_FONTS_MAX, DocumentFont, type DocOp, type DocumentFontFace, type LakarDocument } from '@lakar/schema';
 import { covers, mergeRanges, readFontFile, unicodeRangeCss, type CharRanges, type FontFile } from '../font-file.js';
 import type { SystemFontLookup } from '../system-fonts.js';
+import { UI_FAMILY, UI_MONO_FAMILY } from './generic-names.js';
 import type { FontLookup, ImportedNode } from './html.js';
 
 export type FontAsset = { sha: string; bytes: Buffer };
@@ -51,12 +52,24 @@ const rangesOf = (css: string): CharRanges =>
       m[2] ? Number.parseInt(m[2], 16) : Number.parseInt(m[1]!.replaceAll('?', 'f'), 16),
     ]),
   );
+/** Overlap of two sorted, merged lists. */
+function common(a: CharRanges, b: CharRanges): [number, number][] {
+  const out: [number, number][] = [];
+  for (let i = 0, j = 0; i < a.length && j < b.length; ) {
+    const [lo, hi] = [Math.max(a[i]![0], b[j]![0]), Math.min(a[i]![1], b[j]![1])];
+    if (lo <= hi) out.push([lo, hi]);
+    if (a[i]![1] < b[j]![1]) i++;
+    else j++;
+  }
+  return out;
+}
 const RANGE = /^U\+[0-9A-Fa-f?]+(?:-[0-9A-Fa-f]+)?(?:,\s*U\+[0-9A-Fa-f?]+(?:-[0-9A-Fa-f]+)?)*$/;
 
 /** `__Inter_a1b2c3` (Next.js) → `Inter`; characters the schema refuses are removed. */
 export function cleanFamily(name: string): string {
   const plain = /^__(.+?)(?:_Fallback)?_[0-9a-f]{6}$/.exec(name)?.[1]?.replaceAll('_', ' ') ?? name;
-  return plain.replace(/["\\<>{};\x00-\x1f]/g, '').replace(/\s+/g, ' ').trim().slice(0, DOCUMENT_FONT_NAME_MAX - 40).trim() || 'Site font';
+  const clean = plain.replace(/["\\<>{};\x00-\x1f]/g, '').replace(/\s+/g, ' ').trim().slice(0, DOCUMENT_FONT_NAME_MAX - 40).trim();
+  return clean && clean !== '__proto__' ? clean : 'Site font';
 }
 
 const weightOf = (w: string): number | [number, number] => {
@@ -82,7 +95,7 @@ export function pageFonts(capture: CaptureFonts, opts: { host?: string; system: 
     const taken = (n: string) => [...names.values()].some((x) => x.toLowerCase() === n.toLowerCase());
     const base = cleanFamily(family);
     // A site's own file never hides behind the name of a font Lakar ships.
-    let name = opts.registered(base) ? `${base} (${opts.host ?? 'site'})` : base;
+    let name = opts.registered(base) ? `${base} (${(opts.host ?? 'site').slice(-32)})` : base;
     for (let i = 2; taken(name); i++) name = `${base} ${i}`;
     names.set(key, name);
     return name;
@@ -127,7 +140,7 @@ export function pageFonts(capture: CaptureFonts, opts: { host?: string; system: 
       const written = f.range && f.range.length <= 8000 && RANGE.test(f.range.trim()) ? f.range.trim() : undefined;
       const limit = written && rangesOf(written);
       own.set(l.sha, l);
-      chars.push(...(limit ? l.info.chars.flatMap(([a, b]) => limit.flatMap(([c, d]): [number, number][] => (Math.max(a, c) <= Math.min(b, d) ? [[Math.max(a, c), Math.min(b, d)]] : []))) : l.info.chars));
+      chars.push(...(limit ? common(l.info.chars, limit) : l.info.chars));
       const metric = (k: string, v: number | undefined) => (v !== undefined && Number.isFinite(v) && v >= 0 && v <= 10 ? { [k]: v } : {});
       faces.push({
         assetId: l.sha,
@@ -171,7 +184,9 @@ export function pageFonts(capture: CaptureFonts, opts: { host?: string; system: 
       }
       const broken = failed.has(key) || faces.has(key);
       // Browsers draw plain `sans-serif` with Arial or Helvetica; `system-ui` is closer to Inter.
-      if (key === 'sans-serif') steps.push({ link: systemFamily('arial')?.link ?? last, asked });
+      if (key === UI_FAMILY.toLowerCase()) steps.push({ link: last, asked: 'system-ui' });
+      else if (key === UI_MONO_FAMILY.toLowerCase()) steps.push({ link: registered(opts.fallback.mono) ?? last, asked: 'ui-monospace' });
+      else if (key === 'sans-serif') steps.push({ link: systemFamily('arial')?.link ?? last, asked });
       else if (SANS.test(key)) steps.push({ link: last, asked });
       else if (!broken && capture.system[key] === false) continue;
       else {

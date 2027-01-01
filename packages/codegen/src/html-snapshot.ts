@@ -27,7 +27,7 @@ export type SnapElement = {
   spec: SnapStyle;
   children: SnapNode[];
   /** Kandidat teks: hanya teks, `<br>`, dan elemen inline tanpa kotak. `mixed` = tag inline bergaya teks lain. */
-  text?: { content: string; lines: number; mixed: string[]; /** Capture: lebar teks terpasang (kotak elemen bisa lebih lebar). */ w?: number; /** Capture: gaya computed yang berbeda per rentang. */ runs?: SnapRun[]; /** Capture: text cut off by an ellipsis (`text-overflow`). */ cut?: true };
+  text?: { content: string; lines: number; mixed: string[]; /** Capture: lebar teks terpasang (kotak elemen bisa lebih lebar). */ w?: number; /** Capture: gaya computed yang berbeda per rentang. */ runs?: SnapRun[]; /** Capture: text cut off by an ellipsis (`text-overflow`). */ cut?: true; /** Capture: where the lines really are (centred in a button, for instance). */ at?: SnapBox; /** Capture: an inline box over several lines paints each line: [space above and below the letters, space beside them]. */ line?: [number, number] };
   /**
    * Gambar elemen: `<img>` (`src` hanya bila data URI). Capture juga mengisinya untuk `<video>`/`<canvas>`, dan `url`
    * menyimpan alamat absolut sampai ekstensi mengambil gambarnya. `raster` = PNG pengganti untuk SVG yang rumit.
@@ -153,11 +153,13 @@ export const CAPTURE_STYLE_PROPS = [
   'mask-repeat',
   'mask-composite',
   'background-clip',
+  'border-image-source',
   '-webkit-text-fill-color',
   '-webkit-text-stroke-width',
   '-webkit-text-stroke-color',
   '-webkit-line-clamp',
   'text-wrap-style',
+  'text-indent',
   'font-feature-settings',
   'font-variation-settings',
 ] as const;
@@ -337,6 +339,22 @@ export const SNAPSHOT_FN = String.raw`(opts) => {
     const line = parseFloat(cs.lineHeight);
     if (!opts.capture || !(line > 0)) return box;
     return [box[0], r2(box[1] - Math.floor((line - (box[3] - (lines - 1) * line)) / 2)), box[2], r2(lines * line)];
+  };
+  // Background of an inline box that wraps: it follows every line, so it belongs to the letters and not to a box.
+  const perLine = (el, cs, text) => {
+    if (cs.backgroundImage !== 'none' || cs.boxShadow !== 'none' || ['Top', 'Right', 'Bottom', 'Left'].some((s) => parseFloat(cs['border' + s + 'Width']) > 0)) return undefined;
+    const letters = textRects(el), rows = rowsOf(letters), boxes = [...el.getClientRects()].filter((r) => r.width > 0 && r.height > 0);
+    if (rows.length < 2 || boxes.length !== rows.length) return undefined;
+    const walk = document.createTreeWalker(el, 4);
+    let first = walk.nextNode();
+    while (first && !first.data.trim()) first = walk.nextNode();
+    const line = first && parseFloat(getComputedStyle(first.parentElement).lineHeight);
+    const pitch = (rows[rows.length - 1].top - rows[0].top) / (rows.length - 1);
+    if (!(line > 0) || Math.abs(pitch - line) > 1) return undefined;
+    const high = rows[0].bottom - rows[0].top;
+    text.line = [r2(Math.max(0, (boxes[0].height - high) / 2)), r2(num(cs, 'padding-left'))];
+    const left = Math.min(...rows.map((r) => r.left)), right = Math.max(...letters.map((r) => r.right));
+    return [r2(left + sx), r2(rows[0].top + sy - Math.floor((line - high) / 2)), r2(right - left), r2(line * rows.length)];
   };
   const brokenLines = (n, how) => {
     const rows = rowsOf(textRects(n));
@@ -550,7 +568,7 @@ export const SNAPSHOT_FN = String.raw`(opts) => {
         parts.push({ start: text.length, length: t.length, style });
         text += t;
       } else if (n.nodeType === 1) {
-        if (n.localName === 'br') { text = text.replace(/ $/, '') + '\n'; return; }
+        if (n.localName === 'br') { if (getComputedStyle(n).display !== 'none') text = text.replace(/ $/, '') + '\n'; return; }
         if (SKIP.has(n.localName)) return;
         const c = getComputedStyle(n);
         if (c.display === 'none' || c.visibility !== 'visible') return;
@@ -669,12 +687,20 @@ export const SNAPSHOT_FN = String.raw`(opts) => {
       if (opts.capture) {
         node.text.w = r2(range.getBoundingClientRect().width);
         node.text.lines = linesIn(el);
+        const letters = textRects(el);
+        if (letters.length) {
+          const left = Math.min(...letters.map((r) => r.left)), top = Math.min(...letters.map((r) => r.top));
+          const high = Math.max(...letters.map((r) => r.bottom)) - top;
+          node.text.at = lineBox([r2(left + sx), r2(top + sy), r2(Math.max(...letters.map((r) => r.right)) - left), r2(high)], cs, node.text.lines);
+        }
         if (cs.textOverflow === 'ellipsis' && cs.overflowX !== 'visible' && el.scrollWidth > el.clientWidth + 1) node.text.cut = true;
         const rich = runsOf(el, node.text.content);
         if (rich) { node.text.content = rich.content; if (rich.runs) node.text.runs = rich.runs; }
         const only = cs.display === 'inline' && !hasBox(cs) && el.childNodes.length === 1 && el.firstChild.nodeType === 3 ? brokenLines(el.firstChild, cs.textTransform) : undefined;
         if (cs.display === 'inline' && !only) {
-          if (!hasBox(cs)) node.box = lineBox(node.box, cs, node.text.lines);
+          const marked = hasBox(cs) && node.text.lines > 1 ? perLine(el, cs, node.text) : undefined;
+          if (marked) node.box = marked;
+          else if (!hasBox(cs)) node.box = lineBox(node.box, cs, node.text.lines);
           else if (node.text.lines === 1) node.style['line-height'] = r2(node.box[3] - num(cs, 'padding-top') - num(cs, 'padding-bottom') - num(cs, 'border-top-width') - num(cs, 'border-bottom-width')) + 'px';
         }
         if (only) {

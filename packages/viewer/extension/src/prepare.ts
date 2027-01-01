@@ -213,7 +213,8 @@ export function materializePseudo(elements: readonly Element[], shadowOf: Shadow
       const c = contentOf(host, p.content);
       if (!c) continue;
       const empty = !c.text.trim() && !c.image;
-      if (empty && (p.display === 'inline' ? num(p.paddingLeft) + num(p.borderLeftWidth) + num(p.marginLeft) === 0 : num(p.width) === 0 || num(p.height) === 0)) continue;
+      // A space made with CSS (`h2::after { content: ' ' }`) keeps two inline parts of a sentence apart.
+      if (empty && !(c.text && p.display === 'inline') && (p.display === 'inline' ? num(p.paddingLeft) + num(p.borderLeftWidth) + num(p.marginLeft) === 0 : num(p.width) === 0 || num(p.height) === 0)) continue;
       let css = '';
       for (const k of p) if (!/^(content|animation|transition|counter|block-size$|inline-size$)/.test(k)) css += `${k}:${p.getPropertyValue(k)}!important;`;
       plan.push({ host, which, css: `${css}animation:none!important;transition:none!important`, ...c });

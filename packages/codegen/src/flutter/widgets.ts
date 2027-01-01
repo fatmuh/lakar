@@ -882,6 +882,7 @@ function textWidget(ctx: FlutterCtx, n: Extract<ExpandedChildNode, { type: 'text
   if (gradient && Array.isArray(n.shadows) && n.shadows.length) warn(ctx, 'flutter-approximated', n.id, 'Shadows on gradient text were skipped.');
   extra.push(['shadows', gradient ? undefined : textShadows(ctx, n)]);
   if (n.textStroke !== undefined) warn(ctx, 'flutter-unsupported', n.id, 'The letter outline was skipped.');
+  if (n.indent) warn(ctx, 'flutter-approximated', n.id, 'Flutter text has no first-line indent; it was skipped.');
   if (n.wrapStyle !== undefined) warn(ctx, 'flutter-approximated', n.id, `Flutter breaks lines its own way; "${n.wrapStyle}" wrapping was skipped.`);
   // Under a gradient only the glyph coverage counts, so the text itself is opaque.
   const base = textStyle(ctx, gradient ? { ...n, color: '#000000', fills: undefined } : n, n, true, extra);

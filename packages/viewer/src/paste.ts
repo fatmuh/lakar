@@ -343,9 +343,8 @@ export type PasteReportItem = { icon: 'code' | 'paintbrush' | 'imageOff' | 'type
 
 /** Nama laporan snapshot terpotong (daemon `paste/html.ts` TRUNCATED_NAME). */
 const TRUNCATED_NAME = 'elements beyond the import limit';
-/** Nama laporan karakter di luar font Lakar (daemon `paste/capture.ts`). */
-const OTHER_LETTERS = 'letters outside Latin';
-const SYMBOLS = 'symbols and emoji';
+/** Report name for characters no stored font can draw (daemon `paste/capture.ts`). */
+const OTHER_LETTERS = 'other letters and symbols';
 /** Alasan pembuangan per jenis (laporan HTML). */
 const SCRIPT_WHY = 'Scripts never run and are not stored';
 const REQUEST_PLURAL: Record<string, string> = { 'external image': 'external images', 'external stylesheet': 'external stylesheets', 'external font': 'external fonts', 'network request': 'network requests' };
@@ -381,14 +380,6 @@ function htmlItems(r: HtmlPasteReport): PasteReportItem[] {
         out.push({ icon: 'imageOff', what: `${d.count} ${d.count === 1 ? d.name : (REQUEST_PLURAL[d.name] ?? d.name)}`, why: captured ? 'The site blocks reading it. Allow images from other sites in the extension’s options' : 'Network is blocked while importing' });
         break;
       case 'font':
-        if (d.name === OTHER_LETTERS) {
-          out.push({ icon: 'type', what: `${d.count} ${d.count === 1 ? 'letter' : 'letters'} outside Latin`, why: 'Kept, but the board can’t be exported as an image until they are removed' });
-          break;
-        }
-        if (d.name === SYMBOLS) {
-          out.push({ icon: 'type', what: `${d.count} ${d.count === 1 ? 'symbol' : 'symbols'} or emoji`, why: 'Not in Lakar’s fonts' });
-          break;
-        }
         out.push({ icon: 'type', what: `font “${d.name}”`, why: 'Not installed — replaced with Inter' });
         break;
       case 'property':
@@ -413,7 +404,7 @@ export function pasteReportNotes(r: PasteReport): PasteReportItem[] {
   const fixed = r.dropped.filter((d) => d.kind === 'layout').map((d) => d.name);
   return [
     ...(fixed.length ? [{ icon: 'paintbrush' as const, what: fixed.join(', '), why: 'Kept with fixed positions' }] : []),
-    ...r.dropped.filter((d) => d.kind === 'font' && d.with !== undefined).map((d) => ({ icon: 'type' as const, what: d.name, why: `Shown in ${d.with}, which has the same letter widths` })),
+    ...r.dropped.filter((d) => d.kind === 'font' && d.with !== undefined).map((d) => ({ icon: 'type' as const, ...(d.name === OTHER_LETTERS ? { what: `${d.count} ${d.count === 1 ? 'letter or symbol' : 'letters and symbols'}`, why: 'Drawn with a font of your computer, so they can look different on another one' } : { what: d.name, why: `Shown in ${d.with}, which has the same letter widths` }) })),
   ];
 }
 

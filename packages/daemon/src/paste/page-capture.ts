@@ -8,6 +8,7 @@
 //   isolated world, out of reach of the page's scripts; what it returns is still untrusted.
 import type { Browser, Frame, Page, Request, Route } from 'playwright-core';
 import type { ResourceFetch } from '../url-fetch.js';
+import type { GenericFontFiles } from './generic-fonts.js';
 
 /** Window height when the caller does not know the user's screen. */
 const VIEWPORT_HEIGHT = 900;
@@ -18,10 +19,12 @@ const LOAD_MS = 12_000;
 /** After loading: wait until requests have been quiet this long, and at most `QUIET_MAX`. */
 const QUIET_MS = 500;
 const QUIET_MAX = 4_000;
+/** After scrolling: how long the page may keep building before it is read anyway. */
+const BUILT_MAX = 6_000;
 /** Time for the attempt with scripts; a page that hangs leaves enough for the attempt without. */
-export const SCRIPTS_TIMEOUT_MS = 30_000;
+export const SCRIPTS_TIMEOUT_MS = 40_000;
 /** Time for everything together; the browser is closed after it. */
-export const PAGE_CAPTURE_TIMEOUT_MS = 60_000;
+export const PAGE_CAPTURE_TIMEOUT_MS = 75_000;
 const REST = "style-src * 'unsafe-inline'; img-src * data: blob:; media-src 'none'; object-src 'none'; frame-src 'none'; child-src 'none'; worker-src 'none'; manifest-src 'none'; form-action 'none'";
 const STILL_CSP = `default-src 'none'; script-src 'none'; font-src * data:; connect-src * data: blob:; ${REST}`;
 const SCRIPTS_CSP = `default-src 'none'; script-src http: https: data: blob: 'unsafe-inline' 'unsafe-eval'; font-src * data: blob:; connect-src http: https: data: blob:; webrtc 'block'; ${REST}`;
@@ -43,6 +46,21 @@ const PREPARE = `(() => {
   for (const k of ['RTCPeerConnection', 'webkitRTCPeerConnection', 'WebTransport', 'SharedWorker', 'Worker', 'EventSource']) { try { delete globalThis[k]; } catch {} }
   const context = HTMLCanvasElement.prototype.getContext;
   HTMLCanvasElement.prototype.getContext = function (type, attrs) { return context.call(this, type, /^(experimental-)?webgl2?$/.test(type) ? { ...attrs, preserveDrawingBuffer: true } : attrs); };
+  // Every file comes through the daemon with permission to be read, so a picture drawn on a canvas never locks it.
+  const src = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, 'src');
+  Object.defineProperty(HTMLImageElement.prototype, 'src', { ...src, set(v) { if (!this.hasAttribute('crossorigin')) this.crossOrigin = 'anonymous'; src.set.call(this, v); } });
+  // What appeared while scrolling stays: many pages hide a section again once it leaves the window.
+  const Watch = globalThis.IntersectionObserver;
+  if (Watch) globalThis.IntersectionObserver = class IntersectionObserver extends Watch {
+    constructor(run, options) {
+      const seen = new WeakSet();
+      super((entries, self) => {
+        const news = entries.filter((e) => e.isIntersecting || !seen.has(e.target));
+        for (const e of news) if (e.isIntersecting) seen.add(e.target);
+        if (news.length) run.call(self, news, self);
+      }, options);
+    }
+  };
   const attach = Element.prototype.attachShadow;
   Element.prototype.attachShadow = function (init) { return attach.call(this, { ...init, mode: 'open' }); };
 })()`;
@@ -58,8 +76,10 @@ export type PageCaptureOptions = {
   timeoutMs?: number;
   /** Run the site's scripts. */
   scripts?: boolean;
-  /** Called with the page still frozen as it was read, e.g. to take a picture of it. */
-  onRead?: (page: Page) => Promise<void>;
+  /** Fonts that stand in for `system-ui`, `sans-serif` and the like. */
+  generics?: GenericFontFiles;
+  /** Called with the page still frozen as it was read, e.g. to take a picture of it. Runs once per attempt: `payload` tells which one was kept. */
+  onRead?: (page: Page, payload: string) => Promise<void>;
 };
 
 /**
@@ -153,6 +173,8 @@ async function read(browser: Browser, page: { html: string; url: string }, opts:
     }
     // Without scripts, `fetch` only comes from the reader.
     if (!(scripts ? /^(stylesheet|image|font|fetch|xhr|script)$/ : /^(stylesheet|image|font|fetch)$/).test(req.resourceType()) || req.method() !== 'GET') return route.abort('blockedbyclient').catch(() => {});
+    const own = opts.generics?.file(req.url());
+    if (own) return route.fulfill({ status: 200, headers: { 'content-type': 'font/woff2', 'access-control-allow-origin': '*' }, body: own }).catch(() => {});
     const got = await files.load(req.url());
     // Context bisa sudah ditutup saat berkasnya tiba.
     if (!got) return route.abort('failed').catch(() => {});
@@ -175,11 +197,13 @@ async function read(browser: Browser, page: { html: string; url: string }, opts:
     if (!served || stop.aborted) throw e;
   });
   const session = await context.newCDPSession(main);
+  const quiet = async (until = Date.now() + QUIET_MAX) => {
+    while (Date.now() < until && files.quietFor() < QUIET_MS) await wait(100);
+  };
   if (scripts) {
     // A script stuck in a loop never answers.
     await Promise.race([session.send('Runtime.evaluate', { expression: '1' }), wait(3000).then(() => Promise.reject(new Error('the page does not respond')))]);
-    const until = Date.now() + QUIET_MAX;
-    while (Date.now() < until && files.quietFor() < QUIET_MS) await wait(100);
+    await quiet();
   }
   const { frameTree } = await session.send('Page.getFrameTree');
   const { executionContextId: contextId } = await session.send('Page.createIsolatedWorld', { frameId: frameTree.frame.id, worldName: 'lakar' });
@@ -188,11 +212,21 @@ async function read(browser: Browser, page: { html: string; url: string }, opts:
     if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description?.split('\n', 1)[0] ?? 'the page could not be read');
     return r.result.value;
   };
-  const r = (await run(`(() => { ${opts.reader}\n; return LakarCapture.readPage(${JSON.stringify({ scripts, hold: opts.onRead !== undefined })}); })()`)) as { payload?: unknown; text?: unknown; error?: unknown } | undefined;
+  const generics = opts.generics ? { generics: { faces: opts.generics.faces, names: opts.generics.names } } : {};
+  await run(`(() => { ${opts.reader}\n; globalThis.LakarCapture = LakarCapture; return LakarCapture.openPage(${JSON.stringify({ scripts, ...generics })}); })()`);
+  if (scripts) {
+    // A framework takes over the page's HTML after its files arrived, so a quiet network alone is too early.
+    const until = Date.now() + BUILT_MAX;
+    do {
+      await quiet(until);
+      await run(`LakarCapture.built(${Math.max(0, until - Date.now())})`);
+    } while (Date.now() < until && files.quietFor() < QUIET_MS);
+  }
+  const r = (await run(`LakarCapture.readPage(${JSON.stringify({ scripts, hold: opts.onRead !== undefined, ...generics })})`)) as { payload?: unknown; text?: unknown; error?: unknown } | undefined;
   if (typeof r?.payload !== 'string') throw new Error(typeof r?.error === 'string' ? r.error : 'the page could not be read');
   const here = await run('location.href');
   if (typeof here !== 'string' || originOf(here) !== originOf(page.url)) left = true;
-  await opts.onRead?.(main);
+  await opts.onRead?.(main, r.payload);
   return { payload: r.payload, text: typeof r.text === 'number' ? r.text : 0, left };
 }
 

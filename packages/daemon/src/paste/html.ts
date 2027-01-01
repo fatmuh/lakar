@@ -5,6 +5,7 @@
 //   posisi tetap (tampilan persis, dilaporkan sebagai `layout`).
 // - Teks → node `text`; `<img>` data raster → rect + fill image; SVG (inline / data URI) → importer SVG story 3.
 // - Yang tidak terpetakan dibuang dan dilaporkan. HTML/CSS mentah tidak pernah masuk ke node (AD-1).
+import { UI_FAMILY, UI_MONO_FAMILY } from './generic-names.js';
 import { createHash } from 'node:crypto';
 import {
   alignFromCss,
@@ -17,6 +18,7 @@ import {
   filtersFromCss,
   fontSettingsFromCss,
   fontWeightFromCss,
+  fullGradientFromCss,
   gradientFromCss,
   gridPlacementFromCss,
   gridTemplateFromCss,
@@ -208,7 +210,13 @@ function pageEffects(node: ImportedNode, el: SnapElement, ctx: Ctx): void {
     if (back.blur) node.backdropBlur = back.blur;
     if (back.filters.length) node.backdropFilters = back.filters;
   }
-  const t = transformFromCss(s.transform ?? 'none', s['transform-origin'], box);
+  if (s['transform-origin'] === undefined) {
+    // Older Lakar Capture: the box was measured with its transform applied, so only the rotation is taken from it.
+    const rotation = rotationFromTransformCss(s.transform ?? 'none');
+    if (rotation === undefined) rep.drop('property', 'transform');
+    else if (rotation) node.rotation = rotation;
+  }
+  const t = s['transform-origin'] === undefined ? {} : transformFromCss(s.transform ?? 'none', s['transform-origin'], box);
   if (!t) rep.drop('property', 'transform');
   else {
     if (t.rotation) node.rotation = t.rotation;
@@ -305,7 +313,7 @@ function paint(node: ImportedNode, el: SnapElement, ctx: Ctx): void {
   const fills: Record<string, unknown>[] = [];
   const bg = cssColorHex(s['background-color'] ?? 'transparent');
   if (bg === undefined) rep.drop('value', 'background-color');
-  else if (!isClearHex(bg)) fills.push({ type: 'solid', color: bg });
+  else if (!isClearHex(bg) && !(ctx.capture && colorInText(s))) fills.push(ctx.capture ? pageColor(s, bg, el.box) : { type: 'solid', color: bg });
   const images = s['background-image'] ?? 'none';
   if (ctx.capture) fills.push(...backgroundFills(s, box, ctx, (i) => !clipsText(s, i)));
   else if (images !== 'none') {
@@ -359,7 +367,7 @@ function paint(node: ImportedNode, el: SnapElement, ctx: Ctx): void {
     box,
   );
   if (radius.lossy) rep.drop('value', 'border-radius');
-  if (radius.radius !== undefined) node.radius = radius.radius;
+  if (radius.radius !== undefined) node.radius = typeof radius.radius === 'number' ? Math.min(9999, radius.radius) : radius.radius;
   if (ctx.capture) pageBorder(node, el, active, ctx); // needs the radius
   const shadows = boxShadowsFromCss(s['box-shadow'] ?? 'none');
   if (shadows === undefined) rep.drop('value', 'box-shadow');
@@ -377,6 +385,20 @@ function pageBorder(node: ImportedNode, el: SnapElement, active: readonly Side[]
     if (!b.color) rep.drop('value', 'border-color');
     return b.color && !isClearHex(b.color);
   });
+  const image = s['border-image-source'] ?? 'none';
+  if (image !== 'none' && active.length) {
+    const [, , bw, bh] = el.box;
+    const g = fullGradientFromCss(image, { w: bw, h: bh });
+    if (!g || node.type !== 'frame') return rep.drop('property', 'border-image');
+    // The picture replaces the border color: each side shows its part of it.
+    const strips = active.map((b): ImportedNode => {
+      const across = b.side === 'top' || b.side === 'bottom';
+      const [x, y] = [b.side === 'right' ? r2(bw - b.w) : 0, b.side === 'bottom' ? r2(bh - b.w) : 0];
+      return { type: 'rect', name: `${b.side[0]!.toUpperCase()}${b.side.slice(1)} border`, position: 'absolute', x, y, width: across ? r2(bw) : r2(b.w), height: across ? r2(b.w) : r2(bh), fills: [{ ...g, placement: { size: [r2(bw), r2(bh)], position: [-x, -y], repeat: 'none' } }] };
+    });
+    node.extra = [...((node.extra as ImportedNode[] | undefined) ?? []), ...strips];
+    return;
+  }
   const lineOf = (b: Side) => s[`border-${b.side}-style`] ?? 'solid';
   const [, , w, h] = el.box;
   const size = (d: Side['side']) => active.find((b) => b.side === d)?.w ?? 0;
@@ -386,9 +408,9 @@ function pageBorder(node: ImportedNode, el: SnapElement, active: readonly Side[]
     if (colors.size === 1 && seen.length < 4 && active.length > seen.length) {
       const p: [number, number] = [r2(size('left')), r2(size('top'))];
       const corner: Record<Side['side'], [number, number][]> = { top: [[0, 0], [r2(w), 0]], right: [[r2(w), 0], [r2(w), r2(h)]], bottom: [[r2(w), r2(h)], [0, r2(h)]], left: [[0, r2(h)], [0, 0]] };
-      const points = SIDES.filter((d) => seen.some((b) => b.side === d)).flatMap((d) => corner[d]);
+      const points = SIDES.flatMap((d) => (seen.some((b) => b.side === d) ? corner[d] : [p])).filter((v, i, all) => i === 0 || v.join() !== all[i - 1]!.join());
       node.fills = [{ type: 'solid', color: [...colors][0] }];
-      node.clipPath = { type: 'polygon', points: [...points, p] };
+      node.clipPath = { type: 'polygon', points };
       return;
     }
   }
@@ -441,11 +463,26 @@ function pageOutline(node: ImportedNode, el: SnapElement, ctx: Ctx): void {
   node.extra = [...((node.extra as ImportedNode[] | undefined) ?? []), ring];
 }
 
+/** The background color takes the clip of the last background layer. */
+const colorClip = (s: SnapStyle) => {
+  const clips = splitTopLevel(s['background-clip'] ?? 'border-box', ',');
+  return clips[(Math.max(1, splitTopLevel(s['background-image'] ?? 'none', ',').length) - 1) % clips.length];
+};
+const colorInText = (s: SnapStyle) => colorClip(s) === 'text';
+const seeThrough = (hex: string | undefined) => hex !== undefined && hex.length === 9 && !isClearHex(hex);
+
+/** A see-through color that stops at the inner edge of a see-through border, which would otherwise look twice as strong. */
+function pageColor(s: SnapStyle, color: string, [, , w, h]: SnapBox): Record<string, unknown> {
+  const [top, right, bottom, left] = borderW(s) as [number, number, number, number];
+  if (colorClip(s) !== 'padding-box' || !seeThrough(color) || !(top + right + bottom + left) || !seeThrough(cssColorHex(s['border-top-color'] ?? ''))) return { type: 'solid', color };
+  return { type: 'linear', angle: 180, stops: [{ offset: 0, color }, { offset: 1, color }], placement: { size: [r2(Math.max(1, w - left - right)), r2(Math.max(1, h - top - bottom))], position: [r2(left), r2(top)], repeat: 'none' } };
+}
+
 /** Kotak yang terlihat sebagai frame (latar, border, padding, bayangan, clip). */
 function hasBox(s: SnapStyle): boolean {
   const bg = cssColorHex(s['background-color'] ?? 'transparent');
   return (
-    (bg !== undefined && !isClearHex(bg)) ||
+    (bg !== undefined && !isClearHex(bg) && !colorInText(s)) ||
     ((s['background-image'] ?? 'none') !== 'none' && !clipsText(s)) ||
     (s['box-shadow'] ?? 'none') !== 'none' ||
     borderW(s).some((w) => w > 0) ||
@@ -497,6 +534,8 @@ function textNode(content: string, s: SnapStyle, ctx: Ctx, mixed: readonly strin
   if (lh !== undefined) node.lineHeight = lh;
   const ls = letterSpacingFromCss(s['letter-spacing'] ?? 'normal', size);
   if (ls !== undefined) node.letterSpacing = ls;
+  const indent = ctx.capture ? px(s, 'text-indent') : 0;
+  if (Math.abs(indent) > 0.01 && Math.abs(indent) < 1000) node.indent = r2(indent);
   const align = textAlignFromCss(s['text-align'] ?? 'start');
   if (align) node.align = align;
   const color = cssColorHex((ctx.capture && s['-webkit-text-fill-color']) || s.color || 'rgb(0, 0, 0)');
@@ -504,7 +543,9 @@ function textNode(content: string, s: SnapStyle, ctx: Ctx, mixed: readonly strin
   node.color = color ?? '#000000';
   if (ctx.capture) {
     const fills = color && isClearHex(color) ? inkFills(s, box, ctx) : undefined;
-    if (fills?.length) node.fills = fills;
+    // The schema takes eight letter fills; the top ones are what shows.
+    if (fills && fills.length > 8) rep.drop('value', 'background-image', fills.length - 8);
+    if (fills?.length) node.fills = fills.slice(-8);
     const edge = px(s, '-webkit-text-stroke-width');
     const edgeColor = cssColorHex(s['-webkit-text-stroke-color'] ?? '');
     if (edge > 0 && edgeColor && !isClearHex(edgeColor)) node.textStroke = { color: edgeColor, width: r2(edge) };
@@ -528,7 +569,10 @@ function textNode(content: string, s: SnapStyle, ctx: Ctx, mixed: readonly strin
 
 /** Gradient letters: the element's own clipped background, or the one inherited from a parent moved to this text's box. */
 function inkFills(s: SnapStyle, box: SnapBox | undefined, ctx: Ctx): Record<string, unknown>[] | undefined {
-  if (hasInk(s)) return backgroundFills(s, { w: box?.[2] ?? 100, h: box?.[3] ?? 100 }, ctx, (i) => clipsText(s, i));
+  if (hasInk(s)) {
+    const under = colorInText(s) ? cssColorHex(s['background-color'] ?? 'transparent') : undefined;
+    return [...(under && !isClearHex(under) ? [{ type: 'solid', color: under }] : []), ...backgroundFills(s, { w: box?.[2] ?? 100, h: box?.[3] ?? 100 }, ctx, (i) => clipsText(s, i))];
+  }
   const ink = ctx.ink;
   if (!ink || !box) return undefined;
   const [, , w, h] = ink.box;
@@ -542,6 +586,48 @@ function inkFills(s: SnapStyle, box: SnapBox | undefined, ctx: Ctx): Record<stri
     });
     return { ...f, placement: { size: tile.map(r2), position: at.map(r2), repeat: p.repeat ?? 'none' } };
   });
+}
+
+/** The background of a wrapped inline box, as a range style over all of its letters. */
+function lineMarks(el: SnapElement, [above, beside]: readonly [number, number]): SnapRun[] {
+  const s = el.style;
+  const mark: SnapStyle = { 'background-color': s['background-color'] ?? 'transparent', 'padding-top': `${above}px`, 'padding-left': `${beside}px`, 'border-top-left-radius': s['border-top-left-radius'] ?? '0px' };
+  const out: SnapRun[] = [];
+  let at = 0;
+  const plain = (to: number) => {
+    if (to > at) out.push({ start: at, length: to - at, style: mark });
+  };
+  for (const r of el.text!.runs ?? []) {
+    plain(r.start);
+    const own = cssColorHex(r.style['background-color'] ?? 'transparent');
+    out.push(own && !isClearHex(own) ? r : { ...r, style: { ...r.style, ...mark } });
+    at = r.start + r.length;
+  }
+  plain(el.text!.content.length);
+  return out;
+}
+
+/**
+ * Text whose letters are all in styled ranges (`<p style="font-size:0"><span>…`): the range with most letters becomes the
+ * style of the whole text, so its size and line height count for every line.
+ */
+function mainStyle(el: SnapElement, ctx: Ctx): void {
+  const t = el.text;
+  const runs = t?.runs;
+  if (!ctx.pageFonts || !t || !runs?.length) return;
+  let at = 0;
+  for (const r of runs) {
+    if (t.content.slice(at, r.start).trim()) return;
+    at = r.start + r.length;
+  }
+  if (t.content.slice(at).trim()) return;
+  const main = runs.reduce((a, b) => (b.length > a.length ? b : a)).style;
+  const lift: SnapStyle = {};
+  for (const k of ['font-family', 'font-size', 'font-weight', 'font-style', 'line-height', 'letter-spacing', 'color', '-webkit-text-fill-color']) if (main[k] !== undefined) lift[k] = main[k];
+  if (!Object.keys(lift).length) return;
+  const was = Object.fromEntries(Object.keys(lift).map((k) => [k, el.style[k]]).filter(([, v]) => v !== undefined)) as SnapStyle;
+  el.style = { ...el.style, ...lift };
+  t.runs = runs.map((r) => ({ ...r, style: { ...was, ...r.style } }));
 }
 
 /** Rentang gaya capture → `runs` skema: tiap rentang dipetakan seperti node teks, lalu hanya bedanya yang ditulis. */
@@ -639,6 +725,9 @@ function place(it: Item, pc: ParentCtx): void {
   const selfStart = (pc.layout === 'row' || pc.layout === 'column') && !pc.block && pc.align === 'stretch' && alignFromCss(s['align-self'] ?? 'auto') === 'start';
   if (it.text) {
     if (isLength(spec.width) && !isFull(spec.width)) return fixedText();
+    // Text has no maximum width of its own: one that stopped the text from filling its place becomes the width.
+    const most = cssPx(s['max-width']);
+    if (it.lines > 1 && most !== undefined && Math.abs(b[2] - most) < 1 && pc.contentW > most + EPS) return fixedText();
     if (selfStart && pc.layout === 'column') {
       if (it.lines > 1) fixedText();
       else n.width = 'hug';
@@ -834,7 +923,11 @@ function blockLayout(el: SnapElement, flow: readonly SnapNode[]): LayoutResult {
 /** Teks anonim sintetis untuk elemen teks berkotak (kotak = kotak konten elemen). */
 function innerText(el: SnapElement): SnapText {
   const cb = contentBox(el);
-  return { k: 'text', content: el.text!.content, box: [cb.x, cb.y, cb.w, cb.h], lines: el.text!.lines };
+  const at = el.text!.at;
+  // A flex or grid box places its text as a whole; elsewhere the text spans the width and aligns inside it.
+  const whole = /(flex|grid)$/.test(el.style.display ?? '') && (at?.[2] ?? 0) <= cb.w + EPS;
+  const box: SnapBox = !at || at[3] > cb.h + EPS ? [cb.x, cb.y, cb.w, cb.h] : whole ? at : [cb.x, at[1], cb.w, at[3]];
+  return { k: 'text', content: el.text!.content, box, lines: el.text!.lines };
 }
 
 /** Node untuk satu snapshot elemen (tanpa ukuran/posisi; itu diatur `place` di konteks parent). */
@@ -888,9 +981,11 @@ function elementNode(el: SnapElement, ctx: Ctx): { node: ImportedNode; text: boo
     effects(node, el, ctx);
     return { node, text: false, lines: 1 };
   }
-  if (el.text && !hasBox(el.style) && (el.style['overflow-x'] ?? 'visible') === 'visible' && !(ctx.capture && roomy(el))) {
+  if (ctx.capture && el.text) mainStyle(el, ctx);
+  if (el.text && (!hasBox(el.style) || el.text.line) && (el.style['overflow-x'] ?? 'visible') === 'visible' && !(ctx.capture && !el.text.line && roomy(el))) {
     const node = textNode(el.text.content, el.style, ctx, el.text.runs ? [] : el.text.mixed, el.box);
-    if (el.text.runs || ctx.pageFonts) textRuns(node, el.style, el.text.runs ?? [], ctx);
+    const runs = el.text.line ? lineMarks(el, el.text.line) : el.text.runs;
+    if (runs || ctx.pageFonts) textRuns(node, el.style, runs ?? [], ctx);
     if (tag) node.tag = tag;
     effects(node, el, ctx);
     return { node, text: true, lines: el.text.lines };
@@ -1049,6 +1144,7 @@ function frameNode(el: SnapElement, ctx: Ctx): ImportedNode {
   else if (/flex$/.test(display)) result = flexLayout(el, flow);
   else if (/grid$/.test(display)) result = gridLayout(el, flow, ctx);
   else result = blockLayout(el, flow);
+  if (ctx.capture && !('fail' in result) && stacking(items).crossed()) result = { fail: 'overlap' };
   let pc: ParentCtx;
   if ('fail' in result) {
     if (result.fail) ctx.report.drop('layout', result.fail);
@@ -1068,9 +1164,9 @@ function frameNode(el: SnapElement, ctx: Ctx): ImportedNode {
     place(it, pc);
     if (!ctx.capture) continue;
     if (it.text) captureText(it, el, ctx);
-    ctx.origins?.set(it.node, { box: it.snap.box, text: it.text, lines: it.lines, absolute: it.absolute, ...(it.text ? { ...inkOf(it, el), ...(exactFont(it.node, ctx) ? { exact: true } : {}) } : {}) });
+    ctx.origins?.set(it.node, { box: it.snap.box, text: it.text, lines: it.lines, absolute: it.absolute, ...(it.text ? { ...inkOf(it, el), ...(exactFont(it.node, ctx, it.snap.k === 'el' ? it.snap.style : el.style) ? { exact: true } : {}) } : {}) });
   }
-  const order = paintOrder(items);
+  const order = paintOrder(items, ctx.capture && pc.layout === 'none');
   if (ctx.capture && pc.layout !== 'none') order.forEach((it, i) => it.text && !it.absolute && order.slice(0, i).some((b) => b.absolute && overlaps(b.snap.box, it.snap.box)) && lift(it, ctx));
   node.children = [...order.map((i) => i.node), ...((node.extra as ImportedNode[] | undefined) ?? [])];
   return node;
@@ -1119,10 +1215,14 @@ function captureText(it: Item, parent: SnapElement, ctx: Ctx): void {
   n.wrap = 'wrap';
   if (typeof n.width !== 'number') n.width = r2(it.snap.box[2] + 0.02);
 }
-/** Does all of this text use fonts that travel with the document? */
-function exactFont(n: ImportedNode, ctx: Ctx): boolean {
+/**
+ * Does this text use a font that travels with the document? Measuring happens before those files are stored, so such text
+ * is measured as a box of its original size, also when a few of its letters come from another font.
+ */
+function exactFont(n: ImportedNode, ctx: Ctx, generic?: SnapStyle): boolean {
   const own = (family: unknown) => typeof family === 'string' && !!ctx.pageFonts?.owns(family);
-  return own(n.family) && ((n.runs as { style: { family?: unknown } }[] | undefined) ?? []).every((r) => r.style.family === undefined || own(r.style.family));
+  if (generic && [UI_FAMILY, UI_MONO_FAMILY].some((f) => familiesOf(generic).includes(f))) return true;
+  return own(n.family) || ((n.runs as { style: { family?: unknown } }[] | undefined) ?? []).some((r) => own(r.style.family));
 }
 /** Lebar teks dan font di halaman asli, untuk menyamakan lebar font pengganti. */
 function inkOf(it: Item, parent: SnapElement): { ink?: number; face: string } {
@@ -1137,40 +1237,88 @@ export function hugLine(n: ImportedNode): void {
   if (n.wrap === 'auto' && typeof n.width === 'number' && (n.align === undefined || n.align === 'left')) n.width = 'hug';
 }
 
+type Painted = { level: number; box: SnapBox; text: boolean };
+
 /**
- * Urutan lukis CSS: anak absolute di atas anak flow biasa, kecuali `z-index` atau anak flow terposisi yang datang
- * sesudahnya berkata lain (mis. gambar latar `absolute` di bawah isi `relative z-10`). Urutan anak flow tetap.
+ * CSS paint order: absolute children over plain flow children, unless `z-index` or a later positioned flow child says
+ * otherwise (e.g. an `absolute` background picture under `relative z-10` content). Flow children keep their order.
  */
-function paintOrder(items: readonly Item[]): Item[] {
-  const level = (i: Item): number => {
-    const z = own(i.snap, !!i.flexItem);
-    // A negative `z-index` (backgrounds made with ::before) stays below, whatever is inside.
-    return z < 0 || i.snap.k !== 'el' ? z : Math.max(z, lifted(i.snap));
-  };
+function paintOrder(items: readonly Item[], free = false): Item[] {
+  return stacking(items).order(free);
+}
+
+function stacking(items: readonly Item[]): { order(free: boolean): Item[]; /** A flow child is drawn over a later one that it overlaps, which no auto layout can show. */ crossed(): boolean } {
   const own = (snap: SnapNode, flexItem: boolean): number => {
     const s = snap.k === 'el' ? snap.style : {};
     const positioned = (s.position ?? 'static') !== 'static';
     const z = positioned || flexItem ? Number.parseInt(s['z-index'] ?? 'auto', 10) : NaN;
+    // A negative `z-index` (backgrounds made with ::before) stays below, whatever is inside.
     if (Number.isFinite(z) && z !== 0) return z < 0 ? z : z + 1;
     return positioned || Number.isFinite(z) || Number(s.opacity ?? '1') < 1 || (s.transform ?? 'none') !== 'none' ? 0.5 : 0;
   };
-  // `z-index` turunan berlaku di luar wadahnya selama wadah itu bukan konteks tumpukan (mis. <section> polos berisi
-  // teks `relative z-10` di atas latar absolute), jadi wadahnya ikut naik.
-  const lifted = (el: SnapElement): number => {
-    const s = el.style;
-    if (((s.position ?? 'static') !== 'static' && (s['z-index'] ?? 'auto') !== 'auto') || Number(s.opacity ?? '1') < 1 || (s.transform ?? 'none') !== 'none' || (s.filter ?? 'none') !== 'none') return 0;
-    return el.children.reduce((m, c) => (c.k === 'el' ? Math.max(m, own(c, /(flex|grid)$/.test(s.display ?? '')), lifted(c)) : m), 0);
+  const isolated = (s: SnapStyle) => ((s.position ?? 'static') !== 'static' && (s['z-index'] ?? 'auto') !== 'auto') || Number(s.opacity ?? '1') < 1 || (s.transform ?? 'none') !== 'none' || (s.filter ?? 'none') !== 'none';
+  /** What an element paints, with the level of each part: inside anything that is no stacking context, `z-index` reaches out. */
+  const paints = (el: SnapElement, level: number, out: Painted[]): Painted[] => {
+    const shown = el.box[2] >= 1 && el.box[3] >= 1;
+    if (shown && (el.text || el.img || el.svg || el.field || hasBox(el.style))) out.push({ level, box: el.box, text: !!el.text });
+    for (const c of el.children) {
+      if (c.k !== 'el') out.push({ level, box: c.box, text: true });
+      else if (isolated(el.style)) paints(c, level, out);
+      else paints(c, Math.max(level, own(c, /(flex|grid)$/.test(el.style.display ?? ''))), out);
+    }
+    return out;
   };
-  if (!items.some((i) => i.absolute)) return [...items];
   const at = new Map(items.map((i, n) => [i, n]));
-  const levels = new Map(items.map((i) => [i, level(i)]));
-  const above = (a: Item, b: Item) => levels.get(a)! - levels.get(b)! || at.get(a)! - at.get(b)!;
-  const out = items.filter((i) => !i.absolute);
-  for (const a of items.filter((i) => i.absolute).sort(above)) {
-    const k = out.findIndex((o) => above(o, a) > 0);
-    out.splice(k < 0 ? out.length : k, 0, a);
-  }
-  return out;
+  const levels = new Map(items.map((i) => [i, own(i.snap, !!i.flexItem)]));
+  const parts = new Map<Item, Painted[]>();
+  const partsOf = (i: Item): Painted[] => {
+    let p = parts.get(i);
+    if (!p) parts.set(i, (p = i.snap.k === 'el' && levels.get(i)! >= 0 ? paints(i.snap, levels.get(i)!, []) : [{ level: levels.get(i)!, box: i.snap.box, text: true }]));
+    return p;
+  };
+  const plain = (a: Item, b: Item) => levels.get(a)! - levels.get(b)! || at.get(a)! - at.get(b)!;
+  const above = (a: Item, b: Item): number => {
+    const [pa, pb] = [partsOf(a), partsOf(b)];
+    const mixed = (p: Painted[], i: Item) => p.some((x) => x.level !== levels.get(i)!);
+    if (!mixed(pa, a) && !mixed(pb, b)) return plain(a, b);
+    // A layer has one place in the order. Where parts of it belong on both sides, hidden text weighs most, then area.
+    const sum = meet(a, b, pa, pb);
+    return sum.text || sum.all || plain(a, b);
+  };
+  const meet = (a: Item, b: Item, pa: readonly Painted[], pb: readonly Painted[]): { text: number; all: number } => {
+    const sum = { text: 0, all: 0 };
+    let left = 40_000;
+    for (const x of pa)
+      for (const y of pb) {
+        if (--left < 0) break;
+        const w = Math.min(x.box[0] + x.box[2], y.box[0] + y.box[2]) - Math.max(x.box[0], y.box[0]);
+        const h = Math.min(x.box[1] + x.box[3], y.box[1] + y.box[3]) - Math.max(x.box[1], y.box[1]);
+        if (w <= 0 || h <= 0) continue;
+        const up = (x.level - y.level || at.get(a)! - at.get(b)!) > 0;
+        sum.all += up ? w * h : -w * h;
+        if ((up ? x : y).text) sum.text += up ? w * h : -w * h;
+      }
+    return sum;
+  };
+  return {
+    order(free) {
+      if (!free && !items.some((i) => i.absolute)) return [...items];
+      const out = free ? [] : items.filter((i) => !i.absolute);
+      for (const a of items.filter((i) => free || i.absolute).sort(plain)) {
+        const k = out.findIndex((o) => above(o, a) > 0);
+        out.splice(k < 0 ? out.length : k, 0, a);
+      }
+      return out;
+    },
+    crossed() {
+      const flow = items.filter((i) => !i.absolute);
+      return flow.some((a, i) => levels.get(a)! > 0 && flow.slice(i + 1).some((b) => {
+        if (levels.get(b)! >= levels.get(a)!) return false;
+        const sum = meet(a, b, partsOf(a), partsOf(b));
+        return (sum.text || sum.all) > 1;
+      }));
+    },
+  };
 }
 
 /** Jumlah node dan rincian laporan. */

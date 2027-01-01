@@ -569,7 +569,7 @@ export function fullGradientFromCss(layer: string, box: Box): FullGradientFill |
     if (!r) return undefined;
     const [rx, ry] = [Math.max(r[0], 0.01), Math.max(r[1], 0.01)];
     const stops = fullStops(args, (p) => lengthPx(p, rx)! / rx);
-    return stops && { type: 'radial', ...frac(center), radius: [round(rx / box.w, 5), round(ry / box.h, 5)], ...extra(stops) };
+    return stops && { type: 'radial', ...frac(center), radius: [Math.max(1e-5, round(rx / box.w, 5)), Math.max(1e-5, round(ry / box.h, 5))], ...extra(stops) };
   }
   const from = /^from\s+(\S+)$/.exec(shape.trim());
   const angle = from ? (from[1] === '0' ? 0 : angleDeg(from[1]!)) : shape.trim() ? undefined : 0;

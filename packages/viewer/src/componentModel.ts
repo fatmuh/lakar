@@ -154,7 +154,7 @@ export function componentTarget(doc: LakarDocument, info: ComponentInfo, address
 export const GROUP_PROPS: Readonly<Record<Group, readonly string[]>> = {
   position: ['x', 'y', 'position', 'width', 'height', 'minWidth', 'maxWidth', 'minHeight', 'maxHeight', 'rotation', 'gridColumn', 'gridRow'],
   autoLayout: ['layout', 'gap', 'padding', 'align', 'justify', 'gridTemplateColumns', 'gridTemplateRows', 'columnGap', 'rowGap', 'wrap', 'clip', 'scrollY'],
-  typography: ['content', 'family', 'weight', 'style', 'size', 'lineHeight', 'letterSpacing', 'align', 'wrap', 'numeric', 'color', 'runs', 'textStroke', 'wrapStyle', 'maxLines', 'features', 'variations'],
+  typography: ['content', 'family', 'weight', 'style', 'size', 'lineHeight', 'letterSpacing', 'align', 'wrap', 'numeric', 'color', 'runs', 'textStroke', 'wrapStyle', 'maxLines', 'indent', 'fallback', 'features', 'variations'],
   icon: ['lib', 'icon', 'version', 'size', 'color', 'strokeWidth', 'filled'],
   appearance: ['radius', 'opacity', 'blend'],
   fill: ['fills', 'fillRule'],
@@ -183,7 +183,7 @@ export function resetGroupOps(targets: readonly OverrideTarget[], group: Group):
 /** Label marker: "Text overridden" bila satu-satunya properti `content`, selain itu "Overridden". */
 export const markerLabel = (props: readonly string[]): string => (props.length === 1 && props[0] === 'content' ? 'Text overridden' : 'Overridden');
 
-const PROP_LABEL: Record<string, string> = { fills: 'fill', content: 'text', shadows: 'shadow', backdropBlur: 'backdrop blur', lineHeight: 'line height', letterSpacing: 'letter spacing', family: 'font', weight: 'weight', runs: 'text styles', backdropFilters: 'background filters', clipPath: 'clip shape', maxLines: 'max lines', wrapStyle: 'line balance', textStroke: 'text outline' };
+const PROP_LABEL: Record<string, string> = { fills: 'fill', content: 'text', shadows: 'shadow', backdropBlur: 'backdrop blur', lineHeight: 'line height', letterSpacing: 'letter spacing', family: 'font', weight: 'weight', runs: 'text styles', backdropFilters: 'background filters', clipPath: 'clip shape', maxLines: 'max lines', indent: 'first line indent', fallback: 'system letters', wrapStyle: 'line balance', textStroke: 'text outline' };
 const propLabel = (p: string) => PROP_LABEL[p] ?? p.replace(/[A-Z]/g, (c) => ` ${c.toLowerCase()}`);
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 

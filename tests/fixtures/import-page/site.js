@@ -10,3 +10,8 @@ document.getElementById('made').innerHTML = '<p>Written by a script</p>';
 customElements.define('x-card', class extends HTMLElement {
   constructor() { super(); this.attachShadow({ mode: 'closed' }).innerHTML = '<style>p{margin:0;font-weight:700}</style><p>Inside a closed root</p>'; }
 });
+
+// Shown only while it is in the window, as many sites do.
+new IntersectionObserver((list) => list.forEach((e) => e.target.classList.toggle('on', e.isIntersecting))).observe(document.querySelector('.seen'));
+// A framework that takes over after every file has arrived.
+setTimeout(() => { document.getElementById('late').innerHTML = '<p>Ready</p>'; }, 600);

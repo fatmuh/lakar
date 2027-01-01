@@ -42,6 +42,27 @@ describe('font files', () => {
     expect(readFontFile(sans.subarray(0, 200))).toBeUndefined();
   });
 
+  it('a table of overlapping segments, made to keep the reader busy, is given up at once', () => {
+    const segments = 8000;
+    const cmap = Buffer.alloc(12 + 16 + segments * 8);
+    cmap.writeUInt16BE(1, 2);
+    cmap.writeUInt16BE(3, 4);
+    cmap.writeUInt16BE(1, 6);
+    cmap.writeUInt32BE(12, 8);
+    cmap.writeUInt16BE(4, 12);
+    cmap.writeUInt16BE(segments * 2, 18);
+    for (let i = 0; i < segments; i++) cmap.writeUInt16BE(0xfffe, 26 + i * 2);
+    const head = Buffer.alloc(28);
+    head.writeUInt32BE(0x00010000, 0);
+    head.writeUInt16BE(1, 4);
+    head.write('cmap', 12, 'latin1');
+    head.writeUInt32BE(28, 20);
+    head.writeUInt32BE(cmap.length, 24);
+    const start = performance.now();
+    expect(readFontFile(Buffer.concat([head, cmap]))?.chars ?? []).toEqual([]);
+    expect(performance.now() - start).toBeLessThan(1000);
+  });
+
   it('ranges are merged and written as CSS within the limit', () => {
     expect(mergeRanges([[10, 12], [1, 3], [4, 5], [11, 20]])).toEqual([[1, 5], [10, 20]]);
     expect(unicodeRangeCss([[65, 90], [97, 97]])).toBe('U+41-5A,U+61');
@@ -86,6 +107,20 @@ describe('pageFonts', () => {
     fonts.assign(['B'], 'Text');
     expect(fonts.used().fonts).toMatchObject({ B: { license: 'check', faces: [{ weight: [200, 800] }] } });
     expect(Object.keys(fonts.used().fonts)).toEqual(['B']);
+  });
+
+  it('generic names the reader replaced become Lakar’s fonts without a report line', () => {
+    const fonts = open(capture({}));
+    expect(fonts.assign(['Lakar UI', 'sans-serif'], 'Go').main.family).toBe('Inter');
+    expect(fonts.assign(['Lakar Mono'], 'Go').main.family).toBe('JetBrains Mono');
+    expect(fonts.used().fonts).toEqual({});
+  });
+
+  it('names stay usable: no object property names, and long hosts are cut', () => {
+    expect(cleanFamily('__proto__')).toBe('Site font');
+    const fonts = pageFonts(capture({ faces: [face('Inter', 0)], files: [sans.toString('base64')] }), { host: `${'a'.repeat(200)}.test`, system: () => undefined, registered: inter, fallback: { sans: 'Inter', mono: 'JetBrains Mono' } });
+    fonts.assign(['Inter'], 'Go');
+    expect(Object.keys(fonts.used().fonts)[0]!.length).toBeLessThanOrEqual(80);
   });
 
   it('unicode-range on the page limits the face', () => {

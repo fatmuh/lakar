@@ -836,9 +836,13 @@ const textShape = {
   wrapStyle: z.enum(['balance', 'pretty']).optional(),
   /** v26: jumlah baris maksimum; sisanya dipotong dengan elipsis. */
   maxLines: z.number().int().min(1).max(1000).optional(),
+  /** v26: indent of the first line in px; negative hangs it out (CSS text-indent). */
+  indent: Px.optional(),
   /** v26: fitur OpenType (`{ss01: 1}`) dan sumbu font variabel selain bobot (`{opsz: 32}`). */
   features: fontSettings(z.number().int().min(0).max(99)).optional(),
   variations: fontSettings(Px).optional(),
+  /** v26: letters the font lacks are drawn with a font of the viewing computer instead of being refused. */
+  fallback: z.literal('system').optional(),
   ...sizingShape,
   ...effectShape,
 };
