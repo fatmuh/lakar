@@ -11,7 +11,7 @@ describe('buildArgs', () => {
   const prompt = renderPrompt('A', protocol);
   const argv = buildArgs({ prompt, config: protocol.config, mcpConfig: '/x/pencil.json', allowedTools: 'mcp__pencil' });
 
-  it('-p = prompt hasil render, flag bersama, hanya mcp-config/allowedTools spesifik alat', () => {
+  it('-p = the rendered prompt, shared flags, only mcp-config/allowedTools differ per tool', () => {
     expect(argv.slice(0, 2)).toEqual(['-p', prompt]);
     expect(shellQuote(argv)).toContain('--model claude-opus-5-5 --strict-mcp-config --tools "" --output-format stream-json --verbose');
     for (const f of ['--disable-slash-commands', '--no-session-persistence']) expect(argv).toContain(f);
@@ -20,7 +20,7 @@ describe('buildArgs', () => {
     expect(other.slice(0, -4)).toEqual(argv.slice(0, -4));
   });
 
-  it('tanpa --system-prompt, --append-system-prompt, --effort', () => {
+  it('no --system-prompt, --append-system-prompt, --effort', () => {
     for (const f of ['--system-prompt', '--append-system-prompt', '--effort']) expect(argv).not.toContain(f);
   });
 
@@ -32,7 +32,7 @@ describe('buildArgs', () => {
 });
 
 describe('runClaude (claude tiruan)', () => {
-  it('transkrip byte-identik, cap waktu per baris, cwd tmp dihapus', async () => {
+  it('byte-identical transcript, a timestamp per line, the tmp cwd is deleted', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'bench-runner-test-'));
     try {
       const fake = join(dir, 'fake.mjs');
@@ -67,7 +67,7 @@ setTimeout(()=>{w('ult","subtype":"success"}\\n');process.stderr.write('err');},
     }
   });
 
-  it.skipIf(process.platform === 'win32')('cwd tmp di balik symlink TMPDIR sama dengan cwd init (kasus /var macOS)', async () => {
+  it.skipIf(process.platform === 'win32')('the tmp cwd behind a TMPDIR symlink equals the init cwd (the macOS /var case)', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'bench-runner-test-'));
     const oldTmpdir = process.env.TMPDIR;
     try {
@@ -90,7 +90,7 @@ setTimeout(()=>{w('ult","subtype":"success"}\\n');process.stderr.write('err');},
     }
   });
 
-  it('init invalid → proses dihentikan segera', async () => {
+  it('invalid init → the process is stopped at once', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'bench-runner-test-'));
     try {
       const fake = join(dir, 'fake.mjs');
@@ -105,7 +105,7 @@ setTimeout(()=>{w('ult","subtype":"success"}\\n');process.stderr.write('err');},
       rmSync(dir, { recursive: true, force: true });
     }
   });
-  it('rawArgs menggantikan buildArgs dan stdin terkirim lalu ditutup (juri stream-json)', async () => {
+  it('rawArgs replaces buildArgs, and stdin is sent and then closed (stream-json judge)', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'bench-runner-test-'));
     try {
       const fake = join(dir, 'fake.mjs');
@@ -127,7 +127,7 @@ setTimeout(()=>{w('ult","subtype":"success"}\\n');process.stderr.write('err');},
     }
   });
 
-  it('stream.jsonl sudah ada (flag wx) → error dilempar sebelum spawn (agen tidak dijalankan), file lama tidak ditimpa', async () => {
+  it('stream.jsonl already exists (flag wx) → the error is thrown before spawning (the agent does not run), the old file is not overwritten', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'bench-runner-test-'));
     try {
       const fake = join(dir, 'fake.mjs');
@@ -135,11 +135,11 @@ setTimeout(()=>{w('ult","subtype":"success"}\\n');process.stderr.write('err');},
       writeFileSync(fake, `import { writeFileSync } from 'node:fs'; writeFileSync(${JSON.stringify(marker)}, 'x');`);
       const out = join(dir, 'out');
       mkdirSync(out);
-      writeFileSync(join(out, 'stream.jsonl'), 'lama');
+      writeFileSync(join(out, 'stream.jsonl'), 'old');
       await expect(
         runClaude({ prompt: 'p', mcpConfig: 'm', allowedTools: 'a', config: { ...protocol.config, timeoutMs: 10_000 }, outDir: out, command: process.execPath, prefixArgs: [fake] }),
-      ).rejects.toThrow(/transkrip run tidak bisa ditulis: .*EEXIST/);
-      expect(readFileSync(join(out, 'stream.jsonl'), 'utf8')).toBe('lama');
+      ).rejects.toThrow(/could not write the run transcript: .*EEXIST/);
+      expect(readFileSync(join(out, 'stream.jsonl'), 'utf8')).toBe('old');
       expect(existsSync(join(out, 'timing.json'))).toBe(false);
       expect(existsSync(marker)).toBe(false);
     } finally {
@@ -147,7 +147,7 @@ setTimeout(()=>{w('ult","subtype":"success"}\\n');process.stderr.write('err');},
     }
   });
 
-  it('tanpa rawArgs, prompt/mcpConfig/allowedTools wajib', async () => {
-    await expect(runClaude({ config: protocol.config, outDir: '/nonexistent' })).rejects.toThrow(/wajib/);
+  it('without rawArgs, prompt/mcpConfig/allowedTools are required', async () => {
+    await expect(runClaude({ config: protocol.config, outDir: '/nonexistent' })).rejects.toThrow(/are required/);
   });
 });

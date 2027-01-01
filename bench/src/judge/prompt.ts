@@ -1,21 +1,23 @@
-// Teks juri buta, dibangun saat runtime dari DESIGN.md (Lampiran B, §Anti-pattern) dan golden-set.md (Kriteria target).
-// Hanya modul juri yang memakai ini; modul agen (claude-runner, lakar/*, pendev/*) tidak mengimpor judge/* (C7).
+// Blind judge text, built at runtime from DESIGN.md (Lampiran B, the anti-pattern section) and golden-set.md (Kriteria target).
+// Only the judge modules use this; the agent modules (claude-runner, lakar/*, pendev/*) do not import judge/* (C7).
+// The text sent to the judge and the headings searched for stay Indonesian: they come from Indonesian sources, and the
+// sha256 of the result is pinned in `bench/rubric/rubric.json`.
 import { join } from 'node:path';
 import { REPO_ROOT, forbiddenPhrases, words } from '../protocol.js';
 import { rubricVersionOf } from './rubric.js';
 
 export const DESIGN_MD_PATH = join(REPO_ROOT, '_bmad-output/initiative-lakar/ux-lakar/DESIGN.md');
 
-/** Kriteria yang dinilai juri (R3/R7 dicek mekanis, bukan oleh juri). R9/R10 = sumbu daya tarik (rubrik v2). */
+/** Criteria the judge scores (R3/R7 are checked mechanically, not by the judge). R9/R10 = the appeal axis (rubric v2). */
 export const JUDGE_CRITERIA = ['R1', 'R2', 'R4', 'R5', 'R6', 'R8', 'R9', 'R10'] as const;
-/** Sumbu daya tarik D = R9 + R10 (rubrik v2). */
+/** Appeal axis D = R9 + R10 (rubric v2). */
 export const APPEAL_CRITERIA = ['R9', 'R10'] as const satisfies readonly JudgeCriterion[];
 export type JudgeCriterion = (typeof JUDGE_CRITERIA)[number];
 
-/** Nama alat / produk yang tidak boleh sampai ke juri. */
+/** Tool/product names that must not reach the judge. */
 const TOOL_WORDS: readonly RegExp[] = [/pen\.dev/gi, /\blakar\b/gi, /\bpencil\b/gi, /\bpen\b/gi];
 
-/** Penjaga kebocoran: nama alat, path, nama file, atau URI di teks yang dikirim ke juri. */
+/** Leak guard: tool names, paths, file names or URIs in the text sent to the judge. */
 const JUDGE_LEAK_PATTERNS: readonly RegExp[] = [
   /lakar/i,
   /pen\.dev/i,
@@ -26,7 +28,7 @@ const JUDGE_LEAK_PATTERNS: readonly RegExp[] = [
   /\bbench\//i,
   /\.(png|pen|json|jsonl|md)\b/i,
   /\bbytes?\b/i,
-  // Kosakata internal sistem desain/alat: referensi token `{grup.nama}`, ID aturan lint, istilah node "board".
+  // Internal design system/tool vocabulary: token references `{group.name}`, lint rule IDs, the node term "board".
   /\{[a-z]+\.[a-z0-9*-]+\}/i,
   /\bLC-\d/,
   /\bboards?\b/i,
@@ -39,11 +41,11 @@ export function judgeLeaks(text: string): string[] {
   });
 }
 
-/** Nilai token DESIGN.md (frontmatter `colors:` dan `typography:`) → deskripsi visual yang bisa dicek dari gambar. */
+/** DESIGN.md token values (frontmatter `colors:` and `typography:`) → a visual description that can be checked from an image. */
 export function parseDesignTokens(designMd: string): Map<string, string> {
   const out = new Map<string, string>();
   const fm = designMd.match(/^---\n([\s\S]*?)\n---/);
-  if (!fm) throw new Error('teks juri: frontmatter DESIGN.md tidak ditemukan');
+  if (!fm) throw new Error('judge text: DESIGN.md frontmatter not found');
   let group = '';
   for (const line of fm[1]!.split('\n')) {
     const g = line.match(/^([a-z]+):\s*(#.*)?$/);
@@ -65,14 +67,14 @@ export function parseDesignTokens(designMd: string): Map<string, string> {
       if (size) out.set(name, `(teks ${size}${lh ? `/${lh}` : ''}${w ? `, tebal ${w}` : ''})`);
     }
   }
-  if (!out.size) throw new Error('teks juri: token warna/tipografi DESIGN.md tidak ditemukan');
+  if (!out.size) throw new Error('judge text: DESIGN.md colour/typography tokens not found');
   return out;
 }
 
 /**
- * Netralkan kosakata internal sistem desain di teks juri (kebutaan): nama/referensi token diganti nilainya
- * (warna hex, ukuran teks), konvensi nama node (`Nama /`) dan ID aturan lint (`LC-nn`) dibuang, "board" → "artboard".
- * Juri tetap menilai kriteria yang sama dari gambar, tanpa istilah yang hanya dikenal satu alat.
+ * Neutralise internal design system vocabulary in the judge text (blindness): token names/references are replaced by their value
+ * (hex colour, text size), node name conventions (`Name /`) and lint rule IDs (`LC-nn`) are removed, "board" → "artboard".
+ * The judge still scores the same criteria from the images, without terms that only one tool knows.
  */
 export function neutralizeInternalTerms(text: string, tokens: ReadonlyMap<string, string>): string {
   let out = text.replace(/ ?\(`[^`]*\/`\)/g, '').replace(/`([^`]+)`/g, (span, inner: string) => {
@@ -89,16 +91,16 @@ export function neutralizeInternalTerms(text: string, tokens: ReadonlyMap<string
   return out;
 }
 
-/** Nama token bertanda hubung (mis. `accent-green`, `mobile-title`) yang masih muncul di teks juri. */
+/** Hyphenated token names (e.g. `accent-green`, `mobile-title`) that still appear in the judge text. */
 export function tokenLeaks(text: string, tokens: ReadonlyMap<string, string>): string[] {
   return [...tokens.keys()].filter((k) => k.includes('-') && new RegExp(`(^|[^a-z0-9-])${k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}($|[^a-z0-9-])`).test(text));
 }
 
-/** Buang nama alat (kata utuh) lalu rapikan spasi ganda. */
+/** Remove tool names (whole words), then tidy up double spaces. */
 export function scrubToolNames(text: string): string {
   let out = text;
   for (const re of TOOL_WORDS) out = out.replace(re, '\u0000');
-  // Rapikan hanya di sekitar kata yang dibuang (indentasi blok JSON tetap utuh).
+  // Only tidy around the removed words (indentation of the JSON block stays intact).
   return out.replace(/ ?\u0000 ?/g, (m) => (m.length === 3 ? ' ' : '')).replace(/\u0000/g, '');
 }
 
@@ -106,11 +108,11 @@ function linesOf(text: string): string[] {
   return text.split('\n');
 }
 
-/** Baris setelah heading `startsWith` sampai heading berlevel sama/lebih tinggi berikutnya. */
+/** Lines after the heading `startsWith` up to the next heading of the same or a higher level. */
 function section(text: string, startsWith: string): string[] {
   const lines = linesOf(text);
   const i = lines.findIndex((l) => l.startsWith(startsWith));
-  if (i < 0) throw new Error(`teks juri: bagian "${startsWith}" tidak ditemukan`);
+  if (i < 0) throw new Error(`judge text: section "${startsWith}" not found`);
   const level = startsWith.match(/^#+/)![0].length;
   const out: string[] = [];
   for (let j = i + 1; j < lines.length; j++) {
@@ -122,75 +124,75 @@ function section(text: string, startsWith: string): string[] {
 }
 
 export type RubricParts = {
-  /** Baris `Versi rubrik: <v> (<tanggal>)` di Lampiran B; undefined untuk rubrik v1 (belum ada baris versi). */
+  /** The line `Versi rubrik: <v> (<date>)` in Lampiran B; undefined for rubric v1 (no version line yet). */
   version: string | undefined;
-  /** Paragraf aturan skor Rn = 2/1/0. */
+  /** The paragraph with the score rule Rn = 2/1/0. */
   scoreRule: string;
-  /** Header tabel + baris R1, R2, R4, R5, R6, R8, R9, R10. */
+  /** Table header + rows R1, R2, R4, R5, R6, R8, R9, R10. */
   table: string[];
   /** "Setiap pelanggaran hanya dihitung di satu R." */
   oneR: string;
-  /** Checklist slop 1–12. */
+  /** Slop checklist 1–12. */
   slop: string[];
-  /** Butir frasa terlarang (per bahasa). */
+  /** Forbidden phrase items (per language). */
   phrases: string[];
-  /** Butir Prosedur juri tentang bukti. */
+  /** The judge procedure item about evidence. */
   evidence: string;
 };
 
 export function extractRubric(designMd: string): RubricParts {
   const crit = section(designMd, '### Kriteria perbandingan');
   const scoreRule = crit.find((l) => l.startsWith('Setiap kriteria golden set dipetakan'));
-  if (!scoreRule) throw new Error('teks juri: paragraf aturan skor Rn tidak ditemukan');
+  if (!scoreRule) throw new Error('judge text: the Rn score rule paragraph was not found');
   const tableStart = crit.findIndex((l) => l.startsWith('| # |'));
-  if (tableStart < 0) throw new Error('teks juri: tabel kriteria tidak ditemukan');
+  if (tableStart < 0) throw new Error('judge text: criteria table not found');
   const rows = crit.filter((l) => /^\| R\d+ \|/.test(l));
   if (rows.length !== JUDGE_CRITERIA.length)
-    throw new Error(`teks juri: tabel kriteria harus ${JUDGE_CRITERIA.length} baris (${JUDGE_CRITERIA.join(', ')}), dapat ${rows.length}`);
+    throw new Error(`judge text: the criteria table must have ${JUDGE_CRITERIA.length} rows (${JUDGE_CRITERIA.join(', ')}), got ${rows.length}`);
   const table = [crit[tableStart]!, crit[tableStart + 1]!, ...JUDGE_CRITERIA.map((r) => {
     const row = rows.find((l) => l.startsWith(`| ${r} |`));
-    if (!row) throw new Error(`teks juri: baris ${r} tidak ditemukan`);
+    if (!row) throw new Error(`judge text: row ${r} not found`);
     return row;
   })];
   const oneR = crit.find((l) => /^Setiap pelanggaran hanya dihitung di/.test(l));
-  if (!oneR) throw new Error('teks juri: kalimat "Setiap pelanggaran hanya dihitung di satu R" tidak ditemukan');
+  if (!oneR) throw new Error('judge text: the sentence "Setiap pelanggaran hanya dihitung di satu R" was not found');
 
   const anti = section(designMd, '### Anti-pattern desain generik');
   const slop = anti.filter((l) => /^\d+\. /.test(l));
-  if (slop.length !== 12) throw new Error(`teks juri: checklist slop harus 12 butir, dapat ${slop.length}`);
+  if (slop.length !== 12) throw new Error(`judge text: the slop checklist must have 12 items, got ${slop.length}`);
   const fi = anti.findIndex((l) => l.startsWith('**Frasa terlarang**'));
-  if (fi < 0) throw new Error('teks juri: frasa terlarang tidak ditemukan');
+  if (fi < 0) throw new Error('judge text: forbidden phrases not found');
   const phrases = [anti[fi]!];
   for (let j = fi + 1; j < anti.length && anti[j]!.startsWith('- '); j++) phrases.push(anti[j]!);
-  if (phrases.length < 2) throw new Error('teks juri: daftar frasa terlarang kosong');
+  if (phrases.length < 2) throw new Error('judge text: the forbidden phrase list is empty');
 
   const proc = section(designMd, '### Prosedur juri');
   const evidence = proc.find((l) => /^- Setiap skor wajib disertai bukti/.test(l));
-  if (!evidence) throw new Error('teks juri: butir Prosedur juri tentang bukti tidak ditemukan');
+  if (!evidence) throw new Error('judge text: the judge procedure item about evidence was not found');
   return { version: rubricVersionOf(designMd)?.version, scoreRule, table, oneR, slop, phrases, evidence: evidence.replace(/^- /, '') };
 }
 
 const DROP_TAGS = new Set(['G', 'T']);
 
 /**
- * Butir "Kriteria target" prompt `id` tanpa butir/klausa `[G]`/`[T]`: butir yang diawali tag G/T dibuang utuh;
- * klausa bertag G/T di dalam butir dibuang dari tag sampai tag berikutnya atau akhir butir. Butir dinomori ulang.
+ * "Kriteria target" items of prompt `id` without `[G]`/`[T]` items/clauses: an item that starts with a G/T tag is dropped entirely;
+ * a clause tagged G/T inside an item is dropped from the tag to the next tag or the end of the item. Items are renumbered.
  */
 export function extractCriteria(goldenMd: string, id: string): string[] {
   const lines = section(goldenMd, `## ${id} `);
   const k = lines.findIndex((l) => l.trim() === '**Kriteria target:**');
-  if (k < 0) throw new Error(`teks juri: Kriteria target ${id} tidak ditemukan`);
+  if (k < 0) throw new Error(`judge text: Kriteria target ${id} not found`);
   const items: string[] = [];
   for (let j = k + 1; j < lines.length && !lines[j]!.startsWith('---'); j++) {
     const m = lines[j]!.match(/^\d+\.\s+(.*)$/);
     if (m) items.push(m[1]!);
   }
-  if (!items.length) throw new Error(`teks juri: Kriteria target ${id} kosong`);
+  if (!items.length) throw new Error(`judge text: Kriteria target ${id} is empty`);
   const out: string[] = [];
   const tagOf = (s: string) => s.match(/^\[([A-Z])\d?\]/)?.[1];
   for (const item of items) {
     const lead = tagOf(item.trimStart());
-    if (lead && DROP_TAGS.has(lead)) continue; // butir [G]/[T] dibuang utuh
+    if (lead && DROP_TAGS.has(lead)) continue; // [G]/[T] items are dropped entirely
     const kept = item.split(/(?=\[[A-Z]\d?\])/).filter((p) => {
       const tag = tagOf(p);
       return !(tag && DROP_TAGS.has(tag));
@@ -202,11 +204,11 @@ export function extractCriteria(goldenMd: string, id: string): string[] {
 }
 
 export type JudgeTextParts = {
-  /** Teks lengkap untuk juri. */
+  /** The full text for the judge. */
   text: string;
-  /** Bagian rubrik + kriteria saja (sumber penjaga C7; prompt dan checklist slop bersama produk tidak termasuk). */
+  /** Only the rubric + criteria part (the source of the C7 guard; the prompt and the slop checklist shared with the product are not included). */
   secret: string;
-  /** Versi rubrik (Lampiran B); undefined untuk v1. */
+  /** Rubric version (Lampiran B); undefined for v1. */
   rubricVersion: string | undefined;
 };
 
@@ -228,20 +230,20 @@ export const JUDGE_JSON_SHAPE = `{
 }`;
 
 /**
- * Pengganti bagian kriteria golden untuk prompt tanpa kriteria khusus (prompt latihan, story 19): satu kalimat netral.
- * Teks A/B tidak memakainya (tetap byte-identik dengan `bench/rubric/rubric.json`).
+ * Replaces the golden criteria part for prompts without their own criteria (practice prompts, story 19): one neutral sentence.
+ * The A/B texts do not use it (they stay byte-identical to `bench/rubric/rubric.json`).
  */
 export const NO_CRITERIA_SENTENCE =
   'Prompt ini tidak punya daftar kriteria khusus. Nilai setiap R hanya dari deskripsi kolom 2, 1, dan 0 di tabel di atas, dengan prompt sebagai patokan isi yang diminta.';
 
-/** Teks juri untuk satu prompt golden (kriteria dari golden-set). `promptText` = teks prompt tanpa pembungkus. */
+/** Judge text for one golden prompt (criteria from the golden set). `promptText` = the prompt text without the wrapper. */
 export function buildJudgeText(designMd: string, goldenMd: string, promptId: string, promptText: string): JudgeTextParts {
   return buildJudgeTextWith(designMd, extractCriteria(goldenMd, promptId), promptText);
 }
 
 /**
- * Teks juri dengan kriteria opsional. `criteria` = butir kriteria golden bernomor (A/B); `undefined` = prompt tanpa
- * kriteria khusus: bagian kriteria diganti `NO_CRITERIA_SENTENCE`.
+ * Judge text with optional criteria. `criteria` = numbered golden criteria items (A/B); `undefined` = a prompt without
+ * its own criteria: the criteria part is replaced by `NO_CRITERIA_SENTENCE`.
  */
 export function buildJudgeTextWith(designMd: string, criteria: readonly string[] | undefined, promptText: string): JudgeTextParts {
   const r = extractRubric(designMd);
@@ -292,23 +294,23 @@ export function buildJudgeTextWith(designMd: string, criteria: readonly string[]
   const clean = (t: string) => neutralizeInternalTerms(scrubToolNames(t), tokens);
   const out = { text: clean(text), secret: clean(secretParts.join('\n')), rubricVersion: r.version };
   const leftover = tokenLeaks(out.text, tokens);
-  if (leftover.length) throw new Error(`teks juri: istilah token internal tersisa: ${leftover.join(', ')}`);
+  if (leftover.length) throw new Error(`judge text: internal token terms left over: ${leftover.join(', ')}`);
   return out;
 }
 
-// ---------- penjaga C7 juri ----------
+// ---------- judge C7 guard ----------
 
 /**
- * Masalah C7 (murni): frasa (n-gram 6 + kalimat pendek) dari bagian rahasia teks juri (rubrik + kriteria)
- * yang muncul di salah satu `targets`.
+ * C7 problems (pure): phrases (6-grams + short sentences) from the secret part of the judge text (rubric + criteria)
+ * that appear in one of the `targets`.
  */
 export function judgeC7Problems(secret: string, targets: readonly { name: string; text: string }[]): string[] {
   const phrases = forbiddenPhrases(secret.split('\n').filter((l) => l.trim()));
-  if (!phrases.size) return ['(juri) bagian rahasia teks juri kosong'];
+  if (!phrases.size) return ['(judge) the secret part of the judge text is empty'];
   const out: string[] = [];
   for (const t of targets) {
     const joined = ` ${words(t.text).join(' ')} `;
-    for (const p of phrases) if (joined.includes(` ${p} `)) out.push(`${t.name}: frasa juri "${p}"`);
+    for (const p of phrases) if (joined.includes(` ${p} `)) out.push(`${t.name}: judge phrase "${p}"`);
   }
   return out;
 }

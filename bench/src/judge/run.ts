@@ -1,4 +1,4 @@
-// Juri buta: `claude -p --input-format stream-json` dengan gambar base64, tanpa tool/MCP, label X/Y diacak per ulangan.
+// Blind judge: `claude -p --input-format stream-json` with base64 images, no tools/MCP, X/Y labels shuffled per repetition.
 import { randomInt } from 'node:crypto';
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -15,10 +15,10 @@ export type Assignment = { X: Tool; Y: Tool };
 export const JUDGE_REPS = 3;
 export const EMPTY_MCP = '{"mcpServers":{}}\n';
 
-/** Init juri: tanpa server MCP, tanpa tool, cwd di luar repo. */
+/** Judge init: no MCP servers, no tools, cwd outside the repo. */
 export const judgeInitRules = (forbiddenCwdRoot: string): InitRules => ({ server: null, requiredTools: [], forbiddenCwdRoot });
 
-/** argv juri (tanpa nama program): tanpa --allowedTools, tool kosong, MCP kosong strict. */
+/** Judge argv (without the program name): no --allowedTools, empty tools, empty strict MCP. */
 export function buildJudgeArgs(model: string, emptyMcpConfig: string): string[] {
   return [
     '-p',
@@ -40,8 +40,8 @@ export function buildJudgeArgs(model: string, emptyMcpConfig: string): string[] 
 }
 
 /**
- * Penugasan label per ulangan, acak dengan `crypto`. Untuk n ≥ 2 kedua penugasan wajib muncul:
- * hasil yang seragam diundi ulang (tidak dipaksa urutan tetap).
+ * Label assignment per repetition, shuffled with `crypto`. For n ≥ 2 both assignments must appear:
+ * a uniform result is drawn again (no fixed order is forced).
  */
 export function assignLabels(n = JUDGE_REPS, bit: () => number = () => randomInt(2)): Assignment[] {
   for (;;) {
@@ -54,13 +54,13 @@ export type DesignImages = { tiles: Buffer[]; overview: Buffer };
 
 export type MessageBlock = { type: 'text'; text: string } | { type: 'image'; source: { type: 'base64'; media_type: 'image/png'; data: string } };
 
-/** Hanya chunk IHDR/IDAT/IEND (tanpa metadata). */
+/** Only IHDR/IDAT/IEND chunks (no metadata). */
 function assertBarePng(png: Buffer, label: string): void {
   const types = readChunks(png).map((c) => c.type);
-  if (types.join(',') !== 'IHDR,IDAT,IEND') throw new Error(`${label}: PNG berisi chunk selain IHDR/IDAT/IEND (${types.join(',')})`);
+  if (types.join(',') !== 'IHDR,IDAT,IEND') throw new Error(`${label}: the PNG has chunks other than IHDR/IDAT/IEND (${types.join(',')})`);
 }
 
-/** Satu user message: teks juri + gambar berlabel netral. Gagal bila ada teks bocor atau PNG bermetadata. */
+/** One user message: judge text + neutrally labelled images. Fails on leaking text or a PNG with metadata. Labels match the Indonesian judge text. */
 export function buildJudgeBlocks(text: string, designs: Record<'X' | 'Y', DesignImages>): MessageBlock[] {
   const blocks: MessageBlock[] = [{ type: 'text', text }];
   const img = (png: Buffer, label: string): MessageBlock => {
@@ -76,7 +76,7 @@ export function buildJudgeBlocks(text: string, designs: Record<'X' | 'Y', Design
     blocks.push({ type: 'text', text: `Desain ${k}, overview` }, img(d.overview, `Desain ${k}, overview`));
   }
   const leaks = blocks.flatMap((b) => (b.type === 'text' ? judgeLeaks(b.text) : []));
-  if (leaks.length) throw new Error(`teks juri bocor: ${leaks.join('; ')}`);
+  if (leaks.length) throw new Error(`the judge text leaks: ${leaks.join('; ')}`);
   return blocks;
 }
 
@@ -84,9 +84,9 @@ export function judgeMessageLine(blocks: MessageBlock[]): string {
   return `${JSON.stringify({ type: 'user', message: { role: 'user', content: blocks } })}\n`;
 }
 
-/** Ringkasan isi pesan untuk arsip (tanpa base64). */
+/** Summary of the message contents for the archive (without base64). */
 export function blocksMeta(blocks: MessageBlock[]): unknown[] {
-  return blocks.map((b) => (b.type === 'text' ? { text: b.text.length > 200 ? `${b.text.slice(0, 200)}… (${b.text.length} karakter)` : b.text } : { image: readPngSize(Buffer.from(b.source.data, 'base64')) }));
+  return blocks.map((b) => (b.type === 'text' ? { text: b.text.length > 200 ? `${b.text.slice(0, 200)}… (${b.text.length} characters)` : b.text } : { image: readPngSize(Buffer.from(b.source.data, 'base64')) }));
 }
 
 export type JudgeAttempt = { dir: string; status: 'ok' | 'invalid_output' | 'failed' | 'invalid'; problems: string[]; costUsd: number | undefined; wallMs: number | undefined };
@@ -111,12 +111,12 @@ export type JudgeRepInput = {
   emptyMcpConfig: string;
   config: ProtocolConfig;
   forbiddenCwdRoot: string;
-  /** Untuk tes: program pengganti `claude`. */
+  /** For tests: a program that stands in for `claude`. */
   command?: string;
   prefixArgs?: string[];
 };
 
-/** Satu ulangan juri: maksimal 1 percobaan ulang bila jawaban tidak valid; init tidak valid → `invalid`, tanpa ulang. */
+/** One judge repetition: at most 1 retry when the answer is invalid; invalid init → `invalid`, no retry. */
 export async function runJudgeRep(i: JudgeRepInput): Promise<JudgeRepRecord> {
   mkdirSync(i.dir, { recursive: true });
   writeFileSync(join(i.dir, 'mapping.json'), `${JSON.stringify(i.mapping, null, 1)}\n`, { flag: 'wx' });
@@ -144,7 +144,7 @@ export async function runJudgeRep(i: JudgeRepInput): Promise<JudgeRepRecord> {
     rec.attempts.push(att);
     if (m.status === 'invalid') {
       att.status = 'invalid';
-      att.problems = [m.reason ?? 'init tidak valid'];
+      att.problems = [m.reason ?? 'invalid init'];
       rec.status = 'invalid';
       break;
     }
@@ -154,12 +154,12 @@ export async function runJudgeRep(i: JudgeRepInput): Promise<JudgeRepRecord> {
         const ev = JSON.parse(l.line);
         if (ev?.type === 'result' && typeof ev.result === 'string') resultText = ev.result;
       } catch {
-        /* abaikan */
+        /* ignore */
       }
     }
     if (m.status !== 'success') {
       att.status = 'failed';
-      att.problems = [m.reason ?? 'run juri gagal'];
+      att.problems = [m.reason ?? 'the judge run failed'];
     } else {
       const p = parseJudgeOutput(resultText);
       if (p.ok) {

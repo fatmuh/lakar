@@ -1,4 +1,4 @@
-// Parser jawaban juri yang ketat: satu objek JSON {X:{…}, Y:{…}} dengan semua kriteria `JUDGE_CRITERIA` (8 di rubrik v2), slop, emoji, fokus.
+// Strict parser for the judge's answer: one JSON object {X:{…}, Y:{…}} with all `JUDGE_CRITERIA` (8 in rubric v2), slop, emoji, focus. The keys are Indonesian because the frozen judge text asks for them.
 import { errorMessage } from '@lakar/schema';
 import { JUDGE_CRITERIA, type JudgeCriterion } from './prompt.js';
 
@@ -14,7 +14,7 @@ export type ParseResult = { ok: true; verdict: JudgeVerdict } | { ok: false; pro
 
 const DESIGN_KEYS = [...JUDGE_CRITERIA, 'slop', 'emoji', 'fokus'];
 
-/** Teks JSON dari jawaban: utuh, atau isi satu blok ```json``` (tidak ada teks lain yang diterima). */
+/** JSON text from the answer: the whole answer, or the contents of one ```json``` block (no other text is accepted). */
 function jsonText(text: string): string {
   const t = text.trim();
   const fence = t.match(/^```(?:json)?\s*\n([\s\S]*?)\n?```$/);
@@ -29,48 +29,48 @@ function exactKeys(o: Record<string, unknown>, keys: readonly string[], where: s
   const have = Object.keys(o);
   const missing = keys.filter((k) => !have.includes(k));
   const extra = have.filter((k) => !keys.includes(k));
-  if (missing.length) out.push(`${where}: kunci hilang ${missing.join(', ')}`);
-  if (extra.length) out.push(`${where}: kunci tambahan ${extra.join(', ')}`);
+  if (missing.length) out.push(`${where}: missing keys ${missing.join(', ')}`);
+  if (extra.length) out.push(`${where}: extra keys ${extra.join(', ')}`);
 }
 
 function checkDesign(d: unknown, label: string, out: string[]): void {
   if (!isObj(d)) {
-    out.push(`${label}: bukan objek`);
+    out.push(`${label}: not an object`);
     return;
   }
   exactKeys(d, DESIGN_KEYS, label, out);
   for (const r of JUDGE_CRITERIA) {
     const c = d[r];
     if (!isObj(c)) {
-      if (c !== undefined) out.push(`${label}.${r}: bukan objek`);
+      if (c !== undefined) out.push(`${label}.${r}: not an object`);
       continue;
     }
     exactKeys(c, ['skor', 'bukti'], `${label}.${r}`, out);
-    if (c.skor !== 0 && c.skor !== 1 && c.skor !== 2) out.push(`${label}.${r}.skor harus 0, 1, atau 2 (dapat ${JSON.stringify(c.skor)})`);
-    if (!nonEmpty(c.bukti)) out.push(`${label}.${r}.bukti kosong`);
+    if (c.skor !== 0 && c.skor !== 1 && c.skor !== 2) out.push(`${label}.${r}.skor must be 0, 1 or 2 (got ${JSON.stringify(c.skor)})`);
+    if (!nonEmpty(c.bukti)) out.push(`${label}.${r}.bukti is empty`);
   }
   const s = d.slop;
   if (isObj(s)) {
     exactKeys(s, ['jumlah', 'butir'], `${label}.slop`, out);
-    if (!isCount(s.jumlah)) out.push(`${label}.slop.jumlah harus bilangan bulat ≥ 0`);
-    if (!Array.isArray(s.butir) || !s.butir.every(nonEmpty)) out.push(`${label}.slop.butir harus array string tidak kosong`);
+    if (!isCount(s.jumlah)) out.push(`${label}.slop.jumlah must be a whole number ≥ 0`);
+    if (!Array.isArray(s.butir) || !s.butir.every(nonEmpty)) out.push(`${label}.slop.butir must be an array of non-empty strings`);
     else if (isCount(s.jumlah) && s.butir.length !== s.jumlah) out.push(`${label}.slop.butir (${s.butir.length}) ≠ slop.jumlah (${s.jumlah})`);
-  } else if (s !== undefined) out.push(`${label}.slop: bukan objek`);
-  if (d.emoji !== undefined && !isCount(d.emoji)) out.push(`${label}.emoji harus bilangan bulat ≥ 0`);
-  if (d.fokus !== undefined && !nonEmpty(d.fokus)) out.push(`${label}.fokus kosong`);
+  } else if (s !== undefined) out.push(`${label}.slop: not an object`);
+  if (d.emoji !== undefined && !isCount(d.emoji)) out.push(`${label}.emoji must be a whole number ≥ 0`);
+  if (d.fokus !== undefined && !nonEmpty(d.fokus)) out.push(`${label}.fokus is empty`);
 }
 
-/** Validasi ketat jawaban juri (teks `result`). */
+/** Strict validation of the judge's answer (the `result` text). */
 export function parseJudgeOutput(text: string | undefined): ParseResult {
-  if (text === undefined || !text.trim()) return { ok: false, problems: ['jawaban kosong'] };
+  if (text === undefined || !text.trim()) return { ok: false, problems: ['the answer is empty'] };
   let v: unknown;
   try {
     v = JSON.parse(jsonText(text));
   } catch (e) {
-    return { ok: false, problems: [`bukan JSON: ${errorMessage(e)}`] };
+    return { ok: false, problems: [`not JSON: ${errorMessage(e)}`] };
   }
   const problems: string[] = [];
-  if (!isObj(v)) return { ok: false, problems: ['akar JSON bukan objek'] };
+  if (!isObj(v)) return { ok: false, problems: ['the JSON root is not an object'] };
   exactKeys(v, ['X', 'Y'], 'akar', problems);
   checkDesign(v.X, 'X', problems);
   checkDesign(v.Y, 'Y', problems);

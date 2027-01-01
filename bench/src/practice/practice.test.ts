@@ -47,8 +47,8 @@ import { EFFECT_PROMPTS_PATH, EFFECT_PROMPTS_SHA256, loadPracticePrompts, POLISH
 const HAVE_SOURCES = existsSync(DESIGN_MD_PATH) && existsSync(GOLDEN_SET_PATH);
 const { prompts } = loadPracticePrompts();
 
-describe('practice: argumen', () => {
-  it('iter wajib, maks 7; only, reuse-pendev (< iter), resume, dry-run', () => {
+describe('practice: arguments', () => {
+  it('iter required, max 7; only, reuse-pendev (< iter), resume, dry-run', () => {
     expect(parsePracticeArgs(['--iter', '1'])).toEqual({ ok: true, value: { series: 'practice', iter: 1, only: undefined, reusePendev: undefined, resume: false, dryRun: false } });
     expect(parsePracticeArgs(['--', '--iter=2', '--only', 'P1,P3,P1', '--reuse-pendev', '1', '--resume', '--dry-run'])).toEqual({
       ok: true,
@@ -56,42 +56,42 @@ describe('practice: argumen', () => {
     });
     expect(parsePracticeArgs([]).ok).toBe(false);
     expect(parsePracticeArgs(['--iter', '0']).ok).toBe(false);
-    expect(parsePracticeArgs(['--iter', String(MAX_ITER + 1)])).toMatchObject({ ok: false, error: expect.stringContaining('maksimal') });
+    expect(parsePracticeArgs(['--iter', String(MAX_ITER + 1)])).toMatchObject({ ok: false, error: expect.stringContaining('at most') });
     expect(parsePracticeArgs(['--iter', '2', '--reuse-pendev', '2']).ok).toBe(false);
     expect(parsePracticeArgs(['--iter', '1', '--only', 'A']).ok).toBe(false);
     expect(parsePracticeArgs(['--iter', '1', '--round', '1']).ok).toBe(false);
   });
 
-  it('selectPrompts: subset --only, ID tak dikenal = masalah', () => {
+  it('selectPrompts: subset --only, unknown ID = a problem', () => {
     expect(selectPrompts(prompts, undefined).prompts.map((p) => p.id)).toEqual(['P1', 'P2', 'P3', 'P4']);
     expect(selectPrompts(prompts, ['P3', 'P1']).prompts.map((p) => p.id)).toEqual(['P1', 'P3']);
-    expect(selectPrompts(prompts, ['P9']).problems).toEqual(['prompt P9 tidak ada di prompts.json']);
+    expect(selectPrompts(prompts, ['P9']).problems).toEqual(['prompt P9 is not in prompts.json']);
   });
 });
 
-describe('practice: pakai ulang pen.dev, biaya, anggaran', () => {
-  it('iterasi sumber tidak lengkap → masalah per prompt (sebelum spawn)', () => {
+describe('practice: reusing pen.dev, cost, budget', () => {
+  it('incomplete source iteration → a problem per prompt (before spawning)', () => {
     const ok = { exists: true, status: 'success', wallMs: 100_000, strip: true };
     expect(pendevReuseProblems(1, ['P1', 'P2'], () => ok)).toEqual([]);
     const bad = pendevReuseProblems(1, ['P1', 'P2', 'P3', 'P4'], (id) =>
       id === 'P1' ? { ...ok, exists: false } : id === 'P2' ? { ...ok, status: 'failed' } : id === 'P3' ? { ...ok, strip: false } : { ...ok, exists: false, reusedFrom: 1 },
     );
     expect(bad).toEqual([
-      'P1: run pen.dev iterasi 1 tidak ada',
-      'P2: run pen.dev iterasi 1 berstatus failed, bukan success',
-      'P3: strip pen.dev iterasi 1 tidak ada',
-      'P4: run pen.dev iterasi 1 tidak ada (iterasi 1 memakai ulang iterasi 1; pakai --reuse-pendev 1)',
+      'P1: there is no pen.dev run in iteration 1',
+      'P2: the pen.dev run of iteration 1 has status failed, not success',
+      'P3: there is no pen.dev strip in iteration 1',
+      'P4: there is no pen.dev run in iteration 1 (iteration 1 reused iteration 1; use --reuse-pendev 1)',
     ]);
   });
 
-  it('perkiraan biaya sisa: run final dan juri lengkap tidak dihitung; pakai ulang pen.dev = 0', () => {
+  it('estimated remaining cost: final runs and complete judging do not count; reusing pen.dev = 0', () => {
     const ids = ['P1', 'P2', 'P3', 'P4'];
     expect(estimateCost({ prompts: ids, reusePendev: false, doneRuns: new Set(), doneJudge: new Set() })).toBe(11.2);
     expect(estimateCost({ prompts: ids, reusePendev: true, doneRuns: new Set(), doneJudge: new Set() })).toBe(7.6);
     expect(estimateCost({ prompts: ids, reusePendev: false, doneRuns: new Set(['P1-pendev', 'P1-lakar']), doneJudge: new Set(['P1']) })).toBe(8.4);
   });
 
-  it('biaya kumulatif dari laporan sebelumnya; anggaran $58,09 (iterasi maks 8)', () => {
+  it('cumulative cost from earlier reports; budget $58.09 (max 8 iterations)', () => {
     expect(MAX_ITER).toBe(8);
     expect(BUDGET_USD).toBe(58.09);
     expect(parsePracticeArgs(['--iter', '8', '--reuse-pendev', '2'])).toMatchObject({ ok: true, value: { iter: 8, reusePendev: 2 } });
@@ -99,14 +99,14 @@ describe('practice: pakai ulang pen.dev, biaya, anggaran', () => {
     const reports: Record<number, { cost: { iteration: number } }> = { 1: { cost: { iteration: 9.5 } }, 2: { cost: { iteration: 6.25 } } };
     expect(previousCosts(3, (j) => reports[j])).toEqual({ byIter: { 1: 9.5, 2: 6.25 }, total: 15.75 });
     expect(previousCosts(1, () => undefined)).toEqual({ byIter: {}, total: 0 });
-    // iterasi tanpa laporan (dihentikan) memakai biaya run tersimpan; laporan tetap didahulukan
+    // an iteration without a report (stopped) uses the stored run costs; a report still comes first
     expect(previousCosts(4, (j) => reports[j], (j) => (j === 3 ? 2.66 : j === 1 ? 99 : undefined))).toEqual({ byIter: { 1: 9.5, 2: 6.25, 3: 2.66 }, total: 18.41 });
     expect(budgetProblem(15.75, 7.6)).toBeUndefined();
     expect(budgetProblem(23, 7.6)).toBeUndefined();
     expect(budgetProblem(45.18, 7.6)).toBeUndefined();
     expect(budgetProblem(48.09, 7.6)).toBeUndefined();
-    expect(budgetProblem(50.5, 7.6)).toMatch(/anggaran: terpakai \$50\.50 \+ perkiraan sisa \$7\.60 > \$58\.09/);
-    expect(budgetProblem(23, 7.6, 30)).toMatch(/anggaran: terpakai \$23\.00 \+ perkiraan sisa \$7\.60 > \$30/);
+    expect(budgetProblem(50.5, 7.6)).toMatch(/budget: spent \$50\.50 \+ estimated remainder \$7\.60 > \$58\.09/);
+    expect(budgetProblem(23, 7.6, 30)).toMatch(/budget: spent \$23\.00 \+ estimated remainder \$7\.60 > \$30/);
   });
 });
 
@@ -136,31 +136,31 @@ const result = (id: string, decision: string, o: { lakarMs?: number; pendevMs?: 
   };
 };
 
-describe('practice: hasil iterasi (AC)', () => {
+describe('practice: iteration result (AC)', () => {
   const ids = ['P1', 'P2', 'P3', 'P4'];
-  it('lulus: ≥ 3 dari 4 Setara/Lebih baik, waktu ≤ 1,5×, emoji 0, gate 0', () => {
+  it('passes: ≥ 3 of 4 Setara/Lebih baik, time ≤ 1.5×, emoji 0, gate 0', () => {
     const r = practiceOutcome([result('P1', 'Setara'), result('P2', 'Lebih baik'), result('P3', 'Kalah'), result('P4', 'Setara', { lakarMs: 150_000 })], ids);
     expect(r).toEqual({ pass: true, passCount: 3, total: 4, reasons: [] });
   });
 
-  it('gagal: 2 dari 4, waktu > 1,5×, emoji (a)/(c), gate, prompt hilang', () => {
+  it('fails: 2 of 4, time > 1.5×, emoji (a)/(c), gate, missing prompt', () => {
     const r = practiceOutcome(
       [result('P1', 'Setara', { lakarMs: 151_000 }), result('P2', 'Kalah', { agentEmoji: 1 }), result('P3', 'Kalah', { judgeEmoji: 1, gate: 2 })],
       ids,
     );
     expect(r.pass).toBe(false);
     expect(r.reasons).toEqual([
-      'prompt tidak ada di iterasi ini: P4',
-      'Setara/Lebih baik 1 dari 3 (< 3)',
-      'P1: waktu Lakar 151.0 dtk > 1.5 × pen.dev 100.0 dtk',
-      'P2: emoji Lakar (a) 1 / (b) 0 / (c) 0',
-      'P3: emoji Lakar (a) 0 / (b) 0 / (c) 1',
+      'prompts missing from this iteration: P4',
+      'Setara/Lebih baik 1 of 3 (< 3)',
+      'P1: Lakar time 151.0 s > 1.5 × pen.dev 100.0 s',
+      'P2: Lakar emoji (a) 1 / (b) 0 / (c) 0',
+      'P3: Lakar emoji (a) 0 / (b) 0 / (c) 1',
       'P3: layout_check gate 2',
     ]);
   });
 });
 
-describe('practice: penjaga', () => {
+describe('practice: guards', () => {
   const frozen: PracticeFrozen = {
     head: 'h',
     porcelain: '',
@@ -177,21 +177,21 @@ describe('practice: penjaga', () => {
     judge: { model: 'm', argv: 'x', textSha256: { P1: 'j' } },
     reusePendev: undefined,
   };
-  it('drift saat --resume: skill/prompt berubah tercatat, pid lakard tidak', () => {
+  it('drift on --resume: changed skills/prompts are recorded, the lakard pid is not', () => {
     expect(practiceDrift(frozen, { ...frozen, lakard: { pid: 2 } })).toEqual([]);
     expect(practiceDrift(frozen, { ...frozen, skills: { 'core.md': 'b' }, promptsSha256: 't' })).toEqual(['promptsSha256: s → t', 'skills: {"core.md":"a"} → {"core.md":"b"}']);
   });
 
-  it.skipIf(!HAVE_SOURCES)('rubrik bergeser → masalah; rubrik saat ini (= rubric.json = Lampiran B, ≥ 2.1) lulus', () => {
+  it.skipIf(!HAVE_SOURCES)('drifted rubric → a problem; the current rubric (= rubric.json = Lampiran B, ≥ 2.1) passes', () => {
     const design = readFileSync(DESIGN_MD_PATH, 'utf8');
     const rj = readRubricJson()!;
     expect(practiceRubricProblems(design, rj)).toEqual([]);
-    expect(practiceRubricProblems(design, { ...rj, version: '2' })).toEqual(expect.arrayContaining([expect.stringContaining('rubric.json versi 2 < 2.1')]));
+    expect(practiceRubricProblems(design, { ...rj, version: '2' })).toEqual(expect.arrayContaining([expect.stringContaining('rubric.json version 2 < 2.1')]));
     expect(practiceRubricProblems(design.replace(`Versi rubrik: ${rj.version}`, 'Versi rubrik: 9.9'), rj).length).toBeGreaterThan(0);
-    expect(practiceRubricProblems(design, undefined)).toEqual(['bench/rubric/rubric.json tidak ada']);
+    expect(practiceRubricProblems(design, undefined)).toEqual(['bench/rubric/rubric.json does not exist']);
   });
 
-  it.skipIf(!HAVE_SOURCES)('teks juri latihan: tanpa kriteria golden, kalimat netral, lulus bocor + C7; teks A/B tetap = rubric.json', () => {
+  it.skipIf(!HAVE_SOURCES)('practice judge text: no golden criteria, neutral sentence, passes leak + C7; the A/B texts still = rubric.json', () => {
     const design = readFileSync(DESIGN_MD_PATH, 'utf8');
     const golden = readFileSync(GOLDEN_SET_PATH, 'utf8');
     const protocol = loadProtocol();
@@ -206,23 +206,23 @@ describe('practice: penjaga', () => {
       expect(t.rubricVersion).toBe(readRubricJson()!.version);
       expect(practicePromptC7Problems(renderPractice(protocol, p), golden)).toEqual([]);
     }
-    // Penjaga hidup: kalimat rahasia di skill palsu terdeteksi.
+    // The guard works: a secret sentence in a fake skill is detected.
     const secretLine = texts.P1!.secret.split('\n').find((l) => l.startsWith('| R9 |'))!;
     expect(judgeC7Problems(texts.P1!.secret, [{ name: 'skill palsu', text: secretLine }]).length).toBeGreaterThan(0);
-    // A/B byte-identik dengan snapshot rubrik (buildJudgeText = buildJudgeTextWith + kriteria golden).
+    // A/B are byte-identical to the rubric snapshot (buildJudgeText = buildJudgeTextWith + golden criteria).
     const rj = readRubricJson()!;
     for (const id of ['A', 'B'] as const) expect(sha256(buildJudgeText(design, golden, id, protocol.prompts[id]).text), id).toBe(rj.judgeTextSha256[id]);
-    expect(buildJudgeTextWith(design, ['1. contoh'], 'x').text).toContain('## Kriteria golden untuk prompt ini\n\n1. contoh');
+    expect(buildJudgeTextWith(design, ['1. example'], 'x').text).toContain('## Kriteria golden untuk prompt ini\n\n1. example');
   });
 
-  it.skipIf(!HAVE_SOURCES)('C7 prompt latihan: frasa kriteria golden dan token terlarang terdeteksi', () => {
+  it.skipIf(!HAVE_SOURCES)('C7 practice prompts: golden criteria phrases and forbidden tokens are detected', () => {
     const golden = readFileSync(GOLDEN_SET_PATH, 'utf8');
-    expect(practicePromptC7Problems('Desain sesuai rubrik juri.', golden)).toEqual(expect.arrayContaining([expect.stringContaining('token terlarang')]));
+    expect(practicePromptC7Problems('Desain sesuai rubrik juri.', golden)).toEqual(expect.arrayContaining([expect.stringContaining('forbidden token')]));
   });
 });
 
-describe('practice: laporan', () => {
-  it('markdown memuat status lulus, tabel, biaya kumulatif, penjaga .pen', () => {
+describe('practice: report', () => {
+  it('the markdown has the pass status, tables, cumulative cost and the .pen guard', () => {
     const r = result('P1', 'Setara');
     const res = {
       ...r,
@@ -278,8 +278,8 @@ describe('practice: laporan', () => {
   });
 });
 
-describe('practice: seri (story 22)', () => {
-  it('--series: default practice; effects; tak dikenal ditolak', () => {
+describe('practice: series (story 22)', () => {
+  it('--series: default practice; effects; unknown is rejected', () => {
     expect(parsePracticeArgs(['--series', 'effects', '--iter', '2', '--reuse-pendev', '1'])).toEqual({
       ok: true,
       value: { series: 'effects', iter: 2, only: undefined, reusePendev: 1, resume: false, dryRun: false },
@@ -289,13 +289,13 @@ describe('practice: seri (story 22)', () => {
     expect(parsePracticeArgs(['--series', 'round', '--iter', '1'])).toMatchObject({ ok: false, error: expect.stringContaining('--series') });
   });
 
-  it('seri efek: maks 3 iterasi (iterasi ke-4 ditolak), praktik tetap maks 8', () => {
+  it('effects series: max 3 iterations (the 4th is rejected), practice stays at max 8', () => {
     expect(parsePracticeArgs(['--series', 'effects', '--iter', '3', '--reuse-pendev', '1']).ok).toBe(true);
-    expect(parsePracticeArgs(['--series', 'effects', '--iter', '4'])).toMatchObject({ ok: false, error: '--iter 4 > 3: iterasi seri effects maksimal 3' });
-    expect(parsePracticeArgs(['--iter', '9'])).toMatchObject({ ok: false, error: '--iter 9 > 8: iterasi latihan maksimal 8' });
+    expect(parsePracticeArgs(['--series', 'effects', '--iter', '4'])).toMatchObject({ ok: false, error: '--iter 4 > 3: the effects series has at most 3 iterations' });
+    expect(parsePracticeArgs(['--iter', '9'])).toMatchObject({ ok: false, error: '--iter 9 > 8: practice has at most 8 iterations' });
   });
 
-  it('config default identik dengan perilaku lama', () => {
+  it('the default config is identical to the old behaviour', () => {
     expect(PRACTICE_SERIES).toEqual({
       id: 'practice',
       title: 'Latihan skill',
@@ -308,7 +308,7 @@ describe('practice: seri (story 22)', () => {
       reportPrefix: 'practice',
       runsRoot: PRACTICE_RUNS,
       pngDir: PRACTICE_DIR,
-      // Satu-satunya perubahan sengaja (story 20): restart pen-desktop sesudah seri pen.dev juga di seri practice.
+      // The only deliberate change (story 20): pen-desktop also restarts after the pen.dev series in the practice series.
       restartPenDesktop: true,
       compareWithFirst: false,
     });
@@ -316,7 +316,7 @@ describe('practice: seri (story 22)', () => {
     expect(passMinOf(PRACTICE_SERIES, 4)).toBe(3);
   });
 
-  it('config efek: P5/P6 beku, $15, semua prompt wajib lulus, laporan/run/PNG terpisah', () => {
+  it('effects config: P5/P6 frozen, $15, every prompt must pass, separate report/runs/PNGs', () => {
     expect(EFFECTS_SERIES).toMatchObject({ id: 'effects', promptsPath: EFFECT_PROMPTS_PATH, sha: EFFECT_PROMPTS_SHA256, maxIter: 3, budgetUsd: 15, passRule: 'all', reportPrefix: 'effects', runsRoot: EFFECTS_RUNS, restartPenDesktop: true });
     expect(EFFECTS_SERIES.runsRoot.endsWith('bench/runs/practice-effects')).toBe(true);
     expect(EFFECTS_SERIES.pngDir.endsWith('bench/practice/effects')).toBe(true);
@@ -324,11 +324,11 @@ describe('practice: seri (story 22)', () => {
     expect(passMinOf(EFFECTS_SERIES, 2)).toBe(2);
   });
 
-  it('config polish: P7–P9 beku, maks 6 iterasi, $34,58 kumulatif, perkiraan biaya sendiri, semua prompt wajib lulus, banding iterasi 1, laporan/run/PNG terpisah', () => {
+  it('polish config: P7–P9 frozen, max 6 iterations, $34.58 cumulative, its own cost estimate, every prompt must pass, comparison with iteration 1, separate report/runs/PNGs', () => {
     expect(POLISH_SERIES).toMatchObject({ id: 'polish', promptsPath: POLISH_PROMPTS_PATH, sha: POLISH_PROMPTS_SHA256, maxIter: 6, budgetUsd: 34.58, passRule: 'all', reportPrefix: 'polish', runsRoot: POLISH_RUNS, restartPenDesktop: true, compareWithFirst: true });
     expect(POLISH_SERIES.costEstimate).toEqual({ pendev: 0.6, lakar: 1.15, judge: 0.8 });
     expect(parsePracticeArgs(['--series', 'polish', '--iter', '6', '--reuse-pendev', '1'])).toMatchObject({ ok: true, value: { series: 'polish', iter: 6, reusePendev: 1 } });
-    expect(parsePracticeArgs(['--series', 'polish', '--iter', '7'])).toMatchObject({ ok: false, error: '--iter 7 > 6: iterasi seri polish maksimal 6' });
+    expect(parsePracticeArgs(['--series', 'polish', '--iter', '7'])).toMatchObject({ ok: false, error: '--iter 7 > 6: the polish series has at most 6 iterations' });
     expect(POLISH_SERIES.runsRoot.endsWith('bench/runs/practice-polish')).toBe(true);
     expect(POLISH_SERIES.pngDir.endsWith('bench/practice/polish')).toBe(true);
     expect(SERIES.polish).toBe(POLISH_SERIES);
@@ -337,25 +337,25 @@ describe('practice: seri (story 22)', () => {
     expect(parsePracticeArgs(['--series', 'polish', '--iter', '1', '--only', 'P5']).ok).toBe(false);
   });
 
-  it('practiceOutcome semua-lulus: satu prompt Kalah → belum lulus', () => {
+  it('practiceOutcome when all must pass: one Kalah prompt → not passing', () => {
     const ids = ['P5', 'P6'];
     expect(practiceOutcome([result('P5', 'Setara'), result('P6', 'Lebih baik')], ids, passMinOf(EFFECTS_SERIES, 2))).toEqual({ pass: true, passCount: 2, total: 2, reasons: [] });
     const r = practiceOutcome([result('P5', 'Setara'), result('P6', 'Kalah')], ids, passMinOf(EFFECTS_SERIES, 2));
     expect(r.pass).toBe(false);
-    expect(r.reasons).toEqual(['Setara/Lebih baik 1 dari 2 (< 2)']);
+    expect(r.reasons).toEqual(['Setara/Lebih baik 1 of 2 (< 2)']);
   });
 
-  it('anggaran $15: iterasi 1 penuh + iterasi 2 reuse muat; melewati sisa → Abort', () => {
+  it('$15 budget: a full iteration 1 + iteration 2 with reuse fits; going over the rest → Abort', () => {
     const iter1 = estimateCost({ prompts: ['P5', 'P6'], reusePendev: false, doneRuns: new Set(), doneJudge: new Set() });
     const iter2 = estimateCost({ prompts: ['P5', 'P6'], reusePendev: true, doneRuns: new Set(), doneJudge: new Set() });
     expect(iter1).toBe(5.6);
     expect(iter2).toBe(3.8);
     expect(budgetProblem(0, iter1, EFFECTS_SERIES.budgetUsd)).toBeUndefined();
     expect(budgetProblem(9.5, iter2, EFFECTS_SERIES.budgetUsd)).toBeUndefined();
-    expect(budgetProblem(11.5, iter2, EFFECTS_SERIES.budgetUsd)).toMatch(/anggaran: terpakai \$11\.50 \+ perkiraan sisa \$3\.80 > \$15/);
+    expect(budgetProblem(11.5, iter2, EFFECTS_SERIES.budgetUsd)).toMatch(/budget: spent \$11\.50 \+ estimated remainder \$3\.80 > \$15/);
   });
 
-  it('perbandingan sebelum (iterasi 1) / sesudah', () => {
+  it('before (iteration 1) / after comparison', () => {
     const before = [{ ...result('P5', 'Kalah', { lakarMs: 200_000 }), score: undefined }];
     const now = [{ ...result('P5', 'Setara', { lakarMs: 120_000 }), score: undefined }, { ...result('P6', 'Setara'), score: undefined }];
     const c = beforeAfter(before, now);
@@ -366,8 +366,8 @@ describe('practice: seri (story 22)', () => {
   });
 });
 
-describe('story 24: pakai ulang pen.dev per prompt, biaya seri, perbandingan iterasi ≥ 3', () => {
-  it('--reuse-pendev: angka (semua prompt) atau peta per prompt; ID/iterasi tidak valid ditolak', () => {
+describe('story 24: reusing pen.dev per prompt, series cost, comparison for iterations ≥ 3', () => {
+  it('--reuse-pendev: a number (all prompts) or a map per prompt; invalid IDs/iterations are rejected', () => {
     expect(parsePracticeArgs(['--series', 'polish', '--iter', '3', '--reuse-pendev', 'P8=1,P9=1'])).toMatchObject({ ok: true, value: { reusePendev: { P8: 1, P9: 1 } } });
     expect(parsePracticeArgs(['--series', 'polish', '--iter', '4', '--reuse-pendev', 'P7=3,P8=1,P9=1'])).toMatchObject({ ok: true, value: { reusePendev: { P7: 3, P8: 1, P9: 1 } } });
     expect(parsePracticeArgs(['--series', 'polish', '--iter', '3', '--reuse-pendev=2'])).toMatchObject({ ok: true, value: { reusePendev: 2 } });
@@ -381,26 +381,26 @@ describe('story 24: pakai ulang pen.dev per prompt, biaya seri, perbandingan ite
     expect(reuseText({ P8: 1, P9: 1 })).toBe('P8 ← iterasi 1, P9 ← iterasi 1; prompt lain pen.dev baru');
   });
 
-  it('perkiraan biaya: pen.dev dihitung hanya untuk prompt tanpa sumber; perkiraan seri polish', () => {
+  it('cost estimate: pen.dev counts only for prompts without a source; polish series estimate', () => {
     const ids = ['P7', 'P8', 'P9'];
     const est = POLISH_SERIES.costEstimate!;
-    // Iterasi 3 polish: P7 pen.dev baru + Lakar P7–P9 + juri = 0,6 + 3 × 1,15 + 3 × 0,8 = 6,45.
+    // Polish iteration 3: new pen.dev for P7 + Lakar P7–P9 + judge = 0.6 + 3 × 1.15 + 3 × 0.8 = 6.45.
     expect(estimateCost({ prompts: ids, reusePendev: new Set(['P8', 'P9']), doneRuns: new Set(), doneJudge: new Set(), estimate: est })).toBe(6.45);
     expect(estimateCost({ prompts: ids, reusePendev: new Set(ids), doneRuns: new Set(), doneJudge: new Set(), estimate: est })).toBe(5.85);
     expect(budgetProblem(12.74, 6.45, POLISH_SERIES.budgetUsd)).toBeUndefined();
-    // Story 2.16: iterasi 5 (reuse penuh) dari $22,58 terpakai = $28,43 ≤ $34,58; iterasi 6 sesudahnya pun muat.
+    // Story 2.16: iteration 5 (full reuse) from $22.58 spent = $28.43 ≤ $34.58; iteration 6 after that also fits.
     expect(budgetProblem(22.58, 5.85, POLISH_SERIES.budgetUsd)).toBeUndefined();
     expect(budgetProblem(28.43, 5.85, POLISH_SERIES.budgetUsd)).toBeUndefined();
     expect(budgetProblem(30, 5.85, POLISH_SERIES.budgetUsd)).toMatch(/> \$34\.58/);
   });
 
-  it('frozen.reusePendev peta: drift terbaca; Versi beku menyebut sumber per prompt', () => {
+  it('frozen.reusePendev as a map: drift is detected; the frozen versions name the source per prompt', () => {
     const f = { reusePendev: { P8: 1, P9: 1 } } as unknown as PracticeFrozen;
     const base = { head: 'h', porcelain: '', protocolHash: 'p', wrapperSha256: 'w', promptsSha256: 's', model: 'm', claude: 'c', pendevDesktop: '1', lakard: {}, skills: {}, distSha: {}, rubric: { version: '2.2', lampiranBSha256: 'l' }, judge: { model: 'm', argv: 'x', textSha256: {} } };
     expect(practiceDrift({ ...base, ...f }, { ...base, reusePendev: { P8: 1 } })).toEqual(['reusePendev: {"P8":1,"P9":1} → {"P8":1}']);
   });
 
-  it('comparisonMeta: versi rubrik iterasi 1 vs sekarang + wall pen.dev lama vs baru per prompt; tabel diperluas hanya bila ada', () => {
+  it('comparisonMeta: rubric version of iteration 1 vs now + old vs new pen.dev wall time per prompt; the table is extended only when it is present', () => {
     const first = { frozen: { rubric: { version: '2.1' } }, results: [result('P7', 'Kalah', { pendevMs: 97_500 })] } as unknown as PracticeReport;
     const now = [result('P7', 'Setara', { pendevMs: 140_000 }), result('P8', 'Setara', { pendevMs: 200_000 })];
     const m = comparisonMeta(first, { rubricVersion: '2.2', results: now });
@@ -408,9 +408,9 @@ describe('story 24: pakai ulang pen.dev per prompt, biaya seri, perbandingan ite
   });
 });
 
-describe('story 24: aturan ukuran simetris (rubrik ≥ 2.2)', () => {
+describe('story 24: symmetric size rule (rubric ≥ 2.2)', () => {
   const b = (id: string, width: number, height: number) => ({ id, width, height });
-  it('sizeRuleFor: < 2.2 atau tak diketahui → persis; ≥ 2.2 → mobile tinggi ≥ yang diminta', () => {
+  it('sizeRuleFor: < 2.2 or unknown → exact; ≥ 2.2 → mobile height ≥ the requested one', () => {
     expect(sizeRuleFor(undefined)).toBe('exact');
     expect(sizeRuleFor('2')).toBe('exact');
     expect(sizeRuleFor('2.1')).toBe('exact');
@@ -419,7 +419,7 @@ describe('story 24: aturan ukuran simetris (rubrik ≥ 2.2)', () => {
     expect(sizeRuleFor('3')).toBe('mobile-min-height');
   });
 
-  it('P7 390×844: pen.dev 390×1177 dan Lakar 390×1320 sah di 2.2, masalah di 2.1; lebar lain atau tinggi < 844 tetap masalah; landing/app tidak berubah', () => {
+  it('P7 390×844: pen.dev 390×1177 and Lakar 390×1320 are valid in 2.2, a problem in 2.1; another width or a height < 844 is still a problem; landing/app unchanged', () => {
     const p7 = { width: 390, height: 844 };
     const r22 = sizeRuleFor('2.2');
     const r21 = sizeRuleFor('2.1');
@@ -430,10 +430,10 @@ describe('story 24: aturan ukuran simetris (rubrik ≥ 2.2)', () => {
     expect(boardSizeProblemsFor(p7, [b('x', 400, 1000)], r22)).toEqual(['board x 400×1000 ≠ 390×≥844']);
     expect(boardSizeProblemsFor({ width: 1440, height: 900 }, [b('d', 1440, 1000)], r22)).toEqual(['board d 1440×1000 ≠ 1440×900']);
     expect(boardSizeProblemsFor({ width: 1440, height: null }, [b('l', 1440, 5000)], r22)).toEqual([]);
-    expect(boardSizeProblemsFor(p7, [], r22)).toEqual(['tidak ada board']);
+    expect(boardSizeProblemsFor(p7, [], r22)).toEqual(['no boards']);
   });
 
-  it('putaran round-1/2 (rubrik beku < 2.2): pelanggaran ukuran pen.dev B tetap sama persis dengan laporan tersimpan', () => {
+  it('rounds round-1/2 (frozen rubric < 2.2): the pen.dev B size violations stay exactly the same as in the stored reports', () => {
     for (const r of ['round-1', 'round-2']) {
       const j = JSON.parse(readFileSync(join(BENCH_ROOT, `${r}.json`), 'utf8')) as {
         frozen?: { judge?: { rubricVersion?: string } };
@@ -450,7 +450,7 @@ describe('story 24: aturan ukuran simetris (rubrik ≥ 2.2)', () => {
     expect(r2.results.find((x: { prompt: string }) => x.prompt === 'B').pendevSizeProblems).toEqual(['board rgCT3 390×1044 ≠ 390×844']);
   });
 
-  it('laporan latihan/efek/polish tersimpan di-render ulang tanpa perubahan byte', () => {
+  it('the stored practice/effects/polish reports render again without a byte of change', () => {
     for (const prefix of ['practice', 'effects', 'polish'])
       for (let k = 1; k <= 8; k++) {
         const json = join(BENCH_ROOT, `${prefix}-${k}.json`);
@@ -461,7 +461,7 @@ describe('story 24: aturan ukuran simetris (rubrik ≥ 2.2)', () => {
   });
 });
 
-describe('restart pen-desktop sesudah seri pen.dev', () => {
+describe('pen-desktop restart after the pen.dev series', () => {
   const fake = (o: { active?: string[]; probeFails?: number; restartThrows?: boolean; timeoutMs?: number }) => {
     let t = 0;
     let probes = 0;
@@ -470,7 +470,7 @@ describe('restart pen-desktop sesudah seri pen.dev', () => {
     const deps: PenDesktopRestartDeps = {
       restart: () => {
         calls.push('restart');
-        if (o.restartThrows) throw new Error('izin ditolak');
+        if (o.restartThrows) throw new Error('permission denied');
       },
       isActive: () => (states.length > 1 ? states.shift()! : states[0]!),
       probe: async () => {
@@ -486,25 +486,25 @@ describe('restart pen-desktop sesudah seri pen.dev', () => {
     return { deps, calls };
   };
 
-  it('berhasil: restart → tunggu active → probe MCP berhasil', async () => {
+  it('succeeds: restart → wait for active → the MCP probe succeeds', async () => {
     const { deps, calls } = fake({ active: ['activating', 'activating', 'active'], probeFails: 1 });
     const r = await restartPenDesktopAfterSeries(deps);
-    expect(r).toEqual({ ok: true, ms: 6_000, detail: 'pen-desktop active; MCP pencil menjawab panggilan baca' });
+    expect(r).toEqual({ ok: true, ms: 6_000, detail: 'pen-desktop active; the pencil MCP answered a read call' });
     expect(calls).toEqual(['restart', 'probe', 'probe']);
   });
 
-  it('gagal: batas 120 dtk terlewati atau restart error (tidak throw)', async () => {
+  it('fails: the 120 s limit passed or the restart errored (does not throw)', async () => {
     const t1 = await restartPenDesktopAfterSeries(fake({ active: ['failed'] }).deps);
     expect(t1.ok).toBe(false);
-    expect(t1.detail).toMatch(/batas 120 dtk terlewati: is-active failed/);
+    expect(t1.detail).toMatch(/the 120 s limit passed: is-active failed/);
     expect(t1.ms).toBeGreaterThan(120_000);
     const t2 = await restartPenDesktopAfterSeries(fake({ restartThrows: true }).deps);
-    expect(t2).toMatchObject({ ok: false, detail: expect.stringContaining('izin ditolak') });
+    expect(t2).toMatchObject({ ok: false, detail: expect.stringContaining('permission denied') });
     const t3 = await restartPenDesktopAfterSeries(fake({ probeFails: 1000, timeoutMs: 10_000 }).deps);
-    expect(t3.detail).toMatch(/MCP pencil: not connected/);
+    expect(t3.detail).toMatch(/pencil MCP: not connected/);
   });
 
-  it('(P4) probe MCP menggantung → selesai ≤ batas (+ satu interval) dengan ok:false, tidak throw', async () => {
+  it('(P4) a hanging MCP probe → done within the limit (+ one interval) with ok:false, does not throw', async () => {
     const t0 = Date.now();
     let probes = 0;
     const r = await restartPenDesktopAfterSeries({
@@ -520,33 +520,33 @@ describe('restart pen-desktop sesudah seri pen.dev', () => {
     });
     const took = Date.now() - t0;
     expect(r.ok).toBe(false);
-    expect(r.detail).toMatch(/batas 0 dtk terlewati: is-active active; MCP pencil: probe tidak menjawab/);
+    expect(r.detail).toMatch(/the 0 s limit passed: is-active active; pencil MCP: the probe did not answer/);
     expect(probes).toBeGreaterThanOrEqual(1);
     expect(took).toBeLessThan(150 + 2_000);
   });
 });
 
-describe('langkah restart pen-desktop sesudah seri (practice, efek, round)', () => {
-  it('(P1/P2) ada run pen.dev → restart sekali, hasil ditulis; (P3) dipakai ulang / tanpa run → tanpa restart, hasil tersimpan atau alasan', async () => {
+describe('the pen-desktop restart step after a series (practice, effects, round)', () => {
+  it('(P1/P2) there was a pen.dev run → one restart, result written; (P3) reused / no run → no restart, the stored result or a reason', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'bench-pen-restart-'));
     try {
       const file = join(dir, 'pen-desktop-restart.json');
       let calls = 0;
       const restart = async () => {
         calls++;
-        return { ok: true, ms: 15_000, detail: 'pen-desktop active; MCP pencil menjawab panggilan baca' };
+        return { ok: true, ms: 15_000, detail: 'pen-desktop active; the pencil MCP answered a read call' };
       };
-      expect(await penDesktopRestartStep({ pendevRan: 0, file, restart })).toEqual({ result: 'tidak ada run pen.dev di pemanggilan ini', ran: false });
-      expect(await penDesktopRestartStep({ pendevRan: 2, reusedFrom: 'iterasi 3', file, restart })).toEqual({ result: 'pen.dev dipakai ulang dari iterasi 3', ran: false });
+      expect(await penDesktopRestartStep({ pendevRan: 0, file, restart })).toEqual({ result: 'no pen.dev run in this invocation', ran: false });
+      expect(await penDesktopRestartStep({ pendevRan: 2, reusedFrom: 'iteration 3', file, restart })).toEqual({ result: 'pen.dev reused from iteration 3', ran: false });
       expect(calls).toBe(0);
       const r = await penDesktopRestartStep({ pendevRan: 2, file, restart });
       expect(calls).toBe(1);
-      expect(r).toEqual({ result: { ok: true, ms: 15_000, detail: 'pen-desktop active; MCP pencil menjawab panggilan baca' }, ran: true });
+      expect(r).toEqual({ result: { ok: true, ms: 15_000, detail: 'pen-desktop active; the pencil MCP answered a read call' }, ran: true });
       expect(JSON.parse(readFileSync(file, 'utf8'))).toEqual(r.result);
-      // --resume tanpa run pen.dev baru: hasil pemanggilan sebelumnya dipakai, tanpa restart lagi.
+      // --resume without a new pen.dev run: the result of the earlier invocation is used, no second restart.
       expect(await penDesktopRestartStep({ pendevRan: 0, file, restart })).toEqual({ result: r.result, ran: false });
       writeFileSync(file, '{rusak');
-      expect((await penDesktopRestartStep({ pendevRan: 0, file, restart })).result).toBe('tidak ada run pen.dev di pemanggilan ini');
+      expect((await penDesktopRestartStep({ pendevRan: 0, file, restart })).result).toBe('no pen.dev run in this invocation');
       expect(calls).toBe(1);
     } finally {
       rmSync(dir, { recursive: true, force: true });

@@ -17,18 +17,18 @@ function pngHead(w: number, h: number): Buffer {
 
 describe('assertSafeDestination', () => {
   const runs = '/root/lakar/bench/runs';
-  it('di bawah runs/ dan belum ada → lolos', () => {
+  it('under runs/ and not there yet → passes', () => {
     expect(() => assertSafeDestination(`${runs}/pendev/x/design.pen`, runs, false)).not.toThrow();
   });
-  it('sudah ada → ditolak', () => {
-    expect(() => assertSafeDestination(`${runs}/pendev/x/design.pen`, runs, true)).toThrow(/sudah ada/);
+  it('already exists → rejected', () => {
+    expect(() => assertSafeDestination(`${runs}/pendev/x/design.pen`, runs, true)).toThrow(/already exists/);
   });
-  it('di luar runs/ → ditolak', () => {
+  it('outside runs/ → rejected', () => {
     for (const d of ['/root/lakar/design/x.pen', `${runs}/../x.pen`, runs, '/root/lakar/bench/runs-x/a.pen']) {
-      expect(() => assertSafeDestination(d, runs, false), d).toThrow(/di luar/);
+      expect(() => assertSafeDestination(d, runs, false), d).toThrow(/is outside/);
     }
   });
-  it('copyExclusive tidak menimpa dan tidak menyentuh sumber', () => {
+  it('copyExclusive does not overwrite and does not touch the source', () => {
     const dir = mkdtempSync(join(tmpdir(), 'bench-art-'));
     try {
       const runsDir = join(dir, 'runs');
@@ -39,7 +39,7 @@ describe('assertSafeDestination', () => {
       mkdirSync(runsDir);
       copyExclusive(src, dest, runsDir);
       expect(readFileSync(dest, 'utf8')).toBe('asli');
-      expect(() => copyExclusive(src, dest, runsDir)).toThrow(/sudah ada/);
+      expect(() => copyExclusive(src, dest, runsDir)).toThrow(/already exists/);
       expect(readFileSync(src, 'utf8')).toBe('asli');
     } finally {
       rmSync(dir, { recursive: true, force: true });
@@ -48,14 +48,14 @@ describe('assertSafeDestination', () => {
 });
 
 describe('IHDR PNG', () => {
-  it('membaca lebar/tinggi', () => {
+  it('reads width/height', () => {
     expect(readPngSize(pngHead(1440, 4573))).toEqual({ width: 1440, height: 4573 });
     expect(readPngSize(pngHead(2880, 1800).subarray(0, 24))).toEqual({ width: 2880, height: 1800 });
   });
-  it('menolak bukan PNG', () => {
-    expect(() => readPngSize(Buffer.from('bukan png sama sekali, panjang'))).toThrow();
+  it('rejects anything that is not a PNG', () => {
+    expect(() => readPngSize(Buffer.from('not a png at all, long enough'))).toThrow();
   });
-  it('dari file', () => {
+  it('from a file', () => {
     const dir = mkdtempSync(join(tmpdir(), 'bench-png-'));
     try {
       writeFileSync(join(dir, 'a.png'), pngHead(390, 844));

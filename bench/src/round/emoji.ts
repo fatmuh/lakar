@@ -1,12 +1,12 @@
-// Emoji per run (murni), tiga angka terpisah: (a) di input tool_use agen, (b) temuan LC-01a/LC-01b Lakar, (c) menurut juri.
-// Definisi emoji/glyph dari @lakar/schema: sumber yang sama dengan gerbang LC-01a/LC-01b (packages/check).
+// Emoji per run (pure), three separate numbers: (a) in the agent's tool_use input, (b) Lakar LC-01a/LC-01b findings, (c) according to the judge.
+// The emoji/glyph definitions come from @lakar/schema: the same source as the LC-01a/LC-01b gates (packages/check).
 import { graphemes, isEmojiGrapheme, LC01B_CODEPOINTS, type Finding } from '@lakar/schema';
 import type { TimedLine } from '../stream-metrics.js';
 import { toolEvents } from '../tool-events.js';
 
 export type TextEmojiCount = { emoji: number; glyphs: number; samples: string[] };
 
-/** Emoji dan glyph LC-01b (dihitung terpisah, bukan emoji) di teks. */
+/** Emoji and LC-01b glyphs (counted separately, not emoji) in a text. */
 export function countEmojiInText(text: string): TextEmojiCount {
   let emoji = 0;
   let glyphs = 0;
@@ -27,7 +27,7 @@ function strings(x: unknown, out: string[] = []): string[] {
   return out;
 }
 
-/** (a) emoji di semua nilai string input `tool_use` agen (transkrip). */
+/** (a) emoji in every string value of the agent's `tool_use` input (transcript). */
 export function countAgentEmoji(lines: readonly TimedLine[]): TextEmojiCount {
   const acc: TextEmojiCount = { emoji: 0, glyphs: 0, samples: [] };
   for (const ev of toolEvents(lines)) {
@@ -42,7 +42,7 @@ export function countAgentEmoji(lines: readonly TimedLine[]): TextEmojiCount {
   return acc;
 }
 
-/** (b) temuan LC-01a (emoji) dan LC-01b (glyph) dari layout_check harness. */
+/** (b) LC-01a (emoji) and LC-01b (glyph) findings from the harness layout_check. */
 export function countLintEmoji(findings: readonly Pick<Finding, 'rule'>[]): { lc01a: number; lc01b: number } {
   return { lc01a: findings.filter((f) => f.rule === 'LC-01a').length, lc01b: findings.filter((f) => f.rule === 'LC-01b').length };
 }

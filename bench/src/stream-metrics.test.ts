@@ -39,7 +39,7 @@ const normal = timed([
 ]);
 
 describe('computeMetrics', () => {
-  it('metrik normal: wall = t(result) − t(baris 1), biaya/turns/model/durasi, offset tool', () => {
+  it('normal metrics: wall = t(result) − t(line 1), cost/turns/model/duration, tool offsets', () => {
     const m = computeMetrics(normal, RULES);
     expect(m.status).toBe('success');
     expect(m.wallMs).toBe(25000);
@@ -58,7 +58,7 @@ describe('computeMetrics', () => {
     expect(m.toolSpanMs).toBe(15000);
   });
 
-  it('tanpa result → failed no_result', () => {
+  it('no result → failed no_result', () => {
     const m = computeMetrics(normal.slice(0, 3), RULES);
     expect(m).toMatchObject({ status: 'failed', reason: 'no_result', wallMs: undefined });
   });
@@ -70,7 +70,7 @@ describe('computeMetrics', () => {
     expect(m.reason).toContain('error_max_turns');
   });
 
-  it('timeout atau exit ≠ 0 → failed', () => {
+  it('timeout or exit ≠ 0 → failed', () => {
     expect(computeMetrics(normal, RULES, { exitCode: null, timedOut: true }).reason).toBe('timeout');
     expect(computeMetrics(normal, RULES, { exitCode: 1, timedOut: false }).reason).toBe('exit 1');
   });
@@ -91,7 +91,7 @@ describe('computeMetrics', () => {
     expect(computeMetrics(timed([[1, result()]]), RULES)).toMatchObject({ status: 'invalid', reason: 'no_init' });
   });
 
-  it('server null (juri): wajib mcp_servers=[] dan tools=[]', () => {
+  it('server null (judge): mcp_servers=[] and tools=[] are required', () => {
     const J: InitRules = { server: null, requiredTools: [], forbiddenCwdRoot: '/root/lakar' };
     const ok = init({ mcp_servers: [], tools: [] });
     expect(validateInit(computeMetrics(timed([[1, ok]]), J).init, J)).toEqual([]);
@@ -101,7 +101,7 @@ describe('computeMetrics', () => {
     }
   });
 
-  it('server lakar: init berisi server pencil atau tool Read → invalid', () => {
+  it('server lakar: init with a pencil server or the Read tool → invalid', () => {
     const L: InitRules = { server: 'lakar', requiredTools: ['mcp__lakar__execute'], forbiddenCwdRoot: '/root/lakar' };
     const good = init({ mcp_servers: [{ name: 'lakar', status: 'connected' }], tools: ['mcp__lakar__execute', 'mcp__lakar__open_doc'] });
     expect(computeMetrics(timed([[1, good], [2, result()]]), L).status).toBe('success');
@@ -114,11 +114,11 @@ describe('computeMetrics', () => {
     }
   });
 
-  it('cwd mirip tapi di luar root tetap sah', () => {
+  it('a similar cwd outside the root is still valid', () => {
     expect(validateInit(computeMetrics(timed([[1, init({ cwd: '/root/lakar-x' })]]), RULES).init, RULES)).toEqual([]);
   });
 
-  it('baris non-JSON disimpan dan diabaikan', () => {
+  it('non-JSON lines are stored and ignored', () => {
     const lines: TimedLine[] = [{ t: 500, line: 'Warning: something on stdout' }, ...normal, { t: 30000, line: '{rusak' }];
     const m = computeMetrics(lines, RULES);
     expect(m.status).toBe('success');

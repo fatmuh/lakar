@@ -17,7 +17,7 @@ const use = (id: string, name: string, input: unknown) => toolUseEvent(id, `mcp_
 const res = (id: string, is_error = false, text = 'ok') => toolResultEvent(id, [{ type: 'text', text }], is_error);
 
 describe('findCommittedSlug', () => {
-  it('open_doc terakhir yang diikuti execute sukses', () => {
+  it('the last open_doc followed by a successful execute', () => {
     const lines = L([
       use('1', 'open_doc', { slug: 'coba' }),
       res('1'),
@@ -27,34 +27,34 @@ describe('findCommittedSlug', () => {
       res('3', true, 'EXEC_ERROR'),
       use('4', 'execute', { code: 'y' }),
       res('4'),
-      use('5', 'open_doc', { slug: 'lain' }),
+      use('5', 'open_doc', { slug: 'other' }),
       res('5'),
       use('6', 'execute', { code: 'z' }),
       res('6', true),
     ]);
-    expect(findCommittedSlug(lines)).toEqual({ slug: 'kasku-landing', opened: ['coba', 'kasku-landing', 'lain'] });
+    expect(findCommittedSlug(lines)).toEqual({ slug: 'kasku-landing', opened: ['coba', 'kasku-landing', 'other'] });
   });
 
-  it('open_doc gagal tidak dihitung; tanpa execute sukses → tanpa slug', () => {
+  it('a failed open_doc does not count; no successful execute → no slug', () => {
     expect(findCommittedSlug(L([use('1', 'open_doc', { slug: 'x' }), res('1', true), use('2', 'execute', {}), res('2')])).slug).toBeUndefined();
     expect(findCommittedSlug(L([use('1', 'open_doc', { slug: 'x' }), res('1')])).slug).toBeUndefined();
   });
 });
 
-describe('preflight dan ukuran board', () => {
-  it('versi, pool, .mcp.json', () => {
+describe('preflight and board size', () => {
+  it('version, pool, .mcp.json', () => {
     expect(lakarPreflightProblems({ version: LAKAR_VERSION, pool: { size: 2, ready: 1, recreated: 0 } }, ['lakar'])).toEqual([]);
     expect(lakarPreflightProblems({ version: '9.9.9', pool: { size: 2, ready: 0, recreated: 0 } }, ['lakar', 'pencil'])).toHaveLength(3);
-    expect(lakarPreflightProblems(undefined, ['lakar'])).toEqual(['GET /status gagal']);
+    expect(lakarPreflightProblems(undefined, ['lakar'])).toEqual(['GET /status failed']);
   });
 
-  it('A lebar 1440; B 390×844', () => {
+  it('A width 1440; B 390×844', () => {
     expect(boardSizeProblems('A', [{ id: 'a', width: 1440, height: 5000 }])).toEqual([]);
     expect(boardSizeProblems('A', [{ id: 'a', width: 1280, height: 5000 }])).toHaveLength(1);
     expect(boardSizeProblems('B', [{ id: 'b', width: 390, height: 844 }, { id: 'c', width: 390, height: 844 }])).toEqual([]);
     expect(boardSizeProblems('B', [{ id: 'b', width: 390, height: 900 }])).toEqual(['board b 390×900 ≠ 390×844']);
-    expect(boardSizeProblems('B', [])).toEqual(['tidak ada board']);
-    // Spesifikasi eksplisit (prompt latihan): tinggi null = bebas; prompt tanpa spesifikasi hanya cek ada board.
+    expect(boardSizeProblems('B', [])).toEqual(['no boards']);
+    // Explicit spec (practice prompts): height null = free; a prompt without a spec only checks that there is a board.
     expect(boardSizeProblemsFor({ width: 1440, height: 900 }, [{ id: 'd', width: 1440, height: 1024 }])).toEqual(['board d 1440×1024 ≠ 1440×900']);
     expect(boardSizeProblemsFor({ width: 1440, height: null }, [{ id: 'l', width: 1440, height: 7000 }])).toEqual([]);
     expect(boardSizeProblemsFor({ width: 390, height: 844 }, [{ id: 'm', width: 375, height: 844 }])).toEqual(['board m 375×844 ≠ 390×844']);
@@ -62,7 +62,7 @@ describe('preflight dan ukuran board', () => {
     expect(boardSizeProblems('P1', [{ id: 'x', width: 1, height: 1 }])).toEqual([]);
   });
 
-  it('C 1440×1024 dan E 1440×900 persis; D 390 × ≥ 844 apa pun versi rubrik', () => {
+  it('C 1440×1024 and E 1440×900 exact; D 390 × ≥ 844 whatever the rubric version', () => {
     const b = (id: string, width: number, height: number) => ({ id, width, height });
     for (const rule of ['exact', 'mobile-min-height'] as const) {
       expect(boardSizeProblems('C', [b('c', 1440, 1024)], rule)).toEqual([]);
@@ -73,32 +73,32 @@ describe('preflight dan ukuran board', () => {
       expect(boardSizeProblems('D', [b('d', 390, 844), b('d2', 390, 1200)], rule)).toEqual([]);
       expect(boardSizeProblems('D', [b('d', 390, 800)], rule)).toEqual(['board d 390×800 ≠ 390×≥844']);
       expect(boardSizeProblems('D', [b('d', 400, 900)], rule)).toEqual(['board d 400×900 ≠ 390×≥844']);
-      expect(boardSizeProblems('D', [], rule)).toEqual(['tidak ada board']);
+      expect(boardSizeProblems('D', [], rule)).toEqual(['no boards']);
     }
-    // B tetap mengikuti versi rubrik (persis < 2.2).
+    // B still follows the rubric version (exact < 2.2).
     expect(boardSizeProblems('B', [b('b', 390, 1600)], 'exact')).toEqual(['board b 390×1600 ≠ 390×844']);
     expect(boardSizeProblems('B', [b('b', 390, 1600)], 'mobile-min-height')).toEqual([]);
   });
 
-  it('rubrik v2.3 (golden B1 lebar 390 × tinggi ≥ 844; D2 satu board panjang): aturan ukuran konsisten', () => {
+  it('rubric v2.3 (golden B1 width 390 × height ≥ 844; D2 one long board): consistent size rules', () => {
     const b = (id: string, width: number, height: number) => ({ id, width, height });
     const rule = sizeRuleFor('2.3');
     expect(rule).toBe('mobile-min-height');
     expect(sizeRuleFor('2.2')).toBe(rule);
     for (const p of ['B', 'D']) {
-      // Satu board 390 × ≥ 844 sah (tinggi mengikuti konten); lebih pendek atau lebar lain gagal.
+      // One board of 390 × ≥ 844 is valid (the height follows the content); shorter or another width fails.
       expect(boardSizeProblems(p, [b('m', 390, 844)], rule), p).toEqual([]);
       expect(boardSizeProblems(p, [b('m', 390, 1720)], rule), p).toEqual([]);
       expect(boardSizeProblems(p, [b('m', 390, 843)], rule), p).toEqual([`board m 390×843 ≠ 390×≥844`]);
       expect(boardSizeProblems(p, [b('m', 375, 1200)], rule), p).toEqual([`board m 375×1200 ≠ 390×≥844`]);
     }
-    // C/E (app) tetap persis di v2.3.
+    // C/E (app) stay exact in v2.3.
     expect(boardSizeProblems('C', [b('c', 1440, 1200)], rule)).toEqual(['board c 1440×1200 ≠ 1440×1024']);
     expect(boardSizeProblems('E', [b('e', 1440, 1200)], rule)).toEqual(['board e 1440×1200 ≠ 1440×900']);
   });
 });
 
-// ---------- runLakar dengan lakard palsu + claude palsu ----------
+// ---------- runLakar with a fake lakard + a fake claude ----------
 
 type Fake = { server: Server; url: string; calls: { path: string; body: any; session: string | undefined }[]; status: any };
 
@@ -171,14 +171,14 @@ describe('runLakar (lakard + claude palsu)', () => {
     const runs = join(root, 'runs');
     mkdirSync(runs);
     const claude = fakeClaude(root, slug);
-    // Dokumen "dibuat agen" selama run: ditulis sebelum runLakar bila tidak lama (claude palsu tidak menulis file).
+    // The document the "agent made" during the run: written before runLakar when it is not an old one (the fake claude writes no files).
     return { dataDir, mcp, runs, claude };
   };
 
-  it('sukses: slug baru, sesi harness ber-version, layout-check, export skala 1, IHDR = ukuran board, salinan eksklusif', async () => {
+  it('success: new slug, versioned harness session, layout-check, export at scale 1, IHDR = board size, exclusive copies', async () => {
     const s = await setup('gerak-beranda', false);
     const outDir = join(s.runs, 'B-lakar');
-    // Simulasikan dokumen baru yang muncul setelah snapshot: tulis lewat hook status kedua.
+    // Simulate a new document that appears after the snapshot: write it through the second status hook.
     let n = 0;
     const client = new LakardClient(fake!.url);
     const orig = client.status.bind(client);
@@ -222,7 +222,7 @@ describe('runLakar (lakard + claude palsu)', () => {
     expect(rec.lakar.daemonBefore?.pid).toBe(42);
   });
 
-  it('dokumen lama: slug sudah ada di snapshot → invalid, tanpa /docs/open', async () => {
+  it('old document: the slug is already in the snapshot → invalid, no /docs/open', async () => {
     const s = await setup('rodaku-landing', true);
     const rec = await runLakar({
       runId: 't-A',
@@ -242,7 +242,7 @@ describe('runLakar (lakard + claude palsu)', () => {
     expect(fake!.calls.some((c) => c.path === '/docs/open')).toBe(false);
   });
 
-  it('A6 pencatatan seketika: open_doc di stream → lakar-docs.jsonl walau proses mati tanpa result/run.json', async () => {
+  it('A6 immediate log: open_doc in the stream → lakar-docs.jsonl even when the process dies without a result/run.json', async () => {
     const s = await setup('x-resep', false);
     const outDir = join(s.runs, 'P3-lakar');
     const dying = join(root, 'dying-claude.mjs');
@@ -272,9 +272,9 @@ describe('runLakar (lakard + claude palsu)', () => {
     expect(typeof log[0].t).toBe('number');
   });
 
-  it('preflight gagal (versi beda) → aborted tanpa claude', async () => {
+  it('preflight fails (different version) → aborted without claude', async () => {
     const s = await setup('x', false);
-    fake!.status.version = '0.0.0-lain';
+    fake!.status.version = '0.0.0-other';
     const outDir = join(s.runs, 'A-lakar');
     const rec = await runLakar({ runId: 't', prompt: 'p', promptId: 'A', outDir, config: protocol.config, client: new LakardClient(fake!.url), command: '/bin/false', mcpConfig: s.mcp, runsRoot: s.runs });
     expect(rec.status).toBe('aborted');
@@ -282,7 +282,7 @@ describe('runLakar (lakard + claude palsu)', () => {
     expect(existsSync(join(outDir, 'stream.jsonl'))).toBe(false);
   });
 
-  it('snapshotLakarDocs: hanya *.lakar.json', () => {
+  it('snapshotLakarDocs: only *.lakar.json', () => {
     const d = join(root, 'docs');
     mkdirSync(d);
     writeFileSync(join(d, 'a.lakar.json'), '{}');
@@ -291,8 +291,8 @@ describe('runLakar (lakard + claude palsu)', () => {
   });
 });
 
-describe('arsip dokumen bench lama (slug bentrok)', () => {
-  it('slug dari run Lakar putaran lain (slug + opened, termasuk .prev); putaran ini dan dokumen non-bench tidak disentuh', async () => {
+describe('archive of old bench documents (clashing slugs)', () => {
+  it('slugs from Lakar runs of other rounds (slug + opened, including .prev); this round and non-bench documents are not touched', async () => {
     const { applyLakarArchive, benchLakarSlugs, planLakarArchive } = await import('./archive.js');
     const root = mkdtempSync(join(tmpdir(), 'lakar-archive-'));
     try {
@@ -303,41 +303,41 @@ describe('arsip dokumen bench lama (slug bentrok)', () => {
       };
       put('uji-1/A-lakar', { slug: 'kasku-landing', opened: ['kasku-landing'] });
       put('uji-1/B-lakar.prev-20261118T000000Z', { slug: undefined, opened: ['gerak-coba'] });
-      put('uji-1/A-pendev', { slug: 'bukan-lakar' });
+      put('uji-1/A-pendev', { slug: 'not-lakar' });
       put('uji-2/B-lakar', { slug: 'gerak-beranda', opened: ['gerak-beranda', '../jahat'] });
-      put('1/A-lakar', { slug: 'putaran-ini' });
+      put('1/A-lakar', { slug: 'this-round' });
       expect(benchLakarSlugs(rounds, '1')).toEqual(['gerak-beranda', 'gerak-coba', 'kasku-landing']);
-      // Multi-root: latihan (runs/practice/<iter>) ikut; yang dikecualikan hanya dir <root>/<id> yang sedang berjalan.
+      // Multiple roots: practice (runs/practice/<iter>) is included; only the <root>/<id> dir in progress is excluded.
       const practice = join(root, 'practice');
       mkdirSync(join(practice, '1', 'P1-lakar'), { recursive: true });
-      writeFileSync(join(practice, '1', 'P1-lakar', 'run.json'), JSON.stringify({ lakar: { slug: 'latihan-satu', opened: ['latihan-satu'] } }));
+      writeFileSync(join(practice, '1', 'P1-lakar', 'run.json'), JSON.stringify({ lakar: { slug: 'practice-one', opened: ['practice-one'] } }));
       mkdirSync(join(practice, '2', 'P2-lakar'), { recursive: true });
-      writeFileSync(join(practice, '2', 'P2-lakar', 'run.json'), JSON.stringify({ lakar: { slug: 'latihan-dua' } }));
-      expect(benchLakarSlugs([rounds, practice], { root: rounds, id: '1' })).toEqual(['gerak-beranda', 'gerak-coba', 'kasku-landing', 'latihan-dua', 'latihan-satu']);
-      expect(benchLakarSlugs([rounds, practice], { root: practice, id: '2' })).toEqual(['gerak-beranda', 'gerak-coba', 'kasku-landing', 'latihan-satu', 'putaran-ini']);
+      writeFileSync(join(practice, '2', 'P2-lakar', 'run.json'), JSON.stringify({ lakar: { slug: 'practice-two' } }));
+      expect(benchLakarSlugs([rounds, practice], { root: rounds, id: '1' })).toEqual(['gerak-beranda', 'gerak-coba', 'kasku-landing', 'practice-one', 'practice-two']);
+      expect(benchLakarSlugs([rounds, practice], { root: practice, id: '2' })).toEqual(['gerak-beranda', 'gerak-coba', 'kasku-landing', 'practice-one', 'this-round']);
 
       const data = join(root, 'data');
       mkdirSync(join(data, 'docs'), { recursive: true });
       mkdirSync(join(data, 'exports', 'kasku-landing'), { recursive: true });
       for (const f of ['kasku-landing.lakar.json', 'kasku-landing.history.jsonl', 'gerak-beranda.lakar.json', 'milik-adam.lakar.json']) writeFileSync(join(data, 'docs', f), '{}');
-      const dest = join(root, 'arsip', '1-x');
+      const dest = join(root, 'archive', '1-x');
       const plan = planLakarArchive(data, benchLakarSlugs(rounds, '1'), dest);
       expect(plan.map((x) => x.from.slice(data.length + 1))).toEqual(['docs/gerak-beranda.lakar.json', 'docs/kasku-landing.lakar.json', 'docs/kasku-landing.history.jsonl', 'exports/kasku-landing']);
       applyLakarArchive(plan);
       expect(snapshotLakarDocs(join(data, 'docs')).map((d) => d.name)).toEqual(['milik-adam.lakar.json']);
       expect(existsSync(join(dest, 'docs', 'kasku-landing.history.jsonl'))).toBe(true);
       expect(existsSync(join(dest, 'exports', 'kasku-landing'))).toBe(true);
-      // Tujuan sudah ada → error sebelum apa pun dipindah.
+      // The target already exists → error before anything is moved.
       writeFileSync(join(data, 'docs', 'kasku-landing.lakar.json'), '{}');
       writeFileSync(join(data, 'docs', 'gerak-beranda.lakar.json'), '{}');
-      expect(() => applyLakarArchive(planLakarArchive(data, ['gerak-beranda', 'kasku-landing'], dest))).toThrow(/sudah ada/);
+      expect(() => applyLakarArchive(planLakarArchive(data, ['gerak-beranda', 'kasku-landing'], dest))).toThrow(/already exists/);
       expect(existsSync(join(data, 'docs', 'gerak-beranda.lakar.json'))).toBe(true);
     } finally {
       rmSync(root, { recursive: true, force: true });
     }
   });
 
-  // Dir run terhenti: docs-before.json (+ stream.jsonl / lakar-docs.jsonl), tanpa run.json.
+  // An interrupted run dir: docs-before.json (+ stream.jsonl / lakar-docs.jsonl), without run.json.
   const stalled = (dir: string, before: string[], opts: { stream?: unknown[]; log?: string[]; rawStream?: string }) => {
     mkdirSync(dir, { recursive: true });
     writeFileSync(join(dir, 'docs-before.json'), JSON.stringify(before.map((s) => ({ name: `${s}.lakar.json`, size: 2, mtimeMs: 0 }))));
@@ -345,59 +345,59 @@ describe('arsip dokumen bench lama (slug bentrok)', () => {
     if (opts.log) writeFileSync(join(dir, 'lakar-docs.jsonl'), `${opts.log.join('\n')}\n`);
   };
 
-  it('A1–A5: run terhenti diidentifikasi dari jejak sesinya; docs-before tidak pernah diatribusikan; dry-run tidak mengubah dataDir', async () => {
+  it('A1–A5: an interrupted run is identified from its session traces; docs-before is never attributed; a dry-run does not change dataDir', async () => {
     const { benchLakarSlugs, benchLakarSources, describeLakarArchive, planLakarArchive } = await import('./archive.js');
     const root = mkdtempSync(join(tmpdir(), 'lakar-archive-stalled-'));
     try {
       const practice = join(root, 'practice');
       const rounds = join(root, 'rounds');
       mkdirSync(rounds, { recursive: true });
-      // A1: run terhenti (stream: tool_use open_doc tanpa result), slug tidak ada di docs-before.
+      // A1: interrupted run (stream: open_doc tool_use without a result), slug not in docs-before.
       stalled(join(practice, '4', 'P3-lakar'), ['milik-adam'], { stream: [use('1', 'open_doc', { slug: 'x-resep' }), { type: 'system', subtype: 'init' }] });
-      // A2: catatan langsung; stream terpotong; baris rusak dilewati.
+      // A2: immediate log; stream cut off; broken lines are skipped.
       stalled(join(practice, '5', 'P1-lakar'), [], { rawStream: '{"type":"assistant","message":{"content":[{"type":"tool_use","id":"1","name":"mcp__lakar__open_doc","inp', log: ['{"t":1,"slug":"y"}', '{"t":2,"slu', '{"t":3,"slug":"../jahat"}'] });
-      // A3: dokumen non-bench: ada di docs-before run terhenti; dir terhenti tanpa docs-before; dir non-Lakar.
+      // A3: non-bench documents: in the docs-before of an interrupted run; an interrupted dir without docs-before; a non-Lakar dir.
       stalled(join(practice, '5', 'P2-lakar'), ['milik-adam'], { stream: [use('1', 'open_doc', { slug: 'milik-adam' })] });
       mkdirSync(join(practice, '5', 'P3-lakar'), { recursive: true });
       writeFileSync(join(practice, '5', 'P3-lakar', 'stream.jsonl'), JSON.stringify(use('1', 'open_doc', { slug: 'milik-adam' })));
       stalled(join(practice, '5', 'P1-pendev'), [], { stream: [use('1', 'open_doc', { slug: 'milik-adam' })] });
-      // A4: run selesai dengan slug yang ada di docs-before run itu (invalid "dokumen lama") → tidak diatribusikan.
+      // A4: a finished run with a slug that is in that run's docs-before (invalid "dokumen lama") → not attributed.
       const done = join(practice, '6', 'P3-lakar');
       stalled(done, ['z'], {});
       writeFileSync(join(done, 'run.json'), JSON.stringify({ status: 'invalid', lakar: { slug: 'z', opened: ['z', 'w'] } }));
-      // Run selesai tetapi slug hanya di catatan seketika (mis. timeout sebelum result open_doc) → ikut.
+      // A finished run whose slug is only in the immediate log (e.g. timeout before the open_doc result) → included.
       const late = join(practice, '6', 'P4-lakar');
       stalled(late, [], { log: ['{"t":1,"slug":"v-telat"}'] });
       writeFileSync(join(late, 'run.json'), JSON.stringify({ status: 'failed', lakar: { slug: undefined, opened: [] } }));
-      // Iterasi berjalan (7): run selesai dilewati, run terhenti ikut.
+      // Iteration in progress (7): finished runs are skipped, interrupted runs are included.
       mkdirSync(join(practice, '7', 'P1-lakar'), { recursive: true });
-      writeFileSync(join(practice, '7', 'P1-lakar', 'run.json'), JSON.stringify({ lakar: { slug: 'putaran-ini' } }));
-      stalled(join(practice, '7', 'P2-lakar'), [], { log: ['{"t":1,"slug":"terhenti-di-sini"}'] });
+      writeFileSync(join(practice, '7', 'P1-lakar', 'run.json'), JSON.stringify({ lakar: { slug: 'this-round' } }));
+      stalled(join(practice, '7', 'P2-lakar'), [], { log: ['{"t":1,"slug":"stopped-here"}'] });
 
       const ex = { root: practice, id: '7' };
       expect(benchLakarSources([rounds, practice], ex)).toEqual([
-        { slug: 'terhenti-di-sini', run: 'practice/7/P2-lakar', terhenti: true },
+        { slug: 'stopped-here', run: 'practice/7/P2-lakar', terhenti: true },
         { slug: 'v-telat', run: 'practice/6/P4-lakar', terhenti: false },
         { slug: 'w', run: 'practice/6/P3-lakar', terhenti: false },
         { slug: 'x-resep', run: 'practice/4/P3-lakar', terhenti: true },
         { slug: 'y', run: 'practice/5/P1-lakar', terhenti: true },
       ]);
-      expect(benchLakarSlugs([rounds, practice], ex)).toEqual(['terhenti-di-sini', 'v-telat', 'w', 'x-resep', 'y']);
-      // A4: z dibuat run lain → tetap diarsip (diatribusikan ke run itu saja).
+      expect(benchLakarSlugs([rounds, practice], ex)).toEqual(['stopped-here', 'v-telat', 'w', 'x-resep', 'y']);
+      // A4: z was made by another run → still archived (attributed to that run only).
       stalled(join(rounds, 'uji-1', 'B-lakar'), [], { stream: [use('1', 'open_doc', { slug: 'z' })] });
       expect(benchLakarSources([rounds, practice], ex).filter((x) => x.slug === 'z')).toEqual([{ slug: 'z', run: 'rounds/uji-1/B-lakar', terhenti: true }]);
 
-      // A5: rencana (dry-run) tidak mengubah dataDir; teks menyebut slug dan run terhenti asalnya.
+      // A5: the plan (dry-run) does not change dataDir; the text names the slug and the interrupted run it came from.
       const data = join(root, 'data');
       mkdirSync(join(data, 'docs'), { recursive: true });
       for (const f of ['x-resep.lakar.json', 'milik-adam.lakar.json', 'z.lakar.json']) writeFileSync(join(data, 'docs', f), '{}');
       const sources = benchLakarSources([rounds, practice], ex);
-      const plan = planLakarArchive(data, [...new Set(sources.map((x) => x.slug))], join(root, 'arsip'));
+      const plan = planLakarArchive(data, [...new Set(sources.map((x) => x.slug))], join(root, 'archive'));
       expect(plan.map((x) => x.slug)).toEqual(['x-resep', 'z']);
-      expect(describeLakarArchive(data, plan, sources)).toBe('docs/x-resep.lakar.json ← practice/4/P3-lakar (terhenti), docs/z.lakar.json ← rounds/uji-1/B-lakar (terhenti)');
+      expect(describeLakarArchive(data, plan, sources)).toBe('docs/x-resep.lakar.json ← practice/4/P3-lakar (interrupted), docs/z.lakar.json ← rounds/uji-1/B-lakar (interrupted)');
       expect(describeLakarArchive(data, [], sources)).toBe('-');
       expect(snapshotLakarDocs(join(data, 'docs')).map((d) => d.name)).toEqual(['milik-adam.lakar.json', 'x-resep.lakar.json', 'z.lakar.json']);
-      expect(existsSync(join(root, 'arsip'))).toBe(false);
+      expect(existsSync(join(root, 'archive'))).toBe(false);
     } finally {
       rmSync(root, { recursive: true, force: true });
     }
