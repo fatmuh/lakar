@@ -1,6 +1,7 @@
 // Paste SVG/HTML di viewer (epic paste-vektor story 3–4; desain G0vf1/nE6dL dan rkIyP/GXHxW, Toast r69qO, Paste Report
 // w2am0). Murni, tanpa DOM dan tanpa IO: deteksi isi clipboard, target parent dari seleksi, dan teks toast/report dari
 // laporan importer daemon (AD-15; importer tidak ada di viewer).
+import { readCapture } from '@lakar/codegen/capture';
 import { customIconNames, type LakarDocument } from '@lakar/schema';
 import { containsPoint, type GeoNode, type Point } from './gesture.js';
 
@@ -8,7 +9,7 @@ import { containsPoint, type GeoNode, type Point } from './gesture.js';
 export type PasteDropKind = 'element' | 'attribute' | 'value' | 'request' | 'property' | 'font' | 'layout';
 export type PasteDrop = { kind: PasteDropKind; name: string; count: number; reason?: string };
 export type SvgPasteReport = { kind: 'svg'; paths: number; kept: string[]; dropped: PasteDrop[] };
-export type HtmlPasteReport = { kind: 'html'; layers: number; autoLayout: number; texts: number; images: number; vectors: number; dropped: PasteDrop[] };
+export type HtmlPasteReport = { kind: 'html'; layers: number; autoLayout: number; texts: number; images: number; vectors: number; dropped: PasteDrop[]; /** Dari ekstensi Lakar Capture, bukan kode HTML. */ source?: 'capture' };
 export type ToolPasteReport = { kind: 'figma' | 'pen' | 'lakar'; layers: number; autoLayout: number; texts: number; images?: number; vectors?: number; dropped: PasteDrop[] };
 export type ImagePasteReport = { kind: 'image'; layers: number; images: number; dropped: PasteDrop[] };
 export type PasteReport = SvgPasteReport | HtmlPasteReport | ToolPasteReport | ImagePasteReport;
@@ -132,7 +133,10 @@ export function clipboardPaste<F extends { type: string; name: string }>(input: 
   html: string | undefined;
   /** Base64 buffer dari MIME kustom (application/x-figma-design, dst.) bila viewer membacanya. */
   toolBuffer?: string | undefined;
-}): { file: F; name: string | undefined } | { images: readonly F[] } | { text: string } | { html: string } | { figma: string } | { pen: string } | { lakar: string } | undefined {
+}): { file: F; name: string | undefined } | { images: readonly F[] } | { text: string } | { html: string } | { figma: string } | { pen: string } | { lakar: string } | { capture: string; page: boolean } | undefined {
+  // Ekstensi Lakar Capture: `text/html` berisi penandanya; `text/plain` hanya petunjuk untuk aplikasi lain.
+  const capture = readCapture(input.html);
+  if (capture) return { capture: capture.payload, page: capture.mode === 'page' };
   if (input.toolBuffer) return { figma: input.toolBuffer };
   const svg = clipboardSvg(input);
   if (svg) return svg;
@@ -305,7 +309,7 @@ export const pasteTitle = (r: PasteReport): string =>
         : `Pasted ${plural(r.layers, 'image')}`
       : r.kind === 'lakar'
         ? `Pasted ${plural(r.layers, 'layer')}`
-        : `Pasted ${plural(r.layers, 'layer')} from ${r.kind === 'html' ? 'HTML' : r.kind === 'figma' ? 'Figma' : 'a design tool'}`;
+        : `Pasted ${plural(r.layers, 'layer')} from ${r.kind === 'html' ? (r.source === 'capture' ? 'your browser' : 'HTML') : r.kind === 'figma' ? 'Figma' : 'a design tool'}`;
 
 const dropName = (d: PasteReport['dropped'][number]) => (d.kind === 'value' ? `${d.name} value` : d.name);
 /** Maks nama yang disebut di toast; sisanya diringkas menjadi "N more". */
@@ -339,12 +343,16 @@ export type PasteReportItem = { icon: 'code' | 'paintbrush' | 'imageOff' | 'type
 
 /** Nama laporan snapshot terpotong (daemon `paste/html.ts` TRUNCATED_NAME). */
 const TRUNCATED_NAME = 'elements beyond the import limit';
+/** Nama laporan karakter di luar font Lakar (daemon `paste/capture.ts`). */
+const OTHER_LETTERS = 'letters outside Latin';
+const SYMBOLS = 'symbols and emoji';
 /** Alasan pembuangan per jenis (laporan HTML). */
 const SCRIPT_WHY = 'Scripts never run and are not stored';
 const REQUEST_PLURAL: Record<string, string> = { 'external image': 'external images', 'external stylesheet': 'external stylesheets', 'external font': 'external fonts', 'network request': 'network requests' };
 
 /** Baris "Not imported" laporan HTML: elemen/permintaan/font per baris; properti, nilai, dan layout digabung satu baris. */
 function htmlItems(r: HtmlPasteReport): PasteReportItem[] {
+  const captured = r.source === 'capture';
   const out: PasteReportItem[] = [];
   const grouped = new Map<string, PasteReportItem>();
   const group = (key: string, name: string, why: string) => {
@@ -359,16 +367,24 @@ function htmlItems(r: HtmlPasteReport): PasteReportItem[] {
   for (const d of r.dropped) {
     switch (d.kind) {
       case 'element':
-        if (d.name === TRUNCATED_NAME) out.push({ icon: 'code', what: 'Elements beyond the import limit', why: 'Too many elements — paste a smaller snippet' });
+        if (d.name === TRUNCATED_NAME) out.push({ icon: 'code', what: 'Elements beyond the import limit', why: captured ? 'Too many elements. Capture one part of the page instead' : 'Too many elements — paste a smaller snippet' });
         else out.push({ icon: 'code', what: d.count > 1 ? `${d.count} × ${d.name}` : d.name, why: d.name === '<script>' ? SCRIPT_WHY : 'No matching Lakar layer' });
         break;
       case 'attribute':
         out.push({ icon: 'code', what: d.count > 1 ? `${d.count} × ${d.name}` : d.name, why: /^on/i.test(d.name) ? SCRIPT_WHY : 'No matching Lakar property' });
         break;
       case 'request':
-        out.push({ icon: 'imageOff', what: `${d.count} ${d.count === 1 ? d.name : (REQUEST_PLURAL[d.name] ?? d.name)}`, why: 'Network is blocked while importing' });
+        out.push({ icon: 'imageOff', what: `${d.count} ${d.count === 1 ? d.name : (REQUEST_PLURAL[d.name] ?? d.name)}`, why: captured ? 'The site blocks reading it. Allow images from other sites in the extension’s options' : 'Network is blocked while importing' });
         break;
       case 'font':
+        if (d.name === OTHER_LETTERS) {
+          out.push({ icon: 'type', what: `${d.count} ${d.count === 1 ? 'letter' : 'letters'} outside Latin`, why: 'Kept, but the board can’t be exported as an image until they are removed' });
+          break;
+        }
+        if (d.name === SYMBOLS) {
+          out.push({ icon: 'type', what: `${d.count} ${d.count === 1 ? 'symbol' : 'symbols'} or emoji`, why: 'Not in Lakar’s fonts' });
+          break;
+        }
         out.push({ icon: 'type', what: `font “${d.name}”`, why: 'Not installed — replaced with Inter' });
         break;
       case 'property':
@@ -428,3 +444,12 @@ export function envelopeIds(content: string): Set<string> {
   }
 }
 
+/** Isi dan jenis route paste untuk pilihan teks clipboard (selain file dan gambar). */
+export function pickPaste(pick: Exclude<NonNullable<ReturnType<typeof clipboardPaste>>, { file: unknown } | { images: unknown }>): { content: string; kind: 'svg' | 'html' | 'figma' | 'pen' | 'lakar' | 'capture'; page?: true } {
+  if ('capture' in pick) return { content: pick.capture, kind: 'capture', ...(pick.page ? { page: true as const } : {}) };
+  if ('lakar' in pick) return { content: pick.lakar, kind: 'lakar' };
+  if ('pen' in pick) return { content: pick.pen, kind: 'pen' };
+  if ('figma' in pick) return { content: pick.figma, kind: 'figma' };
+  if ('html' in pick) return { content: pick.html, kind: 'html' };
+  return { content: pick.text, kind: 'svg' };
+}

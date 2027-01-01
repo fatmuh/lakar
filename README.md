@@ -5,6 +5,7 @@ JSON bertipe (`.lakar.json`) yang bisa dirender, diedit, dan dibagikan.
 
 - **Agen** mendesain lewat server MCP `lakar` → daemon `lakard` (loopback `127.0.0.1:7466`).
 - **Viewer** web (`/app/`) untuk melihat dan mengedit hasilnya langsung.
+- **Lakar Capture** (`packages/viewer/extension`): ekstensi Chromium untuk menyalin halaman web ke Lakar sebagai layer.
 - **Desktop** app Tauri dengan `lakard` sebagai sidecar.
 - **Cloud** (share links, akun, multiplayer rooms) ada di repo privat
   [`lakar-cloud`](https://github.com/fatmuh/lakar-cloud) — self-host tetap bisa jalan

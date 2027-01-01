@@ -344,6 +344,14 @@ export function registerViewerRoutes(app: FastifyInstance, { docs, store, sessio
 
   // Viewer statis. `/app` → `/app/` supaya path relatif aset benar. Mode --headless tidak menyajikannya.
   if (serveStatic) {
+    // Ekstensi Lakar Capture. Di luar `/app/*` supaya alamat unduhannya di web client tidak berulang (app.<domain>/app/…).
+    app.get('/viewer/lakar-capture.zip', async (_req, reply) => {
+      const body = await readFile(resolve(root, 'lakar-capture.zip')).catch((e: unknown) => {
+        if (isEnoent(e)) throw notFound('ekstensi Lakar Capture belum dibangun', 'jalankan pnpm build');
+        throw e;
+      });
+      return reply.type('application/zip').header('cache-control', 'no-cache').header('content-disposition', 'attachment; filename="lakar-capture.zip"').header('x-content-type-options', 'nosniff').send(body);
+    });
     app.get('/app', async (_req, reply) => reply.redirect('/app/', 302));
     app.get<{ Params: { '*': string } }>('/app/*', async (req, reply) => {
       const rel = req.params['*'] || 'index.html';

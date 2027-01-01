@@ -12,6 +12,14 @@
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
     },
+    "./html-snapshot": {
+      "types": "./dist/html-snapshot.d.ts",
+      "default": "./dist/html-snapshot.js"
+    },
+    "./capture": {
+      "types": "./dist/capture.d.ts",
+      "default": "./dist/capture.js"
+    },
     "./prototype": {
       "types": "./dist/prototype/index.d.ts",
       "default": "./dist/prototype/index.js"

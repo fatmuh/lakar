@@ -28,9 +28,9 @@ import {
   textAlignFromCss,
   textShadowsFromCss,
 } from '@lakar/render';
-import { GRID_TRACKS_MAX, HTML_TAGS } from '@lakar/schema';
+import { GRID_TRACKS_MAX, HTML_TAGS, TEXT_DECORATIONS } from '@lakar/schema';
 import { rasterType } from '../assets.js';
-import type { HtmlSnapshot, SnapBox, SnapElement, SnapNode, SnapStyle, SnapText } from './html-page.js';
+import type { HtmlSnapshot, SnapBox, SnapElement, SnapNode, SnapRun, SnapStyle, SnapText } from './html-page.js';
 import { PASTE_NAME_MAX, SvgImportError, importSvg } from './svg.js';
 
 /** Node hasil impor (NodeInput + `children`), di-commit sebagai op `add` berantai oleh `paste.ts`. */
@@ -39,12 +39,14 @@ export type ImportedNode = { type: string; name: string; children?: ImportedNode
 export type HtmlDropKind = 'element' | 'attribute' | 'request' | 'property' | 'value' | 'font' | 'layout';
 export type HtmlDropped = { kind: HtmlDropKind; name: string; count: number };
 /** Laporan impor HTML (respons route paste `report`). */
-export type HtmlReport = { kind: 'html'; layers: number; autoLayout: number; texts: number; images: number; vectors: number; dropped: HtmlDropped[] };
+export type HtmlReport = { kind: 'html'; layers: number; autoLayout: number; texts: number; images: number; vectors: number; dropped: HtmlDropped[]; /** Dari ekstensi browser (spec-browser-capture), bukan HTML tempelan. */ source?: 'capture' };
 export type PendingAsset = { sha: string; bytes: Buffer };
-/** `width`/`height` = kotak akar di halaman (untuk menengahkan akar hug di parent). */
-export type HtmlImport = { node: ImportedNode; report: HtmlReport; assets: PendingAsset[]; width: number; height: number };
+/** `x`/`y`/`width`/`height` = kotak akar di halaman (untuk menengahkan akar hug di parent). */
+export type HtmlImport = { node: ImportedNode; report: HtmlReport; assets: PendingAsset[]; x: number; y: number; width: number; height: number; /** Hanya capture. */ origins?: Map<ImportedNode, Origin> };
+/** Kotak asli di halaman untuk satu node impor (capture), pembanding hasil ukur di `settle.ts`. */
+export type Origin = { box: SnapBox; text: boolean; lines: number; absolute: boolean; /** Teks: lebar terpasang dan kunci font asli. */ ink?: number; face?: string };
 /** Famili terdaftar (registry font daemon). */
-export type FontLookup = (family: string) => { family: string; weights: readonly number[]; styles: readonly string[] } | undefined;
+export type FontLookup = (family: string) => { family: string; weights: readonly number[]; styles: readonly string[]; unicodeRange?: Readonly<Record<string, string>> } | undefined;
 
 /** HTML tidak bisa diimpor (tanpa elemen/teks terlihat). */
 export class HtmlImportError extends Error {}
@@ -98,7 +100,7 @@ class Report {
   }
 }
 
-type Ctx = { report: Report; fonts: FontLookup; assets: Map<string, Buffer> };
+type Ctx = { report: Report; fonts: FontLookup; assets: Map<string, Buffer>; /** Snapshot dari ekstensi browser: dekorasi teks dan rentang gaya ikut. */ capture?: boolean; origins?: Map<ImportedNode, Origin> };
 type Layout = 'row' | 'column' | 'grid' | 'none';
 /** Konteks parent untuk ukuran anak flow. */
 type ParentCtx = { layout: Layout | 'root'; box: SnapBox; contentW: number; contentH: number; align: string; block: boolean };
@@ -162,7 +164,8 @@ function effects(node: ImportedNode, el: SnapElement, ctx: Ctx): void {
   if ((s['outline-style'] ?? 'none') !== 'none') rep.drop('property', 'outline');
   if ((s['clip-path'] ?? 'none') !== 'none') rep.drop('property', 'clip-path');
   if ((s['mask-image'] ?? 'none') !== 'none') rep.drop('property', 'mask-image');
-  if ((s.position ?? 'static') !== 'static' && (s['z-index'] ?? 'auto') !== 'auto') rep.drop('property', 'z-index');
+  // Capture: urutan tumpukan sudah diterapkan lewat urutan layer (`paintOrder`).
+  if (!ctx.capture && (s.position ?? 'static') !== 'static' && (s['z-index'] ?? 'auto') !== 'auto') rep.drop('property', 'z-index');
   if (s.position === 'relative' && ['top', 'left', 'right', 'bottom'].some((k) => (cssPx(s[k]) ?? 0) !== 0)) rep.drop('value', 'position');
   for (const h of el.handlers ?? []) rep.drop('attribute', h);
   for (const p of el.pseudo ?? []) rep.drop('property', p);
@@ -319,13 +322,37 @@ function textNode(content: string, s: SnapStyle, ctx: Ctx, mixed: readonly strin
   if (ts === undefined) rep.drop('value', 'text-shadow');
   else if (ts.length) node.shadows = ts;
   if (/tabular-nums/.test(s['font-variant-numeric'] ?? '')) node.numeric = 'tabular';
-  if ((s['text-decoration-line'] ?? 'none') !== 'none') rep.drop('property', 'text-decoration');
+  const line = s['text-decoration-line'] ?? 'none';
+  if (ctx.capture && (TEXT_DECORATIONS as readonly string[]).includes(line)) {
+    if (line !== 'none') node.decoration = line;
+  } else if (line !== 'none') rep.drop('property', 'text-decoration');
   if ((s['text-overflow'] ?? 'clip') !== 'clip') rep.drop('property', 'text-overflow');
   if (mixed.length) rep.drop('value', 'text styles');
   return node;
 }
 
-type Item = { snap: SnapNode; node: ImportedNode; text: boolean; lines: number; absolute: boolean };
+/** Rentang gaya capture → `runs` skema: tiap rentang dipetakan seperti node teks, lalu hanya bedanya yang ditulis. */
+function textRuns(node: ImportedNode, el: SnapElement, runs: readonly SnapRun[], ctx: Ctx): void {
+  const quiet: Ctx = { ...ctx, report: new Report() };
+  const DEFAULTS: Record<string, unknown> = { family: DEFAULT_FAMILY, weight: 400, style: 'normal', letterSpacing: 0, decoration: 'none' };
+  const out: { start: number; length: number; style: Record<string, unknown> }[] = [];
+  for (const r of runs) {
+    const own = textNode('x', { ...el.style, ...r.style }, quiet);
+    const style: Record<string, unknown> = {};
+    for (const k of ['family', 'weight', 'style', 'size', 'letterSpacing', 'color', 'decoration']) {
+      const v = own[k] ?? DEFAULTS[k];
+      if (v !== undefined && v !== (node[k] ?? DEFAULTS[k])) style[k] = v;
+    }
+    const last = out[out.length - 1];
+    if (!Object.keys(style).length) continue;
+    if (last && last.start + last.length === r.start && JSON.stringify(last.style) === JSON.stringify(style)) last.length += r.length;
+    else out.push({ start: r.start, length: r.length, style });
+  }
+  if (out.length) node.runs = out;
+}
+
+
+type Item = { snap: SnapNode; node: ImportedNode; text: boolean; lines: number; absolute: boolean; /** Anak flex/grid: `z-index` berlaku walau tidak terposisi. */ flexItem?: boolean };
 
 /** Ukuran dan posisi anak di konteks parent-nya. */
 function place(it: Item, pc: ParentCtx): void {
@@ -563,11 +590,15 @@ function innerText(el: SnapElement): SnapText {
 function elementNode(el: SnapElement, ctx: Ctx): { node: ImportedNode; text: boolean; lines: number } | undefined {
   const rep = ctx.report;
   const tag = TAGS.has(el.tag) ? el.tag : undefined;
-  if (el.tag === 'img') {
-    const data = el.img?.src ? decodeDataUri(el.img.src) : undefined;
-    if (data?.mime === 'image/svg+xml') {
-      const svg = vectorNode(data.bytes.toString('utf8'), el, ctx);
-      if (svg) return { node: svg, text: false, lines: 1 };
+  if (el.tag === 'img' || (el.img?.src && (el.tag === 'video' || el.tag === 'canvas' || (ctx.capture && !el.children.length && !el.text))) || (el.svgComplex && el.img?.raster)) {
+    let data = el.img?.src ? decodeDataUri(el.img.src) : undefined;
+    if (data?.mime === 'image/svg+xml' || !data) {
+      // SVG yang kehilangan gradien/filter saat menjadi vektor memakai gambar penggantinya (capture).
+      const raster = el.img?.raster ? decodeDataUri(el.img.raster) : undefined;
+      const probe: Ctx = raster ? { ...ctx, report: new Report() } : ctx;
+      const svg = data && vectorNode(data.bytes.toString('utf8'), el, probe);
+      if (svg && !(raster && probe.report.dropped.length)) return { node: svg, text: false, lines: 1 };
+      if (raster) data = raster;
     }
     const node: ImportedNode = { type: 'rect', name: nameOf(el) };
     paint(node, el, ctx);
@@ -590,6 +621,12 @@ function elementNode(el: SnapElement, ctx: Ctx): { node: ImportedNode; text: boo
     effects(node, el, ctx);
     return { node, text: false, lines: 1 };
   }
+  // Hiasan kosong ber-mask gradien (kilau, butiran) menutupi isi bila mask-nya hilang: dibuang.
+  if (ctx.capture && !el.children.length && !el.text && !el.field && (el.style['mask-image'] ?? 'none') !== 'none') {
+    rep.drop('property', 'mask-image');
+    return undefined;
+  }
+  if (el.field) return { node: fieldNode(el, el.field, ctx), text: false, lines: 1 };
   if (BOX_ONLY.has(el.tag)) {
     rep.drop('element', `<${el.tag}>`);
     const node: ImportedNode = { type: 'rect', name: nameOf(el) };
@@ -598,12 +635,31 @@ function elementNode(el: SnapElement, ctx: Ctx): { node: ImportedNode; text: boo
     return { node, text: false, lines: 1 };
   }
   if (el.text && !hasBox(el.style) && (el.style['overflow-x'] ?? 'visible') === 'visible') {
-    const node = textNode(el.text.content, el.style, ctx, el.text.mixed);
+    const node = textNode(el.text.content, el.style, ctx, el.text.runs ? [] : el.text.mixed);
+    if (el.text.runs) textRuns(node, el, el.text.runs, ctx);
     if (tag) node.tag = tag;
     effects(node, el, ctx);
     return { node, text: true, lines: el.text.lines };
   }
   return { node: frameNode(el, ctx), text: false, lines: 1 };
+}
+
+/** Kolom formulir (capture): kotak dengan isi atau placeholder-nya sebagai teks. */
+function fieldNode(el: SnapElement, field: { content: string; color: string }, ctx: Ctx): ImportedNode {
+  const node: ImportedNode = { type: 'frame', name: nameOf(el) === 'Frame' ? 'Field' : nameOf(el), fixedSize: true, clip: true, layout: 'row' };
+  paint(node, el, ctx);
+  effects(node, el, ctx);
+  const pad = paddingValue(insets(el.style));
+  if (pad !== undefined) node.padding = pad;
+  const multiline = el.tag === 'textarea';
+  if (!multiline) node.align = 'center';
+  const align = textAlignFromCss(el.style['text-align'] ?? 'start');
+  if (align === 'center') node.justify = 'center';
+  const label = textNode(field.content, { ...el.style, color: field.color }, ctx);
+  if (multiline) label.width = 'fill';
+  else label.wrap = 'auto';
+  node.children = [label];
+  return node;
 }
 
 /** SVG (inline atau data URI) → importer SVG story 3, nama dari elemen bila ada. */
@@ -639,12 +695,13 @@ function frameNode(el: SnapElement, ctx: Ctx): ImportedNode {
   for (const c of snaps) {
     if (c.k === 'text') {
       const t = textNode(c.content, el.style, ctx);
+      if (el.text?.runs) textRuns(t, el, el.text.runs, ctx);
       if (el.text && textTag) t.tag = el.tag;
       items.push({ snap: c, node: t, text: true, lines: c.lines, absolute: false });
       continue;
     }
     const made = elementNode(c, ctx);
-    if (made) items.push({ snap: c, ...made, absolute: isOutOfFlow(c) });
+    if (made) items.push({ snap: c, ...made, absolute: isOutOfFlow(c), flexItem: /(flex|grid)$/.test(el.style.display ?? '') });
   }
   const flow = items.filter((i) => !i.absolute).map((i) => i.snap);
   let result: LayoutResult;
@@ -670,10 +727,69 @@ function frameNode(el: SnapElement, ctx: Ctx): ImportedNode {
       if (row && Object.keys(row).length) it.node.gridRow = row;
     }
     place(it, pc);
+    if (!ctx.capture) continue;
+    if (it.text) captureText(it, ctx);
+    ctx.origins?.set(it.node, { box: it.snap.box, text: it.text, lines: it.lines, absolute: it.absolute, ...(it.text ? inkOf(it, el) : {}) });
   }
-  // Anak absolute dilukis di atas anak flow (urutan lukis CSS untuk elemen terposisi).
-  node.children = [...items.filter((i) => !i.absolute), ...items.filter((i) => i.absolute)].map((i) => i.node);
+  node.children = paintOrder(items).map((i) => i.node);
   return node;
+}
+
+/**
+ * Teks capture diukur dengan font situs, lalu tampil dengan font Lakar yang bisa lebih lebar: satu baris tidak boleh
+ * patah, dan tinggi baris `normal` memakai tinggi aslinya.
+ */
+function captureText(it: Item, ctx: Ctx): void {
+  const n = it.node;
+  const s = it.snap.k === 'el' ? it.snap.style : undefined;
+  if (it.lines === 1) n.wrap = 'auto';
+  if (n.lineHeight === undefined && typeof n.size === 'number' && ctx.origins) {
+    const h = it.snap.box[3] / it.lines;
+    if (s && h >= n.size && h <= n.size * 2) n.lineHeight = r2(h);
+  }
+  hugLine(n);
+}
+/** Lebar teks dan font di halaman asli, untuk menyamakan lebar font pengganti. */
+function inkOf(it: Item, parent: SnapElement): { ink?: number; face: string } {
+  const own = it.snap.k === 'el' ? it.snap : parent;
+  const ink = own.text ? own.text.w : it.snap.box[2];
+  return { ...(ink ? { ink } : {}), face: [splitTopLevel(own.style['font-family'] ?? '', ',')[0], it.node.family, it.node.weight, it.node.size, it.node.letterSpacing, it.node.style].join('|') };
+}
+/** Teks satu baris rata kiri mengikuti isinya, bukan lebar font asli. */
+export function hugLine(n: ImportedNode): void {
+  if (n.wrap === 'auto' && typeof n.width === 'number' && (n.align === undefined || n.align === 'left')) n.width = 'hug';
+}
+
+/**
+ * Urutan lukis CSS: anak absolute di atas anak flow biasa, kecuali `z-index` atau anak flow terposisi yang datang
+ * sesudahnya berkata lain (mis. gambar latar `absolute` di bawah isi `relative z-10`). Urutan anak flow tetap.
+ */
+function paintOrder(items: readonly Item[]): Item[] {
+  const level = (i: Item): number => Math.max(own(i.snap, !!i.flexItem), i.snap.k === 'el' ? lifted(i.snap) : 0);
+  const own = (snap: SnapNode, flexItem: boolean): number => {
+    const s = snap.k === 'el' ? snap.style : {};
+    const positioned = (s.position ?? 'static') !== 'static';
+    const z = positioned || flexItem ? Number.parseInt(s['z-index'] ?? 'auto', 10) : NaN;
+    if (Number.isFinite(z) && z !== 0) return z < 0 ? z : z + 1;
+    return positioned || Number.isFinite(z) || Number(s.opacity ?? '1') < 1 || (s.transform ?? 'none') !== 'none' ? 0.5 : 0;
+  };
+  // `z-index` turunan berlaku di luar wadahnya selama wadah itu bukan konteks tumpukan (mis. <section> polos berisi
+  // teks `relative z-10` di atas latar absolute), jadi wadahnya ikut naik.
+  const lifted = (el: SnapElement): number => {
+    const s = el.style;
+    if (((s.position ?? 'static') !== 'static' && (s['z-index'] ?? 'auto') !== 'auto') || Number(s.opacity ?? '1') < 1 || (s.transform ?? 'none') !== 'none' || (s.filter ?? 'none') !== 'none') return 0;
+    return el.children.reduce((m, c) => (c.k === 'el' ? Math.max(m, own(c, /(flex|grid)$/.test(s.display ?? '')), lifted(c)) : m), 0);
+  };
+  if (!items.some((i) => i.absolute)) return [...items];
+  const at = new Map(items.map((i, n) => [i, n]));
+  const levels = new Map(items.map((i) => [i, level(i)]));
+  const above = (a: Item, b: Item) => levels.get(a)! - levels.get(b)! || at.get(a)! - at.get(b)!;
+  const out = items.filter((i) => !i.absolute);
+  for (const a of items.filter((i) => i.absolute).sort(above)) {
+    const k = out.findIndex((o) => above(o, a) > 0);
+    out.splice(k < 0 ? out.length : k, 0, a);
+  }
+  return out;
 }
 
 /** Jumlah node dan rincian laporan. */
@@ -702,8 +818,8 @@ const REQUEST_LABELS: Record<string, string> = { image: 'external image', styles
  * Impor snapshot HTML → node akar Lakar + laporan + aset tertunda. Tanpa elemen/teks terlihat → HtmlImportError.
  * `name` = nama layer akar.
  */
-export function importHtml(snap: HtmlSnapshot, opts: { name?: string; fonts: FontLookup }): HtmlImport {
-  const ctx: Ctx = { report: new Report(), fonts: opts.fonts, assets: new Map() };
+export function importHtml(snap: HtmlSnapshot, opts: { name?: string; fonts: FontLookup; capture?: boolean }): HtmlImport {
+  const ctx: Ctx = { report: new Report(), fonts: opts.fonts, assets: new Map(), ...(opts.capture ? { capture: true, origins: new Map() } : {}) };
   if (snap.scripts > 0) ctx.report.drop('element', '<script>', snap.scripts);
   const body = snap.body;
   const kids = body.children;
@@ -748,8 +864,9 @@ export function importHtml(snap: HtmlSnapshot, opts: { name?: string; fonts: Fon
   delete node.y;
   const explicit = opts.name?.trim().slice(0, PASTE_NAME_MAX);
   if (explicit) node.name = explicit;
+  ctx.origins?.set(node, { box: b, text: made.text, lines: made.lines, absolute: true });
   finish(node);
   const report: HtmlReport = { kind: 'html', layers: 0, autoLayout: 0, texts: 0, images: 0, vectors: 0, dropped: ctx.report.dropped };
   tally(node, report);
-  return { node, report, assets: [...ctx.assets].map(([sha, bytes]) => ({ sha, bytes })), width: r2(b[2]), height: r2(b[3]) };
+  return { node, report, assets: [...ctx.assets].map(([sha, bytes]) => ({ sha, bytes })), x: r2(b[0]), y: r2(b[1]), width: r2(b[2]), height: r2(b[3]), ...(ctx.origins ? { origins: ctx.origins } : {}) };
 }

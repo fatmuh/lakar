@@ -1,0 +1,153 @@
+// Importer capture ekstensi browser (spec-browser-capture): validasi isi clipboard dan bentuk hasilnya, tanpa browser.
+import { gzipSync } from 'node:zlib';
+import { describe, expect, it } from 'vitest';
+import type { CaptureData } from '@lakar/codegen/capture';
+import type { BoardMeasure } from '@lakar/ports';
+import type { ResolvedDocument } from '@lakar/schema';
+import { importCapture } from './capture.js';
+import type { FontLookup, ImportedNode } from './html.js';
+import type { SnapElement } from './html-page.js';
+
+const fonts: FontLookup = (f) => (f === 'Inter' ? { family: 'Inter', weights: [400, 600], styles: ['normal', 'italic'], unicodeRange: { latin: 'U+0000-00FF, U+2013-2022' } } : undefined);
+const BASE = { display: 'block', position: 'static', color: 'rgb(0, 0, 0)', 'font-family': 'Inter', 'font-size': '16px', 'font-weight': '400', 'line-height': '20px', 'background-color': 'rgba(0, 0, 0, 0)', 'background-image': 'none' };
+const el = (o: Partial<SnapElement> & { box: SnapElement['box'] }): SnapElement => ({ k: 'el', tag: 'div', style: {}, spec: {}, children: [], ...o });
+const text = (content: string, box: SnapElement['box'], o: Partial<SnapElement> = {}): SnapElement => el({ tag: 'p', box, text: { content, lines: 1, mixed: [] }, ...o });
+const data = (body: SnapElement, o: Partial<CaptureData> = {}): CaptureData => ({ v: 1, mode: 'page', url: 'https://contoh.test/a', title: 'Contoh', width: 800, height: 600, background: 'rgb(250, 250, 250)', base: BASE, body, scripts: 0, truncated: false, images: [], missing: 0, ...o });
+const pack = (d: unknown) => gzipSync(JSON.stringify(d)).toString('base64');
+const page = (children: SnapElement[], o: Partial<CaptureData> = {}) => pack(data(el({ tag: 'body', box: [0, 0, 800, 600], children }), o));
+const all = (n: ImportedNode): ImportedNode[] => [n, ...(n.children ?? []).flatMap(all)];
+
+describe('importCapture', () => {
+  it('halaman → board seukuran halaman dengan warna latar dan judulnya', async () => {
+    const r = await importCapture(page([text('Halo', [0, 0, 800, 20]), text('Dunia', [0, 20, 800, 20])]), { fonts });
+    expect(r.node).toMatchObject({ type: 'board', name: 'Contoh', width: 800, height: 600, screen: 'app', fills: [{ type: 'solid', color: '#FAFAFA' }] });
+    expect(all(r.node).filter((n) => n.type === 'text').map((n) => n.content)).toEqual(['Halo', 'Dunia']);
+    expect(r.page).toEqual({ url: 'https://contoh.test/a', title: 'Contoh' });
+    expect(r.report).toMatchObject({ kind: 'html', source: 'capture', texts: 2, dropped: [] });
+    const ids = all(r.node).map((n) => n.id as string);
+    expect(new Set(ids).size).toBe(ids.length);
+    for (const id of ids) expect(id).toMatch(/^[A-Za-z0-9]{8}$/);
+  });
+
+  it('elemen transparan mendapat latar yang ada di belakangnya; yang berlatar sendiri tidak', async () => {
+    const one = (style: Record<string, string>) => pack(data(el({ tag: 'body', box: [0, 0, 800, 600], children: [el({ box: [10, 10, 200, 40], style, children: [text('A', [10, 10, 200, 20]), text('B', [10, 30, 200, 20])] })] }), { mode: 'element', background: 'rgb(20, 20, 20)' }));
+    expect((await importCapture(one({}), { fonts })).node).toMatchObject({ type: 'frame', width: 200, fills: [{ color: '#141414' }] });
+    expect((await importCapture(one({ 'background-color': 'rgb(255, 0, 0)' }), { fonts })).node).toMatchObject({ fills: [{ color: '#FF0000' }] });
+  });
+
+  it('rentang gaya dalam satu teks menjadi runs', async () => {
+    const t = text('ab cd', [0, 0, 100, 20]);
+    t.text!.runs = [{ start: 3, length: 2, style: { color: 'rgb(255, 0, 0)', 'font-weight': '600' } }];
+    const r = await importCapture(page([t, text('x', [0, 20, 100, 20])]), { fonts });
+    expect(all(r.node).find((n) => n.content === 'ab cd')).toMatchObject({ runs: [{ start: 3, length: 2, style: { color: '#FF0000', weight: 600 } }] });
+  });
+
+  it('simbol di luar font dibuang dan rentang gaya ikut bergeser; huruf aksara lain tetap; keduanya dilaporkan', async () => {
+    const t = text('★ baru 日本', [0, 0, 100, 20]);
+    t.text!.runs = [{ start: 2, length: 4, style: { color: 'rgb(255, 0, 0)' } }];
+    const r = await importCapture(page([t, text('x', [0, 20, 100, 20])]), { fonts });
+    const node = all(r.node).find((n) => n.type === 'text' && String(n.content).includes('baru'))!;
+    expect(node).toMatchObject({ content: ' baru 日本', runs: [{ start: 1, length: 4 }] });
+    expect(r.report.dropped).toEqual(expect.arrayContaining([{ kind: 'font', name: 'symbols and emoji', count: 1 }, { kind: 'font', name: 'letters outside Latin', count: 2 }]));
+  });
+
+  it('gambar dipakai lewat rujukan; alamat web di gaya tidak pernah diteruskan', async () => {
+    const png = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+    const r = await importCapture(
+      page([el({ tag: 'img', box: [0, 0, 10, 10], img: { src: 'capture:0' } }), el({ box: [0, 10, 10, 10], style: { 'background-image': 'url("https://contoh.test/rahasia.png")' } }), el({ tag: 'img', box: [0, 20, 10, 10], img: { src: 'capture:99' } })], { images: [{ src: png }], missing: 1 }),
+      { fonts },
+    );
+    expect(r.assets).toHaveLength(1);
+    expect(JSON.stringify(r)).not.toContain('rahasia');
+    expect(r.report).toMatchObject({ images: 1 });
+    expect(r.report.dropped).toContainEqual({ kind: 'request', name: 'external image', count: 1 });
+  });
+
+  it('latar absolute di bawah isi ber-z-index walau isinya di dalam wadah polos', async () => {
+    const r = await importCapture(
+      page([el({ cls: 'isi', box: [0, 0, 800, 40], children: [text('Judul', [0, 0, 800, 20], { style: { position: 'relative', 'z-index': '2' } }), text('Sub', [0, 20, 800, 20])] }), el({ cls: 'latar', box: [0, 0, 800, 600], style: { position: 'absolute', 'background-color': 'rgb(1, 2, 3)' } })]),
+      { fonts },
+    );
+    expect(r.node.children![0]!.children!.map((n) => n.name)).toEqual(['Latar', 'Isi']);
+  });
+
+  it.each([
+    ['bukan base64 gzip', 'AAAA'],
+    ['gzip rusak', pack(data(el({ box: [0, 0, 1, 1] }))).slice(0, 60)],
+    ['bukan objek', pack([1, 2])],
+    ['tanpa body', pack({ ...data(el({ box: [0, 0, 1, 1] })), body: undefined })],
+    ['kotak bukan angka', pack(data({ ...el({ box: [0, 0, 1, 1] }), box: ['x', 0, 1, 1] } as unknown as SnapElement))],
+    ['tag aneh', pack(data(el({ tag: '<script>', box: [0, 0, 1, 1] })))],
+  ])('ditolak: %s', async (_l, content) => {
+    await expect(importCapture(content, { fonts })).rejects.toThrow(/capture/i);
+  });
+
+  it('versi lebih baru → pesan memperbarui Lakar', async () => {
+    await expect(importCapture(pack({ ...data(el({ box: [0, 0, 1, 1] })), v: 2 }), { fonts })).rejects.toThrow(/perbarui Lakar/);
+  });
+});
+
+describe('pencocokan dengan halaman asli', () => {
+  type Box = [number, number, number, number];
+  /** Ukur palsu: kotak per nama layer (relatif akar); yang tidak disebut memakai 0. */
+  const fake = (rounds: Record<string, Box & { lines?: number }>[], seen: ResolvedDocument[] = []) => {
+    let i = 0;
+    return async (doc: ResolvedDocument, boardId: string): Promise<BoardMeasure> => {
+      seen.push(structuredClone(doc));
+      const boxes = rounds[Math.min(i++, rounds.length - 1)]!;
+      const board = doc.pages[0]!.children.find((b) => b.id === boardId)! as unknown as ImportedNode;
+      const nodes = all(board).slice(1);
+      const box = (n: ImportedNode) => boxes[n.name] ?? [0, 0, 0, 0];
+      return {
+        width: 800,
+        height: 600,
+        nodes: nodes.map((n) => ({ id: n.id as string, x: box(n)[0], y: box(n)[1], width: box(n)[2], height: box(n)[3] })),
+        texts: nodes.filter((n) => n.type === 'text').map((n) => ({ id: n.id as string, lines: boxes[n.name]?.lines ?? 1, lineHeight: 20, ink: { x: box(n)[0], y: box(n)[1], width: box(n)[2], height: 20 } })),
+      };
+    };
+  };
+  const lined = (b: Box, lines: number) => Object.assign([...b] as Box, { lines });
+  const row = () => page([el({ cls: 'baris', box: [0, 0, 400, 40], style: { display: 'flex', 'flex-direction': 'row', 'column-gap': '10px' }, children: [el({ cls: 'kiri', box: [0, 0, 100, 40], spec: { width: '100px' }, style: { 'background-color': 'rgb(1, 1, 1)' } }), el({ cls: 'kanan', box: [300, 0, 100, 40], spec: { width: '100px' }, style: { 'background-color': 'rgb(2, 2, 2)' } })] })]);
+
+  it('posisi anak yang tidak bisa dijelaskan → frame itu saja berposisi tetap, di tempat aslinya', async () => {
+    const wrong = { Page: [0, 0, 400, 40], Baris: [0, 0, 400, 40], Kiri: [0, 0, 100, 40], Kanan: [110, 0, 100, 40] } satisfies Record<string, Box>;
+    const r = await importCapture(row(), { fonts, measure: fake([wrong, { ...wrong, Kanan: [300, 0, 100, 40] }]) });
+    const baris = all(r.node).find((n) => n.children?.some((c) => c.name === 'Kanan'))!;
+    expect(baris).toMatchObject({ layout: 'none', width: 400, height: 40 });
+    expect(baris).not.toHaveProperty('gap');
+    expect(baris.children!.map((c) => [c.name, c.position, c.x, c.y])).toEqual([['Kiri', 'absolute', 0, 0], ['Kanan', 'absolute', 300, 0]]);
+    expect(r.report.autoLayout).toBe(0);
+  });
+
+  it('cocok → auto layout dibiarkan dan diukur sekali', async () => {
+    const seen: ResolvedDocument[] = [];
+    const r = await importCapture(row(), { fonts, measure: fake([{ Page: [0, 0, 400, 40], Baris: [0, 0, 400, 40], Kiri: [0, 0, 100, 40], Kanan: [300, 0, 100, 40] }], seen) });
+    expect(r.report.autoLayout).toBe(1);
+    expect(seen).toHaveLength(1);
+    // Cat tidak ikut diukur.
+    expect(JSON.stringify(seen[0]!.pages)).not.toContain('#010101');
+  });
+
+  it('font pengganti lebih lebar → spasi huruf dirapatkan sama untuk semua teks bergaya sama', async () => {
+    const kids = [text('sepuluh ab', [0, 0, 100, 20]), text('sepuluh cd', [0, 20, 100, 20])];
+    for (const k of kids) k.text!.w = 80;
+    const wide = { Page: [0, 0, 800, 600], 'sepuluh ab': [0, 0, 84.8, 20], 'sepuluh cd': [0, 20, 84.8, 20] } satisfies Record<string, Box>;
+    const r = await importCapture(page(kids), { fonts, measure: fake([wide]) });
+    // (84,8 − 80) / (10 huruf × 16px) = 0,03em.
+    expect(all(r.node).filter((n) => n.type === 'text').map((n) => n.letterSpacing)).toEqual([-0.03, -0.03]);
+  });
+
+  it('teks yang tetap bertambah baris dirapatkan bertahap', async () => {
+    const t = text('teks panjang', [0, 0, 100, 40]);
+    t.text!.lines = 2;
+    const wrapped = { Page: lined([0, 0, 800, 600], 1), 'teks panjang': lined([0, 0, 100, 60], 3) };
+    const fits = { ...wrapped, 'teks panjang': lined([0, 0, 100, 40], 2) };
+    const r = await importCapture(page([t, text('x', [0, 40, 800, 20])]), { fonts, measure: fake([wrapped, fits]) });
+    expect(all(r.node).find((n) => n.content === 'teks panjang')).toMatchObject({ letterSpacing: -0.015 });
+  });
+
+  it('pengukuran gagal → impor tetap jadi', async () => {
+    const r = await importCapture(row(), { fonts, measure: async () => Promise.reject(new Error('browser mati')) });
+    expect(r.report).toMatchObject({ layers: 3, autoLayout: 1 });
+  });
+});

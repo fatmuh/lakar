@@ -205,9 +205,9 @@ export type TeamInvitePreview = { team: { id: string; name: string }; role: Team
  */
 export type OpsResult = { slug: string; rev: number; created: { id: string; name: string; path: string[] }[]; inverse: DocOp[]; refs: Record<string, string> };
 /** Body paste (route `POST /viewer/docs/:slug/paste`, epic paste-vektor story 3–4; `kind` default `svg`). */
-export type PasteBody = { content: string; parentId: string; kind?: 'svg' | 'html' | 'figma' | 'pen' | 'lakar' | 'image'; x?: number; y?: number; center?: boolean; name?: string; description?: string; width?: number };
+export type PasteBody = { content: string; parentId: string; kind?: 'svg' | 'html' | 'figma' | 'pen' | 'lakar' | 'image' | 'capture'; x?: number; y?: number; center?: boolean; name?: string; description?: string; width?: number };
 /** Hasil paste: seperti ops (`inverse` untuk undo) + node akar baru dan laporan importer. */
-export type PasteResult = OpsResult & { nodeId: string; report: PasteReport };
+export type PasteResult = OpsResult & { nodeId: string; report: PasteReport; /** Hanya kind capture: halaman asalnya. */ page?: { url: string; title?: string } };
 /** Body impor URL (route `POST /viewer/docs/:slug/import-url`, epic adopsi open-pencil story 8). */
 /** Hasil `POST /viewer/app-check`: `blocked` = `header` melarang aplikasi ditampilkan di dalam bingkai. */
 export type AppCheck = { state: 'ok' } | { state: 'down' } | { state: 'blocked'; header: string };

@@ -21,11 +21,13 @@ import { NO_ACTIVE_DOC_HINT, authorOf, type Session, type Sessions } from './ses
 import type { AgentSteps } from './agent-undo.js';
 import type { DocStore } from './store.js';
 import { FigmaImportError, figmaBufferBase64, importFigma, type FigmaReport } from './paste/figma.js';
+import { CAPTURE_CONTENT_MAX } from '@lakar/codegen/capture';
+import { CaptureImportError, importCapture, type CaptureRender } from './paste/capture.js';
 import { LakarImportError, importLakar, type LakarReport } from './paste/lakar.js';
 import { PenImportError, importPen, type PenReport } from './paste/pen.js';
 import { IMAGE_PASTE_OFFSET, ImageImportError, importImages, type ImageReport } from './paste/image.js';
 
-export const PASTE_KINDS = ['svg', 'html', 'figma', 'pen', 'lakar', 'image'] as const;
+export const PASTE_KINDS = ['svg', 'html', 'figma', 'pen', 'lakar', 'image', 'capture'] as const;
 export type PasteKind = (typeof PASTE_KINDS)[number];
 /** Panjang `content` maksimum (karakter; envelope figma base64 bisa besar). */
 export const PASTE_CONTENT_MAX = 8_000_000;
@@ -39,6 +41,7 @@ export const PASTE_FIGMA_DESCRIPTION = 'Paste Figma layers';
 export const PASTE_PEN_DESCRIPTION = 'Paste layers';
 export const PASTE_LAKAR_DESCRIPTION = 'Paste layers';
 export const PASTE_IMAGE_DESCRIPTION = 'Paste image';
+export const PASTE_CAPTURE_DESCRIPTION = 'Paste captured page';
 export const PASTE_DESCRIPTION_MAX = 200;
 /** Lebar viewport HTML maksimum dan default (tujuan tanpa lebar angka). */
 export const PASTE_WIDTH_MAX = 4096;
@@ -66,17 +69,17 @@ const PasteBody = z
   })
   .strict()
   .superRefine((body, ctx) => {
-    if (body.kind !== 'image' && body.content.length > PASTE_CONTENT_MAX) {
-      ctx.addIssue({ code: 'custom', path: ['content'], message: `content maks ${PASTE_CONTENT_MAX} karakter` });
-    }
+    const max = body.kind === 'image' ? PASTE_IMAGE_CONTENT_MAX : body.kind === 'capture' ? CAPTURE_CONTENT_MAX : PASTE_CONTENT_MAX;
+    if (body.content.length > max) ctx.addIssue({ code: 'custom', path: ['content'], message: `content maks ${max} karakter` });
   });
 export type PasteBody = z.infer<typeof PasteBody>;
-const PASTE_HINT = `kirim {content: '<svg …>' atau HTML, parentId: ID board/frame/halaman, x?, y?, center?, name?, description?, kind?: 'svg'|'html'|'figma'|'pen'|'lakar'|'image', width?} (content maks ${PASTE_CONTENT_MAX} karakter; kind image maks ${PASTE_IMAGE_CONTENT_MAX} karakter)`;
+const PASTE_HINT = `kirim {content: '<svg …>' atau HTML, parentId: ID board/frame/halaman, x?, y?, center?, name?, description?, kind?: 'svg'|'html'|'figma'|'pen'|'lakar'|'image'|'capture', width?} (content maks ${PASTE_CONTENT_MAX} karakter; kind image maks ${PASTE_IMAGE_CONTENT_MAX} karakter)`;
 const SVG_HINT = 'content harus dokumen SVG utuh berakar <svg> berisi path/rect/circle/ellipse/line/polyline/polygon';
 const HTML_HINT = 'content harus potongan HTML dengan elemen atau teks yang terlihat (skrip tidak dijalankan, jaringan diblokir)';
 const FIGMA_HINT = 'content harus HTML clipboard Figma (span data-buffer base64 fig-kiwi) atau base64 buffer x-figma-design';
 const PEN_HINT = 'content harus JSON pohon node .pen (objek/array dengan properti type)';
 const LAKAR_HINT = 'content harus envelope clipboard Lakar {"$lakar":1,"nodes":[…]} atau {"$lakar":2,"nodes":[…],"keyframes":{…},"icons":{…}}';
+const CAPTURE_HINT = 'ambil ulang halamannya dengan ekstensi Lakar Capture, lalu tempel lagi';
 const IMAGE_HINT = 'content harus envelope {"images":[{"name?,type?,dataBase64}]}; byte harus raster PNG/JPEG/WebP/GIF (total maks 20 MB)';
 
 export type SvgPasteReport = { kind: 'svg'; paths: number; kept: KeptAttr[]; dropped: PasteDropped[] };
@@ -143,12 +146,12 @@ function placeRoot(root: Record<string, unknown>, parent: ParentLike, at: { x?: 
  * master-nya tidak ada di `doc` maupun di clipboard (paste antar-dokumen) ditolak jelas sebelum commit. Akar board
  * tidak pernah masuk ke board/frame tujuan: menjadi sibling di halaman (`boardPasteOps`, spec-board-drop-sibling).
  */
-export function lakarPasteOps(node: ImportedNode, parent: ParentLike, doc: LakarDocument, at: { x?: number; y?: number; center?: boolean } = {}): { ops: DocOp[]; rootId: string } {
+export function lakarPasteOps(node: ImportedNode, parent: ParentLike, doc: LakarDocument, at: { x?: number; y?: number; center?: boolean } = {}, size?: { width: number; height: number }): { ops: DocOp[]; rootId: string } {
   // Board ke halaman: `boardSlot` memakai halaman sebagai jangkar (titik paste dalam koordinat halaman).
   if (hasBoardRoots(node)) return boardPasteOps(node, parent.id, doc, at);
   const placed: Record<string, unknown> = { ...node };
   const keep = { x: placed.x, y: placed.y };
-  placeRoot(placed, parent, at);
+  placeRoot(placed, parent, at, size);
   // Paste di tempat (Figma): tanpa titik paste, salinan absolut yang muat di parent tetap di posisi asalnya.
   const fits = (k: unknown, size: unknown, ps: unknown) => fin(k) && k >= 0 && (!fin(ps) || !fin(size) || k + size <= ps);
   if (parent.type !== 'page' && at.x === undefined && at.y === undefined && placed.position === 'absolute' && fits(keep.x, node.width, parent.width) && fits(keep.y, node.height, parent.height)) {
@@ -321,6 +324,8 @@ export type PasteRoutesOptions = {
   activity?: ActivityBus;
   /** Render HTML terisolasi (Chromium daemon); tidak ada → paste HTML ditolak `RENDER_FAILED`. */
   html?: HtmlSnapshotter;
+  /** Ukur board sementara supaya hasil capture cocok dengan halaman aslinya; tidak ada → tanpa pencocokan. */
+  measure?: CaptureRender;
   /** Famili terdaftar (registry font) untuk pemetaan font HTML. */
   fonts?: FontLookup;
   /** Direktori data daemon (store aset untuk gambar data URI HTML). */
@@ -331,7 +336,7 @@ export type PasteRoutesOptions = {
   rooms?: { doc(slug: string): LakarDocument | undefined; get(slug: string): { client: { commitOps(ops: DocOp[], description: string): Promise<{ doc: LakarDocument; created: unknown[]; inverse: DocOp[]; refs: Record<string, string> }> } } | undefined };
 };
 
-export type Imported = { node: ImportedNode; nodes?: ImportedNode[]; report: PasteReport; assets: { sha: string; bytes: Buffer }[]; size?: { width: number; height: number }; keyframes?: Record<string, unknown>; icons?: Record<string, unknown>; multiRoot?: boolean };
+export type Imported = { node: ImportedNode; nodes?: ImportedNode[]; report: PasteReport; assets: { sha: string; bytes: Buffer }[]; size?: { width: number; height: number }; keyframes?: Record<string, unknown>; icons?: Record<string, unknown>; multiRoot?: boolean; /** Halaman asal capture. */ page?: { url: string; title?: string } };
 
 /** Parent paste di `doc`: board atau frame biasa; selain itu error yang sama untuk pra-cek dan cek di bawah kunci. */
 function pasteParent(doc: LakarDocument | undefined, slug: string, parentId: string, onMissing: () => LakarError): ParentLike {
@@ -360,6 +365,15 @@ async function importContent(opts: PasteRoutesOptions, slug: string, body: Paste
       return { node: imported.nodes[0]!, nodes: imported.nodes, report: imported.report, assets: imported.assets, size: imported.size };
     } catch (e) {
       if (e instanceof ImageImportError) throw new LakarError('SCHEMA_INVALID', e.message, { hint: IMAGE_HINT });
+      throw e;
+    }
+  }
+  if (body.kind === 'capture') {
+    try {
+      const imported = await importCapture(body.content, { ...(body.name !== undefined ? { name: body.name } : {}), fonts: opts.fonts ?? (() => undefined), ...(opts.measure ? { measure: opts.measure } : {}) });
+      return { node: imported.node, report: imported.report, assets: imported.assets, size: { width: imported.width, height: imported.height }, page: imported.page };
+    } catch (e) {
+      if (e instanceof CaptureImportError || e instanceof HtmlImportError) throw new LakarError('SCHEMA_INVALID', e.message, { hint: CAPTURE_HINT });
       throw e;
     }
   }
@@ -711,6 +725,8 @@ function buildPasteOps(body: PasteBody, imported: Imported, parent: ParentLike, 
     const pasted = lakarPasteOps(imported.node, parent, doc, at);
     return { ops: [...deps, ...pasted.ops], rootId: pasted.rootId };
   }
+  // Capture bisa ribuan layer: satu op `insert` ber-ID final, seperti clipboard Lakar. Halaman penuh selalu board baru.
+  if (body.kind === 'capture') return lakarPasteOps(imported.node, parent, doc, at, imported.size);
   if (parent.type === 'page') {
     if (body.kind === 'image') return { ops: imagePagePasteOps(imported, parent, doc, at) };
     return { ops: shellPasteOps(body, imported, parent, doc, at) };
@@ -724,7 +740,7 @@ async function commitPaste(opts: PasteRoutesOptions, slug: string, body: PasteBo
   const imported = await importContent(opts, slug, body, onMissing);
   const description =
     body.description ??
-    (body.kind === 'figma' ? PASTE_FIGMA_DESCRIPTION : body.kind === 'pen' || body.kind === 'lakar' ? PASTE_LAKAR_DESCRIPTION : body.kind === 'image' ? PASTE_IMAGE_DESCRIPTION : (body.kind ?? 'svg') === 'html' ? PASTE_HTML_DESCRIPTION : PASTE_DEFAULT_DESCRIPTION);
+    (body.kind === 'figma' ? PASTE_FIGMA_DESCRIPTION : body.kind === 'pen' || body.kind === 'lakar' ? PASTE_LAKAR_DESCRIPTION : body.kind === 'image' ? PASTE_IMAGE_DESCRIPTION : body.kind === 'capture' ? PASTE_CAPTURE_DESCRIPTION : (body.kind ?? 'svg') === 'html' ? PASTE_HTML_DESCRIPTION : PASTE_DEFAULT_DESCRIPTION);
   // Slug room: ops hasil import di-commit ke sequencer; refs/created/inverse dari ack broadcast.
   const room = opts.rooms?.get(slug);
   if (room) {
@@ -738,7 +754,7 @@ async function commitPaste(opts: PasteRoutesOptions, slug: string, body: PasteBo
     const r = await room.client.commitOps(ops, description);
     const boards = touchedRoots(resolveDocument(current!), resolveDocument(r.doc));
     const refs = rootId ? { ...r.refs, [ROOT_REF]: rootId } : r.refs;
-    return { doc: r.doc, created: r.created, inverse: r.inverse, refs, nodeId: refs[ROOT_REF]!, boards, report: imported.report };
+    return { doc: r.doc, created: r.created, inverse: r.inverse, refs, nodeId: refs[ROOT_REF]!, boards, report: imported.report, ...(imported.page ? { page: imported.page } : {}) };
   }
   return opts.docLocks.run(slug, async () => {
     const current = opts.docs.get(slug) ?? (await opts.store.read(slug));
@@ -757,7 +773,7 @@ async function commitPaste(opts: PasteRoutesOptions, slug: string, body: PasteBo
     // Hook tulis agen tunggal (undo + dasar visual_diff), spec-agent-visual-diff X1.
     if (actor.session) opts.agentSteps?.onAgentWrite(actor.session, committed.doc.id, current!.rev, committed.doc.rev, committed.inverse, description);
     const refs = rootId ? { ...committed.value.refs, [ROOT_REF]: rootId } : committed.value.refs;
-    return { doc: committed.doc, created: committed.created, inverse: committed.inverse, refs, nodeId: refs[ROOT_REF]!, boards, report: imported.report };
+    return { doc: committed.doc, created: committed.created, inverse: committed.inverse, refs, nodeId: refs[ROOT_REF]!, boards, report: imported.report, ...(imported.page ? { page: imported.page } : {}) };
   });
 }
 
@@ -775,7 +791,7 @@ export function registerPasteRoutes(app: FastifyInstance, opts: PasteRoutesOptio
     );
     const origin = originOf(req.headers);
     opts.activity?.change({ kind: 'edit', slug, rev: r.doc.rev, boards: r.boards, ...(origin ? { origin } : {}) });
-    return reply.code(200).send({ ok: true, data: { slug, rev: r.doc.rev, created: r.created, inverse: r.inverse, refs: r.refs, nodeId: r.nodeId, report: r.report } });
+    return reply.code(200).send({ ok: true, data: { slug, rev: r.doc.rev, created: r.created, inverse: r.inverse, refs: r.refs, nodeId: r.nodeId, report: r.report, ...('page' in r && r.page ? { page: r.page } : {}) } });
   });
 
   app.post('/viewer/paste', { bodyLimit: PASTE_BODY_LIMIT }, async (req, reply) => {

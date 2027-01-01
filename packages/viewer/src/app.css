@@ -1984,6 +1984,115 @@ code {
   color: var(--text-muted);
 }
 
+.field-hint .link-btn {
+  font-size: inherit;
+}
+/* Dialog "Capture from your browser" (spec-browser-capture): gambar, langkah pemasangan dengan aksi di kanan, lalu
+   tiga langkah pemakaian berdampingan. `--art-*` dipakai `extension/art.svg`. */
+.modal.capture-dialog {
+  --art-surface: var(--surface);
+  --art-line: color-mix(in srgb, var(--text-primary) 18%, var(--surface));
+  --art-soft: color-mix(in srgb, var(--text-primary) 8%, var(--surface));
+  --art-ink: var(--text-secondary);
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  overscroll-behavior: contain;
+}
+.capture-art {
+  flex-shrink: 0;
+  margin: -24px -24px 0;
+  background: var(--canvas);
+}
+.capture-art svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.capture-dialog h3 {
+  margin: 0 0 8px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-secondary);
+}
+.capture-steps {
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  list-style: none;
+  counter-reset: capture;
+}
+.capture-steps li {
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  padding: 7px 8px 7px 12px;
+  font-size: 13px;
+  line-height: 1.45;
+  counter-increment: capture;
+}
+.capture-steps li + li {
+  border-top: 1px solid var(--border);
+}
+.capture-steps li::before {
+  content: counter(capture);
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+.capture-steps code {
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 12px;
+  white-space: nowrap;
+}
+.capture-use {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 16px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 12px;
+}
+.capture-use li {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  color: var(--text-secondary);
+}
+.capture-use b {
+  color: var(--text-primary);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 22px;
+}
+.capture-keys {
+  display: flex;
+  gap: 3px;
+}
+.capture-keys kbd {
+  display: grid;
+  place-items: center;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 6px;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  background: var(--surface);
+  color: var(--text-primary);
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1;
+}
+@media (max-width: 480px) {
+  .capture-use {
+    grid-template-columns: 1fr;
+  }
+}
+
 /* ---- Viewer ---- */
 .viewer {
   display: grid;

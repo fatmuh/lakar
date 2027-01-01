@@ -368,6 +368,22 @@ describe('GET /app/*', () => {
     }
   });
 
+  it('ekstensi Lakar Capture diunduh di luar /app; belum dibangun → 404', async () => {
+    const dist = await tempDir('zip-');
+    const { app, get } = await setup({ viewerDir: dist });
+    try {
+      expect((await get('/viewer/lakar-capture.zip')).statusCode).toBe(404);
+      await writeFile(join(dist, 'lakar-capture.zip'), 'PK');
+      const r = await get('/viewer/lakar-capture.zip');
+      expect(r.statusCode).toBe(200);
+      expect(r.body).toBe('PK');
+      expect(r.headers['content-type']).toBe('application/zip');
+      expect(r.headers['content-disposition']).toBe('attachment; filename="lakar-capture.zip"');
+    } finally {
+      await app.close();
+    }
+  });
+
   it.each(['/app/..%2F..%2Fsecret.txt', '/app/%2e%2e/secret.txt', '/app/assets/..%2F..%2F..%2Fsecret.txt', '/app/..%5Csecret.txt'])('path traversal %s ditolak', async (url) => {
     const base = await tempDir('trav-');
     const dist = join(base, 'a', 'dist');
