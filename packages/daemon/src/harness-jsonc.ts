@@ -1,18 +1,18 @@
-// Editor teks JSON/JSONC untuk config harness (spec-agent-install-acp): set/hapus satu property pada path key
-// tanpa memformat ulang file — komentar, urutan key, indentasi, dan byte di luar entri yang diedit tetap utuh.
-// Dipakai harness baru (Cursor, Zed, VS Code, Gemini CLI, …) yang file config-nya sering ditulis tangan
-// dan memuat komentar. Trailing comma (JSONC sah) ditoleransi baik saat parse maupun edit.
+// JSON/JSONC text editor for harness configs (spec-agent-install-acp): set/delete one property at a key path
+// without reformatting the file — comments, key order, indentation and bytes outside the edited entry stay intact.
+// Used by the new harnesses (Cursor, Zed, VS Code, Gemini CLI, …) whose config files are often hand-written
+// and contain comments. Trailing commas (legal JSONC) are tolerated both when parsing and editing.
 
-/** Node pohon JSONC beserta offset karakter di teks sumber (`end` eksklusif). */
+/** JSONC tree node with character offsets in the source text (`end` exclusive). */
 export type JsoncNode =
   | { kind: 'object'; start: number; end: number; props: JsoncProp[] }
   | { kind: 'array'; start: number; end: number }
   | { kind: 'value'; start: number; end: number };
 
-/** Property objek: `start` = awal key (tanda kutip), `value` = node nilainya, `comma` = offset koma sesudahnya. */
+/** Object property: `start` = start of the key (the quote), `value` = its value node, `comma` = offset of the comma after it. */
 export type JsoncProp = { key: string; start: number; value: JsoncNode; comma?: number };
 
-/** Buang komentar `//` dan blok komentar di luar string; posisi lain dipertahankan. */
+/** Strip `//` and block comments outside strings; other positions are preserved. */
 export function stripJsonComments(text: string): string {
   let out = '';
   let i = 0;
@@ -48,7 +48,7 @@ export function stripJsonComments(text: string): string {
   return out;
 }
 
-/** Buang koma sebelum `}`/`]` (trailing comma JSONC) di luar string; teks diasumsikan sudah tanpa komentar. */
+/** Strip commas before `}`/`]` (JSONC trailing commas) outside strings; the text is assumed comment-free already. */
 function stripTrailingCommas(text: string): string {
   let out = '';
   let inStr = false;
@@ -71,7 +71,7 @@ function stripTrailingCommas(text: string): string {
   return out;
 }
 
-/** Parse JSON/JSONC (komentar + trailing comma) jadi nilai JS; rusak → undefined. */
+/** Parse JSON/JSONC (comments + trailing commas) into a JS value; broken → undefined. */
 export function parseJsonc(text: string): unknown {
   try {
     return JSON.parse(stripTrailingCommas(stripJsonComments(text))) as unknown;
@@ -80,7 +80,7 @@ export function parseJsonc(text: string): unknown {
   }
 }
 
-/** Parse JSONC jadi pohon ber-offset; sintaks rusak → null. Tidak memvalidasi isi literal (cukup untuk edit). */
+/** Parse JSONC into a tree with offsets; broken syntax → null. Does not validate literal contents (enough for editing). */
 export function parseJsoncTree(text: string): JsoncNode | null {
   let i = 0;
   const skip = () => {
@@ -90,7 +90,7 @@ export function parseJsoncTree(text: string): JsoncNode | null {
         while (i < text.length && text[i] !== '\n') i++;
       } else if (text[i] === '/' && text[i + 1] === '*') {
         const close = text.indexOf('*/', i + 2);
-        if (close === -1) throw new Error('komentar tak tertutup');
+        if (close === -1) throw new Error('unclosed comment');
         i = close + 2;
       } else return;
     }
@@ -113,7 +113,7 @@ export function parseJsoncTree(text: string): JsoncNode | null {
       for (;;) {
         skip();
         if (text[i] === '}') break;
-        if (text[i] !== '"') throw new Error('key harus string');
+        if (text[i] !== '"') throw new Error('key must be a string');
         const keyStart = i;
         const key = str();
         skip();
@@ -129,7 +129,7 @@ export function parseJsoncTree(text: string): JsoncNode | null {
           continue;
         }
         if (text[i] === '}') break;
-        throw new Error('"," atau "}" hilang');
+        throw new Error('missing "," or "}"');
       }
       i++;
       return { kind: 'object', start, end: i, props };
@@ -146,7 +146,7 @@ export function parseJsoncTree(text: string): JsoncNode | null {
           continue;
         }
         if (text[i] === ']') break;
-        throw new Error('"," atau "]" hilang');
+        throw new Error('missing "," or "]"');
       }
       i++;
       return { kind: 'array', start, end: i };
@@ -156,7 +156,7 @@ export function parseJsoncTree(text: string): JsoncNode | null {
       return { kind: 'value', start, end: i };
     }
     while (i < text.length && /[^\s,\]}/]/.test(text[i]!)) i++;
-    if (i === start) throw new Error('nilai kosong');
+    if (i === start) throw new Error('empty value');
     return { kind: 'value', start, end: i };
   };
   try {
@@ -168,28 +168,28 @@ export function parseJsoncTree(text: string): JsoncNode | null {
   }
 }
 
-/** Property terakhir dengan `key` (JSON: key duplikat → yang terakhir menang). */
+/** Last property with `key` (JSON: duplicate keys → the last one wins). */
 const findProp = (node: Extract<JsoncNode, { kind: 'object' }>, key: string): JsoncProp | undefined => node.props.filter((p) => p.key === key).pop();
 
-/** Awal baris yang memuat offset `at`. */
+/** Start of the line containing offset `at`. */
 const lineStart = (text: string, at: number) => text.lastIndexOf('\n', at - 1) + 1;
-/** Indentasi (spasi/tab di awal) baris yang memuat offset `at`. */
+/** Indentation (leading spaces/tabs) of the line containing offset `at`. */
 const lineIndent = (text: string, at: number) => /^[ \t]*/.exec(text.slice(lineStart(text, at)))![0];
 
-/** Unit indentasi file: indentasi baris ber-key pertama yang terindentasi; default dua spasi. */
+/** File indentation unit: indentation of the first indented line with a key; default two spaces. */
 function indentUnit(text: string): string {
   const m = /\n([ \t]+)"/.exec(text);
   return m ? m[1]! : '  ';
 }
 
-/** `value` sebagai JSON terformat; baris kedua dst. diberi prefiks `indent` (indentasi baris property). */
+/** `value` as formatted JSON; the second line onwards is prefixed with `indent` (the property line's indentation). */
 const formatValue = (value: unknown, unit: string, indent: string, eol: string) => JSON.stringify(value, null, unit).split('\n').join(eol + indent);
 
 export type JsoncEdit = { ok: true; out: string } | { ok: false; reason: 'syntax' | 'not-object'; at?: string };
 
 /**
- * Set `path` = `value` di teks JSONC. Objek antara yang belum ada dibuat; nilai lama di ujung path diganti.
- * `text` undefined/kosong → file baru `{ … }`. Root atau objek antara yang bukan objek → `not-object` (tidak ditulis).
+ * Set `path` = `value` in JSONC text. Missing intermediate objects are created; the old value at the end of the path is replaced.
+ * `text` undefined/empty → new file `{ … }`. Root or intermediate object that is not an object → `not-object` (not written).
  */
 export function jsoncSet(text: string | undefined, path: readonly string[], value: unknown): JsoncEdit {
   if (text === undefined || text.trim() === '') {
@@ -207,7 +207,7 @@ export function jsoncSet(text: string | undefined, path: readonly string[], valu
     const key = path[k]!;
     const prop = findProp(node, key);
     if (!prop) {
-      // Sisipkan `"key": <sisa path>` di akhir objek ini.
+      // Insert `"key": <rest of path>` at the end of this object.
       let v = value;
       for (let r = path.length - 1; r > k; r--) v = { [path[r]!]: v };
       return { ok: true, out: insertProp(text, node, key, v, unit, eol) };
@@ -222,7 +222,7 @@ export function jsoncSet(text: string | undefined, path: readonly string[], valu
   return { ok: false, reason: 'not-object' };
 }
 
-/** Sisipkan property baru sebagai anggota terakhir `node` (gaya trailing comma file dipertahankan). */
+/** Insert a new property as the last member of `node` (the file's trailing comma style is kept). */
 function insertProp(text: string, node: Extract<JsoncNode, { kind: 'object' }>, key: string, value: unknown, unit: string, eol: string): string {
   const objIndent = lineIndent(text, node.start);
   const propIndent = objIndent + unit;
@@ -231,7 +231,7 @@ function insertProp(text: string, node: Extract<JsoncNode, { kind: 'object' }>, 
   if (!last) {
     const inner = text.slice(node.start + 1, node.end - 1);
     if (inner.trim() === '') return `${text.slice(0, node.start + 1)}${eol}${propIndent}${entry}${eol}${objIndent}${text.slice(node.end - 1)}`;
-    // Objek kosong berisi komentar: sisipkan tepat sesudah `{`, komentar tetap di bawahnya.
+    // Empty object with comments: insert right after `{`, the comments stay below it.
     return `${text.slice(0, node.start + 1)}${eol}${propIndent}${entry}${text.slice(node.start + 1)}`;
   }
   if (last.comma !== undefined) return `${text.slice(0, last.comma + 1)}${eol}${propIndent}${entry},${text.slice(last.comma + 1)}`;
@@ -239,8 +239,8 @@ function insertProp(text: string, node: Extract<JsoncNode, { kind: 'object' }>, 
 }
 
 /**
- * Hapus property di ujung `path`. `ok:false` bila sintaks rusak; `out` sama dengan teks bila property tidak ada
- * (pemanggil memakai `jsoncGet` untuk membedakan). Baris yang hanya memuat property itu ikut dibuang.
+ * Delete the property at the end of `path`. `ok:false` if the syntax is broken; `out` equals the text if the property is absent
+ * (the caller uses `jsoncGet` to tell them apart). A line holding only that property is removed too.
  */
 export function jsoncDelete(text: string, path: readonly string[]): JsoncEdit {
   const root = parseJsoncTree(text);
@@ -257,7 +257,7 @@ export function jsoncDelete(text: string, path: readonly string[]): JsoncEdit {
   if (idx === -1) return { ok: true, out: text };
   const prop = node.props[idx]!;
   const prev = node.props[idx - 1];
-  // Mulai di akhir baris sebelumnya bila key berdiri di barisnya sendiri (baris kosong tidak tertinggal).
+  // Start at the end of the previous line if the key is on its own line (no blank line left behind).
   let s = prop.start;
   const ls = lineStart(text, s);
   if (ls > 0 && text.slice(ls, s).trim() === '') s = text[ls - 2] === '\r' ? ls - 2 : ls - 1;
@@ -266,7 +266,7 @@ export function jsoncDelete(text: string, path: readonly string[]): JsoncEdit {
   return { ok: true, out: text.slice(0, s) + text.slice(prop.value.end) };
 }
 
-/** Nilai di `path` dari objek hasil parse; tidak ada → undefined. */
+/** Value at `path` of a parsed object; absent → undefined. */
 export function getPath(obj: unknown, path: readonly string[]): unknown {
   let cur = obj;
   for (const k of path) {

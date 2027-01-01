@@ -1,15 +1,15 @@
-// Penulis YAML untuk config harness (spec-agent-install-acp): Goose (`extensions.lakar` di config.yaml) dan
-// Continue (file blok sendiri `~/.continue/mcpServers/lakar.yaml`). Pola sama dengan TOML codex: operasi teks
-// per baris, sehingga baris di luar entri `lakar` tetap utuh byte-per-byte (komentar, urutan, gaya kutip).
-// Hanya mapping blok yang dikelola; bentuk lain (flow map berisi, sequence, anchor) gagal sopan ke manual.
-// Skalar string ditulis double-quoted gaya JSON — YAML 1.2 menerima escape JSON, aman untuk path Windows.
+// YAML writer for harness configs (spec-agent-install-acp): Goose (`extensions.lakar` in config.yaml) and
+// Continue (its own block file `~/.continue/mcpServers/lakar.yaml`). Same approach as codex TOML: line-by-line text
+// operations, so lines outside the `lakar` entry stay byte-for-byte (comments, order, quoting style).
+// Only block mappings are managed; other forms (non-empty flow maps, sequences, anchors) fail politely to manual.
+// String scalars are written double-quoted JSON style — YAML 1.2 accepts JSON escapes, safe for Windows paths.
 
 export type McpEntry = { command: string; args: string[]; env: { LAKAR_URL: string } };
 
-/** Skalar YAML double-quoted (escape JSON = escape YAML double-quoted). */
+/** Double-quoted YAML scalar (JSON escaping = YAML double-quoted escaping). */
 const q = (s: string) => JSON.stringify(s);
 
-/** Baca skalar YAML sederhana (double/single-quoted atau polos, komentar ekor dibuang). */
+/** Read a simple YAML scalar (double/single-quoted or plain, trailing comment dropped). */
 export function yamlScalar(raw: string): string {
   const s = raw.trim();
   if (s.startsWith('"')) {
@@ -30,10 +30,10 @@ export function yamlScalar(raw: string): string {
 const isContent = (l: string) => l.trim() !== '' && !l.trimStart().startsWith('#');
 const indentOf = (l: string) => l.length - l.trimStart().length;
 const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-/** Baris `key:` (key boleh di-quote) dan sisa sesudah titik dua. */
+/** A `key:` line (the key may be quoted) and what follows the colon. */
 const keyLine = (key: string) => new RegExp(`^(\\s*)(?:${esc(key)}|"${esc(key)}"|'${esc(key)}')\\s*:(?:\\s+(.*))?$`);
 
-/** Pecah teks jadi baris + EOL aslinya; baris kosong terakhir (newline ekor) dibuang dan diingat. */
+/** Split text into lines + the original EOL; a final blank line (trailing newline) is dropped and remembered. */
 function splitLines(text: string): { lines: string[]; eol: string; trailing: boolean } {
   const eol = text.includes('\r\n') ? '\r\n' : '\n';
   const lines = text.split(/\r?\n/);
@@ -44,7 +44,7 @@ function splitLines(text: string): { lines: string[]; eol: string; trailing: boo
 
 const joinLines = (lines: string[], eol: string, trailing: boolean) => (lines.length ? lines.join(eol) + (trailing ? eol : '') : '');
 
-/** Entri `extensions.lakar` Goose (stdio) pada indentasi `base`, unit indentasi `unit`. */
+/** Goose `extensions.lakar` (stdio) entry at indentation `base`, indent unit `unit`. */
 export function gooseEntryLines(mcp: McpEntry, base: string, unit: string): string[] {
   const f = base + unit;
   return [
@@ -62,7 +62,7 @@ export function gooseEntryLines(mcp: McpEntry, base: string, unit: string): stri
   ];
 }
 
-/** Isi file blok Continue (`mcpServers/lakar.yaml`): file milik Lakar seluruhnya. */
+/** Content of the Continue block file (`mcpServers/lakar.yaml`): the file belongs entirely to Lakar. */
 export function continueBlock(mcp: McpEntry): string {
   return [
     'name: Lakar',
@@ -82,10 +82,10 @@ export function continueBlock(mcp: McpEntry): string {
 type Section =
   | { kind: 'absent' }
   | { kind: 'opaque' }
-  /** `empty`: header tanpa anak (`key:`, `key: {}`, `key: null`); `child` = rentang baris entri bila ada. */
+  /** `empty`: header without children (`key:`, `key: {}`, `key: null`); `child` = line range of the entry if any. */
   | { kind: 'block'; header: number; end: number; childIndent: number | null; lastContent: number; empty: boolean; child?: { start: number; end: number } };
 
-/** Cari mapping top-level `top` dan anak `child` di dalamnya (indeks baris, `end` eksklusif). */
+/** Find the top-level mapping `top` and child `child` inside it (line indexes, `end` exclusive). */
 function findSection(lines: string[], top: string, child: string): Section {
   const re = keyLine(top);
   const header = lines.findIndex((l) => indentOf(l) === 0 && re.test(l));
@@ -128,8 +128,8 @@ function findSection(lines: string[], top: string, child: string): Section {
 export type YamlEdit = { ok: true; out: string } | { ok: false };
 
 /**
- * Pasang/ganti entri `child` di mapping top-level `top` (mis. Goose `extensions.lakar`). Entri lama diganti
- * (bukan dobel); key/baris lain utuh. Header `top: {}`/`null` diubah jadi blok. Bentuk lain → `ok:false`.
+ * Add/replace entry `child` in the top-level mapping `top` (e.g. Goose `extensions.lakar`). The old entry is replaced
+ * (not doubled); other keys/lines stay. A `top: {}`/`null` header is turned into a block. Other forms → `ok:false`.
  */
 export function yamlSetEntry(text: string | undefined, top: string, child: string, entry: (base: string, unit: string) => string[]): YamlEdit {
   if (text === undefined || text.trim() === '') return { ok: true, out: [`${top}:`, ...entry('  ', '  '), ''].join('\n') };
@@ -150,7 +150,7 @@ export function yamlSetEntry(text: string | undefined, top: string, child: strin
   return { ok: true, out: joinLines(out, eol, trailing || sec.child === undefined) };
 }
 
-/** Hapus entri `child` dari `top`; null = entri tidak ada. Mapping yang jadi kosong ditulis `top: {}`. */
+/** Delete entry `child` from `top`; null = no such entry. A mapping that becomes empty is written `top: {}`. */
 export function yamlDeleteEntry(text: string, top: string, child: string): YamlEdit | null {
   const { lines, eol, trailing } = splitLines(text);
   const sec = findSection(lines, top, child);
@@ -163,7 +163,7 @@ export function yamlDeleteEntry(text: string, top: string, child: string): YamlE
   return { ok: true, out: joinLines(out, eol, trailing) };
 }
 
-/** Baris entri `child` di `top` (untuk scan), `opaque` bila bentuknya tak bisa dikelola, null bila tidak ada. */
+/** Lines of entry `child` in `top` (for scan), `opaque` if its form cannot be managed, null if absent. */
 export function yamlGetEntry(text: string, top: string, child: string): string[] | 'opaque' | null {
   const { lines } = splitLines(text);
   const sec = findSection(lines, top, child);
@@ -172,7 +172,7 @@ export function yamlGetEntry(text: string, top: string, child: string): string[]
   return lines.slice(sec.child.start, sec.child.end);
 }
 
-/** Bandingkan entri YAML (baris) dengan entri MCP kini: field perintah `cmdKey`, item `- ` args, LAKAR_URL. */
+/** Compare the YAML entry (lines) with the current MCP entry: command field `cmdKey`, `- ` arg items, LAKAR_URL. */
 export function yamlEntryMatches(block: readonly string[], mcp: McpEntry | null, cmdKey: string): boolean {
   if (!mcp) return false;
   const cmd = block.map((l) => new RegExp(`^\\s*(?:-\\s+)?${cmdKey}\\s*:\\s*(.+)$`).exec(l)).find(Boolean);
@@ -200,7 +200,7 @@ export function yamlEntryMatches(block: readonly string[], mcp: McpEntry | null,
   return yamlScalar(cmd[1]!) === mcp.command && yamlScalar(url[1]!) === mcp.env.LAKAR_URL && args.length === mcp.args.length && args.every((a, i) => a === mcp.args[i]);
 }
 
-/** Jumlah server di file blok Continue (`- name:` di bawah `mcpServers:`) dan apakah salah satunya `lakar`. */
+/** Number of servers in the Continue block file (`- name:` under `mcpServers:`) and whether one of them is `lakar`. */
 export function continueServers(text: string): { count: number; lakar: string[] | null } {
   const { lines } = splitLines(text);
   const header = lines.findIndex((l) => /^mcpServers\s*:\s*$/.test(l));
