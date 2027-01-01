@@ -41,9 +41,9 @@ const FAKE_PHOTO: PhotoInfo = {
   assetId: 'a'.repeat(64),
   width: 2880,
   height: 1920,
-  credit: 'Foto: Contoh Fotografer / Pexels',
+  credit: 'Photo: Sample Photographer / Pexels',
   license: 'Pexels License',
-  creator: 'Contoh Fotografer',
+  creator: 'Sample Photographer',
   sourcePageUrl: 'https://www.pexels.com/photo/2014422/',
 };
 const fakePhotos: PhotoLibraryPort & { asked: string[] } = {

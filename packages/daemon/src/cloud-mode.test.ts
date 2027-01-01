@@ -424,7 +424,7 @@ describe.skipIf(!chromiumInstalled(browsersPath))('render pool with token (real 
       '/execute',
       {
         code: "const b=add(null,{type:'board',name:'B',x:0,y:0,width:320,height:200,screen:'mobile',fills:[{type:'solid',color:'#ff0000'}]}); add(b,{type:'text',name:'T',content:'Hello',size:24}); b",
-        description: 'board uji pool bertoken',
+        description: 'token pool test board',
       },
       s,
     );

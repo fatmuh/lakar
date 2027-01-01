@@ -280,7 +280,7 @@ describe('migration 2 → 3', () => {
     const base = JSON.parse(JSON.stringify(createDocument()));
     const board = { type: 'board', id: 'Bbbbbbb1', name: 'B', x: 0, y: 0, width: 390, height: 844, screen: 'mobile', children: [{ type: 'rect', id: 'Rrrrrrr1', name: 'Button', interactions: [{ id: 'Intr0001', trigger: 'tap', action: { kind: 'navigate', boardId: 'Bbbbbbb2' }, transition: { kind: 'slide', direction: 'left' } }] }] };
     const board2 = { type: 'board', id: 'Bbbbbbb2', name: 'Detail', x: 480, y: 0, width: 390, height: 844, screen: 'mobile', children: [] };
-    const flows = [{ id: 'Flow0001', name: 'Utama', startBoardId: 'Bbbbbbb1' }];
+    const flows = [{ id: 'Flow0001', name: 'Primary', startBoardId: 'Bbbbbbb1' }];
     const v12 = { ...base, schemaVersion: 12, pages: [{ ...base.pages[0], children: [board, board2] }], flows };
     const snapshot = structuredClone(v12);
     expect(MIGRATIONS[12]!(v12)).toEqual({ ...snapshot, schemaVersion: 13 });

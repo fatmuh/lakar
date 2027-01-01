@@ -61,15 +61,15 @@ function stored(doc: LakarDocument, id: string): Raw | undefined {
 function fixture() {
   const tx = beginTransaction(createDocument(seeded(1)), { sessionId: 's', random: seeded(2) });
   const home = tx.add(null, boardIn('Home'));
-  const m = tx.add(home, { type: 'frame', name: 'Kartu', layout: 'column', gap: 8 });
-  const t = tx.add(m, { type: 'text', name: 'Judul', content: 'Halo', size: 16 });
+  const m = tx.add(home, { type: 'frame', name: 'Card', layout: 'column', gap: 8 });
+  const t = tx.add(m, { type: 'text', name: 'Title', content: 'Hello', size: 16 });
   const b = tx.add(m, { type: 'frame', name: 'Body', layout: 'column' });
   const s0 = tx.add(b, { type: 'text', name: 'Content', content: 'Default', size: 14 });
-  tx.setComponent(m, { props: [{ name: 'title', type: 'text', default: 'Halo', binds: [{ nodeId: t, prop: 'content' }] }], slots: [{ name: 'body', nodeId: b }] });
-  const i1 = tx.add(home, { type: 'instance', name: 'Kartu A', componentId: m });
+  tx.setComponent(m, { props: [{ name: 'title', type: 'text', default: 'Hello', binds: [{ nodeId: t, prop: 'content' }] }], slots: [{ name: 'body', nodeId: b }] });
+  const i1 = tx.add(home, { type: 'instance', name: 'Card A', componentId: m });
   const w = tx.add(`${i1}/${b}`, { type: 'frame', name: 'Wrap', layout: 'column' });
   const sc = tx.add(w, { type: 'text', name: 'Slot text', content: 'Content A', size: 12 });
-  tx.update(`${i1}/${t}`, { content: 'Judul A' });
+  tx.update(`${i1}/${t}`, { content: 'Title A' });
   const detail = tx.add(null, boardIn('Detail', 500));
   const btn = tx.add(detail, { type: 'frame', name: 'Button', layout: 'none', width: 80, height: 40, x: 10, y: 10, position: 'absolute', interactions: [{ id: 'Nav00001', trigger: 'tap', action: { kind: 'navigate', boardId: home } }] });
   const self = tx.add(detail, { type: 'frame', name: 'To self', layout: 'none', width: 80, height: 40, x: 10, y: 60, position: 'absolute', interactions: [{ id: 'Nav00002', trigger: 'tap', action: { kind: 'navigate', boardId: detail } }] });
@@ -128,21 +128,21 @@ describe('remapIdsDeep', () => {
     expect(r.missing).toEqual([]);
     // Only the instance (no master) into another document → reported.
     const lone = remapIdsDeep(stored(f.doc, f.i1) as AnyNode, IdAllocator.forDocument(other), { doc: other });
-    expect(lone.missing).toEqual([{ id: lone.node.id, name: 'Kartu A', componentId: f.m }]);
+    expect(lone.missing).toEqual([{ id: lone.node.id, name: 'Card A', componentId: f.m }]);
   });
 
   it('variant: a combination already used in the target → the variantOf of the copy is dropped; unused → kept', async () => {
     const f = fixture();
     const v = await run(f.doc, [
       { op: 'setComponent', id: f.m, component: { props: [{ name: 'size', type: 'enum', options: ['sm', 'lg'], default: 'sm', binds: [] }], slots: [] } },
-      { op: 'update', id: f.m, patch: { variantOf: { set: 'Kartu', props: { size: 'sm' } } } },
+      { op: 'update', id: f.m, patch: { variantOf: { set: 'Card', props: { size: 'sm' } } } },
     ]);
     const r = remapIdsDeep(stored(v.doc, f.m) as AnyNode, IdAllocator.forDocument(v.doc), { doc: v.doc });
     expect((r.node as Raw).variantOf).toBeUndefined();
     expect(r.released).toEqual([r.node.id]);
     const other = createDocument(seeded(5));
     const keep = remapIdsDeep(stored(v.doc, f.m) as AnyNode, IdAllocator.forDocument(other), { doc: other });
-    expect((keep.node as Raw).variantOf).toEqual({ set: 'Kartu', props: { size: 'sm' } });
+    expect((keep.node as Raw).variantOf).toEqual({ set: 'Card', props: { size: 'sm' } });
   });
 });
 
@@ -151,7 +151,7 @@ describe('duplicate uses remapIdsDeep', () => {
     const f = fixture();
     const d = await run(f.doc, [
       { op: 'duplicate', id: f.i1, ref: 'a' },
-      { op: 'duplicate', id: f.i1, patch: { name: 'Kartu A2' }, ref: 'b' },
+      { op: 'duplicate', id: f.i1, patch: { name: 'Card A2' }, ref: 'b' },
     ]);
     expectUnique(d.doc);
     const a = stored(d.doc, d.value.refs.a!)!;
@@ -162,7 +162,7 @@ describe('duplicate uses remapIdsDeep', () => {
       expect(c.slots.body[0].children[0].id).not.toBe(f.sc);
     }
     expect(a.slots.body[0].id).not.toBe(b.slots.body[0].id);
-    expect(b.name).toBe('Kartu A2');
+    expect(b.name).toBe('Card A2');
     // created includes the copied slot content.
     expect(d.created.map((c) => c.id)).toEqual(expect.arrayContaining([a.slots.body[0].id, a.slots.body[0].children[0].id]));
   });
@@ -188,14 +188,14 @@ describe('duplicate uses remapIdsDeep', () => {
     const f = fixture();
     const v = await run(f.doc, [
       { op: 'setComponent', id: f.m, component: { props: [{ name: 'size', type: 'enum', options: ['sm', 'lg'], default: 'sm', binds: [] }], slots: [] } },
-      { op: 'update', id: f.m, patch: { variantOf: { set: 'Kartu', props: { size: 'sm' } } } },
+      { op: 'update', id: f.m, patch: { variantOf: { set: 'Card', props: { size: 'sm' } } } },
     ]);
     const d = await run(v.doc, [{ op: 'duplicate', id: f.m, ref: 'c' }]);
     expectUnique(d.doc);
     expect(stored(d.doc, d.value.refs.c!)!.variantOf).toBeUndefined();
     // A patch that brings a new variantOf (e.g. "add variant") still applies.
-    const e = await run(v.doc, [{ op: 'duplicate', id: f.m, patch: { variantOf: { set: 'Kartu', props: { size: 'lg' } } }, ref: 'c' }]);
-    expect(stored(e.doc, e.value.refs.c!)!.variantOf).toEqual({ set: 'Kartu', props: { size: 'lg' } });
+    const e = await run(v.doc, [{ op: 'duplicate', id: f.m, patch: { variantOf: { set: 'Card', props: { size: 'lg' } } }, ref: 'c' }]);
+    expect(stored(e.doc, e.value.refs.c!)!.variantOf).toEqual({ set: 'Card', props: { size: 'lg' } });
   });
 
   it('undo of duplicate restores the document exactly', async () => {

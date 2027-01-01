@@ -42,7 +42,7 @@ describe('importCustomIcon', () => {
 
   it('failure causes: not SVG, invisible, too complex', () => {
     expect(reason('<html></html>')).toBe('invalid');
-    expect(reason('halo')).toBe('invalid');
+    expect(reason('hello')).toBe('invalid');
     expect(reason(svg('<text>Hi</text>'))).toBe('empty');
     expect(reason(svg('<path fill="url(#g)" d="M0 0h1v1z"/>'))).toBe('empty');
     expect(reason(svg('<path d="M0 0h1v1z"/>'.repeat(201)))).toBe('too-complex');
@@ -51,7 +51,7 @@ describe('importCustomIcon', () => {
 });
 
 it('iconNameFrom: file name → a valid unique name', () => {
-  expect(iconNameFrom('Logo Kopi.svg')).toBe('logo-kopi');
+  expect(iconNameFrom('Logo Coffee.svg')).toBe('logo-coffee');
   expect(iconNameFrom('  Café_2!.SVG')).toBe('cafe_2');
   expect(iconNameFrom('图标.svg')).toBe('icon');
   expect(iconNameFrom(undefined, (n) => n === 'icon' || n === 'icon-2')).toBe('icon-3');

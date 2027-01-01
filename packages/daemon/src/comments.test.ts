@@ -125,7 +125,7 @@ describe('POST /comments/create', () => {
     const t = await setup();
     try {
       const slug = await t.create('Free Point');
-      await t.post(`/viewer/docs/${slug}/pages`, { name: 'Kedua' });
+      await t.post(`/viewer/docs/${slug}/pages`, { name: 'Second' });
       const s = await t.session();
       await t.open(s, slug);
       const pages = (await t.doc(slug)).pages;
@@ -203,7 +203,7 @@ describe('POST /comments — filter', () => {
     const t = await setup();
     try {
       const slug = await t.create('Filter');
-      await t.post(`/viewer/docs/${slug}/pages`, { name: 'Kedua' });
+      await t.post(`/viewer/docs/${slug}/pages`, { name: 'Second' });
       const s = await t.session();
       await t.open(s, slug);
       const pages = (await t.doc(slug)).pages;

@@ -131,21 +131,21 @@ describe('generateCode: layout matches render (css.ts)', () => {
   });
 
   it("board height:'hug' (v8) → height auto (height follows content); a board with numeric height stays px", () => {
-    const hug = doc([text('Text0001', 'Halo')], {}, { height: 'hug' });
+    const hug = doc([text('Text0001', 'Hello')], {}, { height: 'hug' });
     expect(declsOf(hug, BOARD).get('height')).toBe('auto');
     expect(declsOf(hug, BOARD).get('width')).toBe('400px');
-    expect(declsOf(doc([text('Text0001', 'Halo')]), BOARD).get('height')).toBe('300px');
+    expect(declsOf(doc([text('Text0001', 'Hello')]), BOARD).get('height')).toBe('300px');
     const css = file(generateCode(hug, { nodeId: BOARD, target: 'react-css' }), 'LandingHero.module.css');
     expect(css).toContain('height: auto;');
     expect(generateCode(hug, { nodeId: BOARD, target: 'react-tailwind' }).files[0]!.contents).toContain('h-[auto]');
   });
 
   it("a direct child of a hug board with height:'fill' = hug (flex 0 0 auto, same as render); in a fixed board it stays fill", () => {
-    const kids = () => [frame('Halaman', { layout: 'column', width: 'fill', height: 'fill' }, [frame('Seksi001', { height: 40 })])];
-    const inHug = declsOf(doc(kids(), {}, { height: 'hug' }), 'Halaman');
+    const kids = () => [frame('Wrapper', { layout: 'column', width: 'fill', height: 'fill' }, [frame('Block001', { height: 40 })])];
+    const inHug = declsOf(doc(kids(), {}, { height: 'hug' }), 'Wrapper');
     expect(inHug.get('flex')).toBe('0 0 auto');
     expect(inHug.has('min-height')).toBe(false);
-    expect(declsOf(doc(kids()), 'Halaman').get('flex')).toBe('1 1 0px');
+    expect(declsOf(doc(kids()), 'Wrapper').get('flex')).toBe('1 1 0px');
   });
 
   it('absolute hug → left/top + max-content', () => {

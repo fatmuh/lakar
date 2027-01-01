@@ -59,17 +59,17 @@ describe('exported files', () => {
     expect(css).toContain('animation-range:cover 0% cover 50%');
     expect(css).not.toContain('overflow: hidden');
     expect(css.match(/overflow: clip/g)).toHaveLength(2);
-    expect(file(r.files, 'Uji.tsx')).toContain('"fallback":true');
+    expect(file(r.files, 'Test.tsx')).toContain('"fallback":true');
     // Smoothing needs the script everywhere.
     const smooth = code(make([rect({ id: 'Rect0001', animations: [{ ...scroll, scroll: { ...scroll.scroll, smoothMs: 200 } }] })]));
     expect(file(smooth.files, '.module.css')).not.toContain('@supports');
-    expect(file(smooth.files, 'Uji.tsx')).not.toContain('fallback');
+    expect(file(smooth.files, 'Test.tsx')).not.toContain('fallback');
   });
 
   it('JavaScript exports get a JavaScript script file, Tailwind exports an animations.css', () => {
     const made = make([rect({ id: 'Rect0001', animations: [{ keyframesRef: 'slide', trigger: 'pointer', pointer: { axis: 'x' } }] })]);
     const js = code(made, 'react-tailwind', { typescript: false });
-    expect(js.files.map((f) => f.path)).toEqual(['Uji.jsx', 'lakar-motion.js', 'animations.css', 'tokens.css', 'theme.css']);
+    expect(js.files.map((f) => f.path)).toEqual(['Test.jsx', 'lakar-motion.js', 'animations.css', 'tokens.css', 'theme.css']);
     expect(code(made, 'react-css', { components: false }).files).toEqual(code(made, 'react-css').files);
   });
 
@@ -106,8 +106,8 @@ describe('exported files', () => {
     const instance = (id: string, more: Loose = {}) => ({ type: 'instance', id, name: 'Button', componentId: 'Master01', ...more });
     const made = make([master, instance('Inst0001'), instance('Inst0002', { animations: [{ keyframesRef: 'slide', trigger: 'pointer', pointer: { axis: 'x' } }] })]);
     const r = code(made);
-    const css = file(r.files, 'Uji.module.css');
-    const tsx = file(r.files, 'Uji.tsx');
+    const css = file(r.files, 'Test.module.css');
+    const tsx = file(r.files, 'Test.tsx');
     expect(css.match(/^\[data-lakar-id="Master01"\]:hover\{/gm)).toHaveLength(1);
     expect(css).not.toContain('Inst0001');
     expect(tsx.match(/<Button /g)).toHaveLength(2);
@@ -123,18 +123,18 @@ describe('exported files', () => {
     );
     const made = make([master, { type: 'instance', id: 'Inst0001', name: 'Card', componentId: 'Master01', props: { isNew: true } }, { type: 'instance', id: 'Inst0002', name: 'Card', componentId: 'Master01' }]);
     const r = code(made);
-    expect(file(r.files, 'Uji.tsx')).toContain('{"id":"Badge001","i":0,"type":"pointer"');
-    expect(file(r.files, 'Uji.module.css').match(/^\[data-lakar-id="Always01"\]\{/gm)).toHaveLength(1);
+    expect(file(r.files, 'Test.tsx')).toContain('{"id":"Badge001","i":0,"type":"pointer"');
+    expect(file(r.files, 'Test.module.css').match(/^\[data-lakar-id="Always01"\]\{/gm)).toHaveLength(1);
   });
 
   it('a component that reacts to hovering something around it is written inline', () => {
     const master = frame({ id: 'Master01', name: 'Arrow', width: 10, height: 10, animations: [{ keyframesRef: 'tint', trigger: 'hover', revert: true, hoverUp: 1 }], component: { props: [], slots: [] } }, []);
     const made = make([frame({ id: 'CardA001', width: 100, height: 40 }, [master]), frame({ id: 'CardB001', width: 100, height: 40 }, [{ type: 'instance', id: 'Inst0001', name: 'Arrow', componentId: 'Master01' } as never])]);
     const r = code(made);
-    const css = file(r.files, 'Uji.module.css');
+    const css = file(r.files, 'Test.module.css');
     expect(css).toContain('[data-lakar-id="CardA001"]:hover [data-lakar-id="Master01"]');
     expect(css).toContain('[data-lakar-id="CardB001"]:hover [data-lakar-id="Inst0001"]');
-    expect(file(r.files, 'Uji.tsx')).not.toContain('<Arrow');
+    expect(file(r.files, 'Test.tsx')).not.toContain('<Arrow');
   });
 });
 

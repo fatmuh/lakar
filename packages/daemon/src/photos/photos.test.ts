@@ -687,7 +687,7 @@ describe('Wikimedia Commons', () => {
 
   it('diversity: at most 2 per creator, but unknown creators are not limited', () => {
     const hit = (i: number, creator: string): WikimediaHit => ({
-      candidate: { ref: `wikimedia:${i}`, creator, width: 4000, height: 3000, alt: `Foto ${i}` } as WikimediaHit['candidate'],
+      candidate: { ref: `wikimedia:${i}`, creator, width: 4000, height: 3000, alt: `Photo ${i}` } as WikimediaHit['candidate'],
       index: i,
       licenseClass: 'by-sa',
       categories: '',
