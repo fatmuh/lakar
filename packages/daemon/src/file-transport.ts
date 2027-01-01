@@ -185,9 +185,9 @@ export class FileTransport {
       parseDocument(migrateDocument(json));
     } catch (e) {
       if (e instanceof LakarError && e.code === 'VERSION_MISMATCH') {
-        throw new Error(`transport file: ${base}: ${e.message}${e.hint ? ` (${e.hint})` : ''}`);
+        throw new Error(`file transport: ${base}: ${e.message}${e.hint ? ` (${e.hint})` : ''}`);
       }
-      throw new Error(`transport file: file ${base} rusak: ${errorMessage(e)}`);
+      throw new Error(`file transport: file ${base} is broken: ${errorMessage(e)}`);
     }
   }
 
