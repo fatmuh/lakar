@@ -17,12 +17,26 @@ export function rasterType(buf: Uint8Array): string | undefined {
   return undefined;
 }
 
-/** Baca aset `hash` dari store. Hash tidak valid, file tidak ada, atau bukan raster → undefined. */
+/** MIME font dari magic bytes (v26, font dokumen), atau undefined. */
+export function fontType(buf: Uint8Array): string | undefined {
+  if (buf.length < 12) return undefined;
+  const tag = String.fromCharCode(...buf.subarray(0, 4));
+  if (tag === 'wOF2') return 'font/woff2';
+  if (tag === 'wOFF') return 'font/woff';
+  if (tag === 'OTTO') return 'font/otf';
+  if (tag === 'true' || (buf[0] === 0 && buf[1] === 1 && buf[2] === 0 && buf[3] === 0)) return 'font/ttf';
+  return undefined;
+}
+
+/** MIME aset yang boleh disimpan dan disajikan: gambar raster atau font. */
+export const assetType = (buf: Uint8Array): string | undefined => rasterType(buf) ?? fontType(buf);
+
+/** Baca aset `hash` dari store. Hash tidak valid, file tidak ada, atau bukan raster/font → undefined. */
 export async function readAsset(dataDir: string, hash: string): Promise<{ type: string; body: Buffer } | undefined> {
   if (!ASSET_ID_PATTERN.test(hash)) return undefined;
   const body = await readFile(join(dataDir, 'assets', hash)).catch(() => undefined);
   if (!body) return undefined;
-  const type = rasterType(body);
+  const type = assetType(body);
   return type ? { type, body } : undefined;
 }
 
@@ -46,6 +60,17 @@ export async function writeFileAtomic(path: string, data: Uint8Array | string, m
 export async function writeAsset(dataDir: string, bytes: Uint8Array): Promise<{ sha: string; mime: string }> {
   const mime = rasterType(bytes);
   if (!mime) throw new Error('bukan gambar raster PNG/JPEG/WebP/GIF');
+  return storeAsset(dataDir, bytes, mime);
+}
+
+/** Seperti `writeAsset`, untuk berkas font dokumen (v26). */
+export async function writeFontAsset(dataDir: string, bytes: Uint8Array): Promise<{ sha: string; mime: string }> {
+  const mime = fontType(bytes);
+  if (!mime) throw new Error('bukan berkas font WOFF2/WOFF/TTF/OTF');
+  return storeAsset(dataDir, bytes, mime);
+}
+
+async function storeAsset(dataDir: string, bytes: Uint8Array, mime: string): Promise<{ sha: string; mime: string }> {
   const sha = createHash('sha256').update(bytes).digest('hex');
   const dir = join(dataDir, 'assets');
   const path = join(dir, sha);

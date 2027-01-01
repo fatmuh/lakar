@@ -20,6 +20,9 @@ import {
   OVERRIDABLE_PROPS,
   CODE_PROTOTYPES_MAX,
   CUSTOM_ICONS_MAX,
+  DOCUMENT_FONTS_MAX,
+  DocumentFonts,
+  type DocumentFont,
   CodePrototype,
   CustomIcon,
   CustomIconName,
@@ -77,6 +80,7 @@ export type OpKind =
   | 'renameToken'
   | 'setKeyframes'
   | 'setIcons'
+  | 'setFonts'
   | 'renameKeyframe'
   | 'setComponent'
   | 'resetOverride'
@@ -151,6 +155,8 @@ export interface Transaction {
   setKeyframes(map: unknown): void;
   /** Tambah/ganti (`{nama: CustomIcon}`) atau hapus (`null`) ikon dokumen; ikon yang masih dipakai tidak bisa dihapus. */
   setIcons(map: unknown): void;
+  /** Tambah/ganti (`{keluarga: DocumentFont}`) atau hapus (`null`) font dokumen (v26). */
+  setFonts(map: unknown): void;
   /** Ganti nama keyframes `from` → `to` beserta semua `keyframesRef` di node/slot/override secara atomik. */
   renameKeyframe(from: unknown, to: unknown): void;
   /**
@@ -481,6 +487,28 @@ function parseIconPatch(map: unknown): [string, CustomIcon | null][] {
     }
   }
   if (problems.length) throw new LakarError('SCHEMA_INVALID', `setIcons: ${problems.join('; ')}`, { hint: ICONS_HINT });
+  return out;
+}
+
+const FONTS_HINT = "setFonts({'Site Sans': {license:'check', faces:[{assetId:'<sha256>', format:'woff2', weight:400, style:'normal'}]}, Lama: null}); null menghapus font";
+
+/** Validasi seluruh patch font; satu entri salah → seluruh op ditolak. Nama dicocokkan tanpa membedakan huruf besar. */
+function parseFontPatch(map: unknown): [string, DocumentFont | null][] {
+  if (!isPlainObject(map)) {
+    throw new LakarError('SCHEMA_INVALID', `setFonts: argumen harus objek {keluarga: font|null}, bukan ${Array.isArray(map) ? 'array' : JSON.stringify(map) ?? 'undefined'}`, { hint: FONTS_HINT });
+  }
+  const problems: string[] = [];
+  const out: [string, DocumentFont | null][] = [];
+  for (const [name, value] of Object.entries(map)) {
+    if (value === null) {
+      out.push([name, null]);
+      continue;
+    }
+    const r = DocumentFonts.safeParse({ [name]: value });
+    if (r.success) out.push([Object.keys(r.data)[0]!, Object.values(r.data)[0]!]);
+    else problems.push(zodToLakarError(r.error, name).message);
+  }
+  if (problems.length) throw new LakarError('SCHEMA_INVALID', `setFonts: ${problems.join('; ')}`, { hint: FONTS_HINT });
   return out;
 }
 
@@ -1243,6 +1271,30 @@ export function beginTransaction(doc: Doc, opts: TransactionOptions): Transactio
         if (Object.keys(next).length) w.icons = next;
         else delete w.icons;
         undo({ op: 'setIcons', icons: revert });
+      });
+    },
+
+    setFonts(map) {
+      op('setFonts', (w, undo) => {
+        const entries = parseFontPatch(map);
+        const current = w.fonts ?? {};
+        const next: Record<string, DocumentFont> = { ...current };
+        for (const [name, font] of entries) {
+          if (font === null) delete next[name];
+          else next[name] = font;
+        }
+        if (Object.keys(next).length > DOCUMENT_FONTS_MAX) {
+          throw new LakarError('SCHEMA_INVALID', `setFonts: hasilnya ${Object.keys(next).length} keluarga; maksimum ${DOCUMENT_FONTS_MAX} per dokumen`, { hint: 'hapus font yang tidak dipakai dulu' });
+        }
+        const revert: Record<string, unknown> = {};
+        for (const [name] of entries) {
+          if (sameValue(current[name], next[name])) continue;
+          revert[name] = Object.hasOwn(current, name) ? host.structuredClone(current[name]) : null;
+        }
+        if (!Object.keys(revert).length) return;
+        if (Object.keys(next).length) w.fonts = next;
+        else delete w.fonts;
+        undo({ op: 'setFonts', fonts: revert });
       });
     },
 

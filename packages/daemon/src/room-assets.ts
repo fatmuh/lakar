@@ -12,7 +12,7 @@ import { stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { z } from 'zod';
 import { ASSET_ID_PATTERN, type DocOp } from '@lakar/schema';
-import { readAsset, rasterType, writeAsset, type AssetMeta } from './assets.js';
+import { assetType, fontType, readAsset, writeAsset, writeFontAsset, type AssetMeta } from './assets.js';
 import type { ActivityBus } from './events.js';
 import { httpBaseOf } from './room-share.js';
 import type { RoomEntry } from './rooms.js';
@@ -536,8 +536,8 @@ export class RoomAssets {
       return false;
     }
     const bytes = await readCapped(res, info.size);
-    if (!bytes || !rasterType(bytes) || sha256(bytes) !== id) return false;
-    await writeAsset(this.#opts.dataDir, bytes);
+    if (!bytes || !assetType(bytes) || sha256(bytes) !== id) return false;
+    await (fontType(bytes) ? writeFontAsset : writeAsset)(this.#opts.dataDir, bytes);
     return true;
   }
 }

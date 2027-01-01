@@ -41,6 +41,8 @@ export type DocOp =
   | { op: 'setKeyframes'; keyframes: Record<string, unknown> }
   /** Tambah/ganti ikon dokumen (null = hapus; ikon yang masih dipakai ditolak CONFLICT). Inversnya `setIcons`. */
   | { op: 'setIcons'; icons: Record<string, unknown> }
+  /** Tambah/ganti font dokumen (v26; null = hapus, teks yang memakainya kembali ke font terdaftar). Inversnya `setFonts`. */
+  | { op: 'setFonts'; fonts: Record<string, unknown> }
   /** Ganti nama keyframes beserta semua `keyframesRef` (v17); inversnya rename balik. */
   | { op: 'renameKeyframe'; from: string; to: string }
   /** Jadikan node master (`component` = `{props, slots}`) atau lepas status master (`null`, instance di-detach). */
