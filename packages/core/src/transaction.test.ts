@@ -17,7 +17,7 @@ function code(fn: () => unknown): string {
     expect(e).toBeInstanceOf(LakarError);
     return (e as LakarError).code;
   }
-  return expect.unreachable('op seharusnya melempar') as never;
+  return expect.unreachable('the op should throw') as never;
 }
 function caught(fn: () => unknown): LakarError {
   try {
@@ -26,19 +26,19 @@ function caught(fn: () => unknown): LakarError {
     expect(e).toBeInstanceOf(LakarError);
     return e as LakarError;
   }
-  return expect.unreachable('op seharusnya melempar') as never;
+  return expect.unreachable('the op should throw') as never;
 }
 
 /** Starting document: board Home > frame Content (column) > [text Title, rect Line]; board Second empty. */
 function fixture() {
   const tx = beginTransaction(createDocument(seeded(1)), { sessionId: 's', random: seeded(2) });
   const home = tx.add(null, boardIn('Home'));
-  const isi = tx.add(home, { type: 'frame', name: 'Content', layout: 'column', gap: 8, padding: 16 });
-  const judul = tx.add(isi, { type: 'text', name: 'Title', content: 'Hello', size: 32 });
-  const garis = tx.add(isi, { type: 'rect', name: 'Line', width: 100, height: 1 });
-  const kedua = tx.add(null, boardIn('Kedua', 500));
+  const body = tx.add(home, { type: 'frame', name: 'Content', layout: 'column', gap: 8, padding: 16 });
+  const title = tx.add(body, { type: 'text', name: 'Title', content: 'Hello', size: 32 });
+  const line = tx.add(body, { type: 'rect', name: 'Line', width: 100, height: 1 });
+  const second = tx.add(null, boardIn('Second', 500));
   const doc = tx.commit('fixture').doc;
-  return { doc, home, isi, judul, garis, kedua };
+  return { doc, home, body, title, line, second };
 }
 
 const find = (doc: LakarDocument, id: string): Record<string, any> | undefined => {
@@ -92,12 +92,12 @@ describe('add to a page', () => {
 
 describe('update', () => {
   it('shallow merge; null removes an optional key; the result is valid', () => {
-    const { doc, isi } = fixture();
+    const { doc, body } = fixture();
     const tx = beginTransaction(doc, { sessionId: 's' });
-    tx.update(isi, { gap: 12, padding: null, name: 'New Content' });
+    tx.update(body, { gap: 12, padding: null, name: 'New Content' });
     const r = tx.commit('update');
-    const n = find(r.doc, isi)!;
-    expect(n).toMatchObject({ type: 'frame', id: isi, name: 'New Content', gap: 12, layout: 'column' });
+    const n = find(r.doc, body)!;
+    expect(n).toMatchObject({ type: 'frame', id: body, name: 'New Content', gap: 12, layout: 'column' });
     expect('padding' in n).toBe(false);
     expect(n.children).toHaveLength(2);
     expect(parseDocument(r.doc)).toEqual(r.doc);
@@ -105,18 +105,18 @@ describe('update', () => {
   });
 
   it('updates metadata: successful patches are recorded raw, undefined dropped, failed ops left out', () => {
-    const { doc, home, isi, judul } = fixture();
+    const { doc, home, body, title } = fixture();
     const tx = beginTransaction(doc, { sessionId: 's' });
-    tx.update(isi, { gap: 12, padding: undefined });
-    expect(code(() => tx.update(judul, { x: 1 }))).toBe('SCHEMA_INVALID');
-    tx.update(judul, { content: 'New' });
-    const none = tx.add(home, { type: 'frame', name: 'Bebas', layout: 'none', width: 100, height: 100 });
+    tx.update(body, { gap: 12, padding: undefined });
+    expect(code(() => tx.update(title, { x: 1 }))).toBe('SCHEMA_INVALID');
+    tx.update(title, { content: 'New' });
+    const none = tx.add(home, { type: 'frame', name: 'Free', layout: 'none', width: 100, height: 100 });
     const c = tx.add(none, { type: 'text', name: 'Label', content: 'A', size: 12 });
     tx.update(c, { x: 5 });
     const r = tx.commit('updates');
     expect(r.updates).toEqual([
-      { id: isi, patch: { gap: 12 } },
-      { id: judul, patch: { content: 'New' } },
+      { id: body, patch: { gap: 12 } },
+      { id: title, patch: { content: 'New' } },
       // implicitAbsolute adds position to the document, but feedback judges the patch the agent asked for.
       { id: c, patch: { x: 5 } },
     ]);
@@ -127,36 +127,36 @@ describe('update', () => {
     ['id', { id: 'AAAAAAAA' }, /ID cannot change/],
     ['children', { children: [] }, /add\/move\/remove/],
   ])('patch with %s → SCHEMA_INVALID, working copy unchanged', (_k, patch, hint) => {
-    const { doc, isi } = fixture();
-    expectAtomic(doc, (tx) => tx.update(isi, { gap: 4 }), (tx) => tx.update(isi, patch), 'SCHEMA_INVALID');
-    const e = caught(() => beginTransaction(doc, { sessionId: 's' }).update(isi, patch));
+    const { doc, body } = fixture();
+    expectAtomic(doc, (tx) => tx.update(body, { gap: 4 }), (tx) => tx.update(body, patch), 'SCHEMA_INVALID');
+    const e = caught(() => beginTransaction(doc, { sessionId: 's' }).update(body, patch));
     expect(e.hint).toMatch(hint);
   });
 
   it('x on a flow node → SCHEMA_INVALID + XY_HINT; x with position absolute → ok', () => {
-    const { doc, judul } = fixture();
-    expectAtomic(doc, () => {}, (tx) => tx.update(judul, { x: 10 }), 'SCHEMA_INVALID');
-    expect(caught(() => beginTransaction(doc, { sessionId: 's' }).update(judul, { x: 10 })).hint).toBe(XY_HINT);
+    const { doc, title } = fixture();
+    expectAtomic(doc, () => {}, (tx) => tx.update(title, { x: 10 }), 'SCHEMA_INVALID');
+    expect(caught(() => beginTransaction(doc, { sessionId: 's' }).update(title, { x: 10 })).hint).toBe(XY_HINT);
     const tx = beginTransaction(doc, { sessionId: 's' });
-    tx.update(judul, { position: 'absolute', x: 10, y: 4 });
-    expect(find(tx.commit('abs').doc, judul)).toMatchObject({ position: 'absolute', x: 10, y: 4 });
+    tx.update(title, { position: 'absolute', x: 10, y: 4 });
+    expect(find(tx.commit('abs').doc, title)).toMatchObject({ position: 'absolute', x: 10, y: 4 });
   });
 
   it('child of a layout none frame: x/y without position accepted, position:absolute added (add/update/replace/duplicate)', () => {
-    const { doc, home, isi, judul } = fixture();
+    const { doc, home, body, title } = fixture();
     const tx = beginTransaction(doc, { sessionId: 's' });
-    const none = tx.add(home, { type: 'frame', name: 'Bebas', layout: 'none', width: 100, height: 100 });
+    const none = tx.add(home, { type: 'frame', name: 'Free', layout: 'none', width: 100, height: 100 });
     const dflt = tx.add(home, { type: 'frame', name: 'Default', width: 100, height: 100 });
     // X1 + X4: add with x/y to a none frame (explicit or default).
-    const a = tx.add(none, { type: 'rect', name: 'Titik', x: 10, y: 20, width: 4, height: 4 });
-    const b = tx.add(dflt, { type: 'rect', name: 'Titik', y: 3, width: 4, height: 4 });
+    const a = tx.add(none, { type: 'rect', name: 'Dot', x: 10, y: 20, width: 4, height: 4 });
+    const b = tx.add(dflt, { type: 'rect', name: 'Dot', y: 3, width: 4, height: 4 });
     // X2: update x without position on a child of a none frame.
     const c = tx.add(none, { type: 'text', name: 'Label', content: 'A', size: 12 });
     tx.update(c, { x: 5 });
-    tx.replace(a, { type: 'ellipse', name: 'Bulat', x: 1, y: 2, width: 4, height: 4 });
+    tx.replace(a, { type: 'ellipse', name: 'Round', x: 1, y: 2, width: 4, height: 4 });
     const d = tx.duplicate(c, { y: 9 });
     // Without x/y or with x null: no position added.
-    const e = tx.add(none, { type: 'rect', name: 'Polos', width: 4, height: 4 });
+    const e = tx.add(none, { type: 'rect', name: 'Plain', width: 4, height: 4 });
     const out = tx.commit('none').doc;
     expect(find(out, a)).toMatchObject({ type: 'ellipse', position: 'absolute', x: 1, y: 2 });
     expect(find(out, b)).toMatchObject({ position: 'absolute', y: 3 });
@@ -166,21 +166,21 @@ describe('update', () => {
     expect(parseDocument(out)).toEqual(out);
     // X3: a flow parent (column frame, board) is still SCHEMA_INVALID + XY_HINT.
     const t2 = beginTransaction(doc, { sessionId: 's' });
-    expect(caught(() => t2.add(isi, { type: 'rect', name: 'R', x: 1, width: 4, height: 4 })).hint).toBe(XY_HINT);
+    expect(caught(() => t2.add(body, { type: 'rect', name: 'R', x: 1, width: 4, height: 4 })).hint).toBe(XY_HINT);
     expect(caught(() => t2.add(home, { type: 'rect', name: 'R', x: 1, width: 4, height: 4 })).hint).toBe(XY_HINT);
-    expect(caught(() => t2.update(judul, { x: 1 })).hint).toBe(XY_HINT);
-    expect(caught(() => t2.replace(judul, { type: 'rect', name: 'R', y: 1, width: 4, height: 4 })).hint).toBe(XY_HINT);
+    expect(caught(() => t2.update(title, { x: 1 })).hint).toBe(XY_HINT);
+    expect(caught(() => t2.replace(title, { type: 'rect', name: 'R', y: 1, width: 4, height: 4 })).hint).toBe(XY_HINT);
     // Old add error order: bad schema into a missing parent → SCHEMA_INVALID; missing parent → NOT_FOUND.
     expect(code(() => t2.add('ZZZZZZZZ', { type: 'rect', name: 'R', x: 1, width: -1, height: 4 }))).toBe('SCHEMA_INVALID');
     expect(code(() => t2.add('ZZZZZZZZ', { type: 'rect', name: 'R', width: 4, height: 4 }))).toBe('NOT_FOUND');
   });
 
   it('removing a required field / bad value / non-object patch → SCHEMA_INVALID, unchanged', () => {
-    const { doc, judul } = fixture();
-    expectAtomic(doc, () => {}, (tx) => tx.update(judul, { content: null }), 'SCHEMA_INVALID');
-    expectAtomic(doc, () => {}, (tx) => tx.update(judul, { size: -1 }), 'SCHEMA_INVALID');
-    expectAtomic(doc, () => {}, (tx) => tx.update(judul, ['x']), 'SCHEMA_INVALID');
-    expectAtomic(doc, () => {}, (tx) => tx.update(judul, null), 'SCHEMA_INVALID');
+    const { doc, title } = fixture();
+    expectAtomic(doc, () => {}, (tx) => tx.update(title, { content: null }), 'SCHEMA_INVALID');
+    expectAtomic(doc, () => {}, (tx) => tx.update(title, { size: -1 }), 'SCHEMA_INVALID');
+    expectAtomic(doc, () => {}, (tx) => tx.update(title, ['x']), 'SCHEMA_INVALID');
+    expectAtomic(doc, () => {}, (tx) => tx.update(title, null), 'SCHEMA_INVALID');
   });
 
   it('update board: board properties are validated by the board schema', () => {
@@ -209,82 +209,82 @@ describe('update', () => {
   it('constraints (v14): resizing the parent adjusts absolute children per axis; children without constraints stay', () => {
     const { doc, home } = fixture();
     const tx = beginTransaction(doc, { sessionId: 's' });
-    const kanvas = tx.add(home, { type: 'frame', name: 'Kanvas', layout: 'none', width: 200, height: 100 });
-    const end = tx.add(kanvas, { type: 'rect', name: 'End', x: 150, y: 80, width: 20, height: 10, constraints: { h: 'end', v: 'end' } });
-    const center = tx.add(kanvas, { type: 'rect', name: 'Center', x: 90, y: 40, width: 20, height: 10, constraints: { h: 'center' } });
-    const stretch = tx.add(kanvas, { type: 'rect', name: 'Stretch', x: 0, y: 0, width: 200, height: 20, constraints: { h: 'stretch', v: 'start' } });
-    const scale = tx.add(kanvas, { type: 'rect', name: 'Scale', x: 50, y: 25, width: 40, height: 10, constraints: { h: 'scale', v: 'scale' } });
-    const bebas = tx.add(kanvas, { type: 'rect', name: 'Bebas', x: 10, y: 10, width: 5, height: 5 });
-    tx.update(kanvas, { width: 300, height: 200 });
+    const canvas = tx.add(home, { type: 'frame', name: 'Canvas', layout: 'none', width: 200, height: 100 });
+    const end = tx.add(canvas, { type: 'rect', name: 'End', x: 150, y: 80, width: 20, height: 10, constraints: { h: 'end', v: 'end' } });
+    const center = tx.add(canvas, { type: 'rect', name: 'Center', x: 90, y: 40, width: 20, height: 10, constraints: { h: 'center' } });
+    const stretch = tx.add(canvas, { type: 'rect', name: 'Stretch', x: 0, y: 0, width: 200, height: 20, constraints: { h: 'stretch', v: 'start' } });
+    const scale = tx.add(canvas, { type: 'rect', name: 'Scale', x: 50, y: 25, width: 40, height: 10, constraints: { h: 'scale', v: 'scale' } });
+    const freeBoard = tx.add(canvas, { type: 'rect', name: 'Free', x: 10, y: 10, width: 5, height: 5 });
+    tx.update(canvas, { width: 300, height: 200 });
     const d = tx.commit('resize').doc;
     expect(parseDocument(d)).toEqual(d);
     expect(find(d, end)).toMatchObject({ x: 250, y: 180, width: 20, height: 10 });
     expect(find(d, center)).toMatchObject({ x: 140, y: 40 });
     expect(find(d, stretch)).toMatchObject({ x: 0, y: 0, width: 300, height: 20 });
     expect(find(d, scale)).toMatchObject({ x: 75, y: 50, width: 60, height: 20 });
-    expect(find(d, bebas)).toMatchObject({ x: 10, y: 10, width: 5, height: 5 });
+    expect(find(d, freeBoard)).toMatchObject({ x: 10, y: 10, width: 5, height: 5 });
   });
 
   it('constraints propagate recursively when a stretch/scale child changes size', () => {
     const { doc, home } = fixture();
     const tx = beginTransaction(doc, { sessionId: 's' });
-    const luar = tx.add(home, { type: 'frame', name: 'Outer', layout: 'none', width: 100, height: 100 });
-    const dalam = tx.add(luar, { type: 'frame', name: 'Inner', layout: 'none', x: 0, y: 0, width: 50, height: 50, constraints: { h: 'stretch', v: 'stretch' } });
-    const cucu = tx.add(dalam, { type: 'rect', name: 'Grandchild', x: 40, y: 10, width: 10, height: 10, constraints: { h: 'end' } });
-    tx.update(luar, { width: 200 });
+    const outer = tx.add(home, { type: 'frame', name: 'Outer', layout: 'none', width: 100, height: 100 });
+    const inner = tx.add(outer, { type: 'frame', name: 'Inner', layout: 'none', x: 0, y: 0, width: 50, height: 50, constraints: { h: 'stretch', v: 'stretch' } });
+    const grandchild = tx.add(inner, { type: 'rect', name: 'Grandchild', x: 40, y: 10, width: 10, height: 10, constraints: { h: 'end' } });
+    tx.update(outer, { width: 200 });
     const d = tx.commit('resize').doc;
-    expect(find(d, dalam)).toMatchObject({ width: 150, height: 50 });
-    expect(find(d, cucu)).toMatchObject({ x: 140, y: 10 });
+    expect(find(d, inner)).toMatchObject({ width: 150, height: 50 });
+    expect(find(d, grandchild)).toMatchObject({ x: 140, y: 10 });
   });
 
   it('constraints on a flow node → SCHEMA_INVALID + CONSTRAINTS_HINT', () => {
-    const { doc, isi, judul } = fixture();
-    expect(code(() => beginTransaction(doc, { sessionId: 's' }).update(judul, { constraints: { h: 'end' } }))).toBe('SCHEMA_INVALID');
-    const e = caught(() => beginTransaction(doc, { sessionId: 's' }).add(isi, { type: 'rect', name: 'R', width: 10, height: 10, constraints: { v: 'end' } }));
+    const { doc, body, title } = fixture();
+    expect(code(() => beginTransaction(doc, { sessionId: 's' }).update(title, { constraints: { h: 'end' } }))).toBe('SCHEMA_INVALID');
+    const e = caught(() => beginTransaction(doc, { sessionId: 's' }).add(body, { type: 'rect', name: 'R', width: 10, height: 10, constraints: { v: 'end' } }));
     expect(e.code).toBe('SCHEMA_INVALID');
     expect(e.hint).toBe(CONSTRAINTS_HINT);
     const tx = beginTransaction(doc, { sessionId: 's' });
-    tx.update(judul, { position: 'absolute', x: 0, y: 0, constraints: { h: 'center' } });
-    expect(find(tx.commit('c').doc, judul)).toMatchObject({ position: 'absolute', constraints: { h: 'center' } });
+    tx.update(title, { position: 'absolute', x: 0, y: 0, constraints: { h: 'center' } });
+    expect(find(tx.commit('c').doc, title)).toMatchObject({ position: 'absolute', constraints: { h: 'center' } });
   });
 
   it('runs (v15): range styles are validated; a content patch without runs resets them', () => {
-    const { doc, isi } = fixture();
+    const { doc, body } = fixture();
     const tx = beginTransaction(doc, { sessionId: 's' });
-    const teks = tx.add(isi, { type: 'text', name: 'Mixed', content: 'Hello world', size: 16, runs: [{ start: 6, length: 5, style: { weight: 700, color: '#FF0000' } }] });
+    const textId = tx.add(body, { type: 'text', name: 'Mixed', content: 'Hello world', size: 16, runs: [{ start: 6, length: 5, style: { weight: 700, color: '#FF0000' } }] });
     const d1 = tx.commit('runs').doc;
-    expect(find(d1, teks)).toMatchObject({ runs: [{ start: 6, length: 5, style: { weight: 700, color: '#FF0000' } }] });
+    expect(find(d1, textId)).toMatchObject({ runs: [{ start: 6, length: 5, style: { weight: 700, color: '#FF0000' } }] });
     // Content patch without runs → old ranges removed (offsets no longer mean anything).
     const tx2 = beginTransaction(d1, { sessionId: 's' });
-    tx2.update(teks, { content: 'Hello' });
-    expect(find(tx2.commit('reset').doc, teks)!.runs).toBeUndefined();
+    tx2.update(textId, { content: 'Hello' });
+    expect(find(tx2.commit('reset').doc, textId)!.runs).toBeUndefined();
     // Content + runs patched together → the new ranges are validated and stored.
     const tx3 = beginTransaction(d1, { sessionId: 's' });
-    tx3.update(teks, { content: 'Hello all', runs: [{ start: 0, length: 4, style: { style: 'italic' } }] });
-    expect(find(tx3.commit('both').doc, teks)).toMatchObject({ runs: [{ start: 0, length: 4, style: { style: 'italic' } }] });
+    tx3.update(textId, { content: 'Hello all', runs: [{ start: 0, length: 4, style: { style: 'italic' } }] });
+    expect(find(tx3.commit('both').doc, textId)).toMatchObject({ runs: [{ start: 0, length: 4, style: { style: 'italic' } }] });
   });
 
   it('runs out of bounds / unsorted / overlapping → SCHEMA_INVALID + RUNS_HINT', () => {
-    const { doc, isi } = fixture();
+    const { doc, body } = fixture();
     const base = { type: 'text' as const, name: 'R', content: 'abcd', size: 16 };
-    expect(code(() => beginTransaction(doc, { sessionId: 's' }).add(isi, { ...base, runs: [{ start: 3, length: 5, style: {} }] }))).toBe('SCHEMA_INVALID');
-    expect(code(() => beginTransaction(doc, { sessionId: 's' }).add(isi, { ...base, runs: [{ start: 1, length: 2, style: {} }, { start: 2, length: 1, style: {} }] }))).toBe('SCHEMA_INVALID');
-    const e = caught(() => beginTransaction(doc, { sessionId: 's' }).add(isi, { ...base, runs: [{ start: 9, length: 1, style: {} }] }));
+    expect(code(() => beginTransaction(doc, { sessionId: 's' }).add(body, { ...base, runs: [{ start: 3, length: 5, style: {} }] }))).toBe('SCHEMA_INVALID');
+    expect(code(() => beginTransaction(doc, { sessionId: 's' }).add(body, { ...base, runs: [{ start: 1, length: 2, style: {} }, { start: 2, length: 1, style: {} }] }))).toBe('SCHEMA_INVALID');
+    const e = caught(() => beginTransaction(doc, { sessionId: 's' }).add(body, { ...base, runs: [{ start: 9, length: 1, style: {} }] }));
     expect(e.code).toBe('SCHEMA_INVALID');
     expect(e.hint).toBe(RUNS_HINT);
   });
 
   it('decoration (v15): underline/strikethrough/none on the node and per range', () => {
-    const { doc, isi } = fixture();
+    const { doc, body } = fixture();
     const tx = beginTransaction(doc, { sessionId: 's' });
-    const t = tx.add(isi, {
+    const t = tx.add(body, {
       type: 'text', name: 'D', content: 'abc def', size: 16, decoration: 'underline',
       runs: [{ start: 4, length: 3, style: { decoration: 'strikethrough' } }],
     });
     const d = tx.commit('deco').doc;
     expect(parseDocument(d)).toEqual(d);
     expect(find(d, t)).toMatchObject({ decoration: 'underline', runs: [{ start: 4, length: 3, style: { decoration: 'strikethrough' } }] });
-    expect(code(() => beginTransaction(doc, { sessionId: 's' }).add(isi, { type: 'text', name: 'X', content: 'x', size: 16, decoration: 'blink' }))).toBe('SCHEMA_INVALID');
+    expect(code(() => beginTransaction(doc, { sessionId: 's' }).add(body, { type: 'text', name: 'X', content: 'x', size: 16, decoration: 'blink' }))).toBe('SCHEMA_INVALID');
   });
 });
 
@@ -292,122 +292,122 @@ describe('replace', () => {
   it('childless frame → rect: ID & position kept, all old properties replaced', () => {
     const tx0 = beginTransaction(fixture().doc, { sessionId: 's' });
     const { home } = fixture();
-    const kosong = tx0.add(home, { type: 'frame', name: 'Empty', layout: 'row', gap: 4 });
+    const blank = tx0.add(home, { type: 'frame', name: 'Empty', layout: 'row', gap: 4 });
     tx0.add(home, { type: 'rect', name: 'After' });
     const doc = tx0.commit('x').doc;
     const tx = beginTransaction(doc, { sessionId: 's' });
-    tx.replace(kosong, { type: 'rect', name: 'R' });
+    tx.replace(blank, { type: 'rect', name: 'R' });
     const r = tx.commit('replace');
-    expect(find(r.doc, kosong)).toEqual({ type: 'rect', name: 'R', id: kosong });
-    expect(childIds(r.doc, home).indexOf(kosong)).toBe(childIds(doc, home).indexOf(kosong));
+    expect(find(r.doc, blank)).toEqual({ type: 'rect', name: 'R', id: blank });
+    expect(childIds(r.doc, home).indexOf(blank)).toBe(childIds(doc, home).indexOf(blank));
     expect(parseDocument(r.doc)).toEqual(r.doc);
   });
 
   it('frame with children → another frame: children kept; leaf → frame: children []', () => {
-    const { doc, isi, garis } = fixture();
+    const { doc, body, line } = fixture();
     const tx = beginTransaction(doc, { sessionId: 's' });
-    tx.replace(isi, { type: 'frame', name: 'Row', layout: 'row' });
-    tx.replace(garis, { type: 'frame', name: 'Container' });
+    tx.replace(body, { type: 'frame', name: 'Row', layout: 'row' });
+    tx.replace(line, { type: 'frame', name: 'Container' });
     const r = tx.commit('replace');
-    expect(find(r.doc, isi)).toMatchObject({ name: 'Row', layout: 'row' });
-    expect(find(r.doc, isi)!.gap).toBeUndefined();
-    expect(find(r.doc, isi)!.children).toHaveLength(2);
-    expect(find(r.doc, garis)).toEqual({ type: 'frame', name: 'Container', id: garis, children: [] });
+    expect(find(r.doc, body)).toMatchObject({ name: 'Row', layout: 'row' });
+    expect(find(r.doc, body)!.gap).toBeUndefined();
+    expect(find(r.doc, body)!.children).toHaveLength(2);
+    expect(find(r.doc, line)).toEqual({ type: 'frame', name: 'Container', id: line, children: [] });
     expect(parseDocument(r.doc)).toEqual(r.doc);
   });
 
   it('frame with children → leaf type refused (the subtree is not dropped silently)', () => {
-    const { doc, isi } = fixture();
-    expectAtomic(doc, () => {}, (tx) => tx.replace(isi, { type: 'rect', name: 'R' }), 'SCHEMA_INVALID');
-    expect(caught(() => beginTransaction(doc, { sessionId: 's' }).replace(isi, { type: 'rect', name: 'R' })).hint).toMatch(/move.*remove/);
+    const { doc, body } = fixture();
+    expectAtomic(doc, () => {}, (tx) => tx.replace(body, { type: 'rect', name: 'R' }), 'SCHEMA_INVALID');
+    expect(caught(() => beginTransaction(doc, { sessionId: 's' }).replace(body, { type: 'rect', name: 'R' })).hint).toMatch(/move.*remove/);
   });
 
   it.each([
     ['board → non-board', 'home', { type: 'frame', name: 'F' }],
-    ['child → board', 'isi', boardIn('B')],
-    ['carrying id', 'garis', { type: 'rect', name: 'R', id: 'AAAAAAAA' }],
-    ['carrying children', 'isi', { type: 'frame', name: 'F', children: [] }],
-    ['bad schema', 'judul', { type: 'text', name: 'T' }],
+    ['child → board', 'body', boardIn('B')],
+    ['carrying id', 'line', { type: 'rect', name: 'R', id: 'AAAAAAAA' }],
+    ['carrying children', 'body', { type: 'frame', name: 'F', children: [] }],
+    ['bad schema', 'title', { type: 'text', name: 'T' }],
   ] as const)('%s → SCHEMA_INVALID', (_l, key, node) => {
     const f = fixture();
     expectAtomic(f.doc, () => {}, (tx) => tx.replace(f[key], node), 'SCHEMA_INVALID');
   });
 
   it('board → board: children kept', () => {
-    const { doc, home, isi } = fixture();
+    const { doc, home, body } = fixture();
     const tx = beginTransaction(doc, { sessionId: 's' });
     tx.replace(home, { ...boardIn('Home 2'), screen: 'app' });
     const r = tx.commit('x');
     expect(find(r.doc, home)).toMatchObject({ name: 'Home 2', screen: 'app' });
-    expect(childIds(r.doc, home)).toEqual([isi]);
+    expect(childIds(r.doc, home)).toEqual([body]);
   });
 });
 
 describe('move', () => {
   it('into a frame/board at an index; default end', () => {
-    const { doc, home, isi, judul, garis } = fixture();
+    const { doc, home, body, title, line } = fixture();
     const tx = beginTransaction(doc, { sessionId: 's' });
-    tx.move(garis, isi, 0);
-    tx.move(judul, home);
+    tx.move(line, body, 0);
+    tx.move(title, home);
     const r = tx.commit('move');
-    expect(childIds(r.doc, isi)).toEqual([garis]);
-    expect(childIds(r.doc, home)).toEqual([isi, judul]);
+    expect(childIds(r.doc, body)).toEqual([line]);
+    expect(childIds(r.doc, home)).toEqual([body, title]);
     expect(r.entry!.opsSummary).toBe('move×2');
   });
 
   it('null = page, boards only (reorder)', () => {
-    const { doc, home, kedua } = fixture();
+    const { doc, home, second } = fixture();
     const tx = beginTransaction(doc, { sessionId: 's' });
-    tx.move(kedua, null, 0);
-    expect(tx.commit('x').doc.pages[0]!.children.map((b) => b.id)).toEqual([kedua, home]);
+    tx.move(second, null, 0);
+    expect(tx.commit('x').doc.pages[0]!.children.map((b) => b.id)).toEqual([second, home]);
   });
 
   it('index = final position in the same parent (0..len-1)', () => {
-    const { doc, isi, judul, garis } = fixture();
+    const { doc, body, title, line } = fixture();
     const tx = beginTransaction(doc, { sessionId: 's' });
-    tx.move(judul, isi, 1);
-    expect(childIds(tx.commit('x').doc, isi)).toEqual([garis, judul]);
-    expect(code(() => beginTransaction(doc, { sessionId: 's' }).move(judul, isi, 2))).toBe('SCHEMA_INVALID');
+    tx.move(title, body, 1);
+    expect(childIds(tx.commit('x').doc, body)).toEqual([line, title]);
+    expect(code(() => beginTransaction(doc, { sessionId: 's' }).move(title, body, 2))).toBe('SCHEMA_INVALID');
   });
 
   it.each([
-    ['into itself', (f: ReturnType<typeof fixture>) => [f.isi, f.isi]],
-    ['into its own descendant', (f: ReturnType<typeof fixture>) => [f.home, f.isi]],
-    ['into a leaf', (f: ReturnType<typeof fixture>) => [f.garis, f.judul]],
-    ['board into a frame', (f: ReturnType<typeof fixture>) => [f.kedua, f.isi]],
-    ['index pecahan', (f: ReturnType<typeof fixture>) => [f.judul, f.home, 0.5]],
-    ['index negatif', (f: ReturnType<typeof fixture>) => [f.judul, f.home, -1]],
-    ['index > len', (f: ReturnType<typeof fixture>) => [f.judul, f.home, 3]],
+    ['into itself', (f: ReturnType<typeof fixture>) => [f.body, f.body]],
+    ['into its own descendant', (f: ReturnType<typeof fixture>) => [f.home, f.body]],
+    ['into a leaf', (f: ReturnType<typeof fixture>) => [f.line, f.title]],
+    ['board into a frame', (f: ReturnType<typeof fixture>) => [f.second, f.body]],
+    ['fractional index', (f: ReturnType<typeof fixture>) => [f.title, f.home, 0.5]],
+    ['negative index', (f: ReturnType<typeof fixture>) => [f.title, f.home, -1]],
+    ['index > len', (f: ReturnType<typeof fixture>) => [f.title, f.home, 3]],
   ])('%s → SCHEMA_INVALID, unchanged', (_l, args) => {
     const f = fixture();
     const [id, parent, index] = args(f) as [string, string | null, number | undefined];
-    expectAtomic(f.doc, (tx) => tx.update(f.judul, { content: 'x' }), (tx) => tx.move(id, parent, index), 'SCHEMA_INVALID');
+    expectAtomic(f.doc, (tx) => tx.update(f.title, { content: 'x' }), (tx) => tx.move(id, parent, index), 'SCHEMA_INVALID');
   });
 
   it('into a deep descendant (grandchild frame) → SCHEMA_INVALID, unchanged', () => {
     const f = fixture();
     const t0 = beginTransaction(f.doc, { sessionId: 's' });
-    const dalam = t0.add(f.isi, { type: 'frame', name: 'Inner' });
-    const cucu = t0.add(dalam, { type: 'frame', name: 'Grandchild' });
+    const inner = t0.add(f.body, { type: 'frame', name: 'Inner' });
+    const grandchild = t0.add(inner, { type: 'frame', name: 'Grandchild' });
     const doc = t0.commit('x').doc;
-    expectAtomic(doc, () => {}, (tx) => tx.move(f.isi, cucu), 'SCHEMA_INVALID');
-    expect(caught(() => beginTransaction(doc, { sessionId: 's' }).move(f.isi, cucu)).message).toMatch(/descendants/);
+    expectAtomic(doc, () => {}, (tx) => tx.move(f.body, grandchild), 'SCHEMA_INVALID');
+    expect(caught(() => beginTransaction(doc, { sessionId: 's' }).move(f.body, grandchild)).message).toMatch(/descendants/);
   });
 
   it('missing parent → NOT_FOUND', () => {
     const f = fixture();
-    expectAtomic(f.doc, () => {}, (tx) => tx.move(f.judul, 'ZZZZZZZZ'), 'NOT_FOUND');
+    expectAtomic(f.doc, () => {}, (tx) => tx.move(f.title, 'ZZZZZZZZ'), 'NOT_FOUND');
   });
 });
 
 describe('duplicate', () => {
   it('frame with children: a deep copy with all new IDs, right after the original, patch on the root', () => {
-    const { doc, home, isi } = fixture();
+    const { doc, home, body } = fixture();
     const tx = beginTransaction(doc, { sessionId: 's' });
-    const copy = tx.duplicate(isi, { name: 'Content 2', gap: 24 });
+    const copy = tx.duplicate(body, { name: 'Content 2', gap: 24 });
     const r = tx.commit('dup');
-    expect(childIds(r.doc, home)).toEqual([isi, copy]);
-    const orig = find(r.doc, isi)!;
+    expect(childIds(r.doc, home)).toEqual([body, copy]);
+    const orig = find(r.doc, body)!;
     const dup = find(r.doc, copy)!;
     expect(dup).toMatchObject({ name: 'Content 2', gap: 24, layout: 'column', padding: 16 });
     expect(dup.children.map((c: any) => c.name)).toEqual(['Title', 'Line']);
@@ -420,32 +420,32 @@ describe('duplicate', () => {
   });
 
   it('board: the copy sits on the page right after the original (two-board pattern)', () => {
-    const { doc, home, kedua } = fixture();
+    const { doc, home, second } = fixture();
     const tx = beginTransaction(doc, { sessionId: 's' });
     const copy = tx.duplicate(home, { name: 'Home / Scroll', x: 1000 });
     const r = tx.commit('dup');
-    expect(r.doc.pages[0]!.children.map((b) => b.id)).toEqual([home, copy, kedua]);
+    expect(r.doc.pages[0]!.children.map((b) => b.id)).toEqual([home, copy, second]);
     expect(find(r.doc, copy)).toMatchObject({ name: 'Home / Scroll', x: 1000 });
   });
 
   it('illegal patch / missing ID → refused, unchanged', () => {
     const f = fixture();
-    expectAtomic(f.doc, () => {}, (tx) => tx.duplicate(f.isi, { type: 'rect' }), 'SCHEMA_INVALID');
-    expectAtomic(f.doc, () => {}, (tx) => tx.duplicate(f.judul, { x: 4 }), 'SCHEMA_INVALID');
+    expectAtomic(f.doc, () => {}, (tx) => tx.duplicate(f.body, { type: 'rect' }), 'SCHEMA_INVALID');
+    expectAtomic(f.doc, () => {}, (tx) => tx.duplicate(f.title, { x: 4 }), 'SCHEMA_INVALID');
     expectAtomic(f.doc, () => {}, (tx) => tx.duplicate('ZZZZZZZZ'), 'NOT_FOUND');
   });
 });
 
 describe('remove', () => {
   it('node + subtree gone; the next op on that ID → NOT_FOUND', () => {
-    const { doc, home, isi, judul } = fixture();
+    const { doc, home, body, title } = fixture();
     const tx = beginTransaction(doc, { sessionId: 's' });
-    tx.remove(isi);
-    expect(code(() => tx.update(judul, { content: 'x' }))).toBe('NOT_FOUND');
-    expect(code(() => tx.remove(isi))).toBe('NOT_FOUND');
+    tx.remove(body);
+    expect(code(() => tx.update(title, { content: 'x' }))).toBe('NOT_FOUND');
+    expect(code(() => tx.remove(body))).toBe('NOT_FOUND');
     const r = tx.commit('rm');
     expect(childIds(r.doc, home)).toEqual([]);
-    expect(find(r.doc, judul)).toBeUndefined();
+    expect(find(r.doc, title)).toBeUndefined();
     expect(r.entry!.opsSummary).toBe('remove×1');
   });
 
@@ -465,7 +465,7 @@ describe('addressing by ID only', () => {
     const f = fixture();
     const tx = beginTransaction(f.doc, { sessionId: 's' });
     const a = addr as string;
-    for (const fn of [() => tx.update(a, {}), () => tx.remove(a), () => tx.move(a, null), () => tx.duplicate(a), () => tx.replace(a, { type: 'rect', name: 'R' }), () => tx.add(a, { type: 'rect', name: 'R' }), () => tx.move(f.judul, a)]) {
+    for (const fn of [() => tx.update(a, {}), () => tx.remove(a), () => tx.move(a, null), () => tx.duplicate(a), () => tx.replace(a, { type: 'rect', name: 'R' }), () => tx.add(a, { type: 'rect', name: 'R' }), () => tx.move(f.title, a)]) {
       const e = caught(fn);
       expect(e.code).toBe('SCHEMA_INVALID');
       expect(e.hint).toMatch(/8 character ID/);
@@ -513,24 +513,24 @@ describe('setTokens', () => {
 
 describe('commit', () => {
   it('opsSummary per kind in order of first use, successful ops only', () => {
-    const { doc, isi, judul } = fixture();
+    const { doc, body, title } = fixture();
     const tx = beginTransaction(doc, { sessionId: 's1', now: fixedNow });
-    tx.add(isi, { type: 'rect', name: 'A' });
-    tx.update(judul, { content: 'B' });
+    tx.add(body, { type: 'rect', name: 'A' });
+    tx.update(title, { content: 'B' });
     try {
       tx.remove('ZZZZZZZZ');
     } catch {}
-    tx.add(isi, { type: 'rect', name: 'C' });
-    tx.add(isi, { type: 'rect', name: 'D' });
-    const r = tx.commit('ringkas');
-    expect(r.entry).toEqual({ rev: doc.rev + 1, sessionId: 's1', description: 'ringkas', opsSummary: 'add×3, update×1', at: '2026-11-17T00:00:00.000Z' });
+    tx.add(body, { type: 'rect', name: 'C' });
+    tx.add(body, { type: 'rect', name: 'D' });
+    const r = tx.commit('summarize');
+    expect(r.entry).toEqual({ rev: doc.rev + 1, sessionId: 's1', description: 'summarize', opsSummary: 'add×3, update×1', at: '2026-11-17T00:00:00.000Z' });
   });
 
   it('empty (no successful op): original document, rev unchanged, entry null, created []', () => {
-    const { doc, judul } = fixture();
+    const { doc, title } = fixture();
     const tx = beginTransaction(doc, { sessionId: 's' });
     try {
-      tx.update(judul, { x: 1 });
+      tx.update(title, { x: 1 });
     } catch {}
     const r = tx.commit('read only');
     expect(r).toEqual({ doc, entry: null, created: [], inverse: [], updates: [] });
@@ -539,11 +539,11 @@ describe('commit', () => {
   });
 
   it('created: duplicate names kept; removed/moved/renamed nodes are computed from the final document', () => {
-    const { doc, home, isi } = fixture();
+    const { doc, home, body } = fixture();
     const tx = beginTransaction(doc, { sessionId: 's' });
-    const a = tx.add(isi, { type: 'text', name: 'Label', content: '1', size: 12 });
-    const b = tx.add(isi, { type: 'text', name: 'Label', content: '2', size: 12 });
-    const gone = tx.add(isi, { type: 'rect', name: 'Temporary' });
+    const a = tx.add(body, { type: 'text', name: 'Label', content: '1', size: 12 });
+    const b = tx.add(body, { type: 'text', name: 'Label', content: '2', size: 12 });
+    const gone = tx.add(body, { type: 'rect', name: 'Temporary' });
     const card = tx.add(home, { type: 'frame', name: 'Hero / Card' });
     tx.remove(gone);
     tx.move(b, card);
@@ -557,14 +557,14 @@ describe('commit', () => {
   });
 
   it('the original document is never mutated by any op', () => {
-    const { doc, home, isi, judul, garis, kedua } = fixture();
+    const { doc, home, body, title, line, second } = fixture();
     const before = structuredClone(doc);
     const tx = beginTransaction(doc, { sessionId: 's' });
-    tx.update(judul, { content: 'x' });
-    tx.replace(garis, { type: 'ellipse', name: 'E' });
-    tx.move(judul, home, 0);
-    tx.duplicate(isi);
-    tx.remove(kedua);
+    tx.update(title, { content: 'x' });
+    tx.replace(line, { type: 'ellipse', name: 'E' });
+    tx.move(title, home, 0);
+    tx.duplicate(body);
+    tx.remove(second);
     tx.setTokens({ 'colors.a': '#000000' });
     tx.commit('all');
     expect(doc).toEqual(before);
@@ -573,16 +573,16 @@ describe('commit', () => {
 
 describe('transact', () => {
   it('uncaught error → full rollback: document intact, no entry, error rethrown', async () => {
-    const { doc, isi, judul } = fixture();
+    const { doc, body, title } = fixture();
     const before = structuredClone(doc);
     let seen: Transaction | undefined;
     const boom = new LakarError('EXEC_ERROR', 'failed halfway');
     await expect(
       transact(doc, { sessionId: 's', description: 'failed' }, (tx) => {
         seen = tx;
-        tx.add(isi, { type: 'rect', name: 'A' });
-        tx.update(judul, { content: 'changed' });
-        tx.remove(isi);
+        tx.add(body, { type: 'rect', name: 'A' });
+        tx.update(title, { content: 'changed' });
+        tx.remove(body);
         throw boom;
       }),
     ).rejects.toBe(boom);
@@ -591,21 +591,21 @@ describe('transact', () => {
   });
 
   it('an uncaught async error also rolls back, original code kept', async () => {
-    const { doc, isi } = fixture();
+    const { doc, body } = fixture();
     const r = transact(doc, { sessionId: 's', description: 'x' }, async (tx) => {
-      tx.add(isi, { type: 'rect', name: 'A' });
+      tx.add(body, { type: 'rect', name: 'A' });
       await Promise.resolve();
-      tx.add(isi, { type: 'text', name: 'T' }); // uncaught SCHEMA_INVALID
+      tx.add(body, { type: 'text', name: 'T' }); // uncaught SCHEMA_INVALID
     });
     await expect(r).rejects.toMatchObject({ code: 'SCHEMA_INVALID' });
   });
 
   it('caught error → the commit holds only the successful ops', async () => {
-    const { doc, isi } = fixture();
+    const { doc, body } = fixture();
     const r = await transact(doc, { sessionId: 's', description: 'partial', now: fixedNow }, (tx) => {
-      const a = tx.add(isi, { type: 'rect', name: 'A' });
+      const a = tx.add(body, { type: 'rect', name: 'A' });
       try {
-        tx.add(isi, { type: 'nope', name: 'X' });
+        tx.add(body, { type: 'nope', name: 'X' });
       } catch {}
       return a;
     });
@@ -723,8 +723,8 @@ describe('typed setTokens (v3)', () => {
 
   it.each([
     ['value of the wrong type', { 'colors.b': { type: 'color', value: 16 } }],
-    ['tipe tak dikenal', { 'colors.b': { type: 'shadow', value: '#000000' } }],
-    ['string CSS', { 'colors.b': { type: 'color', value: 'rgba(0,0,0,1)' } }],
+    ['unknown type', { 'colors.b': { type: 'shadow', value: '#000000' } }],
+    ['CSS string', { 'colors.b': { type: 'color', value: 'rgba(0,0,0,1)' } }],
     ['unknown key', { 'colors.b': { type: 'color', value: '#000000', extra: 1 } }],
     ['mode value of the wrong type', { 'colors.b': { type: 'color', value: '#000000', modes: { dark: 4 } } }],
     ['fontWeight not a multiple of 100', { 'w.x': { type: 'fontWeight', value: 450 } }],
@@ -785,10 +785,10 @@ describe('setTokenModes', () => {
 
   it.each([
     ['empty', []],
-    ['duplikat', ['light', 'light']],
+    ['duplicate', ['light', 'light']],
     ['invalid name', ['Light']],
     ['not an array', 'light'],
-  ])('%s → SCHEMA_INVALID langsung, atomik', (_l, modes) => {
+  ])('%s → SCHEMA_INVALID immediately, atomic', (_l, modes) => {
     expectAtomic(createDocument(seeded(8)), (tx) => tx.setTokens({ 'colors.y': '#FFFFFF' }), (tx) => tx.setTokenModes(modes), 'SCHEMA_INVALID');
   });
 });
@@ -800,8 +800,8 @@ describe('renameToken', () => {
     const f = fixture();
     const tx = beginTransaction(f.doc, { sessionId: 's', random: seeded(3) });
     tx.setTokens({ 'colors.z': { type: 'color', value: '#000000' }, 'colors.a': { type: 'color', value: '#111111' }, 'spacing.s': { type: 'spacing', value: 4 } });
-    tx.update(f.garis, { fills: [{ type: 'solid', color: { $token: 'colors.a' } }] });
-    tx.update(f.isi, {
+    tx.update(f.line, { fills: [{ type: 'solid', color: { $token: 'colors.a' } }] });
+    tx.update(f.body, {
       padding: [{ $token: 'spacing.s' }, 16],
       fills: [{ type: 'linear', angle: 90, stops: [{ offset: 0, color: { $token: 'colors.a' } }, { offset: 1, color: '#FFFFFF' }] }],
     });
@@ -815,9 +815,9 @@ describe('renameToken', () => {
     const r = tx.commit('rename');
     expect(Object.keys(r.doc.tokens!)).toEqual(['colors.z', 'colors.brand', 'spacing.s']);
     expect(r.doc.tokens!['colors.brand']).toEqual({ type: 'color', value: '#111111' });
-    expect(find(r.doc, f.garis)!.fills[0].color).toEqual({ $token: 'colors.brand' });
-    expect(find(r.doc, f.isi)!.fills[0].stops[0].color).toEqual({ $token: 'colors.brand' });
-    expect(find(r.doc, f.isi)!.padding).toEqual([{ $token: 'spacing.s' }, 16]);
+    expect(find(r.doc, f.line)!.fills[0].color).toEqual({ $token: 'colors.brand' });
+    expect(find(r.doc, f.body)!.fills[0].stops[0].color).toEqual({ $token: 'colors.brand' });
+    expect(find(r.doc, f.body)!.padding).toEqual([{ $token: 'spacing.s' }, 16]);
     expect(JSON.stringify(r.doc)).not.toContain('"colors.a"');
     expect(r.entry!.opsSummary).toBe('renameToken×1');
     expect(r.inverse).toEqual([{ op: 'renameToken', from: 'colors.brand', to: 'colors.a' }]);
@@ -843,22 +843,22 @@ describe('renameToken', () => {
     const f = withTokens();
     const viaSet = beginTransaction(f.doc, { sessionId: 's' });
     viaSet.setTokens({ 'colors-a': '#222222' });
-    const e1 = caught(() => viaSet.commit('kolisi set'));
+    const e1 = caught(() => viaSet.commit('set collision'));
     expect(e1.code).toBe('CONFLICT');
     expect(e1.message).toContain('--colors-a');
     const viaRename = beginTransaction(f.doc, { sessionId: 's' });
     viaRename.renameToken('colors.z', 'colors-a');
-    expect(caught(() => viaRename.commit('kolisi rename')).code).toBe('CONFLICT');
+    expect(caught(() => viaRename.commit('rename collision')).code).toBe('CONFLICT');
     // Remove the old one + add the formerly clashing name in one transaction → passes (checked on the final result).
     const swap = beginTransaction(f.doc, { sessionId: 's' });
     swap.setTokens({ 'spacing.s': null, 'spacing-s': { type: 'spacing', value: 4 } });
-    swap.update(f.isi, { padding: [{ $token: 'spacing-s' }, 16] });
+    swap.update(f.body, { padding: [{ $token: 'spacing-s' }, 16] });
     expect(swap.commit('manual rename').doc.tokens!['spacing-s']).toBeDefined();
     // An old document that already holds a clashing pair: other commits still work (AD-4).
     const legacy: LakarDocument = { ...f.doc, tokens: { ...f.doc.tokens, 'colors-a': { type: 'color', value: '#222222' } } };
     const other = beginTransaction(legacy, { sessionId: 's' });
     other.setTokens({ 'colors.z': '#333333' });
-    other.update(f.judul, { name: 'New Title' });
+    other.update(f.title, { name: 'New Title' });
     expect(other.commit('other commit').doc.tokens!['colors.z']).toMatchObject({ value: '#333333' });
   });
 
@@ -875,11 +875,11 @@ describe('renameToken', () => {
     const f = fixture();
     const tx = beginTransaction(f.doc, { sessionId: 's' });
     tx.setTokens({ 'radius.tmp': 8 });
-    tx.update(f.garis, { radius: { $token: 'radius.tmp' } });
+    tx.update(f.line, { radius: { $token: 'radius.tmp' } });
     tx.renameToken('radius.tmp', 'radius.md');
     const r = tx.commit('flat');
     expect(r.doc.tokens!['radius.md']).toEqual({ type: 'radius', value: 8 });
-    expect(find(r.doc, f.garis)!.radius).toEqual({ $token: 'radius.md' });
+    expect(find(r.doc, f.line)!.radius).toEqual({ $token: 'radius.md' });
   });
 });
 
@@ -894,7 +894,7 @@ describe('free nodes on a page (v20, Figma parity: shapes outside boards)', () =
     const b = tx.add(pageId, { ...rect, name: 'B', position: 'absolute', x: 10, y: 10 });
     const doc = tx.commit('x').doc;
     const roots = doc.pages[0]!.children.map((c) => c.id);
-    expect(roots).toEqual([f.home, f.kedua, a, b]);
+    expect(roots).toEqual([f.home, f.second, a, b]);
     expect(find(doc, a)).toMatchObject({ type: 'rect', position: 'absolute', x: 900, y: -40 });
   });
 
@@ -908,19 +908,19 @@ describe('free nodes on a page (v20, Figma parity: shapes outside boards)', () =
   it('moving a board child to the page + updating page x/y = one commit; the inverse returns it to the board', async () => {
     const f = fixture();
     const tx = beginTransaction(f.doc, { sessionId: 's' });
-    tx.move(f.judul, null);
-    tx.update(f.judul, { position: 'absolute', x: 1200, y: 30 });
+    tx.move(f.title, null);
+    tx.update(f.title, { position: 'absolute', x: 1200, y: 30 });
     const r = tx.commit('x');
-    expect(r.doc.pages[0]!.children.at(-1)).toMatchObject({ id: f.judul, position: 'absolute', x: 1200, y: 30 });
+    expect(r.doc.pages[0]!.children.at(-1)).toMatchObject({ id: f.title, position: 'absolute', x: 1200, y: 30 });
     const undone = (await transact(r.doc, { sessionId: 's', description: 'undo' }, (tx) => applyOps(tx, r.inverse))).doc;
-    expect(childIds(undone, f.isi)).toEqual([f.judul, f.garis]);
-    expect(find(undone, f.judul)!.position).toBeUndefined();
+    expect(childIds(undone, f.body)).toEqual([f.title, f.line]);
+    expect(find(undone, f.title)!.position).toBeUndefined();
   });
 
   it('move to the page without a position update → commit SCHEMA_INVALID (flow child without x/y)', () => {
     const f = fixture();
     const tx = beginTransaction(f.doc, { sessionId: 's' });
-    tx.move(f.judul, null);
+    tx.move(f.title, null);
     expect(code(() => tx.commit('x'))).toBe('SCHEMA_INVALID');
   });
 
@@ -930,10 +930,10 @@ describe('free nodes on a page (v20, Figma parity: shapes outside boards)', () =
     const a = t0.add(null, { ...rect, x: 600, y: 600 });
     const doc = t0.commit('x').doc;
     const tx = beginTransaction(doc, { sessionId: 's' });
-    tx.move(a, f.kedua);
+    tx.move(a, f.second);
     tx.update(a, { x: 20, y: 30 });
     const out = tx.commit('x').doc;
-    expect(childIds(out, f.kedua)).toEqual([a]);
-    expect(out.pages[0]!.children.map((c) => c.id)).toEqual([f.home, f.kedua]);
+    expect(childIds(out, f.second)).toEqual([a]);
+    expect(out.pages[0]!.children.map((c) => c.id)).toEqual([f.home, f.second]);
   });
 });
