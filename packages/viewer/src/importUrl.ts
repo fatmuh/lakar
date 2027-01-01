@@ -1,14 +1,35 @@
 // Helper dialog Import from URL (epic adopsi open-pencil story 8, desain section 11): preset lebar board,
 // validasi URL sisi klien (pemeriksaan anti-SSRF penuh tetap di daemon), dan judul toast hasil impor.
-import type { ImportUrlResult } from './api.js';
+import type { ImportUrlBody, ImportUrlResult } from './api.js';
 
-/** Preset "Board width" dialog (tanpa Custom — sama dengan tiga preset New file). */
+/** "Board width" choices: the user's own screen first, then the three sizes New file has. */
 export const IMPORT_PRESETS = [
+  { id: 'auto', label: 'Auto' },
   { id: 'desktop', label: 'Desktop', width: 1440, screen: 'landing' },
   { id: 'tablet', label: 'Tablet', width: 768, screen: 'app' },
   { id: 'mobile', label: 'Mobile', width: 375, screen: 'mobile' },
 ] as const;
 export type ImportPresetId = (typeof IMPORT_PRESETS)[number]['id'];
+
+type Screen = { width: number; height: number };
+/** Limits the daemon accepts. */
+const clamp = (n: number, min: number, max: number) => Math.min(max, Math.max(min, Math.round(n)));
+
+/** Width shown for a choice; Auto = this screen. */
+export const presetWidth = (id: ImportPresetId, screen: Screen): number => {
+  const p = IMPORT_PRESETS.find((x) => x.id === id);
+  return p && 'width' in p ? p.width : clamp(screen.width || 1440, 320, 4096);
+};
+
+/** The part of the request that says how the site should see us: size and theme. */
+export function importView(id: ImportPresetId, screen: Screen, dark: boolean): Pick<ImportUrlBody, 'width' | 'height' | 'screen' | 'colorScheme'> {
+  const p = IMPORT_PRESETS.find((x) => x.id === id);
+  return {
+    width: presetWidth(id, screen),
+    ...(p && 'screen' in p ? { screen: p.screen } : { height: clamp(screen.height || 900, 200, 4320) }),
+    colorScheme: dark ? 'dark' : 'light',
+  };
+}
 
 /** Langkah progres yang ditampilkan saat impor berjalan (desain: Fetched page → Rendered → Converting to layers). */
 export const IMPORT_STEPS = ['Fetched page', 'Rendered', 'Converting to layers'] as const;

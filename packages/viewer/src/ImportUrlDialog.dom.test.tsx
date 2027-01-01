@@ -11,12 +11,12 @@ function open({ busy = false, onSubmit = vi.fn(async () => {}), onClose = vi.fn(
 }
 
 describe('ImportUrlDialog', () => {
-  it('membuka: fokus di Page address, 3 preset lebar (Desktop aktif), Import page nonaktif sampai URL http(s) valid', async () => {
+  it('membuka: fokus di Page address, 4 preset lebar (Auto aktif), Import page nonaktif sampai URL http(s) valid', async () => {
     const { user } = open();
     const dialog = screen.getByRole('dialog', { name: 'Import from URL' });
     const input = screen.getByLabelText('Page address');
     await waitFor(() => expect(input).toHaveFocus());
-    for (const [name, checked] of [['Desktop', 'true'], ['Tablet', 'false'], ['Mobile', 'false']] as const) {
+    for (const [name, checked] of [['Auto', 'true'], ['Desktop', 'false'], ['Tablet', 'false'], ['Mobile', 'false']] as const) {
       expect(screen.getByRole('radio', { name: new RegExp(name) })).toHaveAttribute('aria-checked', checked);
     }
     const submit = screen.getByRole('button', { name: 'Import page' });
@@ -29,12 +29,28 @@ describe('ImportUrlDialog', () => {
     expect(submit).toBeDisabled();
   });
 
+  it('Auto sends the size of this screen and its theme; other widths send no height', async () => {
+    vi.spyOn(window.screen, 'width', 'get').mockReturnValue(1680);
+    vi.spyOn(window.screen, 'height', 'get').mockReturnValue(1050);
+    const media = vi.spyOn(window, 'matchMedia').mockImplementation((query) => ({ matches: query.includes('dark'), media: query, addEventListener() {}, removeEventListener() {} }) as unknown as MediaQueryList);
+    try {
+      const { user, onSubmit } = open();
+      expect(screen.getByRole('radio', { name: /Auto/ })).toHaveTextContent('1680 px');
+      await user.type(screen.getByLabelText('Page address'), 'https://example.com');
+      await user.click(screen.getByRole('button', { name: 'Import page' }));
+      await waitFor(() => expect(onSubmit).toHaveBeenCalledWith({ url: 'https://example.com', width: 1680, height: 1050, colorScheme: 'dark' }));
+    } finally {
+      media.mockRestore();
+      vi.restoreAllMocks();
+    }
+  });
+
   it('submit meneruskan {url, width, screen} preset terpilih; sukses menutup dialog', async () => {
     const { user, onSubmit, onClose } = open();
     await user.type(screen.getByLabelText('Page address'), 'https://example.com/page ');
     await user.click(screen.getByRole('radio', { name: /Tablet/ }));
     await user.click(screen.getByRole('button', { name: 'Import page' }));
-    await waitFor(() => expect(onSubmit).toHaveBeenCalledWith({ url: 'https://example.com/page', width: 768, screen: 'app' }));
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledWith({ url: 'https://example.com/page', width: 768, screen: 'app', colorScheme: 'light' }));
     await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
   });
 
@@ -43,7 +59,7 @@ describe('ImportUrlDialog', () => {
     await user.type(screen.getByLabelText('Page address'), 'https://example.com');
     await user.click(screen.getByRole('radio', { name: /Mobile/ }));
     await user.click(screen.getByRole('button', { name: 'Import page' }));
-    await waitFor(() => expect(onSubmit).toHaveBeenLastCalledWith({ url: 'https://example.com', width: 375, screen: 'mobile' }));
+    await waitFor(() => expect(onSubmit).toHaveBeenLastCalledWith({ url: 'https://example.com', width: 375, screen: 'mobile', colorScheme: 'light' }));
   });
 
   it('submit gagal → pesan error + tombol Try again (dialog tetap terbuka)', async () => {

@@ -1,6 +1,6 @@
 // Pembaca halaman untuk Import from URL: kode yang sama dengan ekstensi, dijalankan daemon di Chromium terisolasi
-// (`packages/daemon/src/paste/page-capture.ts`). Skrip milik halaman tidak pernah berjalan di sana, jadi isi yang
-// menunggu skrip untuk tampil dibuka lebih dulu.
+// (`packages/daemon/src/paste/page-capture.ts`). When the page's scripts did not run there, content that waits for a
+// script to appear is opened first.
 import { read } from './capture';
 
 /** Gambar yang ditunda skrip (`data-src`) dipasang; isi alir yang disembunyikan untuk animasi muncul ditampilkan. */
@@ -46,12 +46,24 @@ function placeStreamed(): void {
   }
 }
 
-export async function readPage(): Promise<{ payload?: string; error?: string }> {
+/** Stop the page's own timers and frames for good, so what follows sees the same content. Only for a throwaway page. */
+function halt(): void {
+  for (let id = Number(setTimeout(() => undefined, 0)); id > 0; id--) {
+    clearTimeout(id);
+    clearInterval(id);
+  }
+  for (let id = requestAnimationFrame(() => undefined); id > 0; id--) cancelAnimationFrame(id);
+}
+
+/** `scripts` = the page's own scripts ran, so what it hides is hidden on purpose. */
+export async function readPage(opts: { scripts?: boolean; /** Leave animations stopped afterwards. */ hold?: boolean } = {}): Promise<{ payload?: string; text?: number; error?: string }> {
   try {
-    placeStreamed();
-    wake();
-    const { payload } = await read('page', { skip: () => false, ask: async () => undefined, onStep: () => undefined });
-    return { payload };
+    if (!opts.scripts) {
+      placeStreamed();
+      wake();
+    }
+    const { payload } = await read('page', { skip: () => false, ask: async () => undefined, onStep: () => undefined, ...(opts.scripts ? { onStill: halt } : {}), ...(opts.hold ? { hold: true } : {}) });
+    return { payload, text: document.body.innerText.replace(/\s+/g, ' ').trim().length };
   } catch (e) {
     return { error: e instanceof Error ? e.message : String(e) };
   }

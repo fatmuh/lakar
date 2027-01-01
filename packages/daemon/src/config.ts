@@ -50,6 +50,11 @@ export type DaemonConfig = {
    * `browsersPath` (default lama). Aplikasi desktop memakai `auto`: Chrome → Edge → (Linux) chromium sistem.
    */
   browserChannel?: BrowserChannel;
+  /**
+   * Run a site's own scripts during Import from URL (`import_scripts`): `auto` (default) only when Chromium's process
+   * sandbox works on this computer, `on` always, `off` never. Scripts never reach the network either way.
+   */
+  importScripts?: ImportScripts;
   /** Entry server MCP stdio (`packages/mcp/dist/main.js`) yang ditampilkan di `GET /viewer/connections`. */
   mcpEntry?: string;
   /**
@@ -87,6 +92,10 @@ export const BUILD_VALUE_MAX = 64;
 export const BROWSER_CHANNELS = ['chrome', 'msedge', 'auto'] as const;
 export type BrowserChannel = (typeof BROWSER_CHANNELS)[number];
 
+/** Valid `import_scripts` values. */
+export const IMPORT_SCRIPTS = ['auto', 'on', 'off'] as const;
+export type ImportScripts = (typeof IMPORT_SCRIPTS)[number];
+
 /** Kunci config.toml → nama env pengganti. */
 const KEYS = {
   port: 'LAKAR_PORT',
@@ -99,6 +108,7 @@ const KEYS = {
   unsplash_key_file: 'LAKAR_UNSPLASH_KEY_FILE',
   unsplash_app_name: 'LAKAR_UNSPLASH_APP_NAME',
   browser_channel: 'LAKAR_BROWSER_CHANNEL',
+  import_scripts: 'LAKAR_IMPORT_SCRIPTS',
   viewer_dir: 'LAKAR_VIEWER_DIR',
   mcp_entry: 'LAKAR_MCP_ENTRY',
   mcp_node: 'LAKAR_MCP_NODE',
@@ -158,6 +168,12 @@ function browserChannel(v: { name: string; raw: string } | undefined): BrowserCh
     throw new Error(`${v.name} tidak valid: ${JSON.stringify(v.raw)} (nilai valid: ${BROWSER_CHANNELS.join(', ')}; kosong = chromium-headless-shell Lakar)`);
   }
   return v.raw as BrowserChannel;
+}
+
+function importScripts(v: { name: string; raw: string } | undefined): ImportScripts | undefined {
+  if (!v || v.raw === '') return undefined;
+  if (!(IMPORT_SCRIPTS as readonly string[]).includes(v.raw)) throw new Error(`${v.name} is not valid: ${JSON.stringify(v.raw)} (use ${IMPORT_SCRIPTS.join(', ')})`);
+  return v.raw as ImportScripts;
 }
 
 /** Loopback: `127.0.0.0/8`, `::1` (juga bentuk panjang/berkurung), `localhost`. */
@@ -286,6 +302,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): DaemonConfig {
   const timeout = pick('render_timeout_ms');
   const exportDeadline = pick('export_deadline_ms');
   const channel = browserChannel(pick('browser_channel'));
+  const scripts = importScripts(pick('import_scripts'));
   const viewerDir = pick('viewer_dir')?.raw;
   const mcpEntry = pick('mcp_entry')?.raw;
   const mcpNode = pick('mcp_node')?.raw;
@@ -315,6 +332,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): DaemonConfig {
     unsplashAppName: unsplashAppName(pick('unsplash_app_name')),
     ...(viewerDir ? { viewerDir } : {}),
     ...(channel ? { browserChannel: channel } : {}),
+    ...(scripts ? { importScripts: scripts } : {}),
     ...(mcpEntry ? { mcpEntry } : {}),
     ...(mcpNode ? { mcpNode } : {}),
     ...(configPath ? { configPath } : {}),

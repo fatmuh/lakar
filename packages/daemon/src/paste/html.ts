@@ -11,8 +11,11 @@ import {
   blendFromCss,
   blurFromFilterCss,
   boxShadowsFromCss,
+  clipPathFromCss,
   cssColorHex,
   cssPx,
+  filtersFromCss,
+  fontSettingsFromCss,
   fontWeightFromCss,
   gradientFromCss,
   gridPlacementFromCss,
@@ -22,29 +25,38 @@ import {
   justifyFromCss,
   letterSpacingFromCss,
   lineHeightFromCss,
+  maskFromCss,
+  parsePath,
+  pathBounds,
+  placedGradientFromCss,
+  placementFromCss,
   radiusFromCss,
   rotationFromTransformCss,
   splitTopLevel,
   textAlignFromCss,
   textShadowsFromCss,
+  transformFromCss,
 } from '@lakar/render';
-import { GRID_TRACKS_MAX, HTML_TAGS, TEXT_DECORATIONS } from '@lakar/schema';
+import { GRID_TRACKS_MAX, HTML_TAGS, TEXT_DECORATIONS, type DocumentFont } from '@lakar/schema';
 import { rasterType } from '../assets.js';
-import type { HtmlSnapshot, SnapBox, SnapElement, SnapNode, SnapRun, SnapStyle, SnapText } from './html-page.js';
+import { RUN_SHIFT, type HtmlSnapshot, type SnapBox, type SnapElement, type SnapNode, type SnapRun, type SnapStyle, type SnapText } from './html-page.js';
+import type { FontAsset, PageFonts } from './page-fonts.js';
 import { PASTE_NAME_MAX, SvgImportError, importSvg } from './svg.js';
 
 /** Node hasil impor (NodeInput + `children`), di-commit sebagai op `add` berantai oleh `paste.ts`. */
 export type ImportedNode = { type: string; name: string; children?: ImportedNode[] } & Record<string, unknown>;
 
 export type HtmlDropKind = 'element' | 'attribute' | 'request' | 'property' | 'value' | 'font' | 'layout';
-export type HtmlDropped = { kind: HtmlDropKind; name: string; count: number };
+export type HtmlDropped = { kind: HtmlDropKind; name: string; count: number; /** Font used instead (`kind: 'font'`). */ with?: string };
+/** A font the import added to the document. `check` = its license is not known to be open. */
+export type ImportedFont = { family: string; license: 'open' | 'check'; source?: string };
 /** Laporan impor HTML (respons route paste `report`). */
-export type HtmlReport = { kind: 'html'; layers: number; autoLayout: number; texts: number; images: number; vectors: number; dropped: HtmlDropped[]; /** Dari ekstensi browser (spec-browser-capture), bukan HTML tempelan. */ source?: 'capture' };
+export type HtmlReport = { kind: 'html'; layers: number; autoLayout: number; texts: number; images: number; vectors: number; dropped: HtmlDropped[]; /** Dari ekstensi browser (spec-browser-capture), bukan HTML tempelan. */ source?: 'capture'; /** Fonts added to the document. */ fonts?: ImportedFont[] };
 export type PendingAsset = { sha: string; bytes: Buffer };
 /** `x`/`y`/`width`/`height` = kotak akar di halaman (untuk menengahkan akar hug di parent). */
-export type HtmlImport = { node: ImportedNode; report: HtmlReport; assets: PendingAsset[]; x: number; y: number; width: number; height: number; /** Hanya capture. */ origins?: Map<ImportedNode, Origin> };
+export type HtmlImport = { node: ImportedNode; report: HtmlReport; assets: PendingAsset[]; x: number; y: number; width: number; height: number; /** Hanya capture. */ origins?: Map<ImportedNode, Origin>; /** Document fonts the text uses, with their files. */ fonts?: Record<string, DocumentFont>; fontFiles?: FontAsset[] };
 /** Kotak asli di halaman untuk satu node impor (capture), pembanding hasil ukur di `settle.ts`. */
-export type Origin = { box: SnapBox; text: boolean; lines: number; absolute: boolean; /** Teks: lebar terpasang dan kunci font asli. */ ink?: number; face?: string };
+export type Origin = { box: SnapBox; text: boolean; lines: number; absolute: boolean; /** Teks: lebar terpasang dan kunci font asli. */ ink?: number; face?: string; /** The text keeps the page's own font, so its size is exact. */ exact?: boolean };
 /** Famili terdaftar (registry font daemon). */
 export type FontLookup = (family: string) => { family: string; weights: readonly number[]; styles: readonly string[]; unicodeRange?: Readonly<Record<string, string>> } | undefined;
 
@@ -53,7 +65,7 @@ export class HtmlImportError extends Error {}
 
 /** Famili default Lakar (render `DEFAULT_FONT`): tidak ditulis ke node. */
 export const DEFAULT_FAMILY = 'Inter';
-const MONO_FAMILY = 'JetBrains Mono';
+export const MONO_FAMILY = 'JetBrains Mono';
 const SANS_GENERIC = new Set(['sans-serif', 'system-ui', 'ui-sans-serif', '-apple-system', 'blinkmacsystemfont']);
 const MONO_GENERIC = new Set(['monospace', 'ui-monospace']);
 /** Elemen ganti yang tidak punya layer Lakar: menjadi rect berpaint kotaknya dan dilaporkan. */
@@ -100,7 +112,9 @@ class Report {
   }
 }
 
-type Ctx = { report: Report; fonts: FontLookup; assets: Map<string, Buffer>; /** Snapshot dari ekstensi browser: dekorasi teks dan rentang gaya ikut. */ capture?: boolean; origins?: Map<ImportedNode, Origin> };
+type Ctx = { report: Report; fonts: FontLookup; assets: Map<string, Buffer>; /** Snapshot dari ekstensi browser: dekorasi teks dan rentang gaya ikut. */ capture?: boolean; origins?: Map<ImportedNode, Origin>; /** Fonts of the captured page; absent in older captures. */ pageFonts?: PageFonts; /** Natural image sizes (CSS px) by data URI, before downscaling. */ sizes?: ReadonlyMap<string, readonly [number, number]>; /** Gradient letters inherited from a parent with `background-clip: text`. */ ink?: Ink };
+/** Letter paint of an ancestor: its background layers and its box on the page. */
+type Ink = { style: SnapStyle; box: SnapBox };
 type Layout = 'row' | 'column' | 'grid' | 'none';
 /** Konteks parent untuk ukuran anak flow. */
 type ParentCtx = { layout: Layout | 'root'; box: SnapBox; contentW: number; contentH: number; align: string; block: boolean };
@@ -152,6 +166,17 @@ function effects(node: ImportedNode, el: SnapElement, ctx: Ctx): void {
     if (blendFromCss(blend)) node.blend = blend;
     else rep.drop('value', 'mix-blend-mode');
   }
+  if (ctx.capture) pageEffects(node, el, ctx);
+  else plainEffects(node, s, rep);
+  // Capture: urutan tumpukan sudah diterapkan lewat urutan layer (`paintOrder`).
+  if (!ctx.capture && (s.position ?? 'static') !== 'static' && (s['z-index'] ?? 'auto') !== 'auto') rep.drop('property', 'z-index');
+  if (!ctx.capture && s.position === 'relative' && ['top', 'left', 'right', 'bottom'].some((k) => (cssPx(s[k]) ?? 0) !== 0)) rep.drop('value', 'position');
+  for (const h of el.handlers ?? []) rep.drop('attribute', h);
+  for (const p of el.pseudo ?? []) rep.drop('property', p);
+}
+
+/** Pasted HTML: one blur and a rotation; the rest is reported. */
+function plainEffects(node: ImportedNode, s: SnapStyle, rep: Report): void {
   const blur = blurFromFilterCss(s.filter ?? 'none');
   if (blur === undefined) rep.drop('property', 'filter');
   else if (blur > 0) node.blur = blur;
@@ -164,12 +189,88 @@ function effects(node: ImportedNode, el: SnapElement, ctx: Ctx): void {
   if ((s['outline-style'] ?? 'none') !== 'none') rep.drop('property', 'outline');
   if ((s['clip-path'] ?? 'none') !== 'none') rep.drop('property', 'clip-path');
   if ((s['mask-image'] ?? 'none') !== 'none') rep.drop('property', 'mask-image');
-  // Capture: urutan tumpukan sudah diterapkan lewat urutan layer (`paintOrder`).
-  if (!ctx.capture && (s.position ?? 'static') !== 'static' && (s['z-index'] ?? 'auto') !== 'auto') rep.drop('property', 'z-index');
-  if (s.position === 'relative' && ['top', 'left', 'right', 'bottom'].some((k) => (cssPx(s[k]) ?? 0) !== 0)) rep.drop('value', 'position');
-  for (const h of el.handlers ?? []) rep.drop('attribute', h);
-  for (const p of el.pseudo ?? []) rep.drop('property', p);
 }
+
+/** Captured page: filters, clip shape, mask and transform as typed values. */
+function pageEffects(node: ImportedNode, el: SnapElement, ctx: Ctx): void {
+  const s = el.style;
+  const rep = ctx.report;
+  const box = { w: el.box[2], h: el.box[3] };
+  const filter = filtersFromCss(s.filter ?? 'none');
+  if (!filter) rep.drop('property', 'filter');
+  else {
+    if (filter.blur) node.blur = filter.blur;
+    if (filter.filters.length) node.filters = filter.filters;
+  }
+  const back = filtersFromCss(s['backdrop-filter'] ?? 'none');
+  if (!back) rep.drop('property', 'backdrop-filter');
+  else {
+    if (back.blur) node.backdropBlur = back.blur;
+    if (back.filters.length) node.backdropFilters = back.filters;
+  }
+  const t = transformFromCss(s.transform ?? 'none', s['transform-origin'], box);
+  if (!t) rep.drop('property', 'transform');
+  else {
+    if (t.rotation) node.rotation = t.rotation;
+    if (t.transform) node.transform = t.transform;
+  }
+  if ((s['clip-path'] ?? 'none') !== 'none') {
+    const clip = clipPathFromCss(s['clip-path']!, box);
+    if (clip) node.clipPath = clip;
+    else rep.drop('property', 'clip-path');
+  }
+  if ((s['mask-image'] ?? 'none') !== 'none') {
+    const mask = maskFromCss({ image: s['mask-image']!, ...opt('size', s['mask-size']), ...opt('position', s['mask-position']), ...opt('repeat', s['mask-repeat']), ...opt('composite', s['mask-composite']) }, box, (layer, size, position, repeat) => imageLayer(layer, size, position, repeat, box, ctx));
+    if (mask) node.mask = mask;
+    else rep.drop('property', 'mask-image');
+  }
+}
+const opt = <K extends string>(k: K, v: string | undefined) => (v === undefined ? {} : { [k]: v }) as { [P in K]?: string };
+
+/** One `url(…)` layer of a captured background or mask → image fill, with its size, position and repeat. */
+function imageLayer(layer: string, size: string, position: string, repeat: string, box: { w: number; h: number }, ctx: Ctx): { type: 'image'; assetId: string; fit: 'cover' | 'contain' | 'fill' | 'tile'; placement?: Record<string, unknown> } | undefined {
+  const url = urlOf(layer);
+  const data = url?.startsWith('data:') ? decodeDataUri(url) : undefined;
+  const sha = data && rasterAsset(data.bytes, ctx);
+  if (!sha) return undefined;
+  const real = ctx.sizes?.get(url!);
+  const p = placementFromCss(size, position, repeat, box, real && { w: real[0], h: real[1] });
+  const word = size.trim();
+  if (word === 'cover' || word === 'contain') {
+    const at = p?.position ?? [0, 0];
+    const middle = at.every((v) => typeof v === 'object' && v.pct === 0.5);
+    const again = word === 'contain' && p && p.repeat !== 'none';
+    return { type: 'image', assetId: sha, fit: word, ...(middle && !again ? {} : { placement: { position: at, ...(again ? { repeat: p.repeat } : {}) } }) };
+  }
+  if (!p) return undefined;
+  // The stored picture can be smaller or larger than the original, so its natural size is written out.
+  if (!p.size && real) p.size = [r2(real[0]), r2(real[1])];
+  const full = (v: unknown, n: number) => (typeof v === 'number' ? Math.abs(v - n) < 0.5 : typeof v === 'object' && v !== null && (v as { pct: number }).pct === 1);
+  if (p.size && full(p.size[0], box.w) && full(p.size[1], box.h) && !p.position?.some((v) => typeof v === 'number' && v !== 0)) return { type: 'image', assetId: sha, fit: 'fill' };
+  return { type: 'image', assetId: sha, fit: 'tile', placement: p };
+}
+
+/** Background layers of a captured element → fills, bottom first. `size`/`offset` move them for inherited letter paint. */
+function backgroundFills(s: SnapStyle, box: { w: number; h: number }, ctx: Ctx, keep: (i: number) => boolean): Record<string, unknown>[] {
+  const layers = splitTopLevel(s['background-image'] ?? 'none', ',');
+  const list = (k: string, initial: string) => splitTopLevel(s[k] || initial, ',');
+  const [sizes, positions, repeats] = [list('background-size', 'auto'), list('background-position', '0% 0%'), list('background-repeat', 'repeat')];
+  const out: Record<string, unknown>[] = [];
+  layers.slice(0, 32).forEach((layer, i) => {
+    if (layer === 'none' || !keep(i)) return;
+    const [size, position, repeat] = [sizes, positions, repeats].map((l) => l[i % l.length]!) as [string, string, string];
+    if (urlOf(layer) === 'about:blank') return; // counted as a missing image
+    const fill = urlOf(layer) !== undefined ? imageLayer(layer, size, position, repeat, box, ctx) : placedGradientFromCss(layer, size, position, repeat, box);
+    if (fill) out.push(fill);
+    else ctx.report.drop('value', 'background-image');
+  });
+  return out.reverse();
+}
+const clipsText = (s: SnapStyle, i = 0) => {
+  const l = splitTopLevel(s['background-clip'] ?? 'border-box', ',');
+  return l[i % l.length] === 'text';
+};
+const hasInk = (s: SnapStyle) => (s['background-image'] ?? 'none') !== 'none' && clipsText(s);
 
 /** Data URI → byte + MIME; bukan data URI/rusak → undefined. */
 function decodeDataUri(src: string): { mime: string; bytes: Buffer } | undefined {
@@ -206,7 +307,8 @@ function paint(node: ImportedNode, el: SnapElement, ctx: Ctx): void {
   if (bg === undefined) rep.drop('value', 'background-color');
   else if (!isClearHex(bg)) fills.push({ type: 'solid', color: bg });
   const images = s['background-image'] ?? 'none';
-  if (images !== 'none') {
+  if (ctx.capture) fills.push(...backgroundFills(s, box, ctx, (i) => !clipsText(s, i)));
+  else if (images !== 'none') {
     const layers = splitTopLevel(images, ',');
     const sizes = splitTopLevel(s['background-size'] ?? 'auto', ',');
     const repeats = splitTopLevel(s['background-repeat'] ?? 'repeat', ',');
@@ -242,7 +344,7 @@ function paint(node: ImportedNode, el: SnapElement, ctx: Ctx): void {
 
   const bw = borderW(s);
   const active = SIDES.map((d, i) => ({ side: d, w: bw[i]!, color: cssColorHex(s[`border-${d}-color`] ?? '') })).filter((b) => b.w > 0);
-  if (active.length) {
+  if (!ctx.capture && active.length) {
     const first = active[0]!;
     const same = active.filter((b) => b.w === first.w && b.color === first.color);
     if (same.length !== active.length) rep.drop('value', 'border');
@@ -258,9 +360,85 @@ function paint(node: ImportedNode, el: SnapElement, ctx: Ctx): void {
   );
   if (radius.lossy) rep.drop('value', 'border-radius');
   if (radius.radius !== undefined) node.radius = radius.radius;
+  if (ctx.capture) pageBorder(node, el, active, ctx); // needs the radius
   const shadows = boxShadowsFromCss(s['box-shadow'] ?? 'none');
   if (shadows === undefined) rep.drop('value', 'box-shadow');
   else if (shadows.length) node.shadows = shadows;
+}
+
+type Side = { side: (typeof SIDES)[number]; w: number; color: string | undefined };
+const LINE_STYLES: Record<string, 'solid' | 'dashed' | 'dotted'> = { solid: 'solid', dashed: 'dashed', dotted: 'dotted' };
+
+/** Borders of a captured element. Sides that differ become thin layers of their own (`frame` only). */
+function pageBorder(node: ImportedNode, el: SnapElement, active: readonly Side[], ctx: Ctx): void {
+  const s = el.style;
+  const rep = ctx.report;
+  const seen = active.filter((b) => {
+    if (!b.color) rep.drop('value', 'border-color');
+    return b.color && !isClearHex(b.color);
+  });
+  const lineOf = (b: Side) => s[`border-${b.side}-style`] ?? 'solid';
+  const [, , w, h] = el.box;
+  const size = (d: Side['side']) => active.find((b) => b.side === d)?.w ?? 0;
+  // CSS triangle: an empty box drawn with its borders only.
+  if (active.length && Math.abs(w - size('left') - size('right')) < 0.5 && Math.abs(h - size('top') - size('bottom')) < 0.5) {
+    const colors = new Set(seen.map((b) => b.color));
+    if (colors.size === 1 && seen.length < 4 && active.length > seen.length) {
+      const p: [number, number] = [r2(size('left')), r2(size('top'))];
+      const corner: Record<Side['side'], [number, number][]> = { top: [[0, 0], [r2(w), 0]], right: [[r2(w), 0], [r2(w), r2(h)]], bottom: [[r2(w), r2(h)], [0, r2(h)]], left: [[0, r2(h)], [0, 0]] };
+      const points = SIDES.filter((d) => seen.some((b) => b.side === d)).flatMap((d) => corner[d]);
+      node.fills = [{ type: 'solid', color: [...colors][0] }];
+      node.clipPath = { type: 'polygon', points: [...points, p] };
+      return;
+    }
+  }
+  if (!seen.length) return;
+  const first = seen[0]!;
+  const alike = seen.every((b) => b.w === first.w && b.color === first.color && lineOf(b) === lineOf(first));
+  const styled = (line: string) => {
+    if (!LINE_STYLES[line]) rep.drop('value', 'border-style');
+    const v = LINE_STYLES[line] ?? 'solid';
+    return v === 'solid' ? {} : { style: v };
+  };
+  if (alike || node.type !== 'frame') {
+    if (!alike) rep.drop('value', 'border');
+    const same = seen.filter((b) => b.w === first.w && b.color === first.color);
+    node.stroke = { color: first.color, width: r2(first.w), align: 'inside', ...(same.length < 4 ? { sides: same.map((b) => b.side) } : {}), ...styled(lineOf(first)) };
+    return;
+  }
+  // Rounded corners cut the sides off, when nothing inside reaches past the box.
+  const inside = (c: SnapNode) => c.box[0] >= el.box[0] - EPS && c.box[1] >= el.box[1] - EPS && c.box[0] + c.box[2] <= el.box[0] + w + EPS && c.box[1] + c.box[3] <= el.box[1] + h + EPS;
+  if (node.radius !== undefined && el.children.every(inside)) node.clip = true;
+  const edges: ImportedNode[] = seen.map((b) => {
+    const across = b.side === 'top' || b.side === 'bottom';
+    const name = `${b.side[0]!.toUpperCase()}${b.side.slice(1)} border`;
+    const at = { position: 'absolute', x: b.side === 'right' ? r2(w - b.w) : 0, y: b.side === 'bottom' ? r2(h - b.w) : 0, width: across ? r2(w) : r2(b.w), height: across ? r2(b.w) : r2(h) };
+    const line = styled(lineOf(b));
+    return 'style' in line ? { type: 'rect', name, ...at, stroke: { color: b.color, width: r2(b.w), align: 'inside', sides: [b.side], ...line } } : { type: 'rect', name, ...at, fills: [{ type: 'solid', color: b.color }] };
+  });
+  node.extra = [...((node.extra as ImportedNode[] | undefined) ?? []), ...edges];
+}
+
+/** `outline` of a captured element → stroke outside the box, or a layer around it when there is a gap or a border. */
+function pageOutline(node: ImportedNode, el: SnapElement, ctx: Ctx): void {
+  const s = el.style;
+  const line = s['outline-style'] ?? 'none';
+  const width = px(s, 'outline-width');
+  const color = cssColorHex(s['outline-color'] ?? '');
+  if (line === 'none' || width <= 0 || (color && isClearHex(color))) return;
+  const offset = px(s, 'outline-offset');
+  const style = LINE_STYLES[line];
+  if (!color || !style) return ctx.report.drop('property', 'outline');
+  const stroke = { color, width: r2(width), ...(style === 'solid' ? {} : { style }) };
+  if (!node.stroke && Math.abs(offset) < 0.01 && node.type !== 'text') {
+    node.stroke = { ...stroke, align: 'outside' };
+    return;
+  }
+  if (node.type !== 'frame' || node.clip) return ctx.report.drop('property', 'outline');
+  const out = offset + width;
+  const radius = typeof node.radius === 'number' ? Math.max(0, node.radius + out) : 0;
+  const ring: ImportedNode = { type: 'rect', name: 'Outline', position: 'absolute', x: r2(-out), y: r2(-out), width: r2(el.box[2] + out * 2), height: r2(el.box[3] + out * 2), stroke: { ...stroke, align: 'inside' }, ...(radius ? { radius: r2(radius) } : {}) };
+  node.extra = [...((node.extra as ImportedNode[] | undefined) ?? []), ring];
 }
 
 /** Kotak yang terlihat sebagai frame (latar, border, padding, bayangan, clip). */
@@ -268,15 +446,17 @@ function hasBox(s: SnapStyle): boolean {
   const bg = cssColorHex(s['background-color'] ?? 'transparent');
   return (
     (bg !== undefined && !isClearHex(bg)) ||
-    (s['background-image'] ?? 'none') !== 'none' ||
+    ((s['background-image'] ?? 'none') !== 'none' && !clipsText(s)) ||
     (s['box-shadow'] ?? 'none') !== 'none' ||
     borderW(s).some((w) => w > 0) ||
+    // Only captures carry the outline width.
+    (px(s, 'outline-width') > 0 && (s['outline-style'] ?? 'none') !== 'none') ||
     padW(s).some((p) => p > 0)
   );
 }
 
 /** Properti teks dari computed style elemen (teks anonim memakai gaya parent-nya). */
-function textNode(content: string, s: SnapStyle, ctx: Ctx, mixed: readonly string[] = []): ImportedNode {
+function textNode(content: string, s: SnapStyle, ctx: Ctx, mixed: readonly string[] = [], box?: SnapBox): ImportedNode {
   const rep = ctx.report;
   // `font-size:0` (trik spasi inline-block) tidak sah di skema (Positive): pakai 16 dan laporkan.
   const fs = cssPx(s['font-size']);
@@ -284,7 +464,7 @@ function textNode(content: string, s: SnapStyle, ctx: Ctx, mixed: readonly strin
   const size = fs !== undefined && fs > 0 ? fs : 16;
   const node: ImportedNode = { type: 'text', name: textName(content), content, size: r2(size) };
   // Famili: pertama yang terdaftar atau generik sans/mono; famili tak terpasang diganti Inter dan dilaporkan.
-  const list = splitTopLevel(s['font-family'] ?? DEFAULT_FAMILY, ',').map((f) => f.replace(/^(["'])(.*)\1$/, '$2').trim()).filter(Boolean);
+  const list = familiesOf(s);
   const known = (f: string): string | undefined => {
     const low = f.toLowerCase();
     if (SANS_GENERIC.has(low)) return DEFAULT_FAMILY;
@@ -292,21 +472,25 @@ function textNode(content: string, s: SnapStyle, ctx: Ctx, mixed: readonly strin
     return ctx.fonts(f)?.family;
   };
   let family: string | undefined;
-  for (const f of list) {
+  const picked = ctx.pageFonts?.assign(list, content).main;
+  if (picked) family = picked.family;
+  else for (const f of list) {
     family = known(f);
     if (family) break;
   }
   // Famili pertama (pilihan penulis) tidak terpasang: diganti famili terdaftar berikutnya atau Inter, dilaporkan.
-  if (list[0] && !known(list[0])) rep.drop('font', list[0]);
+  if (!picked && list[0] && !known(list[0])) rep.drop('font', list[0]);
   family ??= DEFAULT_FAMILY;
   const entry = ctx.fonts(family);
   if (family !== DEFAULT_FAMILY) node.family = family;
-  const w = fontWeightFromCss(s['font-weight'] ?? '400') ?? 400;
+  const variations = ctx.capture ? fontSettingsFromCss(s['font-variation-settings']) : undefined;
+  const w = variations?.wght ?? fontWeightFromCss(s['font-weight'] ?? '400') ?? 400;
   const weights = entry?.weights.length ? entry.weights : [400];
-  const weight = weights.reduce((a, b) => (Math.abs(b - w) < Math.abs(a - w) ? b : a));
+  // A page's own font keeps any weight; Lakar fonts have fixed ones.
+  const weight = picked?.own ? Math.min(1000, Math.max(1, Math.round(w === variations?.wght ? w : Number(s['font-weight']) || w))) : weights.reduce((a, b) => (Math.abs(b - w) < Math.abs(a - w) ? b : a));
   if (weight !== 400) node.weight = weight;
   if (/^(italic|oblique)/.test(s['font-style'] ?? 'normal')) {
-    if (!entry || entry.styles.includes('italic')) node.style = 'italic';
+    if (picked?.own || !entry || entry.styles.includes('italic')) node.style = 'italic';
     else rep.drop('font', `${family} italic`);
   }
   const lh = lineHeightFromCss(s['line-height'] ?? 'normal');
@@ -315,9 +499,20 @@ function textNode(content: string, s: SnapStyle, ctx: Ctx, mixed: readonly strin
   if (ls !== undefined) node.letterSpacing = ls;
   const align = textAlignFromCss(s['text-align'] ?? 'start');
   if (align) node.align = align;
-  const color = cssColorHex(s.color ?? 'rgb(0, 0, 0)');
+  const color = cssColorHex((ctx.capture && s['-webkit-text-fill-color']) || s.color || 'rgb(0, 0, 0)');
   if (color === undefined) rep.drop('value', 'color');
   node.color = color ?? '#000000';
+  if (ctx.capture) {
+    const fills = color && isClearHex(color) ? inkFills(s, box, ctx) : undefined;
+    if (fills?.length) node.fills = fills;
+    const edge = px(s, '-webkit-text-stroke-width');
+    const edgeColor = cssColorHex(s['-webkit-text-stroke-color'] ?? '');
+    if (edge > 0 && edgeColor && !isClearHex(edgeColor)) node.textStroke = { color: edgeColor, width: r2(edge) };
+    const features = fontSettingsFromCss(s['font-feature-settings']);
+    if (features) node.features = Object.fromEntries(Object.entries(features).map(([k, v]) => [k, Math.min(99, Math.max(0, Math.round(v)))]));
+    const { wght: _weight, ital: _italic, ...axes } = variations ?? {};
+    if (picked?.own && Object.keys(axes).length) node.variations = axes;
+  }
   const ts = textShadowsFromCss(s['text-shadow'] ?? 'none');
   if (ts === undefined) rep.drop('value', 'text-shadow');
   else if (ts.length) node.shadows = ts;
@@ -326,31 +521,87 @@ function textNode(content: string, s: SnapStyle, ctx: Ctx, mixed: readonly strin
   if (ctx.capture && (TEXT_DECORATIONS as readonly string[]).includes(line)) {
     if (line !== 'none') node.decoration = line;
   } else if (line !== 'none') rep.drop('property', 'text-decoration');
-  if ((s['text-overflow'] ?? 'clip') !== 'clip') rep.drop('property', 'text-overflow');
+  if (!ctx.capture && (s['text-overflow'] ?? 'clip') !== 'clip') rep.drop('property', 'text-overflow');
   if (mixed.length) rep.drop('value', 'text styles');
   return node;
 }
 
-/** Rentang gaya capture → `runs` skema: tiap rentang dipetakan seperti node teks, lalu hanya bedanya yang ditulis. */
-function textRuns(node: ImportedNode, el: SnapElement, runs: readonly SnapRun[], ctx: Ctx): void {
-  const quiet: Ctx = { ...ctx, report: new Report() };
-  const DEFAULTS: Record<string, unknown> = { family: DEFAULT_FAMILY, weight: 400, style: 'normal', letterSpacing: 0, decoration: 'none' };
-  const out: { start: number; length: number; style: Record<string, unknown> }[] = [];
-  for (const r of runs) {
-    const own = textNode('x', { ...el.style, ...r.style }, quiet);
-    const style: Record<string, unknown> = {};
-    for (const k of ['family', 'weight', 'style', 'size', 'letterSpacing', 'color', 'decoration']) {
-      const v = own[k] ?? DEFAULTS[k];
-      if (v !== undefined && v !== (node[k] ?? DEFAULTS[k])) style[k] = v;
-    }
-    const last = out[out.length - 1];
-    if (!Object.keys(style).length) continue;
-    if (last && last.start + last.length === r.start && JSON.stringify(last.style) === JSON.stringify(style)) last.length += r.length;
-    else out.push({ start: r.start, length: r.length, style });
-  }
-  if (out.length) node.runs = out;
+/** Gradient letters: the element's own clipped background, or the one inherited from a parent moved to this text's box. */
+function inkFills(s: SnapStyle, box: SnapBox | undefined, ctx: Ctx): Record<string, unknown>[] | undefined {
+  if (hasInk(s)) return backgroundFills(s, { w: box?.[2] ?? 100, h: box?.[3] ?? 100 }, ctx, (i) => clipsText(s, i));
+  const ink = ctx.ink;
+  if (!ink || !box) return undefined;
+  const [, , w, h] = ink.box;
+  const size = (v: unknown, n: number) => (typeof v === 'number' ? v : typeof v === 'object' && v !== null ? (v as { pct: number }).pct * n : n);
+  return backgroundFills(ink.style, { w, h }, ctx, (i) => clipsText(ink.style, i)).map((f) => {
+    const p = (f.placement ?? {}) as { size?: [unknown, unknown]; position?: [unknown, unknown]; repeat?: string };
+    const tile = [size(p.size?.[0], w), size(p.size?.[1], h)] as const;
+    const at = ([w, h] as const).map((n, i) => {
+      const v = p.position?.[i];
+      return ink.box[i]! - box[i]! + (typeof v === 'number' ? v : typeof v === 'object' && v !== null ? (v as { pct: number }).pct * (n - tile[i]!) : 0);
+    });
+    return { ...f, placement: { size: tile.map(r2), position: at.map(r2), repeat: p.repeat ?? 'none' } };
+  });
 }
 
+/** Rentang gaya capture → `runs` skema: tiap rentang dipetakan seperti node teks, lalu hanya bedanya yang ditulis. */
+function textRuns(node: ImportedNode, style: SnapStyle, runs: readonly SnapRun[], ctx: Ctx): void {
+  const quiet: Ctx = { ...ctx, report: new Report(), ink: undefined };
+  const DEFAULTS: Record<string, unknown> = { family: DEFAULT_FAMILY, weight: 400, style: 'normal', letterSpacing: 0, decoration: 'none' };
+  const content = String(node.content);
+  const out: { start: number; length: number; style: Record<string, unknown> }[] = [];
+  const add = (start: number, length: number, css: SnapStyle, extra: Record<string, unknown>) => {
+    const own = textNode(content.slice(start, start + length), css, quiet);
+    const set: Record<string, unknown> = {};
+    for (const k of ['family', 'weight', 'style', 'size', 'letterSpacing', 'color', 'decoration']) {
+      const v = own[k] ?? DEFAULTS[k];
+      if (v !== undefined && v !== (node[k] ?? DEFAULTS[k])) set[k] = v;
+    }
+    // A smaller line height (superscripts often have 0) keeps the line from growing; the schema wants more than 0.
+    const line = cssPx(css['line-height'] ?? 'normal');
+    if (ctx.pageFonts && line !== undefined && typeof node.lineHeight === 'number' && Math.abs(line - node.lineHeight) > 0.01) set.lineHeight = r2(Math.max(1, line));
+    Object.assign(set, extra, own.fills && extra.ink ? { fills: own.fills } : {});
+    delete set.ink;
+    const last = out[out.length - 1];
+    if (!Object.keys(set).length) return;
+    if (last && last.start + last.length === start && JSON.stringify(last.style) === JSON.stringify(set)) last.length += length;
+    else out.push({ start, length, style: set });
+  };
+  // Letters the main font lacks come from the next font in the list, so a styled range can hold several fonts.
+  const split = (start: number, length: number, own: SnapStyle | undefined) => {
+    if (length <= 0) return;
+    const css = own ? { ...style, ...own } : style;
+    const extra = own ? markStyle(own) : {};
+    if (!ctx.pageFonts) return add(start, length, css, extra);
+    for (const p of ctx.pageFonts.assign(familiesOf(css), content.slice(start, start + length)).parts) add(start + p.start, p.length, css, extra);
+  };
+  let at = 0;
+  for (const r of runs) {
+    if (ctx.pageFonts) split(at, r.start - at, undefined);
+    split(r.start, r.length, r.style);
+    at = r.start + r.length;
+  }
+  if (ctx.pageFonts) split(at, content.length - at, undefined);
+  if (out.length) node.runs = out;
+}
+const familiesOf = (s: SnapStyle) => splitTopLevel(s['font-family'] ?? DEFAULT_FAMILY, ',').map((f) => f.replace(/^(["'])(.*)\1$/, '$2').trim()).filter(Boolean);
+
+/** Inline background and baseline shift of a captured range. */
+function markStyle(s: SnapStyle): Record<string, unknown> {
+  // `ink`: the range has gradient letters of its own.
+  const out: Record<string, unknown> = hasInk(s) ? { ink: true } : {};
+  const color = cssColorHex(s['background-color'] ?? 'transparent');
+  if (color && !isClearHex(color)) {
+    out.background = color;
+    const pad = [Math.max(0, px(s, 'padding-top')), Math.max(0, px(s, 'padding-left'))].map(r2);
+    if (pad.some((v) => v > 0)) out.backgroundPadding = pad;
+    const radius = px(s, 'border-top-left-radius');
+    if (radius > 0) out.backgroundRadius = r2(radius);
+  }
+  const shift = Number(s[RUN_SHIFT] ?? 0);
+  if (Number.isFinite(shift) && shift) out.baselineShift = r2(Math.max(-1000, Math.min(1000, shift)));
+  return out;
+}
 
 type Item = { snap: SnapNode; node: ImportedNode; text: boolean; lines: number; absolute: boolean; /** Anak flex/grid: `z-index` berlaku walau tidak terposisi. */ flexItem?: boolean };
 
@@ -596,7 +847,8 @@ function elementNode(el: SnapElement, ctx: Ctx): { node: ImportedNode; text: boo
       // SVG yang kehilangan gradien/filter saat menjadi vektor memakai gambar penggantinya (capture).
       const raster = el.img?.raster ? decodeDataUri(el.img.raster) : undefined;
       const probe: Ctx = raster ? { ...ctx, report: new Report() } : ctx;
-      const svg = data && vectorNode(sizedSvg(data.bytes.toString('utf8'), el), el, probe);
+      const xml = data && data.bytes.toString('utf8');
+      const svg = xml && (ctx.capture && hasBox(el.style) ? boxedIcon({ ...el, svg: xml }, probe) : vectorNode(sizedSvg(xml, el), el, probe));
       if (svg && !(raster && probe.report.dropped.length)) return { node: svg, text: false, lines: 1 };
       if (raster) data = raster;
     }
@@ -606,6 +858,12 @@ function elementNode(el: SnapElement, ctx: Ctx): { node: ImportedNode; text: boo
     if (data && !sha) rep.drop('value', 'img src');
     if (sha) {
       const fitCss = el.style['object-fit'] ?? 'fill';
+      if (ctx.capture) {
+        node.fills = [...((node.fills as unknown[]) ?? []), { type: 'image', assetId: sha, ...objectFit(el, fitCss, ctx) }];
+        effects(node, el, ctx);
+        pageOutline(node, el, ctx);
+        return { node, text: false, lines: 1 };
+      }
       const fit = fitCss === 'cover' || fitCss === 'contain' || fitCss === 'fill' ? fitCss : 'contain';
       if (fit !== fitCss) rep.drop('value', 'object-fit');
       node.fills = [...((node.fills as unknown[]) ?? []), { type: 'image', assetId: sha, fit }];
@@ -622,11 +880,6 @@ function elementNode(el: SnapElement, ctx: Ctx): { node: ImportedNode; text: boo
     effects(node, el, ctx);
     return { node, text: false, lines: 1 };
   }
-  // Hiasan kosong ber-mask gradien (kilau, butiran) menutupi isi bila mask-nya hilang: dibuang.
-  if (ctx.capture && !el.children.length && !el.text && !el.field && (el.style['mask-image'] ?? 'none') !== 'none') {
-    rep.drop('property', 'mask-image');
-    return undefined;
-  }
   if (el.field) return { node: fieldNode(el, el.field, ctx), text: false, lines: 1 };
   if (BOX_ONLY.has(el.tag)) {
     rep.drop('element', `<${el.tag}>`);
@@ -636,13 +889,32 @@ function elementNode(el: SnapElement, ctx: Ctx): { node: ImportedNode; text: boo
     return { node, text: false, lines: 1 };
   }
   if (el.text && !hasBox(el.style) && (el.style['overflow-x'] ?? 'visible') === 'visible' && !(ctx.capture && roomy(el))) {
-    const node = textNode(el.text.content, el.style, ctx, el.text.runs ? [] : el.text.mixed);
-    if (el.text.runs) textRuns(node, el, el.text.runs, ctx);
+    const node = textNode(el.text.content, el.style, ctx, el.text.runs ? [] : el.text.mixed, el.box);
+    if (el.text.runs || ctx.pageFonts) textRuns(node, el.style, el.text.runs ?? [], ctx);
     if (tag) node.tag = tag;
     effects(node, el, ctx);
     return { node, text: true, lines: el.text.lines };
   }
-  return { node: frameNode(el, ctx), text: false, lines: 1 };
+  const node = frameNode(el, ctx);
+  // An empty decoration (shine, grain) would cover the page when its mask is lost: leave it out.
+  if (ctx.capture && !node.mask && !el.children.length && !el.text && (el.style['mask-image'] ?? 'none') !== 'none') return undefined;
+  return { node, text: false, lines: 1 };
+}
+
+/** `object-fit` and `object-position` of a captured picture, inside its padding. */
+function objectFit(el: SnapElement, css: string, ctx: Ctx): { fit: string; placement?: Record<string, unknown> } {
+  const c = contentBox(el);
+  const padded = Math.abs(c.w - el.box[2]) > 0.01 || Math.abs(c.h - el.box[3]) > 0.01;
+  const real = el.img?.src ? ctx.sizes?.get(el.img.src) : undefined;
+  const word = /^(cover|contain|fill)$/.test(css) ? css : css === 'scale-down' && !(real && real[0] <= c.w && real[1] <= c.h) ? 'contain' : 'none';
+  const k = !real ? 0 : word === 'cover' ? Math.max(c.w / real[0], c.h / real[1]) : word === 'contain' ? Math.min(c.w / real[0], c.h / real[1]) : 1;
+  const size = word === 'fill' || !real ? [c.w, c.h] : [real[0] * k, real[1] * k];
+  const pair = placementFromCss('auto', el.style['object-position'] ?? '50% 50%', 'no-repeat', { w: c.w, h: c.h }, { w: size[0]!, h: size[1]! })?.position ?? [0, 0];
+  if (!padded && word === 'fill') return { fit: 'fill' };
+  if (!padded && word !== 'none') return pair.every((v) => typeof v === 'object' && v.pct === 0.5) ? { fit: word } : { fit: word, placement: { position: pair } };
+  if (!real && word !== 'fill') return { fit: word === 'none' ? 'contain' : word };
+  const at = ([c.w, c.h] as const).map((n, i) => (typeof pair[i] === 'number' ? (pair[i] as number) : (pair[i] as { pct: number }).pct * (n - size[i]!)) + (i ? c.pad[0] : c.pad[3]));
+  return { fit: 'fill', placement: { size: size.map(r2), position: at.map(r2), repeat: 'none' } };
 }
 
 /** Elemen flex yang lebih tinggi dari teksnya (tautan `min-h-11 items-center`): tetap frame supaya perataannya ikut. */
@@ -707,6 +979,21 @@ function fieldNode(el: SnapElement, field: { content: string; color: string }, c
   return node;
 }
 
+/** Does a drawing reach outside its viewBox? Browsers cut it off there. */
+function spills(node: ImportedNode): boolean {
+  return (node.children ?? []).some((c) => {
+    const box = c.viewBox as [number, number, number, number] | undefined;
+    if (c.type !== 'path' || typeof c.d !== 'string' || !box) return false;
+    try {
+      const [x, y, w, h] = pathBounds(parsePath(c.d)) ?? [box[0], box[1], 0, 0];
+      const half = (((c.stroke as { width?: number } | undefined)?.width ?? 0) as number) / 2;
+      return x - half < box[0] - 0.5 || y - half < box[1] - 0.5 || x + w + half > box[0] + box[2] + 0.5 || y + h + half > box[1] + box[3] + 0.5;
+    } catch {
+      return false;
+    }
+  });
+}
+
 /** SVG (inline atau data URI) → importer SVG story 3, nama dari elemen bila ada. */
 function vectorNode(xml: string, el: SnapElement, ctx: Ctx): ImportedNode | undefined {
   const explicit = el.label?.trim() || el.id?.trim() || (el.cls && humanize(el.cls));
@@ -721,6 +1008,7 @@ function vectorNode(xml: string, el: SnapElement, ctx: Ctx): ImportedNode | unde
   const node = imported.node as ImportedNode;
   node.width = r2(el.box[2]);
   node.height = r2(el.box[3]);
+  if (ctx.capture && (el.style['overflow-x'] ?? 'hidden') !== 'visible' && spills(node)) node.clip = true;
   effects(node, el, ctx);
   return node;
 }
@@ -735,12 +1023,18 @@ function frameNode(el: SnapElement, ctx: Ctx): ImportedNode {
   paint(node, el, ctx);
   if ((el.style['overflow-x'] ?? 'visible') !== 'visible' || (el.style['overflow-y'] ?? 'visible') !== 'visible') node.clip = true;
   effects(node, el, ctx);
+  if (ctx.capture) {
+    pageOutline(node, el, ctx);
+    if (hasInk(el.style)) ctx = { ...ctx, ink: { style: el.style, box: el.box } };
+  }
   const snaps: SnapNode[] = el.text ? [innerText(el)] : el.children;
   const items: Item[] = [];
   for (const c of snaps) {
     if (c.k === 'text') {
-      const t = textNode(c.content, el.style, ctx);
-      if (el.text?.runs) textRuns(t, el, el.text.runs, ctx);
+      // The background belongs to the frame here; its letters take it from `ctx.ink`.
+      const style = ctx.capture && hasInk(el.style) ? { ...el.style, 'background-image': 'none' } : el.style;
+      const t = textNode(c.content, style, ctx, [], c.box);
+      if (el.text?.runs || ctx.pageFonts) textRuns(t, style, el.text?.runs ?? [], ctx);
       if (el.text && textTag) t.tag = el.tag;
       items.push({ snap: c, node: t, text: true, lines: c.lines, absolute: false });
       continue;
@@ -773,26 +1067,62 @@ function frameNode(el: SnapElement, ctx: Ctx): ImportedNode {
     }
     place(it, pc);
     if (!ctx.capture) continue;
-    if (it.text) captureText(it, ctx);
-    ctx.origins?.set(it.node, { box: it.snap.box, text: it.text, lines: it.lines, absolute: it.absolute, ...(it.text ? inkOf(it, el) : {}) });
+    if (it.text) captureText(it, el, ctx);
+    ctx.origins?.set(it.node, { box: it.snap.box, text: it.text, lines: it.lines, absolute: it.absolute, ...(it.text ? { ...inkOf(it, el), ...(exactFont(it.node, ctx) ? { exact: true } : {}) } : {}) });
   }
-  node.children = paintOrder(items).map((i) => i.node);
+  const order = paintOrder(items);
+  if (ctx.capture && pc.layout !== 'none') order.forEach((it, i) => it.text && !it.absolute && order.slice(0, i).some((b) => b.absolute && overlaps(b.snap.box, it.snap.box)) && lift(it, ctx));
+  node.children = [...order.map((i) => i.node), ...((node.extra as ImportedNode[] | undefined) ?? [])];
   return node;
+}
+
+const overlaps = (a: SnapBox, b: SnapBox) => a[0] < b[0] + b[2] && b[0] < a[0] + a[2] && a[1] < b[1] + b[3] && b[1] < a[1] + a[3];
+
+/**
+ * Text in an auto layout is drawn under absolute layers, whatever the layer order says; a frame is not. Text with a
+ * background layer behind it (a button made with ::before) therefore gets a frame of its own.
+ */
+function lift(it: Item, ctx: Ctx): void {
+  const text = it.node;
+  const frame: ImportedNode = { type: 'frame', name: text.name ?? 'Text', layout: 'column', ...(text.width === 'fill' ? { width: 'fill' } : {}), children: [text] };
+  for (const k of ['gridColumn', 'gridRow'])
+    if (text[k] !== undefined) {
+      frame[k] = text[k];
+      delete text[k];
+    }
+  ctx.origins?.set(frame, { box: it.snap.box, text: false, lines: 1, absolute: false });
+  it.node = frame;
+  it.text = false;
 }
 
 /**
  * Teks capture diukur dengan font situs, lalu tampil dengan font Lakar yang bisa lebih lebar: satu baris tidak boleh
  * patah, dan tinggi baris `normal` memakai tinggi aslinya.
  */
-function captureText(it: Item, ctx: Ctx): void {
+function captureText(it: Item, parent: SnapElement, ctx: Ctx): void {
   const n = it.node;
-  const s = it.snap.k === 'el' ? it.snap.style : undefined;
+  const source = it.snap.k === 'el' ? it.snap : parent;
+  // Lines cut off on the page: an ellipsis, or a fixed number of lines.
+  const clamp = Number.parseInt(source.style['-webkit-line-clamp'] ?? '', 10);
+  const most = source.text?.cut ? 1 : clamp > 0 && it.lines > clamp ? clamp : undefined;
+  if (most) it.lines = most;
   if (it.lines === 1) n.wrap = 'auto';
   if (n.lineHeight === undefined && typeof n.size === 'number' && ctx.origins) {
     const h = it.snap.box[3] / it.lines;
-    if (s && h >= n.size && h <= n.size * 2) n.lineHeight = r2(h);
+    if (h >= n.size && h <= n.size * 2) n.lineHeight = r2(h);
   }
   hugLine(n);
+  const style = source.style['text-wrap-style'];
+  if (it.lines > 1 && (style === 'balance' || style === 'pretty')) n.wrapStyle = style;
+  if (!most) return;
+  n.maxLines = most;
+  n.wrap = 'wrap';
+  if (typeof n.width !== 'number') n.width = r2(it.snap.box[2] + 0.02);
+}
+/** Does all of this text use fonts that travel with the document? */
+function exactFont(n: ImportedNode, ctx: Ctx): boolean {
+  const own = (family: unknown) => typeof family === 'string' && !!ctx.pageFonts?.owns(family);
+  return own(n.family) && ((n.runs as { style: { family?: unknown } }[] | undefined) ?? []).every((r) => r.style.family === undefined || own(r.style.family));
 }
 /** Lebar teks dan font di halaman asli, untuk menyamakan lebar font pengganti. */
 function inkOf(it: Item, parent: SnapElement): { ink?: number; face: string } {
@@ -802,6 +1132,8 @@ function inkOf(it: Item, parent: SnapElement): { ink?: number; face: string } {
 }
 /** Teks satu baris rata kiri mengikuti isinya, bukan lebar font asli. */
 export function hugLine(n: ImportedNode): void {
+  // Gradient letters span the whole box, so that box keeps its width.
+  if (n.fills) return;
   if (n.wrap === 'auto' && typeof n.width === 'number' && (n.align === undefined || n.align === 'left')) n.width = 'hug';
 }
 
@@ -810,7 +1142,11 @@ export function hugLine(n: ImportedNode): void {
  * sesudahnya berkata lain (mis. gambar latar `absolute` di bawah isi `relative z-10`). Urutan anak flow tetap.
  */
 function paintOrder(items: readonly Item[]): Item[] {
-  const level = (i: Item): number => Math.max(own(i.snap, !!i.flexItem), i.snap.k === 'el' ? lifted(i.snap) : 0);
+  const level = (i: Item): number => {
+    const z = own(i.snap, !!i.flexItem);
+    // A negative `z-index` (backgrounds made with ::before) stays below, whatever is inside.
+    return z < 0 || i.snap.k !== 'el' ? z : Math.max(z, lifted(i.snap));
+  };
   const own = (snap: SnapNode, flexItem: boolean): number => {
     const s = snap.k === 'el' ? snap.style : {};
     const positioned = (s.position ?? 'static') !== 'static';
@@ -850,6 +1186,7 @@ function tally(node: ImportedNode, r: HtmlReport): void {
 /** Hapus penanda internal (`fixedSize`) dan anak kosong. */
 function finish(node: ImportedNode): void {
   delete node.fixedSize;
+  delete node.extra;
   if (node.type !== 'frame') delete node.children;
   for (const c of node.children ?? []) finish(c);
 }
@@ -863,8 +1200,8 @@ const REQUEST_LABELS: Record<string, string> = { image: 'external image', styles
  * Impor snapshot HTML → node akar Lakar + laporan + aset tertunda. Tanpa elemen/teks terlihat → HtmlImportError.
  * `name` = nama layer akar.
  */
-export function importHtml(snap: HtmlSnapshot, opts: { name?: string; fonts: FontLookup; capture?: boolean }): HtmlImport {
-  const ctx: Ctx = { report: new Report(), fonts: opts.fonts, assets: new Map(), ...(opts.capture ? { capture: true, origins: new Map() } : {}) };
+export function importHtml(snap: HtmlSnapshot, opts: { name?: string; fonts: FontLookup; capture?: boolean; pageFonts?: PageFonts; sizes?: ReadonlyMap<string, readonly [number, number]> }): HtmlImport {
+  const ctx: Ctx = { report: new Report(), fonts: opts.fonts, assets: new Map(), ...(opts.capture ? { capture: true, origins: new Map(), ...(opts.pageFonts ? { pageFonts: opts.pageFonts } : {}), ...(opts.sizes ? { sizes: opts.sizes } : {}) } : {}) };
   if (snap.scripts > 0) ctx.report.drop('element', '<script>', snap.scripts);
   const body = snap.body;
   const kids = body.children;
@@ -872,14 +1209,15 @@ export function importHtml(snap: HtmlSnapshot, opts: { name?: string; fonts: Fon
   /** Akar = body (frame "HTML" atau teks body): tinggi tertulis body (`height:100%`) bukan tinggi isi. */
   let bodyRoot = false;
   let made: { node: ImportedNode; text: boolean; lines: number } | undefined;
-  if (body.text) {
+  if (body.text && !(ctx.capture && hasBox(body.style))) {
     rootSnap = body;
     bodyRoot = true;
-    made = { node: textNode(body.text.content, body.style, ctx, body.text.mixed), text: true, lines: body.text.lines };
+    made = { node: textNode(body.text.content, body.style, ctx, body.text.mixed, body.box), text: true, lines: body.text.lines };
+    if (ctx.capture && (body.text.runs || ctx.pageFonts)) textRuns(made.node, body.style, body.text.runs ?? [], ctx);
   } else if (kids.length === 1 && isElement(kids[0]!)) {
     rootSnap = kids[0];
     made = elementNode(rootSnap, ctx);
-  } else if (kids.length) {
+  } else if (kids.length || body.text) {
     rootSnap = { ...body, tag: 'div', label: 'HTML' };
     bodyRoot = true;
     made = { node: frameNode(rootSnap, ctx), text: false, lines: 1 };
@@ -913,5 +1251,37 @@ export function importHtml(snap: HtmlSnapshot, opts: { name?: string; fonts: Fon
   finish(node);
   const report: HtmlReport = { kind: 'html', layers: 0, autoLayout: 0, texts: 0, images: 0, vectors: 0, dropped: ctx.report.dropped };
   tally(node, report);
-  return { node, report, assets: [...ctx.assets].map(([sha, bytes]) => ({ sha, bytes })), x: r2(b[0]), y: r2(b[1]), width: r2(b[2]), height: r2(b[3]), ...(ctx.origins ? { origins: ctx.origins } : {}) };
+  const fonts = ctx.pageFonts && keptFonts(node, ctx.pageFonts);
+  if (fonts) {
+    const list = Object.entries(fonts.fonts).map(([family, f]): ImportedFont => ({ family, license: f.license, ...(f.source ? { source: f.source } : {}) }));
+    if (list.length) report.fonts = list;
+    for (const w of ctx.pageFonts!.swapped()) report.dropped.push({ kind: 'font', name: w.from, count: 1, ...(w.to ? { with: w.to } : {}) });
+  }
+  return { node, report, assets: [...ctx.assets].map(([sha, bytes]) => ({ sha, bytes })), x: r2(b[0]), y: r2(b[1]), width: r2(b[2]), height: r2(b[3]), ...(ctx.origins ? { origins: ctx.origins } : {}), ...(fonts && Object.keys(fonts.fonts).length ? { fonts: fonts.fonts, fontFiles: fonts.files } : {}) };
+}
+
+/** Page fonts that some layer really uses, with only their files. */
+function keptFonts(root: ImportedNode, page: PageFonts): { fonts: Record<string, DocumentFont>; files: FontAsset[] } {
+  type Font = { family?: unknown; weight?: unknown; style?: unknown };
+  const names = new Map<unknown, Set<string>>();
+  const cut = (f: Font) => `${Number(f.weight ?? 400) >= 600 ? 700 : 400} ${String(f.style ?? 'normal')}`;
+  const note = (f: Font) => names.set(f.family, (names.get(f.family) ?? new Set()).add(cut(f)));
+  const visit = (n: ImportedNode) => {
+    note(n as Font);
+    for (const r of (n.runs as { style: Font }[] | undefined) ?? []) note({ family: r.style.family ?? n.family, weight: r.style.weight ?? n.weight, style: r.style.style ?? n.style });
+    for (const c of n.children ?? []) visit(c);
+  };
+  visit(root);
+  const { fonts, files } = page.used();
+  const kept = Object.fromEntries(
+    Object.entries(fonts)
+      .filter(([family]) => names.has(family))
+      .map(([family, f]) => {
+        // The reader already left out site files nobody uses; system fonts come with all four cuts.
+        const faces = f.source ? f.faces : f.faces.filter((x) => names.get(family)!.has(cut(x as Font)));
+        return [family, { ...f, faces: faces.length ? faces : f.faces.slice(0, 1) }];
+      }),
+  );
+  const ids = new Set(Object.values(kept).flatMap((f) => f.faces.map((x) => x.assetId)));
+  return { fonts: kept, files: files.filter((f) => ids.has(f.sha)) };
 }

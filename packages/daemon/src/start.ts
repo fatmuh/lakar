@@ -1,3 +1,4 @@
+import type { SystemFontLookup } from './system-fonts.js';
 import { IconCatalog } from '@lakar/icons';
 import type { IconCatalogPort } from '@lakar/ports';
 import type { IconGlyph } from '@lakar/schema';
@@ -31,6 +32,8 @@ export type StartOptions = {
   /** Fetch halaman dan berkas situs untuk impor URL; tes menyuntik palsu. */
   pageFetch?: PageFetch;
   resourceFetch?: ResourceFetch;
+  /** Installed replacements for common system fonts (default: this computer's fonts). */
+  systemFonts?: SystemFontLookup;
 };
 
 /**
@@ -49,6 +52,7 @@ export async function startDaemon(config: DaemonConfig, opts: StartOptions = {})
     timeoutMs: config.renderTimeoutMs,
     pages: config.renderPages,
     ...(config.browserChannel ? { browserChannel: config.browserChannel } : {}),
+    ...(config.importScripts ? { importScripts: config.importScripts } : {}),
     fonts,
     icons,
     ...(opts.onLease ? { onLease: opts.onLease } : {}),
@@ -66,6 +70,7 @@ export async function startDaemon(config: DaemonConfig, opts: StartOptions = {})
     ...(opts.headless ? { headless: true } : {}),
     ...(opts.pageFetch ? { pageFetch: opts.pageFetch } : {}),
     ...(opts.resourceFetch ? { resourceFetch: opts.resourceFetch } : {}),
+    ...(opts.systemFonts ? { systemFonts: opts.systemFonts } : {}),
   });
   await daemon.app.listen({ host: config.host, port: config.port });
   const addr = daemon.app.server.address();

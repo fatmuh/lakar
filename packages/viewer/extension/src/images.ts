@@ -16,7 +16,7 @@ type Want = { url: string; w: number; h: number; vector: boolean; tint?: string;
 const dataUri = (type: string, base64: string) => `data:${type};base64,${base64}`;
 const isSvg = (type: string, head: string) => /svg/.test(type) || /^\s*(<\?xml[^>]*>\s*)?(<!--[\s\S]*?-->\s*)*(<!doctype svg[^>]*>\s*)?<svg[\s>]/i.test(head);
 
-async function read(url: string, ask: (url: string) => Promise<ImageAnswer>): Promise<Blob | undefined> {
+export async function fetchBytes(url: string, ask: (url: string) => Promise<ImageAnswer>): Promise<Blob | undefined> {
   if (!/^(https?|data|blob):/i.test(url)) return undefined;
   try {
     const res = await fetch(url, { signal: AbortSignal.timeout(IMAGE_TIMEOUT_MS), cache: 'force-cache' });
@@ -70,6 +70,15 @@ function viewBox(attrs: string): string {
   return /\sviewBox\s*=/i.test(attrs) || !w || !h ? '' : ` viewBox="0 0 ${w} ${h}"`;
 }
 
+/** Natural size of an SVG: its `width`/`height` attributes, else the viewBox. */
+function svgSize(svg: string): [number, number] | undefined {
+  const tag = /<svg\b([^>]*)>/i.exec(svg)?.[1] ?? '';
+  const size = (k: string) => Number.parseFloat(new RegExp(`\\s${k}\\s*=\\s*["']\\s*([\\d.]+)(?:px)?\\s*["']`, 'i').exec(tag)?.[1] ?? '');
+  const vb = /\sviewBox\s*=\s*["']([^"']*)["']/i.exec(tag)?.[1]?.trim().split(/[\s,]+/).map(Number);
+  const [w, h] = [size('width') || vb?.[2], size('height') || vb?.[3]];
+  return w && h ? [w, h] : undefined;
+}
+
 /** SVG → PNG dua kali ukuran tampil; gagal (mis. SVG rusak) → undefined. */
 async function rasterize(svg: string, w: number, h: number): Promise<string | undefined> {
   const k = Math.min(2, SIDE_MAX / Math.max(w, h, 1));
@@ -85,15 +94,18 @@ async function rasterize(svg: string, w: number, h: number): Promise<string | un
 }
 
 async function load(want: Want, ask: (url: string) => Promise<ImageAnswer>): Promise<CaptureImage | undefined> {
-  const blob = await read(want.url, ask);
+  const blob = await fetchBytes(want.url, ask);
   if (!blob?.size) return undefined;
   const head = blob.size < 4_000_000 ? await blob.slice(0, 600).text() : '';
   if (isSvg(blob.type, head)) {
     const svg = await blob.text();
-    const raster = await rasterize(svg, want.w, want.h);
+    const size = svgSize(svg);
+    // Repeating or natural-size backgrounds: draw at the natural size so they do not stretch.
+    const own = !want.vector && size;
+    const raster = await rasterize(svg, own ? size[0] : want.w, own ? size[1] : want.h);
     // Latar hanya bisa berupa gambar; <img> SVG menjadi vektor bila bisa.
-    if (!want.vector) return raster ? { src: raster } : undefined;
-    return { src: dataUri('image/svg+xml', await toBase64(blob)), ...(raster ? { raster } : {}) };
+    if (!want.vector) return raster ? { src: raster, ...(size ? { size } : {}) } : undefined;
+    return { src: dataUri('image/svg+xml', await toBase64(blob)), ...(raster ? { raster } : {}), ...(size ? { size } : {}) };
   }
   const bitmap = await createImageBitmap(blob).catch(() => undefined);
   if (!bitmap) return undefined;
@@ -101,8 +113,9 @@ async function load(want: Want, ask: (url: string) => Promise<ImageAnswer>): Pro
   const need = Math.min(1, Math.max((want.w * 2) / bitmap.width, (want.h * 2) / bitmap.height), SIDE_MAX / Math.max(bitmap.width, bitmap.height));
   const keep = /^image\/(png|jpeg|webp|gif)$/.test(type) && blob.size <= KEEP_BYTES && Math.max(bitmap.width, bitmap.height) <= SIDE_MAX;
   const out = keep ? blob : await encode(bitmap, bitmap.width * need, bitmap.height * need, 'image/webp');
+  const size: [number, number] = [bitmap.width, bitmap.height];
   bitmap.close();
-  return { src: dataUri(keep ? type : out.type, await toBase64(out)) };
+  return { src: dataUri(keep ? type : out.type, await toBase64(out)), size };
 }
 
 /** Kumpulkan, ambil, dan tautkan semua gambar di `body` (mutasi). Mengembalikan gambar dan jumlah yang tidak terbaca. */
@@ -134,12 +147,15 @@ export async function collectImages(body: SnapElement, ask: (url: string) => Pro
         }),
       );
     }
-    const background = el.style['background-image'];
-    if (background?.includes('url(')) {
-      for (const m of background.matchAll(/url\("((?:[^"\\]|\\.)*)"\)/g)) {
+    for (const key of ['background-image', 'mask-image']) {
+      const layers = el.style[key];
+      if (!layers?.includes('url(')) continue;
+      for (const m of layers.matchAll(/url\("((?:[^"\\]|\\.)*)"\)/g)) {
         const raw = m[0];
         const url = m[1]!.replace(/\\(.)/g, '$1');
-        want(url, el, false, (ref) => (el.style['background-image'] = el.style['background-image']!.replace(raw, () => `url("${ref}")`)));
+        // `#id` points to an SVG element on the page, not a file.
+        if (/^#|^[^#]*#[\w-]+$/.test(url) && key === 'mask-image' && !/\.svg/i.test(url)) continue;
+        want(url, el, false, (ref) => (el.style[key] = el.style[key]!.replace(raw, () => `url("${ref}")`)));
       }
     }
     for (const c of el.children) if (c.k === 'el') visit(c);
@@ -172,8 +188,10 @@ export async function collectImages(body: SnapElement, ask: (url: string) => Pro
   await Promise.all(Array.from({ length: PARALLEL }, worker));
   // Alamat asli yang tidak terbaca tidak ikut ke clipboard.
   const strip = (el: SnapElement) => {
-    const b = el.style['background-image'];
-    if (b?.includes('url(')) el.style['background-image'] = b.replace(/url\("(?!capture:)(?:[^"\\]|\\.)*"\)/g, 'url("about:blank")');
+    for (const key of ['background-image', 'mask-image', 'clip-path', 'filter']) {
+      const b = el.style[key];
+      if (b?.includes('url(')) el.style[key] = b.replace(/url\("(?!capture:)(?:[^"\\]|\\.)*"\)/g, 'url("about:blank")');
+    }
     for (const c of el.children) if (c.k === 'el') strip(c);
   };
   strip(body);

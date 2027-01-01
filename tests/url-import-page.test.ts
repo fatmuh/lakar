@@ -55,7 +55,7 @@ describe.skipIf(!chromiumInstalled(browsersPath))('Import from URL: halaman deng
     await new Promise<void>((r) => trap.listen(0, '127.0.0.1', () => r()));
     const local = `http://127.0.0.1:${(trap.address() as { port: number }).port}`;
     d = await startDaemon(
-      { ...baseConfig, port: 0, dataDir: join(tmp, 'data'), viewerDir: join(tmp, 'viewer'), browsersPath },
+      { ...baseConfig, port: 0, dataDir: join(tmp, 'data'), viewerDir: join(tmp, 'viewer'), browsersPath, importScripts: 'off' },
       {
         pageFetch: async () => ({ html: html(local), finalUrl: `${SITE}/`, status: 200, contentType: 'text/html', title: 'Situs contoh', bytes: 1 }),
         resourceFetch: async (url) => {

@@ -145,6 +145,17 @@ export {
   type ShadowValue,
   type StopValue,
   type TrackValue,
+  boxLengthFromCss,
+  clipPathFromCss,
+  filtersFromCss,
+  fontSettingsFromCss,
+  fullGradientFromCss,
+  maskFromCss,
+  placedGradientFromCss,
+  placementFromCss,
+  transformFromCss,
+  type BoxLengthValue,
+  type PlacementFill,
 } from './css-reverse.js';
 export { measureBoard, type BoardMeasure, type NodeBounds, type TextMeasure } from './measure.js';
 export { PART_ATTR, type MotionNeeds, type MotionPart } from './animation-css.js';

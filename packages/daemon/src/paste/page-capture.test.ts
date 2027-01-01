@@ -1,7 +1,7 @@
 // `inertHtml` (Import from URL): yang membuka koneksi sendiri atau mengganti halaman dibuang, sisanya utuh.
 // Halaman sungguhan di Chromium: `tests/url-import-page.test.ts`.
 import { describe, expect, it } from 'vitest';
-import { inertHtml } from './page-capture.js';
+import { capturePage, htmlTextLength, inertHtml } from './page-capture.js';
 
 describe('inertHtml', () => {
   it.each([
@@ -17,5 +17,24 @@ describe('inertHtml', () => {
 
   it.each(['<link rel="stylesheet" href="/preconnect.css">', '<link rel="preload" as="style" href="/a.css">', '<link rel="icon" href="/a.png">', '<meta charset="utf-8">', '<meta http-equiv="content-type" content="text/html">'])('tetap: %s', (tag) => {
     expect(inertHtml(tag)).toBe(tag);
+  });
+});
+
+describe('htmlTextLength', () => {
+  it('counts what a reader would see, not scripts, styles, comments or the head', () => {
+    expect(htmlTextLength('<head><title>Long title here</title></head><body><!-- note --><script>var a = "text";</script><style>p{}</style><p>Hello&nbsp;<b>you</b></p></body>')).toBe('Hellox you'.length);
+    expect(htmlTextLength('<div id="root"></div><script src="/a.js"></script>')).toBe(0);
+  });
+});
+
+describe('capturePage', () => {
+  it('a browser that does not start ends in an error, after trying with and without scripts', async () => {
+    let starts = 0;
+    const launch = async () => {
+      starts++;
+      throw new Error('no browser');
+    };
+    await expect(capturePage(launch, { html: '<p>x</p>', url: 'https://a.test/' }, { width: 800, reader: '', fetch: async () => Promise.reject(new Error('x')), scripts: true })).rejects.toThrow('no browser');
+    expect(starts).toBe(2);
   });
 });

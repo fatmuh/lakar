@@ -4,12 +4,22 @@
 import { useEffect, useState } from 'react';
 import { copyText } from './Connections';
 import { Icon } from './icons';
-import { pasteDescription, pasteReportDescription, pasteReportItems, pasteReportText, pasteTitle, type PasteReport } from './paste';
+import { fontsToCheck, pasteDescription, pasteReportNotes, type PasteReportItem, pasteReportDescription, pasteReportItems, pasteReportText, pasteTitle, type PasteReport } from './paste';
 import { UNDO_SKIPPED_MS } from './UndoSkippedToast';
 
 export type PasteToastState = { key: number; report: PasteReport; layer: string; nodeId?: string | undefined; /** Judul toast pengganti (impor URL: "Imported N layers from host"). */ title?: string; /** Label aksi undo pengganti ("Undo import"). */ undoLabel?: string };
 
 const IS_MAC = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
+
+const Item = ({ it }: { it: PasteReportItem }) => (
+  <div className="paste-report-item">
+    <Icon name={it.icon} size={13} />
+    <div>
+      <span className="paste-report-what">{it.what}</span>
+      <span className="paste-report-why">{it.why}</span>
+    </div>
+  </div>
+);
 
 export function PasteToast({ toast, onUndo, onClose }: { toast: PasteToastState; onUndo: () => void; onClose: () => void }) {
   const [hover, setHover] = useState(false);
@@ -27,6 +37,8 @@ export function PasteToast({ toast, onUndo, onClose }: { toast: PasteToastState;
   };
   if (details) {
     const items = pasteReportItems(report);
+    const check = fontsToCheck(report);
+    const notes = pasteReportNotes(report);
     return (
       <div className="paste-report canvas-overlay-ui" role="region" aria-label="Paste report">
         <div className="paste-report-head">
@@ -48,15 +60,28 @@ export function PasteToast({ toast, onUndo, onClose }: { toast: PasteToastState;
               <span>Not imported ({items.length})</span>
             </div>
             {items.map((it) => (
-              <div className="paste-report-item" key={it.what}>
-                <Icon name={it.icon} size={13} />
-                <div>
-                  <span className="paste-report-what">{it.what}</span>
-                  <span className="paste-report-why">{it.why}</span>
-                </div>
-              </div>
+              <Item it={it} key={it.what} />
             ))}
           </div>
+        )}
+        {check && (
+          <div className="paste-report-dropped">
+            <div className="paste-report-label">
+              <span>Fonts to check</span>
+            </div>
+            <Item it={check} />
+          </div>
+        )}
+        {notes.length > 0 && (
+          <details className="paste-report-dropped paste-report-notes">
+            <summary>
+              <Icon name="chevronRight" size={12} />
+              <span>Details</span>
+            </summary>
+            {notes.map((it) => (
+              <Item it={it} key={it.what} />
+            ))}
+          </details>
         )}
         <div className="paste-report-actions">
           <button type="button" className="link-btn accent" onClick={undo}>

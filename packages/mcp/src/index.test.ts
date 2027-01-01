@@ -639,13 +639,16 @@ describe('@lakar/mcp', () => {
     const call = fake.seen.find((s) => s.path === '/viewer/import-url')!;
     expect(call.body).toEqual({ url: 'https://example.com/', width: 768, screen: 'app' });
     expect(call.session).toMatch(/^s\d+$/);
+    fake.seen.length = 0;
+    await c.callTool({ name: 'import_url', arguments: { url: 'https://example.com/', width: 1680, height: 1050, colorScheme: 'dark' } });
+    expect(fake.seen.find((s) => s.path === '/viewer/import-url')!.body).toEqual({ url: 'https://example.com/', width: 1680, height: 1050, colorScheme: 'dark' });
     const bad = await c.callTool({ name: 'import_url', arguments: { url: 'http://127.0.0.1/' } });
     expect(bad.isError).toBe(true);
     expect((bad.content as any[])[0].text).toContain('SCHEMA_INVALID: alamat non-publik ditolak');
     expect(IMPORT_URL_DESCRIPTION).toContain('http(s)');
     expect(IMPORT_URL_DESCRIPTION).toContain('NO_ACTIVE_DOC');
     const tool = (await c.listTools()).tools.find((t) => t.name === 'import_url')!;
-    expect(Object.keys((tool.inputSchema as any).properties).sort()).toEqual(['description', 'name', 'pageId', 'screen', 'url', 'width', 'x', 'y']);
+    expect(Object.keys((tool.inputSchema as any).properties).sort()).toEqual(['colorScheme', 'description', 'height', 'name', 'pageId', 'screen', 'url', 'width', 'x', 'y']);
     expect((tool.inputSchema as any).required).toEqual(['url']);
   });
 

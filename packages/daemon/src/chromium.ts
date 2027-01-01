@@ -15,15 +15,18 @@ import { notFound } from './errors.js';
 import { readPngSize } from './png.js';
 import { videoBitrate, videoLeaseTimeoutMs, videoSettings } from './video.js';
 import type { Browser, LaunchOptions, Page } from 'playwright-core';
-import type { BrowserChannel } from './config.js';
+import type { BrowserChannel, ImportScripts } from './config.js';
 import type { FontRegistry } from './fonts.js';
 import { shootPrototype, type PrototypeShot, type PrototypeShotOptions } from './code-prototype-page.js';
 import { snapshotHtml, type HtmlSnapshot } from './paste/html-page.js';
-import { PAGE_CAPTURE_TIMEOUT_MS, capturePage, type PageCaptureOptions } from './paste/page-capture.js';
+import { ISOLATED_BROWSER_ARGS, capturePage, type PageCaptureOptions } from './paste/page-capture.js';
 import { BrowserLaunchError, RenderPool, type Lease } from './pool.js';
 
 /** Lantai tinggi screenshot board `height:'hug'` yang terukur 0 px (tanpa anak flow). */
 export const HUG_SCREENSHOT_MIN_HEIGHT = 1;
+
+/** Imports from a URL at the same time; each one runs a browser. */
+const IMPORTS_MAX = 2;
 
 /** Lokasi dist render (entry) yang disajikan apa adanya ke halaman Chromium. */
 export const RENDER_MODULE_PATH = fileURLToPath(import.meta.resolve('@lakar/render'));
@@ -167,6 +170,8 @@ export type ChromiumOptions = {
   pages?: number;
   /** Browser sistem (`chrome`/`msedge`/`auto`); tidak diset = chromium-headless-shell di `browsersPath`. */
   browserChannel?: BrowserChannel;
+  /** Run a site's own scripts during Import from URL (default `auto`: only inside Chromium's process sandbox). */
+  importScripts?: ImportScripts;
   /** Registry font lokal: face board di-resolve sebelum render (AD-10). */
   fonts: FontRegistry;
   /** Katalog ikon: glyph node icon board di-resolve sebelum render (AD-9). */
@@ -185,6 +190,10 @@ export class ChromiumRenderer implements RenderPort<ResolvedDocument> {
   readonly #pool: RenderPool;
   /** Host ini tidak bisa menjalankan sandbox proses Chromium (mis. userns dibatasi AppArmor). */
   #noSandbox = false;
+  /** Import from URL: browsers in use, and imports waiting for their turn. */
+  readonly #guests = new Set<Browser>();
+  readonly #waiting: (() => void)[] = [];
+  #importing = 0;
 
   constructor(opts: ChromiumOptions) {
     this.#opts = opts;
@@ -492,23 +501,44 @@ export class ChromiumRenderer implements RenderPort<ResolvedDocument> {
   }
 
   /**
-   * Halaman web publik → isi capture (Import from URL; `paste/page-capture.ts`). Isinya dari internet, jadi dipakai
-   * browser dengan sandbox proses bila host mendukungnya; tanpa itu browser pool, karena skrip halaman tetap mati.
+   * Public web page → capture contents (Import from URL; `paste/page-capture.ts`). Runs in browsers of its own without a
+   * network, so the render pool stays free. Site scripts need Chromium's process sandbox unless `importScripts` is `on`.
    */
-  capturePage(page: { html: string; url: string }, opts: Omit<PageCaptureOptions, 'timeoutMs'>): Promise<string> {
-    return this.#pool.lease(
-      async (lease) => {
-        const own = this.#noSandbox ? undefined : await this.#launch({ chromiumSandbox: true }).catch(() => undefined);
-        const browser = own ?? lease.page.context().browser();
-        if (!browser) throw new Error('browser render tidak tersedia untuk impor halaman');
-        try {
-          return await capturePage(browser, page, { ...opts, timeoutMs: PAGE_CAPTURE_TIMEOUT_MS });
-        } finally {
-          await own?.close().catch(() => {});
-        }
-      },
-      { timeoutMs: PAGE_CAPTURE_TIMEOUT_MS + 5000 },
-    );
+  async capturePage(page: { html: string; url: string }, opts: Omit<PageCaptureOptions, 'timeoutMs' | 'scripts'>): Promise<string> {
+    while (this.#importing >= IMPORTS_MAX) await new Promise<void>((r) => this.#waiting.push(r));
+    this.#importing++;
+    try {
+      const mode = this.#opts.importScripts ?? 'auto';
+      const launch = async (): Promise<Browser> => {
+        const args = [...CHROMIUM_ARGS, ...ISOLATED_BROWSER_ARGS];
+        const sandboxed = this.#noSandbox
+          ? undefined
+          : await this.#launch({ args, chromiumSandbox: true }).catch((e: unknown) => {
+              if (!/sandbox/i.test(errorMessage(e))) throw e;
+              this.#noSandbox = true;
+              return undefined;
+            });
+        const browser = sandboxed ?? (await this.#launch({ args }));
+        this.#guests.add(browser);
+        browser.on('disconnected', () => this.#guests.delete(browser));
+        return browser;
+      };
+      // Only a real start tells whether this host has the sandbox; that browser is used for the first attempt.
+      let ready: Browser | undefined = mode === 'auto' && !this.#noSandbox ? await launch() : undefined;
+      const scripts = mode === 'on' || (mode === 'auto' && !this.#noSandbox);
+      return await capturePage(
+        async () => {
+          const first = ready;
+          ready = undefined;
+          return first ?? launch();
+        },
+        page,
+        { ...opts, scripts },
+      );
+    } finally {
+      this.#importing--;
+      this.#waiting.shift()?.();
+    }
   }
 
   /**
@@ -547,6 +577,7 @@ export class ChromiumRenderer implements RenderPort<ResolvedDocument> {
   }
 
   async close(): Promise<void> {
+    await Promise.all([...this.#guests].map((b) => b.close().catch(() => {})));
     await this.#pool.close();
   }
 }

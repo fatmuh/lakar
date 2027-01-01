@@ -2,7 +2,7 @@
 // - `POST /viewer/docs/:slug/import-url` — viewer (guard Origin), respons membawa `inverse` untuk undo (AD-8).
 // - `POST /viewer/import-url` — sesi MCP (tool `import_url`), dokumen aktif sesi, tercatat di Activity (`TOOL_ROUTES`).
 // Alur: fetch halaman eksplisit (`url-fetch.ts`, anti-SSRF, 15 s/10 MB) → halaman dibuka dengan CSS, gambar, dan font
-// situsnya tanpa menjalankan skripnya (`paste/page-capture.ts`) → `importCapture`; cadangannya pipeline paste HTML
+// situsnya di Chromium tersendiri tanpa jaringan (`paste/page-capture.ts`) → `importCapture`; cadangannya pipeline paste HTML
 // (`snapshotHtml` → `importHtml`) → board baru di halaman berisi hasil impor sebagai SATU transaksi
 // (satu rev, satu entri riwayat, undo satu langkah). Board: lebar = lebar viewport, tinggi = tinggi konten,
 // nama = name ?? <title> ?? host, posisi default kanan board terakhir +80, screen default dari lebar.
@@ -12,11 +12,12 @@ import { touchedRoots } from '@lakar/check';
 import { applyOps, transact } from '@lakar/core';
 import { LakarError, SESSION_HEADER, SLUG_PATTERN, resolveDocument, type DocOp, type LakarDocument } from '@lakar/schema';
 import { z } from 'zod';
-import { writeAsset } from './assets.js';
+import { writeAsset, writeFontAsset } from './assets.js';
 import { VIEWER_CLIENT, originOf } from './events.js';
 import { NetError } from './photos/net.js';
 import { importCapture } from './paste/capture.js';
 import { HtmlImportError, importHtml } from './paste/html.js';
+import { fontOps } from './paste/page-fonts.js';
 import { PASTE_NAME_MAX } from './paste/svg.js';
 import { PASTE_DESCRIPTION_MAX, PASTE_WIDTH_MAX, agentCreated, assertLayerCount, boardInsertOp, countNodes, type Imported, type PasteRoutesOptions } from './paste.js';
 import { NO_ACTIVE_DOC_HINT, authorOf, type Session } from './sessions.js';
@@ -49,12 +50,16 @@ const UrlImportBody = z
       .optional(),
     /** Lebar board = lebar viewport render (preset: 1440/768/375). */
     width: z.number().finite().min(1).max(PASTE_WIDTH_MAX).optional(),
+    /** Window height while the page loads, e.g. the user's screen (default 900). */
+    height: z.number().finite().min(200).max(4320).optional(),
+    /** Theme the site is read in (default light). */
+    colorScheme: z.enum(['light', 'dark']).optional(),
     /** Jenis layar board (default dari lebar: ≥1024 landing, ≥600 app, selain itu mobile). */
     screen: z.enum(['landing', 'app', 'mobile']).optional(),
   })
   .strict();
 export type UrlImportBody = z.infer<typeof UrlImportBody>;
-const URL_IMPORT_HINT = `kirim {url: 'https://…', pageId?, x?, y?, name?, description?, width?, screen?: 'landing'|'app'|'mobile'} (url http(s) publik maks ${URL_IMPORT_URL_MAX} karakter)`;
+const URL_IMPORT_HINT = `kirim {url: 'https://…', pageId?, x?, y?, name?, description?, width?, height?, colorScheme?: 'light'|'dark', screen?: 'landing'|'app'|'mobile'} (url http(s) publik maks ${URL_IMPORT_URL_MAX} karakter)`;
 
 export function parseUrlImportBody(body: unknown): UrlImportBody {
   const parsed = UrlImportBody.safeParse(body);
@@ -65,7 +70,7 @@ export function parseUrlImportBody(body: unknown): UrlImportBody {
 }
 
 /** Port `ChromiumRenderer.capturePage`: halaman dengan CSS, gambar, dan font situsnya → isi capture. */
-export type PageCapturer = { capturePage(page: { html: string; url: string }, opts: { width: number; reader: string; fetch: ResourceFetch }): Promise<string> };
+export type PageCapturer = { capturePage(page: { html: string; url: string }, opts: { width: number; height?: number; colorScheme?: 'light' | 'dark'; reader: string; fetch: ResourceFetch }): Promise<string> };
 
 export type UrlImportRoutesOptions = PasteRoutesOptions & {
   /** Tidak ada (renderer palsu, atau viewer belum dibangun) → HTML saja, tanpa berkas situs. */
@@ -94,17 +99,18 @@ const emptyPage = (e: Error) => new LakarError('SCHEMA_INVALID', e.message, { hi
 
 /**
  * Halaman → pohon impor. Jalur utama memasang CSS, gambar, dan font situs lalu membacanya seperti Lakar Capture;
- * cadangannya `snapshotHtml` + `importHtml` (HTML saja). Skrip halaman mati di keduanya.
+ * cadangannya `snapshotHtml` + `importHtml` (HTML saja).
  */
-async function importHtmlPage(opts: UrlImportRoutesOptions, page: FetchedPage, width: number, name: string | undefined): Promise<Imported> {
+async function importHtmlPage(opts: UrlImportRoutesOptions, page: FetchedPage, width: number, body: UrlImportBody): Promise<Imported> {
+  const { name } = body;
   const reader = opts.capturer ? await opts.reader?.() : undefined;
   if (opts.capturer && reader) {
     try {
-      const content = await opts.capturer.capturePage({ html: page.html, url: page.finalUrl }, { width, reader, fetch: opts.resource ?? fetchPublic });
-      const r = await importCapture(content, { name: name ?? page.title ?? hostOf(page.finalUrl), fonts: opts.fonts ?? (() => undefined), ...(opts.measure ? { measure: opts.measure } : {}) });
+      const content = await opts.capturer.capturePage({ html: page.html, url: page.finalUrl }, { width, ...(body.height !== undefined ? { height: body.height } : {}), ...(body.colorScheme ? { colorScheme: body.colorScheme } : {}), reader, fetch: opts.resource ?? fetchPublic });
+      const r = await importCapture(content, { name: name ?? page.title ?? hostOf(page.finalUrl), fonts: opts.fonts ?? (() => undefined), ...(opts.measure ? { measure: opts.measure } : {}), ...(opts.systemFonts ? { systemFonts: opts.systemFonts } : {}) });
       const { source: _source, ...report } = r.report;
       assertLayerCount('halaman', countNodes(r.node));
-      return { node: r.node, report, assets: r.assets, size: { width: r.width, height: r.height } };
+      return { node: r.node, report, assets: r.assets, size: { width: r.width, height: r.height }, ...(r.fonts ? { fonts: r.fonts, fontFiles: r.fontFiles ?? [] } : {}) };
     } catch (e) {
       if (e instanceof LakarError) throw e;
       if (e instanceof HtmlImportError) throw emptyPage(e);
@@ -151,6 +157,7 @@ function importOps(current: LakarDocument, slug: string, body: UrlImportBody, pa
   if (!target) {
     throw new LakarError('NOT_FOUND', `halaman ${body.pageId} tidak ada di dokumen ${slug}`, { hint: 'pakai pageId dari dokumen (list_boards/inspect)' });
   }
+  const fonts = fontOps(imported.node, imported.fonts, current);
   const last = target.children.at(-1) as { x?: unknown; y?: unknown; width?: unknown } | undefined;
   const num = (v: unknown) => (typeof v === 'number' ? v : 0);
   // Jalur capture sudah berupa board berisi halaman; jalur HTML saja memberi pohonnya saja.
@@ -167,14 +174,16 @@ function importOps(current: LakarDocument, slug: string, body: UrlImportBody, pa
   };
   // Akar impor dipin di kiri-atas board (0,0): lebar board = lebar viewport, jadi akar memenuhi lebarnya.
   const { op, boardId, contentId } = boardInsertOp(board, made?.children?.[0] ?? imported.node, target.id, current, made !== undefined);
-  return { ops: [op], refs: { [BOARD_REF]: boardId, [ROOT_REF]: contentId } };
+  // Fonts go first and in the same step, so one undo takes back both.
+  return { ops: [...fonts, op], refs: { [BOARD_REF]: boardId, [ROOT_REF]: contentId } };
 }
 
 /** Aset gambar (content-addressed) ditulis sebelum commit; bila commit gagal, aset yatim tidak merusak apa pun. */
 async function saveAssets(opts: UrlImportRoutesOptions, imported: Imported): Promise<void> {
-  if (!imported.assets.length) return;
+  if (!imported.assets.length && !imported.fontFiles?.length) return;
   if (!opts.dataDir) throw new LakarError('RENDER_FAILED', 'store aset tidak tersedia untuk gambar HTML', { hint: 'jalankan lakard dengan dataDir', retryable: false });
   for (const a of imported.assets) await writeAsset(opts.dataDir, a.bytes);
+  for (const f of imported.fontFiles ?? []) await writeFontAsset(opts.dataDir, f.bytes);
 }
 
 async function commitUrlImport(opts: UrlImportRoutesOptions, slug: string, body: UrlImportBody, actor: Actor, onMissing: () => LakarError) {
@@ -184,7 +193,7 @@ async function commitUrlImport(opts: UrlImportRoutesOptions, slug: string, body:
   if (body.pageId && !resolveDocument(pre).pages.some((p) => p.id === body.pageId)) {
     throw new LakarError('NOT_FOUND', `halaman ${body.pageId} tidak ada di dokumen ${slug}`, { hint: 'pakai pageId dari dokumen (list_boards/inspect)' });
   }
-  // Fetch di luar kunci dokumen: hanya atas permintaan eksplisit ini; skrip tidak dijalankan (murni GET HTML).
+  // Fetch di luar kunci dokumen: hanya atas permintaan eksplisit ini (murni GET HTML).
   // `checkPageUrl` dipanggil di route juga (bukan hanya di dalam fetcher default): `opts.page` yang
   // diinjeksikan host lain tetap tunduk pada validasi skema/kredensial/literal-IP yang sama.
   const page = await Promise.resolve()
@@ -196,7 +205,7 @@ async function commitUrlImport(opts: UrlImportRoutesOptions, slug: string, body:
       throw e instanceof NetError ? netToLakar(e) : e;
     });
   const width = Math.round(body.width ?? URL_IMPORT_DEFAULT_WIDTH);
-  const imported = await importHtmlPage(opts, page, width, body.name);
+  const imported = await importHtmlPage(opts, page, width, body);
   const description = body.description ?? describeImport(page.title, page.finalUrl);
   const result = (before: LakarDocument, r: { doc: LakarDocument; created: unknown[]; inverse: DocOp[] }, refs: Record<string, string>) => ({
     doc: r.doc,

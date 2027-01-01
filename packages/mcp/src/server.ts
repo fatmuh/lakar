@@ -358,18 +358,17 @@ export const WRITE_PROTOTYPE_DESCRIPTION =
   'It runs in an isolated frame: no cookies, popups or navigation, #anchor links scroll, localStorage lasts until reload. The user can switch it to a 390px phone width, so make it responsive, and respect prefers-reduced-motion. ' +
   'Afterwards check it with screenshot_prototype, including after clicks. To use an approved prototype in a React project, call export_code with its id. Returns {docId, slug, rev, created, prototype}. One call = one undoable revision.';
 
-/** Deskripsi tool `import_url` (epic adopsi open-pencil story 8). */
+/** Description of the `import_url` tool. */
 export const IMPORT_URL_DESCRIPTION =
-  'Impor halaman web dari URL sebagai board baru berisi layer yang bisa diedit. ' +
-  'Daemon mengambil halaman sekali atas permintaan ini: hanya http(s) publik (loopback/privat/link-local ditolak, redirect ≤3 divalidasi ulang, ' +
-  'maks 15 detik dan 10 MB) beserta CSS, gambar, dan font situsnya lewat penjaga yang sama. JavaScript halaman tidak dijalankan, ' +
-  'jadi bagian yang dibuat skrip tidak ikut. Maks 10.000 layer. ' +
-  'Board dibuat di halaman pageId (default halaman pertama): width = lebar board+viewport (default 1440; preset umum 1440/768/375), ' +
-  'height = tinggi konten halaman, name opsional (default <title>, lalu host), screen opsional (default dari lebar), ' +
-  'x/y opsional (default kanan board terakhir + 80), description opsional (label riwayat, default "Import page <title>"). ' +
-  'Mengembalikan {docId, slug, rev, created, nodeId, boardId, boards, report:{kind:"html", …} seperti paste, page:{url, finalUrl, title?}, target}. ' +
-  'Impor lebih dari 1000 layer: created hanya 200 pertama dengan createdTotal. Satu impor = satu rev (undo membatalkannya). URL salah/skema bukan http(s)/alamat non-publik/halaman bukan HTML → SCHEMA_INVALID; ' +
-  'timeout/gangguan jaringan/HTTP 5xx-429 → EXEC_ERROR retryable; dokumen belum open_doc → NO_ACTIVE_DOC; daemon tanpa Chromium → RENDER_FAILED.';
+  'Import a web page from a URL as a new board of editable layers, as close to the original as possible: site fonts are added to the document, and highlights, gradients, masks, transforms and canvases are kept. ' +
+  'The daemon fetches the page once for this request: public http(s) only (loopback, private and link-local addresses are refused, up to 3 redirects, each checked again, ' +
+  'at most 15 seconds and 10 MB), with its styles, images and fonts through the same guard. The page\'s scripts run only where this computer can isolate them, in a browser without network access; otherwise parts made by scripts are left out. At most 10,000 layers. ' +
+  'The board goes on page pageId (default: the first page). width = board and window width (default 1440; common 1440/768/375), height = window height while the page loads (default 900; the board is as tall as the content), ' +
+  'colorScheme = theme the site is read in (default light), name optional (default <title>, then the host), screen optional (default from width), ' +
+  'x/y optional (default: right of the last board + 80), description optional (history label, default "Import page <title>"). ' +
+  'Returns {docId, slug, rev, created, nodeId, boardId, boards, report: {kind: "html", …} as for paste, page: {url, finalUrl, title?}, target}. report.fonts lists the fonts added; license "check" means the user must make sure they may use it. ' +
+  'Above 1000 layers, created holds only the first 200, with createdTotal. One import = one revision (undo takes it back, fonts included). Bad URL, not http(s), non-public address or not an HTML page → SCHEMA_INVALID; ' +
+  'timeout, network trouble or HTTP 5xx/429 → EXEC_ERROR (retryable); no document opened with open_doc → NO_ACTIVE_DOC; daemon without Chromium → RENDER_FAILED.';
 
 /** Deskripsi tool `layout_check` (aturan gerbang G0). */
 export const LAYOUT_CHECK_DESCRIPTION =
@@ -1062,6 +1061,8 @@ export function createLakarMcpServer(backend: string | LakarTransport, opts: Lak
         url: z.string().describe('URL halaman web publik (http/https)'),
         pageId: z.string().optional().describe('ID halaman tujuan board baru (default halaman pertama)'),
         width: z.number().optional().describe('lebar board+viewport px (default 1440; preset umum 1440/768/375)'),
+        height: z.number().optional().describe('window height in px while the page loads, e.g. the user\'s screen (default 900)'),
+        colorScheme: z.enum(['light', 'dark']).optional().describe('theme the site is read in (default light)'),
         name: z.string().optional().describe('nama board (default <title> halaman, lalu host)'),
         screen: z.enum(['landing', 'app', 'mobile']).optional().describe('jenis layar board (default dari lebar)'),
         x: z.number().optional().describe('posisi x board di halaman (default kanan board terakhir + 80)'),

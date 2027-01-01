@@ -12,6 +12,8 @@ export type SnapStyle = Record<string, string>;
 /** Rentang teks bergaya lain: hanya properti yang berbeda dari elemennya. */
 export type SnapRun = { start: number; length: number; style: SnapStyle };
 export type SnapText = { k: 'text'; content: string; box: SnapBox; lines: number };
+/** Extra style name on capture text runs: baseline shift (px, positive = up). */
+export const RUN_SHIFT = 'baseline-shift';
 export type SnapElement = {
   k: 'el';
   tag: string;
@@ -25,7 +27,7 @@ export type SnapElement = {
   spec: SnapStyle;
   children: SnapNode[];
   /** Kandidat teks: hanya teks, `<br>`, dan elemen inline tanpa kotak. `mixed` = tag inline bergaya teks lain. */
-  text?: { content: string; lines: number; mixed: string[]; /** Capture: lebar teks terpasang (kotak elemen bisa lebih lebar). */ w?: number; /** Capture: gaya computed yang berbeda per rentang. */ runs?: SnapRun[] };
+  text?: { content: string; lines: number; mixed: string[]; /** Capture: lebar teks terpasang (kotak elemen bisa lebih lebar). */ w?: number; /** Capture: gaya computed yang berbeda per rentang. */ runs?: SnapRun[]; /** Capture: text cut off by an ellipsis (`text-overflow`). */ cut?: true };
   /**
    * Gambar elemen: `<img>` (`src` hanya bila data URI). Capture juga mengisinya untuk `<video>`/`<canvas>`, dan `url`
    * menyimpan alamat absolut sampai ekstensi mengambil gambarnya. `raster` = PNG pengganti untuk SVG yang rumit.
@@ -135,6 +137,30 @@ export const STYLE_PROPS = [
   'clip-path',
   'mask-image',
 ] as const;
+/**
+ * Extra computed properties for captures. Kept apart from `STYLE_PROPS` so pasted-HTML snapshots stay the same. In a
+ * capture, `transform` has no 2D translation (the box already moved) and boxes are read without the transform.
+ */
+export const CAPTURE_STYLE_PROPS = [
+  ...STYLE_PROPS,
+  'transform-origin',
+  'object-position',
+  'outline-width',
+  'outline-color',
+  'outline-offset',
+  'mask-size',
+  'mask-position',
+  'mask-repeat',
+  'mask-composite',
+  'background-clip',
+  '-webkit-text-fill-color',
+  '-webkit-text-stroke-width',
+  '-webkit-text-stroke-color',
+  '-webkit-line-clamp',
+  'text-wrap-style',
+  'font-feature-settings',
+  'font-variation-settings',
+] as const;
 /** Properti yang dibaca sebagai nilai tertulis (computed-nya selalu px terpakai). */
 export const SPEC_PROPS = ['width', 'height', 'grid-template-columns', 'grid-template-rows'] as const;
 
@@ -145,6 +171,8 @@ export const SPEC_PROPS = ['width', 'height', 'grid-template-columns', 'grid-tem
  * `capture: true` (ekstensi, halaman asli pengguna) menambah: akar bebas (`root`), nilai tertulis dari CSS Typed OM
  * (stylesheet lintas origin tidak bisa dibaca), isi shadow DOM (`shadowOf` opsional), isi kolom formulir,
  * canvas/video, `<use>` SVG, nama layer tanpa kelas utilitas, dan pembuangan elemen mengambang yang tak terlihat.
+ * Captures also read inline backgrounds as text runs and CSS inside SVG. The caller prepares the page first and passes
+ * `transforms` (element → its original transform without translation) and `frames` (canvas → picture already read).
  * Tanpa `capture` hasilnya sama persis dengan sebelumnya.
  */
 export const SNAPSHOT_FN = String.raw`(opts) => {
@@ -200,11 +228,24 @@ export const SNAPSHOT_FN = String.raw`(opts) => {
     cs.getPropertyValue('background-image') !== 'none' ||
     cs.getPropertyValue('box-shadow') !== 'none' ||
     ['top', 'right', 'bottom', 'left'].some((s) => parseFloat(cs.getPropertyValue('border-' + s + '-width')) > 0 || parseFloat(cs.getPropertyValue('padding-' + s)) > 0);
+  // Capture: inline backgrounds, padding and gradient letters become run styles; borders, shadows and images cannot.
+  const clipsText = (cs) => /(^|,\s*)text/.test(cs.getPropertyValue('background-clip')) && cs.getPropertyValue('background-image') !== 'none';
+  const num = (cs, k) => parseFloat(cs.getPropertyValue(k)) || 0;
+  // A link underlined with its bottom border, wrapped over several lines: no single box fits it, an underline does.
+  const ruled = (el, cs) => num(cs, 'border-bottom-width') > 0 && !['top', 'right', 'left'].some((s) => num(cs, 'border-' + s + '-width') > 0) && num(cs, 'padding-left') === 0 && num(cs, 'padding-right') === 0 && linesOf(el.getClientRects()) > 1;
+  const highlight = (el, cs) => {
+    if (ruled(el, cs)) return cs.getPropertyValue('box-shadow') === 'none' && (cs.getPropertyValue('background-image') === 'none' || clipsText(cs));
+    if (cs.getPropertyValue('box-shadow') !== 'none' || ['top', 'right', 'bottom', 'left'].some((s) => num(cs, 'border-' + s + '-width') > 0)) return false;
+    if (cs.getPropertyValue('background-image') !== 'none' && !clipsText(cs)) return false;
+    const left = num(cs, 'padding-left');
+    if (Math.abs(left - num(cs, 'padding-right')) > 0.5 || Math.abs(num(cs, 'padding-top') - num(cs, 'padding-bottom')) > 1) return false;
+    return left === 0 || [...el.children].every((c) => c.localName === 'br');
+  };
   const plainInline = (el) => {
     if (REPLACED.has(el.localName)) return false;
     const cs = getComputedStyle(el);
     if (cs.display === 'none') return true;
-    if (cs.display !== 'inline' || hasBox(cs)) return false;
+    if (cs.display !== 'inline' || (hasBox(cs) && !(opts.capture && highlight(el, cs)))) return false;
     return parseFloat(cs.marginLeft) === 0 && parseFloat(cs.marginRight) === 0;
   };
   // Warna modern (oklch, oklab, lab, color()) → rgba lewat kanvas, karena skema Lakar memakai hex sRGB.
@@ -227,8 +268,18 @@ export const SNAPSHOT_FN = String.raw`(opts) => {
     rgbCache.set(c, out);
     return out;
   };
+  // Gradients with modern colors mix in oklab even when unwritten; note that before the colors turn into rgb.
+  const modernGradient = (layer) => {
+    const m = /^((?:repeating-)?(?:linear|radial|conic)-gradient)\((.*)\)$/s.exec(layer);
+    if (!m || layer.search(MODERN) < 0) return layer;
+    const args = splitSel(m[2]);
+    if (/(^|\s)in [a-z]/.test(args[0])) return layer;
+    const head = /^(to\s|from\s|at\s|-?[\d.]+(deg|turn|rad|grad)|circle|ellipse|closest|farthest|-?[\d.]+(px|%)(\s|$))/.test(args[0]) ? args.shift() + ' ' : '';
+    return m[1] + '(' + head + 'in oklab, ' + args.join(', ') + ')';
+  };
   const plain = (v) => {
     if (!v) return v;
+    if (opts.capture && v.includes('gradient(')) return splitSel(v).map(modernGradient).join(', ').replace(MODERN, toRgb);
     const c = v.search(MODERN) < 0 ? v : v.replace(MODERN, toRgb);
     return c.includes('gradient(') ? c.replace(/ in (?:oklab|oklch|srgb|lab|lch|hsl)(?: (?:shorter|longer|increasing|decreasing) hue)?(?=,)/g, '').replace(/\(in (?:oklab|oklch|srgb|lab|lch|hsl), ?/g, '(') : c;
   };
@@ -257,6 +308,56 @@ export const SNAPSHOT_FN = String.raw`(opts) => {
     for (const r of rects) { if (r.width <= 0 && r.height <= 0) continue; if (!tops.some((t) => Math.abs(t - r.top) < Math.max(2, r.height / 2))) tops.push(r.top); }
     return Math.max(1, tops.length);
   };
+  // Capture: letter boxes only (not padded inline boxes), grouped per line even when letter sizes differ.
+  const textRects = (root) => {
+    const out = [];
+    const walk = document.createTreeWalker(root, 4);
+    for (let n = root.nodeType === 3 ? root : walk.nextNode(); n; n = root.nodeType === 3 ? null : walk.nextNode()) {
+      const range = document.createRange();
+      range.selectNodeContents(n);
+      for (const r of range.getClientRects()) if (r.width > 0 && r.height > 0) out.push(r);
+    }
+    return out;
+  };
+  const rowsOf = (rects) => {
+    const rows = [];
+    for (const r of [...rects].sort((a, b) => a.top - b.top)) {
+      const mid = r.top + r.height / 2;
+      const hit = rows.find((w) => (mid > w.top && mid < w.bottom) || ((w.top + w.bottom) / 2 > r.top && (w.top + w.bottom) / 2 < r.bottom));
+      if (!hit) rows.push({ top: r.top, bottom: r.bottom, left: r.left });
+      else { hit.top = Math.min(hit.top, r.top); hit.bottom = Math.max(hit.bottom, r.bottom); hit.left = Math.min(hit.left, r.left); }
+    }
+    return rows;
+  };
+  const linesIn = (n) => Math.max(1, rowsOf(textRects(n)).length);
+  // Text that starts mid-line (after a badge or link) does not fit in one box: split it per line.
+  // Inline boxes are as tall as the letters, not as the line: widen them to whole lines so the text keeps its line height.
+  // Browsers round the space above the letters down.
+  const lineBox = (box, cs, lines) => {
+    const line = parseFloat(cs.lineHeight);
+    if (!opts.capture || !(line > 0)) return box;
+    return [box[0], r2(box[1] - Math.floor((line - (box[3] - (lines - 1) * line)) / 2)), box[2], r2(lines * line)];
+  };
+  const brokenLines = (n, how) => {
+    const rows = rowsOf(textRects(n));
+    if (rows.length < 2 || n.data.length > 4000 || rows[0].left <= Math.min(...rows.map((r) => r.left)) + 1) return undefined;
+    const out = [];
+    for (const m of n.data.matchAll(/\S+/g)) {
+      const range = document.createRange();
+      range.setStart(n, m.index);
+      range.setEnd(n, m.index + m[0].length);
+      const r = range.getBoundingClientRect();
+      const last = out[out.length - 1];
+      if (last && Math.abs(last.top - r.top) < r.height / 2) { last.end = m.index + m[0].length; continue; }
+      out.push({ start: m.index, end: m.index + m[0].length, top: r.top });
+    }
+    return out.map((l) => {
+      const range = document.createRange();
+      range.setStart(n, l.start);
+      range.setEnd(n, l.end);
+      return { content: cased(n.data.slice(l.start, l.end).replace(/\s+/g, ' '), how), box: boxOf(range.getBoundingClientRect()) };
+    });
+  };
   const mixedOf = (el) => {
     const base = getComputedStyle(el);
     const out = new Set();
@@ -269,11 +370,41 @@ export const SNAPSHOT_FN = String.raw`(opts) => {
     return [...out];
   };
   const SHAPES = new Set(['path', 'rect', 'circle', 'ellipse', 'line', 'polyline', 'polygon']);
-  const BAKED = { 'fill-opacity': '1', 'stroke-opacity': '1', opacity: '1', 'fill-rule': 'nonzero', 'stroke-linecap': 'butt', 'stroke-linejoin': 'miter', 'stroke-dasharray': 'none' };
+  const BAKED = { 'fill-opacity': '1', 'stroke-opacity': '1', 'fill-rule': 'nonzero', 'stroke-linecap': 'butt', 'stroke-linejoin': 'miter', 'stroke-dasharray': 'none' };
+  const HOLDERS = 'defs, symbol, clipPath, mask, pattern, marker, linearGradient, radialGradient, filter';
+  const GEOMETRY = { rect: ['x', 'y', 'width', 'height', 'rx', 'ry'], circle: ['cx', 'cy', 'r'], ellipse: ['cx', 'cy', 'rx', 'ry'] };
+  // CSS inside SVG becomes attributes: transform (the browser resolves the origin), opacity, shape geometry, and
+  // filter/mask references. Invisible elements are marked for removal.
+  const bakeSvg = (from, to) => {
+    const cs = getComputedStyle(from);
+    const tag = from.localName;
+    if (tag === 'stop') {
+      to.setAttribute('stop-color', plain(cs.getPropertyValue('stop-color')));
+      to.setAttribute('stop-opacity', cs.getPropertyValue('stop-opacity'));
+      return;
+    }
+    if (from.closest(HOLDERS) || !from.getCTM) return;
+    if (cs.display === 'none' || parseFloat(cs.opacity) === 0) { to.setAttribute('display', 'none'); return; }
+    if (['transform', 'translate', 'rotate', 'scale'].some((k) => (cs.getPropertyValue(k) || 'none') !== 'none')) {
+      const own = from.getCTM(), up = from.parentNode.getCTM && from.parentNode.getCTM();
+      if (own && up && Math.abs(up.a * up.d - up.b * up.c) > 1e-9) {
+        const m = up.inverse().multiply(own);
+        if (Math.abs(m.a * m.d - m.b * m.c) < 1e-6) { to.setAttribute('display', 'none'); return; }
+        const n = (v) => Math.round(v * 1e5) / 1e5;
+        to.setAttribute('transform', 'matrix(' + [m.a, m.b, m.c, m.d, m.e, m.f].map(n).join(' ') + ')');
+      }
+    }
+    if (cs.opacity !== '1') to.setAttribute('opacity', cs.opacity); else to.removeAttribute('opacity');
+    for (const k of GEOMETRY[tag] || []) { const v = cs.getPropertyValue(k); if (/^-?[\d.]+px$/.test(v)) to.setAttribute(k, v.slice(0, -2)); }
+    if (tag === 'path') { const d = /^path\("([^"]+)"\)$/.exec(cs.getPropertyValue('d') || ''); if (d) to.setAttribute('d', d[1]); }
+    for (const k of ['filter', 'mask', 'clip-path']) { const v = /url\(["']?[^"')]*(#[^"')]+)["']?\)/.exec(cs.getPropertyValue(k) || ''); if (v) to.setAttribute(k, 'url(' + v[1] + ')'); }
+    if (tag === 'text' || tag === 'tspan') for (const k of ['font-family', 'font-size', 'font-weight', 'font-style', 'letter-spacing', 'text-anchor', 'dominant-baseline', 'fill']) to.setAttribute(k, plain(cs.getPropertyValue(k)));
+  };
   const svgOf = (el, box) => {
     const clone = el.cloneNode(true);
     const src = [el, ...el.querySelectorAll('*')];
     const dst = [clone, ...clone.querySelectorAll('*')];
+    if (opts.capture) for (let i = 1; i < src.length; i++) bakeSvg(src[i], dst[i]);
     for (let i = 0; i < src.length; i++) {
       if (!SHAPES.has(src[i].localName) && !(opts.capture && src[i].localName === 'use')) {
         // Warna warisan (<svg fill="var(--x)">, <g stroke="currentColor">) ikut dipanggang.
@@ -281,10 +412,12 @@ export const SNAPSHOT_FN = String.raw`(opts) => {
         continue;
       }
       const cs = getComputedStyle(src[i]);
-      dst[i].setAttribute('fill', plain(cs.getPropertyValue('fill')));
+      dst[i].setAttribute('fill', opts.capture && src[i].localName === 'line' ? 'none' : plain(cs.getPropertyValue('fill')));
       dst[i].setAttribute('stroke', plain(cs.getPropertyValue('stroke')));
       dst[i].setAttribute('stroke-width', cs.getPropertyValue('stroke-width').replace(/px$/, ''));
       if (opts.capture) {
+        const dash = parseFloat(cs.getPropertyValue('stroke-dashoffset'));
+        if (dash) dst[i].setAttribute('stroke-dashoffset', String(dash));
         for (const k in BAKED) { const v = cs.getPropertyValue(k); if (v && v !== BAKED[k]) dst[i].setAttribute(k, v); }
         if (cs.display === 'none' || cs.visibility === 'hidden') dst[i].setAttribute('display', 'none');
       }
@@ -356,6 +489,8 @@ export const SNAPSHOT_FN = String.raw`(opts) => {
     return el.placeholder ? { content: el.placeholder.slice(0, 2000), color: getComputedStyle(el, '::placeholder').color } : undefined;
   };
   const frameOf = (el, tag) => {
+    const ready = opts.frames && opts.frames.get(el);
+    if (ready) return { src: ready };
     try {
       let source = el, w = el.width, h = el.height;
       if (tag === 'video') { w = el.videoWidth; h = el.videoHeight; }
@@ -389,19 +524,29 @@ export const SNAPSHOT_FN = String.raw`(opts) => {
 
   // Isi teks dengan gaya per rentang. Spasi dirapikan seperti browser; hasilnya dicocokkan dengan innerText, dan bila
   // berbeda (mis. CSS yang tidak lazim) teks tetap tanpa rentang.
-  const RUN_PROPS = [...TEXT_PROPS];
+  const RUN_PROPS = [...TEXT_PROPS, '-webkit-text-fill-color'];
+  const MARK = ['background-color', 'background-image', 'background-size', 'background-position', 'background-repeat', 'background-clip', 'padding-top', 'padding-left', 'border-top-left-radius'];
+  // Baseline shift as in Chromium: super = 1/3 and sub = 1/5 of the parent font size.
+  const shiftOf = (cs, size) => {
+    const v = cs.getPropertyValue('vertical-align');
+    if (v === 'super') return size / 3 + 1;
+    if (v === 'sub') return -(size / 5 + 1);
+    return /^-?[\d.]+px$/.test(v) ? parseFloat(v) : 0;
+  };
   const runsOf = (el, content) => {
     const base = getComputedStyle(el);
     const keep = /^(pre|break-spaces)/.test(base.whiteSpace);
     let text = '';
     const parts = [];
-    const walk = (n, cs, deco) => {
+    const walk = (n, cs, deco, mark, shift) => {
       if (n.nodeType === 3) {
         let t = cased(n.data, cs.textTransform);
         if (!keep) { t = t.replace(/[ \t\n\r\f]+/g, ' '); if (!text || /[ \n]$/.test(text)) t = t.replace(/^ /, ''); }
         if (!t) return;
         const style = {};
         for (const p of RUN_PROPS) { const v = plain(p === 'text-decoration-line' ? deco : cs.getPropertyValue(p)); if (v !== plain(base.getPropertyValue(p))) style[p] = v; }
+        Object.assign(style, mark);
+        if (shift) style['baseline-shift'] = String(r2(shift));
         parts.push({ start: text.length, length: t.length, style });
         text += t;
       } else if (n.nodeType === 1) {
@@ -409,11 +554,12 @@ export const SNAPSHOT_FN = String.raw`(opts) => {
         if (SKIP.has(n.localName)) return;
         const c = getComputedStyle(n);
         if (c.display === 'none' || c.visibility !== 'visible') return;
-        const own = /,\s*0\)$/.test(c.textDecorationColor) ? 'none' : c.textDecorationLine;
-        for (const k of n.childNodes) walk(k, c, own !== 'none' ? own : deco);
+        const own = ruled(n, c) ? 'underline' : /,\s*0\)$/.test(c.textDecorationColor) ? 'none' : c.textDecorationLine;
+        const marked = hasBox(c) ? Object.fromEntries(MARK.map((k) => [k, plain(c.getPropertyValue(k))])) : mark;
+        for (const k of n.childNodes) walk(k, c, own !== 'none' ? own : deco, marked, shift + shiftOf(c, num(cs, 'font-size')));
       }
     };
-    for (const k of el.childNodes) walk(k, base, base.textDecorationLine);
+    for (const k of el.childNodes) walk(k, base, base.textDecorationLine, undefined, 0);
     // Elemen blok yang dipasang inline (<p style="display:inline">) membuat innerText menyisipkan baris kosong.
     if (content.replace(/\s+/g, '') !== text.replace(/\s+/g, '')) return undefined;
     content = text.trimEnd();
@@ -426,7 +572,7 @@ export const SNAPSHOT_FN = String.raw`(opts) => {
     if (p.display === 'none' || !/^(absolute|fixed)$/.test(p.position) || cs.position === 'static' || parseFloat(p.opacity) === 0 || p.visibility === 'hidden') return undefined;
     const content = /^"((?:[^"\\]|\\.)*)"$/.exec(p.content);
     const text = content ? content[1].replace(/\\(.)/g, '$1').trim() : '';
-    if (!content || /[\ue000-\uf8ff]/.test(text)) return undefined;
+    if (!content) return undefined;
     const num = (k) => parseFloat(p.getPropertyValue(k));
     let w = num('width'), h = num('height'), x = num('left'), y = num('top');
     if (![w, h, x, y].every(Number.isFinite)) return undefined;
@@ -434,13 +580,13 @@ export const SNAPSHOT_FN = String.raw`(opts) => {
       w += num('padding-left') + num('padding-right') + num('border-left-width') + num('border-right-width');
       h += num('padding-top') + num('padding-bottom') + num('border-top-width') + num('border-bottom-width');
     }
-    const move = /^matrix\(1, 0, 0, 1, (-?[\d.]+), (-?[\d.]+)\)$/.exec(p.transform);
-    if (move) { x += +move[1]; y += +move[2]; }
+    const move = /^matrix\(([^)]*), (-?[\d.e-]+), (-?[\d.e-]+)\)$/.exec(p.transform);
+    if (move) { x += +move[2]; y += +move[3]; }
     if (w < 0.5 || h < 0.5 || (!text && !hasBox(p))) return undefined;
     const box = [r2(node.box[0] + parseFloat(cs.borderLeftWidth) + num('margin-left') + x), r2(node.box[1] + parseFloat(cs.borderTopWidth) + num('margin-top') + y), r2(w), r2(h)];
     const out = { k: 'el', tag: 'span', cls: which.slice(2), box, style: {}, spec: {}, children: [] };
     for (const k of opts.styleProps) out.style[k] = plain(p.getPropertyValue(k));
-    if (move) out.style.transform = 'none';
+    if (move) out.style.transform = 'matrix(' + move[1] + ', 0, 0)';
     if (text) out.text = { content: text, lines: 1, mixed: [] };
     maskIcon(out, p);
     return out;
@@ -450,6 +596,9 @@ export const SNAPSHOT_FN = String.raw`(opts) => {
   const maskIcon = (node, s) => {
     const m = /^url\("((?:[^"\\]|\\.)*)"\)$/.exec(s.getPropertyValue('mask-image') || s.getPropertyValue('-webkit-mask-image') || '');
     if (!m || node.children.length || node.text || s.getPropertyValue('background-image') !== 'none') return;
+    const size = s.getPropertyValue('mask-size') || 'auto';
+    if (!/^(auto|contain|cover|100%( 100%)?)$/.test(size)) return;
+    if (size === 'contain' || size === 'cover') node.style['object-fit'] = size;
     node.img = { url: m[1].replace(/\\(.)/g, '$1'), tint: node.style['background-color'] };
     node.style['background-color'] = 'rgba(0, 0, 0, 0)';
     node.style['mask-image'] = 'none';
@@ -477,6 +626,8 @@ export const SNAPSHOT_FN = String.raw`(opts) => {
     const label = el.getAttribute('aria-label');
     if (label) node.label = label;
     for (const p of opts.styleProps) node.style[p] = plain(cs.getPropertyValue(p));
+    const moved = opts.transforms && opts.transforms.get(el);
+    if (moved) node.style.transform = moved;
     // Garis bawah transparan (muncul saat hover) bukan garis bawah.
     if (opts.capture && /,\s*0\)$|\/\s*0%?\)$|^transparent$/.test(cs.getPropertyValue('text-decoration-color'))) node.style['text-decoration-line'] = 'none';
     for (const p of opts.specProps) node.spec[p] = specified(el, p);
@@ -485,7 +636,9 @@ export const SNAPSHOT_FN = String.raw`(opts) => {
     const pseudo = ['::before', '::after'].filter((p) => { const c = getComputedStyle(el, p).content; return c && c !== 'none' && c !== 'normal'; });
     const made = {};
     if (opts.capture && !REPLACED.has(tag)) for (const p of pseudo) made[p] = pseudoOf(el, p, cs, node);
-    const left = pseudo.filter((p) => !made[p]);
+    // Decorations with no content and no paint (clearfix) are not a loss.
+    const shown = (p) => { const c = getComputedStyle(el, p); return c.display !== 'none' && c.visibility === 'visible' && parseFloat(c.opacity) > 0 && (!/^(""|none|normal)$/.test(c.content) || hasBox(c)) && !(parseFloat(c.width) === 0 || parseFloat(c.height) === 0); };
+    const left = pseudo.filter((p) => !made[p] && (!opts.capture || shown(p)));
     if (left.length) node.pseudo = left;
     const before = made['::before'], after = made['::after'];
     out.push(node);
@@ -515,8 +668,19 @@ export const SNAPSHOT_FN = String.raw`(opts) => {
       node.text = { content: el.innerText.replace(/\n+$/, ''), lines: linesOf(range.getClientRects()), mixed: mixedOf(el) };
       if (opts.capture) {
         node.text.w = r2(range.getBoundingClientRect().width);
+        node.text.lines = linesIn(el);
+        if (cs.textOverflow === 'ellipsis' && cs.overflowX !== 'visible' && el.scrollWidth > el.clientWidth + 1) node.text.cut = true;
         const rich = runsOf(el, node.text.content);
         if (rich) { node.text.content = rich.content; if (rich.runs) node.text.runs = rich.runs; }
+        const only = cs.display === 'inline' && !hasBox(cs) && el.childNodes.length === 1 && el.firstChild.nodeType === 3 ? brokenLines(el.firstChild, cs.textTransform) : undefined;
+        if (cs.display === 'inline' && !only) {
+          if (!hasBox(cs)) node.box = lineBox(node.box, cs, node.text.lines);
+          else if (node.text.lines === 1) node.style['line-height'] = r2(node.box[3] - num(cs, 'padding-top') - num(cs, 'padding-bottom') - num(cs, 'border-top-width') - num(cs, 'border-bottom-width')) + 'px';
+        }
+        if (only) {
+          out.pop();
+          for (const l of only) out.push({ ...node, box: lineBox(l.box, cs, 1), style: { ...node.style }, text: { content: l.content, lines: 1, mixed: [], w: l.box[2] } });
+        }
       }
       return;
     }
@@ -534,9 +698,16 @@ export const SNAPSHOT_FN = String.raw`(opts) => {
         if (!content.trim()) continue;
         const range = document.createRange();
         range.selectNodeContents(n);
+        // Spaces at the edges are not part of the content, so they are not part of its box either.
+        if (opts.capture && !pre) { range.setStart(n, n.data.search(/\S/)); range.setEnd(n, n.data.trimEnd().length); }
         const r = range.getBoundingClientRect();
         if (r.width <= 0 && r.height <= 0) continue;
-        list.push({ k: 'text', content, box: boxOf(r), lines: linesOf(range.getClientRects()) });
+        const broken = opts.capture && !pre ? brokenLines(n, cs.textTransform) : undefined;
+        if (broken) for (const l of broken) list.push({ k: 'text', content: l.content, box: lineBox(l.box, cs, 1), lines: 1 });
+        else {
+          const lines = opts.capture ? linesIn(n) : linesOf(range.getClientRects());
+          list.push({ k: 'text', content, box: lineBox(boxOf(r), cs, lines), lines });
+        }
       } else if (n.nodeType === 1) visit(n, depth + 1, list);
     }
   };

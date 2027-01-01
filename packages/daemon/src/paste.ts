@@ -9,13 +9,15 @@
 import type { FastifyInstance } from 'fastify';
 import { touchedRoots } from '@lakar/check';
 import { IdAllocator, applyOps, remapIdsDeep, transact, type DocumentLocks } from '@lakar/core';
-import { CUSTOM_ICON_LIB, LakarError, OPS_MAX, SESSION_HEADER, SLUG_PATTERN, resolveDocument, type AnyNode, type DocOp, type LakarDocument } from '@lakar/schema';
+import { CUSTOM_ICON_LIB, LakarError, OPS_MAX, SESSION_HEADER, SLUG_PATTERN, resolveDocument, type AnyNode, type DocOp, type DocumentFont, type LakarDocument } from '@lakar/schema';
+import type { SystemFontLookup } from './system-fonts.js';
 import { z } from 'zod';
-import { writeAsset } from './assets.js';
+import { writeAsset, writeFontAsset } from './assets.js';
 import { VIEWER_CLIENT, originOf, type ActivityBus } from './events.js';
 import { locateNode } from './inspect.js';
 import { HtmlImportError, importHtml, type FontLookup, type HtmlReport, type ImportedNode } from './paste/html.js';
 import type { HtmlSnapshot } from './paste/html-page.js';
+import { fontOps, type FontAsset } from './paste/page-fonts.js';
 import { PASTE_NAME_MAX, SvgImportError, importSvg, type KeptAttr, type PasteDropped } from './paste/svg.js';
 import { NO_ACTIVE_DOC_HINT, authorOf, type Session, type Sessions } from './sessions.js';
 import type { AgentSteps } from './agent-undo.js';
@@ -353,6 +355,8 @@ export type PasteRoutesOptions = {
   measure?: CaptureRender;
   /** Famili terdaftar (registry font) untuk pemetaan font HTML. */
   fonts?: FontLookup;
+  /** Installed replacements for common system fonts (default: this computer's fonts). */
+  systemFonts?: SystemFontLookup;
   /** Direktori data daemon (store aset untuk gambar data URI HTML). */
   dataDir?: string;
   /** Hook tulis agen (spec-agent-undo, spec-agent-visual-diff): paste sesi agen = satu langkah undo + dasar visual_diff. */
@@ -361,7 +365,7 @@ export type PasteRoutesOptions = {
   rooms?: { doc(slug: string): LakarDocument | undefined; get(slug: string): { client: { commitOps(ops: DocOp[], description: string): Promise<{ doc: LakarDocument; created: unknown[]; inverse: DocOp[]; refs: Record<string, string> }> } } | undefined };
 };
 
-export type Imported = { node: ImportedNode; nodes?: ImportedNode[]; report: PasteReport; assets: { sha: string; bytes: Buffer }[]; size?: { width: number; height: number }; keyframes?: Record<string, unknown>; icons?: Record<string, unknown>; multiRoot?: boolean; /** Halaman asal capture. */ page?: { url: string; title?: string } };
+export type Imported = { node: ImportedNode; nodes?: ImportedNode[]; report: PasteReport; assets: { sha: string; bytes: Buffer }[]; size?: { width: number; height: number }; keyframes?: Record<string, unknown>; icons?: Record<string, unknown>; multiRoot?: boolean; /** Halaman asal capture. */ page?: { url: string; title?: string }; /** Document fonts the layers use, with their files. */ fonts?: Record<string, DocumentFont>; fontFiles?: FontAsset[] };
 
 /** Parent paste di `doc`: board atau frame biasa; selain itu error yang sama untuk pra-cek dan cek di bawah kunci. */
 function pasteParent(doc: LakarDocument | undefined, slug: string, parentId: string, onMissing: () => LakarError): ParentLike {
@@ -395,8 +399,8 @@ async function importContent(opts: PasteRoutesOptions, slug: string, body: Paste
   }
   if (body.kind === 'capture') {
     try {
-      const imported = await importCapture(body.content, { ...(body.name !== undefined ? { name: body.name } : {}), fonts: opts.fonts ?? (() => undefined), ...(opts.measure ? { measure: opts.measure } : {}) });
-      return { node: imported.node, report: imported.report, assets: imported.assets, size: { width: imported.width, height: imported.height }, page: imported.page };
+      const imported = await importCapture(body.content, { ...(body.name !== undefined ? { name: body.name } : {}), fonts: opts.fonts ?? (() => undefined), ...(opts.measure ? { measure: opts.measure } : {}), ...(opts.systemFonts ? { systemFonts: opts.systemFonts } : {}) });
+      return { node: imported.node, report: imported.report, assets: imported.assets, size: { width: imported.width, height: imported.height }, page: imported.page, ...(imported.fonts ? { fonts: imported.fonts, fontFiles: imported.fontFiles ?? [] } : {}) };
     } catch (e) {
       if (e instanceof CaptureImportError || e instanceof HtmlImportError) throw new LakarError('SCHEMA_INVALID', e.message, { hint: CAPTURE_HINT });
       throw e;
@@ -743,7 +747,11 @@ function buildPasteOps(body: PasteBody, imported: Imported, parent: ParentLike, 
     return { ops: [...deps, ...pasted.ops], rootId: pasted.rootId };
   }
   // Capture bisa ribuan layer: satu op `insert` ber-ID final, seperti clipboard Lakar. Halaman penuh selalu board baru.
-  if (body.kind === 'capture') return lakarPasteOps(imported.node, parent, doc, at, imported.size);
+  if (body.kind === 'capture') {
+    const fonts = fontOps(imported.node, imported.fonts, doc);
+    const pasted = lakarPasteOps(imported.node, parent, doc, at, imported.size);
+    return { ...pasted, ops: [...fonts, ...pasted.ops] };
+  }
   // Lebih besar dari batas op per commit: satu `insert`, selain itu `add` berantai seperti biasa.
   if (body.kind !== 'image' && countNodes(imported.node) >= OPS_MAX) {
     if (parent.type !== 'page') return lakarPasteOps(imported.node, parent, doc, at, imported.size);
@@ -770,9 +778,10 @@ async function commitPaste(opts: PasteRoutesOptions, slug: string, body: PasteBo
     const current = opts.rooms?.doc(slug);
     const parent = pasteParent(current, slug, body.parentId, onMissing);
     const { ops, rootId } = buildPasteOps(body, imported, parent, current!);
-    if (imported.assets.length) {
+    if (imported.assets.length || imported.fontFiles?.length) {
       if (!opts.dataDir) throw new LakarError('RENDER_FAILED', 'store aset tidak tersedia untuk gambar HTML', { hint: 'jalankan lakard dengan dataDir', retryable: false });
       for (const a of imported.assets) await writeAsset(opts.dataDir, a.bytes);
+      for (const f of imported.fontFiles ?? []) await writeFontAsset(opts.dataDir, f.bytes);
     }
     const r = await room.client.commitOps(ops, description);
     const boards = touchedRoots(resolveDocument(current!), resolveDocument(r.doc));
@@ -784,9 +793,10 @@ async function commitPaste(opts: PasteRoutesOptions, slug: string, body: PasteBo
     const parent = pasteParent(current, slug, body.parentId, onMissing);
     const { ops, rootId } = buildPasteOps(body, imported, parent, current!);
     // Aset gambar (content-addressed) ditulis sebelum transaksi; bila commit gagal, aset yatim tidak merusak apa pun.
-    if (imported.assets.length) {
+    if (imported.assets.length || imported.fontFiles?.length) {
       if (!opts.dataDir) throw new LakarError('RENDER_FAILED', 'store aset tidak tersedia untuk gambar HTML', { hint: 'jalankan lakard dengan dataDir', retryable: false });
       for (const a of imported.assets) await writeAsset(opts.dataDir, a.bytes);
+      for (const f of imported.fontFiles ?? []) await writeFontAsset(opts.dataDir, f.bytes);
     }
     const committed = await transact(current!, { sessionId: actor.sessionId, description }, (tx) => applyOps(tx, ops));
     const entry = committed.entry!;

@@ -8375,6 +8375,22 @@ input.icon-manage-name:focus {
 .paste-report-label svg {
   color: var(--warning);
 }
+.paste-report-notes summary {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-secondary);
+  font-size: 11px;
+  font-weight: 600;
+  list-style: none;
+  cursor: pointer;
+}
+.paste-report-notes summary::-webkit-details-marker {
+  display: none;
+}
+.paste-report-notes[open] summary svg {
+  transform: rotate(90deg);
+}
 .paste-report-item {
   display: flex;
   gap: 8px;

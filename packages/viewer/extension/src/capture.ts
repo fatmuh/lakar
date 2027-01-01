@@ -1,9 +1,11 @@
 // Baca halaman atau satu elemen → isi clipboard Lakar. Berjalan seluruhnya di browser pengguna.
 import { CAPTURE_CONTENT_MAX, CAPTURE_VERSION, captureHtml, packStyles, type CaptureData, type CaptureMode } from '@lakar/codegen/capture';
-import { SNAPSHOT_DEPTH_MAX, SNAPSHOT_ELEMENTS_MAX, SPEC_PROPS, STYLE_PROPS } from '@lakar/codegen/html-snapshot';
+import { CAPTURE_STYLE_PROPS, SNAPSHOT_DEPTH_MAX, SNAPSHOT_ELEMENTS_MAX, SPEC_PROPS } from '@lakar/codegen/html-snapshot';
 import snapshot from 'virtual:snapshot';
+import { collectFonts } from './fonts';
 import { collectImages } from './images';
 import { toBase64, type ImageAnswer } from './messages';
+import { calm, elementsIn, flattenTransforms, freezeAnimations, materializePseudo, readCanvases, type ShadowOf } from './prepare';
 
 /** Pesan yang boleh ditampilkan apa adanya ke pengguna. */
 export class CaptureError extends Error {}
@@ -33,6 +35,7 @@ async function settlePage(): Promise<void> {
   const pending = [...document.images].filter((i) => !i.complete);
   await Promise.race([Promise.allSettled(pending.map((i) => i.decode())), wait(1500)]);
   await wait(250);
+  await calm();
 }
 
 async function gzip(text: string): Promise<string> {
@@ -60,7 +63,22 @@ function copy(html: string, text: string): boolean {
 
 export type Captured = { title: string; missing: number; truncated: boolean };
 
-type Options = { skip: (el: Element) => boolean; ask: (url: string) => Promise<ImageAnswer>; /** `part` 0–1 bila kemajuannya diketahui. */ onStep: (text: string, part?: number) => void };
+type Options = { /** Called once animations and canvases are done, right before the tree is read. */ onStill?: () => void; /** Leave animations stopped and the page at the top. */ hold?: boolean; skip: (el: Element) => boolean; ask: (url: string) => Promise<ImageAnswer>; /** `part` 0–1 bila kemajuannya diketahui. */ onStep: (text: string, part?: number) => void };
+
+/** Run `run` with the page prepared for measuring, then restore the page, even on failure. */
+function still<T>(root: Element, shadowOf: ShadowOf, run: (flat: ReturnType<typeof flattenTransforms>) => T): T {
+  const removePseudo = materializePseudo(elementsIn(root, shadowOf), shadowOf);
+  try {
+    const flat = flattenTransforms(elementsIn(root, shadowOf));
+    try {
+      return run(flat);
+    } finally {
+      flat.restore();
+    }
+  } finally {
+    removePseudo();
+  }
+}
 
 /** Baca halaman atau satu elemen → isi capture (gzip + base64). Dipakai ekstensi dan impor URL daemon (`page.ts`). */
 export async function read(
@@ -78,19 +96,28 @@ export async function read(
   await wait(30);
   const root = target === 'page' ? document.body : target;
   const shadowOf = (el: Element) => (typeof chrome !== 'undefined' && chrome.dom && el instanceof HTMLElement ? chrome.dom.openOrClosedShadowRoot(el) : el.shadowRoot);
-  const snap = snapshot({ styleProps: STYLE_PROPS, specProps: SPEC_PROPS, maxElements: SNAPSHOT_ELEMENTS_MAX, maxDepth: SNAPSHOT_DEPTH_MAX, capture: true, root, skip: opts.skip, shadowOf });
+  await Promise.race([document.fonts.ready, wait(3000)]);
+  const thaw = freezeAnimations();
+  const frames = await readCanvases(elementsIn(root, shadowOf));
+  opts.onStill?.();
+  const snap = still(root, shadowOf, (flat) =>
+    snapshot({ styleProps: CAPTURE_STYLE_PROPS, specProps: SPEC_PROPS, maxElements: SNAPSHOT_ELEMENTS_MAX, maxDepth: SNAPSHOT_DEPTH_MAX, capture: true, root, skip: (el: Element) => opts.skip(el) || flat.hidden.has(el), shadowOf, transforms: flat.transforms, frames }),
+  );
   const doc = document.documentElement;
   const size = { width: doc.clientWidth, height: Math.max(doc.scrollHeight, doc.clientHeight) };
   const background = mode === 'page' ? (opaque(getComputedStyle(doc).backgroundColor) ? getComputedStyle(doc).backgroundColor : backdrop(document.body)) : backdrop(root);
-  if (mode === 'page') scrollTo({ left: at.x, top: at.y, behavior: 'instant' });
+  if (!opts.hold) thaw();
+  if (mode === 'page' && !opts.hold) scrollTo({ left: at.x, top: at.y, behavior: 'instant' });
   if (!snap.body) throw new CaptureError('There’s nothing visible to capture here.');
   const el = snap.body;
   const body = mode === 'page' ? el : { ...el, tag: 'body', children: [el], style: {}, spec: {}, text: undefined, img: undefined, svg: undefined, field: undefined, id: undefined, cls: undefined, label: undefined, svgComplex: undefined };
   const { images, missing } = await collectImages(body, opts.ask, (done, total) => opts.onStep(`Copying images… ${done} of ${total}`, done / total));
+  opts.onStep('Copying fonts…', 1);
+  const fonts = await collectFonts(body, opts.ask).catch(() => undefined);
   const title = document.title.trim() || location.hostname || 'Page';
   // Tanpa query dan hash: bisa memuat token.
   const address = location.origin + location.pathname;
-  const data: CaptureData = { v: CAPTURE_VERSION, mode, url: address, title, ...size, background, base: packStyles(body), body, scripts: 0, truncated: snap.truncated, images, missing };
+  const data: CaptureData = { v: CAPTURE_VERSION, mode, url: address, title, ...size, background, base: packStyles(body), body, scripts: 0, truncated: snap.truncated, images, missing, ...(fonts ? { fonts } : {}) };
   const payload = await gzip(JSON.stringify(data));
   if (payload.length > CAPTURE_CONTENT_MAX) throw new CaptureError('This is too large to paste. Capture a smaller part of the page.');
   return { title, missing, truncated: snap.truncated, payload, mode, address };

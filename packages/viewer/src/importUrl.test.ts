@@ -2,7 +2,7 @@
 // importToastTitle (jumlah layer + host finalUrl, fallback saat URL tak bisa diparse).
 import { describe, expect, it } from 'vitest';
 import type { ImportUrlResult } from './api.js';
-import { IMPORT_PRESETS, importToastTitle, validPageUrl } from './importUrl.js';
+import { IMPORT_PRESETS, importToastTitle, importView, validPageUrl } from './importUrl.js';
 
 describe('validPageUrl', () => {
   it('http/https dengan host diterima; skema lain, tanpa host, dan non-URL ditolak', () => {
@@ -33,9 +33,19 @@ describe('importToastTitle', () => {
   });
 });
 
+describe('importView', () => {
+  it('Auto uses the screen within the daemon’s limits; a missing size falls back', () => {
+    expect(importView('auto', { width: 2560, height: 1440 }, false)).toEqual({ width: 2560, height: 1440, colorScheme: 'light' });
+    expect(importView('auto', { width: 7680, height: 5000 }, true)).toEqual({ width: 4096, height: 4320, colorScheme: 'dark' });
+    expect(importView('auto', { width: 0, height: 0 }, false)).toEqual({ width: 1440, height: 900, colorScheme: 'light' });
+    expect(importView('tablet', { width: 2560, height: 1440 }, true)).toEqual({ width: 768, screen: 'app', colorScheme: 'dark' });
+  });
+});
+
 describe('IMPORT_PRESETS', () => {
-  it('tiga preset desain: Desktop 1440 landing, Tablet 768 app, Mobile 375 mobile', () => {
-    expect(IMPORT_PRESETS.map((p: (typeof IMPORT_PRESETS)[number]) => [p.id, p.width, p.screen])).toEqual([
+  it('Auto first, then Desktop 1440 landing, Tablet 768 app, Mobile 375 mobile', () => {
+    expect(IMPORT_PRESETS[0].id).toBe('auto');
+    expect(IMPORT_PRESETS.slice(1).map((p) => ('width' in p ? [p.id, p.width, p.screen] : [p.id]))).toEqual([
       ['desktop', 1440, 'landing'],
       ['tablet', 768, 'app'],
       ['mobile', 375, 'mobile'],
