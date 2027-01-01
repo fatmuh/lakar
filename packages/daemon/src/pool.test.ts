@@ -460,7 +460,7 @@ describe.skipIf(!browserInstalled)('pool render (AD-18) + endpoint story 12, Chr
     const list = await c.call('/skills/read', {}, s);
     expect(list.body.data.skills).toEqual([
       { name: 'core', available: true },
-      ...['design-process', 'landing', 'mobile', 'webapp', 'layout', 'typography', 'color', 'accessibility', 'ui', 'interface', 'writing', 'review', 'icons', 'api', 'selection', 'break-ui', 'variants', 'export-code'].map((name) => ({ name, available: false })),
+      ...['design-process', 'landing', 'mobile', 'webapp', 'layout', 'typography', 'color', 'accessibility', 'ui', 'interface', 'writing', 'review', 'icons', 'api', 'selection', 'break-ui', 'variants', 'export-code', 'motion'].map((name) => ({ name, available: false })),
     ]);
     expect((await c.call('/skills/read', { name: 'core' }, s)).body.data).toEqual({ name: 'core', content: '# Lakar core\nisi uji' });
     for (const name of ['landing', 'x']) {
@@ -474,7 +474,7 @@ describe.skipIf(!browserInstalled)('pool render (AD-18) + endpoint story 12, Chr
     const old = await c.call('/skills/read', { name: 'polish' }, s);
     expect(old.status).toBe(404);
     expect(old.body.error!.code).toBe('NOT_FOUND');
-    expect(old.body.error!.message).toBe('skill "polish" tidak ada: skill polish dipecah menjadi layout, typography, color, accessibility, ui, interface, writing, review');
+    expect(old.body.error!.message).toBe('skill "polish" tidak ada: the polish skill was split into layout, typography, color, accessibility, ui, interface, writing, review');
     expect(old.body.error!.hint).not.toContain('polish');
     expect((await c.call('/skills/read', {})).status).toBe(401);
   });

@@ -11,8 +11,8 @@ const EASE = 'cubic-bezier(.16,1,.3,1)';
 export type SkeletonEntry = { id: string; label: string; short?: true };
 export const SKELETON_SHORT_PX = 120;
 
-/** Label placeholder: nama tanpa prefiks `[Skeleton] ` dan tanpa awalan konvensi `Seksi / `. */
-export const skeletonLabel = (name: string): string => name.slice(SKELETON_PREFIX.length).replace(/^Seksi \/ /, '').trim() || 'Section';
+/** Label placeholder: nama tanpa prefiks `[Skeleton] ` and without the `Section / ` convention (`Seksi / ` in older files). */
+export const skeletonLabel = (name: string): string => name.slice(SKELETON_PREFIX.length).replace(/^(?:Section|Seksi) \/ /, '').trim() || 'Section';
 
 /** Placeholder teratas board (urutan dokumen); isi di dalam placeholder tidak dihitung. */
 export function skeletonEntries(board: ResolvedBoardNode | undefined): SkeletonEntry[] {
