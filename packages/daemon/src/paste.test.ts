@@ -134,8 +134,8 @@ describe('POST /viewer/docs/:slug/paste', () => {
       const textId = tx.json().data.refs.t;
       const rev = (await t.doc(slug)).rev;
       const cases: [unknown, number, string, string?][] = [
-        [{ content: 'hello', parentId: board }, 400, 'SCHEMA_INVALID', 'SVG tidak bisa diurai'],
-        [{ content: '<svg><text>x</text></svg>', parentId: board }, 400, 'SCHEMA_INVALID', 'tidak berisi bentuk'],
+        [{ content: 'hello', parentId: board }, 400, 'SCHEMA_INVALID', 'SVG cannot be parsed'],
+        [{ content: '<svg><text>x</text></svg>', parentId: board }, 400, 'SCHEMA_INVALID', 'no importable shapes'],
         [{ content: ICON, parentId: textId }, 400, 'SCHEMA_INVALID', 'harus board atau frame'],
         [{ content: ICON, parentId: 'Zzzzzzzz' }, 404, 'NOT_FOUND'],
         [{ content: ICON, parentId: 'Aaaaaaaa/Bbbbbbbb' }, 400, 'SCHEMA_INVALID', 'isi instance'],

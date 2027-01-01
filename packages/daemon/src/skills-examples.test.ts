@@ -77,14 +77,14 @@ async function runBlock(label: string, code: string, sid: string): Promise<strin
 /**
  * G1 rule warnings triggered by skill examples that wait for story 2.10: rule + known node name + start of detail per
  * skill file. Other findings (including similar patterns on other nodes) still fail. Story 2.16 cleaned up the landing, mobile,
- * webapp, and icons entries; api.md remains (generated from `@lakar/exec`): LC-08 `Judul` without lineHeight and the text scrim over a mesh.
+ * webapp, and icons entries; api.md remains (generated from `@lakar/exec`): LC-08 `Title` without lineHeight and the text scrim over a mesh.
  */
 const PENDING_2_10: Record<string, { rule: string; node: RegExp; detail: string }[]> = {
   'api.md': [
-    { rule: 'LC-08', node: /^Judul$/, detail: '32/39 (token 32/40)' },
-    { rule: 'LC-08', node: /^Judul$/, detail: '40/49 (token 40/48)' },
-    { rule: 'LC-08', node: /^Judul$/, detail: '16/20 (token 16/24)' },
-    { rule: 'LC-04', node: /^Judul$/, detail: 'scrim: teks di atas efek tanpa scrim (fill solid ≥ 0,5) "Malam yang tenang' },
+    { rule: 'LC-08', node: /^Title$/, detail: '32/39 (token 32/40)' },
+    { rule: 'LC-08', node: /^Title$/, detail: '40/49 (token 40/48)' },
+    { rule: 'LC-08', node: /^Title$/, detail: '16/20 (token 16/24)' },
+    { rule: 'LC-04', node: /^Title$/, detail: 'scrim: text over an effect without a scrim (solid fill ≥ 0.5) "A quiet night' },
   ],
 };
 

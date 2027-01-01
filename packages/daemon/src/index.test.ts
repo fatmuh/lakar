@@ -133,7 +133,7 @@ describe('@lakar/daemon', () => {
     const r = await call('/docs/open', { slug: 'masa-depan' }, await newSession());
     expect(r.body.ok).toBe(false);
     expect(r.body.error!.code).toBe('VERSION_MISMATCH');
-    expect(r.body.error!.hint).toMatch(/perbarui Lakar/);
+    expect(r.body.error!.hint).toMatch(/update Lakar/);
     expect(r.body.error!.message).not.toMatch(/rusak/);
   });
 
@@ -206,7 +206,7 @@ describe('@lakar/daemon', () => {
       const before = await snapshot();
       const r = await call('/execute', { code: `const b=add(null,{type:'board',name:'B2',x:500,y:0,width:100,height:100,screen:'app'}); add(b,{type:'text',name:'T',content:'a',size:12,x:10})` }, s);
       expect(r.body.error!.code).toBe('SCHEMA_INVALID');
-      expect(r.body.error!.hint).toMatch(/x\/y hanya untuk board\/node absolute/);
+      expect(r.body.error!.hint).toMatch(/x\/y is only for boards and absolute nodes/);
       expect(await snapshot()).toEqual(before);
     });
 
@@ -296,9 +296,9 @@ describe('execute catalog v1', () => {
   });
 
   it.each([
-    ['non-hex color', `const b=add(null,{type:'board',name:'X',x:0,y:0,width:10,height:10,screen:'app'}); add(b,{type:'rect',name:'R',fills:[{type:'solid',color:'rgba(0,0,0,1)'}]})`, /warna/],
-    ['x/y on a flow node', `const b=add(null,{type:'board',name:'X',x:0,y:0,width:10,height:10,screen:'app'}); add(b,{type:'rect',name:'R',x:4})`, /x\/y hanya untuk board\/node absolute/],
-    ['unknown type', `const b=add(null,{type:'board',name:'X',x:0,y:0,width:10,height:10,screen:'app'}); add(b,{type:'image',name:'I'})`, /katalog/],
+    ['non-hex color', `const b=add(null,{type:'board',name:'X',x:0,y:0,width:10,height:10,screen:'app'}); add(b,{type:'rect',name:'R',fills:[{type:'solid',color:'rgba(0,0,0,1)'}]})`, /write colors as hex/],
+    ['x/y on a flow node', `const b=add(null,{type:'board',name:'X',x:0,y:0,width:10,height:10,screen:'app'}); add(b,{type:'rect',name:'R',x:4})`, /x\/y is only for boards and absolute nodes/],
+    ['unknown type', `const b=add(null,{type:'board',name:'X',x:0,y:0,width:10,height:10,screen:'app'}); add(b,{type:'image',name:'I'})`, /catalog/],
   ])('%s → HTTP 400 SCHEMA_INVALID, rev unchanged', async (_l, code, hint) => {
     const before = await snapshot();
     const r = await call('/execute', { code }, s);
@@ -568,8 +568,8 @@ describe('icons (AD-9): canonical, ICON_UNKNOWN, /icons/search, render', () => {
   const slug = 'icon-a';
   const file = () => join(dataDir, 'docs', `${slug}.lakar.json`);
   const BOARD = `add(null,{type:'board',name:'Icon',x:0,y:0,width:200,height:120,screen:'app',fills:[{type:'solid',color:'#FFFFFF'}]})`;
-  /** Suggestions from the ICON_UNKNOWN message (`…; saran: a, b, c`). */
-  const suggestionsOf = (message: string) => /saran: ([a-z0-9_, -]+)/.exec(message)![1]!.split(', ');
+  /** Suggestions from the ICON_UNKNOWN message (`…; suggestions: a, b, c`). */
+  const suggestionsOf = (message: string) => /suggestions: ([a-z0-9_, -]+)/.exec(message)![1]!.split(', ');
 
   beforeAll(async () => {
     s = await newSession();
@@ -734,9 +734,9 @@ describe.skipIf(!browserInstalled)('check G0 (AD-8): execute + /layout-check', (
     expect(check.findings.map((f: { nodeName: string }) => f.nodeName)).toEqual(['Sapaan', 'Rating', 'Caption', 'Lebar', 'Konten', 'Home · mobile']);
     expect(check.summary).toEqual({ error: 5, warning: 1, gate: 5, info: 0 });
     expect(check.findings.some((f: { nodeId: string }) => f.nodeId === byName['Hak cipta'])).toBe(false);
-    expect(check.findings[0]).toMatchObject({ level: 'error', rule: 'LC-01a', nodeId: byName.Sapaan, detail: 'emoji "👋" U+1F44B di "Halo 👋"' });
-    expect(check.findings[3].detail).toMatch(/^keluar 60px di kanan dari clip Kartu/);
-    expect(check.findings[5]).toMatchObject({ level: 'warning', detail: 'ukuran 390×800', expected: 'lebar 390, tinggi ≥ 844 (isi lebih panjang: satu board panjang)' });
+    expect(check.findings[0]).toMatchObject({ level: 'error', rule: 'LC-01a', nodeId: byName.Sapaan, detail: 'emoji "👋" U+1F44B in "Halo 👋"' });
+    expect(check.findings[3].detail).toMatch(/^sticks out of clip Kartu/);
+    expect(check.findings[5]).toMatchObject({ level: 'warning', detail: 'size 390×800', expected: 'width 390, height ≥ 844 (longer content: one long board)' });
     // bounds: board + new nodes, rounded, relative to the board
     expect(r.body.data.bounds[boardId]).toEqual([0, 0, 390, 800]);
     expect(r.body.data.bounds[byName['Overlay / Tab bar']]).toEqual([0, 736, 390, 64]);
@@ -795,11 +795,11 @@ describe.skipIf(!browserInstalled)('check G0 (AD-8): execute + /layout-check', (
       ['error', 'LC-02c', 'Batang mini'],
       ['error', 'LC-31', 'Baris / Pasar Induk Cipinang Kios 14B'],
     ]);
-    expect(found[0].detail).toMatch(/^meluap 19\.5px di kanan \(sisa 4\.5px ke tepi Kartu \/ Pengiriman\)/);
-    expect(found[1].detail).toBe('baris terakhir rata di tepi bawah Kartu / Pesanan keluar (bawah 0px, atas 20px)');
+    expect(found[0].detail).toMatch(/^overflows Nilai content 19\.5px on the right \(4\.5px left to Kartu \/ Pengiriman edge\)/);
+    expect(found[1].detail).toBe('last row flush with the bottom edge of Kartu / Pesanan keluar (bottom 0px, top 20px)');
     expect(found.map((f: Parameters<typeof findingLine>[0]) => findingLine(f).split(' (')[0])).toEqual([
-      'error·gerbang · LC-02c · Batang mini',
-      'error·gerbang · LC-31 · Baris / Pasar Induk Cipinang Kios 14B',
+      'error·gate · LC-02c · Batang mini',
+      'error·gate · LC-31 · Baris / Pasar Induk Cipinang Kios 14B',
     ]);
     expect(lc.body.data.summary.gate).toBeGreaterThanOrEqual(2);
   }, 60_000);
@@ -962,7 +962,7 @@ describe.skipIf(!browserInstalled)('check G0 (AD-8): execute + /layout-check', (
     const f0 = (await call('/layout-check', { boardId: awal }, sid)).body.data.findings;
     expect(f0.map((f: { nodeName: string }) => f.nodeName)).toEqual(['Card 4', 'Feed start']);
     expect(f0[1]).toMatchObject({ level: 'info', rule: 'LC-22', detail: 'Crop 0, Overlay 1, Scroll 1, Ekstra 0' });
-    expect(f0[0].detail).toMatch(/^kartu terpotong zona bawah: terlihat y 664–780, tertutup "Overlay \/ Tab bar" \(\w+\) mulai y 780$/);
+    expect(f0[0].detail).toMatch(/^card cut by the bottom zone: visible y 664–780, covered by "Overlay \/ Tab bar" \(\w+\) from y 780$/);
   }, 60_000);
 
   it('allowGlyphs per glyph: `❤️ Favorite` + `Like ❤` on one board → 422 FONT_MISSING + editId, rev/file unchanged; edits remove ❤ → commit with LC-01a', async () => {
@@ -1016,7 +1016,7 @@ describe.skipIf(!browserInstalled)('check G0 (AD-8): execute + /layout-check', (
       const f = await lc20(id);
       expect(f).toHaveLength(1);
       expect(f[0]).toMatchObject({ nodeName: 'Content', level: 'error' });
-      expect(f[0].detail).toMatch(/berakhir di y 790, Overlay \/ Tab bar \(\w+\) mulai di y 780/);
+      expect(f[0].detail).toMatch(/ends at y 790, Overlay \/ Tab bar \(\w+\) starts at y 780/);
     }
     expect(r.body.data.check.findings.filter((f: { rule: string }) => f.rule === 'LC-20')).toHaveLength(3);
   }, 60_000);
