@@ -52,7 +52,7 @@ describe('schema v17: typed keyframes', () => {
     ['unknown key', { steps: [{ offset: 0, props: { opacity: 0 }, css: 'x' }] }],
     ['rotate with a zero vector', { steps: [{ offset: 0, props: { rotate: { x: 0, y: 0, z: 0, angle: 20 } } }] }],
     ['opacity out of range', { steps: [{ offset: 0, props: { opacity: 1.2 } }] }],
-    ['101 langkah', { steps: Array.from({ length: 101 }, (_, i) => ({ offset: i / 101, props: { opacity: 1 } })) }],
+    ['101 steps', { steps: Array.from({ length: 101 }, (_, i) => ({ offset: i / 101, props: { opacity: 1 } })) }],
   ])('%s → invalid', (_label, def) => {
     expect(KeyframesDef.safeParse(def).success).toBe(false);
   });
