@@ -83,8 +83,8 @@ describe('POST /viewer/docs/:slug/ops', () => {
         slug,
         {
           ops: [
-            { op: 'add', parentId: board, node: { type: 'frame', name: 'Kartu', layout: 'column', gap: 8 }, ref: 'k' },
-            { op: 'add', parentId: '@k', node: { type: 'text', name: 'Judul', content: 'Halo', size: 24 }, ref: 't' },
+            { op: 'add', parentId: board, node: { type: 'frame', name: 'Card', layout: 'column', gap: 8 }, ref: 'k' },
+            { op: 'add', parentId: '@k', node: { type: 'text', name: 'Title', content: 'Hello', size: 24 }, ref: 't' },
             { op: 'update', id: board, patch: { name: 'Layar' } },
           ],
           description: 'Add card',
@@ -92,7 +92,7 @@ describe('POST /viewer/docs/:slug/ops', () => {
         { 'x-lakar-origin': 'win-1' },
       );
       expect(data).toMatchObject({ slug, rev: before.rev + 1 });
-      expect(data.created.map((c) => c.name)).toEqual(['Kartu', 'Judul']);
+      expect(data.created.map((c) => c.name)).toEqual(['Card', 'Title']);
       expect(data.refs).toEqual({ k: data.created[0]!.id, t: data.created[1]!.id });
       expect(data.ignoredStyles).toBeUndefined();
       expect(data.inverse).toEqual([
@@ -102,7 +102,7 @@ describe('POST /viewer/docs/:slug/ops', () => {
       ]);
       const after = await t.doc(slug);
       expect(after.rev).toBe(data.rev);
-      expect(node(after, data.refs.t!).content).toBe('Halo');
+      expect(node(after, data.refs.t!).content).toBe('Hello');
       const hist = await t.history(slug);
       expect(hist).toHaveLength(histBefore.length + 1);
       expect(hist.at(-1)).toMatchObject({ rev: data.rev, sessionId: 'lakar-viewer', client: 'lakar-viewer', description: 'Add card', opsSummary: 'add×2, update×1' });
@@ -123,8 +123,8 @@ describe('POST /viewer/docs/:slug/ops', () => {
       const { slug, board } = await t.create('Ops Ignored');
       const data = await t.ops(slug, {
         ops: [
-          { op: 'add', parentId: board, node: { type: 'frame', name: 'Baris', layout: 'row', gap: 8 }, ref: 'f' },
-          { op: 'add', parentId: '@f', node: { type: 'rect', name: 'Kotak', width: 20, height: 20 }, ref: 'c' },
+          { op: 'add', parentId: board, node: { type: 'frame', name: 'Row', layout: 'row', gap: 8 }, ref: 'f' },
+          { op: 'add', parentId: '@f', node: { type: 'rect', name: 'Box', width: 20, height: 20 }, ref: 'c' },
           { op: 'update', id: '@c', patch: { gridColumn: { span: 2 }, width: 24 } },
           { op: 'update', id: '@f', patch: { gridTemplateColumns: [20, 20] } },
         ],
@@ -146,7 +146,7 @@ describe('POST /viewer/docs/:slug/ops', () => {
       const setupOps = await t.ops(slug, {
         ops: [
           { op: 'add', parentId: board, node: { type: 'frame', name: 'Master', layout: 'row' }, ref: 'm' },
-          { op: 'add', parentId: '@m', node: { type: 'text', name: 'Judul', content: 'Halo', size: 16 }, ref: 't' },
+          { op: 'add', parentId: '@m', node: { type: 'text', name: 'Title', content: 'Hello', size: 16 }, ref: 't' },
         ],
       });
       const withInst = await t.ops(slug, {
@@ -199,8 +199,8 @@ describe('POST /viewer/docs/:slug/ops', () => {
       const seed = await t.ops(slug, {
         ops: [
           { op: 'add', parentId: board, node: { type: 'frame', name: 'Body', layout: 'column' }, ref: 'f' },
-          { op: 'add', parentId: '@f', node: { type: 'text', name: 'Judul', content: 'Halo', size: 24 }, ref: 't' },
-          { op: 'add', parentId: '@f', node: { type: 'rect', name: 'Garis', width: 10, height: 1 }, ref: 'r' },
+          { op: 'add', parentId: '@f', node: { type: 'text', name: 'Title', content: 'Hello', size: 24 }, ref: 't' },
+          { op: 'add', parentId: '@f', node: { type: 'rect', name: 'Line', width: 10, height: 1 }, ref: 'r' },
         ],
       });
       const { f, t: text, r: rect } = seed.refs as { f: string; t: string; r: string };
@@ -230,7 +230,7 @@ describe('POST /viewer/docs/:slug/ops', () => {
       expect(ex.statusCode, ex.body).toBe(200);
       await t.ops(slug, { ops: own.inverse });
       const final = await t.doc(slug);
-      expect(node(final, text)).toMatchObject({ content: 'Halo', size: 40 });
+      expect(node(final, text)).toMatchObject({ content: 'Hello', size: 40 });
       expect(node(final, rect).width).toBe(50);
     } finally {
       await t.app.close();
@@ -388,7 +388,7 @@ describe('components: execute (agent) + ops route (viewer) with inverse', () => 
   it('agent: master, two instances, text override, change master, deleting the master detaches in one rev; LC-32 for a stale override', async () => {
     const t = await setup();
     try {
-      const { slug, board } = await t.create('Ops Komponen');
+      const { slug, board } = await t.create('Ops Components');
       const s = await t.post('/sessions', { client: 'claude-code' });
       const session = { 'x-lakar-session': s.json().data.sessionId as string };
       expect((await t.post('/docs/open', { slug }, session)).statusCode).toBe(200);
@@ -398,8 +398,8 @@ describe('components: execute (agent) + ops route (viewer) with inverse', () => 
         return r.json().data;
       };
       const made = await exec(
-        `const k = add('${board}', {type:'frame', name:'Kartu', layout:'column'}); const t = add(k, {type:'text', name:'Judul', content:'Halo', size:16});` +
-          ` setComponent(k); const a = add('${board}', {type:'instance', name:'Kartu A', componentId:k}); const c = add('${board}', {type:'instance', name:'Kartu B', componentId:k});` +
+        `const k = add('${board}', {type:'frame', name:'Card', layout:'column'}); const t = add(k, {type:'text', name:'Title', content:'Hello', size:16});` +
+          ` setComponent(k); const a = add('${board}', {type:'instance', name:'Card A', componentId:k}); const c = add('${board}', {type:'instance', name:'Card B', componentId:k});` +
           ` update(a + '/' + t, {content:'Promo'}); keep.k = k; keep.t = t; keep.a = a; keep.c = c; [a, c]`,
         'create component cards',
       );
@@ -407,7 +407,7 @@ describe('components: execute (agent) + ops route (viewer) with inverse', () => 
       await exec(`update(keep.t, {color:'#B42318'}); update(keep.k, {gap: 12})`, 'change the card master');
       const read = await exec(`[get(keep.a + '/' + keep.t), get(keep.c + '/' + keep.t)]`, 'read instance contents');
       expect(read.value[0]).toMatchObject({ content: 'Promo', color: '#B42318' });
-      expect(read.value[1]).toMatchObject({ content: 'Halo', color: '#B42318' });
+      expect(read.value[1]).toMatchObject({ content: 'Hello', color: '#B42318' });
 
       const stale = await exec(`replace(keep.t, {type:'rect', name:'Line', width:40, height:2})`, 'replace the title with a line');
       expect(stale.check.findings.some((f: any) => f.rule === 'LC-32' && f.nodeId === a)).toBe(true);
@@ -429,11 +429,11 @@ describe('components: execute (agent) + ops route (viewer) with inverse', () => 
   it('viewer: setComponent, insert instance, override, slot, reset, detach in one request; undo/redo via inverse', async () => {
     const t = await setup();
     try {
-      const { slug, board } = await t.create('Ops Komponen Viewer');
+      const { slug, board } = await t.create('Ops Components Viewer');
       const base = await t.ops(slug, {
         ops: [
-          { op: 'add', parentId: board, node: { type: 'frame', name: 'Kartu', layout: 'column' }, ref: 'k' },
-          { op: 'add', parentId: '@k', node: { type: 'text', name: 'Judul', content: 'Halo', size: 16 }, ref: 't' },
+          { op: 'add', parentId: board, node: { type: 'frame', name: 'Card', layout: 'column' }, ref: 'k' },
+          { op: 'add', parentId: '@k', node: { type: 'text', name: 'Title', content: 'Hello', size: 16 }, ref: 't' },
           { op: 'add', parentId: '@k', node: { type: 'frame', name: 'Body', layout: 'column' }, ref: 'b' },
         ],
       });
@@ -442,11 +442,11 @@ describe('components: execute (agent) + ops route (viewer) with inverse', () => 
       const done = await t.ops(slug, {
         ops: [
           { op: 'setComponent', id: k, component: { props: [], slots: [{ name: 'body', nodeId: b }] } },
-          { op: 'add', parentId: board, node: { type: 'instance', name: 'Kartu A', componentId: k }, ref: 'i' },
-          { op: 'add', parentId: board, node: { type: 'instance', name: 'Kartu B', componentId: k }, ref: 'j' },
+          { op: 'add', parentId: board, node: { type: 'instance', name: 'Card A', componentId: k }, ref: 'i' },
+          { op: 'add', parentId: board, node: { type: 'instance', name: 'Card B', componentId: k }, ref: 'j' },
           { op: 'update', id: `@i/${tid}`, patch: { content: 'Promo', color: '#B42318' } },
           { op: 'resetOverride', id: `@i/${tid}`, props: ['color'] },
-          { op: 'add', parentId: `@i/${b}`, node: { type: 'text', name: 'Catatan', content: 'x', size: 12 }, ref: 's' },
+          { op: 'add', parentId: `@i/${b}`, node: { type: 'text', name: 'Note', content: 'x', size: 12 }, ref: 's' },
           { op: 'detach', id: '@j', ref: 'd' },
         ],
         description: 'Create component',
