@@ -1,6 +1,6 @@
 /// <reference lib="dom" />
-// Kompilasi model animasi bertipe (v17) menjadi CSS murni. Nilai keyframes tidak pernah berupa CSS mentah;
-// properti individual translate/rotate/scale dipakai agar transform statis Lakar tetap utuh.
+// Compiles the typed animation model (v17) into pure CSS. Keyframe values are never raw CSS;
+// the individual translate/rotate/scale properties are used so Lakar's static transform stays intact.
 import type { AnyNode, KeyframeProps, KeyframeStep, KeyframesDef, LayerAnimation } from '@lakar/schema';
 import { frameLayout, type CssDecl, type ParentLayout } from './css.js';
 import { contextFree, freeDecls, motionNeeds, MOTION_PARTS, NodeMotion, originCss, PART_ATTR, type CssStep, type MotionNeeds, type MotionPart } from './animation-css.js';
@@ -52,7 +52,7 @@ const cssName = (keyframesName: string) => {
 };
 const finite = (n: unknown): n is number => typeof n === 'number' && Number.isFinite(n);
 
-/** Satukan definisi custom/preset dengan default v17. Keyframes custom menang atas nama yang sama. */
+/** Merge custom/preset definitions with the v17 defaults. Custom keyframes win over the same name. */
 export function resolveAnimation(a: LayerAnimation, keyframes: Readonly<Record<string, KeyframesDef>> | undefined, presets: PresetTable): ResolvedAnimation | undefined {
   const preset = a.presetId ? presets[a.presetId] : undefined;
   const custom = a.keyframesRef ? keyframes?.[a.keyframesRef] : undefined;
@@ -88,7 +88,7 @@ export function resolveAnimation(a: LayerAnimation, keyframes: Readonly<Record<s
 export const DEFAULT_VIEW_RANGE: readonly [number, number] = [0, 1];
 export const DEFAULT_PAGE_RANGE: readonly [number, number] = [0, 800];
 
-/** Waktu poster: eksplisit > akhir animasi finite > akhir loop pertama infinite. */
+/** Poster time: explicit > end of the finite animations > end of the first infinite loop. */
 export function animationPosterTime(a: Pick<ResolvedAnimation, 'delayMs' | 'durationMs' | 'iterations' | 'posterTimeMs'>): number {
   if (finite(a.posterTimeMs)) return a.posterTimeMs;
   const n = a.iterations === 'infinite' ? 1 : Math.max(1, a.iterations);
@@ -116,9 +116,9 @@ export type AnimationCompileOptions = {
   keyframes?: Readonly<Record<string, KeyframesDef>> | undefined;
   presets: PresetTable;
   mode: AnimationCompileMode;
-  /** Seek global mode static; tanpa nilai ini tiap animasi memakai posterTime-nya sendiri. */
+  /** Global seek for static mode; without it every animation uses its own posterTime. */
   timeMs?: number;
-  /** Editor mem-pause trigger prototype; Present menjalankannya. */
+  /** The editor pauses prototype triggers; Present runs them. */
   prototype?: boolean;
   /** Code export: the inner part of a box stroke is `::after`, not an element. */
   strokeAfter?: boolean;
@@ -177,7 +177,7 @@ function finalProps(a: ResolvedAnimation): KeyframeProps | undefined {
   return a.steps.find((s) => s.offset === (back ? 0 : 1))?.props;
 }
 
-/** Kompilasi satu board. Mode `measure` sengaja kosong agar geometri check/layout tetap geometri dasar. */
+/** Compile one board. `measure` mode is empty on purpose so check/layout geometry stays the base geometry. */
 export function compileAnimationCss(board: AnyNode, opts: AnimationCompileOptions): CompiledAnimations {
   if (opts.mode === 'measure') return { css: '', entries: [], nodes: {}, warnings: [] };
   const nodes: Record<string, ResolvedAnimation[]> = {};
@@ -403,7 +403,7 @@ function playState(a: ResolvedAnimation, opts: AnimationCompileOptions): string 
 }
 
 // ---------------------------------------------------------------------------
-// Evaluasi poster untuk SVG/export terbatas (bukan interpreter CSS lengkap, tetapi memodelkan timing/fill/direction).
+// Poster evaluation for SVG and limited export (not a full CSS interpreter, but it models timing/fill/direction).
 // ---------------------------------------------------------------------------
 
 /** Values of every keyframed property at one moment; a missing one keeps the layer's own value. */
@@ -423,13 +423,13 @@ function activeTime(a: ResolvedAnimation, timeMs: number): { phase: 'before' | '
 function directedProgress(a: ResolvedAnimation, at: { local: number; iteration: number }, exactEnd = false): number {
   let p = exactEnd ? 1 : (at.local % a.durationMs) / a.durationMs;
   if (exactEnd && p === 1) {
-    // Batas akhir CSS mengikuti iterasi terakhir; alternate membalik arahnya.
+    // The CSS end boundary follows the last iteration; alternate reverses its direction.
   }
   const rev = a.direction === 'reverse' || (a.direction === 'alternate' && at.iteration % 2 === 1) || (a.direction === 'alternate-reverse' && at.iteration % 2 === 0);
   return rev ? 1 - p : p;
 }
 
-/** Evaluasi satu animasi pada waktu poster. Undefined berarti pose dasar tetap dipakai untuk properti itu. */
+/** Evaluate one animation at the poster time. Undefined means the base pose stays for that property. */
 export function evaluateAnimation(a: ResolvedAnimation, timeMs?: number): AnimationPose {
   // A hover that comes back is at rest in a still image; a line it draws starts where its first step says.
   if (a.revert) {
@@ -499,7 +499,7 @@ export function restPose(n: AnyNode): AnimationPose {
   return out;
 }
 
-/** Pose gabungan beberapa animasi: urutan array menang (cascade CSS). `composition: 'add'` adds to what is below it. */
+/** Combined pose of several animations: array order wins (CSS cascade). `composition: 'add'` adds to what is below it. */
 export function evaluateAnimations(list: readonly ResolvedAnimation[], timeMs?: number, rest: AnimationPose = {}): AnimationPose {
   const out: AnimationPose = {};
   for (const a of list) {
@@ -528,7 +528,7 @@ export function evaluateAnimations(list: readonly ResolvedAnimation[], timeMs?: 
   return out;
 }
 
-/** Untuk live browser: apakah node punya trigger inView yang perlu observer. */
+/** For the live browser: whether a node has an inView trigger that needs an observer. */
 export function hasInViewAnimations(nodes: Readonly<Record<string, readonly ResolvedAnimation[]>>): boolean {
   return Object.values(nodes).some((list) => list.some((a) => a.trigger === 'inView'));
 }

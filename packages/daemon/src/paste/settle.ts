@@ -1,26 +1,26 @@
-// Pencocokan hasil impor capture dengan halaman aslinya (spec-browser-capture). Auto layout hasil `html.ts` menebak
-// aturan CSS dari gaya computed; tebakan itu bisa meleset (area grid, margin negatif, font pengganti). Di sini pohon
-// impor diukur di Chromium daemon lalu dibandingkan dengan kotak asli, dan hanya bagian yang meleset dikunci:
-// - ukuran yang tidak bisa dijelaskan oleh isinya → lebar/tinggi angka;
-// - posisi anak yang tidak bisa dijelaskan oleh ukuran saudaranya → `layout:'none'` dengan posisi asli;
-// - teks yang bertambah baris karena font pengganti lebih lebar → spasi huruf dirapatkan.
-// Tanpa Chromium impor tetap jalan, hanya tanpa pencocokan.
+// Matching a capture import against the original page (spec-browser-capture). The auto layout built by `html.ts` guesses
+// CSS rules from computed styles; a guess can miss (grid areas, negative margins, substitute fonts). Here the imported
+// tree is measured in the daemon's Chromium and compared with the original boxes, and only the parts that are off get locked:
+// - a size its content cannot explain → numeric width/height;
+// - a child position its siblings' sizes cannot explain → `layout:'none'` with the original positions;
+// - text that gains lines because the substitute font is wider → tighter letter spacing.
+// Without Chromium the import still works, just without matching.
 import { applyOps, createDocument, transact } from '@lakar/core';
 import type { BoardMeasure } from '@lakar/ports';
 import { resolveDocument, type AnyNode, type ResolvedDocument } from '@lakar/schema';
 import { hugLine, type ImportedNode, type Origin } from './html.js';
 
-/** Ukur satu board dokumen sementara (`RenderPort.measure`). */
+/** Measure one board of a temporary document (`RenderPort.measure`). */
 export type CaptureMeasure = (doc: ResolvedDocument, boardId: string) => Promise<BoardMeasure>;
 
-/** Putaran ukur maksimum; putaran terakhir mengunci semua sisa yang meleset. */
+/** Maximum measuring rounds; the last one locks everything that is still off. */
 const ROUNDS = 4;
 /** Extra rounds that hold text to its original place, and how far off it may stay (px). */
 const STRICT_ROUNDS = 3;
 const TEXT_NEAR = 1.5;
-/** Selisih yang dianggap sama (px). */
+/** Differences treated as equal (px). */
 const NEAR = 3;
-/** Rapat huruf terbesar per penyesuaian, dan batas akhirnya (em): di bawah ini huruf saling menempel. */
+/** Largest letter tightening per adjustment, and its final limit (em): below this, letters touch each other. */
 const TIGHTEN_MAX = 0.05;
 const TRACK_MIN = -0.08;
 
@@ -29,10 +29,10 @@ const num = (v: unknown): v is number => typeof v === 'number' && Number.isFinit
 const r2 = (n: number) => Math.round(n * 100) / 100;
 const flowing = (n: ImportedNode) => n.type === 'frame' && typeof n.layout === 'string' && n.layout !== 'none';
 
-/** Properti yang tidak memengaruhi geometri; dilepas supaya halaman besar cepat diukur. */
+/** Properties that do not affect geometry; dropped so large pages measure quickly. */
 const PAINT = new Set(['fills', 'stroke', 'shadows', 'radius', 'blur', 'backdropBlur', 'blend', 'opacity', 'children', 'filters', 'backdropFilters', 'clipPath', 'mask', 'transform', 'textStroke', 'features', 'variations']);
 
-/** Salinan untuk diukur: tanpa cat, dan isi vektor/kolom (tanpa kotak asal) tidak ikut karena ukurannya sudah tetap. */
+/** Copy to measure: no paint, and vector/column contents (no original box) are left out because their size is already fixed. */
 function bare(n: ImportedNode, origins: ReadonlyMap<ImportedNode, Origin>, flat: boolean): ImportedNode {
   const at = origins.get(n);
   // Text in the page's own font is as large as it was there: a box of that size stands in for it.
@@ -48,8 +48,8 @@ function bare(n: ImportedNode, origins: ReadonlyMap<ImportedNode, Origin>, flat:
 }
 
 /**
- * Font situs diganti font Lakar yang sering lebih lebar. Spasi huruf disesuaikan per font asal (bukan per teks) supaya
- * lebar totalnya sama dan gaya antar teks tetap seragam.
+ * Site fonts are replaced with Lakar fonts, which are often wider. Letter spacing is adjusted per source font (not per text)
+ * so the total width matches and the style stays even across texts.
  */
 function matchWidths(root: ImportedNode, origins: ReadonlyMap<ImportedNode, Origin>, m: BoardMeasure, flat: boolean): boolean {
   const ink = new Map(m.texts.map((t) => [t.id, t]));
@@ -87,7 +87,7 @@ async function measured(root: ImportedNode, origins: ReadonlyMap<ImportedNode, O
   return measure(resolveDocument(done.doc), board.id);
 }
 
-/** Frame menjadi `layout:'none'`: anak di posisi aslinya, ukuran tetap. */
+/** A frame becomes `layout:'none'`: children at their original positions, fixed size. */
 function pinChildren(n: ImportedNode, o: Origin, origins: ReadonlyMap<ImportedNode, Origin>): void {
   for (const k of ['gap', 'rowGap', 'columnGap', 'padding', 'align', 'justify', 'wrap', 'gridTemplateColumns', 'gridTemplateRows']) delete n[k];
   n.layout = 'none';
@@ -116,8 +116,8 @@ function pinSize(n: ImportedNode, o: Origin, k: 'width' | 'height'): void {
 }
 
 /**
- * Cocokkan `root` (mutasi; semua node sudah ber-`id` unik) dengan kotak aslinya. Mengembalikan jumlah frame yang
- * auto layout-nya dilepas.
+ * Match `root` (mutated; every node already has a unique `id`) with its original boxes. Returns the number of frames
+ * whose auto layout was removed.
  */
 export async function settleCapture(root: ImportedNode, origins: ReadonlyMap<ImportedNode, Origin>, size: { width: number; height: number }, measure: CaptureMeasure, flat = false): Promise<number> {
   if (flat) holdWidths(root, origins);
@@ -131,7 +131,7 @@ export async function settleCapture(root: ImportedNode, origins: ReadonlyMap<Imp
     const lines = new Map(m.texts.map((t) => [t.id, t]));
     let changed = false;
 
-    /** Selisih ukuran yang wajar diteruskan ke induk: teks terbatas (font pengganti), frame apa adanya. */
+    /** Size difference that is fair to pass to the parent: bounded text (substitute font), frames as they are. */
     const visit = (n: ImportedNode): { w: number; h: number } => {
       const o = origins.get(n);
       const r = at.get(n.id as string);
@@ -142,7 +142,7 @@ export async function settleCapture(root: ImportedNode, origins: ReadonlyMap<Imp
       if (o.text) {
         const t = lines.get(n.id as string);
         if (t && t.lines > o.lines && round < ROUNDS) {
-          // Baris bertambah: rapatkan sebesar kelebihan lebar rata-rata, bertahap tiap putaran.
+          // Lines were added: tighten by the average excess width, a step per round.
           const now = num(n.letterSpacing) ? n.letterSpacing : 0;
           const next = Math.max(Math.min(now, TRACK_MIN), now - 0.015);
           if (next < now) {
@@ -169,7 +169,7 @@ export async function settleCapture(root: ImportedNode, origins: ReadonlyMap<Imp
           return { w: 0, h: 0 };
         }
         for (const [k, d, sum] of [['width', dw, sumW], ['height', dh, sumH]] as const) {
-          // Frame ber-clip memotong isinya (mis. line-clamp), jadi isi yang lebih besar bukan alasan untuk melar.
+          // A clipping frame cuts its content (e.g. line-clamp), so larger content is no reason to stretch.
           if (d <= NEAR + (n.clip ? 0 : sum) || num(n[k])) continue;
           pinSize(n, o, k);
           changed = true;

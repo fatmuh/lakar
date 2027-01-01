@@ -1,12 +1,12 @@
-// Importer clipboard internal Lakar (spec-clipboard-internal): viewer menulis envelope
-// `{"$lakar":1,"nodes":[…]}` ke text/plain lewat ClipboardItem (berdampingan dengan image/png).
-// Node Lakar sudah berupa node tersimpan — dibawa utuh BESERTA id-nya (termasuk isi slot instance dan `component`
-// master yang menunjuk id anak); route paste memberi ID baru ke seluruh subtree lewat `remapIdsDeep` (@lakar/core)
-// lalu meng-commit-nya sebagai satu op `insert` (spec-paste-id-uniqueness). Yang dibuang hanya anak yang bukan node
-// (tanpa type/name) dan kunci tak dikenal di akar envelope. Banyak akar dibungkus satu
-// frame: semua akar ber-x/y angka → `layout:'none'` dinormalisasi ke pojok kiri atas bbox
-// (geometri relatif dipertahankan); ada akar tanpa x/y (asalnya anak flow) → `layout:'column'`
-// hug sehingga urutan tetap terjaga.
+// Lakar internal clipboard importer (spec-clipboard-internal): the viewer writes the envelope
+// `{"$lakar":1,"nodes":[…]}` to text/plain through ClipboardItem (alongside image/png).
+// Lakar nodes already are stored nodes, carried whole WITH their ids (including instance slot contents and a `component`
+// master that points at child ids); the paste route gives the whole subtree new IDs with `remapIdsDeep` (@lakar/core)
+// and then commits it as one `insert` op (spec-paste-id-uniqueness). Only children that are not nodes (no type/name)
+// and unknown keys at the envelope root are dropped. Several roots are wrapped in one
+// frame: all roots with numeric x/y → `layout:'none'`, normalized to the top left corner of the bbox
+// (relative geometry is kept); some root without x/y (it came from a flow child) → hug `layout:'column'`
+// so the order is preserved.
 import type { ImportedNode } from './html.js';
 import type { PasteDropped } from './svg.js';
 
@@ -15,7 +15,7 @@ export class LakarImportError extends Error {}
 export type LakarReport = { kind: 'lakar'; layers: number; autoLayout: number; texts: number; vectors: number; dropped: PasteDropped[] };
 export type LakarImport = { node: ImportedNode; report: LakarReport; keyframes?: Record<string, unknown>; icons?: Record<string, unknown>; fonts?: Record<string, unknown>; multiRoot?: boolean };
 
-/** Kunci penanda envelope clipboard internal. */
+/** Marker key of the internal clipboard envelope. */
 export const LAKAR_MARKER = '$lakar';
 
 const isNode = (v: unknown): v is Record<string, unknown> =>
@@ -24,8 +24,8 @@ const isNode = (v: unknown): v is Record<string, unknown> =>
 const num = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
 
 /**
- * Salin node apa adanya (id ikut — diganti route paste), anak yang bukan node dibuang rekursif. `children` kontainer
- * dipertahankan walau kosong (node tersimpan frame wajib `children`).
+ * Copy a node as is (ids included; the paste route replaces them); children that are not nodes are dropped recursively.
+ * A container's `children` is kept even when empty (a stored frame node requires `children`).
  */
 function sanitize(n: Record<string, unknown>): ImportedNode {
   const { children, ...rest } = n;
@@ -34,18 +34,18 @@ function sanitize(n: Record<string, unknown>): ImportedNode {
   return out;
 }
 
-/** content JSON → ImportedNode; lempar LakarImportError bila bukan envelope internal yang sah. */
+/** content JSON → ImportedNode; throws LakarImportError when it is not a valid internal envelope. */
 export function importLakar(content: string, opts: { name?: string } = {}): LakarImport {
   let parsed: unknown;
   try {
     parsed = JSON.parse(content);
   } catch {
-    throw new LakarImportError('content bukan JSON');
+    throw new LakarImportError('content is not JSON');
   }
   const env = parsed as Record<string, unknown> | null;
-  if (!env || (env[LAKAR_MARKER] !== 1 && env[LAKAR_MARKER] !== 2) || !Array.isArray(env.nodes)) throw new LakarImportError('content bukan envelope clipboard Lakar');
+  if (!env || (env[LAKAR_MARKER] !== 1 && env[LAKAR_MARKER] !== 2) || !Array.isArray(env.nodes)) throw new LakarImportError('content is not a Lakar clipboard envelope');
   const roots = env.nodes.filter(isNode);
-  if (!roots.length) throw new LakarImportError('envelope Lakar tanpa node sah (perlu type+name)');
+  if (!roots.length) throw new LakarImportError('Lakar envelope has no valid node (type+name required)');
   const kids = roots.map(sanitize);
   let root: ImportedNode;
   if (kids.length === 1) {
@@ -82,7 +82,7 @@ export function importLakar(content: string, opts: { name?: string } = {}): Laka
     for (const c of n.children ?? []) count(c);
   };
   count(root);
-  // Dependensi node salinan (v2): definisi keyframes dan ikon dokumen asal.
+  // Dependencies of the copied nodes (v2): keyframe and icon definitions from the source document.
   const table = (key: 'keyframes' | 'icons' | 'fonts') => {
     const v = env[key];
     return env[LAKAR_MARKER] === 2 && v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : undefined;

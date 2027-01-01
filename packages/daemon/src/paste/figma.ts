@@ -1,9 +1,9 @@
-// Importer clipboard Figma (spec-paste-design-tools): HTML envelope (span data-buffer = base64 fig-kiwi)
-// atau binary `application/x-figma-design` yang di-base64-kan viewer → decode Kiwi → NodeChange[] →
-// ImportedNode. Satu pohon: anak dirangkai lewat `parentIndex.guid`. Mencakup sumber yang menulis format
-// yang sama: Figma, OpenPencil (x-figma-design), dan tool lain yang kompatibel envelope Figma (Paper, Wonder).
-// Mapping best-effort: nama/geometri/paint/layout/teks tersimpan; image fill jadi placeholder + laporan
-// dropped; vector network tidak didekode (dilaporkan).
+// Figma clipboard importer (spec-paste-design-tools): HTML envelope (span data-buffer = base64 fig-kiwi)
+// or binary `application/x-figma-design` that the viewer base64-encodes → decode Kiwi → NodeChange[] →
+// ImportedNode. One tree: children are linked through `parentIndex.guid`. Covers sources that write the same
+// format: Figma, OpenPencil (x-figma-design), and other tools compatible with the Figma envelope (Paper, Wonder).
+// Best-effort mapping: names/geometry/paint/layout/text are kept; image fills become a placeholder + a dropped
+// report; vector networks are not decoded (reported).
 import { inflateSync, zstdDecompressSync } from 'node:zlib';
 import { decodeKiwi, type KiwiMessage, type KiwiValue } from './kiwi.js';
 import type { ImportedNode } from './html.js';
@@ -23,7 +23,7 @@ export type FigmaReport = {
 
 export type FigmaImport = { node: ImportedNode; report: FigmaReport; multiRoot?: boolean };
 
-/** `data-buffer="<!--(figma)BASE64(/figma)-->"` atau `data-buffer="BASE64"` dari HTML clipboard. */
+/** `data-buffer="<!--(figma)BASE64(/figma)-->"` or `data-buffer="BASE64"` from the clipboard HTML. */
 export function figmaBufferBase64(html: string): string | undefined {
   const m = /data-buffer="<!--\(figma\)([\s\S]*?)\(\/figma\)-->"|data-buffer="([A-Za-z0-9+/=\s]+?)"/.exec(html);
   const raw = (m?.[1] ?? m?.[2])?.replace(/\s+/g, '');
@@ -45,7 +45,7 @@ const guidKey = (g: Guid | undefined): string | undefined => {
   return s === undefined || l === undefined ? undefined : `${s}:${l}`;
 };
 
-/** Cari array NodeChange di message akar (field bernama nodeChanges, atau array pertama berisi message ber-`guid`+`type`). */
+/** Find the NodeChange array in the root message (a field named nodeChanges, or the first array of messages with `guid`+`type`). */
 function nodeChanges(root: KiwiMessage): NodeChange[] {
   for (const v of Object.values(root)) {
     const items = arr(v as KiwiValue);
@@ -54,7 +54,7 @@ function nodeChanges(root: KiwiMessage): NodeChange[] {
   return [];
 }
 
-/** Warna Figma {r,g,b,a} 0..1 → hex Lakar (#rrggbb / #rrggbbaa). */
+/** Figma color {r,g,b,a} 0..1 → Lakar hex (#rrggbb / #rrggbbaa). */
 function hex(c: KiwiMessage | undefined): string | undefined {
   const r = num(c?.r);
   const g = num(c?.g);
@@ -65,7 +65,7 @@ function hex(c: KiwiMessage | undefined): string | undefined {
   return a >= 0.999 ? `#${h(r)}${h(g)}${h(b)}` : `#${h(r)}${h(g)}${h(b)}${h(a)}`;
 }
 
-/** Paint Figma → entri `fills` Lakar; image/gif → undefined (dilaporkan). */
+/** Figma paint → a Lakar `fills` entry; image/gif → undefined (reported). */
 function paint(p: KiwiMessage): Record<string, unknown> | undefined {
   if (p.visible === false) return undefined;
   const type = str(p.type);
@@ -200,15 +200,15 @@ function mapNode(nc: NodeChange, children: ImportedNode[], dropped: Map<string, 
   return node;
 }
 
-/** Decode base64 fig-kiwi → pohon ImportedNode akar (frame pembungkus pilihan). */
+/** Decode base64 fig-kiwi → the root ImportedNode tree (the chosen wrapper frame). */
 export function importFigma(bufferB64: string, opts: { name?: string } = {}): FigmaImport {
-  // Base64 (envelope data-buffer) dulu; kalau bukan fig-kiwi, coba byte mentah (getData MIME kustom → string latin1).
+  // Base64 (data-buffer envelope) first; if that is not fig-kiwi, try the raw bytes (custom MIME getData → latin1 string).
   const candidates = [Buffer.from(bufferB64, 'base64'), Buffer.from(bufferB64, 'latin1')];
   const bytes = candidates.find((b) => b.length > 12 && b.subarray(0, 8).toString('latin1') === 'fig-kiwi');
-  if (!bytes) throw new FigmaImportError('data-buffer bukan buffer fig-kiwi');
+  if (!bytes) throw new FigmaImportError('data-buffer is not a fig-kiwi buffer');
   const { message } = decodeKiwi(bytes, { inflate: inflateSync, zstd: zstdDecompressSync });
   const changes = nodeChanges(message);
-  if (!changes.length) throw new FigmaImportError('tidak ada layer di clipboard Figma');
+  if (!changes.length) throw new FigmaImportError('no layers in the Figma clipboard');
 
   const byKey = new Map<string, NodeChange>();
   for (const nc of changes) {
@@ -235,7 +235,7 @@ export function importFigma(bufferB64: string, opts: { name?: string } = {}): Fi
     return mapNode(nc, kids, dropped);
   };
   const built = roots.map(build).filter((n): n is ImportedNode => !!n);
-  if (!built.length) throw new FigmaImportError('semua layer Figma tersembunyi atau kosong');
+  if (!built.length) throw new FigmaImportError('all Figma layers are hidden or empty');
 
   const root: ImportedNode =
     built.length === 1
