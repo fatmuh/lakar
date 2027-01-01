@@ -1,6 +1,6 @@
-// Pipeline check G0 di daemon (AD-8): per board → glyphScan (allowGlyphs) → RenderPort.measure → checkBoard.
-// v20: pipeline execute juga mengukur node bebas yang tersentuh (renderability + bounds), tetapi aturan LC tetap
-// per-board — node bebas tidak punya viewport/semantik layar board.
+// G0 check pipeline in the daemon (AD-8): per board → glyphScan (allowGlyphs) → RenderPort.measure → checkBoard.
+// v20: the execute pipeline also measures touched free nodes (renderability + bounds), but LC rules stay
+// per board — free nodes have no viewport/screen semantics of a board.
 import { checkBoard, glyphScan, sortFindings } from '@lakar/check';
 import type { BoardMeasure, RenderPort } from '@lakar/ports';
 import { findRoot, summarizeFindings, type Finding, type FindingSummary, type ResolvedDocument } from '@lakar/schema';
@@ -19,7 +19,7 @@ async function runPipeline(
 ): Promise<CheckRun> {
   const targets = rootIds.map((id) => {
     const root = findRoot(resolved, id)?.root;
-    if (!root || (opts.requireBoards && root.type !== 'board')) throw notFound(`board ${id} tidak ada`, 'pakai ID board dari created[] execute');
+    if (!root || (opts.requireBoards && root.type !== 'board')) throw notFound(`board ${id} does not exist`, 'use a board ID from execute created[]');
     const scan = boardLike(root);
     return { id, scan, check: root.type === 'board', allowGlyphs: glyphScan(scan).allowGlyphs };
   });
@@ -41,30 +41,30 @@ async function runPipeline(
     boards.push({ id, name: scan.name, summary: summarizeFindings(list) });
     findings.push(...list);
   });
-  // Urutan dokumen antarboard terjaga (hasil disusun menurut rootIds); sort stabil hanya memisah level.
+  // Document order between boards is kept (results are arranged by rootIds); the stable sort only separates levels.
   return { boards, findings: sortFindings(findings), measures, byBoard };
 }
 
 /**
- * Render + check board `boardIds`; board diukur paralel di pool render (AD-18). Error render (FONT_MISSING,
- * NOT_FOUND, ICON_UNKNOWN, RENDER_FAILED) dilempar apa adanya: yang pertama menurut urutan board.
- * Temuan: error lalu warning, lalu urutan dokumen (urutan hasil = urutan `boardIds`, bukan urutan selesai).
+ * Render + check boards `boardIds`; boards are measured in parallel in the render pool (AD-18). Render errors (FONT_MISSING,
+ * NOT_FOUND, ICON_UNKNOWN, RENDER_FAILED) are thrown as is: the first in board order.
+ * Findings: errors then warnings, then document order (result order = `boardIds` order, not completion order).
  */
 export async function runCheck(
   render: RenderPort<ResolvedDocument>,
   resolved: ResolvedDocument,
   boardIds: readonly string[],
-  /** Tinggi terukur board `height:'hug'` lain (tabrakan LC-12); ukuran run ini menimpanya. */
+  /** Measured heights of other `height:'hug'` boards (LC-12 collisions); sizes from this run override them. */
   heights: ReadonlyMap<string, number> = new Map(),
-  /** `cap:false` = temuan tanpa batas per aturan (fix_check); default = check biasa. */
+  /** `cap:false` = findings without the per-rule limit (fix_check); default = normal check. */
   opts: { cap?: boolean } = {},
 ): Promise<CheckRun> {
   return runPipeline(render, resolved, boardIds, heights, { ...opts, requireBoards: true });
 }
 
 /**
- * Render semua akar halaman tersentuh (board + node bebas v20) dan jalankan check hanya untuk board. Node bebas
- * tetap diukur supaya execute menolak dokumen yang tidak renderable dan respons bounds memuat geometri mereka.
+ * Render all touched page roots (boards + v20 free nodes) and run the check for boards only. Free nodes
+ * are still measured so execute rejects a document that cannot be rendered and the bounds response carries their geometry.
  */
 export async function runRootChecks(
   render: RenderPort<ResolvedDocument>,

@@ -1,4 +1,4 @@
-// Body dan pembangun op route animasi v17. Murni: validasi bentuk input di sini, validasi dokumen tetap di core.
+// Body and op builders of the v17 animation routes. Pure: input shape is validated here, document validation stays in core.
 import { LakarError, AnimationDirection, AnimationEasing, AnimationFillMode, AnimationPointer, AnimationPresetId, AnimationScroll, AnimationTrigger, KeyframesDef, LayerAnimation, LAYER_ANIMATIONS_MAX } from '@lakar/schema';
 import { z } from 'zod';
 import type { DocOp } from '@lakar/schema';
@@ -33,7 +33,7 @@ export const KeyframesBody = z
     description: Description,
   })
   .strict()
-  .refine((b) => b.set !== undefined || b.rename !== undefined, { message: 'minimal satu aksi: set dan/atau rename' });
+  .refine((b) => b.set !== undefined || b.rename !== undefined, { message: 'at least one action: set and/or rename' });
 export const AnimationBody = z
   .object({
     nodeIds: z.array(z.string().min(1)).min(1).max(100),
@@ -47,12 +47,12 @@ export const AnimationBody = z
 export type KeyframesBody = z.infer<typeof KeyframesBody>;
 export type AnimationBody = z.infer<typeof AnimationBody>;
 
-export const KEYFRAMES_HINT = 'kirim {set:{nama:KeyframesDef|null}, rename:{from,to}, description?} (minimal satu aksi; rename dijalankan sebelum set)';
-export const ANIMATION_HINT = 'kirim {nodeIds:[id…], animations:[…]|null} ATAU {nodeIds:[id…], presetId, timing?}; description opsional';
+export const KEYFRAMES_HINT = 'send {set:{name:KeyframesDef|null}, rename:{from,to}, description?} (at least one action; rename runs before set)';
+export const ANIMATION_HINT = 'send {nodeIds:[id…], animations:[…]|null} OR {nodeIds:[id…], presetId, timing?}; description optional';
 export const ANIMATION_DESCRIPTION = 'Set layer animations';
 export const KEYFRAMES_DESCRIPTION = 'Update animation keyframes';
 
-/** rename dulu lalu patch — urutan deterministik spec. */
+/** rename first then patch — deterministic order from the spec. */
 export function keyframesOps(body: KeyframesBody): { ops: DocOp[]; changed: { set: string[]; deleted: string[]; renamed?: { from: string; to: string } } } {
   const ops: DocOp[] = [];
   const changed: { set: string[]; deleted: string[]; renamed?: { from: string; to: string } } = { set: [], deleted: [] };
@@ -67,12 +67,12 @@ export function keyframesOps(body: KeyframesBody): { ops: DocOp[]; changed: { se
   return { ops, changed };
 }
 
-/** Tepat satu mode replacement; `animations` dan `presetId` bersama/kosong dua-duanya invalid. */
+/** Exactly one replacement mode; `animations` and `presetId` both present or both absent is invalid. */
 export function animationOps(body: AnimationBody): { ops: DocOp[]; updated: string[] } {
   const hasList = body.animations !== undefined;
   const hasPreset = body.presetId !== undefined;
   if (hasList === hasPreset) {
-    throw new LakarError('SCHEMA_INVALID', 'kirim tepat satu mode: animations ATAU presetId', { hint: ANIMATION_HINT });
+    throw new LakarError('SCHEMA_INVALID', 'send exactly one mode: animations OR presetId', { hint: ANIMATION_HINT });
   }
   const value = hasList ? body.animations : [{ presetId: body.presetId, ...(body.timing ?? {}) }];
   return { ops: body.nodeIds.map((id) => ({ op: 'update', id, patch: { animations: value } })), updated: [...body.nodeIds] };

@@ -1,12 +1,12 @@
-// Store aset gambar daemon: `<dataDir>/assets/<sha256>` (tanpa ekstensi). Hanya raster PNG/JPEG/WebP/GIF
-// (dikenali dari magic bytes) yang disajikan; SVG/HTML/lainnya tidak pernah disajikan sebagai aset.
+// Daemon image asset store: `<dataDir>/assets/<sha256>` (no extension). Only PNG/JPEG/WebP/GIF rasters
+// (recognised by magic bytes) are served; SVG/HTML/others are never served as assets.
 import { createHash, randomBytes } from 'node:crypto';
 import { chmod, mkdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { crc32, deflateSync } from 'node:zlib';
 import { ASSET_ID_PATTERN } from '@lakar/schema';
 
-/** MIME raster dari magic bytes, atau undefined. */
+/** Raster MIME from magic bytes, or undefined. */
 export function rasterType(buf: Uint8Array): string | undefined {
   const b = (i: number) => buf[i];
   const ascii = (from: number, to: number) => String.fromCharCode(...buf.subarray(from, to));
@@ -17,7 +17,7 @@ export function rasterType(buf: Uint8Array): string | undefined {
   return undefined;
 }
 
-/** MIME font dari magic bytes (v26, font dokumen), atau undefined. */
+/** Font MIME from magic bytes (v26, document fonts), or undefined. */
 export function fontType(buf: Uint8Array): string | undefined {
   if (buf.length < 12) return undefined;
   const tag = String.fromCharCode(...buf.subarray(0, 4));
@@ -28,10 +28,10 @@ export function fontType(buf: Uint8Array): string | undefined {
   return undefined;
 }
 
-/** MIME aset yang boleh disimpan dan disajikan: gambar raster atau font. */
+/** Asset MIMEs that may be stored and served: raster images or fonts. */
 export const assetType = (buf: Uint8Array): string | undefined => rasterType(buf) ?? fontType(buf);
 
-/** Baca aset `hash` dari store. Hash tidak valid, file tidak ada, atau bukan raster/font → undefined. */
+/** Read asset `hash` from the store. Invalid hash, missing file, or not a raster/font → undefined. */
 export async function readAsset(dataDir: string, hash: string): Promise<{ type: string; body: Buffer } | undefined> {
   if (!ASSET_ID_PATTERN.test(hash)) return undefined;
   const body = await readFile(join(dataDir, 'assets', hash)).catch(() => undefined);
@@ -40,7 +40,7 @@ export async function readAsset(dataDir: string, hash: string): Promise<{ type: 
   return type ? { type, body } : undefined;
 }
 
-/** Tulis file secara atomik (tmp di direktori yang sama + rename), mode default 644. */
+/** Write a file atomically (tmp in the same directory + rename), default mode 644. */
 export async function writeFileAtomic(path: string, data: Uint8Array | string, mode = 0o644): Promise<void> {
   const tmp = `${path}.${randomBytes(4).toString('hex')}.tmp`;
   try {
@@ -54,19 +54,19 @@ export async function writeFileAtomic(path: string, data: Uint8Array | string, m
 }
 
 /**
- * Simpan raster `bytes` ke `<dataDir>/assets/<sha256>` (atomik, mode 644). Bukan raster → Error. sha yang sudah
- * ada tidak ditulis ulang. Mengembalikan sha + MIME.
+ * Store raster `bytes` at `<dataDir>/assets/<sha256>` (atomic, mode 644). Not a raster → Error. An existing sha
+ * is not rewritten. Returns sha + MIME.
  */
 export async function writeAsset(dataDir: string, bytes: Uint8Array): Promise<{ sha: string; mime: string }> {
   const mime = rasterType(bytes);
-  if (!mime) throw new Error('bukan gambar raster PNG/JPEG/WebP/GIF');
+  if (!mime) throw new Error('not a PNG/JPEG/WebP/GIF raster image');
   return storeAsset(dataDir, bytes, mime);
 }
 
-/** Seperti `writeAsset`, untuk berkas font dokumen (v26). */
+/** Like `writeAsset`, for document font files (v26). */
 export async function writeFontAsset(dataDir: string, bytes: Uint8Array): Promise<{ sha: string; mime: string }> {
   const mime = fontType(bytes);
-  if (!mime) throw new Error('bukan berkas font WOFF2/WOFF/TTF/OTF');
+  if (!mime) throw new Error('not a WOFF2/WOFF/TTF/OTF font file');
   return storeAsset(dataDir, bytes, mime);
 }
 
@@ -85,7 +85,7 @@ async function storeAsset(dataDir: string, bytes: Uint8Array, mime: string): Pro
   return { sha, mime };
 }
 
-/** Metadata sidecar aset foto `<dataDir>/assets/meta/<sha>.json`. */
+/** Photo asset sidecar metadata `<dataDir>/assets/meta/<sha>.json`. */
 export type AssetMeta = {
   ref: string;
   provider: string;
@@ -101,20 +101,20 @@ export type AssetMeta = {
   bytes: number;
   mime: string;
   importedAt: string;
-  /** Warna rata-rata foto (placeholder render aset jarak jauh). */
+  /** Average colour of the photo (render placeholder for remote assets). */
   avgColor?: string;
   /**
-   * Aset jarak jauh (Unsplash, hotlink resmi): tanpa byte di `assets/`; `url` = URL gambar dari API (ixid dipertahankan),
-   * disajikan lewat cache render `<dataDir>/cache/remote-images/`.
+   * Remote asset (Unsplash, official hotlink): no bytes in `assets/`; `url` = image URL from the API (ixid kept),
+   * served through the render cache `<dataDir>/cache/remote-images/`.
    */
   remote?: { provider: 'unsplash'; url: string; downloadLocation: string };
-  /** `download_location` yang sudah dipicu, sekali per dokumen. */
+  /** `download_location` already triggered, once per document. */
   downloads?: { docId: string; at: string }[];
-  /** `download_location` yang gagal (pesan tersanitasi, tanpa key). */
+  /** Failed `download_location` (sanitised message, without key). */
   downloadErrors?: { docId: string; at: string; error: string }[];
 };
 
-/** PNG RGB 8-bit `w`×`h` satu warna (placeholder aset jarak jauh saat cache dingin + jaringan gagal). */
+/** Single-colour 8-bit RGB PNG `w`×`h` (remote asset placeholder when the cache is cold + network fails). */
 export function solidPng(w: number, h: number, rgb: readonly [number, number, number]): Buffer {
   const chunk = (type: string, data: Buffer) => {
     const len = Buffer.alloc(4);
@@ -136,16 +136,16 @@ export function solidPng(w: number, h: number, rgb: readonly [number, number, nu
 
 export const assetMetaPath = (dataDir: string, sha: string) => join(dataDir, 'assets', 'meta', `${sha}.json`);
 
-/** Tulis metadata sidecar (atomik). */
+/** Write the sidecar metadata (atomic). */
 export async function writeAssetMeta(dataDir: string, sha: string, meta: AssetMeta): Promise<string> {
-  if (!ASSET_ID_PATTERN.test(sha)) throw new Error('sha aset tidak valid');
+  if (!ASSET_ID_PATTERN.test(sha)) throw new Error('invalid asset sha');
   await mkdir(join(dataDir, 'assets', 'meta'), { recursive: true });
   const path = assetMetaPath(dataDir, sha);
   await writeFileAtomic(path, `${JSON.stringify(meta, null, 2)}\n`);
   return path;
 }
 
-/** Baca metadata sidecar aset, atau undefined (hash tidak valid / tidak ada / rusak). */
+/** Read asset sidecar metadata, or undefined (invalid hash / missing / broken). */
 export async function readAssetMeta(dataDir: string, sha: string): Promise<AssetMeta | undefined> {
   if (!ASSET_ID_PATTERN.test(sha)) return undefined;
   try {
@@ -155,7 +155,7 @@ export async function readAssetMeta(dataDir: string, sha: string): Promise<Asset
   }
 }
 
-/** Ukuran piksel raster dari header (PNG/GIF/JPEG/WebP), atau undefined. */
+/** Raster pixel size from the header (PNG/GIF/JPEG/WebP), or undefined. */
 export function imageSize(buf: Uint8Array): { width: number; height: number } | undefined {
   const type = rasterType(buf);
   const dv = new DataView(buf.buffer, buf.byteOffset, buf.byteLength);
@@ -190,7 +190,7 @@ export function imageSize(buf: Uint8Array): { width: number; height: number } | 
           continue;
         }
         const len = dv.getUint16(i + 2);
-        // SOF0..SOF15 kecuali DHT (C4), JPG (C8), DAC (CC).
+        // SOF0..SOF15 except DHT (C4), JPG (C8), DAC (CC).
         if (marker >= 0xc0 && marker <= 0xcf && marker !== 0xc4 && marker !== 0xc8 && marker !== 0xcc) return ok(dv.getUint16(i + 7), dv.getUint16(i + 5));
         if (marker === 0xda || marker === 0xd9) return undefined;
         i += 2 + len;

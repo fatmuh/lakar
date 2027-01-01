@@ -1,41 +1,41 @@
-// Route `GET /viewer/connections` (halaman Connections viewer + aplikasi desktop): URL lakard yang sebenarnya dan
-// config server MCP stdio untuk harness. Baca-saja; bentuk respons AD-11 `{ok:true,data}`.
+// Route `GET /viewer/connections` (viewer Connections page + desktop app): the real lakard URL and
+// the stdio MCP server config for harnesses. Read-only; response shape AD-11 `{ok:true,data}`.
 import type { FastifyInstance } from 'fastify';
 import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-/** Default entry MCP: tata letak repo `packages/mcp/dist/main.js` (relatif terhadap `packages/daemon/{src,dist}`). */
+/** Default MCP entry: repo layout `packages/mcp/dist/main.js` (relative to `packages/daemon/{src,dist}`). */
 export const DEFAULT_MCP_ENTRY = fileURLToPath(new URL('../../mcp/dist/main.js', import.meta.url));
 
-/** Config server MCP stdio (`mcpServers.lakar` di .mcp.json harness). */
+/** Stdio MCP server config (`mcpServers.lakar` in the harness .mcp.json). */
 export type McpServerConfig = { command: string; args: string[]; env: { LAKAR_URL: string } };
 export type ConnectionsInfo = { url: string; mcp: McpServerConfig | null };
 
 export type ConnectionRoutesOptions = {
   host: string;
-  /** Port config: dipakai bila server belum listen (tes inject). */
+  /** Config port: used when the server is not listening yet (inject tests). */
   port: number;
-  /** Entry MCP dari config (`mcp_entry` / `LAKAR_MCP_ENTRY`); tidak diset → `DEFAULT_MCP_ENTRY`. */
+  /** MCP entry from config (`mcp_entry` / `LAKAR_MCP_ENTRY`); unset → `DEFAULT_MCP_ENTRY`. */
   mcpEntry?: string;
-  /** Runtime Node untuk `command` (default `process.execPath`, runtime daemon ini). */
+  /** Node runtime for `command` (default `process.execPath`, this daemon's runtime). */
   nodePath?: string;
   /**
-   * Runtime Node khusus MCP dari config (`mcp_node` / `LAKAR_MCP_NODE`). Dipakai bila file ada; selain itu
-   * `nodePath`, agar config yang ditampilkan selalu bisa dijalankan.
+   * Node runtime just for MCP from config (`mcp_node` / `LAKAR_MCP_NODE`). Used when the file exists; otherwise
+   * `nodePath`, so the displayed config can always run.
    */
   mcpNode?: string;
-  /** Hook tes. */
+  /** Test hook. */
   exists?: (path: string) => boolean;
 };
 
-/** Path absolut entry MCP bila file ada, selain itu null. */
+/** Absolute path of the MCP entry when the file exists, otherwise null. */
 export function resolveMcpEntry(configured: string | undefined, exists: (path: string) => boolean = existsSync): string | null {
   const entry = resolve(configured || DEFAULT_MCP_ENTRY);
   return exists(entry) ? entry : null;
 }
 
-/** Runtime Node untuk `command`: `mcp_node` bila diset dan ada, selain itu runtime daemon. */
+/** Node runtime for `command`: `mcp_node` when set and present, otherwise the daemon runtime. */
 export function resolveMcpNode(configured: string | undefined, fallback: string, exists: (path: string) => boolean = existsSync): string {
   if (!configured) return fallback;
   const node = resolve(configured);
