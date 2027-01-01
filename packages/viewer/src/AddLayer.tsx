@@ -1,5 +1,5 @@
-// Layer manual (aplikasi 4): menu "+" di header Layers (desain "Add Layer Menu") dan toast gagal execute. Pemilih
-// ikon ada di IconPicker.tsx. Sisipan sendiri dijalankan Viewer lewat api.execute.
+// Manual layers (app 4): "+" menu in the Layers header ("Add Layer Menu" design) and the failed execute toast. The icon
+// picker is in IconPicker.tsx. The insert itself is run by Viewer through api.execute.
 import { useEffect, useState } from 'react';
 import { shortcutLabel } from './Canvas';
 import { INSERT_KINDS, type InsertKind } from './codegen';
@@ -10,14 +10,14 @@ const MENU_ICON: Record<InsertKind, IconName> = { frame: 'frame', rect: 'square'
 
 type ImportActions = { /** Diberikan → "Import page from URL…" (epic adopsi open-pencil story 8). */ onImportUrl?: (() => void) | undefined; /** Diberikan → "Capture from your browser…" (spec-browser-capture). */ onCapture?: (() => void) | undefined };
 
-/** Item impor, sama di menu "+" dan tombol Import. */
+/** Import items, the same in the "+" menu and the Import button. */
 function importItems({ onImportUrl, onCapture }: ImportActions, close: () => void): Item[] {
   const item = (label: string, icon: IconName, go: (() => void) | undefined): Item[] =>
     go ? [{ label, icon, run: () => { close(); go(); } }] : [];
   return [...item('Import page from URL…', 'link', onImportUrl), ...item('Capture from your browser…', 'globe', onCapture)];
 }
 
-/** Tombol Import di kanan atas kanvas, di sebelah Export. */
+/** Import button at the canvas top right, beside Export. */
 export function ImportButton({ disabled, disabledReason, ...actions }: { disabled: boolean; disabledReason: string } & ImportActions) {
   const [at, setAt] = useState<{ x: number; y: number } | undefined>(undefined);
   return (
@@ -42,7 +42,7 @@ export function ImportButton({ disabled, disabledReason, ...actions }: { disable
   );
 }
 
-/** Tombol "+" header Layers + menu Add layer. Tanpa board (`hasBoard` false) hanya Frame (board baru) yang aktif. */
+/** Layers header "+" button + Add layer menu. Without a board (`hasBoard` false) only Frame (new board) is active. */
 export function AddLayerButton({ disabled, disabledReason, hasBoard, onPick, onImportUrl, onCapture, onShowApp }: { disabled: boolean; disabledReason: string; hasBoard: boolean; onPick: (kind: InsertKind) => void; /** Diberikan → item "Show running app…" (spec-app-preview). */ onShowApp?: (() => void) | undefined } & ImportActions) {
   const [at, setAt] = useState<{ x: number; y: number } | undefined>(undefined);
   const items: Item[] = INSERT_KINDS.map(({ kind, label }) => {
@@ -93,16 +93,16 @@ export function AddLayerButton({ disabled, disabledReason, hasBoard, onPick, onI
   );
 }
 
-/** Isi toast: kesalahan, info (mis. "Deleted …" dengan Undo), atau proses berjalan (tanpa tutup otomatis). */
-/** `duration` (ms, opsional): menimpa lama tampil bawaan; 0 = bertahan sampai ditutup (desain o5ewg: copy gagal). */
+/** Toast content: error, info (e.g. "Deleted …" with Undo), or a running process (no auto close). */
+/** `duration` (ms, optional): overrides the default display time; 0 = stays until closed (design o5ewg: copy failure). */
 export type ToastState = { message: string; kind: 'error' | 'info' | 'busy'; action?: { label: string; run: () => void }; duration?: number };
 
-/** Lama toast tampil: `duration` bila ada, selain itu 6 detik, atau 12 detik bila punya aksi (Undo) supaya sempat diklik. */
+/** Toast display time: `duration` if given, otherwise 6 seconds, or 12 seconds with an action (Undo) so it can be clicked. */
 export const toastDuration = (toast: ToastState): number => toast.duration ?? (toast.action ? 12000 : 6000);
 
 /**
- * Toast di bawah kanvas. error/info hilang sendiri (lihat `toastDuration`); hitungan berhenti selama kursor di atas
- * toast. `busy` bertahan sampai diganti.
+ * Toast under the canvas. error/info disappear on their own (see `toastDuration`); the countdown stops while the cursor is over
+ * the toast. `busy` stays until replaced.
  */
 export function Toast({ toast, onClose }: { toast: ToastState; onClose: () => void }) {
   const { message, kind, action } = toast;

@@ -1,7 +1,7 @@
-// Dialog Export code (epic kode story 5, desain 09 "Export code" lK7Y5/tC8HF React + Tailwind, u7OIu/GlSzh React +
-// CSS): target, opsi, daftar file, pratinjau berwarna, Copy file, Download .zip. Kode dihasilkan langsung di viewer
-// dengan @lakar/codegen (AD-16/AD-17) dari dokumen terkini; glyph ikon dari GET /viewer/render-deps (katalog yang sama
-// dengan daemon), jadi berkasnya identik dengan tool MCP `export_code`.
+// Export code dialog (code epic story 5, design 09 "Export code" lK7Y5/tC8HF React + Tailwind, u7OIu/GlSzh React +
+// CSS): target, options, file list, highlighted preview, Copy file, Download .zip. Code is generated right in the viewer
+// with @lakar/codegen (AD-16/AD-17) from the current document; icon glyphs from GET /viewer/render-deps (the same catalog
+// as the daemon), so the files are identical to the MCP `export_code` tool.
 import { memo, useEffect, useMemo, useState } from 'react';
 import type { IconGlyph, LakarDocument } from '@lakar/schema';
 import { api, errorText } from './api';
@@ -14,10 +14,10 @@ import { Modal } from './NewFileDialog';
 import { zipFiles } from './zip';
 import type { CodegenWarning } from '@lakar/codegen';
 
-/** Batas kunci render-deps per permintaan (RENDER_DEPS_MAX daemon). */
+/** Limit of render-deps keys per request (daemon RENDER_DEPS_MAX). */
 const DEPS_CHUNK = 256;
 
-/** Glyph dari daemon; gagal (offline) → tanpa glyph, codegen menulis warning `icon-glyph-missing` (ekspor tetap jalan). */
+/** Glyphs from the daemon; failure (offline) → no glyphs, codegen writes an `icon-glyph-missing` warning (export still works). */
 async function fetchGlyphs(keys: string[]): Promise<IconGlyph[]> {
   const out: IconGlyph[] = [];
   try {
@@ -43,7 +43,7 @@ const OPTIONS: { key: 'components' | 'tokens' | 'typescript'; title: string; sub
   { key: 'typescript', title: 'TypeScript', sub: 'Typed props for text, boolean and enum' },
 ];
 
-/** Baris kode bernomor dan berwarna. */
+/** Numbered and highlighted code lines. */
 export const CodeLines = memo(function CodeLines({ lines }: { lines: readonly Tok[][] }) {
   return lines.map((toks, i) => (
     <div key={i} className="code-line">
@@ -71,7 +71,7 @@ export function CodeExportDialog({ doc, nodeId, initialTarget, onClose }: { doc:
   const [note, setNote] = useState<string | undefined>(undefined);
   const node = findStoredNode(doc, nodeId);
 
-  // Ekspor ulang tiap rev atau opsi berubah; file aktif dipertahankan bila masih ada (nama .tsx ↔ .jsx diikuti).
+  // Re-export on every rev or option change; the active file is kept when still there (.tsx ↔ .jsx name follows).
   useEffect(() => {
     let live = true;
     exportCode(doc, nodeId, settings, fetchGlyphs).then(

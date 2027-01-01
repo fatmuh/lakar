@@ -1,5 +1,5 @@
-// Bundel satu skrip ekstensi Lakar Capture (`extension/src/<entry>.ts`) menjadi satu file IIFE. Dipakai pembangun
-// (`build-extension.mjs`) dan tes (`tests/capture-extension.test.ts`).
+// Bundle one Lakar Capture extension script (`extension/src/<entry>.ts`) into one IIFE file. Used by the builder
+// (`build-extension.mjs`) and tests (`tests/capture-extension.test.ts`).
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { SNAPSHOT_FN } from '@lakar/codegen/html-snapshot';
@@ -7,7 +7,7 @@ import { build } from 'vite';
 
 export const EXTENSION_DIR = fileURLToPath(new URL('../extension', import.meta.url));
 
-// CSP ekstensi melarang `eval`, jadi skrip snapshot (string) ditulis sebagai modul.
+// The extension CSP forbids `eval`, so the snapshot script (a string) is written as a module.
 const snapshot = { name: 'lakar-snapshot', resolveId: (id) => (id === 'virtual:snapshot' ? '\0snapshot' : undefined), load: (id) => (id === '\0snapshot' ? `export default ${SNAPSHOT_FN};` : undefined) };
 
 /** @param {'background' | 'content' | 'options' | 'page'} entry @param {string} outDir */
@@ -23,7 +23,7 @@ export async function bundleEntry(entry, outDir) {
       emptyOutDir: false,
       target: 'chrome110',
       sourcemap: false,
-      // Ekstensi bisa diperiksa pengguna sebelum dipasang; ukurannya kecil.
+      // Users can inspect the extension before installing; it is small.
       minify: false,
       lib: { entry: join(EXTENSION_DIR, 'src', `${entry}.ts`), formats: ['iife'], name: 'LakarCapture', fileName: () => (entry === 'page' ? 'page-capture.js' : `${entry}.js`) },
     },

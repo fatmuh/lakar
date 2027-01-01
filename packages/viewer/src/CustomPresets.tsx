@@ -1,7 +1,7 @@
-// Grup CUSTOM di strip frame-presets (spec-design-batch item 5, desain ui-polish-batch.pen c5NBC): ukuran tersimpan
-// (localStorage viewer, terbaru dulu, × menghapus tanpa konfirmasi + toast Undo) dan baris "Custom…" yang membuka
-// dialog kecil W/H di atas strip. Add frame menyisipkan board seperti preset lain (codegen.insertBoardPlaced, op add);
-// "Save to presets" mati = sisip sekali tanpa disimpan.
+// CUSTOM group in the frame presets strip (spec-design-batch item 5, design ui-polish-batch.pen c5NBC): saved sizes
+// (viewer localStorage, newest first, × deletes without confirmation + Undo toast) and a "Custom…" row that opens
+// a small W/H dialog over the strip. Add frame inserts a board like other presets (codegen.insertBoardPlaced, add op);
+// "Save to presets" off = insert once without saving.
 import { useEffect, useRef, useState } from 'react';
 import type { ToastState } from './AddLayer';
 import {
@@ -22,10 +22,10 @@ import {
 } from './devicePresets';
 import { Icon } from './icons';
 
-/** Ukuran awal dialog: ukuran kustom terakhir, atau 1080 × 1920. */
+/** Initial dialog size: the last custom size, or 1080 × 1920. */
 const FALLBACK = { width: 1080, height: 1920 };
 
-/** Kolom angka W/H: ↑/↓ ±1, Shift ±10 (dijepit 1–10000). */
+/** W/H number field: ↑/↓ ±1, Shift ±10 (clamped 1–10000). */
 function SizeField({ label, value, onChange, invalid, autoFocus }: { label: 'W' | 'H'; value: string; onChange: (v: string) => void; invalid: boolean; autoFocus?: boolean }) {
   const ref = useRef<HTMLInputElement>(null);
   useEffect(() => {
@@ -133,7 +133,7 @@ export function CustomSizeDialog({ initial, onAdd, onClose }: { initial: CustomP
   );
 }
 
-/** Daftar ukuran kustom tersimpan + penulisnya (localStorage), dibagi grup strip dan dialog. */
+/** Saved custom size list + its writer (localStorage), shared by the strip group and dialog. */
 export function useCustomPresets(): { list: CustomPreset[]; commit: (next: CustomPreset[]) => void } {
   const [list, setList] = useState<CustomPreset[]>(() => loadCustomPresets());
   const commit = (next: CustomPreset[]) => {
@@ -144,8 +144,8 @@ export function useCustomPresets(): { list: CustomPreset[]; commit: (next: Custo
 }
 
 /**
- * Grup CUSTOM strip frame-presets: ukuran tersimpan (terbaru dulu) + baris "Custom…" (selalu terakhir, membuka dialog
- * lewat `onOpen`). × menghapus tanpa konfirmasi; `onToast` (opsional) menampilkan "Removed <nama>" dengan Undo.
+ * Frame presets strip CUSTOM group: saved sizes (newest first) + a "Custom…" row (always last, opens the dialog
+ * through `onOpen`). × deletes without confirmation; `onToast` (optional) shows "Removed <name>" with Undo.
  */
 export function CustomPresetGroup({
   list,
@@ -199,7 +199,7 @@ export function CustomPresetGroup({
   );
 }
 
-/** Tambah dari dialog: simpan (bila dicentang) lalu sisipkan. */
+/** Add from the dialog: save (if checked), then insert. */
 export function addFromDialog(list: readonly CustomPreset[], commit: (next: CustomPreset[]) => void, p: CustomPreset, save: boolean, onPick: (p: DevicePreset) => void): void {
   if (save) commit(addCustomPreset(list, p));
   onPick(customDevicePreset(p));

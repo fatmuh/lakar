@@ -1,6 +1,6 @@
-// Aplikasi berjalan di canvas (spec-app-preview): isi bingkai prototype ber-`url`, izin memuat per origin di perangkat
-// ini, dan dialog alamatnya. Bingkai (judul, geser, ukuran, main) milik CodePrototypeLayer. Aplikasinya dimuat lewat
-// halaman wadah lakard (`/viewer/app-frame`), satu-satunya halaman yang boleh dibingkai viewer.
+// Running app on the canvas (spec-app-preview): frame content of a `url` prototype, per-origin load permission on this
+// device, and its address dialog. The frame (title, move, size, play) belongs to CodePrototypeLayer. The app is loaded through
+// the lakard wrapper page (`/viewer/app-frame`), the only page the viewer may frame.
 import { useCallback, useEffect, useState, useSyncExternalStore, type FormEvent, type ReactNode, type Ref } from 'react';
 import { CODE_PROTOTYPE_NAME_MAX } from '@lakar/schema';
 import { api, ApiError } from './api';
@@ -10,10 +10,10 @@ import { isWebHost } from './host';
 import { Modal } from './NewFileDialog';
 
 export const APP_FRAME_URL = '/viewer/app-frame';
-/** Jeda mencoba lagi alamat yang belum hidup. */
+/** Delay before retrying an address that is not up yet. */
 export const RETRY_MS = 3000;
 const ALLOWED_KEY = 'lakar.viewer.appOrigins';
-/** Port lakard yang biasa; aplikasi desktop memakai port lain bila ini terpakai. */
+/** The usual lakard port; the desktop app uses another port when this one is taken. */
 const DEFAULT_PORT = '7466';
 const HINT_KEY = 'lakar.viewer.appConnectHint';
 
@@ -22,16 +22,16 @@ export const APP_SIZES = [
   { id: 'phone', label: 'Phone', width: 390, height: 844 },
 ] as const;
 
-/** Alamat dev server: localhost, IP, dan `.local`. Selain itu situs online, jadi https. */
+/** Dev server address: localhost, IP, and `.local`. Otherwise an online site, so https. */
 const LOCAL = /^(?:localhost|\d+\.\d+\.\d+\.\d+|\[[0-9a-f:.]+\]|[^/:]+\.local(?:host)?)(?=[:/?#]|$)/i;
-/** Alamat ketikan pengguna → URL http(s); `3000` dan `localhost:3000` diterima. Tidak sah → undefined. */
+/** User typed address → http(s) URL; `3000` and `localhost:3000` are accepted. Invalid → undefined. */
 export function normalizeAppUrl(raw: string): string | undefined {
   let s = raw.trim();
   if (/^:?\d{2,5}(?=[/?#]|$)/.test(s)) s = `localhost:${s.replace(/^:/, '')}`;
   if (!/^[a-z][a-z0-9+.-]*:\/\//i.test(s)) s = `${LOCAL.test(s) ? 'http' : 'https'}://${s}`;
   try {
     const u = new URL(s);
-    // Dev server mencetak 0.0.0.0 (semua antarmuka); browser tidak bisa membukanya di semua OS.
+    // Dev servers print 0.0.0.0 (all interfaces); browsers cannot open it on every OS.
     if (u.hostname === '0.0.0.0') u.hostname = 'localhost';
     const host = u.hostname;
     if (!/^https?:$/.test(u.protocol) || u.username || u.password || !(host.includes('.') || host.includes(':') || host === 'localhost')) return undefined;
@@ -42,10 +42,10 @@ export function normalizeAppUrl(raw: string): string | undefined {
 }
 
 export const appHost = (url: string): string => new URL(url).host;
-/** Nama bawaan bingkai. */
+/** Default frame name. */
 export const appName = (url: string): string => appHost(url).slice(0, CODE_PROTOTYPE_NAME_MAX);
 
-/** Alamat Lakar sendiri: memuatnya memberi halaman itu akses penuh ke aplikasi ini. */
+/** Lakar's own address: loading it would give that page full access to this app. */
 function isOwn(url: string): boolean {
   const u = new URL(url);
   return u.host === location.host || (['localhost', '127.0.0.1', '[::1]'].includes(u.hostname) && u.port === location.port);
@@ -68,7 +68,7 @@ const parseOrigins = (raw: string): string[] => {
     return [];
   }
 };
-/** Izinkan origin `url` dimuat di perangkat ini. */
+/** Allow origin `url` to load on this device. */
 export function allowApp(url: string): void {
   session = [...new Set([...parseOrigins(allowedOrigins()), new URL(url).origin])];
   try {
@@ -91,7 +91,7 @@ function hintShown(): boolean {
     return !hintDismissed;
   }
 }
-/** Ajakan memasang skrip sambungan; sekali ditutup tidak muncul lagi (menunya tetap ada). */
+/** Prompt to install the connection script; once dismissed it does not return (the menu item stays). */
 export const useConnectHint = (): boolean => useSyncExternalStore(subscribe, hintShown);
 export function dismissConnectHint(): void {
   hintDismissed = true;
@@ -103,10 +103,10 @@ export function dismissConnectHint(): void {
   for (const f of listeners) f();
 }
 
-/** Skrip sambungan (spec-app-bridge) untuk dipasang di aplikasi; disajikan lakard di alamat viewer ini. */
+/** The connection script (spec-app-bridge) to install in the app; served by lakard at this viewer address. */
 export const bridgeTag = (): string => `<script src="${location.origin}/viewer/app-bridge.js"></script>`;
 
-/** Prompt untuk agen: pasang skrip sambungan di project aplikasi. */
+/** Prompt for the agent: install the connection script in the app's project. */
 export const connectAppPrompt = (url: string): string =>
   [
     `Connect the app at ${url} to Lakar, so comments can point at its elements and its errors show up next to the design.`,
@@ -125,7 +125,7 @@ export function openInBrowser(url: string): void {
 
 export type AppState = { kind: 'ask' | 'checking' | 'ok' | 'down' | 'unsupported' | 'own' | 'error' } | { kind: 'blocked'; header: string };
 
-/** Status alamat: tidak ada request sebelum diizinkan; `down` dan `error` dicoba lagi sendiri. `attempt` berubah = periksa ulang. */
+/** Address status: no request before permission; `down` and `error` are retried on their own. `attempt` changed = check again. */
 export function useAppState(url: string | undefined, enabled: boolean, attempt: number, supported = true): { state: AppState; retry: () => void } {
   const raw = useSyncExternalStore(subscribe, allowedOrigins);
   const fixed: AppState['kind'] | undefined =
@@ -147,7 +147,7 @@ export function useAppState(url: string | undefined, enabled: boolean, attempt: 
   const waiting = fixed === undefined && enabled && (state.kind === 'down' || state.kind === 'error');
   useEffect(() => {
     if (!waiting) return;
-    // Percobaan berikutnya dijadwalkan sesudah yang sebelumnya dijawab (`state` baru), jadi server lambat tetap terbaca.
+    // The next attempt is scheduled after the previous one is answered (new `state`), so a slow server is still read.
     const t = setInterval(() => {
       if (document.visibilityState === 'hidden') return;
       clearInterval(t);
@@ -159,7 +159,7 @@ export function useAppState(url: string | undefined, enabled: boolean, attempt: 
   return { state: fixed === undefined ? state : { kind: fixed as Exclude<AppState['kind'], 'blocked'> }, retry };
 }
 
-/** Isi bingkai: aplikasinya, atau penjelasan kenapa belum tampil. */
+/** Frame content: the app, or an explanation of why it is not showing yet. */
 export function AppScreen({ url, name, state, retry, frameKey, frameRef, playing, onLoad, style, size }: {
   url: string;
   name: string;
@@ -170,7 +170,7 @@ export function AppScreen({ url, name, state, retry, frameKey, frameRef, playing
   playing: boolean;
   onLoad: () => void;
   style: { width: number; height: number; transform: string };
-  /** Ukuran bingkai di layar (px): yang kecil tanpa penjelasan panjang, yang sempit tanpa tombol. */
+  /** Frame size on screen (px): small ones without a long explanation, narrow ones without buttons. */
   size: { w: number; h: number };
 }) {
   if (state.kind === 'ok') {
@@ -218,7 +218,7 @@ export function AppScreen({ url, name, state, retry, frameKey, frameRef, playing
   );
 }
 
-/** Dialog alamat aplikasi: menambah (dengan ukuran layar) atau mengganti alamat (`initial`). */
+/** App address dialog: add (with screen size) or change the address (`initial`). */
 export function AppPreviewDialog({ initial, onSubmit, onClose }: {
   initial?: string | undefined;
   onSubmit: (app: { url: string; width: number; height: number }) => void;
@@ -282,7 +282,7 @@ export function AppPreviewDialog({ initial, onSubmit, onClose }: {
   );
 }
 
-/** Petunjuk memasang skrip sambungan di aplikasi (spec-app-bridge). */
+/** Instructions for installing the connection script in the app (spec-app-bridge). */
 export function ConnectAppDialog({ url, onClose }: { url: string; onClose: () => void }) {
   const [copied, setCopied] = useState<'prompt' | 'line' | 'failed' | undefined>(undefined);
   const copy = (what: 'prompt' | 'line', text: string) =>

@@ -1,6 +1,6 @@
-// Dialog Share kolaborasi live (tombol Share ala Figma): file lokal → room `@lakar/sync` lewat `POST /viewer/rooms/create`,
-// lalu link undangan dengan akses "can edit" (token edit) atau "can view" (viewToken). Room yang sudah digabung → link
-// dari `GET /viewer/rooms/:slug/share`. Tab "Snapshot link" berpindah ke dialog share snapshot read-only (ShareDialog).
+// Live collaboration Share dialog (Figma-style Share button): local file → `@lakar/sync` room through `POST /viewer/rooms/create`,
+// then an invite link with "can edit" (edit token) or "can view" (viewToken) access. A room already joined → link
+// from `GET /viewer/rooms/:slug/share`. The "Snapshot link" tab switches to the read-only snapshot share dialog (ShareDialog).
 import { useEffect, useRef, useState, type ReactElement } from 'react';
 import { api, ApiError, errorText, type RoomShare } from './api';
 import { useDocName, useDocTeam } from './docNames';
@@ -11,13 +11,13 @@ import { Select } from './Select';
 
 export type ShareTab = 'collab' | 'snapshot';
 export type LinkAccess = 'edit' | 'view';
-/** Satu orang di room untuk daftar "People with access" (diri sendiri + peer). */
+/** One person in the room for the "People with access" list (self + peers). */
 export type SharePerson = { key: string; name: string; access: LinkAccess; kind: 'human' | 'agent'; color?: string; self?: boolean };
 
-/** Key sessionStorage: slug room yang dialog Share-nya dibuka lagi sesudah file dipindah ke room (Viewer baru). */
+/** sessionStorage key: room slug whose Share dialog is reopened after the file moved into a room (new Viewer). */
 export const REOPEN_SHARE_KEY = 'lakar.viewer.reopenShare';
 
-/** Tab atas dialog Share: kolaborasi live atau snapshot read-only. */
+/** Top tabs of the Share dialog: live collaboration or read-only snapshot. */
 export function ShareTabs({ tab, onChange }: { tab: ShareTab; onChange: (t: ShareTab) => void }): ReactElement {
   return (
     <div className="share-tabs" role="tablist" aria-label="Share options">
@@ -31,13 +31,13 @@ export function ShareTabs({ tab, onChange }: { tab: ShareTab; onChange: (t: Shar
   );
 }
 
-/** Teks pilihan akses link. */
+/** Link access option texts. */
 const ACCESS_TEXT: Record<LinkAccess, { label: string; desc: string }> = {
   edit: { label: 'can edit', desc: 'Edit layers, comment, and see everyone live.' },
   view: { label: 'can view', desc: 'See the file and everyone live, without editing.' },
 };
 
-/** Error kredensial (pola share snapshot): 401/UNAUTHORIZED, atau EXPORT_FAILED dengan hint "sign in". */
+/** Credential error (snapshot share pattern): 401/UNAUTHORIZED, or EXPORT_FAILED with a "sign in" hint. */
 function needsSignIn(e: unknown): boolean {
   if (!(e instanceof ApiError)) return false;
   if (e.status === 401 || e.code === 'UNAUTHORIZED') return true;
@@ -52,12 +52,12 @@ export function CollabShareDialog({
   onTab,
   onClose,
 }: {
-  /** Akses link yang dipilih saat dialog dibuka (dipertahankan sesudah file dipindah ke room). */
+  /** Link access chosen when the dialog opened (kept after the file moves into a room). */
   initialAccess?: LinkAccess;
   slug: string;
-  /** Dokumen ini room yang sedang digabung (link sudah ada); false = file lokal yang bisa dipindah ke room. */
+  /** This document is a joined room (the link exists); false = a local file that can be moved into a room. */
   isRoom: boolean;
-  /** Orang di room (diri sendiri dulu); kosong untuk file lokal. */
+  /** People in the room (self first); empty for a local file. */
   people: readonly SharePerson[];
   onTab: (t: ShareTab) => void;
   onClose: () => void;
@@ -80,7 +80,7 @@ export function CollabShareDialog({
       (s) => {
         if (!alive) return;
         setShare(s);
-        // Peserta view-only hanya bisa membagikan link view.
+        // View-only participants can only share view links.
         setAccess((a) => (a === 'view' ? (s.viewToken ? 'view' : 'edit') : s.editToken ? 'edit' : 'view'));
         setPhase('ready');
       },
@@ -100,11 +100,11 @@ export function CollabShareDialog({
     setError(undefined);
     try {
       const s = await api.createRoom(slug);
-      // Room tampil sebagai dokumen baru: buka di sana dan tampilkan dialog ini lagi dengan link-nya.
+      // The room appears as a new document: open it there and show this dialog again with its link.
       try {
         sessionStorage.setItem(REOPEN_SHARE_KEY, `${s.slug}\n${access}`);
       } catch {
-        // penyimpanan sesi tidak tersedia: dialog tidak dibuka ulang otomatis
+        // session storage unavailable: the dialog is not reopened automatically
       }
       location.hash = docHash(s.slug);
     } catch (e) {
@@ -114,7 +114,7 @@ export function CollabShareDialog({
   };
 
   const token = share ? (access === 'edit' ? share.editToken : share.viewToken) : undefined;
-  // Nama tampilan file room → segmen path kosmetik link web (`/r/My-Landing-Page#t=…`).
+  // Room file display name → cosmetic path segment of the web link (`/r/My-Landing-Page#t=…`).
   const docName = useDocName(share?.slug ?? slug);
   const link = share && token ? joinLink(share.server, token, docName) : undefined;
   const docTeam = useDocTeam(slug);
@@ -166,7 +166,7 @@ export function CollabShareDialog({
           <Icon name="x" size={16} />
         </button>
       </div>
-      {/* File tim hanya untuk anggota: tidak ada link snapshot publik. */}
+      {/* Team files are for members only: no public snapshot link. */}
       {!team && <ShareTabs tab="collab" onChange={onTab} />}
       {error && (
         <div className="modal-error" role="alert">
@@ -218,7 +218,7 @@ export function CollabShareDialog({
       ) : share ? (
         <>
           {team ? (
-            // File tim: akses dari keanggotaan, jadi tidak ada link yang bisa diteruskan ke orang luar.
+            // Team file: access comes from membership, so there is no link to pass to outsiders.
             <div className="collab-intro">
               <span className="collab-intro-icon">
                 <Icon name="users" size={18} />

@@ -3,17 +3,17 @@ import { createPortal } from 'react-dom';
 import { Icon } from './icons';
 
 /**
- * Color picker kustom (paritas Figma): popover di SEBELAH KIRI sidebar kanan (tidak menutupi kontrol panel), area
- * saturasi/kecerahan, slider hue + alpha, hex + persen alpha, dan pipet bila browser mendukung. Warna di-commit tiap
- * gerakan selesai (lepas pointer / pointer keluar dari picker / hex dikonfirmasi), jadi layer sudah berubah begitu
- * mouse meninggalkan picker; menutup picker tidak diperlukan.
+ * Custom color picker (Figma parity): a popover LEFT of the right sidebar (not covering panel controls),
+ * saturation/brightness area, hue + alpha sliders, hex + alpha percent, and an eyedropper when the browser supports it. The color commits after
+ * each gesture (pointer release / pointer leaving the picker / hex confirmed), so the layer has already changed once
+ * the mouse leaves the picker; closing the picker is not needed.
  */
 
 type Hsva = { h: number; s: number; v: number; a: number };
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 
-/** `#RGB/#RRGGBB/#RRGGBBAA` → HSVA (h 0–360, s/v/a 0–1); bukan hex → abu-abu. */
+/** `#RGB/#RRGGBB/#RRGGBBAA` → HSVA (h 0–360, s/v/a 0–1); not hex → grey. */
 export function hexToHsva(hex: string | undefined): Hsva {
   const m = /^#?([0-9a-f]{3}|[0-9a-f]{6}|[0-9a-f]{8})$/i.exec(hex?.trim() ?? '');
   if (!m) return { h: 0, s: 0, v: 0.85, a: 1 };
@@ -29,7 +29,7 @@ export function hexToHsva(hex: string | undefined): Hsva {
   return { h: (h * 60 + 360) % 360, s: max ? d / max : 0, v: max, a };
 }
 
-/** HSVA → `#RRGGBB` (alpha penuh) atau `#RRGGBBAA`, huruf besar. */
+/** HSVA → `#RRGGBB` (full alpha) or `#RRGGBBAA`, uppercase. */
 export function hsvaToHex({ h, s, v, a }: Hsva): string {
   const f = (n: number) => {
     const k = (n + h / 60) % 6;
@@ -42,10 +42,10 @@ export function hsvaToHex({ h, s, v, a }: Hsva): string {
 
 const WIDTH = 240;
 
-/** Warna yang dipakai di halaman (Figma "On this page"); disediakan DesignPanel, kosong = bagian disembunyikan. */
+/** Colors used on the page (Figma "On this page"); provided by DesignPanel, empty = section hidden. */
 export const DocColorsContext = createContext<readonly string[]>([]);
 
-/** Posisi popover: kiri sidebar kanan (atau kiri anchor), sejajar atas anchor, dijepit ke viewport. */
+/** Popover position: left of the right sidebar (or left of the anchor), aligned with the anchor top, clamped to the viewport. */
 function placeLeft(anchor: HTMLElement, height: number): { left: number; top: number } {
   const panel = anchor.closest<HTMLElement>('.panel-body, .bottom-sheet, aside') ?? anchor;
   const pr = panel.getBoundingClientRect();
@@ -56,7 +56,7 @@ function placeLeft(anchor: HTMLElement, height: number): { left: number; top: nu
   return { left, top };
 }
 
-/** Area 2D/1D yang di-drag: nilai 0–1 per sumbu dari posisi pointer; `onEnd` saat pointer dilepas. */
+/** Draggable 2D/1D area: 0–1 value per axis from the pointer position; `onEnd` on pointer release. */
 function useDrag(onMove: (x: number, y: number) => void, onEnd: () => void) {
   const live = useRef({ onMove, onEnd });
   live.current = { onMove, onEnd };
@@ -84,8 +84,8 @@ function useDrag(onMove: (x: number, y: number) => void, onEnd: () => void) {
 }
 
 /**
- * Panel mengambang di kiri sidebar kanan (cangkang color picker dan editor paint): judul + tutup, klik luar (selain
- * anchor) atau Escape menutup. `onDismiss` dipanggil sebelum menutup (commit yang tertunda).
+ * Floating panel left of the right sidebar (shell of the color picker and paint editor): title + close, a click outside (other than
+ * the anchor) or Escape closes. `onDismiss` is called before closing (pending commit).
  */
 export function FloatingPanel({ anchor, label, onClose, children, className }: { anchor: HTMLElement; label: string; onClose: () => void; children: ReactNode; className?: string }) {
   const ref = useRef<HTMLDivElement>(null);
@@ -99,14 +99,14 @@ export function FloatingPanel({ anchor, label, onClose, children, className }: {
   useEffect(() => {
     const down = (e: PointerEvent) => {
       const t = e.target as Node;
-      // Popover lain milik panel ini (token picker, menu) tidak menutupnya.
+      // Other popovers of this panel (token picker, menu) do not close it.
       if (ref.current?.contains(t) || anchor.contains(t) || (t instanceof Element && t.closest('.token-picker, [role="menu"], [role="listbox"]'))) return;
       closeRef.current();
     };
     const key = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return;
       e.stopPropagation();
-      // Blur dulu: input yang sedang fokus meng-commit nilainya sebelum panel dilepas.
+      // Blur first: the focused input commits its value before the panel is released.
       (document.activeElement as HTMLElement | null)?.blur?.();
       closeRef.current();
       anchor.focus?.();
@@ -133,8 +133,8 @@ export function FloatingPanel({ anchor, label, onClose, children, className }: {
 }
 
 /**
- * Isi color picker: area saturasi/kecerahan, hue, alpha, pipet, hex + persen. Commit tiap gerakan selesai, hex
- * dikonfirmasi, atau pointer keluar dari area picker (warna sudah berubah tanpa menutup picker).
+ * Color picker content: saturation/brightness area, hue, alpha, eyedropper, hex + percent. Commits after each gesture, hex
+ * confirmation, or pointer leaving the picker area (the color has changed without closing the picker).
  */
 export function ColorPickerBody({ value, onChange }: { value: string | undefined; onChange: (hex: string) => void }) {
   const [hsva, setHsva] = useState<Hsva>(() => hexToHsva(value));
@@ -150,7 +150,7 @@ export function ColorPickerBody({ value, onChange }: { value: string | undefined
     committed.current = latest.current;
     onChangeRef.current(latest.current);
   };
-  // Unmount (picker ditutup) dengan perubahan tertunda: tetap di-commit.
+  // Unmount (picker closed) with a pending change: still committed.
   const commitRef = useRef(commit);
   commitRef.current = commit;
   useEffect(() => () => commitRef.current(), []);
@@ -176,7 +176,7 @@ export function ColorPickerBody({ value, onChange }: { value: string | undefined
     }
     const parsed = hexToHsva(`#${m[1]}`);
     const next = withAlpha ? parsed : { ...parsed, a: hsva.a };
-    // Dihitung langsung (bukan updater): commit di bawah membaca nilai baru.
+    // Computed directly (not an updater): the commit below reads the new value.
     latest.current = hsvaToHex(next);
     setHsva(next);
     setHexText(hsvaToHex({ ...next, a: 1 }).slice(1));
