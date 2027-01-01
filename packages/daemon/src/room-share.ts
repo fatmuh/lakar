@@ -51,7 +51,7 @@ export function syncBase(env: NodeJS.ProcessEnv): string | undefined {
 export type SyncCallOptions = { session?: SessionStore; activity?: ActivityBus; env?: NodeJS.ProcessEnv; fetchFn?: typeof fetch };
 
 /** Origin HTTP(S) untuk REST sync dari origin WS(S) yang tersimpan di registry room. */
-const httpBaseOf = (server: string): string => server.replace(/^ws(s?):\/\//i, 'http$1://');
+export const httpBaseOf = (server: string): string => server.replace(/^ws(s?):\/\//i, 'http$1://');
 
 /** Batas ulang pindah file yang terus berubah selama diunggah. */
 export const MOVE_ATTEMPTS = 3;

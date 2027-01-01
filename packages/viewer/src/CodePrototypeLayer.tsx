@@ -76,7 +76,7 @@ function assetData(sha: string): Promise<string | undefined> {
   let hit = assetCache.get(sha);
   if (!hit) {
     hit = viewerHost()
-      .fetch(`/assets/${sha}`)
+      .fetch(`${viewerHost().assetBase ?? '/assets/'}${sha}`)
       .then(async (r) => {
         if (!r.ok) return undefined;
         const blob = await r.blob();
@@ -95,22 +95,36 @@ function assetData(sha: string): Promise<string | undefined> {
   return hit;
 }
 
+/** Prototype yang termuat tanpa sebagian gambarnya; dimuat ulang begitu gambarnya tiba (`arrived` dari file bersama). */
+const awaiting = new Set<{ shas: readonly string[]; reload: () => void }>();
+export function prototypeAssetsArrived(ids: readonly string[]): void {
+  for (const a of [...awaiting]) if (a.shas.some((s) => ids.includes(s))) a.reload();
+}
+
 /** `srcdoc` untuk `html`, dan nomor muatannya; `undefined` selama aset pertama dimuat (muatan lama tetap tampil). */
 function useSrcDoc(html: string, enabled: boolean): { doc: string; n: number } | undefined {
   const [state, setState] = useState<{ doc: string; n: number } | undefined>(undefined);
   useEffect(() => {
     if (!enabled) return;
     let stale = false;
+    let waiting: { shas: readonly string[]; reload: () => void } | undefined;
     const setDoc = (doc: string) => setState((s) => ({ doc, n: (s?.n ?? 0) + 1 }));
     const shas = prototypeAssets(html);
     if (!shas.length) setDoc(buildPrototypeDocument(html));
     else {
-      void Promise.all(shas.map(async (s) => [s, await assetData(s)] as const)).then((all) => {
-        if (!stale) setDoc(buildPrototypeDocument(html, { assets: new Map(all.flatMap(([s, d]) => (d ? [[s, d] as const] : []))) }));
+      const load = () => void Promise.all(shas.map(async (s) => [s, await assetData(s)] as const)).then((all) => {
+        if (stale) return;
+        setDoc(buildPrototypeDocument(html, { assets: new Map(all.flatMap(([s, d]) => (d ? [[s, d] as const] : []))) }));
+        if (waiting) awaiting.delete(waiting);
+        const missing = all.flatMap(([s, d]) => (d ? [] : [s]));
+        waiting = missing.length ? { shas: missing, reload: load } : undefined;
+        if (waiting) awaiting.add(waiting);
       });
+      load();
     }
     return () => {
       stale = true;
+      if (waiting) awaiting.delete(waiting);
     };
   }, [html, enabled]);
   return state;

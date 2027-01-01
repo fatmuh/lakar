@@ -14,6 +14,7 @@ import { z } from 'zod';
 import type { DocTransport, DocTransportOptions } from './doc-transport.js';
 import { STATUS } from './errors.js';
 import type { ActivityBus } from './events.js';
+import type { RoomAssets, Unshared } from './room-assets.js';
 import { normalizeRoomServer, RoomClient, type RoomClientOptions, type RoomPeer } from './room-client.js';
 
 /** Prefiks slug dokumen room — pembeda dispatch dari dokumen lokal di seluruh route. */
@@ -95,6 +96,8 @@ export type RoomRegistryOptions = {
   teamAuthorization?: (server: string) => Promise<string | undefined>;
   /** Id akun yang sedang sign-in; room tim milik akun lain tidak digabung ulang saat start. */
   accountId?: () => Promise<string | undefined>;
+  /** Penyamaan gambar file bersama (spec-room-assets); tanpa ini gambar tetap di perangkat masing-masing. */
+  assets?: Pick<RoomAssets, 'docChanged' | 'peersChanged' | 'beforeSend' | 'unshared' | 'close'>;
   /** Log peringatan (default console.warn). */
   log?: (message: string) => void;
 };
@@ -189,6 +192,17 @@ export class RoomRegistry {
     return this.#rooms.has(slug);
   }
 
+  /** Semua room terdaftar. */
+  entries(): IterableIterator<RoomEntry> {
+    return this.#rooms.values();
+  }
+
+  /** Gambar di `slug` yang tidak bisa dibagikan (kuota penuh atau ditolak server). */
+  unshared(slug: string): Unshared | undefined {
+    const entry = this.#rooms.get(slug);
+    return entry && this.#opts.assets?.unshared(entry);
+  }
+
   /** Replika terkini dokumen room (undefined = bukan room/belum ada welcome). */
   doc(slug: string): LakarDocument | undefined {
     return this.#rooms.get(slug)?.client.replica;
@@ -263,6 +277,7 @@ export class RoomRegistry {
           transport: this.#opts.transport,
           ...this.#opts.clientOptions,
           ...(team ? { authorization: async () => this.#opts.teamAuthorization?.(server) } : {}),
+          ...(this.#opts.assets ? { beforeSend: (ops) => this.#opts.assets!.beforeSend(entry, ops) } : {}),
           hooks: {
             ...this.#opts.clientOptions?.hooks,
             onDoc: (doc, prev) => {
@@ -278,9 +293,11 @@ export class RoomRegistry {
                 }
               }
               this.#opts.activity?.change({ kind: 'edit', slug, rev: doc.rev, ...(boards ? { boards } : {}) });
+              this.#opts.assets?.docChanged(entry);
             },
             onPeers: (peers, connected) => {
               this.#opts.clientOptions?.hooks?.onPeers?.(peers, connected);
+              this.#opts.assets?.peersChanged(entry, peers.length, connected);
               this.#opts.activity?.peers({ slug, connected, peers, ...(client.peerId !== undefined ? { self: client.peerId } : {}) });
             },
             onPresence: (peerId, presence) => {
@@ -503,6 +520,7 @@ export class RoomRegistry {
    */
   close(): Promise<void> {
     this.#closed = true;
+    this.#opts.assets?.close();
     for (const entry of this.#rooms.values()) entry.client.close();
     this.#rooms.clear();
     return this.#saveChain;
@@ -578,6 +596,7 @@ export function registerRoomRoutes(app: import('fastify').FastifyInstance, { roo
     const entry = rooms.get(slug);
     if (!entry) throw new LakarError('NOT_FOUND', `room ${slug} tidak sedang digabung`, { hint: 'gabung lewat POST /viewer/rooms/join' });
     const peers: RoomPeer[] = entry.client.peerList;
-    return reply.code(200).send({ ok: true, data: { slug, connected: entry.client.connected, peers, self: entry.client.peerId } });
+    const unshared = rooms.unshared(slug);
+    return reply.code(200).send({ ok: true, data: { slug, connected: entry.client.connected, peers, self: entry.client.peerId, ...(unshared ? { unshared } : {}) } });
   });
 }

@@ -93,5 +93,6 @@ export { VIDEO_DEFAULT_DURATION_SECONDS, VIDEO_DEFAULT_FPS, VIDEO_DURATION_MAX_S
 export { FileTransport, type FileTransportOptions } from './file-transport.js';
 export { DocTransport, applySeeded, type CommitBuild, type CommitPayload, type DocCommitOutcome, type DocTransportBackend, type DocTransportOptions } from './doc-transport.js';
 export { RoomClient, maskToken, sanitizePeerName, type RoomClientHooks, type RoomClientOptions, type RoomFatal, type RoomPeer, type ServerMessage } from './room-client.js';
+export { RoomAssets, assetRefs, type RoomAssetsOptions, type Unshared } from './room-assets.js';
 export { RoomRegistry, roomCall, type RoomEntry, type RoomJoinResult, type RoomRegistryOptions, type RoomSummary } from './rooms.js';
 export { IconCatalog } from '@lakar/icons';

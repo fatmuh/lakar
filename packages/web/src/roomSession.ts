@@ -162,6 +162,9 @@ export function parseServerMessage(raw: unknown): ServerMessage | undefined {
   }
 }
 
+/** Prefiks URL gambar room di sync server (spec-room-assets); izinnya token di URL, sama dengan WebSocket-nya. */
+export const roomAssetBase = (server: string, token: string): string => `${server.replace(/^ws(s?):/i, 'http$1:')}/api/rooms/${encodeURIComponent(token)}/assets/`;
+
 /** Server http(s)/ws(s) → origin ws(s) tanpa path/kredensial; tidak valid → Error. */
 export function normalizeRoomServer(url: string): string {
   let u: URL;

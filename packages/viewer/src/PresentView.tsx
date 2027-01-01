@@ -4,7 +4,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { resolveDocument, resolvedBoard, type Interaction, type InteractionTrigger, type LakarDocument, type ResolvedDocument, type Transition } from '@lakar/schema';
 import { api, errorText } from './api';
 import { docHash } from './files';
-import { boardDepKeys, ensureFaces, mountLive, RenderDepsCache } from './liveBoard';
+import { activityHub } from './activity';
+import { boardDepKeys, ensureFaces, mountLive, RenderDepsCache, repaintAssets } from './liveBoard';
 import { Icon } from './icons';
 import { runTransitionPreset, wait } from './prototypeTransitions';
 import { runSmartAnimate } from './prototypeSmart';
@@ -105,6 +106,12 @@ export function PresentView({ slug, flowId, onExit }: { slug: string; flowId?: s
     }).catch((e) => live && setError(errorText(e)));
     return () => { live = false; };
   }, [slug, flowId, pickStart]);
+
+  // Gambar file bersama yang selesai terunduh sesudah board dicat.
+  useEffect(
+    () => activityHub.listen({ onEvent: (e) => void (e.type === 'assets' && e.assets.slug === slug && e.assets.arrived && repaintAssets(document, e.assets.arrived)) }),
+    [slug],
+  );
 
   const restart = useCallback(() => {
     stackRef.current = []; temporaryRef.current = undefined;

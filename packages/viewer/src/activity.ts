@@ -77,11 +77,14 @@ export type PeersEvent = {
 };
 /** Presence satu peer room (kursor/seleksi jarak jauh; broadcast-only). */
 export type PresenceEvent = { seq: number; type: 'presence'; presence: { slug: string; peerId: string; presence: unknown } };
+/** Gambar file bersama (salinan `RoomAssetsChange` events.ts; broadcast-only): `arrived` = kini bisa dimuat, `unshared` = tidak bisa dibagikan dari perangkat ini. */
+export type UnsharedImages = { count: number; reason: 'quota' | 'size' | 'rejected' };
+export type AssetsEvent = { seq: number; type: 'assets'; assets: { slug: string; arrived?: string[]; unshared?: UnsharedImages } };
 /** Status sign-in cloud berubah (spec-cloud-auth story C/D; broadcast-only, tanpa ring). `user` hanya ada saat `signedIn`. Aditif (spec-first-run-signin task B): `reason:'expired'` = session dicabut service; `onboarding` = penanda skip/completed berubah di jendela lain. */
 export type CloudAuthState = { signedIn: boolean; user?: CloudUser; reason?: 'expired'; onboarding?: 'skipped' | 'completed' };
 export type AuthEvent = { seq: number; type: 'auth'; auth: CloudAuthState };
 /** Semua event stream `/viewer/events` sesudah `hello`. */
-export type StreamEvent = ActivityEvent | ChangeEvent | SelectionEvent | OpenTabEvent | PeersEvent | PresenceEvent | AuthEvent;
+export type StreamEvent = ActivityEvent | ChangeEvent | SelectionEvent | OpenTabEvent | PeersEvent | PresenceEvent | AssetsEvent | AuthEvent;
 
 // ---- Reducer ----
 
@@ -110,7 +113,7 @@ function applyEvent(state: ActivityState, event: StreamEvent): ActivityState {
   if (event.seq <= state.seq) return state;
   const next: ActivityState = { ...state, seq: event.seq };
   // Perubahan dari aplikasi, seleksi, buka tab, event room, dan auth tidak tampil di Activity.
-  if (event.type === 'change' || event.type === 'selection' || event.type === 'openTab' || event.type === 'peers' || event.type === 'presence' || event.type === 'auth') return next;
+  if (event.type === 'change' || event.type === 'selection' || event.type === 'openTab' || event.type === 'peers' || event.type === 'presence' || event.type === 'assets' || event.type === 'auth') return next;
   if (event.type === 'session') {
     if (isViewer(event.session.client)) return next;
     next.sessions = { ...state.sessions, [event.session.id]: { ...state.sessions[event.session.id], ...event.session } };
@@ -478,6 +481,7 @@ export function connectActivity(handlers: StreamHandlers, opts: { url?: string; 
     src.addEventListener('openTab', onData);
     src.addEventListener('peers', onData);
     src.addEventListener('presence', onData);
+    src.addEventListener('assets', onData);
     src.addEventListener('auth', onData);
     src.onerror = () => {
       if (stopped || es !== src) return;

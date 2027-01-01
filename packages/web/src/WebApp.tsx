@@ -15,7 +15,7 @@ import { PresentView } from '@lakar/viewer/src/PresentView';
 import { WebAssets, webIconPreviewUrl } from './assets';
 import { WebBackend, roomSlug } from './backend';
 import { WebEventBus } from './events';
-import { RoomSession, type RoomFatal } from './roomSession';
+import { RoomSession, roomAssetBase, type RoomFatal } from './roomSession';
 
 /** Halaman unduh aplikasi desktop. */
 export const DOWNLOAD_URL = 'https://lakar.dev/#download';
@@ -210,7 +210,7 @@ function connect(invite: Invite, name: string, slug: string, title: string, onFa
     },
   });
   backend = new WebBackend({ room, slug, name: () => title, assets, events });
-  installViewerHost({ kind: 'web', fetch: backend.fetch, EventSource: events.eventSource(), iconPreviewUrl: webIconPreviewUrl, ...(import.meta.env.DEV ? {} : { prototypeFrameUrl: '/r/_prototype' }) });
+  installViewerHost({ kind: 'web', fetch: backend.fetch, assetBase: roomAssetBase(room.server, invite.token), EventSource: events.eventSource(), iconPreviewUrl: webIconPreviewUrl, ...(import.meta.env.DEV ? {} : { prototypeFrameUrl: '/r/_prototype' }) });
   return room;
 }
 

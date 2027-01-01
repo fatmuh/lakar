@@ -18,6 +18,8 @@ export type ViewerHost = {
   fetch: (input: string, init?: RequestInit) => Promise<Response>;
   /** Konstruktor stream `/viewer/events`; undefined → `globalThis.EventSource`. */
   EventSource?: new (url: string) => HostEventSource;
+  /** Prefiks URL gambar dokumen (`<assetBase><sha256>`); undefined → `/assets/` milik daemon. */
+  assetBase?: string;
   /** URL pratinjau ikon pemilih ikon; undefined → `/viewer/icons/:lib/:icon` milik daemon. */
   iconPreviewUrl?: (lib: string, icon: string) => string;
   /**
