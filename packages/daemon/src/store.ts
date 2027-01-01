@@ -1,15 +1,15 @@
-// Penyimpanan dokumen di <data>/docs: <slug>.lakar.json dan <slug>.history.jsonl. Hanya daemon yang
-// menyentuh direktori ini (AD-1). Tahan kill (R1):
-// - tulis dokumen: tmp → fsync → rename → fsync direktori;
-// - commit: riwayat dulu (append + fsync), LALU dokumen; dokumen gagal ditulis → riwayat dipotong balik;
-// - buka: tmp sisa dihapus, riwayat direkonsiliasi (baris parsial/rusak dan entri `rev > doc.rev` dibuang),
-//   dokumen hasil migrasi ditulis balik.
-// Kelola file (aplikasi 1): rename/archive/unarchive memindahkan dokumen lalu riwayat (rename atomik per file);
-// arsip di <data>/docs/archive dengan pola nama yang sama.
-// Snapshot (aplikasi 3): isi dokumen per rev di <dir>/.snapshots/<slug>/r<rev>.lakar.json (dir = docs atau
-// docs/archive), ditulis atomik sesudah commit berhasil; gagal tulis hanya dicatat. Retensi SNAPSHOT_KEEP rev
-// terakhir, dan total byte folder snapshot per dokumen maks SNAPSHOT_MAX_BYTES (snapshot tertua dibuang dulu; snapshot
-// terbaru selalu disimpan). Rename/archive/unarchive memindahkan foldernya, remove menghapusnya.
+// Document storage in <data>/docs: <slug>.lakar.json and <slug>.history.jsonl. Only the daemon
+// touches this directory (AD-1). Kill-safe (R1):
+// - document write: tmp → fsync → rename → directory fsync;
+// - commit: history first (append + fsync), THEN the document; document write fails → history truncated back;
+// - open: leftover tmp deleted, history reconciled (partial/broken lines and entries with `rev > doc.rev` dropped),
+//   migrated document written back.
+// File management (app 1): rename/archive/unarchive move the document then its history (atomic rename per file);
+// the archive is <data>/docs/archive with the same naming.
+// Snapshots (app 3): document content per rev in <dir>/.snapshots/<slug>/r<rev>.lakar.json (dir = docs or
+// docs/archive), written atomically after a successful commit; a write failure is only logged. Retention is the last
+// SNAPSHOT_KEEP revs, and total bytes of a document's snapshot folder at most SNAPSHOT_MAX_BYTES (oldest snapshots dropped first; the
+// newest is always kept). Rename/archive/unarchive move the folder, remove deletes it.
 import { mkdir, open, readFile, readdir, rename, rm, stat, truncate, type FileHandle } from 'node:fs/promises';
 import { basename, dirname, join } from 'node:path';
 import { randomBytes } from 'node:crypto';
@@ -17,37 +17,37 @@ import { migrateDocument, parseDocument, type MigrationRegistry } from '@lakar/c
 import { LakarError, SLUG_PATTERN, errorMessage, type HistoryEntry, type LakarDocument } from '@lakar/schema';
 
 export type DocStoreOptions = {
-  /** Registri migrasi (default: registri resmi core). */
+  /** Migration registry (default: core's official registry). */
   migrations?: MigrationRegistry;
-  /** Pengganti langkah migrasi (khusus tes write-back): mentah → dokumen versi kini. */
+  /** Replacement migration step (write-back tests only): raw → current version document. */
   migrate?: (raw: unknown) => unknown;
-  /** Pencatat masalah non-fatal (snapshot gagal ditulis/dipindah). Default `console.warn`. */
+  /** Logger for non-fatal problems (snapshot failed to write/move). Default `console.warn`. */
   log?: (message: string) => void;
-  /** Jumlah snapshot yang disimpan per dokumen (default `SNAPSHOT_KEEP`). */
+  /** Number of snapshots kept per document (default `SNAPSHOT_KEEP`). */
   snapshotKeep?: number;
-  /** Batas total byte snapshot per dokumen (default `SNAPSHOT_MAX_BYTES`). */
+  /** Limit of total snapshot bytes per document (default `SNAPSHOT_MAX_BYTES`). */
   snapshotMaxBytes?: number;
-  /** Maksimum pin checkpoint autosave per dokumen (default `AUTOSAVE_PIN_KEEP`). */
+  /** Maximum autosave checkpoint pins per document (default `AUTOSAVE_PIN_KEEP`). */
   autosavePinKeep?: number;
   /**
-   * Ganti direktori dokumen (default `<dataDir>/docs`). Dipakai transport file (`lakar --file`): store
-   * menunjuk langsung ke direktori tempat `.lakar.json` berada, apa pun nama induknya.
+   * Override the document directory (default `<dataDir>/docs`). Used by the file transport (`lakar --file`): the store
+   * points straight at the directory holding the `.lakar.json`, whatever its parent is called.
    */
   docsDir?: string;
   /**
-   * Nama berkas dokumen tetap pengganti `<slug>.lakar.json` — transport file (`lakar --file`) pada
-   * berkas yang namanya bukan slug valid (mis. `My Design.lakar.json`): slug = nama yang disanitasi,
-   * berkas di disk tetap nama aslinya. Riwayat memakai nama asli juga
-   * (`<nama tanpa .lakar.json>.history.jsonl`); folder snapshot tetap `.snapshots/<slug>/`.
+   * Fixed document file name instead of `<slug>.lakar.json` — file transport (`lakar --file`) on
+   * a file whose name is not a valid slug (e.g. `My Design.lakar.json`): slug = sanitized name,
+   * the file on disk keeps its name. History uses the original name too
+   * (`<name without .lakar.json>.history.jsonl`); the snapshot folder stays `.snapshots/<slug>/`.
    */
   docFile?: string;
 };
 
-/** Retensi snapshot: rev terakhir per dokumen. */
+/** Snapshot retention: last revs per document. */
 export const SNAPSHOT_KEEP = 200;
-/** Retensi snapshot: total byte folder snapshot per dokumen (200 MB). */
+/** Snapshot retention: total bytes of a document's snapshot folder (200 MB). */
 export const SNAPSHOT_MAX_BYTES = 200 * 1024 * 1024;
-/** Pin checkpoint autosave per dokumen (FIFO; pin versi bernama tidak pernah dievict). 50 checkpoint ≈ 25 jam kerja yang dipisah jeda 30 menit. */
+/** Autosave checkpoint pins per document (FIFO; named version pins are never evicted). 50 checkpoints ≈ 25 hours of work split by 30-minute pauses. */
 export const AUTOSAVE_PIN_KEEP = 50;
 const SNAPSHOTS_DIR = '.snapshots';
 const SNAPSHOT_FILE = /^r(\d+)\.lakar\.json$/;
@@ -55,14 +55,14 @@ const SNAPSHOT_FILE = /^r(\d+)\.lakar\.json$/;
 const DOC_SUFFIX = '.lakar.json';
 const HISTORY_SUFFIX = '.history.jsonl';
 const VERSIONS_SUFFIX = '.versions.json';
-/** Sidecar nama tampilan file (case-sensitive, mis. `My Landing`); slug tetap kebab-case huruf kecil. */
+/** File display name sidecar (case-sensitive, e.g. `My Landing`); the slug stays lowercase kebab-case. */
 const NAME_SUFFIX = '.name.json';
-/** Panjang maksimum nama tampilan file. */
+/** Maximum length of the file display name. */
 export const DOC_NAME_MAX = 120;
 
 const isEnoent = (e: unknown) => (e as NodeJS.ErrnoException)?.code === 'ENOENT';
 
-/** Tag versi bernama (spec-viewer-named-versions): judul (`name`) + deskripsi opsional yang menempel ke satu rev. */
+/** Named version tag (spec-viewer-named-versions): title (`name`) + optional description attached to one rev. */
 export type VersionTag = { rev: number; name: string; at: string; description?: string };
 
 const isVersionTag = (v: unknown): v is VersionTag => {
@@ -80,14 +80,14 @@ const isVersionTag = (v: unknown): v is VersionTag => {
 };
 
 /**
- * Jeda diam yang menutup satu checkpoint autosave (paritas Figma): revisi terakhir sebelum jeda ≥ ini menjadi versi
- * autosave di riwayat, dan snapshotnya di-pin dari retensi. Salinan di viewer `history.ts` (`AUTOSAVE_IDLE_MS`).
+ * Idle pause that closes an autosave checkpoint (Figma parity): the last revision before a pause ≥ this becomes an
+ * autosave version in history, and its snapshot is pinned against retention. Copy in viewer `history.ts` (`AUTOSAVE_IDLE_MS`).
  */
 export const AUTOSAVE_IDLE_MS = 30 * 60_000;
 
 /**
- * Rev checkpoint autosave dari waktu commit (urut bebas): rev yang diikuti jeda ≥ `idleMs` sampai rev berikutnya, atau
- * rev terakhir bila sudah diam ≥ `idleMs` terhadap `now`.
+ * Autosave checkpoint revs from commit times (any order): a rev followed by a pause ≥ `idleMs` until the next rev, or
+ * the last rev when it has been idle ≥ `idleMs` relative to `now`.
  */
 export function autosaveRevs(times: readonly { rev: number; at: number }[], idleMs = AUTOSAVE_IDLE_MS, now = Date.now()): Set<number> {
   const sorted = [...times].sort((a, b) => a.rev - b.rev);
@@ -100,11 +100,11 @@ export function autosaveRevs(times: readonly { rev: number; at: number }[], idle
 }
 
 const notFoundDoc = (slug: string, archived: boolean) =>
-  new LakarError('NOT_FOUND', `dokumen ${slug} tidak ada${archived ? ' di arsip' : ''}`, {
-    hint: archived ? 'pakai slug dari GET /viewer/archive' : 'pakai slug dari GET /viewer/docs',
+  new LakarError('NOT_FOUND', `document ${slug} does not exist${archived ? ' in the archive' : ''}`, {
+    hint: archived ? 'use a slug from GET /viewer/archive' : 'use a slug from GET /viewer/docs',
   });
 
-/** `<slug>.lakar.json` dengan slug valid di `dir` beserta mtime; direktori belum ada → `[]`. */
+/** `<slug>.lakar.json` with a valid slug in `dir` with its mtime; directory not there yet → `[]`. */
 async function listDocsIn(dir: string): Promise<{ slug: string; mtimeMs: number }[]> {
   let names: string[];
   try {
@@ -122,14 +122,14 @@ async function listDocsIn(dir: string): Promise<{ slug: string; mtimeMs: number 
       const st = await stat(join(dir, name));
       if (st.isFile()) out.push({ slug, mtimeMs: st.mtimeMs });
     } catch (e) {
-      // Terhapus di antara readdir dan stat: lewati.
+      // Deleted between readdir and stat: skip.
       if (!isEnoent(e)) throw e;
     }
   }
   return out;
 }
 
-/** Hapus tmp sisa proses yang dibunuh untuk berkas `docName`/`historyName` di `dir`. */
+/** Delete tmp files left by a killed process for `docName`/`historyName` in `dir`. */
 async function removeTmp(dir: string, docName: string, historyName: string): Promise<void> {
   let names: string[];
   try {
@@ -143,9 +143,9 @@ async function removeTmp(dir: string, docName: string, historyName: string): Pro
 }
 
 /**
- * fsync direktori agar entri (rename/buat file) tahan crash. Windows tidak mendukung fsync pada handle direktori
- * (selalu EPERM) dan NTFS sudah menjurnal metadata, jadi di sana no-op; tanpa ini setiap commit pertama dokumen
- * (New file, aplikasi desktop Windows) gagal. Platform lain tidak berubah.
+ * fsync a directory so its entries (rename/file creation) survive a crash. Windows does not support fsync on directory handles
+ * (always EPERM) and NTFS already journals metadata, so it is a no-op there; without this every first document commit
+ * (New file, Windows desktop app) fails. Other platforms unchanged.
  */
 async function syncDir(dir: string): Promise<void> {
   if (process.platform === 'win32') return;
@@ -157,7 +157,7 @@ async function syncDir(dir: string): Promise<void> {
   }
 }
 
-/** Offset akhir baris lengkap terakhir (setelah '\n' terakhir) di file berukuran `size`; 0 bila tidak ada. */
+/** End offset of the last complete line (after the last '\n') in a file of `size`; 0 if none. */
 async function lastLineEnd(h: FileHandle, size: number): Promise<number> {
   const chunk = Buffer.alloc(64 * 1024);
   let end = size;
@@ -197,21 +197,21 @@ export class DocStore {
     return join(this.docsDir, this.#docFile ?? `${slug}.lakar.json`);
   }
   historyPath(slug: string): string {
-    // docFile selalu berakhiran `.lakar.json` (divalidasi pemanggil) → riwayat = nama asli + .history.jsonl.
+    // docFile always ends in `.lakar.json` (validated by the caller) → history = original name + .history.jsonl.
     return join(this.docsDir, this.#docFile !== undefined ? `${this.#docFile.slice(0, -DOC_SUFFIX.length)}${HISTORY_SUFFIX}` : `${slug}.history.jsonl`);
   }
 
-  /** Sidecar versi bernama (spec-viewer-named-versions): `<slug>.versions.json` di docsDir. */
+  /** Named versions sidecar (spec-viewer-named-versions): `<slug>.versions.json` in docsDir. */
   versionsPath(slug: string): string {
     return join(this.docsDir, `${slug}${VERSIONS_SUFFIX}`);
   }
 
-  /** Sidecar nama tampilan: `<slug>.name.json` di docsDir (atau arsip). */
+  /** Display name sidecar: `<slug>.name.json` in docsDir (or the archive). */
   namePath(slug: string, archived = false): string {
     return join(archived ? this.archiveDir : this.docsDir, `${slug}${NAME_SUFFIX}`);
   }
 
-  /** Nama tampilan file (case-sensitive); tidak ada/rusak → undefined (tampilkan slug). */
+  /** File display name (case-sensitive); missing/broken → undefined (show the slug). */
   async readName(slug: string, archived = false): Promise<string | undefined> {
     try {
       const v = JSON.parse(await readFile(this.namePath(slug, archived), 'utf8')) as { name?: unknown };
@@ -221,7 +221,7 @@ export class DocStore {
     }
   }
 
-  /** Simpan nama tampilan; kosong atau sama dengan slug → sidecar dihapus (slug sudah mewakili nama itu). */
+  /** Save the display name; empty or equal to the slug → sidecar deleted (the slug already says it). */
   async writeName(slug: string, name: string | undefined): Promise<void> {
     const n = name?.trim().slice(0, DOC_NAME_MAX);
     if (!n || n === slug) {
@@ -232,8 +232,8 @@ export class DocStore {
   }
 
   /**
-   * Baca dokumen; `undefined` bila belum ada. File rusak → SCHEMA_INVALID; versi lebih baru → VERSION_MISMATCH.
-   * Sekaligus memulihkan sisa kill: hapus tmp, rekonsiliasi riwayat, tulis balik hasil migrasi.
+   * Read a document; `undefined` when it does not exist yet. Broken file → SCHEMA_INVALID; newer version → VERSION_MISMATCH.
+   * Also recovers from kills: delete tmp, reconcile history, write back migration results.
    */
   async read(slug: string): Promise<LakarDocument | undefined> {
     await this.#removeStaleTmp(slug);
@@ -248,8 +248,8 @@ export class DocStore {
     try {
       json = JSON.parse(text);
     } catch (e) {
-      throw new LakarError('SCHEMA_INVALID', `file dokumen ${slug}.lakar.json bukan JSON valid: ${errorMessage(e)}`, {
-        hint: 'pulihkan file dari cadangan atau buka slug lain',
+      throw new LakarError('SCHEMA_INVALID', `document file ${slug}.lakar.json is not valid JSON: ${errorMessage(e)}`, {
+        hint: 'restore the file from a backup or open another slug',
       });
     }
     let doc: LakarDocument;
@@ -258,9 +258,9 @@ export class DocStore {
       migrated = this.#migrate(json);
       doc = parseDocument(migrated);
     } catch (e) {
-      // VERSION_MISMATCH (dokumen lebih baru / migrasi hilang) bukan file rusak: teruskan dengan hint pembaruan.
+      // VERSION_MISMATCH (newer document / missing migration) is not a broken file: pass it on with an update hint.
       if (e instanceof LakarError && e.code !== 'VERSION_MISMATCH') {
-        throw new LakarError(e.code, `file dokumen ${slug}.lakar.json rusak: ${e.message}`, { hint: 'pulihkan file dari cadangan atau buka slug lain' });
+        throw new LakarError(e.code, `document file ${slug}.lakar.json is broken: ${e.message}`, { hint: 'restore the file from a backup or open another slug' });
       }
       throw e;
     }
@@ -269,20 +269,20 @@ export class DocStore {
     return doc;
   }
 
-  /** Tulis dokumen atomik: tmp di direktori yang sama → fsync → rename → fsync direktori. */
+  /** Atomic document write: tmp in the same directory → fsync → rename → directory fsync. */
   async write(slug: string, doc: LakarDocument): Promise<void> {
     await this.#writeAtomic(this.docPath(slug), `${JSON.stringify(doc, null, 2)}\n`);
   }
 
   /**
-   * Simpan satu revisi: riwayat dulu (perbaiki ekor parsial, append, fsync), lalu dokumen. Bila tulis
-   * dokumen gagal, riwayat dipotong kembali ke ukuran sebelumnya. Kill di titik mana pun dipulihkan `read`.
+   * Save one revision: history first (repair a partial tail, append, fsync), then the document. If the document
+   * write fails, history is truncated back to its previous size. A kill at any point is recovered by `read`.
    */
   async commit(slug: string, doc: LakarDocument, entry: HistoryEntry): Promise<void> {
     await mkdir(this.docsDir, { recursive: true });
     const hp = this.historyPath(slug);
     const h = await open(hp, 'a+');
-    // Windows menolak ftruncate pada handle mode append (EPERM); potong lewat path (handle dibuka dengan share write).
+    // Windows rejects ftruncate on an append-mode handle (EPERM); truncate via the path (handle opened with share write).
     const cut = (n: number) => (process.platform === 'win32' ? truncate(hp, n) : h.truncate(n));
     let before: number;
     let fresh: boolean;
@@ -315,15 +315,15 @@ export class DocStore {
       await truncate(hp, before).catch(() => {});
       throw e;
     }
-    // Commit sudah berhasil: snapshot hanya pelengkap (History Restore/Compare), gagalnya tidak menggagalkan commit.
+    // The commit already succeeded: snapshots are only extras (History Restore/Compare), failing does not fail the commit.
     try {
       await this.#writeSnapshot(slug, doc);
     } catch (e) {
-      this.#log(`lakard: snapshot ${slug} r${doc.rev} gagal ditulis: ${errorMessage(e)}`);
+      this.#log(`lakard: failed to write snapshot ${slug} r${doc.rev}: ${errorMessage(e)}`);
     }
   }
 
-  /** Folder snapshot `<dir>/.snapshots/<slug>` (dir = docs, atau arsip bila `archived`). */
+  /** Snapshot folder `<dir>/.snapshots/<slug>` (dir = docs, or the archive when `archived`). */
   snapshotDir(slug: string, archived = false): string {
     return join(archived ? this.archiveDir : this.docsDir, SNAPSHOTS_DIR, slug);
   }
@@ -331,7 +331,7 @@ export class DocStore {
     return join(this.snapshotDir(slug, archived), `r${rev}${DOC_SUFFIX}`);
   }
 
-  /** Rev yang punya snapshot (dokumen aktif). Folder belum ada → kosong. */
+  /** Revs that have a snapshot (active document). No folder yet → empty. */
   async snapshotRevs(slug: string): Promise<Set<number>> {
     let names: string[];
     try {
@@ -348,7 +348,7 @@ export class DocStore {
     return out;
   }
 
-  /** Isi snapshot rev `rev` (dimigrasi ke versi kini, tanpa tulis balik); `undefined` bila tidak ada. */
+  /** Content of the snapshot of rev `rev` (migrated to the current version, not written back); `undefined` if none. */
   async readSnapshot(slug: string, rev: number): Promise<LakarDocument | undefined> {
     let text: string;
     try {
@@ -362,21 +362,21 @@ export class DocStore {
     try {
       json = JSON.parse(text);
     } catch (e) {
-      throw new LakarError('SCHEMA_INVALID', `snapshot ${slug} r${rev} bukan JSON valid: ${errorMessage(e)}`, { hint: 'pilih versi lain' });
+      throw new LakarError('SCHEMA_INVALID', `snapshot ${slug} r${rev} is not valid JSON: ${errorMessage(e)}`, { hint: 'pick another version' });
     }
     return parseDocument(this.#migrate(json));
   }
 
   /**
-   * Tulis `r<rev>.lakar.json` atomik, lalu buang snapshot di luar `#keep` rev terakhir dan snapshot tertua yang
-   * membuat total byte melewati `#maxBytes`. Snapshot terbaru selalu disimpan walau sendirian melebihi batas.
+   * Write `r<rev>.lakar.json` atomically, then drop snapshots outside the last `#keep` revs and the oldest snapshots that
+   * push total bytes past `#maxBytes`. The newest snapshot is always kept even if alone it exceeds the limit.
    */
   async #writeSnapshot(slug: string, doc: LakarDocument): Promise<void> {
     const dir = this.snapshotDir(slug);
     await this.#writeAtomic(this.snapshotPath(slug, doc.rev), JSON.stringify(doc), dir);
-    // Pin versi bernama bersifat user-explicit: tidak masuk retensi jumlah maupun byte dan tidak pernah dievict.
-    // Pin checkpoint autosave dibatasi FIFO (`#autosavePinKeep` terbaru) dan tetap memakan anggaran byte bersama
-    // snapshot biasa — checkpoint idle tidak boleh menumpuk dokumen penuh tanpa batas. Snapshot terbaru selalu disimpan.
+    // Named version pins are user-explicit: outside both count and byte retention and never evicted.
+    // Autosave checkpoint pins are limited FIFO (newest `#autosavePinKeep`) and still use the byte budget shared with
+    // ordinary snapshots — idle checkpoints must not pile up full documents without bound. The newest snapshot is always kept.
     const namedPinned = new Set((await this.readVersions(slug)).map((t) => t.rev));
     const allDesc = [...(await this.snapshotRevs(slug))].sort((a, b) => b - a);
     const times: { rev: number; at: number }[] = [];
@@ -394,8 +394,8 @@ export class DocStore {
     const newest = allDesc[0];
     let total = 0;
     for (const r of allDesc) {
-      // Versi bernama dikecualikan dari anggaran byte (janji eksplisit pengguna); snapshot yang sudah
-      // terbuang oleh retensi jumlah tidak dihitung lagi.
+      // Named versions are exempt from the byte budget (an explicit promise to the user); snapshots already
+      // dropped by count retention are not counted again.
       if (namedPinned.has(r) || drop.has(r)) continue;
       let size: number;
       try {
@@ -408,15 +408,15 @@ export class DocStore {
         total += size;
         continue;
       }
-      // Anggaran byte dihitung dari byte yang benar-benar dipertahankan. Kandidat yang tidak muat dibuang
-      // tanpa menambah total, sehingga snapshot lama yang kecil masih boleh bertahan di samping snapshot baru.
+      // The byte budget counts the bytes actually retained. A candidate that does not fit is dropped
+      // without adding to the total, so a small old snapshot may still survive next to a new one.
       if (total + size > this.#maxBytes) drop.add(r);
       else total += size;
     }
     await Promise.all([...drop].map((r) => rm(this.snapshotPath(slug, r), { force: true })));
   }
 
-  /** Pindahkan folder snapshot (best-effort): folder target yatim dibuang dulu; gagal hanya dicatat. */
+  /** Move the snapshot folder (best-effort): an orphaned target folder is removed first; failure is only logged. */
   async #moveSnapshots(fromDir: string, from: string, toDir: string, to: string): Promise<void> {
     const src = join(fromDir, SNAPSHOTS_DIR, from);
     const dst = join(toDir, SNAPSHOTS_DIR, to);
@@ -430,19 +430,19 @@ export class DocStore {
       await mkdir(dirname(dst), { recursive: true });
       await rename(src, dst);
     } catch (e) {
-      this.#log(`lakard: snapshot ${from} gagal dipindah ke ${to}: ${errorMessage(e)}`);
+      this.#log(`lakard: failed to move snapshot ${from} to ${to}: ${errorMessage(e)}`);
     }
   }
 
   /**
-   * Slug dokumen yang ada di `docsDir` beserta mtime file (untuk daftar viewer). Hanya `<slug>.lakar.json`
-   * dengan slug valid; tmp, riwayat, dan file lain diabaikan. Direktori belum ada → `[]`.
+   * Slugs of documents in `docsDir` with file mtime (for the viewer list). Only `<slug>.lakar.json`
+   * with a valid slug; tmp, history and other files are ignored. Directory not there yet → `[]`.
    */
   async list(): Promise<{ slug: string; mtimeMs: number }[]> {
     return listDocsIn(this.docsDir);
   }
 
-  /** Direktori arsip: `<dataDir>/docs/archive`, pola nama file sama dengan `docsDir`. */
+  /** Archive directory: `<dataDir>/docs/archive`, same file naming as `docsDir`. */
   get archiveDir(): string {
     return join(this.docsDir, 'archive');
   }
@@ -450,7 +450,7 @@ export class DocStore {
     return join(this.archiveDir, `${slug}${DOC_SUFFIX}`);
   }
 
-  /** True bila `<slug>.lakar.json` ada (aktif, atau di arsip bila `archived`). */
+  /** True if `<slug>.lakar.json` exists (active, or in the archive when `archived`). */
   async exists(slug: string, archived = false): Promise<boolean> {
     try {
       return (await stat(archived ? this.archivedDocPath(slug) : this.docPath(slug))).isFile();
@@ -461,26 +461,26 @@ export class DocStore {
   }
 
   /**
-   * Ganti slug: pindahkan dokumen lalu riwayat. Target sudah ada → CONFLICT; sumber tidak ada → NOT_FOUND.
-   * Riwayat yatim milik target (tanpa dokumen) dibuang dulu supaya tidak tercampur dengan dokumen yang masuk.
+   * Change slug: move the document then the history. Target exists → CONFLICT; source missing → NOT_FOUND.
+   * Orphaned history of the target (no document) is removed first so it does not mix with the incoming document.
    */
   async rename(from: string, to: string): Promise<void> {
-    await this.#move(this.docsDir, from, this.docsDir, to, 'dokumen');
+    await this.#move(this.docsDir, from, this.docsDir, to, 'document');
   }
 
-  /** Pindahkan dokumen + riwayat ke arsip. Slug yang sama sudah ada di arsip → CONFLICT. */
+  /** Move document + history to the archive. Same slug already in the archive → CONFLICT. */
   async archive(slug: string): Promise<void> {
-    await this.#move(this.docsDir, slug, this.archiveDir, slug, 'arsip');
+    await this.#move(this.docsDir, slug, this.archiveDir, slug, 'archive');
   }
 
-  /** Kembalikan dokumen + riwayat dari arsip. Slug sudah dipakai dokumen aktif → CONFLICT. */
+  /** Bring document + history back from the archive. Slug used by an active document → CONFLICT. */
   async unarchive(slug: string): Promise<void> {
-    await this.#move(this.archiveDir, slug, this.docsDir, slug, 'dokumen');
+    await this.#move(this.archiveDir, slug, this.docsDir, slug, 'document');
   }
 
   /**
-   * Hapus dokumen + riwayat (permanen; aktif, atau di arsip bila `archived`). Dokumen dihapus dulu supaya
-   * hilang dari daftar walau penghapusan riwayat gagal. Dokumen tidak ada → NOT_FOUND.
+   * Delete document + history (permanent; active, or in the archive when `archived`). The document is deleted first so it
+   * disappears from the list even if deleting the history fails. Missing document → NOT_FOUND.
    */
   async remove(slug: string, archived = false): Promise<void> {
     const dir = archived ? this.archiveDir : this.docsDir;
@@ -489,12 +489,12 @@ export class DocStore {
     await rm(join(dir, `${slug}${HISTORY_SUFFIX}`), { force: true });
     await rm(join(dir, `${slug}${VERSIONS_SUFFIX}`), { force: true });
     await rm(join(dir, `${slug}${NAME_SUFFIX}`), { force: true });
-    await rm(this.snapshotDir(slug, archived), { recursive: true, force: true }).catch((e) => this.#log(`lakard: snapshot ${slug} gagal dihapus: ${errorMessage(e)}`));
+    await rm(this.snapshotDir(slug, archived), { recursive: true, force: true }).catch((e) => this.#log(`lakard: failed to delete snapshot ${slug}: ${errorMessage(e)}`));
     await removeTmp(dir, `${slug}${DOC_SUFFIX}`, `${slug}${HISTORY_SUFFIX}`);
     await syncDir(dir).catch(() => {});
   }
 
-  /** Buang riwayat yatim `<slug>.history.jsonl` (dokumen belum ada) sebelum dokumen baru dibuat di slug itu. */
+  /** Drop orphaned history `<slug>.history.jsonl` (no document) before a new document is created at that slug. */
   async dropOrphanHistory(slug: string): Promise<void> {
     if (await this.exists(slug)) return;
     await rm(this.historyPath(slug), { force: true });
@@ -503,7 +503,7 @@ export class DocStore {
     await rm(this.snapshotDir(slug), { recursive: true, force: true });
   }
 
-  /** Versi bernama yang tersimpan (sidecar rusak/kosong → []). */
+  /** Stored named versions (broken/empty sidecar → []). */
   async readVersions(slug: string): Promise<VersionTag[]> {
     let text: string;
     try {
@@ -521,7 +521,7 @@ export class DocStore {
     }
   }
 
-  /** Tulis ulang daftar versi bernama (atomik). */
+  /** Rewrite the named versions list (atomic). */
   async writeVersions(slug: string, tags: readonly VersionTag[]): Promise<void> {
     if (tags.length === 0) {
       await rm(this.versionsPath(slug), { force: true });
@@ -532,8 +532,8 @@ export class DocStore {
   }
 
   /**
-   * Tag `rev` dengan `name` (spec-viewer-named-versions): rev yang sama menimpa nama lama (rename).
-   * Snapshot rev bertag dikecualikan dari retensi `#writeSnapshot`.
+   * Tag `rev` with `name` (spec-viewer-named-versions): the same rev overwrites the old name (rename).
+   * Snapshots of tagged revs are exempt from `#writeSnapshot` retention.
    */
   async addVersionTag(slug: string, rev: number, name: string, description?: string): Promise<VersionTag> {
     const tags = (await this.readVersions(slug)).filter((t) => t.rev !== rev);
@@ -544,7 +544,7 @@ export class DocStore {
     return tag;
   }
 
-  /** Hapus tag `rev`; tag tidak ada → false. */
+  /** Delete the tag of `rev`; no tag → false. */
   async removeVersionTag(slug: string, rev: number): Promise<boolean> {
     const tags = await this.readVersions(slug);
     const kept = tags.filter((t) => t.rev !== rev);
@@ -553,7 +553,7 @@ export class DocStore {
     return true;
   }
 
-  /** Seperti `list`, untuk direktori arsip. */
+  /** Like `list`, for the archive directory. */
   async listArchive(): Promise<{ slug: string; mtimeMs: number }[]> {
     return listDocsIn(this.archiveDir);
   }
@@ -573,8 +573,8 @@ export class DocStore {
       );
     if (!(await isFile(fromDoc))) throw notFoundDoc(from, fromDir !== this.docsDir);
     if (await isFile(toDoc)) {
-      throw new LakarError('CONFLICT', `${where} ${to} sudah ada`, {
-        hint: where === 'arsip' ? `hapus ${to} dari arsip dulu, atau ganti nama dokumen` : 'pilih nama lain',
+      throw new LakarError('CONFLICT', where === 'archive' ? `${to} already exists in the archive` : `${where} ${to} already exists`, {
+        hint: where === 'archive' ? `delete ${to} from the archive first, or rename the document` : 'choose another name',
       });
     }
     await mkdir(toDir, { recursive: true });
@@ -583,15 +583,15 @@ export class DocStore {
     const fromVers = join(fromDir, `${from}${VERSIONS_SUFFIX}`);
     const toVers = join(toDir, `${to}${VERSIONS_SUFFIX}`);
     const hasVersions = await isFile(fromVers);
-    // Riwayat target tanpa dokumen = yatim (sisa penghapusan/kill): jangan sampai tercampur.
+    // Target history without a document = orphan (left by a delete/kill): do not let it mix in.
     if (!hasHistory) await rm(toHist, { force: true });
     if (!hasVersions) await rm(toVers, { force: true });
-    // Dokumen dulu, lalu riwayat. Kill di antaranya: dokumen di slug baru tanpa riwayat (riwayat lama yatim di
-    // slug asal dan dibuang saat slug itu dipakai lagi) — dokumen sendiri tidak pernah hilang.
+    // Document first, then history. A kill in between: document at the new slug without history (old history orphaned at
+    // the old slug and dropped when that slug is used again) — the document itself is never lost.
     await rename(fromDoc, toDoc);
     if (hasHistory) await rename(fromHist, toHist);
     if (hasVersions) await rename(fromVers, toVers);
-    // Nama tampilan ikut pindah (archive/unarchive); rename dokumen menulis ulang namanya sendiri sesudah ini.
+    // The display name moves too (archive/unarchive); document rename rewrites its own name after this.
     const fromName = join(fromDir, `${from}${NAME_SUFFIX}`);
     const toName = join(toDir, `${to}${NAME_SUFFIX}`);
     if (await isFile(fromName)) await rename(fromName, toName);
@@ -601,7 +601,7 @@ export class DocStore {
     if (toDir !== fromDir) await syncDir(fromDir).catch(() => {});
   }
 
-  /** Entri riwayat yang terbaca (baris rusak dilewati). */
+  /** Readable history entries (broken lines skipped). */
   async readHistory(slug: string): Promise<HistoryEntry[]> {
     let text: string;
     try {
@@ -617,7 +617,7 @@ export class DocStore {
         const v = JSON.parse(line) as unknown;
         if (isHistoryEntry(v)) out.push(v);
       } catch {
-        // baris rusak dilewati
+        // broken lines skipped
       }
     }
     return out;
@@ -639,16 +639,16 @@ export class DocStore {
       await rm(tmp, { force: true }).catch(() => {});
       throw e;
     }
-    // Rename sudah terjadi: fsync direktori best-effort, kegagalannya bukan kegagalan tulis.
+    // The rename already happened: directory fsync is best-effort, its failure is not a write failure.
     await syncDir(dir).catch(() => {});
   }
 
-  /** Hapus tmp `<dokumen>/<riwayat>.*.tmp` sisa proses yang dibunuh (nama berkas asli bila `docFile`). */
+  /** Delete `<document>/<history>.*.tmp` left by a killed process (original file name when `docFile`). */
   async #removeStaleTmp(slug: string): Promise<void> {
     await removeTmp(this.docsDir, basename(this.docPath(slug)), basename(this.historyPath(slug)));
   }
 
-  /** Buang baris parsial/rusak dan entri `rev > docRev`; tulis ulang atomik bila ada yang dibuang. */
+  /** Drop partial/broken lines and entries with `rev > docRev`; rewrite atomically if anything was dropped. */
   async #reconcileHistory(slug: string, docRev: number): Promise<void> {
     let text: string;
     try {
@@ -658,7 +658,7 @@ export class DocStore {
       throw e;
     }
     const lines = text.split('\n');
-    // Elemen terakhir: '' bila file berakhir '\n', selain itu baris parsial (dibuang).
+    // Last element: '' if the file ends in '\n', otherwise a partial line (dropped).
     const complete = lines.slice(0, -1);
     const kept = complete.filter((line) => {
       try {
