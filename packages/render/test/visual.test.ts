@@ -602,7 +602,7 @@ describe.skipIf(!browserInstalled)('render visual properties (Chromium, no daemo
     expectColor(pathOutside!, WHITE, 'mesh path cut by the shape');
   });
 
-  it('determinisme: board conic, noise, mesh dirender 2× → PNG byte-identik', async () => {
+  it('determinism: conic, noise, mesh board rendered 2× → byte-identical PNG', async () => {
     const { children } = conicBoard();
     const boards = [
       boardDoc(children, { width: 440, height: 200 }),
@@ -643,7 +643,7 @@ describe.skipIf(!browserInstalled)('render visual properties (Chromium, no daemo
     expect(r.decoded).toBe(3);
   });
 
-  it('latensi: board 1440×900 mesh 5×4 + noise vs board polos (median 5 render, difference ≤ 150 ms)', async () => {
+  it('latency: 1440×900 board with 5×4 mesh + noise vs a plain board (median of 5 renders, difference ≤ 150 ms)', async () => {
     const size = { width: 1440, height: 900 };
     const p = currentPage();
     await p.setViewportSize(size);

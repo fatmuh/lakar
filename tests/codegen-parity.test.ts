@@ -305,7 +305,7 @@ const boardCases: Case[] = docs.flatMap(({ label, doc }) =>
     ),
 );
 
-describe.skipIf(!browserInstalled)('codegen: paritas piksel ekspor terhadap render Chromium (R5)', () => {
+describe.skipIf(!browserInstalled)('codegen: pixel parity of the export against the Chromium render (R5)', () => {
   beforeAll(async () => {
     rmSync(WORK_DIR, { recursive: true, force: true });
     await start();

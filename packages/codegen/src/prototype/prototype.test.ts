@@ -11,7 +11,7 @@ const codes = (html: string) => run(html).warnings.map((w) => w.code);
 const ctx = (over: Partial<Parameters<typeof scopeCss>[1]> = {}) => ({ root: 'x-root', pageState: () => false, keyframes: new Map<string, string>(), ...over });
 const css = (text: string, over = {}) => scopeCss(text, ctx(over)).css;
 
-it('nama komponen', () => {
+it('component name', () => {
   expect(['Hero prototype', 'Prototype', '', '3D scene', 'kopi-senja / beranda'].map(prototypeComponentName)).toEqual(['Hero', 'Prototype', 'Prototype', 'Prototype3DScene', 'KopiSenjaBeranda']);
 });
 
@@ -85,7 +85,7 @@ b.js'></script><p title='"}'>x</p>`);
   });
 });
 
-describe('skrip', () => {
+describe('script', () => {
   it('without scripts: no effect and no ts-nocheck', () => {
     const out = tsx('<p>a</p>');
     expect(out).not.toMatch(/useEffect|ts-nocheck|use client|createScope/);

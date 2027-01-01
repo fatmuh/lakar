@@ -162,7 +162,7 @@ describe('document corpus: token migration v2 → v3 (AD-11)', () => {
 });
 
 describe('document corpus: migration v3 → v4 (grid, AD-13)', () => {
-  it.each(corpus.filter((d) => d.version === 3).map((d): [string, CorpusDoc] => [`v${d.version}/${d.name}`, d]))('identitas: %s', (_label, d) => {
+  it.each(corpus.filter((d) => d.version === 3).map((d): [string, CorpusDoc] => [`v${d.version}/${d.name}`, d]))('identity: %s', (_label, d) => {
     expect(migrateDocument(d.raw, { target: 4 }), d.path).toEqual({ ...d.raw, schemaVersion: 4 });
   });
 
@@ -191,7 +191,7 @@ function byAddress(doc: unknown): Map<string, Record<string, unknown>> {
 }
 
 describe('document corpus: migration v4 → v5 (components, AD-12)', () => {
-  it.each(corpus.filter((d) => d.version === 4).map((d): [string, CorpusDoc] => [`v${d.version}/${d.name}`, d]))('identitas: %s', (_label, d) => {
+  it.each(corpus.filter((d) => d.version === 4).map((d): [string, CorpusDoc] => [`v${d.version}/${d.name}`, d]))('identity: %s', (_label, d) => {
     expect(migrateDocument(d.raw, { target: 5 }), d.path).toEqual({ ...d.raw, schemaVersion: 5 });
   });
 
@@ -270,7 +270,7 @@ describe('document corpus: migration v4 → v5 (components, AD-12)', () => {
 });
 
 describe('document corpus: migration v5 → v6 (vectors, AD-14)', () => {
-  it.each(corpus.filter((d) => d.version === 5).map((d): [string, CorpusDoc] => [`v${d.version}/${d.name}`, d]))('identitas: %s', (_label, d) => {
+  it.each(corpus.filter((d) => d.version === 5).map((d): [string, CorpusDoc] => [`v${d.version}/${d.name}`, d]))('identity: %s', (_label, d) => {
     expect(migrateDocument(d.raw, { target: 6 }), d.path).toEqual({ ...d.raw, schemaVersion: 6 });
   });
 
@@ -313,7 +313,7 @@ describe('document corpus: migration v5 → v6 (vectors, AD-14)', () => {
 });
 
 describe('document corpus: migration v6 → v7 (semantic tags, AD-1)', () => {
-  it.each(corpus.filter((d) => d.version === 6).map((d): [string, CorpusDoc] => [`v${d.version}/${d.name}`, d]))('identitas: %s', (_label, d) => {
+  it.each(corpus.filter((d) => d.version === 6).map((d): [string, CorpusDoc] => [`v${d.version}/${d.name}`, d]))('identity: %s', (_label, d) => {
     expect(migrateDocument(d.raw, { target: 7 }), d.path).toEqual({ ...d.raw, schemaVersion: 7 });
   });
 
@@ -349,7 +349,7 @@ describe('document corpus: migration v6 → v7 (semantic tags, AD-1)', () => {
 });
 
 describe("document corpus: migration v7 → v8 (board height:'hug', spec-board-hug-height)", () => {
-  it.each(corpus.filter((d) => d.version === 7).map((d): [string, CorpusDoc] => [`v${d.version}/${d.name}`, d]))('identitas: %s', (_label, d) => {
+  it.each(corpus.filter((d) => d.version === 7).map((d): [string, CorpusDoc] => [`v${d.version}/${d.name}`, d]))('identity: %s', (_label, d) => {
     expect(migrateDocument(d.raw), d.path).toEqual({ ...d.raw, schemaVersion: SCHEMA_VERSION });
   });
 
@@ -384,7 +384,7 @@ describe("document corpus: migration v7 → v8 (board height:'hug', spec-board-h
 });
 
 describe('document corpus: migration v8 → v9 (frame wrap, epic adopsi-open-pencil)', () => {
-  it.each(corpus.filter((d) => d.version === 8).map((d): [string, CorpusDoc] => [`v${d.version}/${d.name}`, d]))('identitas: %s', (_label, d) => {
+  it.each(corpus.filter((d) => d.version === 8).map((d): [string, CorpusDoc] => [`v${d.version}/${d.name}`, d]))('identity: %s', (_label, d) => {
     expect(migrateDocument(d.raw), d.path).toEqual({ ...d.raw, schemaVersion: SCHEMA_VERSION });
   });
 

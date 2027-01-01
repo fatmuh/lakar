@@ -16,7 +16,7 @@ describe('parsePath', () => {
     expect(parsePath('M0 0a5 5 0 104 4')[1]).toEqual({ cmd: 'A', args: [5, 5, 0, 1, 0, 4, 4] });
   });
 
-  it('S/T memantulkan titik kendali', () => {
+  it('S/T reflect the control point', () => {
     expect(serializePath(parsePath('M0 0C0 10 10 10 10 0S20-10 20 0'))).toBe('M0 0C0 10 10 10 10 0C10 -10 20 -10 20 0');
     expect(serializePath(parsePath('M0 0Q5 10 10 0T20 0'))).toBe('M0 0Q5 10 10 0Q15 -10 20 0');
   });

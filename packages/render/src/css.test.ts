@@ -77,7 +77,7 @@ describe('fill', () => {
     expect(gradientLayerCss({ type: 'linear', angle: 12.3456, stops })).toBe('linear-gradient(12.3456deg, #FFFFFF 0%, #000000 100%)');
   });
 
-  it('radial default → 50% 50% at 50% 50% (semantik render)', () => {
+  it('radial default → 50% 50% at 50% 50% (render semantics)', () => {
     expect(gradientLayerCss({ type: 'radial', stops })).toBe('radial-gradient(50% 50% at 50% 50%, #FFFFFF 0%, #000000 100%)');
     expect(gradientLayerCss({ type: 'radial', center: [0.25, 0.75], radius: 0.8, stops })).toBe(
       'radial-gradient(80% 80% at 25% 75%, #FFFFFF 0%, #000000 100%)',
@@ -97,7 +97,7 @@ describe('fill', () => {
 });
 
 describe('box', () => {
-  it('padding [8,16] → 8px 16px; [1,2,3,4] → 1px 2px 3px 4px; entri tak valid → undefined', () => {
+  it('padding [8,16] → 8px 16px; [1,2,3,4] → 1px 2px 3px 4px; invalid entry → undefined', () => {
     expect(paddingCss(8)).toBe('8px');
     expect(paddingCss([8, 16])).toBe('8px 16px');
     expect(paddingCss([1, 2, 3, 4])).toBe('1px 2px 3px 4px');

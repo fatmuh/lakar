@@ -183,7 +183,7 @@ describe('update', () => {
     expectAtomic(doc, () => {}, (tx) => tx.update(judul, null), 'SCHEMA_INVALID');
   });
 
-  it('update board: properti board divalidasi skema board', () => {
+  it('update board: board properties are validated by the board schema', () => {
     const { doc, home } = fixture();
     const tx = beginTransaction(doc, { sessionId: 's' });
     tx.update(home, { x: 1000, name: '[WIP] Home' });

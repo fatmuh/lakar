@@ -158,7 +158,7 @@ async function reference(c: Case): Promise<Buffer> {
 
 const required = process.env.LAKAR_FLUTTER_REQUIRED === '1';
 
-describe('flutter parity: prasyarat', () => {
+describe('flutter parity: prerequisites', () => {
   it.runIf(required)('Flutter SDK and chromium-headless-shell installed (LAKAR_FLUTTER_REQUIRED=1)', () => {
     expect(flutterAvailable, `${FLUTTER} --version failed`).toBe(true);
     expect(browserInstalled, 'chromium-headless-shell is not installed').toBe(true);

@@ -20,7 +20,7 @@ describe('dtcgTokensJson → parseDtcgTokens (round-trip lossless)', () => {
     expect(tokenized.length).toBeGreaterThan(0);
   });
 
-  it.each(tokenized.map((c) => [c.label, c.doc] as const))('%s: token + tokenModes identik, byte deterministik', (_label, doc) => {
+  it.each(tokenized.map((c) => [c.label, c.doc] as const))('%s: identical token + tokenModes, deterministic bytes', (_label, doc) => {
     const json = dtcgTokensJson(doc);
     expect(dtcgTokensJson(doc)).toBe(json);
     const parsed = parseDtcgTokens(json);

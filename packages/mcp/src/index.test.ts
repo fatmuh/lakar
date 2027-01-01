@@ -310,7 +310,7 @@ describe('@lakar/mcp', () => {
     expect(tool.description).toContain('trim');
   });
 
-  it('mengekspor nama paket', () => {
+  it('exports the package name', () => {
     expect(PACKAGE).toBe('@lakar/mcp');
   });
 

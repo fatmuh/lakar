@@ -68,7 +68,7 @@ describe('parseDtcgTokens', () => {
     expect(card).toMatchObject({ token: 'spacing.card', type: 'radius', value: 24 });
   });
 
-  it('inferensi: dimension px → segmen nama (radius/fontSize/…), em → letterSpacing, number+weight → fontWeight, family array, keyword weight', () => {
+  it('inference: dimension px → name segment (radius/fontSize/…), em → letterSpacing, number+weight → fontWeight, family array, keyword weight', () => {
     const parsed = parseDtcgTokens({
       'radius-md': { $type: 'dimension', $value: { value: 12, unit: 'px' } },
       'font-size-lg': { $type: 'dimension', $value: { value: 20, unit: 'px' } },
@@ -161,7 +161,7 @@ describe('parseDtcgTokens', () => {
     ]);
   });
 
-  it('JSON rusak/non-objek → SCHEMA_INVALID', () => {
+  it('broken/non-object JSON → SCHEMA_INVALID', () => {
     expect(() => parseDtcgTokens('{oops')).toThrowError(LakarError);
     expect(() => parseDtcgTokens('42')).toThrowError(LakarError);
     for (const bad of ['{oops', '42', '[]', 'null']) {

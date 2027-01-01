@@ -5,8 +5,8 @@ import { EXECUTE_DESCRIPTION, ICON_SEARCH_DESCRIPTION, LAYOUT_CHECK_DESCRIPTION 
 import { FORBIDDEN_PHRASES } from '../packages/schema/src/content-rules.ts';
 import { CONTRAST_MIN, CONTROL_PREFIXES, LARGE_TEXT } from '../packages/schema/src/contrast-rules.ts';
 
-describe('deskripsi tool execute', () => {
-  it.each(Object.keys(API))('menyebut %s(', (name) => {
+describe('execute tool description', () => {
+  it.each(Object.keys(API))('mentions %s(', (name) => {
     expect(EXECUTE_DESCRIPTION).toContain(`${name}(`);
   });
 

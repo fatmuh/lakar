@@ -30,7 +30,7 @@ function bundle(doc: LakarDocument, opts: { tokens?: boolean } = {}): string {
     .join('\n');
 }
 
-describe('codegen flutter: golden korpus', () => {
+describe('codegen flutter: corpus goldens', () => {
   it.each(docs.map((d): [string, LakarDocument] => [d.label, d.doc]))('%s: deterministic and equal to the golden', async (label, doc) => {
     const a = bundle(doc);
     expect(bundle(structuredClone(doc))).toBe(a);
@@ -150,7 +150,7 @@ describe('codegen flutter: files and options', () => {
   });
 });
 
-describe('codegen flutter: helper murni', () => {
+describe('codegen flutter: pure helpers', () => {
   it('snakeName: ASCII words, digit prefix, empty', () => {
     expect(snakeName('Kartu / Terang')).toBe('kartu_terang');
     expect(snakeName('3 Kolom')).toBe('frame_3_kolom');

@@ -17,7 +17,7 @@ import {
   withTokenValues,
 } from './support/parity.ts';
 
-describe('ambang R5', () => {
+describe('R5 threshold', () => {
   it('below 1% passes, 1% or more fails; invalid values fail', () => {
     expect(PARITY_MAX_RATIO).toBe(0.01);
     expect(PARITY_TOLERANCE).toBe(24);
@@ -128,7 +128,7 @@ describe('document mutations', () => {
   });
 });
 
-describe('regresi sengaja', () => {
+describe('deliberate regression', () => {
   it('dropPadding drops CSS module padding and Tailwind p-[…] classes (including in component root templates)', () => {
     const r = dropPadding([
       { path: 'A.module.css', contents: '.a {\n  padding: 8px 16px;\n  padding-top: 2px;\n}\n' },

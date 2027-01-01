@@ -19,7 +19,7 @@ import { pathShape, strokeSvgSpec } from './shape.js';
 const tok = (name: string) => ({ $token: name });
 
 describe('childLayoutDecls', () => {
-  it('flow row: angka, fill, hug; min/max menimpa min-width:0', () => {
+  it('flow row: number, fill, hug; min/max overrides min-width:0', () => {
     expect(childLayoutDecls({ width: 120, height: 'hug' }, 'row')).toEqual([
       ['box-sizing', 'border-box'],
       ['margin', '0'],
@@ -127,7 +127,7 @@ describe('frame, board, text, effects', () => {
     expect(boardDecls({ width: 400, height: 300 })).toContainEqual(['isolation', 'isolate']);
   });
 
-  it('textDecls: default bobot/warna, token → var()', () => {
+  it('textDecls: default weight/color, token → var()', () => {
     const d = textDecls({ size: tok('text.base'), color: tok('colors.text'), weight: tok('fw.bold') }, 'Inter');
     expect(d).toContainEqual(['font-size', 'var(--text-base)']);
     expect(d).toContainEqual(['color', 'var(--colors-text)']);
@@ -184,7 +184,7 @@ describe('stroke box', () => {
 });
 
 describe('code backgrounds and token values', () => {
-  it('codeBackgroundDecls: solid tunggal → background-color; berlapis → background; mesh dihitung skipped', () => {
+  it('codeBackgroundDecls: a single solid → background-color; layered → background; mesh counted as skipped', () => {
     expect(codeBackgroundDecls([{ type: 'solid', color: tok('c.bg') }])).toEqual({ decls: [['background-color', 'var(--c-bg)']], skipped: 0 });
     const two = codeBackgroundDecls([
       { type: 'solid', color: '#000000' },
@@ -196,7 +196,7 @@ describe('code backgrounds and token values', () => {
     expect(codeBackgroundDecls([{ type: 'solid', color: '#000000' }, { type: 'noise', opacity: 0.2 }]).decls[1]).toEqual(['background-blend-mode', 'overlay, normal']);
   });
 
-  it('tokenValueCss per tipe', () => {
+  it('tokenValueCss per type', () => {
     expect(tokenValueCss('color', '#ABCDEF')).toBe('#ABCDEF');
     expect(tokenValueCss('spacing', 16)).toBe('16px');
     expect(tokenValueCss('lineHeight', 24)).toBe('24px');
@@ -206,8 +206,8 @@ describe('code backgrounds and token values', () => {
   });
 });
 
-describe('spesifikasi SVG', () => {
-  it('strokeSvgSpec: angka → atribut; token → currentColor + style', () => {
+describe('SVG specification', () => {
+  it('strokeSvgSpec: number → attribute; token → currentColor + style', () => {
     const shape = pathShape({ d: 'M0 0 L1 1', viewBox: [0, 0, 1, 1] });
     const num = strokeSvgSpec(shape, { color: '#000000', width: 2, align: 'center' }, 'x')!;
     const path = num.children.at(-1)!;

@@ -18,22 +18,22 @@ const pkg = (name: string, code: string, deps: Record<string, string> = {}): Pac
   files: { 'src/index.ts': code },
 });
 
-describe('arah dependensi: repo nyata', () => {
+describe('dependency direction: the real repo', () => {
   const packages = loadWorkspace(root);
 
-  it('menemukan 11 paket', () => {
+  it('finds 11 packages', () => {
     expect(packages.map((p) => p.name).sort()).toEqual(Object.keys(EDGES).sort());
     for (const p of packages) expect(Object.keys(p.files).length).toBeGreaterThan(0);
   });
 
-  it('0 pelanggaran', () => {
+  it('0 violations', () => {
     const violations = scanWorkspace(packages);
     const report = violations.map((v) => `${v.pkg} [${v.kind}] ${v.specifier} (${v.file})`).join('; ');
     expect(violations, `pelanggaran arah dependensi: ${report}`).toEqual([]);
   });
 });
 
-describe('arah dependensi: fixture pelanggaran', () => {
+describe('dependency direction: violation fixtures', () => {
   it.each([
     ["import { readFile } from 'node:fs';", 'node:fs'],
     ["import { readFile } from 'fs';", 'fs'],
@@ -85,7 +85,7 @@ describe('arah dependensi: fixture pelanggaran', () => {
     expect(checkPackage(pkg('daemon', "import { readFile } from 'node:fs';"))).toEqual([]);
   });
 
-  it('mcp impor @lakar/viewer → direction', () => {
+  it('mcp imports @lakar/viewer → direction', () => {
     expect(checkPackage(pkg('mcp', "import '@lakar/viewer';"))).toEqual([
       { pkg: 'mcp', kind: 'direction', specifier: '@lakar/viewer', file: 'src/index.ts' },
     ]);
@@ -104,13 +104,13 @@ describe('arah dependensi: fixture pelanggaran', () => {
     expect([...allowedDeps('mcp')].sort()).toEqual(['check', 'codegen', 'core', 'daemon', 'exec', 'icons', 'ports', 'render', 'schema', 'skills']);
   });
 
-  it('arah terbalik: schema impor @lakar/core → direction', () => {
+  it('reversed direction: schema imports @lakar/core → direction', () => {
     expect(checkPackage(pkg('schema', "import { x } from '@lakar/core';"))).toMatchObject([
       { pkg: 'schema', kind: 'direction', specifier: '@lakar/core' },
     ]);
   });
 
-  it('render impor @lakar/icons → direction', () => {
+  it('render imports @lakar/icons → direction', () => {
     expect(checkPackage(pkg('render', "import type { Icon } from '@lakar/icons';"))).toMatchObject([
       { pkg: 'render', kind: 'direction', specifier: '@lakar/icons' },
     ]);
@@ -124,7 +124,7 @@ describe('arah dependensi: fixture pelanggaran', () => {
     ]);
   });
 
-  it('closure transitif diizinkan', () => {
+  it('a transitive closure is allowed', () => {
     expect([...allowedDeps('daemon')].sort()).toEqual(
       ['check', 'codegen', 'core', 'exec', 'icons', 'ports', 'render', 'schema', 'skills'],
     );

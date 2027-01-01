@@ -15,11 +15,11 @@ const browsersPath = process.env.LAKAR_BROWSERS_PATH || baseConfig.browsersPath;
 describe('planSections', () => {
   const plan = (kind: 'landing' | 'app' | 'mobile', sections: unknown[]) => planSections(CreateBoardInput.parse({ kind, name: 'Uji / Layar', sections }));
 
-  it('kunci unik, ASCII, dari bagian sesudah "/"; nama tanpa huruf → s<n>', () => {
+  it('unique ASCII key from the part after "/"; a name without letters → s<n>', () => {
     expect(plan('landing', ['Kartu', 'Kartu', 'Seksi / Café favorit', '…', '3 langkah', '注文']).map((s) => s.key)).toEqual(['kartu', 'kartu2', 'cafeFavorit', 's4', 's3Langkah', 's6']);
   });
 
-  it('zona: Sidebar hanya app, bilah bawah hanya mobile; tinggi eksplisit menang', () => {
+  it('zones: Sidebar only for app, bottom bar only for mobile; an explicit height wins', () => {
     expect(plan('app', ['Sidebar', 'Header', 'KPI', { name: 'Tabel', height: 400 }]).map((s) => [s.zone, s.height])).toEqual([['sidebar', 280], ['flow', 56], ['flow', 140], ['flow', 400]]);
     // A mobile status bar is added automatically when not named.
     expect(plan('mobile', ['Sidebar', 'Overlay / Tab bar']).map((s) => [s.key, s.zone])).toEqual([['statusBar', 'flow'], ['sidebar', 'flow'], ['tabBar', 'bottom']]);
@@ -27,7 +27,7 @@ describe('planSections', () => {
     expect(plan('landing', ['Tab bar']).map((s) => s.zone)).toEqual(['flow']);
   });
 
-  it('input tidak sah ditolak', () => {
+  it('invalid input is rejected', () => {
     for (const bad of [{ sections: [] }, { sections: [' '] }, { kind: 'tv' }, { background: 'red' }, { extra: 1 }]) {
       expect(CreateBoardInput.safeParse({ kind: 'app', name: 'A / B', sections: ['Isi'], ...bad }).success, JSON.stringify(bad)).toBe(false);
     }
@@ -67,7 +67,7 @@ describe.skipIf(!chromiumInstalled(browsersPath))('create_board against a real d
   const run = (c: Client, code: string) => tool(c, 'execute', { code, description: 'uji create board lakar' });
   const boards = async (c: Client) => JSON.parse(await tool(c, 'list_boards', {})).boards as any[];
 
-  it('panggilan pertama tanpa open_doc: dokumen dibuat, kerangka + keep.s siap diisi, check bersih', async () => {
+  it('first call without open_doc: document created, skeleton + keep.s ready to fill, check clean', async () => {
     const c = await connect();
     const made = await board(c, { kind: 'landing', name: 'Biji / Beranda', sections: ['Navbar', 'Seksi / Hero', 'Footer'] });
     expect(made).toMatchObject({ reused: false, sections: [{ key: 'navbar' }, { key: 'hero' }, { key: 'footer' }] });
@@ -77,7 +77,7 @@ describe.skipIf(!chromiumInstalled(browsersPath))('create_board against a real d
     expect(out).toContain(made.sections[1].id);
   }, 60_000);
 
-  it('board kosong dipakai ulang; board berisi tidak disentuh; board kedua tidak bertabrakan', async () => {
+  it('an empty board is reused; a board with content is untouched; a second board does not collide', async () => {
     const c = await connect();
     await tool(c, 'open_doc', { slug: 'pakai-ulang' });
     await run(c, `add(null,{type:'board',name:'Frame 1',x:0,y:0,width:800,height:600,screen:'app'})`);
@@ -97,7 +97,7 @@ describe.skipIf(!chromiumInstalled(browsersPath))('create_board against a real d
     expect(await tool(c, 'layout_check', {})).toContain('0 error');
   }, 60_000);
 
-  it('mobile: isi lebih pendek dari perkiraan tidak memicu LC-12 selama kerangka tersisa', async () => {
+  it('mobile: content shorter than the estimate does not trigger LC-12 while skeletons remain', async () => {
     const c = await connect();
     await tool(c, 'open_doc', { slug: 'mobile-tumbuh' });
     await board(c, { kind: 'mobile', name: 'Uji / Beranda', sections: ['Daftar', 'Kartu'] });
@@ -137,7 +137,7 @@ describe.skipIf(!chromiumInstalled(browsersPath))('create_board against a real d
     }
   }, 60_000);
 
-  it('slug tidak sah → error daemon apa adanya', async () => {
+  it('invalid slug → the daemon error as is', async () => {
     const r = await (await connect()).callTool({ name: 'create_board', arguments: { kind: 'app', name: 'A / B', sections: ['Isi'], slug: 'Tidak Sah' } });
     expect(r.isError).toBe(true);
     expect(text(r)).toContain('SCHEMA_INVALID');

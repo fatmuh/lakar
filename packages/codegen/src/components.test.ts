@@ -76,7 +76,7 @@ describe('shorthand families and root differences', () => {
   });
 });
 
-describe('ekspresi varian', () => {
+describe('variant expressions', () => {
   const tone: Driver = { name: 'tone', values: ['a', 'b-c'] };
   const show: Driver = { name: 'show', values: [true, false] };
   it('lookup: boolean ternary, enum object, combined keys', () => {
@@ -92,7 +92,7 @@ describe('ekspresi varian', () => {
     expect(lookupExpr({ drivers: [odd], table: new Map([['"a|b"', 'X'], ['"__proto__"', 'Y']]) }, (s) => s)).toBe('{ "a|b": X, ["__proto__"]: Y }[k]');
   });
 
-  it('kondisi: boolean, negasi, enum, gabungan', () => {
+  it('conditions: boolean, negation, enum, combined', () => {
     expect(condExpr({ drivers: [show], table: new Map([['true', true], ['false', false]]) })).toBe('show');
     expect(condExpr({ drivers: [show], table: new Map([['true', false], ['false', true]]) })).toBe('!show');
     expect(condExpr({ drivers: [tone], table: new Map([['"a"', true], ['"b-c"', false]]) })).toBe('tone === "a"');
@@ -197,7 +197,7 @@ describe('generateCode with components', () => {
     expect(equivalent(d)).toBe(true);
   });
 
-  it('override tak terekspresi → inline + warning instance-inlined', () => {
+  it('an inexpressible override → inline + warning instance-inlined', () => {
     const d = doc([button(), inst('Inst0001', { name: 'Odd', overrides: { Labl0001: { size: 30 } } })]);
     const r = generateCode(d, { nodeId: BOARD, target: 'react-css' });
     expect(r.warnings).toContainEqual({ code: 'instance-inlined', nodeId: 'Inst0001', message: 'Instance "Odd" differs from component "Button" in ways props, slots, and root classes can\'t express; exported inline.' });

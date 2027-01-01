@@ -388,13 +388,13 @@ describe('@lakar/exec', () => {
       expect(v[2]).toBe(1);
     });
 
-    it('tipografi: (family, weight, size) per node text, default "(default)"/400', async () => {
+    it('typography: (family, weight, size) per text node, default "(default)"/400', async () => {
       const v = await run(`${SETUP_A} analyze().typography`);
       expect(v).toContainEqual({ family: 'Inter', weight: 700, size: 32, count: 1 });
       expect(v).toContainEqual({ family: '(default)', weight: 400, size: 14, count: 1 });
     });
 
-    it('spacing: gap + komponen padding wadah', async () => {
+    it('spacing: gap + padding component of the container', async () => {
       const v = await run(`
         const b = ${BOARD()};
         add(b, {type:'frame', name:'F1', layout:'column', gap:16, padding:[20, 24]});
@@ -405,7 +405,7 @@ describe('@lakar/exec', () => {
       expect(v[1]).toContainEqual({ value: 24, count: 1 });
     });
 
-    it('clusters: struktur berulang ≥ minCluster, shape ringkas, ids terbatas limit', async () => {
+    it('clusters: repeated structures ≥ minCluster, compact shape, ids capped by limit', async () => {
       const v = await run(`
         const b = ${BOARD()};
         for (let i = 0; i < 3; i++) {
@@ -541,7 +541,7 @@ describe('@lakar/exec', () => {
       expect(errRun(await runSnippet(code, txFor())).code).toBe('SCHEMA_INVALID');
     });
 
-    it('diff({scope: id-hilang}) → NOT_FOUND', async () => {
+    it('diff({scope: missing id}) → NOT_FOUND', async () => {
       expect(errRun(await runSnippet("diff({scope: 'ZZZZZZZZ'})", txFor())).code).toBe('NOT_FOUND');
     });
   });
@@ -708,7 +708,7 @@ describe('@lakar/exec', () => {
       return { r, c, nodes: board.children as Record<string, unknown>[] };
     };
 
-    it('alias → kanonik, version distempel, name default; name kanonik + nama layer dipertahankan', async () => {
+    it('alias → canonical, version stamped, default name; canonical name + layer name kept', async () => {
       const { nodes } = await icons(`add(b, {type:'icon', lib:'lucide', icon:'home', size:24});\nadd(b, {type:'icon', lib:'lucide', icon:'search', name:'Cari', size:20});`);
       expect(nodes[0]).toMatchObject({ type: 'icon', lib: 'lucide', icon: 'house', version: '1.74.0', name: 'Icon / lucide / house' });
       expect(nodes[1]).toMatchObject({ icon: 'search', name: 'Cari', version: '1.74.0' });
@@ -775,7 +775,7 @@ describe('@lakar/exec', () => {
     });
   });
 
-  describe('photo (foto stok terimpor)', () => {
+  describe('photo (imported stock photo)', () => {
     it('imported ref → photo info; used in an image fill', async () => {
       const { r, c } = await commitRun(`const b=${BOARD()}; const p = photo('pexels:2014422'); add(b, {type:'rect', name:'Image / Kamar', width:200, height:120, fills:[{type:'image', assetId:p.assetId, fit:'cover'}]}); p`);
       expect(r.value).toEqual(FAKE_PHOTO);
@@ -885,7 +885,7 @@ describe('@lakar/exec', () => {
     });
   });
 
-  describe('komponen: setComponent, instance, override komposit, resetOverride, detach (epic komponen story 3)', () => {
+  describe('components: setComponent, instance, composite override, resetOverride, detach (epic komponen story 3)', () => {
     const KARTU = `const b = ${BOARD()}; const k = add(b, {type:'frame', name:'Kartu', layout:'column'}); const t = add(k, {type:'text', name:'Judul', content:'Halo', size:16}); const isi = add(k, {type:'frame', name:'Isi', layout:'column'}); setComponent(k, {props:[], slots:[{name:'body', nodeId:isi}]}); const a = add(b, {type:'instance', name:'Kartu A', componentId:k}); const c = add(b, {type:'instance', name:'Kartu B', componentId:k});`;
 
     it('agent flow: override text on one instance, edit the master, get the composite, find/children slot content', async () => {

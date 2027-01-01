@@ -182,7 +182,7 @@ describe('migration 2 → 3', () => {
     expect(parseDocument(v3).schemaVersion).toBe(SCHEMA_VERSION);
   });
 
-  it('step 4 → 5 (komponen): an identity that only raises the version, input not mutated', () => {
+  it('step 4 → 5 (components): an identity that only raises the version, input not mutated', () => {
     const v4 = { ...JSON.parse(JSON.stringify(createDocument())), schemaVersion: 4 };
     const snapshot = structuredClone(v4);
     expect(MIGRATIONS[4]!(v4)).toEqual({ ...snapshot, schemaVersion: 5 });
@@ -190,7 +190,7 @@ describe('migration 2 → 3', () => {
     expect(parseDocument(v4)).toEqual({ ...snapshot, schemaVersion: SCHEMA_VERSION });
   });
 
-  it('step 5 → 6 (vektor): an identity that only raises the version, input not mutated', () => {
+  it('step 5 → 6 (vectors): an identity that only raises the version, input not mutated', () => {
     const v5 = { ...JSON.parse(JSON.stringify(createDocument())), schemaVersion: 5 };
     const snapshot = structuredClone(v5);
     expect(MIGRATIONS[5]!(v5)).toEqual({ ...snapshot, schemaVersion: 6 });
@@ -198,7 +198,7 @@ describe('migration 2 → 3', () => {
     expect(parseDocument(v5)).toEqual({ ...snapshot, schemaVersion: SCHEMA_VERSION });
   });
 
-  it('step 6 → 7 (tag semantik): an identity that only raises the version, input not mutated', () => {
+  it('step 6 → 7 (semantic tag): an identity that only raises the version, input not mutated', () => {
     const v6 = { ...JSON.parse(JSON.stringify(createDocument())), schemaVersion: 6 };
     const snapshot = structuredClone(v6);
     expect(MIGRATIONS[6]!(v6)).toEqual({ ...snapshot, schemaVersion: 7 });
@@ -226,7 +226,7 @@ describe('migration 2 → 3', () => {
     expect(() => parseDocument({ ...base, schemaVersion: 8, pages: [{ ...pages[0], children: [{ ...board, height: 'fill' }] }] })).toThrow();
   });
 
-  it('step 9 → 10 (komentar canvas): an identity that only raises the version, input not mutated; old comments carried over', () => {
+  it('step 9 → 10 (canvas comments): an identity that only raises the version, input not mutated; old comments carried over', () => {
     const base = JSON.parse(JSON.stringify(createDocument()));
     const comments = [
       { id: 'Ttttttt1', pageId: base.pages[0].id, x: 5, y: 6, status: 'open', messages: [{ author: { kind: 'agent', name: 'claude-code' }, text: 'cek', at: '2026-11-24T00:00:00Z' }] },
@@ -276,7 +276,7 @@ describe('migration 2 → 3', () => {
     expect(parseDocument({ ...base, schemaVersion: 11 }).comments).toBeUndefined();
   });
 
-  it('step 12 → 13 (prototipe): an identity that only raises the version, input not mutated; interactions/flows carried over', () => {
+  it('step 12 → 13 (prototype): an identity that only raises the version, input not mutated; interactions/flows carried over', () => {
     const base = JSON.parse(JSON.stringify(createDocument()));
     const board = { type: 'board', id: 'Bbbbbbb1', name: 'B', x: 0, y: 0, width: 390, height: 844, screen: 'mobile', children: [{ type: 'rect', id: 'Rrrrrrr1', name: 'Button', interactions: [{ id: 'Intr0001', trigger: 'tap', action: { kind: 'navigate', boardId: 'Bbbbbbb2' }, transition: { kind: 'slide', direction: 'left' } }] }] };
     const board2 = { type: 'board', id: 'Bbbbbbb2', name: 'Detail', x: 480, y: 0, width: 390, height: 844, screen: 'mobile', children: [] };

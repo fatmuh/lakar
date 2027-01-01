@@ -64,7 +64,7 @@ describe('create_board in file mode (spec-fast-first-paint)', () => {
   });
 });
 
-describe('FileClient: konstruktor', () => {
+describe('FileClient: constructor', () => {
   it('missing file → a clear start error', () => {
     expect(() => client(join(root, 'tidakada.lakar.json'))).toThrow(/cannot read/);
   });
@@ -74,7 +74,7 @@ describe('FileClient: konstruktor', () => {
     await writeFile(f, '{}');
     expect(() => client(f)).toThrow(/\.lakar\.json/);
   });
-  it('JSON rusak → error start', async () => {
+  it('broken JSON → start error', async () => {
     const dir = await mkdtemp(join(root, 'fc-bad-'));
     const f = join(dir, 'rusak.lakar.json');
     await writeFile(f, '{not json');
@@ -83,7 +83,7 @@ describe('FileClient: konstruktor', () => {
 });
 
 describe('FileClient: LakarTransport', () => {
-  it('status() menandai transport file', async () => {
+  it('status() marks the file transport', async () => {
     const file = await fixture('status');
     const r = await client(file).status<{ transport: string; slug: string; file: string }>();
     expect(r.ok && r.data.transport).toBe('file');

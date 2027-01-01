@@ -50,7 +50,7 @@ async function setup() {
   return { app, post, doc, history, slug, board };
 }
 
-describe('epic paste-vektor Done-when: impor → edit titik → ekspor', () => {
+describe('epic paste-vektor Done-when: import → edit points → export', () => {
   it('bell icon: editing points changes only d in the SVG export; one rev per gesture; undo', async () => {
     const t = await setup();
     try {

@@ -19,7 +19,7 @@ const cases = loadDocCorpus().flatMap((d) => {
   return pageRootsOf(doc).map((b) => ({ label: `v${d.version}/${d.name} › ${b.page} › ${b.name} (${b.id})`, doc, boardId: b.id }));
 });
 
-describe.skipIf(!browserInstalled)('korpus dokumen: render setiap akar halaman', () => {
+describe.skipIf(!browserInstalled)('document corpus: render every page root', () => {
   beforeAll(async () => {
     await start();
     for (const f of readdirSync(DOC_CORPUS_ASSETS_DIR).filter((n) => n.endsWith('.png'))) {
@@ -30,7 +30,7 @@ describe.skipIf(!browserInstalled)('korpus dokumen: render setiap akar halaman',
   }, 60_000);
   afterAll(stop);
 
-  it('korpus punya board untuk dirender', () => {
+  it('the corpus has boards to render', () => {
     expect(cases.length).toBeGreaterThan(0);
     expect(cases.some((c) => c.label.includes('v20/free-nodes') && c.label.includes('FreeCard')), 'node bebas v20 ikut korpus render').toBe(true);
   });
@@ -40,7 +40,7 @@ describe.skipIf(!browserInstalled)('korpus dokumen: render setiap akar halaman',
     expect(result.ok, `${label}: ${JSON.stringify(result)}`).toBe(true);
   }, 30_000);
 
-  it('v5 komponen: isi instance dirender dengan data-lakar-id alamat komposit (AD-12)', async () => {
+  it('v5 components: instance content renders with composite-address data-lakar-id (AD-12)', async () => {
     const c = cases.find((x) => x.label.startsWith('v5/komponen-kartu'))!;
     const { result } = await render(c.doc, c.boardId, faces);
     expect(result.ok).toBe(true);
@@ -83,7 +83,7 @@ describe.skipIf(!browserInstalled)('korpus dokumen: render setiap akar halaman',
     expect(r.ok, `${file}: ${r.reason ?? ''} rasio ${r.ratio}`).toBe(true);
   }, 30_000);
 
-  it.each(['BrdBel01', 'BrdCin01', 'BrdZig01', 'BrdLen01'])('v6 vektor: ekspor vectorToSvg frame di board %s dirender sama dengan Lakar', async (boardId) => {
+  it.each(['BrdBel01', 'BrdCin01', 'BrdZig01', 'BrdLen01'])('v6 vectors: the vectorToSvg export of the frames on board %s renders the same as Lakar', async (boardId) => {
     const c = v6().find((x) => x.boardId === boardId)!;
     const { result, png } = await render(c.doc, c.boardId, faces);
     expect(result.ok).toBe(true);

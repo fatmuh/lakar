@@ -303,7 +303,7 @@ describe('tokensCss and tailwindThemeCss', () => {
     );
   });
 
-  it('variabel CSS bentrok → warning token-var-collision', () => {
+  it('CSS variable clash → warning token-var-collision', () => {
     const d = doc([]);
     (d.tokens as Record<string, unknown>)['colors-bg'] = { type: 'color', value: '#000000' };
     expect(generateCode(d, { nodeId: BOARD, target: 'react-css' }).warnings).toEqual([expect.objectContaining({ code: 'token-var-collision' })]);

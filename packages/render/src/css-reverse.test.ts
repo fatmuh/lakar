@@ -78,7 +78,7 @@ describe('css-reverse', () => {
     expect(radiusFromCss(['0px', '0px', '0px', '0px'], { w: 1, h: 1 })).toEqual({ lossy: false });
   });
 
-  it('align/justify kebalikan ALIGN/JUSTIFY', () => {
+  it('align/justify inverse of ALIGN/JUSTIFY', () => {
     expect(['flex-start', 'center', 'flex-end', 'stretch', 'normal', 'start', 'flow-start', 'baseline'].map(alignFromCss)).toEqual(['start', 'center', 'end', 'stretch', 'stretch', 'start', 'start', undefined]);
     expect(['flex-start', 'center', 'flex-end', 'space-between', 'normal', 'space-around'].map(justifyFromCss)).toEqual(['start', 'center', 'end', 'space-between', 'start', undefined]);
   });

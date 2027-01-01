@@ -5,7 +5,7 @@ import { boardDoc, browserInstalled, compareGolden, frame, freshPage, interFaces
 
 const LONG = 'Desain yang baik dimulai dari tata letak yang jujur dan teks yang terbaca.';
 
-describe('cakupan glyph: parser unicode-range', () => {
+describe('glyph coverage: unicode-range parser', () => {
   it('U+X, U+X-Y, wildcard U+4??, spaces and invalid tokens', () => {
     expect(parseUnicodeRange('U+0000-00FF, U+0131,u+4??, U+1?, bukan, U+20-10')).toEqual([
       [0, 0xff],

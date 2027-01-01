@@ -175,7 +175,7 @@ describe('codegen: components equivalent to inline (story 2)', () => {
   }, 60_000);
 });
 
-describe('codegen: fixture komponen', () => {
+describe('codegen: component fixture', () => {
   const files = (target: CodegenTarget, d: LakarDocument = fixture) =>
     Object.fromEntries(generateCode(d, { nodeId: 'BrdCgK01', target, icons: glyphsFor(d, 'BrdCgK01') }).files.map((f) => [f.path, f.contents]));
 
@@ -378,7 +378,7 @@ describe('codegen: token var() same as Copy as', () => {
   });
 });
 
-describe('codegen: tokens.css pulang-pergi', () => {
+describe('codegen: tokens.css round trip', () => {
   it.each(corpus.filter((c) => Object.keys(c.doc.tokens ?? {}).length).map((c): [string, LakarDocument] => [c.label, c.doc]))('%s', (_label, doc) => {
     const tokens = doc.tokens ?? {};
     const r = parseCssVariables(tokensCss(doc), { tokens, ...(doc.tokenModes ? { modes: doc.tokenModes } : {}) });
@@ -400,7 +400,7 @@ describe('codegen: tokens.css pulang-pergi', () => {
   });
 });
 
-describe('codegen: TSX lolos typecheck', () => {
+describe('codegen: TSX passes typecheck', () => {
   const dir = mkdtempSync(join(tmpdir(), 'lakar-codegen-tsc-'));
   afterAll(() => rmSync(dir, { recursive: true, force: true }));
 

@@ -40,7 +40,7 @@ function annotationProblems(tools: readonly ListedTool[]): string[] {
   return problems;
 }
 
-describe('anotasi tool MCP', () => {
+describe('MCP tool annotations', () => {
   it('every tool in tools/list carries annotations matching TOOL_EFFECTS, and the table = the tool list', async () => {
     expect(annotationProblems(await listTools())).toEqual([]);
   });
