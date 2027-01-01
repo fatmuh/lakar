@@ -1,5 +1,5 @@
-// Halaman MCP bundle login (amandemen AD-C10): bootstrap `view:'mcp'` → shell dua panel dengan URL MCP + Copy,
-// tab klien (sumber `connectClients()`), catatan PAT di tab Other, Open Lakar ke `appUrl`; seleksi teks bila Copy gagal.
+// MCP page of the login bundle (AD-C10 amendment): bootstrap `view:'mcp'` → two-panel shell with the MCP URL + Copy,
+// client tabs (from `connectClients()`), PAT note in the Other tab, Open Lakar to `appUrl`; text is selected when Copy fails.
 import { screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { renderUi } from '../test/dom';
@@ -22,7 +22,7 @@ afterEach(() => {
 });
 
 describe('McpView', () => {
-  it('shell dua panel: judul, URL + Copy, enam tab dengan logo, default Claude, Open Lakar ke appUrl', () => {
+  it('two-panel shell: title, URL + Copy, six tabs with logos, Claude by default, Open Lakar to appUrl', () => {
     renderMcp();
     expect(document.querySelector('.app > main.onboarding.onboarding-mcp .onboarding-column .onboarding-brand')).not.toBeNull();
     expect(title()).toBe('Connect Lakar to your AI');
@@ -31,7 +31,7 @@ describe('McpView', () => {
     expect(within(document.querySelector<HTMLElement>('.mcp-url')!).getByRole('button', { name: 'Copy' })).toBeInTheDocument();
     expect(screen.getByRole('tablist', { name: 'AI client' })).toBeInTheDocument();
     expect(tabNames()).toEqual(['Claude', 'VS Code', 'Grok Build', 'Claude Code', 'Codex', 'Other']);
-    // Logo merek (img) untuk lima klien, ikon plug untuk Other.
+    // Brand logos (img) for five clients, plug icon for Other.
     const tabs = screen.getAllByRole('tab');
     for (const t of tabs.slice(0, 5)) expect(t.querySelector('.conn-install-icon img')).not.toBeNull();
     expect(tabs[5]!.querySelector('.conn-install-icon img')).toBeNull();
@@ -52,12 +52,12 @@ describe('McpView', () => {
       expect(panel).toHaveAttribute('role', 'tabpanel');
       expect(panel).toHaveAttribute('aria-labelledby', t.id);
       expect(panel.hidden).toBe(!selected);
-      // Hanya panel Other (tanpa konten yang bisa difokus) yang punya titik fokus sendiri.
+      // Only the Other panel (with no focusable content) has its own focus point.
       expect(panel.getAttribute('tabindex')).toBe(panel.dataset.client === 'other' ? '0' : null);
     }
   });
 
-  it('link Claude / VS Code / Grok Build ter-decode ke URL MCP, tab baru', async () => {
+  it('Claude / VS Code / Grok Build links decode to the MCP URL, new tab', async () => {
     const { user } = renderMcp();
     const claude = new URL(linkIn(activePanel()).getAttribute('href')!);
     expect(linkIn(activePanel()).textContent).toBe('Add to Claude');
@@ -80,7 +80,7 @@ describe('McpView', () => {
     }
   });
 
-  it('Claude Code / Codex: perintah + Copy; plugin hanya untuk URL produksi; Other menyebut Settings → Connections', async () => {
+  it('Claude Code / Codex: command + Copy; plugin only for the production URL; Other mentions Settings → Connections', async () => {
     const { user, unmount } = renderMcp();
     await user.click(screen.getByRole('tab', { name: 'Claude Code' }));
     expect(commandsIn(activePanel())).toEqual([`claude mcp add --transport http lakar ${URL_TEST}`]);
@@ -102,10 +102,10 @@ describe('McpView', () => {
     expect(activePanel().textContent).toContain('Or install the Lakar plugin');
   });
 
-  it('keyboard: panah kanan/kiri berputar, Home/End; fokus mengikuti tab terpilih', async () => {
+  it('keyboard: right/left arrows cycle, Home/End; focus follows the selected tab', async () => {
     const { user } = renderMcp();
     await user.click(screen.getByRole('tab', { name: 'Claude' }));
-    // Alt+panah (Back browser) tidak ditelan dan tidak mengganti tab.
+    // Alt+arrow (browser Back) is not swallowed and does not switch tabs.
     await user.keyboard('{Alt>}{ArrowLeft}{/Alt}');
     expect(screen.getByRole('tab', { name: 'Claude' })).toHaveAttribute('aria-selected', 'true');
     expect(document.activeElement).toBe(screen.getByRole('tab', { name: 'Claude' }));
@@ -123,12 +123,12 @@ describe('McpView', () => {
     expect(codex.tabIndex).toBe(0);
     expect(screen.getByRole('tab', { name: 'Claude' }).tabIndex).toBe(-1);
     expect(commandsIn(activePanel())).toEqual([`codex mcp add lakar --url ${URL_TEST}`, 'codex mcp login lakar']);
-    // Tab berpindah fokus ke luar tablist (hanya satu tab di urutan Tab).
+    // Tab moves focus out of the tablist (only one tab is in the Tab order).
     await user.tab();
     expect(document.activeElement?.getAttribute('role')).not.toBe('tab');
   });
 
-  it('Copy URL → clipboard berisi URL persis, tombol "Copied"', async () => {
+  it('Copy URL → clipboard holds the exact URL, button says "Copied"', async () => {
     const { user } = renderMcp();
     const url = document.querySelector('.mcp-url')!;
     await user.click(within(url as HTMLElement).getByRole('button', { name: 'Copy' }));
@@ -136,7 +136,7 @@ describe('McpView', () => {
     await waitFor(() => expect(url.querySelector('button')!.textContent).toBe('Copied'));
   });
 
-  it('Copy gagal (clipboard + execCommand) → teks <code> terseleksi, tombol tetap "Copy", tanpa throw', async () => {
+  it('Copy fails (clipboard + execCommand) → the <code> text is selected, button stays "Copy", no throw', async () => {
     const { user } = renderMcp();
     await user.click(screen.getByRole('tab', { name: 'Codex' }));
     const write = vi.spyOn(navigator.clipboard, 'writeText').mockRejectedValue(new Error('blocked'));
@@ -148,7 +148,7 @@ describe('McpView', () => {
     write.mockRestore();
   });
 
-  it('view mcp tanpa mcp → "This page didn’t load"', () => {
+  it('view mcp without mcp → "This page didn’t load"', () => {
     renderUi(<LoginApp bootstrap={{ v: 1, view: 'mcp' }} />);
     expect(title()).toBe('This page didn’t load');
     expect(screen.queryByRole('tablist')).not.toBeInTheDocument();

@@ -11,19 +11,19 @@ const doc = (names: string[]) => ({
 });
 
 describe('penamaan layer bawaan (paritas Figma)', () => {
-  it('nomor berikutnya = nomor terbesar "Base N" di seluruh dokumen + 1; nama manual tidak dihitung', () => {
+  it('next number = largest "Base N" in the whole document + 1; manual names do not count', () => {
     expect(nextLayerName(doc([]), 'Ellipse')).toBe('Ellipse 1');
     expect(nextLayerName(doc(['Rectangle 2', 'Rectangle', 'Rectangle x', 'My Rectangle 9']), 'Rectangle')).toBe('Rectangle 8');
     expect(nextLayerName(doc([]), 'Frame')).toBe('Frame 3');
     expect(nextLayerName(undefined, 'Group')).toBe('Group 1');
   });
 
-  it('layerNamer: beberapa layer dalam satu operasi mendapat nomor berbeda', () => {
+  it('layerNamer: several layers in one operation get different numbers', () => {
     const next = layerNamer(doc(['Group 1']));
     expect([next('Group'), next('Group'), next('Frame')]).toEqual(['Group 2', 'Group 3', 'Frame 3']);
   });
 
-  it('nama teks dari isi; otomatis selama belum di-rename', () => {
+  it('text name from the content; automatic until renamed', () => {
     expect(textLayerName('\n  Hello   world \nsecond')).toBe('Hello world');
     expect(textLayerName('x'.repeat(100))).toHaveLength(80);
     expect(isAutoTextName('Text', 'Text')).toBe(true);
@@ -33,8 +33,8 @@ describe('penamaan layer bawaan (paritas Figma)', () => {
   });
 });
 
-describe('nama salinan (Figma: salinan "Frame 1" = "Frame 2")', () => {
-  it('copyName menomori ulang nama bawaan; nama manual/tanpa nomor tetap', async () => {
+describe('copy names (Figma: the copy of "Frame 1" = "Frame 2")', () => {
+  it('copyName renumbers default names; manual/unnumbered names stay', async () => {
     const { copyName } = await import('./layerNames.js');
     const next = layerNamer(doc(['Frame 1', 'Group 4']));
     expect(copyName('Frame 1', next)).toBe('Frame 3');
@@ -44,7 +44,7 @@ describe('nama salinan (Figma: salinan "Frame 1" = "Frame 2")', () => {
     expect(copyName('Frame 1', undefined)).toBeUndefined();
   });
 
-  it('renameEnvelope: akar envelope clipboard bernama bawaan dinomori; isi lain utuh; bukan JSON apa adanya', async () => {
+  it('renameEnvelope: default-named roots of a clipboard envelope are renumbered; the rest intact; non-JSON as it is', async () => {
     const { renameEnvelope } = await import('./layerNames.js');
     const env = JSON.stringify({
       $lakar: 1,

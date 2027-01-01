@@ -1,4 +1,4 @@
-// Board hidup canvas (editor-canvas story 3): kunci deps dan cache deps render. Tanpa DOM.
+// Live canvas boards (editor-canvas story 3): deps keys and render deps cache. No DOM.
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ResolvedBoardNode } from '@lakar/schema';
 import { boardDepKeys, boardFontDeps, boardKeyframeDeps, boardKeyframeRefs, boardSignature, boardSource, fontDepKey, getPlayMotion, loadBoardDeps, RenderDepsCache, repaintAssets, setPlayMotion, subscribePlayMotion, type DepKeys, type RenderDepsResult } from './liveBoard.ts';
@@ -20,7 +20,7 @@ const board = {
         { type: 'text', id: 'T2', content: 'Bold', family: 'Space Grotesk', weight: 700 },
         { type: 'icon', id: 'I1', lib: 'lucide', icon: 'star', size: 24 },
         { type: 'icon', id: 'I2', lib: 'lucide', icon: 'star', size: 16 },
-        { type: 'text', id: 'T3', content: 'Lagi' },
+        { type: 'text', id: 'T3', content: 'More' },
       ],
     },
   ],
@@ -48,19 +48,19 @@ function daemon() {
 }
 
 describe('boardDepKeys', () => {
-  it('font (default Inter 400 normal) dan ikon unik, urut kemunculan', () => {
+  it('unique fonts (default Inter 400 normal) and icons, in order of appearance', () => {
     expect(boardDepKeys(board)).toEqual({ fonts: ['Inter:400:normal', 'Space Grotesk:700:normal'], icons: ['lucide/star'] });
     expect(fontDepKey({ family: 'Inter', weight: 400, style: 'italic' })).toBe('Inter:400:italic');
   });
 
-  it('tanda tangan berubah hanya bila isi board berubah', () => {
+  it('the signature changes only when board content changes', () => {
     const same = JSON.parse(JSON.stringify(board)) as ResolvedBoardNode;
     expect(boardSignature(same)).toBe(boardSignature(board));
-    expect(boardSignature({ ...board, name: 'Lain' })).not.toBe(boardSignature(board));
+    expect(boardSignature({ ...board, name: 'Other' })).not.toBe(boardSignature(board));
     expect(boardSignature(undefined)).toBe('');
   });
 
-  it('dependensi keyframes hanya nama yang dipakai board (rekursif), sehingga edit relevan memicu mount ulang', () => {
+  it('keyframes dependencies are only the names the board uses (recursive), so a relevant edit triggers a remount', () => {
     const animated = {
       ...board,
       animations: [{ keyframesRef: 'rise' }],
@@ -74,7 +74,7 @@ describe('boardDepKeys', () => {
     expect(boardSignature(animated, boardKeyframeDeps(animated, { ...table, rise: { steps: [{ offset: 0, props: { opacity: 0.2 } }] } }))).not.toBe(base);
   });
 
-  it('setPlayMotion memberi tahu subscriber sekali per perubahan dan unsubscribe berhenti', () => {
+  it('setPlayMotion notifies subscribers once per change and unsubscribe stops it', () => {
     const listener = vi.fn();
     const unsubscribe = subscribePlayMotion(listener);
     try {
@@ -94,7 +94,7 @@ describe('boardDepKeys', () => {
 });
 
 describe('boardSource', () => {
-  it('live hanya untuk versi terkini dengan dokumen; pratinjau History dan tanpa dokumen → PNG', () => {
+  it('live only for the current version with a document; History preview and no document → PNG', () => {
     expect(boardSource(true, false)).toBe('live');
     expect(boardSource(true, true)).toBe('snapshot');
     expect(boardSource(false, false)).toBe('snapshot');
@@ -102,7 +102,7 @@ describe('boardSource', () => {
 });
 
 describe('RenderDepsCache', () => {
-  it('hanya kunci baru yang diminta; permintaan bersamaan tidak ganda', async () => {
+  it('only new keys are requested; concurrent requests are not doubled', async () => {
     const { calls, fetcher } = daemon();
     const cache = new RenderDepsCache(fetcher);
     const keys = boardDepKeys(board);
@@ -118,7 +118,7 @@ describe('RenderDepsCache', () => {
     expect(c.icons.map((g) => g.icon)).toEqual(['star', 'heart']);
   });
 
-  it('kunci missing di-cache kosong (tidak diminta ulang)', async () => {
+  it('missing keys are cached as empty (not requested again)', async () => {
     const { calls, fetcher } = daemon();
     const cache = new RenderDepsCache(fetcher);
     const keys = { fonts: ['Nope:400:normal'], icons: ['lucide/zzz'] };
@@ -127,7 +127,7 @@ describe('RenderDepsCache', () => {
     expect(calls.length).toBe(1);
   });
 
-  it('gagal diambil (offline) → hasil sebagian, complete false; dicoba lagi berikutnya', async () => {
+  it('fetch failed (offline) → partial result, complete false; retried next time', async () => {
     const { calls, fetcher } = daemon();
     const cache = new RenderDepsCache(fetcher);
     await cache.ensure({ fonts: ['Inter:400:normal'], icons: [] });

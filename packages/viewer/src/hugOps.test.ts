@@ -14,8 +14,8 @@ const node = (type: string, layout: GeoNode['layout']): GeoNode => ({
   children: [],
 });
 
-describe('dobel-klik handle auto layout → Hug (paritas Figma)', () => {
-  it('sisi kiri/kanan → lebar hug; atas/bawah → tinggi hug; sudut → keduanya', () => {
+describe('double-click an auto layout handle → Hug (Figma parity)', () => {
+  it('left/right side → hug width; top/bottom → hug height; corner → both', () => {
     const al = node('frame', 'row');
     expect(hugOps(al, 'e')).toEqual([{ op: 'update', id: 'N', patch: { width: 'hug' } }]);
     expect(hugOps(al, 'w')).toEqual([{ op: 'update', id: 'N', patch: { width: 'hug' } }]);
@@ -23,7 +23,7 @@ describe('dobel-klik handle auto layout → Hug (paritas Figma)', () => {
     expect(hugOps(al, 'se')).toEqual([{ op: 'update', id: 'N', patch: { width: 'hug', height: 'hug' } }]);
   });
 
-  it('board hanya tinggi; frame tanpa auto layout / shape → tanpa op', () => {
+  it('board is height only; frame without auto layout / shape → no ops', () => {
     expect(hugOps(node('board', 'column'), 'se')).toEqual([{ op: 'update', id: 'N', patch: { height: 'hug' } }]);
     expect(hugOps(node('board', 'column'), 'e')).toEqual([]);
     expect(hugOps(node('frame', 'none'), 'e')).toEqual([]);
