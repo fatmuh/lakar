@@ -2,6 +2,7 @@
 // dibuka dan ditutup mengikuti akses akun, dan pindah file lokal ke tim. Sync server tiruan: REST + WS di satu port.
 import { createServer, type IncomingMessage, type Server } from 'node:http';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { createServer as createTcpServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -26,13 +27,16 @@ type Mock = {
   /** Balas semua REST dengan status ini (kode sesuai). */
   reject: { status: number; code: string } | undefined;
   access: 'edit' | 'view' | 'none';
+  /** Dijalankan sekali sebelum welcome berikutnya dikirim. */
+  beforeWelcome: (() => Promise<void>) | undefined;
   kick: (code: number) => void;
   close: () => Promise<void>;
 };
 
 async function mockSync(): Promise<Mock> {
   const sockets = new Set<WebSocket>();
-  const m: Omit<Mock, 'base' | 'kick' | 'close'> = { calls: [], wsAuth: [], files: new Map(), docs: new Map(), reject: undefined, access: 'edit' };
+  const m: Omit<Mock, 'base' | 'kick' | 'close'> = { calls: [], wsAuth: [], files: new Map(), docs: new Map(), reject: undefined, access: 'edit', beforeWelcome: undefined };
+  let nextId = 0;
   const read = (req: IncomingMessage) =>
     new Promise<string>((r) => {
       let s = '';
@@ -54,7 +58,7 @@ async function mockSync(): Promise<Mock> {
     if (req.method === 'GET' && url === '/api/teams') return ok({ teams: [TEAM] });
     if (req.method === 'GET' && url === '/api/teams/t1') return ok({ team: TEAM, members: [], files: [...m.files.values()] });
     if (req.method === 'POST' && url === '/api/teams/t1/files') {
-      const id = `teamfile${m.files.size + 1}`;
+      const id = `teamfile${++nextId}`;
       const file: File = { id, title: String(body?.title), rev: 0, createdAt: TEAM.createdAt, updatedAt: TEAM.createdAt, createdBy: USER.id, canDelete: true };
       m.files.set(id, file);
       m.docs.set(id, body?.doc);
@@ -75,13 +79,16 @@ async function mockSync(): Promise<Mock> {
     return send(404, { ok: false, error: { code: 'NOT_FOUND', message: 'route' } });
   });
   const wss = new WebSocketServer({ server });
-  wss.on('connection', (ws, req) => {
+  wss.on('connection', async (ws, req) => {
     sockets.add(ws);
     ws.on('close', () => sockets.delete(ws));
     m.wsAuth.push(req.headers.authorization);
     const token = decodeURIComponent(/\/room\/([^?]+)/.exec(req.url ?? '')?.[1] ?? '');
     const doc = m.docs.get(token);
     if (!doc || m.access === 'none' || req.headers.authorization !== `Bearer ${SESSION}`) return ws.close(4001, 'bad token');
+    const hook = m.beforeWelcome;
+    m.beforeWelcome = undefined;
+    await hook?.();
     ws.send(JSON.stringify({ type: 'welcome', peerId: 'me', rev: 0, doc, peers: [{ peerId: 'me', name: 'Ana', kind: 'human', access: m.access }] }));
   });
   await new Promise<void>((r) => server.listen(0, '127.0.0.1', () => r()));
@@ -227,6 +234,56 @@ describe('team files', { timeout: 20_000 }, () => {
     expect(share.team).toEqual({ id: 't1', name: 'Acme' });
     expect(share.editToken ?? share.viewToken).toBeUndefined();
     expect((await app.inject({ method: 'POST', url: '/viewer/teams/t1/files/nope/open', payload: {} })).statusCode).toBe(404);
+  });
+  it('uploads again when the file is edited while it is being moved, so no edit is lost', async () => {
+    const { app, sync, slug, docs } = await setup();
+    const sid = (await app.inject({ method: 'POST', url: '/sessions', payload: { client: 'claude-code' } })).json().data.sessionId as string;
+    const agent = (url: string, payload: object) => app.inject({ method: 'POST', url, payload, headers: { 'x-lakar-session': sid } });
+    await agent('/docs/open', { slug });
+    sync.beforeWelcome = async () => {
+      const r = await agent('/execute', { code: "add(null,{type:'board',name:'Late edit',x:2000,y:0,width:390,height:844,screen:'mobile'})", description: 'edit while moving' });
+      expect(r.statusCode, r.body).toBe(200);
+    };
+    const r = await app.inject({ method: 'POST', url: '/viewer/teams/t1/files', payload: { slug } });
+    expect(r.statusCode, r.body).toBe(200);
+    expect([...sync.files.keys()]).toEqual(['teamfile2']);
+    expect(JSON.stringify(sync.docs.get('teamfile2'))).toContain('Late edit');
+    expect((await docs()).map((d) => d.slug)).toEqual([r.json().data.slug]);
+  });
+  it('does not keep a file that finishes opening after sign-out', async () => {
+    const { app, activity, sync, dataDir, docs } = await setup();
+    await app.inject({ method: 'POST', url: '/viewer/teams/t1/files', payload: { slug: 'team-landing' } });
+    await app.inject({ method: 'POST', url: `/viewer/rooms/${(await docs())[0]!.slug}/leave` });
+    sync.beforeWelcome = async () => {
+      await rm(join(dataDir, 'session.json'));
+      activity.auth({ signedIn: false, reason: 'signed-out' } as never);
+    };
+    const r = await app.inject({ method: 'POST', url: '/viewer/teams/t1/files/teamfile1/open', payload: {} });
+    expect(r.statusCode, r.body).toBe(403);
+    expect(await docs()).toEqual([]);
+  });
+  it('refuses a public snapshot link for a team file', async () => {
+    const { app, move } = await setup();
+    const r = await app.inject({ method: 'POST', url: `/viewer/docs/${await move()}/share`, payload: {} });
+    expect(r.json().error.code).toBe('NOT_SUPPORTED');
+  });
+  it('keeps rooms that are still connecting when the daemon stops during start', async () => {
+    const { app, dataDir, move, rooms } = await setup();
+    const roomSlug = await move();
+    await app.close();
+    await rooms.close();
+    const silent = createTcpServer(() => {});
+    await new Promise<void>((r) => silent.listen(0, '127.0.0.1', () => r()));
+    const file = join(dataDir, 'rooms.json');
+    const saved = JSON.parse(await readFile(file, 'utf8')) as { rooms: { token: string }[] };
+    const personal = { server: `ws://127.0.0.1:${(silent.address() as { port: number }).port}`, token: 'personal-token', title: 'Mine' };
+    await writeFile(file, JSON.stringify({ ...saved, rooms: [...saved.rooms, personal] }));
+    const again = buildServer({ config: { ...baseConfig, port: 0, dataDir }, render: fakeRender });
+    await vi.waitFor(() => expect(again.rooms.has(roomSlug)).toBe(true), { timeout: 12_000 });
+    await again.app.close();
+    await again.rooms.close();
+    silent.close();
+    expect((JSON.parse(await readFile(file, 'utf8')) as typeof saved).rooms.map((r) => r.token).sort()).toEqual(['personal-token', 'teamfile1']);
   });
   it('picks up a rename made by someone else', async () => {
     const { app, sync, docs, move } = await setup();

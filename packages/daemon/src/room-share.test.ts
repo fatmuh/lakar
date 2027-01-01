@@ -32,6 +32,8 @@ type Mock = {
   base: string;
   created: { auth: string | undefined; body: { title?: string; doc?: { schemaVersion?: number } } }[];
   meta: string[];
+  /** Header `Authorization` tiap permintaan meta. */
+  metaAuth: (string | undefined)[];
   deleted: string[];
   /** Nama peer (`?name=`) tiap koneksi WS. */
   names: string[];
@@ -44,7 +46,7 @@ type Mock = {
 async function mockSync(): Promise<Mock> {
   const docs = new Map<string, unknown>();
   const created: Mock['created'] = [];
-  const out = { meta: [] as string[], deleted: [] as string[], names: [] as string[], closeBadToken: false, deleteStatus: 200 };
+  const out = { meta: [] as string[], metaAuth: [] as (string | undefined)[], deleted: [] as string[], names: [] as string[], closeBadToken: false, deleteStatus: 200 };
   const read = (req: IncomingMessage) => new Promise<string>((r) => {
     let s = '';
     req.on('data', (c) => (s += c));
@@ -65,6 +67,8 @@ async function mockSync(): Promise<Mock> {
     const meta = /^\/api\/rooms\/([^/]+)$/.exec(req.url ?? '');
     if (req.method === 'GET' && meta) {
       out.meta.push(meta[1]!);
+      out.metaAuth.push(req.headers.authorization);
+      if (!req.headers.authorization) return send(401, { ok: false, error: { code: 'UNAUTHORIZED', message: 'butuh kredensial' } });
       if (req.headers.authorization !== 'Bearer owner-key') return send(403, { ok: false, error: { code: 'FORBIDDEN', message: 'bukan pemilik' } });
       return send(200, { ok: true, data: { token: meta[1], viewToken: 'view-tok-5678', title: 't' } });
     }
@@ -92,6 +96,7 @@ async function mockSync(): Promise<Mock> {
     base: `http://127.0.0.1:${port}`,
     created,
     meta: out.meta,
+    metaAuth: out.metaAuth,
     deleted: out.deleted,
     names: out.names,
     get closeBadToken() { return out.closeBadToken; },
@@ -337,24 +342,27 @@ describe('GET /viewer/rooms/:slug/share', () => {
     expect(owner.json().data).toMatchObject({ editToken: 'edit-tok-1234', viewToken: 'view-tok-5678' });
   });
 
-  it('reads share metadata only from the server the room was joined from', async () => {
+  it('never sends account credentials to the server of someone else’s link, nor ends the session on its 401', async () => {
     const t = await setup();
     vi.stubEnv('LAKAR_CLOUD_KEY', 'admin-key');
     await t.app.inject({ method: 'POST', url: '/viewer/rooms/create', payload: { slug: t.slug } });
     const wrong = await mockSync();
     cleanup.unshift(() => wrong.close());
-    const other = buildServer({ config: { ...baseConfig, port: 0, dataDir: await mkdtemp(join(root, 'data-')) }, render: fakeRender }).app;
+    const dataDir = await mkdtemp(join(root, 'data-'));
+    await writeFile(join(dataDir, 'session.json'), JSON.stringify({ token: 'owner-key', user: { id: 'u-1', email: 'ana@example.com' } }));
+    const other = buildServer({ config: { ...baseConfig, port: 0, dataDir }, render: fakeRender }).app;
     cleanup.unshift(() => other.close());
     const joined = await other.inject({ method: 'POST', url: '/viewer/rooms/join', payload: { server: t.sync.base, token: 'edit-tok-1234' } });
     expect(joined.statusCode, joined.body).toBe(200);
     // Config daemon diarahkan ke host lain setelah join: metadata room tetap harus dibaca dari server asalnya.
     vi.stubEnv('LAKAR_SYNC_URL', wrong.base);
-    vi.stubEnv('LAKAR_CLOUD_KEY', 'owner-key');
     const slug = joined.json().data.slug as string;
     const share = await other.inject({ method: 'GET', url: `/viewer/rooms/${slug}/share` });
     expect(share.statusCode, share.body).toBe(200);
-    expect(share.json().data).toMatchObject({ server: t.sync.base.replace('http', 'ws'), editToken: 'edit-tok-1234', viewToken: 'view-tok-5678' });
-    expect(t.sync.meta).toEqual(['edit-tok-1234']);
+    expect(share.json().data).toMatchObject({ server: t.sync.base.replace('http', 'ws'), editToken: 'edit-tok-1234' });
+    expect(share.json().data.viewToken).toBeUndefined();
+    expect(t.sync.metaAuth).toEqual([undefined]);
+    expect(JSON.parse(await readFile(join(dataDir, 'session.json'), 'utf8')).token).toBe('owner-key');
     expect(wrong.meta).toEqual([]);
   });
 

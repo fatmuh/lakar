@@ -6,7 +6,7 @@ import { LakarError, SLUG_PATTERN, type LakarDocument } from '@lakar/schema';
 import { z } from 'zod';
 import { notFound } from './errors.js';
 import { normalizeRoomServer } from './room-client.js';
-import { syncBase, syncCall, type SyncCallOptions } from './room-share.js';
+import { MOVE_ATTEMPTS, stillChanging, syncBase, syncCall, type SyncCallOptions } from './room-share.js';
 import type { RoomRegistry, RoomTeam } from './rooms.js';
 import { cloudAuth, type SessionStore } from './session.js';
 import type { DocStore } from './store.js';
@@ -16,8 +16,8 @@ export type TeamRoutesOptions = SyncCallOptions & {
   docs: ReadonlyMap<string, LakarDocument>;
   store: DocStore;
   rooms: RoomRegistry;
-  /** Arsipkan salinan lokal sesudah file pindah ke tim (sama dengan Share live). Tidak boleh melempar. */
-  onShared?: (slug: string, roomSlug: string) => Promise<void>;
+  /** Arsipkan salinan lokal sesudah file pindah ke tim (sama dengan Share live); `false` = file berubah sejak `rev`. Tidak boleh melempar. */
+  onShared?: (slug: string, roomSlug: string, rev?: number) => Promise<boolean>;
 };
 
 const Name = z.string().trim().min(1).max(80);
@@ -153,7 +153,7 @@ export function registerTeamRoutes(app: FastifyInstance, opts: TeamRoutesOptions
 
   /** Pindah yang sedang berjalan per (tim, slug): klik ulang memakai hasil yang sama, bukan membuat file kedua. */
   const moving = new Map<string, Promise<{ result?: SyncResult; slug?: string }>>();
-  const moveFile = async (teamId: string, slug: string): Promise<{ result?: SyncResult; slug?: string }> => {
+  const moveOnce = async (teamId: string, slug: string): Promise<{ result?: SyncResult; slug?: string }> => {
     const doc = opts.docs.get(slug) ?? (await peekDocument(opts.store, slug));
     if (!doc) throw notFound(`dokumen ${slug} tidak ada`, 'pakai slug dari GET /viewer/docs');
     const title = (await opts.store.readName(slug)) ?? slug;
@@ -170,8 +170,20 @@ export function registerTeamRoutes(app: FastifyInstance, opts: TeamRoutesOptions
       await call('DELETE', `/api/teams/${seg(teamId)}/files/${seg(file.id)}`).catch(() => undefined);
       throw e;
     }
-    await opts.onShared?.(slug, roomSlug).catch(() => {});
+    if ((await opts.onShared?.(slug, roomSlug, doc.rev).catch(() => true)) === false) {
+      // Disunting selagi diunggah: salinan di tim sudah usang, buang lalu ulangi dengan isi terbaru.
+      if (opts.rooms.has(roomSlug)) opts.rooms.leave(roomSlug);
+      await call('DELETE', `/api/teams/${seg(teamId)}/files/${seg(file.id)}`).catch(() => undefined);
+      return {};
+    }
     return { slug: roomSlug };
+  };
+  const moveFile = async (teamId: string, slug: string): Promise<{ result?: SyncResult; slug?: string }> => {
+    for (let n = 0; n < MOVE_ATTEMPTS; n++) {
+      const out = await moveOnce(teamId, slug);
+      if (out.result || out.slug) return out;
+    }
+    throw stillChanging(slug);
   };
   app.post<{ Params: { id: string } }>('/viewer/teams/:id/files', async (req, reply) => {
     const { slug } = parse(MoveBody, req.body);

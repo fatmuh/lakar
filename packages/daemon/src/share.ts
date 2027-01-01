@@ -42,6 +42,8 @@ export type ShareRoutesOptions = {
    * ini snapshot share untuk file room gagal NOT_FOUND. Opsional — tes lama tanpa room tetap berlaku.
    */
   roomDoc?: (slug: string) => LakarDocument | undefined;
+  /** File tim: isinya hanya untuk anggota, jadi tidak boleh dijadikan link publik. */
+  isTeamFile?: (slug: string) => boolean;
   /** Sumber konfigurasi cloud (default `process.env`); untuk tes. */
   env?: NodeJS.ProcessEnv;
   /** Fetch ke service (default `fetch` global); untuk tes. */
@@ -76,7 +78,8 @@ type Snapshot = {
 };
 
 /** Resolve + render PNG per board `slug` — bahan bersama untuk upload (POST) dan refresh (PUT). */
-async function renderSnapshot({ docs, store, render, icons, roomDoc }: ShareRoutesOptions, slug: string): Promise<Snapshot> {
+async function renderSnapshot({ docs, store, render, icons, roomDoc, isTeamFile }: ShareRoutesOptions, slug: string): Promise<Snapshot> {
+  if (isTeamFile?.(slug)) throw new LakarError('NOT_SUPPORTED', `${slug} adalah file tim, jadi tidak bisa dibagikan lewat link publik`, { hint: 'undang orangnya ke tim, atau export gambar' });
   const stored = docs.get(slug) ?? roomDoc?.(slug) ?? (await peekDocument(store, slug));
   if (!stored) throw notFound(`dokumen ${slug} tidak ada`, 'pakai slug dari GET /viewer/docs');
   const doc = resolveDocument(stored);

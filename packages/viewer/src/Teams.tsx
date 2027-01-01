@@ -13,7 +13,7 @@ import { Icon } from './icons';
 import { teamInviteToken } from './inviteLink';
 import { Modal } from './NewFileDialog';
 import { Select } from './Select';
-import { canEditTeam, refreshTeams, ROLE_TEXT, teamErrorText, useTeams, type TeamOp } from './teams';
+import { canEditTeam, refreshTeams, ROLE_TEXT, teamErrorText, teamsAvailable, useTeams, type TeamOp } from './teams';
 import { Thumb } from './Thumb';
 
 const NAME_MAX = 80;
@@ -207,12 +207,19 @@ type PageDialog = { type: 'people' } | { type: 'add' } | { type: 'renameTeam' } 
 /** Halaman tim: file bersama, anggota, dan undangan. `docs` = daftar dokumen lakard (thumbnail file yang terbuka). */
 export function TeamPage({ id, docs }: { id: string; docs: readonly DocSummary[] | undefined }) {
   const [detail, setDetail] = useState<TeamDetail | undefined>(undefined);
-  const [failed, setFailed] = useState<{ text: string; gone: boolean } | undefined>(undefined);
+  const [failed, setFailed] = useState<{ text: string; gone: boolean; signIn: boolean } | undefined>(undefined);
   const [notice, setNotice] = useState<string | undefined>(undefined);
   const [dialog, setDialog] = useState<PageDialog | undefined>(undefined);
   const [menu, setMenu] = useState<{ x: number; y: number; file?: TeamFile } | undefined>(undefined);
   const [opening, setOpening] = useState<string | undefined>(undefined);
   const seq = useRef(0);
+  const here = useRef(true);
+  useEffect(() => {
+    here.current = true;
+    return () => {
+      here.current = false;
+    };
+  }, [id]);
   const server = useTeams()?.server;
 
   const load = useCallback((): Promise<void> => {
@@ -227,7 +234,7 @@ export function TeamPage({ id, docs }: { id: string; docs: readonly DocSummary[]
         if (mine !== seq.current) return;
         const gone = e instanceof ApiError && e.code === 'NOT_FOUND';
         // Gangguan sementara tidak mengosongkan halaman yang sudah tampil; kehilangan akses langsung terlihat.
-        setFailed({ text: teamErrorText(e, 'load'), gone });
+        setFailed({ text: teamErrorText(e, 'load'), gone, signIn: e instanceof ApiError && e.code === 'UNAUTHORIZED' });
         if (gone) {
           setDetail(undefined);
           setDialog(undefined);
@@ -269,7 +276,8 @@ export function TeamPage({ id, docs }: { id: string; docs: readonly DocSummary[]
     api.openTeamFile(id, file.id).then(
       ({ slug }) => {
         setOpening(undefined);
-        location.hash = docHash(slug);
+        // Pengguna sudah berpindah halaman selama file dibuka: jangan menariknya kembali.
+        if (here.current) location.hash = docHash(slug);
       },
       (e: unknown) => {
         setOpening(undefined);
@@ -285,14 +293,18 @@ export function TeamPage({ id, docs }: { id: string; docs: readonly DocSummary[]
         {failed ? (
           <div className="empty-state centered">
             <span className="empty-icon">
-              <Icon name={failed.gone ? 'users' : 'wifiOff'} size={22} />
+              <Icon name={failed.gone || failed.signIn ? 'users' : 'wifiOff'} size={22} />
             </span>
-            <strong>{failed.gone ? 'Team not found' : 'Can’t load this team'}</strong>
+            <strong>{failed.gone ? 'Team not found' : failed.signIn ? 'Sign in to open this team' : 'Can’t load this team'}</strong>
             <span className="empty-desc">{failed.text}</span>
             <div className="empty-action">
               {failed.gone ? (
                 <a className="btn" href="#/">
                   Go to Recents
+                </a>
+              ) : failed.signIn ? (
+                <a className="btn primary" href={CONNECTIONS_HASH}>
+                  Sign in
                 </a>
               ) : (
                 <button type="button" className="btn" onClick={() => void load()}>
@@ -630,7 +642,7 @@ function InviteLink({ team, server, version }: { team: Team; server: string | un
           <div className="share-url">
             <Icon name="link" size={14} />
             <input className="input share-url-input" readOnly value={link} aria-label="Invite link" onFocus={(e) => e.currentTarget.select()} />
-            <button type="button" className="btn primary" data-autofocus onClick={() => void copy()}>
+            <button type="button" className="btn primary" onClick={() => void copy()}>
               <Icon name={copied ? 'check' : 'copy'} size={14} />
               {copied ? 'Copied' : 'Copy link'}
             </button>
@@ -656,7 +668,7 @@ function InviteLink({ team, server, version }: { team: Team; server: string | un
           </div>
         </>
       ) : (
-        <button type="button" className="btn primary" data-autofocus disabled={busy || invites === undefined || !server} onClick={() => void create(false)}>
+        <button type="button" className="btn primary" disabled={busy || invites === undefined || !server} onClick={() => void create(false)}>
           <Icon name="link" size={14} />
           {busy ? 'Creating link…' : 'Create invite link'}
         </button>
@@ -684,7 +696,10 @@ function PeopleDialog({ team, members, server, onChanged, onClose }: { team: Tea
         setInviteVersion((n) => n + 1);
         return onChanged();
       })
-      .catch((e: unknown) => setError(teamErrorText(e, 'manage')));
+      .catch((e: unknown) => {
+        setError(teamErrorText(e, 'member'));
+        void onChanged();
+      });
   };
   if (removing)
     return (
@@ -693,7 +708,7 @@ function PeopleDialog({ team, members, server, onChanged, onClose }: { team: Tea
         text="They lose access to every file in this team right away, even the ones they have open. Current invite links stop working too."
         action="Remove"
         busyAction="Removing…"
-        op="manage"
+        op="member"
         onConfirm={async () => {
           await api.removeTeamMember(team.id, removing.id);
           await onChanged();
@@ -707,7 +722,7 @@ function PeopleDialog({ team, members, server, onChanged, onClose }: { team: Tea
         <div className="modal-text">
           <h2>{owner ? `Invite people to “${team.name}”` : `People in “${team.name}”`}</h2>
         </div>
-        <button type="button" className="icon-btn share-close" aria-label="Close" onClick={onClose} {...(owner ? {} : { 'data-autofocus': true })}>
+        <button type="button" className="icon-btn share-close" aria-label="Close" data-autofocus onClick={onClose}>
           <Icon name="x" size={16} />
         </button>
       </div>
@@ -870,7 +885,12 @@ export function useTeamInvite(server: string | undefined, token: string | undefi
     setState({ phase: 'loading' });
     api.previewTeamInvite(server, token).then(
       (p) => live && setState({ phase: 'ready', id: p.team.id, name: p.team.name, role: p.role, members: p.members, joined: p.joined }),
-      (e: unknown) => live && setState({ phase: 'error', text: teamErrorText(e, 'join'), signIn: !(e instanceof OfflineError) && e instanceof ApiError && e.code === 'UNAUTHORIZED' }),
+      async (e: unknown) => {
+        // Server tanpa fitur tim juga menjawab 404; itu bukan undangan yang kedaluwarsa.
+        const unsupported = e instanceof ApiError && e.code === 'NOT_FOUND' && !(await teamsAvailable());
+        if (!live) return;
+        setState({ phase: 'error', text: unsupported ? 'This Lakar server doesn’t support teams yet. Try again later.' : teamErrorText(e, 'join'), signIn: !(e instanceof OfflineError) && e instanceof ApiError && e.code === 'UNAUTHORIZED' });
+      },
     );
     return () => {
       live = false;

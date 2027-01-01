@@ -73,7 +73,7 @@ describe('TeamsNav', () => {
     await user.click(await screen.findByRole('button', { name: 'New team' }));
     await user.type(screen.getByLabelText('Team name'), 'X');
     await user.click(screen.getByRole('button', { name: 'Create team' }));
-    expect(await screen.findByRole('alert')).toHaveTextContent('You already own 3 teams');
+    expect(await screen.findByRole('alert')).toHaveTextContent('You’ve reached the team limit');
   });
 });
 
@@ -104,6 +104,24 @@ describe('TeamPage', () => {
     renderUi(<TeamPage id="t1" docs={[]} />);
     expect(await screen.findByText('Team not found')).toBeInTheDocument();
   });
+  it('offers sign-in when the account is signed out', async () => {
+    daemon().on('GET', '/viewer/teams/t1', () => {
+      throw fail('UNAUTHORIZED', 401);
+    });
+    renderUi(<TeamPage id="t1" docs={[]} />);
+    expect(await screen.findByRole('link', { name: 'Sign in' })).toHaveAttribute('href', '#/settings/connections');
+  });
+  it('does not pull you back when you left the page while a file was opening', async () => {
+    let finish = () => {};
+    daemon().on('POST', '/viewer/teams/t1/files/f1/open', () => new Promise((r) => (finish = () => r({ slug: 'room-f1' }))) as never);
+    const { user, unmount } = renderUi(<TeamPage id="t1" docs={[]} />);
+    await user.click(await screen.findByRole('button', { name: 'Landing' }));
+    location.hash = '#/projects';
+    unmount();
+    finish();
+    await new Promise((r) => setTimeout(r, 20));
+    expect(location.hash).toBe('#/projects');
+  });
   it('moves one of my own files, never a shared one', async () => {
     const d = daemon({ files: [] });
     d.on('POST', '/viewer/teams/t1/files', () => ({ slug: 'room-f2' }));
@@ -123,6 +141,7 @@ describe('TeamPage', () => {
     d.on('DELETE', '/viewer/teams/t1/members/u2', () => ({ id: 'u2' }));
     const { user } = renderUi(<TeamPage id="t1" docs={[]} />);
     await user.click(await screen.findByRole('button', { name: 'Invite people' }));
+    expect(screen.getByRole('button', { name: 'Close' })).toHaveFocus();
     await waitFor(() => expect(screen.getByRole('button', { name: 'Create invite link' })).toBeEnabled());
     await user.click(screen.getByRole('button', { name: 'Create invite link' }));
     expect(await screen.findByLabelText<HTMLInputElement>('Invite link')).toHaveValue('https://app.lakar.dev/r/Acme#t=team-invite_inv1');

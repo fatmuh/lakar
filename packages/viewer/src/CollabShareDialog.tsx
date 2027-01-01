@@ -3,7 +3,7 @@
 // dari `GET /viewer/rooms/:slug/share`. Tab "Snapshot link" berpindah ke dialog share snapshot read-only (ShareDialog).
 import { useEffect, useRef, useState, type ReactElement } from 'react';
 import { api, ApiError, errorText, type RoomShare } from './api';
-import { useDocName } from './docNames';
+import { useDocName, useDocTeam } from './docNames';
 import { CONNECTIONS_HASH, docHash, joinLink, teamHash } from './files';
 import { Icon } from './icons';
 import { Modal } from './NewFileDialog';
@@ -117,7 +117,8 @@ export function CollabShareDialog({
   // Nama tampilan file room → segmen path kosmetik link web (`/r/My-Landing-Page#t=…`).
   const docName = useDocName(share?.slug ?? slug);
   const link = share && token ? joinLink(share.server, token, docName) : undefined;
-  const team = share?.team;
+  const docTeam = useDocTeam(slug);
+  const team = share?.team ?? (isRoom ? docTeam : undefined);
   const canEditLink = share?.editToken !== undefined;
   const canViewLink = share?.viewToken !== undefined;
 
@@ -165,7 +166,8 @@ export function CollabShareDialog({
           <Icon name="x" size={16} />
         </button>
       </div>
-      <ShareTabs tab="collab" onChange={onTab} />
+      {/* File tim hanya untuk anggota: tidak ada link snapshot publik. */}
+      {!team && <ShareTabs tab="collab" onChange={onTab} />}
       {error && (
         <div className="modal-error" role="alert">
           {error.unsupported ? 'Live collaboration is not set up on this machine. Set LAKAR_SYNC_URL on lakard to your sync server, then try again.' : error.signIn ? 'Sign in to Lakar Cloud to invite people to this file.' : error.text}

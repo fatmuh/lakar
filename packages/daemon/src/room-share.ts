@@ -10,6 +10,7 @@ import { LakarError, SLUG_PATTERN, errorMessage, type LakarDocument } from '@lak
 import { z } from 'zod';
 import { notFound } from './errors.js';
 import type { ActivityBus } from './events.js';
+import { normalizeRoomServer } from './room-client.js';
 import type { RoomRegistry } from './rooms.js';
 import { ROOM_SLUG_PREFIX } from './rooms.js';
 import { cloudAuth, cloudBase, type SessionStore } from './session.js';
@@ -52,6 +53,11 @@ export type SyncCallOptions = { session?: SessionStore; activity?: ActivityBus; 
 /** Origin HTTP(S) untuk REST sync dari origin WS(S) yang tersimpan di registry room. */
 const httpBaseOf = (server: string): string => server.replace(/^ws(s?):\/\//i, 'http$1://');
 
+/** Batas ulang pindah file yang terus berubah selama diunggah. */
+export const MOVE_ATTEMPTS = 3;
+export const stillChanging = (slug: string) =>
+  new LakarError('CONFLICT', `${slug} terus berubah selama dipindah; file lokal tidak disentuh`, { hint: 'tunggu agen atau jendela lain selesai mengubahnya, lalu coba lagi', retryable: true });
+
 const syncMissing = () =>
   new LakarError('NOT_SUPPORTED', 'sync server untuk kolaborasi live tidak dikonfigurasi', {
     hint: 'set LAKAR_SYNC_URL di lakard ke sync server (mis. https://sync.lakar.dev), lalu coba lagi',
@@ -73,9 +79,10 @@ export type RoomShareOptions = {
   fetchFn?: typeof fetch;
   /**
    * Dipanggil sesudah file lokal `slug` berhasil dipindah ke room `roomSlug` (join sukses). Server memakainya
-   * untuk mengarsipkan salinan lokal supaya daftar file tidak dobel. Tidak boleh melempar.
+   * untuk mengarsipkan salinan lokal supaya daftar file tidak dobel. Tidak boleh melempar. `false` = file berubah sejak
+   * revisi `rev` diunggah dan tidak diarsipkan; pembuatan room diulang dengan isi terbaru.
    */
-  onShared?: (slug: string, roomSlug: string) => Promise<void>;
+  onShared?: (slug: string, roomSlug: string, rev?: number) => Promise<boolean>;
 };
 
 /** Link room untuk dialog Share: token per akses yang boleh dibagikan klien ini. */
@@ -93,7 +100,21 @@ export type RoomShareInfo = {
   team?: { id: string; name: string };
 };
 
-/** Panggil JSON ke sync server dengan kredensial cloud; error dipetakan ke LakarError (daemon tidak mati). */
+/** `base` adalah sync server yang dikonfigurasi, satu-satunya yang boleh menerima kredensial akun. */
+const isOwnSync = (base: string, env: NodeJS.ProcessEnv): boolean => {
+  const own = syncBase(env);
+  try {
+    return own !== undefined && normalizeRoomServer(own) === normalizeRoomServer(base);
+  } catch {
+    return false;
+  }
+};
+
+/**
+ * Panggil JSON ke sync server; error dipetakan ke LakarError (daemon tidak mati). Kredensial cloud hanya ikut ke sync
+ * server yang dikonfigurasi: room dari link orang lain bisa berada di server mana pun, dan server itu tidak boleh
+ * menerima session akun atau mengakhirinya lewat jawaban 401.
+ */
 export async function syncCall(
   opts: SyncCallOptions,
   base: string,
@@ -102,7 +123,7 @@ export async function syncCall(
 ): Promise<{ status: number; data: Record<string, unknown> | undefined; code?: string; message?: string; hint?: string }> {
   const env = opts.env ?? process.env;
   const fetchFn = opts.fetchFn ?? fetch;
-  const { authorization, session: used } = await cloudAuth(opts.session, env);
+  const { authorization, session: used } = isOwnSync(base, env) ? await cloudAuth(opts.session, env) : { authorization: undefined, session: undefined };
   let res: Response;
   try {
     res = await fetchFn(`${base}${path}`, {
@@ -151,6 +172,8 @@ type PendingCreate = {
   /** Judul room apa adanya dari nama tampilan file. */
   title: string;
   createdAt: string;
+  /** Revisi dokumen lokal yang diunggah; tidak ada di sidecar versi lama. */
+  rev?: number;
 };
 
 const isPendingCreate = (v: unknown): v is PendingCreate => {
@@ -163,7 +186,8 @@ const isPendingCreate = (v: unknown): v is PendingCreate => {
     typeof p.token === 'string' &&
     typeof p.title === 'string' &&
     typeof p.createdAt === 'string' &&
-    (p.viewToken === undefined || typeof p.viewToken === 'string')
+    (p.viewToken === undefined || typeof p.viewToken === 'string') &&
+    (p.rev === undefined || typeof p.rev === 'number')
   );
 };
 
@@ -240,19 +264,27 @@ export function registerRoomShareRoutes(app: FastifyInstance, opts: RoomShareOpt
     return true;
   };
 
-  /** Join token hasil create dan bentuk respons dialog. Pending dibersihkan hanya sesudah join benar-benar terdaftar. */
-  const finishCreate = async (pending: PendingCreate): Promise<RoomShareInfo> => {
+  /**
+   * Join token hasil create dan bentuk respons dialog. Pending dibersihkan hanya sesudah join benar-benar terdaftar.
+   * `undefined` = file lokal berubah sejak diunggah: room usang ditinggalkan dan diarsip, pemanggil mengulang.
+   */
+  const finishCreate = async (pending: PendingCreate): Promise<RoomShareInfo | undefined> => {
     if (pending.viewToken) viewTokens.set(pending.token, pending.viewToken);
     const joined = await opts.rooms.join(pending.server, pending.token, undefined, pending.title);
     if (pending.viewToken) opts.rooms.setViewToken(joined.slug, pending.viewToken);
+    if ((await opts.onShared?.(pending.slug, joined.slug, pending.rev).catch(() => true)) === false) {
+      opts.rooms.leave(joined.slug);
+      viewTokens.delete(pending.token);
+      if (!(await archivePending(pending))) await dropPending(pending.server, pending.slug);
+      return undefined;
+    }
     await dropPending(pending.server, pending.slug);
-    await opts.onShared?.(pending.slug, joined.slug).catch(() => {});
     const entry = opts.rooms.get(joined.slug);
     return { slug: joined.slug, server: entry?.server ?? pending.server.replace(/^http(s?):\/\//i, 'ws$1://'), access: 'edit', editToken: pending.token, ...(pending.viewToken ? { viewToken: pending.viewToken } : {}) };
   };
 
   /** Buat room baru atau pulihkan token pending untuk (server, slug) ini. */
-  const createRoom = async (slug: string, base: string, doc: LakarDocument): Promise<RoomShareInfo> => {
+  const createOnce = async (slug: string, base: string, doc: LakarDocument): Promise<RoomShareInfo | undefined> => {
     // Nama tampilan case-sensitive adalah judul room; slug kebab-case hanya fallback file lama/tanpa sidecar.
     const title = (await opts.store.readName(slug)) ?? slug;
     const existing = await findPending(base, slug);
@@ -276,7 +308,7 @@ export function registerRoomShareRoutes(app: FastifyInstance, opts: RoomShareOpt
         retryable: r.status >= 500,
       });
     }
-    const pending: PendingCreate = { slug, server: base, token, ...(viewToken ? { viewToken } : {}), title, createdAt: new Date().toISOString() };
+    const pending: PendingCreate = { slug, server: base, token, ...(viewToken ? { viewToken } : {}), title, createdAt: new Date().toISOString(), rev: doc.rev };
     try {
       // Token disimpan SEBELUM join: crash/timeout di titik ini tidak lagi yatim tak terlacak — retry memakai token ini.
       await putPending(pending);
@@ -298,6 +330,16 @@ export function registerRoomShareRoutes(app: FastifyInstance, opts: RoomShareOpt
     }
   };
 
+  const createRoom = async (slug: string, base: string): Promise<RoomShareInfo> => {
+    for (let n = 0; n < MOVE_ATTEMPTS; n++) {
+      const doc = opts.docs.get(slug) ?? (await peekDocument(opts.store, slug));
+      if (!doc) throw notFound(`dokumen ${slug} tidak ada`, 'pakai slug dari GET /viewer/docs');
+      const info = await createOnce(slug, base, doc);
+      if (info) return info;
+    }
+    throw stillChanging(slug);
+  };
+
   app.post('/viewer/rooms/create', async (req, reply) => {
     const parsed = CreateBody.safeParse(req.body);
     if (!parsed.success) throw new LakarError('SCHEMA_INVALID', parsed.error.issues.map((i) => `${i.path.join('.') || 'body'}: ${i.message}`).join('; '), { hint: 'kirim {slug} dokumen lokal' });
@@ -306,12 +348,10 @@ export function registerRoomShareRoutes(app: FastifyInstance, opts: RoomShareOpt
     if (opts.rooms.has(slug)) throw new LakarError('CONFLICT', `${slug} sudah berupa room bersama`, { hint: 'ambil link-nya lewat GET /viewer/rooms/:slug/share' });
     const base = syncBase(env());
     if (!base) throw syncMissing();
-    const doc = opts.docs.get(slug) ?? (await peekDocument(opts.store, slug));
-    if (!doc) throw notFound(`dokumen ${slug} tidak ada`, 'pakai slug dari GET /viewer/docs');
     const key = `${base}\n${slug}`;
     let pending = creating.get(key);
     if (!pending) {
-      pending = createRoom(slug, base, doc).finally(() => creating.delete(key));
+      pending = createRoom(slug, base).finally(() => creating.delete(key));
       creating.set(key, pending);
     }
     const info = await pending;

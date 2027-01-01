@@ -1146,7 +1146,7 @@ export function buildServer({
   // Viewer baca-saja (Viewer B slice 1): `/viewer/*` dan `/app/*`. Route lama tidak berubah.
   registerViewerRoutes(app, { docs, store, sessions, checks, distDir: config.viewerDir ?? VIEWER_DIST_DIR, serveStatic: !headless, ...(config.cloudWorkspace ? {} : { appFramePort: () => boundPort() }), rooms });
   // Opsi share bersama: route share dan revoke-on-delete file memakai kredensial/session cloud yang sama.
-  const shareOpts: ShareRoutesOptions = { docs, store, render, icons, roomDoc: (slug) => rooms.doc(slug), session: cloudSession, activity };
+  const shareOpts: ShareRoutesOptions = { docs, store, render, icons, roomDoc: (slug) => rooms.doc(slug), isTeamFile: (slug) => rooms.get(slug)?.team !== undefined, session: cloudSession, activity };
   const files = registerFileRoutes(app, {
     docs,
     store,
