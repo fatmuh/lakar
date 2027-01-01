@@ -3018,6 +3018,55 @@ button.panel-tab:hover {
 .dp-component-chip button:hover {
   color: var(--text-primary);
 }
+.dp-component-chip .dp-swap-btn {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  color: var(--text-primary);
+  font: inherit;
+  text-align: left;
+}
+.dp-component-chip .dp-swap-btn span {
+  flex: 0 1 auto;
+}
+.dp-component-chip .dp-swap-btn svg {
+  flex: none;
+  color: var(--text-muted);
+}
+.dp-component-chip .dp-swap-btn:focus-visible {
+  border-radius: 4px;
+  outline-offset: -2px;
+}
+.dp-component-chip .dp-swap-btn:disabled {
+  cursor: default;
+}
+.dp-component-chip .dp-swap-btn:hover:not(:disabled) svg {
+  color: var(--text-primary);
+}
+.dp-select-instances {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 28px;
+  font-size: 12px;
+}
+.token-picker.swap-picker {
+  width: 260px;
+}
+.swap-picker .token-picker-item .token-picker-name {
+  font-family: inherit;
+}
+.swap-picker .token-picker-value {
+  font-family: inherit;
+}
+.swap-picker-icon {
+  flex: none;
+  color: var(--component);
+}
 .dp-detach-btn {
   display: inline-flex;
   align-items: center;
@@ -3434,6 +3483,13 @@ button.panel-tab:hover {
   cursor: default;
 }
 /* Menu konteks editor (QvMyG) dan submenu Align/Distribute (S2WUHS). */
+/* Menu layer lebih tinggi dari jendela kecil: digulir, bukan terpotong. */
+.edit-menu {
+  max-height: calc(100vh - 16px);
+  box-sizing: border-box;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
 .edit-menu .menu-item:disabled {
   opacity: 0.4;
   cursor: default;

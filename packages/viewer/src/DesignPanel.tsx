@@ -2253,12 +2253,17 @@ export type DesignPanelProps = {
 
 /** Info komponen node primer untuk panel (dihitung Viewer dari dokumen tersimpan). */
 export type ComponentPanel =
-  | { kind: 'master'; instances: number; model?: MasterModel | undefined }
+  | { kind: 'master'; instances: number; model?: MasterModel | undefined; onSelectInstances?: (() => void) | undefined }
+  /** Beberapa instance terpilih (spec-swap-instance): tukar komponennya sekaligus. */
+  | { kind: 'instances'; masterName: string; onSwap: (anchor: HTMLElement) => void; onSelectInstances: () => void }
   | {
       kind: 'instance';
       masterName: string;
       overrides: { count: number; text: string };
       onGoToMaster: () => void;
+      /** Buka pemilih komponen pengganti di dekat `anchor`. */
+      onSwap: (anchor: HTMLElement) => void;
+      onSelectInstances: () => void;
       onDetach: () => void;
       onResetAll: () => void;
       /** Properties dan Slots (story 5); undefined bila master tidak ditemukan. */
@@ -2271,6 +2276,45 @@ export type ComponentPanel =
 /** Data Properties/Slots instance: model, master lain (sisip ke slot), dokumen tampil, pemilih alamat slot. */
 export type InstancePanelProps = { model: InstanceModel; masters: readonly { id: string; name: string }[]; doc: LakarDocument; info: ComponentInfo; onSelect: (address: string) => void };
 
+/** Nama komponen di chip: diklik membuka pemilih komponen pengganti. */
+function SwapButton({ name, disabled, onSwap }: { name: string; disabled: boolean; onSwap: (anchor: HTMLElement) => void }) {
+  return (
+    <button type="button" className="dp-swap-btn" title="Swap component" aria-label={`Swap component, currently ${name}`} aria-haspopup="dialog" disabled={disabled} onClick={(e) => onSwap(e.currentTarget)}>
+      <span>{name}</span>
+      <Icon name="chevronDown" size={12} />
+    </button>
+  );
+}
+
+/** Beberapa instance terpilih: chip komponen bersama (atau "Mixed") dengan tukar dan pilih semua. */
+function InstancesGroup({ info, disabled }: { info: Extract<ComponentPanel, { kind: 'instances' }>; disabled: boolean }) {
+  return (
+    <section className="dp-group">
+      <div className="dp-instance-row">
+        <div className="dp-component-chip">
+          <Icon name="component" size={13} />
+          <SwapButton name={info.masterName} disabled={disabled} onSwap={info.onSwap} />
+          <button type="button" title="Select all instances" aria-label="Select all instances" onClick={info.onSelectInstances}>
+            <Icon name="layers" size={13} />
+          </button>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+/** Master: jumlah instance, diklik memilih semuanya. */
+function MasterInstancesRow({ count, onSelect }: { count: number; onSelect: () => void }) {
+  return (
+    <section className="dp-group">
+      <button type="button" className="btn dp-select-instances" disabled={count === 0} onClick={onSelect}>
+        <Icon name="layers" size={13} />
+        {count === 0 ? 'No instances yet' : count === 1 ? 'Select 1 instance' : `Select all ${count} instances`}
+      </button>
+    </section>
+  );
+}
+
 /**
  * Grup Instance (desain xTIr4 "Group Instance"): chip master (ke master), Detach, dan ringkasan override + Reset all.
  * Lalu Properties dan Slots instance (story 5) bila master punya props/slots.
@@ -2281,7 +2325,10 @@ function InstanceGroup({ info, disabled, edit }: { info: Extract<ComponentPanel,
       <div className="dp-instance-row">
         <div className="dp-component-chip">
           <Icon name="component" size={13} />
-          <span title={info.masterName}>{info.masterName}</span>
+          <SwapButton name={info.masterName} disabled={disabled} onSwap={info.onSwap} />
+          <button type="button" title="Select all instances" aria-label="Select all instances" onClick={info.onSelectInstances}>
+            <Icon name="layers" size={13} />
+          </button>
           <button type="button" title="Go to component" aria-label="Go to component" onClick={info.onGoToMaster}>
             <Icon name="arrowUpRight" size={13} />
           </button>
@@ -2403,10 +2450,12 @@ function DesignPanelBody({ targets, path, editable, fonts, inspectNode, rev, onC
   const parentPath = path.length > 1 ? ` · ${path.slice(0, -1).join(' / ')}` : '';
   // Header komponen (desain C2xbUQ/xTIr4/dQRib): master "Component · N instances", instance "Instance of <master> ·
   // <path>", isi instance "<Tipe> · inside <instance> (<master>)".
-  const comp = multi ? undefined : component;
+  const comp = multi && component?.kind !== 'instances' ? undefined : component;
   const points = !multi && pathEdit && pathEdit.nodeId === primary.id ? pathEdit : undefined;
   const subtitle = points
     ? `Path · editing points · ${points.selected} of ${points.total} selected`
+    : comp?.kind === 'instances'
+    ? `${targets.length} instances · ${comp.masterName}`
     : multi
     ? `${types.size === 1 ? `${typeLabel}s` : 'Layers'}${parentPath}`
     : comp?.kind === 'master'
@@ -2419,6 +2468,8 @@ function DesignPanelBody({ targets, path, editable, fonts, inspectNode, rev, onC
   // Judul header (paritas Figma UI3): jenis layer, bukan nama — nama + konteks tetap di tooltip.
   const headTitle = points
     ? 'Path'
+    : comp?.kind === 'instances'
+      ? `${targets.length} instances`
     : multi
       ? types.size === 1
         ? `${targets.length} ${typeLabel === 'Text' ? 'Texts' : `${typeLabel}s`}`
@@ -2445,7 +2496,7 @@ function DesignPanelBody({ targets, path, editable, fonts, inspectNode, rev, onC
     // `readonly` (E6): seluruh kontrol panel di-dim 60% bila keadaan baca-saja nyata (pratinjau versi/offline).
     <div className={`inspect design-panel${editable ? '' : ' readonly'}`}>
       <div className="selection-header">
-        <div className={`selection-info${comp?.kind === 'master' || comp?.kind === 'instance' ? ' component' : ''}`} title={multi ? subtitle : `${primary.name} · ${subtitle}`}>
+        <div className={`selection-info${comp?.kind === 'master' || comp?.kind === 'instance' || comp?.kind === 'instances' ? ' component' : ''}`} title={multi ? subtitle : `${primary.name} · ${subtitle}`}>
           <strong>{headTitle}</strong>
           <span className="sr-only">{multi ? subtitle : `${primary.name} · ${subtitle}`}</span>
         </div>
@@ -2500,6 +2551,8 @@ function DesignPanelBody({ targets, path, editable, fonts, inspectNode, rev, onC
       <OverrideContext.Provider value={ctx}>
         <Fragment key={selKey}>
           {comp?.kind === 'instance' && <InstanceGroup info={comp} disabled={!editable} edit={componentEdit} />}
+          {comp?.kind === 'instances' && <InstancesGroup info={comp} disabled={!editable} />}
+          {comp?.kind === 'master' && comp.onSelectInstances && <MasterInstancesRow count={comp.instances} onSelect={comp.onSelectInstances} />}
           {comp?.kind === 'master' && comp.model && componentEdit && <MasterComponentGroup model={comp.model} edit={componentEdit} disabled={!editable} />}
           {comp?.kind === 'slotFrame' && componentEdit && <SlotFrameGroup {...comp} edit={componentEdit} disabled={!editable} />}
           {points && <PointGroup edit={points} disabled={!editable} />}

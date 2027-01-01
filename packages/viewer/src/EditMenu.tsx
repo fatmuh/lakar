@@ -99,8 +99,14 @@ export function EditMenu({
   onCreatePrototype,
   onAddComment,
   onSection,
+  onSwap,
+  onSelectInstances,
   clipboard,
 }: {
+  /** Swap component (spec-swap-instance): hanya bila seluruh seleksi instance; undefined = item disembunyikan. */
+  onSwap?: (() => void) | undefined;
+  /** Select all instances: seleksi master atau instance; undefined = item disembunyikan. */
+  onSelectInstances?: (() => void) | undefined;
   /** Klik kanan → Add comment (C): komposer komentar di titik klik; undefined = item disembunyikan. */
   onAddComment?: (() => void) | undefined;
   x: number;
@@ -234,6 +240,23 @@ export function EditMenu({
               </button>
             </div>
           </>
+        )}
+        {(onSwap || onSelectInstances) && (
+          <div className="menu-group" role="none">
+            {clipboard && <div className="menu-separator" role="separator" />}
+            {onSwap && (
+              <button type="button" role="menuitem" className="menu-item component" onMouseEnter={() => setSub(undefined)} onClick={() => (onClose(), onSwap())}>
+                <Icon name="arrowLeftRight" size={15} />
+                <span className="menu-label">Swap component…</span>
+              </button>
+            )}
+            {onSelectInstances && (
+              <button type="button" role="menuitem" className="menu-item component" onMouseEnter={() => setSub(undefined)} onClick={() => (onClose(), onSelectInstances())}>
+                <Icon name="layers" size={15} />
+                <span className="menu-label">Select all instances</span>
+              </button>
+            )}
+          </div>
         )}
         {MAIN.map((en, i) => {
           if (clipboard && i === 0 && 'action' in en && !(en.optional && !enabled[en.action])) return item(en.action, true);
