@@ -50,6 +50,8 @@ import {
 import type { ComponentPanel } from './DesignPanel';
 import { instanceModel, masterModel, slotFrameInfo } from './componentProps';
 import type { ComponentEdit } from './ComponentPropsPanel';
+import { pickInstances, pickText, selectionMasters, swapCandidates, swapOps, swappableInstances } from './componentSwap';
+import { SwapPicker, type SwapAnchor } from './SwapPicker';
 import { createActionQueue } from './componentQueue';
 import { indexGeo, toggleSelection, type GeoNode, type Point } from './gesture';
 import {
@@ -363,7 +365,7 @@ function panelInfo(
   id: string,
   index: ReadonlyMap<string, NodeInfo>,
   doc: LakarDocument,
-  act: { goTo: (id: string) => void; detach: (id: string, name: string) => void; resetAll: (id: string, name: string) => void; select: (address: string) => void },
+  act: { goTo: (id: string) => void; swap: (ids: string[], anchor: HTMLElement) => void; selectInstances: (ids: string[]) => void; detach: (id: string, name: string) => void; resetAll: (id: string, name: string) => void; select: (address: string) => void },
 ): ComponentPanel | undefined {
   const masterOf = (instanceId: string) => info.masterById.get(info.instances.get(instanceId)?.componentId as string);
   if (isComposite(id)) {
@@ -371,7 +373,7 @@ function panelInfo(
     return { kind: 'inside', instanceName: index.get(root)?.name ?? info.stored.get(root)?.name ?? root, masterName: masterOf(root)?.name ?? 'Component' };
   }
   const kind = info.kinds.get(id);
-  if (kind === 'master') return { kind: 'master', instances: info.masterById.get(id)?.instances.length ?? 0, model: masterModel(doc, id) };
+  if (kind === 'master') return { kind: 'master', instances: info.masterById.get(id)?.instances.length ?? 0, model: masterModel(doc, id), onSelectInstances: () => act.selectInstances([id]) };
   if (kind !== 'instance') {
     // Frame di dalam master (story 5): grup Slot.
     const sf = slotFrameInfo(doc, info, id);
@@ -386,6 +388,8 @@ function panelInfo(
     masterName: master?.name ?? 'Missing component',
     overrides: overrideSummary(inst, (key) => effectiveNode(doc, `${id}/${key}`)?.name),
     onGoToMaster: () => master && act.goTo(master.id),
+    onSwap: (anchor) => act.swap([id], anchor),
+    onSelectInstances: () => act.selectInstances([id]),
     onDetach: () => act.detach(id, inst.name),
     onResetAll: () => act.resetAll(id, inst.name),
   };
@@ -2507,6 +2511,31 @@ export function Viewer({ slug }: { slug: string }) {
     },
     [applyEdit],
   );
+  /** Select all instances (spec-swap-instance): di halaman ini, atau halaman pertama yang punya. */
+  const selectInstances = useCallback(
+    (ids: readonly string[]) => {
+      const d = docRef.current;
+      const info = latestComponentsRef.current;
+      const masters = info ? selectionMasters(info, ids) : [];
+      if (!d || !masters.length) return;
+      const pick = pickInstances(d, masters, pageIdRef.current);
+      if (!pick) {
+        setToastState({ message: 'No visible instances in this file.', kind: 'info' });
+        return;
+      }
+      // Halaman aktif tanpa id tersimpan = halaman pertama.
+      const moved = pick.pageId !== (pageIdRef.current ?? d.pages[0]?.id);
+      if (moved) setPageId(pick.pageId);
+      setSelection(pick.ids);
+      const text = pickText(pick, d.pages.find((p) => p.id === pick.pageId)?.name ?? 'another page', moved);
+      if (text) setToastState({ message: text, kind: 'info' });
+    },
+    [],
+  );
+  const [swap, setSwap] = useState<{ ids: string[]; anchor: SwapAnchor } | undefined>(undefined);
+  const openSwap = useCallback((ids: readonly string[], anchor: SwapAnchor) => {
+    if (editableRef.current) setSwap({ ids: [...ids], anchor });
+  }, []);
   /**
    * Aksi props/slot (story 5): antrean berurutan; op dibangun dari dokumen tersimpan terbaru sesudah rev aksi
    * sebelumnya dimuat (maks. 3 detik), satu permintaan ops per aksi. Error pembangun → toast tanpa request.
@@ -2543,6 +2572,24 @@ export function Viewer({ slug }: { slug: string }) {
     }),
   );
   const componentEdit = useCallback<ComponentEdit>((label, build, select) => void enqueueComponent(label, build, select), [enqueueComponent]);
+  /** Swap component: satu permintaan ops untuk semua instance terpilih (undo satu langkah). */
+  const swapInstances = useCallback(
+    (ids: readonly string[], masterId: string) => {
+      let lost = 0;
+      const name = latestComponentsRef.current?.masterById.get(masterId)?.name ?? 'component';
+      const before = docRef.current?.rev;
+      void enqueueComponent(`Swap to ${name}`, (d, info) => {
+        const r = swapOps(d, info, ids, masterId);
+        if ('error' in r) return r;
+        lost = r.lostSlots;
+        return r.ops;
+      }).then(() => {
+        // Isi slot tanpa tempat di komponen baru ikut terbuang: beri tahu, undo memulihkannya.
+        if (lost > 0 && docRef.current?.rev !== before) setToastState({ message: `${name} has no matching slot, so the content in it was removed. Undo brings it back.`, kind: 'info' });
+      });
+    },
+    [enqueueComponent],
+  );
 
   // Esc menutup Version history / Activity (Comments: Esc ditangani kanvas, keluar dari mode komentar).
   // Hook di atas early return; `closeMenuPanelRef` diisi sesudah closeMenuPanel didefinisikan.
@@ -2683,9 +2730,21 @@ export function Viewer({ slug }: { slug: string }) {
         })
       : [];
   /** Header dan grup Instance panel Design untuk seleksi tunggal master/instance/isi instance. */
+  const multiInstances = tab === 'design' && selection.length > 1 && components ? swappableInstances(components, selection) : [];
   const componentPanel: ComponentPanel | undefined =
+    multiInstances.length > 0 && components ? {
+      kind: 'instances',
+      masterName: (() => {
+        const ids = selectionMasters(components, multiInstances);
+        return ids.length === 1 ? components.masterById.get(ids[0]!)!.name : 'Mixed components';
+      })(),
+      onSwap: (anchor) => openSwap(multiInstances, anchor),
+      onSelectInstances: () => selectInstances(multiInstances),
+    } :
     tab === 'design' && selection.length === 1 && selectedId && components ? panelInfo(components, selectedId, index, d, {
       goTo: (id) => locate(id),
+      swap: openSwap,
+      selectInstances,
       detach: detachInstance,
       resetAll: resetAllOverrides,
       select: (address) => setSelection([address]),
@@ -2750,6 +2809,20 @@ export function Viewer({ slug }: { slug: string }) {
           const dd = docRef.current;
           if (dd) setSelection(selectSimilarIds(sceneRef.current?.() ?? [], selectionRef.current, (id) => similarSig(findNode(dd, id))));
         },
+      },
+      {
+        id: 's:instances',
+        label: 'Select all instances',
+        group: 'Selection',
+        disabled: !!preview || !latestComponents || !selectionMasters(latestComponents, selection).length,
+        run: () => selectInstances(selectionRef.current),
+      },
+      {
+        id: 'a:swap',
+        label: 'Swap component…',
+        group: 'Actions',
+        disabled: !editable || !!preview || !latestComponents || !swappableInstances(latestComponents, selection).length,
+        run: () => openSwap(selectionRef.current, { x: window.innerWidth / 2 - 130, y: Math.round(window.innerHeight * 0.2) }),
       },
       { id: 'a:proto', label: 'Create prototype', group: 'Actions', hint: 'Copies a prompt', disabled: !editable || !!preview || !menuBoard, run: () => menuBoard && copyPrototypePrompt(menuBoard) },
       ...(showApp ? [{ id: 'a:app', label: 'Show running app…', group: 'Actions' as const, disabled: !editable || !!preview, run: showApp }] : []),
@@ -3493,6 +3566,19 @@ export function Viewer({ slug }: { slug: string }) {
           onClose={() => setDtcgImportOpen(false)}
         />
       )}
+      {swap && latestComponents && editable && (
+        <SwapPicker
+          anchor={swap.anchor}
+          masters={swapCandidates(latestComponents, swap.ids)}
+          current={(() => {
+            const used = selectionMasters(latestComponents, swap.ids);
+            return used.length === 1 && swap.ids.every((id) => latestComponents.instances.get(id)?.variant === undefined) ? used[0] : undefined;
+          })()}
+          title={swap.ids.length === 1 ? 'Swap component' : `Swap ${swap.ids.length} instances`}
+          onPick={(id) => swapInstances(swap.ids, id)}
+          onClose={() => setSwap(undefined)}
+        />
+      )}
       {editMenu && (
         <EditMenu
           x={editMenu.x}
@@ -3510,6 +3596,8 @@ export function Viewer({ slug }: { slug: string }) {
                   copyCss: editMenu.ids.length === 1 ? () => copyAs('css', editMenu.ids) : null,
                 }
           }
+          onSwap={editable && !preview && latestComponents && swappableInstances(latestComponents, editMenu.ids).length ? () => openSwap(editMenu.ids, { x: editMenu.x, y: editMenu.y }) : undefined}
+          onSelectInstances={!preview && latestComponents && selectionMasters(latestComponents, editMenu.ids).length ? () => selectInstances(editMenu.ids) : undefined}
           onExportCode={preview ? undefined : editMenu.ids.length === 1 ? () => editMenu.ids[0] !== undefined && openCodeExport(editMenu.ids[0]) : null}
           onCreatePrototype={(() => {
             const b = editable && !preview && editMenu.ids.length === 1 ? realBoards.find((x) => x.id === editMenu.ids[0]) : undefined;

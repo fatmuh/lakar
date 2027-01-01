@@ -2,6 +2,11 @@
 
 Catatan serah-terima untuk melanjutkan di ADE atau IDE lain. Aturan dan jebakan repo ada di [AGENTS.md](AGENTS.md).
 
+## Update 2027-01-01 — tukar komponen dan pilih semua instance
+
+- Nama komponen di panel instance kini tombol: klik untuk menukar komponennya, untuk satu atau banyak instance sekaligus (satu langkah undo). Teks, prop, override, dan isi slot yang cocok ikut pindah; sisanya dibuang. **Select all instances** ada di menu klik kanan, panel, dan Quick actions.
+- Logikanya murni di `packages/viewer/src/componentSwap.ts`; core dan skema tidak berubah. Aturan pindah dan batasannya di `lakar-meta`, `spec-swap-instance.md`.
+
 ## Update 2027-01-01 — prototype menjadi komponen React (`.tsx`)
 
 - Menu prototype di canvas punya **Export React component…**, dan `export_code` menerima id prototype. Hasilnya satu berkas `.tsx`: markup JSX, CSS yang dibatasi ke komponen, dan skrip yang berhenti saat komponen dilepas. Konverternya di `packages/codegen/src/prototype/` (subpath `@lakar/codegen/prototype`, dimuat malas oleh viewer).
