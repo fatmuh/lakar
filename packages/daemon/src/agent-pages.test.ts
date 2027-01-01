@@ -1,5 +1,5 @@
-// Tool halaman agen (story 9.2): POST /pages, /pages/switch, /pages/create, /pages/tree. Halaman aktif adalah
-// state sesi — tanpa rev/riwayat — dan menjadi target add(null)/children(null)/place di /execute.
+// Agent page tools (story 9.2): POST /pages, /pages/switch, /pages/create, /pages/tree. The active page is
+// session state — no rev/history — and is the target of add(null)/children(null)/place in /execute.
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -61,17 +61,17 @@ async function setup() {
 }
 
 describe('POST /pages', () => {
-  it('daftar halaman + aktif default halaman pertama; tanpa sesi 401; tanpa dokumen NO_ACTIVE_DOC', async () => {
+  it('page list + active defaults to the first page; no session 401; no document NO_ACTIVE_DOC', async () => {
     const t = await setup();
     try {
-      const slug = await t.create('Dua Halaman');
+      const slug = await t.create('Two Pages');
       await t.post(`/viewer/docs/${slug}/pages`, { name: 'Detail' });
       const s = await t.session();
-      // Tanpa dokumen aktif → NO_ACTIVE_DOC.
+      // No active document → NO_ACTIVE_DOC.
       const none = await t.post('/pages', {}, s);
       expect(none.statusCode).toBe(409);
       expect(none.json().error.code).toBe('NO_ACTIVE_DOC');
-      // Tanpa header sesi → 401.
+      // No session header → 401.
       const anon = await t.post('/pages', {});
       expect(anon.statusCode).toBe(401);
       await t.open(s, slug);
@@ -89,7 +89,7 @@ describe('POST /pages', () => {
 });
 
 describe('POST /pages/switch', () => {
-  it('switch dengan nama lalu id; previous = halaman sebelumnya; nama ambigu SCHEMA_INVALID; tidak ada NOT_FOUND', async () => {
+  it('switch by name then id; previous = the page before; ambiguous name SCHEMA_INVALID; missing NOT_FOUND', async () => {
     const t = await setup();
     try {
       const slug = await t.create('Switch');
@@ -102,7 +102,7 @@ describe('POST /pages/switch', () => {
       expect(byName.statusCode, byName.body).toBe(200);
       expect(byName.json().data.page.name).toBe('Detail');
       expect(byName.json().data.previous.id).toBe((await t.doc(slug)).pages[0]!.id);
-      // State sesi saja: rev dan riwayat tidak berubah.
+      // Session state only: rev and history unchanged.
       expect((await t.doc(slug)).rev).toBe(revBefore);
 
       const first = (await t.doc(slug)).pages[0]!.id;
@@ -110,7 +110,7 @@ describe('POST /pages/switch', () => {
       expect(byId.statusCode).toBe(200);
       expect(byId.json().data.page.id).toBe(first);
 
-      // Nama ambigu.
+      // Ambiguous name.
       await t.post(`/viewer/docs/${slug}/pages`, { name: 'Detail' });
       const amb = await t.post('/pages/switch', { page: 'Detail' }, s);
       expect(amb.statusCode).toBe(400);
@@ -126,10 +126,10 @@ describe('POST /pages/switch', () => {
     }
   });
 
-  it('halaman aktif dihapus lewat viewer → NOT_FOUND sekali, lalu kembali ke halaman pertama', async () => {
+  it('active page deleted through the viewer → NOT_FOUND once, then back to the first page', async () => {
     const t = await setup();
     try {
-      const slug = await t.create('Hapus');
+      const slug = await t.create('Delete');
       const added = (await t.post(`/viewer/docs/${slug}/pages`, { name: 'Kedua' })).json().data;
       const s = await t.session();
       await t.open(s, slug);
@@ -140,7 +140,7 @@ describe('POST /pages/switch', () => {
       const r = await t.post('/pages', {}, s);
       expect(r.statusCode).toBe(404);
       expect(r.json().error.code).toBe('NOT_FOUND');
-      // activePage dibersihkan: panggilan berikutnya normal.
+      // activePage cleared: the next call is normal.
       const again = await t.post('/pages', {}, s);
       expect(again.statusCode).toBe(200);
       expect(again.json().data.active.index).toBe(0);
@@ -149,11 +149,11 @@ describe('POST /pages/switch', () => {
     }
   });
 
-  it('open_doc ke dokumen lain membersihkan halaman aktif', async () => {
+  it('open_doc on another document clears the active page', async () => {
     const t = await setup();
     try {
-      const a = await t.create('Satu');
-      const b = await t.create('Dua');
+      const a = await t.create('One');
+      const b = await t.create('Two');
       await t.post(`/viewer/docs/${a}/pages`, { name: 'Kedua' });
       const s = await t.session();
       await t.open(s, a);
@@ -169,10 +169,10 @@ describe('POST /pages/switch', () => {
 });
 
 describe('POST /pages/create', () => {
-  it('halaman baru jadi aktif, rev+1, riwayat atas nama sesi agen (bukan lakar-viewer), event aktivitas create_page', async () => {
+  it('the new page becomes active, rev+1, history under the agent session (not lakar-viewer), activity event create_page', async () => {
     const t = await setup();
     try {
-      const slug = await t.create('Buat');
+      const slug = await t.create('Create');
       const s = await t.session();
       await t.open(s, slug);
       const before = await t.doc(slug);
@@ -185,16 +185,16 @@ describe('POST /pages/create', () => {
 
       const after = await t.doc(slug);
       expect(after.pages.map((p) => p.name)).toEqual(['Page 1', 'Checkout']);
-      // Jadi halaman aktif.
+      // Becomes the active page.
       const list = await t.post('/pages', {}, s);
       expect(list.json().data.active.name).toBe('Checkout');
-      // Riwayat agen.
+      // Agent history.
       const h = await t.history(slug);
       const last = h.at(-1);
       expect(last.description).toBe('Added page "Checkout"');
       expect(last.sessionId).toBe(s);
       expect(last.sessionId).not.toBe('lakar-viewer');
-      // Event aktivitas nama tool create_page.
+      // Activity event tool name create_page.
       const calls = t.events.filter((e) => e.type === 'call' && (e as any).call?.tool === 'create_page');
       expect(calls.length).toBeGreaterThan(0);
     } finally {
@@ -202,7 +202,7 @@ describe('POST /pages/create', () => {
     }
   });
 
-  it('nama default "Page N"; nama kosong/panjang → SCHEMA_INVALID', async () => {
+  it('default name "Page N"; empty/long name → SCHEMA_INVALID', async () => {
     const t = await setup();
     try {
       const slug = await t.create('Default');
@@ -223,31 +223,31 @@ describe('POST /pages/create', () => {
 });
 
 describe('POST /pages/tree', () => {
-  it('outline halaman aktif dan halaman bernama; depth 0 → childCount + truncated; NOT_FOUND nama salah', async () => {
+  it('outline of the active page and a named page; depth 0 → childCount + truncated; NOT_FOUND on a wrong name', async () => {
     const t = await setup();
     try {
       const slug = await t.create('Pohon');
       const s = await t.session();
       await t.open(s, slug);
-      // Isi halaman 2 dengan satu board berisi teks lewat execute (halaman aktif = halaman baru).
-      await t.post('/pages/create', { name: 'Toko' }, s);
+      // Fill page 2 with one board holding text through execute (active page = the new page).
+      await t.post('/pages/create', { name: 'Shop' }, s);
       const ex = await t.post('/execute', {
-        code: "const b = add(null, {type:'board', name:'Katalog', x:0, y:0, width:390, height:844, screen:'app'}); add(b, {type:'text', name:'Judul', content:'Sepatu lari', size:24}); children(null).map((n) => n.name);",
-        description: 'isi halaman toko',
+        code: "const b = add(null, {type:'board', name:'Catalog', x:0, y:0, width:390, height:844, screen:'app'}); add(b, {type:'text', name:'Title', content:'Running shoes', size:24}); children(null).map((n) => n.name);",
+        description: 'fill the shop page',
       }, s);
       expect(ex.statusCode, ex.body).toBe(200);
-      // children(null) di halaman aktif = board Katalog.
-      expect(ex.json().data.value).toContain('Katalog');
+      // children(null) on the active page = the catalog board.
+      expect(ex.json().data.value).toContain('Catalog');
 
       const tree = await t.post('/pages/tree', {}, s);
       expect(tree.statusCode, tree.body).toBe(200);
       const td = tree.json().data;
-      expect(td.page.name).toBe('Toko');
+      expect(td.page.name).toBe('Shop');
       expect(td.children).toHaveLength(1);
-      expect(td.children[0]).toMatchObject({ type: 'board', name: 'Katalog', width: 390 });
-      expect(td.children[0].children[0]).toMatchObject({ type: 'text', name: 'Judul', content: 'Sepatu lari' });
+      expect(td.children[0]).toMatchObject({ type: 'board', name: 'Catalog', width: 390 });
+      expect(td.children[0].children[0]).toMatchObject({ type: 'text', name: 'Title', content: 'Running shoes' });
 
-      const shallow = await t.post('/pages/tree', { page: 'Toko', depth: 0 }, s);
+      const shallow = await t.post('/pages/tree', { page: 'Shop', depth: 0 }, s);
       expect(shallow.json().data.children[0].childCount).toBe(1);
       expect(shallow.json().data.truncated).toBe(true);
 
@@ -259,33 +259,33 @@ describe('POST /pages/tree', () => {
   });
 });
 
-// spec-collab-backlog-gaps: thread komentar terbuka per node → `commentCount` aditif di get_page_tree dan inspect.
-describe('commentCount di /pages/tree dan /inspect', () => {
-  it('hanya thread open yang di-pin ke node dihitung; resolve menurunkan hitungan; tanpa thread → field tidak ada', async () => {
+// spec-collab-backlog-gaps: open comment threads per node → additive `commentCount` in get_page_tree and inspect.
+describe('commentCount in /pages/tree and /inspect', () => {
+  it('only open threads pinned to a node are counted; resolve lowers the count; no threads → field absent', async () => {
     const t = await setup();
     try {
-      const slug = await t.create('Komentar');
+      const slug = await t.create('Comments');
       const s = await t.session();
       await t.open(s, slug);
       const ex = await t.post('/execute', {
         code: "const b = children(null)[0].id; const j = add(b, {type:'text', name:'Judul', content:'Halo', size:24}); [b, j]",
-        description: 'teks untuk komentar',
+        description: 'text for comments',
       }, s);
       expect(ex.statusCode, ex.body).toBe(200);
       const [board, judul] = ex.json().data.value as [string, string];
       const thread = async (nodeId: string) => {
-        const r = await t.post('/comments/create', { text: 'cek ini', nodeId }, s);
+        const r = await t.post('/comments/create', { text: 'check this', nodeId }, s);
         expect(r.statusCode, r.body).toBe(200);
         return r.json().data.thread.id as string;
       };
-      // Tanpa thread: tidak ada commentCount (bentuk lama).
+      // No threads: no commentCount (old shape).
       const before = (await t.post('/pages/tree', {}, s)).json().data;
       expect(JSON.stringify(before)).not.toContain('commentCount');
       const t1 = await thread(judul);
       await thread(judul);
       await thread(board);
-      // Pin bebas (tanpa nodeId) tidak dihitung ke node mana pun.
-      expect((await t.post('/comments/create', { text: 'bebas', x: 10, y: 10 }, s)).statusCode).toBe(200);
+      // Free pins (no nodeId) are not counted on any node.
+      expect((await t.post('/comments/create', { text: 'free', x: 10, y: 10 }, s)).statusCode).toBe(200);
 
       const tree = (await t.post('/pages/tree', {}, s)).json().data;
       expect(tree.children[0]).toMatchObject({ id: board, commentCount: 1 });
@@ -303,18 +303,18 @@ describe('commentCount di /pages/tree dan /inspect', () => {
   });
 });
 
-describe('execute di halaman aktif sesi', () => {
-  it('add(null, board) mendarat di halaman aktif; place() menjauhi board halaman itu saja; tanpa switch → halaman pertama', async () => {
+describe('execute on the session's active page', () => {
+  it('add(null, board) lands on the active page; place() avoids only that page's boards; without switch → first page', async () => {
     const t = await setup();
     try {
       const slug = await t.create('Target');
       const s = await t.session();
       await t.open(s, slug);
 
-      // Tanpa switch: halaman pertama.
+      // Without switch: first page.
       const ex1 = await t.post('/execute', {
         code: "add(null, {type:'board', name:'P1', x:0, y:0, width:100, height:100, screen:'app'})",
-        description: 'board halaman 1',
+        description: 'page 1 board',
       }, s);
       expect(ex1.statusCode, ex1.body).toBe(200);
 
@@ -322,11 +322,11 @@ describe('execute di halaman aktif sesi', () => {
       expect(created.statusCode).toBe(200);
       const ex2 = await t.post('/execute', {
         code: "const p = place(100, 100); const id = add(null, {type:'board', name:'P2', x:p.x, y:p.y, width:100, height:100, screen:'app'}); [p, children(null).map((n) => n.name)];",
-        description: 'board halaman 2',
+        description: 'page 2 board',
       }, s);
       expect(ex2.statusCode, ex2.body).toBe(200);
       const d2 = ex2.json().data;
-      // Halaman kosong → place {x:0,y:0}; children(null) hanya board P2.
+      // Empty page → place {x:0,y:0}; children(null) only board P2.
       expect(d2.value).toEqual([{ x: 0, y: 0 }, ['P2']]);
 
       const doc = await t.doc(slug);

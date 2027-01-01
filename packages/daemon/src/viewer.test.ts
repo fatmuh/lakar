@@ -1,4 +1,4 @@
-// Route baca-saja viewer (Viewer B slice 1): /viewer/docs, /viewer/docs/:slug, /app/*. Tanpa Chromium.
+// Read-only viewer routes (Viewer B slice 1): /viewer/docs, /viewer/docs/:slug, /app/*. No Chromium.
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { existsSync } from 'node:fs';
 import { mkdir, mkdtemp, readFile, rm, utimes, writeFile } from 'node:fs/promises';
@@ -9,13 +9,13 @@ import { DocStore, VIEWER_DIST_DIR, buildServer, loadConfig } from './index.js';
 
 const baseConfig = { ...loadConfig({}), unsplashKeyFile: '/nonexistent/lakar-test/unsplash-access-key', pexelsKeyFile: '/nonexistent/lakar-test/pexels-api-key' };
 
-/** RenderPort yang tidak boleh dipanggil: route viewer tidak merender. */
+/** RenderPort that must not be called: viewer routes do not render. */
 const noRender = {
   screenshot: async () => {
-    throw new Error('render tidak boleh dipanggil');
+    throw new Error('render must not be called');
   },
   measure: async () => {
-    throw new Error('render tidak boleh dipanggil');
+    throw new Error('render must not be called');
   },
 } as never;
 
@@ -67,12 +67,12 @@ async function setup(opts: { viewerDir?: string; headless?: boolean } = {}) {
 }
 
 describe('DocStore.list', () => {
-  it('direktori docs belum ada → []', async () => {
-    const store = new DocStore(join(await tempDir('nodocs-'), 'tidak-ada'));
+  it('docs directory does not exist yet → []', async () => {
+    const store = new DocStore(join(await tempDir('nodocs-'), 'missing'));
     expect(await store.list()).toEqual([]);
   });
 
-  it('hanya <slug>.lakar.json dengan slug valid; riwayat, tmp, dan file lain diabaikan', async () => {
+  it('only <slug>.lakar.json with a valid slug; history, tmp, and other files ignored', async () => {
     const dataDir = await tempDir('list-');
     const docs = join(dataDir, 'docs');
     await mkdir(docs, { recursive: true });
@@ -85,7 +85,7 @@ describe('DocStore.list', () => {
 });
 
 describe('GET /viewer/docs', () => {
-  it('daftar dokumen: bentuk {slug, rev, updatedAt, boardCount, firstBoardId}, urut updatedAt terbaru', async () => {
+  it('document list: shape {slug, rev, updatedAt, boardCount, firstBoardId}, newest updatedAt first', async () => {
     const { app, put, get } = await setup();
     try {
       await put('a', docJson('Aaaaaaaa', 3, [{ id: 'Bbbbbbb1', name: 'Home' }, { id: 'Bbbbbbb2', name: 'Detail' }]), new Date('2026-01-01T00:00:00Z'));
@@ -106,7 +106,7 @@ describe('GET /viewer/docs', () => {
     }
   });
 
-  it('firstBoardId dari halaman berikutnya bila halaman 1 kosong', async () => {
+  it('firstBoardId from the next page when page 1 is empty', async () => {
     const { app, put, get } = await setup();
     try {
       const body = docJson('Mmmmmmmm', 2, []);
@@ -118,7 +118,7 @@ describe('GET /viewer/docs', () => {
     }
   });
 
-  it('store kosong / folder docs belum ada → docs: []', async () => {
+  it('empty store / no docs folder yet → docs: []', async () => {
     const { app, get, docsDir } = await setup();
     try {
       expect(existsSync(docsDir)).toBe(false);
@@ -129,7 +129,7 @@ describe('GET /viewer/docs', () => {
     }
   });
 
-  it('file rusak dilewati (dicatat di log), entri lain tetap tampil; file tidak disentuh', async () => {
+  it('broken file skipped (logged), other entries still show; file untouched', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const { app, put, get, docsDir } = await setup();
     try {
@@ -148,13 +148,13 @@ describe('GET /viewer/docs', () => {
     }
   });
 
-  it('dokumen yang sudah dimuat daemon memakai salinan memori', async () => {
+  it('a document loaded by the daemon uses the memory copy', async () => {
     const { app, put, get, post } = await setup();
     try {
       await put('a', docJson('Aaaaaaaa', 1, [{ id: 'Bbbbbbb1', name: 'Home' }]));
       const sid = (await post('/sessions', { client: 'lakar-viewer' })).json().data.sessionId as string;
       expect((await post('/docs/open', { slug: 'a' }, sid)).json().data).toMatchObject({ rev: 1, created: false });
-      // File berubah di luar daemon: daftar dan isi tetap dari memori (AD-1).
+      // The file changed outside the daemon: list and contents still come from memory (AD-1).
       await put('a', docJson('Aaaaaaaa', 9, []));
       expect((await get('/viewer/docs')).json().data.docs[0]).toMatchObject({ slug: 'a', rev: 1, boardCount: 1 });
       expect((await get('/viewer/docs/a')).json().data.doc).toMatchObject({ id: 'Aaaaaaaa', rev: 1 });
@@ -165,7 +165,7 @@ describe('GET /viewer/docs', () => {
 });
 
 describe('GET /viewer/docs/:slug', () => {
-  it('belum dimuat → dibaca dari store tanpa menulis apa pun', async () => {
+  it('not loaded → read from the store without writing anything', async () => {
     const { app, put, get, docsDir } = await setup();
     try {
       const body = docJson('Aaaaaaaa', 4, [{ id: 'Bbbbbbb1', name: 'Home' }]);
@@ -181,7 +181,7 @@ describe('GET /viewer/docs/:slug', () => {
     }
   });
 
-  it('file rusak → 400 SCHEMA_INVALID, file tidak berubah', async () => {
+  it('broken file → 400 SCHEMA_INVALID, file unchanged', async () => {
     const { app, put, get, docsDir } = await setup();
     try {
       await put('rusak', '{"schemaVersion":1,');
@@ -194,7 +194,7 @@ describe('GET /viewer/docs/:slug', () => {
     }
   });
 
-  it('slug tidak ada → 404 NOT_FOUND (AD-11), dokumen tidak dibuat', async () => {
+  it('missing slug → 404 NOT_FOUND (AD-11), no document created', async () => {
     const { app, get, docsDir } = await setup();
     try {
       const r = await get('/viewer/docs/zzz');
@@ -208,7 +208,7 @@ describe('GET /viewer/docs/:slug', () => {
     }
   });
 
-  it.each(['..%2Fx', 'A%20B', 'Bad_Slug'])('slug tidak valid %s → 400 SCHEMA_INVALID, dokumen tidak dibuat', async (slug) => {
+  it.each(['..%2Fx', 'A%20B', 'Bad_Slug'])('invalid slug %s → 400 SCHEMA_INVALID, no document created', async (slug) => {
     const { app, get, docsDir } = await setup();
     try {
       const r = await get(`/viewer/docs/${slug}`);
@@ -223,18 +223,18 @@ describe('GET /viewer/docs/:slug', () => {
 });
 
 describe('GET /viewer/docs/:slug/history', () => {
-  it('entri {rev, description, opsSummary, opCount, at, session, client?} urut rev turun; baris rusak dilewati; id sesi penuh tidak bocor', async () => {
+  it('entry {rev, description, opsSummary, opCount, at, session, client?} sorted by rev descending; broken lines skipped; full session id does not leak', async () => {
     const { app, put, get, post, docsDir } = await setup();
     try {
       await put('a', docJson('Aaaaaaaa', 3, [{ id: 'Bbbbbbb1', name: 'Home' }]));
       const sid = (await post('/sessions', { client: 'claude-code' })).json().data.sessionId as string;
       const gone = '0123456789abcdef-gone';
       const lines = [
-        { rev: 1, sessionId: gone, description: 'buat board home awal', opsSummary: 'add×4', at: '2026-11-20T10:00:00.000Z' },
+        { rev: 1, sessionId: gone, description: 'create the first home board', opsSummary: 'add×4', at: '2026-11-20T10:00:00.000Z' },
         { rev: 2, sessionId: sid, description: 'rapikan judul hero landing', opsSummary: 'set×2, add×1', at: '2026-11-21T09:00:00.000Z' },
       ].map((x) => JSON.stringify(x));
-      lines.splice(1, 0, '{rusak', JSON.stringify({ rev: 9, description: 'tanpa sesi', opsSummary: 'add×1', at: '2026-11-21T11:00:00.000Z' }));
-      lines.push(JSON.stringify({ rev: 3, sessionId: sid, description: 'hapus node lama', opsSummary: 'remove×1', at: '2026-11-21T10:00:00.000Z' }));
+      lines.splice(1, 0, '{broken', JSON.stringify({ rev: 9, description: 'no session', opsSummary: 'add×1', at: '2026-11-21T11:00:00.000Z' }));
+      lines.push(JSON.stringify({ rev: 3, sessionId: sid, description: 'remove the old node', opsSummary: 'remove×1', at: '2026-11-21T10:00:00.000Z' }));
       await writeFile(join(docsDir, 'a.history.jsonl'), lines.map((l) => `${l}\n`).join(''));
       const before = await readFile(join(docsDir, 'a.history.jsonl'), 'utf8');
       const r = await get('/viewer/docs/a/history');
@@ -243,9 +243,9 @@ describe('GET /viewer/docs/:slug/history', () => {
         ok: true,
         data: {
           entries: [
-            { rev: 3, description: 'hapus node lama', opsSummary: 'remove×1', opCount: 1, at: '2026-11-21T10:00:00.000Z', session: sid.slice(0, 8), client: 'claude-code' },
+            { rev: 3, description: 'remove the old node', opsSummary: 'remove×1', opCount: 1, at: '2026-11-21T10:00:00.000Z', session: sid.slice(0, 8), client: 'claude-code' },
             { rev: 2, description: 'rapikan judul hero landing', opsSummary: 'set×2, add×1', opCount: 3, at: '2026-11-21T09:00:00.000Z', session: sid.slice(0, 8), client: 'claude-code' },
-            { rev: 1, description: 'buat board home awal', opsSummary: 'add×4', opCount: 4, at: '2026-11-20T10:00:00.000Z', session: '01234567' },
+            { rev: 1, description: 'create the first home board', opsSummary: 'add×4', opCount: 4, at: '2026-11-20T10:00:00.000Z', session: '01234567' },
           ],
         },
       });
@@ -257,8 +257,8 @@ describe('GET /viewer/docs/:slug/history', () => {
     }
   });
 
-  // spec-collab-backlog-gaps: riwayat panjang dibatasi 200 entri terbaru (default), `?limit=` 1..500.
-  it('500 rev → 200 terbaru + truncated:true; ?limit= mengatur jendela; limit tak valid → 400', async () => {
+  // spec-collab-backlog-gaps: long history is limited to the 200 newest entries (default), `?limit=` 1..500.
+  it('500 rev → 200 newest + truncated:true; ?limit= sets the window; invalid limit → 400', async () => {
     const { app, put, get, docsDir } = await setup();
     try {
       await put('a', docJson('Aaaaaaaa', 500, []));
@@ -289,7 +289,7 @@ describe('GET /viewer/docs/:slug/history', () => {
     }
   });
 
-  it('riwayat ≤ limit → semua entri tanpa field truncated', async () => {
+  it('history ≤ limit → all entries without the truncated field', async () => {
     const { app, put, get, docsDir } = await setup();
     try {
       await put('a', docJson('Aaaaaaaa', 3, []));
@@ -303,7 +303,7 @@ describe('GET /viewer/docs/:slug/history', () => {
     }
   });
 
-  it('dokumen tanpa riwayat → entries: []', async () => {
+  it('document without history → entries: []', async () => {
     const { app, put, get } = await setup();
     try {
       await put('a', docJson('Aaaaaaaa', 0, []));
@@ -313,7 +313,7 @@ describe('GET /viewer/docs/:slug/history', () => {
     }
   });
 
-  it('slug tanpa dokumen → 404 NOT_FOUND; slug tidak valid → 400 SCHEMA_INVALID (AD-11)', async () => {
+  it('slug without document → 404 NOT_FOUND; invalid slug → 400 SCHEMA_INVALID (AD-11)', async () => {
     const { app, get, docsDir } = await setup();
     try {
       const nf = await get('/viewer/docs/zzz/history');
@@ -336,7 +336,7 @@ describe('GET /app/*', () => {
     expect(VIEWER_DIST_DIR.replaceAll('\\', '/')).toMatch(/packages\/viewer\/dist\/?$/);
   });
 
-  it('index.html dan aset build disajikan dengan MIME dari ekstensi', async () => {
+  it('index.html and build assets served with the MIME from the extension', async () => {
     const dist = await tempDir('dist-');
     await mkdir(join(dist, 'assets'), { recursive: true });
     await writeFile(join(dist, 'index.html'), '<!doctype html><title>Lakar</title>');
@@ -368,7 +368,7 @@ describe('GET /app/*', () => {
     }
   });
 
-  it('ekstensi Lakar Capture diunduh di luar /app; belum dibangun → 404', async () => {
+  it('Lakar Capture extension downloaded outside /app; not built → 404', async () => {
     const dist = await tempDir('zip-');
     const { app, get } = await setup({ viewerDir: dist });
     try {
@@ -384,7 +384,7 @@ describe('GET /app/*', () => {
     }
   });
 
-  it.each(['/app/..%2F..%2Fsecret.txt', '/app/%2e%2e/secret.txt', '/app/assets/..%2F..%2F..%2Fsecret.txt', '/app/..%5Csecret.txt'])('path traversal %s ditolak', async (url) => {
+  it.each(['/app/..%2F..%2Fsecret.txt', '/app/%2e%2e/secret.txt', '/app/assets/..%2F..%2F..%2Fsecret.txt', '/app/..%5Csecret.txt'])('path traversal %s rejected', async (url) => {
     const base = await tempDir('trav-');
     const dist = join(base, 'a', 'dist');
     await mkdir(join(dist, 'assets'), { recursive: true });
@@ -401,7 +401,7 @@ describe('GET /app/*', () => {
     }
   });
 
-  it('build belum ada → 404 dengan pesan "jalankan pnpm build"', async () => {
+  it('no build yet → 404 with the message "run pnpm build"', async () => {
     const dist = join(await tempDir('nobuild-'), 'dist');
     const { app, get } = await setup({ viewerDir: dist });
     try {
@@ -409,14 +409,14 @@ describe('GET /app/*', () => {
         const r = await get(url);
         expect(r.statusCode).toBe(404);
         expect(r.json()).toMatchObject({ ok: false, error: { code: 'NOT_FOUND' } });
-        expect(r.json().error.hint).toBe('jalankan pnpm build');
+        expect(r.json().error.hint).toBe('run pnpm build');
       }
     } finally {
       await app.close();
     }
   });
 
-  it('route lama tetap ada (status, sesi)', async () => {
+  it('old routes still exist (status, sessions)', async () => {
     const { app, get, post } = await setup();
     try {
       expect((await get('/status')).json().ok).toBe(true);
@@ -427,24 +427,24 @@ describe('GET /app/*', () => {
   });
 });
 
-// `lakard --headless` (spec-collab-cloud story 6): viewer statis `/app/` tidak disajikan; semua API tetap jalan.
+// `lakard --headless` (spec-collab-cloud story 6): the static `/app/` viewer is not served; every API keeps working.
 describe('lakard --headless', () => {
-  it('/app* tidak terdaftar; /viewer/*, /sessions, /status tetap jalan dan /status menandai headless', async () => {
+  it('/app* not registered; /viewer/*, /sessions, /status still work and /status marks headless', async () => {
     const dist = join(await tempDir('happ-'), 'dist');
     await mkdir(dist, { recursive: true });
     await writeFile(join(dist, 'index.html'), '<!doctype html>');
     const { app, get, post, put } = await setup({ viewerDir: dist, headless: true });
     try {
-      await put('ada', docJson('Dheadles', 1, [{ id: 'Bheadles', name: 'B' }]));
-      // Viewer statis tidak disajikan: route /app dan /app/* tidak terdaftar → 404 bawaan fastify.
+      await put('here', docJson('Dheadles', 1, [{ id: 'Bheadles', name: 'B' }]));
+      // The static viewer is not served: /app and /app/* routes are not registered → fastify's default 404.
       for (const url of ['/app', '/app/', '/app/index.html', '/app/assets/index.js']) {
         expect((await get(url)).statusCode, url).toBe(404);
       }
-      // Route API tetap penuh.
+      // API routes stay complete.
       const docs = (await get('/viewer/docs')).json();
       expect(docs.ok).toBe(true);
-      expect(docs.data.docs.map((d: { slug: string }) => d.slug)).toContain('ada');
-      const detail = (await get('/viewer/docs/ada')).json();
+      expect(docs.data.docs.map((d: { slug: string }) => d.slug)).toContain('here');
+      const detail = (await get('/viewer/docs/here')).json();
       expect(detail.ok).toBe(true);
       expect((await post('/sessions', { client: 'lakar-mcp' })).json().data.sessionId).toEqual(expect.any(String));
       const status = (await get('/status')).json();
@@ -455,7 +455,7 @@ describe('lakard --headless', () => {
     }
   });
 
-  it('tanpa headless: /app/ tetap disajikan dan /status tidak punya field headless', async () => {
+  it('without headless: /app/ is still served and /status has no headless field', async () => {
     const dist = join(await tempDir('napp-'), 'dist');
     await mkdir(dist, { recursive: true });
     await writeFile(join(dist, 'index.html'), '<!doctype html>');
