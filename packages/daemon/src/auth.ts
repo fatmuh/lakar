@@ -1,14 +1,14 @@
-// Route sign-in cloud lakard (spec-cloud-auth story C): `/viewer/auth/*` di bawah guard Origin
-// `/viewer/*` otomatis (POST/DELETE tanpa Origin sesama daemon ditolak). Alur OAuth/magic:
-// `start` membalas URL di service dengan `return_to` = callback loopback daemon ini + nonce
-// `?state=` sekali-pakai (anti session-fixation: POST /viewer/auth/session hanya sah lewat
-// alur start — POST langsung tanpa state pending ditolak, itulah tujuannya); service meng-302
-// ke `return_to#token=<session>` — fragment tidak pernah sampai ke server, jadi HTML callback
-// membawa script kecil yang membaca `location.hash`+`location.search`, membersihkan URL bar
-// (replaceState), lalu POST {token,state} ke `/viewer/auth/session` (same-origin). Daemon
-// memvalidasi nonce + token itu ke `GET /api/auth/me` (token opaque — tidak pernah diverifikasi
-// lokal, tidak pernah dicatat) lalu menyimpan session.json (0600). Sign-in/out memancarkan
-// event `auth` di stream `/viewer/events`.
+// lakard cloud sign-in routes (spec-cloud-auth story C): `/viewer/auth/*`, automatically under the `/viewer/*`
+// Origin guard (POST/DELETE without an Origin matching the daemon are rejected). OAuth/magic flow:
+// `start` answers with a service URL whose `return_to` = this daemon's loopback callback + a single-use
+// `?state=` nonce (anti session fixation: POST /viewer/auth/session is only valid through
+// the start flow — a direct POST without pending state is rejected, that is the point); the service 302s
+// to `return_to#token=<session>` — the fragment never reaches a server, so the callback HTML
+// carries a small script that reads `location.hash`+`location.search`, cleans the URL bar
+// (replaceState), then POSTs {token,state} to `/viewer/auth/session` (same-origin). The daemon
+// validates the nonce + that token against `GET /api/auth/me` (opaque token — never verified
+// locally, never logged) and saves session.json (0600). Sign-in/out emits an
+// `auth` event on the `/viewer/events` stream.
 import type { FastifyInstance } from 'fastify';
 import { randomBytes } from 'node:crypto';
 import { LakarError, errorMessage } from '@lakar/schema';
@@ -18,17 +18,17 @@ import type { OnboardingStore } from './onboarding.js';
 import { CLOUD_AUTH_TIMEOUT_MS, SessionStore, cloudBase, cloudProviders, cloudUserOf, proofOf, verifySessionProof, type CloudSession, type CloudUser } from './session.js';
 
 export type AuthRoutesOptions = {
-  /** Store session `dataDir/session.json`. */
+  /** Session store `dataDir/session.json`. */
   store: SessionStore;
-  /** Store penanda onboarding `dataDir/onboarding.json` (spec-first-run-signin task A). */
+  /** Onboarding marker store `dataDir/onboarding.json` (spec-first-run-signin task A). */
   onboarding?: OnboardingStore;
-  /** Sumber konfigurasi cloud (default `process.env`); untuk tes. */
+  /** Cloud configuration source (default `process.env`); for tests. */
   env?: NodeJS.ProcessEnv;
-  /** Fetch ke service (default `fetch` global); untuk tes. */
+  /** Fetch to the service (default global `fetch`); for tests. */
   fetchFn?: typeof fetch;
-  /** Bus SSE untuk event `auth` (sign-in/out) — viewer memuat ulang blok Lakar Cloud. */
+  /** SSE bus for the `auth` event (sign-in/out) — the viewer reloads the Lakar Cloud block. */
   activity?: ActivityBus;
-  /** Port loopback daemon untuk `return_to` callback (fungsi: port bisa 0 di config sampai listen). */
+  /** Daemon loopback port for the `return_to` callback (a function: the port can be 0 in config until listen). */
   port: () => number;
 };
 
@@ -40,27 +40,27 @@ const StartBody = z
     method: z.enum(['otp', 'link']).optional(),
   })
   .strict();
-const START_HINT = 'kirim {provider:"google"|"github"} atau {provider:"email", email, method?}; method otp|link default link; return_to opsional (default callback lakard)';
-const OTP_VERIFY_HINT = 'kirim {email, code} — code 6 digit dari email sign-in; state opsional untuk klien baru';
+const START_HINT = 'send {provider:"google"|"github"} or {provider:"email", email, method?}; method otp|link, default link; return_to optional (default lakard callback)';
+const OTP_VERIFY_HINT = 'send {email, code} — the 6-digit code from the sign-in email; state is optional for new clients';
 const SessionBody = z.object({ token: z.string().min(1), state: z.string().min(1) }).strict();
 const OtpVerifyBody = z.object({ email: z.email(), code: z.string().regex(/^\d{6}$/), state: z.string().min(1).optional() }).strict();
-// Skip gate hanya boleh menulis `skipped` — upgrade ke `completed` eksklusif milik alur sign-in
-// (`/viewer/auth/session`) dan `existing-session` di effective().
+// Skipping the gate may only write `skipped` — upgrading to `completed` belongs to the sign-in flow
+// (`/viewer/auth/session`) and `existing-session` in effective().
 const OnboardingBody = z.object({ signin: z.literal('skipped') }).strict();
 
 const cloudMissing = () =>
-  new LakarError('EXPORT_FAILED', 'LAKAR_CLOUD_URL tidak diset', {
-    hint: 'set LAKAR_CLOUD_URL ke service @lakar/api lalu coba lagi; sign-in cloud butuh service itu',
+  new LakarError('EXPORT_FAILED', 'LAKAR_CLOUD_URL is not set', {
+    hint: 'set LAKAR_CLOUD_URL to the @lakar/api service and try again; cloud sign-in needs that service',
   });
 
 const CALLBACK_PATH = '/viewer/auth/callback';
 const callbackUrl = (port: number) => `http://127.0.0.1:${port}${CALLBACK_PATH}`;
 
 /**
- * `return_to` hanya boleh callback daemon ini PERSIS (host loopback + port terikat + path) —
- * bukan sembarang URL loopback. Loopback lain membiarkan proses lokal jahat meminta `{url}` yang
- * meng-302 browser ke portnya sendiri dan mencuri `#token` (open-redirect). `localhost` =
- * padanan 127.0.0.1. Query/hash pemanggil diabaikan — URL selalu dibangun ulang kanonik.
+ * `return_to` may only be this daemon's callback EXACTLY (loopback host + bound port + path) —
+ * not any loopback URL. Any other loopback would let a malicious local process request a `{url}` that
+ * 302s the browser to its own port and steals `#token` (open redirect). `localhost` =
+ * same as 127.0.0.1. The caller's query/hash are ignored — the URL is always rebuilt canonically.
  */
 const isDaemonCallback = (raw: string, port: number): boolean => {
   let url: URL;
@@ -74,8 +74,8 @@ const isDaemonCallback = (raw: string, port: number): boolean => {
 
 const resolveReturnTo = (raw: string | undefined, port: number): string => {
   if (raw !== undefined && !isDaemonCallback(raw, port)) {
-    throw new LakarError('SCHEMA_INVALID', `return_to ${JSON.stringify(raw)} tidak diizinkan`, {
-      hint: `kosongkan return_to (default callback lakard), atau pakai persis ${callbackUrl(port)}`,
+    throw new LakarError('SCHEMA_INVALID', `return_to ${JSON.stringify(raw)} is not allowed`, {
+      hint: `leave return_to empty (default lakard callback), or use exactly ${callbackUrl(port)}`,
     });
   }
   return callbackUrl(port);
@@ -84,9 +84,9 @@ const resolveReturnTo = (raw: string | undefined, port: number): string => {
 type CloudReply = { status: number; ok: boolean; data: Record<string, unknown> | undefined; message?: string; error?: Record<string, unknown> };
 
 /**
- * Panggil JSON ke service auth `${base}<path>` dengan timeout. Error jaringan → EXPORT_FAILED
- * retryable; respons non-ok dikembalikan apa adanya (pemutus ada di route: 401 → UNAUTHORIZED,
- * sisanya → EXPORT_FAILED dengan pesan service). Token tidak pernah ikut pesan/hint.
+ * JSON call to the auth service `${base}<path>` with a timeout. Network error → retryable
+ * EXPORT_FAILED; non-ok responses are returned as is (the route decides: 401 → UNAUTHORIZED,
+ * the rest → EXPORT_FAILED with the service message). The token never goes into messages/hints.
  */
 async function call(
   { fetchFn = fetch }: Pick<AuthRoutesOptions, 'fetchFn'>,
@@ -106,8 +106,8 @@ async function call(
     const timeout = e instanceof Error && (e.name === 'TimeoutError' || e.name === 'AbortError');
     throw new LakarError(
       'EXPORT_FAILED',
-      timeout ? `service auth ${base} tidak merespons dalam ${CLOUD_AUTH_TIMEOUT_MS / 1000} detik` : `service auth ${base} tidak bisa dihubungi: ${errorMessage(e)}`,
-      { hint: 'periksa service @lakar/api dan LAKAR_CLOUD_URL, lalu coba lagi', retryable: true },
+      timeout ? `auth service ${base} did not respond within ${CLOUD_AUTH_TIMEOUT_MS / 1000} seconds` : `auth service ${base} cannot be reached: ${errorMessage(e)}`,
+      { hint: 'check the @lakar/api service and LAKAR_CLOUD_URL, then try again', retryable: true },
     );
   }
   let payload: { ok?: boolean; data?: Record<string, unknown>; error?: Record<string, unknown> };
@@ -125,15 +125,15 @@ async function call(
   };
 }
 
-/** Error route untuk respons service non-ok yang bukan 401. */
+/** Route error for a non-ok service response other than 401. */
 const rejected = (what: string, r: CloudReply) =>
   new LakarError('EXPORT_FAILED', `service auth menolak ${what}: ${r.message ?? `HTTP ${r.status}`}`, {
-    hint: 'periksa log service @lakar/api, lalu coba lagi',
+    hint: 'check the @lakar/api service log, then try again',
     retryable: r.status >= 500,
   });
 
-/** Respons error cloud OTP diteruskan dengan bentuk utuh (code/hint/triesLeft tetap terbedakan
- *  untuk viewer); field inti dinormalisasi supaya selalu valid meski service menjawab aneh. */
+/** Cloud OTP error responses are passed on with their full shape (code/hint/triesLeft stay distinguishable
+ *  for the viewer); core fields are normalized so they are always valid even if the service answers oddly. */
 const cloudErrorBody = (r: CloudReply): Record<string, unknown> => {
   const raw = r.error ?? {};
   const { code, message, hint, retryable, ...extra } = raw;
@@ -141,17 +141,17 @@ const cloudErrorBody = (r: CloudReply): Record<string, unknown> => {
     ...extra,
     code: typeof code === 'string' ? code : 'EXPORT_FAILED',
     message: typeof message === 'string' ? message : `HTTP ${r.status}`,
-    hint: typeof hint === 'string' ? hint : 'periksa email sign-in lalu coba lagi',
+    hint: typeof hint === 'string' ? hint : 'check the sign-in email and try again',
     retryable: typeof retryable === 'boolean' ? retryable : r.status >= 500,
   };
 };
 
 /**
- * HTML callback OAuth/magic (~30 baris): token tiba di `#token=` (fragment — tidak sampai server),
- * nonce pengikat di `?state=` (query). Script membaca keduanya, segera `replaceState` supaya
- * token tidak tertinggal di URL bar/history/screenshot, lalu POST {token,state} ke
- * `/viewer/auth/session` same-origin dan menampilkan status. Tanpa JS sign-in tidak bisa
- * diselesaikan manual (state tidak boleh dititipkan). Token tidak pernah ditulis ke markup/log.
+ * OAuth/magic callback HTML (~30 lines): the token arrives in `#token=` (fragment — never reaches a server),
+ * the binding nonce in `?state=` (query). The script reads both, immediately `replaceState`s so the
+ * token does not stay in the URL bar/history/screenshots, then POSTs {token,state} to
+ * `/viewer/auth/session` same-origin and shows the status. Without JS the sign-in cannot be
+ * completed by hand (state must not be planted). The token is never written to markup/logs.
  */
 const callbackHtml = `<!doctype html>
 <meta charset="utf-8">
@@ -167,7 +167,7 @@ const callbackHtml = `<!doctype html>
 var m = document.getElementById('m');
 var t = new URLSearchParams(location.hash.slice(1)).get('token');
 var s = new URLSearchParams(location.search).get('state');
-// Bersihkan token+state dari URL bar secepat mungkin — jangan tertinggal di history/screenshot.
+// Clear token+state from the URL bar as soon as possible — must not stay in history/screenshots.
 history.replaceState(null, '', location.pathname);
 if (!t || !s) {
   m.textContent = 'Sign-in failed: this link is incomplete. Restart sign-in from Lakar.';
@@ -187,11 +187,11 @@ export function registerAuthRoutes(app: FastifyInstance, opts: AuthRoutesOptions
   const env = () => opts.env ?? process.env;
   const fetchFn = () => opts.fetchFn ?? fetch;
 
-  // Nonce sekali-pakai pengikat sign-in (anti session-fixation): `start` mencetak dan menyelipkan
-  // di `return_to?state=`; script callback meng-echo; `/viewer/auth/session` mengkonsumsi (hapus —
-  // replay/state asing → 401). TTL 15 menit — menyamai umur magic link service supaya nonce tak
-  // lebih dulu kedaluwarsa dari link yang masih valid; disapu malas di tiap akses — tanpa timer.
-  // Provider ikut disimpan per nonce supaya penanda onboarding tahu `via` yang sah.
+  // Single-use nonce binding the sign-in (anti session fixation): `start` mints it and puts it
+  // in `return_to?state=`; the callback script echoes it; `/viewer/auth/session` consumes it (delete —
+  // replay/foreign state → 401). TTL 15 minutes — matches the service's magic link lifetime so the nonce does not
+  // expire before a link that is still valid; swept lazily on each access — no timer.
+  // The provider is stored per nonce so the onboarding marker knows the valid `via`.
   const NONCE_TTL_MS = 15 * 60 * 1000;
   const pending = new Map<string, { exp: number; provider: string; email?: string }>();
   const sweep = () => {
@@ -204,7 +204,7 @@ export function registerAuthRoutes(app: FastifyInstance, opts: AuthRoutesOptions
     pending.set(nonce, { exp: Date.now() + NONCE_TTL_MS, provider, ...(email ? { email: email.toLowerCase() } : {}) });
     return nonce;
   };
-  /** Konsumsi nonce: ada & belum kedaluwarsa → provider-nya (langsung dihapus — sekali pakai); else undefined. */
+  /** Consume a nonce: exists & not expired → its provider (deleted right away — single use); else undefined. */
   const consumeNonce = (nonce: string): string | undefined => {
     sweep();
     const p = pending.get(nonce);
@@ -212,8 +212,8 @@ export function registerAuthRoutes(app: FastifyInstance, opts: AuthRoutesOptions
     pending.delete(nonce);
     return p.exp > Date.now() ? p.provider : undefined;
   };
-  /** Nonce OTP TERBARU untuk email ini. Tidak dikonsumsi di sini: tebakan kode salah harus bisa
-   *  diulang; nonce baru hangus hanya setelah verifikasi cloud berhasil membuat session. */
+  /** LATEST OTP nonce for this email. Not consumed here: a wrong code guess must be
+   *  retryable; the nonce only dies after cloud verification creates a session. */
   const otpNonceFor = (email: string): string | undefined => {
     sweep();
     const lower = email.toLowerCase();
@@ -224,9 +224,9 @@ export function registerAuthRoutes(app: FastifyInstance, opts: AuthRoutesOptions
     return found;
   };
 
-  // Cache pendek `/api/auth/providers` (~30s, per base): `/viewer/auth/status` dipanggil viewer
-  // tiap render blok Lakar Cloud — tanpa cache setiap panggil memukul service (timeout 15s saat
-  // service lambat). Hanya keberhasilan yang dicache — kegagalan dicoba ulang di panggil berikut.
+  // Short cache of `/api/auth/providers` (~30s, per base): the viewer calls `/viewer/auth/status`
+  // on every render of the Lakar Cloud block — without a cache each call hits the service (15s timeout when
+  // the service is slow). Only success is cached — a failure is retried on the next call.
   const PROVIDERS_TTL_MS = 30_000;
   let providersCache: { base: string; providers: string[]; at: number } | undefined;
   const cachedProviders = async (base: string): Promise<string[]> => {
@@ -237,24 +237,24 @@ export function registerAuthRoutes(app: FastifyInstance, opts: AuthRoutesOptions
     return providers;
   };
 
-  // spec-auth-hardening: session hanya dipercaya untuk gate bila proof Ed25519-nya
-  // terverifikasi lokal (signature + exp + identitas). File tanpa proof valid (legacy /
-  // tulisan tangan / kedaluwarsa) → `signedIn:false` + SATU revalidasi `/me` latar per
-  // proses — flag `revalidated` hanya diset pada hasil definitif (bukan error jaringan/5xx):
-  //   401 → session dihapus (revoke terdeteksi) + event auth;
-  //   200 + proof valid → file ter-upgrade + event sign-in;
-  //   200 tanpa proof → service memang tak menerbitkannya (self-host) → dipercaya via respons;
-  //   jaringan error → tetap untrusted, dicoba lagi di status berikutnya.
-  // Revalidasi juga berjalan untuk session trusted: exp proof diperbarui (sliding ~30 hari)
-  // dan revoke server terdeteksi maksimal sekali per proses.
+  // spec-auth-hardening: a session is trusted for the gate only if its Ed25519 proof
+  // verifies locally (signature + exp + identity). A file without a valid proof (legacy /
+  // hand-written / expired) → `signedIn:false` + ONE background `/me` revalidation per
+  // process — the `revalidated` flag is set only on a definitive result (not on network errors/5xx):
+  //   401 → session deleted (revocation detected) + auth event;
+  //   200 + valid proof → file upgraded + sign-in event;
+  //   200 without proof → the service does not issue one (self-host) → trusted from the response;
+  //   network error → stays untrusted, tried again on the next status call.
+  // Revalidation also runs for trusted sessions: the proof exp is renewed (sliding ~30 days)
+  // and server revocation is detected at most once per process.
   let revalidated = false;
-  // Token yang service nyatakan sah pada proses ini (untuk service tanpa proof — self-host/dev):
-  // hanya diisi sesudah `/me` 200 di proses ini, jadi token palsu di file tidak bisa masuk.
+  // Tokens the service declared valid in this process (for a service without proofs — self-host/dev):
+  // only filled after a 200 from `/me` in this process, so a fake token in the file cannot get in.
   const trustedTokens = new Set<string>();
   const trusted = (session: CloudSession | undefined): session is CloudSession =>
     session !== undefined && (verifySessionProof(session, env()) || trustedTokens.has(session.token));
-  /** Guard in-flight: status dipanggil tiap render blok cloud — tanpa ini, service down
-   *  menumpuk request /me 15-detik di latar. */
+  /** In-flight guard: status is called on every cloud block render — without it a down service
+   *  piles up 15-second /me requests in the background. */
   let revalidating = false;
   const emitAuth = async (signedIn: boolean, user?: CloudUser): Promise<void> => {
     const session = await store.load().catch(() => undefined);
@@ -283,9 +283,9 @@ export function registerAuthRoutes(app: FastifyInstance, opts: AuthRoutesOptions
         const proof = proofOf(res.data?.proof);
         await store.save({ token, user, ...(proof ? { proof } : {}) });
         definitive = true;
-        // Proof diverifikasi ulang sesudah simpan — service menandatangani, daemon tetap
-        // tidak mempercayai isi respons secara buta. Tanpa proof (service tak menerbitkannya)
-        // token dicatat trusted in-memory — service sendiri yang menyatakan sah pada proses ini.
+        // The proof is verified again after saving — the service signs, and the daemon still
+        // does not trust the response blindly. Without a proof (the service does not issue one)
+        // the token is recorded as trusted in memory — the service itself declared it valid in this process.
         const ok = proof ? verifySessionProof({ token, user, proof }, env()) : true;
         if (ok) trustedTokens.add(token);
         await emitAuth(ok, user);
@@ -296,9 +296,9 @@ export function registerAuthRoutes(app: FastifyInstance, opts: AuthRoutesOptions
     })().catch(() => {});
   };
 
-  // `GET /viewer/auth/status` → status jujur: `configured` = cloud URL diset; `host` = host service
-  // (aditif — viewer menampilkannya di blok Lakar Cloud); `signedIn`+`user` hanya untuk session
-  // yang proof-nya terverifikasi lokal; `providers` best-effort bila service menjawab.
+  // `GET /viewer/auth/status` → honest status: `configured` = cloud URL set; `host` = service host
+  // (additive — the viewer shows it in the Lakar Cloud block); `signedIn`+`user` only for a session
+  // whose proof verified locally; `providers` best-effort when the service answers.
   app.get('/viewer/auth/status', async (_req, reply) => {
     const base = cloudBase(env());
     const session = await store.load();
@@ -309,10 +309,10 @@ export function registerAuthRoutes(app: FastifyInstance, opts: AuthRoutesOptions
       try {
         providers = await cachedProviders(base);
       } catch {
-        // Service tak terjangkau: providers tidak diketahui — field dihilangkan, bukan dibohongi.
+        // Service unreachable: providers unknown — the field is omitted, not faked.
       }
     }
-    // `host` aditif untuk tampilan viewer; LAKAR_CLOUD_URL tanpa skema (bukan URL valid) → field dihilangkan.
+    // `host` is additive for the viewer display; LAKAR_CLOUD_URL without a scheme (not a valid URL) → field omitted.
     let host: string | undefined;
     if (base) {
       try {
@@ -321,8 +321,8 @@ export function registerAuthRoutes(app: FastifyInstance, opts: AuthRoutesOptions
         host = undefined;
       }
     }
-    // `onboarding` aditif (spec-first-run-signin task A): nilai efektif dari OnboardingStore —
-    // viewer hanya menampilkan gate saat `signin === 'pending'`; daemon lama tanpa store → field hilang.
+    // `onboarding` is additive (spec-first-run-signin task A): the effective value from OnboardingStore —
+    // the viewer shows the gate only when `signin === 'pending'`; older daemons without the store → field absent.
     const onboarding = opts.onboarding ? { signin: await opts.onboarding.effective({ cloudOn: base !== undefined, session: ok ? session : undefined }) } : undefined;
     return reply.code(200).send({
       ok: true,
@@ -337,11 +337,11 @@ export function registerAuthRoutes(app: FastifyInstance, opts: AuthRoutesOptions
     });
   });
 
-  // `POST /viewer/auth/start` → `{url}` OAuth (viewer membukanya di browser sistem) atau `{sent}`
-  // untuk magic link email. `return_to` hanya boleh callback daemon ini sendiri (anti
-  // open-redirect) dan selalu membawa `?state=` nonce sekali-pakai. Provider — termasuk `email` —
-  // divalidasi dulu ke `/api/auth/providers` — fail-closed bila service tidak mengiklankannya
-  // (env provider belum diset di sana).
+  // `POST /viewer/auth/start` → OAuth `{url}` (the viewer opens it in the system browser) or `{sent}`
+  // for an email magic link. `return_to` may only be this daemon's own callback (anti
+  // open redirect) and always carries a single-use `?state=` nonce. The provider — `email` included —
+  // is first validated against `/api/auth/providers` — fail closed if the service does not advertise it
+  // (provider env not set there).
   app.post('/viewer/auth/start', async (req, reply) => {
     const r = StartBody.safeParse(req.body ?? {});
     if (!r.success) {
@@ -351,25 +351,25 @@ export function registerAuthRoutes(app: FastifyInstance, opts: AuthRoutesOptions
     const base = cloudBase(env());
     if (!base) throw cloudMissing();
     if (body.provider === 'email' && !body.email) {
-      throw new LakarError('SCHEMA_INVALID', 'email wajib untuk provider "email"', { hint: START_HINT });
+      throw new LakarError('SCHEMA_INVALID', 'email is required for provider "email"', { hint: START_HINT });
     }
     const nonce = mintNonce(body.provider, body.provider === 'email' ? body.email : undefined);
     const returnTo = `${resolveReturnTo(body.return_to, opts.port())}?state=${nonce}`;
     const providers = await cloudProviders(fetchFn(), base);
     if (!providers.includes(body.provider)) {
-      throw new LakarError('SCHEMA_INVALID', `provider ${body.provider} tidak tersedia di service`, {
-        hint: `provider yang diiklankan service: ${providers.join(', ') || '(tidak ada)'} — periksa env OAuth di @lakar/api`,
+      throw new LakarError('SCHEMA_INVALID', `provider ${body.provider} is not available on the service`, {
+        hint: `providers advertised by the service: ${providers.join(', ') || '(none)'} — check the OAuth env in @lakar/api`,
       });
     }
     if (body.provider === 'email') {
       const method = body.method ?? 'link';
       const res = await call(opts, base, method === 'otp' ? '/api/auth/otp' : '/api/auth/magic', { method: 'POST', body: JSON.stringify({ email: body.email, return_to: returnTo, state: nonce }) });
-      // 429 (rate limit magic link) membawa penanda `HTTP 429` di pesan — kode & status HTTP tetap
-      // EXPORT_FAILED (AD-4, triage T5); viewer mendeteksinya lewat teks untuk copy khusus.
+      // 429 (magic link rate limit) carries the marker `HTTP 429` in the message — code & HTTP status stay
+      // EXPORT_FAILED (AD-4, triage T5); the viewer detects it from the text for special copy.
       if (!res.ok) {
         if (res.status === 429) {
           throw new LakarError('EXPORT_FAILED', `service auth membatasi magic link (HTTP 429): ${res.message ?? 'terlalu banyak permintaan'}`, {
-            hint: 'tunggu beberapa menit lalu coba lagi — magic link dibatasi per email+IP',
+            hint: 'wait a few minutes and try again — magic links are limited per email+IP',
             retryable: true,
           });
         }
@@ -380,11 +380,11 @@ export function registerAuthRoutes(app: FastifyInstance, opts: AuthRoutesOptions
     return reply.code(200).send({ ok: true, data: { url: `${base}/api/auth/oauth/${body.provider}/start?return_to=${encodeURIComponent(returnTo)}` } });
   });
 
-  // `POST /viewer/auth/otp/verify {email,code,state?}` — verifikasi kode 6 digit tanpa browser
-  // round-trip. Daemon mengikat percobaan ke nonce `state` yang sama dengan magic link di email
-  // (disimpan server-side saat start; state eksplisit opsional untuk klien baru). Error cloud
-  // OTP_INVALID/OTP_LOCKED/OTP_EXPIRED/429 diteruskan dengan bentuk utuh agar viewer dapat
-  // menampilkan keadaan yang tepat. Hanya keberhasilan yang mengkonsumsi nonce.
+  // `POST /viewer/auth/otp/verify {email,code,state?}` — verify the 6-digit code without a browser
+  // round trip. The daemon binds the attempt to the same `state` nonce as the magic link in the email
+  // (kept server-side at start; an explicit state is optional for new clients). Cloud errors
+  // OTP_INVALID/OTP_LOCKED/OTP_EXPIRED/429 are passed on with their full shape so the viewer can
+  // show the right state. Only success consumes the nonce.
   app.post('/viewer/auth/otp/verify', async (req, reply) => {
     const r = OtpVerifyBody.safeParse(req.body ?? {});
     if (!r.success) {
@@ -395,23 +395,23 @@ export function registerAuthRoutes(app: FastifyInstance, opts: AuthRoutesOptions
     const nonce = r.data.state ?? otpNonceFor(r.data.email);
     const attempt = nonce === undefined ? undefined : pending.get(nonce);
     if (nonce === undefined || attempt === undefined || attempt.provider !== 'email' || attempt.email !== r.data.email.toLowerCase()) {
-      return reply.code(401).send({ ok: false, error: { code: 'UNAUTHORIZED', message: 'state sign-in tidak dikenal atau sudah dipakai', hint: 'ulangi sign-in dari aplikasi Lakar — verifikasi kode hanya sah untuk percobaan dari /viewer/auth/start', retryable: false } });
+      return reply.code(401).send({ ok: false, error: { code: 'UNAUTHORIZED', message: 'sign-in state is unknown or already used', hint: 'sign in again from the Lakar app — code verification is only valid for an attempt started at /viewer/auth/start', retryable: false } });
     }
     const res = await call(opts, base, '/api/auth/otp/verify', { method: 'POST', body: JSON.stringify({ email: r.data.email, code: r.data.code, state: nonce }) });
     if (!res.ok) return reply.code(res.status).send({ ok: false, error: cloudErrorBody(res) });
     const token = typeof res.data?.token === 'string' ? res.data.token : undefined;
     if (!token) {
-      throw new LakarError('EXPORT_FAILED', 'service auth menjawab OTP tanpa token session', { hint: 'periksa versi service @lakar/api, lalu coba lagi', retryable: true });
+      throw new LakarError('EXPORT_FAILED', 'auth service answered the OTP without a session token', { hint: 'check the @lakar/api service version, then try again', retryable: true });
     }
-    // Token tetap divalidasi ke /me seperti callback magic: profil+proof menjadi sumber session.json.
+    // The token is still validated against /me like the magic callback: profile+proof are the source of session.json.
     const me = await call(opts, base, '/api/auth/me', { method: 'GET', authorization: `Bearer ${token}` });
     if (me.status === 401) {
-      return reply.code(401).send({ ok: false, error: { code: 'UNAUTHORIZED', message: 'session tidak valid atau kedaluwarsa', hint: 'ulangi sign-in dari aplikasi Lakar', retryable: false } });
+      return reply.code(401).send({ ok: false, error: { code: 'UNAUTHORIZED', message: 'session is invalid or expired', hint: 'sign in again from the Lakar app', retryable: false } });
     }
     if (!me.ok) throw rejected('validasi session', me);
     const user = cloudUserOf(me.data?.user);
     if (!user) {
-      throw new LakarError('EXPORT_FAILED', 'service auth menjawab /api/auth/me tanpa profil user', { hint: 'periksa versi service @lakar/api, lalu coba lagi', retryable: true });
+      throw new LakarError('EXPORT_FAILED', 'auth service answered /api/auth/me without a user profile', { hint: 'check the @lakar/api service version, then try again', retryable: true });
     }
     consumeNonce(nonce);
     const proof = proofOf(me.data?.proof);
@@ -423,8 +423,8 @@ export function registerAuthRoutes(app: FastifyInstance, opts: AuthRoutesOptions
     return reply.code(200).send({ ok: true, data: { signedIn: true, user } });
   });
 
-  // `GET /viewer/auth/callback` — target redirect service (`return_to#token=`). GET baca-saja:
-  // guard Origin tidak berlaku, dan CSP ketat (script inline kecil → 'unsafe-inline' script-src).
+  // `GET /viewer/auth/callback` — the service redirect target (`return_to#token=`). Read-only GET:
+  // the Origin guard does not apply, and the CSP is strict (small inline script → 'unsafe-inline' script-src).
   app.get('/viewer/auth/callback', async (_req, reply) => {
     return reply
       .type('text/html; charset=utf-8')
@@ -433,53 +433,53 @@ export function registerAuthRoutes(app: FastifyInstance, opts: AuthRoutesOptions
       .send(callbackHtml);
   });
 
-  // `POST /viewer/auth/session {token,state}` (internal — dari script callback): `state` harus
-  // nonce pending hasil `start` (sekali pakai — replay/state asing → 401). Fail-closed: POST
-  // langsung tanpa lewat `start` tidak mungkin diterima; itulah tujuannya — proses lokal lain
-  // tidak bisa menitipkan session akunnya (session fixation). Setelah nonce cocok, token
-  // divalidasi ke `GET /api/auth/me` → simpan session.json 0600 → event `auth`. Token invalid →
-  // 401 UNAUTHORIZED (token tidak pernah dicatat di pesan error).
+  // `POST /viewer/auth/session {token,state}` (internal — from the callback script): `state` must be
+  // a pending nonce from `start` (single use — replay/foreign state → 401). Fail closed: a direct
+  // POST that skipped `start` can never be accepted; that is the point — another local process
+  // cannot plant its account session (session fixation). Once the nonce matches, the token
+  // is validated against `GET /api/auth/me` → save session.json 0600 → `auth` event. Invalid token →
+  // 401 UNAUTHORIZED (the token is never logged in error messages).
   app.post('/viewer/auth/session', async (req, reply) => {
     const r = SessionBody.safeParse(req.body ?? {});
     if (!r.success) {
-      throw new LakarError('SCHEMA_INVALID', r.error.issues.map((i) => `${i.path.join('.') || 'body'}: ${i.message}`).join('; '), { hint: 'kirim {token,state} — pasangan dari callback sign-in; POST langsung tanpa start tidak diterima' });
+      throw new LakarError('SCHEMA_INVALID', r.error.issues.map((i) => `${i.path.join('.') || 'body'}: ${i.message}`).join('; '), { hint: 'send {token,state} — the pair from the sign-in callback; a direct POST without start is not accepted' });
     }
     const via = consumeNonce(r.data.state);
     if (via === undefined) {
-      return reply.code(401).send({ ok: false, error: { code: 'UNAUTHORIZED', message: 'state sign-in tidak dikenal atau sudah dipakai', hint: 'ulangi sign-in dari aplikasi Lakar — /viewer/auth/session hanya sah lewat callback dari /viewer/auth/start', retryable: false } });
+      return reply.code(401).send({ ok: false, error: { code: 'UNAUTHORIZED', message: 'sign-in state is unknown or already used', hint: 'sign in again from the Lakar app — /viewer/auth/session is only valid through the callback from /viewer/auth/start', retryable: false } });
     }
     const base = cloudBase(env());
     if (!base) throw cloudMissing();
     const res = await call(opts, base, '/api/auth/me', { method: 'GET', authorization: `Bearer ${r.data.token}` });
     if (res.status === 401) {
-      return reply.code(401).send({ ok: false, error: { code: 'UNAUTHORIZED', message: 'session tidak valid atau kedaluwarsa', hint: 'ulangi sign-in dari aplikasi Lakar', retryable: false } });
+      return reply.code(401).send({ ok: false, error: { code: 'UNAUTHORIZED', message: 'session is invalid or expired', hint: 'sign in again from the Lakar app', retryable: false } });
     }
     if (!res.ok) throw rejected('validasi session', res);
     const user = cloudUserOf(res.data?.user);
     if (!user) {
-      throw new LakarError('EXPORT_FAILED', 'service auth menjawab /api/auth/me tanpa profil user', { hint: 'periksa versi service @lakar/api, lalu coba lagi', retryable: true });
+      throw new LakarError('EXPORT_FAILED', 'auth service answered /api/auth/me without a user profile', { hint: 'check the @lakar/api service version, then try again', retryable: true });
     }
     const proof = proofOf(res.data?.proof);
     await store.save({ token: r.data.token, user, ...(proof ? { proof } : {}) });
     trustedTokens.add(r.data.token);
     revalidated = true;
-    // Sign-in berhasil menutup onboarding selamanya (task A): `via` dari provider nonce.
-    // Best-effort — gagal tulis tidak menggagalkan sign-in yang sudah sah.
+    // A successful sign-in closes onboarding for good (task A): `via` from the nonce provider.
+    // Best-effort — a write failure does not fail a sign-in that is already valid.
     if (opts.onboarding) await opts.onboarding.save('completed', via === 'google' || via === 'github' || via === 'email' ? via : 'skip').catch(() => {});
     opts.activity?.auth({ signedIn: true, user, onboarding: 'completed' });
     return reply.code(200).send({ ok: true, data: { signedIn: true, user } });
   });
 
-  // `POST /viewer/onboarding {signin:'skipped'}` — DIPENSIUNKAN (spec-auth-hardening): jalur
-  // "continue without an account" membiarkan gate dimatikan tanpa akun. Route tetap hidup untuk
-  // kompat lama (AD-4) tetapi no-op: tidak menulis penanda, tidak memancarkan event; balasan
-  // tetap 200 dengan nilai efektif terkini.
+  // `POST /viewer/onboarding {signin:'skipped'}` — RETIRED (spec-auth-hardening): the
+  // "continue without an account" path let the gate be turned off without an account. The route stays for
+  // old compatibility (AD-4) but is a no-op: writes no marker, emits no event; the reply
+  // is still 200 with the current effective value.
   if (opts.onboarding) {
     const store2 = opts.onboarding;
     app.post('/viewer/onboarding', async (req, reply) => {
       const r = OnboardingBody.safeParse(req.body ?? {});
       if (!r.success) {
-        throw new LakarError('SCHEMA_INVALID', r.error.issues.map((i) => `${i.path.join('.') || 'body'}: ${i.message}`).join('; '), { hint: 'kirim {signin:"skipped"} — route pensiun, nilai diabaikan' });
+        throw new LakarError('SCHEMA_INVALID', r.error.issues.map((i) => `${i.path.join('.') || 'body'}: ${i.message}`).join('; '), { hint: 'send {signin:"skipped"} — retired route, the value is ignored' });
       }
       const session = await store.load();
       const signin = await store2.effective({ cloudOn: cloudBase(env()) !== undefined, session: trusted(session) ? session : undefined });
@@ -487,17 +487,17 @@ export function registerAuthRoutes(app: FastifyInstance, opts: AuthRoutesOptions
     });
   }
 
-  // `POST /viewer/auth/logout` → cabut session di service (best-effort) + hapus session.json +
-  // event `auth`. Idempoten: tanpa session pun 200.
+  // `POST /viewer/auth/logout` → revoke the session on the service (best-effort) + delete session.json +
+  // `auth` event. Idempotent: 200 even without a session.
   app.post('/viewer/auth/logout', async (_req, reply) => {
     const session = await store.load();
     const base = cloudBase(env());
     if (session && base) {
-      // Best-effort: service down/session sudah dicabut tidak boleh menggagalkan logout lokal.
+      // Best-effort: a down service/already revoked session must not fail the local logout.
       try {
         await fetchFn()(`${base}/api/auth/session`, { method: 'DELETE', headers: { authorization: `Bearer ${session.token}` }, signal: AbortSignal.timeout(CLOUD_AUTH_TIMEOUT_MS) });
       } catch {
-        // diabaikan — session lokal tetap dihapus
+        // ignored — the local session is deleted anyway
       }
     }
     if (session) trustedTokens.delete(session.token);
