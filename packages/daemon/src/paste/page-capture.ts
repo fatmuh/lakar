@@ -6,6 +6,7 @@
 // - A page whose scripts hang, leave the page or empty it is read again without scripts.
 // - The reader is the same code as the Lakar Capture extension (`packages/viewer/extension/src/page.ts`). It runs in an
 //   isolated world, out of reach of the page's scripts; what it returns is still untrusted.
+import { MOTION_CLOCK } from '@lakar/codegen/capture-motion/clock';
 import type { Browser, Frame, Page, Request, Route } from 'playwright-core';
 import type { ResourceFetch } from '../url-fetch.js';
 import type { GenericFontFiles } from './generic-fonts.js';
@@ -23,6 +24,9 @@ const QUIET_MAX = 4_000;
 const BUILT_MAX = 6_000;
 /** Time for the attempt with scripts; a page that hangs leaves enough for the attempt without. */
 export const SCRIPTS_TIMEOUT_MS = 40_000;
+/** Time for playing a page to record its motion, and what of it is kept for reading the layers afterwards. */
+export const PLAY_TIMEOUT_MS = 64_000;
+const PLAY_READ_MS = 14_000;
 /** Time for everything together; the browser is closed after it. */
 export const PAGE_CAPTURE_TIMEOUT_MS = 75_000;
 const REST = "style-src * 'unsafe-inline'; img-src * data: blob:; media-src 'none'; object-src 'none'; frame-src 'none'; child-src 'none'; worker-src 'none'; manifest-src 'none'; form-action 'none'";
@@ -76,6 +80,10 @@ export type PageCaptureOptions = {
   timeoutMs?: number;
   /** Run the site's scripts. */
   scripts?: boolean;
+  /** Play the page and record its motion with the layers (`CaptureData.recording`). One attempt: a page that fails throws. */
+  play?: 'playable' | 'both';
+  /** With `play`: also collect where layers are while it plays, for `scripts/import-motion-check.mjs`. */
+  onTruth?: (samples: unknown) => void;
   /** Fonts that stand in for `system-ui`, `sans-serif` and the like. */
   generics?: GenericFontFiles;
   /** Called with the page still frozen as it was read, e.g. to take a picture of it. Runs once per attempt: `payload` tells which one was kept. */
@@ -92,6 +100,9 @@ export function inertHtml(html: string): string {
     .replace(/<meta\b[^>]*\bhttp-equiv\s*=\s*["']?\s*(refresh|content-security-policy)[^>]*>/gi, '');
 }
 
+/** Style sheets of other hosts can only be looked into (for their `:hover` rules) when the page asked for that. */
+const readableStyles = (html: string) => html.replace(/<link\b(?=[^>]*\brel\s*=\s*["']?stylesheet)(?![^>]*\bcrossorigin\b)/gi, '<link crossorigin="anonymous"');
+
 /** Amount of readable text in raw HTML, as a rough measure. */
 export function htmlTextLength(html: string): number {
   return html
@@ -103,6 +114,9 @@ export function htmlTextLength(html: string): number {
     .trim().length;
 }
 
+/** JavaScript world of the reader, apart from the page's own. */
+const WORLD = 'lakar';
+
 type Attempt = { payload: string; /** Visible text on the page. */ text: number; /** A script tried to open another page. */ left: boolean };
 const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
@@ -113,6 +127,7 @@ const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 export async function capturePage(launch: () => Promise<Browser>, page: { html: string; url: string }, opts: PageCaptureOptions): Promise<string> {
   const end = Date.now() + (opts.timeoutMs ?? PAGE_CAPTURE_TIMEOUT_MS);
   const left = () => Math.max(1000, end - Date.now());
+  if (opts.play) return (await attempt(launch, page, opts, !!opts.scripts, Math.min(PLAY_TIMEOUT_MS, left()))).payload;
   let live: Attempt | undefined;
   if (opts.scripts) {
     live = await attempt(launch, page, opts, true, Math.min(SCRIPTS_TIMEOUT_MS, left() * 0.6)).catch(() => undefined);
@@ -147,11 +162,12 @@ async function attempt(launch: () => Promise<Browser>, page: { html: string; url
 }
 
 async function read(browser: Browser, page: { html: string; url: string }, opts: PageCaptureOptions, scripts: boolean, stop: AbortSignal, timeoutMs: number): Promise<Attempt> {
+  const start = Date.now();
   const context = await browser.newContext({
     viewport: { width: opts.width, height: Math.round(opts.height ?? VIEWPORT_HEIGHT) },
     deviceScaleFactor: 1,
     colorScheme: opts.colorScheme ?? 'light',
-    reducedMotion: 'reduce',
+    reducedMotion: opts.play ? 'no-preference' : 'reduce',
     serviceWorkers: 'block',
     acceptDownloads: false,
   });
@@ -169,7 +185,7 @@ async function read(browser: Browser, page: { html: string; url: string }, opts:
         return route.abort('blockedbyclient').catch(() => {});
       }
       served = true;
-      return route.fulfill({ status: 200, contentType: 'text/html; charset=utf-8', headers: { 'content-security-policy': scripts ? SCRIPTS_CSP : STILL_CSP, 'x-dns-prefetch-control': 'off' }, body: inertHtml(page.html) });
+      return route.fulfill({ status: 200, contentType: 'text/html; charset=utf-8', headers: { 'content-security-policy': scripts ? SCRIPTS_CSP : STILL_CSP, 'x-dns-prefetch-control': 'off' }, body: opts.play ? readableStyles(inertHtml(page.html)) : inertHtml(page.html) });
     }
     // Without scripts, `fetch` only comes from the reader.
     if (!(scripts ? /^(stylesheet|image|font|fetch|xhr|script)$/ : /^(stylesheet|image|font|fetch)$/).test(req.resourceType()) || req.method() !== 'GET') return route.abort('blockedbyclient').catch(() => {});
@@ -187,8 +203,15 @@ async function read(browser: Browser, page: { html: string; url: string }, opts:
     await context.routeWebSocket(/.*/, (ws) => void ws.close());
     await context.addInitScript(PREPARE);
   }
+  if (opts.play) await context.addInitScript(MOTION_CLOCK);
   tab = await context.newPage();
   const main = tab;
+  const session = await context.newCDPSession(main);
+  if (opts.play) {
+    // The recorder has to be there before the first script of the page.
+    await session.send('Page.enable');
+    await session.send('Page.addScriptToEvaluateOnNewDocument', { worldName: WORLD, source: `${opts.reader}\n;globalThis.LakarCapture = LakarCapture; LakarCapture.startRecording(${JSON.stringify({ truth: opts.onTruth !== undefined })});` });
+  }
   context.on('page', (p) => {
     if (p !== main) void p.close().catch(() => {});
   });
@@ -196,7 +219,6 @@ async function read(browser: Browser, page: { html: string; url: string }, opts:
   await main.goto(page.url, { waitUntil: 'load', timeout: LOAD_MS }).catch((e: unknown) => {
     if (!served || stop.aborted) throw e;
   });
-  const session = await context.newCDPSession(main);
   const quiet = async (until = Date.now() + QUIET_MAX) => {
     while (Date.now() < until && files.quietFor() < QUIET_MS) await wait(100);
   };
@@ -206,13 +228,23 @@ async function read(browser: Browser, page: { html: string; url: string }, opts:
     await quiet();
   }
   const { frameTree } = await session.send('Page.getFrameTree');
-  const { executionContextId: contextId } = await session.send('Page.createIsolatedWorld', { frameId: frameTree.frame.id, worldName: 'lakar' });
+  const { executionContextId: contextId } = await session.send('Page.createIsolatedWorld', { frameId: frameTree.frame.id, worldName: WORLD });
   const run = async (expression: string): Promise<unknown> => {
     const r = await session.send('Runtime.evaluate', { expression, contextId, awaitPromise: true, returnByValue: true });
     if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description?.split('\n', 1)[0] ?? 'the page could not be read');
     return r.result.value;
   };
   const generics = opts.generics ? { generics: { faces: opts.generics.faces, names: opts.generics.names } } : {};
+  if (opts.play) {
+    const budget = Math.max(5000, timeoutMs - (Date.now() - start) - PLAY_READ_MS);
+    const r = (await run(`LakarCapture.recordPage(${JSON.stringify({ scripts, ...generics, mode: opts.play, budget })})`)) as { payload?: unknown; text?: unknown; error?: unknown; truth?: unknown } | undefined;
+    if (typeof r?.payload !== 'string') throw new Error(typeof r?.error === 'string' ? r.error : 'the page could not be read');
+    const here = await run('location.href');
+    if (left || typeof here !== 'string' || originOf(here) !== originOf(page.url)) throw new Error('the page went somewhere else while it played');
+    opts.onTruth?.(r.truth);
+    await opts.onRead?.(main, r.payload);
+    return { payload: r.payload, text: typeof r.text === 'number' ? r.text : 0, left };
+  }
   await run(`(() => { ${opts.reader}\n; globalThis.LakarCapture = LakarCapture; return LakarCapture.openPage(${JSON.stringify({ scripts, ...generics })}); })()`);
   if (scripts) {
     // A framework takes over the page's HTML after its files arrived, so a quiet network alone is too early.

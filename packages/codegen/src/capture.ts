@@ -39,6 +39,40 @@ export type CaptureFonts = {
   /** Families whose file failed to load. */
   failed: string[];
 };
+/** What an import keeps of a page's motion: nothing, one board that plays, or a still and a playing one side by side. */
+export const MOTION_MODES = ['static', 'playable', 'both'] as const;
+export type MotionMode = (typeof MOTION_MODES)[number];
+/** One recorded animation, in the terms of `LayerAnimation`. Values are relative to the pose the page was read in. */
+export type CaptureAnimation = {
+  /** Element (`SnapElement.ref`, or an element inside its `<svg>`). */
+  ref: string;
+  /** `exact` = copied from a declaration; `near` = measured, within tolerance; `rough` = measured, further off. */
+  how: 'exact' | 'near' | 'rough';
+  trigger: 'load' | 'hover' | 'inView' | 'scroll' | 'pointer';
+  steps: { offset: number; props: Record<string, unknown>; easing?: unknown }[];
+  durationMs?: number;
+  delayMs?: number;
+  easing?: unknown;
+  iterations?: number | 'infinite';
+  direction?: string;
+  fillMode?: string;
+  posterTimeMs?: number;
+  revert?: boolean;
+  /** Hover: the element the pointer is on, then the elements around it, in case it did not become a layer. */
+  from?: string[];
+  scroll?: { source: 'view' | 'page'; range: [number, number]; smoothMs?: number };
+  pointer?: { axis: 'x' | 'y'; area: 'self' | 'board'; smoothMs?: number };
+  composition?: 'add';
+  origin?: [number, number];
+};
+export type CaptureSkipped = { name: string; reason: string; count: number };
+export type CaptureRecording = {
+  /** Most visible motion first. */
+  animations: CaptureAnimation[];
+  skipped: CaptureSkipped[];
+  /** Drawings that keep moving: a still picture stands in for them. */
+  live: { ref: string; kind: 'canvas' | 'webgl' | 'video' }[];
+};
 export type CaptureData = {
   v: typeof CAPTURE_VERSION;
   mode: CaptureMode;
@@ -59,6 +93,9 @@ export type CaptureData = {
   missing: number;
   /** Site fonts. Older Lakar versions ignore this field, so the version stays 1. */
   fonts?: CaptureFonts;
+  /** The user's choice, with what was recorded for it. Older Lakar versions ignore both and give the still page. */
+  motion?: MotionMode;
+  recording?: CaptureRecording;
 };
 
 const isEl = (n: SnapNode): n is SnapElement => n.k === 'el';

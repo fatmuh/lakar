@@ -1,5 +1,5 @@
 // Baca halaman atau satu elemen → isi clipboard Lakar. Berjalan seluruhnya di browser pengguna.
-import { CAPTURE_CONTENT_MAX, CAPTURE_VERSION, captureHtml, packStyles, type CaptureData, type CaptureMode } from '@lakar/codegen/capture';
+import { CAPTURE_CONTENT_MAX, CAPTURE_VERSION, captureHtml, packStyles, type CaptureData, type CaptureMode, type CaptureRecording, type MotionMode } from '@lakar/codegen/capture';
 import { CAPTURE_STYLE_PROPS, SNAPSHOT_DEPTH_MAX, SNAPSHOT_ELEMENTS_MAX, SPEC_PROPS } from '@lakar/codegen/html-snapshot';
 import snapshot from 'virtual:snapshot';
 import { collectFonts } from './fonts';
@@ -54,6 +54,15 @@ export function showAll(): () => void {
   };
 }
 
+/** A pseudo-element that was made into a real one for the reading keeps the name it was recorded under. */
+function madeRef(el: Element, refs: (el: Element, pseudo?: string) => string | undefined): string | undefined {
+  const host = el.parentElement;
+  if (!host || el.localName !== 'span') return undefined;
+  if (host.firstElementChild === el && host.hasAttribute('data-lakar-before')) return refs(host, '::before');
+  if (host.lastElementChild === el && host.hasAttribute('data-lakar-after')) return refs(host, '::after');
+  return undefined;
+}
+
 async function gzip(text: string): Promise<string> {
   const stream = new Blob([text]).stream().pipeThrough(new CompressionStream('gzip'));
   return toBase64(await new Response(stream).blob());
@@ -79,7 +88,7 @@ function copy(html: string, text: string): boolean {
 
 export type Captured = { title: string; missing: number; truncated: boolean };
 
-type Options = { /** Called once animations and canvases are done, right before the tree is read. */ onStill?: () => void; /** Leave animations stopped and the page at the top. */ hold?: boolean; /** The page was scrolled through already; `show` brings back what was only visible then. */ scrolled?: { show(): () => void }; skip: (el: Element) => boolean; ask: (url: string) => Promise<ImageAnswer>; /** `part` 0–1 bila kemajuannya diketahui. */ onStep: (text: string, part?: number) => void };
+type Options = { /** Playable import: what was recorded, described for the page as it stands now. Called right before the tree is read. */ motion?: () => { mode: MotionMode; recording: CaptureRecording; refs: (el: Element, pseudo?: string) => string | undefined }; /** Called once animations and canvases are done, right before the tree is read. */ onStill?: () => void; /** Leave animations stopped and the page at the top. */ hold?: boolean; /** The page was scrolled through already; `show` brings back what was only visible then. */ scrolled?: { show(): () => void }; skip: (el: Element) => boolean; ask: (url: string) => Promise<ImageAnswer>; /** `part` 0–1 bila kemajuannya diketahui. */ onStep: (text: string, part?: number) => void };
 
 /** Run `run` with the page prepared for measuring, then restore the page, even on failure. */
 function still<T>(root: Element, shadowOf: ShadowOf, run: (flat: ReturnType<typeof flattenTransforms>) => T): T {
@@ -128,8 +137,9 @@ async function readNow(target: Element | 'page', opts: Options, mode: CaptureMod
   const again = hidden?.show();
   const frames = await readCanvases(elementsIn(root, shadowOf));
   opts.onStill?.();
+  const motion = opts.motion?.();
   const snap = still(root, shadowOf, (flat) =>
-    snapshot({ styleProps: CAPTURE_STYLE_PROPS, specProps: SPEC_PROPS, maxElements: SNAPSHOT_ELEMENTS_MAX, maxDepth: SNAPSHOT_DEPTH_MAX, capture: true, root, skip: (el: Element) => opts.skip(el) || flat.hidden.has(el), shadowOf, transforms: flat.transforms, frames }),
+    snapshot({ styleProps: CAPTURE_STYLE_PROPS, specProps: SPEC_PROPS, maxElements: SNAPSHOT_ELEMENTS_MAX, maxDepth: SNAPSHOT_DEPTH_MAX, capture: true, root, skip: (el: Element) => opts.skip(el) || flat.hidden.has(el), shadowOf, transforms: flat.transforms, frames, ...(motion ? { refs: (el: Element, pseudo?: string) => motion.refs(el, pseudo) ?? madeRef(el, motion.refs) } : {}) }),
   );
   const doc = document.documentElement;
   const size = { width: doc.clientWidth, height: Math.max(doc.scrollHeight, doc.clientHeight) };
@@ -148,7 +158,7 @@ async function readNow(target: Element | 'page', opts: Options, mode: CaptureMod
   const title = document.title.trim() || location.hostname || 'Page';
   // Tanpa query dan hash: bisa memuat token.
   const address = location.origin + location.pathname;
-  const data: CaptureData = { v: CAPTURE_VERSION, mode, url: address, title, ...size, background, base: packStyles(body), body, scripts: 0, truncated: snap.truncated, images, missing, ...(fonts ? { fonts } : {}) };
+  const data: CaptureData = { v: CAPTURE_VERSION, mode, url: address, title, ...size, background, base: packStyles(body), body, scripts: 0, truncated: snap.truncated, images, missing, ...(fonts ? { fonts } : {}), ...(motion ? { motion: motion.mode, recording: motion.recording } : {}) };
   const payload = await gzip(JSON.stringify(data));
   if (payload.length > CAPTURE_CONTENT_MAX) throw new CaptureError('This is too large to paste. Capture a smaller part of the page.');
   return { title, missing, truncated: snap.truncated, payload, mode, address };

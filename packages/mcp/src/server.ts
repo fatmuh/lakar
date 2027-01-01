@@ -366,6 +366,8 @@ export const IMPORT_URL_DESCRIPTION =
   'The board goes on page pageId (default: the first page). width = board and window width (default 1440; common 1440/768/375), height = window height while the page loads (default 900; the board is as tall as the content), ' +
   'colorScheme = theme the site is read in (default light), name optional (default <title>, then the host), screen optional (default from width), ' +
   'x/y optional (default: right of the last board + 80), description optional (history label, default "Import page <title>"). ' +
+  'motion = "static" (default, a still board), "playable" (the layers carry the site\'s motion: opening, reveals, hover, scroll, pointer, loops) or "both" (a still board and, to its right, a playable one named "<name> – Playable"; playableBoardId); playing the page takes up to 90 seconds. ' +
+  'With motion the report adds motion: {exact, approximated, skipped: [{name, reason, count}]} and live: [{nodeId, kind: "canvas"|"webgl"|"video", x, y, width, height}] = drawings that are still pictures here, relative to the board. ' +
   'Returns {docId, slug, rev, created, nodeId, boardId, boards, report: {kind: "html", …} as for paste, page: {url, finalUrl, title?}, target}. report.fonts lists the fonts added; license "check" means the user must make sure they may use it. ' +
   'Above 1000 layers, created holds only the first 200, with createdTotal. One import = one revision (undo takes it back, fonts included). Bad URL, not http(s), non-public address or not an HTML page → SCHEMA_INVALID; ' +
   'timeout, network trouble or HTTP 5xx/429 → EXEC_ERROR (retryable); no document opened with open_doc → NO_ACTIVE_DOC; daemon without Chromium → RENDER_FAILED.';
@@ -1065,6 +1067,7 @@ export function createLakarMcpServer(backend: string | LakarTransport, opts: Lak
         colorScheme: z.enum(['light', 'dark']).optional().describe('theme the site is read in (default light)'),
         name: z.string().optional().describe('nama board (default <title> halaman, lalu host)'),
         screen: z.enum(['landing', 'app', 'mobile']).optional().describe('jenis layar board (default dari lebar)'),
+        motion: z.enum(['static', 'playable', 'both']).optional().describe('what to keep of the site\'s motion (default static)'),
         x: z.number().optional().describe('posisi x board di halaman (default kanan board terakhir + 80)'),
         y: z.number().optional().describe('posisi y board (default mengikuti board terakhir)'),
         description: z.string().optional().describe('label riwayat (default "Import page <title>")'),

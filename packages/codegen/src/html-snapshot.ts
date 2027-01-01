@@ -17,6 +17,8 @@ export const RUN_SHIFT = 'baseline-shift';
 export type SnapElement = {
   k: 'el';
   tag: string;
+  /** Capture with motion: number of the element in the recording (`CaptureAnimation.ref`). */
+  ref?: string;
   id?: string;
   cls?: string;
   label?: string;
@@ -175,6 +177,7 @@ export const SPEC_PROPS = ['width', 'height', 'grid-template-columns', 'grid-tem
  * canvas/video, `<use>` SVG, nama layer tanpa kelas utilitas, dan pembuangan elemen mengambang yang tak terlihat.
  * Captures also read inline backgrounds as text runs and CSS inside SVG. The caller prepares the page first and passes
  * `transforms` (element → its original transform without translation) and `frames` (canvas → picture already read).
+ * `refs` (element → number in a motion recording, or nothing) marks elements, also those inside an SVG.
  * Tanpa `capture` hasilnya sama persis dengan sebelumnya.
  */
 export const SNAPSHOT_FN = String.raw`(opts) => {
@@ -423,6 +426,7 @@ export const SNAPSHOT_FN = String.raw`(opts) => {
     const src = [el, ...el.querySelectorAll('*')];
     const dst = [clone, ...clone.querySelectorAll('*')];
     if (opts.capture) for (let i = 1; i < src.length; i++) bakeSvg(src[i], dst[i]);
+    if (opts.refs) for (let i = 1; i < src.length; i++) { const ref = opts.refs(src[i]); if (ref) dst[i].setAttribute('data-lakar-ref', ref); }
     for (let i = 0; i < src.length; i++) {
       if (!SHAPES.has(src[i].localName) && !(opts.capture && src[i].localName === 'use')) {
         // Warna warisan (<svg fill="var(--x)">, <g stroke="currentColor">) ikut dipanggang.
@@ -641,6 +645,8 @@ export const SNAPSHOT_FN = String.raw`(opts) => {
     const node = { k: 'el', tag, box: boxOf(el.getBoundingClientRect()), style: {}, spec: {}, children: [] };
     if (el.id && (!opts.capture || readable(el.id))) node.id = el.id;
     if (el.classList && el.classList.length) { const c = classOf(el); if (c) node.cls = c; }
+    const ref = opts.refs && opts.refs(el);
+    if (ref) node.ref = ref;
     const label = el.getAttribute('aria-label');
     if (label) node.label = label;
     for (const p of opts.styleProps) node.style[p] = plain(cs.getPropertyValue(p));
@@ -653,7 +659,11 @@ export const SNAPSHOT_FN = String.raw`(opts) => {
     if (handlers.length) node.handlers = handlers.map((a) => a.toLowerCase());
     const pseudo = ['::before', '::after'].filter((p) => { const c = getComputedStyle(el, p).content; return c && c !== 'none' && c !== 'normal'; });
     const made = {};
-    if (opts.capture && !REPLACED.has(tag)) for (const p of pseudo) made[p] = pseudoOf(el, p, cs, node);
+    if (opts.capture && !REPLACED.has(tag)) for (const p of pseudo) {
+      made[p] = pseudoOf(el, p, cs, node);
+      const own = made[p] && opts.refs && opts.refs(el, p);
+      if (own) made[p].ref = own;
+    }
     // Decorations with no content and no paint (clearfix) are not a loss.
     const shown = (p) => { const c = getComputedStyle(el, p); return c.display !== 'none' && c.visibility === 'visible' && parseFloat(c.opacity) > 0 && (!/^(""|none|normal)$/.test(c.content) || hasBox(c)) && !(parseFloat(c.width) === 0 || parseFloat(c.height) === 0); };
     const left = pseudo.filter((p) => !made[p] && (!opts.capture || shown(p)));

@@ -3,6 +3,10 @@
 // script to appear is opened first.
 import { read, settlePage, showAll } from './capture';
 import { listOf } from './fonts';
+import type { MotionMode } from '@lakar/codegen/capture';
+import { buildRecording } from './motion/build';
+import { playAll } from './motion/play';
+import { Recording } from './motion/record';
 import { elementsIn } from './prepare';
 
 /** Gambar yang ditunda skrip (`data-src`) dipasang; isi alir yang disembunyikan untuk animasi muncul ditampilkan. */
@@ -72,6 +76,39 @@ function nameFonts(names: Generics['names']): void {
     const list = listOf(own);
     const next = list.map((f) => (Object.hasOwn(names, f.toLowerCase()) ? `"${names[f.toLowerCase()]}"` : f)).join(', ');
     if (next !== list.join(', ')) (el as HTMLElement).style.setProperty('font-family', next, 'important');
+  }
+}
+
+let rec: Recording | undefined;
+
+/** Playable import: call before the page's own scripts run. */
+export function startRecording(opts: { truth?: boolean } = {}): void {
+  rec = new Recording(opts);
+}
+
+/** Play the page to the end (opening, scrolling, hover, pointer), then read it with what was recorded. `budget` in ms. */
+export async function recordPage(opts: { scripts?: boolean; generics?: Generics; mode: MotionMode; budget: number; hold?: boolean }): Promise<{ payload?: string; text?: number; error?: string; truth?: unknown }> {
+  if (!rec) return { error: 'the page was not being recorded' };
+  const r = rec;
+  try {
+    if (!opts.scripts) {
+      placeStreamed();
+      wake();
+    }
+    if (opts.generics) pinGenerics(opts.generics);
+    showAll();
+    const result = await playAll(r, opts.budget);
+    const { payload } = await read('page', {
+      skip: () => false, ask: async () => undefined, onStep: () => undefined, hold: true,
+      scrolled: r.hidden ?? { show: () => () => undefined },
+      onStill: () => {
+        if (opts.generics) nameFonts(opts.generics.names);
+      },
+      motion: () => ({ mode: opts.mode, ...buildRecording(r, result) }),
+    });
+    return { payload, text: document.body.innerText.replace(/\s+/g, ' ').trim().length, ...(r.truth ? { truth: r.truth } : {}) };
+  } catch (e) {
+    return { error: e instanceof Error ? e.message : String(e) };
   }
 }
 

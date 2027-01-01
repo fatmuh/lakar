@@ -42,6 +42,7 @@ import {
 import { GRID_TRACKS_MAX, HTML_TAGS, TEXT_DECORATIONS, type DocumentFont } from '@lakar/schema';
 import { rasterType } from '../assets.js';
 import { RUN_SHIFT, type HtmlSnapshot, type SnapBox, type SnapElement, type SnapNode, type SnapRun, type SnapStyle, type SnapText } from './html-page.js';
+import type { Layers, LiveReport, MotionReport } from './motion.js';
 import type { FontAsset, PageFonts } from './page-fonts.js';
 import { PASTE_NAME_MAX, SvgImportError, importSvg } from './svg.js';
 
@@ -53,10 +54,10 @@ export type HtmlDropped = { kind: HtmlDropKind; name: string; count: number; /**
 /** A font the import added to the document. `check` = its license is not known to be open. */
 export type ImportedFont = { family: string; license: 'open' | 'check'; source?: string };
 /** Laporan impor HTML (respons route paste `report`). */
-export type HtmlReport = { kind: 'html'; layers: number; autoLayout: number; texts: number; images: number; vectors: number; dropped: HtmlDropped[]; /** Dari ekstensi browser (spec-browser-capture), bukan HTML tempelan. */ source?: 'capture'; /** Fonts added to the document. */ fonts?: ImportedFont[] };
+export type HtmlReport = { kind: 'html'; layers: number; autoLayout: number; texts: number; images: number; vectors: number; dropped: HtmlDropped[]; /** Dari ekstensi browser (spec-browser-capture), bukan HTML tempelan. */ source?: 'capture'; /** Fonts added to the document. */ fonts?: ImportedFont[]; /** Playable import: how much of the motion came along. */ motion?: MotionReport; /** Playable import: drawings that stand still here but move on the page. */ live?: LiveReport[] };
 export type PendingAsset = { sha: string; bytes: Buffer };
 /** `x`/`y`/`width`/`height` = kotak akar di halaman (untuk menengahkan akar hug di parent). */
-export type HtmlImport = { node: ImportedNode; report: HtmlReport; assets: PendingAsset[]; x: number; y: number; width: number; height: number; /** Hanya capture. */ origins?: Map<ImportedNode, Origin>; /** Document fonts the text uses, with their files. */ fonts?: Record<string, DocumentFont>; fontFiles?: FontAsset[] };
+export type HtmlImport = { node: ImportedNode; report: HtmlReport; assets: PendingAsset[]; x: number; y: number; width: number; height: number; /** Hanya capture. */ origins?: Map<ImportedNode, Origin>; /** Capture with motion: layers by recorded element. */ layers?: Layers; /** Document fonts the text uses, with their files. */ fonts?: Record<string, DocumentFont>; fontFiles?: FontAsset[] };
 /** Kotak asli di halaman untuk satu node impor (capture), pembanding hasil ukur di `settle.ts`. */
 export type Origin = { box: SnapBox; text: boolean; lines: number; absolute: boolean; /** Teks: lebar terpasang dan kunci font asli. */ ink?: number; face?: string; /** The text keeps the page's own font, so its size is exact. */ exact?: boolean };
 /** Famili terdaftar (registry font daemon). */
@@ -114,7 +115,7 @@ class Report {
   }
 }
 
-type Ctx = { report: Report; fonts: FontLookup; assets: Map<string, Buffer>; /** Snapshot dari ekstensi browser: dekorasi teks dan rentang gaya ikut. */ capture?: boolean; origins?: Map<ImportedNode, Origin>; /** Fonts of the captured page; absent in older captures. */ pageFonts?: PageFonts; /** Natural image sizes (CSS px) by data URI, before downscaling. */ sizes?: ReadonlyMap<string, readonly [number, number]>; /** Gradient letters inherited from a parent with `background-clip: text`. */ ink?: Ink };
+type Ctx = { report: Report; fonts: FontLookup; assets: Map<string, Buffer>; /** Snapshot dari ekstensi browser: dekorasi teks dan rentang gaya ikut. */ capture?: boolean; origins?: Map<ImportedNode, Origin>; layers?: Layers; /** Fonts of the captured page; absent in older captures. */ pageFonts?: PageFonts; /** Natural image sizes (CSS px) by data URI, before downscaling. */ sizes?: ReadonlyMap<string, readonly [number, number]>; /** Gradient letters inherited from a parent with `background-clip: text`. */ ink?: Ink };
 /** Letter paint of an ancestor: its background layers and its box on the page. */
 type Ink = { style: SnapStyle; box: SnapBox };
 type Layout = 'row' | 'column' | 'grid' | 'none';
@@ -932,6 +933,12 @@ function innerText(el: SnapElement): SnapText {
 
 /** Node untuk satu snapshot elemen (tanpa ukuran/posisi; itu diatur `place` di konteks parent). */
 function elementNode(el: SnapElement, ctx: Ctx): { node: ImportedNode; text: boolean; lines: number } | undefined {
+  const made = plainNode(el, ctx);
+  if (made && el.ref && ctx.layers) ctx.layers.set(el.ref, [{ node: made.node }]);
+  return made;
+}
+
+function plainNode(el: SnapElement, ctx: Ctx): { node: ImportedNode; text: boolean; lines: number } | undefined {
   const rep = ctx.report;
   const tag = TAGS.has(el.tag) ? el.tag : undefined;
   if (el.tag === 'img' || (el.img?.src && (el.tag === 'video' || el.tag === 'canvas' || (ctx.capture && !el.children.length && !el.text))) || (el.svgComplex && el.img?.raster)) {
@@ -1100,6 +1107,7 @@ function vectorNode(xml: string, el: SnapElement, ctx: Ctx): ImportedNode | unde
     throw e;
   }
   for (const d of imported.dropped) ctx.report.drop(d.kind, d.kind === 'element' ? d.name : `svg ${d.name}`, d.count);
+  for (const { node, refs, box } of ctx.layers ? (imported.refs ?? []) : []) for (const ref of refs) ctx.layers!.set(ref, [...(ctx.layers!.get(ref) ?? []), { node: node as ImportedNode, box }]);
   const node = imported.node as ImportedNode;
   node.width = r2(el.box[2]);
   node.height = r2(el.box[3]);
@@ -1349,7 +1357,7 @@ const REQUEST_LABELS: Record<string, string> = { image: 'external image', styles
  * `name` = nama layer akar.
  */
 export function importHtml(snap: HtmlSnapshot, opts: { name?: string; fonts: FontLookup; capture?: boolean; pageFonts?: PageFonts; sizes?: ReadonlyMap<string, readonly [number, number]> }): HtmlImport {
-  const ctx: Ctx = { report: new Report(), fonts: opts.fonts, assets: new Map(), ...(opts.capture ? { capture: true, origins: new Map(), ...(opts.pageFonts ? { pageFonts: opts.pageFonts } : {}), ...(opts.sizes ? { sizes: opts.sizes } : {}) } : {}) };
+  const ctx: Ctx = { report: new Report(), fonts: opts.fonts, assets: new Map(), ...(opts.capture ? { capture: true, origins: new Map(), layers: new Map(), ...(opts.pageFonts ? { pageFonts: opts.pageFonts } : {}), ...(opts.sizes ? { sizes: opts.sizes } : {}) } : {}) };
   if (snap.scripts > 0) ctx.report.drop('element', '<script>', snap.scripts);
   const body = snap.body;
   const kids = body.children;
@@ -1405,7 +1413,7 @@ export function importHtml(snap: HtmlSnapshot, opts: { name?: string; fonts: Fon
     if (list.length) report.fonts = list;
     for (const w of ctx.pageFonts!.swapped()) report.dropped.push({ kind: 'font', name: w.from, count: 1, ...(w.to ? { with: w.to } : {}) });
   }
-  return { node, report, assets: [...ctx.assets].map(([sha, bytes]) => ({ sha, bytes })), x: r2(b[0]), y: r2(b[1]), width: r2(b[2]), height: r2(b[3]), ...(ctx.origins ? { origins: ctx.origins } : {}), ...(fonts && Object.keys(fonts.fonts).length ? { fonts: fonts.fonts, fontFiles: fonts.files } : {}) };
+  return { node, report, assets: [...ctx.assets].map(([sha, bytes]) => ({ sha, bytes })), x: r2(b[0]), y: r2(b[1]), width: r2(b[2]), height: r2(b[3]), ...(ctx.origins ? { origins: ctx.origins } : {}), ...(ctx.layers?.size ? { layers: ctx.layers } : {}), ...(fonts && Object.keys(fonts.fonts).length ? { fonts: fonts.fonts, fontFiles: fonts.files } : {}) };
 }
 
 /** Page fonts that some layer really uses, with only their files. */
