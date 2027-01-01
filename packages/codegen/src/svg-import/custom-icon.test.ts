@@ -1,4 +1,4 @@
-// SVG → ikon dokumen (spec-custom-icons): deteksi satu warna, satuan stroke, sanitasi, dan nama.
+// SVG → document icon (spec-custom-icons): single-color detection, stroke units, sanitizing, and names.
 import { describe, expect, it } from 'vitest';
 import { iconNameFrom, importCustomIcon, SvgImportError } from './index.js';
 
@@ -13,7 +13,7 @@ const reason = (s: string) => {
 };
 
 describe('importCustomIcon', () => {
-  it('ikon garis satu warna → currentColor, tebal dalam satuan viewBox walau width/height berbeda', () => {
+  it('single-color line icon → currentColor, width in viewBox units even when width/height differ', () => {
     const r = importCustomIcon(svg('<path d="M5 12h14"/><circle cx="12" cy="12" r="3"/>', 'viewBox="0 0 24 24" width="48" height="48" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"'));
     expect(r.recolorable).toBe(true);
     expect(r.icon.viewBox).toEqual([0, 0, 24, 24]);
@@ -22,25 +22,25 @@ describe('importCustomIcon', () => {
     expect(r.icon.paths[1]).toMatchObject({ stroke: 'currentColor', strokeWidth: 1.5 });
   });
 
-  it('satu warna selain hitam disimpan sebagai warna bawaan; fill dan stroke warna sama tetap satu warna', () => {
+  it('a single non-black color is kept as the default color; fill and stroke of the same color are still one color', () => {
     const r = importCustomIcon(svg('<path fill="#0a84ff" stroke="#0A84FF" d="M0 0h4v4z"/>'));
     expect(r).toMatchObject({ recolorable: true, icon: { color: '#0A84FF', paths: [{ fill: 'currentColor', stroke: 'currentColor', strokeWidth: 1 }] } });
   });
 
-  it('multiwarna mempertahankan warna SVG', () => {
+  it('multicolor keeps the SVG colors', () => {
     const r = importCustomIcon(svg('<path fill="red" d="M0 0h4v4z"/><path fill="#00F" d="M8 0h4v4z"/>'));
     expect(r.recolorable).toBe(false);
     expect(r.icon.paths.map((p) => p.fill)).toEqual(['#FF0000', '#0000FF']);
   });
 
-  it('script, href, dan handler tidak pernah tersimpan; gradien dilaporkan', () => {
+  it('script, href, and handlers are never stored; gradients are reported', () => {
     const r = importCustomIcon(svg('<script>alert(1)</script><defs><linearGradient id="g"/></defs><path onclick="x()" fill="#111111" d="M0 0h4v4z"/><path fill="url(#g)" d="M0 0h1v1z"/>'));
     expect(JSON.stringify(r.icon)).not.toMatch(/script|onclick|url\(/);
     expect(r.icon.paths).toHaveLength(1);
     expect(r.dropped.map((d) => d.name)).toEqual(expect.arrayContaining(['<script>', '<linearGradient>', 'fill']));
   });
 
-  it('sebab gagal: bukan SVG, tak terlihat, terlalu rumit', () => {
+  it('failure causes: not SVG, invisible, too complex', () => {
     expect(reason('<html></html>')).toBe('invalid');
     expect(reason('halo')).toBe('invalid');
     expect(reason(svg('<text>Hi</text>'))).toBe('empty');
@@ -50,7 +50,7 @@ describe('importCustomIcon', () => {
   });
 });
 
-it('iconNameFrom: nama file → nama sah yang unik', () => {
+it('iconNameFrom: file name → a valid unique name', () => {
   expect(iconNameFrom('Logo Kopi.svg')).toBe('logo-kopi');
   expect(iconNameFrom('  Café_2!.SVG')).toBe('cafe_2');
   expect(iconNameFrom('图标.svg')).toBe('icon');

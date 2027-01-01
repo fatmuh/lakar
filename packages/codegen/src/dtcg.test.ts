@@ -1,5 +1,5 @@
-// Konversi token ↔ JSON W3C DTCG (epic adopsi-open-pencil story 9): bentuk ekspor per tipe, determinisme,
-// impor (tipe, mode, alias, skipped), dan round-trip lossless.
+// Token ↔ W3C DTCG JSON conversion (epic adopsi-open-pencil story 9): export shape per type, determinism,
+// import (types, modes, aliases, skipped), and lossless round trip.
 import { describe, expect, it } from 'vitest';
 import { LakarError, type LakarDocument } from '@lakar/schema';
 import { dtcgTokensJson, parseDtcgTokens } from './dtcg.js';
@@ -7,7 +7,7 @@ import { dtcgTokensJson, parseDtcgTokens } from './dtcg.js';
 const doc = (extra: Record<string, unknown> = {}) => ({ schemaVersion: 8, id: 'Doc00001', rev: 1, pages: [{ id: 'Page0001', name: 'Page', children: [] }], ...extra }) as unknown as LakarDocument;
 
 describe('dtcgTokensJson', () => {
-  it('memetakan tipe: color/fontFamily/fontWeight 1:1; panjang → dimension px; letterSpacing → em; com.lakar.type untuk yang tidak 1:1', () => {
+  it('maps types: color/fontFamily/fontWeight 1:1; lengths → dimension px; letterSpacing → em; com.lakar.type for those not 1:1', () => {
     const json = dtcgTokensJson(
       doc({
         tokenModes: ['light', 'dark'],
@@ -29,7 +29,7 @@ describe('dtcgTokensJson', () => {
     expect(o.text.tracking).toEqual({ $type: 'dimension', $value: { value: 0.02, unit: 'em' }, $extensions: { 'com.lakar': { type: 'letterSpacing' } } });
   });
 
-  it('deterministik: byte identik, indent 2, newline akhir; nama yang menimpa prefix grup ditulis datar', () => {
+  it('deterministic: identical bytes, indent 2, trailing newline; names that override a group prefix are written flat', () => {
     const d = doc({ tokens: { a: { type: 'color', value: '#111111' }, 'a.b': { type: 'color', value: '#222222' }, 'a.b.c': { type: 'color', value: '#333333' } } });
     const json = dtcgTokensJson(d);
     expect(dtcgTokensJson(d)).toBe(json);
@@ -38,18 +38,18 @@ describe('dtcgTokensJson', () => {
     expect(o.a.$type).toBe('color');
     expect(o['a.b'].$value).toBe('#222222');
     expect(o['a.b.c'].$value).toBe('#333333');
-    // Round-trip dari bentuk datar: path mengembalikan nama penuh.
+    // Round trip from the flat form: the path returns the full name.
     expect(parseDtcgTokens(json).entries.map((e) => e.token)).toEqual(['a', 'a.b', 'a.b.c']);
   });
 
-  it('segmen nama bertabrakan dengan properti Object (constructor.x) tetap diekspor utuh', () => {
+  it('name segments colliding with Object properties (constructor.x) are still exported whole', () => {
     const o = JSON.parse(dtcgTokensJson(doc({ tokens: { 'constructor.x': { type: 'color', value: '#123456' } } })));
     expect(o.constructor.x).toEqual({ $type: 'color', $value: '#123456' });
   });
 });
 
 describe('parseDtcgTokens', () => {
-  it('mode di $extensions.mode, tipe dari com.lakar.type, alias di-resolve, urutan tokenModes dari com.lakar', () => {
+  it('modes in $extensions.mode, types from com.lakar.type, aliases resolved, tokenModes order from com.lakar', () => {
     const parsed = parseDtcgTokens(
       JSON.stringify({
         $extensions: { 'com.lakar': { tokenModes: ['light', 'dark'] } },
@@ -90,7 +90,7 @@ describe('parseDtcgTokens', () => {
     ]);
   });
 
-  it('skipped: tipe tak didukung, nilai tak valid, nama buruk, mode buruk, alias tak dikenal — bukan dibuang diam-diam', () => {
+  it('skipped: unsupported type, invalid value, bad name, bad mode, unknown alias — never dropped silently', () => {
     const parsed = parseDtcgTokens({
       ok: { $type: 'color', $value: '#ABCDEF' },
       shadow: { $type: 'shadow', $value: { x: 0, y: 1 } },
@@ -111,7 +111,7 @@ describe('parseDtcgTokens', () => {
     ]);
   });
 
-  it('alias mode mengikuti nilai target per mode; alias siklus/dalam → unknown-alias', () => {
+  it('mode aliases follow the target value per mode; cyclic/too deep aliases → unknown-alias', () => {
     const parsed = parseDtcgTokens({
       colors: {
         base: { $type: 'color', $value: '#111111', $extensions: { mode: { dark: '#222222' } } },
@@ -124,7 +124,7 @@ describe('parseDtcgTokens', () => {
     expect(parsed.skipped.map((s) => [s.source, s.reason])).toEqual([['colors.self', 'unknown-alias']]);
   });
 
-  it('status update untuk token yang ada; tokenModes = null bila mode file ⊆ mode dokumen', () => {
+  it('status update for existing tokens; tokenModes = null when the file modes ⊆ the document modes', () => {
     const parsed = parseDtcgTokens(
       { 'colors.bg': { $type: 'color', $value: '#111111', $extensions: { mode: { dark: '#222222' } } } },
       { tokens: { 'colors.bg': { type: 'color', value: '#000000' } }, modes: ['light', 'dark'] },
@@ -133,22 +133,22 @@ describe('parseDtcgTokens', () => {
     expect(parsed.tokenModes).toBeNull();
   });
 
-  it('com.lakar.tokenModes ⊆ mode dokumen → null (mode dokumen dipertahankan); selisih → gabungan dokumen + baru', () => {
+  it('com.lakar.tokenModes ⊆ document modes → null (document modes kept); difference → document + new merged', () => {
     const file = {
       $extensions: { 'com.lakar': { tokenModes: ['dark', 'light'] } },
       'colors.bg': { $type: 'color', $value: '#111111', $extensions: { mode: { dark: '#222222' } } },
     };
-    // Urutan deklarasi berbeda tetapi ⊆ → dokumen tidak kehilangan mode/urutannya.
+    // Different declaration order but ⊆ → the document does not lose its modes/order.
     expect(parseDtcgTokens(file, { modes: ['light', 'dark', 'contrast'] }).tokenModes).toBeNull();
-    // File menyebut mode yang belum ada → digabung di belakang urutan dokumen.
+    // A file naming a mode that does not exist yet → appended after the document order.
     const grown = parseDtcgTokens({ ...file, $extensions: { 'com.lakar': { tokenModes: ['light', 'print'] } } }, { modes: ['light', 'dark'] });
     expect(grown.tokenModes).toEqual(['light', 'dark', 'print']);
-    // Deklarasi kosong diabaikan; duplikat dirangkai ulang agar commit setTokenModes tidak gagal.
+    // Empty declarations are ignored; duplicates are re-chained so the setTokenModes commit does not fail.
     expect(parseDtcgTokens({ $extensions: { 'com.lakar': { tokenModes: [] } }, ok: { $type: 'color', $value: '#fff' } }).tokenModes).toBeNull();
     expect(parseDtcgTokens({ $extensions: { 'com.lakar': { tokenModes: ['light', 'light'] } }, ok: { $type: 'color', $value: '#fff' } }).tokenModes).toEqual(['light']);
   });
 
-  it('objek bertipe tanpa $value dilaporkan, bukan dibuang diam-diam; nama multi-kata ber-hyphen diinferensi', () => {
+  it('a typed object without $value is reported, not dropped silently; hyphenated multi-word names are inferred', () => {
     const parsed = parseDtcgTokens({
       effects: { card: { $type: 'shadow' } },
       'line-height-lg': { $type: 'dimension', $value: { value: 28, unit: 'px' } },
@@ -174,7 +174,7 @@ describe('parseDtcgTokens', () => {
     }
   });
 
-  it('round-trip corpus: token, tipe, nilai, modes, dan tokenModes identik', () => {
+  it('corpus round trip: tokens, types, values, modes, and tokenModes identical', () => {
     const d = doc({
       tokenModes: ['light', 'dark'],
       tokens: {
