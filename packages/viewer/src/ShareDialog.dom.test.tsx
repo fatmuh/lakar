@@ -187,11 +187,11 @@ describe('ShareDialog — sign-in CTA', () => {
     authStatus(() => ({ signedIn: false, configured: true, providers: ['google'] }));
     const w = popup();
     dom().daemon.on('POST', '/viewer/auth/start', () => {
-      throw fail('EXPORT_FAILED', 502, 'service auth tidak bisa dihubungi');
+      throw fail('EXPORT_FAILED', 502, 'auth service cannot be reached');
     });
     const { user } = renderUi(<ShareDialog slug={SLUG} onClose={vi.fn()} />);
     await user.click(await screen.findByRole('button', { name: 'Sign in to create share links' }));
-    expect(await screen.findByRole('alert')).toHaveTextContent('service auth tidak bisa dihubungi');
+    expect(await screen.findByRole('alert')).toHaveTextContent('auth service cannot be reached');
     expect(w.close).toHaveBeenCalled();
     expect(screen.queryByText(/Waiting for sign-in/)).toBeNull();
   });

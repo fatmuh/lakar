@@ -49,7 +49,7 @@ describe('gateErrorText → gate copy (daemon messages never raw)', () => {
   });
   it('OfflineError / network to the service → err.network', () => {
     expect(gateErrorText(new OfflineError())).toBe(GATE_ERRORS.network);
-    expect(gateErrorText(new ApiError('EXPORT_FAILED', 'service auth tidak bisa dihubungi', '', 500))).toBe(GATE_ERRORS.network);
+    expect(gateErrorText(new ApiError('EXPORT_FAILED', 'auth service cannot be reached', '', 500))).toBe(GATE_ERRORS.network);
   });
   it('SCHEMA_INVALID about email → err.email', () => {
     expect(gateErrorText(new ApiError('SCHEMA_INVALID', 'invalid email', '', 400))).toBe(GATE_ERRORS.email);

@@ -65,7 +65,7 @@ export function isRequestInvalid(e: unknown): boolean {
 /** Network trouble to the cloud service (lakard answers EXPORT_FAILED saying it cannot reach it or got no response) or lakard itself is down. */
 export function isNetworkError(e: unknown): boolean {
   if (e instanceof OfflineError) return true;
-  return e instanceof ApiError && /tidak bisa dihubungi|tidak merespons|ECONNREFUSED/i.test(e.message);
+  return e instanceof ApiError && /cannot be reached|did not respond|ECONNREFUSED/i.test(e.message);
 }
 
 // ---- Gate error copy (English — spec Copy table; daemon messages are never shown raw) ----
