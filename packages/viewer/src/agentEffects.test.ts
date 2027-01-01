@@ -261,7 +261,7 @@ function landing(): Tree {
   const row = (id: string) => t(id, leaf(`${id}/icon`), leaf(`${id}/text`), leaf(`${id}/status`));
   const nav = t('nav', t('logo', leaf('mark'), leaf('word')), t('links', leaf('l1'), leaf('l2'), leaf('l3')), t('act', btn('b1'), btn('b2')));
   const copy = t('copy', leaf('over'), leaf('h1'), leaf('sub'), t('cta', btn('c1'), btn('c2')), leaf('penguat'));
-  const mock = t('mock', t('head', leaf('judul'), leaf('meta')), t('rows', row('r1'), row('r2'), row('r3')));
+  const mock = t('mock', t('head', leaf('title'), leaf('meta')), t('rows', row('r1'), row('r2'), row('r3')));
   return t('board', t('page', nav, t('hero', copy, mock)));
 }
 
@@ -361,8 +361,8 @@ describe('Follow agent to a new section', () => {
 
 describe('Generating label between executes and on the first execute', () => {
   const index = new Map<string, NodeInfo>([
-    ['W1', { id: 'W1', name: '[WIP] Kopi / Beranda · landing', type: 'board', boardId: 'W1', pageIndex: 0, path: [], parentId: undefined }],
-    ['s1', { id: 's1', name: 'Seksi / Hero', type: 'frame', boardId: 'W1', pageIndex: 0, path: [], parentId: 'W1' }],
+    ['W1', { id: 'W1', name: '[WIP] Coffee / Home · landing', type: 'board', boardId: 'W1', pageIndex: 0, path: [], parentId: undefined }],
+    ['s1', { id: 's1', name: 'Section / Hero', type: 'frame', boardId: 'W1', pageIndex: 0, path: [], parentId: 'W1' }],
   ]);
   let seq = 0;
   const ev = (call: Partial<ActivityCall> & Pick<ActivityCall, 'callId' | 'status'>, session = 'sx'): ActivityEvent => ({
@@ -385,7 +385,7 @@ describe('Generating label between executes and on the first execute', () => {
     expect([...generatingBoards(ps).keys()]).toEqual(['W1']);
     // Board done (without [WIP]) → not building.
     const done = new Map(index);
-    done.set('W1', { ...index.get('W1')!, name: 'Kopi / Beranda · landing' });
+    done.set('W1', { ...index.get('W1')!, name: 'Coffee / Home · landing' });
     expect(agentPresence(sessionsForSlug(st, 'a', T0 + 20_000), done, T0 + 20_000)[0]?.building).toBeUndefined();
     // Session moved to another document → not building.
     const moved = reduce([sessionEv('sx', 'a'), built(), sessionEv('sx', 'b')]);

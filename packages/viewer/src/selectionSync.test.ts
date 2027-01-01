@@ -10,7 +10,7 @@ function harness(fail = false) {
   const timers = new Map<number, () => void>();
   let next = 0;
   const r = new SelectionReporter(
-    'kopi',
+    'coffee',
     async (slug, addresses) => {
       sent.push({ slug, addresses });
       if (fail) throw new Error('offline');
@@ -40,7 +40,7 @@ describe('SelectionReporter', () => {
     expect(h.timers.size).toBe(1);
     expect(h.sent).toEqual([]);
     h.flush();
-    expect(h.sent).toEqual([{ slug: 'kopi', addresses: [A, B] }]);
+    expect(h.sent).toEqual([{ slug: 'coffee', addresses: [A, B] }]);
   });
 
   it('a selection equal to the last sent one is not resent; an initial empty one is not sent', () => {
@@ -102,7 +102,7 @@ describe('SelectionReporter', () => {
     const timers: (() => void)[] = [];
     const listeners = new Set<{ onReconnect?: () => void }>();
     const a = attachSelectionReporter(
-      'kopi',
+      'coffee',
       [A],
       async (_slug, addresses) => {
         sent.push(addresses);

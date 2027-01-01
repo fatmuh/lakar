@@ -30,8 +30,8 @@ describe('App — openTab from the agent', () => {
     expect(location.hash).toBe(docHash('landing-new'));
     await waitFor(() => expect(document.title).toBe('landing-new · Lakar'));
 
-    stream.event('openTab', { openTab: { slug: 'kedua', origin: api.origin } });
-    expect(location.hash).toBe(docHash('kedua'));
+    stream.event('openTab', { openTab: { slug: 'second', origin: api.origin } });
+    expect(location.hash).toBe(docHash('second'));
   });
 
   it('openTab for another window is ignored', () => {

@@ -92,7 +92,7 @@ describe('Canvas — agent is working indicator', () => {
   it('mutated nodes and artboards are drawn as a visual halo, without pointer interaction; preview hides it', () => {
     const marks = [
       mark({ key: `board:${BOARD}` }),
-      mark({ key: 'node:Card0001', nodeId: CARD, rect: [8, 16, 100, 40] }),
+      mark({ key: 'node:Crd00001', nodeId: CARD, rect: [8, 16, 100, 40] }),
     ];
     const { rerender } = renderUi(<Canvas {...baseProps({ working: marks })} />);
     const layer = document.querySelector('.agent-layer');
@@ -177,40 +177,40 @@ describe('Canvas — progressive reveal (spec-progressive-live-build)', () => {
    * New section: a title + a row of three cards (each card has one child = atom). Section and row are split into shells;
    * units = title + three cards, in document order.
    */
-  const card = (n: number): Extra => ({ id: `Kart000${n}`, name: `Card ${n}`, x: (n - 1) * 120, y: 0, width: 110, height: 80, children: [{ id: `Isi0000${n}`, name: 'Isi', x: 8, y: 8, width: 40, height: 20 }] });
+  const card = (n: number): Extra => ({ id: `Crd0000${n}`, name: `Card ${n}`, x: (n - 1) * 120, y: 0, width: 110, height: 80, children: [{ id: `Fill000${n}`, name: 'Fill', x: 8, y: 8, width: 40, height: 20 }] });
   const SECTION: Extra = {
-    id: 'Seks0001',
-    name: 'Seksi / Fitur',
+    id: 'Sect0001',
+    name: 'Section / Features',
     x: 0,
     y: 120,
     width: 400,
     height: 160,
     children: [
-      { id: 'Judu0001', name: 'Judul', x: 0, y: 0, width: 200, height: 30 },
-      { id: 'Bari0001', name: 'Baris', x: 0, y: 40, width: 400, height: 100, children: [card(1), card(2), card(3)] },
+      { id: 'Titl0001', name: 'Title', x: 0, y: 0, width: 200, height: 30 },
+      { id: 'Rows0001', name: 'Row', x: 0, y: 40, width: 400, height: 100, children: [card(1), card(2), card(3)] },
     ],
   };
-  const created = ['Seks0001', 'Judu0001', 'Bari0001', 'Kart0001', 'Isi00001', 'Kart0002', 'Isi00002', 'Kart0003', 'Isi00003'];
+  const created = ['Sect0001', 'Titl0001', 'Rows0001', 'Crd00001', 'Fill0001', 'Crd00002', 'Fill0002', 'Crd00003', 'Fill0003'];
   const calls = () => dom().animate.mock.calls.map((c, i) => ({ id: (dom().animate.mock.contexts[i] as Element).getAttribute('data-lakar-id'), keyframes: c[0] as unknown as Keyframe[], opts: c[1] as unknown as KeyframeAnimationOptions }));
 
   it('a new section enters block by block from the top: units in order with stagger, containers only fade opacity', async () => {
     const { rerender } = renderUi(<Canvas {...baseProps({ fades: [] })} />);
     await mounted(CARD);
     rerender(<Canvas {...baseProps({ doc: makeDoc(2, [SECTION]), fades: [{ key: 'call-s', rev: 2, endMs: Date.now(), ids: created }] })} />);
-    await mounted('Kart0003');
+    await mounted('Crd00003');
     await waitFor(() => expect(dom().animate).toHaveBeenCalled());
     const all = calls();
     const units = all.filter((c) => 'translate' in c.keyframes[0]!);
     const shells = all.filter((c) => !('translate' in c.keyframes[0]!));
     // Document order = top to bottom; the section does not appear as one block.
-    expect(units.map((u) => u.id)).toEqual(['Judu0001', 'Kart0001', 'Kart0002', 'Kart0003']);
+    expect(units.map((u) => u.id)).toEqual(['Titl0001', 'Crd00001', 'Crd00002', 'Crd00003']);
     expect(units.map((u) => u.opts.delay)).toEqual([0, 1, 2, 3].map((i) => i * REVEAL_STEP_MS));
     expect(units[0]!.keyframes[0]).toMatchObject({ opacity: 0, translate: '0 12px', filter: 'blur(4px)' });
     expect(units[0]!.opts).toMatchObject({ duration: REVEAL_MS, easing: 'cubic-bezier(.16,1,.3,1)', fill: 'backwards' });
     // Shells (section, row) start with their first unit, opacity only.
     expect(shells.map((s) => [s.id, s.opts.delay])).toEqual([
-      ['Seks0001', 0],
-      ['Bari0001', REVEAL_STEP_MS],
+      ['Sect0001', 0],
+      ['Rows0001', REVEAL_STEP_MS],
     ]);
     expect(shells[0]!.keyframes).toEqual([{ opacity: 0 }, { opacity: expect.any(String) }]);
     expect(shells[0]!.opts.duration).toBe(REVEAL_SHELL_MS);
@@ -219,7 +219,7 @@ describe('Canvas — progressive reveal (spec-progressive-live-build)', () => {
   });
 
   it('measured geometry: the build line descends over the new node region and each unit enters when passed, then the line is removed', async () => {
-    const boxes: Record<string, [number, number, number, number]> = { Judu0001: [0, 120, 200, 30], Kart0001: [0, 160, 110, 80], Kart0002: [120, 160, 110, 80], Kart0003: [240, 160, 110, 80] };
+    const boxes: Record<string, [number, number, number, number]> = { Titl0001: [0, 120, 200, 30], Crd00001: [0, 160, 110, 80], Crd00002: [120, 160, 110, 80], Crd00003: [240, 160, 110, 80] };
     const spy = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
       const [x, y, w, h] = boxes[this.getAttribute('data-lakar-id') ?? ''] ?? [0, 0, 0, 0];
       return DOMRect.fromRect({ x, y, width: w, height: h });
@@ -252,13 +252,13 @@ describe('Canvas — progressive reveal (spec-progressive-live-build)', () => {
     rerender(<Canvas {...baseProps({ doc: makeDoc(3, [SECTION, NEW]), fades: [{ key: 'call-2', rev: 3, endMs: Date.now(), ids: [NEW.id] }] })} />);
     await waitFor(() => expect(dom().animate.mock.calls.length).toBe(first + 1));
     // All first reveal animations are finished (final state) before the second reveal.
-    expect(finished.sort()).toEqual(['Bari0001', 'Judu0001', 'Kart0001', 'Kart0002', 'Kart0003', 'Seks0001']);
+    expect(finished.sort()).toEqual(['Crd00001', 'Crd00002', 'Crd00003', 'Rows0001', 'Sect0001', 'Titl0001']);
     expect(animatedIds().at(-1)).toBe(NEW.id);
   });
 
   it('opening a document whose section is already done: no reveal (reconnect and reduced motion: the fade tests above)', async () => {
     renderUi(<Canvas {...baseProps({ doc: makeDoc(2, [SECTION]), fades: [{ key: 'old', rev: 2, endMs: Date.now() - 5_000, ids: created }] })} />);
-    await mounted('Kart0003');
+    await mounted('Crd00003');
     expect(dom().animate).not.toHaveBeenCalled();
   });
 });
@@ -437,7 +437,7 @@ describe('Canvas — Pen tool', () => {
 });
 
 describe('Canvas — placeholder skeleton (spec-skeleton-live-build)', () => {
-  const SKEL: Extra = { id: 'Skel0001', name: '[Skeleton] Seksi / Menu', x: 0, y: 120, width: 400, height: 160 };
+  const SKEL: Extra = { id: 'Skel0001', name: '[Skeleton] Section / Menu', x: 0, y: 120, width: 400, height: 160 };
   const style = () => host().shadowRoot?.querySelector('style[data-lakar-skeleton]')?.textContent ?? '';
   const working = (on: boolean): AgentPresence => ({ session: 's1', label: 'Claude Code', color: 'lakar', working: on, boardId: BOARD, changed: [], createdBoards: [], changedBoards: [] });
 
@@ -460,16 +460,16 @@ describe('Canvas — placeholder skeleton (spec-skeleton-live-build)', () => {
   it('filled in place (name without prefix, same id): the skeleton fades once; the new content is revealed', async () => {
     const { rerender } = renderUi(<Canvas {...baseProps({ doc: makeDoc(2, [SKEL]), fades: [] })} />);
     await mounted(SKEL.id);
-    const filled: Extra = { ...SKEL, name: 'Seksi / Menu', children: [{ id: 'Judu0009', name: 'Judul', x: 0, y: 0, width: 200, height: 30 }] };
-    rerender(<Canvas {...baseProps({ doc: makeDoc(3, [filled]), fades: [{ key: 'fill', rev: 3, endMs: Date.now(), ids: ['Judu0009'] }] })} />);
-    await mounted('Judu0009');
+    const filled: Extra = { ...SKEL, name: 'Section / Menu', children: [{ id: 'Titl0009', name: 'Title', x: 0, y: 0, width: 200, height: 30 }] };
+    rerender(<Canvas {...baseProps({ doc: makeDoc(3, [filled]), fades: [{ key: 'fill', rev: 3, endMs: Date.now(), ids: ['Titl0009'] }] })} />);
+    await mounted('Titl0009');
     await waitFor(() => expect(style()).toMatch(/\[data-lakar-id="Skel0001"\]::before\{[^}]*animation:lakar-skel-out 600ms cubic-bezier\(\.16,1,\.3,1\) forwards/));
     expect(style()).not.toContain('content:"Menu"');
-    await waitFor(() => expect(animatedIds()).toEqual(['Judu0009']));
+    await waitFor(() => expect(animatedIds()).toEqual(['Titl0009']));
   });
 
   it('opening a document whose placeholders are already filled: no fade (no previous mount)', async () => {
-    renderUi(<Canvas {...baseProps({ doc: makeDoc(3, [{ ...SKEL, name: 'Seksi / Menu' }]) })} />);
+    renderUi(<Canvas {...baseProps({ doc: makeDoc(3, [{ ...SKEL, name: 'Section / Menu' }]) })} />);
     await mounted(SKEL.id);
     expect(host().shadowRoot?.querySelector('style[data-lakar-skeleton]')).toBeNull();
   });

@@ -174,7 +174,7 @@ describe('Viewer — paste', () => {
   it('envelope holding a board without selection: target the top board + drop point (the daemon places it as a page sibling)', async () => {
     const v = await openViewer({ kind: 'lakar', layers: 1, autoLayout: 0, texts: 0, vectors: 0, dropped: [] });
     // spec-board-drop-sibling: a board is never sent into the deepest frame; x/y = drop point relative to the board + center.
-    const env = JSON.stringify({ $lakar: 1, nodes: [{ id: 'Brd00009', type: 'board', name: 'Kartu', x: 900, y: 0, width: 200, height: 100, children: [] }] });
+    const env = JSON.stringify({ $lakar: 1, nodes: [{ id: 'Brd00009', type: 'board', name: 'Card', x: 900, y: 0, width: 200, height: 100, children: [] }] });
     paste({ text: env });
     await waitFor(() => expect(v.daemon.find('POST', `/viewer/docs/${SLUG}/paste`)).toHaveLength(1));
     const body = v.daemon.find('POST', `/viewer/docs/${SLUG}/paste`)[0]!.body;

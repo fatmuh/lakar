@@ -477,13 +477,13 @@ describe('exportDownload (spec-viewer-export-download)', () => {
       }
       return new Response(new Uint8Array([80, 75, 3, 4]), {
         status: 200,
-        headers: { 'content-type': 'application/zip', 'content-disposition': `attachment; filename="Ikon ?-.zip"; filename*=UTF-8''${encodeURIComponent('Ikon é-.zip')}` },
+        headers: { 'content-type': 'application/zip', 'content-disposition': `attachment; filename="Icon ?-.zip"; filename*=UTF-8''${encodeURIComponent('Icon é-.zip')}` },
       });
     });
-    const body = { boardId: 'B1', nodeId: 'N1', name: 'Ikon é', exports: [{ scale: 2 as const, format: 'png' as const, suffix: '@2x' }, { scale: 1 as const, format: 'svg' as const, suffix: '' }] };
+    const body = { boardId: 'B1', nodeId: 'N1', name: 'Icon é', exports: [{ scale: 2 as const, format: 'png' as const, suffix: '@2x' }, { scale: 1 as const, format: 'svg' as const, suffix: '' }] };
     const r = await mod.api.exportDownload('my-landing', body);
     expect(r.blob.size).toBe(4);
-    expect(r.filename).toBe('Ikon é-.zip');
+    expect(r.filename).toBe('Icon é-.zip');
     expect(seen[0]).toEqual({ path: '/viewer/docs/my-landing/export-download', body });
     await expect(mod.api.exportDownload('my-landing', { ...body, boardId: 'nope' })).rejects.toMatchObject({ code: 'NOT_FOUND', status: 404 });
   });

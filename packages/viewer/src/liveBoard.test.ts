@@ -12,7 +12,7 @@ const board = {
   width: 390,
   height: 844,
   children: [
-    { type: 'text', id: 'T1', content: 'Halo' },
+    { type: 'text', id: 'T1', content: 'Hello' },
     {
       type: 'frame',
       id: 'F1',

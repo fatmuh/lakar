@@ -293,7 +293,7 @@ mod tests {
     #[test]
     fn name_is_optional_and_sanitized() {
         let base = format!("lakar://join?server=wss://a.dev&token={TOKEN}");
-        assert_eq!(parse_join_link(&format!("{base}&name=Rimbun%20Kopi")).unwrap().name.as_deref(), Some("Rimbun Kopi"));
+        assert_eq!(parse_join_link(&format!("{base}&name=Shady%20Coffee")).unwrap().name.as_deref(), Some("Shady Coffee"));
         assert_eq!(parse_join_link(&format!("{base}&name=%20%20")).unwrap().name, None);
         assert_eq!(parse_join_link(&format!("{base}&name=a%00b%0A")).unwrap().name.as_deref(), Some("ab"));
         assert_eq!(parse_join_link(&format!("{base}&name=one&name=two")).unwrap().name.as_deref(), Some("one"));
@@ -329,10 +329,10 @@ mod tests {
             format!("http://127.0.0.1:7466/app/#/join?server=wss%3A%2F%2Fsync.lakar.dev%3A8443&token={TOKEN}")
         );
         assert_eq!(encode_component("a b&c=d#e/é~._-"), "a%20b%26c%3Dd%23e%2F%C3%A9~._-");
-        let named = JoinLink { name: Some("Rimbun Kopi & Co".into()), ..link.clone() };
+        let named = JoinLink { name: Some("Shady Coffee & Co".into()), ..link.clone() };
         assert_eq!(
             join_url("http://127.0.0.1:7466", &named),
-            format!("http://127.0.0.1:7466/app/#/join?server=wss%3A%2F%2Fsync.lakar.dev%3A8443&token={TOKEN}&name=Rimbun%20Kopi%20%26%20Co")
+            format!("http://127.0.0.1:7466/app/#/join?server=wss%3A%2F%2Fsync.lakar.dev%3A8443&token={TOKEN}&name=Shady%20Coffee%20%26%20Co")
         );
         // The result parses back (the viewer's URLSearchParams) to the same values.
         let url = Url::parse(&join_url("http://127.0.0.1:7466", &link).replacen("#/join", "join", 1)).unwrap();

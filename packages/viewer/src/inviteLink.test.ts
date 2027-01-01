@@ -60,16 +60,16 @@ describe('appDeepLink', () => {
     expect(appDeepLink('wss://sync.lakar.dev', TOKEN)).toBe(`lakar://join?server=wss%3A%2F%2Fsync.lakar.dev&token=${TOKEN}`);
   });
   it('an optional file name comes along as the room title and reads back', () => {
-    const link = appDeepLink('wss://sync.lakar.dev', TOKEN, ' Rimbun Kopi ');
-    expect(link).toBe(`lakar://join?server=wss%3A%2F%2Fsync.lakar.dev&token=${TOKEN}&name=Rimbun+Kopi`);
-    expect(parseInvite(link)).toEqual({ server: 'wss://sync.lakar.dev', token: TOKEN, name: 'Rimbun Kopi' });
+    const link = appDeepLink('wss://sync.lakar.dev', TOKEN, ' Shady Coffee ');
+    expect(link).toBe(`lakar://join?server=wss%3A%2F%2Fsync.lakar.dev&token=${TOKEN}&name=Shady+Coffee`);
+    expect(parseInvite(link)).toEqual({ server: 'wss://sync.lakar.dev', token: TOKEN, name: 'Shady Coffee' });
     expect(appDeepLink('wss://sync.lakar.dev', TOKEN, '   ')).not.toContain('name=');
   });
 });
 
 describe('parseJoinInput', () => {
   it('any invite link or bare token (default server)', () => {
-    expect(parseJoinInput(`https://app.lakar.dev/r/Rimbun-Kopi#t=${TOKEN}`)).toEqual({ server: 'wss://sync.lakar.dev', token: TOKEN, name: 'Rimbun Kopi' });
+    expect(parseJoinInput(`https://app.lakar.dev/r/Shady-Coffee#t=${TOKEN}`)).toEqual({ server: 'wss://sync.lakar.dev', token: TOKEN, name: 'Shady Coffee' });
     expect(parseJoinInput(`  ${TOKEN}  `)).toEqual({ server: 'wss://sync.lakar.dev', token: TOKEN });
     expect(parseJoinInput(`http://127.0.0.1:7466/app/#/join?server=wss%3A%2F%2Fsync.example.com&token=${TOKEN}`)).toEqual({ server: 'wss://sync.example.com', token: TOKEN });
     expect(parseJoinInput('not a link')).toBeUndefined();

@@ -145,7 +145,7 @@ describe('isStraightLineD', () => {
   });
 });
 
-describe('layerIconName — komponen', () => {
+describe('layerIconName — components', () => {
   it('kind master → component; kind instance → instance / instance-missing', () => {
     expect(layerIconName(n('frame', { layout: 'column' }), 'master')).toBe('component');
     expect(layerIconName(n('frame', { layout: 'column' }), 'instance')).toBe('instance');
