@@ -4,7 +4,7 @@ import { FocusReporter, attachFocusReporter } from './focusSync.js';
 
 const tick = () => new Promise((r) => setTimeout(r, 0));
 
-/** Pengirim palsu: setiap PUT menunggu sampai `settle` (urutan kedatangan = urutan `sent`). */
+/** Fake sender: each PUT waits until `settle` (arrival order = `sent` order). */
 function harness() {
   const sent: { slug: string | null; keepalive?: boolean }[] = [];
   const waiting: { ok: () => void; fail: () => void }[] = [];
@@ -14,7 +14,7 @@ function harness() {
       if (opts?.keepalive) ok();
       else waiting.push({ ok, fail: () => fail(new Error('offline')) });
     });
-  /** Selesaikan semua PUT yang sedang jalan (dan yang menyusul) sampai antrean kosong. */
+  /** Finish every PUT in flight (and followers) until the queue is empty. */
   const drain = async (fail = false) => {
     while (waiting.length) {
       const w = waiting.shift()!;
@@ -28,7 +28,7 @@ function harness() {
 }
 
 describe('FocusReporter', () => {
-  it('update hanya mengirim perubahan; refresh selalu mengirim nilai sekarang; dispose melepas dokumen', async () => {
+  it('update sends only changes; refresh always sends the current value; dispose releases the document', async () => {
     const h = harness();
     const r = new FocusReporter(h.send, 'a');
     r.update('a');
@@ -53,17 +53,17 @@ describe('FocusReporter', () => {
     expect(h.sent).toHaveLength(5);
   });
 
-  it('serial: satu PUT dalam perjalanan; refresh lama lalu update baru tiba berurutan, hanya nilai terbaru yang menunggu', async () => {
+  it('serial: one PUT in flight; an old refresh then a new update arrive in order, only the latest value waits', async () => {
     const h = harness();
     const r = new FocusReporter(h.send, 'a');
-    r.refresh(); // jendela difokuskan: kirim 'a'
-    r.update('b'); // hash berubah selagi PUT 'a' jalan → menunggu
+    r.refresh(); // window focused: send 'a'
+    r.update('b'); // hash changes while PUT 'a' runs → waits
     r.update('c'); // menggantikan 'b'
     expect(h.slugs()).toEqual(['a']);
     expect(h.inflight()).toBe(1);
     await h.drain();
     expect(h.slugs()).toEqual(['a', 'c']);
-    // Nilai tunggu sama dengan kiriman terakhir → tidak dikirim lagi.
+    // The waiting value equals the last sent → not sent again.
     r.update('d');
     r.update('c');
     await h.drain();
@@ -74,7 +74,7 @@ describe('FocusReporter', () => {
     expect(h.slugs()).toEqual(['a', 'c', 'd', 'c', 'c']);
   });
 
-  it('dispose tanpa dokumen terkirim tidak mengirim null', async () => {
+  it('dispose without a sent document does not send null', async () => {
     const h = harness();
     const r = new FocusReporter(h.send, null);
     r.update(null);
@@ -83,7 +83,7 @@ describe('FocusReporter', () => {
     expect(h.slugs()).toEqual([null]);
   });
 
-  it('gagal kirim ditelan dan boleh dikirim lagi', async () => {
+  it('send failures are swallowed and it may be sent again', async () => {
     const h = harness();
     const r = new FocusReporter(h.send, null);
     r.update('a');
@@ -93,7 +93,7 @@ describe('FocusReporter', () => {
     expect(h.slugs()).toEqual(['a', 'a']);
   });
 
-  it('hide: null langsung dengan keepalive di luar antrean; sesudahnya update mengirim lagi', async () => {
+  it('hide: null right away with keepalive outside the queue; a later update sends again', async () => {
     const h = harness();
     const r = new FocusReporter(h.send, 'a');
     r.refresh();
@@ -101,7 +101,7 @@ describe('FocusReporter', () => {
     r.hide();
     expect(h.sent).toEqual([{ slug: 'a' }, { slug: null, keepalive: true }]);
     await h.drain();
-    expect(h.sent).toHaveLength(2); // 'b' yang menunggu dibuang
+    expect(h.sent).toHaveLength(2); // the waiting 'b' is dropped
     r.update('b');
     await h.drain();
     expect(h.slugs()).toEqual(['a', null, 'b']);
@@ -109,7 +109,7 @@ describe('FocusReporter', () => {
 });
 
 describe('attachFocusReporter', () => {
-  it('kirim awal; jendela aktif lagi dan stream tersambung ulang → kirim ulang; dispose melepas pendengar + null', async () => {
+  it('initial send; window active again and stream reconnect → resend; dispose removes listeners + null', async () => {
     const h = harness();
     let reconnect: (() => void) | undefined;
     let activate: (() => void) | undefined;
@@ -150,7 +150,7 @@ describe('attachFocusReporter', () => {
 
 describe('openTabRequest', () => {
   const ev = (openTab: { slug: string; origin?: string }): StreamEvent => ({ seq: 1, type: 'openTab', openTab });
-  it('untuk jendela ini atau tanpa origin → slug; jendela lain atau event lain → undefined', () => {
+  it('for this window or without origin → slug; another window or event → undefined', () => {
     expect(openTabRequest(ev({ slug: 'untitled' }), 'winA')).toBe('untitled');
     expect(openTabRequest(ev({ slug: 'untitled', origin: 'winA' }), 'winA')).toBe('untitled');
     expect(openTabRequest(ev({ slug: 'untitled', origin: 'winB' }), 'winA')).toBeUndefined();

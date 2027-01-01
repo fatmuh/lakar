@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { docColors } from './docColors.js';
 
 describe('docColors (On this page)', () => {
-  it('fill, stop gradien, warna teks, stroke, shadow — unik (tanpa beda huruf), urut kemunculan, dibatasi', () => {
+  it('fill, gradient stops, text color, stroke, shadow — unique (case-insensitive), in order of appearance, limited', () => {
     const page = {
       children: [
         {
