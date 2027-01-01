@@ -159,3 +159,23 @@ describe('PresentView — trigger interaksi', () => {
     }
   });
 });
+
+describe('PresentView — boards that follow the scroll position', () => {
+  it('show as a page: full width, and the rest scrolls', async () => {
+    const doc = makeDoc() as unknown as { pages: { children: { id: string; height: number; children: { animations?: unknown }[] }[] }[] };
+    const board = doc.pages[0]!.children[0]!;
+    board.height = 4000;
+    board.children[0]!.animations = [{ presetId: 'fade', trigger: 'scroll' }];
+    await present(doc as unknown as LakarDocument);
+    await el('TapNode1');
+    await waitFor(() => expect(host()).toHaveAttribute('data-lakar-scrolls'));
+    expect(host().style.height).toBe(`${innerHeight}px`);
+  });
+
+  it('other boards still fit the screen whole', async () => {
+    await present();
+    await el('TapNode1');
+    expect(host()).not.toHaveAttribute('data-lakar-scrolls');
+    expect(host().style.height).toBe('300px');
+  });
+});

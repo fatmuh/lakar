@@ -5,7 +5,8 @@
 // sumbernya), bila tidak seragam tetap px + `vector-effect="non-scaling-stroke"`.
 import type { ResolvedChildNode, ResolvedFrameNode, ResolvedPathNode } from '@lakar/schema';
 import { effectiveSizing, frameLayout, vectorSvgAttrs, type SvgAttr } from './css.js';
-import { evaluateAnimations, resolveAnimation, type PresetTable } from './animation.js';
+import { evaluateAnimations, resolveAnimation, type AnimationPose, type PresetTable } from './animation.js';
+import { trimDash } from './animation-css.js';
 
 export type SvgDropped = { nodeId: string; prop: string };
 export type SvgExport = { svg: string; dropped: SvgDropped[] };
@@ -20,16 +21,27 @@ const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/"/g, '&quot;').repl
 const attrs = (list: readonly SvgAttr[]) => list.map(([k, v]) => ` ${k}="${esc(v)}"`).join('');
 const drop = (ctx: Ctx, nodeId: string, prop: string) => ctx.dropped.push({ nodeId, prop });
 
+/** Keyframe properties this export bakes in; the rest of a pose is reported as dropped. */
+const POSED = new Set<string>(['opacity', 'translate', 'rotate', 'scale', 'skew', 'matrix']);
+const POSED_PATH = new Set<string>([...POSED, 'fill', 'strokeColor', 'trim']);
+
+type AnimatedNode = { id: string; type?: string; animations?: readonly import('@lakar/schema').LayerAnimation[] };
+type SvgPose = { opacity?: number; transform: string[]; values: AnimationPose };
+
 /** Pose poster SVG untuk satu node; 3D/perspective dilaporkan dropped karena tak terwakili transform 2D SVG. */
-function animationPose(ctx: Ctx, n: { id: string; animations?: readonly import('@lakar/schema').LayerAnimation[] }, center: { x: number; y: number }): { opacity?: number; transform: string[] } {
+function animationPose(ctx: Ctx, n: AnimatedNode, box: Box): SvgPose {
   const list = (n.animations ?? []).map((a) => resolveAnimation(a, ctx.keyframes, ctx.presets ?? {})).filter((a): a is NonNullable<typeof a> => !!a);
-  if (!list.length) return { transform: [] };
+  if (!list.length) return { transform: [], values: {} };
   if (list.some((a) => a.perspective !== undefined)) drop(ctx, n.id, 'animations.perspective');
   const pose = evaluateAnimations(list);
-  const out: { opacity?: number; transform: string[] } = { transform: [] };
+  const out: SvgPose = { transform: [], values: pose };
+  for (const k of Object.keys(pose)) if (!(n.type === 'path' ? POSED_PATH : POSED).has(k)) drop(ctx, n.id, `animations.${k}`);
+  const origin = list.find((a) => a.origin)?.origin;
+  const along = (v: number | { pct: number } | undefined, size: number) => (v === undefined ? size / 2 : typeof v === 'number' ? v : v.pct * size);
+  const center = { x: box.x + along(origin?.[0], box.w), y: box.y + along(origin?.[1], box.h) };
+  const around = (inner: string) => `translate(${num(center.x)} ${num(center.y)}) ${inner} translate(${num(-center.x)} ${num(-center.y)})`;
   if (typeof pose.opacity === 'number') out.opacity = pose.opacity;
-  const tr = Array.isArray(pose.translate) ? pose.translate : undefined;
-  if (tr) out.transform.push(`translate(${num(tr[0])} ${num(tr[1])})`);
+  if (pose.translate) out.transform.push(`translate(${num(pose.translate[0])} ${num(pose.translate[1])})`);
   const rot = pose.rotate;
   if (typeof rot === 'number') out.transform.push(`rotate(${num(rot)} ${num(center.x)} ${num(center.y)})`);
   else if (rot && typeof rot === 'object') {
@@ -38,8 +50,35 @@ function animationPose(ctx: Ctx, n: { id: string; animations?: readonly import('
   }
   const sc = pose.scale;
   if (sc !== undefined) {
-    const xy = typeof sc === 'number' ? [sc, sc] : Array.isArray(sc) ? sc : [1, 1];
-    out.transform.push(`translate(${num(center.x)} ${num(center.y)}) scale(${num(xy[0])} ${num(xy[1])}) translate(${num(-center.x)} ${num(-center.y)})`);
+    const xy = typeof sc === 'number' ? [sc, sc] : sc;
+    out.transform.push(around(`scale(${num(xy[0]!)} ${num(xy[1]!)})`));
+  }
+  if (pose.skew) {
+    // CSS `skew(x, y)` is one shear in both directions, not SVG `skewX` followed by `skewY`.
+    const tan = (deg: number) => num(Math.tan((deg * Math.PI) / 180));
+    out.transform.push(around(`matrix(1 ${tan(pose.skew[1])} ${tan(pose.skew[0])} 1 0 0)`));
+  }
+  if (pose.matrix) {
+    if (pose.matrix.length === 6) out.transform.push(around(`matrix(${pose.matrix.map(num).join(' ')})`));
+    else drop(ctx, n.id, 'animations.matrix3d');
+  }
+  return out;
+}
+
+/** The path with the poster's fill colour, stroke colour, and visible part of the stroke written into it. */
+function posedPath(n: ResolvedPathNode, pose: AnimationPose, k: [number, number]): ResolvedPathNode {
+  if (pose.fill === undefined && pose.strokeColor === undefined && pose.trim === undefined) return n;
+  const out = { ...n };
+  const fills = n.fills ?? [];
+  if (pose.fill !== undefined && (!fills.length || fills[0]!.type === 'solid')) out.fills = [{ type: 'solid', color: pose.fill }, ...fills.slice(1)];
+  if (pose.strokeColor !== undefined && n.stroke) out.stroke = { ...n.stroke, color: pose.strokeColor };
+  if (pose.trim && n.stroke) {
+    const dash = trimDash(n as never, k, pose.trim);
+    if (!dash) delete out.stroke;
+    else if (pose.trim[0] !== 0 || pose.trim[1] !== 1) {
+      out.strokeDasharray = [dash.visible, dash.gap];
+      out.svg = { ...n.svg, 'stroke-dashoffset': String(dash.offset) };
+    }
   }
   return out;
 }
@@ -221,8 +260,9 @@ function frameChildren(ctx: Ctx, f: ResolvedFrameNode, size: { w: number; h: num
     const pos = childPos(ctx, f, c);
     if (c.type === 'path') {
       const s = pathSize(c, size, pos.x, pos.y);
-      const pose = animationPose(ctx, c, { x: pos.x + s.w / 2, y: pos.y + s.h / 2 });
-      const body = `<g transform="${vbMatrix(c.viewBox, { ...pos, ...s })}">${pathElements(ctx, c, [s.w / c.viewBox[2], s.h / c.viewBox[3]])}</g>`;
+      const pose = animationPose(ctx, c, { ...pos, ...s });
+      const k: [number, number] = [s.w / c.viewBox[2], s.h / c.viewBox[3]];
+      const body = `<g transform="${vbMatrix(c.viewBox, { ...pos, ...s })}">${pathElements(ctx, posedPath(c, pose.values, k), k)}</g>`;
       const wrapAttrs: SvgAttr[] = [];
       if (pose.transform.length) wrapAttrs.push(['transform', pose.transform.join(' ')]);
       const op = bakedOpacity(undefined, pose.opacity);
@@ -241,7 +281,7 @@ function frameDrops(ctx: Ctx, f: ResolvedFrameNode) {
 
 function frameGroup(ctx: Ctx, f: ResolvedFrameNode, size: { w: number; h: number }, pos: { x: number; y: number }): string {
   frameDrops(ctx, f);
-  const pose = animationPose(ctx, f, { x: pos.x + size.w / 2, y: pos.y + size.h / 2 });
+  const pose = animationPose(ctx, f, { ...pos, ...size });
   const list: SvgAttr[] = [];
   const transforms = [...(pos.x !== 0 || pos.y !== 0 ? [`translate(${num(pos.x)} ${num(pos.y)})`] : []), ...pose.transform];
   if (transforms.length) list.push(['transform', transforms.join(' ')]);
@@ -288,12 +328,15 @@ export function vectorToSvg(node: ResolvedPathNode | ResolvedFrameNode, opts: { 
   const ctx: Ctx = { dropped: [], defs: [], seq: 0, keyframes: opts.keyframes, presets: opts.presets };
   if (node.type === 'path') {
     const s = pathSize(node, undefined, 0, 0);
-    const body = pathElements(ctx, node, [s.w / node.viewBox[2], s.h / node.viewBox[3]]);
+    const k: [number, number] = [s.w / node.viewBox[2], s.h / node.viewBox[3]];
+    // Colours and the visible stroke follow the poster; movement does not, because the root fills the viewBox.
+    const values = evaluateAnimations((node.animations ?? []).flatMap((a) => resolveAnimation(a, ctx.keyframes, ctx.presets ?? {}) ?? []));
+    const body = pathElements(ctx, posedPath(node, values, k), k);
     return { svg: svgDocument(ctx, s, node.viewBox, body), dropped: ctx.dropped };
   }
   const size = frameSize(node, undefined, 0, 0);
   frameDrops(ctx, node);
-  const rootPose = animationPose(ctx, node, { x: size.w / 2, y: size.h / 2 });
+  const rootPose = animationPose(ctx, node, { x: 0, y: 0, ...size });
   const rootOpacity = bakedOpacity(node.opacity, rootPose.opacity);
   const opacity: SvgAttr[] = rootOpacity !== undefined ? [['opacity', num(rootOpacity)]] : [];
   const vb = sharedViewBox(node, size);

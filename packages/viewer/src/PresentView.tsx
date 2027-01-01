@@ -1,31 +1,21 @@
 // Prototype player Present (v13+v18): board live penuh layar, interaksi click/press/hover/drag/afterDelay/key,
 // transisi WAAPI parameterized, dan smart-animate name-path. tap/slide v13 tetap alias kompatibilitas.
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { resolveDocument, resolvedBoard, type Interaction, type InteractionTrigger, type LakarDocument, type ResolvedDocument, type Transition } from '@lakar/schema';
 import { api, errorText } from './api';
 import { docHash } from './files';
 import { activityHub } from './activity';
-import { boardDepKeys, ensureFaces, mountLive, RenderDepsCache, repaintAssets } from './liveBoard';
+import { boardDepKeys, ensureFaces, followsScroll, liveScroller, mountLive, RenderDepsCache, repaintAssets, stopLiveMotion } from './liveBoard';
 import { Icon } from './icons';
+import { interactionsAt, type NodeEntry } from './interactions';
 import { runTransitionPreset, wait } from './prototypeTransitions';
 import { runSmartAnimate } from './prototypeSmart';
 
 const depsCache = new RenderDepsCache((keys) => api.renderDeps(keys));
-type NodeEntry = { type?: string; name?: string; interactions?: Interaction[] };
 type BoardState = { boardId: string; transition?: Transition | undefined; outgoing?: { boardId: string; transition?: Transition | undefined } | undefined };
 const isNum = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
 const DRAG_PX = 8;
 
-function interactionsAt(resolved: ReadonlyMap<string, NodeEntry>, stored: ReadonlyMap<string, NodeEntry>, id: string, trigger?: InteractionTrigger): Interaction[] {
-  const out: Interaction[] = [...(resolved.get(id)?.interactions ?? [])];
-  const s = stored.get(id.split('/')[0]!);
-  if (s?.type === 'instance' && s.interactions) out.push(...s.interactions);
-  const seen = new Set<string>();
-  return out.filter((i) => {
-    const trig = trigger === 'click' ? i.trigger === 'click' || i.trigger === 'tap' : !trigger || i.trigger === trigger;
-    return trig && !seen.has(i.id) && seen.add(i.id);
-  });
-}
 function nodeIndex(root: { pages: readonly { children: readonly unknown[] }[] }): Map<string, NodeEntry> {
   const m = new Map<string, NodeEntry>();
   const walk = (n: { id: string; type?: string; name?: string; children?: unknown[]; slots?: Record<string, unknown[]>; interactions?: Interaction[] }) => {
@@ -46,9 +36,18 @@ function PresentBoard({ doc, boardId, zoom, hidden, onReady }: { doc: ResolvedDo
   const [scale, setScale] = useState(1);
   const board = doc.pages.flatMap((p) => p.children).find((b) => (b as { id: string }).id === boardId && (b as { type?: string }).type === 'board') as { id: string; width: number; height: number | 'hug' } | undefined;
   const bh = isNum(board?.height) ? board.height : measured;
+  // A board that moves with the scroll position is shown as a page: full width, with the rest below the fold.
+  const page = useMemo(() => !!board && followsScroll(board as never), [board]);
+  const [screenHeight, setScreenHeight] = useState(0);
   useEffect(() => {
     if (!board) return;
     const fit = () => {
+      if (page) {
+        const k = zoom === 'fill' ? innerWidth / board.width : zoom === 'full' ? 1 : Math.min(1, innerWidth / board.width);
+        setScale(k);
+        setScreenHeight(innerHeight / k);
+        return;
+      }
       const w = innerWidth / board.width;
       const h = innerHeight / (bh ?? 600);
       setScale(zoom === 'full' ? 1 : Math.max(0.05, zoom === 'fill' ? Math.max(w, h) : Math.min(w, h)));
@@ -56,7 +55,7 @@ function PresentBoard({ doc, boardId, zoom, hidden, onReady }: { doc: ResolvedDo
     fit();
     globalThis.addEventListener('resize', fit);
     return () => globalThis.removeEventListener('resize', fit);
-  }, [board?.id, board?.width, bh, zoom]);
+  }, [board?.id, board?.width, bh, zoom, page]);
   useEffect(() => {
     const host = hostRef.current;
     if (!host || !board) return;
@@ -64,14 +63,15 @@ function PresentBoard({ doc, boardId, zoom, hidden, onReady }: { doc: ResolvedDo
     depsCache.ensure(boardDepKeys(board as never)).then(async (d) => {
       await ensureFaces(host.ownerDocument, d.fonts);
       if (!live) return;
-      const el = mountLive(host, doc, boardId, d, { animationMode: 'present' });
+      const el = mountLive(host, doc, boardId, d, { animationMode: 'present', scrolls: page });
       if (!isNum(board.height)) setMeasured(el.offsetHeight || undefined);
       onReady?.();
     }).catch((e) => live && setError(errorText(e)));
-    return () => { live = false; };
-  }, [doc, boardId, board]);
+    return () => { live = false; stopLiveMotion(host); };
+  }, [doc, boardId, board, page]);
   if (!board) return <div className="present-error">Board not found</div>;
-  return <div className="present-board" data-board-id={boardId} style={{ width: board.width, height: bh ?? 'auto', transform: `translate(-50%, -50%) scale(${scale})`, visibility: hidden ? 'hidden' : 'visible' }}><div ref={hostRef} className="present-host" style={{ width: board.width, height: bh ?? 'auto' }} />{error && <div className="present-error">{error}</div>}</div>;
+  const shown = page && screenHeight ? Math.min(screenHeight, bh ?? screenHeight) : (bh ?? 'auto');
+  return <div className="present-board" data-board-id={boardId} style={{ width: board.width, height: shown, transform: `translate(-50%, -50%) scale(${scale})`, visibility: hidden ? 'hidden' : 'visible' }}><div ref={hostRef} className="present-host" style={{ width: board.width, height: shown }} />{error && <div className="present-error">{error}</div>}</div>;
 }
 
 const ZOOMS = ['fit', 'fill', 'full'] as const;
@@ -249,13 +249,19 @@ export function PresentView({ slug, flowId, onExit }: { slug: string; flowId?: s
     if (!hotspots || !indexRef.current) { setSpots([]); return; }
     const stage = stageRef.current; const host = current ? stage?.querySelector(`.present-board[data-board-id="${current.boardId}"] .present-host`) : undefined;
     if (!stage || !host?.shadowRoot) return;
+    const mark = () => {
     const sr = stage.getBoundingClientRect(); const out: { id: string; x: number; y: number; w: number; h: number }[] = [];
-    host.shadowRoot.querySelectorAll<HTMLElement>('[data-lakar-id]').forEach((el) => {
+    host.shadowRoot!.querySelectorAll<HTMLElement>('[data-lakar-id]').forEach((el) => {
       const id = el.dataset.lakarId!;
       if (!interactionsAt(indexRef.current!.resolved, indexRef.current!.stored, id).length) return;
       const r = el.getBoundingClientRect(); out.push({ id, x: r.left - sr.left, y: r.top - sr.top, w: r.width, h: r.height });
     });
     setSpots(out);
+    };
+    mark();
+    const scroller = liveScroller(host as HTMLElement);
+    scroller?.addEventListener('scroll', mark, { passive: true });
+    return () => scroller?.removeEventListener('scroll', mark);
   }, [hotspots, current, resolved, mounted]);
 
   if (error) return <div className="present"><div className="present-empty"><strong>Cannot present this file</strong><span>{error}</span><button type="button" onClick={onExit}>Back to file</button></div></div>;

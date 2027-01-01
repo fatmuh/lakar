@@ -88,7 +88,10 @@ export function glyphMap(glyphs: readonly IconGlyph[] | undefined, docIcons?: Re
 export function iconSvgSpec(
   n: { readonly color?: unknown; readonly filled?: unknown; readonly strokeWidth?: unknown },
   glyph: IconGlyph,
+  /** A colour animation sets `color` on the icon element, so the glyph has to draw with `currentColor`. */
+  inheritColor = false,
 ): SvgSpec {
+  const paint = (c: unknown, st: CssDecl[]) => (inheritColor ? 'currentColor' : svgPaint(c, st));
   const style: CssDecl[] = [
     ['overflow', 'visible'],
     ['display', 'block'],
@@ -101,11 +104,11 @@ export function iconSvgSpec(
   ];
   let color: string;
   if (glyph.kind === 'stroke') {
-    color = svgPaint(n.color ?? DEFAULT_ICON_COLOR, style);
+    color = paint(n.color ?? DEFAULT_ICON_COLOR, style);
     const sw = typeof n.strokeWidth === 'number' ? n.strokeWidth : DEFAULT_ICON_STROKE_WIDTH;
     attrs.push(['fill', n.filled === true ? color : 'none'], ['stroke', color], ['stroke-width', String(sw)], ['stroke-linecap', 'round'], ['stroke-linejoin', 'round']);
   } else {
-    color = svgPaint(n.color ?? glyph.brandColor ?? DEFAULT_ICON_COLOR, style);
+    color = paint(n.color ?? glyph.brandColor ?? DEFAULT_ICON_COLOR, style);
     attrs.push(['fill', color]);
   }
   /** Tebal stroke node menimpa tebal tiap path ikon dokumen. */
@@ -120,11 +123,15 @@ export function iconSvgSpec(
   return { tag: 'svg', attrs, style, children };
 }
 
+/** Resting colour of an icon whose glyph draws with `currentColor` (see `iconSvgSpec`). */
+export const iconColor = (n: { readonly color?: unknown }, glyph: IconGlyph): unknown => n.color ?? (glyph.kind === 'stroke' ? undefined : glyph.brandColor) ?? DEFAULT_ICON_COLOR;
+
 /** Div berukuran (diatur layout) berisi SVG glyph; glyph tidak ada → div kosong. */
-export function renderIconElement(d: Document, n: IconNode, glyph: IconGlyph | undefined, nodeAttr: string): HTMLElement {
+export function renderIconElement(d: Document, n: IconNode, glyph: IconGlyph | undefined, nodeAttr: string, inheritColor = false): HTMLElement {
   const el = d.createElement('div');
   el.setAttribute(nodeAttr, n.id);
-  if (glyph) el.appendChild(buildSvg(d, iconSvgSpec(n, glyph)));
+  if (glyph) el.appendChild(buildSvg(d, iconSvgSpec(n, glyph, inheritColor)));
+  if (glyph && inheritColor) el.style.color = String(iconColor(n, glyph));
   return el;
 }
 

@@ -18,7 +18,8 @@ import { boardDecls, BOARD_DEFAULT_BACKGROUND, boxPaintDecls, childLayoutDecls, 
 import { applyDecls, applyEffects, DEFAULT_ASSET_BASE, dropShadowFilters, applyFills, strokeOverlay } from './paint.js';
 import { ellipseShape, fillLayer, pathShape, strokeSvg, type Shape } from './shape.js';
 import { iconKey, renderIconElement } from './icon.js';
-import { compileAnimationCss, resolveAnimation, type AnimationCompileMode, type PresetTable } from './animation.js';
+import { animationNeeds, compileAnimationCss, resolveAnimation, type AnimationCompileMode, type PresetTable } from './animation.js';
+import { PART_ATTR, type MotionNeeds, type MotionPart } from './animation-css.js';
 
 /** Atribut penanda node di DOM; daemon memakainya untuk screenshot elemen board. */
 export const NODE_ATTR = 'data-lakar-id';
@@ -29,7 +30,7 @@ type Dim = number | 'hug' | 'fill' | undefined;
 type Parent = { layout: ParentLayout; scrollY: number };
 
 /** Konteks render: prefiks URL aset gambar dan glyph ikon (kunci `lib/icon`). */
-export type RenderContext = { assetBase: string; icons: ReadonlyMap<string, IconGlyph>; keyframes?: Readonly<Record<string, any>>; presets?: PresetTable; animationMode?: AnimationCompileMode; animationTimeMs?: number; prototypeAnimations?: boolean };
+export type RenderContext = { assetBase: string; icons: ReadonlyMap<string, IconGlyph>; keyframes?: Readonly<Record<string, any>>; presets?: PresetTable; animationMode?: AnimationCompileMode; animationTimeMs?: number; prototypeAnimations?: boolean; posterWhenReduced?: boolean };
 const DEFAULT_CTX: RenderContext = { assetBase: DEFAULT_ASSET_BASE, icons: new Map() };
 
 /** Mount board ke `root` (ganti isinya). Board: kolom flex dari kiri atas, ukuran fixed (atau tinggi hug), selalu clip. */
@@ -38,7 +39,7 @@ export function mountBoardNode(board: BoardNode, root: HTMLElement, ctx: RenderC
   const el = d.createElement('div');
   el.setAttribute(NODE_ATTR, board.id);
   applyDecls(el.style, boardDecls(board));
-  if (!applyFills(el.style, board.fills, { assetBase: ctx.assetBase, doc: d, width: board.width, height: typeof board.height === 'number' ? board.height : undefined })) el.style.background = BOARD_DEFAULT_BACKGROUND;
+  if (!paintFills(el.style, board.fills, { assetBase: ctx.assetBase, doc: d, width: board.width, height: typeof board.height === 'number' ? board.height : undefined }, needsOf(board, ctx))) el.style.background = BOARD_DEFAULT_BACKGROUND;
   appendChildren(d, el, board.children.map((c) => hugBoardChild(board, c)), { layout: 'column', scrollY: 0 }, undefined, ctx);
   const animated = compileAnimationCss(board, {
     keyframes: ctx.keyframes,
@@ -46,6 +47,7 @@ export function mountBoardNode(board: BoardNode, root: HTMLElement, ctx: RenderC
     mode: ctx.animationMode ?? 'canvas',
     ...(ctx.animationTimeMs !== undefined ? { timeMs: ctx.animationTimeMs } : {}),
     ...(ctx.prototypeAnimations !== undefined ? { prototype: ctx.prototypeAnimations } : {}),
+    ...(ctx.posterWhenReduced ? { posterWhenReduced: true } : {}),
   });
   if (animated.css) {
     const style = d.createElement('style');
@@ -82,6 +84,7 @@ export function mountRootNode(node: ChildNode, root: HTMLElement, ctx: RenderCon
     mode: ctx.animationMode ?? 'canvas',
     ...(ctx.animationTimeMs !== undefined ? { timeMs: ctx.animationTimeMs } : {}),
     ...(ctx.prototypeAnimations !== undefined ? { prototype: ctx.prototypeAnimations } : {}),
+    ...(ctx.posterWhenReduced ? { posterWhenReduced: true } : {}),
   });
   if (animated.css) {
     const style = d.createElement('style');
@@ -95,6 +98,21 @@ export function mountRootNode(node: ChildNode, root: HTMLElement, ctx: RenderCon
 /** Pembungkus semu node bebas untuk penelusur berbasis board (font, aset, ikon, animasi): satu anak = node itu. */
 export function rootContainer(node: ChildNode): BoardNode {
   return { type: 'board', id: node.id, name: node.name, x: 0, y: 0, width: 0, height: 'hug', children: [node] } as unknown as BoardNode;
+}
+
+const needsOf = (n: unknown, ctx: RenderContext): MotionNeeds | undefined => {
+  const node = n as Parameters<typeof animationNeeds>[0];
+  return node.animations?.length ? animationNeeds(node, ctx.keyframes, ctx.presets ?? {}) : undefined;
+};
+const markPart = (el: Element | undefined, part: MotionPart) => el?.setAttribute(PART_ATTR, part);
+
+/** `applyFills`, with the bottom solid moved to `background-color` when a colour animation has to reach it. */
+function paintFills(st: CSSStyleDeclaration, fills: RectNode['fills'], fc: Parameters<typeof applyFills>[2], needs: MotionNeeds | undefined): boolean {
+  const bottom = fills?.[0];
+  if (!needs?.liftFill || bottom?.type !== 'solid') return applyFills(st, fills, fc);
+  applyFills(st, fills!.slice(1), fc);
+  st.backgroundColor = bottom.color;
+  return true;
 }
 
 function appendChildren(
@@ -146,7 +164,7 @@ function renderChild(d: Document, n: ChildNode, parent: Parent, ctx: RenderConte
       filters = dropShadowFilters(n.shadows);
       break;
     case 'icon':
-      el = renderIconElement(d, n, ctx.icons.get(iconKey(n.lib, n.icon)), NODE_ATTR);
+      el = renderIconElement(d, n, ctx.icons.get(iconKey(n.lib, n.icon)), NODE_ATTR, needsOf(n, ctx)?.iconColor);
       // Drop shadow mengikuti bentuk glyph (seperti path); inner/spread tidak didukung.
       filters = dropShadowFilters(n.shadows);
       break;
@@ -170,9 +188,12 @@ function paintBox(
   radius: string | undefined,
   ctx: RenderContext,
 ): HTMLElement | undefined {
-  applyFills(el.style, n.fills, fillContext(el.ownerDocument, n, ctx));
+  const needs = needsOf(n, ctx);
+  paintFills(el.style, n.fills, fillContext(el.ownerDocument, n, ctx), needs);
   applyDecls(el.style, boxPaintDecls(n, radius));
-  return n.stroke ? strokeOverlay(el.ownerDocument, n.stroke, radius) : undefined;
+  const overlay = n.stroke ? strokeOverlay(el.ownerDocument, n.stroke, radius) : undefined;
+  if (needs?.strokePart) markPart(overlay, 'stroke');
+  return overlay;
 }
 
 /** Konteks fill node: ukuran kotak hanya bila tetap (angka); hug/fill → bitmap mesh default. */
@@ -198,8 +219,12 @@ function renderShape(d: Document, n: EllipseNode | PathNode, shape: Shape | unde
   if (!shape) return el;
   // Mesh pada bentuk ikut mask yang sama (lapisan fill ber-mask).
   const layer = fillLayer(d, shape);
-  if (applyFills(layer.style, n.fills, fillContext(d, n, ctx))) el.appendChild(layer);
+  const needs = needsOf(n, ctx);
+  // A colour animation needs the layer even when the shape has no fill of its own.
+  if (paintFills(layer.style, n.fills, fillContext(d, n, ctx), needs) || needs?.liftFill) el.appendChild(layer);
   const stroke = n.stroke ? strokeSvg(d, shape, n.stroke) : undefined;
+  if (needs?.fillPart) markPart(layer, 'fill');
+  if (needs?.strokePart) markPart(stroke?.lastElementChild ?? undefined, 'stroke');
   // `paint-order` stroke sebelum fill (AD-14): overlay stroke dipasang di bawah lapisan fill.
   if (stroke) el.insertBefore(stroke, shape.strokeUnder ? el.firstChild : null);
   return el;

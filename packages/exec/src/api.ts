@@ -963,10 +963,22 @@ export const API: { readonly [K in keyof LakarApi]: ApiFunction } = {
   setKeyframes: {
     kind: 'op',
     signature: 'setKeyframes(map: {[name: string]: KeyframesDef | null}): void',
-    doc: 'Merge definisi keyframes v17; null menghapus. Seluruh map divalidasi atomically; nama masih dirujuk tidak bisa dihapus (CONFLICT).',
+    doc:
+      'Add, replace, or delete (null) named keyframes: {steps:[{offset:0–1, props, easing?}]}, offsets rising; the whole map is checked first, and a name still in use cannot be deleted (CONFLICT). ' +
+      "A step's easing runs from that step to the next; without it the animation's own easing applies. " +
+      'props: opacity, translate [x,y] px, rotate (degrees or {x,y,z,angle}), scale (number or [x,y]), skew [x,y] degrees, matrix (6 or 16 numbers, after the layer\'s own transform); ' +
+      'blur px, brightness, contrast, saturate (1 = unchanged), grayscale (0 = unchanged), hueRotate degrees, all on top of the layer\'s static filters; ' +
+      'fill, color (text and icons), strokeColor as #RRGGBB or #RRGGBBAA; shadows (the full list, [] = none), radius (number or 4 corners), width, height px, clip [top,right,bottom,left]; ' +
+      'letterSpacing (fraction of the font size), trim [start,end] 0–1 (a line that draws itself; needs a stroke), fillPosition [x,y] (top fill layer). ' +
+      'Lengths in clip and fillPosition are px or {pct: fraction}. fill needs a solid bottom fill (or none). ' +
+      'Put keyframes on a layer with update(id, {animations:[{keyframesRef:name, durationMs?, easing?, trigger?, …}]}), at most 16 per layer. Triggers: load, inView, prototype, ' +
+      'hover (revert:true returns smoothly and ends on the last step; hoverUp:n starts from the n-th ancestor), ' +
+      "scroll (scroll:{source:'view'|'page', range, smoothMs?}; view range is a fraction of the layer's way across the screen, page range is px) and " +
+      "pointer (pointer:{axis:'x'|'y', area?:'self'|'board', smoothMs?}; 0.5 = cursor in the middle or away). Scroll and pointer ignore duration, delay, and iterations. " +
+      "composition:'add' sums with the other animations of the same property (cursor x + y); origin [x,y] is the pivot. Still images show scroll motion at its end and pointer motion at 0.5.",
     returns: 'undefined',
     errors: ['SCHEMA_INVALID', 'CONFLICT'],
-    example: "setKeyframes({rise:{steps:[{offset:0,props:{opacity:0,translate:[0,24]}},{offset:1,props:{opacity:1,translate:[0,0]}}]}});",
+    example: "setKeyframes({rise:{steps:[{offset:0,props:{opacity:0,translate:[0,24]}},{offset:1,props:{opacity:1,translate:[0,0]}}]}});\nsetKeyframes({lift:{steps:[{offset:0,props:{translate:[0,0]}},{offset:1,props:{translate:[0,-8],shadows:[{x:0,y:12,blur:24,color:'#00000026'}]}}]}});",
     call(ctx, [map]) {
       mutation(ctx, () => ctx.tx.setKeyframes(map));
       return undefined;

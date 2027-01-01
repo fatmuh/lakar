@@ -296,6 +296,20 @@ describe('@lakar/mcp', () => {
   });
   afterAll(() => new Promise<void>((r) => fake.server.close(() => r())));
 
+  it('set_animation passes scroll, cursor, and hover settings on, and rejects a wrong one', async () => {
+    const c = await connect(url);
+    const timing = { trigger: 'scroll', scroll: { range: [0, 0.5], smoothMs: 200 }, composition: 'add', origin: [0, { pct: 1 }] };
+    await c.callTool({ name: 'set_animation', arguments: { nodeIds: ['Ffffffff'], presetId: 'fade', timing } });
+    const sent = fake.seen.filter((r) => r.path === '/execute').at(-1)!;
+    expect((sent.body as { code: string }).code).toBe(`update("Ffffffff", {animations:${JSON.stringify([{ presetId: 'fade', ...timing }])}});`);
+    const count = fake.seen.length;
+    const bad = await c.callTool({ name: 'set_animation', arguments: { nodeIds: ['Ffffffff'], presetId: 'fade', timing: { trigger: 'pointer', pointer: { axis: 'z' } } } }).catch((e: unknown) => ({ isError: true, e }));
+    expect(bad).toMatchObject({ isError: true });
+    expect(fake.seen.length).toBe(count);
+    const tool = (await c.listTools()).tools.find((t) => t.name === 'set_keyframes')!;
+    expect(tool.description).toContain('trim');
+  });
+
   it('mengekspor nama paket', () => {
     expect(PACKAGE).toBe('@lakar/mcp');
   });

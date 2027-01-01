@@ -50,6 +50,8 @@ export type JEl = {
   /** Frame slot (nama slot) di komponen. */
   slotFrame?: string | undefined;
   warnings?: CodegenWarning[] | undefined;
+  /** See `CodeElement.motion`. */
+  motion?: string | undefined;
 };
 export type JText = { kind: 'text'; text: Varying<string> };
 export type JProp = { kind: 'prop'; name: string };
@@ -189,6 +191,7 @@ export function evalNodes(nodes: readonly JChild[], env: Env = { props: {}, slot
         const e: CodeElement = { kind: 'element', tag: n.tag, name: n.name, nodeId: n.nodeId, decls: [...s.decls], attrs: n.attrs, children: evalNodes(n.children, env) };
         if (s.after) e.after = s.after;
         if (n.svgChild) e.svgChild = true;
+        if (n.motion) e.motion = n.motion;
         if (n.slotFrame !== undefined && env.slotEls) env.slotEls.set(e, n.slotFrame);
         out.push(e);
         break;
@@ -236,7 +239,7 @@ const attrsEq = (a: readonly [string, string][], b: readonly [string, string][])
  * dirinya; anak yang berbeda dicatat di `slotsOut` (frame slot asli per nama).
  */
 export function sameTree(a: CodeElement, s: CodeElement, root: boolean, slotEls?: ReadonlyMap<CodeElement, string>, slotsOut?: Map<string, CodeElement>): boolean {
-  if (a.tag !== s.tag || !!a.svgChild !== !!s.svgChild || !attrsEq(a.attrs, s.attrs) || normDecls(a.after) !== normDecls(s.after)) return false;
+  if (a.tag !== s.tag || a.motion !== s.motion || !!a.svgChild !== !!s.svgChild || !attrsEq(a.attrs, s.attrs) || normDecls(a.after) !== normDecls(s.after)) return false;
   if (!root && normDecls(a.decls) !== normDecls(s.decls)) return false;
   const slot = slotEls?.get(s);
   if (slot !== undefined) {
@@ -538,16 +541,20 @@ function usedNames(nodes: readonly JChild[], out = new Set<string>()): Set<strin
 
 const importsOf = (uses: readonly JComponent[], dir: string) => uses.map((c) => `import { ${c.name} } from '${dir}${c.name}';\n`).join('');
 
+/** What a main file adds to start its motion script (empty strings without one). */
+export type MotionHook = { directive: string; imports: string; call: string };
+export const NO_HOOK: MotionHook = { directive: '', imports: '', call: '' };
+
 export type WrittenFile = { tsx: string; css?: string | undefined; uses: JComponent[] };
 
 /**
  * Tulis berkas utama: `export function <name>()` dengan akar `root`. `componentDir` = prefiks impor komponen
  * (`./components/`).
  */
-export function writeMain(name: string, root: JChild, target: CodegenTarget, header: string, componentDir: string): WrittenFile {
+export function writeMain(name: string, root: JChild, target: CodegenTarget, header: string, componentDir: string, hook: MotionHook = NO_HOOK): WrittenFile {
   const w = new FileWriter(target, name);
   w.node(root, 2);
-  const tsx = `${header}${importsOf(w.uses, componentDir)}${w.stylesImport()}\nexport function ${name}() {\n  return (\n${w.body()}\n  );\n}\n\nexport default ${name};\n`;
+  const tsx = `${header}${hook.directive}${hook.imports}${importsOf(w.uses, componentDir)}${w.stylesImport()}\nexport function ${name}() {\n${hook.call}  return (\n${w.body()}\n  );\n}\n\nexport default ${name};\n`;
   return { tsx, css: w.css ? w.cssText() : undefined, uses: w.uses };
 }
 
@@ -557,7 +564,7 @@ const tsType = (p: ExportedProp) => (p.type === 'text' ? 'string' : p.type === '
  * Tulis berkas komponen. `componentDir` = prefiks impor komponen lain dari berkas ini. `typescript: false` (story 5,
  * opsi dialog "TypeScript") = JavaScript: tanpa `import type`, blok `export type <X>Props`, dan anotasi parameter.
  */
-export function writeComponent(c: JComponent, target: CodegenTarget, header: string, componentDir: string, typescript = true): WrittenFile {
+export function writeComponent(c: JComponent, target: CodegenTarget, header: string, componentDir: string, typescript = true, hook: MotionHook = NO_HOOK): WrittenFile {
   const w = new FileWriter(target, c.name);
   w.node(c.root, 2);
   const used = usedNames([c.root]);
@@ -572,9 +579,9 @@ export function writeComponent(c: JComponent, target: CodegenTarget, header: str
   const reactTypes = c.slots.length ? 'CSSProperties, ReactNode' : 'CSSProperties';
   const guard = c.rootWhen ? `  if (!(${condExpr(c.rootWhen)})) return null;\n` : '';
   const tsx =
-    `${header}${typescript ? `import type { ${reactTypes} } from 'react';\n` : ''}${importsOf(w.uses, componentDir)}${w.stylesImport()}\n` +
+    `${header}${hook.directive}${hook.imports}${typescript ? `import type { ${reactTypes} } from 'react';\n` : ''}${importsOf(w.uses, componentDir)}${w.stylesImport()}\n` +
     (typescript ? `export type ${c.name}Props = {\n${typeLines.join('\n')}\n};\n\n` : '') +
-    `export function ${c.name}({ ${params.join(', ')} }${typescript ? `: ${c.name}Props` : ''}) {\n${guard}  return (\n${w.body()}\n  );\n}\n\nexport default ${c.name};\n`;
+    `export function ${c.name}({ ${params.join(', ')} }${typescript ? `: ${c.name}Props` : ''}) {\n${hook.call}${guard}  return (\n${w.body()}\n  );\n}\n\nexport default ${c.name};\n`;
   return { tsx, css: w.css ? w.cssText() : undefined, uses: w.uses };
 }
 
@@ -590,6 +597,7 @@ export function staticEl(e: CodeElement, child: (c: CodeElement) => JChild = (c)
     children: e.children.map((c): JChild => (c.kind === 'text' ? { kind: 'text', text: fixed(c.text) } : child(c))),
   };
   if (e.svgChild) j.svgChild = true;
+  if (e.motion) j.motion = e.motion;
   if (e.warnings) j.warnings = e.warnings;
   return j;
 }

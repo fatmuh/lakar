@@ -9,6 +9,7 @@ import {
   childLayoutDecls,
   hugBoardChild,
   codeBackgroundDecls,
+  colorCss,
   DEFAULT_ASSET_BASE,
   DEFAULT_FONT,
   dropShadowFilterList,
@@ -17,8 +18,10 @@ import {
   fontFamilyCss,
   frameDecls,
   frameLayout,
+  iconColor,
   iconKey,
   iconSvgSpec,
+  PART_ATTR,
   pathShape,
   radiusCss,
   shapeFillLayerDecls,
@@ -37,6 +40,7 @@ import {
   expandInstances,
   LakarError,
   visitStored,
+  type AnyNode,
   type ExpandedBoardNode,
   type ExpandedChildNode,
   type ExpandedDocument,
@@ -45,6 +49,7 @@ import {
 } from '@lakar/schema';
 import { camelName, pascalName, words } from './names.js';
 import { animationPerspective } from './animation.js';
+import { motionContext, prepareMotion, type MotionContext } from './motion.js';
 
 /** Peringatan ekspor (bukan error). Pesan dalam bahasa Inggris (tampil di UI/agen); `nodeId` tidak ada untuk peringatan tingkat dokumen (token). */
 export type CodegenWarning = {
@@ -88,6 +93,8 @@ export type CodeElement = {
   warnings?: CodegenWarning[] | undefined;
   /** Akar instance/master (pohon flat hasil ekspansi). */
   instance?: InstanceMark | undefined;
+  /** Animations of the node, in exports with v26 motion: two instances with different ones are not the same. */
+  motion?: string | undefined;
 };
 export type CodeText = { kind: 'text'; text: string };
 export type CodeNode = CodeElement | CodeText;
@@ -107,6 +114,8 @@ export type CodeTree = {
   node: ExpandedBoardNode | ExpandedChildNode;
   /** Dokumen ter-ekspansi yang dipakai pohon ini. */
   expanded: ExpandedDocument;
+  /** Set when the subtree uses v26 motion (see `motionContext`). */
+  motion: MotionContext | undefined;
 };
 
 /**
@@ -139,6 +148,8 @@ export type TreeCtx = {
   requested: Map<string, { lib: string; icon: string }>;
   stored: StoredIndex | undefined;
   doc?: import('@lakar/schema').LakarDocument | undefined;
+  /** Set when the export uses v26 motion; without it, elements are written exactly as in earlier releases. */
+  motion?: MotionContext | undefined;
 };
 
 /** Konteks baru; `name` = nama komponen/berkas (prefiks id SVG). */
@@ -220,12 +231,14 @@ export function buildTree(doc: LakarDocument, opts: TreeOptions, warnings: Codeg
   const name = pascalName(opts.componentName ?? hit.node.name);
   const ctx = makeCtx(name, opts, storedIndex(doc), requested, doc);
   let root: CodeElement;
+  ctx.motion = motionContext(doc, hit.node as AnyNode);
   if (hit.node.type === 'board') {
     const b = hit.node;
     root = el('div', camelName(b.name, 'board'), b.id, []);
-    const bg = background(ctx, root, b.fills);
+    const bg = background(ctx, root, b.fills, ctx.motion?.needs(b as AnyNode)?.liftFill);
     root.decls = [...boardDecls(b), ...(bg.length ? bg : ([['background-color', BOARD_DEFAULT_BACKGROUND]] as CssDecl[]))];
     root.children = childElements(ctx, b.children.map((c) => hugBoardChild(b, c)), 'column', 0, undefined);
+    if (ctx.motion) prepareMotion(ctx.motion, root, b as AnyNode);
   } else {
     // Akar node anak: anak flow kolom (seperti anak langsung board); posisi absolute akar diabaikan.
     root = nodeElement(ctx, unpositioned(hit.node), 'column', 0, undefined);
@@ -235,7 +248,7 @@ export function buildTree(doc: LakarDocument, opts: TreeOptions, warnings: Codeg
   const mode = hit.board.themeMode;
   if (modes?.length && mode && mode !== modes[0]) root.attrs.push(['data-theme', mode]);
   collectWarnings(root, warnings);
-  return { name, root, board: hit.board, node: hit.node, expanded };
+  return { name, root, board: hit.board, node: hit.node, expanded, motion: ctx.motion };
 }
 
 /** Elemen anak-anak satu parent (gap negatif angka → margin anak flow ke-2 dst., sama dengan render layout.ts). */
@@ -251,15 +264,25 @@ export function childElements(ctx: TreeCtx, nodes: readonly ExpandedChildNode[],
   });
 }
 
-function background(ctx: TreeCtx, e: CodeElement, fills: unknown): CssDecl[] {
-  const { decls, skipped } = codeBackgroundDecls(fills, ctx.assetBase ?? DEFAULT_ASSET_BASE);
+/** `lift`: the bottom solid becomes the background colour under the other layers, where a colour keyframe can reach it. */
+function background(ctx: TreeCtx, e: CodeElement, fills: unknown, lift = false): CssDecl[] {
+  const base = ctx.assetBase ?? DEFAULT_ASSET_BASE;
+  const { decls, skipped } = lift && Array.isArray(fills) && fills.length > 1 ? liftedBackground(fills, base) : codeBackgroundDecls(fills, base);
   if (skipped) warn(e, { code: 'mesh-fill', nodeId: e.nodeId, message: `Mesh fill has no CSS equivalent and was skipped (${skipped} layer${skipped > 1 ? 's' : ''}).` });
   return decls;
 }
 
+function liftedBackground(fills: readonly unknown[], base: string): { decls: CssDecl[]; skipped: number } {
+  const color = codeBackgroundDecls([fills[0]], base).decls.find(([p]) => p === 'background-color')?.[1];
+  const top = codeBackgroundDecls(fills.slice(1), base);
+  if (color === undefined || !top.decls.length) return codeBackgroundDecls(fills, base);
+  // One shorthand with the colour last: a separate `background-color` could be sorted before it by Tailwind and lost.
+  return { decls: top.decls.map(([p, v]): CssDecl => (p === 'background' ? [p, `${v}, ${color}`] : p === 'background-color' ? ['background', `linear-gradient(${v}, ${v}), ${color}`] : [p, v])), skipped: top.skipped };
+}
+
 /** Box (frame/rect/ellipse penuh): latar, radius, box-shadow, overlay stroke dalam sebagai `::after`. */
 function paintBox(ctx: TreeCtx, e: CodeElement, n: { id: string; fills?: unknown; stroke?: unknown; shadows?: unknown }, radius: string | undefined): void {
-  e.decls.push(...background(ctx, e, n.fills), ...boxPaintDecls(n as Parameters<typeof boxPaintDecls>[0], radius));
+  e.decls.push(...background(ctx, e, n.fills, ctx.motion?.needs(n as AnyNode)?.liftFill), ...boxPaintDecls(n as Parameters<typeof boxPaintDecls>[0], radius));
   const after = strokeOverlayDecls(n.stroke as Parameters<typeof strokeOverlayDecls>[0], radius);
   if (after) e.after = after;
 }
@@ -274,12 +297,20 @@ function svgElement(spec: SvgSpec, name: string, nodeId: string, inner: boolean)
 /** Bentuk (path, ellipse busur): lapisan fill ber-mask + svg stroke. */
 function shapeChildren(ctx: TreeCtx, e: CodeElement, n: ExpandedChildNode & { fills?: unknown; stroke?: unknown }, shape: Shape): void {
   const at = e.children.length;
-  const bg = background(ctx, e, n.fills);
-  if (bg.length) e.children.push(el('div', `${e.name}Fill`, n.id, [...shapeFillLayerDecls(shape), ...bg]));
+  const needs = ctx.motion?.needs(n as AnyNode);
+  const bg = background(ctx, e, n.fills, needs?.liftFill);
+  if (bg.length || needs?.liftFill) {
+    const layer = el('div', `${e.name}Fill`, n.id, [...shapeFillLayerDecls(shape), ...bg]);
+    if (needs?.fillPart) layer.attrs.push([PART_ATTR, 'fill']);
+    e.children.push(layer);
+  }
   if (n.stroke) {
     const spec = strokeSvgSpec(shape, n.stroke as Parameters<typeof strokeSvgSpec>[1], `${ctx.idPrefix}-${n.id.replace(/[^A-Za-z0-9]/g, '-')}-stroke`);
     // `paint-order` stroke sebelum fill (AD-14): urutan anak sama dengan render.
-    if (spec) e.children.splice(shape.strokeUnder ? at : e.children.length, 0, svgElement(spec, `${e.name}Stroke`, n.id, false));
+    if (spec) {
+      if (needs?.strokePart) spec.children.at(-1)?.attrs.push([PART_ATTR, 'stroke']);
+      e.children.splice(shape.strokeUnder ? at : e.children.length, 0, svgElement(spec, `${e.name}Stroke`, n.id, false));
+    }
   }
 }
 
@@ -352,8 +383,10 @@ export function nodeElement(ctx: TreeCtx, n: ExpandedChildNode, parent: ParentLa
       const key = iconKey(n.lib, n.icon);
       if (!ctx.requested.has(key)) ctx.requested.set(key, { lib: n.lib, icon: n.icon });
       const glyph = ctx.glyphs.get(key);
-      if (glyph) e.children.push(svgElement(iconSvgSpec(n, glyph), `${e.name}Svg`, n.id, false));
+      const inherit = ctx.motion?.needs(n as AnyNode)?.iconColor;
+      if (glyph) e.children.push(svgElement(iconSvgSpec(n, glyph, inherit), `${e.name}Svg`, n.id, false));
       else warn(e, { code: 'icon-glyph-missing', nodeId: n.id, message: `Icon ${n.lib}/${n.icon} has no glyph data; exported as an empty box.` });
+      if (glyph && inherit) e.decls.push(['color', colorCss(iconColor(n, glyph)) ?? '#000000']);
       filters = dropShadowFilterList(n.shadows);
       break;
     }
@@ -361,6 +394,7 @@ export function nodeElement(ctx: TreeCtx, n: ExpandedChildNode, parent: ParentLa
   e.decls.push(...childLayoutDecls(n, parent, { negativeGap }), ...effectDecls(n, scrollY, filters, animationPerspective(ctx.doc!, n as never)));
   if (n.animations?.length && !e.attrs.some(([k]) => k === 'data-lakar-id')) e.attrs.push(['data-lakar-id', n.id]);
   e.decls = mergeDecls(e.decls);
+  if (ctx.motion) prepareMotion(ctx.motion, e, n as AnyNode);
   const mark = instanceMark(ctx, n);
   if (mark) e.instance = mark;
   return e;

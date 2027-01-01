@@ -3,7 +3,7 @@
 // nilai prop boolean/enum yang perlu, sehingga aturan props/override/slot tidak pernah ditulis ulang di sini. Setiap
 // pemakaian dicek: hasil evaluasi komponen (+ selisih akar + isi slot) harus sama dengan pohon ter-ekspansi asli;
 // selain itu di-inline. Murni dan deterministik.
-import { expandInstances, LakarError, type ComponentDef, type ComponentProp, type ExpandedBoardNode, type ExpandedChildNode, type IconGlyph, type LakarDocument } from '@lakar/schema';
+import { expandInstances, LakarError, type AnyNode, type ComponentDef, type ComponentProp, type ExpandedBoardNode, type ExpandedChildNode, type IconGlyph, type LakarDocument } from '@lakar/schema';
 import {
   combos,
   comboKey,
@@ -26,6 +26,7 @@ import {
   type Varying,
 } from './jsx.js';
 import { NameAllocator, pascalName } from './names.js';
+import { motionContext, type MotionContext } from './motion.js';
 import { makeCtx, nodeElement, type CodeElement, type CodeNode, type CodegenWarning, type InstanceMark, type StoredIndex, type TreeCtx } from './tree.js';
 
 /** Batas kombinasi nilai prop per elemen komponen; lebih dari ini → komponen tidak diekspor (instance di-inline). */
@@ -154,6 +155,8 @@ export class Exporter {
   private readonly failed = new Map<string, CodegenWarning>();
   private readonly used = new Set<string>();
   private synthN = 0;
+  /** Default look of each master, for the animation stylesheet. */
+  readonly motionNodes = new Map<string, ExpandedChildNode>();
 
   constructor(
     private readonly doc: LakarDocument,
@@ -161,6 +164,8 @@ export class Exporter {
     private readonly opts: ExporterOptions,
     private readonly requested: TreeCtx['requested'],
     private readonly names: NameAllocator,
+    /** Set when the export uses v26 motion. */
+    private readonly motion?: MotionContext | undefined,
   ) {
     for (const [id, n] of stored) {
       this.used.add(id);
@@ -255,7 +260,7 @@ export class Exporter {
     const driverOf = new Map(finite.map((p): [string, Driver] => [p.name, { name: p.name, values: values(p) }]));
 
     const base = pascalName(master.name);
-    const ctx = makeCtx(base, this.opts, this.stored, this.requested);
+    const ctx = makeCtx(base, this.opts, this.stored, this.requested, this.doc);
     const cache = new Map<string, StateMap>();
     const flats = new Map<string, CodeElement | null>();
     let perCall = 1;
@@ -264,6 +269,10 @@ export class Exporter {
       for (let i = 0; i < todo.length; i += perCall) {
         const chunk = todo.slice(i, i + perCall);
         this.expandMaster(master, chunk).forEach((n, j) => {
+          if (this.motion && n) {
+            ctx.motion = motionContext(this.doc, n as AnyNode, this.motion);
+            if (!this.motionNodes.has(master.id)) this.motionNodes.set(master.id, n);
+          }
           const flat = n ? nodeElement(ctx, n, 'column', 0, undefined) : null;
           flats.set(fullKey(chunk[j]!), flat);
           cache.set(fullKey(chunk[j]!), statesOf(flat));
@@ -399,6 +408,7 @@ export class Exporter {
       return s ? styledOf(s) : SKIP;
     }, styledEq)!;
     const j: JEl = { kind: 'el', tag: first.el.tag, name: first.el.name, nodeId: t.key, attrs: first.el.attrs, style, children: [], when: whenV };
+    if (first.el.motion) j.motion = first.el.motion;
     if (warnings.length) j.warnings = warnings;
     const kids = t.children.map((c) => this.templateEl(c, d0, full, slotOf, e0, present, false)).filter((c): c is JChild => c !== null);
     const slot = slotOf.get(t.key);

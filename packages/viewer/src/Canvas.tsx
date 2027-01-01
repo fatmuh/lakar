@@ -24,7 +24,9 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type MutableRefObject, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import { findBoard } from '@lakar/render';
 import { findRoot, resolveDocument, type CodePrototype, type CommentPrototype, type DocOp, type Interaction, type LakarDocument, type ResolvedBoardNode, type ResolvedDocument } from '@lakar/schema';
-import { boardDepKeys, boardIconDeps, boardKeyframeDeps, boardSignature, boardSource, ensureFaces, getPlayMotion, mountLive, RenderDepsCache, setEditMotionSuppressed, setPlayMotion, subscribePlayMotion } from './liveBoard';
+import { boardDepKeys, boardIconDeps, boardKeyframeDeps, boardSignature, boardSource, ensureFaces, getPlayMotion, liveScroller, mountLive, playable, RenderDepsCache, setEditMotionSuppressed, setPlayMotion, stopLiveMotion, subscribePlayMotion } from './liveBoard';
+import { BoardPlayTools, PLAY_HEIGHT, PLAY_TOOLS_MIN, scrollsInside, useBoardPlay, type BoardPlay } from './boardPlay';
+import { interactionsAt, type NodeEntry } from './interactions';
 import { api, errorText } from './api';
 import type { CommentThread } from './api';
 import { CommentPin, CommentThreadCard, NewCommentCard, pinPoint, threadLocation, type CanvasComments } from './comments';
@@ -593,6 +595,7 @@ const BoardLive = memo(function BoardLive({
   onHugHeight,
   onRootSize,
   generating,
+  play,
 }: {
   live: LiveDoc;
   board: CanvasBoard;
@@ -601,6 +604,8 @@ const BoardLive = memo(function BoardLive({
   zoom: number;
   /** Warna agen yang sedang mengerjakan board ini (label Generating): kerangka `[Skeleton]` memakai warna itu. */
   generating?: AgentColor | undefined;
+  /** Set while the board plays; a new value starts it over. */
+  play?: number | undefined;
   /** Mount selesai (geometri seleksi/gestur diukur ulang). */
   onMounted?: ((boardId: string, host: HTMLDivElement, rev: number) => void) | undefined;
   /** Board `height:'hug'`: tinggi isi terukur (setiap mount dan setiap ukuran host berubah). */
@@ -628,6 +633,10 @@ const BoardLive = memo(function BoardLive({
   /** Placeholder skeleton pada mount sebelumnya (pudar sekali saat diisi di tempat; kosong saat dokumen dibuka). */
   const prevSkeleton = useRef<ReadonlySet<string>>(new Set());
   useEffect(() => {
+    const el = host.current;
+    return () => void (el && stopLiveMotion(el));
+  }, []);
+  useEffect(() => {
     const cur = liveRef.current;
     if (!cur.ok) {
       setState({ error: cur.error });
@@ -643,7 +652,15 @@ const BoardLive = memo(function BoardLive({
       const deps = await liveDeps.ensure(boardDepKeys(target));
       await ensureFaces(el.ownerDocument, deps.fonts);
       if (!current) return;
-      mountLive(el, cur.doc, board.id, deps);
+      mountLive(el, cur.doc, board.id, deps, play === undefined ? {} : { animationMode: 'present', scrolls: true });
+      if (play !== undefined) {
+        // Focus makes the arrow keys and the space bar scroll the board.
+        const page = liveScroller(el);
+        if (page) page.tabIndex = -1;
+        page?.focus({ preventScroll: true });
+        setState({ mounted: true, ...(deps.complete ? {} : { partial: true }) });
+        return;
+      }
       const skel = skeletonEntries(target);
       applySkeletonStyle(el, skeletonCss(skel, filledSince(prevSkeleton.current, skel, (id) => hasNode(el, id))));
       prevSkeleton.current = new Set(skel.map((e) => e.id));
@@ -654,7 +671,7 @@ const BoardLive = memo(function BoardLive({
       current = false;
     };
     // Hanya isi board (tanda tangan) yang memicu mount; objek dokumen baru dengan board sama tidak.
-  }, [signature, board.id, attempt]);
+  }, [signature, board.id, attempt, play]);
   // Kerangka memakai warna agen dan tebal garis layar selama Generating (variabel CSS diwarisi shadow root).
   const skelScale = skeletonScale(zoom);
   useEffect(() => {
@@ -687,26 +704,29 @@ const BoardLive = memo(function BoardLive({
   const mounted = state.mounted === true;
   useEffect(() => {
     const el = host.current;
-    if (!board.hug || !mounted || !el) return;
+    // A playing board is cut to the play height; that is not its own size.
+    if (!board.hug || !mounted || !el || play !== undefined) return;
     const report = () => onHugHeightRef.current?.(board.id, el.offsetHeight);
     report();
     if (typeof ResizeObserver !== 'function') return;
     const ro = new ResizeObserver(report);
     ro.observe(el);
     return () => ro.disconnect();
-  }, [board.hug, board.id, mounted]);
+  }, [board.hug, board.id, mounted, play]);
   return (
     <>
       <div
         ref={host}
         className={`board-live${board.free ? ' free' : ''}`}
         data-live-board={board.id}
-        style={{ width: board.free ? undefined : board.width, height: board.hug || board.free ? undefined : board.height, transform: `scale(${zoom})`, visibility: state.mounted && !state.error ? 'visible' : 'hidden' }}
+        style={{ width: board.free ? undefined : board.width, height: play !== undefined ? Math.min(PLAY_HEIGHT, board.height) : board.hug || board.free ? undefined : board.height, transform: `scale(${zoom})`, visibility: state.mounted && !state.error ? 'visible' : 'hidden' }}
       />
       {state.error ? <BoardError message={state.error} /> : !state.mounted && <div className="skeleton" />}
     </>
   );
 });
+
+const NO_SELECTION: string[] = [];
 
 export function Canvas({
   onToolChange,
@@ -935,6 +955,9 @@ export function Canvas({
   useEffect(() => {
     if (previewing) setPlayingProto(undefined);
   }, [previewing]);
+  /** Board playing in place (one at a time), and the boards it was reached from, for `back` interactions. */
+  const [playing, setPlaying] = useState<BoardPlay | undefined>(undefined);
+  const playTrail = useRef<string[]>([]);
   const [playingProto, setPlayingProto] = useState<string | undefined>(undefined);
   const [selectedProto, setSelectedProto] = useState<string | undefined>(undefined);
   /** Kotak tampil prototype dan elemen yang dikomentari di dalamnya, dilaporkan `PrototypeLayer`. */
@@ -1024,9 +1047,10 @@ export function Canvas({
     boards,
     doc: live?.ok ? live.doc : undefined,
     active: liveActive,
-    hoverable: tool === 'select' && !spaceHeld,
-    canEdit: editable && !preview && tool === 'select' && !spaceHeld && onCommit !== undefined,
-    selection,
+    hoverable: tool === 'select' && !spaceHeld && !playing,
+    canEdit: editable && !preview && tool === 'select' && !spaceHeld && onCommit !== undefined && !playing,
+    // Playing hides the selection; it is back when the board stops.
+    selection: playing ? NO_SELECTION : selection,
     onSelectIds: selectIds,
     onCommit,
     components,
@@ -1267,7 +1291,20 @@ export function Canvas({
     setSelectedProto(id);
     if (id !== playingProto) setPlayingProto(undefined);
   };
-  const playProto = useCallback((id: string | undefined) => setPlayingProto(id), []);
+  const playProto = useCallback((id: string | undefined) => {
+    if (id) setPlaying(undefined);
+    setPlayingProto(id);
+  }, []);
+  const stopPlaying = useCallback(() => {
+    playTrail.current = [];
+    setPlaying(undefined);
+  }, []);
+  const startPlaying = (id: string) => {
+    playTrail.current = [];
+    setPlayingProto(undefined);
+    setTool('select');
+    setPlaying({ id, run: 1 });
+  };
 
   // Follow agent: geser ke board yang berubah bila belum terlihat utuh (500ms ease-out; reduced motion → langsung).
   // Dengan `rect` (node baru execute): geser ke seksi baru itu bila belum terlihat utuh (spec-progressive-live-build).
@@ -1402,6 +1439,9 @@ export function Canvas({
         if (e.ctrlKey || e.metaKey) e.preventDefault();
         return;
       }
+      // Over a board being played, the wheel scrolls the board.
+      const played = !e.ctrlKey && !e.metaKey && e.target instanceof Element ? e.target.closest('.board.playing')?.querySelector<HTMLElement>('.board-live') : undefined;
+      if (played && scrollsInside(liveScroller(played))) return;
       e.preventDefault();
       takeOver();
       const r = el.getBoundingClientRect();
@@ -1530,6 +1570,49 @@ export function Canvas({
       window.removeEventListener('blur', blur);
     };
   }, [fit, zoomAt, zoomTo, zoomToSelection, gotoFrame, size, onSelect, selectIds, canInsert, canPen, canComment, cancelEdit]);
+
+  /** Resolved boards by id, and which of them have anything to play. */
+  const liveBoards = useMemo(() => {
+    const m = new Map<string, ResolvedBoardNode>();
+    if (liveActive && live?.ok) for (const b of live.doc.pages.flatMap((p) => p.children)) if (b.type === 'board') m.set(b.id, b as ResolvedBoardNode);
+    return m;
+  }, [live, liveActive]);
+  const playableIds = useMemo(() => new Set([...liveBoards.values()].filter(playable).map((b) => b.id)), [liveBoards]);
+  // The playing board was deleted, moved to another page, or is hidden behind an old version.
+  useEffect(() => {
+    if (playing && (!liveActive || !boards.some((b) => b.id === playing.id) || !playableIds.has(playing.id))) stopPlaying();
+  }, [playing, liveActive, boards, playableIds, stopPlaying]);
+  const playingIds = useMemo(() => {
+    const ids: string[] = [];
+    const walk = (n: InterNode) => {
+      ids.push(n.id);
+      for (const c of (n.children ?? []) as InterNode[]) walk(c);
+    };
+    const root = playing && liveBoards.get(playing.id);
+    if (root) walk(root as unknown as InterNode);
+    return ids;
+  }, [playing?.id, liveBoards]);
+  useBoardPlay({
+    play: playing,
+    nodeIds: () => playingIds,
+    lookup: (id, trigger) => (connIndex ? interactionsAt(connIndex.resolved as Map<string, NodeEntry>, connIndex.stored as Map<string, NodeEntry>, id, trigger) : []),
+    onInteraction: (i) => {
+      if (!playing) return;
+      if (i.action.kind === 'openLink') {
+        window.open(i.action.url, '_blank', 'noopener');
+        return;
+      }
+      const target = i.action.kind === 'navigate' ? i.action.boardId : playTrail.current.pop();
+      const b = boards.find((x) => x.id === target);
+      if (!b) return;
+      if (i.action.kind === 'navigate') playTrail.current.push(playing.id);
+      // The next screen may have nothing to play itself; then the walk ends there.
+      if (playableIds.has(b.id)) setPlaying({ id: b.id, run: 1 });
+      else stopPlaying();
+      if (!boardVisible(b, camRef.current, size.w, size.h)) glideTo(focusCamera(b, camRef.current, size.w, size.h));
+    },
+    onStop: stopPlaying,
+  });
 
   const onPointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
     cursorClient.current = { x: e.clientX, y: e.clientY };
@@ -1901,7 +1984,8 @@ export function Canvas({
         // Board yang sedang digeser/di-resize (atau menunggu mount rev baru): kotak pratinjau.
         const ob = edit.boardBox(b.id);
         const bw = ob?.w ?? b.width;
-        const bh = ob?.h ?? b.height;
+        const play = playing?.id === b.id ? playing : undefined;
+        const bh = play ? Math.min(PLAY_HEIGHT, b.height) : (ob?.h ?? b.height);
         const left = cam.x + (ob?.x ?? b.x) * cam.z;
         const top = cam.y + (ob?.y ?? b.y) * cam.z;
         const selected = highlight?.boardId === b.id && !highlight.bounds;
@@ -1920,13 +2004,14 @@ export function Canvas({
               )}
             </div>
           );
+        const tools = playableIds.has(b.id) && !genBy && bw * cam.z >= PLAY_TOOLS_MIN;
         return (
           <div key={b.id}>
             <div
               key={changedBy ? `label:${changedBy.session}:${changedBy.changedKey}` : 'label'}
               className={`board-label${highlight?.boardId === b.id ? ' active' : ''}${changedBy ? ' swapped' : ''}${genBy ? ' generating' : ''}`}
               data-board-label={b.id}
-              style={{ left, top: top - 18, maxWidth: Math.max(40, bw * cam.z) }}
+              style={{ left, top: top - 18, maxWidth: Math.max(40, bw * cam.z - (tools ? (play ? 54 : 30) : 0)) }}
             >
               {b.name}
               {b.breakpoint && (
@@ -1946,9 +2031,20 @@ export function Canvas({
                 Just changed · {changedBy.label}
               </div>
             )}
-            <div className={`board${selected ? ' selected' : ''}`} data-board={b.id} style={{ left, top, width: bw * cam.z, height: bh * cam.z }}>
+            {tools && (
+              <BoardPlayTools
+                name={b.name}
+                playing={play !== undefined}
+                left={left + bw * cam.z}
+                top={top - (play ? 4 : 1)}
+                onPlay={() => startPlaying(b.id)}
+                onPause={stopPlaying}
+                onRestart={() => setPlaying({ id: b.id, run: (play?.run ?? 0) + 1 })}
+              />
+            )}
+            <div className={`board${selected && !play ? ' selected' : ''}${play ? ' playing canvas-overlay-ui' : ''}`} data-board={b.id} style={{ left, top, width: bw * cam.z, height: bh * cam.z }}>
               {live && boardSource(live !== undefined, preview !== undefined) === 'live' ? (
-                <BoardLive live={live} board={b} zoom={cam.z} onMounted={onBoardMounted} onHugHeight={onHugHeight} generating={genBy?.color} />
+                <BoardLive live={live} board={b} zoom={cam.z} onMounted={onBoardMounted} onHugHeight={onHugHeight} generating={genBy?.color} play={play?.run} />
               ) : (
                 <BoardImage slug={slug} rev={Math.min(rev, boardRevs?.[b.id] ?? rev)} board={b} previewRev={previewRev} onHugHeight={onHugHeight} />
               )}

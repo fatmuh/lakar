@@ -28,7 +28,7 @@ export { assetIds } from './assets.js';
 export { DEFAULT_ICON_COLOR, DEFAULT_ICON_STROKE_WIDTH, customIconGlyph, glyphMap, iconKey, iconRefs, type IconRef } from './icon.js';
 export { DEFAULT_ASSET_BASE, DROP_SHADOW_BLUR_FACTOR } from './paint.js';
 export { ellipseShape, pathShape, shapeFillLayerDecls, strokeSvgSpec, svgPaint, type Shape, type ViewBox } from './shape.js';
-export { iconSvgSpec } from './icon.js';
+export { iconColor, iconSvgSpec } from './icon.js';
 export { vectorToSvg, type SvgDropped, type SvgExport } from './svg.js';
 export { ignoredStylesForUpdates, type IgnoredStyle, type IgnoredStyleReason, type UpdatePatchLike } from './ignored-styles.js';
 export { IDENTITY, PathDataError, arcToCubics, flattenArcs, isIdentity, multiply, parsePath, pathBounds, serializePath, transformPath, type Matrix, type PathSeg } from './path-data.js';
@@ -133,16 +133,25 @@ export {
   type TrackValue,
 } from './css-reverse.js';
 export { measureBoard, type BoardMeasure, type NodeBounds, type TextMeasure } from './measure.js';
+export { PART_ATTR, type MotionNeeds, type MotionPart } from './animation-css.js';
+export { startMotion, type MotionOptions, type MotionSpec } from './motion-driver.js';
 export {
+  animationNeeds,
   animationPosterTime,
   compileAnimationCss,
   evaluateAnimation,
   evaluateAnimations,
+  DEFAULT_PAGE_RANGE,
+  DEFAULT_VIEW_RANGE,
   hasInViewAnimations,
+  motionSpecs,
   resolveAnimation,
+  usesRichMotion,
   type AnimationCompileMode,
   type AnimationCompileOptions,
   type AnimationIndexEntry,
+  type AnimationPose,
+  type AnimationWarning,
   type CompiledAnimations,
   type PresetTable,
   type ResolvedAnimation,
@@ -209,11 +218,11 @@ export function mountBoard(
   doc: LakarDocument,
   boardId: string,
   root: HTMLElement,
-  opts: { assetBase?: string; icons?: readonly IconGlyph[]; presets?: PresetTable; animationMode?: AnimationCompileMode; animationTimeMs?: number; prototypeAnimations?: boolean } = {},
+  opts: { assetBase?: string; icons?: readonly IconGlyph[]; presets?: PresetTable; animationMode?: AnimationCompileMode; animationTimeMs?: number; prototypeAnimations?: boolean; posterWhenReduced?: boolean } = {},
 ): HTMLElement {
   const target = findTarget(doc, boardId);
   if (!target) throw new Error(`board ${boardId} tidak ada`);
-  return mountTarget(target, root, { assetBase: opts.assetBase ?? DEFAULT_ASSET_BASE, icons: glyphMap(opts.icons, doc.icons), keyframes: doc.keyframes ?? {}, ...(opts.presets ? { presets: opts.presets } : {}), ...(opts.animationMode ? { animationMode: opts.animationMode } : {}), ...(opts.animationTimeMs !== undefined ? { animationTimeMs: opts.animationTimeMs } : {}), ...(opts.prototypeAnimations !== undefined ? { prototypeAnimations: opts.prototypeAnimations } : {}) });
+  return mountTarget(target, root, { assetBase: opts.assetBase ?? DEFAULT_ASSET_BASE, icons: glyphMap(opts.icons, doc.icons), keyframes: doc.keyframes ?? {}, ...(opts.presets ? { presets: opts.presets } : {}), ...(opts.animationMode ? { animationMode: opts.animationMode } : {}), ...(opts.animationTimeMs !== undefined ? { animationTimeMs: opts.animationTimeMs } : {}), ...(opts.prototypeAnimations !== undefined ? { prototypeAnimations: opts.prototypeAnimations } : {}), ...(opts.posterWhenReduced ? { posterWhenReduced: true } : {}) });
 }
 
 const describe = (r: FontRequest) => `${r.family} ${r.weight} ${r.style}`;

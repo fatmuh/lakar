@@ -209,3 +209,98 @@ describe('AnimationSection — custom keyframes', () => {
     expect(onCommit).not.toHaveBeenCalled();
   });
 });
+
+describe('AnimationSection — v26 motion', () => {
+  const last = (onCommit: ReturnType<typeof section>) => onCommit.mock.calls.at(-1)![0];
+  const open = (animation: LayerAnimation) => {
+    const onCommit = section([target('a', [animation])]);
+    fireEvent.click(screen.getByRole('button', { expanded: false, name: /·|On scroll|Follow cursor/ }));
+    return onCommit;
+  };
+  const type = (label: string, value: string) => {
+    const input = screen.getByLabelText(label);
+    fireEvent.change(input, { target: { value } });
+    fireEvent.blur(input);
+  };
+  const saved = async (onCommit: ReturnType<typeof section>, animation: LayerAnimation) => {
+    await waitFor(() => expect(onCommit).toHaveBeenCalled());
+    expect(last(onCommit)).toEqual([{ op: 'update', id: 'a', patch: { animations: [animation] } }]);
+  };
+
+  it('"Follow cursor" starts with an axis, and leaving a trigger clears its settings', async () => {
+    const hover: LayerAnimation = { ...fade, trigger: 'hover', revert: true, hoverUp: 1 };
+    const onCommit = open(hover);
+    pickOption(screen.getByLabelText('Trigger'), 'pointer');
+    await saved(onCommit, { ...fade, trigger: 'pointer', pointer: { axis: 'x' } });
+  });
+
+  it('hover: "Return smoothly" and hovering the parent', async () => {
+    const onCommit = open({ ...fade, trigger: 'hover' });
+    fireEvent.click(screen.getByRole('switch', { name: 'Return smoothly' }));
+    await saved(onCommit, { ...fade, trigger: 'hover', revert: true });
+  });
+
+  it('hover: the layer can answer to an ancestor', async () => {
+    const onCommit = open({ ...fade, trigger: 'hover' });
+    expect(selectValue(screen.getByLabelText('Hover over'))).toBe('0');
+    pickOption(screen.getByLabelText('Hover over'), '2');
+    await saved(onCommit, { ...fade, trigger: 'hover', hoverUp: 2 });
+  });
+
+  it('scroll: percentages on screen, no clock fields, and a new source drops the range', async () => {
+    const onCommit = open({ presetId: 'fade', trigger: 'scroll', scroll: { range: [0, 0.5], smoothMs: 200 } });
+    expect(screen.queryByLabelText('Duration')).toBeNull();
+    expect(screen.getByLabelText('End %')).toHaveValue('50');
+    type('End %', '75');
+    await saved(onCommit, { presetId: 'fade', trigger: 'scroll', scroll: { range: [0, 0.75], smoothMs: 200 } });
+  });
+
+  it('scroll: by page', async () => {
+    const onCommit = open({ presetId: 'fade', trigger: 'scroll', scroll: { range: [0, 0.5], smoothMs: 200 } });
+    pickOption(screen.getByLabelText('Scroll by'), 'page');
+    await saved(onCommit, { presetId: 'fade', trigger: 'scroll', scroll: { source: 'page', smoothMs: 200 } });
+  });
+
+  it('combines with other animations and turns around a chosen pivot', async () => {
+    const onCommit = open(fade);
+    type('Pivot X', '0');
+    await saved(onCommit, { ...fade, origin: [0, { pct: 0.5 }] });
+    onCommit.mockClear();
+  });
+
+  const steps = { steps: [{ offset: 0, props: { blur: 8 } }, { offset: 1, props: { blur: 0, fill: '#FF0000' } }] };
+  const editor = () => {
+    const onCommit = section([target('a')], doc({ keyframes: { glow: steps } } as never));
+    fireEvent.click(screen.getByRole('button', { name: /Custom keyframes/ }));
+    fireEvent.click(screen.getByRole('button', { name: /^glow/ }));
+    return onCommit;
+  };
+  const wrote = async (onCommit: ReturnType<typeof section>, next: unknown[]) => {
+    await waitFor(() => expect(onCommit).toHaveBeenCalled());
+    expect(last(onCommit)).toEqual([{ op: 'setKeyframes', keyframes: { glow: { steps: next } } }]);
+  };
+
+  it('a step shows the properties it has; one can be added with the value of the nearest step', async () => {
+    const onCommit = editor();
+    expect(screen.getAllByLabelText('Blur').map((i) => (i as HTMLInputElement).value)).toEqual(['8', '0']);
+    expect(screen.getAllByLabelText('Fill color')).toHaveLength(1);
+    pickOption(screen.getByLabelText('Add property to step 1'), 'fill');
+    await wrote(onCommit, [{ offset: 0, props: { blur: 8, fill: '#FF0000' } }, steps.steps[1]]);
+  });
+
+  it('clearing a field removes the property, and a wrong value explains itself', async () => {
+    const onCommit = editor();
+    type('Fill color', 'red-ish');
+    expect(screen.getByRole('alert')).toHaveTextContent('Fill color must be a hex color');
+    expect(onCommit).not.toHaveBeenCalled();
+    type('Fill color', '');
+    await wrote(onCommit, [steps.steps[0], { offset: 1, props: { blur: 0 } }]);
+  });
+
+  it('every step but the last has its own easing', async () => {
+    const onCommit = editor();
+    expect(screen.getAllByLabelText('Easing to next')).toHaveLength(1);
+    pickOption(screen.getByLabelText('Easing to next'), 'easeInBack');
+    await wrote(onCommit, [{ ...steps.steps[0], easing: 'easeInBack' }, steps.steps[1]]);
+  });
+});
