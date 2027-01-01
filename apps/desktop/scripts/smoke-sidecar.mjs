@@ -132,7 +132,10 @@ try {
   const renderOptional = process.env.LAKAR_SMOKE_REQUIRE_RENDER === '0';
   let warming = false;
   let pool;
-  const poolDeadline = Date.now() + 60_000;
+  // `auto` mencoba Chrome, Edge, lalu Chromium sistem, masing-masing sampai batas waktunya sendiri: runner yang lambat
+  // bisa menghabiskan lebih dari semenit sebelum browser yang berhasil mulai membuka halaman.
+  const poolWaitS = renderOptional ? 60 : 180;
+  const poolDeadline = Date.now() + poolWaitS * 1000;
   for (;;) {
     pool = (await (await fetch(`${url}/status`)).json()).data.pool;
     if (!pool || (pool.size > 0 && pool.ready === pool.size) || pool.lastError) break;
@@ -141,7 +144,7 @@ try {
       log('pool render belum hangat dalam 60 s; dilewati karena LAKAR_SMOKE_REQUIRE_RENDER=0');
       break;
     }
-    assert(Date.now() < poolDeadline, `pool render tidak selesai hangat dalam 60 s: ${JSON.stringify(pool)}`);
+    assert(Date.now() < poolDeadline, `pool render tidak selesai hangat dalam ${poolWaitS} s: ${JSON.stringify(pool)}\n${output}`);
     await new Promise((r) => setTimeout(r, 500));
   }
   log(`pool render: ${pool ? `${pool.ready}/${pool.size}${pool.browserVersion ? ` (browser ${pool.browserVersion})` : ''}${pool.lastError ? ` (${pool.lastError})` : ''}` : 'tidak ada'}`);

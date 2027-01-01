@@ -11,7 +11,7 @@ import { DEFAULT_SYNC_SERVER, appDeepLink, parseJoinInput, teamTokenOf, webJoinL
 import { Modal } from './NewFileDialog';
 import { keepPendingInvite } from './pendingInvite';
 import { inviteRoleText, useTeamInvite } from './Teams';
-import { refreshTeams, teamErrorText } from './teams';
+import { refreshTeams, teamErrorText } from './teamList';
 
 /** Nilai awal kolom dari prefill deep link/hash: link web bila server-nya hosted, selain itu deep link. */
 function initialLink(server: string, token: string, title?: string): string {
