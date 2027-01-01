@@ -1,7 +1,7 @@
 [package]
 name = "lakar-desktop"
 version = "0.1.0"
-description = "Lakar desktop: viewer + daemon lakard lokal"
+description = "Lakar desktop: viewer + local lakard daemon"
 edition = "2021"
 rust-version = "1.77.2"
 publish = false

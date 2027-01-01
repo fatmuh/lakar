@@ -1,16 +1,16 @@
-// Gabungkan `*.sig` hasil matrix build release.yml menjadi `latest.json` untuk endpoint statis
-// tauri-plugin-updater (plugin.updater.endpoints di tauri.conf.json → GitHub Release "latest").
-// Pemetaan platform mengikuti artefak updater Tauri: NSIS `-setup.exe` di atas msi di Windows,
-// `.app.tar.gz` per arsitektur di macOS, dan `.AppImage` (bukan .deb) di Linux. `.sig` lain
-// (mis. `*.msi.sig`, `*.deb.sig`) sengaja diabaikan: tetap diunggah ke Release, tidak masuk latest.json.
-// Pakai: node make-latest-json.mjs --dir <dir-sig> --version <x.y.z> --tag <v*> --repo <owner/name>
+// Merge the `*.sig` files from the release.yml build matrix into `latest.json` for the static endpoint of
+// tauri-plugin-updater (plugin.updater.endpoints in tauri.conf.json → GitHub Release "latest").
+// The platform mapping follows Tauri's updater artifacts: NSIS `-setup.exe` over msi on Windows,
+// one `.app.tar.gz` per architecture on macOS, and `.AppImage` (not .deb) on Linux. Other `.sig` files
+// (e.g. `*.msi.sig`, `*.deb.sig`) are ignored on purpose: still uploaded to the Release, but not in latest.json.
+// Usage: node make-latest-json.mjs --dir <sig-dir> --version <x.y.z> --tag <v*> --repo <owner/name>
 //        [--notes-file <file>] [--out <file>]   (default --out: <dir>/latest.json)
-// Gagal bila tidak ada `.sig` sama sekali, atau platform yang diharapkan tidak lengkap/duplikat.
+// Fails when there is no `.sig` at all, or when an expected platform is missing or duplicated.
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import process from 'node:process';
 
-/** sufiks `.sig` → platform Tauri; url memakai nama artefak (nama sig tanpa `.sig`). */
+/** `.sig` suffix → Tauri platform; the url uses the artifact name (the sig name without `.sig`). */
 const PLATFORMS = [
   { suffix: '_x64-setup.exe.sig', platform: 'windows-x86_64' },
   { suffix: '_x64.app.tar.gz.sig', platform: 'darwin-x86_64' },
@@ -19,19 +19,19 @@ const PLATFORMS = [
 ];
 
 function usage() {
-  return 'pakai: make-latest-json.mjs --dir <dir> --version <x.y.z> --tag <tag> --repo <owner/repo> [--notes-file <file>] [--out <file>]';
+  return 'usage: make-latest-json.mjs --dir <dir> --version <x.y.z> --tag <tag> --repo <owner/repo> [--notes-file <file>] [--out <file>]';
 }
 
 function parseArgs(argv) {
   const args = {};
   for (let i = 0; i < argv.length; i += 2) {
     const key = argv[i];
-    if (!key.startsWith('--')) fail(`argumen tak dikenal: ${key}`);
+    if (!key.startsWith('--')) fail(`unknown argument: ${key}`);
     args[key.slice(2)] = argv[i + 1];
-    if (args[key.slice(2)] === undefined) fail(`argumen ${key} butuh nilai`);
+    if (args[key.slice(2)] === undefined) fail(`argument ${key} needs a value`);
   }
   for (const k of ['dir', 'version', 'tag', 'repo']) {
-    if (!args[k]) fail(`argumen --${k} wajib. ${usage()}`);
+    if (!args[k]) fail(`argument --${k} is required. ${usage()}`);
   }
   return args;
 }
@@ -47,7 +47,7 @@ let files;
 try {
   files = readdirSync(args.dir);
 } catch (e) {
-  fail(`direktori tidak bisa dibaca: ${args.dir} (${e.message})`);
+  fail(`cannot read directory: ${args.dir} (${e.message})`);
 }
 
 const platforms = {};
@@ -58,24 +58,24 @@ for (const { suffix, platform } of PLATFORMS) {
     missing.push(`${platform} (*${suffix})`);
     continue;
   }
-  if (matches.length > 1) fail(`lebih dari satu sig untuk ${platform}: ${matches.join(', ')}`);
+  if (matches.length > 1) fail(`more than one sig for ${platform}: ${matches.join(', ')}`);
   const sigFile = matches[0];
   const signature = readFileSync(join(args.dir, sigFile), 'utf8').trim();
-  if (!signature) fail(`sig kosong: ${sigFile}`);
+  if (!signature) fail(`empty sig: ${sigFile}`);
   platforms[platform] = {
     signature,
     url: `https://github.com/${args.repo}/releases/download/${args.tag}/${sigFile.slice(0, -'.sig'.length)}`,
   };
 }
-if (missing.length === PLATFORMS.length) fail(`tidak ada .sig artefak updater di ${args.dir} (sig non-platform seperti .msi.sig/.deb.sig tidak dihitung)`);
-if (missing.length > 0) fail(`platform updater tidak lengkap: ${missing.join('; ')}`);
+if (missing.length === PLATFORMS.length) fail(`no updater artifact .sig files in ${args.dir} (non-platform sigs such as .msi.sig/.deb.sig do not count)`);
+if (missing.length > 0) fail(`missing updater platforms: ${missing.join('; ')}`);
 
 let notes;
 if (args['notes-file']) {
   try {
     notes = readFileSync(args['notes-file'], 'utf8').trim();
   } catch (e) {
-    fail(`--notes-file tidak bisa dibaca: ${args['notes-file']} (${e.message})`);
+    fail(`cannot read --notes-file: ${args['notes-file']} (${e.message})`);
   }
 }
 
@@ -89,4 +89,4 @@ const latest = {
 const out = args.out ?? join(args.dir, 'latest.json');
 mkdirSync(dirname(out), { recursive: true });
 writeFileSync(out, `${JSON.stringify(latest, null, 2)}\n`);
-console.log(`latest.json → ${out} (${Object.keys(platforms).length} platform)`);
+console.log(`latest.json → ${out} (${Object.keys(platforms).length} platforms)`);

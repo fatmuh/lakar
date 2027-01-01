@@ -1,34 +1,34 @@
-// Deep link `lakar://join?server=<origin>&token=<token>`: halaman web (mis. https://app.lakar.dev) menyerahkan
-// undangan room ke aplikasi desktop. Aplikasi hanya membuka dialog Join viewer (`/app/#/join?…`) yang sudah
-// terisi; pengguna tetap menekan Join sendiri. Situs jahat tidak bisa membuat aplikasi tersambung diam-diam.
+// Deep link `lakar://join?server=<origin>&token=<token>`: a web page (e.g. https://app.lakar.dev) hands a room
+// invite to the desktop app. The app only opens the viewer's Join dialog (`/app/#/join?…`) already filled in;
+// the user still presses Join. A malicious site cannot make the app connect silently.
 //
-// Modul ini murni (tanpa AppHandle) agar parser dan antrean bisa diuji `cargo test` tanpa jendela.
+// This module is pure (no AppHandle) so the parser and the queue can be tested with `cargo test` without a window.
 
 use tauri::Url;
 
-/// Skema URL yang didaftarkan (`plugins.deep-link.desktop.schemes` di tauri.conf.json).
+/// Registered URL scheme (`plugins.deep-link.desktop.schemes` in tauri.conf.json).
 pub const SCHEME: &str = "lakar";
-/// Batas panjang deep link mentah; undangan sah jauh lebih pendek.
+/// Length limit for a raw deep link; a valid invite is much shorter.
 const MAX_LINK_LEN: usize = 4096;
-/// Batas panjang origin server.
+/// Length limit for the server origin.
 const MAX_SERVER_LEN: usize = 2048;
-/// Batas panjang token room.
+/// Length limit for the room token.
 const MAX_TOKEN_LEN: usize = 200;
-/// Batas panjang nama file (karakter) dari parameter `name`.
+/// Length limit (characters) for the file name in the `name` parameter.
 const MAX_NAME_CHARS: usize = 120;
 
-/// Undangan room yang lolos validasi.
+/// A room invite that passed validation.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct JoinLink {
-    /// Origin server ternormalisasi (`wss://host[:port]`), tanpa path, query, atau userinfo.
+    /// Normalized server origin (`wss://host[:port]`), without path, query, or userinfo.
     pub server: String,
-    /// Token capability room (`[A-Za-z0-9_-]{1,200}`).
+    /// Room capability token (`[A-Za-z0-9_-]{1,200}`).
     pub token: String,
-    /// Nama file (kosmetik, dari link web `/r/<nama>`) untuk judul room di aplikasi. Tidak valid → diabaikan.
+    /// File name (cosmetic, from the web link `/r/<name>`) for the room title in the app. Invalid → ignored.
     pub name: Option<String>,
 }
 
-/// Alasan deep link ditolak. Sengaja tanpa isi URL: token adalah capability dan tidak boleh masuk log.
+/// Why a deep link was rejected. Deliberately without the URL: the token is a capability and must not reach the log.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Reject {
     TooLong,
@@ -46,23 +46,23 @@ pub enum Reject {
 impl std::fmt::Display for Reject {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         let text = match self {
-            Reject::TooLong => "terlalu panjang",
-            Reject::NotUrl => "bukan URL",
-            Reject::WrongScheme => "skema bukan lakar",
-            Reject::WrongTarget => "target bukan join",
-            Reject::UnexpectedPart => "ada userinfo, port, atau fragment",
-            Reject::MissingServer => "parameter server kosong atau tidak ada",
-            Reject::MissingToken => "parameter token kosong atau tidak ada",
-            Reject::DuplicateParam => "parameter server/token ganda",
-            Reject::BadServer => "server bukan origin ws/wss/http/https",
-            Reject::BadToken => "token berisi karakter tidak sah atau terlalu panjang",
+            Reject::TooLong => "too long",
+            Reject::NotUrl => "not a URL",
+            Reject::WrongScheme => "the scheme is not lakar",
+            Reject::WrongTarget => "the target is not join",
+            Reject::UnexpectedPart => "it has userinfo, a port, or a fragment",
+            Reject::MissingServer => "the server parameter is empty or missing",
+            Reject::MissingToken => "the token parameter is empty or missing",
+            Reject::DuplicateParam => "duplicate server/token parameter",
+            Reject::BadServer => "the server is not a ws/wss/http/https origin",
+            Reject::BadToken => "the token has invalid characters or is too long",
         };
         f.write_str(text)
     }
 }
 
-/// Validasi ketat `lakar://join?server=…&token=…`. Bentuk `lakar://join/?…` dan `lakar:join?…` juga diterima
-/// (beberapa browser/OS menambah atau membuang `//` dan `/`). Parameter lain diabaikan.
+/// Strict validation of `lakar://join?server=…&token=…`. The forms `lakar://join/?…` and `lakar:join?…` are accepted too
+/// (some browsers/OSes add or drop `//` and `/`). Other parameters are ignored.
 pub fn parse_join_link(raw: &str) -> Result<JoinLink, Reject> {
     if raw.len() > MAX_LINK_LEN {
         return Err(Reject::TooLong);
@@ -71,7 +71,7 @@ pub fn parse_join_link(raw: &str) -> Result<JoinLink, Reject> {
     if url.scheme() != SCHEME {
         return Err(Reject::WrongScheme);
     }
-    // `lakar://join` → host `join`; `lakar:join` / `lakar:///join` → tanpa host, path `join`.
+    // `lakar://join` → host `join`; `lakar:join` / `lakar:///join` → no host, path `join`.
     let target = match url.host_str().filter(|h| !h.is_empty()) {
         Some(host) if url.path().is_empty() || url.path() == "/" => host,
         Some(_) => return Err(Reject::WrongTarget),
@@ -89,7 +89,7 @@ pub fn parse_join_link(raw: &str) -> Result<JoinLink, Reject> {
             "server" => &mut server,
             "token" => &mut token,
             "name" => {
-                // Opsional dan kosmetik: nama ganda/tidak valid tidak menolak undangan.
+                // Optional and cosmetic: a duplicate/invalid name does not reject the invite.
                 if name.is_none() {
                     name = parse_name(&value);
                 }
@@ -106,14 +106,14 @@ pub fn parse_join_link(raw: &str) -> Result<JoinLink, Reject> {
     Ok(JoinLink { server: parse_server(&server)?, token: parse_token(token)?, name })
 }
 
-/// Nama file kosmetik: dipangkas, tanpa karakter kontrol, maksimal `MAX_NAME_CHARS`; kosong → None.
+/// Cosmetic file name: trimmed, no control characters, at most `MAX_NAME_CHARS`; empty → None.
 fn parse_name(raw: &str) -> Option<String> {
     let clean: String = raw.trim().chars().filter(|c| !c.is_control()).take(MAX_NAME_CHARS).collect();
     let clean = clean.trim().to_string();
     (!clean.is_empty()).then_some(clean)
 }
 
-/// Origin server sync: ws/wss/http/https, tanpa userinfo, path selain `/`, query, atau fragment.
+/// Sync server origin: ws/wss/http/https, without userinfo, a path other than `/`, query, or fragment.
 fn parse_server(raw: &str) -> Result<String, Reject> {
     if raw.len() > MAX_SERVER_LEN {
         return Err(Reject::BadServer);
@@ -129,7 +129,7 @@ fn parse_server(raw: &str) -> Result<String, Reject> {
     if !allowed || !clean {
         return Err(Reject::BadServer);
     }
-    // Serialisasi origin: host huruf kecil/punycode, port bawaan dibuang, tanpa `/` di akhir.
+    // Serialize the origin: lowercase/punycode host, default port dropped, no trailing `/`.
     Ok(url.origin().ascii_serialization())
 }
 
@@ -142,7 +142,7 @@ fn parse_token(token: String) -> Result<String, Reject> {
     }
 }
 
-/// Percent-encoding komponen URL (setara `encodeURIComponent` minus `!'()*`): hanya unreserved RFC 3986 dibiarkan.
+/// Percent-encode a URL component (like `encodeURIComponent` minus `!'()*`): only RFC 3986 unreserved characters stay.
 fn encode_component(value: &str) -> String {
     let mut out = String::with_capacity(value.len());
     for b in value.bytes() {
@@ -155,7 +155,7 @@ fn encode_component(value: &str) -> String {
     out
 }
 
-/// URL viewer untuk undangan: `<daemon>/app/#/join?server=<enc>&token=<enc>[&name=<enc>]` (route `join` viewer, files.ts).
+/// Viewer URL for an invite: `<daemon>/app/#/join?server=<enc>&token=<enc>[&name=<enc>]` (the viewer's `join` route, files.ts).
 pub fn join_url(daemon_base: &str, link: &JoinLink) -> String {
     let name = link.name.as_deref().map(|n| format!("&name={}", encode_component(n))).unwrap_or_default();
     format!(
@@ -165,7 +165,7 @@ pub fn join_url(daemon_base: &str, link: &JoinLink) -> String {
     )
 }
 
-/// Halaman viewer lakard generasi ini (`http://127.0.0.1:<port>/app/…`), bukan layar mulai atau port lama.
+/// A viewer page of this lakard generation (`http://127.0.0.1:<port>/app/…`), not the start screen or an old port.
 pub fn is_viewer_url(url: &Url, port: u16) -> bool {
     port != 0
         && url.scheme() == "http"
@@ -174,17 +174,17 @@ pub fn is_viewer_url(url: &Url, port: u16) -> bool {
         && url.path().starts_with("/app/")
 }
 
-/// Antrean undangan untuk jendela utama. Undangan yang datang saat jendela belum menampilkan viewer (cold start,
-/// lakard masih start/gagal, restart) disimpan dan dibuka begitu viewer selesai dimuat; yang terbaru menang.
+/// Invite queue for the main window. An invite that arrives while the window is not showing the viewer yet (cold start,
+/// lakard still starting/failed, restart) is kept and opened once the viewer has loaded; the newest one wins.
 #[derive(Debug, Default)]
 pub struct JoinQueue {
     pending: Option<JoinLink>,
-    /// Jendela sedang menampilkan (atau memuat) viewer lakard.
+    /// The window is showing (or loading) the lakard viewer.
     on_viewer: bool,
 }
 
 impl JoinQueue {
-    /// Undangan baru. `Some` = navigasikan sekarang (viewer sudah tampil dan lakard siap), `None` = diantrekan.
+    /// New invite. `Some` = navigate now (the viewer is showing and lakard is ready), `None` = queued.
     pub fn offer(&mut self, link: JoinLink, daemon_usable: bool) -> Option<JoinLink> {
         if self.on_viewer && daemon_usable {
             self.pending = None;
@@ -194,7 +194,7 @@ impl JoinQueue {
         None
     }
 
-    /// Event muat halaman jendela utama. `Some` = undangan yang tertunda, navigasikan sekarang.
+    /// Page load event of the main window. `Some` = a pending invite, navigate now.
     pub fn page_load(&mut self, url: &Url, finished: bool, port: u16) -> Option<JoinLink> {
         self.on_viewer = is_viewer_url(url, port);
         if self.on_viewer && finished {
@@ -219,13 +219,13 @@ mod tests {
     fn accepts_valid_invite() {
         let want = JoinLink { server: "wss://sync.lakar.dev".into(), token: TOKEN.into(), name: None };
         assert_eq!(parse_join_link(&link("wss://sync.lakar.dev")), Ok(want.clone()));
-        // Server tidak di-encode, `/` di akhir server, `/` setelah host, bentuk tanpa `//`, skema huruf besar.
+        // Unencoded server, trailing `/` on the server, `/` after the host, the form without `//`, uppercase scheme.
         assert_eq!(parse_join_link(&format!("lakar://join?server=wss://sync.lakar.dev/&token={TOKEN}")), Ok(want.clone()));
         assert_eq!(parse_join_link(&format!("lakar://join/?token={TOKEN}&server=wss%3A%2F%2Fsync.lakar.dev")), Ok(want.clone()));
         assert_eq!(parse_join_link(&format!("lakar:join?server=wss://sync.lakar.dev&token={TOKEN}")), Ok(want.clone()));
         assert_eq!(parse_join_link(&format!("lakar:///join?server=wss://sync.lakar.dev&token={TOKEN}")), Ok(want.clone()));
         assert_eq!(parse_join_link(&format!("LAKAR://join?server=wss://sync.lakar.dev&token={TOKEN}&v=1")), Ok(want));
-        // Port non-bawaan dipertahankan, port bawaan dibuang; http(s) dan ws juga sah.
+        // A non-default port is kept, a default port is dropped; http(s) and ws are valid too.
         assert_eq!(parse_join_link(&link("ws://127.0.0.1:8787")).unwrap().server, "ws://127.0.0.1:8787");
         assert_eq!(parse_join_link(&link("https://Sync.Lakar.dev:443")).unwrap().server, "https://sync.lakar.dev");
         assert_eq!(parse_join_link(&link("http://[::1]:9000")).unwrap().server, "http://[::1]:9000");
@@ -334,7 +334,7 @@ mod tests {
             join_url("http://127.0.0.1:7466", &named),
             format!("http://127.0.0.1:7466/app/#/join?server=wss%3A%2F%2Fsync.lakar.dev%3A8443&token={TOKEN}&name=Rimbun%20Kopi%20%26%20Co")
         );
-        // Hasilnya bisa diurai kembali (URLSearchParams viewer) ke nilai yang sama.
+        // The result parses back (the viewer's URLSearchParams) to the same values.
         let url = Url::parse(&join_url("http://127.0.0.1:7466", &link).replacen("#/join", "join", 1)).unwrap();
         let pairs: Vec<(String, String)> = url.query_pairs().map(|(k, v)| (k.into_owned(), v.into_owned())).collect();
         assert_eq!(pairs, vec![("server".into(), link.server.clone()), ("token".into(), link.token.clone())]);
@@ -358,17 +358,17 @@ mod tests {
         let a = JoinLink { server: "wss://a.dev".into(), token: "a".into(), name: None };
         let b = JoinLink { server: "wss://b.dev".into(), token: "b".into(), name: None };
         let mut q = JoinQueue::default();
-        // Cold start: layar mulai tampil → antre; undangan terbaru menang.
+        // Cold start: the start screen is showing → queue; the newest invite wins.
         assert_eq!(q.page_load(&u("tauri://localhost/index.html"), true, 0), None);
         assert_eq!(q.offer(a, false), None);
         assert_eq!(q.offer(b.clone(), true), None);
-        // Viewer mulai dimuat: tunggu selesai, lalu buka sekali.
+        // The viewer starts loading: wait until it is done, then open once.
         assert_eq!(q.page_load(&u("http://127.0.0.1:7466/app/"), false, 7466), None);
         assert_eq!(q.page_load(&u("http://127.0.0.1:7466/app/"), true, 7466), Some(b.clone()));
         assert_eq!(q.page_load(&u("http://127.0.0.1:7466/app/#/join"), true, 7466), None);
-        // Viewer tampil + lakard siap → langsung.
+        // Viewer showing + lakard ready → right away.
         assert_eq!(q.offer(b.clone(), true), Some(b.clone()));
-        // Viewer tampil tetapi lakard berhenti → antre sampai viewer dimuat lagi (port bisa berubah).
+        // Viewer showing but lakard stopped → queue until the viewer loads again (the port may change).
         assert_eq!(q.offer(b.clone(), false), None);
         assert_eq!(q.page_load(&u("tauri://localhost/index.html"), true, 7466), None);
         assert_eq!(q.offer(b.clone(), true), None);

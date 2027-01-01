@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<!-- Hardened runtime (hanya berlaku saat ditandatangani): runtime Node sidecar butuh JIT V8. -->
+<!-- Hardened runtime (only applies when signed): the sidecar Node runtime needs the V8 JIT. -->
 <plist version="1.0">
 <dict>
   <key>com.apple.security.cs.allow-jit</key>

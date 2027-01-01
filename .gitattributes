@@ -1,2 +1,2 @@
-# Golden codegen (tests/codegen.test.ts) dibandingkan byte-per-byte: selalu LF di semua OS.
+# Codegen goldens (tests/codegen.test.ts) are compared byte for byte: always LF on every OS.
 tests/fixtures/codegen/*.txt text eol=lf

@@ -1,16 +1,16 @@
 name: Release desktop
 
-# Tag v* → bangun installer tiga OS dan unggah ke GitHub Release.
-# workflow_dispatch → bangun saja; installer tersedia sebagai artefak run (tanpa rilis).
+# Tag v* → build the installers for three OSes and upload them to a GitHub Release.
+# workflow_dispatch → build only; the installers are available as run artifacts (no release).
 on:
   push:
     tags: ['v*']
   workflow_dispatch:
   workflow_call:
     inputs:
-      # Dipanggil nightly.yml: build dev tip dan terbitkan rilis pra-rilis `nightly-<ts>`
-      # baru tiap malam (immutable releases aktif — tag bergulir mustahil; feed updater
-      # nightly ada di branch `nightly-feed`, pointer `latest` stabil tidak terpengaruh).
+      # Called by nightly.yml: build the dev tip and publish a new `nightly-<ts>` pre-release
+      # every night (immutable releases are on, so a rolling tag is impossible; the nightly updater
+      # feed lives on the `nightly-feed` branch and the stable `latest` pointer is not affected).
       nightly:
         type: boolean
         default: false
@@ -19,15 +19,15 @@ concurrency:
   group: release-${{ github.ref }}
   cancel-in-progress: false
 
-# Sengaja TANPA blok `permissions` top-level: di workflow terpanggil (reusable), workflow-level
-# read akan membatasi job-level write (permissions dihitung workflow dulu baru job, dan rantai
-# caller hanya bisa menurunkan) — publish release gagal 403. Job yang butuh akses menyatakan sendiri.
+# There is deliberately NO top-level `permissions` block: in a called (reusable) workflow, a workflow-level
+# read would cap the job-level write (permissions are resolved for the workflow first, then the job, and the
+# caller chain can only lower them), so publishing the release fails with 403. Jobs that need access declare it.
 
 jobs:
-  # Versi nightly dan SHA tip `dev` dihitung SEKALI di sini (<stable tertinggi +1 patch>-nightly.<UTC YYYYMMDDHHmm>),
-  # lalu dipakai bersama oleh build (LAKAR_APP_VERSION), latest-json, dan publish. Output kosong untuk
-  # non-nightly. Tag diambil dari remote; checkout job ini dipin ke SHA yang sama supaya script versi
-  # berasal dari commit dev yang dibangun.
+  # The nightly version and the SHA of the `dev` tip are computed ONCE here (<highest stable +1 patch>-nightly.<UTC YYYYMMDDHHmm>),
+  # then shared by the build (LAKAR_APP_VERSION), latest-json, and publish. The outputs are empty for
+  # non-nightly runs. Tags are read from the remote; this job's checkout is pinned to the same SHA so the
+  # version script comes from the dev commit being built.
   meta:
     name: nightly version
     runs-on: ubuntu-latest
@@ -60,7 +60,7 @@ jobs:
             | awk '{print $2}' | sed 's|refs/tags/||' > "$RUNNER_TEMP/tags.txt"
           version="$(node apps/desktop/scripts/nightly-version.mjs --tags "$RUNNER_TEMP/tags.txt" --now "$(date -u +%Y-%m-%dT%H:%M:%SZ)")"
           echo "version=$version" >> "$GITHUB_OUTPUT"
-          # Rilis immutable tak boleh pakai tag bergulir — tiap build dapat tag unik `nightly-<ts>`.
+          # Immutable releases cannot use a rolling tag, so each build gets a unique `nightly-<ts>` tag.
           echo "nightly_tag=nightly-${version##*-nightly.}" >> "$GITHUB_OUTPUT"
           echo "Nightly version: $version"
 
@@ -77,8 +77,8 @@ jobs:
             os: windows-latest
             target: x86_64-pc-windows-msvc
             bundles: nsis,msi
-            # MSI menolak pra-rilis non-numerik (0.1.9-nightly.…); nightly Windows hanya NSIS —
-            # installer yang memang dipakai updater (-setup.exe). MSI tetap ada untuk stable.
+            # MSI rejects non-numeric pre-releases (0.1.9-nightly.…), so nightly Windows is NSIS only,
+            # which is the installer the updater uses anyway (-setup.exe). Stable still ships the MSI.
             nightly_bundles: nsis
           - name: macos-arm64
             os: macos-latest
@@ -88,7 +88,7 @@ jobs:
             os: macos-latest
             target: x86_64-apple-darwin
             bundles: app,dmg
-            # Node x64 di Rosetta pada runner arm64: peluncuran Chrome timeout, jadi syarat render dilewati.
+            # x64 Node under Rosetta on an arm64 runner: launching Chrome times out, so the render requirement is skipped.
             skip_render_check: true
           - name: linux-x64
             os: ubuntu-latest
@@ -98,7 +98,7 @@ jobs:
       run:
         shell: bash
     env:
-      # Signing opsional: hanya aktif bila secret ada (lihat apps/desktop/README.md).
+      # Signing is optional: it is on only when the secrets exist (see apps/desktop/README.md).
       HAS_APPLE_CERT: ${{ secrets.APPLE_CERTIFICATE != '' }}
       HAS_WINDOWS_CERT: ${{ secrets.WINDOWS_CERTIFICATE != '' }}
       HAS_UPDATER_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY != '' }}
@@ -138,10 +138,10 @@ jobs:
       - name: Prepare sidecar (lakard + Node runtime)
         run: node apps/desktop/scripts/prepare-sidecar.mjs --target ${{ matrix.target }}
 
-      # Jalankan daemon + MCP hasil bundel persis seperti aplikasi (macOS x64 lewat Rosetta di runner arm64).
+      # Run the bundled daemon + MCP exactly as the app does (macOS x64 through Rosetta on an arm64 runner).
       - name: Smoke-test sidecar
         env:
-          # Runner GitHub punya Google Chrome: pool render wajib siap lewat browser sistem (kecuali lintas arsitektur).
+          # GitHub runners have Google Chrome: the render pool must become ready with the system browser (except cross-arch).
           LAKAR_SMOKE_REQUIRE_RENDER: ${{ matrix.skip_render_check && '0' || '1' }}
         run: node apps/desktop/scripts/smoke-sidecar.mjs --target ${{ matrix.target }}
 
@@ -149,13 +149,13 @@ jobs:
         if: startsWith(github.ref, 'refs/tags/v')
         run: |
           version="${GITHUB_REF_NAME#v}"
-          # MSI hanya menerima x.y.z numerik; tag pra-rilis memakai versi di tauri.conf.json.
+          # MSI only accepts a numeric x.y.z; pre-release tags use the version in tauri.conf.json.
           if [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
             echo "LAKAR_APP_VERSION=$version" >> "$GITHUB_ENV"
           fi
 
-      # Versi unik per run (dari job meta) — tanpa ini semua nightly melapor 0.1.0 dan updater
-      # tidak pernah menawarkan nightly berikutnya.
+      # A unique version per run (from the meta job). Without it every nightly reports 0.1.0 and the updater
+      # never offers the next nightly.
       - name: Set version (nightly)
         if: inputs.nightly == true
         run: echo "LAKAR_APP_VERSION=${{ needs.meta.outputs.version }}" >> "$GITHUB_ENV"
@@ -170,7 +170,7 @@ jobs:
           APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
         run: |
-          # Bentuk heredoc: aman untuk nilai multi-baris (mis. base64 .p12 yang dibungkus per 76 kolom).
+          # Heredoc form: safe for multi-line values (e.g. a base64 .p12 wrapped at 76 columns).
           for v in APPLE_CERTIFICATE APPLE_CERTIFICATE_PASSWORD APPLE_SIGNING_IDENTITY APPLE_ID APPLE_PASSWORD APPLE_TEAM_ID; do
             if [ -n "${!v}" ]; then
               delim="EOF_$(openssl rand -hex 8)"
@@ -196,8 +196,8 @@ jobs:
           Remove-Item $pfx
           "LAKAR_WINDOWS_THUMBPRINT=$($cert.Thumbprint)" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
 
-      # Satu file --config gabungan (versi dari tag + thumbprint signing Windows + artefak updater bila kunci ada)
-      # agar tidak bergantung pada perilaku beberapa --config. Build lokal tanpa kunci tetap tanpa artefak updater.
+      # One combined --config file (version from the tag + Windows signing thumbprint + updater artifacts when the key exists)
+      # so we do not depend on how several --config flags behave. Local builds without the key still have no updater artifacts.
       - name: Compose Tauri CI config
         run: |
           node -e '
@@ -209,17 +209,17 @@ jobs:
             console.log(JSON.stringify(c));
           '
 
-      # Kunci updater hanya dipakai saat createUpdaterArtifacts aktif; tanpa secret tidak ada penandatanganan.
+      # The updater key is used only when createUpdaterArtifacts is on; without the secret nothing is signed.
       - name: Build installers
         working-directory: apps/desktop
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
-          # Runner ubuntu-latest baru tanpa FUSE2: linuxdeploy/AppImage plugin dijalankan mode extract-and-run.
+          # New ubuntu-latest runners have no FUSE2: run the linuxdeploy/AppImage plugins in extract-and-run mode.
           APPIMAGE_EXTRACT_AND_RUN: '1'
         run: pnpm tauri build --ci --target ${{ matrix.target }} --bundles ${{ inputs.nightly && matrix.nightly_bundles || matrix.bundles }} --config src-tauri/ci-config.json
 
-      # Installer rilis terakhir sebagai titik awal uji upgrade (opsional: belum ada rilis / gagal unduh → lewati).
+      # The latest released installer is the starting point for the upgrade test (optional: no release yet / download failed → skip).
       - name: Download previous Windows installer
         if: runner.os == 'Windows'
         continue-on-error: true
@@ -230,8 +230,8 @@ jobs:
           gh release download --repo "$GITHUB_REPOSITORY" --pattern '*_x64-setup.exe' --dir "$RUNNER_TEMP/prev"
           ls -la "$RUNNER_TEMP/prev"
 
-      # Upgrade di atas aplikasi yang berjalan (daemon, server MCP config lama, salinan Node MCP) harus sukses
-      # tanpa dialog, dan hanya proses dari direktori instalasi yang dihentikan (installer-hooks.nsh).
+      # Upgrading over the running app (daemon, MCP server from an old config, MCP Node copy) must succeed
+      # without a dialog, and only processes from the install directory are stopped (installer-hooks.nsh).
       - name: Smoke-test installer upgrade over running app
         if: runner.os == 'Windows'
         run: |
@@ -247,18 +247,18 @@ jobs:
           out="dist-installers/${{ matrix.name }}"
           mkdir -p "$out"
           bundle="apps/desktop/src-tauri/target/${{ matrix.target }}/release/bundle"
-          # Nama file Tauri sudah memuat arsitektur (mis. Lakar_0.1.0_aarch64.dmg, Lakar_0.1.0_x64-setup.exe).
-          # `*.sig` dan `*.app.tar.gz` adalah artefak updater (bila createUpdaterArtifacts aktif): sig dibaca
-          # job latest-json; `.app.tar.gz` adalah paket update macOS yang diunggah ke Release.
+          # Tauri file names already contain the architecture (e.g. Lakar_0.1.0_aarch64.dmg, Lakar_0.1.0_x64-setup.exe).
+          # `*.sig` and `*.app.tar.gz` are updater artifacts (when createUpdaterArtifacts is on): the latest-json
+          # job reads the sig files; `.app.tar.gz` is the macOS update package uploaded to the Release.
           find "$bundle" -maxdepth 2 -type f \( -name '*.msi' -o -name '*-setup.exe' -o -name '*.dmg' -o -name '*.AppImage' -o -name '*.deb' -o -name '*.sig' -o -name '*.app.tar.gz' \) -print -exec cp {} "$out/" \;
-          # Artefak updater macOS tidak membawa versi/arch di nama (Product.app.tar.gz{,.sig}) — sematkan
-          # seperti penamaan dmg (Product_versi_arch) supaya kedua leg darwin tidak saling menimpa saat
-          # merge artifact dan agar terpetakan ke platform di latest.json.
+          # macOS updater artifacts have no version/arch in their name (Product.app.tar.gz{,.sig}), so add them
+          # the way the dmg is named (Product_version_arch). That keeps the two darwin legs from overwriting each
+          # other when artifacts are merged, and lets them map to a platform in latest.json.
           for tgz in "$out"/*.app.tar.gz; do
             [ -e "$tgz" ] || continue
             product="$(basename "$tgz" .app.tar.gz)"
-            # Sumber versi sama dengan yang di-bake ke bundle (LAKAR_APP_VERSION dari tag; fallback
-            # tauri.conf.json untuk tag non-x.y.z/dispatch — sesuai ci-config.json).
+            # Same version source as the one baked into the bundle (LAKAR_APP_VERSION from the tag; falls back to
+            # tauri.conf.json for non-x.y.z tags and dispatch runs, matching ci-config.json).
             ver="${LAKAR_APP_VERSION:-$(node -p "require('./apps/desktop/src-tauri/tauri.conf.json').version")}"
             arch="${{ matrix.target }}"; arch="${arch%%-*}"; [ "$arch" = "x86_64" ] && arch=x64
             mv "$tgz" "$out/${product}_${ver}_${arch}.app.tar.gz"
@@ -273,9 +273,9 @@ jobs:
           path: dist-installers/${{ matrix.name }}/*
           if-no-files-found: error
 
-  # Manifest updater statis (endpoint plugins.updater.endpoints → releases/latest/download/latest.json).
-  # Jalan untuk semua trigger supaya artefaknya bisa diverifikasi di dry run; dilewati dengan warning bila
-  # build tidak menghasilkan sig (TAURI_SIGNING_PRIVATE_KEY tidak diatur).
+  # Static updater manifest (plugins.updater.endpoints → releases/latest/download/latest.json).
+  # Runs for every trigger so the artifact can be checked in a dry run; skipped with a warning when the
+  # build produced no sig files (TAURI_SIGNING_PRIVATE_KEY not set).
   latest-json:
     name: latest.json
     needs: [build, meta]
@@ -286,7 +286,7 @@ jobs:
       - uses: actions/checkout@v6
         with:
           ref: ${{ inputs.nightly == true && needs.meta.outputs.nightly_sha || '' }}
-          # Riwayat + tag diperlukan fallback release notes (git log sejak tag v* terakhir).
+          # History + tags are needed for the release notes fallback (git log since the last v* tag).
           fetch-depth: 0
 
       - uses: actions/download-artifact@v4
@@ -294,8 +294,8 @@ jobs:
           path: dist
           merge-multiple: true
 
-      # Tanpa sig + tanpa kunci → lewati dengan warning. Tanpa sig + kunci ada → build updater gagal diam-diam,
-      # jadi gagalkan (rilis bertanda jangan terbit tanpa latest.json).
+      # No sig + no key → skip with a warning. No sig + key present → the updater build failed silently,
+      # so fail here (a tagged release must not ship without latest.json).
       - name: Check updater signatures
         id: sigs
         run: |
@@ -314,10 +314,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           NIGHTLY_SHA: ${{ needs.meta.outputs.nightly_sha }}
         run: |
-          # Versi dari tag bila x.y.z, selain itu versi di tauri.conf.json; tag rilis = ref, fallback v<versi>
-          # untuk dry run (URL platform hanya benar di rilis bertanda nyata).
+          # Version from the tag when it is x.y.z, otherwise the one in tauri.conf.json; release tag = ref, falling
+          # back to v<version> for dry runs (the platform URLs are only right for a real tagged release).
           if [[ "${{ inputs.nightly }}" == "true" ]]; then
-            # Versi unik dari job meta — sama dengan yang di-bake ke bundle via LAKAR_APP_VERSION.
+            # Unique version from the meta job, the same one baked into the bundle through LAKAR_APP_VERSION.
             version="${{ needs.meta.outputs.version }}"
             tag="${{ needs.meta.outputs.nightly_tag }}"
           else
@@ -328,11 +328,11 @@ jobs:
             tag="$GITHUB_REF_NAME"
             if [[ "$tag" != v* ]]; then tag="v$version"; fi
           fi
-          # Release notes (field "notes" → "What's new" di Settings → Updates). generate-notes dipanggil
-          # dengan previous_tag_name eksplisit: stable = tag v* sebelumnya; nightly = rilis nightly-*
-          # sebelumnya yang masih terbit (catatan per malam, bukan kumulatif sejak stable — Settings →
-          # Changelog), fallback tag v* terakhir. Tag nightly belum ada saat ini → target_commitish = SHA
-          # build. Fallback: daftar commit sejak tag itu.
+          # Release notes (the "notes" field → "What's new" in Settings → Updates). generate-notes is called
+          # with an explicit previous_tag_name: stable = the previous v* tag; nightly = the previous nightly-*
+          # release that is still published (notes per night, not cumulative since stable; Settings →
+          # Changelog), falling back to the last v* tag. The nightly tag does not exist yet → target_commitish =
+          # the build SHA. Fallback: the list of commits since that tag.
           notes_args=()
           prev_tag=""
           gen_args=(-f "tag_name=$tag")
@@ -343,7 +343,7 @@ jobs:
           fi
           [ -n "$prev_tag" ] || prev_tag="$(git tag -l 'v*' --sort=-v:refname | grep -vx "$tag" | head -1)"
           [ -n "$prev_tag" ] && gen_args+=(-f "previous_tag_name=$prev_tag")
-          # Catatan tulisan tangan untuk rilis stabil (README desktop, "Catatan rilis") menang atas daftar PR.
+          # Handwritten notes for a stable release (desktop README, "Release notes") win over the PR list.
           if [ -s "apps/desktop/release-notes/$tag.md" ]; then
             notes_args=(--notes-file "apps/desktop/release-notes/$tag.md")
           elif gh api "repos/$GITHUB_REPOSITORY/releases/generate-notes" "${gen_args[@]}" -q .body > dist/notes.txt 2>/dev/null && [ -s dist/notes.txt ]; then
@@ -375,16 +375,16 @@ jobs:
         with:
           ref: ${{ inputs.nightly == true && needs.meta.outputs.nightly_sha || '' }}
 
-      # Semua artefak (installer + sig + latest.json bila ada) digabung; ikut SHA256SUMS dan unggahan rilis.
+      # All artifacts (installers + sig + latest.json if present) are merged; they go into SHA256SUMS and the release upload.
       - uses: actions/download-artifact@v4
         with:
           path: installers
           merge-multiple: true
 
-      # Repo ini mengaktifkan immutable releases: rilis terkunci begitu terbit — tag tak bisa
-      # dipindah/dihapus, aset tak bisa diubah, dan nama tag tak bisa dipakai ulang walau rilis
-      # dihapus. Karena itu (a) semua rilis dibuat sebagai draft (masih mutable) lalu diunggahi
-      # aset dan baru dipublish, dan (b) nightly memakai tag unik per build, bukan tag bergulir.
+      # This repo has immutable releases on: a release is locked once published. Its tag cannot be
+      # moved or deleted, its assets cannot change, and the tag name cannot be reused even after the release
+      # is deleted. So (a) every release is created as a draft (still mutable), gets its assets uploaded,
+      # and is published last, and (b) nightly uses a unique tag per build instead of a rolling tag.
       - name: Create GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -397,9 +397,9 @@ jobs:
           if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             echo "Release $TAG already exists — skipping create"
           elif [[ "${{ inputs.nightly }}" == "true" ]]; then
-            # Catatan nightly = perubahan sejak rilis nightly-* sebelumnya (per malam, dibaca Settings →
-            # Changelog). Tanpa nightly sebelumnya → inferensi bawaan GitHub. Malam tanpa commit baru tetap
-            # terbit; catatannya hanya baris "Full Changelog" (UI: "No change notes for this build").
+            # Nightly notes = changes since the previous nightly-* release (per night, shown in Settings →
+            # Changelog). No previous nightly → GitHub's own inference. A night without new commits is still
+            # published; its notes are just the "Full Changelog" line (UI: "No change notes for this build").
             prev="$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" \
               --jq '.[] | select(.draft | not) | .tag_name' | grep '^nightly-[0-9]' | grep -vx "$TAG" | sort -r | head -1 || true)"
             start_args=()
@@ -415,9 +415,9 @@ jobs:
             gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false
           fi
 
-      # Feed updater nightly tidak bisa jadi aset rilis immutable → disimpan di branch
-      # `nightly-feed` (raw.githubusercontent.com/…/nightly-feed/latest.json). Push SETELAH
-      # rilis terbit supaya latest.json tak sempat menunjuk aset yang belum ada.
+      # The nightly updater feed cannot be an immutable release asset → it is kept on the
+      # `nightly-feed` branch (raw.githubusercontent.com/…/nightly-feed/latest.json). Push it AFTER the
+      # release is published so latest.json never points at assets that do not exist yet.
       - name: Publish nightly feed
         if: inputs.nightly == true && hashFiles('installers/latest.json') != ''
         env:
@@ -441,10 +441,10 @@ jobs:
             git push origin "$FEED_BRANCH"
           fi
 
-      # Simpan 30 rilis `nightly-*` terbaru (riwayat per malam untuk Settings → Changelog); yang
-      # lebih tua dihapus SETELAH feed menunjuk tag baru — rilis tak menumpuk dan latest.json tak
-      # pernah menunjuk aset yang sudah dihapus. Tag `nightly-<UTC YYYYMMDDHHmm>` urut leksikal =
-      # urut waktu. Rilis `nightly` lama (immutable, namanya tak bisa dipakai ulang) sengaja dibiarkan.
+      # Keep the 30 newest `nightly-*` releases (per-night history for Settings → Changelog); older
+      # ones are deleted AFTER the feed points at the new tag, so releases do not pile up and latest.json
+      # never points at deleted assets. `nightly-<UTC YYYYMMDDHHmm>` tags sort lexically = by time.
+      # The old `nightly` release (immutable, its name cannot be reused) is left alone on purpose.
       - name: Prune old nightly releases
         if: inputs.nightly == true
         env:
