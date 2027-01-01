@@ -1,6 +1,6 @@
-// Route paste (epic paste-vektor story 3, AD-15): POST /viewer/docs/:slug/paste (viewer, guard Origin) dan
-// POST /viewer/paste (sesi, tool MCP `paste`). Satu paste = satu rev + satu entri riwayat; undo lewat `inverse`;
-// kedua route menghasilkan layer identik; posisi; parent salah; batas; Activity. RenderPort palsu.
+// Paste route (vector paste epic story 3, AD-15): POST /viewer/docs/:slug/paste (viewer, Origin guard) and
+// POST /viewer/paste (session, MCP tool `paste`). One paste = one rev + one history entry; undo via `inverse`;
+// both routes produce identical layers; positions; wrong parent; limits; Activity. Fake RenderPort.
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
@@ -71,10 +71,10 @@ const strip = (n: any): any => {
 const content = (d: LakarDocument) => ({ pages: d.pages, tokens: d.tokens ?? {}, tokenModes: d.tokenModes });
 
 describe('POST /viewer/docs/:slug/paste', () => {
-  it('SVG ikon → frame berisi path di tengah board; satu rev + satu entri riwayat; event change; laporan', async () => {
+  it('icon SVG → frame with paths in the board center; one rev + one history entry; change event; report', async () => {
     const t = await setup();
     try {
-      const { slug, board } = await t.create('Paste Satu');
+      const { slug, board } = await t.create('Paste One');
       const before = await t.doc(slug);
       const histBefore = await t.history(slug);
       const r = await t.post(`/viewer/docs/${slug}/paste`, { content: ICON, parentId: board, name: 'Bell' }, { 'x-lakar-origin': 'win-1' });
@@ -93,7 +93,7 @@ describe('POST /viewer/docs/:slug/paste', () => {
       expect(hist.length).toBe(histBefore.length + 1);
       expect(t.changes.at(-1)).toMatchObject({ kind: 'edit', slug, rev: after.rev, boards: [board], origin: 'win-1' });
 
-      // Undo: inverse ke route ops mengembalikan dokumen.
+      // Undo: inverse to the ops route restores the document.
       const undo = await t.post(`/viewer/docs/${slug}/ops`, { ops: data.inverse });
       expect(undo.statusCode, undo.body).toBe(200);
       expect(content(await t.doc(slug))).toEqual(content(before));
@@ -102,10 +102,10 @@ describe('POST /viewer/docs/:slug/paste', () => {
     }
   });
 
-  it('parent flow → tanpa x/y; x/y body dipakai di board; satu path → node path', async () => {
+  it('flow parent → no x/y; body x/y used on a board; single path → path node', async () => {
     const t = await setup();
     try {
-      const { slug, board } = await t.create('Paste Dua');
+      const { slug, board } = await t.create('Paste Two');
       const f = await t.post(`/viewer/docs/${slug}/ops`, { ops: [{ op: 'add', parentId: board, node: { type: 'frame', name: 'Row', layout: 'row' }, ref: 'r' }] });
       const rowId = f.json().data.refs.r;
       const svg = '<svg viewBox="0 0 24 24"><path d="M0 0h24v24z" fill="#F00"/></svg>';
@@ -118,7 +118,7 @@ describe('POST /viewer/docs/:slug/paste', () => {
       const b = await t.post(`/viewer/docs/${slug}/paste`, { content: svg, parentId: board, x: 5, y: 7, description: 'Paste logo' });
       expect(node(await t.doc(slug), b.json().data.nodeId)).toMatchObject({ position: 'absolute', x: 5, y: 7 });
       expect((await t.history(slug)).at(-1).description).toBe('Paste logo');
-      // center: x/y = titik pusat konten (paste di tengah viewport tanpa seleksi); ICON = frame 96×96.
+      // center: x/y = content center point (paste in the middle of the viewport without selection); ICON = 96×96 frame.
       const c = await t.post(`/viewer/docs/${slug}/paste`, { content: ICON, parentId: board, x: 500, y: 300, center: true });
       expect(node(await t.doc(slug), c.json().data.nodeId)).toMatchObject({ position: 'absolute', x: 500 - 48, y: 300 - 48 });
     } finally {
@@ -126,7 +126,7 @@ describe('POST /viewer/docs/:slug/paste', () => {
     }
   });
 
-  it('error: SVG rusak, parent bukan kontainer, parent tak ada, isi instance, body salah, terlalu besar, slug, dokumen, Origin', async () => {
+  it('errors: broken SVG, parent not a container, missing parent, instance content, bad body, too large, slug, document, Origin', async () => {
     const t = await setup();
     try {
       const { slug, board } = await t.create('Paste Tiga');
@@ -142,7 +142,7 @@ describe('POST /viewer/docs/:slug/paste', () => {
         [{ content: ICON }, 400, 'SCHEMA_INVALID'],
         [{ content: ICON, parentId: board, kind: 'png' }, 400, 'SCHEMA_INVALID'],
         [{ content: '<p>x</p>', parentId: board, kind: 'html', width: 0 }, 400, 'SCHEMA_INVALID'],
-        // Renderer palsu tanpa snapshotHtml: paste HTML butuh Chromium daemon.
+        // Fake renderer without snapshotHtml: HTML paste needs the daemon's Chromium.
         [{ content: '<p>x</p>', parentId: board, kind: 'html' }, 503, 'RENDER_FAILED', 'butuh Chromium'],
         [{ content: ICON, parentId: board, extra: 1 }, 400, 'SCHEMA_INVALID'],
         [{ content: 'x'.repeat(PASTE_CONTENT_MAX + 1), parentId: board }, 400, 'SCHEMA_INVALID'],
@@ -158,7 +158,7 @@ describe('POST /viewer/docs/:slug/paste', () => {
       expect(big.statusCode).toBe(400);
       expect(big.json().error).toMatchObject({ detailCode: 'TOO_MANY_LAYERS', message: expect.stringContaining('maks 10000') });
       expect((await t.post('/viewer/docs/Bad_Slug/paste', { content: ICON, parentId: board })).statusCode).toBe(400);
-      expect((await t.post('/viewer/docs/tidak-ada/paste', { content: ICON, parentId: board })).statusCode).toBe(404);
+      expect((await t.post('/viewer/docs/missing/paste', { content: ICON, parentId: board })).statusCode).toBe(404);
       const evil = await t.post(`/viewer/docs/${slug}/paste`, { content: ICON, parentId: board }, { origin: 'https://evil.example' });
       expect(evil.statusCode).toBe(403);
       expect((await t.doc(slug)).rev).toBe(rev);
@@ -169,7 +169,7 @@ describe('POST /viewer/docs/:slug/paste', () => {
 });
 
 describe('POST /viewer/paste (tool MCP paste)', () => {
-  it('sesi dengan dokumen aktif → layer identik dengan route viewer; riwayat sesi; Activity paste', async () => {
+  it('session with an active document → layers identical to the viewer route; session history; Activity paste', async () => {
     const t = await setup();
     try {
       const { slug, board } = await t.create('Paste Agen');
@@ -189,7 +189,7 @@ describe('POST /viewer/paste (tool MCP paste)', () => {
       const v = await t.post(`/viewer/docs/${slug}/paste`, { content: ICON, parentId: board });
       const after = await t.doc(slug);
       expect(strip(node(after, data.nodeId))).toEqual(strip(node(after, v.json().data.nodeId)));
-      // Semua ikon korpus + varian ber-transform: kedua pintu menghasilkan layer identik.
+      // All corpus icons + transformed variants: both doors produce identical layers.
       const rotated = fixture('zigzag').replace(/(<svg[^>]*>)/, '$1<g transform="rotate(90 12 12)">').replace('</svg>', '</g></svg>');
       for (const content of [fixture('cincin'), fixture('zigzag'), rotated]) {
         const a = (await t.post('/viewer/paste', { content, parentId: board }, h)).json().data;
@@ -215,7 +215,7 @@ describe('paste raster image', () => {
   const envelope = (images: { name?: string; type?: string; dataBase64: string }[]) => JSON.stringify({ images });
   const image = (dataBase64: string, name = 'screenshot.png', type = 'image/png') => ({ name, type, dataBase64 });
 
-  it('PNG → rect fill image di target, aset content-addressed, satu rev, undo mengembalikan dokumen', async () => {
+  it('PNG → image-filled rect at the target, content-addressed asset, one rev, undo restores the document', async () => {
     const t = await setup();
     try {
       const { slug, board } = await t.create('Paste Image');
@@ -228,7 +228,7 @@ describe('paste raster image', () => {
       const after = await t.doc(slug);
       const pasted = node(after, data.nodeId);
       expect(pasted).toMatchObject({ type: 'rect', name: 'screenshot', position: 'absolute', x: 20, y: 30, width: 400, height: 267 });
-      // Paste-into-selection memang tidak pernah dibungkus: rect image adalah child langsung board dan tidak punya anak.
+      // Paste-into-selection is never wrapped: the image rect is a direct board child and has no children.
       expect(pasted.children).toBeUndefined();
       expect(node(after, board).children.map((c: any) => c.id)).toContain(data.nodeId);
       const assetId = pasted.fills[0].assetId as string;
@@ -243,7 +243,7 @@ describe('paste raster image', () => {
     }
   });
 
-  it('JPEG → layer image dengan ukuran intrinsik bila di bawah 400px', async () => {
+  it('JPEG → image layer at intrinsic size when under 400px', async () => {
     const t = await setup();
     try {
       const { slug, board } = await t.create('Paste JPEG');
@@ -257,7 +257,7 @@ describe('paste raster image', () => {
     }
   });
 
-  it('multi-image → beberapa layer akar dalam satu commit; cascade 16px dan grup terpusat pada titik target', async () => {
+  it('multiple images → several root layers in one commit; 16px cascade and group centred on the target point', async () => {
     const t = await setup();
     try {
       const { slug, board } = await t.create('Paste Images');
@@ -278,7 +278,7 @@ describe('paste raster image', () => {
       const d = await t.doc(slug);
       const wideNode = node(d, data.created.find((c: any) => c.name === 'wide').id);
       const tallNode = node(d, data.created.find((c: any) => c.name === 'tall').id);
-      // Grup 416×616 (wide 400×267 + tall 400×600 digeser 16) dipusatkan pada (500,500).
+      // The 416×616 group (wide 400×267 + tall 400×600 shifted 16) is centred at (500,500).
       expect(wideNode).toMatchObject({ x: 292, y: 192, width: 400, height: 267 });
       expect(tallNode).toMatchObject({ x: 308, y: 208, width: 400, height: 600 });
       expect(wideNode.children).toBeUndefined();
@@ -290,7 +290,7 @@ describe('paste raster image', () => {
     }
   });
 
-  it('tool MCP paste kind image ke halaman memakai struktur board image yang sama', async () => {
+  it('MCP paste kind image onto a page uses the same image board structure', async () => {
     const t = await setup();
     try {
       const { slug } = await t.create('Paste Image MCP Page');
@@ -313,7 +313,7 @@ describe('paste raster image', () => {
     }
   });
 
-  it('format tak didukung dilaporkan jujur saat ada image valid; semua invalid → 400 tanpa commit', async () => {
+  it('unsupported formats are reported honestly when some image is valid; all invalid → 400 without commit', async () => {
     const t = await setup();
     try {
       const { slug, board } = await t.create('Paste Image Mixed');
@@ -335,7 +335,7 @@ describe('paste raster image', () => {
     }
   });
 
-  it('batas ukuran image paste ditolak schema; envelope rusak/base64 rusak → 400', async () => {
+  it('image paste size limit rejected by the schema; broken envelope/base64 → 400', async () => {
     expect(() => parsePasteBody({ kind: 'image', content: 'x'.repeat(PASTE_IMAGE_CONTENT_MAX + 1), parentId: 'Bbbbbbbb' })).toThrowError(/maks/);
     const t = await setup();
     try {
@@ -351,7 +351,7 @@ describe('paste raster image', () => {
   });
 });
 
-describe('paste HTML (snapshot palsu; integrasi Chromium di paste-html.test.ts)', () => {
+describe('HTML paste (fake snapshot; Chromium integration in paste-html.test.ts)', () => {
   const style = (s: Record<string, string>) => ({ display: 'block', 'background-color': 'rgba(0, 0, 0, 0)', 'background-image': 'none', 'box-shadow': 'none', color: 'rgb(0, 0, 0)', 'font-size': '16px', 'font-family': 'Inter', 'font-weight': '400', ...s });
   const png = solidPng(2, 2, [1, 2, 3]);
   const snapshot = (width: number): HtmlSnapshot => ({
@@ -373,7 +373,7 @@ describe('paste HTML (snapshot palsu; integrasi Chromium di paste-html.test.ts)'
     },
   });
 
-  it('kind html → snapshot dengan lebar tujuan, op bersarang, aset ditulis, deskripsi Paste HTML, laporan html', async () => {
+  it('kind html → snapshot at the destination width, nested ops, assets written, description Paste HTML, html report', async () => {
     const widths: number[] = [];
     const render = { ...(fakeRender as object), snapshotHtml: async (_html: string, o: { width: number }) => (widths.push(o.width), snapshot(o.width)) };
     const t = await setup(render);
@@ -394,27 +394,27 @@ describe('paste HTML (snapshot palsu; integrasi Chromium di paste-html.test.ts)'
       const assetId = nav.children[0].children[0].fills[0].assetId as string;
       expect(readFileSync(join(t.dataDir, 'assets', assetId))).toEqual(png);
       expect((await t.history(slug)).at(-1)).toMatchObject({ description: 'Paste HTML', rev: data.rev });
-      // Undo lewat inverse (op bersarang paste-N) mengembalikan isi dokumen.
+      // Undo via inverse (nested paste-N ops) restores the document content.
       const undo = await t.post(`/viewer/docs/${slug}/ops`, { ops: data.inverse });
       expect(undo.statusCode, undo.body).toBe(200);
       expect(content(await t.doc(slug))).toEqual(content(beforeDoc));
-      // Lebar eksplisit menang.
+      // Explicit width wins.
       await t.post(`/viewer/docs/${slug}/paste`, { kind: 'html', content: '<nav>…</nav>', parentId: board, width: 640 });
       expect(widths).toEqual([375, 640]);
-      // Parent salah / dokumen tak ada: gagal sebelum render Chromium (tanpa panggilan snapshot).
+      // Wrong parent / missing document: fails before the Chromium render (no snapshot call).
       expect((await t.post(`/viewer/docs/${slug}/paste`, { kind: 'html', content: '<p>x</p>', parentId: 'Zzzzzzzz' })).statusCode).toBe(404);
-      expect((await t.post('/viewer/docs/tidak-ada/paste', { kind: 'html', content: '<p>x</p>', parentId: board })).statusCode).toBe(404);
+      expect((await t.post('/viewer/docs/missing/paste', { kind: 'html', content: '<p>x</p>', parentId: board })).statusCode).toBe(404);
       expect(widths).toEqual([375, 640]);
     } finally {
       await t.app.close();
     }
   });
 
-  it('HTML tanpa isi terlihat → 400 SCHEMA_INVALID dengan hint HTML; tidak ada commit', async () => {
+  it('HTML without visible content → 400 SCHEMA_INVALID with the HTML hint; no commit', async () => {
     const empty = (width: number): HtmlSnapshot => ({ ...snapshot(width), scripts: 0, body: { ...snapshot(width).body, children: [] } });
     const t = await setup({ ...(fakeRender as object), snapshotHtml: async (_h: string, o: { width: number }) => empty(o.width) });
     try {
-      const { slug, board } = await t.create('Paste Kosong');
+      const { slug, board } = await t.create('Paste Empty');
       const rev = (await t.doc(slug)).rev;
       const r = await t.post(`/viewer/docs/${slug}/paste`, { kind: 'html', content: '<!-- x -->', parentId: board });
       expect(r.statusCode, r.body).toBe(400);
@@ -425,7 +425,7 @@ describe('paste HTML (snapshot palsu; integrasi Chromium di paste-html.test.ts)'
     }
   });
 
-  it('lebar viewport default: board, frame dikurangi padding horizontal, selain itu 1280', () => {
+  it('default viewport width: board, frame minus horizontal padding, otherwise 1280', () => {
     expect(htmlViewportWidth({ id: 'a', type: 'board', width: 1440 })).toBe(1440);
     expect(htmlViewportWidth({ id: 'a', type: 'frame', width: 400, padding: [8, 16] })).toBe(368);
     expect(htmlViewportWidth({ id: 'a', type: 'frame', width: 400, padding: [0, 10, 0, 30] })).toBe(360);
