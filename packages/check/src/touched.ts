@@ -1,5 +1,5 @@
 // Board dan node yang berubah antara dua dokumen ter-resolve (bahan check dan bounds execute). Murni.
-import type { ResolvedBoardNode as BoardNode, ResolvedChildNode as ChildNode, ResolvedDocument } from '@lakar/schema';
+import { customIconNames, type ResolvedBoardNode as BoardNode, type ResolvedChildNode as ChildNode, type ResolvedDocument } from '@lakar/schema';
 
 // Hanya board (v20: node bebas di halaman tidak diperiksa check per-board).
 const boardsOf = (doc: ResolvedDocument): BoardNode[] => doc.pages.flatMap((p) => p.children.filter((c): c is BoardNode => c.type === 'board'));
@@ -7,14 +7,22 @@ const boardsOf = (doc: ResolvedDocument): BoardNode[] => doc.pages.flatMap((p) =
 type Root = ResolvedDocument['pages'][number]['children'][number];
 const rootsOf = (doc: ResolvedDocument): Root[] => doc.pages.flatMap((p) => p.children);
 
+/** Isi akar untuk pembandingan: node-nya dan gambar ikon dokumen yang dipakainya (v25; ganti SVG mengubah tampilan). */
+function contentOf(doc: ResolvedDocument): (root: Root) => string {
+  const icons = doc.icons;
+  return (root) => JSON.stringify(icons ? [root, customIconNames(root).map((n) => icons[n])] : [root, []]);
+}
+
 /**
  * Akar halaman tersentuh (board atau node bebas v20): ada di `after` tetapi tidak di `before`, atau JSON-nya
  * (sudah ter-resolve, jadi perubahan token ikut terdeteksi) berbeda. Dipakai invalidasi render/ikon daemon.
  */
 export function touchedRoots(before: ResolvedDocument, after: ResolvedDocument): string[] {
-  const old = new Map(rootsOf(before).map((b) => [b.id, JSON.stringify(b)]));
+  const was = contentOf(before);
+  const now = contentOf(after);
+  const old = new Map(rootsOf(before).map((b) => [b.id, was(b)]));
   return rootsOf(after)
-    .filter((b) => old.get(b.id) !== JSON.stringify(b))
+    .filter((b) => old.get(b.id) !== now(b))
     .map((b) => b.id);
 }
 
@@ -23,9 +31,11 @@ export function touchedRoots(before: ResolvedDocument, after: ResolvedDocument):
  * perubahan token ikut terdeteksi) berbeda. Urutan dokumen `after`.
  */
 export function touchedBoards(before: ResolvedDocument, after: ResolvedDocument): string[] {
-  const old = new Map(boardsOf(before).map((b) => [b.id, JSON.stringify(b)]));
+  const was = contentOf(before);
+  const now = contentOf(after);
+  const old = new Map(boardsOf(before).map((b) => [b.id, was(b)]));
   return boardsOf(after)
-    .filter((b) => old.get(b.id) !== JSON.stringify(b))
+    .filter((b) => old.get(b.id) !== now(b))
     .map((b) => b.id);
 }
 

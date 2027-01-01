@@ -15,6 +15,14 @@
     "./prototype": {
       "types": "./dist/prototype/index.d.ts",
       "default": "./dist/prototype/index.js"
+    },
+    "./svg-import": {
+      "types": "./dist/svg-import/index.d.ts",
+      "default": "./dist/svg-import/index.js"
+    },
+    "./svg-import/*": {
+      "types": "./dist/svg-import/*.d.ts",
+      "default": "./dist/svg-import/*.js"
     }
   },
   "types": "./dist/index.d.ts",

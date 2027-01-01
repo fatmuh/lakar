@@ -88,7 +88,7 @@ import { attachSelectionReporter } from './selectionSync';
 import { lastAgentLabel, pruneSelection, shareBadgeText, undoSkippedFor } from './liveChanges';
 import { UndoSkippedToast, type UndoSkipped } from './UndoSkippedToast';
 import { PasteToast, type PasteToastState } from './PasteToast';
-import { canUndoPaste, canvasPasteTarget, clipboardPaste, envelopeIds, isLakarPropsJson, rasterImages, keyframesForNodes, lakarEnvelope, lakarHasBoards, lakarPropsEnvelope, pasteTarget, silentPaste, type PasteDrop } from './paste';
+import { canUndoPaste, canvasPasteTarget, clipboardPaste, envelopeIds, isLakarPropsJson, rasterImages, iconsForNodes, keyframesForNodes, lakarEnvelope, lakarHasBoards, lakarPropsEnvelope, pasteTarget, silentPaste, type PasteDrop } from './paste';
 import { ImportUrlDialog } from './ImportUrlDialog';
 import { importToastTitle } from './importUrl';
 import { activityHub, editChange, goneReason, harnessLabel, revChange, sessionsForSlug, slugAppeared, whoOf, type StreamEvent } from './activity';
@@ -97,7 +97,8 @@ import { BottomSheet, MOBILE_QUERY } from './BottomSheet';
 import { SidebarToggle, useSidebars } from './SidebarToggle';
 import { sidebarShortcut } from './sidebars';
 import { draggableLayer, dropZone, layerDropOps, type LayerDropZone } from './layerDrag';
-import { AddLayerButton, IconPicker, Toast, type ToastState } from './AddLayer';
+import { AddLayerButton, Toast, type ToastState } from './AddLayer';
+import { IconPicker } from './IconPicker';
 import { api, ApiError, errorText, OfflineError, type FontFamily, type HistoryEntry, type ImportUrlBody, type InspectResult } from './api';
 import { Canvas, type CanvasPeer, type CanvasTool, type CanvasPreview, type CanvasView, type Focus, type Highlight, type InsertPoint } from './Canvas';
 import { repaintAssets } from './liveBoard';
@@ -2012,7 +2013,7 @@ export function Viewer({ slug }: { slug: string }) {
       if (!d || !ids.length) return;
       const nodes = ids.map((id) => findNode(d, id)).filter((n): n is RawNode => !!n);
       if (!nodes.length) return;
-      const text = lakarEnvelope(nodes, keyframesForNodes(nodes, d.keyframes as Record<string, unknown> | undefined));
+      const text = lakarEnvelope(nodes, keyframesForNodes(nodes, d.keyframes as Record<string, unknown> | undefined), iconsForNodes(nodes, d.icons));
       const seq = ++copySeq.current;
       const textItem = () => ({ 'text/plain': new Blob([text], { type: 'text/plain' }) });
       // Target PNG dihitung sekarang (geometri kanvas saat copy), hanya untuk satu node terpilih (aturan Copy as PNG).
@@ -3519,6 +3520,10 @@ export function Viewer({ slug }: { slug: string }) {
       <input ref={fileInput} type="file" accept="image/png,image/jpeg,image/webp,image/gif" hidden onChange={(e) => onImageFile(e.currentTarget.files?.[0])} />
       {iconAsk && (
         <IconPicker
+          title="Insert icon"
+          doc={latestDoc}
+          editable={editable}
+          onCommit={commitOps}
           onClose={() => setIconAsk(undefined)}
           onPick={(icon) => {
             const t = iconAsk;

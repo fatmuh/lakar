@@ -573,7 +573,7 @@ export type PerceptionRoutesOptions = {
   rooms?: { doc(slug: string): LakarDocument | undefined };
   render: RenderPort<ResolvedDocument>;
   /** Ikon board yang tidak dikenal katalog → ICON_UNKNOWN sebelum render (sama seperti inspect). */
-  assertIcons: (board: ResolvedDocument['pages'][number]['children'][number]) => void;
+  assertIcons: (doc: ResolvedDocument, board: ResolvedDocument['pages'][number]['children'][number]) => void;
   /** Cache tinggi board hug: measure ikut merekam seperti inspect (opsional untuk tes). */
   hugs?: HugHeights;
 };
@@ -588,7 +588,7 @@ export function registerPerceptionRoutes(app: FastifyInstance, { docs, activeDoc
       const root = ctx.resolved.pages.flatMap((p) => p.children).find((b) => b.id === boardId);
       if (!root) continue;
       const board = boardLike(root);
-      assertIcons(board);
+      assertIcons(ctx.resolved, board);
       const m = await render.measure(ctx.resolved, boardId, { allowGlyphs: glyphScan(board).allowGlyphs });
       hugs?.record(ctx.resolved, new Map([[boardId, m]]));
       for (const [id, b] of boundsMap(boardId, m)) out.set(id, b);

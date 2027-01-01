@@ -11,6 +11,7 @@ import { RETIRED_SKILLS, SKILL_NAMES, SKILLS_DIR, listSkills, readSkill } from '
 import {
   ANIMATION_PRESETS,
   ICON_LIBS,
+  NODE_ICON_LIBS,
   ICON_SEARCH_MAX_LIMIT,
   LAKAR_VERSION,
   LakarError,
@@ -29,6 +30,7 @@ import {
   type ResolvedDocument,
   pageBoards,
 } from '@lakar/schema';
+import { assertIconRefs, registerCustomIconRoutes, searchIcons } from './custom-icons.js';
 import { boardLike, freeNodesField, rootIconRefs } from './free-nodes.js';
 import { z } from 'zod';
 import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
@@ -261,7 +263,7 @@ export const NOT_COMMITTED = 'dokumen tidak di-commit (board tersentuh gagal dir
 export const IconSearchBody = z
   .object({
     query: z.string().trim().min(1, 'query wajib (string tidak kosong)'),
-    lib: z.enum(ICON_LIBS).optional(),
+    lib: z.enum(NODE_ICON_LIBS).optional(),
     limit: z.number().int().min(1).max(ICON_SEARCH_MAX_LIMIT).optional(),
   })
   .strict();
@@ -505,8 +507,8 @@ export function buildServer({
 
   /** Ikon dokumen lama yang tidak dikenal katalog → ICON_UNKNOWN + 3 saran sebelum render (AD-9). */
   // Board atau node bebas (v20; dibungkus board semu untuk penelusur ikon).
-  const assertIcons = (board: ResolvedDocument['pages'][number]['children'][number]) => {
-    for (const r of iconRefs(boardLike(board))) icons.canonical(r.lib, r.icon);
+  const assertIcons = (doc: ResolvedDocument, board: ResolvedDocument['pages'][number]['children'][number]) => {
+    assertIconRefs(icons, doc, iconRefs(boardLike(board)));
   };
 
   // Status daemon tanpa sesi (AD-11 `status`): versi, pool render, font, ikon, sesi.
@@ -815,7 +817,7 @@ export function buildServer({
         const touched = touchedRoots(before, after);
         let ran;
         try {
-          for (const id of touched) for (const r of rootIconRefs(after, id)) icons.canonical(r.lib, r.icon);
+          for (const id of touched) assertIconRefs(icons, after, rootIconRefs(after, id));
           ran = await runRootChecks(render, after, touched, boardHeights);
         } catch (e) {
           if (e instanceof LakarError) {
@@ -950,7 +952,7 @@ export function buildServer({
     if (body?.nodeId !== undefined) {
       const hit = locateNode(doc, body.nodeId);
       if (!hit) throw nodeNotFound(body.nodeId, slug);
-      assertIcons(hit.board);
+      assertIcons(doc, hit.board);
       const png = await render.screenshot(doc, hit.board.id, { ...scaleOpt, ...(hit.node.id === hit.board.id ? {} : { nodeId: hit.node.id }) });
       const size = readPngSize(png);
       return ok(reply, { boardId: hit.board.id, nodeId: hit.node.id, ...size, mimeType: 'image/png', png: Buffer.from(png).toString('base64'), ...placeholderNote(hit.node) });
@@ -963,7 +965,7 @@ export function buildServer({
         : notFound(`dokumen ${slug} belum punya board`, 'buat board dulu lewat execute: add(null,{type:"board",...})');
     }
     // AD-9: ikon yang tidak dikenal katalog (mis. dokumen lama di disk) → ICON_UNKNOWN + 3 saran sebelum render.
-    assertIcons(board);
+    assertIcons(doc, board);
     const png = await render.screenshot(doc, board.id, scaleOpt);
     // Board hug: tinggi = hasil render (PNG skala 1 = px CSS).
     const dims = body?.scale === 2 || typeof board.height !== 'number' ? readPngSize(png) : { width: board.width, height: board.height };
@@ -1010,7 +1012,7 @@ export function buildServer({
     const rRoot = hit ? resolved.pages.flatMap((p) => p.children).find((r) => r.id === hit.board.id) : undefined;
     const rBoard = rRoot ? boardLike(rRoot) : undefined;
     if (!hit || !rBoard) throw nodeNotFound(body.id, slug);
-    assertIcons(rBoard);
+    assertIcons(resolved, rBoard);
     // allowGlyphs (AD-8): teks dengan emoji/glyph ikon tetap terukur; temuannya milik layout_check.
     const measure = await render.measure(resolved, rBoard.id, { allowGlyphs: glyphScan(rBoard).allowGlyphs });
     hugs.record(resolved, new Map([[rBoard.id, measure]]));
@@ -1028,7 +1030,7 @@ export function buildServer({
     if (!id) throw notFound(`dokumen ${slug} belum punya board`, 'buat board dulu lewat execute');
     const hit = locateNode(doc, id);
     if (!hit) throw nodeNotFound(id, slug);
-    assertIcons(hit.board);
+    assertIcons(doc, hit.board);
     const scale = body?.scale ?? 1;
     const wantsVideo = body?.type === 'video' || body?.format === 'mp4' || body?.format === 'webm';
     const badVideoCombination =
@@ -1109,7 +1111,7 @@ export function buildServer({
       }
       boardIds = [body.boardId];
     } else boardIds = doc.pages.flatMap((p) => p.children.filter((b) => b.type === 'board').map((b) => b.id));
-    for (const id of boardIds) assertIcons(findBoard(doc, id)!);
+    for (const id of boardIds) assertIcons(doc, findBoard(doc, id)!);
     const ran = await runCheck(render, doc, boardIds, hugs.known(doc));
     checks.record(stored.id, stored.rev, stored.rev, ran.boards);
     hugs.record(doc, ran.measures);
@@ -1118,9 +1120,10 @@ export function buildServer({
 
   // Pencarian ikon (AD-9): tanpa dokumen aktif, sesi wajib seperti endpoint lain.
   app.post('/icons/search', async (req, reply) => {
-    sessions.require(req.headers[SESSION_HEADER]);
+    const session = sessions.require(req.headers[SESSION_HEADER]);
     const body = parse(IconSearchBody, req.body, ICON_SEARCH_HINT);
-    const results = icons.search(body.query, { ...(body.lib ? { lib: body.lib } : {}), ...(body.limit !== undefined ? { limit: body.limit } : {}) });
+    // Ikon milik dokumen aktif (bila ada) didahulukan dari katalog.
+    const results = searchIcons(icons, session.activeSlug ? docOf(session.activeSlug) : undefined, body);
     return ok(reply, { query: body.query, results });
   });
 
@@ -1237,6 +1240,7 @@ export function buildServer({
     agentSteps,
   });
   // Prototype kode di canvas (spec-code-prototype): tulis lewat op core, potret di browser terisolasi.
+  registerCustomIconRoutes(app, { docs, store, docLocks, sessions, rooms, agentSteps });
   registerCodePrototypeRoutes(app, {
     docs,
     store,

@@ -385,6 +385,8 @@ export function callTitle(c: ActivityCall, nameOf: (id: string) => string | unde
       return t ? `Load ${t} skill` : 'List skills';
     case 'icon_search':
       return t ? `Search icons “${t}”` : 'Search icons';
+    case 'add_icons':
+      return c.description ?? (t ? `Add icon ${t}` : 'Add icons');
     case 'photo_search':
       return t ? `Search photos “${t}”` : 'Search photos';
     default:

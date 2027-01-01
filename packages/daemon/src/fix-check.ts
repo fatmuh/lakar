@@ -22,6 +22,7 @@ import {
   type ResolvedDocument,
 } from '@lakar/schema';
 import { z } from 'zod';
+import { assertIconRefs } from './custom-icons.js';
 import { runCheck, type BoardCheck } from './check.js';
 import type { AgentSteps } from './agent-undo.js';
 import type { CheckLedger } from './checks.js';
@@ -103,7 +104,7 @@ export function registerFixCheckRoutes(app: FastifyInstance, opts: FixCheckRoute
       }
       boardIds = [body.boardId];
     } else boardIds = baseResolved.pages.flatMap((p) => p.children.filter((b) => b.type === 'board').map((b) => b.id));
-    for (const id of boardIds) for (const r of iconRefs(findBoard(baseResolved, id)!)) icons.canonical(r.lib, r.icon);
+    for (const id of boardIds) assertIconRefs(icons, baseResolved, iconRefs(findBoard(baseResolved, id)!));
     const before = await runCheck(render, baseResolved, boardIds, hugs.known(baseResolved), { cap: false });
     hugs.record(baseResolved, before.measures);
     const { planned, skipped: conflicts } = planFixes(before.findings, { codes: body.codes, suggestions: body.suggestions === true });

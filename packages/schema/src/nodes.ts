@@ -5,7 +5,7 @@
 // Satu sumber: tipe TS diturunkan dari zod di sini. Tanpa IO.
 import { z } from 'zod';
 import { LakarError } from './errors.js';
-import { ICON_LIBS, ICON_NAME_PATTERN } from './icons.js';
+import { ICON_NAME_PATTERN, NODE_ICON_LIBS } from './icons.js';
 import { componentIssues } from './component-issues.js';
 import { breakpointIssues } from './breakpoint-issues.js';
 import { AnimationEasing, KeyframesTable, LayerAnimations } from './animation.js';
@@ -54,7 +54,9 @@ import { NODE_ADDRESS_PATTERN } from './selection.js';
 // dokumen v22 dimigrasi identitas (`@lakar/core` MIGRATIONS[22]).
 // v24 (spec-app-bridge) menambah `path` opsional pada pin komentar di prototype: halaman aplikasi berjalan tempat
 // elemennya berada; dokumen v23 dimigrasi identitas (`@lakar/core` MIGRATIONS[23]).
-export const SCHEMA_VERSION = 24 as const;
+// v25 (spec-custom-icons) menambah `icons` opsional di dokumen (ikon milik pengguna) dan `lib: 'custom'` pada node icon;
+// dokumen v24 dimigrasi identitas (`@lakar/core` MIGRATIONS[24]).
+export const SCHEMA_VERSION = 25 as const;
 
 // ---------------------------------------------------------------------------
 // Primitif
@@ -799,7 +801,7 @@ const iconShape = {
   type: z.literal('icon'),
   ...childBase,
   ...masterShape,
-  lib: z.enum(ICON_LIBS),
+  lib: z.enum(NODE_ICON_LIBS),
   // `name` (dari childBase) = nama layer (AD-3, mis. "Icon / lucide / arrow-right"); nama ikon kanonik
   // pustaka disimpan terpisah di `icon` supaya tidak bertabrakan dengan nama layer (AD-9 Ã— AD-3).
   // `_` ada di beberapa slug simple-icons (mis. "hive_blockchain").
@@ -1127,6 +1129,54 @@ export const CodePrototype = z
   .refine((p) => (p.html === undefined) !== (p.url === undefined), 'prototype berisi html ATAU url (tepat satu)');
 export type CodePrototype = z.infer<typeof CodePrototype>;
 
+// ---------------------------------------------------------------------------
+// Ikon dokumen (v25, spec-custom-icons)
+// ---------------------------------------------------------------------------
+
+export const CUSTOM_ICONS_MAX = 500;
+export const CUSTOM_ICON_NAME_MAX = 64;
+export const CUSTOM_ICON_PATHS_MAX = 200;
+/** Jumlah panjang `d` semua path satu ikon. */
+export const CUSTOM_ICON_DATA_MAX = 64 * 1024;
+
+export const CustomIconName = z.string().max(CUSTOM_ICON_NAME_MAX).regex(ICON_NAME_PATTERN, 'nama ikon: huruf kecil/angka/tanda hubung/garis bawah, mis. "logo-kopi"');
+
+/** `currentColor` = mengikuti `color` node icon; hex = warna tetap (ikon multiwarna). */
+const IconPaint = z.union([z.literal('currentColor'), HexColor]);
+
+/** Satu bentuk ikon: geometri dan paint bertipe (AD-1: SVG mentah tidak pernah disimpan). Tanpa fill dan stroke = tak terlihat. */
+export const CustomIconPath = z
+  .object({
+    d: z.string().min(1).regex(/^[MmLlHhVvCcSsQqTtAaZz0-9eE+\-.,\s]+$/, 'd harus data path SVG'),
+    fill: IconPaint.optional(),
+    stroke: IconPaint.optional(),
+    /** Satuan grid ikon (viewBox). */
+    strokeWidth: Positive.optional(),
+    fillRule: z.enum(FILL_RULES).optional(),
+    strokeLinecap: z.enum(STROKE_LINECAPS).optional(),
+    strokeLinejoin: z.enum(STROKE_LINEJOINS).optional(),
+    strokeMiterlimit: z.number().finite().min(1).max(STROKE_MITERLIMIT_MAX).optional(),
+    strokeDasharray: z.array(Size).min(1).max(STROKE_DASH_MAX).optional(),
+    strokeDashoffset: z.number().finite().optional(),
+    fillOpacity: Unit.optional(),
+    strokeOpacity: Unit.optional(),
+    opacity: Unit.optional(),
+  })
+  .strict();
+export type CustomIconPath = z.infer<typeof CustomIconPath>;
+
+/** Ikon milik dokumen. `color` = warna asli ikon satu warna, dipakai selama node icon tidak punya `color`. */
+export const CustomIcon = z
+  .object({
+    viewBox: z.tuple([Px, Px, Positive, Positive]),
+    paths: z.array(CustomIconPath).min(1).max(CUSTOM_ICON_PATHS_MAX),
+    color: HexColor.optional(),
+  })
+  .strict()
+  .refine((i) => i.paths.reduce((n, p) => n + p.d.length, 0) <= CUSTOM_ICON_DATA_MAX, `data path ikon maks ${CUSTOM_ICON_DATA_MAX} karakter`);
+export type CustomIcon = z.infer<typeof CustomIcon>;
+export const CustomIcons = z.record(CustomIconName, CustomIcon).refine((r) => Object.keys(r).length <= CUSTOM_ICONS_MAX, `maks ${CUSTOM_ICONS_MAX} ikon per dokumen`);
+
 const documentShape = {
   schemaVersion: z.literal(SCHEMA_VERSION),
   id: Id,
@@ -1143,6 +1193,8 @@ const documentShape = {
   keyframes: KeyframesTable.optional(),
   /** Prototype kode di canvas (v21); opsional. */
   codePrototypes: z.array(CodePrototype).max(CODE_PROTOTYPES_MAX).optional(),
+  /** Ikon milik dokumen (v25), dipakai node icon `lib: 'custom'`. */
+  icons: CustomIcons.optional(),
 };
 
 export const LakarDocument = z

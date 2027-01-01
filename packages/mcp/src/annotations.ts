@@ -42,6 +42,8 @@ export const TOOL_EFFECTS = {
   // Hanya mengubah seleksi canvas (state memori; dokumen tidak disentuh). Pengguna bisa menimpanya.
   set_selection: 'write',
   icon_search: 'read',
+  // `replace:true` menimpa gambar ikon yang sudah dipakai.
+  add_icons: 'destructive',
   // Hanya mencari ke penyedia foto; impor terjadi saat foto dipakai lewat execute.
   photo_search: 'read',
   // Menulis file aset baru di <dataDir>/assets/ (berdasar hash isi); isi desain tidak disentuh.

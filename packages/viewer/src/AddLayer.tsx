@@ -1,12 +1,10 @@
-// Layer manual (aplikasi 4): menu "+" di header Layers (desain "Add Layer Menu"), pemilih ikon (cari lewat
-// /icons/search, hasil grid), dan toast gagal execute. Sisipan sendiri dijalankan Viewer lewat api.execute.
-import { useEffect, useRef, useState } from 'react';
-import { api, errorText, iconPreviewUrl, type IconResult } from './api';
+// Layer manual (aplikasi 4): menu "+" di header Layers (desain "Add Layer Menu") dan toast gagal execute. Pemilih
+// ikon ada di IconPicker.tsx. Sisipan sendiri dijalankan Viewer lewat api.execute.
+import { useEffect, useState } from 'react';
 import { shortcutLabel } from './Canvas';
 import { INSERT_KINDS, type InsertKind } from './codegen';
 import { Menu, type Item } from './FileMenu';
 import { Icon, type IconName } from './icons';
-import { Modal } from './NewFileDialog';
 
 const MENU_ICON: Record<InsertKind, IconName> = { frame: 'frame', rect: 'square', ellipse: 'circle', text: 'text', image: 'image', icon: 'shapes' };
 
@@ -68,68 +66,6 @@ export function AddLayerButton({ disabled, disabledReason, hasBoard, onPick, onI
       </button>
       {at && !disabled && <Menu x={at.x} y={at.y} items={items} onClose={() => setAt(undefined)} />}
     </>
-  );
-}
-
-/** Pemilih ikon: kotak cari (default "star") dan grid hasil. Enter/klik memilih. */
-export function IconPicker({ onPick, onClose }: { onPick: (icon: { lib: string; icon: string }) => void; onClose: () => void }) {
-  const [query, setQuery] = useState('');
-  const [state, setState] = useState<{ loading: boolean; results: IconResult[]; error?: string }>({ loading: true, results: [] });
-  const seq = useRef(0);
-  useEffect(() => {
-    const q = query.trim() || 'star';
-    const n = ++seq.current;
-    setState((s) => ({ ...s, loading: true }));
-    const t = setTimeout(() => {
-      api.iconSearch(q).then(
-        (results) => n === seq.current && setState({ loading: false, results }),
-        (e) => n === seq.current && setState({ loading: false, results: [], error: errorText(e) }),
-      );
-    }, 150);
-    return () => clearTimeout(t);
-  }, [query]);
-  return (
-    <Modal label="Insert icon" onClose={onClose} className="icon-picker">
-      <div className="modal-text">
-        <h2>Insert icon</h2>
-      </div>
-      <label className="icon-search">
-        <Icon name="search" size={14} />
-        <input
-          data-autofocus
-          value={query}
-          placeholder="Search icons (lucide, brand logos)"
-          aria-label="Search icons"
-          onChange={(e) => setQuery(e.target.value)}
-          onKeyDown={(e) => {
-            const first = state.results[0];
-            if (e.key === 'Enter' && first) onPick({ lib: first.lib, icon: first.aliasOf ?? first.icon });
-          }}
-        />
-      </label>
-      <div className="icon-grid" role="listbox" aria-label="Icons" aria-busy={state.loading}>
-        {state.error ? (
-          <div className="muted-note">{state.error}</div>
-        ) : !state.loading && state.results.length === 0 ? (
-          <div className="muted-note">No icons match “{query.trim()}”.</div>
-        ) : (
-          state.results.map((r) => {
-            const icon = r.aliasOf ?? r.icon;
-            return (
-              <button key={`${r.lib}:${r.icon}`} type="button" role="option" aria-selected={false} className="icon-cell" title={`${r.lib} / ${icon}`} onClick={() => onPick({ lib: r.lib, icon })}>
-                <img src={iconPreviewUrl(r.lib, icon)} alt="" width={22} height={22} draggable={false} />
-                <span>{icon}</span>
-              </button>
-            );
-          })
-        )}
-      </div>
-      <div className="modal-buttons">
-        <button type="button" className="btn" onClick={onClose}>
-          Cancel
-        </button>
-      </div>
-    </Modal>
   );
 }
 

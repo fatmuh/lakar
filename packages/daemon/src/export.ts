@@ -14,6 +14,7 @@ import { stat, writeFile } from 'node:fs/promises';
 import { basename, isAbsolute, join, resolve } from 'node:path';
 import { ANIMATION_PRESETS, LakarError, SLUG_PATTERN, findBoard, findRoot, pageBoards, resolveDocument, type IconGlyph, type LakarDocument, type ResolvedDocument } from '@lakar/schema';
 import { z } from 'zod';
+import { assertIconRefs } from './custom-icons.js';
 import { notFound } from './errors.js';
 import { boardLike } from './free-nodes.js';
 import { locateNode } from './inspect.js';
@@ -144,7 +145,7 @@ export function registerExportRoutes(app: FastifyInstance, { docs, store, render
       throw notFound(`node ${nodeId} tidak ada di board ${boardId} dokumen ${slug}`, 'pilih node di dalam board itu');
     }
     // AD-9: ikon yang tidak dikenal katalog → ICON_UNKNOWN sebelum render.
-    for (const ref of iconRefs(scan)) icons.canonical(ref.lib, ref.icon);
+    assertIconRefs(icons, doc, iconRefs(scan));
     const png = await render.screenshot(doc, root.id, { scale, ...(hit && hit.node.id !== root.id ? { nodeId: hit.node.id } : {}) });
     return reply
       .code(200)
@@ -168,7 +169,7 @@ export function registerExportRoutes(app: FastifyInstance, { docs, store, render
     const doc = resolveDocument(await readRevision(docs, store, slug, rev));
     const board = findBoard(doc, r.data.boardId);
     if (!board) throw notFound(`board ${r.data.boardId} tidak ada di dokumen ${slug} r${rev}`, 'pilih board dari versi itu');
-    for (const ref of iconRefs(board)) icons.canonical(ref.lib, ref.icon);
+    assertIconRefs(icons, doc, iconRefs(board));
     const png = await render.screenshot(doc, board.id);
     // Board hug: ukuran = hasil render (PNG skala 1 = px CSS).
     const dims = typeof board.height === 'number' ? { width: board.width, height: board.height } : readPngSize(png);
@@ -216,7 +217,7 @@ export function registerExportRoutes(app: FastifyInstance, { docs, store, render
     const doc = resolveDocument(stored);
     const board = boardRaw === undefined ? doc.pages.flatMap((p) => pageBoards(p))[0] : findBoard(doc, boardRaw);
     if (!board) throw notFound(`board ${String(boardRaw ?? '(pertama)')} tidak ada di dokumen ${slug}${rev !== undefined ? ` r${rev}` : ''}`, 'pilih board dari versi itu');
-    for (const ref of iconRefs(board)) icons.canonical(ref.lib, ref.icon);
+    assertIconRefs(icons, doc, iconRefs(board));
     const png = await render.screenshot(doc, board.id);
     return reply
       .code(200)
@@ -273,20 +274,20 @@ export function registerExportRoutes(app: FastifyInstance, { docs, store, render
       if (ttype !== 'path' && ttype !== 'frame' && ttype !== 'board') {
         throw new LakarError('EXPORT_FAILED', `node ${ttype ?? 'ini'} tidak bisa diekspor sebagai SVG`, { hint: 'SVG mendukung path dan frame; pakai format png untuk layer ini' });
       }
-      for (const ref of iconRefs(scan)) icons.canonical(ref.lib, ref.icon);
+      assertIconRefs(icons, doc, iconRefs(scan));
       const out = vectorToSvg(target as Parameters<typeof vectorToSvg>[0], { keyframes: stored.keyframes, presets: ANIMATION_PRESETS });
       bytes = Buffer.from(out.svg, 'utf8');
       dropped = out.dropped;
     } else if (format === 'mp4' || format === 'webm') {
       if (!render.video) throw new LakarError('EXPORT_FAILED', 'renderer tidak mendukung export video', { hint: 'gunakan daemon dengan renderer Chromium WebCodecs', retryable: false });
       const storedHit = nodeId === undefined ? undefined : locateNode(stored, nodeId);
-      for (const ref of iconRefs(scan)) icons.canonical(ref.lib, ref.icon);
+      assertIconRefs(icons, doc, iconRefs(scan));
       const settings = videoSettings({ format, durationSeconds: r.data.durationSeconds, fps: r.data.fps });
       const video = await render.video(doc, root.id, { scale, ...(storedHit && storedHit.node.id !== root.id ? { nodeId: storedHit.node.id } : {}), format, durationSeconds: settings.durationSeconds, fps: settings.fps });
       bytes = Buffer.from(video.data);
     } else {
       const storedHit = nodeId === undefined ? undefined : locateNode(stored, nodeId);
-      for (const ref of iconRefs(scan)) icons.canonical(ref.lib, ref.icon);
+      assertIconRefs(icons, doc, iconRefs(scan));
       const png = await render.screenshot(doc, root.id, { scale, ...(storedHit && storedHit.node.id !== root.id ? { nodeId: storedHit.node.id } : {}) });
       bytes = Buffer.from(png);
     }
@@ -328,7 +329,7 @@ export function registerExportRoutes(app: FastifyInstance, { docs, store, render
     }
     const target = hit?.node ?? root;
     const base = safeFileName(name ?? (slugify(target.name) || 'export')) || 'export';
-    for (const ref of iconRefs(scan)) icons.canonical(ref.lib, ref.icon);
+    assertIconRefs(icons, doc, iconRefs(scan));
     const used = new Set<string>();
     const files: { name: string; data: Buffer; mime: string }[] = [];
     const deadline = createDeadline(exportDeadlineMs);

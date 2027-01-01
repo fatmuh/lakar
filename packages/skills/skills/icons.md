@@ -7,6 +7,7 @@
 - Ukuran 16 / 20 / 24 / 32, stroke 2 (default). Warna mengikuti teks di sebelahnya, atau aksen untuk state aktif. Ikon dalam wadah: 24 di wadah tint 48 (fitur landing), 20 di wadah 40 (list mobile).
 - Bintang rating: `{icon:'star', filled:true}`; bintang kosong terbaca nol. Tanda centang di daftar fitur: `check`.
 - Logo pembayaran lokal (QRIS, GoPay, OVO, DANA): teks atau badge teks; jangan digambar ulang dari path.
+- Ikon milik pengguna (SVG dari project atau logo produk): tambahkan dulu dengan tool `add_icons`, lalu `{type:'icon', lib:'custom', icon:'<nama>'}`. Yang sudah ada di file: `iconSearch('*', {lib:'custom'})`.
 - Tidak yakin nama? `iconSearch('kata kunci', {lib:'lucide', limit:5})` di snippet atau tool `icon_search`. Nama salah → ICON_UNKNOWN + 3 saran; pilih salah satu, jangan beralih ke emoji/simbol.
 
 ## Konsep → nama kanonik lucide (terpasang)

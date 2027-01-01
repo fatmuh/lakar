@@ -9,6 +9,7 @@ import { touchedRoots } from '@lakar/check';
 import { applyOps, transact, type DocumentLocks } from '@lakar/core';
 import { LakarError, OPS_MAX, SLUG_PATTERN, resolveDocument, type DocOp, type LakarDocument } from '@lakar/schema';
 import { z } from 'zod';
+import { assertIconRefs } from './custom-icons.js';
 import { VIEWER_CLIENT, originOf, type ActivityBus } from './events.js';
 import type { RoomRegistry } from './rooms.js';
 import type { DocStore } from './store.js';
@@ -66,7 +67,7 @@ export function registerOpsRoutes(app: FastifyInstance, { docs, store, docLocks,
       const preview = await transact(base, { sessionId: VIEWER_CLIENT, description }, (tx) => applyOps(tx, ops));
       const after = resolveDocument(preview.doc);
       const boards = touchedRoots(resolveDocument(base), after);
-      for (const id of boards) for (const r of rootIconRefs(after, id)) icons.canonical(r.lib, r.icon);
+      for (const id of boards) assertIconRefs(icons, after, rootIconRefs(after, id));
       const r = await room.client.commitOps(ops as DocOp[], description);
       const ignoredStyles = ignoredStylesAfter(r.doc, preview.updates, preview.value.refs, r.refs);
       return reply.code(200).send({ ok: true, data: { slug, rev: r.doc.rev, created: r.created, inverse: r.inverse, refs: r.refs, ...(ignoredStyles.length ? { ignoredStyles } : {}) } });
@@ -80,7 +81,7 @@ export function registerOpsRoutes(app: FastifyInstance, { docs, store, docLocks,
       const entry = committed.entry!;
       const after = resolveDocument(committed.doc);
       const boards = touchedRoots(resolveDocument(current), after);
-      for (const id of boards) for (const r of rootIconRefs(after, id)) icons.canonical(r.lib, r.icon);
+      for (const id of boards) assertIconRefs(icons, after, rootIconRefs(after, id));
       await store.commit(slug, committed.doc, { ...entry, client: VIEWER_CLIENT });
       docs.set(slug, committed.doc);
       const ignoredStyles = ignoredStylesAfter(committed.doc, committed.updates);

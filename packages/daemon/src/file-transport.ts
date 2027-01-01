@@ -10,6 +10,7 @@ import { readFileSync } from 'node:fs';
 import { stat } from 'node:fs/promises';
 import { basename, dirname, resolve } from 'node:path';
 import { touchedRoots } from '@lakar/check';
+import { assertIconRefs, parseAddIcons, prepareAddIcons, searchIcons } from './custom-icons.js';
 import { rootIconRefs } from './free-nodes.js';
 import { DocumentLocks, IdAllocator, applyOps, migrateDocument, parseDocument, transact } from '@lakar/core';
 import { DEFAULT_MEMORY_BYTES, DEFAULT_TIMEOUT_MS, photoRefsInCode, runSnippet } from '@lakar/exec';
@@ -365,6 +366,8 @@ export class FileTransport {
         return this.#skillRead(body);
       case '/viewer/animation-presets':
         return this.#animationPresets(body);
+      case '/viewer/icons/add':
+        return this.#addIcons(body);
       case '/viewer/keyframes':
         return this.#keyframes(body);
       case '/viewer/animation':
@@ -742,7 +745,7 @@ export class FileTransport {
       const after = resolveDocument(committed.doc);
       const touched = touchedRoots(before, after);
       try {
-        for (const id of touched) for (const r of rootIconRefs(after, id)) this.#iconCatalog().canonical(r.lib, r.icon);
+        for (const id of touched) assertIconRefs(this.#iconCatalog(), after, rootIconRefs(after, id));
       } catch (e) {
         if (e instanceof LakarError) {
           throw failWith(new LakarError(e.code, e.message, { hint: [e.hint, NOT_COMMITTED].filter(Boolean).join('; '), retryable: e.retryable }), doc.rev);
@@ -833,6 +836,14 @@ export class FileTransport {
     });
   }
 
+  async #addIcons(rawBody: unknown): Promise<unknown> {
+    const slug = this.#active();
+    const body = parseAddIcons(rawBody);
+    const { ops, added, description } = prepareAddIcons(await this.#doc(), body);
+    const doc = await this.#commitOps(slug, ops, description);
+    return { docId: doc.id, slug, rev: doc.rev, icons: added };
+  }
+
   async #keyframes(rawBody: unknown): Promise<unknown> {
     const slug = this.#active();
     const body = this.#parse(KeyframesBody, rawBody, KEYFRAMES_HINT);
@@ -855,7 +866,7 @@ export class FileTransport {
 
   async #iconSearch(rawBody: unknown): Promise<unknown> {
     const body = this.#parse(IconSearchBody, rawBody, ICON_SEARCH_HINT);
-    const results = this.#iconCatalog().search(body.query, { ...(body.lib ? { lib: body.lib } : {}), ...(body.limit !== undefined ? { limit: body.limit } : {}) });
+    const results = searchIcons(this.#iconCatalog(), this.#session.activeSlug ? await this.#doc() : undefined, body);
     return { query: body.query, results };
   }
 
@@ -962,7 +973,7 @@ export class FileTransport {
           const before = resolveDocument(doc);
           const after = resolveDocument(committed.doc);
           const touched = touchedRoots(before, after);
-          for (const id of touched) for (const r of rootIconRefs(after, id)) this.#iconCatalog().canonical(r.lib, r.icon);
+          for (const id of touched) assertIconRefs(this.#iconCatalog(), after, rootIconRefs(after, id));
           await this.#write(slug, committed.doc, { ...committed.entry, ...this.#author() });
           this.#cached = committed.doc;
           stack.pop();

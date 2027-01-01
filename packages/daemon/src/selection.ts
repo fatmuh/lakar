@@ -148,7 +148,7 @@ export type SelectionRoutesOptions = {
   activity?: ActivityBus;
   render: RenderPort<ResolvedDocument>;
   /** Ikon board yang tidak dikenal katalog → ICON_UNKNOWN (seperti inspect) sebelum render. */
-  assertIcons: (board: ResolvedDocument['pages'][number]['children'][number]) => void;
+  assertIcons: (doc: ResolvedDocument, board: ResolvedDocument['pages'][number]['children'][number]) => void;
   /** Room `@lakar/sync` yang digabung: slug room membaca replika. */
   rooms?: { doc(slug: string): LakarDocument | undefined };
 };
@@ -219,7 +219,7 @@ export function registerSelectionRoutes(app: FastifyInstance, { docs, store, ses
         const root = findRoot(forMeasure, boardId)?.root;
         if (!root) continue;
         try {
-          assertIcons(root);
+          assertIcons(forMeasure, root);
           const m = await render.measure(forMeasure, boardId, { allowGlyphs: glyphScan(boardLike(root)).allowGlyphs });
           measured.set(boardId, boundsMap(boardId, m));
         } catch (err) {

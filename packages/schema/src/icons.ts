@@ -5,6 +5,12 @@
 export const ICON_LIBS = ['lucide', 'simple-icons'] as const;
 export type IconLib = (typeof ICON_LIBS)[number];
 
+/** Pustaka ikon milik dokumen (v25, spec-custom-icons): gambarnya ada di `doc.icons`, bukan di katalog. */
+export const CUSTOM_ICON_LIB = 'custom';
+/** Semua `lib` yang sah pada node icon: katalog terpasang dan ikon dokumen. */
+export const NODE_ICON_LIBS = [...ICON_LIBS, CUSTOM_ICON_LIB] as const;
+export type NodeIconLib = (typeof NODE_ICON_LIBS)[number];
+
 /** Pencarian ikon (`icon_search`, `iconSearch`, katalog): jumlah hasil default dan maksimum. */
 export const ICON_SEARCH_DEFAULT_LIMIT = 10;
 export const ICON_SEARCH_MAX_LIMIT = 50;
@@ -20,18 +26,18 @@ export type IconGlyphNode = readonly [tag: string, attrs: Readonly<Record<string
  * `kind: 'fill'` (simple-icons) diisi `color` (default `brandColor`).
  */
 export type IconGlyph = {
-  lib: IconLib;
+  lib: NodeIconLib;
   icon: string;
   viewBox: readonly [number, number, number, number];
   kind: 'stroke' | 'fill';
   nodes: readonly IconGlyphNode[];
-  /** Warna brand `#RRGGBB` (simple-icons). */
+  /** Warna bawaan `#RRGGBB`: warna brand (simple-icons) atau warna asli ikon satu warna (custom). */
   brandColor?: string;
 };
 
 /** Satu hasil `iconSearch`. `aliasOf` ada bila yang cocok adalah alias (nilai = nama kanonik). */
 export type IconMatch = {
-  lib: IconLib;
+  lib: NodeIconLib;
   icon: string;
   tags?: string[];
   title?: string;

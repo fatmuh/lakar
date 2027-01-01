@@ -40,6 +40,7 @@ Loader bersama ada di `tests/support/doc-corpus.ts`.
 | `v15/rich-text` | teks dengan `runs` (weight+color, italic+color, decoration per rentang) dan `decoration` level node |
 | `v16/variant-set` | dua master `variantOf` satu set `tombol` (axis `tone` enum: solid/ghost, prop `label` ter-bind) dan dua instance: default + `variant:{tone:'ghost'}` |
 | `v17/animation` | keyframes custom, preset, semua trigger, multi-animasi satu layer, animasi board/master/override instance, loop infinite, rotate 3D + perspective |
+| `v25/ikon-sendiri` | `icons` dokumen: ikon garis satu warna (`currentColor`, `color` asal) dan ikon dua warna, `lib:'custom'` di master komponen (`strokeWidth` node), di `overrides` instance, dan sebagai layer lepas |
 
 SVG sumber tiga board ikon pertama ada di `tests/fixtures/svg/ikon-vektor/*.svg`; `packages/render/test/corpus.test.ts` membandingkan render board dengan render SVG sumber itu, dan render ekspor `vectorToSvg` dengan render Lakar (selisih piksel ≤ 1%).
 

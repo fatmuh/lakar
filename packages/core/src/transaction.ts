@@ -19,7 +19,10 @@ import {
   NodeInput,
   OVERRIDABLE_PROPS,
   CODE_PROTOTYPES_MAX,
+  CUSTOM_ICONS_MAX,
   CodePrototype,
+  CustomIcon,
+  CustomIconName,
   Page,
   RESET_OVERRIDE_SCOPES,
   TokenDef,
@@ -31,6 +34,7 @@ import {
   expandInstanceAt,
   expandedDocumentNodeAt,
   expandedNodeAt,
+  findCustomIconUses,
   findKeyframeUses,
   isTokenValueOf,
   renameKeyframeRefs,
@@ -72,6 +76,7 @@ export type OpKind =
   | 'setInteractions'
   | 'renameToken'
   | 'setKeyframes'
+  | 'setIcons'
   | 'renameKeyframe'
   | 'setComponent'
   | 'resetOverride'
@@ -144,6 +149,8 @@ export interface Transaction {
    * lebih dulu; menghapus definisi yang masih dirujuk animations mana pun → CONFLICT.
    */
   setKeyframes(map: unknown): void;
+  /** Tambah/ganti (`{nama: CustomIcon}`) atau hapus (`null`) ikon dokumen; ikon yang masih dipakai tidak bisa dihapus. */
+  setIcons(map: unknown): void;
   /** Ganti nama keyframes `from` → `to` beserta semua `keyframesRef` di node/slot/override secara atomik. */
   renameKeyframe(from: unknown, to: unknown): void;
   /**
@@ -452,6 +459,28 @@ function parseKeyframePatch(map: unknown): KeyframePatchEntry[] {
     }
   }
   if (problems.length) throw new LakarError('SCHEMA_INVALID', `setKeyframes: ${problems.join('; ')}`, { hint: KEYFRAMES_HINT });
+  return out;
+}
+
+const ICONS_HINT = "setIcons({'logo-kopi': {viewBox:[0,0,24,24], paths:[{d:'M4 4h16v16H4z', fill:'currentColor'}]}, lama: null}); null menghapus ikon";
+
+/** Validasi seluruh patch ikon sebelum dokumen disentuh; satu entri salah → seluruh op ditolak. */
+function parseIconPatch(map: unknown): [string, CustomIcon | null][] {
+  if (!isPlainObject(map)) {
+    throw new LakarError('SCHEMA_INVALID', `setIcons: argumen harus objek {nama: ikon|null}, bukan ${Array.isArray(map) ? 'array' : JSON.stringify(map) ?? 'undefined'}`, { hint: ICONS_HINT });
+  }
+  const problems: string[] = [];
+  const out: [string, CustomIcon | null][] = [];
+  for (const [name, value] of Object.entries(map)) {
+    if (!CustomIconName.safeParse(name).success) problems.push(`nama ikon tidak valid: ${JSON.stringify(name)}`);
+    if (value === null) out.push([name, null]);
+    else {
+      const r = CustomIcon.safeParse(value);
+      if (r.success) out.push([name, r.data]);
+      else problems.push(zodToLakarError(r.error, name).message);
+    }
+  }
+  if (problems.length) throw new LakarError('SCHEMA_INVALID', `setIcons: ${problems.join('; ')}`, { hint: ICONS_HINT });
   return out;
 }
 
@@ -1180,6 +1209,40 @@ export function beginTransaction(doc: Doc, opts: TransactionOptions): Transactio
         if (!Object.keys(revert).length) return;
         w.keyframes = next;
         undo({ op: 'setKeyframes', keyframes: revert });
+      });
+    },
+
+    setIcons(map) {
+      op('setIcons', (w, undo) => {
+        const entries = parseIconPatch(map);
+        const current = w.icons ?? {};
+        const next: Record<string, CustomIcon> = { ...current };
+        for (const [name, icon] of entries) {
+          if (icon === null) delete next[name];
+          else next[name] = icon;
+        }
+        if (Object.keys(next).length > CUSTOM_ICONS_MAX) {
+          throw new LakarError('SCHEMA_INVALID', `setIcons: hasilnya ${Object.keys(next).length} ikon; maksimum ${CUSTOM_ICONS_MAX} per dokumen`, { hint: 'hapus ikon yang tidak dipakai dulu' });
+        }
+        const gone = new Set(entries.filter(([name, icon]) => icon === null && Object.hasOwn(current, name)).map(([name]) => name));
+        if (gone.size) {
+          const uses = findCustomIconUses(w).filter((u) => gone.has(u.name));
+          if (uses.length) {
+            const nodes = [...new Set(uses.map((u) => u.nodeId ?? 'node'))];
+            throw new LakarError('CONFLICT', `setIcons: ikon ${[...new Set(uses.map((u) => u.name))].join(', ')} masih dipakai`, {
+              hint: `dipakai node: ${nodes.slice(0, 5).join(', ')}${nodes.length > 5 ? ', …' : ''}. Ganti atau hapus node icon itu dulu`,
+            });
+          }
+        }
+        const revert: Record<string, unknown> = {};
+        for (const [name] of entries) {
+          if (sameValue(current[name], next[name])) continue;
+          revert[name] = Object.hasOwn(current, name) ? host.structuredClone(current[name]) : null;
+        }
+        if (!Object.keys(revert).length) return;
+        if (Object.keys(next).length) w.icons = next;
+        else delete w.icons;
+        undo({ op: 'setIcons', icons: revert });
       });
     },
 

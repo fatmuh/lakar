@@ -9,7 +9,7 @@
 import type { FastifyInstance } from 'fastify';
 import { touchedRoots } from '@lakar/check';
 import { IdAllocator, applyOps, remapIdsDeep, transact, type DocumentLocks } from '@lakar/core';
-import { LakarError, OPS_MAX, SESSION_HEADER, SLUG_PATTERN, resolveDocument, type AnyNode, type DocOp, type LakarDocument } from '@lakar/schema';
+import { CUSTOM_ICON_LIB, LakarError, OPS_MAX, SESSION_HEADER, SLUG_PATTERN, resolveDocument, type AnyNode, type DocOp, type LakarDocument } from '@lakar/schema';
 import { z } from 'zod';
 import { writeAsset } from './assets.js';
 import { VIEWER_CLIENT, originOf, type ActivityBus } from './events.js';
@@ -76,7 +76,7 @@ const SVG_HINT = 'content harus dokumen SVG utuh berakar <svg> berisi path/rect/
 const HTML_HINT = 'content harus potongan HTML dengan elemen atau teks yang terlihat (skrip tidak dijalankan, jaringan diblokir)';
 const FIGMA_HINT = 'content harus HTML clipboard Figma (span data-buffer base64 fig-kiwi) atau base64 buffer x-figma-design';
 const PEN_HINT = 'content harus JSON pohon node .pen (objek/array dengan properti type)';
-const LAKAR_HINT = 'content harus envelope clipboard Lakar {"$lakar":1,"nodes":[…]} atau {"$lakar":2,"nodes":[…],"keyframes":{…}}';
+const LAKAR_HINT = 'content harus envelope clipboard Lakar {"$lakar":1,"nodes":[…]} atau {"$lakar":2,"nodes":[…],"keyframes":{…},"icons":{…}}';
 const IMAGE_HINT = 'content harus envelope {"images":[{"name?,type?,dataBase64}]}; byte harus raster PNG/JPEG/WebP/GIF (total maks 20 MB)';
 
 export type SvgPasteReport = { kind: 'svg'; paths: number; kept: KeptAttr[]; dropped: PasteDropped[] };
@@ -331,7 +331,7 @@ export type PasteRoutesOptions = {
   rooms?: { doc(slug: string): LakarDocument | undefined; get(slug: string): { client: { commitOps(ops: DocOp[], description: string): Promise<{ doc: LakarDocument; created: unknown[]; inverse: DocOp[]; refs: Record<string, string> }> } } | undefined };
 };
 
-export type Imported = { node: ImportedNode; nodes?: ImportedNode[]; report: PasteReport; assets: { sha: string; bytes: Buffer }[]; size?: { width: number; height: number }; keyframes?: Record<string, unknown>; multiRoot?: boolean };
+export type Imported = { node: ImportedNode; nodes?: ImportedNode[]; report: PasteReport; assets: { sha: string; bytes: Buffer }[]; size?: { width: number; height: number }; keyframes?: Record<string, unknown>; icons?: Record<string, unknown>; multiRoot?: boolean };
 
 /** Parent paste di `doc`: board atau frame biasa; selain itu error yang sama untuk pra-cek dan cek di bawah kunci. */
 function pasteParent(doc: LakarDocument | undefined, slug: string, parentId: string, onMissing: () => LakarError): ParentLike {
@@ -375,7 +375,7 @@ async function importContent(opts: PasteRoutesOptions, slug: string, body: Paste
       if (n > OPS_MAX) {
         throw new LakarError('SCHEMA_INVALID', `clipboard ${body.kind} menghasilkan ${n} layer; maks ${OPS_MAX} per paste`, { hint: 'paste seleksi yang lebih kecil' });
       }
-      return { node: imported.node, report: imported.report, assets: [], ...('keyframes' in imported && imported.keyframes ? { keyframes: imported.keyframes } : {}), ...('multiRoot' in imported && imported.multiRoot ? { multiRoot: true } : {}) };
+      return { node: imported.node, report: imported.report, assets: [], ...('keyframes' in imported && imported.keyframes ? { keyframes: imported.keyframes } : {}), ...('icons' in imported && imported.icons ? { icons: imported.icons } : {}), ...('multiRoot' in imported && imported.multiRoot ? { multiRoot: true } : {}) };
     } catch (e) {
       if (e instanceof LakarError) throw e;
       if (e instanceof FigmaImportError) throw new LakarError('SCHEMA_INVALID', e.message, { hint: FIGMA_HINT });
@@ -459,6 +459,33 @@ function keyframePasteOps(node: ImportedNode, pasted: Record<string, unknown> | 
   }
   if (renamed.size) rewriteKeyframeRefs(node, renamed);
   return Object.keys(patch).length ? [{ op: 'setKeyframes', keyframes: patch }] : [];
+}
+
+/**
+ * Ikon dokumen yang dipakai node tempelan (v25) dalam commit yang sama: gambar sama dipakai bersama; nama sama dengan
+ * gambar beda digeser ke `<nama>-2`, … dan node tempelan ditulis ulang.
+ */
+function iconPasteOps(node: ImportedNode, pasted: Record<string, unknown> | undefined, doc: LakarDocument): DocOp[] {
+  if (!pasted) return [];
+  const existing: Record<string, unknown> = doc.icons ?? {};
+  const patch: Record<string, unknown> = {};
+  const renamed = new Map<string, string>();
+  for (const [name, icon] of Object.entries(pasted)) {
+    if (existing[name] !== undefined && sameJson(existing[name], icon)) continue;
+    let target = name;
+    for (let n = 2; existing[target] !== undefined || patch[target] !== undefined; n++) target = `${name}-${n}`;
+    patch[target] = icon;
+    if (target !== name) renamed.set(name, target);
+  }
+  const rewrite = (v: unknown): void => {
+    if (Array.isArray(v)) return v.forEach(rewrite);
+    if (!v || typeof v !== 'object') return;
+    const o = v as Record<string, unknown>;
+    if (o.lib === CUSTOM_ICON_LIB && typeof o.icon === 'string' && renamed.has(o.icon)) o.icon = renamed.get(o.icon);
+    for (const x of Object.values(o)) rewrite(x);
+  };
+  if (renamed.size) rewrite(node);
+  return Object.keys(patch).length ? [{ op: 'setIcons', icons: patch }] : [];
 }
 
 /** Ukuran papan pembungkus bila importer tidak punya ukuran sama sekali (mis. teks hug tanpa anak terukur). */
@@ -679,7 +706,7 @@ function buildPasteOps(body: PasteBody, imported: Imported, parent: ParentLike, 
   const at = { ...(body.x !== undefined ? { x: body.x } : {}), ...(body.y !== undefined ? { y: body.y } : {}), ...(body.center ? { center: true } : {}) };
   if (parent.type === 'page' && imported.multiRoot) normalizeMultiRootChildren(imported.node);
   if (body.kind === 'lakar') {
-    const deps = keyframePasteOps(imported.node, imported.keyframes, doc);
+    const deps = [...keyframePasteOps(imported.node, imported.keyframes, doc), ...iconPasteOps(imported.node, imported.icons, doc)];
     // Layer non-board ke halaman menjadi node bebas (v20, paritas Figma) lewat `lakarPasteOps`, bukan board pembungkus.
     const pasted = lakarPasteOps(imported.node, parent, doc, at);
     return { ops: [...deps, ...pasted.ops], rootId: pasted.rootId };

@@ -5,7 +5,7 @@
 // Bukan `renderBoard`: cek ketat FONT_MISSING/ICON_UNKNOWN dan ukur tetap milik render daemon (acuan piksel PNG).
 // Font yang tidak dikenal tampil dengan fallback browser; ikon tanpa glyph tampil sebagai kotak kosong.
 import { fontRequests, iconKey, iconRefs, mountBoard, type FontFaceSource } from '@lakar/render';
-import { ANIMATION_PRESETS, type IconGlyph, type ResolvedBoardNode, type ResolvedDocument, type ResolvedChildNode } from '@lakar/schema';
+import { ANIMATION_PRESETS, CUSTOM_ICON_LIB, customIconNames, type IconGlyph, type ResolvedBoardNode, type ResolvedDocument, type ResolvedChildNode } from '@lakar/schema';
 import { viewerHost } from './host.js';
 
 /** Base URL aset gambar (sama dengan halaman render daemon). */
@@ -22,7 +22,8 @@ export type RenderDepsResult = RenderDeps & { missing: DepKeys };
 export const fontDepKey = (f: { family: string; weight: number; style: string }): string => `${f.family}:${f.weight}:${f.style}`;
 
 export function boardDepKeys(board: ResolvedBoardNode): DepKeys {
-  return { fonts: fontRequests(board).map(fontDepKey), icons: iconRefs(board).map((r) => iconKey(r.lib, r.icon)) };
+  // Ikon dokumen (v25) digambar dari dokumen itu sendiri; hanya ikon katalog yang diminta ke lakard.
+  return { fonts: fontRequests(board).map(fontDepKey), icons: iconRefs(board).filter((r) => r.lib !== CUSTOM_ICON_LIB).map((r) => iconKey(r.lib, r.icon)) };
 }
 
 /**
@@ -259,5 +260,9 @@ export function boardKeyframeDeps(board: ResolvedBoardNode | undefined, keyframe
   return deps;
 }
 
-/** Tanda tangan isi board ter-resolve: board di-mount ulang hanya bila board/keyframes dependensinya berubah. */
-export const boardSignature = (board: ResolvedBoardNode | undefined, keyframes?: unknown): string => (board ? JSON.stringify([board, keyframes ?? null]) : '');
+/** Ikon dokumen yang dipakai board; ganti SVG sebuah ikon me-mount ulang hanya board yang memakainya. */
+export const boardIconDeps = (board: ResolvedBoardNode | undefined, icons: Readonly<Record<string, unknown>> | undefined): unknown =>
+  board && icons ? customIconNames(board).map((n) => icons[n] ?? null) : [];
+
+/** Tanda tangan isi board ter-resolve: board di-mount ulang hanya bila board, keyframes, atau ikon dependensinya berubah. */
+export const boardSignature = (board: ResolvedBoardNode | undefined, keyframes?: unknown, icons?: unknown): string => (board ? JSON.stringify([board, keyframes ?? null, icons ?? []]) : '');

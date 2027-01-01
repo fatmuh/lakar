@@ -9,7 +9,7 @@ import { createContext, Fragment, useContext, useEffect, useLayoutEffect, useMem
 import { gradientLayerCss } from '@lakar/render';
 import { Blend, type DocOp, type LakarDocument } from '@lakar/schema';
 import type { ToastState } from './AddLayer';
-import type { FontFamily, InspectNode } from './api';
+import { iconPreviewUrl, type FontFamily, type InspectNode } from './api';
 import { groupOverrides, instancesText, markerLabel, resetGroupOps, type ComponentInfo } from './componentModel';
 import { InstancePropsSlots, MasterComponentGroup, SlotFrameGroup, type ComponentEdit } from './ComponentPropsPanel';
 import type { InstanceModel, MasterModel } from './componentProps';
@@ -126,6 +126,8 @@ import {
   tokenValueText,
   type TokenSpec,
 } from './tokenPicker';
+import { changeIcon, isCustomIcon, keepsOwnColors } from './customIcons';
+import { CustomIconImage, IconPicker } from './IconPicker';
 import { Icon, type IconName } from './icons';
 import type { PathEditPanel } from './pathTools';
 import type { PointType } from './pathEdit';
@@ -1577,10 +1579,35 @@ function TypographyGroup({ targets, ctx, fonts }: { targets: DesignTarget[]; ctx
   );
 }
 
-function IconGroup({ targets, ctx }: { targets: DesignTarget[]; ctx: Ctx }) {
+function IconGroup({ targets, ctx, doc, onCommit }: { targets: DesignTarget[]; ctx: Ctx; doc: LakarDocument | undefined; onCommit: (ops: DocOp[], description: string) => Promise<boolean> }) {
   const color = readField(targets, (n) => n.color);
+  const [picking, setPicking] = useState(false);
+  const which = readField(targets, (n) => `${String(n.lib)}/${String(n.icon)}`);
+  const { lib, icon } = (targets[0]?.stored ?? {}) as { lib?: string; icon?: string };
+  const own = !which.mixed && isCustomIcon(lib) && icon ? doc?.icons?.[icon] : undefined;
+  const name = which.mixed ? 'Mixed' : (icon ?? '');
   return (
     <Group title="Icon">
+      {doc && (
+        <button type="button" className="dp-icon-pick" title="Change icon" aria-label={`Change icon, currently ${name}`} aria-haspopup="dialog" disabled={ctx.disabled} onClick={() => setPicking(true)}>
+          {own ? <CustomIconImage icon={own} size={16} /> : !which.mixed && lib && icon && !isCustomIcon(lib) ? <img src={iconPreviewUrl(lib, icon)} alt="" width={16} height={16} /> : <Icon name="shapes" size={14} />}
+          <span>{name}</span>
+          <Icon name="chevronDown" size={12} />
+        </button>
+      )}
+      {picking && doc && (
+        <IconPicker
+          title="Change icon"
+          doc={doc}
+          editable={!ctx.disabled}
+          onCommit={onCommit}
+          onClose={() => setPicking(false)}
+          onPick={(next) => {
+            setPicking(false);
+            ctx.run((ts) => changeIcon(ts, next), 'Change icon');
+          }}
+        />
+      )}
       <div className="dp-row">
         <Field className="dp-half" label="Size" state={readField(targets, (n) => n.size)} format={num} parse={parsePositive} scrub={{ step: 1, min: 1 }} disabled={ctx.disabled} onCommit={(v) => ctx.run((ts) => setProp(ts, 'size', v), 'Change icon size')} token={{ spec: propSpec('size', 'Icon size'), ctx }} />
       </div>
@@ -1594,6 +1621,7 @@ function IconGroup({ targets, ctx }: { targets: DesignTarget[]; ctx: Ctx }) {
           if (next) ctx.run((ts) => setProp(ts, 'color', next), 'Change icon color');
         }}
       />
+      {keepsOwnColors(own) && <p className="dp-note">This icon keeps the colors of its SVG.</p>}
     </Group>
   );
 }
@@ -2559,7 +2587,7 @@ function DesignPanelBody({ targets, path, editable, fonts, inspectNode, rev, onC
           {groups.includes('position') && !points && <PositionGroup targets={targets} ctx={ctx} bounds={bounds} align={align} dims={!groups.includes('autoLayout')} />}
           {groups.includes('autoLayout') && <AutoLayoutGroup targets={targets} ctx={ctx} />}
           {groups.includes('typography') && <TypographyGroup targets={targets} ctx={ctx} fonts={fonts} />}
-          {groups.includes('icon') && <IconGroup targets={targets} ctx={ctx} />}
+          {groups.includes('icon') && <IconGroup targets={targets} ctx={ctx} doc={doc} onCommit={onCommit} />}
           {groups.includes('appearance') && <AppearanceGroup targets={targets} ctx={ctx} />}
           {groups.includes('fill') && <FillGroup targets={targets} ctx={ctx} />}
           {groups.includes('stroke') && <StrokeGroup targets={targets} ctx={ctx} />}
