@@ -63,6 +63,15 @@ export function webJoinLink(server: string, token: string, name?: string, origin
 }
 
 /**
+ * Undangan tim (spec-teams) memakai bentuk link yang sama dengan undangan file; tokennya berprefiks ini. Jadi link web,
+ * deep link `lakar://join`, dan kolom Join mengenalinya tanpa jalur baru, dan `server` tetap ikut terbawa.
+ */
+const TEAM_PREFIX = 'team-invite_';
+export const teamInviteToken = (token: string): string => `${TEAM_PREFIX}${token}`;
+/** Token undangan tim dari sebuah undangan; undefined = undangan file biasa. */
+export const teamTokenOf = (invite: Pick<Invite, 'token'>): string | undefined => (invite.token.startsWith(TEAM_PREFIX) && invite.token.length > TEAM_PREFIX.length ? invite.token.slice(TEAM_PREFIX.length) : undefined);
+
+/**
  * Deep link aplikasi desktop (`tauri-plugin-deep-link`, skema `lakar`): dialog Join room terisi, user tetap klik Join.
  * `name` (opsional, kosmetik) menjadi judul room di aplikasi — protokol sync belum membawa judul untuk joiner.
  */

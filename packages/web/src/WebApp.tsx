@@ -6,7 +6,8 @@
 // (`#/p/…` Present, `#/d/…`, `#/`): dibaca sebagai navigasi, lalu hash undangan dipulihkan.
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactElement } from 'react';
 import { installViewerHost } from '@lakar/viewer/src/host';
-import { appDeepLink, parseInvite, type Invite } from '@lakar/viewer/src/inviteLink';
+import { appDeepLink, parseInvite, teamTokenOf, type Invite } from '@lakar/viewer/src/inviteLink';
+import { keepPendingInvite } from '@lakar/viewer/src/pendingInvite';
 import { parseRoute } from '@lakar/viewer/src/files';
 import { Modal } from '@lakar/viewer/src/NewFileDialog';
 import { Viewer } from '@lakar/viewer/src/Viewer';
@@ -213,7 +214,52 @@ function connect(invite: Invite, name: string, slug: string, title: string, onFa
   return room;
 }
 
+/**
+ * Undangan tim (spec-teams): butuh akun, jadi halaman ini hanya menyerahkannya ke aplikasi desktop atau ke web app penuh
+ * di `/`. Di sana undangan dibuka sebagai dialog Join, juga sesudah melewati sign-in.
+ */
+function TeamInvitePage({ invite }: { invite: Invite }) {
+  const title = invite.name ?? 'a team';
+  const [opening, setOpening] = useState(false);
+  useEffect(() => {
+    document.title = `Join ${title} · Lakar`;
+  }, [title]);
+  const openApp = () => {
+    setOpening(true);
+    location.href = appDeepLink(invite.server, invite.token, invite.name);
+  };
+  return (
+    <div className="web-center">
+      <div className="web-card">
+        <Logo size={32} />
+        <h1>{invite.name ? `Join “${invite.name}” on Lakar` : 'Join a team on Lakar'}</h1>
+        <p>{opening ? 'Opening the Lakar app… Nothing happened? Continue in your browser instead.' : 'Sign in with your Lakar account to see the team’s files and work on them together, live.'}</p>
+        <div className="web-choice-buttons">
+          <button
+            type="button"
+            className="btn btn-primary"
+            onClick={() => {
+              keepPendingInvite(invite);
+              location.assign('/');
+            }}
+          >
+            Continue in browser
+          </button>
+          <button type="button" className="btn" onClick={openApp}>
+            Open in Lakar app
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export function WebApp({ href = location.href }: { href?: string }) {
+  const team = useRef(parseInvite(href)).current;
+  return team && teamTokenOf(team) !== undefined ? <TeamInvitePage invite={team} /> : <RoomApp href={href} />;
+}
+
+function RoomApp({ href }: { href: string }) {
   const invite = useRef<Invite | undefined>(parseInvite(href)).current;
   const title = invite?.name ?? 'Shared file';
   const slug = invite ? roomSlug(invite.token) : '';

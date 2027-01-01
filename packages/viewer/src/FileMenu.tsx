@@ -6,13 +6,15 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import { api, errorText, type Folder } from './api';
 import { copyText } from './Connections';
-import { cloudDocLink, docHash, docLink, fileErrorText, slugify, type FileOp } from './files';
+import { cloudDocLink, docHash, docLink, fileErrorText, slugify, teamHash, type FileOp } from './files';
 import { knownCloudStatus } from './cloudWorkspace';
-import { useDocName } from './docNames';
+import { useDocName, useDocTeam } from './docNames';
 import { MoveToDialog } from './Folders';
 import { Icon, type IconName } from './icons';
 import { Modal } from './NewFileDialog';
 import { openInNewTab } from './tabs';
+import { MoveToTeamDialog } from './Teams';
+import { canEditTeam, useTeams } from './teams';
 
 /**
  * Tautan Copy link: workspace cloud (status terakhir yang diketahui) → origin halaman ini (`https://app.lakar.dev/…`);
@@ -288,8 +290,11 @@ export function FileMenu({
    */
   panels?: { active?: 'activity' | 'history' | undefined; onOpen: (panel: 'activity' | 'history') => void } | undefined;
 }) {
-  const [phase, setPhase] = useState<'menu' | 'rename' | 'delete' | 'move'>(dialog ?? 'menu');
+  const [phase, setPhase] = useState<'menu' | 'rename' | 'delete' | 'move' | 'team'>(dialog ?? 'menu');
   const { slug } = target;
+  const name = useDocName(slug);
+  const team = useDocTeam(slug);
+  const canMoveToTeam = (useTeams()?.teams ?? []).some((t) => canEditTeam(t.role));
   const act = (op: FileOp, fn: () => Promise<unknown>) => () => {
     onClose();
     fn().catch((e: unknown) => onError(fileErrorText(e, op, slug, errorText)));
@@ -298,6 +303,8 @@ export function FileMenu({
   if (phase === 'rename') return <RenameDialog slug={slug} taken={taken} onClose={onClose} />;
   if (phase === 'delete') return <DeleteDialog slug={slug} archived={archived} onClose={onClose} />;
   if (phase === 'move') return <MoveToDialog slug={slug} {...(folders ? { folders, current: folderOf ?? null } : {})} onClose={onClose} onError={onError} />;
+
+  if (phase === 'team') return <MoveToTeamDialog slug={slug} name={name} onClose={onClose} />;
 
   const items: Item[] = remote
     ? [
@@ -320,15 +327,29 @@ export function FileMenu({
             openInNewTab(slug);
           },
         },
+        // File tim: link lokal tidak berguna untuk rekan tim; mereka membukanya dari halaman tim.
+        ...(team
+          ? [
+              {
+                label: 'Show in team',
+                icon: 'users' as const,
+                run: () => {
+                  onClose();
+                  location.hash = teamHash(team.id);
+                },
+              },
+            ]
+          : [
+              {
+                label: 'Copy link',
+                icon: 'link' as const,
+                run: act('copy', async () => copyText(fileLink(port, slug))),
+              },
+            ]),
         {
-          label: 'Copy link',
-          icon: 'link',
-          run: act('copy', async () => copyText(fileLink(port, slug))),
-        },
-        {
-          label: 'Leave room',
-          icon: 'wifiOff',
-          danger: true,
+          label: team ? 'Remove from Recents' : 'Leave room',
+          icon: team ? 'x' : 'wifiOff',
+          danger: !team,
           separator: true,
           run: act('leave', async () => {
             await api.leaveRoom(slug);
@@ -368,6 +389,7 @@ export function FileMenu({
           run: act('copy', async () => copyText(fileLink(port, slug))),
         },
         { label: 'Move to…', icon: 'folderInput', run: () => setPhase('move') },
+        ...(canMoveToTeam ? [{ label: 'Move to team…', icon: 'users' as const, run: () => setPhase('team') }] : []),
         { label: 'Move to Archive', icon: 'archive', separator: true, run: act('archive', () => api.archiveFile(slug)) },
         { label: 'Delete', icon: 'trash', shortcut: SHORTCUT.delete.label, keys: SHORTCUT.delete.aria, danger: true, run: () => setPhase('delete') },
       ];

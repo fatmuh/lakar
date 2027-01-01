@@ -106,6 +106,11 @@ export type RoomClientOptions = {
   transport?: DocTransportOptions;
   /** Peristiwa room (ops, peer, presence, fatal) untuk ActivityBus/UI. */
   hooks?: RoomClientHooks;
+  /**
+   * Nilai header `Authorization` saat menyambung (room tim: session akun). Dibaca ulang setiap sambungan supaya
+   * sign-in ulang atau sign-out langsung berlaku. undefined → tanpa header (perilaku room biasa).
+   */
+  authorization?: () => Promise<string | undefined>;
 };
 
 /** Error retryable saat koneksi putus (server down / menyambung ulang). */
@@ -444,7 +449,18 @@ export class RoomClient implements DocTransportBackend {
   /** Buka koneksi WS baru (dipanggil ulang oleh penjadwal reconnect). */
   #connect(): void {
     if (this.#stopped || this.#fatal) return;
-    const ws = new WebSocket(this.#wsUrl(), { maxPayload: DOCUMENT_WIRE_MAX });
+    const auth = this.#opts.authorization;
+    if (!auth) return this.#open(undefined);
+    void auth()
+      .catch(() => undefined)
+      .then((header) => {
+        if (!this.#stopped && !this.#fatal) this.#open(header);
+      });
+  }
+
+  #open(authorization: string | undefined): void {
+    // `followRedirects` default mati di `ws`: header session tidak pernah ikut ke host lain.
+    const ws = new WebSocket(this.#wsUrl(), { maxPayload: DOCUMENT_WIRE_MAX, ...(authorization ? { headers: { authorization } } : {}) });
     this.#ws = ws;
     // Serial: handler async tidak boleh berjalan bersamaan — apply yang tersuspend tidak boleh
     // memasang replika basi DI ATAS welcome/resync yang sudah memasang state lebih baru.

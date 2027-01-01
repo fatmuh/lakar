@@ -6088,13 +6088,15 @@ button.panel-tab:hover {
     font-size: 24px;
   }
   .main-header .new-file-btn,
-  .main-header .new-folder-btn {
+  .main-header .new-folder-btn,
+  .main-header .team-action {
     width: 34px;
     height: 34px;
     padding: 0;
   }
   .new-file-btn .btn-label,
-  .new-folder-btn .btn-label {
+  .new-folder-btn .btn-label,
+  .main-header .team-action .btn-label {
     display: none;
   }
   .main-header .new-folder-btn {
@@ -15090,4 +15092,180 @@ button.peer-chip:focus-visible {
   margin-top: 4px;
   padding-top: 10px;
   border-top: 1px solid var(--border);
+}
+
+/* ---- Tim (spec-teams): sidebar, halaman tim, anggota + undangan. ---- */
+.teams-nav {
+  padding-top: 0;
+}
+.teams-nav .nav-item.static {
+  padding-right: 4px;
+}
+.team-mark {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 5px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 10.5px;
+  font-weight: 700;
+}
+.team-link-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.team-new {
+  width: 100%;
+  text-align: left;
+}
+.team-page .main-header {
+  margin-bottom: 28px;
+}
+.team-page .main-header h1 {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.team-people-btn {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  padding: 3px;
+  border-radius: 17px;
+}
+.team-people-btn:hover {
+  background: var(--surface-hover);
+}
+.team-people-btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.team-avatar {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 11.5px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+/* Avatar bertumpuk: latar solid supaya huruf di belakangnya tidak tembus. */
+.team-people-btn .team-avatar {
+  background: color-mix(in srgb, var(--accent) 16%, var(--bg));
+  border: 2px solid var(--bg);
+  box-sizing: content-box;
+  margin: -2px 0;
+}
+.team-people-btn .team-avatar + .team-avatar {
+  margin-left: -9px;
+}
+.team-people-btn .team-avatar.more {
+  background: var(--surface-hover);
+  color: var(--text-secondary);
+}
+.team-files {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.team-file {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 8px;
+  border-radius: 8px;
+  cursor: pointer;
+}
+.team-file:hover,
+.team-file.menu-open {
+  background: var(--surface-hover);
+}
+.team-file[aria-busy='true'] {
+  cursor: progress;
+}
+.team-file .thumb.mini {
+  flex: none;
+  width: 84px;
+  height: 52px;
+  padding: 4px;
+}
+.team-file-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+  min-width: 0;
+}
+.team-file-title {
+  max-width: 100%;
+  overflow: hidden;
+  color: var(--text-primary);
+  font-size: 14px;
+  font-weight: 500;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.team-file-meta {
+  color: var(--text-secondary);
+  font-size: 12.5px;
+}
+.team-file:hover .more-btn,
+.team-file:focus-within .more-btn,
+.team-file.menu-open .more-btn {
+  opacity: 1;
+}
+.team-people {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+.team-invite {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.team-invite > .btn {
+  align-self: flex-start;
+}
+.team-invite-foot {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+.team-invite-foot span {
+  flex: 1;
+}
+.team-people .collab-people ul {
+  max-height: 264px;
+}
+.team-people .collab-people li {
+  min-height: 34px;
+}
+.team-email {
+  display: block;
+  overflow: hidden;
+  color: var(--text-muted);
+  font-size: 11.5px;
+  text-overflow: ellipsis;
+}
+.join-team-error {
+  color: var(--danger);
+}
+.collab-intro-text a {
+  color: var(--accent);
 }

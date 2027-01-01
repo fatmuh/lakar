@@ -3,8 +3,8 @@
 // dari `GET /viewer/rooms/:slug/share`. Tab "Snapshot link" berpindah ke dialog share snapshot read-only (ShareDialog).
 import { useEffect, useRef, useState, type ReactElement } from 'react';
 import { api, ApiError, errorText, type RoomShare } from './api';
-import { useDocName } from './docNames';
-import { CONNECTIONS_HASH, docHash, joinLink } from './files';
+import { useDocName, useDocTeam } from './docNames';
+import { CONNECTIONS_HASH, docHash, joinLink, teamHash } from './files';
 import { Icon } from './icons';
 import { Modal } from './NewFileDialog';
 import { Select } from './Select';
@@ -117,6 +117,8 @@ export function CollabShareDialog({
   // Nama tampilan file room → segmen path kosmetik link web (`/r/My-Landing-Page#t=…`).
   const docName = useDocName(share?.slug ?? slug);
   const link = share && token ? joinLink(share.server, token, docName) : undefined;
+  const docTeam = useDocTeam(slug);
+  const team = share?.team ?? (isRoom ? docTeam : undefined);
   const canEditLink = share?.editToken !== undefined;
   const canViewLink = share?.viewToken !== undefined;
 
@@ -164,7 +166,8 @@ export function CollabShareDialog({
           <Icon name="x" size={16} />
         </button>
       </div>
-      <ShareTabs tab="collab" onChange={onTab} />
+      {/* File tim hanya untuk anggota: tidak ada link snapshot publik. */}
+      {!team && <ShareTabs tab="collab" onChange={onTab} />}
       {error && (
         <div className="modal-error" role="alert">
           {error.unsupported ? 'Live collaboration is not set up on this machine. Set LAKAR_SYNC_URL on lakard to your sync server, then try again.' : error.signIn ? 'Sign in to Lakar Cloud to invite people to this file.' : error.text}
@@ -214,20 +217,37 @@ export function CollabShareDialog({
         </>
       ) : share ? (
         <>
-          <div className="share-url">
-            <Icon name="link" size={14} />
-            <input className="input share-url-input" readOnly value={link ?? ''} aria-label="Invite link" onFocus={(e) => e.currentTarget.select()} />
-            <button type="button" className="btn primary" data-autofocus disabled={!link} onClick={() => void copy()}>
-              <Icon name={copied ? 'check' : 'copy'} size={14} />
-              {copied ? 'Copied' : 'Copy link'}
-            </button>
-          </div>
-          {accessPicker}
-          <p className="share-access-desc">
-            {ACCESS_TEXT[access].desc}
-            {share.access === 'view' && ' You joined with view access, so you can only share a view link.'}
-            {share.access === 'edit' && !canViewLink && ' Only the person who created this room can share a view-only link.'}
-          </p>
+          {team ? (
+            // File tim: akses dari keanggotaan, jadi tidak ada link yang bisa diteruskan ke orang luar.
+            <div className="collab-intro">
+              <span className="collab-intro-icon">
+                <Icon name="users" size={18} />
+              </span>
+              <div className="collab-intro-text">
+                <strong>Everyone in {team.name} can open this file</strong>
+                <span>
+                  To share it with someone else, <a href={teamHash(team.id)}>invite them to the team</a>.
+                </span>
+              </div>
+            </div>
+          ) : (
+            <>
+              <div className="share-url">
+                <Icon name="link" size={14} />
+                <input className="input share-url-input" readOnly value={link ?? ''} aria-label="Invite link" onFocus={(e) => e.currentTarget.select()} />
+                <button type="button" className="btn primary" data-autofocus disabled={!link} onClick={() => void copy()}>
+                  <Icon name={copied ? 'check' : 'copy'} size={14} />
+                  {copied ? 'Copied' : 'Copy link'}
+                </button>
+              </div>
+              {accessPicker}
+              <p className="share-access-desc">
+                {ACCESS_TEXT[access].desc}
+                {share.access === 'view' && ' You joined with view access, so you can only share a view link.'}
+                {share.access === 'edit' && !canViewLink && ' Only the person who created this room can share a view-only link.'}
+              </p>
+            </>
+          )}
           {people.length > 0 && (
             <div className="collab-people">
               <span className="field-label">People in this file</span>
@@ -239,7 +259,7 @@ export function CollabShareDialog({
                     </span>
                     <span className="collab-people-name">
                       {p.name}
-                      {p.self && <span className="collab-people-you"> (you)</span>}
+                      {p.self && p.name !== 'You' && <span className="collab-people-you"> (you)</span>}
                     </span>
                     <span className="collab-people-access">{p.access === 'edit' ? 'can edit' : 'can view'}</span>
                   </li>
@@ -250,7 +270,7 @@ export function CollabShareDialog({
           <div className="share-foot">
             <span className="share-foot-note">
               <Icon name="lock" size={12} />
-              Only people with the link can join
+              {team ? 'Only team members can open it' : 'Only people with the link can join'}
             </span>
             <button type="button" className="btn" onClick={onClose}>
               Done

@@ -78,6 +78,7 @@ import { OnboardingStore } from './onboarding.js';
 import { SessionStore } from './session.js';
 import { registerShareRoutes, revokeSharesForSlug, type ShareRoutesOptions } from './share.js';
 import { registerRoomShareRoutes } from './room-share.js';
+import { registerTeamRoutes, teamAuthorization } from './teams.js';
 import { registerVisualDiffRoutes } from './visual-diff.js';
 import { VideoTimingShape, videoSettings } from './video.js';
 import { HugHeights } from './hug-heights.js';
@@ -382,6 +383,9 @@ export function buildServer({
     peerName: accountName,
     // Room yang digabung diingat lintas restart (file yang dipindah ke room tidak boleh hilang dari daftar).
     stateFile: join(config.dataDir, 'rooms.json'),
+    // File tim (spec-teams): session akun hanya ke sync server yang dikonfigurasi.
+    teamAuthorization: (server) => teamAuthorization(server, cloudSession, process.env),
+    accountId: async () => (await cloudSession.load())?.user.id,
     // Cek dua arah anti-tabrakan slug: join tidak menempel di atas file lokal (memori/disk/arsip),
     // dan helper slug files.ts sebaliknya menghindari slug room yang sedang ter-mount.
     claimed: (slug) => slugClaimed(docs, store, slug),
@@ -392,6 +396,13 @@ export function buildServer({
       selections.onFileChange({ kind: 'delete', slug });
       focus.onFileChange({ kind: 'delete', slug });
     },
+  });
+  // Sign-out, session kedaluwarsa, atau ganti akun: file tim milik akun sebelumnya ditutup di perangkat ini.
+  activity.subscribeAll((e) => {
+    if (e.type !== 'auth') return;
+    const userId = e.auth.signedIn ? e.auth.user?.id : undefined;
+    if (e.auth.signedIn && userId === undefined) return;
+    rooms.leaveTeams((t) => t.userId !== userId);
   });
   /** Dokumen lokal ATAU replika room untuk route baca/render (replika boleh dipakai render pool, catatan desain). */
   const docOf = (slug: string): LakarDocument | undefined => rooms.doc(slug) ?? docs.get(slug);
@@ -1135,7 +1146,7 @@ export function buildServer({
   // Viewer baca-saja (Viewer B slice 1): `/viewer/*` dan `/app/*`. Route lama tidak berubah.
   registerViewerRoutes(app, { docs, store, sessions, checks, distDir: config.viewerDir ?? VIEWER_DIST_DIR, serveStatic: !headless, ...(config.cloudWorkspace ? {} : { appFramePort: () => boundPort() }), rooms });
   // Opsi share bersama: route share dan revoke-on-delete file memakai kredensial/session cloud yang sama.
-  const shareOpts: ShareRoutesOptions = { docs, store, render, icons, roomDoc: (slug) => rooms.doc(slug), session: cloudSession, activity };
+  const shareOpts: ShareRoutesOptions = { docs, store, render, icons, roomDoc: (slug) => rooms.doc(slug), isTeamFile: (slug) => rooms.get(slug)?.team !== undefined, session: cloudSession, activity };
   const files = registerFileRoutes(app, {
     docs,
     store,
@@ -1225,6 +1236,8 @@ export function buildServer({
   // Share kolaborasi live (tombol Share): file lokal → room @lakar/sync, link undangan edit/view.
   // Share memindahkan file ke room: salinan lokal diarsipkan (bisa dipulihkan dari Archive) supaya daftar tidak dobel.
   registerRoomShareRoutes(app, { docs, store, rooms, session: cloudSession, activity, dataDir: config.dataDir, onShared: files.moveToRoom });
+  // Tim (spec-teams): proxy API tim sync server, buka file tim, pindahkan file lokal ke tim.
+  registerTeamRoutes(app, { docs, store, rooms, session: cloudSession, activity, onShared: files.moveToRoom });
   registerVisualDiffRoutes(app, { docs, store, render, activeDoc, assertIcons, rooms });
   registerCodeExportRoutes(app, { docs, sessions, icons, rooms, bundle: { dataDir: config.dataDir, fonts } });
   registerConnectionRoutes(app, {

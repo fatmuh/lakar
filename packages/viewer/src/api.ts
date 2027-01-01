@@ -75,6 +75,8 @@ export type DocSummary = {
   remote?: boolean;
   /** Origin sync server room (`remote` saja). */
   server?: string;
+  /** File tim (spec-teams): tim pemiliknya; aksesnya dari keanggotaan, bukan dari link. */
+  team?: { id: string; name: string };
   /** Jumlah peer di room, termasuk klien daemon (`remote` saja). */
   peers?: number;
   /** Koneksi room hidup (`remote` saja; false = menyambung ulang). */
@@ -179,7 +181,22 @@ export type RoomPeers = { slug: string; connected: boolean; peers: RoomPeer[]; s
  * Link room untuk dialog Share (`GET /viewer/rooms/:slug/share`, `POST /viewer/rooms/create`): `server` = origin sync
  * (ws/wss), `access` = akses klien ini; token hanya ada untuk akses yang boleh dibagikan klien ini.
  */
-export type RoomShare = { slug: string; server: string; access: 'edit' | 'view'; editToken?: string; viewToken?: string };
+export type RoomShare = { slug: string; server: string; access: 'edit' | 'view'; editToken?: string; viewToken?: string; team?: { id: string; name: string } };
+
+// ---- Tim (spec-teams): proxy lakard ke API tim sync server; session hanya di lakard. ----
+export type TeamRole = 'owner' | 'editor' | 'viewer';
+/** Tim dari sudut pandang akun ini (`role` = peran akun ini). */
+export type Team = { id: string; name: string; role: TeamRole; members: number; files: number; createdAt: string };
+/** `email` hanya dikirim ke owner. */
+export type TeamMember = { id: string; name: string; avatarUrl: string | null; role: TeamRole; joinedAt: string; you: boolean; email?: string };
+/** `slug` ada bila file sedang terbuka di lakard ini. */
+export type TeamFile = { id: string; title: string; rev: number; createdAt: string; updatedAt: string; createdBy: string | null; canDelete: boolean; slug?: string };
+export type TeamInviteRole = 'editor' | 'viewer';
+export type TeamInvite = { role: TeamInviteRole; token: string; expiresAt: string };
+/** `available:false` = sync server tanpa fitur tim (atau tanpa akun): bagian Teams disembunyikan. */
+export type TeamList = { available: boolean; signedIn: boolean; server?: string; teams: Team[] };
+export type TeamDetail = { team: Team; members: TeamMember[]; files: TeamFile[] };
+export type TeamInvitePreview = { team: { id: string; name: string }; role: TeamInviteRole; members: number; joined: boolean };
 /**
  * Hasil `POST /viewer/docs/:slug/ops`: `inverse` = op yang membatalkan commit ini (kosong bila tanpa efek). ID node baru
  * per op diketahui lewat `refs` (ref lokal → ID; kirim `ref` pada add/duplicate). `created` = semua node yang muncul
@@ -418,6 +435,7 @@ function trim<V>(map: Map<string, V>, max: number, evicted?: (v: V) => void) {
 
 const pagesPath = (slug: string, pageId?: string) => `/viewer/docs/${encodeURIComponent(slug)}/pages${pageId ? `/${encodeURIComponent(pageId)}` : ''}`;
 const commentsPath = (slug: string) => `/viewer/docs/${encodeURIComponent(slug)}/comments`;
+const teamPath = (id: string, rest = '') => `/viewer/teams/${encodeURIComponent(id)}${rest}`;
 const harnessPath = (id: string) => `/viewer/connections/harnesses/${encodeURIComponent(id)}`;
 
 // ---- Klien ----
@@ -563,6 +581,63 @@ class ViewerClient {
   /** Link undangan room yang sedang digabung (token edit/view yang boleh dibagikan). */
   roomShare(slug: string): Promise<RoomShare> {
     return request('GET', `/viewer/rooms/${encodeURIComponent(slug)}/share`);
+  }
+
+  // ---- Tim (spec-teams) ----
+
+  listTeams(): Promise<TeamList> {
+    return request('GET', '/viewer/teams');
+  }
+  createTeam(name: string): Promise<{ team: Team }> {
+    return request('POST', '/viewer/teams', { name });
+  }
+  getTeam(id: string): Promise<TeamDetail> {
+    return request('GET', teamPath(id));
+  }
+  renameTeam(id: string, name: string): Promise<{ team: Team }> {
+    return request('PATCH', teamPath(id), { name });
+  }
+  deleteTeam(id: string): Promise<{ id: string }> {
+    return request('DELETE', teamPath(id));
+  }
+  leaveTeam(id: string): Promise<{ id: string }> {
+    return request('POST', teamPath(id, '/leave'), {});
+  }
+  setTeamRole(id: string, userId: string, role: TeamInviteRole): Promise<{ member: TeamMember }> {
+    return request('PATCH', teamPath(id, `/members/${encodeURIComponent(userId)}`), { role });
+  }
+  removeTeamMember(id: string, userId: string): Promise<{ id: string }> {
+    return request('DELETE', teamPath(id, `/members/${encodeURIComponent(userId)}`));
+  }
+  teamInvites(id: string): Promise<{ invites: TeamInvite[] }> {
+    return request('GET', teamPath(id, '/invites'));
+  }
+  /** Link aktif untuk peran ini (dibuat bila belum ada); `reset` mematikan yang lama. */
+  createTeamInvite(id: string, role: TeamInviteRole, reset = false): Promise<{ invite: TeamInvite }> {
+    return request('POST', teamPath(id, '/invites'), { role, ...(reset ? { reset } : {}) });
+  }
+  disableTeamInvite(id: string, role: TeamInviteRole): Promise<{ role: TeamInviteRole }> {
+    return request('DELETE', teamPath(id, `/invites/${role}`));
+  }
+  previewTeamInvite(server: string, token: string): Promise<TeamInvitePreview> {
+    return request('POST', '/viewer/team-invites/preview', { server, token });
+  }
+  acceptTeamInvite(server: string, token: string): Promise<{ team: Team }> {
+    return request('POST', '/viewer/team-invites/accept', { server, token });
+  }
+  /** Buka file tim di lakard ini → slug dokumennya. */
+  openTeamFile(id: string, fileId: string): Promise<{ slug: string }> {
+    return request('POST', teamPath(id, `/files/${encodeURIComponent(fileId)}/open`), {});
+  }
+  /** Pindahkan file lokal ke tim; salinan lokal masuk Archive. */
+  moveToTeam(id: string, slug: string): Promise<{ slug: string }> {
+    return request('POST', teamPath(id, '/files'), { slug });
+  }
+  renameTeamFile(id: string, fileId: string, title: string): Promise<{ file: TeamFile }> {
+    return request('PATCH', teamPath(id, `/files/${encodeURIComponent(fileId)}`), { title });
+  }
+  deleteTeamFile(id: string, fileId: string): Promise<{ id: string }> {
+    return request('DELETE', teamPath(id, `/files/${encodeURIComponent(fileId)}`));
   }
 
   /** Keluar room (koneksi WS ditutup; dokumen tidak disimpan lokal). */

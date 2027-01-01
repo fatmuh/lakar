@@ -23,6 +23,7 @@ import { attachFocusReporter, windowActivate } from './focusSync';
 import { NewFileDialog } from './NewFileDialog';
 import { OfflineBanner } from './OfflineBanner';
 import { OnboardingGate, type GateDoneReason } from './OnboardingGate';
+import { takePendingInvite } from './pendingInvite';
 import { applyFileEvent, closeTab, onOpenInNewTab, onRequestCloseTab, openTab, pruneTabs, readTabs, serializeTabs, TABS_KEY } from './tabs';
 import { TitleBar } from './TitleBar';
 import { initUpdates } from './updates';
@@ -56,7 +57,12 @@ function replaceHash(hash: string) {
 }
 
 export function App() {
-  const [route, setRoute] = useState<Route>(() => parseRoute(location.hash));
+  const [route, setRoute] = useState<Route>(() => {
+    // Undangan tim yang dibuka sebelum sign-in (halaman `/r/…` web) dilanjutkan begitu aplikasi dimuat.
+    const pending = takePendingInvite();
+    if (pending) replaceHash(pending);
+    return parseRoute(location.hash);
+  });
   const [tabs, setTabs] = useState<string[]>(() => (route.name === 'viewer' ? openTab(loadTabs(), route.slug) : loadTabs()));
   const [menuOpen, setMenuOpen] = useState(false);
   const [creating, setCreating] = useState<ReadonlySet<string> | undefined>(undefined);
@@ -76,6 +82,8 @@ export function App() {
       (s) => {
         sessionExpired.noteStatus(s);
         setAuthStatus(s);
+        const pending = s.signedIn ? takePendingInvite() : undefined;
+        if (pending) location.hash = pending;
       },
       () => {},
     );
@@ -139,7 +147,7 @@ export function App() {
   // Judul jendela memakai nama tampilan file (case-sensitive), bukan slug.
   const routeDocName = useDocName(route.name === 'viewer' || route.name === 'present' ? route.slug : '');
   useEffect(() => {
-    const titles: Record<Route['name'], string> = { recents: 'Lakar', files: 'Projects · Lakar', archive: 'Archive · Lakar', settings: 'Settings · Lakar', connections: 'Connections · Lakar', updates: 'Updates · Lakar', changelog: 'Changelog · Lakar', join: 'Join room · Lakar', viewer: 'Lakar', present: 'Lakar' };
+    const titles: Record<Route['name'], string> = { recents: 'Lakar', files: 'Projects · Lakar', archive: 'Archive · Lakar', team: 'Team · Lakar', settings: 'Settings · Lakar', connections: 'Connections · Lakar', updates: 'Updates · Lakar', changelog: 'Changelog · Lakar', join: 'Join room · Lakar', viewer: 'Lakar', present: 'Lakar' };
     // Halaman folder (`#/files/<id>`): Dashboard mengganti judul dengan nama folder setelah folder dimuat.
     document.title = route.name === 'viewer' || route.name === 'present' ? `${routeDocName} · Lakar` : titles[route.name];
   }, [route, routeDocName]);
@@ -306,6 +314,7 @@ export function App() {
               page={route.name === 'join' ? 'recents' : route.name}
               {...(route.name === 'files' && route.folder ? { folder: route.folder } : {})}
               {...(route.name === 'changelog' && route.channel ? { channel: route.channel } : {})}
+              {...(route.name === 'team' ? { team: route.id } : {})}
               menuOpen={menuOpen}
               onCloseMenu={() => setMenuOpen(false)}
               onOpenMenu={() => setMenuOpen((v) => !v)}

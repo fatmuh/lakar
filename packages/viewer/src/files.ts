@@ -58,6 +58,7 @@ export type Route =
   | { name: 'recents' }
   | { name: 'files'; folder?: string }
   | { name: 'archive' }
+  | { name: 'team'; id: string }
   | { name: 'settings' }
   | { name: 'connections' }
   | { name: 'updates' }
@@ -76,7 +77,7 @@ export const UPDATES_HASH = '#/settings/updates';
 export const CHANGELOG_HASH = '#/settings/changelog';
 
 /**
- * `#/` Recents, `#/files`, `#/files/<id>` folder, `#/archive`, `#/settings` (= `#/settings/general`) General,
+ * `#/` Recents, `#/files`, `#/files/<id>` folder, `#/team/<id>` tim, `#/archive`, `#/settings` (= `#/settings/general`) General,
  * `#/settings/connections`, `#/settings/updates`, `#/settings/changelog[?channel=…]`, `#/d/<slug>` Viewer, `#/p/<slug>` Present (mode prototipe);
  * selain itu Recents.
  */
@@ -99,6 +100,14 @@ export function parseRoute(hash: string): Route {
     }
   }
   if (/^#\/archive\/?$/.test(hash)) return { name: 'archive' };
+  const t = /^#\/team\/([^/?#]+)\/?$/.exec(hash);
+  if (t) {
+    try {
+      return { name: 'team', id: decodeURIComponent(t[1]!) };
+    } catch {
+      return { name: 'recents' };
+    }
+  }
   // `#/join?server=<url>&token=<token>[&name=<nama file>]` — dialog gabung room (query opsional: prefill dari tautan
   // undangan; `name` dari deep link desktop menjadi judul room).
   const j = /^#\/join(?:\?([^#]*))?\/?$/.exec(hash);
@@ -135,6 +144,9 @@ export const presentHash = (slug: string, flowId?: string) => `#/p/${encodeURICo
 
 /** Hash halaman folder (`#/files/<id>`); tanpa id → halaman Files (root). */
 export const folderHash = (id?: string | null) => (id ? `#/files/${encodeURIComponent(id)}` : '#/files');
+
+/** Hash halaman tim (`#/team/<id>`). */
+export const teamHash = (id: string) => `#/team/${encodeURIComponent(id)}`;
 
 // ---- Folder ----
 

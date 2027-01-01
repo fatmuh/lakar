@@ -273,6 +273,7 @@ export function registerViewerRoutes(app: FastifyInstance, { docs, store, sessio
         server: r.server,
         peers: r.peers,
         connected: r.connected,
+        ...(r.team ? { team: r.team } : {}),
       });
     }
     // Nama tampilan dibaca per permintaan (sidecar kecil; rename nama saja tidak mengubah mtime dokumen).
