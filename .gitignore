@@ -6,6 +6,7 @@ coverage/
 bench/runs/
 packages/render/test/out/
 tests/.parity/
+tests/.motion-export/
 
 # artefak non-kode: hidup di repo lakar-meta, dipasang lewat junction (scripts\link-meta.cmd)
 _bmad-output/
