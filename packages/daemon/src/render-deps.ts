@@ -1,15 +1,15 @@
-// Deps render canvas viewer (AD-6, editor-canvas story 3): `GET /viewer/render-deps?font=…&icon=…` mengembalikan face
-// font (URL `/fonts/...` milik registry) dan glyph ikon (katalog) untuk kunci yang diminta. Viewer me-mount board
-// dengan `mountBoard` di DOM-nya sendiri; aset gambar tetap dari `/assets/:hash`. Varian font atau ikon yang tidak
-// dikenal tidak membuat error: dilaporkan di `missing` (canvas tetap tampil, acuan piksel tetap PNG daemon).
-// Route baca-saja; route lama tidak berubah.
+// Viewer canvas render deps (AD-6, editor-canvas story 3): `GET /viewer/render-deps?font=…&icon=…` returns font
+// faces (`/fonts/...` URLs of the registry) and icon glyphs (catalog) for the requested keys. The viewer mounts boards
+// with `mountBoard` in its own DOM; image assets still come from `/assets/:hash`. Unknown font variants or icons
+// do not cause an error: they are reported in `missing` (the canvas still shows, the pixel reference is still the daemon PNG).
+// Read-only route; old routes unchanged.
 import type { FastifyInstance } from 'fastify';
 import type { IconCatalogPort } from '@lakar/ports';
 import type { FontFaceSource, FontStyle } from '@lakar/render';
 import { ICON_LIBS, LakarError, type IconGlyph, type IconLib } from '@lakar/schema';
 import type { FontRegistry } from './fonts.js';
 
-/** Batas kunci per jenis dalam satu permintaan. */
+/** Key limit per kind in one request. */
 export const RENDER_DEPS_MAX = 256;
 
 export type RenderDepsData = {
@@ -18,20 +18,20 @@ export type RenderDepsData = {
   missing: { fonts: string[]; icons: string[] };
 };
 
-const HINT = `kirim font=<family>:<weight>:<normal|italic> dan icon=<${ICON_LIBS.join('|')}>/<nama>, boleh berulang (maks ${RENDER_DEPS_MAX} per jenis)`;
+const HINT = `send font=<family>:<weight>:<normal|italic> and icon=<${ICON_LIBS.join('|')}>/<name>, may repeat (at most ${RENDER_DEPS_MAX} per kind)`;
 const invalid = (message: string) => new LakarError('SCHEMA_INVALID', message, { hint: HINT });
 
-/** Nilai query (string atau array dari kunci berulang) → daftar unik. */
+/** Query value (string or array from repeated keys) → unique list. */
 function listOf(v: unknown, what: string): string[] {
   if (v === undefined) return [];
   const raw = Array.isArray(v) ? v : [v];
-  if (raw.some((x) => typeof x !== 'string')) throw invalid(`${what} harus string`);
+  if (raw.some((x) => typeof x !== 'string')) throw invalid(`${what} must be strings`);
   const out = [...new Set(raw as string[])];
-  if (out.length > RENDER_DEPS_MAX) throw invalid(`${what} maks ${RENDER_DEPS_MAX} per permintaan, bukan ${out.length}`);
+  if (out.length > RENDER_DEPS_MAX) throw invalid(`at most ${RENDER_DEPS_MAX} ${what} per request, not ${out.length}`);
   return out;
 }
 
-/** `family:weight:style` (weight dan style diambil dari kanan; family boleh berisi spasi atau titik dua). */
+/** `family:weight:style` (weight and style are taken from the right; family may contain spaces or colons). */
 export function parseFontKey(key: string): { family: string; weight: number; style: FontStyle } | undefined {
   const parts = key.split(':');
   if (parts.length < 3) return undefined;
@@ -42,7 +42,7 @@ export function parseFontKey(key: string): { family: string; weight: number; sty
   return { family, weight: Number(weight), style };
 }
 
-/** `lib/nama` dengan lib dari `ICON_LIBS`. */
+/** `lib/name` with lib from `ICON_LIBS`. */
 export function parseIconKey(key: string): { lib: IconLib; icon: string } | undefined {
   const at = key.indexOf('/');
   if (at <= 0) return undefined;
@@ -60,7 +60,7 @@ export function registerRenderDepsRoutes(app: FastifyInstance, { fonts, icons }:
     const data: RenderDepsData = { fonts: [], icons: [], missing: { fonts: [], icons: [] } };
     for (const key of fontKeys) {
       const req = parseFontKey(key);
-      if (!req) throw invalid(`kunci font tidak valid: ${JSON.stringify(key)}`);
+      if (!req) throw invalid(`invalid font key: ${JSON.stringify(key)}`);
       try {
         data.fonts.push(...fonts.resolveFaces([req]));
       } catch (e) {
@@ -70,7 +70,7 @@ export function registerRenderDepsRoutes(app: FastifyInstance, { fonts, icons }:
     }
     for (const key of iconKeys) {
       const ref = parseIconKey(key);
-      if (!ref) throw invalid(`kunci ikon tidak valid: ${JSON.stringify(key)}`);
+      if (!ref) throw invalid(`invalid icon key: ${JSON.stringify(key)}`);
       const glyph = icons.glyph(ref.lib, ref.icon);
       if (glyph) data.icons.push(glyph);
       else data.missing.icons.push(key);
@@ -78,7 +78,7 @@ export function registerRenderDepsRoutes(app: FastifyInstance, { fonts, icons }:
     return reply.code(200).header('cache-control', 'no-cache').send({ ok: true, data });
   });
 
-  // Daftar font terpasang untuk panel Design (editor-canvas story 5): keluarga + bobot + gaya, urut nama. Baca-saja.
+  // Installed font list for the Design panel (editor-canvas story 5): families + weights + styles, sorted by name. Read-only.
   app.get('/viewer/fonts', async (_req, reply) => {
     const families = fonts.entries().sort((a, b) => a.family.localeCompare(b.family));
     return reply.code(200).header('cache-control', 'no-cache').send({ ok: true, data: { families } });
