@@ -14,7 +14,31 @@ export const CAPTURE_CONTENT_MAX = 28_000_000;
 export const CAPTURE_JSON_MAX = 96 * 1024 * 1024;
 
 export type CaptureMode = 'page' | 'element';
-export type CaptureImage = { src: string; /** PNG pengganti bila `src` SVG tidak bisa menjadi vektor utuh. */ raster?: string };
+export type CaptureImage = { src: string; /** PNG pengganti bila `src` SVG tidak bisa menjadi vektor utuh. */ raster?: string; /** Natural size (CSS px) before downscaling. */ size?: [width: number, height: number] };
+/** One `@font-face` the page uses. Descriptors as written in CSS; metric overrides as fractions. */
+export type CaptureFont = {
+  family: string;
+  /** `400` or a range like `200 800`. */
+  weight: string;
+  style: string;
+  range?: string;
+  ascent?: number;
+  descent?: number;
+  gap?: number;
+  size?: number;
+  /** Index into `files`; without a file, `local` lists the system fonts it points to. */
+  file?: number;
+  local?: string[];
+};
+export type CaptureFonts = {
+  faces: CaptureFont[];
+  /** Base64 font files. */
+  files: string[];
+  /** Families without `@font-face` (lower case) → installed on the computer that read the page. */
+  system: Record<string, boolean>;
+  /** Families whose file failed to load. */
+  failed: string[];
+};
 export type CaptureData = {
   v: typeof CAPTURE_VERSION;
   mode: CaptureMode;
@@ -33,6 +57,8 @@ export type CaptureData = {
   images: CaptureImage[];
   /** Jumlah gambar yang tidak bisa dibaca browser. */
   missing: number;
+  /** Site fonts. Older Lakar versions ignore this field, so the version stays 1. */
+  fonts?: CaptureFonts;
 };
 
 const isEl = (n: SnapNode): n is SnapElement => n.k === 'el';

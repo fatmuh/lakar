@@ -15,6 +15,9 @@ export type CaptureMeasure = (doc: ResolvedDocument, boardId: string) => Promise
 
 /** Putaran ukur maksimum; putaran terakhir mengunci semua sisa yang meleset. */
 const ROUNDS = 4;
+/** Extra rounds that hold text to its original place, and how far off it may stay (px). */
+const STRICT_ROUNDS = 3;
+const TEXT_NEAR = 1.5;
 /** Selisih yang dianggap sama (px). */
 const NEAR = 3;
 /** Rapat huruf terbesar per penyesuaian, dan batas akhirnya (em): di bawah ini huruf saling menempel. */
@@ -27,15 +30,20 @@ const r2 = (n: number) => Math.round(n * 100) / 100;
 const flowing = (n: ImportedNode) => n.type === 'frame' && typeof n.layout === 'string' && n.layout !== 'none';
 
 /** Properti yang tidak memengaruhi geometri; dilepas supaya halaman besar cepat diukur. */
-const PAINT = new Set(['fills', 'stroke', 'shadows', 'radius', 'blur', 'backdropBlur', 'blend', 'opacity', 'children']);
+const PAINT = new Set(['fills', 'stroke', 'shadows', 'radius', 'blur', 'backdropBlur', 'blend', 'opacity', 'children', 'filters', 'backdropFilters', 'clipPath', 'mask', 'transform', 'textStroke', 'features', 'variations']);
 
 /** Salinan untuk diukur: tanpa cat, dan isi vektor/kolom (tanpa kotak asal) tidak ikut karena ukurannya sudah tetap. */
-function bare(n: ImportedNode, origins: ReadonlyMap<ImportedNode, Origin>): ImportedNode {
-  const box = n.type !== 'frame' && n.type !== 'text';
+function bare(n: ImportedNode, origins: ReadonlyMap<ImportedNode, Origin>, flat: boolean): ImportedNode {
+  const at = origins.get(n);
+  // Text in the page's own font is as large as it was there: a box of that size stands in for it.
+  const exact = n.type === 'text' && at?.exact;
+  const box = (n.type !== 'frame' && n.type !== 'text') || exact;
   const out: Record<string, unknown> = {};
   for (const [k, v] of Object.entries(n)) if (!PAINT.has(k) && (!box || /^(id|name|x|y|width|height|position|rotation|gridColumn|gridRow)$/.test(k))) out[k] = v;
+  if (flat) delete out.rotation;
+  if (exact) Object.assign(out, { width: r2(at.box[2]), height: r2(at.box[3]) });
   out.type = box ? 'rect' : n.type;
-  if (n.type === 'frame') out.children = (n.children ?? []).filter((c) => origins.has(c)).map((c) => bare(c, origins));
+  if (n.type === 'frame') out.children = (n.children ?? []).filter((c) => origins.has(c)).map((c) => bare(c, origins, flat));
   return out as ImportedNode;
 }
 
@@ -48,7 +56,7 @@ function matchWidths(root: ImportedNode, origins: ReadonlyMap<ImportedNode, Orig
   const faces = new Map<string, { nodes: ImportedNode[]; extra: number; em: number }>();
   const visit = (n: ImportedNode) => {
     const o = origins.get(n);
-    if (o?.text && o.face) {
+    if (o?.text && o.face && !o.exact) {
       const f = faces.get(o.face) ?? { nodes: [], extra: 0, em: 0 };
       faces.set(o.face, f);
       f.nodes.push(n);
@@ -71,9 +79,9 @@ function matchWidths(root: ImportedNode, origins: ReadonlyMap<ImportedNode, Orig
   return changed;
 }
 
-async function measured(root: ImportedNode, origins: ReadonlyMap<ImportedNode, Origin>, size: { width: number; height: number }, measure: CaptureMeasure): Promise<BoardMeasure> {
+async function measured(root: ImportedNode, origins: ReadonlyMap<ImportedNode, Origin>, size: { width: number; height: number }, measure: CaptureMeasure, flat: boolean): Promise<BoardMeasure> {
   const doc = createDocument();
-  const board = { id: 'capBoard', type: 'board', name: 'Capture', x: 0, y: 0, width: Math.max(1, Math.round(size.width)), height: Math.max(1, Math.round(size.height)), screen: 'app', fills: [], children: [{ ...bare(root, origins), position: 'absolute', x: 0, y: 0 }] };
+  const board = { id: 'capBoard', type: 'board', name: 'Capture', x: 0, y: 0, width: Math.max(1, Math.round(size.width)), height: Math.max(1, Math.round(size.height)), screen: 'app', fills: [], children: [{ ...bare(root, origins, flat), position: 'absolute', x: 0, y: 0 }] };
   const done = await transact(doc, { sessionId: 'capture', description: 'capture' }, (tx) => applyOps(tx, [{ op: 'insert', parentId: doc.pages[0]!.id, node: board as unknown as AnyNode }]));
   return measure(resolveDocument(done.doc), board.id);
 }
@@ -110,11 +118,13 @@ function pinSize(n: ImportedNode, o: Origin, k: 'width' | 'height'): void {
  * Cocokkan `root` (mutasi; semua node sudah ber-`id` unik) dengan kotak aslinya. Mengembalikan jumlah frame yang
  * auto layout-nya dilepas.
  */
-export async function settleCapture(root: ImportedNode, origins: ReadonlyMap<ImportedNode, Origin>, size: { width: number; height: number }, measure: CaptureMeasure): Promise<number> {
+export async function settleCapture(root: ImportedNode, origins: ReadonlyMap<ImportedNode, Origin>, size: { width: number; height: number }, measure: CaptureMeasure, flat = false): Promise<number> {
   let pinned = 0;
+  let m!: BoardMeasure;
+  let fresh = false;
   for (let round = 1; round <= ROUNDS; round++) {
-    let m = await measured(root, origins, size, measure);
-    if (round === 1 && matchWidths(root, origins, m)) m = await measured(root, origins, size, measure);
+    m = await measured(root, origins, size, measure, flat);
+    if (round === 1 && matchWidths(root, origins, m)) m = await measured(root, origins, size, measure, flat);
     const at = new Map<string, Rect>(m.nodes.map((n) => [n.id, n]));
     const lines = new Map(m.texts.map((t) => [t.id, t]));
     let changed = false;
@@ -124,7 +134,7 @@ export async function settleCapture(root: ImportedNode, origins: ReadonlyMap<Imp
       const o = origins.get(n);
       const r = at.get(n.id as string);
       const kids = (n.children ?? []).map((c) => ({ c, d: visit(c) }));
-      if (!o || !r || n.rotation) return { w: 0, h: 0 };
+      if (!o || !r || (n.rotation && !flat)) return { w: 0, h: 0 };
       const dw = Math.abs(r.width - o.box[2]);
       const dh = Math.abs(r.height - o.box[3]);
       if (o.text) {
@@ -142,7 +152,7 @@ export async function settleCapture(root: ImportedNode, origins: ReadonlyMap<Imp
       }
       if (n.type !== 'frame') return { w: Math.min(dw, NEAR), h: Math.min(dh, NEAR) };
       if (flowing(n)) {
-        const flow = kids.filter(({ c }) => origins.get(c) && !origins.get(c)!.absolute && !c.rotation && at.get(c.id as string));
+        const flow = kids.filter(({ c }) => origins.get(c) && !origins.get(c)!.absolute && !(c.rotation && !flat) && at.get(c.id as string));
         const sumW = flow.reduce((a, k) => a + k.d.w, 0);
         const sumH = flow.reduce((a, k) => a + k.d.h, 0);
         const off = flow.some(({ c }) => {
@@ -172,7 +182,58 @@ export async function settleCapture(root: ImportedNode, origins: ReadonlyMap<Imp
       return { w: 0, h: 0 };
     };
     visit(root);
-    if (!changed) break;
+    if (!changed) {
+      fresh = true;
+      break;
+    }
+  }
+  for (let round = 1; flat && round <= STRICT_ROUNDS; round++) {
+    if (!fresh) m = await measured(root, origins, size, measure, flat);
+    fresh = false;
+    const moved = holdText(root, origins, m);
+    if (!moved) break;
+    pinned += moved.pinned;
   }
   return pinned;
+}
+
+/**
+ * Text that still sits elsewhere than on the page: the auto layout that put it there keeps its children at their original
+ * positions instead. Text that still needs more lines gets a little more width. Undefined = nothing to do.
+ */
+function holdText(root: ImportedNode, origins: ReadonlyMap<ImportedNode, Origin>, m: BoardMeasure): { pinned: number } | undefined {
+  const at = new Map<string, Rect>(m.nodes.map((n) => [n.id, n]));
+  const lines = new Map(m.texts.map((t) => [t.id, t.lines]));
+  const base = at.get(root.id as string);
+  const origin = origins.get(root);
+  if (!base || !origin) return undefined;
+  const pins = new Set<ImportedNode>();
+  let widened = false;
+  const path: ImportedNode[] = [];
+  const visit = (n: ImportedNode) => {
+    const o = origins.get(n);
+    const r = at.get(n.id as string);
+    if (o?.text && r) {
+      const off = Math.max(Math.abs(r.x - base.x - (o.box[0] - origin.box[0])), Math.abs(r.y - base.y - (o.box[1] - origin.box[1])));
+      if (off > TEXT_NEAR) {
+        // From the top: the first auto layout that moved the child on this path.
+        const chain = [...path, n];
+        const guilty = path.findIndex((p, i) => {
+          const [po, pr, co, cr] = [origins.get(p), at.get(p.id as string), origins.get(chain[i + 1]!), at.get(chain[i + 1]!.id as string)];
+          return flowing(p) && po && pr && co && cr && Math.max(Math.abs(cr.x - pr.x - (co.box[0] - po.box[0])), Math.abs(cr.y - pr.y - (co.box[1] - po.box[1]))) > TEXT_NEAR / 3;
+        });
+        if (guilty >= 0) pins.add(path[guilty]!);
+      }
+      if ((lines.get(n.id as string) ?? 0) > o.lines && num(n.width) && n.width < o.box[2] * 1.12) {
+        n.width = r2(n.width + o.box[2] * 0.04);
+        widened = true;
+      }
+    }
+    path.push(n);
+    for (const c of n.children ?? []) visit(c);
+    path.pop();
+  };
+  visit(root);
+  for (const p of pins) pinChildren(p, origins.get(p)!, origins);
+  return pins.size || widened ? { pinned: pins.size } : undefined;
 }

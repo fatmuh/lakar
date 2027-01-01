@@ -1,4 +1,5 @@
 // HTTP API lakard (fastify, default 127.0.0.1; cloud mode AD-C3 di cloud.ts). Bentuk respons AD-11: {ok:true,data} | {ok:false,error}.
+import type { SystemFontLookup } from './system-fonts.js';
 import Fastify, { type FastifyInstance, type FastifyReply } from 'fastify';
 import { changedNodeIds, touchedRoots, boundsOf, glyphScan } from '@lakar/check';
 import { DocumentLocks, applyOps, createDocument, transact } from '@lakar/core';
@@ -306,6 +307,8 @@ export type BuildOptions = {
   pageFetch?: PageFetch;
   /** Fetch CSS/gambar/font halaman impor; tes menyuntik palsu. */
   resourceFetch?: ResourceFetch;
+  /** Installed replacements for common system fonts (default: this computer's fonts). */
+  systemFonts?: SystemFontLookup;
   /** Layanan changelog (`GET /viewer/changelog`); default mengambil GitHub Releases dengan cache di `dataDir`. Untuk tes: fetch palsu. */
   changelog?: ChangelogService;
   /** Mode `--headless` resmi (spec-collab-cloud story 6): viewer statis `/app/` tidak disajikan; API tetap penuh. */
@@ -345,6 +348,7 @@ export function buildServer({
   harnessDeps,
   pageFetch,
   resourceFetch,
+  systemFonts,
   changelog,
   headless = false,
 }: BuildOptions): Daemon {
@@ -1228,6 +1232,7 @@ export function buildServer({
     rooms,
     ...(snapshotter ? { html: snapshotter, measure: (doc, boardId, allowGlyphs) => render.measure(doc, boardId, { allowGlyphs }) } : {}),
     fonts: (family) => fonts.entry(family),
+    ...(systemFonts ? { systemFonts } : {}),
     dataDir: config.dataDir,
     agentSteps,
   });
@@ -1274,6 +1279,7 @@ export function buildServer({
     reader: () => readFile(join(config.viewerDir ?? VIEWER_DIST_DIR, 'page-capture.js'), 'utf8').catch(() => undefined),
     ...(pageFetch ? { page: pageFetch } : {}),
     ...(resourceFetch ? { resource: resourceFetch } : {}),
+    ...(systemFonts ? { systemFonts } : {}),
   });
   registerAgentUndoRoutes(app, { docs, store, docLocks, sessions, steps: agentSteps, icons, rooms });
   registerSelectionRoutes(app, { docs, store, sessions, selections, focus, activity, render, assertIcons, rooms });

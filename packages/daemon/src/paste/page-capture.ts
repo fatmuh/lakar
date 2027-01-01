@@ -1,21 +1,66 @@
-// Halaman web publik → isi capture, untuk Import from URL (spec-browser-capture). Halaman dibuka di context Chromium baru:
-// - Skrip halaman tidak pernah berjalan: CSP `script-src 'none'` yang dipasang daemon, dan berkas skrip ditolak.
-// - Chromium tidak menyentuh jaringan. CSS, gambar, dan font diambil lewat `fetch` daemon (anti-SSRF, `url-fetch.ts`)
-//   dengan batas jumlah, ukuran, dan waktu; selain itu dibatalkan.
-// - Pembacanya skrip yang sama dengan ekstensi Lakar Capture (`packages/viewer/extension/src/page.ts`).
-import type { Browser, Route } from 'playwright-core';
+// A public web page → capture contents, for Import from URL. The page opens in a Chromium of its own (never the render
+// pool), with the site's scripts on when the host allows it, so what scripts build comes along, canvases included.
+// - Chromium has no way to the network: a dead proxy for every address (loopback too), no DNS, no direct UDP for WebRTC,
+//   no service workers, workers, frames or plugins. Every request is answered by the daemon's own `fetch` (anti-SSRF,
+//   `url-fetch.ts`), GET only, with limits on count, size and time.
+// - A page whose scripts hang, leave the page or empty it is read again without scripts.
+// - The reader is the same code as the Lakar Capture extension (`packages/viewer/extension/src/page.ts`). It runs in an
+//   isolated world, out of reach of the page's scripts; what it returns is still untrusted.
+import type { Browser, Frame, Page, Request, Route } from 'playwright-core';
 import type { ResourceFetch } from '../url-fetch.js';
 
+/** Window height when the caller does not know the user's screen. */
 const VIEWPORT_HEIGHT = 900;
-const REQUESTS_MAX = 400;
-const BYTES_MAX = 60 * 1024 * 1024;
+const REQUESTS_MAX = 800;
+const BYTES_MAX = 80 * 1024 * 1024;
 const PARALLEL = 12;
 const LOAD_MS = 12_000;
-/** Batas waktu keseluruhan; context ditutup paksa sesudahnya. */
-export const PAGE_CAPTURE_TIMEOUT_MS = 40_000;
-const PAGE_CSP = "default-src 'none'; script-src 'none'; style-src * 'unsafe-inline'; img-src * data: blob:; font-src * data:; connect-src * data: blob:; object-src 'none'; frame-src 'none'; form-action 'none'";
+/** After loading: wait until requests have been quiet this long, and at most `QUIET_MAX`. */
+const QUIET_MS = 500;
+const QUIET_MAX = 4_000;
+/** Time for the attempt with scripts; a page that hangs leaves enough for the attempt without. */
+export const SCRIPTS_TIMEOUT_MS = 30_000;
+/** Time for everything together; the browser is closed after it. */
+export const PAGE_CAPTURE_TIMEOUT_MS = 60_000;
+const REST = "style-src * 'unsafe-inline'; img-src * data: blob:; media-src 'none'; object-src 'none'; frame-src 'none'; child-src 'none'; worker-src 'none'; manifest-src 'none'; form-action 'none'";
+const STILL_CSP = `default-src 'none'; script-src 'none'; font-src * data:; connect-src * data: blob:; ${REST}`;
+const SCRIPTS_CSP = `default-src 'none'; script-src http: https: data: blob: 'unsafe-inline' 'unsafe-eval'; font-src * data: blob:; connect-src http: https: data: blob:; webrtc 'block'; ${REST}`;
 
-export type PageCaptureOptions = { width: number; /** Isi `page-capture.js`. */ reader: string; fetch: ResourceFetch; timeoutMs?: number };
+/** Chromium switches that leave it without a network. Port 9 (discard) has no listener. */
+export const ISOLATED_BROWSER_ARGS = [
+  '--proxy-server=127.0.0.1:9',
+  '--proxy-bypass-list=<-loopback>',
+  '--host-resolver-rules=MAP * ~NOTFOUND',
+  '--force-webrtc-ip-handling-policy=disable_non_proxied_udp',
+  '--disable-blink-features=WebTransport',
+  '--dns-prefetch-disable',
+  '--disable-background-networking',
+  '--enable-unsafe-swiftshader',
+] as const;
+
+/** Runs before the page's scripts: canvases stay readable, closed shadow roots open, direct connections gone. */
+const PREPARE = `(() => {
+  for (const k of ['RTCPeerConnection', 'webkitRTCPeerConnection', 'WebTransport', 'SharedWorker', 'Worker', 'EventSource']) { try { delete globalThis[k]; } catch {} }
+  const context = HTMLCanvasElement.prototype.getContext;
+  HTMLCanvasElement.prototype.getContext = function (type, attrs) { return context.call(this, type, /^(experimental-)?webgl2?$/.test(type) ? { ...attrs, preserveDrawingBuffer: true } : attrs); };
+  const attach = Element.prototype.attachShadow;
+  Element.prototype.attachShadow = function (init) { return attach.call(this, { ...init, mode: 'open' }); };
+})()`;
+
+export type PageCaptureOptions = {
+  width: number;
+  /** Window height (the user's screen). */
+  height?: number;
+  colorScheme?: 'light' | 'dark';
+  /** Isi `page-capture.js`. */
+  reader: string;
+  fetch: ResourceFetch;
+  timeoutMs?: number;
+  /** Run the site's scripts. */
+  scripts?: boolean;
+  /** Called with the page still frozen as it was read, e.g. to take a picture of it. */
+  onRead?: (page: Page) => Promise<void>;
+};
 
 /**
  * Buang yang melewati penjaga jaringan atau mengganti halaman: `preconnect`/`dns-prefetch` (koneksi dibuka Chromium
@@ -27,17 +72,153 @@ export function inertHtml(html: string): string {
     .replace(/<meta\b[^>]*\bhttp-equiv\s*=\s*["']?\s*(refresh|content-security-policy)[^>]*>/gi, '');
 }
 
-export async function capturePage(browser: Browser, page: { html: string; url: string }, opts: PageCaptureOptions): Promise<string> {
-  const timeoutMs = opts.timeoutMs ?? PAGE_CAPTURE_TIMEOUT_MS;
-  const context = await browser.newContext({ viewport: { width: opts.width, height: VIEWPORT_HEIGHT }, deviceScaleFactor: 1, colorScheme: 'light', reducedMotion: 'reduce', serviceWorkers: 'block', acceptDownloads: false });
+/** Amount of readable text in raw HTML, as a rough measure. */
+export function htmlTextLength(html: string): number {
+  return html
+    .replace(/<!--[\s\S]*?-->/g, '')
+    .replace(/<(script|style|noscript|template|svg|head)\b[\s\S]*?<\/\1\s*>/gi, '')
+    .replace(/<[^>]*>/g, ' ')
+    .replace(/&[a-z0-9#]+;/gi, 'x')
+    .replace(/\s+/g, ' ')
+    .trim().length;
+}
+
+type Attempt = { payload: string; /** Visible text on the page. */ text: number; /** A script tried to open another page. */ left: boolean };
+const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+
+/**
+ * Page → capture contents. `launch` starts a browser with `ISOLATED_BROWSER_ARGS`; each attempt gets its own and closes
+ * it, so a script that hangs cannot block the next attempt.
+ */
+export async function capturePage(launch: () => Promise<Browser>, page: { html: string; url: string }, opts: PageCaptureOptions): Promise<string> {
+  const end = Date.now() + (opts.timeoutMs ?? PAGE_CAPTURE_TIMEOUT_MS);
+  const left = () => Math.max(1000, end - Date.now());
+  let live: Attempt | undefined;
+  if (opts.scripts) {
+    live = await attempt(launch, page, opts, true, Math.min(SCRIPTS_TIMEOUT_MS, left() * 0.6)).catch(() => undefined);
+    if (live && !live.left && live.text >= htmlTextLength(page.html) * 0.5) return live.payload;
+  }
+  const still = await attempt(launch, page, opts, false, left()).catch((e: unknown) => {
+    if (live) return undefined;
+    throw e;
+  });
+  if (live && (!still || (!live.left && live.text >= still.text * 0.7))) return live.payload;
+  return still!.payload;
+}
+
+async function attempt(launch: () => Promise<Browser>, page: { html: string; url: string }, opts: PageCaptureOptions, scripts: boolean, timeoutMs: number): Promise<Attempt> {
   const stop = new AbortController();
-  const timer = setTimeout(() => {
+  const browser = await launch();
+  const close = () => Promise.race([browser.close().catch(() => {}), wait(3000)]);
+  let timer: NodeJS.Timeout | undefined;
+  const late = new Promise<never>((_r, reject) => {
+    timer = setTimeout(() => {
+      stop.abort();
+      reject(new Error(`the page took longer than ${Math.round(timeoutMs / 1000)} seconds`));
+    }, timeoutMs);
+  });
+  try {
+    return await Promise.race([read(browser, page, opts, scripts, stop.signal, timeoutMs), late]);
+  } finally {
+    clearTimeout(timer);
     stop.abort();
-    void context.close().catch(() => {});
-  }, timeoutMs);
+    await close();
+  }
+}
+
+async function read(browser: Browser, page: { html: string; url: string }, opts: PageCaptureOptions, scripts: boolean, stop: AbortSignal, timeoutMs: number): Promise<Attempt> {
+  const context = await browser.newContext({
+    viewport: { width: opts.width, height: Math.round(opts.height ?? VIEWPORT_HEIGHT) },
+    deviceScaleFactor: 1,
+    colorScheme: opts.colorScheme ?? 'light',
+    reducedMotion: 'reduce',
+    serviceWorkers: 'block',
+    acceptDownloads: false,
+  });
+  context.setDefaultTimeout(timeoutMs);
+  const files = loader(opts.fetch, stop);
+  let served = false;
+  let left = false;
+  let tab: Page | undefined;
+  await context.route('**/*', async (route: Route) => {
+    const req = route.request();
+    if (req.isNavigationRequest()) {
+      const top = tab !== undefined && frameOf(req) === tab.mainFrame();
+      if (served || !top) {
+        if (top) left = true;
+        return route.abort('blockedbyclient').catch(() => {});
+      }
+      served = true;
+      return route.fulfill({ status: 200, contentType: 'text/html; charset=utf-8', headers: { 'content-security-policy': scripts ? SCRIPTS_CSP : STILL_CSP, 'x-dns-prefetch-control': 'off' }, body: inertHtml(page.html) });
+    }
+    // Without scripts, `fetch` only comes from the reader.
+    if (!(scripts ? /^(stylesheet|image|font|fetch|xhr|script)$/ : /^(stylesheet|image|font|fetch)$/).test(req.resourceType()) || req.method() !== 'GET') return route.abort('blockedbyclient').catch(() => {});
+    const got = await files.load(req.url());
+    // Context bisa sudah ditutup saat berkasnya tiba.
+    if (!got) return route.abort('failed').catch(() => {});
+    const origin = req.headers().origin;
+    return route
+      .fulfill({ status: 200, headers: { 'content-type': got.contentType || 'application/octet-stream', 'access-control-allow-origin': origin ?? '*', ...(origin ? { 'access-control-allow-credentials': 'true' } : {}) }, body: got.body })
+      .catch(() => {});
+  });
+  if (scripts) {
+    await context.routeWebSocket(/.*/, (ws) => void ws.close());
+    await context.addInitScript(PREPARE);
+  }
+  tab = await context.newPage();
+  const main = tab;
+  context.on('page', (p) => {
+    if (p !== main) void p.close().catch(() => {});
+  });
+  // Situs dengan berkas lambat tetap dibaca dengan yang sudah tiba.
+  await main.goto(page.url, { waitUntil: 'load', timeout: LOAD_MS }).catch((e: unknown) => {
+    if (!served || stop.aborted) throw e;
+  });
+  const session = await context.newCDPSession(main);
+  if (scripts) {
+    // A script stuck in a loop never answers.
+    await Promise.race([session.send('Runtime.evaluate', { expression: '1' }), wait(3000).then(() => Promise.reject(new Error('the page does not respond')))]);
+    const until = Date.now() + QUIET_MAX;
+    while (Date.now() < until && files.quietFor() < QUIET_MS) await wait(100);
+  }
+  const { frameTree } = await session.send('Page.getFrameTree');
+  const { executionContextId: contextId } = await session.send('Page.createIsolatedWorld', { frameId: frameTree.frame.id, worldName: 'lakar' });
+  const run = async (expression: string): Promise<unknown> => {
+    const r = await session.send('Runtime.evaluate', { expression, contextId, awaitPromise: true, returnByValue: true });
+    if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description?.split('\n', 1)[0] ?? 'the page could not be read');
+    return r.result.value;
+  };
+  const r = (await run(`(() => { ${opts.reader}\n; return LakarCapture.readPage(${JSON.stringify({ scripts, hold: opts.onRead !== undefined })}); })()`)) as { payload?: unknown; text?: unknown; error?: unknown } | undefined;
+  if (typeof r?.payload !== 'string') throw new Error(typeof r?.error === 'string' ? r.error : 'the page could not be read');
+  const here = await run('location.href');
+  if (typeof here !== 'string' || originOf(here) !== originOf(page.url)) left = true;
+  await opts.onRead?.(main);
+  return { payload: r.payload, text: typeof r.text === 'number' ? r.text : 0, left };
+}
+
+/** A window the page is opening has no frame yet; asking for it throws. */
+const frameOf = (req: Request): Frame | undefined => {
+  try {
+    return req.frame();
+  } catch {
+    return undefined;
+  }
+};
+
+const originOf = (url: string) => {
+  try {
+    return new URL(url).origin;
+  } catch {
+    return url;
+  }
+};
+
+/** The only way to the network: `fetch` with limits on count, size and how many run at once. Each address once. */
+function loader(fetch: ResourceFetch, stop: AbortSignal) {
   let count = 0;
   let bytes = 0;
   let busy = 0;
+  let last = Date.now();
   const queue: (() => void)[] = [];
   const turn = async <T>(run: () => Promise<T>): Promise<T> => {
     if (busy >= PARALLEL) await new Promise<void>((r) => queue.push(r));
@@ -46,53 +227,29 @@ export async function capturePage(browser: Browser, page: { html: string; url: s
       return await run();
     } finally {
       busy--;
+      last = Date.now();
       queue.shift()?.();
     }
   };
   const cache = new Map<string, Promise<{ body: Buffer; contentType: string } | undefined>>();
-  const load = (url: string) => {
-    const hit = cache.get(url);
-    if (hit) return hit;
-    const got =
-      ++count > REQUESTS_MAX
-        ? Promise.resolve(undefined)
-        : turn(async () => {
-            if (stop.signal.aborted || bytes > BYTES_MAX) return undefined;
-            const r = await opts.fetch(url, { signal: stop.signal, timeoutMs: LOAD_MS });
-            bytes += r.body.length;
-            return { body: r.body, contentType: r.contentType };
-          }).catch(() => undefined);
-    cache.set(url, got);
-    return got;
+  return {
+    /** Milliseconds without a request under way. */
+    quietFor: () => (busy || queue.length ? 0 : Date.now() - last),
+    load(url: string) {
+      last = Date.now();
+      const hit = cache.get(url);
+      if (hit) return hit;
+      const got =
+        ++count > REQUESTS_MAX
+          ? Promise.resolve(undefined)
+          : turn(async () => {
+              if (stop.aborted || bytes > BYTES_MAX) return undefined;
+              const r = await fetch(url, { signal: stop, timeoutMs: LOAD_MS });
+              bytes += r.body.length;
+              return { body: r.body, contentType: r.contentType };
+            }).catch(() => undefined);
+      cache.set(url, got);
+      return got;
+    },
   };
-  let served = false;
-  try {
-    context.setDefaultTimeout(timeoutMs);
-    await context.route('**/*', async (route: Route) => {
-      const req = route.request();
-      if (req.isNavigationRequest()) {
-        if (served) return route.abort('blockedbyclient');
-        served = true;
-        return route.fulfill({ status: 200, contentType: 'text/html; charset=utf-8', headers: { 'content-security-policy': PAGE_CSP, 'x-dns-prefetch-control': 'off' }, body: inertHtml(page.html) });
-      }
-      // `fetch` hanya berasal dari pembaca daemon: skrip halaman mati.
-      if (!/^(stylesheet|image|font|fetch)$/.test(req.resourceType()) || req.method() !== 'GET') return route.abort('blockedbyclient');
-      const got = await load(req.url());
-      // Context bisa sudah ditutup saat berkasnya tiba.
-      if (!got) return route.abort('failed').catch(() => {});
-      return route.fulfill({ status: 200, headers: { 'content-type': got.contentType || 'application/octet-stream', 'access-control-allow-origin': '*' }, body: got.body }).catch(() => {});
-    });
-    const tab = await context.newPage();
-    // Situs dengan berkas lambat tetap dibaca dengan yang sudah tiba.
-    await tab.goto(page.url, { waitUntil: 'load', timeout: LOAD_MS }).catch((e: unknown) => {
-      if (!served || stop.signal.aborted) throw e;
-    });
-    const r = (await tab.evaluate(`(() => { ${opts.reader}\n; return LakarCapture.readPage(); })()`)) as { payload?: string; error?: string };
-    if (!r.payload) throw new Error(r.error ?? 'halaman tidak terbaca');
-    return r.payload;
-  } finally {
-    clearTimeout(timer);
-    stop.abort();
-    await context.close().catch(() => {});
-  }
 }

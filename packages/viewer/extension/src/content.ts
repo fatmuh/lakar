@@ -165,11 +165,17 @@ function start(): void {
     }
   };
 
+  // The page is copied at the size it has now, so the bar says which size that is.
+  const size = make('div', 'soft size');
+  const showSize = () => (size.textContent = `${document.documentElement.clientWidth} × ${innerHeight}`);
+  size.title = 'Page size';
+  showSize();
   live.append(
     row(
       svg('mark', ICONS.mark),
       make('div', 'rule'),
       say('Click what you want to copy'),
+      size,
       keys('keys', '[↑] [↓] to resize'),
       button('primary', 'Full page', () => void run('page'), ICONS.page),
       closeButton(),
@@ -192,7 +198,10 @@ function start(): void {
     if (el) void run(el);
   });
   on('scroll', () => highlight(current));
-  on('resize', () => highlight(current));
+  on('resize', () => {
+    highlight(current);
+    showSize();
+  });
   on('keydown', (e) => {
     const take = () => {
       e.preventDefault();
