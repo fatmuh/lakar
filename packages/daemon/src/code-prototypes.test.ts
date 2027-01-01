@@ -1,5 +1,5 @@
-// Tes route prototype kode (spec-code-prototype): tulis/ubah/baca/hapus lewat op core, posisi bawaan, atomisitas edits,
-// undo agen, dan (bila Chromium terpasang) potret di browser terisolasi: JS berjalan, jaringan luar diblokir.
+// Code prototype route tests (spec-code-prototype): write/update/read/delete through core ops, default position, atomic edits,
+// agent undo, and (when Chromium is installed) screenshots in an isolated browser: JS runs, outside network blocked.
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -49,7 +49,7 @@ async function setup() {
 }
 
 describe('route /viewer/code-prototypes', () => {
-  it('buat dari board: posisi di kanan board, lebar board, tinggi satu layar, satu rev, bisa di-undo', async () => {
+  it('create from a board: placed right of the board, board width, one screen high, one rev, undoable', async () => {
     const { call, doc, board, post, h } = await setup();
     const before = (await doc()).rev;
     const r = await call('write', { html: '<h1>Halo</h1>', sourceId: board.id });
@@ -65,7 +65,7 @@ describe('route /viewer/code-prototypes', () => {
     expect((await doc()).codePrototypes).toHaveLength(1);
   });
 
-  it('export_code menerima id prototype: satu .tsx; flutter dan aplikasi berjalan ditolak; dtcg tetap token', async () => {
+  it('export_code accepts a prototype id: one .tsx; flutter and running apps rejected; dtcg is still tokens', async () => {
     const { call, post, h } = await setup();
     const { id } = (await call('write', { html: '<h1>Halo</h1><script>go()</script>', name: 'Hero prototype' })).body.data.prototype;
     const r = await post('/viewer/export-code', { id }, h);
@@ -79,7 +79,7 @@ describe('route /viewer/code-prototypes', () => {
     expect(await post('/viewer/export-code', { id: app.id }, h)).toMatchObject({ status: 400, body: { error: { code: 'SCHEMA_INVALID' } } });
   });
 
-  it('tanpa board sumber: ukuran desktop di tempat kosong; x/y eksplisit dihormati', async () => {
+  it('no source board: desktop size in an empty spot; explicit x/y respected', async () => {
     const { call } = await setup();
     const a = await call('write', { html: '<p>a</p>', name: 'Landing' });
     expect(a.body.data.prototype).toMatchObject({ name: 'Landing', width: 1440, height: 800 });
@@ -87,14 +87,14 @@ describe('route /viewer/code-prototypes', () => {
     expect(b.body.data.prototype).toMatchObject({ x: 5, y: 7, width: 390, height: 844 });
   });
 
-  it('ubah: edits hanya mengubah bagian yang cocok, field lain tetap; gagal satu edit = tidak ada commit', async () => {
+  it('update: edits change only the matching part, other fields stay; one failed edit = no commit', async () => {
     const { call, doc } = await setup();
     const { id } = (await call('write', { html: '<h1>Halo</h1><p>x</p><p>x</p>', name: 'A' })).body.data.prototype;
     const ok = await call('write', { id, edits: [{ oldText: 'Halo', newText: 'Hai' }] });
     expect(ok.body.data).toMatchObject({ created: false, prototype: { id, name: 'A' } });
     expect((await call('read', { id })).body.data.prototype.html).toBe('<h1>Hai</h1><p>x</p><p>x</p>');
     const rev = (await doc()).rev;
-    for (const edits of [[{ oldText: 'Hai', newText: 'Z' }, { oldText: 'tidak ada', newText: '' }], [{ oldText: '<p>x</p>', newText: '' }]]) {
+    for (const edits of [[{ oldText: 'Hai', newText: 'Z' }, { oldText: 'not there', newText: '' }], [{ oldText: '<p>x</p>', newText: '' }]]) {
       const bad = await call('write', { id, edits });
       expect(bad.status).toBe(400);
       expect(bad.body.error.code).toBe('SCHEMA_INVALID');
@@ -104,7 +104,7 @@ describe('route /viewer/code-prototypes', () => {
     expect((await call('write', { id, name: 'B' })).body.data.prototype).toMatchObject({ name: 'B', htmlLength: 28 });
   });
 
-  it('input salah ditolak tanpa commit', async () => {
+  it('bad input rejected without a commit', async () => {
     const { call, doc } = await setup();
     const rev = (await doc()).rev;
     for (const body of [{}, { html: '' }, { name: 'x' }, { html: 'a', edits: [{ oldText: 'a', newText: 'b' }] }, { html: 'é'.repeat(200_001) }, { html: 'a', width: 10 }, { html: 'a', extra: 1 }]) {
@@ -119,7 +119,7 @@ describe('route /viewer/code-prototypes', () => {
     expect((await doc()).rev).toBe(rev);
   });
 
-  it('url aplikasi (spec-app-preview): nama dari host, terbaca, bisa diganti; jenisnya tetap; tidak dipotret', async () => {
+  it('app url (spec-app-preview): name from host, readable, replaceable; kind stays; not screenshotted', async () => {
     const { call } = await setup();
     const p = (await call('write', { url: 'http://localhost:3000/shop', width: 390 })).body.data.prototype;
     expect(p).toMatchObject({ name: 'localhost:3000', url: 'http://localhost:3000/shop', width: 390, height: 844 });
@@ -133,7 +133,7 @@ describe('route /viewer/code-prototypes', () => {
     expect(shots).toEqual([]);
   });
 
-  it('daftar tanpa html, hapus, dan sesi tanpa dokumen', async () => {
+  it('list without html, delete, and a session without document', async () => {
     const { call, doc, post } = await setup();
     expect((await call('read')).body.data.prototypes).toEqual([]);
     const { id } = (await call('write', { html: '<p>a</p>' })).body.data.prototype;
@@ -146,7 +146,7 @@ describe('route /viewer/code-prototypes', () => {
     expect((await post('/viewer/code-prototypes/write', { html: 'a' }, s)).body.error.code).toBe('NO_ACTIVE_DOC');
   });
 
-  it('screenshot meneruskan ukuran prototype, klik, dan scroll; dokumen lokal = trusted', async () => {
+  it('screenshot passes the prototype size, clicks, and scroll; local document = trusted', async () => {
     const { call } = await setup();
     const { id } = (await call('write', { html: '<p>a</p>', width: 1000 })).body.data.prototype;
     const r = await call('screenshot', { id, click: ['#faq'], scrollY: 300 });
@@ -156,7 +156,7 @@ describe('route /viewer/code-prototypes', () => {
 });
 
 describe('room', () => {
-  it('tulis lewat client room pada replika terbaru; isi room tidak trusted untuk potret', async () => {
+  it('write through the room client on the latest replica; room content is not trusted for screenshots', async () => {
     const app = Fastify();
     closers.push(() => app.close());
     let doc = { schemaVersion: SCHEMA_VERSION, id: 'Doc00001', rev: 4, tokens: {}, pages: [{ id: 'Page0001', name: 'P', children: [] }] } as unknown as LakarDocument;
@@ -165,7 +165,7 @@ describe('room', () => {
     registerCodePrototypeRoutes(app, {
       docs: new Map(),
       store: { read: async () => undefined } as never,
-      docLocks: { run: async () => expect.unreachable('dokumen lokal tidak ditulis') } as never,
+      docLocks: { run: async () => expect.unreachable('local document is not written') } as never,
       sessions: { require: () => session } as never,
       rooms: {
         doc: () => doc,
@@ -192,11 +192,11 @@ describe('room', () => {
 });
 
 describe('applyEdits / prototypeHostAllowed', () => {
-  it('edit berurutan melihat hasil edit sebelumnya dan newText harfiah', () => {
+  it('sequential edits see earlier results and newText is literal', () => {
     expect(applyEdits('a b', [{ oldText: 'a', newText: 'c $& c' }, { oldText: ' b', newText: '!' }])).toBe('c $& c!');
-    expect(() => applyEdits('aaa', [{ oldText: 'aa', newText: 'b' }])).toThrow(/lebih dari sekali/);
+    expect(() => applyEdits('aaa', [{ oldText: 'aa', newText: 'b' }])).toThrow(/more than once/);
   });
-  it('hanya origin CDN yang tepat', () => {
+  it('only exact CDN origins', () => {
     expect(prototypeHostAllowed('https://cdn.jsdelivr.net/npm/gsap')).toBe(true);
     for (const u of ['http://cdn.jsdelivr.net/x', 'https://cdn.jsdelivr.net.evil.test/x', 'https://cdn.jsdelivr.net@evil.test/', 'http://127.0.0.1:7466/viewer/docs', 'file:///etc/passwd', 'x']) expect(prototypeHostAllowed(u), u).toBe(false);
   });
@@ -216,7 +216,7 @@ describe.skipIf(!chromiumInstalled(config.browsersPath))('shootPrototype (Chromi
     return [...p.pixels.subarray(i, i + 3)];
   };
 
-  it('JS berjalan, klik dan scroll berlaku sebelum potret, tinggi halaman dilaporkan', async () => {
+  it('JS runs, clicks and scroll apply before the screenshot, page height reported', async () => {
     const html = `<style>body{margin:0;height:900px;background:#fff}button{height:40px}</style><button id=b>Go</button><script>b.onclick=()=>{document.body.style.background='rgb(0,0,255)'}</script>`;
     const r = await shootPrototype(browser, html, { ...base, click: ['#b'] });
     expect(pixel(r.png, 250, 150)).toEqual([0, 0, 255]);
@@ -225,7 +225,7 @@ describe.skipIf(!chromiumInstalled(config.browsersPath))('shootPrototype (Chromi
     await expect(shootPrototype(browser, html, { ...base, click: ['#nope'] })).rejects.toMatchObject({ code: 'NOT_FOUND' });
   });
 
-  it('CDN lewat Node dan aset dokumen dimuat; host lain, cookie, dan navigasi ditolak dan dilaporkan', async () => {
+  it('CDN via Node and document assets load; other hosts, cookies, and navigation rejected and reported', async () => {
     const asked: string[] = [];
     const fetchFn = (async (u: string) => {
       asked.push(String(u));
@@ -248,7 +248,7 @@ describe.skipIf(!chromiumInstalled(config.browsersPath))('shootPrototype (Chromi
     expect(log).toMatch(/127\.0\.0\.1:7466/);
   });
 
-  it('modul CDN hasil redirect memuat import relatifnya dari URL akhir', async () => {
+  it('a redirected CDN module loads its relative imports from the final URL', async () => {
     const js = (body: string) => new Response(body, { headers: { 'content-type': 'text/javascript' } });
     const fetchFn = (async (u: string) => {
       const url = String(u);
@@ -261,7 +261,7 @@ describe.skipIf(!chromiumInstalled(config.browsersPath))('shootPrototype (Chromi
     expect(r.console).toEqual(['warning: got d77']);
   });
 
-  it('skrip yang macet diputus oleh batas waktu', async () => {
+  it('a stuck script is cut off by the time limit', async () => {
     await expect(shootPrototype(browser, '<script>for(;;);</script>', { ...base, timeoutMs: 1500 })).rejects.toThrow();
     expect((await shootPrototype(browser, '<p>ok</p>', base)).png.length).toBeGreaterThan(100);
   });

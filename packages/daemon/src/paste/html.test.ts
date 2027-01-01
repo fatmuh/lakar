@@ -1,4 +1,4 @@
-// Importer paste HTML murni (story 4): snapshot sintetis → node Lakar + laporan. Integrasi Chromium dan uji piksel ada di
+// Pure HTML paste importer (story 4): synthetic snapshot → Lakar nodes + report. Chromium integration and pixel tests are in
 // `paste-html.test.ts`.
 import { describe, expect, it } from 'vitest';
 import { LakarDocument, SCHEMA_VERSION } from '@lakar/schema';
@@ -76,7 +76,7 @@ const txt = (tag: string, box: SnapBox, content: string, style: SnapStyle = {}, 
 const snap = (children: SnapNode[], extra: Partial<HtmlSnapshot> = {}): HtmlSnapshot => ({ width: 800, body: el('body', [0, 0, 800, 600], {}, children), scripts: 0, requests: [], truncated: false, ...extra });
 const run = (s: HtmlSnapshot, name?: string) => importHtml(s, { fonts: FONTS, ...(name ? { name } : {}) });
 
-/** Hasil impor lolos skema dokumen (sebagai anak board) lewat op paste. */
+/** The import result passes the document schema (as a board child) through the paste op. */
 function validates(node: ImportedNode): void {
   const toStored = (n: ImportedNode, i: number[]): Record<string, unknown> => {
     const { children, ...rest } = n;
@@ -91,7 +91,7 @@ function validates(node: ImportedNode): void {
 }
 
 describe('importHtml: struktur', () => {
-  it('flex row → layout row, gap, justify, align; teks satu baris hug; tag semantik', () => {
+  it('flex row → layout row, gap, justify, align; single-line text hugs; semantic tags', () => {
     const nav = el(
       'nav',
       [0, 0, 800, 56],
@@ -121,7 +121,7 @@ describe('importHtml: struktur', () => {
     expect(used.report.dropped).toEqual([{ kind: 'value', name: 'grid-template-columns', count: 1 }]);
   });
 
-  it('blok bertumpuk rata kiri, jarak seragam → kolom dengan padding/gap dari kotak; teks meregang fill', () => {
+  it('stacked left-aligned blocks, even spacing → column with padding/gap from the boxes; text stretches to fill', () => {
     const card = el('div', [0, 0, 300, 120], { 'padding-left': '16px', 'padding-right': '16px', 'padding-top': '16px', 'padding-bottom': '16px' }, [
       txt('h2', [16, 16, 268, 30], 'Title', { 'font-size': '24px', 'font-weight': '700', 'line-height': '30px' }),
       txt('p', [16, 58, 268, 40], 'Body copy that wraps', { 'line-height': '20px' }, 2),
@@ -133,7 +133,7 @@ describe('importHtml: struktur', () => {
     validates(r.node);
   });
 
-  it('jarak tidak seragam / margin anak flex / wrap-reverse → layout none dengan posisi tetap, dilaporkan', () => {
+  it('uneven spacing / flex child margin / wrap-reverse → layout none with fixed positions, reported', () => {
     const kids = () => [el('div', [0, 0, 50, 20], { 'background-color': 'rgb(1, 2, 3)' }), el('div', [0, 30, 50, 20], { 'background-color': 'rgb(1, 2, 3)' }), el('div', [0, 70, 50, 20], { 'background-color': 'rgb(1, 2, 3)' })];
     const r = run(snap([el('div', [0, 0, 200, 90], {}, kids())]));
     expect(r.node.layout).toBeUndefined();
@@ -143,10 +143,10 @@ describe('importHtml: struktur', () => {
     validates(r.node);
     const m = run(snap([el('div', [0, 0, 200, 20], { display: 'flex' }, [el('i', [150, 0, 50, 20], { 'margin-left': '150px', 'background-color': 'rgb(1, 2, 3)' })])]));
     expect(m.report.dropped).toEqual([{ kind: 'layout', name: 'margins', count: 1 }]);
-    // `wrap-reverse` di luar skema v9: tetap gagal dan dilaporkan seperti semula.
+    // `wrap-reverse` is outside schema v9: still fails and is reported as before.
     const w = run(snap([el('div', [0, 0, 200, 20], { display: 'flex', 'flex-wrap': 'wrap-reverse' }, [el('i', [0, 0, 50, 20], { 'background-color': 'rgb(1, 2, 3)' })])]));
     expect(w.report.dropped).toEqual([{ kind: 'layout', name: 'flex-wrap', count: 1 }]);
-    // `align-content` non-default saat wrap: distribusi antarbaris tak terwakili → gagal dan dilaporkan.
+    // Non-default `align-content` when wrapping: distribution between lines cannot be expressed → fail and report.
     const ac = run(snap([el('div', [0, 0, 200, 56], { display: 'flex', 'flex-wrap': 'wrap', 'align-content': 'space-between' }, [el('i', [0, 0, 50, 20], { 'background-color': 'rgb(1, 2, 3)' })])]));
     expect(ac.node.layout).toBeUndefined();
     expect(ac.report.dropped).toEqual([{ kind: 'layout', name: 'align-content', count: 1 }]);
@@ -162,12 +162,12 @@ describe('importHtml: struktur', () => {
     expect(col.node).toMatchObject({ layout: 'column', wrap: true, gap: 8, columnGap: 16 });
     expect(col.report.dropped).toEqual([]);
     validates(col.node);
-    // nowrap + gap sumbu silang tetap diimpor (properti valid juga tanpa wrap).
+    // nowrap + cross-axis gap is still imported (a valid property without wrap too).
     const nw = run(snap([el('div', [0, 0, 200, 24], { display: 'flex', 'row-gap': '16px' }, [chip(0, 0)])]));
     expect(nw.node).toMatchObject({ layout: 'row', rowGap: 16 });
     expect(nw.node.wrap).toBeUndefined();
     validates(nw.node);
-    // `align-content` stretch/normal = distribusi default → lolos; nowrap: `align-content` no-op CSS, diabaikan.
+    // `align-content` stretch/normal = default distribution → passes; nowrap: `align-content` is a CSS no-op, ignored.
     for (const v of ['normal', 'stretch']) {
       const ok = run(snap([el('div', [0, 0, 200, 56], { display: 'flex', 'flex-wrap': 'wrap', 'align-content': v }, [chip(0, 0), chip(68, 0), chip(0, 40)])]));
       expect(ok.node).toMatchObject({ layout: 'row', wrap: true });
@@ -181,7 +181,7 @@ describe('importHtml: struktur', () => {
     validates(nwac.node);
   });
 
-  it('anak absolute di atas anak flow, x/y relatif parent; flex-grow → fill; align-self start → hug', () => {
+  it('absolute children above flow children, x/y relative to the parent; flex-grow → fill; align-self start → hug', () => {
     const r = run(
       snap([
         el('div', [10, 10, 300, 100], { display: 'flex', 'flex-direction': 'column', position: 'relative' }, [
@@ -198,7 +198,7 @@ describe('importHtml: struktur', () => {
     validates(r.node);
   });
 
-  it('body dengan beberapa anak → frame "HTML"; body teks saja → node teks; tanpa isi → HtmlImportError', () => {
+  it('body with several children → frame "HTML"; text-only body → text node; empty → HtmlImportError', () => {
     const two = run(snap([txt('p', [0, 0, 800, 20], 'A'), txt('p', [0, 20, 800, 20], 'B')]));
     expect(two.node).toMatchObject({ type: 'frame', name: 'HTML', layout: 'column', width: 800 });
     const text: HtmlSnapshot = { ...snap([]), body: { ...el('body', [0, 0, 800, 40]), text: { content: 'Copied sentence from a page', lines: 2, mixed: ['strong'] } } };
@@ -209,8 +209,8 @@ describe('importHtml: struktur', () => {
   });
 });
 
-describe('importHtml: gaya dan laporan', () => {
-  it('font: famili tak terpasang → Inter + laporan; famili terdaftar dipakai; bobot dibulatkan ke yang tersedia', () => {
+describe('importHtml: styles and report', () => {
+  it('font: uninstalled family → Inter + report; registered family used; weight rounded to an available one', () => {
     const r = run(snap([el('div', [0, 0, 200, 40], { display: 'flex' }, [txt('b', [0, 0, 80, 20], 'Brand', { 'font-family': 'Satoshi, sans-serif', 'font-weight': '650' }), txt('code', [80, 0, 80, 20], 'x()', { 'font-family': '"JetBrains Mono", monospace', 'font-weight': '500' })])]));
     const [a, b] = r.node.children!;
     expect(a!.family).toBeUndefined();
@@ -220,7 +220,7 @@ describe('importHtml: gaya dan laporan', () => {
     expect(r.report.dropped).toEqual([{ kind: 'font', name: 'Satoshi', count: 1 }]);
   });
 
-  it('paint: border sisi tertentu → stroke inside sides + padding; radius persen; bayangan inset; gradien di atas warna', () => {
+  it('paint: some-side border → inside stroke sides + padding; percent radius; inset shadow; gradient over colour', () => {
     const r = run(
       snap([
         el('div', [0, 0, 100, 50], {
@@ -251,7 +251,7 @@ describe('importHtml: gaya dan laporan', () => {
     validates(r.node);
   });
 
-  it('tanpa padanan → property; nilai tak didukung → value; skrip, handler, permintaan, pseudo-elemen dilaporkan', () => {
+  it('no equivalent → property; unsupported value → value; scripts, handlers, requests, pseudo-elements reported', () => {
     const r = run(
       snap(
         [
@@ -277,7 +277,7 @@ describe('importHtml: gaya dan laporan', () => {
     ].map((d) => ({ count: 1, ...d })));
   });
 
-  it('<img> data raster → rect + fill image + aset tertunda; <img> luar → rect kosong; <input> → rect + laporan', () => {
+  it('<img> data raster → rect + image fill + deferred asset; external <img> → empty rect; <input> → rect + report', () => {
     const png = solidPng(4, 4, [10, 20, 30]);
     const src = `data:image/png;base64,${png.toString('base64')}`;
     const r = run(
@@ -311,7 +311,7 @@ describe('importHtml: gaya dan laporan', () => {
     validates(r.node);
   });
 
-  it('triage: snapshot terpotong dilaporkan; font-size 0 → 16 + laporan; p berkotak → tag di teks; penempatan grid di luar batas → posisi tetap; akar body tanpa tinggi tetap', () => {
+  it('triage: truncated snapshot reported; font-size 0 → 16 + report; boxed p → tag on the text; out-of-range grid placement → fixed position; body root without fixed height', () => {
     const cut = run(snap([txt('p', [0, 0, 100, 20], 'x')], { truncated: true }));
     expect(cut.report.dropped).toEqual([{ kind: 'element', name: 'elements beyond the import limit', count: 1 }]);
     const zero = run(snap([txt('span', [0, 0, 100, 20], 'x', { 'font-size': '0px' })]));
@@ -331,7 +331,7 @@ describe('importHtml: gaya dan laporan', () => {
     expect({ width: b.width, height: b.height }).toEqual({ width: 800, height: 600 });
   });
 
-  it('pasteOps bersarang: ref paste-N untuk kontainer dalam, daun tanpa ref', () => {
+  it('nested pasteOps: paste-N refs for inner containers, leaves without ref', () => {
     const r = run(snap([el('div', [0, 0, 200, 50], { display: 'flex' }, [el('div', [0, 0, 100, 50], { display: 'flex' }, [txt('span', [0, 0, 50, 20], 'a')]), txt('span', [100, 0, 50, 20], 'b')])]));
     const ops = pasteOps(r.node, { id: 'Board001', type: 'board', width: 800, height: 600 });
     expect(ops.map((o) => [(o as { parentId: string }).parentId, (o as { ref?: string }).ref])).toEqual([
