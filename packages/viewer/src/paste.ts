@@ -55,14 +55,29 @@ export const isFigmaEnvelope = (html: string | undefined): boolean => !!html && 
  * `nodes` = pohon node Lakar mentah (id ikut; daemon yang membuang). Ditulis `copySelection` sebagai
  * ClipboardItem text/plain + image/png (aplikasi lain menerima gambarnya).
  */
-export function lakarEnvelope(nodes: readonly unknown[], keyframes: Record<string, unknown> = {}, icons: Record<string, unknown> = {}): string {
-  const deps = { ...(Object.keys(keyframes).length ? { keyframes } : {}), ...(Object.keys(icons).length ? { icons } : {}) };
+export function lakarEnvelope(nodes: readonly unknown[], keyframes: Record<string, unknown> = {}, icons: Record<string, unknown> = {}, fonts: Record<string, unknown> = {}): string {
+  const deps = { ...(Object.keys(keyframes).length ? { keyframes } : {}), ...(Object.keys(icons).length ? { icons } : {}), ...(Object.keys(fonts).length ? { fonts } : {}) };
   return JSON.stringify(Object.keys(deps).length ? { $lakar: 2, nodes, ...deps } : { $lakar: 1, nodes });
 }
 
 /** Ikon dokumen yang dipakai node salinan, ikut ke clipboard supaya tempel di file lain tetap bergambar. */
 export const iconsForNodes = (nodes: readonly unknown[], all: Readonly<Record<string, unknown>> | undefined): Record<string, unknown> =>
   Object.fromEntries(customIconNames(nodes).flatMap((n) => (all && Object.hasOwn(all, n) ? [[n, all[n]]] : [])));
+
+/** Document fonts the copied layers use, so their text looks the same in another file. */
+export function fontsForNodes(nodes: readonly unknown[], all: Readonly<Record<string, unknown>> | undefined): Record<string, unknown> {
+  const used = new Set<string>();
+  const scan = (v: unknown): void => {
+    if (Array.isArray(v)) return v.forEach(scan);
+    if (!v || typeof v !== 'object') return;
+    for (const [k, x] of Object.entries(v)) {
+      if (k === 'family' && typeof x === 'string') used.add(x.toLowerCase());
+      else scan(x);
+    }
+  };
+  if (all && Object.keys(all).length) scan(nodes);
+  return Object.fromEntries(Object.entries(all ?? {}).filter(([name]) => used.has(name.toLowerCase())));
+}
 
 /** Kumpulkan definisi keyframes custom yang dirujuk node salinan (node, anak, slot, overrides). */
 export function keyframesForNodes(nodes: readonly unknown[], all: Record<string, unknown> | undefined): Record<string, unknown> {

@@ -170,6 +170,17 @@ describe.skipIf(!chromiumInstalled(browsersPath))('Exact import of a whole page'
     expect(lines[0]!.fills).toBeUndefined();
   }, 90_000);
 
+  it('layers copied to another file bring their fonts along', async () => {
+    const { doc, board } = await imported();
+    await postJson(d.url, '/viewer/docs', { name: 'copied-fonts' });
+    const to = (await read('copied-fonts')).pages[0]!.id;
+    const paste = (fonts: unknown) => postJson(d.url, '/viewer/docs/copied-fonts/paste', { kind: 'lakar', content: JSON.stringify({ $lakar: 2, nodes: [byText(board, 'Sale → now')], fonts }), parentId: to });
+    expect((await paste({ 'Site Sans': doc.fonts!['Site Sans'], Gone: { ...doc.fonts!['Site Sans'], faces: [{ ...doc.fonts!['Site Sans']!.faces[0], assetId: 'f'.repeat(64) }] }, Bad: 1 })).status).toBe(200);
+    const copy = await read('copied-fonts');
+    expect(copy.fonts).toEqual({ 'Site Sans': doc.fonts!['Site Sans'] });
+    expect(all({ children: copy.pages[0]!.children } as Node).find((n) => n.content === 'Sale → now')).toMatchObject({ family: 'Site Sans' });
+  }, 90_000);
+
   it('reads the site in the theme and window size it was asked for', async () => {
     const { board } = await importUrl('exact-dark', { colorScheme: 'dark', height: 700 });
     expect(board.fills).toMatchObject([{ color: '#0B1220' }]);

@@ -13,7 +13,7 @@ import type { PasteDropped } from './svg.js';
 export class LakarImportError extends Error {}
 
 export type LakarReport = { kind: 'lakar'; layers: number; autoLayout: number; texts: number; vectors: number; dropped: PasteDropped[] };
-export type LakarImport = { node: ImportedNode; report: LakarReport; keyframes?: Record<string, unknown>; icons?: Record<string, unknown>; multiRoot?: boolean };
+export type LakarImport = { node: ImportedNode; report: LakarReport; keyframes?: Record<string, unknown>; icons?: Record<string, unknown>; fonts?: Record<string, unknown>; multiRoot?: boolean };
 
 /** Kunci penanda envelope clipboard internal. */
 export const LAKAR_MARKER = '$lakar';
@@ -83,11 +83,12 @@ export function importLakar(content: string, opts: { name?: string } = {}): Laka
   };
   count(root);
   // Dependensi node salinan (v2): definisi keyframes dan ikon dokumen asal.
-  const table = (key: 'keyframes' | 'icons') => {
+  const table = (key: 'keyframes' | 'icons' | 'fonts') => {
     const v = env[key];
     return env[LAKAR_MARKER] === 2 && v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : undefined;
   };
   const keyframes = table('keyframes');
   const icons = table('icons');
-  return { node: root, report: { kind: 'lakar', layers, autoLayout, texts, vectors, dropped: [] }, ...(keyframes ? { keyframes } : {}), ...(icons ? { icons } : {}), ...(kids.length > 1 ? { multiRoot: true } : {}) };
+  const fonts = table('fonts');
+  return { node: root, report: { kind: 'lakar', layers, autoLayout, texts, vectors, dropped: [] }, ...(keyframes ? { keyframes } : {}), ...(icons ? { icons } : {}), ...(fonts ? { fonts } : {}), ...(kids.length > 1 ? { multiRoot: true } : {}) };
 }

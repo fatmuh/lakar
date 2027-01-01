@@ -300,10 +300,11 @@ export function fontOps(node: ImportedNode, fonts: Readonly<Record<string, Docum
     delete style.family;
     if (typeof style.weight === 'number') style.weight = Math.min(900, Math.max(100, Math.round(style.weight / 100) * 100));
   };
-  const visit = (n: ImportedNode) => {
-    fix(n);
-    for (const r of (n.runs as { style: Record<string, unknown> }[] | undefined) ?? []) fix(r.style);
-    for (const c of n.children ?? []) visit(c);
+  // Ranges, children, and what an instance changes in its master.
+  const visit = (v: unknown): void => {
+    if (!v || typeof v !== 'object') return;
+    if (!Array.isArray(v)) fix(v as Record<string, unknown>);
+    for (const x of Object.values(v)) visit(x);
   };
   if (renamed.size || left.size) visit(node);
   return list.length ? [{ op: 'setFonts', fonts: Object.fromEntries(list) }] : [];

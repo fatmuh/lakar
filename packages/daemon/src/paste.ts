@@ -9,10 +9,10 @@
 import type { FastifyInstance } from 'fastify';
 import { touchedRoots } from '@lakar/check';
 import { IdAllocator, applyOps, remapIdsDeep, transact, type DocumentLocks } from '@lakar/core';
-import { CUSTOM_ICON_LIB, LakarError, OPS_MAX, SESSION_HEADER, SLUG_PATTERN, resolveDocument, type AnyNode, type DocOp, type DocumentFont, type LakarDocument } from '@lakar/schema';
+import { CUSTOM_ICON_LIB, DOCUMENT_FONTS_MAX, DocumentFonts, LakarError, OPS_MAX, SESSION_HEADER, SLUG_PATTERN, resolveDocument, type AnyNode, type DocOp, type DocumentFont, type LakarDocument } from '@lakar/schema';
 import type { SystemFontLookup } from './system-fonts.js';
 import { z } from 'zod';
-import { writeAsset, writeFontAsset } from './assets.js';
+import { readAsset, writeAsset, writeFontAsset } from './assets.js';
 import { VIEWER_CLIENT, originOf, type ActivityBus } from './events.js';
 import { locateNode } from './inspect.js';
 import { HtmlImportError, importHtml, type FontLookup, type HtmlReport, type ImportedNode } from './paste/html.js';
@@ -415,7 +415,7 @@ async function importContent(opts: PasteRoutesOptions, slug: string, body: Paste
             ? importPen(body.content, body.name !== undefined ? { name: body.name } : {})
             : importLakar(body.content, body.name !== undefined ? { name: body.name } : {});
       assertLayerCount(`clipboard ${body.kind}`, countNodes(imported.node));
-      return { node: imported.node, report: imported.report, assets: [], ...('keyframes' in imported && imported.keyframes ? { keyframes: imported.keyframes } : {}), ...('icons' in imported && imported.icons ? { icons: imported.icons } : {}), ...('multiRoot' in imported && imported.multiRoot ? { multiRoot: true } : {}) };
+      return { node: imported.node, report: imported.report, assets: [], ...('keyframes' in imported && imported.keyframes ? { keyframes: imported.keyframes } : {}), ...('icons' in imported && imported.icons ? { icons: imported.icons } : {}), ...('fonts' in imported && imported.fonts ? { fonts: await knownFonts(imported.fonts, opts.dataDir) } : {}), ...('multiRoot' in imported && imported.multiRoot ? { multiRoot: true } : {}) };
     } catch (e) {
       if (e instanceof LakarError) throw e;
       if (e instanceof FigmaImportError) throw new LakarError('SCHEMA_INVALID', e.message, { hint: FIGMA_HINT });
@@ -521,6 +521,18 @@ function iconPasteOps(node: ImportedNode, pasted: Record<string, unknown> | unde
   };
   if (renamed.size) rewrite(node);
   return Object.keys(patch).length ? [{ op: 'setIcons', icons: patch }] : [];
+}
+
+/** Fonts copied along with layers, as far as they are valid and their files are stored here. */
+async function knownFonts(pasted: Record<string, unknown>, dataDir: string | undefined): Promise<Record<string, DocumentFont>> {
+  const out: Record<string, DocumentFont> = {};
+  for (const [name, v] of Object.entries(pasted).slice(0, DOCUMENT_FONTS_MAX)) {
+    const font = DocumentFonts.safeParse({ [name]: v }).data?.[name];
+    if (!font || !dataDir) continue;
+    const files = await Promise.all(font.faces.map((f) => readAsset(dataDir, f.assetId)));
+    if (files.every(Boolean)) out[name] = font;
+  }
+  return out;
 }
 
 /** Ukuran papan pembungkus bila importer tidak punya ukuran sama sekali (mis. teks hug tanpa anak terukur). */
@@ -741,7 +753,7 @@ function buildPasteOps(body: PasteBody, imported: Imported, parent: ParentLike, 
   const at = { ...(body.x !== undefined ? { x: body.x } : {}), ...(body.y !== undefined ? { y: body.y } : {}), ...(body.center ? { center: true } : {}) };
   if (parent.type === 'page' && imported.multiRoot) normalizeMultiRootChildren(imported.node);
   if (body.kind === 'lakar') {
-    const deps = [...keyframePasteOps(imported.node, imported.keyframes, doc), ...iconPasteOps(imported.node, imported.icons, doc)];
+    const deps = [...fontOps(imported.node, imported.fonts, doc), ...keyframePasteOps(imported.node, imported.keyframes, doc), ...iconPasteOps(imported.node, imported.icons, doc)];
     // Layer non-board ke halaman menjadi node bebas (v20, paritas Figma) lewat `lakarPasteOps`, bukan board pembungkus.
     const pasted = lakarPasteOps(imported.node, parent, doc, at);
     return { ops: [...deps, ...pasted.ops], rootId: pasted.rootId };

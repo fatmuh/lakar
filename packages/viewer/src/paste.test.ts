@@ -1,7 +1,7 @@
 // Paste SVG viewer (epic paste-vektor story 3): deteksi clipboard, target parent, teks toast dan report (desain
 // G0vf1/nE6dL, r69qO, w2am0).
 import { describe, expect, it } from 'vitest';
-import { PASTE_NO_TARGET, canUndoPaste, canvasPasteTarget, clipboardPaste, clipboardSvg, fontsToCheck, pasteReportNotes, htmlKept, htmlSource, fileLayerName, isLakarJson, isLakarPropsJson, isPenJson, isSvgFile, joinList, lakarEnvelope, lakarHasBoards, lakarPropsEnvelope, pasteDescription, pasteReportDescription, pasteReportItems, pasteReportText, pasteTarget, pasteTitle, silentPaste, svgFromText, type PasteReport, pickPaste } from './paste.js';
+import { PASTE_NO_TARGET, canUndoPaste, canvasPasteTarget, clipboardPaste, clipboardSvg, fontsToCheck, pasteReportNotes, fontsForNodes, htmlKept, htmlSource, fileLayerName, isLakarJson, isLakarPropsJson, isPenJson, isSvgFile, joinList, lakarEnvelope, lakarHasBoards, lakarPropsEnvelope, pasteDescription, pasteReportDescription, pasteReportItems, pasteReportText, pasteTarget, pasteTitle, silentPaste, svgFromText, type PasteReport, pickPaste } from './paste.js';
 import { captureHtml } from '@lakar/codegen/capture';
 import type { GeoNode } from './gesture.js';
 
@@ -360,6 +360,15 @@ describe('pasteTarget — node bebas dan board (v20)', () => {
     expect(pasteTarget(doc, ['T'], new Set(['T']))).toEqual({ parentId: 'P' });
     expect(pasteTarget(doc, ['B'], new Set(['B']))).toEqual({ parentId: 'B' });
     expect(pasteTarget(doc, ['B'])).toEqual({ parentId: 'B' });
+  });
+});
+
+describe('fontsForNodes', () => {
+  it('takes the file fonts that text, its ranges and instance changes use', () => {
+    const nodes = [{ type: 'frame', children: [{ type: 'text', family: 'Site Sans', runs: [{ style: { family: 'site icons' } }] }, { type: 'instance', overrides: { a: { family: 'Brand' } } }] }];
+    expect(Object.keys(fontsForNodes(nodes, { 'Site Sans': 1, 'Site Icons': 2, Brand: 3, Unused: 4 }))).toEqual(['Site Sans', 'Site Icons', 'Brand']);
+    expect(fontsForNodes(nodes, undefined)).toEqual({});
+    expect(JSON.parse(lakarEnvelope(nodes, {}, {}, { Brand: 3 }))).toMatchObject({ $lakar: 2, fonts: { Brand: 3 } });
   });
 });
 

@@ -88,7 +88,7 @@ import { attachSelectionReporter } from './selectionSync';
 import { lastAgentLabel, pruneSelection, shareBadgeText, undoSkippedFor } from './liveChanges';
 import { UndoSkippedToast, type UndoSkipped } from './UndoSkippedToast';
 import { PasteToast, type PasteToastState } from './PasteToast';
-import { canUndoPaste, canvasPasteTarget, clipboardPaste, envelopeIds, isLakarPropsJson, rasterImages, iconsForNodes, keyframesForNodes, lakarEnvelope, lakarHasBoards, lakarPropsEnvelope, pasteTarget, pickPaste, silentPaste, type PasteDrop } from './paste';
+import { canUndoPaste, canvasPasteTarget, clipboardPaste, envelopeIds, isLakarPropsJson, rasterImages, fontsForNodes, iconsForNodes, keyframesForNodes, lakarEnvelope, lakarHasBoards, lakarPropsEnvelope, pasteTarget, pickPaste, silentPaste, type PasteDrop } from './paste';
 import { CaptureDialog } from './CaptureDialog';
 import { ImportUrlDialog } from './ImportUrlDialog';
 import { importToastTitle } from './importUrl';
@@ -2025,7 +2025,7 @@ export function Viewer({ slug }: { slug: string }) {
       if (!d || !ids.length) return;
       const nodes = ids.map((id) => findNode(d, id)).filter((n): n is RawNode => !!n);
       if (!nodes.length) return;
-      const text = lakarEnvelope(nodes, keyframesForNodes(nodes, d.keyframes as Record<string, unknown> | undefined), iconsForNodes(nodes, d.icons));
+      const text = lakarEnvelope(nodes, keyframesForNodes(nodes, d.keyframes as Record<string, unknown> | undefined), iconsForNodes(nodes, d.icons), fontsForNodes(nodes, d.fonts));
       const seq = ++copySeq.current;
       const textItem = () => ({ 'text/plain': new Blob([text], { type: 'text/plain' }) });
       // Target PNG dihitung sekarang (geometri kanvas saat copy), hanya untuk satu node terpilih (aturan Copy as PNG).
