@@ -1,6 +1,6 @@
-// Prototype kode (HTML tulisan agen) → satu komponen React `.tsx` mandiri (spec-prototype-tsx-export). Dipakai dialog
-// viewer dan tool `export_code`, jadi hasilnya sama. Subpath terpisah dari `@lakar/codegen` karena membawa parser
-// HTML dan JS; viewer memuatnya saat dialog dibuka. Murni dan deterministik; kode prototype tidak pernah dijalankan.
+// Code prototype (agent-written HTML) → one self-contained React `.tsx` component (spec-prototype-tsx-export). Used by the viewer
+// dialog and the `export_code` tool, so the results are the same. A separate subpath from `@lakar/codegen` because it brings HTML
+// and JS parsers; the viewer loads it when the dialog opens. Pure and deterministic; prototype code is never executed.
 import { prototypeAssets, type CodePrototype } from '@lakar/schema';
 import { parse as parseHtml, type DefaultTreeAdapterTypes as P5 } from 'parse5';
 import { pascalName, words } from '../names.js';
@@ -11,9 +11,9 @@ import { emitScript, readHandler, readScript, type ScriptInfo } from './script.j
 
 export type PrototypeExportWarning = { code: string; message: string };
 export type PrototypeExportAsset = {
-  /** Id aset dokumen (`/assets/<id>`). */
+  /** Document asset id (`/assets/<id>`). */
   id: string;
-  /** Tempat berkas di proyek, mis. `public/hero/3f2a….png`. */
+  /** File location in the project, e.g. `public/hero/3f2a….png`. */
   path: string;
 };
 export type PrototypeExport = {
@@ -24,7 +24,7 @@ export type PrototypeExport = {
   warnings: PrototypeExportWarning[];
 };
 export type PrototypeExportOptions = {
-  /** Id aset → ekstensi berkas. Diberikan = alamat gambar menjadi `/<nama>/<berkas>`; kosong = `/assets/<id>` dibiarkan. */
+  /** Asset id → file extension. Given = image addresses become `/<name>/<file>`; empty = `/assets/<id>` is left. */
   assets?: ReadonlyMap<string, string> | undefined;
 };
 
@@ -54,7 +54,7 @@ export function exportPrototype(prototype: Pick<CodePrototype, 'name'> & { html:
     if (!warnings.some((w) => w.code === code && w.message === message)) warnings.push({ code, message });
   };
 
-  // Gambar dokumen.
+  // Document images.
   let html = prototype.html;
   const assets: PrototypeExportAsset[] = [];
   for (const id of prototypeAssets(html)) {
@@ -75,7 +75,7 @@ export function exportPrototype(prototype: Pick<CodePrototype, 'name'> & { html:
   let root = `${slug}-root`;
   for (let i = 2; html.includes(root); i++) root = `${slug}-root-${i}`;
 
-  // ---- Sumber: gaya, tautan, skrip ----
+  // ---- Source: styles, links, scripts ----
   const styles: string[] = [];
   const links: string[][] = [];
   const addLink = (href: string, media?: string) => {
@@ -139,7 +139,7 @@ export function exportPrototype(prototype: Pick<CodePrototype, 'name'> & { html:
   const pageNames = new Set(pageAttrs.flatMap((a) => (a.name === 'class' ? a.value.split(/\s+/) : [a.name])));
   const touchesPage = /\b(documentElement|body)\b|['"`](html|body|:root)['"`]/.test(source);
   const word = (w: string) => new RegExp(`(?<![\\w-])${w.replace(/[^\w-]/g, '')}(?![\\w-])`).test(source);
-  // Nama yang dipasang skrip sebagai kelas atau atribut (`classList.add('open')`, `dataset.theme`), bukan sekadar disebut.
+  // Names the script sets as a class or attribute (`classList.add('open')`, `dataset.theme`), not just mentions.
   const applied = new Set(infos.flatMap((i) => i.texts.filter((t) => t.length < 200).flatMap((t) => t.split(/\s+/))));
   const dataset = (n: string) => n.startsWith('data-') && source.includes(`dataset.${n.slice(5).replace(/-(\w)/g, (_, c: string) => c.toUpperCase())}`);
   const pageState = (n: string) => pageNames.has(n) || (touchesPage && (applied.has(n) || dataset(n)));
@@ -156,12 +156,12 @@ export function exportPrototype(prototype: Pick<CodePrototype, 'name'> & { html:
     'all: initial;',
     'display: block;',
     ...(margins.length ? [] : ['margin: 8px;']),
-    // Tinggi layar termasuk padding, kecuali prototype mengatur sendiri ukuran badannya.
+    // The screen height includes padding, unless the prototype sets its body size itself.
     ...(onPage((p) => /^(min-|max-)?(width|height)$/.test(p), /^(html\s+)?body$/) ? [] : ['box-sizing: border-box;']),
     `min-height: ${gap ? `calc(100vh - ${gap}px)` : '100vh'};`,
   ];
-  // Gaya aplikasi (mis. reset Tailwind) tidak ikut membentuk prototype. SVG dan gambar dikecualikan: `all: revert`
-  // juga menghapus atributnya (`fill`, `width`).
+  // Application styles (e.g. a Tailwind reset) do not shape the prototype. SVG and images are excluded: `all: revert`
+  // also removes their attributes (`fill`, `width`).
   const reset = [
     "/* Starts from the browser's defaults, so your app's own styles don't change the design. */",
     `.${root} { ${base.join(' ')} }`,
@@ -197,7 +197,7 @@ export function exportPrototype(prototype: Pick<CodePrototype, 'name'> & { html:
     warn,
     usesStyleCast: () => void (cast = true),
   };
-  // Handler di `<html>`/`<body>` berlaku di window (`onload`, `onscroll`).
+  // Handlers on `<html>`/`<body>` apply to window (`onload`, `onscroll`).
   const pageHandlers = pageAttrs.filter((a) => /^on[a-z]+$/.test(a.name));
   const windowHandlers: { type: string; code: string; names: ScriptInfo }[] = [];
   for (const a of pageHandlers) {
@@ -205,12 +205,12 @@ export function exportPrototype(prototype: Pick<CodePrototype, 'name'> & { html:
     if ('error' in info) warn('handler-invalid', `${a.name}="${a.value}" was skipped because it has a syntax error.`);
     else windowHandlers.push({ type: a.name.slice(2), code: a.value, names: info });
   }
-  // Dari head hanya data yang dibaca skrip (JSON, template); sisanya tidak dicetak `element`.
+  // From head only data the script reads (JSON, template); the rest is not printed by `element`.
   const children = [...(head ? bodyPieces({ ...head, childNodes: head.childNodes.filter(isElement) }, ctx) : []), ...(body ? bodyPieces(body, ctx) : [])];
   const classes = [root, ...classesOf(page), ...(body ? classesOf(body) : [])];
   const pageStyle = [attrOf(page, 'style'), body && attrOf(body, 'style')].filter(Boolean).join('; ');
   const rootStyle = pageStyle ? styleObject(pageStyle, ctx) : undefined;
-  // Atribut halaman selain kelas, gaya, dan handler pindah ke akar; milik body menang.
+  // Page attributes other than class, style, and handlers move to the root; body ones win.
   const merged = new Map([...page.attrs, ...(body?.attrs ?? [])].filter((a) => a.name !== 'class' && a.name !== 'style' && !/^on[a-z]+$/.test(a.name)).map((a) => [a.name, a]));
   const plain = attributes({ ...page, tagName: 'div', attrs: [...merged.values()] }, ctx);
   const forms = elements.some((e) => e.tagName === 'form');
@@ -271,7 +271,7 @@ export function exportPrototype(prototype: Pick<CodePrototype, 'name'> & { html:
       } else if ('info' in s) {
         const text = emitScript(s.info, { indent: s.module ? '    ' : '  ', importer: names.importModule, resolve });
         if (text.includes(`${names.importModule}(`)) needsImport = true;
-        // Modul punya lingkup sendiri.
+        // A module has its own scope.
         code.push('', ...(s.module ? ['  await (async () => {', text, '  })();', `  if (${signal}.aborted) return;`] : [text]));
       }
     }
@@ -279,7 +279,7 @@ export function exportPrototype(prototype: Pick<CodePrototype, 'name'> & { html:
       warn('babel', 'This prototype contains React code that is compiled in the browser by Babel. It works, but move that code into normal components in your project.');
       code.push('', `  const compiled = window.Babel.transform(${template(babel.join('\n'))}, { filename: 'prototype.tsx', presets: [['react', { runtime: 'classic' }], 'typescript'] }).code;`, `  new Function('window', 'document', compiled)(window, document);`);
     }
-    // HTML yang dibuat skrip memanggil fungsinya lewat atribut, jadi fungsi itu harus global seperti aslinya.
+    // HTML made by the script calls its functions through attributes, so those functions must be global as in the original.
     const called = new Set(infos.flatMap((i) => i.texts.flatMap((t) => [...t.matchAll(/\bon[a-z]+\s*=\s*\\?["']?\s*([\w$]+)\s*\(/g)].map((m) => m[1]!))));
     const globals = [...called].filter((n) => top.has(n));
     if (globals.length) code.push('', `  // HTML created by the script calls these from attributes.`, `  Object.assign(globalThis.window, { ${globals.join(', ')} });`);
@@ -291,7 +291,7 @@ export function exportPrototype(prototype: Pick<CodePrototype, 'name'> & { html:
   if (/\bdocument\.head\b/.test(source)) warn('document-head', 'The script adds something to the page head; that stays after the component is removed.');
   if (/\bsetAnimationLoop\b/.test(source)) warn('animation-loop', 'The 3D render loop keeps running after the component is removed. Call setAnimationLoop(null) when signal aborts.');
 
-  // ---- Berkas ----
+  // ---- Files ----
   const open = ['<div', ...(hasCode ? ['  ref={root}'] : []), `  className=${attrValue(classes.join(' '))}`, ...plain.map((p) => `  ${p}`), ...(rootStyle ? [`  style={${rootStyle}}`] : []), ...(forms ? ['  onSubmit={(event) => event.preventDefault()}'] : []), '>'];
   const oneLine = `<div${open.slice(1, -1).map((l) => ` ${l.trim()}`).join('')}>`;
   const tree = [...links.map((l) => `<link ${l.join(' ')} />`), `<style dangerouslySetInnerHTML={{ __html: ${cssVar} }} />`, ...wrap(oneLine.length <= 110 ? [oneLine] : open, children, '</div>')];

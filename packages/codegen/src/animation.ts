@@ -1,5 +1,5 @@
-// Ekspor animasi v17 ke CSS produksi strict zero-JS. Trigger inView tidak punya padanan CSS murni,
-// jadi jatuh ke load dengan komentar; trigger prototype (khusus editor/Present) dilewati dengan warning.
+// Export of v17 animations to strict zero-JS production CSS. The inView trigger has no pure CSS equivalent,
+// so it falls back to load with a comment; prototype triggers (editor/Present only) are skipped with a warning.
 // Exports with v26 motion differ: CSS still does what it can (hover transitions, scroll timelines), and a small script
 // file follows the cursor, smooths scrolling, and starts `inView` animations.
 import { ANIMATION_PRESETS, type AnyNode, type KeyframesDef, type LayerAnimation, type LakarDocument } from '@lakar/schema';
@@ -26,7 +26,7 @@ function rewrite(n: AnyNode, warnings: CodegenWarning[], inView: { value: boolea
   return out as AnyNode;
 }
 
-/** CSS animasi untuk subtree ekspor; kosong bila tidak ada yang bisa diekspor. */
+/** Animation CSS for the export subtree; empty when nothing can be exported. */
 export function exportAnimationCss(doc: LakarDocument, node: AnyNode): { css: string; warnings: CodegenWarning[] } {
   const warnings: CodegenWarning[] = [];
   const inView = { value: false };
@@ -87,12 +87,12 @@ function written(n: AnyNode, ids: ReadonlySet<string>, done: Set<string>, warnin
   return out as AnyNode;
 }
 
-/** Perspective animasi pertama pada node (compiler menggabungkannya ke transform statis). */
+/** Perspective of the first animation on the node (the compiler merges it into the static transform). */
 export function animationPerspective(_doc: LakarDocument | undefined, n: AnyNode): number | undefined {
   return (n.animations ?? []).map((a) => a.perspective).find((v): v is number => typeof v === 'number');
 }
 
-/** Peringatan Flutter: animasi belum direpresentasikan dan sengaja dihilangkan, bukan menggagalkan ekspor. */
+/** Flutter warning: animations are not represented yet and are left out on purpose rather than failing the export. */
 export function flutterAnimationWarnings(_doc: LakarDocument, node: AnyNode): CodegenWarning[] {
   const out: CodegenWarning[] = [];
   const walk = (n: AnyNode) => {

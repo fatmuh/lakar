@@ -1,11 +1,11 @@
-// Nama identifier kode dari nama layer (deterministik, ASCII): kelas CSS module (camelCase) dan nama komponen
-// (PascalCase). Murni.
+// Code identifiers from layer names (deterministic, ASCII): CSS module classes (camelCase) and component names
+// (PascalCase). Pure.
 import { SKELETON_PREFIX } from '@lakar/schema';
 
-/** Nama layer tanpa penanda placeholder `[Skeleton] ` (spec-skeleton-live-build): bukan bagian nama di kode/header. */
+/** Layer name without the `[Skeleton] ` placeholder marker (spec-skeleton-live-build): not part of the name in code/headers. */
 export const layerName = (name: string): string => (name.startsWith(SKELETON_PREFIX) ? name.slice(SKELETON_PREFIX.length) : name);
 
-/** Kata ASCII dari nama layer (tanpa penanda placeholder): diakritik dibuang, pemisah = non-alfanumerik dan batas camelCase. */
+/** ASCII words of the layer name (without the placeholder marker): diacritics removed, separator = non-alphanumerics and camelCase boundaries. */
 export function words(name: string): string[] {
   return layerName(name)
     .normalize('NFKD')
@@ -18,7 +18,7 @@ export function words(name: string): string[] {
 
 const cap = (w: string) => w.charAt(0).toUpperCase() + w.slice(1);
 
-/** camelCase; kosong → `fallback`; diawali angka → awalan `n`. */
+/** camelCase; empty → `fallback`; starting with a digit → prefix `n`. */
 export function camelName(name: string, fallback: string): string {
   const w = words(name);
   if (!w.length) return fallback;
@@ -26,7 +26,7 @@ export function camelName(name: string, fallback: string): string {
   return /^[0-9]/.test(s) ? `n${cap(s)}` : s;
 }
 
-/** PascalCase untuk nama komponen React; kosong atau diawali angka → awalan `Frame`. */
+/** PascalCase for React component names; empty or starting with a digit → prefix `Frame`. */
 export function pascalName(name: string): string {
   const s = words(name).map(cap).join('');
   if (!s) return 'Frame';

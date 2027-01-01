@@ -1,6 +1,6 @@
-// Target `flutter` (spec-flutter-codegen story 1): dokumen tersimpan → widget Flutter (Dart) + `lakar_tokens.dart`
-// (`ThemeExtension` per mode) + `lakar_support.dart` (hanya bila dipakai). Instance di-inline (komponen sebagai
-// widget = story 2). Deterministik: input sama → byte sama.
+// `flutter` target (spec-flutter-codegen story 1): stored document → Flutter widget (Dart) + `lakar_tokens.dart`
+// (`ThemeExtension` per mode) + `lakar_support.dart` (only when used). Instances are inlined (components as
+// widgets = story 2). Deterministic: same input → same bytes.
 import { iconKey } from '@lakar/render';
 import { expandInstances, LakarError, resolveDocument, type IconGlyph, type LakarDocument, type ResolvedChildNode } from '@lakar/schema';
 import { layerName, NameAllocator, pascalName, words } from '../names.js';
@@ -15,14 +15,14 @@ export { flutterTokensDart } from './tokens.js';
 export type { FlutterWarning } from './widgets.js';
 
 export const TOKENS_FILE = 'lakar_tokens.dart';
-/** Versi Flutter stable minimum yang ditulis di header (keluaran hanya memakai API stable non-deprecated versi ini). */
+/** Minimum stable Flutter version written in the header (the output only uses non-deprecated stable APIs of that version). */
 export const FLUTTER_MIN_VERSION = '3.50';
 
 export type FlutterOptions = {
   nodeId: string;
   componentName?: string | undefined;
   icons?: readonly IconGlyph[] | undefined;
-  /** Prefiks path aset gambar (default `assets/`, didaftarkan di pubspec proyek). */
+  /** Image asset path prefix (default `assets/`, listed in the project pubspec). */
   assetBase?: string | undefined;
   components?: boolean | undefined;
   tokens?: boolean | undefined;
@@ -30,26 +30,26 @@ export type FlutterOptions = {
 
 export type FlutterFile = { path: string; contents: string };
 
-/** Face font yang dipakai ekspor (urut keluarga, bobot, gaya); `text` = karakter unik terurut. */
+/** Font faces used by the export (ordered by family, weight, style); `text` = sorted unique characters. */
 export type FlutterFontFace = { family: string; weight: number; style: 'normal' | 'italic'; text: string };
 
 export type FlutterResult = {
   files: FlutterFile[];
   warnings: FlutterWarning[];
-  /** Font yang harus dipasang proyek (pubspec `fonts:`) agar metrik teks sama dengan desain. */
+  /** Fonts the project must install (pubspec `fonts:`) so text metrics match the design. */
   fonts: FlutterFontFace[];
-  /** Id aset gambar (`<assetBase><id>`) yang harus dipasang proyek (pubspec `assets:`), terurut. */
+  /** Image asset ids (`<assetBase><id>`) the project must install (pubspec `assets:`), sorted. */
   assets: string[];
 };
 
-/** Nama berkas Dart snake_case dari nama node (kosong → `frame`; diawali angka → awalan `frame_`). */
+/** snake_case Dart file name from the node name (empty → `frame`; starting with a digit → prefix `frame_`). */
 export function snakeName(name: string): string {
   const s = words(name).join('_');
   if (!s) return 'frame';
   return /^[0-9]/.test(s) ? `frame_${s}` : s;
 }
 
-/** Semua node ter-resolve (token → nilai mode board efektif) per id, lewat pintu tunggal `resolveDocument` (AD-10). */
+/** All resolved nodes (token → effective board mode value) by id, through the single door `resolveDocument` (AD-10). */
 function resolvedIndex(doc: LakarDocument): Map<string, ResolvedChildNode> {
   const out = new Map<string, ResolvedChildNode>();
   const walk = (nodes: readonly ResolvedChildNode[]) => {
@@ -58,7 +58,7 @@ function resolvedIndex(doc: LakarDocument): Map<string, ResolvedChildNode> {
       if (n.type === 'frame') walk(n.children);
     }
   };
-  // Node bebas (v20) di halaman ikut terindeks seperti anak board.
+  // Free nodes (v20) on a page are indexed like board children.
   for (const p of resolveDocument(doc).pages) for (const b of p.children) walk(b.type === 'board' ? b.children : [b]);
   return out;
 }
@@ -74,8 +74,8 @@ const SUPPORT_USE: readonly [SupportSection, RegExp][] = [
 type Usage = { svg: boolean; ui: boolean; tokens: boolean; support: Set<SupportSection>; comps: FlutterComponent[] };
 
 /**
- * Pemakaian satu berkas, diturunkan dari teks Dart akhirnya (di luar literal string): impor dan berkas pendukung hanya
- * untuk yang benar-benar dipakai berkas itu.
+ * Usage of one file, derived from its final Dart text (outside string literals): imports and support files only for
+ * what that file really uses.
  */
 function usageOf(dart: string, comps: readonly FlutterComponent[], self?: FlutterComponent): Usage {
   const code = codeOnly(dart);
@@ -88,7 +88,7 @@ function usageOf(dart: string, comps: readonly FlutterComponent[], self?: Flutte
   };
 }
 
-/** Header + impor satu berkas Dart (`prefix` = jalur ke akar ekspor dari berkas itu). */
+/** Header + imports of one Dart file (`prefix` = path from that file to the export root). */
 function fileHead(source: string, what: string, used: Usage, prefix: string, imports: readonly string[]): string[] {
   const needT = used.tokens;
   const reqs = [`Flutter ${FLUTTER_MIN_VERSION}+`, ...(used.svg ? ['flutter_svg'] : []), ...(needT ? [TOKENS_FILE] : []), ...(used.support.size ? [SUPPORT_FILE] : [])];
@@ -108,7 +108,7 @@ function fileHead(source: string, what: string, used: Usage, prefix: string, imp
 export function generateFlutter(doc: LakarDocument, opts: FlutterOptions): FlutterResult {
   const expanded = expandInstances(doc);
   const hit = locate(expanded, opts.nodeId);
-  if (!hit) throw new LakarError('NOT_FOUND', `node ${opts.nodeId} tidak ada`, { hint: 'nodeId harus id board atau node anak di dokumen ini' });
+  if (!hit) throw new LakarError('NOT_FOUND', `node ${opts.nodeId} does not exist`, { hint: 'nodeId must be a board id or child node id in this document' });
   const className = widgetClassName(pascalName(opts.componentName ?? hit.node.name));
   const file = `${snakeName(opts.componentName ?? hit.node.name)}.dart`;
   const modes = modeIdents(doc);
@@ -133,14 +133,14 @@ export function generateFlutter(doc: LakarDocument, opts: FlutterOptions): Flutt
     fonts: new Map(),
     assets: new Set(),
   };
-  // Komponen (default): master yang dipakai menjadi widget di components/, instance yang setara → pemakaian.
+  // Components (default): used masters become widgets in components/, equal instances → uses.
   const components = opts.components !== false ? new FlutterComponents(doc, ctx, names) : undefined;
   ctx.components = components;
   const tree: DExpr = textReset(hit.node.type === 'board' ? boardWidget(ctx, hit.node) : nodeWidget(ctx, unpositioned(hit.node), { layout: 'root', stretch: false }));
   if (!tokens && Object.keys(doc.tokens ?? {}).length) {
     warnings.push({ code: 'flutter-approximated', message: `Token references were written as ${modeName} mode values because tokens:false omits lakar_tokens.dart.` });
   }
-  // Board bermode non-default: token mode itu dipasang lewat LakarTheme untuk subpohon (widget lain yang membaca LakarTokens.of ikut).
+  // Non-default mode board: that mode's tokens are set through LakarTheme for the subtree (other widgets reading LakarTokens.of follow).
   const nonDefault = tokens && modeName !== modes[0]![0];
   const body: DExpr = nonDefault ? call('LakarTheme', [['tokens', 't'], ['child', tree]]) : tree;
   const ret = `    return ${print(body, 2, 7)};`;
@@ -148,7 +148,7 @@ export function generateFlutter(doc: LakarDocument, opts: FlutterOptions): Flutt
   if (usesTokens(ret) || nonDefault) C.push(nonDefault ? `    const t = LakarTokens.${modeIdent};` : '    final t = LakarTokens.of(context);');
   C.push(ret, '  }', '}');
   const mainClass = `${C.join('\n')}\n`;
-  // Berkas komponen: yang dirujuk teks berkas utama, lalu rujukan di teks komponen itu (urut ditemukan).
+  // Component files: those referenced by the main file text, then references in those component texts (discovery order).
   const built = components?.built() ?? [];
   const mainUse = usageOf(mainClass, built);
   const comps: { c: FlutterComponent; text: string; use: Usage }[] = [];

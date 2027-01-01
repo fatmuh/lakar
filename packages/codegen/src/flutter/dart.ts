@@ -1,12 +1,12 @@
-// IR ekspresi Dart + printer deterministik untuk target Flutter (spec-flutter-codegen). Murni.
-// Gaya keluaran mendekati `dart format` (tall style): panggilan yang muat satu baris (≤ 80 kolom, tanpa widget anak)
-// ditulis sebaris; selain itu satu argumen per baris dengan koma penutup.
+// Dart expression IR + deterministic printer for the Flutter target (spec-flutter-codegen). Pure.
+// The output style is close to `dart format` (tall style): a call that fits on one line (≤ 80 columns, no child widgets)
+// is written inline; otherwise one argument per line with a trailing comma.
 
-/** Panggilan konstruktor/fungsi: argumen `[nama | null, nilai]` (null = posisional). */
+/** Constructor/function call: arguments `[name | null, value]` (null = positional). */
 export type DCall = { kind: 'call'; fn: string; args: [string | null, DExpr][] };
 /** Literal list bertipe (`<Widget>[…]`). */
 export type DList = { kind: 'list'; type: string; items: DExpr[] };
-/** `left ?? right` (slot komponen: isi dari pemakai, selain itu anak default master). */
+/** `left ?? right` (component slot: content from the user, otherwise the master default children). */
 export type DOr = { kind: 'or'; left: string; right: DExpr };
 /** Ekspresi mentah (literal, akses field token, operasi aritmetika). */
 export type DExpr = string | DCall | DList | DOr;
@@ -19,19 +19,19 @@ export const call = (fn: string, args: [string | null, DExpr | undefined][] = []
 export const list = (type: string, items: DExpr[]): DList => ({ kind: 'list', type, items });
 export const orElse = (left: string, right: DExpr): DOr => ({ kind: 'or', left, right });
 
-/** Teks Dart memuat widget teks (`Text`/`Text.rich`). */
+/** The Dart text holds a text widget (`Text`/`Text.rich`). */
 export const hasText = (dart: string): boolean => /\bText(?:\.rich)?\(/.test(dart);
 
 /**
- * Akar widget hasil ekspor yang memuat teks dibungkus gaya teks netral: `TextStyle` keluaran ber-`inherit: true`,
- * sehingga tanpa ini `DefaultTextStyle` aplikasi (mis. `bodyMedium` Material 3 dengan `letterSpacing: 0.25` di bawah
- * `Scaffold`) ikut terwarisi dan teks melebar dari desain.
+ * An exported widget root that holds text is wrapped in a neutral text style: output `TextStyle`s have `inherit: true`,
+ * so without this the app's `DefaultTextStyle` (e.g. Material 3 `bodyMedium` with `letterSpacing: 0.25` under
+ * `Scaffold`) is inherited and text gets wider than the design.
  */
 export const textReset = (e: DExpr): DExpr => (hasText(flat(e)) ? call('DefaultTextStyle', [['style', 'const TextStyle()'], ['child', e]]) : e);
 
 const LINE = 80;
 
-/** Ekspresi sebaris bila mungkin (tanpa baris baru); undefined bila memuat list atau terlalu panjang. */
+/** Inline expression when possible (no newline); undefined when it holds a list or is too long. */
 function inline(e: DExpr): string | undefined {
   if (typeof e === 'string') return e.includes('\n') ? undefined : e;
   if (e.kind === 'or') {
@@ -52,7 +52,7 @@ function inline(e: DExpr): string | undefined {
   return `${e.fn}(${parts.join(', ')})`;
 }
 
-/** Satu baris tanpa batas kolom (pembanding badan: hasilnya tidak bergantung pada panjang literal di dalamnya). */
+/** One line without a column limit (body comparison: the result does not depend on literal lengths inside). */
 export function flat(e: DExpr): string {
   if (typeof e === 'string') return e;
   if (e.kind === 'or') return `${e.left} ?? ${flat(e.right)}`;
@@ -60,7 +60,7 @@ export function flat(e: DExpr): string {
   return `${e.fn}(${e.args.map(([k, v]) => (k === null ? flat(v) : `${k}: ${flat(v)}`)).join(', ')})`;
 }
 
-/** Petakan setiap daun string (urut cetak); `f` boleh mengembalikan ekspresi baru untuk daun itu. */
+/** Maps every string leaf (print order); `f` may return a new expression for that leaf. */
 export function mapLeaves(e: DExpr, f: (s: string) => DExpr): DExpr {
   if (typeof e === 'string') return f(e);
   if (e.kind === 'or') {
@@ -71,7 +71,7 @@ export function mapLeaves(e: DExpr, f: (s: string) => DExpr): DExpr {
   return { kind: 'call', fn: e.fn, args: e.args.map(([k, v]): [string | null, DExpr] => [k, mapLeaves(v, f)]) };
 }
 
-/** Cetak ekspresi pada indentasi `depth` (2 spasi per level); baris pertama tanpa indentasi. */
+/** Prints an expression at indentation `depth` (2 spaces per level); the first line without indentation. */
 export function print(e: DExpr, depth = 0, prefix = 0): string {
   const one = inline(e);
   if (one !== undefined && depth * 2 + prefix + one.length <= LINE) return one;
@@ -88,13 +88,13 @@ export function print(e: DExpr, depth = 0, prefix = 0): string {
   return `${e.fn}(\n${lines.join('')}${end})`;
 }
 
-/** Angka → literal Dart (tanpa eksponen, maksimal 4 desimal; -0 → 0). */
+/** Number → Dart literal (no exponent, at most 4 decimals; -0 → 0). */
 export function num(n: number): string {
   const v = +n.toFixed(4);
   return Object.is(v, -0) ? '0' : String(v);
 }
 
-/** Literal string Dart satu kutip: escape `\`, `'`, `$`, dan kontrol. */
+/** Single quoted Dart string literal: escapes `\`, `'`, `$`, and controls. */
 export function str(s: string): string {
   let out = "'";
   for (const ch of s) {
@@ -120,8 +120,8 @@ export function colorLit(hex: unknown): string | undefined {
 }
 
 /**
- * Identifier yang tidak boleh menjadi nama field/konstanta `LakarTokens`: kata cadangan Dart (bukan built-in/kontekstual,
- * yang sah sebagai nama field) dan anggota yang sudah dipakai kelas (`ThemeExtension.type`, `copyWith`, `lerp`, …).
+ * Identifiers that must not be `LakarTokens` field/constant names: Dart reserved words (not built-in/contextual,
+ * which are valid field names) and members the class already uses (`ThemeExtension.type`, `copyWith`, `lerp`, …).
  */
 export const DART_RESERVED = new Set([
   'assert', 'break', 'case', 'catch', 'class', 'const', 'continue', 'default', 'do', 'else', 'enum', 'extends', 'false',
@@ -131,8 +131,8 @@ export const DART_RESERVED = new Set([
 ]);
 
 /**
- * Nama kelas yang sudah dipakai Flutter (widgets/material/painting) atau helper Lakar: widget hasil ekspor dengan nama
- * ini mendapat sufiks `View` agar tidak membayangi impor Flutter (widgets, atau material di proyek pemakai).
+ * Class names already used by Flutter (widgets/material/painting) or Lakar helpers: an exported widget with this name
+ * gets the suffix `View` so it does not shadow Flutter imports (widgets, or material in the user's project).
  */
 export const FLUTTER_TYPES = new Set([
   'Align', 'Alignment', 'AppBar', 'Badge', 'Banner', 'Border', 'BorderRadius', 'BorderSide', 'BoxDecoration', 'BoxShadow',
@@ -145,11 +145,11 @@ export const FLUTTER_TYPES = new Set([
   'SvgPicture', 'LakarTokens', 'LakarTheme', 'LakarPinned', 'LakarPin', 'LakarLinearAngle', 'LakarRadialEllipse', 'LakarConicFrom', 'LakarScroll', 'SingleChildScrollView',
 ]);
 
-/** Nama kelas widget aman dari bentrok dengan tipe Flutter. */
+/** Widget class name safe from clashes with Flutter types. */
 export const widgetClassName = (pascal: string): string => (FLUTTER_TYPES.has(pascal) ? `${pascal}View` : pascal);
 
-/** Teks Dart tanpa isi literal string satu kutip (deteksi pemakaian tanpa salah cocok di teks konten atau SVG). */
+/** Dart text without single quoted string literal content (detects uses without false matches in content text or SVG). */
 export const codeOnly = (dart: string): string => dart.replace(/'(?:[^'\\]|\\.)*'/g, "''");
 
-/** Teks memakai variabel token `t` (`t.<field>`)? */
+/** Does the text use the token variable `t` (`t.<field>`)? */
 export const usesTokens = (dart: string): boolean => /(?<![\w.$])t\.[a-z]/.test(codeOnly(dart));

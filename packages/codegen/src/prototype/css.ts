@@ -1,18 +1,18 @@
-// CSS prototype → CSS yang hanya berlaku di dalam komponen ekspor (spec-prototype-tsx-export). Pemecah blok kecil yang
-// mempertahankan format asli: yang diubah hanya selektor, sifat milik viewport, dan nama keyframes. Murni.
+// Prototype CSS → CSS that only applies inside the export component (spec-prototype-tsx-export). A small block splitter that
+// keeps the original formatting: only selectors, viewport properties, and keyframes names are changed. Pure.
 
 export type CssItem = {
-  /** Spasi dan komentar sebelum item, apa adanya. */
+  /** Spaces and comments before the item, as is. */
   lead: string;
-  /** Selektor, at-rule, atau deklarasi tanpa `;`. */
+  /** Selector, at-rule, or declaration without `;`. */
   head: string;
-  /** Isi blok; tanpa ini item adalah pernyataan (`a: b;`, `@import …;`). */
+  /** Block content; without it the item is a statement (`a: b;`, `@import …;`). */
   body?: string;
 };
 
 const LEAD = /(?:\s+|\/\*[\s\S]*?\*\/|<!--|-->)*/y;
 
-/** Indeks sesudah string, komentar, atau escape yang mulai di `i`; selain itu `i`. */
+/** Index after the string, comment, or escape starting at `i`; otherwise `i`. */
 function skip(s: string, i: number): number {
   const c = s[i];
   if (c === '\\') return i + 2;
@@ -28,7 +28,7 @@ function skip(s: string, i: number): number {
   return i;
 }
 
-/** Pecah isi stylesheet atau isi blok menjadi item tingkat teratas; `tail` = spasi/komentar penutup. */
+/** Splits stylesheet or block content into top level items; `tail` = closing spaces/comments. */
 export function parseCss(css: string): { items: CssItem[]; tail: string } {
   const items: CssItem[] = [];
   let at = 0;
@@ -53,7 +53,7 @@ export function parseCss(css: string): { items: CssItem[]; tail: string } {
     const head = css.slice(start, i).trimEnd();
     if (css[i] !== '{') {
       if (head) items.push({ lead, head });
-      // Deklarasi terakhir tanpa `;`: spasi sesudahnya milik penutup.
+      // Last declaration without `;`: the space after it belongs to the tail.
       if (i >= css.length) return { items, tail: css.slice(start + head.length) };
       at = i + 1;
       continue;
@@ -71,7 +71,7 @@ export function parseCss(css: string): { items: CssItem[]; tail: string } {
   }
 }
 
-/** Pecah `s` di pemisah tingkat teratas (di luar kurung dan string). */
+/** Splits `s` at top level separators (outside parentheses and strings). */
 export function splitTop(s: string, sep: ',' | ';' = ','): string[] {
   const out: string[] = [];
   let depth = 0;
@@ -96,7 +96,7 @@ export function splitTop(s: string, sep: ',' | ';' = ','): string[] {
 
 type Compound = { comb: string; text: string };
 
-/** Selektor → deret compound dengan kombinator sebelumnya (`''`, `' '`, `' > '`, …). */
+/** Selector → series of compounds with the preceding combinator (`''`, `' '`, `' > '`, …). */
 function compounds(sel: string): Compound[] {
   const out: Compound[] = [];
   let depth = 0;
@@ -131,15 +131,15 @@ const PAGE = /^(html|body|:root|:scope)(?![\w-])/i;
 const PAGE_INSIDE = /(^|[\s,(>+~])(?:html|body|:root)(?![\w-])/gi;
 
 export type CssContext = {
-  /** Kelas akar komponen, tanpa titik. */
+  /** Component root class, without the dot. */
   root: string;
-  /** Kelas/atribut yang bisa berada di `<html>`/`<body>` (tema, status menu): aturannya berlaku juga di akar. */
+  /** Classes/attributes that may be on `<html>`/`<body>` (theme, menu state): their rules also apply on the root. */
   pageState: (name: string) => boolean;
-  /** Nama `@keyframes` → nama baru. */
+  /** `@keyframes` name → new name. */
   keyframes: ReadonlyMap<string, string>;
 };
 
-/** Satu selektor → selektor di dalam akar; `page` bila sasarannya `html`/`body` itu sendiri. */
+/** One selector → selector inside the root; `page` when it targets `html`/`body` itself. */
 export function scopeSelector(sel: string, ctx: Pick<CssContext, 'root' | 'pageState'>): { page?: 'html' | 'body'; out: string[] } {
   const R = `.${ctx.root}`;
   const parts = compounds(sel);
@@ -151,7 +151,7 @@ export function scopeSelector(sel: string, ctx: Pick<CssContext, 'root' | 'pageS
     extra += text.replace(PAGE, '');
   }
   const rest = parts.map((p) => p.comb + p.text.replace(PAGE_INSIDE, `$1${R}`)).join('');
-  // body mengalahkan html di elemen yang sama, seperti pewarisan di halaman aslinya.
+  // body beats html on the same element, like inheritance in the original page.
   if (page) return parts.length ? { out: [R + extra + rest] } : { page, out: [`${page === 'body' ? 'div' : ''}${R}${extra}`] };
   const first = parts[0]?.text ?? '';
   if (/^(\*|::)/.test(first) && parts.length === 1) return { out: [R + first.replace(/^\*/, ''), `${R} ${rest}`] };
@@ -159,7 +159,7 @@ export function scopeSelector(sel: string, ctx: Pick<CssContext, 'root' | 'pageS
   return { out: [...(named && ctx.pageState(named) ? [R + rest] : []), `${R} ${rest}`] };
 }
 
-/** Sifat yang di halaman asli berlaku pada viewport, bukan pada kotak `html`/`body`. */
+/** Properties that in the original page apply to the viewport, not the `html`/`body` box. */
 const VIEWPORT = /^(overflow(-[xy])?|scroll-(behavior|snap-type|padding(-\w+)*)|overscroll-behavior(-\w+)?|scrollbar-\w+)$/;
 const GROUPS = /^@(media|supports|layer|container|starting-style|-moz-document)\b/i;
 
@@ -168,7 +168,7 @@ const decl = (head: string): [prop: string, value: string] => {
   return i < 0 ? [head, ''] : [head.slice(0, i).trim(), head.slice(i + 1).trim()];
 };
 
-/** Nama keyframes di dalam nilai `animation`/`animation-name`/custom property. */
+/** Keyframes names inside `animation`/`animation-name`/custom property values. */
 export function renameKeyframes(prop: string, value: string, names: ReadonlyMap<string, string>): string {
   if (!names.size || !/^(-webkit-)?animation(-name)?$|^--/.test(prop)) return value;
   return value.replace(/"[^"]*"|'[^']*'|-?[A-Za-z_][\w-]*/g, (w) => names.get(w) ?? w);
@@ -176,7 +176,7 @@ export function renameKeyframes(prop: string, value: string, names: ReadonlyMap<
 
 const print = (i: CssItem) => i.lead + i.head + (i.body === undefined ? ';' : ` {${i.body}}`);
 
-/** Isi aturan gaya: deklarasi dan aturan bersarang (relatif ke induknya, jadi tidak diawali akar lagi). */
+/** Style rule content: declarations and nested rules (relative to the parent, so not prefixed with the root again). */
 function nested(body: string, ctx: CssContext): string {
   const { items, tail } = parseCss(body);
   return (
@@ -190,7 +190,7 @@ function nested(body: string, ctx: CssContext): string {
   );
 }
 
-/** Deklarasi `html`/`body`: bagian viewport dipisah; tinggi 100% (rantai html/body) menjadi setinggi layar. */
+/** `html`/`body` declarations: the viewport part is split off; height 100% (html/body chain) becomes screen height. */
 function pageBody(body: string, page: 'html' | 'body'): { body: string; viewport: string[]; changed: boolean } {
   const { items, tail } = parseCss(body);
   const viewport: string[] = [];
@@ -203,7 +203,7 @@ function pageBody(body: string, page: 'html' | 'body'): { body: string; viewport
       changed = true;
       return [];
     }
-    // `fit-content`: latar tetap menutup isi yang lebih tinggi dari layar.
+    // `fit-content`: the background still covers content taller than the screen.
     if (prop === 'height' && /^(100%|100[sdl]?vh)$/.test(value)) {
       changed = true;
       return [{ ...i, head: `height: ${value.replace('%', 'vh')}` }, { lead: ' ', head: 'min-height: fit-content' }];
@@ -235,7 +235,7 @@ function rule(item: CssItem, ctx: CssContext): string {
   return out.join('');
 }
 
-/** Batasi stylesheet ke `.root`. `@import` dikembalikan terpisah (menjadi `<link>`), `@charset` dibuang. */
+/** Scopes a stylesheet to `.root`. `@import` is returned separately (becomes `<link>`), `@charset` is dropped. */
 export function scopeCss(css: string, ctx: CssContext): { css: string; imports: string[] } {
   const imports: string[] = [];
   const walk = (text: string): string => {
@@ -261,7 +261,7 @@ export function scopeCss(css: string, ctx: CssContext): { css: string; imports: 
   return { css: walk(css), imports };
 }
 
-/** Semua aturan gaya datar (selektor, deklarasi) di dalam grup mana pun; dipakai untuk bertanya tentang isi CSS. */
+/** All flat style rules (selector, declarations) inside any group; used to ask about CSS content. */
 export function styleRules(css: string): { selectors: string[]; decls: [prop: string, value: string][] }[] {
   return parseCss(css).items.flatMap((i) => {
     if (i.body === undefined) return [];
@@ -272,13 +272,13 @@ export function styleRules(css: string): { selectors: string[]; decls: [prop: st
   });
 }
 
-/** Nama `@keyframes` yang didefinisikan. */
+/** Defined `@keyframes` names. */
 export const keyframeNames = (css: string): string[] => [...new Set([...css.matchAll(/@(?:-webkit-)?keyframes\s+["']?([\w-]+)/gi)].map((m) => m[1]!))];
 
 /** Deklarasi atribut `style`. */
 export const parseStyle = (style: string): [prop: string, value: string][] => splitTop(style, ';').map(decl).filter(([p, v]) => p && v);
 
-/** Penguji: elemen mungkin kena aturan dengan deklarasi yang cocok `test` (compound terakhir; pseudo/atribut diabaikan). */
+/** Tester: can an element be hit by a rule whose declarations match `test` (last compound; pseudo/attributes ignored). */
 export function ruleMatcher(css: string, test: (prop: string, value: string) => boolean): (tag: string, classes: readonly string[], id: string | undefined) => boolean {
   const targets = styleRules(css)
     .filter((r) => r.decls.some(([p, v]) => test(p, v)))
