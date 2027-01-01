@@ -121,7 +121,7 @@ const shown = (el: Element) => area(el) > 16 && (!(el instanceof HTMLElement) ||
 /** Text and drawings below `el` follow its colour. */
 const colored = (el: Element) => [el, ...el.querySelectorAll('*')].filter((c) => c.closest('svg') || [...c.childNodes].some((n) => n.nodeType === Node.TEXT_NODE && n.nodeValue!.trim()));
 
-export function readHovers(rec: Recording, until: number): HoverResult {
+export function readHovers(rec: Recording, until: number, part?: Element): HoverResult {
   const out: HoverResult = { changes: [], loops: [] };
   const { rules, undo } = switchRules();
   const undoMark = (el: Element) => el.removeAttribute(MARK);
@@ -137,7 +137,7 @@ export function readHovers(rec: Recording, until: number): HoverResult {
         on.get(el)!.push(r);
       }
     }
-    const list = [...on].filter(([el]) => el !== document.body && el !== document.documentElement && shown(el)).sort(([a], [b]) => a.getBoundingClientRect().top - b.getBoundingClientRect().top);
+    const list = [...on].filter(([el]) => el !== document.body && el !== document.documentElement && (!part || part.contains(el)) && shown(el)).sort(([a], [b]) => a.getBoundingClientRect().top - b.getBoundingClientRect().top);
     if (list.length > TRIGGERS_MAX) rec.skip('hover', 'too many places react to the pointer', list.length - TRIGGERS_MAX);
     const known = new Set(document.getAnimations());
     const fresh = () => document.getAnimations().filter((a) => !known.has(a));
@@ -230,8 +230,8 @@ const middle = (el: Element) => {
 };
 
 /** Elements whose scripts react to the pointer entering. */
-export async function playHovers(rec: Recording, until: number): Promise<void> {
-  const list = [...rec.marks.hover].filter((el) => el.isConnected && shown(el) && area(el) < innerWidth * innerHeight * 1.5).sort((a, b) => a.getBoundingClientRect().top - b.getBoundingClientRect().top);
+export async function playHovers(rec: Recording, until: number, part?: Element): Promise<void> {
+  const list = [...rec.marks.hover].filter((el) => el.isConnected && (!part || part.contains(el)) && shown(el) && area(el) < innerWidth * innerHeight * 1.5).sort((a, b) => a.getBoundingClientRect().top - b.getBoundingClientRect().top);
   let left = list.length;
   let idle = 0;
   for (const el of list) {
@@ -252,7 +252,7 @@ export async function playHovers(rec: Recording, until: number): Promise<void> {
 
 const SWEEP = [0, 0.25, 0.5, 0.75, 1];
 /** Move the pointer across the window, or across elements that follow it, one axis at a time. */
-export async function playPointer(rec: Recording, until: number): Promise<void> {
+export async function playPointer(rec: Recording, until: number, part?: Element): Promise<void> {
   const sweep = async (on: Element | undefined) => {
     const area = () => on?.getBoundingClientRect() ?? new DOMRect(0, 0, innerWidth, innerHeight);
     const go = async (px: number, py: number) => {
@@ -269,8 +269,8 @@ export async function playPointer(rec: Recording, until: number): Promise<void> 
     await go(0.5, 0.5);
     if (on) await rec.pointerAt({ kind: 'end' }, () => leave(on, middle(on)), { quiet: 80, max: 1200, until, settle: true });
   };
-  if (rec.marks.page) await sweep(undefined);
-  const list = [...rec.marks.move].filter((el) => el.isConnected && shown(el)).slice(0, 24);
+  if (rec.marks.page && !part) await sweep(undefined);
+  const list = [...rec.marks.move].filter((el) => el.isConnected && (!part || part.contains(el)) && shown(el)).slice(0, 24);
   for (const el of list) {
     if (now() > until) {
       rec.skip('pointer', 'there was no time left to try every place');
@@ -281,5 +281,5 @@ export async function playPointer(rec: Recording, until: number): Promise<void> 
     await sweep(el);
   }
   // Back to the middle, where the page looks as if no pointer was there.
-  if (rec.marks.page && list.length) await rec.pointerAt({ kind: 'end' }, () => both(document.body, 'move', { x: innerWidth / 2, y: innerHeight / 2 }, true), { quiet: 80, max: 1800, until: now() + 900, settle: true });
+  if (rec.marks.page && list.length && !part) await rec.pointerAt({ kind: 'end' }, () => both(document.body, 'move', { x: innerWidth / 2, y: innerHeight / 2 }, true), { quiet: 80, max: 1800, until: now() + 900, settle: true });
 }

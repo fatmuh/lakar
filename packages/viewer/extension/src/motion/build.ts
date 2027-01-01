@@ -19,7 +19,7 @@ const reason = {
 
 type Draft = Omit<CaptureAnimation, 'ref'> & { score: number; parts: string };
 
-export function buildRecording(rec: Recording, hover: HoverResult): { recording: CaptureRecording; refs: (el: Element, pseudo?: string) => string | undefined } {
+export function buildRecording(rec: Recording, hover: HoverResult, part?: Element): { recording: CaptureRecording; refs: (el: Element, pseudo?: string) => string | undefined } {
   const byTarget = new Map<string, Draft[]>();
   const wanted = new Map<Element, string>();
   const pseudo = new Set<string>();
@@ -46,7 +46,7 @@ export function buildRecording(rec: Recording, hover: HoverResult): { recording:
     return Math.min(r.width * r.height, innerWidth * innerHeight) * (r.top + scrollY < innerHeight ? 3 : 1);
   };
   const add = (el: Element, which: Which, list: (Omit<Draft, 'score' | 'parts'> & { names: string[] })[], origin?: Origin) => {
-    if (!list.length) return;
+    if (!list.length || (part && !part.contains(el))) return;
     const ref = rec.ref(el) + (which ? which[2]! : '');
     wanted.set(el, rec.ref(el));
     if (which) pseudo.add(ref);
@@ -590,7 +590,7 @@ export function buildRecording(rec: Recording, hover: HoverResult): { recording:
   const live: CaptureRecording['live'] = [];
   for (const el of document.querySelectorAll('canvas, video')) {
     const r = el.getBoundingClientRect();
-    if (r.width < 8 || r.height < 8) continue;
+    if (r.width < 8 || r.height < 8 || (part && !part.contains(el))) continue;
     live.push({ ref: rec.ref(el), kind: el instanceof HTMLVideoElement ? 'video' : rec.marks.webgl.has(el) ? 'webgl' : 'canvas' });
     wanted.set(el, rec.ref(el));
   }

@@ -67,12 +67,15 @@ export class Recording {
   /** While the scroll position or the pointer drives the page, transitions are only the way there. */
   private settling = false;
 
-  constructor(opts: { truth?: boolean } = {}) {
+  private skips: (el: Element) => boolean;
+
+  constructor(opts: { truth?: boolean; /** Nobody watches the page, so it need not be painted. */ unseen?: boolean; /** Elements that are not the page's. */ skip?: (el: Element) => boolean } = {}) {
     if (opts.truth) this.truth = [];
+    this.skips = opts.skip ?? (() => false);
     document.addEventListener(CLOCK_MARK, (e) => this.onMark(e), true);
     // The real pointer (browsers send one move when a page opens) would be recorded as motion of the page.
     for (const t of REAL) addEventListener(t, this.block, true);
-    this.veil(true);
+    if (opts.unseen) this.veil(true);
     this.send('hold');
     this.real = now();
     this.watch.observe(document, { attributes: true, attributeOldValue: true, subtree: true, attributeFilter: ['style', 'class', 'transform', 'd', 'stroke-dashoffset', 'stroke-dasharray', 'opacity', 'fill', 'stroke', 'cx', 'cy', 'x', 'y', 'data-state', 'data-open', 'aria-expanded'] });
@@ -178,6 +181,7 @@ export class Recording {
     let classes = false;
     for (const r of this.buffer.splice(0)) {
       const el = r.target as Element;
+      if (this.skips(el)) continue;
       if (r.attributeName !== 'style') classes = true;
       if (!el.isConnected || el === document.documentElement || /^(head|script|style|link|meta|title)$/.test(el.localName)) {
         if (el === document.documentElement && r.attributeName === 'style') this.spread(el, r.oldValue, changed);
@@ -239,7 +243,7 @@ export class Recording {
   private meet(a: Animation): void {
     this.known.set(a, null);
     const effect = a.effect;
-    if (!(effect instanceof KeyframeEffect) || !effect.target) return;
+    if (!(effect instanceof KeyframeEffect) || !effect.target || this.skips(effect.target)) return;
     const el = effect.target;
     const scrolled = a.timeline !== null && a.timeline !== document.timeline;
     const end = Number(effect.getComputedTiming().endTime);
@@ -361,7 +365,7 @@ export class Recording {
     this.settling = was;
   }
 
-  async record(budget: number): Promise<void> {
+  async record(budget: number, part?: Element): Promise<void> {
     const start = now();
     const share = (k: number) => start + budget * k;
     this.ready?.();
@@ -369,6 +373,7 @@ export class Recording {
     await this.fastForward(18_000, now() + budget * 0.22);
     this.leave();
     this.send('mark');
+    if (part) return;
     this.hidden = watchHidden();
     await this.down(share(0.45));
     await this.back(share(0.75));
@@ -500,6 +505,11 @@ export class Recording {
     this.veil(false);
     this.stop();
     this.send('free');
+    for (const k of this.declared) if (!k.scroll && !k.done && k.anim.playState === 'paused') try {
+      k.anim.play();
+    } catch {
+      // Its element is gone.
+    }
   }
 
   /** Places of `els` as they are at this moment, for `scripts/import-motion-check.mjs`. */

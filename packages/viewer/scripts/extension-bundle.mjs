@@ -10,7 +10,7 @@ export const EXTENSION_DIR = fileURLToPath(new URL('../extension', import.meta.u
 // CSP ekstensi melarang `eval`, jadi skrip snapshot (string) ditulis sebagai modul.
 const snapshot = { name: 'lakar-snapshot', resolveId: (id) => (id === 'virtual:snapshot' ? '\0snapshot' : undefined), load: (id) => (id === '\0snapshot' ? `export default ${SNAPSHOT_FN};` : undefined) };
 
-/** @param {'background' | 'content' | 'options' | 'page'} entry @param {string} outDir */
+/** @param {'background' | 'content' | 'options' | 'page' | 'record'} entry @param {string} outDir */
 export async function bundleEntry(entry, outDir) {
   await build({
     root: EXTENSION_DIR,

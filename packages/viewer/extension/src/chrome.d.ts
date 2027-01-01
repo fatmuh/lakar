@@ -13,7 +13,8 @@ declare const chrome: {
     setBadgeBackgroundColor(o: { tabId?: number; color: string }): Promise<void>;
     setTitle(o: { tabId?: number; title: string }): Promise<void>;
   };
-  scripting: { executeScript(o: { target: { tabId: number }; files: string[] }): Promise<unknown> };
+  scripting: { executeScript(o: { target: { tabId: number }; files: string[]; world?: 'MAIN' | 'ISOLATED'; injectImmediately?: boolean }): Promise<unknown> };
+  tabs: { reload(tabId: number): Promise<void>; onUpdated: Listener<[number, { status?: string }, unknown]> & { removeListener(f: (tabId: number, info: { status?: string }, tab: unknown) => void): void } };
   permissions: {
     contains(o: { origins: string[] }): Promise<boolean>;
     request(o: { origins: string[] }): Promise<boolean>;

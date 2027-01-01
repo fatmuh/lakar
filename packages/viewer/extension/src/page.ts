@@ -83,7 +83,7 @@ let rec: Recording | undefined;
 
 /** Playable import: call before the page's own scripts run. */
 export function startRecording(opts: { truth?: boolean } = {}): void {
-  rec = new Recording(opts);
+  rec = new Recording({ ...opts, unseen: true });
 }
 
 /** Play the page to the end (opening, scrolling, hover, pointer), then read it with what was recorded. `budget` in ms. */

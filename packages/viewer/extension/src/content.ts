@@ -1,10 +1,11 @@
 // Pemilih di halaman: sorot elemen di bawah kursor, klik atau Enter untuk mengambilnya, atau ambil satu halaman penuh.
 // UI-nya di shadow root tertutup supaya CSS halaman dan Lakar Capture tidak saling mengganggu.
 import { capture, CaptureError } from './capture';
+import type { MotionMode } from '@lakar/codegen/capture';
+import { begun, captureMotion, HOST } from './motion/capture';
 import { CSS_TEXT, ICONS, loadFont, nameOf } from './look';
 import type { ImageAnswer, Request } from './messages';
 
-const HOST = 'lakar-capture';
 const ask = <T>(m: Request) => chrome.runtime.sendMessage(m) as Promise<T>;
 
 const make = <K extends keyof HTMLElementTagNameMap>(tag: K, cls: string, text = ''): HTMLElementTagNameMap[K] => {
@@ -122,7 +123,8 @@ function start(): void {
   };
   const parentOf = (e: Element) => e.parentElement ?? ((e.getRootNode() as ShadowRoot).host as Element | undefined);
 
-  const run = async (target: Element | 'page') => {
+  /** `mode` other than `static` also records motion; a whole page is loaded again for it, and this runs once more there. */
+  const run = async (target: Element | 'page', mode: MotionMode = 'static', resumed = false) => {
     if (busy) return;
     busy = true;
     shield.remove();
@@ -143,7 +145,19 @@ function start(): void {
       track.style.transform = `scaleX(${part})`;
     };
     try {
-      const done = await capture(target, { skip: (el) => el === host, ask: (url) => ask<ImageAnswer>({ type: 'image', url }), onStep });
+      if (mode !== 'static' && !begun()) {
+        // On success this page is gone before an answer comes.
+        if (target === 'page' && !resumed) {
+          // The opening belongs at the top of the page, not where the browser would scroll back to.
+          const before = history.scrollRestoration;
+          history.scrollRestoration = 'manual';
+          await ask<boolean>({ type: 'reload', mode }).catch(() => false);
+          history.scrollRestoration = before;
+        }
+        await ask<boolean>({ type: 'clock' }).catch(() => false);
+      }
+      const opts = { skip: (el: Element) => el === host, ask: (url: string) => ask<ImageAnswer>({ type: 'image', url }), onStep };
+      const done = mode === 'static' ? await capture(target, opts) : await captureMotion(target, mode, opts);
       const paste = /Mac/.test(navigator.platform) ? '[⌘] [V]' : '[Ctrl] [V]';
       live.replaceChildren(row(svg('badge', ICONS.check), say(target === 'page' ? 'Page copied' : `${nameOf(target)} copied`), make('div', 'rule'), keys('', `Paste in Lakar with ${paste}`), closeButton()));
       bar.replaceChildren(live);
@@ -187,6 +201,16 @@ function start(): void {
     },
     () => undefined,
   );
+
+  // The page was loaded again for a recording: carry on with it.
+  void ask<MotionMode | undefined>({ type: 'resume' }).then(
+    (mode) => {
+      if (begun() || mode) void run('page', mode === 'both' ? 'both' : 'playable', true);
+    },
+    () => undefined,
+  );
+  // For controls that offer a mode, and tests. Only scripts of the extension can see it.
+  Object.assign(globalThis, { lakarRun: run });
 
   const on = <K extends keyof WindowEventMap>(type: K, f: (e: WindowEventMap[K]) => void) => window.addEventListener(type, f, { capture: true, signal: stop.signal });
   shield.addEventListener('pointermove', (e) => {

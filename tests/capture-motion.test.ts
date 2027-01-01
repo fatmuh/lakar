@@ -1,0 +1,200 @@
+// Lakar Capture with motion (plan-import-exact-playable): the real extension scripts run in a world of their own, as in
+// Chrome, next to the page's. `chrome.*` is played by the test, which loads the page again when the extension asks for it.
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { runInNewContext } from 'node:vm';
+import { gunzipSync } from 'node:zlib';
+import type { Browser } from 'playwright-core';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { MOTION_CLOCK } from '../packages/codegen/src/capture-motion/clock.ts';
+import { readCapture, type CaptureData } from '../packages/codegen/src/capture.ts';
+import { loadConfig } from '../packages/daemon/src/index.ts';
+import { importCapture } from '../packages/daemon/src/paste/capture.ts';
+import { bundleEntry } from '../packages/viewer/scripts/extension-bundle.mjs';
+import { chromiumInstalled } from './support/browser.ts';
+
+const browsersPath = process.env.LAKAR_BROWSERS_PATH || loadConfig({}).browsersPath;
+const PAGE = `<!doctype html><html><head><title>Motion</title><style>
+  body{margin:0;height:2400px;font:16px/24px sans-serif;background:#fff}
+  @keyframes up{from{opacity:0;transform:translateY(40px)}}
+  @keyframes turn{to{transform:rotate(360deg)}}
+  #css{width:200px;height:50px;background:#04c;animation:up .6s .2s cubic-bezier(.2,.8,.2,1) both}
+  #loop{width:40px;height:40px;background:#0a5;animation:turn 2s linear infinite}
+  #js{width:120px;height:40px;background:#c06}
+  .card{width:220px;padding:20px;background:#eee}.icon{width:20px;height:20px;background:#333;transition:transform .25s ease-out .05s}
+  .card:hover .icon{transform:translateX(12px)}
+</style></head><body><div id="css"></div><div id="loop"></div><div id="js"></div><div class="card" id="card"><div class="icon"></div></div>
+<script>const t0=performance.now();const el=document.getElementById('js');const step=()=>{const k=Math.min(1,(performance.now()-t0)/500);el.style.transform='translateX('+(1-k)*80+'px)';if(k<1)requestAnimationFrame(step)};step();</script>
+</body></html>`;
+
+type Found = { name: string; trigger: string; props: string; durationMs?: number; delayMs?: number; iterations?: unknown };
+type Node = { name: string; children?: Node[]; animations?: ({ keyframesRef: string; trigger?: string } & Partial<Found>)[] };
+
+describe.skipIf(!chromiumInstalled(browsersPath))('Lakar Capture with motion', () => {
+  let tmp: string;
+  let browser: Browser;
+  const files: Record<string, string> = {};
+
+  beforeAll(async () => {
+    tmp = await mkdtemp(join(tmpdir(), 'lakar-capture-motion-'));
+    await Promise.all((['content', 'record', 'background'] as const).map((e) => bundleEntry(e, tmp)));
+    for (const f of ['content', 'record', 'background']) files[f] = await readFile(join(tmp, `${f}.js`), 'utf8');
+    process.env.PLAYWRIGHT_BROWSERS_PATH = browsersPath;
+    const { chromium } = await import('playwright-core');
+    browser = await chromium.launch({ headless: true });
+  }, 90_000);
+  afterAll(async () => {
+    await browser?.close();
+    if (tmp) await rm(tmp, { recursive: true, force: true });
+  });
+
+  /** Open the page with the extension and call its `run`. `reloads` = the browser lets the page be loaded again. */
+  async function record(call: string, reloads: boolean) {
+    const context = await browser.newContext({ viewport: { width: 800, height: 600 } });
+    const page = await context.newPage();
+    await page.route('**/*', (r) => r.fulfill({ contentType: 'text/html', body: PAGE }));
+    const cdp = await context.newCDPSession(page);
+    let html = '';
+    let copied: () => void = () => undefined;
+    const done = new Promise<void>((r) => (copied = r));
+    const asked: string[] = [];
+    const open = async () => {
+      const { frameTree } = await cdp.send('Page.getFrameTree');
+      const { executionContextId: contextId } = await cdp.send('Page.createIsolatedWorld', { frameId: frameTree.frame.id, worldName: 'extension' });
+      const run = (expression: string) => cdp.send('Runtime.evaluate', { expression, contextId });
+      await run(`globalThis.chrome ??= {}; chrome.runtime = { sendMessage: (m) => new Promise((r) => { const id = Math.random(); (globalThis.answers ??= {})[id] = r; lakarTest(JSON.stringify({ id, m })); }) };
+        const set = DataTransfer.prototype.setData; DataTransfer.prototype.setData = function (t, v) { if (t === 'text/html') lakarTest(JSON.stringify({ copied: v })); set.call(this, t, v); };`);
+      await run(files.content!);
+      return { run, contextId };
+    };
+    await cdp.send('Page.enable');
+    await cdp.send('Runtime.enable');
+    await cdp.send('Runtime.addBinding', { name: 'lakarTest', executionContextName: 'extension' });
+    let mode: string | undefined;
+    cdp.on('Runtime.bindingCalled', (e) => {
+      void (async () => {
+        const got = JSON.parse(e.payload) as { copied?: string; id?: number; m?: { type: string; mode?: string } };
+        if (got.copied !== undefined) {
+          html = got.copied;
+          return copied();
+        }
+        const m = got.m!;
+        asked.push(m.type);
+        let answer: unknown;
+        if (m.type === 'reload' && reloads) {
+          mode = m.mode;
+          await cdp.send('Page.addScriptToEvaluateOnNewDocument', { source: MOTION_CLOCK });
+          await cdp.send('Page.addScriptToEvaluateOnNewDocument', { worldName: 'extension', source: files.record! });
+          await page.reload();
+          await open();
+          return;
+        }
+        if (m.type === 'reload') answer = false;
+        if (m.type === 'clock') {
+          await page.evaluate(MOTION_CLOCK);
+          answer = true;
+        }
+        if (m.type === 'resume') {
+          answer = mode;
+          mode = undefined;
+        }
+        await cdp.send('Runtime.evaluate', { expression: `answers[${got.id}](${JSON.stringify(answer)})`, contextId: e.executionContextId });
+      })().catch(() => undefined);
+    });
+    await page.goto('http://motion.test/');
+    await page.waitForTimeout(1500);
+    const { run } = await open();
+    await run(call);
+    // The extension may copy at any time (`clipboardWrite`); a page needs a gesture, which `evaluate` counts as.
+    const gesture = setInterval(() => void page.evaluate(() => 0).catch(() => undefined), 500);
+    let late: NodeJS.Timeout | undefined;
+    await Promise.race([done, new Promise((_r, fail) => (late = setTimeout(() => fail(new Error('nothing was copied')), 75_000)))]).finally(() => {
+      clearInterval(gesture);
+      clearTimeout(late);
+    });
+    await page.waitForTimeout(300);
+    const after = await page.evaluate(() => ({ y: scrollY, opacity: getComputedStyle(document.documentElement).opacity, running: document.getAnimations().filter((a) => a.playState === 'running').length, marked: document.querySelectorAll('[data-lakar-h]').length, clock: performance.now() }));
+    const later = await page.evaluate(() => new Promise<number>((r) => setTimeout(() => r(performance.now()), 50)));
+    await context.close();
+    const payload = readCapture(html)!.payload;
+    const data = JSON.parse(gunzipSync(Buffer.from(payload, 'base64')).toString('utf8')) as CaptureData;
+    const imported = await importCapture(payload, { fonts: () => undefined });
+    const found: Found[] = [];
+    const walk = (n: Node) => {
+      for (const a of n.animations ?? []) found.push({ name: n.name, trigger: a.trigger ?? 'load', props: Object.keys(imported.keyframes![a.keyframesRef]!.steps[0]!.props).join(), ...(a.durationMs ? { durationMs: a.durationMs } : {}), ...(a.delayMs ? { delayMs: a.delayMs } : {}), ...(a.iterations ? { iterations: a.iterations } : {}) });
+      n.children?.forEach(walk);
+    };
+    walk(imported.node as unknown as Node);
+    return { data, imported, found, asked, after, later };
+  }
+
+  it('loads a whole page again and catches what it shows first, then gives the page back', async () => {
+    const { data, imported, found, asked, after, later } = await record(`lakarRun('page', 'both')`, true);
+    expect(asked).toContain('reload');
+    expect(data).toMatchObject({ mode: 'page', motion: 'both' });
+    expect(imported.still).toBeDefined();
+    expect(found).toContainEqual(expect.objectContaining({ trigger: 'load', props: 'translate,opacity', durationMs: 600, delayMs: 200 }));
+    // The tween of the page's own script lasts half a second.
+    const tween = found.find((f) => f.trigger === 'load' && f.props === 'translate');
+    expect(Math.abs(tween!.durationMs! - 500)).toBeLessThan(60);
+    expect(found).toContainEqual(expect.objectContaining({ trigger: 'load', props: 'rotate', durationMs: 2000, iterations: 'infinite' }));
+    expect(found).toContainEqual(expect.objectContaining({ trigger: 'hover', props: 'translate', durationMs: 250, delayMs: 50 }));
+    expect(data.recording!.skipped.some((s) => s.name === 'opening')).toBe(false);
+    expect(after).toMatchObject({ y: 0, opacity: '1', marked: 0 });
+    expect(after.running).toBeGreaterThan(0);
+    expect(later).toBeGreaterThan(after.clock);
+  }, 100_000);
+
+  it('records from now on and says so when the page cannot be loaded again', async () => {
+    const { data, found } = await record(`lakarRun('page', 'playable')`, false);
+    expect(data.recording!.skipped).toContainEqual(expect.objectContaining({ name: 'opening' }));
+    expect(found).toContainEqual(expect.objectContaining({ trigger: 'hover', durationMs: 250 }));
+    expect(found).toContainEqual(expect.objectContaining({ props: 'rotate', iterations: 'infinite' }));
+  }, 100_000);
+
+  it('records hover and loops of one element without loading the page again', async () => {
+    const { data, found, asked } = await record(`lakarRun(document.getElementById('card'), 'playable')`, true);
+    expect(asked).not.toContain('reload');
+    expect(data.mode).toBe('element');
+    expect(found).toEqual([expect.objectContaining({ trigger: 'hover', props: 'translate', durationMs: 250, delayMs: 50 })]);
+  }, 60_000);
+
+  it('the background loads the tab again and puts the clock, the recorder and the bar in it, in that order', async () => {
+    const run = async (fail?: 'reload' | 'inject') => {
+      const calls: string[] = [];
+      let message: (m: unknown, s: unknown, a: (x: unknown) => void) => unknown = () => undefined;
+      let updated: ((id: number, i: { status: string }) => void) | undefined;
+      const none = { addListener: () => undefined };
+      runInNewContext(files.background!, {
+        setTimeout, clearTimeout, AbortSignal, fetch, btoa,
+        chrome: {
+          runtime: { onInstalled: none, onMessage: { addListener: (f: typeof message) => (message = f) } },
+          action: { onClicked: none },
+          permissions: { contains: async () => false },
+          tabs: {
+            onUpdated: { addListener: (f: typeof updated) => (updated = f), removeListener: () => (updated = undefined) },
+            reload: async (id: number) => {
+              calls.push('reload');
+              if (fail === 'reload') throw new Error('no');
+              setTimeout(() => updated?.(id, { status: 'loading' }), 5);
+            },
+          },
+          scripting: {
+            executeScript: async (o: { files: string[]; world?: string; injectImmediately?: boolean }) => {
+              if (fail === 'inject' && o.injectImmediately) throw new Error('no');
+              calls.push(`${o.files[0]}${o.world === 'MAIN' ? ' main' : ''}${o.injectImmediately ? ' now' : ''}`);
+            },
+          },
+        },
+      });
+      const send = (m: unknown) => new Promise((r) => message(m, { tab: { id: 7 } }, r));
+      const answer = await send({ type: 'reload', mode: 'both' });
+      return { calls, answer, resume: [await send({ type: 'resume' }), await send({ type: 'resume' })], listening: updated !== undefined };
+    };
+    expect(await run()).toEqual({ calls: ['reload', 'clock.js main now', 'record.js now', 'content.js'], answer: true, resume: ['both', undefined], listening: false });
+    expect(await run('reload')).toEqual({ calls: ['reload'], answer: false, resume: [undefined, undefined], listening: false });
+    // The page was loaded again but could not be recorded from the start: the bar still comes back.
+    expect(await run('inject')).toMatchObject({ calls: ['reload', 'content.js'], answer: true, resume: ['both', undefined] });
+  });
+});
