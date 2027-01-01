@@ -1,4 +1,4 @@
-// Skema v3 (epic model-dokumen story 2, AD-11): token bertipe, tabel slot, mode tema.
+// Skema v3 (epic model-dokumen story 2, AD-11): token bertipe, slot table, mode tema.
 import { describe, expect, it } from 'vitest';
 import {
   LENGTH_TOKEN_TYPES,
@@ -49,8 +49,8 @@ const err = (fn: () => unknown): LakarError => {
 };
 const bgOf = (d: ReturnType<typeof resolveTokens>, i: number) => ((d.pages[0]!.children[i] as ResolvedBoardNode).fills![0] as { color: string }).color;
 
-describe('skema v3: token bertipe', () => {
-  it('SCHEMA_VERSION 26 (v3 + … + variant set + animasi) dan urutan TOKEN_TYPES tetap', () => {
+describe('schema v3: typed tokens', () => {
+  it('SCHEMA_VERSION 26 (v3 + … + variant set + animation) and the TOKEN_TYPES order is unchanged', () => {
     expect(SCHEMA_VERSION).toBe(26);
     expect(TOKEN_TYPES).toEqual(['color', 'radius', 'spacing', 'container', 'breakpoint', 'fontFamily', 'fontWeight', 'fontSize', 'lineHeight', 'letterSpacing']);
   });
@@ -85,11 +85,11 @@ describe('skema v3: token bertipe', () => {
     ['fontSize', -2],
     ['lineHeight', 0],
     ['letterSpacing', Infinity],
-  ])('ditolak: %s = %j', (type, value) => {
+  ])('refused: %s = %j', (type, value) => {
     expect(TokenDef.safeParse({ type, value }).success).toBe(false);
   });
 
-  it('token datar, tipe tak dikenal, kunci asing, nilai mode salah tipe ditolak', () => {
+  it('flat tokens, unknown types, unknown keys and mode values of the wrong type are refused', () => {
     expect(TokenDef.safeParse('#FFFFFF').success).toBe(false);
     expect(TokenDef.safeParse({ type: 'shadow', value: '#FFFFFF' }).success).toBe(false);
     expect(TokenDef.safeParse({ type: 'color', value: '#FFFFFF', note: 'x' }).success).toBe(false);
@@ -97,33 +97,33 @@ describe('skema v3: token bertipe', () => {
     expect(TokenDef.safeParse({ type: 'color', value: '#FFFFFF', modes: { Dark: '#000000' } }).success).toBe(false);
   });
 
-  it('JSON Schema dokumen memuat tokenModes dan themeMode', () => {
+  it('the document JSON Schema includes tokenModes and themeMode', () => {
     const text = JSON.stringify(jsonSchemas().document);
     expect(text).toContain('tokenModes');
     expect(text).toContain('themeMode');
   });
 });
 
-describe('skema v3: mode', () => {
+describe('schema v3: modes', () => {
   const modes = { tokenModes: ['light', 'dark'] };
 
-  it('dokumen dengan tokenModes, token modes, dan themeMode terdaftar lolos', () => {
+  it('a document with tokenModes, token modes and a listed themeMode passes', () => {
     expect(LakarDocument.safeParse(docOf(modes, [board('Bbbbbbb1', { themeMode: 'dark' }), board('Bbbbbbb2')])).success).toBe(true);
   });
 
   it.each([
-    ['tokenModes kosong', { tokenModes: [] }, [board('Bbbbbbb1')]],
+    ['empty tokenModes', { tokenModes: [] }, [board('Bbbbbbb1')]],
     ['tokenModes duplikat', { tokenModes: ['light', 'light'] }, [board('Bbbbbbb1')]],
-    ['nama mode tidak valid', { tokenModes: ['Light', 'dark'] }, [board('Bbbbbbb1')]],
+    ['invalid mode name', { tokenModes: ['Light', 'dark'] }, [board('Bbbbbbb1')]],
     ['nama mode > 32 karakter', { tokenModes: ['a'.repeat(33), 'dark'] }, [board('Bbbbbbb1')]],
     ['modes token tak terdaftar', { tokenModes: ['light', 'sepia'] }, [board('Bbbbbbb1')]],
     ['themeMode tak terdaftar', modes, [board('Bbbbbbb1', { themeMode: 'sepia' })]],
-    ['modes tanpa tokenModes', {}, [board('Bbbbbbb1')]],
-  ])('%s → ditolak', (_l, extra, boards) => {
+    ['modes without tokenModes', {}, [board('Bbbbbbb1')]],
+  ])('%s → refused', (_l, extra, boards) => {
     expect(LakarDocument.safeParse(docOf(extra, boards)).success).toBe(false);
   });
 
-  it('themeMode tanpa tokenModes → ditolak dengan path board', () => {
+  it('themeMode without tokenModes → refused with the board path', () => {
     const raw = { ...docOf({}, [board('Bbbbbbb1', { themeMode: 'dark' })]), tokens: {} };
     const r = LakarDocument.safeParse(raw);
     expect(r.success).toBe(false);
@@ -131,7 +131,7 @@ describe('skema v3: mode', () => {
   });
 });
 
-describe('tabel slot', () => {
+describe('slot table', () => {
   const LEN = [...LENGTH_TOKEN_TYPES];
   it.each([
     ['rect', ['fills', 0, 'color'], ['color'], 'color'],
@@ -159,12 +159,12 @@ describe('tabel slot', () => {
     expect(tokenSlot(nodeType, path)).toMatchObject({ accepts, primary });
   });
 
-  it('bukan slot token → undefined', () => {
+  it('not a token slot → undefined', () => {
     expect(tokenSlot('rect', ['opacity'])).toBeUndefined();
     expect(tokenSlot('rect', ['fills', 0, 'angle'])).toBeUndefined();
   });
 
-  it('findTokenUses: path dari akar dokumen, node pemilik, indeks board', () => {
+  it('findTokenUses: path from the document root, owner node, board index', () => {
     const raw = docOf({}, [board('Bbbbbbb1', {}, [{ type: 'text', id: 'Tttttttt', name: 'T', content: 'a', size: { $token: 'type.s' } }])]);
     expect(findTokenUses(raw.pages).map((u) => [u.path.join('.'), u.token, u.nodeType, u.slot?.slot, u.board])).toEqual([
       ['pages.0.children.0.fills.0.color', 'colors.bg', 'board', 'fills.color', 0],
@@ -176,7 +176,7 @@ describe('tabel slot', () => {
 describe('resolveTokens v3', () => {
   const modes = { tokenModes: ['light', 'dark'] };
 
-  it('mode per board: themeMode dark → #000000, tanpa themeMode → mode pertama (value)', () => {
+  it('mode per board: themeMode dark → #000000, without themeMode → the first mode (value)', () => {
     const d = parse(docOf(modes, [board('Bbbbbbb1', { themeMode: 'dark' }), board('Bbbbbbb2')]));
     const before = structuredClone(d);
     const r = resolveTokens(d);
@@ -185,19 +185,19 @@ describe('resolveTokens v3', () => {
     expect(d).toEqual(before);
   });
 
-  it('mode pertama bukan light: board tanpa themeMode memakai modes[tokenModes[0]]', () => {
+  it('first mode is not light: a board without themeMode uses modes[tokenModes[0]]', () => {
     const d = parse(docOf({ tokenModes: ['dark', 'light'] }, [board('Bbbbbbb1')]));
     expect(bgOf(resolveTokens(d), 0)).toBe('#000000');
   });
 
-  it('paksa mode: opts.mode berlaku untuk semua board', () => {
+  it('forced mode: opts.mode applies to every board', () => {
     const d = parse(docOf(modes, [board('Bbbbbbb1', { themeMode: 'light' }), board('Bbbbbbb2')]));
     const r = resolveTokens(d, { mode: 'dark' });
     expect([bgOf(r, 0), bgOf(r, 1)]).toEqual(['#000000', '#000000']);
     expect(bgOf(resolveTokens(d, { mode: 'light' }), 0)).toBe('#FFFFFF');
   });
 
-  it('mode tak dikenal → SCHEMA_INVALID; tanpa tokenModes pun ditolak', () => {
+  it('unknown mode → SCHEMA_INVALID; refused without tokenModes too', () => {
     const d = parse(docOf(modes, [board('Bbbbbbb1')]));
     expect(err(() => resolveTokens(d, { mode: 'sepia' })).code).toBe('SCHEMA_INVALID');
     const plain = parse({ ...docOf({}, [board('Bbbbbbb1')]), tokens: { 'colors.bg': { type: 'color', value: '#FFFFFF' } } });
@@ -205,7 +205,7 @@ describe('resolveTokens v3', () => {
     expect(bgOf(resolveTokens(plain), 0)).toBe('#FFFFFF');
   });
 
-  it('mode tak terdaftar di dokumen yang tidak lewat parse → SCHEMA_INVALID', () => {
+  it('unlisted mode in a document that skipped parse → SCHEMA_INVALID', () => {
     const d = parse(docOf(modes, [board('Bbbbbbb1')]));
     const bad = structuredClone(d) as Doc;
     (bad.pages[0]!.children[0] as { themeMode?: string }).themeMode = 'sepia';
@@ -215,16 +215,16 @@ describe('resolveTokens v3', () => {
     expect(err(() => resolveTokens(bad2)).code).toBe('SCHEMA_INVALID');
   });
 
-  it('token color di padding → SCHEMA_INVALID menyebut path slot, nama token, dan tipenya', () => {
+  it('color token in padding → SCHEMA_INVALID names the slot path, token name and type', () => {
     const d = parse(docOf(modes, [board('Bbbbbbb1', {}, [{ type: 'frame', id: 'Ffffffff', name: 'F', padding: { $token: 'colors.bg' }, children: [] }])]));
     const e = err(() => resolveTokens(d));
     expect(e.code).toBe('SCHEMA_INVALID');
     expect(e.message).toContain('pages.0.children.0.children.0.padding');
     expect(e.message).toContain('colors.bg');
-    expect(e.message).toContain('bertipe color');
+    expect(e.message).toContain('has type color');
   });
 
-  it('grup panjang saling menerima: token radius di padding, container di maxWidth, spacing di radius', () => {
+  it('length groups accept each other: radius token in padding, container in maxWidth, spacing in radius', () => {
     const d = parse({
       ...docOf({}, [
         board('Bbbbbbb1', { fills: [] }, [
@@ -236,7 +236,7 @@ describe('resolveTokens v3', () => {
     expect((resolveTokens(d).pages[0]!.children[0] as ResolvedBoardNode).children[0]).toMatchObject({ padding: 4, maxWidth: 960, radius: 8 });
   });
 
-  it('fontSize di slot size icon ditolak; spacing di size text ditolak', () => {
+  it('fontSize in an icon size slot refused; spacing in a text size refused', () => {
     const mk = (node: unknown, tokens: unknown) => parse({ ...docOf({}, [board('Bbbbbbb1', { fills: [] }, [node])]), tokens });
     const icon = mk({ type: 'icon', id: 'Iiiiiiii', name: 'I', lib: 'lucide', icon: 'house', size: { $token: 't' } }, { t: { type: 'fontSize', value: 24 } });
     expect(err(() => resolveTokens(icon)).code).toBe('SCHEMA_INVALID');
@@ -244,7 +244,7 @@ describe('resolveTokens v3', () => {
     expect(err(() => resolveTokens(text)).code).toBe('SCHEMA_INVALID');
   });
 
-  it('nilai mode tak sah untuk slot → pesan menyebut nilai efektif board/mode paksa, bukan value', () => {
+  it('mode value invalid for the slot → the message names the effective board/forced mode value, not value', () => {
     const text = { type: 'text', id: 'Tttttttt', name: 'T', content: 'a', size: { $token: 't' } };
     const d = parse({
       ...docOf(modes, [board('Bbbbbbb1', { fills: [], themeMode: 'dark' }, [text])]),
@@ -259,7 +259,7 @@ describe('resolveTokens v3', () => {
     expect(() => resolveTokens(d)).not.toThrow();
   });
 
-  it('token tak dikenal tetap TOKEN_UNKNOWN (sebelum cek tipe)', () => {
+  it('an unknown token is still TOKEN_UNKNOWN (before the type check)', () => {
     const d = parse({ ...docOf({}, [board('Bbbbbbb1')]), tokens: {} });
     expect(err(() => resolveTokens(d)).code).toBe('TOKEN_UNKNOWN');
   });
