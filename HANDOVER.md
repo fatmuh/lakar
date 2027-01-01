@@ -2,6 +2,15 @@
 
 Handover notes for continuing in another ADE or IDE. The repo rules and pitfalls are in [AGENTS.md](AGENTS.md).
 
+## Update 2027-01-01 — imports that look like the page, still or playing
+
+- **Import from URL and Lakar Capture** copy the site's fonts into the file (`doc.fonts`; license unknown → "check license"), text backgrounds per line, masks, clips, filters, transforms and drawings inside SVG. Site scripts run in a separate Chromium that has no network of its own; every request goes through `fetchPublic`. They stay off where Chromium's process sandbox is missing, unless `LAKAR_IMPORT_SCRIPTS=on`. Measure with `scripts/import-fidelity.mjs <url…>` (share of pixels that differ).
+- **Static / Playable / Both** in the import dialog, the capture bar, `motion` on both import routes and the MCP tool `import_url`. The site's motion is rebuilt as editable keyframes: declared animations are read, hover rules compared, script motion sampled and reduced (`packages/viewer/extension/src/motion/`, `packages/daemon/src/paste/motion.ts`). `report.motion` says what is exact, approximated or skipped; `report.live` lists canvas, WebGL and video layers that are still pictures. Measure with `scripts/import-motion-check.mjs <url…>`.
+- **Repeated parts become components** (`paste/components.ts`, option `components`, default on).
+- **Schema v26:** richer keyframes (colour, shadow, blur, size, radius, clip, trim, matrix), triggers `hover` with `revert`, `scroll`, `pointer`, a Play button on boards, document fonts, and the paint properties above. An older app cannot open a v26 file. Layers copied to another file bring their fonts.
+- New skill `motion` for agents; all skills, messages, comments and documents are in English now.
+- Plans and limits: `lakar-meta`, `plan-import-exact-{paint,motion,components,reader,playable}.md`, `plan-skills-english-and-motion.md`.
+
 ## Update 2027-01-01 — Import from URL fetches the whole page
 
 - The page is opened with its CSS, images and site fonts (fetched by the daemon through the anti-SSRF guard; the page's scripts stay off), then read with the Lakar Capture code. The limit is 10,000 layers. Spec: `spec-import-url-full-page.md`.
