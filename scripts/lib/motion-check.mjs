@@ -153,6 +153,12 @@ export async function compareMotion(browser, { payload, imported, truth }, playe
   const missed = new Map();
   // Several things laid out elsewhere by the same distance: the page moved them, not a motion.
   const shifts = new Map();
+  /** Distance that layout moved by → the different places that were hovered when it had. */
+  const slides = new Map();
+  for (const s of truth) if (s.kind === 'hover' && rest.has(s.ref)) {
+    const by = Math.round(s.l - rest.get(s.ref).l);
+    if (by) slides.set(by, (slides.get(by) ?? new Set()).add(s.on));
+  }
   for (const s of truth) if (s.kind === 'load' && rest.has(s.ref)) {
     const by = Math.round(s.l - rest.get(s.ref).l);
     if (Math.abs(by) > 3) shifts.set(`${s.t} ${by}`, (shifts.get(`${s.t} ${by}`) ?? 0) + 1);
@@ -162,8 +168,10 @@ export async function compareMotion(browser, { payload, imported, truth }, playe
     if (!a || !b || !got) return;
     // While the page is still finding its height, places say nothing about motion.
     if (kind === 'load' && (Math.abs(s.tall - a.tall) > 3 || shifts.get(`${s.t} ${Math.round(s.l - a.l)}`) >= 5)) return;
+    // A page that grew or shrank after its opening has moved everything below, which is not what the pointer did.
+    const slid = kind === 'hover' && (slides.get(Math.round(s.l - a.l))?.size ?? 0) >= 5 ? s.l - a.l : 0;
     const own = rough.has(s.ref) ? `${kind}~` : kind;
-    const site = [s.x - a.x, s.top - a.top, s.x + s.w - a.x - a.w, s.top + s.h - a.top - a.h];
+    const site = [s.x - a.x, s.top - a.top - slid, s.x + s.w - a.x - a.w, s.top + s.h - a.top - a.h - slid];
     const board = [0, 1, 2, 3].map((i) => got[i] - b[i]);
     const px = Math.max(...site.map((v, i) => Math.abs(v - board[i])));
     // What is invisible in both is in no wrong place.
@@ -231,6 +239,8 @@ export async function compareMotion(browser, { payload, imported, truth }, playe
     }
     await page.evaluate(() => { for (const el of window.fresh) for (const a of el.getAnimations({ subtree: true })) if (a.effect.target.closest('[data-lakar-id]') === el && a.effect.getTiming().delay >= 0) try { a.finish(); } catch { a.play(); } });
   }
+  // Pass the places that were not measured too, as a reader of the board would.
+  await page.evaluate(async () => { for (let y = 0; y < document.documentElement.scrollHeight; y += innerHeight * 0.8) { scrollTo(0, y); await check.frames(2); } });
   if (truth.some((s) => s.kind === 'stop')) for (const id of await page.evaluate((ids) => ids.filter((id) => { const el = check.root.querySelector(`[data-lakar-id="${id}"]`); return el && !el.hasAttribute('data-lakar-inview'); }), [...has].filter(([, t]) => t.has('inView')).map(([id]) => id))) waiting.add(id);
   for (const [y, list] of pick([...group('back', (s) => s.y)], 40)) {
     await page.evaluate(async (y) => { scrollTo(0, y); await check.frames(3); }, y);
@@ -238,7 +248,7 @@ export async function compareMotion(browser, { payload, imported, truth }, playe
     list.slice(0, limit).forEach((s, i) => note('scroll', s, got[i]));
   }
   await page.evaluate(async () => { scrollTo(0, 0); await check.frames(3); });
-  const center = async (id) => page.evaluate(async (id) => { const el = check.root.querySelector(`[data-lakar-id="${id}"]`); if (!el) return undefined; el.scrollIntoView({ block: 'center' }); await check.frames(3); const r = el.getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height, top: document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)?.closest(`[data-lakar-id="${id}"]`) !== null }; }, id);
+  const center = async (id) => page.evaluate(async (id) => { const el = check.root.querySelector(`[data-lakar-id="${id}"]`); if (!el) return undefined; el.scrollIntoView({ block: 'center' }); await check.frames(3); const r = el.getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height, down: scrollY, top: document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)?.closest(`[data-lakar-id="${id}"]`) !== null }; }, id);
   const settle = () => page.evaluate(async () => { await check.frames(2); for (const a of document.getAnimations()) if (a instanceof CSSTransition) a.finish(); await check.frames(1); });
   const moved = new Map([...group('hover', (s) => s.on)].map(([on, list]) => [on, [...new Map(list.map((s) => [s.ref, s])).values()]]));
   for (const [on, list] of pick([...moved], 40)) {
@@ -263,7 +273,12 @@ export async function compareMotion(browser, { payload, imported, truth }, playe
     await page.mouse.move(c.x + Math.min(c.w - 1, c.w * at[0]), c.y + Math.min(c.h - 1, c.h * at[1]));
     await page.evaluate(() => check.frames(3));
     const got = await read(list.slice(0, limit).map((s) => s.ref));
-    list.slice(0, limit).forEach((s, i) => note('pointer', s, got[i]));
+    list.slice(0, limit).forEach((s, i) => {
+      // Parts that stay in place have moved with the page on the way here.
+      const [b, down] = [home.get(s.ref), c.down ?? 0];
+      const stays = b && got[i] && down > 120 && Math.abs(got[i][1] - b[1] - down) < 60;
+      note('pointer', s, got[i], stays ? [b[0], b[1] + down, b[2], b[3] + down, b[4]] : undefined);
+    });
   }
   await context.close();
   const out = {};

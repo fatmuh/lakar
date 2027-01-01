@@ -53,11 +53,13 @@ export function buildRecording(rec: Recording, hover: HoverResult, part?: Elemen
     wanted.set(el, rec.ref(el));
     if (which) pseudo.add(ref);
     const at = byTarget.get(ref) ?? [];
+    const redrawn = rec.redrawn.has(el);
+    if (redrawn && !at.length) rec.skip(names(el), 'Lakar cannot change the outline of a drawing');
     for (const { names, ...a } of list) {
       const spins = names.some((n) => n === 'rotate' || n === 'scale' || n === 'matrix');
       const o = origin ?? restOf(el, which).origin;
       const off = spins && (Math.abs(o[0] - 0.5) > 0.002 || Math.abs(o[1] - 0.5) > 0.002);
-      at.push({ ...a, ...(off ? { origin: [Math.round(o[0] * 1e4) / 1e4, Math.round(o[1] * 1e4) / 1e4] as Origin } : {}), score: scoreOf(el), parts: names.join(' ') });
+      at.push({ ...a, ...(redrawn ? { how: 'rough' as const } : {}), ...(off ? { origin: [Math.round(o[0] * 1e4) / 1e4, Math.round(o[1] * 1e4) / 1e4] as Origin } : {}), score: scoreOf(el), parts: names.join(' ') });
     }
     byTarget.set(ref, at);
   };

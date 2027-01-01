@@ -238,7 +238,14 @@ export class Recording {
     if (last && Object.keys(look).every((k) => look[k] === last.look[k])) return;
     track.list.push({ t: this.t, y: scrollY, look, size: sizeOf(el, '') });
     if (!first || track.list.length > 1) if (!this.endless.has(el)) this.lastChange = this.t;
+    if (!(el instanceof SVGPathElement)) return;
+    const d = el.getAttribute('d');
+    if (!this.outlines.has(el)) this.outlines.set(el, d);
+    else if (this.outlines.get(el) !== d) this.redrawn.add(el);
   }
+  private outlines = new Map<Element, string | null>();
+  /** Lines and shapes that the page draws differently over time. */
+  redrawn = new Set<Element>();
 
   /** An animation seen for the first time: copy it, then move it by hand. */
   private meet(a: Animation): void {
