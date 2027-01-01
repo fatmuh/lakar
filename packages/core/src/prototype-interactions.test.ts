@@ -1,4 +1,4 @@
-// Op `setInteractions` (v18): tulis atomik lewat core, invers undo, input legacy v13, dan alamat komposit instance.
+// `setInteractions` op (v18): atomic writes through core, undo inverse, v13 legacy input and instance composite addresses.
 import { describe, expect, it } from 'vitest';
 import { LakarError, type Interaction, type LakarDocument } from '@lakar/schema';
 import { applyOps, beginTransaction, createDocument, parseDocument, transact } from './index.js';
@@ -41,7 +41,7 @@ const code = (fn: () => unknown): string => {
 };
 
 describe('Transaction.setInteractions', () => {
-  it('menulis array canonical pada node dan dokumen hasil tetap valid', () => {
+  it('writes a canonical array on the node and the resulting document stays valid', () => {
     const f = fixture();
     const tx = beginTransaction(f.doc, { sessionId: 's' });
     const inter = interaction({ action: { kind: 'navigate', boardId: f.detail } });
@@ -52,7 +52,7 @@ describe('Transaction.setInteractions', () => {
     expect(r.entry?.opsSummary).toBe('setInteractions×1');
   });
 
-  it('null menghapus kunci; invers op mengembalikan nilai lama', async () => {
+  it('null removes the key; the inverse op returns the old value', async () => {
     const f = fixture();
     const inter = interaction({ action: { kind: 'navigate', boardId: f.detail } });
     const put = await transact(f.doc, { sessionId: 's', description: 'set' }, (tx) => applyOps(tx, [{ op: 'setInteractions', id: f.card, interactions: [inter] }]));
@@ -63,7 +63,7 @@ describe('Transaction.setInteractions', () => {
     expect(find(undone.doc, f.card)?.interactions).toEqual([inter]);
   });
 
-  it('input legacy tap+slide+easing string tetap valid; trigger asing ditolak atomik', () => {
+  it('legacy tap+slide+easing string input stays valid; an unknown trigger is refused atomically', () => {
     const f = fixture();
     const tx = beginTransaction(f.doc, { sessionId: 's' });
     tx.setInteractions(f.card, [{ id: 'Intr0001', trigger: 'tap', action: { kind: 'navigate', boardId: f.detail }, transition: { kind: 'slide', direction: 'left', easing: 'ease-out' } }]);
@@ -73,7 +73,7 @@ describe('Transaction.setInteractions', () => {
     expect(find(bad.view(), f.card)?.interactions).toBeUndefined();
   });
 
-  it('afterDelay/key tanpa field wajib ditolak; field conditional pada trigger lain ditolak', () => {
+  it('afterDelay/key without required fields refused; conditional fields on another trigger refused', () => {
     const f = fixture();
     for (const inter of [
       { id: 'Intr0001', trigger: 'afterDelay', action: { kind: 'navigate', boardId: f.detail } },
@@ -86,7 +86,7 @@ describe('Transaction.setInteractions', () => {
     }
   });
 
-  it('alamat komposit menulis override interactions pada isi instance', () => {
+  it('a composite address writes an interactions override on instance content', () => {
     const base = fixture();
     const setup = beginTransaction(base.doc, { sessionId: 's', random: seeded(4) });
     const master = setup.add(base.home, { type: 'frame', name: 'Master', width: 100, height: 80 });
