@@ -91,7 +91,7 @@ export function topmost(ids: readonly string[], parentOf: (id: string) => string
 // ---- Staggered reveal (spec-progressive-live-build) ----
 // New nodes of one execute no longer appear as one block: new roots (`topmost`) are split into "blocks" (rows,
 // cards, titles, images) in document order, then the blocks enter one by one from top to bottom. Split containers
-// (new board, `Halaman`, sections) become "shells": only a short opacity fade, so a section background does not jump in
+// (new board, page wrapper, sections) become "shells": only a short opacity fade, so a section background does not jump in
 // before its content.
 
 /** Max units animated per reveal (not thousands of leaves). */

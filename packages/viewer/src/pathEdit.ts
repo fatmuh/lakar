@@ -264,7 +264,6 @@ function setOne(m: PathModel, r: AnchorRef, type: PointType): PathModel {
 
 /** Delete anchors `refs`. Incoming + outgoing segments are merged (cubic if either is cubic, outer handles kept).
  * Subpaths with < 2 points are dropped. Everything gone → empty model (the caller removes the node).
- * Subpath dengan < 2 titik dibuang. Semua habis → model kosong (pemanggil menghapus node).
  */
 export function deletePoints(m: PathModel, refs: readonly AnchorRef[]): PathModel {
   const out = clone(m);

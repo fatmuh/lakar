@@ -10,7 +10,7 @@ export type SwapAnchor = HTMLElement | { x: number; y: number };
 const WIDTH = 260;
 const optionId = (i: number) => `swap-picker-opt-${i}`;
 
-export function SwapPicker({ anchor, masters, current, title, onPick, onClose }: { anchor: SwapAnchor; masters: readonly MasterInfo[]; /** Komponen yang dipakai seluruh seleksi; undefined bila campuran. */ current: string | undefined; title: string; onPick: (masterId: string) => void; onClose: () => void }) {
+export function SwapPicker({ anchor, masters, current, title, onPick, onClose }: { anchor: SwapAnchor; masters: readonly MasterInfo[]; /** Component used by the whole selection; undefined when mixed. */ current: string | undefined; title: string; onPick: (masterId: string) => void; onClose: () => void }) {
   const [query, setQuery] = useState('');
   const [active, setActive] = useState<number | undefined>(undefined);
   const [pos, setPos] = useState<{ left: number; top: number } | undefined>(undefined);
