@@ -1,6 +1,6 @@
-// Badge "Live" Dashboard (desain 01 "File Card" / "List Row": badge Live + subjudul "Claude Code is editing…") dan
-// daftar "Connected agents" Settings → Connections. Turunan murni dari stream aktivitas (activity.ts); tanpa React.
-// Warna = warna sesi Live per dokumen (`liveSessionColors`), sama dengan kursor canvas dan panel Activity
+// Dashboard "Live" badge (design 01 "File Card" / "List Row": Live badge + subtitle "Claude Code is editing…") and
+// the "Connected agents" list in Settings → Connections. Derived purely from the activity stream (activity.ts); no React.
+// Color = the Live session color per document (`liveSessionColors`), same as the canvas cursor and Activity panel
 // (spec-agent-identity-history).
 import { harnessLabel, isLive, sessionsForSlug, VIEWER_CLIENT, whoOf, type ActivitySession, type ActivityState } from './activity.js';
 import { liveSessionColors, sessionColor, type AgentColor } from './agentEffects.js';
@@ -10,8 +10,8 @@ export type LiveDoc = { label: string; color: AgentColor; running: boolean };
 const NO_COLORS: ReadonlyMap<string, AgentColor> = new Map();
 
 /**
- * Warna sesi pada dokumen `slug`: pembagian warna sesi Live dokumen itu (dihitung sekali per slug lewat `cache`);
- * tanpa slug → warna pilihan harness.
+ * Session color on document `slug`: the color assignment of that document's Live sessions (computed once per slug via `cache`);
+ * without a slug → the harness preferred color.
  */
 function colorOn(state: ActivityState, now: number, cache: Map<string, ReadonlyMap<string, AgentColor>>, session: ActivitySession, slug: string | undefined): AgentColor {
   if (!slug) return sessionColor(NO_COLORS, session);
@@ -23,7 +23,7 @@ function colorOn(state: ActivityState, now: number, cache: Map<string, ReadonlyM
   return sessionColor(colors, session);
 }
 
-/** Dokumen yang sedang dikerjakan agen Live: slug → agen terbaru (call berjalan didahulukan). */
+/** Documents Live agents are working on: slug → newest agent (running calls take priority). */
 export function liveDocs(state: ActivityState, now: number): Map<string, LiveDoc> {
   const out = new Map<string, LiveDoc & { at: number }>();
   const cache = new Map<string, ReadonlyMap<string, AgentColor>>();
@@ -43,10 +43,10 @@ export function liveDocs(state: ActivityState, now: number): Map<string, LiveDoc
   return new Map([...out].map(([slug, { label, color, running }]) => [slug, { label, color, running }]));
 }
 
-/** `client` = identitas harness (`whoOf`, opsional) untuk mark merek tile (`HarnessMark`). */
+/** `client` = harness identity (`whoOf`, optional) for the tile brand mark (`HarnessMark`). */
 export type AgentRow = { id: string; label: string; client?: string; color: AgentColor; live: boolean; executes: number; activeSlug?: string; lastAt?: string };
 
-/** Sesi agen (bukan viewer) untuk "Connected agents": Live dulu, lalu yang terakhir aktif. */
+/** Agent sessions (not the viewer) for "Connected agents": Live first, then the last active. */
 export function agentRows(state: ActivityState, now: number): AgentRow[] {
   const rows: AgentRow[] = [];
   const cache = new Map<string, ReadonlyMap<string, AgentColor>>();
@@ -54,7 +54,7 @@ export function agentRows(state: ActivityState, now: number): AgentRow[] {
     if (s.client === VIEWER_CLIENT) continue;
     const calls = state.calls.filter((c) => c.session === s.id);
     const live = isLive(calls, now);
-    // Dokumen tempat sesi Live terakhir bekerja (sama dengan liveDocs); sesi idle memakai warna pilihan harness.
+    // Document the last Live session worked on (same as liveDocs); idle sessions use the harness preferred color.
     const slug = live ? (calls[calls.length - 1]?.slug ?? s.activeSlug) : undefined;
     const who = whoOf(s);
     rows.push({

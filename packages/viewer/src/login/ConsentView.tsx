@@ -1,5 +1,5 @@
-// Layar consent OAuth (AD-C10): form HTML POST biasa ke `/oauth/decision` (`rid`, `csrf`, `decision`).
-// Cancel sengaja sebelum Allow di DOM supaya submit implisit (Enter) memilih `deny`.
+// OAuth consent screen (AD-C10): a plain HTML POST form to `/oauth/decision` (`rid`, `csrf`, `decision`).
+// Cancel is deliberately before Allow in the DOM so implicit submit (Enter) picks `deny`.
 import type { ReactElement } from 'react';
 import { initialsOf } from '../cloudAuth';
 import { Icon } from '../icons';

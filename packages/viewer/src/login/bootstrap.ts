@@ -1,15 +1,15 @@
-// Bootstrap v1 bundle login web (AD-C10): server (api/gateway) mengganti placeholder
-// `<!--LAKAR_LOGIN_BOOTSTRAP-->` di `<head>` dengan `<script type="application/json" id="lakar-login-bootstrap">`.
-// Validasi defensif: field wajib per view hilang → halaman error generik; field opsional bertipe salah dibuang;
-// URL hanya `https:`/`http:` absolut atau path same-origin (`/x`, bukan `//x`) — `javascript:` dll. tidak pernah
-// sampai ke `href`/`location.assign`.
-// Amandemen AD-C10 2026-12-31: view `mcp` (halaman `https://mcp.<domain>/`) dengan `mcp: { url, appUrl }` — tambahan
-// kompatibel (view + field opsional baru), `v` tetap 1.
+// Bootstrap v1 of the web login bundle (AD-C10): the server (api/gateway) replaces the
+// `<!--LAKAR_LOGIN_BOOTSTRAP-->` placeholder in `<head>` with `<script type="application/json" id="lakar-login-bootstrap">`.
+// Defensive validation: a missing required field per view → generic error page; a wrongly typed optional field is dropped;
+// URLs only absolute `https:`/`http:` or same-origin paths (`/x`, not `//x`) — `javascript:` etc. never
+// reach `href`/`location.assign`.
+// Amendment AD-C10 2026-12-31: view `mcp` (page `https://mcp.<domain>/`) with `mcp: { url, appUrl }` — a compatible
+// addition (new view + optional field), `v` stays 1.
 
 export type LoginView = 'login' | 'otp' | 'consent' | 'callback' | 'error' | 'mcp';
 export type LoginProvider = 'google' | 'github' | 'email';
 
-/** Kontrak AD-C10 apa adanya (+ amandemen `mcp` 2026-12-31) — jangan diubah tanpa menaikkan `v`. */
+/** The AD-C10 contract as is (+ `mcp` amendment 2026-12-31) — do not change without bumping `v`. */
 export type LoginBootstrap = {
   v: 1;
   view: LoginView;
@@ -31,7 +31,7 @@ export type BootstrapResult = { ok: true; value: LoginBootstrap } | { ok: false;
 
 export const BOOTSTRAP_ELEMENT_ID = 'lakar-login-bootstrap';
 
-/** Halaman error saat bootstrap hilang/rusak. */
+/** Error page when the bootstrap is missing/broken. */
 export const BOOTSTRAP_ERROR_PAGE: NonNullable<LoginBootstrap['errorPage']> = {
   title: 'This page didn’t load',
   detail: 'Something went wrong with this sign-in page. Go back to the app and start again.',
@@ -43,11 +43,11 @@ const PROVIDERS: readonly LoginProvider[] = ['google', 'github', 'email'];
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 const str = (v: unknown): string | undefined => (typeof v === 'string' && v !== '' ? v : undefined);
 
-/** URL aman untuk navigasi: `https:`/`http:` absolut, atau path same-origin tunggal (`/…`, bukan `//…`). */
+/** URL safe to navigate to: absolute `https:`/`http:`, or a single-slash same-origin path (`/…`, not `//…`). */
 export function safeUrl(v: unknown): string | undefined {
   const s = str(v);
   if (s === undefined) return undefined;
-  // Tab/CR/LF dibuang parser URL (`/\t/evil.dev` → `//evil.dev`, origin lain) — tolak di mana pun posisinya.
+  // The URL parser drops tab/CR/LF (`/\t/evil.dev` → `//evil.dev`, another origin) — reject them anywhere.
   if (/[\t\n\r]/.test(s)) return undefined;
   if (s.startsWith('/')) return s.startsWith('//') || s.startsWith('/\\') ? undefined : s;
   try {
@@ -127,13 +127,13 @@ export function parseBootstrap(text: string | null | undefined): BootstrapResult
   }
 
   if (isObject(raw.mcp)) {
-    // URL MCP disalin/ditempel ke klien lain, jadi harus absolut (bukan path same-origin).
+    // The MCP URL is copied/pasted into other clients, so it must be absolute (not a same-origin path).
     const url = safeUrl(raw.mcp.url);
     const appUrl = safeUrl(raw.mcp.appUrl);
     if (url !== undefined && !url.startsWith('/') && appUrl !== undefined) value.mcp = { url, appUrl };
   }
 
-  // Field wajib per view.
+  // Required fields per view.
   const needsRequest = view === 'login' || view === 'otp' || view === 'consent' || view === 'callback';
   if (needsRequest && (value.rid === undefined || value.csrf === undefined)) return { ok: false, reason: `${view} needs rid and csrf` };
   if (view === 'consent' && value.consent === undefined) return { ok: false, reason: 'consent view needs consent' };
@@ -142,7 +142,7 @@ export function parseBootstrap(text: string | null | undefined): BootstrapResult
   return { ok: true, value };
 }
 
-/** Baca bootstrap dari `<script type="application/json" id="lakar-login-bootstrap">` dokumen. */
+/** Read the bootstrap from the document's `<script type="application/json" id="lakar-login-bootstrap">`. */
 export function readBootstrap(doc: Document): BootstrapResult {
   return parseBootstrap(doc.getElementById(BOOTSTRAP_ELEMENT_ID)?.textContent);
 }

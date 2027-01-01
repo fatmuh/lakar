@@ -1,11 +1,11 @@
-// Ikon tipe layer untuk pohon Layers (design/layer-icons.json, papan layer-icons board 04,
-// spec-layer-type-icons): 20 glyph 16×16 stroke 1px `currentColor` — satu siluet per jenis node,
-// ala Layers Figma. `layerIconName` adalah aturan murni pemilihan glyph (diuji di layerIcons.test.ts);
-// `LayerIcon` (di icons.tsx) me-render glyph-nya. Warna diatur CSS kelas `.type-icon`: default
-// --text-secondary, terpilih --accent, agen --who; `component`/`instance` selalu --component,
-// `missing` selalu --danger.
+// Layer type icons for the Layers tree (design/layer-icons.json, layer-icons board 04,
+// spec-layer-type-icons): 20 16×16 glyphs, 1px `currentColor` stroke — one silhouette per node kind,
+// like Figma Layers. `layerIconName` is the pure glyph selection rule (tested in layerIcons.test.ts);
+// `LayerIcon` (in icons.tsx) renders the glyph. Color is set by CSS class `.type-icon`: default
+// --text-secondary, selected --accent, agent --who; `component`/`instance` always --component,
+// `missing` always --danger.
 
-/** Satu jalur glyph: `fill` = satu-satunya bentuk terisi (component); `dash` = putus-putus (instance-missing). */
+/** One glyph path: `fill` = the only filled shape (component); `dash` = dashed (instance-missing). */
 export type Part = { d: string; paint?: 'stroke' | 'fill'; dash?: readonly number[] };
 
 export type LayerIconName =
@@ -57,7 +57,7 @@ export const PARTS: Record<LayerIconName, readonly Part[]> = {
 // Aturan pemilihan glyph (murni; mudah diuji)
 // ---------------------------------------------------------------------------
 
-/** Bentuk longgar node pohon untuk pemilihan ikon: properti dibaca `unknown`, hanya yang relevan. */
+/** Loose tree node shape for icon selection: properties are read as `unknown`, only the relevant ones. */
 export type LayerIconNode = {
   type: string;
   screen?: unknown;
@@ -84,12 +84,12 @@ export type LayerIconNode = {
   children?: unknown;
 };
 
-/** Rect (atau node lain) dengan fill gambar: ikon `image` (predikat sama dengan isImageNode di Viewer). */
+/** Rect (or other node) with an image fill: `image` icon (same predicate as isImageNode in Viewer). */
 export const hasImageFill = (n: { fills?: unknown }): boolean => Array.isArray(n.fills) && n.fills.some((f) => (f as { type?: unknown } | undefined)?.type === 'image');
 
 const present = (v: unknown): boolean => (Array.isArray(v) ? v.length > 0 : v !== undefined && v !== null);
 
-/** `padding` kosong: tidak diisi, `0`, atau tupel semua-0. Referensi token = punya padding. */
+/** Empty `padding`: unset, `0`, or an all-0 tuple. A token reference = has padding. */
 const noPadding = (p: unknown): boolean => {
   if (p === undefined || p === null) return true;
   if (typeof p === 'number') return p === 0;
@@ -98,9 +98,9 @@ const noPadding = (p: unknown): boolean => {
 };
 
 /**
- * Frame "group" (desain: Lakar tak punya tipe group; Ctrl+G = frame polos): `layout` none/unset DAN
- * tanpa paint (fills/stroke), efek (opacity/blend/blur/backdropBlur/rotation/shadows), clip, padding.
- * `radius`/`tag`/sizing tidak ikut — radius tanpa paint/clip tak terlihat, tag metadata ekspor.
+ * "group" frame (design: Lakar has no group type; Ctrl+G = plain frame): `layout` none/unset AND
+ * no paint (fills/stroke), effects (opacity/blend/blur/backdropBlur/rotation/shadows), clip, padding.
+ * `radius`/`tag`/sizing do not count — radius without paint/clip is invisible, tag is export metadata.
  */
 export const isGroupFrame = (n: LayerIconNode): boolean =>
   (n.layout === undefined || n.layout === 'none') &&
@@ -120,8 +120,8 @@ const NUM = String.raw`[-+]?(?:\d*\.)?\d+(?:[eE][-+]?\d+)?`;
 const D_TOKENS = new RegExp(`[A-Za-z]|${NUM}`, 'g');
 
 /**
- * `d` path = satu segmen garis? Bentuk: `M x y` lalu satu perintah garis `L`/`H`/`V` (absolut/relatif)
- * dan opsional penutup `Z` — hasil pen dua titik (`M0 0L100 0`). Multi-segmen/kurva → false.
+ * Is path `d` a single line segment? Shape: `M x y` then one line command `L`/`H`/`V` (absolute/relative)
+ * and an optional closing `Z` — a two point pen result (`M0 0L100 0`). Multiple segments/curves → false.
  */
 export function isStraightLineD(d: unknown): boolean {
   if (typeof d !== 'string') return false;
@@ -135,10 +135,10 @@ export function isStraightLineD(d: unknown): boolean {
 }
 
 /**
- * Nama glyph untuk satu baris pohon Layers. `kind` = penanda master/instance dari `componentInfo`
- * (alamat komposit `I/…` di-slice pemanggil); tanpa `kind` diturunkan dari node (`type:'instance'` →
- * instance, `component` non-board → master — fallback pohon tersimpan saat resolve gagal).
- * `masterExists` hanya bermakna untuk instance: `false` → `instance-missing` (referensi basi).
+ * Glyph name for one Layers tree row. `kind` = master/instance marker from `componentInfo`
+ * (composite addresses `I/…` are sliced by the caller); without `kind` derived from the node (`type:'instance'` →
+ * instance, non-board `component` → master — stored tree fallback when resolve fails).
+ * `masterExists` only means something for instances: `false` → `instance-missing` (stale reference).
  */
 export function layerIconName(n: LayerIconNode, kind?: 'master' | 'instance' | undefined, masterExists?: boolean | undefined): LayerIconName {
   const k = kind ?? (n.type === 'instance' ? 'instance' : n.component !== undefined && n.type !== 'board' ? 'master' : undefined);

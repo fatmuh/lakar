@@ -1,4 +1,4 @@
-/** Id 8 karakter `[A-Za-z0-9]` untuk objek yang dibuat viewer (bentuk sama dengan id node). */
+/** 8-character `[A-Za-z0-9]` id for objects created by the viewer (same form as node ids). */
 export function newId(): string {
   const a = new Uint32Array(3);
   crypto.getRandomValues(a);

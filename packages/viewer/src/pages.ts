@@ -1,8 +1,8 @@
-// Kelola halaman (aplikasi 8): logika murni panel Pages, terpisah dari komponen supaya bisa dites di Node.
+// Page management (app 8): pure logic of the Pages panel, separate from the component so it can be tested in Node.
 /**
- * Indeks halaman aktif. Halaman dilacak per ID: tetap sama setelah reorder/rename. `pageId` tidak ada lagi
- * (dihapus) → tetangga: halaman sebelumnya, atau berikutnya bila yang dihapus halaman pertama. `lastIndex` =
- * indeks halaman aktif pada dokumen sebelumnya. Tanpa `pageId` (baru dibuka) → `lastIndex` (dari viewState).
+ * Active page index. Pages are tracked by ID: stays the same after reorder/rename. `pageId` gone
+ * (deleted) → neighbor: the previous page, or the next one when the first page was deleted. `lastIndex` =
+ * active page index in the previous document. Without `pageId` (just opened) → `lastIndex` (from viewState).
  */
 export function resolvePageIndex(pages: readonly { id: string }[], pageId: string | undefined, lastIndex: number): number {
   if (pages.length === 0) return 0;
@@ -13,8 +13,8 @@ export function resolvePageIndex(pages: readonly { id: string }[], pageId: strin
 }
 
 /**
- * Indeks akhir halaman yang diseret dari `from` lalu dijatuhkan di celah `gap` (0..n: sebelum baris `gap`).
- * `undefined` = posisi tidak berubah.
+ * Final index of the page dragged from `from` and dropped in gap `gap` (0..n: before row `gap`).
+ * `undefined` = position unchanged.
  */
 export function dropTarget(from: number, gap: number): number | undefined {
   const to = gap > from ? gap - 1 : gap;

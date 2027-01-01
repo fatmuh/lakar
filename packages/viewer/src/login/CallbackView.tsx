@@ -1,12 +1,12 @@
-// Callback OAuth login web (AD-C10): token dari `#token=` (sudah dihapus dari URL oleh `takeHashToken`)
-// dikirim lewat form POST tersembunyi ke `/oauth/login/session` — pengganti script inline ber-nonce.
+// Web login OAuth callback (AD-C10): the token from `#token=` (already removed from the URL by `takeHashToken`)
+// is sent through a hidden POST form to `/oauth/login/session` — replacing an inline nonce script.
 import { useEffect, useRef, type ReactElement } from 'react';
 import { Icon } from '../icons';
 import { SignInShell } from '../signin/SignInShell';
 
 export function CallbackView({ rid, csrf, token, submit }: { rid: string; csrf: string; token: string; submit?: (form: HTMLFormElement) => void }): ReactElement {
   const formRef = useRef<HTMLFormElement>(null);
-  /** Guard submit sekali — StrictMode menjalankan efek mount dua kali di dev. */
+  /** Submit-once guard — StrictMode runs the mount effect twice in dev. */
   const sent = useRef(false);
   useEffect(() => {
     const form = formRef.current;

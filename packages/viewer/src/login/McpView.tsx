@@ -1,7 +1,7 @@
-// Halaman MCP bundle login (amandemen AD-C10 2026-12-31): `https://mcp.<domain>/` dan `GET /mcp` dari browser.
-// URL MCP + Copy, cara pasang per klien bertab (sumber sama dengan "Connect to AI" viewer: `connectClients()`),
-// catatan personal access token di tab Other, tombol Open Lakar ke `appUrl`. Tab (bukan daftar) supaya enam klien
-// muat di kolom kiri tanpa scroll. Tanpa fetch/EventSource; semua link dari builder `connectLinks.ts`.
+// MCP page of the login bundle (amendment AD-C10 2026-12-31): `https://mcp.<domain>/` and `GET /mcp` from a browser.
+// MCP URL + Copy, tabbed install instructions per client (same source as the viewer's "Connect to AI": `connectClients()`),
+// a personal access token note in the Other tab, and an Open Lakar button to `appUrl`. Tabs (not a list) so six clients
+// fit in the left column without scrolling. No fetch/EventSource; all links come from the `connectLinks.ts` builders.
 import { useRef, useState, type KeyboardEvent, type ReactElement } from 'react';
 import { Command, HarnessLogoTile, InstallLink } from '../ConnectClients';
 import { connectClients, type ConnectClient } from '../connectLinks';
@@ -14,7 +14,7 @@ type Tab = { id: ConnectClient['id'] | 'other'; logo: string; title: string; cli
 const tabId = (id: string) => `mcp-tab-${id}`;
 const panelId = (id: string) => `mcp-panel-${id}`;
 
-/** Isi panel satu klien: keterangan, link install (tab baru), perintah + Copy. */
+/** Panel content for one client: description, install link (new tab), command + Copy. */
 function ClientPanel({ client }: { client: ConnectClient }) {
   return (
     <>
@@ -35,7 +35,7 @@ function ClientPanel({ client }: { client: ConnectClient }) {
   );
 }
 
-/** Panel "Other": klien MCP lain + catatan personal access token. */
+/** "Other" panel: other MCP clients + personal access token note. */
 function OtherPanel() {
   return (
     <>
@@ -55,7 +55,7 @@ export function McpView({ mcp }: { mcp: NonNullable<LoginBootstrap['mcp']> }): R
   const [selected, setSelected] = useState<Tab['id']>('claude');
   const refs = useRef(new Map<string, HTMLButtonElement>());
 
-  // Roving tabindex: panah kiri/kanan (berputar), Home/End memilih dan memfokus tab (aktivasi otomatis).
+  // Roving tabindex: left/right arrows (wrapping), Home/End select and focus a tab (automatic activation).
   const onKeyDown = (e: KeyboardEvent<HTMLButtonElement>, index: number) => {
     // Alt/Meta/Ctrl + panah = pintasan browser (Back/Forward) — jangan ditelan.
     if (e.altKey || e.metaKey || e.ctrlKey) return;
@@ -107,7 +107,7 @@ export function McpView({ mcp }: { mcp: NonNullable<LoginBootstrap['mcp']> }): R
             );
           })}
         </div>
-        {/* Panel tanpa konten yang bisa difokus (Other) diberi tabIndex 0 supaya punya titik fokus (pola tabs WAI-ARIA). */}
+        {/* A panel with no focusable content (Other) gets tabIndex 0 so it has a focus point (WAI-ARIA tabs pattern). */}
         {tabs.map((t) => (
           <div key={t.id} role="tabpanel" id={panelId(t.id)} aria-labelledby={tabId(t.id)} className="mcp-panel" data-client={t.id} hidden={t.id !== selected} {...(t.client ? {} : { tabIndex: 0 })}>
             {t.client ? <ClientPanel client={t.client} /> : <OtherPanel />}

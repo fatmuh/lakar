@@ -1,10 +1,10 @@
-// Host viewer: sumber `fetch` dan `EventSource` yang dipakai api.ts/activity.ts. Default (aplikasi desktop dan
-// `/app/` di lakard) = global browser yang bicara ke daemon. Web client `app.lakar.dev` (packages/web) memasang
-// host `web` SEBELUM modul viewer lain dipakai: route `/viewer/*` dijawab backend in-browser (replika room lewat
-// WebSocket ke sync server), bukan daemon. Viewer tidak bergantung pada core/exec — backend itu tinggal di
-// packages/web, viewer hanya melihat seam ini.
+// Viewer host: the source of `fetch` and `EventSource` used by api.ts/activity.ts. Default (desktop app and
+// `/app/` on lakard) = browser globals talking to the daemon. The `app.lakar.dev` web client (packages/web) installs the
+// `web` host BEFORE other viewer modules are used: `/viewer/*` routes are answered by an in-browser backend (room replica over
+// WebSocket to the sync server), not the daemon. The viewer does not depend on core/exec — that backend lives in
+// packages/web, the viewer only sees this seam.
 
-/** EventSource minimal yang dipakai `connectActivity` (activity.ts). */
+/** Minimal EventSource used by `connectActivity` (activity.ts). */
 export type HostEventSource = {
   onopen: ((ev: unknown) => void) | null;
   onerror: ((ev: unknown) => void) | null;
@@ -13,18 +13,18 @@ export type HostEventSource = {
 };
 
 export type ViewerHost = {
-  /** `daemon` = lakard lokal (desktop/`/app/`); `web` = web client tanpa daemon (fitur khusus-daemon disembunyikan). */
+  /** `daemon` = local lakard (desktop/`/app/`); `web` = web client without a daemon (daemon-only features are hidden). */
   kind: 'daemon' | 'web';
   fetch: (input: string, init?: RequestInit) => Promise<Response>;
   /** Konstruktor stream `/viewer/events`; undefined → `globalThis.EventSource`. */
   EventSource?: new (url: string) => HostEventSource;
-  /** Prefiks URL gambar dokumen (`<assetBase><sha256>`); undefined → `/assets/` milik daemon. */
+  /** URL prefix of document images (`<assetBase><sha256>`); undefined → the daemon's `/assets/`. */
   assetBase?: string;
-  /** URL pratinjau ikon pemilih ikon; undefined → `/viewer/icons/:lib/:icon` milik daemon. */
+  /** Icon picker preview URL; undefined → the daemon's `/viewer/icons/:lib/:icon`. */
   iconPreviewUrl?: (lib: string, icon: string) => string;
   /**
-   * Halaman kosong untuk iframe prototype kode bila CSP aplikasi melarang skrip inline (diwarisi `srcdoc`); isinya
-   * dikirim lewat postMessage `{lakarHtml}`. undefined → `srcdoc`.
+   * Empty page for the code prototype iframe when the app CSP forbids inline scripts (inherited by `srcdoc`); its content
+   * is sent through postMessage `{lakarHtml}`. undefined → `srcdoc`.
    */
   prototypeFrameUrl?: string;
 };
@@ -35,10 +35,10 @@ let host: ViewerHost = daemonHost;
 /** Host aktif. */
 export const viewerHost = (): ViewerHost => host;
 
-/** true bila viewer berjalan sebagai web client (`app.lakar.dev`) tanpa lakard. */
+/** true when the viewer runs as the web client (`app.lakar.dev`) without lakard. */
 export const isWebHost = (): boolean => host.kind === 'web';
 
-/** Pasang host (web client memanggilnya sekali sebelum render). `undefined` → kembali ke daemon (tes). */
+/** Install the host (the web client calls it once before render). `undefined` → back to the daemon (tests). */
 export function installViewerHost(next: ViewerHost | undefined): void {
   host = next ?? daemonHost;
 }
