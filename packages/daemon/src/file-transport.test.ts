@@ -10,7 +10,7 @@ import type { IconCatalogPort } from '@lakar/ports';
 import type { IconGlyph } from '@lakar/schema';
 import { FileTransport } from './file-transport.js';
 
-const DESC = 'langkah uji transport file';
+const DESC = 'file transport test step';
 
 /** Fake icon catalog: canonical passes everything, search has one result, no data files. */
 const fakeIcons: IconCatalogPort<string, IconGlyph> = {
@@ -52,9 +52,9 @@ describe('FileTransport: start', () => {
     expect(() => new FileTransport(f)).toThrow(/\.lakar\.json/);
   });
 
-  it('JSON rusak → error start', async () => {
+  it('broken JSON → error start', async () => {
     const dir = await mkdtemp(join(root, 'ft-badjson-'));
-    const f = join(dir, 'rusak.lakar.json');
+    const f = join(dir, 'broken.lakar.json');
     await writeFile(f, '{not-json', 'utf8');
     expect(() => new FileTransport(f)).toThrow(/is not valid JSON/);
   });
@@ -153,7 +153,7 @@ describe('FileTransport: execute writes the file', () => {
     const t = transport(file);
     const r = await t.call<{ rev: number; dryRun: boolean; changes: { counts: { added: number } } }>('/execute', {
       code: `add(null,{type:'board',name:'B',x:0,y:0,width:10,height:10,screen:'app'})`,
-      description: 'pratinjau board kering uji',
+      description: 'dry run test preview',
       dryRun: true,
     });
     expect(r.ok).toBe(true);
@@ -231,8 +231,8 @@ describe('FileTransport: reading the document', () => {
     const f = await fixture(slug);
     const t = transport(f.file);
     const r = await t.call<{ created: { id: string }[] }>('/execute', {
-      code: `const b=add(null,{type:'board',name:'Hero',x:0,y:0,width:390,height:844,screen:'mobile'}); add(b,{type:'text',name:'Judul',content:'Halo',size:24,position:'absolute',x:20,y:20})`,
-      description: 'board hero berisi judul',
+      code: `const b=add(null,{type:'board',name:'Hero',x:0,y:0,width:390,height:844,screen:'mobile'}); add(b,{type:'text',name:'Title',content:'Hello',size:24,position:'absolute',x:20,y:20})`,
+      description: 'hero board with a title',
     });
     expect(r.ok).toBe(true);
     if (!r.ok) throw new Error('withBoard: execute failed');
@@ -364,7 +364,7 @@ describe('FileTransport: comments', () => {
     const { file, slug, dir } = await fixture('komen');
     const t = transport(file);
     t.setAgent(() => 'claude-code');
-    const c = await t.call<{ rev: number; thread: { id: string; status: string; messages: { author: { kind: string; name: string } }[] } }>('/comments/create', { text: 'perbesar judul', x: 10, y: 20 });
+    const c = await t.call<{ rev: number; thread: { id: string; status: string; messages: { author: { kind: string; name: string } }[] } }>('/comments/create', { text: 'make the title bigger', x: 10, y: 20 });
     expect(c.ok).toBe(true);
     if (!c.ok) return;
     expect(c.data.rev).toBe(1);
@@ -390,7 +390,7 @@ describe('FileTransport: comments', () => {
 });
 
 describe('FileTransport: undo/redo', () => {
-  it('undo membatalkan execute (rev naik, board hilang); redo mengembalikan', async () => {
+  it('undo reverts the execute (rev goes up, board gone); redo restores it', async () => {
     const { file } = await fixture('undo');
     const t = transport(file);
     await t.call('/execute', { code: `add(null,{type:'board',name:'B1',x:0,y:0,width:10,height:10,screen:'app'})`, description: 'first board for undo' });

@@ -260,7 +260,7 @@ describe('event tool call', () => {
     try {
       expect((await post('/execute', { code: '1', description: 'a b c' }, 'missing')).statusCode).toBe(401);
       expect((await post('/execute', { code: '1', description: 'a b c' })).statusCode).toBe(401);
-      const bad = await app.inject({ method: 'POST', url: '/boards', payload: '{rusak', headers: { 'content-type': 'application/json', 'x-lakar-session': 'x' } });
+      const bad = await app.inject({ method: 'POST', url: '/boards', payload: '{broken', headers: { 'content-type': 'application/json', 'x-lakar-session': 'x' } });
       expect(bad.statusCode).toBe(400);
       expect(calls()).toEqual([]);
     } finally {

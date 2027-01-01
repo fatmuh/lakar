@@ -62,7 +62,7 @@ describe('parseNotes', () => {
     ]);
   });
 
-  it('fallback git log: `- judul (#N)`', () => {
+  it('fallback git log: `- title (#N)`', () => {
     expect(parseNotes('- fix(viewer): keep emoji (#108)\n- feat: presets\n- ci: x')).toEqual([
       { badge: 'new', text: 'Presets' },
       { badge: 'fixed', text: 'Keep emoji', pr: 108, url: 'https://github.com/fatmuh/lakar/pull/108' },

@@ -130,10 +130,10 @@ describe('POST /pages/switch', () => {
     const t = await setup();
     try {
       const slug = await t.create('Delete');
-      const added = (await t.post(`/viewer/docs/${slug}/pages`, { name: 'Kedua' })).json().data;
+      const added = (await t.post(`/viewer/docs/${slug}/pages`, { name: 'Second' })).json().data;
       const s = await t.session();
       await t.open(s, slug);
-      await t.post('/pages/switch', { page: 'Kedua' }, s);
+      await t.post('/pages/switch', { page: 'Second' }, s);
       const d = await t.del(`/viewer/docs/${slug}/pages/${added.pageId}`);
       expect(d.statusCode).toBe(200);
 
@@ -154,10 +154,10 @@ describe('POST /pages/switch', () => {
     try {
       const a = await t.create('One');
       const b = await t.create('Two');
-      await t.post(`/viewer/docs/${a}/pages`, { name: 'Kedua' });
+      await t.post(`/viewer/docs/${a}/pages`, { name: 'Second' });
       const s = await t.session();
       await t.open(s, a);
-      await t.post('/pages/switch', { page: 'Kedua' }, s);
+      await t.post('/pages/switch', { page: 'Second' }, s);
       await t.open(s, b);
       const r = await t.post('/pages', {}, s);
       expect(r.json().data.active.index).toBe(0);
@@ -268,11 +268,11 @@ describe('commentCount in /pages/tree and /inspect', () => {
       const s = await t.session();
       await t.open(s, slug);
       const ex = await t.post('/execute', {
-        code: "const b = children(null)[0].id; const j = add(b, {type:'text', name:'Judul', content:'Halo', size:24}); [b, j]",
+        code: "const b = children(null)[0].id; const j = add(b, {type:'text', name:'Title', content:'Hello', size:24}); [b, j]",
         description: 'text for comments',
       }, s);
       expect(ex.statusCode, ex.body).toBe(200);
-      const [board, judul] = ex.json().data.value as [string, string];
+      const [board, titleId] = ex.json().data.value as [string, string];
       const thread = async (nodeId: string) => {
         const r = await t.post('/comments/create', { text: 'check this', nodeId }, s);
         expect(r.statusCode, r.body).toBe(200);
@@ -281,21 +281,21 @@ describe('commentCount in /pages/tree and /inspect', () => {
       // No threads: no commentCount (old shape).
       const before = (await t.post('/pages/tree', {}, s)).json().data;
       expect(JSON.stringify(before)).not.toContain('commentCount');
-      const t1 = await thread(judul);
-      await thread(judul);
+      const t1 = await thread(titleId);
+      await thread(titleId);
       await thread(board);
       // Free pins (no nodeId) are not counted on any node.
       expect((await t.post('/comments/create', { text: 'free', x: 10, y: 10 }, s)).statusCode).toBe(200);
 
       const tree = (await t.post('/pages/tree', {}, s)).json().data;
       expect(tree.children[0]).toMatchObject({ id: board, commentCount: 1 });
-      expect(tree.children[0].children[0]).toMatchObject({ id: judul, commentCount: 2 });
+      expect(tree.children[0].children[0]).toMatchObject({ id: titleId, commentCount: 2 });
       const ins = (await t.post('/inspect', { id: board }, s)).json().data;
       expect(ins.node.commentCount).toBe(1);
-      expect(ins.node.children[0]).toMatchObject({ id: judul, commentCount: 2 });
+      expect(ins.node.children[0]).toMatchObject({ id: titleId, commentCount: 2 });
 
       expect((await t.post('/comments/resolve', { threadId: t1 }, s)).statusCode).toBe(200);
-      const after = (await t.post('/inspect', { id: judul }, s)).json().data;
+      const after = (await t.post('/inspect', { id: titleId }, s)).json().data;
       expect(after.node.commentCount).toBe(1);
     } finally {
       await t.app.close();
@@ -318,7 +318,7 @@ describe('execute on the session\'s active page', () => {
       }, s);
       expect(ex1.statusCode, ex1.body).toBe(200);
 
-      const created = await t.post('/pages/create', { name: 'Kedua' }, s);
+      const created = await t.post('/pages/create', { name: 'Second' }, s);
       expect(created.statusCode).toBe(200);
       const ex2 = await t.post('/execute', {
         code: "const p = place(100, 100); const id = add(null, {type:'board', name:'P2', x:p.x, y:p.y, width:100, height:100, screen:'app'}); [p, children(null).map((n) => n.name)];",

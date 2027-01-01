@@ -27,12 +27,12 @@ const stored = LakarDocument.parse({
             {
               type: 'frame',
               id: 'Mst00001',
-              name: 'Kartu',
+              name: 'Card',
               layout: 'column',
               component: { props: [], slots: [] },
               children: [{ type: 'text', id: 'Txt00001', name: 'Text', content: 'Hello', size: 14, color: '#101828' }],
             },
-            { type: 'instance', id: 'Ins00001', name: 'Kartu / A', componentId: 'Mst00001', overrides: { Gone0001: { content: 'x' } } },
+            { type: 'instance', id: 'Ins00001', name: 'Card / A', componentId: 'Mst00001', overrides: { Gone0001: { content: 'x' } } },
           ],
         },
       ],
@@ -64,7 +64,7 @@ describe('runCheck', () => {
     } as unknown as RenderPort<ResolvedDocument>;
     const ran = await runCheck(render, resolveDocument(stored), ['Brd00001']);
     expect(seen).toEqual(['Brd00001']);
-    expect(ran.findings.filter((f) => f.rule === 'LC-32')).toEqual([expect.objectContaining({ level: 'warning', nodeId: 'Ins00001', nodeName: 'Kartu / A' })]);
+    expect(ran.findings.filter((f) => f.rule === 'LC-32')).toEqual([expect.objectContaining({ level: 'warning', nodeId: 'Ins00001', nodeName: 'Card / A' })]);
     expect(ran.boards[0]!.summary.gate).toBe(0);
   });
 });

@@ -79,7 +79,7 @@ describe.skipIf(!browserInstalled)('stock photos: execute → import → offline
     const code = [
       "const b = add(null, {type:'board', name:'Photo', x:0, y:0, width:390, height:844, screen:'mobile'});",
       `const p = photo('unsplash:${UNSPLASH.a}');`,
-      "const k = add(b, {type:'frame', name:'Kartu', layout:'column', gap:8, padding:16, width:'fill'});",
+      "const k = add(b, {type:'frame', name:'Card', layout:'column', gap:8, padding:16, width:'fill'});",
       "add(k, {type:'rect', name:'Image / Kamar', width:200, height:120, fills:[{type:'image', assetId:p.assetId, fit:'cover'}]});",
       "add(k, {type:'text', name:'Kredit', content:p.credit, size:12, lineHeight:16});",
       'p',

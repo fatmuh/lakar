@@ -198,9 +198,9 @@ describe('JSONC: comments and other keys intact', () => {
   it('legacy claude-code: mcpServers not an object → failed (used to be silently overwritten)', async () => {
     const t = await setup('linux');
     const file = join(t.home, '.claude.json');
-    await writeFile(file, '{"mcpServers":"rusak"}');
+    await writeFile(file, '{"mcpServers":"broken"}');
     expect((await t.act('claude-code', 'install')).json().data).toMatchObject({ state: 'failed' });
-    expect(await readFile(file, 'utf8')).toBe('{"mcpServers":"rusak"}');
+    expect(await readFile(file, 'utf8')).toBe('{"mcpServers":"broken"}');
     await t.app.close();
   });
 

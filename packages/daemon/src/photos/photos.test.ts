@@ -142,11 +142,11 @@ describe('SafeNet', () => {
   it('timeout → NetError timeout retryable; message without query', async () => {
     fake.mode.pexels = 'hang';
     const net = new SafeNet(fake.netOptions());
-    const e = await net.fetch('https://api.pexels.com/v1/search?query=rahasia', { kind: 'api', maxBytes: 1024, timeoutMs: 200 }).catch((x: unknown) => x);
+    const e = await net.fetch('https://api.pexels.com/v1/search?query=secretive', { kind: 'api', maxBytes: 1024, timeoutMs: 200 }).catch((x: unknown) => x);
     expect(e).toBeInstanceOf(NetError);
     expect((e as NetError).kind).toBe('timeout');
     expect((e as NetError).retryable).toBe(true);
-    expect((e as NetError).message).not.toContain('rahasia');
+    expect((e as NetError).message).not.toContain('secretive');
   });
 
   it('private IP at connect → blocked (custom lookup), no request to the server', async () => {
@@ -239,7 +239,7 @@ describe('PhotoService.search', () => {
     expect(fake.requests.filter((x) => x.host === 'api.unsplash.com')).toEqual([]);
     const files = await filesUnder(join(dir, 'cache', 'photo-search'));
     expect(files).toHaveLength(1);
-    for (const f of files) await writeFile(f, '{rusak');
+    for (const f of files) await writeFile(f, '{broken');
     const { svc: third } = await service('ok', dir);
     await third.search({ query: 'chef portrait', limit: 3, preview: false });
     expect(fake.requests.filter((x) => x.host === 'api.unsplash.com')).toHaveLength(1);

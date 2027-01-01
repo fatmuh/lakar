@@ -777,7 +777,7 @@ describe('change events for syncing between windows', () => {
   });
 });
 
-describe('POST /viewer/docs/:slug/export-file (seksi Export tab Design)', () => {
+describe('POST /viewer/docs/:slug/export-file (Export section of the Design tab)', () => {
   const pngOf = (width: number, height: number): Uint8Array => {
     const b = Buffer.alloc(33);
     Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]).copy(b, 0);
@@ -940,7 +940,7 @@ describe('POST /viewer/docs/:slug/export-download (unduhan browser, spec-viewer-
       freeFrame = tx.add(null, { type: 'frame', name: 'Free Frame', position: 'absolute', x: 1700, y: 0, width: 200, height: 150 });
       freeInside = tx.add(freeFrame, { type: 'rect', name: 'Inside', position: 'absolute', x: 10, y: 10, width: 50, height: 40 });
       freePath = tx.add(null, { type: 'path', name: 'Free Path', position: 'absolute', x: 2000, y: 0, width: 24, height: 24, d: 'M0 0h24v24z', viewBox: [0, 0, 24, 24], fills: [{ type: 'solid', color: '#000000' }] });
-      tx.add(b, { type: 'text', name: 'Label', position: 'absolute', x: 0, y: 0, width: 50, height: 12, content: 'halo', size: 12 });
+      tx.add(b, { type: 'text', name: 'Label', position: 'absolute', x: 0, y: 0, width: 50, height: 12, content: 'hello', size: 12 });
     });
     await mkdir(join(dataDir, 'docs'), { recursive: true });
     await writeFile(join(dataDir, 'docs', 'my-landing.lakar.json'), JSON.stringify(committed.doc));
