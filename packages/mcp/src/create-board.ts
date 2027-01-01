@@ -1,7 +1,7 @@
-// Tool `create_board` (spec-fast-first-paint): board `[WIP]` + kerangka `[Skeleton] …` dari daftar nama seksi, tanpa
-// perlu membaca skill. Agen memanggilnya di giliran pertama, jadi canvas terisi sebelum ia membaca panduan dan
-// menyusun rencana (terukur 50-an detik kanvas kosong tanpa ini). Semua tulis lewat `/execute` (op core), sehingga
-// riwayat, undo, check, dan event viewer sama dengan execute biasa, termasuk di mode file dan server sync.
+// `create_board` tool (spec-fast-first-paint): a `[WIP]` board + `[Skeleton] …` placeholders from a list of section names,
+// without reading any skill. The agent calls it in its first turn, so the canvas fills before it reads the guides and
+// makes a plan (about 50 seconds of empty canvas without it, measured). Everything is written through `/execute` (core
+// ops), so history, undo, check and viewer events match a normal execute, also in file mode and on the sync server.
 import type { CallToolResult, McpServer } from '@modelcontextprotocol/server';
 import { z } from 'zod';
 import type { ApiResult } from '@lakar/schema';
@@ -48,24 +48,24 @@ export const CREATE_BOARD_DESCRIPTION =
 
 type Section = { key: string; name: string; height: number; zone: 'flow' | 'sidebar' | 'bottom' };
 
-/** Perkiraan tinggi kerangka dari nama area (Indonesia/Inggris); hanya kesan awal, dilepas `Build`. */
+/** Estimated skeleton height from the area name (English/Indonesian); only a first impression, dropped by `Build`. */
 const HEIGHTS: Record<BoardKind, { rules: readonly [RegExp, number][]; other: number }> = {
   landing: {
-    rules: [[/nav|header|menu/i, 72], [/hero/i, 720], [/foot/i, 320], [/logo|klien|client|partner/i, 160], [/cta|penutup|ajakan/i, 360]],
+    rules: [[/nav|header|menu/i, 72], [/hero/i, 720], [/foot/i, 320], [/logo|klien|client|partner/i, 160], [/cta|closing|penutup|ajakan/i, 360]],
     other: 560,
   },
-  app: { rules: [[/header|top ?bar|toolbar|judul/i, 56], [/kpi|stat|ringkas|metri[ck]/i, 140]], other: 280 },
+  app: { rules: [[/header|top ?bar|toolbar|title|judul/i, 56], [/kpi|stat|summary|ringkas|metri[ck]/i, 140]], other: 280 },
   mobile: {
-    rules: [[/status ?bar/i, 54], [/header|sapaan|greeting|judul|cari|search/i, 56], [/filter|chip|kategori|categor/i, 48], [/daftar|list|riwayat|history|menu|pesanan/i, 280]],
+    rules: [[/status ?bar/i, 54], [/header|sapaan|greeting|title|judul|cari|search/i, 56], [/filter|chip|kategori|categor/i, 48], [/daftar|list|riwayat|history|menu|orders|pesanan/i, 280]],
     other: 200,
   },
 };
-const SIDEBAR = /^(side ?bar|navigasi kiri|nav kiri)\b/i;
+const SIDEBAR = /^(side ?bar|left nav(igation)?|navigasi kiri|nav kiri)\b/i;
 const BOTTOM = /^(overlay \/ )?(tab ?bar|bottom|bilah bawah|navigasi bawah|nav bawah)\b/i;
 
 const isStatusBar = (s: { name: string }) => /^status ?bar\b/i.test(s.name);
 
-/** Kunci `keep.s`: camelCase huruf/angka ASCII dari bagian nama sesudah `/` terakhir (`Kartu / Target` → `target`), unik. */
+/** `keep.s` key: camelCase ASCII letters/digits of the name after the last `/` (`Card / Goal` → `goal`), unique. */
 function keysOf(names: readonly string[]): string[] {
   const used = new Set<string>();
   return names.map((name, i) => {
@@ -81,7 +81,7 @@ function keysOf(names: readonly string[]): string[] {
 
 export function planSections({ kind, sections }: Pick<CreateBoardArgs, 'kind' | 'sections'>): Section[] {
   const items: { name: string; height?: number | undefined }[] = sections.map((s) => (typeof s === 'string' ? { name: s } : s));
-  // Setiap layar mobile punya status bar di luar wadah ber-padding; agen sering lupa menyebutnya.
+  // Every mobile screen has a status bar outside the padded wrapper; agents often forget to list it.
   if (kind === 'mobile' && !items.some(isStatusBar)) items.unshift({ name: 'Status bar' });
   const keys = keysOf(items.map((s) => s.name));
   const { rules, other } = HEIGHTS[kind];
@@ -95,10 +95,10 @@ const MOBILE_MIN = 844;
 const MOBILE_GAP = 24;
 const sum = (list: readonly Section[]) => list.reduce((a, s) => a + s.height, 0);
 
-/** Kerangka mobile direntang rata supaya layar pertama penuh. Status bar dan bilah bawah tetap. */
+/** Mobile skeletons are stretched evenly so the first screen is full. The status bar and bottom bar keep their size. */
 function stretchMobile(list: Section[], min: number): Section[] {
   const body = list.filter((s) => s.zone === 'flow' && !isStatusBar(s));
-  // Padding `Konten`: 8 atas, 24 bawah.
+  // `Content` padding: 8 top, 24 bottom.
   const total = sum(list) + 8 + 24 + MOBILE_GAP * Math.max(0, body.length - 1);
   const big = body.filter((s) => s.height >= 120);
   const grow = big.length ? big : body;
@@ -107,7 +107,7 @@ function stretchMobile(list: Section[], min: number): Section[] {
   return list.map((s) => (grow.includes(s) ? { ...s, height: s.height + extra } : s));
 }
 
-/** Board bertinggi tetap: perkiraan diperkecil sebanding sampai muat di `room`; area terakhir mengisi sisanya. */
+/** Fixed-height boards: estimates shrink in proportion until they fit in `room`; the last area fills the rest. */
 function fitFixed(flow: Section[], room: number): Section[] {
   const last = flow.length - 1;
   const want = flow.map((s, i) => (i === last && i > 0 ? Math.min(s.height, 120) : s.height));
@@ -115,27 +115,27 @@ function fitFixed(flow: Section[], room: number): Section[] {
   return flow.map((s, i) => ({ ...s, height: Math.max(1, Math.floor(want[i]! * scale)) }));
 }
 
-/** Lebar board dengan kolom kiri penuh (248); lebih sempit (tablet tegak) memakai rel ikon. */
+/** Board width that gets a full left column (248); narrower ones (upright tablet) use an icon rail. */
 const WIDE_APP = 1000;
 
-/** Snippet `/execute` untuk `create_board`; `selected` = alamat node terpilih di viewer. */
+/** The `/execute` snippet for `create_board`; `selected` = addresses of the nodes selected in the viewer. */
 export function createBoardCode(args: CreateBoardArgs, selected: readonly string[] = []): string {
   const { kind, name, background = '#FFFFFF' } = args;
   const js = JSON.stringify;
   const width = args.width ?? (kind === 'mobile' ? 390 : 1440);
-  // Mobile selalu tumbuh mengikuti isi; tingginya dikunci agen di execute terakhir.
+  // Mobile always grows with its content; the agent locks the height in its last execute.
   const height = kind === 'mobile' ? 'hug' : (args.height ?? (kind === 'app' ? 900 : 'hug'));
   const plan = planSections(args);
   const list = kind === 'mobile' ? stretchMobile(plan, typeof args.height === 'number' ? args.height : MOBILE_MIN) : plan;
   const pad = width >= WIDE_APP ? 32 : width >= 600 ? 24 : 12;
   const gap = width >= 600 ? 24 : 8;
   const flow = list.filter((x) => x.zone === 'flow');
-  // Tinggi untuk cek tabrakan board yang dipakai ulang (board hug belum terukur).
+  // Height for the collision check of a reused board (hug boards are not measured yet).
   const tall = typeof height === 'number' ? height : sum(list) + gap * list.length + 2 * pad;
-  // Ukuran khusus dicatat sebagai ukuran yang diminta supaya check tidak menilainya dengan ukuran default.
+  // Custom sizes are recorded as the requested size, so check does not compare them with the default.
   const custom = typeof height === 'number' && (args.width !== undefined || args.height !== undefined);
   const skel = (parent: string, s: Section, extra = '') => `s[${js(s.key)}]=Skel(${parent},${js(s.name)},${s.height}${extra});`;
-  /** Area dari atas ke bawah; pada tinggi tetap, area terakhir mengisi sisa. */
+  /** Areas from top to bottom; at a fixed height the last one fills the rest. */
   const stack = (parent: string, room: number) =>
     typeof height === 'number' ? fitFixed(flow, room).map((x, i) => skel(parent, x, i === flow.length - 1 ? `,{height:'fill'}` : '')) : flow.map((x) => skel(parent, x));
   const full = typeof height === 'number' ? `,height:'fill'` : '';
@@ -156,19 +156,19 @@ export function createBoardCode(args: CreateBoardArgs, selected: readonly string
     `const s={};`,
   ];
   if (kind === 'landing') {
-    lines.push(`const page=F(b,'Halaman',{width:'fill'${full}});`, ...stack('page', Number(height)));
+    lines.push(`const page=F(b,'Page',{width:'fill'${full}});`, ...stack('page', Number(height)));
   } else if (kind === 'mobile') {
     lines.push(
       ...flow.filter(isStatusBar).map((x) => skel('b', x)),
-      `const w=F(b,'Konten',{width:'fill',padding:[8,20,24,20],gap:${MOBILE_GAP}});keep.w=w;`,
+      `const w=F(b,'Content',{width:'fill',padding:[8,20,24,20],gap:${MOBILE_GAP}});keep.w=w;`,
       ...flow.filter((x) => !isStatusBar(x)).map((x) => skel('w', x)),
       ...list.filter((x) => x.zone === 'bottom').map((x) => skel('b', x)),
     );
   } else {
     lines.push(
-      `const app=Row(b,'Aplikasi',{width:'fill'${full},align:'stretch'});`,
+      `const app=Row(b,'App',{width:'fill'${full},align:'stretch'});`,
       ...list.filter((x) => x.zone === 'sidebar').map((x) => skel('app', { ...x, height: Math.min(x.height, tall) }, `,{width:${width >= WIDE_APP ? 248 : 72}${full}}`)),
-      `const w=F(app,'Area kerja',{width:'fill'${full},padding:${pad},gap:${gap}});keep.w=w;`,
+      `const w=F(app,'Workspace',{width:'fill'${full},padding:${pad},gap:${gap}});keep.w=w;`,
       ...stack('w', Number(height) - 2 * pad - gap * Math.max(0, flow.length - 1)),
     );
   }
@@ -179,7 +179,7 @@ export function createBoardCode(args: CreateBoardArgs, selected: readonly string
 type ExecuteData = { docId?: string; slug?: string; rev?: number; target?: unknown; value?: { board: string; reused: boolean; sections: Record<string, string> } };
 type SelectionData = { addresses?: string[]; nodes?: { id?: string; name?: string; boardId?: string }[] };
 
-/** Langkah berikut per jenis layar; agen belum membaca skill saat menerima ini. */
+/** Next step per screen type; the agent has not read any skill when it gets this. */
 const nextStep = (kind: BoardKind) =>
   `Kerangka sudah terlihat pengguna. Berikutnya: read_skill (paralel), brief pendek, lalu langsung execute blok pertama yang kecil${kind === 'mobile' ? ' (palet + status bar + header)' : kind === 'app' ? ' (palet + sidebar)' : ' (palet + navbar)'}; satu blok per execute.`;
 
@@ -211,7 +211,7 @@ export function registerCreateBoardTool(
           if (!opened.ok) return fail(opened);
         }
         const run = async () => {
-          // Seleksi hanya petunjuk (board kosong terpilih dipakai ulang): gagal atau tidak didukung → diabaikan.
+          // The selection is only a hint (an empty selected board is reused): failed or unsupported → ignored.
           const sel = await client.call<SelectionData>('/viewer/selection', {});
           const selection = sel.ok ? sel.data : undefined;
           const result = await client.call<ExecuteData>('/execute', {

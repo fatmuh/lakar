@@ -1999,6 +1999,8 @@ const SQUARE_CONTROLS = ['IconButton /', 'Checkbox /', 'Radio /'];
 /** Komponen interaktif yang dinilai target sentuhnya (LC-10). */
 const TOUCH_COMPONENTS = ['Button /', 'IconButton /', 'Tab /', 'Input /', 'Radio /', 'Checkbox /', 'Stepper /', 'Link /'];
 const namedAny = (n: { name: string }, prefixes: readonly string[]): boolean => prefixes.some((p) => named(n, p));
+/** Key number layer names: `KPI / Value`, and the Indonesian name that older boards use. */
+const KPI_VALUE_NAMES = ['KPI / Value', 'KPI / Nilai'];
 const ancestorFrames = (ctx: BoardContext, n: ChildNode): FrameNode[] => ancestors(ctx, n).filter((a): a is FrameNode => a.type === 'frame');
 const visibleTexts = (ctx: BoardContext): TextNode[] => texts(ctx).filter((t) => nonEmpty(t) && visibleRect(ctx, t) !== undefined);
 
@@ -2129,7 +2131,7 @@ export function lc08(ctx: BoardContext): Finding[] {
     if (t.size < MIN_TEXT_SIZE) continue;
     const lh = t.lineHeight ?? ctx.textMeasure.get(t.id)?.lineHeight;
     const triple = `${num(t.size)}/${lh === undefined ? '?' : num(lh)}`;
-    const kpi = named(t, 'KPI / Nilai');
+    const kpi = namedAny(t, KPI_VALUE_NAMES);
     if (named(t, 'Display /')) {
       if (!SCALE_SIZES.has(t.size) && !DISPLAY_SIZES.includes(t.size)) {
         const to = nearestOf([...SCALE_SIZES, ...DISPLAY_SIZES], t.size);
@@ -2144,7 +2146,7 @@ export function lc08(ctx: BoardContext): Finding[] {
       const want = t.size * KPI_LINE_HEIGHT_RATIO;
       if (lh !== undefined && !fits(want) && !tokens.some(fits)) {
         out.push(
-          finding('LC-08', levelOf('LC-08'), t, `${triple} (KPI ${[num(want), ...tokens.map(num)].map((x) => `${num(t.size)}/${x}`).join(' atau ')})`, `KPI / Nilai: line-height = size × ${KPI_LINE_HEIGHT_RATIO} atau token skala`, {
+          finding('LC-08', levelOf('LC-08'), t, `${triple} (KPI ${[num(want), ...tokens.map(num)].map((x) => `${num(t.size)}/${x}`).join(' atau ')})`, `KPI / Value: line-height = size × ${KPI_LINE_HEIGHT_RATIO} atau token skala`, {
             suggestions: [patchFix(`Line height ${num(Math.round(want))}`, t.id, { lineHeight: Math.round(want) })],
           }),
         );
@@ -2153,7 +2155,7 @@ export function lc08(ctx: BoardContext): Finding[] {
     }
     if (!SCALE_SIZES.has(t.size)) {
       const to = nearestOf(kpi ? KPI_SIZES : SCALE_SIZES, t.size);
-      out.push(finding('LC-08', levelOf('LC-08'), t, `${triple} di luar skala`, kpi ? `KPI / Nilai: ${KPI_SIZES.join('/')} atau skala tipe` : expected, { suggestions: [sizeFix(t, to)] }));
+      out.push(finding('LC-08', levelOf('LC-08'), t, `${triple} di luar skala`, kpi ? `KPI / Value: ${KPI_SIZES.join('/')} atau skala tipe` : expected, { suggestions: [sizeFix(t, to)] }));
       continue;
     }
     if (lh !== undefined && !tokens.some(fits)) {
@@ -2220,9 +2222,11 @@ export function lc10(ctx: BoardContext): Finding[] {
 /** Kemiripan multiset (Jaccard Σmin/Σmax) minimum antarseksi, dan jumlah node terlihat minimum per seksi. */
 export const SECTION_SIMILARITY_MIN = 0.9;
 export const SECTION_MIN_NODES = 6;
+/** Section layer names: `Section /`, and the Indonesian name that older boards use. */
+const SECTION_PREFIXES = ['Section /', 'Seksi /'];
 
 /**
- * Tumpukan utama board tanpa `Seksi /`: turun dari board selama wadah hanya punya satu anak flow terlihat (selain chrome)
+ * Tumpukan utama board tanpa `Section /` (atau `Seksi /`): turun dari board selama wadah hanya punya satu anak flow terlihat (selain chrome)
  * berupa frame. Kandidat seksi = anak flow frame wadah itu yang bukan `layout:'row'` (baris daftar, bukan seksi), hanya
  * bila wadah kolom (board atau `layout:'column'`).
  */
@@ -2267,7 +2271,7 @@ function jaccard(a: ReadonlyMap<string, number>, b: ReadonlyMap<string, number>)
 }
 
 export function lc17(ctx: BoardContext): Finding[] {
-  const named17 = ctx.nodes.filter((n): n is FrameNode => n.type === 'frame' && named(n, 'Seksi /') && visibleRect(ctx, n) !== undefined);
+  const named17 = ctx.nodes.filter((n): n is FrameNode => n.type === 'frame' && namedAny(n, SECTION_PREFIXES) && visibleRect(ctx, n) !== undefined);
   const secs = (named17.length ? named17 : stackSections(ctx))
     .map((s) => ({ s, bag: sectionBag(ctx, s) }))
     .filter((x) => [...x.bag.values()].reduce((a, b) => a + b, 0) >= SECTION_MIN_NODES);
@@ -2816,10 +2820,11 @@ export function lc21(ctx: BoardContext): Finding[] {
 // LC-22 · jumlah node berkonvensi (info)
 // ---------------------------------------------------------------------------
 
+/** `Ekstra` also counts `Extra /`, the name the skills use now; the reported label stays the same. */
 export const CONVENTIONS = ['Crop', 'Overlay', 'Scroll', 'Ekstra'] as const;
 
 export function lc22(ctx: BoardContext): Finding[] {
-  const counts = CONVENTIONS.map((c) => ctx.nodes.filter((n) => named(n, `${c} /`)).length);
+  const counts = CONVENTIONS.map((c) => ctx.nodes.filter((n) => named(n, `${c} /`) || (c === 'Ekstra' && named(n, 'Extra /'))).length);
   if (counts.every((k) => k === 0)) return [];
   return [
     finding(

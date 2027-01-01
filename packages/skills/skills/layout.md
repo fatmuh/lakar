@@ -1,31 +1,31 @@
 # Lakar: layout
 
-Struktur, jarak, dan geometri semua jenis layar. Terapkan di execute pertama; warning spacing sisa ikut execute perbaikan.
+Structure, spacing and geometry for all screen types. Apply in the first execute; leftover spacing warnings go in the fixing one.
 
-## Geometri
+## Geometry
 
-Hitung sekali sebelum menaruh deret lebar tetap: sisa = lebar isi − padding − gap × (n − 1); tidak muat → kurangi kolom atau jadikan `width:'fill'` (visual samping: `width:'fill'` + `maxWidth`), dan isi lebar tetap di kartu (bar, grafik, mockup, deret chip) ≤ lebar isi kartu, sisanya `width:'fill'`.
+Before placing a fixed-width row, calculate once: remainder = content width − padding − gap × (n − 1); too little → fewer columns or `width:'fill'` (side visual: `width:'fill'` + `maxWidth`). Fixed-width content in a card (bar, chart, mockup, row of chips) ≤ the card's content width, the rest `width:'fill'`.
 
 ## Proximity
 
-| Relasi | Landing | Web app | Mobile |
+| Relation | Landing | Web app | Mobile |
 |---|---|---|---|
-| Ikon ↔ teks, label ↔ nilai | 4–8 | 4–8 | 4–8 |
-| Item dalam grup (baris list, field) | 12–16 | 12–16 | 12–16 |
-| Antar-grup / antar-kartu | 24 | 16–24 | 12–16 |
-| Judul seksi ↔ isi | 32–48 | 16–24 | 12–16 |
-| Antar-seksi | 96–128 | 24–32 | 24–32 |
+| Icon ↔ text, label ↔ value | 4–8 | 4–8 | 4–8 |
+| Items in a group (list rows, fields) | 12–16 | 12–16 | 12–16 |
+| Between groups / cards | 24 | 16–24 | 12–16 |
+| Section title ↔ content | 32–48 | 16–24 | 12–16 |
+| Between sections | 96–128 | 24–32 | 24–32 |
 
-Judul + isinya satu frame kelompok; kolom bergap seragam berisi kartu, judul, dan daftar = belum dikelompokkan. Kontrol rapat, konten lega.
+A title + its content form one group frame; an evenly spaced column of cards, titles and lists = not grouped yet. Tight controls, roomy content.
 
-## Struktur
+## Structure
 
-- Row teks + badge/ikon/tombol: kolom teks `width:'fill'` (teks panjang di dalamnya juga `width:'fill'`), sisanya hug atau tetap.
-- Satu tepi kiri bersama per permukaan. Padding simetris, bawah = atas (kecuali inset home indicator 34); tombol berikon: sisi ikon 2 lebih kecil. Inset teks di wadah ber-cat ≥ 8 (kartu 12–24, pill 6).
-- Menumpuk hanya di `Overlay /`. Kartu berteks tinggi `hug`; sederet kartu satu tinggi (`align:'stretch'`); lebar isi bar = persen × lebar induk.
-- `space-between`/anak `fill` membagi sisa ruang; wadah hug tanpa sisa → beri ukuran. Rantai `fill`: tiap wadah perantara juga `fill`.
-- Ukuran meleset → perbaiki sizing wadah penyebab; jangan tinggi tebakan, `clip`, atau saudara absolut manual.
+- Row of text + badge/icon/button: the text column is `width:'fill'` (long text inside it too), the rest hug or fixed.
+- One shared left edge per surface. Symmetric padding, bottom = top (except the 34 home indicator inset); button with an icon: 2 less on the icon side. Text inset in a painted container ≥ 8 (card 12–24, pill 6).
+- Overlap only in `Overlay /`. Cards with text have height `hug`; cards in a row share one height (`align:'stretch'`); bar fill width = percent × parent width.
+- `space-between`/a `fill` child divides leftover space; a hug container has none → set a size. `fill` chain: every container in between is `fill` too.
+- Wrong size → fix the sizing of the container that causes it; no guessed heights, `clip` or manual absolute siblings.
 
 ## Radius
 
-Maks tiga nilai per board (pill/lingkaran bebas). Anak ber-cat di sudut padding: dalam = luar − padding, min 6 (20 − 12 → 8); tidak cukup → anak tanpa radius atau tanpa cat.
+Max three values per board (pills/circles free). Painted child in a padded corner: inner = outer − padding, min 6 (20 − 12 → 8); not enough → no radius or no paint on the child.

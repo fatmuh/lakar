@@ -1,27 +1,27 @@
 # Lakar: export-code
 
-Implementasikan desain sebagai kode (design → code). Baca bila pengguna meminta membangun web/aplikasi/proyek dari desain Lakar ("buatkan Next.js dari board ini", "implementasikan ke aplikasi Flutter", "convert design to code") atau mengekspor token saja. Jangan transkripsi manual dari `inspect` — `export_code` adalah generator deterministik yang berkasnya 1:1 dengan desain (layout, token, komponen), identik dengan dialog Export code di viewer.
+Implement a design as code (design → code). Read this when the user wants a website/app/project built from a Lakar design ("build a Next.js page from this board", "implement this in a Flutter app", "convert design to code") or only wants tokens exported. Don't transcribe by hand from `inspect` — `export_code` is a deterministic generator whose files match the design 1:1 (layout, tokens, components), identical to the viewer's Export code dialog.
 
 ## Pipeline
 
-1. **Survei** — `open_doc {slug?}` (kosong = dokumen terbuka di aplikasi), lalu `get_page_tree` + `list_boards` untuk peta halaman dan board. `inspect {id}` hanya untuk memilih target export. Perlu laporan tokenisasi dulu (warna tak terikat, tipografi di luar skala, struktur berulang) → `analyze_colors` / `analyze_typography` / `analyze_clusters`.
-2. **Petakan target** — pilih `id` per board (atau subtree komponen untuk satu komponen saja). Generator mendecompose otomatis: master → `components/<Nama>.tsx` dengan props bertipe, instance → pemakaiannya, `tag` node → elemen semantik (`button`, `nav`, `h1`…).
-3. **Token** — ikut otomatis dalam setiap export React: `tokens.css` (variabel + mode `[data-theme="dark"]`) dan `theme.css` (`@theme inline` Tailwind v4). Token saja tanpa UI → `export_code {target:'dtcg'}` → `tokens.json` W3C.
-4. **Generate** — `export_code {id, target:'react-tailwind'}` per target. Opsi: `components:false` (semua inline), `tokens:false`, `typescript:false` (`.jsx`), `target:'react-css'` (CSS Modules, tanpa Tailwind). Selalu baca `warnings` di respons.
-5. **Verifikasi & iterasi** — `screenshot {boardId}` lalu bandingkan dengan render halaman hasil. Desain berubah (rev naik, cek `list_documents`) → `visual_diff` untuk memastikan area yang berubah, lalu re-export `id` yang sama dan timpa berkasnya. File hasil export regeneratif: jangan diedit tangan.
+1. **Survey** — `open_doc {slug?}` (empty = the document open in the app), then `get_page_tree` + `list_boards` for a map of pages and boards. `inspect {id}` only to choose what to export. Need a tokenization report first (unbound colors, type off the scale, repeated structures) → `analyze_colors` / `analyze_typography` / `analyze_clusters`.
+2. **Map targets** — choose an `id` per board (or a component subtree for just one component). The generator decomposes by itself: master → `components/<Name>.tsx` with typed props, instance → its usage, node `tag` → semantic element (`button`, `nav`, `h1`…).
+3. **Tokens** — included in every React export: `tokens.css` (variables + `[data-theme="dark"]` modes) and `theme.css` (Tailwind v4 `@theme inline`). Tokens only, no UI → `export_code {target:'dtcg'}` → W3C `tokens.json`.
+4. **Generate** — `export_code {id, target:'react-tailwind'}` per target. Options: `components:false` (all inline), `tokens:false`, `typescript:false` (`.jsx`), `target:'react-css'` (CSS Modules, no Tailwind). Always read `warnings` in the response.
+5. **Verify & iterate** — `screenshot {boardId}` and compare with the rendered page. Design changed (rev went up, see `list_documents`) → `visual_diff` to confirm which area changed, then export the same `id` again and overwrite its files. Exported files are regenerated: never edit them by hand.
 
 ## Scaffold: Next.js + Tailwind v4
 
 ```text
 npx create-next-app@latest my-app --ts --tailwind --app --eslint
-# taruh berkas export: <Board>.tsx + components/*.tsx → src/components/
-#                        tokens.css + theme.css            → src/app/
+# put the exported files: <Board>.tsx + components/*.tsx → src/components/
+#                         tokens.css + theme.css         → src/app/
 ```
 
 ```text
 /* src/app/globals.css */
 @import "tailwindcss";
-@import "./theme.css"; /* mengimpor tokens.css + mendeklarasikan @theme */
+@import "./theme.css"; /* imports tokens.css + declares @theme */
 ```
 
 ```text
@@ -30,23 +30,23 @@ import { PricingCard } from '@/components/PricingCard';
 export default function Page() { return <PricingCard />; }
 ```
 
-## Alternatif target
+## Other targets
 
-- **Vite + Tailwind v4**: `npm create vite@latest my-app -- --template react-ts`, `npm i -D tailwindcss @tailwindcss/vite`, tambahkan plugin `tailwindcss()` di `vite.config.ts`; `src/index.css` berisi dua `@import` yang sama.
-- **Tanpa Tailwind**: `target:'react-css'` → komponen + `*.module.css` + `tokens.css` (impor `tokens.css` di root). Mode gelap dialihkan dengan atribut `data-theme="dark"` pada `<html>`.
+- **Vite + Tailwind v4**: `npm create vite@latest my-app -- --template react-ts`, `npm i -D tailwindcss @tailwindcss/vite`, add the `tailwindcss()` plugin in `vite.config.ts`; `src/index.css` holds the same two `@import` lines.
+- **Without Tailwind**: `target:'react-css'` → components + `*.module.css` + `tokens.css` (import `tokens.css` at the root). Switch dark mode with the `data-theme="dark"` attribute on `<html>`.
 
 ## Scaffold: Flutter
 
-`export_code {id, target:'flutter'}` → `<nama>.dart` (StatelessWidget 1:1 dengan board), `lakar_tokens.dart` (`LakarTokens` per mode + `LakarTheme`; hanya `flutter/widgets.dart`, jadi cocok untuk proyek `material_ui` maupun `flutter/material`), dan `lakar_support.dart` bila dipakai (gradien CSS, constraints `LakarPinned`, frame gulir `LakarScroll`, layout grid `LakarGrid`). Target Flutter stable 3.50+.
+`export_code {id, target:'flutter'}` → `<name>.dart` (a StatelessWidget 1:1 with the board), `lakar_tokens.dart` (`LakarTokens` per mode + `LakarTheme`; only `flutter/widgets.dart`, so it fits both `material_ui` and `flutter/material` projects), and `lakar_support.dart` when used (CSS gradients, `LakarPinned` constraints, `LakarScroll` scroll frames, `LakarGrid` grid layout). Target: Flutter stable 3.50+.
 
 ```text
-flutter pub add flutter_svg            # path & ikon (SvgPicture.string)
-# taruh semua berkas export bersama → lib/lakar/
-# salin <bundle.dir>/fonts dan <bundle.dir>/assets → akar proyek (sejajar pubspec.yaml)
-# gabungkan bundle.pubspec (flutter: fonts/assets) ke pubspec.yaml
+flutter pub add flutter_svg            # paths & icons (SvgPicture.string)
+# put all exported files together → lib/lakar/
+# copy <bundle.dir>/fonts and <bundle.dir>/assets → project root (next to pubspec.yaml)
+# merge bundle.pubspec (flutter: fonts/assets) into pubspec.yaml
 ```
 
-Respons `export_code` flutter memuat `bundle`: font registry yang dipakai teks (TTF, semua mode token) dan gambar yang dirujuk, ditulis daemon ke folder di disk. Tanpa font itu Flutter memakai font sistem dan metrik teks tidak lagi 1:1. Baca warning `font-not-bundled` (keluarga di luar registry), `font-subset-glyphs` (karakter di luar subset latin), dan `asset-missing`.
+The Flutter `export_code` response includes a `bundle`: the registry fonts the text uses (TTF, all token modes) and the referenced images, written by the daemon to a folder on disk. Without those fonts Flutter uses system fonts and text metrics are no longer 1:1. Read the warnings `font-not-bundled` (family outside the registry), `font-subset-glyphs` (characters outside the latin subset) and `asset-missing`.
 
 ```text
 // lib/main.dart
@@ -55,17 +55,17 @@ MaterialApp(
     tokens: MediaQuery.platformBrightnessOf(context) == Brightness.dark ? LakarTokens.dark : LakarTokens.light,
     child: child!,
   ),
-  home: const Scaffold(body: Beranda()),
+  home: const Scaffold(body: Home()),
 );
 ```
 
-- Board bermode non-default memasang mode itu sendiri (`LakarTheme`); widget lain membaca `LakarTokens.of(context)` (tanpa `LakarTheme` → mode default).
-- Teks hasil export memutus gaya teks leluhur (`DefaultTextStyle` netral di akar), jadi tema Material aplikasi tidak mengubah metrik teks.
-- Teks ber-lineHeight dengan font registry dibungkus `Transform.translate` kecil (paint saja) agar baseline-nya sama dengan render Chromium yang membulatkan metrik font; jangan dihapus.
-- Master → `components/<nama>.dart` (parameter `String`/`bool`/enum, slot `List<Widget>?`); instance dengan override yang tidak bisa dinyatakan parameter di-inline (`instance-inlined`). Baca `flutter-approximated` sebelum mengklaim 1:1.
-- Ukuran board tetap: untuk layar penuh, bungkus dengan `FittedBox` atau ubah board menjadi lebar `fill` di desain.
+- A board in a non-default mode sets that mode itself (`LakarTheme`); other widgets read `LakarTokens.of(context)` (no `LakarTheme` → default mode).
+- Exported text cuts off ancestor text styles (a neutral `DefaultTextStyle` at the root), so the app's Material theme doesn't change text metrics.
+- Text with a lineHeight and a registry font is wrapped in a small `Transform.translate` (paint only) so its baseline matches the Chromium render, which rounds font metrics; don't remove it.
+- Master → `components/<name>.dart` (`String`/`bool`/enum parameters, `List<Widget>?` slots); instances with overrides that parameters can't express are inlined (`instance-inlined`). Read `flutter-approximated` before claiming 1:1.
+- Board size is fixed: for full screen, wrap it in a `FittedBox` or make the board's width `fill` in the design.
 
-## Aturan
+## Rules
 
-- Pasang `tag` pada frame/teks di desain untuk markup semantik; konten instance yang perlu bervariasi diikat lewat `props` master, bukan override manual.
-- Output statis dan 1:1 pada ukuran board; state interaktif (hover, disabled) dan responsivitas di luar lebar board adalah pekerjaan di sekitar kode hasil export.
+- Set `tag` on frames/text in the design for semantic markup; bind instance content that varies through the master's `props`, not manual overrides.
+- Output is static and 1:1 at board size; interactive states (hover, disabled) and responsiveness beyond the board width are work around the exported code.

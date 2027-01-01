@@ -1,21 +1,21 @@
 # Lakar: review
 
-## Langkah
+## Steps
 
-1. `screenshot` tiap board, lalu `screenshot({nodeId, scale:2})` satu area terpadat (tabel, daftar berbadge, kartu KPI; ID dari `created`/`keep`).
-2. Jawab enam pertanyaan dari gambar: `ok` atau `node: sebelum → sesudah · alasan`, tanpa prosa.
-3. `fix_check` (fix aman `check`), lalu satu execute perbaikan: temuan + saran yang kamu nilai; `visual_diff`: hanya area temuan berubah.
-4. Sesudah `themeMode` board diganti: `screenshot` ulang, cek geometri (bungkus, lebar, tinggi), bukan hanya warna.
+1. `screenshot` each board, then `screenshot({nodeId, scale:2})` of one densest area (table, list with badges, KPI card; IDs from `created`/`keep`).
+2. Answer six questions from the image: `ok` or `node: before → after · reason`, no prose.
+3. `fix_check` (safe `check` fixes), then one fixing execute: findings + the suggestions you judged; `visual_diff`: only the areas with findings changed.
+4. After a board's `themeMode` changes: `screenshot` again, check the geometry (wrapping, width, height), not just the colors.
 
-## Enam pertanyaan
+## Six questions
 
-1. Utuh: ada teks terpotong, meluber, bertumpuk, atau kata yatim? Tahan nama dan angka 2× lebih panjang?
-2. Rapi: tepi kiri sejajar, grup jelas, badge/ikon/tombol proporsional, sejajar tengah, tanpa ruang kosong mati?
-3. Terbaca: teks kecil, teks di tint, teks di atas foto/efek?
-4. Angka: total, persen, hitungan, tanggal ↔ hari cocok lintas elemen?
-5. Buram dan kerangka: satu fokus tetap terbaca bila dikaburkan; struktur bercerita, tanpa bagian datar atau slot kosong?
-6. Tukar: tampak seperti template biasa? Ubah satu hal khas produk.
+1. Whole: any text cut, overflowing, overlapping or orphaned? Does it survive names and numbers 2× longer?
+2. Tidy: left edges aligned, clear groups, badges/icons/buttons in proportion and centered, no dead space?
+3. Readable: small text, text on tint, text over photos/effects?
+4. Numbers: totals, percents, counts, date ↔ weekday agree across elements?
+5. Blur and skeleton: does one focus survive blurring; does the structure tell a story, no flat part or empty slot?
+6. Swap: does it look like a stock template? Change one thing specific to the product.
 
-## Slop yang dicari
+## Slop to look for
 
-Gradien ungu-biru/mesh tanpa alasan brand; tiga kartu kembar berikon bulat; headline umum tanpa klaim hasil; statistik bulat bombastis; latar krem hangat; blur/kaca/glow di mana-mana; tombol umum di tiap kartu; ilustrasi/maskot dari path; kotak abu pengganti konten; teks bergradien; garis aksen di sisi kartu > 1 px; glow tanpa offset; label 01/02/03 yang bukan urutan; overline di setiap seksi; strip 3–4 angka di bawah hero; semua kartu sama panjang.
+Purple-blue gradient/mesh without a brand reason; three identical cards with round icons; generic headline without a claimed result; bombastic round statistics; warm cream background; blur/glass/glow everywhere; generic button on every card; illustration/mascot from paths; gray boxes instead of content; gradient text; accent line > 1 px on a card's side; glow without offset; 01/02/03 labels that aren't a sequence; an overline on every section; a strip of 3–4 numbers under the hero; all cards the same length.

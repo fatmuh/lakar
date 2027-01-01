@@ -1,5 +1,5 @@
-// Skill Lakar (AD-11 `read_skill`): file Markdown `<name>.md` di `packages/skills/skills/` (di luar dist).
-// Paket ini hanya mekanisme baca; isi skill ditulis terpisah. Tanpa dependensi @lakar lain.
+// Lakar skills (AD-11 `read_skill`): Markdown files `<name>.md` in `packages/skills/skills/` (outside dist).
+// This package only reads them; the skill text is written separately. No other @lakar dependencies.
 import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 
 export const PACKAGE = '@lakar/skills';
 
-/** Nama skill yang dikenal (tertutup): inti, proses sekali per sesi, jenis layar, delapan domain desain, rujukan, alur seleksi, lalu skill opsional. */
+/** Known skill names (closed list): core, process once per session, screen types, eight design domains, references, selection flow, then optional skills. */
 export const SKILL_NAMES = [
   'core',
   'design-process',
@@ -28,56 +28,57 @@ export const SKILL_NAMES = [
   'break-ui',
   'variants',
   'export-code',
+  'motion',
 ] as const;
 export type SkillName = (typeof SKILL_NAMES)[number];
 
-/** Skill proses yang dibaca sekali per sesi sebelum pekerjaan desain pertama (di luar muat per jenis layar). */
+/** Process skills, read once per session before the first design work (not part of the per-screen load). */
 export const PROCESS_SKILLS = ['design-process'] as const satisfies readonly SkillName[];
 
-/** Skill domain yang dibaca bersama `core` dan satu skill jenis layar (story 2.16). */
+/** Domain skills, read together with `core` and one screen type skill (story 2.16). */
 export const DOMAIN_SKILLS = ['layout', 'typography', 'color', 'accessibility', 'ui', 'interface', 'writing', 'review'] as const satisfies readonly SkillName[];
 
-/** Skill jenis layar. */
+/** Screen type skills. */
 export const SCREEN_SKILLS = ['landing', 'mobile', 'webapp'] as const satisfies readonly SkillName[];
 
-/** Skill opsional di luar muat per jenis layar: uji data terburuk, N variasi beda arah (spec-design-skills-emil), pipeline design→code. */
-export const OPTIONAL_SKILLS = ['break-ui', 'variants', 'export-code'] as const satisfies readonly SkillName[];
+/** Optional skills outside the per-screen load: worst-case data, N variations in different directions (spec-design-skills-emil), design → code, motion. */
+export const OPTIONAL_SKILLS = ['break-ui', 'variants', 'export-code', 'motion'] as const satisfies readonly SkillName[];
 
-/** Nama skill lama yang sudah tidak ada → pesan pengganti (bukan alias; `read_skill` tetap NOT_FOUND). */
+/** Old skill names that no longer exist → replacement message (not an alias; `read_skill` still returns NOT_FOUND). */
 export const RETIRED_SKILLS: Readonly<Record<string, string>> = {
-  polish: `skill polish dipecah menjadi ${DOMAIN_SKILLS.join(', ')}`,
+  polish: `the polish skill was split into ${DOMAIN_SKILLS.join(', ')}`,
 };
 
-/** Direktori file skill: `packages/skills/skills/` (sama dari `src/` maupun `dist/`). */
+/** Skill file directory: `packages/skills/skills/` (the same from `src/` and `dist/`). */
 export const SKILLS_DIR = fileURLToPath(new URL('../skills/', import.meta.url));
 
 export const isSkillName = (name: string): name is SkillName => (SKILL_NAMES as readonly string[]).includes(name);
 
 const skillPath = (name: SkillName, dir: string) => join(dir, `${name}.md`);
 
-/** Semua nama skill + apakah file-nya sudah ada. */
+/** All skill names + whether their file exists. */
 export function listSkills(dir: string = SKILLS_DIR): { name: SkillName; available: boolean }[] {
   return SKILL_NAMES.map((name) => ({ name, available: existsSync(skillPath(name, dir)) }));
 }
 
-/** Isi skill `name`, atau undefined bila nama tidak dikenal atau file belum ada. */
+/** Text of skill `name`, or undefined when the name is unknown or the file is missing. */
 export async function readSkill(name: string, dir: string = SKILLS_DIR): Promise<string | undefined> {
   if (!isSkillName(name)) return undefined;
   return readFile(skillPath(name, dir), 'utf8').catch(() => undefined);
 }
 
 /**
- * Perkiraan token konservatif untuk batas ukuran skill: `ceil(karakter / 3.2)` (karakter = unit UTF-16, ≥ code point).
- * Teks Indonesia + kode cenderung ~3.5–4 karakter per token; 3.2 sengaja melebihkan.
+ * Conservative token estimate for the skill size limits: `ceil(characters / 3.2)` (characters = UTF-16 units, ≥ code points).
+ * Text + code tends to be 3.5–4 characters per token; 3.2 overestimates on purpose.
  */
 export function estimateTokens(text: string): number {
   return Math.ceil(text.length / 3.2);
 }
 
-/** Satu blok kode berpagar di Markdown skill. */
+/** One fenced code block in a skill's Markdown. */
 export type FencedBlock = { lang: string; code: string };
 
-/** Pisahkan Markdown skill menjadi blok berpagar (```lang … ```) dan prosa (sisanya, tanpa pagar). */
+/** Split a skill's Markdown into fenced blocks (```lang … ```) and prose (the rest, without fences). */
 export function splitCode(md: string): { blocks: FencedBlock[]; prose: string } {
   const blocks: FencedBlock[] = [];
   const prose = md.replace(/^```([^\n]*)\n([\s\S]*?)^```[ \t]*$/gm, (_m, lang: string, code: string) => {
