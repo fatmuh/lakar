@@ -123,7 +123,7 @@ export function cellOf(def: TokenDefLike, mode: string | undefined, modes: reado
 const clone = (d: TokenDefLike): TokenDefLike => ({ type: d.type, value: d.value, ...(d.modes ? { modes: { ...d.modes } } : {}) });
 
 /** Edit one cell. `mode` undefined/first mode = `value`; empty text in another mode = delete `modes[mode]`.
- * Invalid value → error; no change → empty ops.
+ * Invalid value → error; no change → empty ops. */
 export function setCellOps(tokens: TokenMap = {}, name: string, mode: string | undefined, text: string, modes: readonly string[] = []): Built {
   const def = tokens[name];
   if (!def) return { error: `Token ${name} no longer exists.` };

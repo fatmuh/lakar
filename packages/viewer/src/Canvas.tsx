@@ -2174,7 +2174,7 @@ export function Canvas({
         </>
       )}
       {/* First execute of a session (spec-progressive-live-build): the target board is not known yet, so the Generating label
-          shows at document level (top centre of the canvas) instead of being guessed onto a board. */} */}
+          shows at document level (top centre of the canvas) instead of being guessed onto a board. */}
       {!preview &&
         pending?.map((p, i) => (
           <div key={`pending:${p.session}`} className={`agent-generating doc-pending ${p.color}`} role="status" title={p.action} style={{ top: 12 + i * 26 }}>

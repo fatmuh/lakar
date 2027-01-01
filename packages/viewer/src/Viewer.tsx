@@ -1858,7 +1858,7 @@ export function Viewer({ slug }: { slug: string }) {
     [applyEdit],
   );
   /** F6 (Figma parity): cycle focus between regions — left sidebar, canvas, right panel. The region container is
-   * focusable (`tabIndex={-1}`): F6 moves focus to the region, Tab/Shift+Tab still belong to the elements inside. */ */
+   * focusable (`tabIndex={-1}`): F6 moves focus to the region, Tab/Shift+Tab still belong to the elements inside. */
   const cycleFocusRegion = useCallback(() => {
     const regions = ['.layers-panel', '.canvas', '.panel-body'].map((s) => document.querySelector<HTMLElement>(s)).filter((el): el is HTMLElement => el !== null);
     const active = document.activeElement;

@@ -247,7 +247,7 @@ export function CommentThreadCard({
       </div>
       <CommentInput placeholder="Reply…" busy={busy} onSubmit={onReply} />
       {/* "Ask agent to fix" mailbox (spec-comment-to-fix): open = status + Stop; done = closing chip;
-          failed = chip + Retry; cancelled/no request = the initial action. Resolved threads do not offer fixes. */} */}
+          failed = chip + Retry; cancelled/no request = the initial action. Resolved threads do not offer fixes. */}
       {!resolved &&
         (fix?.status === 'open' ? (
           <div className="comment-fix-status" role="status">

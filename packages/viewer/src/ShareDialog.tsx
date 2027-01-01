@@ -461,7 +461,7 @@ export function ShareDialog({ slug, onClose, onTab }: { slug: string; onClose: (
                 <div className="share-expires">
                   Expires
                   {/* An expired link shows the "Expired" state (disabled) — not a misleading nearest
-                      bucket; picking another duration revives the link. */} */}
+                      bucket; picking another duration revives the link. */}
                   <Select<ExpireId | 'expired'>
                     align="end"
                     value={expired(current) ? 'expired' : expireBucket(current.expiresAt)}

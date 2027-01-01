@@ -13481,7 +13481,7 @@ button.peer-chip:focus-visible {
 }
 
 /* ---- Mutation based "agent is working" indicator (spec-agent-working-indicator) ----
-   Static 1px line (spec-agent-scan-build), only on boards without that session's presence outline; the whole parent layer is pointer-events:none. Session color same as the agent cursor. */ */
+   Static 1px line (spec-agent-scan-build), only on boards without that session's presence outline; the whole parent layer is pointer-events:none. Session color same as the agent cursor. */
 .agent-working {
   --who: var(--agent);
 }

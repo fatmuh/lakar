@@ -1291,7 +1291,7 @@ function componentMarks(
 
 /** Apply the snap adjustment to box `to` from `resizeBox`: `e`/`s` grow the side, `w`/`n` move
  * the anchor side. `x`/`y` are computed from the anchor edge (not the raw delta) so the `w`/`h` ≥ 1 clamp does not
- * make the unmoved edge drift too. */ */
+ * make the unmoved edge drift too. */
 const applyResizeSnap = (to: Box, handle: Handle, s: Snap): Box => {
   const w = Math.max(1, to.w + (handle.includes('e') ? s.dx : 0) - (handle.includes('w') ? s.dx : 0));
   const h = Math.max(1, to.h + (handle.includes('s') ? s.dy : 0) - (handle.includes('n') ? s.dy : 0));

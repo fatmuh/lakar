@@ -799,7 +799,7 @@ export function Dashboard({
         <ConnectCard />
         <div className="sidebar-spacer" />
         {/* Footer per lakar-ui.pen: What's new link (Changelog page, spec-changelog-screen) and Feedback
-            (GitHub issues, opened in the system browser on desktop). */} */}
+            (GitHub issues, opened in the system browser on desktop). */}
         <footer className="sidebar-footer">
           <a href={CHANGELOG_HASH}>What’s new</a>
           <span aria-hidden="true">•</span>

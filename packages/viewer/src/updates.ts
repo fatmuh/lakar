@@ -174,7 +174,7 @@ export function isNightlyVersion(v: string | undefined): boolean {
 }
 
 /** Map a check error → UI text: `RELEASE_NOT_FOUND` differs per channel, `CHANNEL_CHANGED` is not
- * shown (channel changed mid-check — stale result, a new check is already running). */ */
+ * shown (channel changed mid-check — stale result, a new check is already running). */
 export function updateErrorText(error: string | undefined, channel: UpdateChannel | undefined): string | undefined {
   if (error === undefined) return undefined;
   if (error.startsWith('CHANNEL_CHANGED')) return undefined;
@@ -185,7 +185,7 @@ export function updateErrorText(error: string | undefined, channel: UpdateChanne
 }
 
 /** `check_update`: null → "up-to-date", metadata → "available" (the update is kept pending in the app).
- * `CHANNEL_CHANGED` (channel changed mid-check) is ignored — a new check is already running. */ */
+ * `CHANNEL_CHANGED` (channel changed mid-check) is ignored — a new check is already running. */
 export async function checkForUpdate(): Promise<void> {
   const call = invoke();
   if (!call || busy()) return;
@@ -203,7 +203,7 @@ export async function checkForUpdate(): Promise<void> {
 /** `set_update_channel` + re-check: saves the choice on the app side (`update-channel` file), drops
  * the pending update (bytes go too), then checks the new channel at once — without a restart.
  * Blocked while checking/downloading/installing; `ready` is allowed (the discard line explains it).
- * Policy `auto` downloads a found update right away, same as the startup check. */ */
+ * Policy `auto` downloads a found update right away, same as the startup check. */
 export async function changeUpdateChannel(c: UpdateChannel): Promise<void> {
   const call = invoke();
   if (!call || c === state.channel || busy()) return;
@@ -237,7 +237,7 @@ export async function downloadUpdate(): Promise<void> {
 
 /** `install_update` + `relaunch_app`: from "ready" installs the already downloaded bytes; from "available" downloads +
  * installs in one step (progress through a Channel). On Windows install quits by itself; relaunch is called
- * for macOS/Linux. The UPDATED_KEY marker is written before install (see the file comment). */ */
+ * for macOS/Linux. The UPDATED_KEY marker is written before install (see the file comment). */
 export async function installAndRelaunch(): Promise<void> {
   const call = invoke();
   const update = state.update;

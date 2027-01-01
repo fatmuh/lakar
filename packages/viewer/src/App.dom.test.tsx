@@ -74,9 +74,9 @@ describe('App — gate first-run sign-in', () => {
   });
 
   it('onboarding field missing (old daemon), skipped/disabled, configured:false, signed in → no gate', async () => {
-    const { onboarding, ...noField } = AUTH_PENDING;
+    const { onboarding, ...tanpaField } = AUTH_PENDING;
     // The last route wins in FakeDaemon — re-registering auth/status per iteration is enough.
-    for (const status of [undefined, noField, { ...AUTH_PENDING, onboarding: { signin: 'skipped' } }, { ...AUTH_PENDING, onboarding: { signin: 'disabled' } }, { ...AUTH_PENDING, configured: false }, { ...AUTH_PENDING, signedIn: true }]) {
+    for (const status of [undefined, tanpaField, { ...AUTH_PENDING, onboarding: { signin: 'skipped' } }, { ...AUTH_PENDING, onboarding: { signin: 'disabled' } }, { ...AUTH_PENDING, configured: false }, { ...AUTH_PENDING, signedIn: true }]) {
       daemonAuth(status as Record<string, unknown> | undefined);
       location.hash = '#/';
       const { unmount } = renderUi(<App />);
