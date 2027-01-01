@@ -1,4 +1,4 @@
-// Ikon milik dokumen (v25, spec-custom-icons): op core + undo, deteksi perubahan board, render, codegen, dan migrasi.
+// Document-owned icons (v25, spec-custom-icons): core ops + undo, board change detection, render, codegen, and migration.
 import { describe, expect, it } from 'vitest';
 import { findCustomIconUses, resolveDocument, searchCustomIcons, type CustomIcon, type DocOp, type LakarDocument } from '../packages/schema/src/index.ts';
 import { applyOps, createDocument, parseDocument, transact } from '../packages/core/src/index.ts';
@@ -12,7 +12,7 @@ const run = (doc: LakarDocument, ops: DocOp[]) => transact(doc, { sessionId: 's'
 const body = ({ rev: _rev, ...rest }: LakarDocument) => rest;
 const code = (p: Promise<unknown>) => p.then(() => 'OK', (e) => e.code);
 
-/** Dua board; yang pertama memakai ikon `kopi`. */
+/** Two boards; the first uses the `kopi` icon. */
 async function fixture() {
   const r = await run(createDocument(), [
     { op: 'setIcons', icons: { kopi: MONO, pita: MULTI } },
@@ -24,29 +24,29 @@ async function fixture() {
 }
 
 describe('op setIcons', () => {
-  it('tambah, ganti, hapus; undo memulihkan persis', async () => {
+  it('add, replace, remove; undo restores exactly', async () => {
     const { doc } = await fixture();
     const r = await run(doc, [{ op: 'setIcons', icons: { kopi: MULTI, pita: null, baru: MONO } }]);
     expect(Object.keys(r.doc.icons!)).toEqual(['kopi', 'baru']);
     expect(body((await run(r.doc, r.inverse)).doc).icons).toEqual(doc.icons);
   });
 
-  it('ikon terakhir dihapus → field hilang', async () => {
+  it('removing the last icon → the field is gone', async () => {
     const one = (await run(createDocument(), [{ op: 'setIcons', icons: { a: MONO } }])).doc;
     expect('icons' in (await run(one, [{ op: 'setIcons', icons: { a: null } }])).doc).toBe(false);
   });
 
-  it('hapus yang masih dipakai → CONFLICT dan dokumen utuh; nama/gambar tidak sah → SCHEMA_INVALID', async () => {
+  it('removing one still in use → CONFLICT and the document is intact; invalid name/image → SCHEMA_INVALID', async () => {
     const { doc, i } = await fixture();
     await expect(run(doc, [{ op: 'setIcons', icons: { kopi: null } }])).rejects.toMatchObject({ code: 'CONFLICT', hint: expect.stringContaining(i) });
-    expect(await code(run(doc, [{ op: 'setIcons', icons: { 'Nama Salah': MONO } }]))).toBe('SCHEMA_INVALID');
+    expect(await code(run(doc, [{ op: 'setIcons', icons: { 'Wrong Name': MONO } }]))).toBe('SCHEMA_INVALID');
     expect(await code(run(doc, [{ op: 'setIcons', icons: { x: { ...MONO, paths: [{ d: 'url(javascript:1)' }] } } }]))).toBe('SCHEMA_INVALID');
     expect(await code(run(doc, [{ op: 'setIcons', icons: { x: '<svg/>' } }]))).toBe('SCHEMA_INVALID');
-    // Node dihapus lebih dulu dalam transaksi yang sama → boleh.
+    // Nodes removed earlier in the same transaction → allowed.
     expect(await code(run(doc, [{ op: 'remove', id: i }, { op: 'setIcons', icons: { kopi: null } }] as DocOp[]))).toBe('OK');
   });
 
-  it('ganti gambar hanya menyentuh board yang memakainya', async () => {
+  it('replacing an image only touches the boards that use it', async () => {
     const { doc, a } = await fixture();
     const next = (await run(doc, [{ op: 'setIcons', icons: { kopi: MULTI } }])).doc;
     expect(touchedRoots(resolveDocument(doc), resolveDocument(next))).toEqual([a]);
@@ -55,7 +55,7 @@ describe('op setIcons', () => {
   });
 });
 
-it('pemakaian dihitung juga di override yang hanya menulis `icon`; pencarian memakai semua kata', () => {
+it('uses are counted in overrides that only write `icon` too; search matches all words', () => {
   expect(findCustomIconUses({ pages: [{ children: [{ type: 'instance', id: 'Inst0001', overrides: { Icon0001: { icon: 'kopi' } } }, { type: 'icon', id: 'Icon0002', lib: 'lucide', icon: 'house' }] }] })).toEqual([{ name: 'kopi', nodeId: 'Inst0001' }]);
   const doc = { icons: { 'logo-kopi': MONO, kopi: MONO, teh: MONO } };
   expect(searchCustomIcons(doc, 'kopi').map((m) => m.icon)).toEqual(['kopi', 'logo-kopi']);
@@ -63,16 +63,16 @@ it('pemakaian dihitung juga di override yang hanya menulis `icon`; pencarian mem
   expect(searchCustomIcons(doc, '*')).toHaveLength(3);
 });
 
-describe('gambar', () => {
+describe('images', () => {
   const attrs = (icon: CustomIcon, node: object) => iconSvgSpec(node, customIconGlyph('x', icon)).children!.map((c) => Object.fromEntries(c.attrs));
-  it('satu warna mengikuti `color` dan `strokeWidth`; multiwarna tidak', () => {
+  it('a single color follows `color` and `strokeWidth`; multicolor does not', () => {
     expect(attrs(MONO, { color: '#123456' })[0]).toEqual({ d: 'M5 12h14', fill: 'none', stroke: '#123456', 'stroke-width': '1.5', 'stroke-linecap': 'round' });
     expect(attrs(MONO, { strokeWidth: 3 })[0]).toMatchObject({ stroke: '#000000', 'stroke-width': '3' });
     expect(attrs({ ...MONO, color: '#0A84FF' }, {})[0]).toMatchObject({ stroke: '#0A84FF' });
     expect(attrs(MULTI, { color: '#123456' }).map((a) => a.fill)).toEqual(['#FF0000', '#0000FF']);
   });
 
-  it('ekspor kode mengambil gambar dari dokumen tanpa glyph dari pemanggil', async () => {
+  it('code export takes the image from the document without a glyph from the caller', async () => {
     const { doc, a } = await fixture();
     for (const target of ['react-css', 'react-tailwind', 'flutter'] as const) {
       const r = generateCode(doc, { nodeId: a, target });
@@ -82,7 +82,7 @@ describe('gambar', () => {
   });
 });
 
-it('dokumen v24 terbuka sebagai v25 tanpa perubahan isi', () => {
+it('a v24 document opens as v25 without content changes', () => {
   const doc = createDocument();
   const old = parseDocument({ ...doc, schemaVersion: 24 });
   expect(old).toEqual(doc);

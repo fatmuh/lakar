@@ -49,11 +49,11 @@ describe('arah dependensi: fixture pelanggaran', () => {
     ]);
   });
 
-  it.each(['schema', 'ports', 'render', 'codegen'])('%s juga dilarang IO', (name) => {
+  it.each(['schema', 'ports', 'render', 'codegen'])('%s is forbidden from IO too', (name) => {
     expect(checkPackage(pkg(name, "import 'node:path';"))).toMatchObject([{ pkg: name, kind: 'io' }]);
   });
 
-  it("modul khusus-prefiks: 'sqlite' polos bukan IO, 'node:sqlite' IO", () => {
+  it("prefix-only modules: plain 'sqlite' is not IO, 'node:sqlite' is", () => {
     expect(checkPackage(pkg('core', "import db from 'sqlite';"))).toEqual([]);
     expect(checkPackage(pkg('core', "import t from 'test';"))).toEqual([]);
     expect(checkPackage(pkg('core', "import { DatabaseSync } from 'node:sqlite';"))).toEqual([
@@ -61,7 +61,7 @@ describe('arah dependensi: fixture pelanggaran', () => {
     ]);
   });
 
-  it('import() dan require() dengan template literal terdeteksi', () => {
+  it('import() and require() with template literals are detected', () => {
     expect(checkPackage(pkg('core', 'const fs = await import(`node:fs`);'))).toEqual([
       { pkg: 'core', kind: 'io', specifier: 'node:fs', file: 'src/index.ts' },
     ]);
@@ -70,7 +70,7 @@ describe('arah dependensi: fixture pelanggaran', () => {
     ]);
   });
 
-  it('@types/node di manifest paket IO-terlarang → io', () => {
+  it('@types/node in the manifest of an IO-forbidden package → io', () => {
     const src: PackageSource = {
       name: 'schema',
       manifest: { devDependencies: { '@types/node': '26.6.6' } },
@@ -81,7 +81,7 @@ describe('arah dependensi: fixture pelanggaran', () => {
     ]);
   });
 
-  it('paket non-IO-terlarang (daemon) boleh builtin Node', () => {
+  it('a package not forbidden from IO (daemon) may use Node builtins', () => {
     expect(checkPackage(pkg('daemon', "import { readFile } from 'node:fs';"))).toEqual([]);
   });
 
@@ -91,13 +91,13 @@ describe('arah dependensi: fixture pelanggaran', () => {
     ]);
   });
 
-  it('mcp dengan dep @lakar/viewer di package.json → direction', () => {
+  it('mcp with a @lakar/viewer dep in package.json → direction', () => {
     expect(checkPackage(pkg('mcp', '', { '@lakar/viewer': 'workspace:*' }))).toEqual([
       { pkg: 'mcp', kind: 'direction', specifier: '@lakar/viewer', file: 'package.json' },
     ]);
   });
 
-  it('mcp boleh @lakar/daemon (mode --file/--server) dan closure-nya', () => {
+  it('mcp may use @lakar/daemon (--file/--server mode) and its closure', () => {
     expect(checkPackage(pkg('mcp', "import { FileTransport } from '@lakar/daemon';"))).toEqual([]);
     expect(checkPackage(pkg('mcp', '', { '@lakar/daemon': 'workspace:*' }))).toEqual([]);
     expect(checkPackage(pkg('mcp', '', { '@lakar/sync': 'workspace:*' }))).toHaveLength(1);
@@ -116,7 +116,7 @@ describe('arah dependensi: fixture pelanggaran', () => {
     ]);
   });
 
-  it('subpath @lakar/viewer/x dinormalisasi ke @lakar/viewer', () => {
+  it('the subpath @lakar/viewer/x is normalized to @lakar/viewer', () => {
     expect(normalizeSpecifier('@lakar/core/x')).toBe('@lakar/core');
     expect(normalizeSpecifier('node:fs/promises')).toBe('fs');
     expect(checkPackage(pkg('mcp', "import { y } from '@lakar/viewer/x';"))).toMatchObject([
@@ -132,7 +132,7 @@ describe('arah dependensi: fixture pelanggaran', () => {
     expect(checkPackage(pkg('daemon', "import '@lakar/schema';"))).toEqual([]);
   });
 
-  it('viewer boleh @lakar/render (pemetaan CSS tunggal AD-5), tetap dilarang core/exec/icons', () => {
+  it('viewer may use @lakar/render (single CSS mapping AD-5), still forbidden core/exec/icons', () => {
     expect([...allowedDeps('viewer')].sort()).toEqual(['codegen', 'ports', 'render', 'schema']);
     expect(checkPackage(pkg('viewer', "import { colorCss } from '@lakar/render';"))).toEqual([]);
     for (const target of ['core', 'exec', 'icons']) {
@@ -142,7 +142,7 @@ describe('arah dependensi: fixture pelanggaran', () => {
     }
   });
 
-  it('codegen hanya schema + render (AD-16/AD-17); viewer dan daemon boleh codegen', () => {
+  it('codegen only schema + render (AD-16/AD-17); viewer and daemon may use codegen', () => {
     expect([...allowedDeps('codegen')].sort()).toEqual(['ports', 'render', 'schema']);
     expect(checkPackage(pkg('codegen', "import { childLayoutDecls } from '@lakar/render';"))).toEqual([]);
     for (const target of ['core', 'exec', 'icons', 'check']) {
@@ -155,7 +155,7 @@ describe('arah dependensi: fixture pelanggaran', () => {
     expect(checkPackage(pkg('render', "import { generateCode } from '@lakar/codegen';"))).toMatchObject([{ pkg: 'render', kind: 'direction' }]);
   });
 
-  it('impor relatif dan pustaka non-IO tidak dilaporkan', () => {
+  it('relative imports and non-IO libraries are not reported', () => {
     expect(checkPackage(pkg('core', "import { a } from './a.js';\nimport { z } from 'zod';"))).toEqual([]);
   });
 });

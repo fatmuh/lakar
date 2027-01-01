@@ -1,10 +1,10 @@
-// Penjaga arah dependensi spine Lakar (hexagonal). Pemindai murni berbasis regex:
-// gerbang kasar, bukan parser penuh. Aturan didefinisikan sekali di file ini.
+// Dependency direction guard of the Lakar spine (hexagonal). A pure regex-based scanner:
+// a coarse gate, not a full parser. The rules are defined once in this file.
 import { builtinModules } from 'node:module';
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 
-/** Edge langsung dari diagram spine. Yang diizinkan = closure transitifnya. */
+/** Direct edges of the spine diagram. Allowed = their transitive closure. */
 export const EDGES: Readonly<Record<string, readonly string[]>> = {
   schema: [],
   ports: [],
@@ -16,18 +16,18 @@ export const EDGES: Readonly<Record<string, readonly string[]>> = {
   exec: ['core', 'ports'],
   icons: ['schema'],
   daemon: ['core', 'exec', 'render', 'check', 'icons', 'skills', 'codegen'],
-  // mcp → daemon: mode `lakar --file`/`--server` memakai transport daemon (spec-collab-cloud story 2/4).
+  // mcp → daemon: `lakar --file`/`--server` mode uses the daemon transport (spec-collab-cloud story 2/4).
   mcp: ['schema', 'daemon'],
   bench: ['schema'],
   viewer: ['schema', 'render', 'codegen'],
-  // Web client app.lakar.dev (spec-web-client): viewer + backend in-browser (core) — icons hanya untuk build aset statis.
+  // Web client app.lakar.dev (spec-web-client): viewer + in-browser backend (core) — icons only for building static assets.
   web: ['viewer', 'core', 'schema', 'render', 'icons'],
 };
 
-/** Paket yang tidak boleh menyentuh IO (builtin Node atau pustaka IO). */
+/** Packages that must not touch IO (Node builtins or IO libraries). */
 export const IO_FORBIDDEN: ReadonlySet<string> = new Set(['schema', 'ports', 'core', 'render', 'codegen']);
 
-/** Pustaka IO terlarang; entri berakhiran `/*` berarti seluruh scope. */
+/** Forbidden IO libraries; entries ending in `/*` mean the whole scope. */
 export const IO_LIBRARIES: readonly string[] = [
   'playwright-core',
   'fastify',
@@ -37,17 +37,17 @@ export const IO_LIBRARIES: readonly string[] = [
 ];
 
 const SCOPE = '@lakar/';
-// Hanya entri tanpa prefiks: modul khusus-prefiks (`node:sqlite`, `node:test`) tidak boleh menjadikan
-// nama npm polos (`sqlite`, `test`) dianggap builtin. Specifier `node:*` ditangani di isIo.
+// Only entries without a prefix: prefix-only modules (`node:sqlite`, `node:test`) must not make
+// plain npm names (`sqlite`, `test`) count as builtins. `node:*` specifiers are handled in isIo.
 const BUILTINS = new Set(builtinModules.filter((m) => !m.startsWith('node:')).map((m) => m.split('/')[0]!));
 
 export type Violation = { pkg: string; kind: 'direction' | 'io'; specifier: string; file: string };
 
 export type PackageSource = {
   name: string;
-  /** Isi package.json (sudah di-parse). */
+  /** Content of package.json (already parsed). */
   manifest: { dependencies?: Record<string, string>; devDependencies?: Record<string, string>; peerDependencies?: Record<string, string>; optionalDependencies?: Record<string, string> };
-  /** path relatif → isi file .ts */
+  /** relative path → content of the .ts file */
   files: Record<string, string>;
 };
 
@@ -126,7 +126,7 @@ function walkTs(dir: string, base: string, acc: Record<string, string>): void {
   }
 }
 
-/** Baca semua paket workspace (`packages/*` + `bench`) dari disk. */
+/** Read all workspace packages (`packages/*` + `bench`) from disk. */
 export function loadWorkspace(root: string): PackageSource[] {
   const dirs = [
     ...readdirSync(join(root, 'packages')).map((d) => join(root, 'packages', d)),
@@ -145,7 +145,7 @@ export function scanWorkspace(packages: PackageSource[]): Violation[] {
   const out: Violation[] = [];
   for (const p of packages) {
     if (!(p.name in EDGES)) {
-      out.push({ pkg: p.name, kind: 'direction', specifier: `@lakar/${p.name} (paket tidak dikenal di EDGES)`, file: 'package.json' });
+      out.push({ pkg: p.name, kind: 'direction', specifier: `@lakar/${p.name} (package not known in EDGES)`, file: 'package.json' });
       continue;
     }
     out.push(...checkPackage(p));

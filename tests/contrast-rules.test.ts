@@ -13,7 +13,7 @@ const n = (s: string): number => Number(s.replace(',', '.'));
 const cells = (line: string): string[] => line.split('|').slice(1, -1).map((c) => c.trim());
 
 describe('isLargeText / textContrastMin', () => {
-  it('≥ 24px atau ≥ 18,66px dengan berat ≥ 700; placeholder selalu 4.5', () => {
+  it('≥ 24px or ≥ 18.66px with weight ≥ 700; placeholder is always 4.5', () => {
     expect(isLargeText({ size: 24 })).toBe(true);
     expect(isLargeText({ size: 23 })).toBe(false);
     expect(isLargeText({ size: 18.66, weight: 700 })).toBe(true);
@@ -25,24 +25,24 @@ describe('isLargeText / textContrastMin', () => {
   });
 });
 
-describe.skipIf(!existsSync(DESIGN))('ambang kontras = DESIGN.md', () => {
+describe.skipIf(!existsSync(DESIGN))('contrast thresholds = DESIGN.md', () => {
   const md = existsSync(DESIGN) ? readFileSync(DESIGN, 'utf8').split('\n') : [];
   const start = md.findIndex((l) => l.startsWith('### Ambang kontras'));
   const table: string[][] = [];
   for (let i = start + 1; i < md.length && !md[i]!.startsWith('#'); i++) if (md[i]!.startsWith('| ') && !md[i]!.startsWith('| Elemen')) table.push(cells(md[i]!));
   const row = (re: RegExp) => {
     const r = table.find((c) => re.test(c[0]!));
-    expect(r, `baris ${re} di tabel Ambang kontras`).toBeDefined();
+    expect(r, `row ${re} in the Ambang kontras table`).toBeDefined();
     return r!;
   };
   const ratio = (s: string) => n(/^([\d,.]+):1/.exec(s)![1]!);
 
-  it('tabel ditemukan', () => {
+  it('the table is found', () => {
     expect(start).toBeGreaterThanOrEqual(0);
     expect(table.length).toBeGreaterThanOrEqual(5);
   });
 
-  it('teks besar: ≥ 24px, atau ≥ 18,66px dengan berat ≥ 700 → 3:1; teks biasa 4.5:1', () => {
+  it('large text: ≥ 24px, or ≥ 18.66px with weight ≥ 700 → 3:1; normal text 4.5:1', () => {
     const large = row(/^Teks besar/);
     const m = /≥ (\d+)px, atau ≥ ([\d,]+)px dengan berat ≥ (\d+)/.exec(large[0]!);
     expect(m, large[0]).not.toBeNull();
@@ -51,22 +51,22 @@ describe.skipIf(!existsSync(DESIGN))('ambang kontras = DESIGN.md', () => {
     expect(ratio(row(/^Teks biasa/)[1]!)).toBe(CONTRAST_MIN.text);
   });
 
-  it('batas kontrol dan ikon tanpa label 3:1; kontrol = CONTROL_PREFIXES', () => {
+  it('control border and unlabeled icon 3:1; controls = CONTROL_PREFIXES', () => {
     const r = row(/^Batas kontrol/);
     expect(ratio(r[1]!)).toBe(CONTRAST_MIN.nonText);
     expect([...r[0]!.matchAll(/`([^`]+)`/g)].map((x) => x[1])).toEqual([...CONTROL_PREFIXES]);
     expect(r[0]).toContain('ikon tanpa label');
   });
 
-  it('placeholder 4.5:1; scrim fill solid ≥ 0,5', () => {
+  it('placeholder 4.5:1; solid scrim fill ≥ 0.5', () => {
     expect(ratio(row(/^Placeholder/)[1]!)).toBe(CONTRAST_MIN.placeholder);
     const scrim = row(/foto, gradien, atau efek/);
     expect(n(/opacity ≥ ([\d,]+)/.exec(scrim[1]!)![1]!)).toBe(SCRIM_MIN_ALPHA);
   });
 
-  it('baris LC-04 Lampiran A memakai angka yang sama, tanpa "belum dicek"', () => {
+  it('the LC-04 row of Appendix A uses the same numbers, without "belum dicek"', () => {
     const line = md.find((l) => l.startsWith('| LC-04 |'));
-    expect(line, 'baris LC-04 Lampiran A').toBeDefined();
+    expect(line, 'LC-04 row of Lampiran A').toBeDefined();
     const how = cells(line!)[3]!;
     const m = /Minimum ([\d.,]+):1, atau ([\d.,]+):1 untuk teks besar \(≥ (\d+)px, atau ≥ ([\d,]+)px dengan berat ≥ (\d+)/.exec(how);
     expect(m, how.slice(0, 200)).not.toBeNull();
