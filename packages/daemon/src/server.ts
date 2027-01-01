@@ -459,7 +459,7 @@ export function buildServer({
     req.log.error(err);
     return fail(
       reply,
-      { code: 'EXEC_ERROR', message: `kesalahan internal daemon: ${errorMessage(err)}`, hint: 'coba lagi; periksa log lakard', retryable: true },
+      { code: 'EXEC_ERROR', message: `internal daemon error: ${errorMessage(err)}`, hint: 'try again; check the lakard log', retryable: true },
       500,
     );
   });

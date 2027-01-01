@@ -368,7 +368,7 @@ export function registerAuthRoutes(app: FastifyInstance, opts: AuthRoutesOptions
       // EXPORT_FAILED (AD-4, triage T5); the viewer detects it from the text for special copy.
       if (!res.ok) {
         if (res.status === 429) {
-          throw new LakarError('EXPORT_FAILED', `service auth membatasi magic link (HTTP 429): ${res.message ?? 'terlalu banyak permintaan'}`, {
+          throw new LakarError('EXPORT_FAILED', `auth service is rate limiting magic links (HTTP 429): ${res.message ?? 'too many requests'}`, {
             hint: 'wait a few minutes and try again — magic links are limited per email+IP',
             retryable: true,
           });
