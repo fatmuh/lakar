@@ -334,7 +334,7 @@ export const PASTE_DESCRIPTION =
   'Broken SVG/no shapes, HTML without visible content, or a parent that is not a board/frame → SCHEMA_INVALID; missing ID → NOT_FOUND; no open_doc yet → NO_ACTIVE_DOC; daemon without Chromium (HTML) → RENDER_FAILED.';
 
 
-/** Deskripsi tool `write_html` (spec-write-html). */
+/** Description of the `write_html` tool (spec-write-html). */
 export const WRITE_HTML_DESCRIPTION =
   'Write agent-authored HTML with inline styles into the active document as real editable Lakar layers — the lowest-friction way to build UI. ' +
   'html is a forgiving HTML fragment (full documents are also accepted); JavaScript never runs, network is never fetched, and no raw HTML/CSS is stored. ' +
@@ -346,7 +346,7 @@ export const WRITE_HTML_DESCRIPTION =
   'Everything unsupported is returned explicitly in report.dropped[] as {kind, name, value?, path?, reason}; nothing is silently dropped. Margins are only translated when the whole sibling pattern safely becomes parent gap, otherwise reported. Scripts/iframes are refused, style blocks/class selectors are not applied, tables/forms/media controls/fixed/sticky/floats/scale/skew transforms are reported. ' +
   'Returns {docId, slug, rev, created, rootIds, createdNodes, boardId?, boards, report, target}. createdNodes is the input-shaped tree of real IDs for follow-up execute/update calls. One call = one undoable revision. Empty/unimportable HTML or a missing clone source fails atomically with no commit.';
 
-/** Deskripsi tool `write_prototype` (spec-code-prototype). */
+/** Description of the `write_prototype` tool (spec-code-prototype). */
 export const WRITE_PROTOTYPE_DESCRIPTION =
   'Create or update a live code prototype on the canvas: a real web page (HTML, CSS, JavaScript) that the user plays, scrolls and clicks in place, next to the design. ' +
   'Use it for real interaction: scroll reveals, accordions, tabs, forms, carousels, drag, canvas/WebGL. Use write_html or execute instead for editable design layers; the prototype itself is not editable as layers. ' +
@@ -370,7 +370,7 @@ export const IMPORT_URL_DESCRIPTION =
   'Above 1000 layers, created holds only the first 200, with createdTotal. One import = one revision (undo takes it back, fonts included). Bad URL, not http(s), non-public address or not an HTML page → SCHEMA_INVALID; ' +
   'timeout, network trouble or HTTP 5xx/429 → EXEC_ERROR (retryable); no document opened with open_doc → NO_ACTIVE_DOC; daemon without Chromium → RENDER_FAILED.';
 
-/** Deskripsi tool `layout_check` (aturan gerbang G0). */
+/** Description of the `layout_check` tool (G0 gate rules). */
 export const LAYOUT_CHECK_DESCRIPTION =
   'Check the G0 gate on boards of the active document (without boardId = all boards). The board is rendered and then examined: ' +
   'LC-01a emoji in text; LC-01b Unicode glyphs as icons (★☆✓✔✗→←↑↓↗↘▶◀• at the start of text; use an icon node); ' +

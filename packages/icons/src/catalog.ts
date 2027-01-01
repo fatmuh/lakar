@@ -129,7 +129,7 @@ export class IconCatalog {
     if (other) hints.push(`${JSON.stringify(icon)} is in ${other}: use {lib:'${other}', icon:'${this.resolve(other, icon)}'}`);
     hints.push(`use one of the suggestions, or look up the canonical name with iconSearch('${query}') in a snippet (MCP tool: icon_search)`);
     if (lib === 'simple-icons' && !other) hints.push('simple-icons only has brand logos; UI icons are in lucide');
-    return new LakarError('ICON_UNKNOWN', `ikon ${JSON.stringify(icon)} tidak ada di ${lib} ${this.versions[lib]}; saran: ${suggestions.join(', ')}`, {
+    return new LakarError('ICON_UNKNOWN', `icon ${JSON.stringify(icon)} is not in ${lib} ${this.versions[lib]}; suggestions: ${suggestions.join(', ')}`, {
       hint: hints.join('; '),
     });
   }
