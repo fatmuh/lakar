@@ -667,7 +667,7 @@ export function buildServer({
     parse(ListDocumentsBody, req.body ?? undefined, 'kirim {} (tanpa argumen)');
     const focused = focus.current();
     const seen = new Set<string>();
-    type Entry = { slug: string; name: string; rev: number; updatedAt: string; open: boolean; focused: boolean; active?: true; remote?: true; server?: string; peers?: number };
+    type Entry = { slug: string; name: string; rev: number; updatedAt: string; open: boolean; focused: boolean; active?: true; title?: string; folder?: string; remote?: true; server?: string; peers?: number };
     const documents: Entry[] = [];
     const push = (slug: string, doc: LakarDocument, mtimeMs: number) => {
       seen.add(slug);
@@ -695,8 +695,26 @@ export function buildServer({
     for (const r of rooms.list()) {
       documents.push({ slug: r.slug, name: r.name, rev: r.rev, updatedAt: r.updatedAt, open: focus.isOpen(r.slug), focused: r.slug === focused, remote: true, server: r.server, peers: r.peers, ...(r.slug === session.activeSlug ? { active: true as const } : {}) });
     }
+    // `name` tetap slug (kompatibel mundur); nama yang dilihat pengguna ada di `title`. Folder ditulis sebagai nama.
+    const { folders, membership } = await files.folderState();
+    const folderNames = new Map(folders.map((f) => [f.id, f.name]));
+    const counts = new Map<string, number>();
+    for (const d of documents) {
+      const title = d.remote ? d.name : await store.readName(d.slug);
+      if (title && title !== d.slug) d.title = title;
+      const id = Object.hasOwn(membership, d.slug) ? membership[d.slug]! : undefined;
+      const folder = id !== undefined ? folderNames.get(id) : undefined;
+      if (id === undefined || folder === undefined) continue;
+      d.folder = folder;
+      counts.set(id, (counts.get(id) ?? 0) + 1);
+    }
     documents.sort((a, b) => (a.updatedAt < b.updatedAt ? 1 : a.updatedAt > b.updatedAt ? -1 : a.slug.localeCompare(b.slug)));
-    return ok(reply, { documents, focused: focused ?? null, ...(session.activeSlug ? { active: session.activeSlug } : {}) });
+    return ok(reply, {
+      documents,
+      folders: folders.map((f) => ({ id: f.id, name: f.name, documents: counts.get(f.id) ?? 0 })),
+      focused: focused ?? null,
+      ...(session.activeSlug ? { active: session.activeSlug } : {}),
+    });
   });
 
   app.post('/execute', async (req, reply) => {

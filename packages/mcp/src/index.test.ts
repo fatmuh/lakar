@@ -304,7 +304,7 @@ describe('@lakar/mcp', () => {
     const c = await connect(url);
     const { tools } = await c.listTools();
     expect(tools.map((t) => t.name).sort()).toEqual(
-      ['create_board', 'create_breakpoint', 'execute', 'export', 'export_code', 'export_svg', 'get_selection', 'icon_search', 'import_url', 'inspect', 'layout_check', 'list_animation_presets', 'list_boards', 'list_breakpoints', 'list_documents', 'list_fonts', 'import_image', 'set_selection', 'open_doc', 'paste', 'write_html', 'write_prototype', 'read_prototype', 'delete_prototype', 'screenshot_prototype', 'photo_search', 'read_skill', 'redo', 'screenshot', 'status', 'undo', 'visual_diff', 'fix_check', 'list_pages', 'get_current_page', 'switch_page', 'create_page', 'get_page_tree', 'list_comments', 'add_comment', 'reply_to_comment', 'resolve_comment', 'delete_comment', 'fix_comment', 'analyze_colors', 'analyze_typography', 'analyze_clusters', 'set_breakpoint_overrides', 'set_keyframes', 'set_animation', 'set_interactions', 'get_interactions', 'list_flows', 'get_computed_styles', 'find_nodes', 'list_tokens'].sort(),
+      ['create_board', 'create_breakpoint', 'execute', 'export', 'export_code', 'export_svg', 'get_selection', 'icon_search', 'import_url', 'inspect', 'layout_check', 'list_animation_presets', 'list_boards', 'list_breakpoints', 'list_documents', 'rename_document', 'move_documents', 'create_folder', 'rename_folder', 'list_fonts', 'import_image', 'set_selection', 'open_doc', 'paste', 'write_html', 'write_prototype', 'read_prototype', 'delete_prototype', 'screenshot_prototype', 'photo_search', 'read_skill', 'redo', 'screenshot', 'status', 'undo', 'visual_diff', 'fix_check', 'list_pages', 'get_current_page', 'switch_page', 'create_page', 'get_page_tree', 'list_comments', 'add_comment', 'reply_to_comment', 'resolve_comment', 'delete_comment', 'fix_comment', 'analyze_colors', 'analyze_typography', 'analyze_clusters', 'set_breakpoint_overrides', 'set_keyframes', 'set_animation', 'set_interactions', 'get_interactions', 'list_flows', 'get_computed_styles', 'find_nodes', 'list_tokens'].sort(),
     );
     expect(SERVER_VERSION).toBe(LAKAR_VERSION);
     expect(c.getServerVersion()?.version).toBe(LAKAR_VERSION);
@@ -1072,7 +1072,7 @@ describe('@lakar/mcp', () => {
       const r = await c2.callTool({ name: 'execute', arguments: { code: '1' } });
       expect(r.isError).toBe(true);
       expect((r.content as any)[0].text).toContain('http://127.0.0.1:1');
-      expect((await c2.listTools()).tools).toHaveLength(56);
+      expect((await c2.listTools()).tools).toHaveLength(60);
     } finally {
       await c2.close();
       await deadTransport.close();

@@ -2,6 +2,11 @@
 
 Catatan serah-terima untuk melanjutkan di ADE atau IDE lain. Aturan dan jebakan repo ada di [AGENTS.md](AGENTS.md).
 
+## Update 2027-01-01 — agen bisa merapikan file
+
+- Empat tool MCP baru: `rename_document`, `move_documents`, `create_folder`, `rename_folder`. `list_documents` kini juga memuat `title`, `folder`, dan daftar `folders`. Tidak ada tool untuk menghapus atau mengarsipkan; itu tetap di aplikasi.
+- Route-nya `/viewer/documents/*` di `packages/daemon/src/files.ts`. Detail dan batasannya di `lakar-meta`, `spec-mcp-file-tools.md`.
+
 ## Update 2027-01-01 — tukar komponen dan pilih semua instance
 
 - Nama komponen di panel instance kini tombol: klik untuk menukar komponennya, untuk satu atau banyak instance sekaligus (satu langkah undo). Teks, prop, override, dan isi slot yang cocok ikut pindah; sisanya dibuang. **Select all instances** ada di menu klik kanan, panel, dan Quick actions.

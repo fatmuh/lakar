@@ -161,12 +161,26 @@ export class FolderStore {
     const name = folderName(rawName);
     return this.#mutate((d) => {
       this.#unique(d, name);
-      let id = newFolderId();
-      while (d.folders.some((f) => f.id === id)) id = newFolderId();
-      const folder: Folder = { id, name, createdAt: new Date().toISOString() };
-      d.folders.push(folder);
-      return { changed: true, result: folder };
+      return { changed: true, result: this.#add(d, name) };
     });
+  }
+
+  /** Folder bernama `rawName` (tanpa peka huruf besar), dibuat bila belum ada. */
+  ensure(rawName: string): Promise<{ folder: Folder; created: boolean }> {
+    const name = folderName(rawName);
+    return this.#mutate<{ folder: Folder; created: boolean }>((d) => {
+      const hit = d.folders.find((f) => f.name.toLowerCase() === name.toLowerCase());
+      if (hit) return { changed: false, result: { folder: hit, created: false } };
+      return { changed: true, result: { folder: this.#add(d, name), created: true } };
+    });
+  }
+
+  #add(d: FolderData, name: string): Folder {
+    let id = newFolderId();
+    while (d.folders.some((f) => f.id === id)) id = newFolderId();
+    const folder: Folder = { id, name, createdAt: new Date().toISOString() };
+    d.folders.push(folder);
+    return folder;
   }
 
   rename(id: string, rawName: string): Promise<Folder> {
@@ -199,9 +213,16 @@ export class FolderStore {
 
   /** Pindahkan `slug` ke folder `id` (null = root). Folder tidak ada → NOT_FOUND. Keberadaan slug diperiksa pemanggil. */
   move(slug: string, id: string | null): Promise<void> {
+    return this.moveAll([slug], id);
+  }
+
+  /** Seperti `move` untuk banyak slug dalam satu tulis. */
+  moveAll(slugs: readonly string[], id: string | null): Promise<void> {
     return this.#mutate((d) => {
       if (id !== null && !d.folders.some((f) => f.id === id)) throw notFound(id);
-      return { changed: setMember(d, slug, id), result: undefined };
+      let changed = false;
+      for (const slug of slugs) changed = setMember(d, slug, id) || changed;
+      return { changed, result: undefined };
     });
   }
 
