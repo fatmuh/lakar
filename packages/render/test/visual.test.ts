@@ -1,9 +1,9 @@
-// Tes golden properti visual (Design Notes story 8): fills, stroke, radius, shadows, efek, ellipse busur, ikon (story 10),
-// path, fill gambar, layar gulir hasil `duplicate`, dan fill efek conic/noise/mesh (story 22). Golden + piksel sampel +
-// bounds numerik + determinisme byte-identik + latensi.
+// Golden tests of visual properties (story 8 Design Notes): fills, stroke, radius, shadows, effects, ellipse arcs, icons (story 10),
+// paths, image fills, scroll screens from `duplicate`, and conic/noise/mesh effect fills (story 22). Goldens + sample pixels +
+// numeric bounds + byte-identical determinism + latency.
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { resolveDocument, type BoardNode, type ResolvedDocument } from '@lakar/schema';
-// Tes boleh memakai core lewat path relatif (manifest render TIDAK bergantung pada @lakar/core).
+// Tests may use core through relative paths (the render manifest does NOT depend on @lakar/core).
 import { beginTransaction, createDocument } from '../../core/src/index.js';
 import type { BoardMeasure, NodeBounds } from '../src/index.js';
 import {
@@ -36,19 +36,19 @@ type Rgba = [number, number, number, number];
 async function run(name: string, children: Loose[], size: { width: number; height: number }, fills?: Loose[]) {
   const { doc, boardId } = boardDoc(children, size, fills);
   const { result, png } = await render(doc, boardId, faces);
-  if (!result.ok || !png) throw new Error(`render gagal: ${JSON.stringify(result)}`);
+  if (!result.ok || !png) throw new Error(`render failed: ${JSON.stringify(result)}`);
   await compareGolden(name, png);
   return { png, measure: result.measure, at: bounds(result.measure) };
 }
 
 const bounds = (m: BoardMeasure) => (id: unknown): NodeBounds => {
   const b = m.nodes.find((n) => n.id === id);
-  if (!b) throw new Error(`node ${String(id)} tidak diukur`);
+  if (!b) throw new Error(`node ${String(id)} was not measured`);
   return b;
 };
 
 const near = (v: number, want: number, tol = 0.5) => expect(Math.abs(v - want), `${v} ≈ ${want}`).toBeLessThanOrEqual(tol);
-/** Warna piksel mendekati `hex` (selisih kanal ≤ tol). */
+/** Pixel color close to `hex` (channel difference ≤ tol). */
 const isColor = (p: Rgba, hex: string, tol = 12) => {
   const want = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
   return want.every((v, i) => Math.abs(v - p[i]!) <= tol);
@@ -65,17 +65,17 @@ const BLUE = '#1E88E5';
 const WHITE = '#FFFFFF';
 const BG = '#F2F2F2';
 
-describe.skipIf(!browserInstalled)('render properti visual (Chromium, tanpa daemon)', () => {
+describe.skipIf(!browserInstalled)('render visual properties (Chromium, no daemon)', () => {
   beforeAll(start, 60_000);
   afterAll(stop);
 
-  it('ring-progres: 3 busur annulus mulai jam 12 searah jarum jam; tanpa busur = lingkaran penuh', async () => {
+  it("ring-progres: 3 annulus arcs from 12 o'clock clockwise; without an arc = full circle", async () => {
     const ring = (sweepDeg: number | undefined, color: string, props: Loose = {}) =>
       ellipse({ width: 120, height: 120, inner: 0.8, startDeg: 0, ...(sweepDeg === undefined ? {} : { sweepDeg }), fills: solid(color), ...props });
     const r270 = ring(270, RED, abs(20, 20));
     const r180 = ring(180, GREEN, abs(160, 20));
     const r90 = ring(90, BLUE, abs(300, 20));
-    // Tumpukan absolute: 270 (bawah), 180, 90 (atas) + lingkaran penuh tanpa busur.
+    // Absolute stack: 270 (bottom), 180, 90 (top) + a full circle without an arc.
     const stack = frame(abs(440, 20, { layout: 'none', width: 120, height: 120 }), [
       ring(270, RED, abs(0, 0)),
       ring(180, GREEN, abs(0, 0)),
@@ -85,7 +85,7 @@ describe.skipIf(!browserInstalled)('render properti visual (Chromium, tanpa daem
     const { png, at } = await run('ring-progres', [r270, r180, r90, stack, full], { width: 680, height: 160 });
     near(at(r270.id).width, 120);
     near(at(r270.id).height, 120);
-    // pita: R 60, r 48 → tengah pita 54 dari pusat.
+    // band: R 60, r 48 → band middle 54 from center.
     const [jam3, jam9on180, pusat, jam6on270, jam10on270, s45, s135, s225, s315, fullCenter] = await pixels(png, [
       [80 + 54, 80],
       [220 - 54, 80],
@@ -100,19 +100,19 @@ describe.skipIf(!browserInstalled)('render properti visual (Chromium, tanpa daem
     ]);
     expectColor(jam3!, RED, 'jam 3 busur 270°');
     expectColor(jam6on270!, RED, 'jam 6 busur 270°');
-    expectColor(jam10on270!, WHITE, 'jam 10:30 di luar busur 270°');
-    expectColor(jam9on180!, WHITE, 'jam 9 busur 180° = latar');
-    expectColor(pusat!, WHITE, 'pusat = latar');
+    expectColor(jam10on270!, WHITE, '10:30 outside the 270° arc');
+    expectColor(jam9on180!, WHITE, '9 o clock on the 180° arc = background');
+    expectColor(pusat!, WHITE, 'center = background');
     expectColor(s45!, BLUE, 'tumpukan 45°');
     expectColor(s135!, GREEN, 'tumpukan 135°');
     expectColor(s225!, RED, 'tumpukan 225°');
     expectColor(s315!, WHITE, 'tumpukan 315°');
-    expectColor(fullCenter!, RED, 'ellipse tanpa busur penuh');
+    expectColor(fullCenter!, RED, 'ellipse without an arc is full');
   });
 
-  it('kartu-gradien: radius 16, linear 135° + radial, drop shadow + inner, stroke inside di atas anak', async () => {
+  it('kartu-gradien: radius 16, linear 135° + radial, drop shadow + inner, inside stroke above children', async () => {
     const title = text('Kartu', { size: 24, lineHeight: 32, weight: 400, color: '#FFFFFF' });
-    // Anak opak yang menutup pojok kiri atas termasuk tepi stroke dan pita inner shadow.
+    // An opaque child covering the top left corner, including the stroke edge and the inner shadow band.
     const TEAL = '#00897B';
     const corner = rect(abs(0, 0, { width: 36, height: 36, fills: solid(TEAL) }));
     const card = frame(
@@ -145,29 +145,29 @@ describe.skipIf(!browserInstalled)('render properti visual (Chromium, tanpa daem
       [10, 270],
       [338, 41],
       [200, 40],
-      [78, 40], // tepi atas kartu di atas anak
-      [60, 62], // tepi kiri kartu di atas anak
-      [78, 43], // pita inner shadow, di dalam anak
+      [78, 40], // card top edge above the child
+      [60, 62], // card left edge above the child
+      [78, 43], // inner shadow band, inside the child
     ]);
-    // kiri atas mendekati indigo (biru > merah), kanan bawah mendekati pink (merah > biru).
+    // top left close to indigo (blue > red), bottom right close to pink (red > blue).
     expect(tl![2]).toBeGreaterThan(tl![0]);
     expect(br![0]).toBeGreaterThan(br![2]);
-    // radial putih di tengah: lebih terang dari rata-rata dua sudut.
+    // white radial in the middle: brighter than the average of the two corners.
     expect(luma(center!)).toBeGreaterThan((luma(tl!) + luma(br!)) / 2);
-    // bayangan di bawah kartu lebih gelap dari latar.
-    expectColor(far!, BG, 'latar jauh', 2);
+    // the shadow below the card is darker than the background.
+    expectColor(far!, BG, 'far background', 2);
     expect(luma(below!)).toBeLessThan(luma(far!) - 10);
-    // sudut terpotong radius: piksel (1,1) dari pojok kanan atas kartu bukan warna kartu.
+    // corner cut by the radius: pixel (1,1) from the card top right corner is not the card color.
     expect(luma(cornerTR!)).toBeGreaterThan(150);
-    // stroke di atas anak; inner shadow di bawah anak (pita inner berwarna anak sendiri).
-    expectColor(strokeTop!, WHITE, 'stroke tepi atas di atas anak', 6);
-    expectColor(strokeLeft!, WHITE, 'stroke tepi kiri di atas anak', 6);
-    expectColor(underInner!, TEAL, 'inner shadow di bawah anak', 4);
-    // stroke inside 1px putih di tepi atas.
+    // stroke above the child; inner shadow below the child (the inner band has the child color).
+    expectColor(strokeTop!, WHITE, 'top edge stroke above the child', 6);
+    expectColor(strokeLeft!, WHITE, 'left edge stroke above the child', 6);
+    expectColor(underInner!, TEAL, 'inner shadow below the child', 4);
+    // white 1px inside stroke on the top edge.
     expect(luma(edge!)).toBeGreaterThan(200);
   });
 
-  it('stroke-align: inside/center/outside tidak mengubah bounds 100×60; sides bottom', async () => {
+  it('stroke-align: inside/center/outside do not change the 100×60 bounds; sides bottom', async () => {
     const STROKE = '#D81B60';
     const FILL = '#BDBDBD';
     const box = (x: number, y: number, stroke: Loose) => rect(abs(x, y, { width: 100, height: 60, fills: solid(FILL), stroke: { color: STROKE, width: 4, ...stroke } }));
@@ -180,22 +180,22 @@ describe.skipIf(!browserInstalled)('render properti visual (Chromium, tanpa daem
       near(at(n.id).width, 100);
       near(at(n.id).height, 60);
     }
-    const outerAt = (x: number) => [x - 2, 60] as const; // 2px di luar tepi kiri
-    const innerAt = (x: number) => [x + 1, 60] as const; // 1px di dalam tepi kiri
+    const outerAt = (x: number) => [x - 2, 60] as const; // 2px outside the left edge
+    const innerAt = (x: number) => [x + 1, 60] as const; // 1px inside the left edge
     const px = await pixels(png, [outerAt(20), outerAt(160), outerAt(300), innerAt(20), innerAt(160), innerAt(300), [210, 178], [210, 121], [161, 150], [210, 183]]);
-    expectColor(px[0]!, WHITE, 'inside: luar tepi = latar');
-    expectColor(px[1]!, STROKE, 'center: luar tepi = stroke');
-    expectColor(px[2]!, STROKE, 'outside: luar tepi = stroke');
-    expectColor(px[3]!, STROKE, 'inside: dalam tepi = stroke');
-    expectColor(px[4]!, STROKE, 'center: dalam tepi = stroke');
-    expectColor(px[5]!, FILL, 'outside: dalam tepi = fill');
-    expectColor(px[6]!, STROKE, 'sides bottom: garis bawah');
-    expectColor(px[7]!, FILL, 'sides bottom: tanpa garis atas');
-    expectColor(px[8]!, FILL, 'sides bottom: tanpa garis kiri');
-    expectColor(px[9]!, WHITE, 'sides bottom inside: tidak keluar tepi');
+    expectColor(px[0]!, WHITE, 'inside: outside the edge = background');
+    expectColor(px[1]!, STROKE, 'center: outside the edge = stroke');
+    expectColor(px[2]!, STROKE, 'outside: outside the edge = stroke');
+    expectColor(px[3]!, STROKE, 'inside: inside the edge = stroke');
+    expectColor(px[4]!, STROKE, 'center: inside the edge = stroke');
+    expectColor(px[5]!, FILL, 'outside: inside the edge = fill');
+    expectColor(px[6]!, STROKE, 'sides bottom: bottom line');
+    expectColor(px[7]!, FILL, 'sides bottom: no top line');
+    expectColor(px[8]!, FILL, 'sides bottom: no left line');
+    expectColor(px[9]!, WHITE, 'sides bottom inside: stays inside the edge');
   });
 
-  it('radius-clip: radius angka dan 4 sudut; frame clip+radius memotong anak', async () => {
+  it('radius-clip: numeric radius and 4 corners; a clip+radius frame cuts its children', async () => {
     const DARK = '#263238';
     const r1 = rect(abs(20, 20, { width: 100, height: 100, radius: 24, fills: solid(BLUE) }));
     const r4 = rect(abs(140, 20, { width: 100, height: 100, radius: [0, 16, 40, 8], fills: solid(GREEN) }));
@@ -215,14 +215,14 @@ describe.skipIf(!browserInstalled)('render properti visual (Chromium, tanpa daem
       [382, 22],
     ]);
     expectColor(c1!, WHITE, 'radius 24: pojok terpotong');
-    expectColor(c4tl!, GREEN, 'radius [0,…]: pojok kiri atas tajam');
-    expectColor(c4br!, WHITE, 'radius […,40,…]: pojok kanan bawah terpotong');
-    expectColor(clipCorner!, WHITE, 'clip+radius: anak terpotong di pojok');
-    expectColor(clipCenter!, DARK, 'clip+radius: anak terlihat di tengah');
-    expectColor(openCorner!, DARK, 'tanpa clip: anak tidak terpotong');
+    expectColor(c4tl!, GREEN, 'radius [0,…]: sharp top left corner');
+    expectColor(c4br!, WHITE, 'radius […,40,…]: bottom right corner cut');
+    expectColor(clipCorner!, WHITE, 'clip+radius: child cut at the corner');
+    expectColor(clipCenter!, DARK, 'clip+radius: child visible in the middle');
+    expectColor(openCorner!, DARK, 'no clip: child not cut');
   });
 
-  it('efek: opacity, blend multiply, blur, backdropBlur di atas pola, rotation 30° (bounds AABB)', async () => {
+  it('effects: opacity, multiply blend, blur, backdropBlur over a pattern, 30° rotation (AABB bounds)', async () => {
     const stripes = frame(abs(0, 0, { layout: 'row', width: 600, height: 40 }), Array.from({ length: 30 }, (_, i) => rect({ width: 20, height: 40, fills: solid(i % 2 ? '#000000' : WHITE) })));
     const backdrop = frame(abs(20, 0, { layout: 'none', width: 120, height: 40, backdropBlur: 32, fills: solid('#FFFFFF33') }));
     const plain = frame(abs(160, 0, { layout: 'none', width: 120, height: 40, fills: solid('#FFFFFF33') }));
@@ -237,7 +237,7 @@ describe.skipIf(!browserInstalled)('render properti visual (Chromium, tanpa daem
     expect(rb.width).toBeGreaterThan(100);
     near(rb.width, 100 * Math.cos(Math.PI / 6) + 60 * Math.sin(Math.PI / 6), 1);
     near(rb.height, 100 * Math.sin(Math.PI / 6) + 60 * Math.cos(Math.PI / 6), 1);
-    // AABB tetap berpusat di tempat layout (origin tengah, tanpa efek layout).
+    // The AABB stays centered on the layout position (center origin, no layout effect).
     near(rb.x + rb.width / 2, 430, 1);
     near(rb.y + rb.height / 2, 90, 1);
     const [fade, mul, blurEdge, blurOut, bdA, bdB, plainA, plainB] = await pixels(png, [
@@ -250,12 +250,12 @@ describe.skipIf(!browserInstalled)('render properti visual (Chromium, tanpa daem
       [210, 20],
       [230, 20],
     ]);
-    expectColor(fade!, '#F29C9A', 'opacity 0.5 merah di atas putih', 6);
+    expectColor(fade!, '#F29C9A', 'opacity 0.5 red over white', 6);
     expectColor(mul!, '#00FF00', 'multiply kuning × cyan = hijau', 6);
-    // blur: tepi kotak tidak tajam, ada tinta di luar tepi.
+    // blur: box edges are not sharp, there is ink outside the edge.
     expect(isColor(blurEdge!, BLUE, 12)).toBe(false);
     expect(luma(blurOut!)).toBeLessThan(250);
-    // backdropBlur meratakan garis hitam-putih; tanpa backdropBlur kontras tetap (putih vs hitam + 20% putih).
+    // backdropBlur flattens the black-white lines; without backdropBlur contrast stays (white vs black + 20% white).
     const plainContrast = Math.abs(luma(plainA!) - luma(plainB!));
     expect(plainContrast).toBeGreaterThan(150);
     expect(Math.abs(luma(bdA!) - luma(bdB!))).toBeLessThan(plainContrast / 2);
@@ -295,22 +295,22 @@ describe.skipIf(!browserInstalled)('render properti visual (Chromium, tanpa daem
       [380, 60],
       [80, 200],
       [22, 132],
-      [296, 212], // di bawah kanan ujung kaki kanan bintang besar
+      [296, 212], // below right of the big star right leg tip
     ]);
     expectColor(fullCenter!, WHITE, 'radial: pusat putih', 16);
     expect(fullEdge![2]).toBeGreaterThan(fullEdge![0] + 60); // tepi biru
-    expectColor(strokeOut!, PINK, 'stroke outside di luar tepi ellipse', 30);
-    expectColor(negTL!, RED, 'sweep −90: kuadran kiri atas');
-    expectColor(negTR!, WHITE, 'sweep −90: kuadran kanan atas kosong');
-    expectColor(zeroC!, WHITE, 'sweep 0: tidak tergambar');
+    expectColor(strokeOut!, PINK, 'outside stroke beyond the ellipse edge', 30);
+    expectColor(negTL!, RED, 'sweep −90: top left quadrant');
+    expectColor(negTR!, WHITE, 'sweep −90: top right quadrant empty');
+    expectColor(zeroC!, WHITE, 'sweep 0: not drawn');
     expectColor(annBand!, GREEN, 'sweep 360 + inner: pita');
     expectColor(annCenter!, WHITE, 'sweep 360 + inner: lubang');
-    expectColor(triIn!, BLUE, 'segitiga: dalam');
-    expectColor(triCorner!, WHITE, 'segitiga: pojok box kosong');
-    expect(luma(shadow!)).toBeLessThan(230); // drop shadow mengikuti bentuk bintang
+    expectColor(triIn!, BLUE, 'triangle: inside');
+    expectColor(triCorner!, WHITE, 'triangle: box corner empty');
+    expect(luma(shadow!)).toBeLessThan(230); // the drop shadow follows the star shape
   });
 
-  it('bayangan-path-vs-rect: drop-shadow path dikalibrasi sama dengan box-shadow rect', async () => {
+  it('bayangan-path-vs-rect: path drop-shadow is calibrated to match the rect box-shadow', async () => {
     const shadow = (blur: number) => [{ type: 'drop', x: 6, y: 10, blur, color: '#000000A0' }];
     const one = async (node: Loose) => {
       const { doc, boardId } = boardDoc([node], { width: 220, height: 220 });
@@ -323,11 +323,11 @@ describe.skipIf(!browserInstalled)('render properti visual (Chromium, tanpa daem
     const pathPng = await one(square(24));
     await compareGolden('bayangan-path-vs-rect', pathPng);
     expect(await pixelDiffRatio(pathPng, rectPng)).toBeLessThanOrEqual(GOLDEN_MAX_RATIO);
-    // Tes peka: blur dua kali lipat (kalibrasi salah) jelas berbeda.
+    // Sensitivity test: double blur (wrong calibration) is clearly different.
     expect(await pixelDiffRatio(await one(square(48)), rectPng, 4)).toBeGreaterThan(GOLDEN_MAX_RATIO);
   });
 
-  it('gambar-fit: cover/contain/fill/tile + avatar ellipse; aset tak ada → NOT_FOUND', async () => {
+  it('gambar-fit: cover/contain/fill/tile + ellipse avatar; missing asset → NOT_FOUND', async () => {
     const img = await testImageAsset();
     const imageFill = (fit: string) => [{ type: 'image', assetId: img, fit }];
     const box = (x: number, fit: string) => frame(abs(x, 20, { layout: 'none', width: 120, height: 80, fills: imageFill(fit) }));
@@ -338,27 +338,27 @@ describe.skipIf(!browserInstalled)('render properti visual (Chromium, tanpa daem
     const avatar = ellipse(abs(600, 20, { width: 80, height: 80, fills: imageFill('cover'), stroke: { color: WHITE, width: 2, align: 'inside' } }));
     const { png } = await run('gambar-fit', [cover, contain, fill, tile, avatar], { width: 700, height: 120 }, solid(BG));
     const p = await pixels(png, [
-      [25, 55], // cover: kuadran merah (dipotong vertikal), jauh dari diagonal
-      [137, 24], // cover: kanan atas hijau
-      [162, 60], // contain: pita kosong kiri (latar)
+      [25, 55], // cover: red quadrant (cut vertically), away from the diagonal
+      [137, 24], // cover: top right green
+      [162, 60], // contain: empty left band (background)
       [175, 50], // contain: merah
       [305, 55], // fill: kuadran merah
       [410, 65], // fill: kuadran kuning
-      [440 + 66 + 8, 22], // tile: ubin kedua merah lagi
-      [440 + 55, 20 + 30], // tile: ubin pertama kuadran kanan bawah kuning
-      [601, 21], // avatar: pojok di luar lingkaran
-      [655, 90], // avatar: dalam lingkaran, kuadran kuning
+      [440 + 66 + 8, 22], // tile: second tile red again
+      [440 + 55, 20 + 30], // tile: first tile bottom right quadrant yellow
+      [601, 21], // avatar: corner outside the circle
+      [655, 90], // avatar: inside the circle, yellow quadrant
     ]);
     expectColor(p[0]!, RED, 'cover kuadran merah');
-    expectColor(p[1]!, GREEN, 'cover kanan atas');
-    expectColor(p[2]!, BG, 'contain sisi kosong', 2);
-    expectColor(p[3]!, RED, 'contain isi');
+    expectColor(p[1]!, GREEN, 'cover top right');
+    expectColor(p[2]!, BG, 'contain empty side', 2);
+    expectColor(p[3]!, RED, 'contain content');
     expectColor(p[4]!, RED, 'fill kuadran merah');
     expectColor(p[5]!, '#FDD835', 'fill kuadran kuning');
     expectColor(p[6]!, RED, 'tile ubin kedua');
     expectColor(p[7]!, '#FDD835', 'tile kuadran kuning');
     expectColor(p[8]!, BG, 'avatar pojok', 2);
-    expectColor(p[9]!, '#FDD835', 'avatar isi');
+    expectColor(p[9]!, '#FDD835', 'avatar content');
 
     const missing = 'f'.repeat(64);
     const bad = boardDoc([frame({ width: 40, height: 40, fills: [{ type: 'image', assetId: missing, fit: 'cover' }] })], { width: 60, height: 60 });
@@ -367,7 +367,7 @@ describe.skipIf(!browserInstalled)('render properti visual (Chromium, tanpa daem
     expect(r.png).toBeUndefined();
   });
 
-  it('layar-gulir: board B hasil duplicate dengan scrollY 200 menggeser semua anak Scroll / sebesar −200', async () => {
+  it('layar-gulir: board B from duplicate with scrollY 200 shifts every Scroll / child by −200', async () => {
     const TINT = ['#E3F2FD', '#FCE4EC', '#E8F5E9', '#FFF3E0', '#EDE7F6', '#E0F7FA'];
     let doc = createDocument();
     const tx = beginTransaction(doc, { sessionId: 'tes-render' });
@@ -408,7 +408,7 @@ describe.skipIf(!browserInstalled)('render properti visual (Chromium, tanpa daem
     const mA = await shot('layar-gulir-a', a);
     const mB = await shot('layar-gulir-b', b);
     expect(mB.nodes).toHaveLength(mA.nodes.length);
-    // Urutan DOM sama (duplicate menyalin struktur): node ke-i di A ↔ node ke-i di B.
+    // Same DOM order (duplicate copies the structure): node i in A ↔ node i in B.
     const scrollIdxA = mA.nodes.findIndex((n) => n.id === scroll);
     expect(mB.nodes[scrollIdxA]!.id).toBe(scrollB);
     const inScroll = new Set(Array.from({ length: TINT.length * 2 }, (_, k) => scrollIdxA + 1 + k));
@@ -426,7 +426,7 @@ describe.skipIf(!browserInstalled)('render properti visual (Chromium, tanpa daem
     });
     expect(shifted).toBe(TINT.length * 2);
   });
-  it('ikon: lucide stroke/filled/strokeWidth/ukuran 16–32, simple-icons warna brand, row bersama teks, opacity/rotation, drop shadow', async () => {
+  it('icons: lucide stroke/filled/strokeWidth/size 16–32, simple-icons brand color, row with text, opacity/rotation, drop shadow', async () => {
     const lu = (name: string, x: number, y: number, props: Loose = {}) => icon('lucide', name, abs(x, y, props));
     const house = lu('house', 20, 20, { size: 32, color: RED, strokeWidth: 2 });
     const star = lu('star', 70, 20, { size: 32, color: '#F9A825', filled: true, strokeWidth: 1.5 });
@@ -445,48 +445,48 @@ describe.skipIf(!browserInstalled)('render properti visual (Chromium, tanpa daem
     const rotated = lu('star', 170, 84, { size: 32, color: BLUE, rotation: 45, strokeWidth: 2 });
     const shadowed = lu('house', 240, 76, { size: 48, color: '#37474F', strokeWidth: 2, shadows: [{ type: 'drop', x: 4, y: 6, blur: 4, color: '#00000080' }] });
     const { png, at } = await run('ikon', [house, star, check, h16, h20, h24, gh, wa, scatter, row, faded, rotated, shadowed], { width: 420, height: 150 });
-    // Kotak node = size×size (rotasi: AABB).
+    // Node box = size×size (rotation: AABB).
     for (const [n, size] of [[house, 32], [check, 24], [h16, 16], [h20, 20], [gh, 32]] as const) {
       near(at(n.id).width, size);
       near(at(n.id).height, size);
     }
-    // Ikon flow di row: kotak 20×20, dipusatkan dengan teks.
+    // Flow icon in a row: 20×20 box, centered with the text.
     const rowIcon = (row.children as Loose[])[0]!;
     near(at(rowIcon.id).width, 20);
     const s = 32 / 24;
     const [door, doorInside, starFill, checkMid, ghRing, outside, fadedDoor, scatterDot, h24Door] = await pixels(png, [
-      [Math.floor(20 + 15 * s), Math.floor(20 + 17 * s)], // tiang pintu kanan rumah (x=15)
-      [Math.floor(20 + 12 * s), Math.floor(20 + 17 * s)], // di dalam pintu: kosong
+      [Math.floor(20 + 15 * s), Math.floor(20 + 17 * s)], // right door post of the house (x=15)
+      [Math.floor(20 + 12 * s), Math.floor(20 + 17 * s)], // inside the door: empty
       [Math.floor(70 + 12 * s), Math.floor(20 + 12 * s)], // pusat bintang filled
-      [126, 38], // tengah garis kiri centang (grid 6.5,14.5)
-      [Math.floor(260 + 12 * s), Math.floor(20 + 1.5 * s)], // cincin atas logo github
+      [126, 38], // middle of the checkmark left stroke (grid 6.5,14.5)
+      [Math.floor(260 + 12 * s), Math.floor(20 + 1.5 * s)], // top ring of the github logo
       [400, 140],
       [Math.floor(120 + 15 * s), Math.floor(84 + 17 * s)],
       [Math.floor(360 + 11.5 * s), Math.floor(20 + 11.5 * s)], // titik fill currentColor
       [212 + 15, 24 + 17],
     ]);
     expectColor(door!, RED, 'stroke lucide = color');
-    expectColor(doorInside!, WHITE, 'fill none di dalam pintu');
-    expectColor(starFill!, '#F9A825', 'filled: bentuk diisi color');
+    expectColor(doorInside!, WHITE, 'fill none inside the door');
+    expectColor(starFill!, '#F9A825', 'filled: shape filled with color');
     expectColor(checkMid!, GREEN, 'centang strokeWidth 3');
-    expectColor(ghRing!, '#181717', 'github warna brand default');
-    expectColor(outside!, WHITE, 'latar di luar ikon');
+    expectColor(ghRing!, '#181717', 'github default brand color');
+    expectColor(outside!, WHITE, 'background outside the icon');
     expectColor(fadedDoor!, '#F29C9A', 'opacity 0.5', 10);
     expectColor(scatterDot!, '#8E24AA', 'fill currentColor → color', 24);
-    expectColor(h24Door!, BLUE, 'ukuran 24 warna biru');
-    // Rotasi 45°: AABB lebih besar dari kotak.
+    expectColor(h24Door!, BLUE, 'size 24 blue');
+    // 45° rotation: AABB larger than the box.
     expect(at(rotated.id).width).toBeGreaterThan(40);
-    // Drop shadow mengikuti bentuk glyph: bayangan di bawah garis lantai rumah, bukan kotak penuh.
+    // The drop shadow follows the glyph shape: shadow below the house floor line, not a full box.
     const k = 48 / 24;
     const [floorShadow, boxCorner] = await pixels(png, [
       [Math.floor(240 + 12 * k + 4), Math.floor(76 + 21 * k + 6)],
       [240 + 47 + 4, 76 + 2 + 6],
     ]);
     expect(luma(floorShadow!)).toBeLessThan(220);
-    expectColor(boxCorner!, WHITE, 'pojok kotak tanpa glyph: tanpa bayangan', 6);
+    expectColor(boxCorner!, WHITE, 'box corner without glyph: no shadow', 6);
   });
 
-  it('ikon tanpa glyph → ICON_UNKNOWN sebelum mount (tidak ada placeholder kosong)', async () => {
+  it('icon without a glyph → ICON_UNKNOWN before mount (no empty placeholder)', async () => {
     const { doc, boardId } = boardDoc([icon('lucide', 'house'), icon('lucide', 'hoem')]);
     const { result } = await render(doc, boardId, faces);
     expect(result).toMatchObject({ ok: false, code: 'ICON_UNKNOWN', icons: ['lucide/hoem'] });
@@ -527,36 +527,36 @@ describe.skipIf(!browserInstalled)('render properti visual (Chromium, tanpa daem
     return { children: [donut, card], donut, card };
   };
 
-  it('efek-conic-donut: conic pada ellipse annulus (ikut mask) dan rect; from angle searah jarum jam', async () => {
+  it('efek-conic-donut: conic on an annulus ellipse (follows the mask) and a rect; from angle clockwise', async () => {
     const { children } = conicBoard();
     const { png } = await run('efek-conic-donut', children, { width: 440, height: 200 });
     const [donutTop, donutBottom, donutHole, cardRight, cardBottom, cardLeft] = await pixels(png, [
       [100, 32], // jam 12 pita donut → stop 0 (hijau)
       [100, 168], // jam 6 → stop 0,5 (biru)
-      [100, 100], // lubang → latar putih
-      [390, 150], // conic from 90°: ±122° (antara jam 3 dan jam 6) = seperempat pertama (merah)
+      [100, 100], // hole → white background
+      [390, 150], // conic from 90°: ±122° (between 3 and 6 o clock) = first quarter (red)
       [250, 160], // ±230° → biru
       [320, 30], // jam 12 (360°) → biru
     ]);
     expectColor(donutTop!, GREEN, 'donut jam 12', 24);
     expectColor(donutBottom!, BLUE, 'donut jam 6', 24);
     expectColor(donutHole!, WHITE, 'lubang donut (mask)');
-    expectColor(cardRight!, RED, 'conic from 90 deg: kuadran kanan bawah merah', 24);
-    expectColor(cardBottom!, BLUE, 'conic kiri bawah biru', 24);
+    expectColor(cardRight!, RED, 'conic from 90 deg: bottom right quadrant red', 24);
+    expectColor(cardBottom!, BLUE, 'conic bottom left blue', 24);
     expectColor(cardLeft!, BLUE, 'conic jam 12 biru', 24);
   });
 
-  it('efek-noise-seed: grain overlay di atas gradien, deterministik; seed berbeda → piksel berbeda', async () => {
+  it('efek-noise-seed: grain overlay over a gradient, deterministic; different seed → different pixels', async () => {
     const tile = (seed: number, x: number) =>
       rect(abs(x, 20, { width: 200, height: 160, fills: [{ type: 'linear', angle: 90, stops: [{ offset: 0, color: '#1E3A8A' }, { offset: 1, color: '#F97316' }] }, grain(seed, 0.12)] }));
     const { png } = await run('efek-noise-seed', [tile(7, 20), tile(7, 240)], { width: 460, height: 200 });
-    // Dua kotak seed sama → butir sama (ubin dari kiri atas kotak masing-masing); selisih ≤ 3 dari dither gradien Skia
-    // yang bergantung posisi layar.
+    // Two boxes with the same seed → the same grain (tiles from each box top left); difference ≤ 3 from Skia gradient dithering
+    // which depends on the screen position.
     const left = await pixels(png, Array.from({ length: 40 }, (_, i) => [20 + 10 + i * 4, 60 + (i % 7) * 9] as const));
     const right = await pixels(png, Array.from({ length: 40 }, (_, i) => [240 + 10 + i * 4, 60 + (i % 7) * 9] as const));
     const maxDiff = Math.max(...left.map((p, i) => Math.max(...p.map((v, k) => Math.abs(v - right[i]![k]!)))));
     expect(maxDiff).toBeLessThanOrEqual(3);
-    // Ada butir: piksel bertetangga berbeda (bukan gradien mulus).
+    // There is grain: neighboring pixels differ (not a smooth gradient).
     const row = await pixels(png, Array.from({ length: 30 }, (_, i) => [60 + i, 100] as const));
     const jumps = row.slice(1).filter((p, i) => Math.abs(luma(p) - luma(row[i]!)) > 3).length;
     expect(jumps).toBeGreaterThan(5);
@@ -569,37 +569,37 @@ describe.skipIf(!browserInstalled)('render properti visual (Chromium, tanpa daem
     expect(await pixelDiffRatio(ra.png!, rb.png!, 2)).toBeGreaterThan(0.05);
   });
 
-  it('efek-mesh-hero: mesh 5×4 + grain di board gelap 720×450 dengan teks di zona tenang', async () => {
+  it('efek-mesh-hero: 5×4 mesh + grain on a dark 720×450 board with text in the calm zone', async () => {
     const title = text('Aliran cahaya', abs(48, 300, { size: 40, lineHeight: 48, weight: 400, color: WHITE }));
     const { png } = await run('efek-mesh-hero', [title], { width: 720, height: 450 }, [{ type: 'solid', color: NIGHT }, meshHero(5, 4), grain(3, 0.08)]);
-    // Titik kendali (0,25 , 1/3) hijau-ish; pojok kiri atas gelap.
+    // Control point (0.25 , 1/3) is greenish; top left corner dark.
     const [ctrl, corner] = await pixels(png, [
       [Math.round(720 * 0.75), Math.round(450 / 3)],
       [2, 2],
     ]);
     expect(luma(corner!)).toBeLessThan(60);
     expect(ctrl![1]).toBeGreaterThan(ctrl![0]!);
-    // Medan mulus: dua piksel bertetangga tidak melompat jauh (tanpa banding/tepi keras).
+    // Smooth field: two neighboring pixels do not jump far (no banding/hard edges).
     const line = await pixels(png, Array.from({ length: 60 }, (_, i) => [300 + i, 200] as const));
     const maxJump = Math.max(...line.slice(1).map((p, i) => Math.abs(luma(p) - luma(line[i]!))));
     expect(maxJump).toBeLessThan(40);
   });
 
-  it('efek-mesh-ellipse: mesh pada ellipse busur dan path memakai mask bentuk yang sama', async () => {
+  it('efek-mesh-ellipse: mesh on an arc ellipse and a path uses the same shape mask', async () => {
     const blob = ellipse(abs(20, 20, { width: 200, height: 200, fills: [meshHero(3, 3)] }));
     const arc = ellipse(abs(240, 20, { width: 200, height: 200, inner: 0.6, startDeg: 0, sweepDeg: 270, fills: [meshHero(2, 2)] }));
     const shape = path('M0 100 C50 0 150 0 200 100 S350 200 200 200 Z', [0, 0, 200, 200], abs(460, 20, { width: 200, height: 200, fills: [meshHero(3, 2)] }));
     const { png } = await run('efek-mesh-ellipse', [blob, arc, shape], { width: 680, height: 240 });
     const [blobCorner, arcGap, arcBand, pathOutside] = await pixels(png, [
-      [24, 24], // di luar lingkaran (pojok kotak) → latar putih
-      [240 + 40, 20 + 40], // kuadran busur yang kosong (270° → 360°) → putih
+      [24, 24], // outside the circle (box corner) → white background
+      [240 + 40, 20 + 40], // empty arc quadrant (270° → 360°) → white
       [240 + 100 + 80, 20 + 100], // pita jam 3 → terisi
-      [460 + 10, 20 + 10], // di luar path → putih
+      [460 + 10, 20 + 10], // outside the path → white
     ]);
     expectColor(blobCorner!, WHITE, 'mesh ellipse dipotong lingkaran');
-    expectColor(arcGap!, WHITE, 'mesh busur: kuadran kosong');
+    expectColor(arcGap!, WHITE, 'mesh arc: empty quadrant');
     expect(luma(arcBand!)).toBeLessThan(200);
-    expectColor(pathOutside!, WHITE, 'mesh path dipotong bentuk');
+    expectColor(pathOutside!, WHITE, 'mesh path cut by the shape');
   });
 
   it('determinisme: board conic, noise, mesh dirender 2× → PNG byte-identik', async () => {
@@ -611,7 +611,7 @@ describe.skipIf(!browserInstalled)('render properti visual (Chromium, tanpa daem
     ];
     for (const { doc, boardId } of boards) {
       const a = await render(doc, boardId, faces);
-      // Halaman bersih: cache mesh modul tidak ikut (render dari nol).
+      // Clean page: the module mesh cache does not carry over (render from scratch).
       const p = await freshPage();
       try {
         const b = await render(doc, boardId, faces, p);
@@ -621,10 +621,10 @@ describe.skipIf(!browserInstalled)('render properti visual (Chromium, tanpa daem
         await p.close();
       }
     }
-    // Tiga render berat diulang di halaman bersih; mesin CI yang sedang padat bisa melewati timeout default.
+    // Three heavy renders repeated on a clean page; a busy CI machine can exceed the default timeout.
   }, 15_000);
 
-  it('bitmap efek (mesh PNG + ubin noise SVG) dikumpulkan dari background inline dan ter-decode sebelum ukur', async () => {
+  it('effect bitmaps (mesh PNG + SVG noise tiles) are collected from inline backgrounds and decoded before measuring', async () => {
     const { doc, boardId } = boardDoc([rect(abs(0, 0, { width: 200, height: 100, fills: [{ type: 'solid', color: '#334155' }, grain(11, 0.1)] }))], { width: 640, height: 400 }, [
       { type: 'solid', color: NIGHT },
       meshHero(4, 3),
@@ -638,17 +638,17 @@ describe.skipIf(!browserInstalled)('render properti visual (Chromium, tanpa daem
         return { ok: r.ok, kinds: urls.map((u) => u.slice(0, u.indexOf(',')).replace(/;base64$/, '')).sort(), decoded: imgs.length }; })(${JSON.stringify([doc, boardId, faces])})`,
     )) as { ok: boolean; kinds: string[]; decoded: number };
     expect(r.ok).toBe(true);
-    // Satu mesh PNG + dua ubin noise (seed berbeda); data URL rusak diabaikan (bukan NOT_FOUND).
+    // One mesh PNG + two noise tiles (different seeds); a broken data URL is ignored (not NOT_FOUND).
     expect(r.kinds).toEqual(['data:image/png', 'data:image/svg+xml', 'data:image/svg+xml']);
     expect(r.decoded).toBe(3);
   });
 
-  it('latensi: board 1440×900 mesh 5×4 + noise vs board polos (median 5 render, selisih ≤ 150 ms)', async () => {
+  it('latensi: board 1440×900 mesh 5×4 + noise vs board polos (median 5 render, difference ≤ 150 ms)', async () => {
     const size = { width: 1440, height: 900 };
     const p = currentPage();
     await p.setViewportSize(size);
-    // Waktu render di halaman: renderBoard (font, mount, 2 rAF, ukur) + satu frame lukis. Encode PNG screenshot dicatat
-    // terpisah (bergantung entropi gambar: grain di atas gradien = PNG besar), tidak masuk batas.
+    // Render time in the page: renderBoard (font, mount, 2 rAF, measure) + one painted frame. PNG screenshot encoding is recorded
+    // separately (depends on image entropy: grain over a gradient = large PNG), not counted in the limit.
     const time = async (fills: (i: number) => Loose[]) => {
       const render: number[] = [];
       const shot: number[] = [];
@@ -671,14 +671,14 @@ describe.skipIf(!browserInstalled)('render properti visual (Chromium, tanpa daem
     };
     await time(() => [{ type: 'solid', color: NIGHT }]); // pemanasan
     const plain = await time(() => [{ type: 'solid', color: NIGHT }]);
-    // Warna mesh digeser tiap render agar cache tidak terpakai (biaya penuh tiap kali).
+    // The mesh color is shifted each render so the cache is not used (full cost every time).
     const fx = await time((i) => [{ type: 'solid', color: NIGHT }, meshHero(5, 4, i + 1), grain(9, 0.08)]);
     const delta = fx.render - plain.render;
     testLog(
-      `[latensi efek] render median polos ${plain.render.toFixed(1)} ms, mesh 5×4 + noise ${fx.render.toFixed(1)} ms, selisih ${delta.toFixed(1)} ms (batas 150 ms); ` +
-        `screenshot PNG median polos ${plain.shot.toFixed(0)} ms, efek ${fx.shot.toFixed(0)} ms (encode PNG, di luar batas)`,
+      `[effect latency] median plain render ${plain.render.toFixed(1)} ms, mesh 5×4 + noise ${fx.render.toFixed(1)} ms, difference ${delta.toFixed(1)} ms (limit 150 ms); ` +
+        `median PNG screenshot plain ${plain.shot.toFixed(0)} ms, effects ${fx.shot.toFixed(0)} ms (PNG encode, outside the limit)`,
     );
     expect(delta).toBeLessThanOrEqual(150);
-    // 15 render besar (pemanasan + polos + efek) melebihi timeout default 5 detik di mesin CI yang lebih lambat.
+    // 15 large renders (warm-up + plain + effects) exceed the 5 second default timeout on slower CI machines.
   }, 20_000);
 });

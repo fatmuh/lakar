@@ -73,7 +73,7 @@ describe.skipIf(!browserInstalled)('korpus dokumen: render setiap akar halaman',
     ['BrdBel01', 'lonceng'],
     ['BrdCin01', 'cincin'],
     ['BrdZig01', 'zigzag'],
-  ])('v6 vektor: board %s dirender sama dengan SVG sumber %s.svg', async (boardId, file) => {
+  ])('v6 vectors: board %s renders the same as source SVG %s.svg', async (boardId, file) => {
     const c = v6().find((x) => x.boardId === boardId)!;
     const { result, png } = await render(c.doc, c.boardId, faces);
     expect(result.ok).toBe(true);

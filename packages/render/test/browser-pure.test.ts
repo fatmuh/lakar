@@ -1,11 +1,11 @@
-// Bukti AD-6: dist render berjalan di halaman browser biasa tanpa Node, tanpa daemon, tanpa bundler.
+// AD-6 proof: the render dist runs in an ordinary browser page without Node, without a daemon, without a bundler.
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { browserInstalled, currentPage, RENDER_DIST, start, stop } from './harness.js';
 
 describe('dist render murni browser', () => {
-  it('dist/*.js tanpa specifier impor non-relatif', () => {
+  it('dist/*.js has no non-relative import specifiers', () => {
     const files = readdirSync(RENDER_DIST).filter((f) => f.endsWith('.js'));
     expect(files).toContain('index.js');
     for (const f of files) {
@@ -15,11 +15,11 @@ describe('dist render murni browser', () => {
     }
   });
 
-  describe.skipIf(!browserInstalled)('di Chromium', () => {
+  describe.skipIf(!browserInstalled)('in Chromium', () => {
     beforeAll(start, 60_000);
     afterAll(stop);
 
-    it('halaman tanpa process/require; import("/render/index.js") berhasil', async () => {
+    it('page without process/require; import("/render/index.js") succeeds', async () => {
       const r = (await currentPage().evaluate(`(async () => {
         const env = typeof process === 'undefined' && typeof require === 'undefined';
         const m = await import('/render/index.js');

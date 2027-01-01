@@ -68,13 +68,13 @@ export async function start(): Promise<void> {
       m = /^\/assets\/([a-f0-9]{64})$/.exec(url.pathname);
       if (m && assets.has(m[1]!)) return send(200, assets.get(m[1]!)!.type, assets.get(m[1]!)!.bytes);
     } catch {
-      /* jatuh ke 404 */
+      /* fall through to 404 */
     }
     send(404, 'text/plain', 'not found');
   });
   await new Promise<void>((r) => server!.listen(0, '127.0.0.1', r));
   const addr = server.address();
-  if (!addr || typeof addr === 'string') throw new Error('alamat tidak diketahui');
+  if (!addr || typeof addr === 'string') throw new Error('unknown address');
   baseUrl = `http://127.0.0.1:${addr.port}`;
   process.env.PLAYWRIGHT_BROWSERS_PATH = browsersPath;
   const { chromium } = await import('playwright-core');
@@ -92,7 +92,7 @@ export async function stop(): Promise<void> {
 }
 
 export function currentPage(): Page {
-  if (!page) throw new Error('harness belum start()');
+  if (!page) throw new Error('harness has not been start()ed');
   return page;
 }
 
@@ -270,7 +270,7 @@ export async function compareGolden(name: string, png: Buffer): Promise<void> {
     await writeFile(target, png);
     return;
   }
-  if (!existsSync(goldenPath)) throw new Error(`golden ${goldenPath} tidak ada (buat dengan LAKAR_UPDATE_GOLDEN=1, periksa visual, commit)`);
+  if (!existsSync(goldenPath)) throw new Error(`golden ${goldenPath} does not exist (create it with LAKAR_UPDATE_GOLDEN=1, inspect it, commit)`);
   const golden = await readFile(goldenPath);
   const r = (await currentPage().evaluate(
     `(${COMPARE_IN_PAGE})(${JSON.stringify([png.toString('base64'), golden.toString('base64'), GOLDEN_TOLERANCE, GOLDEN_MAX_RATIO])})`,
