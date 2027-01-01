@@ -408,12 +408,12 @@ describe('Lakar Cloud — alur', () => {
     cloudStatus(() => ({ signedIn: false, configured: true, providers: ['google'] }));
     const w = popup();
     dom().daemon.on('POST', '/viewer/auth/start', () => {
-      throw fail('EXPORT_FAILED', 502, 'service auth tidak bisa dihubungi');
+      throw fail('EXPORT_FAILED', 502, 'auth service cannot be reached');
     });
     const { user } = renderUi(<Connections />);
     await cloudLoaded();
     await user.click(cloudButtons().find((b) => b.textContent === 'Continue with Google')!);
-    await waitFor(() => expect(cloudCard().querySelector('[role="alert"]')?.textContent).toContain('service auth tidak bisa dihubungi'));
+    await waitFor(() => expect(cloudCard().querySelector('[role="alert"]')?.textContent).toContain('auth service cannot be reached'));
     expect(w.close).toHaveBeenCalled();
     expect(cloudCard().textContent).not.toContain('Waiting for sign-in');
     expect(cloudButtons().map((b) => b.textContent)).toContain('Continue with Google');

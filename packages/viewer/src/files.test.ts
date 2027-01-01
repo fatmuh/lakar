@@ -199,7 +199,7 @@ describe('fileErrorText: pesan daemon (bahasa Indonesia) tidak tampil di UI', ()
   const indonesian = /dokumen|sudah|tidak|arsip|pilih|kesalahan/;
   it.each([
     ['rename', apiError('CONFLICT', 'dokumen pricing sudah ada'), 'A file named “pricing” already exists. Choose another name.'],
-    ['rename', apiError('CONFLICT', 'dokumen pricing sudah ada di arsip'), 'An archived file is already named “pricing”. Choose another name, or delete it from Archive first.'],
+    ['rename', apiError('CONFLICT', 'document pricing already exists in the archive'), 'An archived file is already named “pricing”. Choose another name, or delete it from Archive first.'],
     ['unarchive', apiError('CONFLICT', 'dokumen pricing sudah ada'), 'A file named “pricing” is already in your files. Rename or delete it first, then unarchive.'],
     ['duplicate', apiError('CONFLICT', 'dokumen pricing-copy baru saja dibuat', true), 'Another file with this name was just created. Try again.'],
     ['delete', apiError('NOT_FOUND', 'dokumen pricing tidak ada'), '“pricing” no longer exists. It may have been renamed or deleted in another window.'],

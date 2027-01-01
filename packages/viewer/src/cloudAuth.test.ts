@@ -43,13 +43,13 @@ describe('shouldShowGate (fail-open)', () => {
 
 describe('gateErrorText → copy gate (pesan daemon tidak pernah mentah)', () => {
   it('rate limit (HTTP 429 di pesan) → err.ratelimit', () => {
-    const e = new ApiError('EXPORT_FAILED', 'service auth membatasi magic link (HTTP 429): slow down', 'tunggu beberapa menit…', 500);
+    const e = new ApiError('EXPORT_FAILED', 'auth service is rate limiting magic links (HTTP 429): slow down', 'tunggu beberapa menit…', 500);
     expect(isRateLimited(e)).toBe(true);
     expect(gateErrorText(e)).toBe(GATE_ERRORS.ratelimit);
   });
   it('OfflineError / jaringan ke service → err.network', () => {
     expect(gateErrorText(new OfflineError())).toBe(GATE_ERRORS.network);
-    expect(gateErrorText(new ApiError('EXPORT_FAILED', 'service auth tidak bisa dihubungi', '', 500))).toBe(GATE_ERRORS.network);
+    expect(gateErrorText(new ApiError('EXPORT_FAILED', 'auth service cannot be reached', '', 500))).toBe(GATE_ERRORS.network);
   });
   it('SCHEMA_INVALID soal email → err.email', () => {
     expect(gateErrorText(new ApiError('SCHEMA_INVALID', 'email tidak valid', '', 400))).toBe(GATE_ERRORS.email);

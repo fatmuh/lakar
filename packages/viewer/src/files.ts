@@ -254,7 +254,7 @@ export function fileErrorText(e: unknown, op: FileOp, slug: string | undefined, 
     case 'CONFLICT':
       if (err.retryable === true) return 'Another file with this name was just created. Try again.';
       if (op === 'rename' || op === 'create')
-        return message.includes('arsip') ? `An archived file is already named ${name}. Choose another name, or delete it from Archive first.` : `A file named ${name} already exists. Choose another name.`;
+        return message.includes('in the archive') ? `An archived file is already named ${name}. Choose another name, or delete it from Archive first.` : `A file named ${name} already exists. Choose another name.`;
       if (op === 'unarchive') return `A file named ${name} is already in your files. Rename or delete it first, then unarchive.`;
       if (op === 'folder') return 'A folder with this name already exists.';
       return `${name} changed in another window. Reload and try again.`;

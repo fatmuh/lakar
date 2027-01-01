@@ -62,10 +62,10 @@ export function isRequestInvalid(e: unknown): boolean {
   return e.code === 'REQUEST_EXPIRED' || (e.code === 'FORBIDDEN' && e.status === 403) || e.status === 410;
 }
 
-/** Gangguan jaringan ke service cloud (lakard menjawab EXPORT_FAILED "tidak bisa dihubungi/merespons") atau lakard sendiri putus. */
+/** Gangguan jaringan ke service cloud (lakard menjawab EXPORT_FAILED "cannot be reached/did not respond") atau lakard sendiri putus. */
 export function isNetworkError(e: unknown): boolean {
   if (e instanceof OfflineError) return true;
-  return e instanceof ApiError && /tidak bisa dihubungi|tidak merespons|ECONNREFUSED/i.test(e.message);
+  return e instanceof ApiError && /cannot be reached|did not respond|ECONNREFUSED/i.test(e.message);
 }
 
 // ---- Copy error gate (bahasa Inggris — tabel Copy spec; pesan daemon tidak pernah mentah) ----
