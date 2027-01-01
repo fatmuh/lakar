@@ -66,7 +66,7 @@ try {
   const err = e as NodeJS.ErrnoException;
   if (err.code === 'EADDRINUSE') {
     console.error(
-      `lakard: port ${config.port} di ${config.host} is already used by another process. ` +
+      `lakard: port ${config.port} on ${config.host} is already used by another process. ` +
         `Stop that process or set LAKAR_PORT to another port (e.g. LAKAR_PORT=7467). The daemon does not try other ports.`,
     );
   } else {
