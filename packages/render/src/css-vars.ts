@@ -1,27 +1,27 @@
-// Impor CSS variables (epic token-tema story 2, AD-5, AD-11): stylesheet → token bertipe dengan nilai per mode.
-// Kebalikan pemetaan token di css.ts: nama token dari variabel memakai `cssVarName` yang sama, sehingga
-// `cssVarName(token) === variable` untuk setiap hasil. Murni: tanpa IO, tanpa DOM; hanya `import type` dari luar
-// paket (aturan render). Dipakai `execute` (disuntikkan daemon lewat `CssVariablesPort`) dan dialog impor viewer.
-// Validasi akhir nilai tetap di core (`setTokens`); di sini batas nilai per tipe dicek agar variabel yang tidak
-// sah dilaporkan sebagai `skipped` alih-alih menggagalkan seluruh impor.
+// CSS variables import (token-theme epic story 2, AD-5, AD-11): stylesheet → typed tokens with per mode values.
+// Reverse of the token mapping in css.ts: token names from variables use the same `cssVarName`, so
+// `cssVarName(token) === variable` for every result. Pure: no IO, no DOM; only `import type` from outside
+// the package (render rule). Used by `execute` (injected by the daemon through `CssVariablesPort`) and the viewer import dialog.
+// Final value validation stays in core (`setTokens`); here per type value limits are checked so that invalid
+// variables are reported as `skipped` instead of failing the whole import.
 import type { CssTokenValue, CssVariableEntry, CssVariableSkip, CssVariableSkipReason, CssVariablesImport, CssVariablesParseOptions } from '@lakar/ports';
 import type { TokenType } from '@lakar/schema';
 import { cssVarName } from './css.js';
 
-/** Salinan `TOKEN_NAME_PATTERN` @lakar/schema (render tidak boleh mengimpor nilai schema); tes menjaga kesamaannya. */
+/** Copy of `TOKEN_NAME_PATTERN` from @lakar/schema (render must not import schema values); a test keeps them equal. */
 export const CSS_IMPORT_TOKEN_NAME = /^[a-z0-9][a-z0-9-]*(\.[a-z0-9][a-z0-9-]*)*$/;
 /** Salinan `MODE_NAME_PATTERN` @lakar/schema. */
 export const CSS_IMPORT_MODE_NAME = /^[a-z0-9][a-z0-9-]{0,31}$/;
 const TOKEN_NAME_MAX = 64;
 const VAR_BODY = /^[a-z0-9-]+$/;
-/** 1rem (dan 1em di luar letterSpacing) = 16px. */
+/** 1rem (and 1em outside letterSpacing) = 16px. */
 const REM_PX = 16;
 const ALIAS_DEPTH = 10;
 
 type Target = { kind: 'root' } | { kind: 'mode'; mode: string };
 type Rule = { selector: string; body: string };
 
-/** Buang komentar `/* … *\/` di luar string. */
+/** Drop `/* … *\/` comments outside strings. */
 function stripComments(css: string): string {
   let out = '';
   let quote = '';
@@ -43,7 +43,7 @@ function stripComments(css: string): string {
   return out;
 }
 
-/** Pecah `s` pada `sep` di kedalaman kurung 0 dan di luar string. */
+/** Split `s` at `sep` at parenthesis depth 0 and outside strings. */
 function splitTop(s: string, sep: string): string[] {
   const parts: string[] = [];
   let depth = 0;
@@ -71,7 +71,7 @@ function splitTop(s: string, sep: string): string[] {
   return parts;
 }
 
-/** Aturan tingkat atas `prelude { body }` (string dihormati); at-rule dikembalikan terpisah. */
+/** Top level `prelude { body }` rules (strings respected); at-rules are returned separately. */
 function topRules(css: string): { rules: Rule[]; atRules: string[] } {
   const rules: Rule[] = [];
   const atRules: string[] = [];
@@ -134,7 +134,7 @@ function classify(selector: string): Target | 'unsupported-selector' | 'invalid-
 }
 
 // ---------------------------------------------------------------------------
-// Nilai
+// Values
 // ---------------------------------------------------------------------------
 
 const clamp = (n: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, n));
@@ -145,7 +145,7 @@ const toHex = (r: number, g: number, b: number, a: number) => {
 };
 const NAMED_COLORS: Record<string, string> = { transparent: '#00000000', white: '#FFFFFF', black: '#000000' };
 
-/** Argumen fungsi warna: `a, b, c[, d]` atau `a b c[ / d]`. */
+/** Color function arguments: `a, b, c[, d]` or `a b c[ / d]`. */
 function colorArgs(inner: string): string[] | undefined {
   const parts = inner.includes(',') ? inner.split(',') : inner.replace('/', ' / ').trim().split(/\s+/);
   const clean = parts.map((p) => p.trim()).filter((p) => p !== '/');
@@ -166,7 +166,7 @@ const alpha = (s: string | undefined): number | undefined => {
   return v === undefined ? undefined : clamp(v, 0, 1);
 };
 
-/** Warna CSS → `#RRGGBB`/`#RRGGBBAA` huruf besar; selain hex, rgb[a], hsl[a], transparent/white/black → undefined. */
+/** CSS color → uppercase `#RRGGBB`/`#RRGGBBAA`; other than hex, rgb[a], hsl[a], transparent/white/black → undefined. */
 export function parseCssColor(raw: string): string | undefined {
   const v = raw.trim().toLowerCase();
   if (Object.hasOwn(NAMED_COLORS, v)) return NAMED_COLORS[v];
@@ -201,7 +201,7 @@ export function parseCssColor(raw: string): string | undefined {
   return toHex(ch(0), ch(8), ch(4), a);
 }
 
-/** Item daftar font-family: string berkutip atau rangkaian identifier. */
+/** font-family list item: a quoted string or a run of identifiers. */
 function familyItems(raw: string): string[] | undefined {
   const items = splitTop(raw, ',').map((s) => s.trim());
   const out: string[] = [];
@@ -221,7 +221,7 @@ function parseLength(raw: string): Length | undefined {
 }
 const round4 = (n: number) => Math.round(n * 1e4) / 1e4;
 
-/** Panjang → px: px apa adanya, rem/em ×16, tanpa unit hanya 0. */
+/** Length → px: px as is, rem/em ×16, unitless only 0. */
 function lengthPx(raw: string): number | undefined {
   const l = parseLength(raw);
   if (!l) return undefined;
@@ -229,7 +229,7 @@ function lengthPx(raw: string): number | undefined {
   return round4(l.unit === 'px' ? l.n : l.n * REM_PX);
 }
 
-/** Konversi nilai mentah ke nilai token bertipe; undefined bila tidak sah untuk tipe itu (batas skema v3). */
+/** Convert a raw value to a typed token value; undefined when invalid for that type (schema v3 limits). */
 function convert(type: TokenType, raw: string): CssTokenValue | undefined {
   switch (type) {
     case 'color':
@@ -262,7 +262,7 @@ function convert(type: TokenType, raw: string): CssTokenValue | undefined {
   }
 }
 
-/** Tipe dari nilai dan petunjuk nama variabel (segmen `-`); undefined = tidak terpetakan. */
+/** Type from the value and variable name hints (`-` segments); undefined = not mapped. */
 function guessType(body: string, raw: string): TokenType | undefined {
   if (parseCssColor(raw)) return 'color';
   const seg = body.split('-');
@@ -286,7 +286,7 @@ function guessType(body: string, raw: string): TokenType | undefined {
 const TOKEN_TYPE_NAMES: readonly string[] = ['color', 'radius', 'spacing', 'container', 'breakpoint', 'fontFamily', 'fontWeight', 'fontSize', 'lineHeight', 'letterSpacing'];
 const short = (s: string) => (s.length > 60 ? `${s.slice(0, 57)}...` : s);
 
-/** Nama token untuk variabel: token dokumen dengan variabel sama, lalu `-` → `.`, lalu apa adanya. */
+/** Token name for a variable: a document token with the same variable, then `-` → `.`, then as is. */
 function tokenNameFor(variable: string, existing: ReadonlyMap<string, string>): string | undefined {
   const hit = existing.get(variable);
   if (hit) return hit;
@@ -302,9 +302,9 @@ function tokenNameFor(variable: string, existing: ReadonlyMap<string, string>): 
 // ---------------------------------------------------------------------------
 
 /**
- * Parse stylesheet CSS variables menjadi token bertipe (aturan lengkap: spec-token-2-read-api). Blok `:root`/`html`/
- * `:host` = nilai default (`value`), `[data-theme=X]` = nilai mode `X`. `opts` = keadaan dokumen: nama token yang
- * sudah ada dipakai ulang (status `update`), dan `tokenModes` dipakai untuk rencana mode.
+ * Parse a CSS variables stylesheet into typed tokens (full rules: spec-token-2-read-api). `:root`/`html`/
+ * `:host` blocks = default values (`value`), `[data-theme=X]` = values of mode `X`. `opts` = document state: existing
+ * token names are reused (status `update`), and `tokenModes` is used for the mode plan.
  */
 export function parseCssVariables(css: string, opts: CssVariablesParseOptions = {}): CssVariablesImport {
   const skipped: CssVariableSkip[] = [];
@@ -359,13 +359,13 @@ export function parseCssVariables(css: string, opts: CssVariablesParseOptions = 
   }
 
   const hasRoot = root.size > 0;
-  // Root tanpa mode senama: root = mode `light` bila CSS punya blok light (nilai light yang beda masuk modes.light).
+  // Root without a matching mode: root = `light` mode when the CSS has a light block (different light values go to modes.light).
   const defaultMode = rootMode ?? (hasRoot ? (found.includes('light') ? 'light' : undefined) : found[0]);
   const existing = opts.tokens ?? {};
   const existingByVar = new Map<string, string>();
   for (const n of Object.keys(existing)) if (!existingByVar.has(cssVarName(n))) existingByVar.set(cssVarName(n), n);
 
-  /** Nilai mentah variabel di satu mode (undefined = root), dengan alias `var(--x)` di-resolve. */
+  /** Raw value of a variable in one mode (undefined = root), with `var(--x)` aliases resolved. */
   const rawOf = (prop: string, mode: string | undefined, depth = 0): string | undefined | null => {
     const v = (mode !== undefined ? modeVals.get(mode)?.get(prop) : undefined) ?? root.get(prop);
     if (v === undefined) return undefined;
@@ -387,10 +387,10 @@ export function parseCssVariables(css: string, opts: CssVariablesParseOptions = 
       skip(variable, 'invalid-name', 'This variable name cannot become a token name.');
       continue;
     }
-    // Nilai per sumber: root (bila ada) lalu setiap mode yang mendefinisikan variabel ini sendiri.
+    // Value per source: root (if any) then each mode that defines this variable itself.
     const sources: { mode: string | undefined; raw: string | null }[] = [];
     if (root.has(variable)) sources.push({ mode: undefined, raw: rawOf(variable, undefined) ?? null });
-    // Alias root (`--b: var(--a)`) mengikuti nilai `--a` di setiap mode, seperti cascade CSS.
+    // Root aliases (`--b: var(--a)`) follow the value of `--a` in each mode, like the CSS cascade.
     const rootAlias = /^var\(/.test(root.get(variable) ?? '');
     for (const m of found) if (rootAlias || modeVals.get(m)?.has(variable)) sources.push({ mode: m, raw: rawOf(variable, m) ?? null });
     if (sources.some((s) => s.raw === null)) {
@@ -424,8 +424,8 @@ export function parseCssVariables(css: string, opts: CssVariablesParseOptions = 
     }
     const byMode = new Map(values.filter((v) => v.mode !== undefined).map((v) => [v.mode!, v.value!]));
     const rootValue = values.find((v) => v.mode === undefined)?.value;
-    // Token dokumen bertipe sama digabung (keputusan review): nilai yang disebut CSS menimpa, mode yang tidak
-    // disebut CSS tetap, dan `value` lama dipakai bila CSS tidak punya nilai root untuk variabel ini.
+    // Document tokens of the same type are merged (review decision): values named by the CSS win, modes the CSS
+    // does not name stay, and the old `value` is used when the CSS has no root value for this variable.
     const old = existing[token];
     const keep = old !== undefined && old.type === type;
     const value = rootValue ?? (keep ? old.value : undefined) ?? (defaultMode !== undefined ? byMode.get(defaultMode) : undefined) ?? values[0]!.value!;
@@ -442,7 +442,7 @@ export function parseCssVariables(css: string, opts: CssVariablesParseOptions = 
   return { entries, tokenModes: planModes(opts.modes, found, defaultMode), skipped };
 }
 
-/** Rencana `tokenModes` (null = tidak berubah); lihat Boundaries spec-token-2-read-api. */
+/** `tokenModes` plan (null = unchanged); see Boundaries in spec-token-2-read-api. */
 function planModes(existing: readonly string[] | undefined, found: readonly string[], defaultMode: string | undefined): string[] | null {
   if (!found.length) return null;
   if (existing && existing.length) {

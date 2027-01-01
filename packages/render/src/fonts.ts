@@ -1,11 +1,11 @@
 /// <reference lib="dom" />
-// Font render (AD-6, AD-10): face HANYA dari input pemanggil (daemon me-resolve ke URL lokal),
-// dimuat eksplisit; yang tidak ada/gagal → FONT_MISSING. Tanpa fallback diam-diam.
+// Render fonts (AD-6, AD-10): faces ONLY from the caller input (the daemon resolves them to local URLs),
+// loaded explicitly; missing/failed → FONT_MISSING. No silent fallback.
 import type { DocumentFont, DocumentFontFace, DocumentFonts, ResolvedBoardNode as BoardNode, ResolvedChildNode as ChildNode, ResolvedTextNode as TextNode } from '@lakar/schema';
 
 export type FontStyle = 'normal' | 'italic';
 
-/** Varian font yang dipakai teks: `{family, weight, style}` setelah default diterapkan. */
+/** Font variant used by text: `{family, weight, style}` after defaults are applied. */
 export type FontRequest = { family: string; weight: number; style: FontStyle };
 
 /**
@@ -17,12 +17,12 @@ export type FontFaceSource = FontRequest & { url: string; unicodeRange?: string 
 /** The document font file's own description: its CSS name, weight range, format and metrics. */
 export type DocumentFaceSource = Omit<DocumentFontFace, 'assetId' | 'unicodeRange'> & { cssFamily: string };
 
-/** Default teks tanpa family/weight/style. */
+/** Default for text without family/weight/style. */
 export const DEFAULT_FONT: FontRequest = { family: 'Inter', weight: 400, style: 'normal' };
 
 export const fontKey = (r: FontRequest): string => `${r.family.toLowerCase()}|${r.weight}|${r.style}`;
 
-/** Varian teks setelah default diterapkan. */
+/** Text variant after defaults are applied. */
 export function textFont(n: { family?: string | undefined; weight?: number | undefined; style?: FontStyle | undefined }): FontRequest {
   return { family: n.family ?? DEFAULT_FONT.family, weight: n.weight ?? DEFAULT_FONT.weight, style: n.style ?? DEFAULT_FONT.style };
 }
@@ -186,21 +186,21 @@ export function fontFaceInit(src: FontFaceSource): { key: string; family: string
   };
 }
 
-/** Request yang tidak punya satu pun face di input. */
+/** Requests without a single face in the input. */
 export function missingFaces(requests: readonly FontRequest[], faces: readonly FontFaceSource[]): FontRequest[] {
   const have = new Set(faces.map(fontKey));
   return requests.filter((r) => !have.has(fontKey(r)));
 }
 
-// Cache per halaman: halaman daemon dipakai ulang antar-render; face yang sama tidak ditambah dua kali.
+// Cache per page: the daemon page is reused between renders; the same face is not added twice.
 const cache = new Map<string, FontFace>();
 
-/** Nama family untuk CSS: dikutip, tanpa generic fallback. */
+/** Family name for CSS: quoted, without generic fallback. */
 export const cssFamily = (family: string): string => `"${family.replace(/["\\]/g, '\\$&')}"`;
 
 /**
- * Daftarkan + muat (await `load()`) semua face. Mengembalikan request yang face-nya gagal dimuat
- * beserta FontFace per request untuk verifikasi ulang setelah mount.
+ * Register + load (await `load()`) all faces. Returns the requests whose face failed to load,
+ * along with the FontFace per request for re-verification after mount.
  */
 export async function loadFaces(
   d: Document,
@@ -224,7 +224,7 @@ export async function loadFaces(
         await face.load();
       } catch {
         failed.set(fontKey(src), { family: src.family, weight: src.weight, style: src.style });
-        // Face rusak jangan ikut dipakai; render berikutnya mencoba lagi.
+        // A broken face must not stay in use; the next render tries again.
         d.fonts.delete(face);
         cache.delete(k);
       }
@@ -233,16 +233,16 @@ export async function loadFaces(
   return { failed: [...failed.values()], byRequest };
 }
 
-// ---- Cakupan glyph (AD-6): karakter di luar `unicode-range` face → FONT_MISSING, bukan fallback sistem.
+// ---- Glyph coverage (AD-6): characters outside the face `unicode-range` → FONT_MISSING, not a system fallback.
 
-/** Parse CSS `unicode-range` (`U+X`, `U+X-Y`, wildcard `U+4??`) → daftar [lo, hi] inklusif. */
+/** Parse CSS `unicode-range` (`U+X`, `U+X-Y`, wildcard `U+4??`) → inclusive [lo, hi] list. */
 export function parseUnicodeRange(range: string): [number, number][] {
   const out: [number, number][] = [];
   for (const raw of range.split(',')) {
     const part = raw.trim().toUpperCase();
     if (!part) continue;
     const m = /^U\+([0-9A-F?]{1,6})(?:-([0-9A-F]{1,6}))?$/.exec(part);
-    if (!m) continue; // token tak valid diabaikan, seperti browser
+    if (!m) continue; // invalid token ignored, like the browser
     const a = m[1]!;
     if (a.includes('?')) {
       if (m[2] !== undefined || !/^[0-9A-F]*\?+$/.test(a)) continue;
@@ -256,17 +256,17 @@ export function parseUnicodeRange(range: string): [number, number][] {
   return out;
 }
 
-/** Karakter teks yang tidak tercakup face varian-nya. */
+/** Text characters not covered by their variant's faces. */
 export type UncoveredGlyph = { nodeId: string; char: string; codePoint: number; request: FontRequest };
 
 export const codePointLabel = (cp: number): string => `U+${cp.toString(16).toUpperCase().padStart(4, '0')}`;
 
 /**
- * Periksa setiap code point `content` setiap teks: harus berada di `unicodeRange` salah satu face
- * `{family, weight, style}` teks itu. Face tanpa `unicodeRange` mencakup semua.
- * Mengembalikan karakter unik tak tercakup per node (urut kemunculan). Request tanpa face dilewati
- * (sudah ditangani `missingFaces`). `allowGlyphs` = code point yang dilewati (temuan LC-01a/b yang sudah
- * dilaporkan check; hanya untuk mengukur geometri, AD-8).
+ * Check every code point of every text `content`: it must be in the `unicodeRange` of one of the faces for the
+ * `{family, weight, style}` of that text. A face without `unicodeRange` covers everything.
+ * Returns the unique uncovered characters per node (in order of appearance). Requests without a face are skipped
+ * (already handled by `missingFaces`). `allowGlyphs` = code points to skip (LC-01a/b findings already
+ * reported by check; only for measuring geometry, AD-8).
  */
 export function uncoveredGlyphs(board: BoardNode, faces: readonly FontFaceSource[], allowGlyphs: readonly number[] = []): UncoveredGlyph[] {
   const allow = new Set(allowGlyphs);

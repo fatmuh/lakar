@@ -1,8 +1,8 @@
 /// <reference lib="dom" />
-// Dokumen → DOM/CSS flexbox (AD-5). Aturan sizing/gap/posisi/teks/efek ditulis sekali sebagai deklarasi di css.ts
-// (dipakai juga codegen); di sini hanya pembuatan elemen dan penerapan deklarasi dengan urutan tetap.
-// Elemen node TIDAK memakai CSS `border` (padding-box = border-box untuk x/y absolute); stroke memakai
-// overlay internal + box-shadow (paint.ts) atau overlay SVG (shape.ts).
+// Document → DOM/CSS flexbox (AD-5). Sizing/gap/position/text/effect rules are written once as declarations in css.ts
+// (also used by codegen); here there is only element creation and applying declarations in a fixed order.
+// Node elements do NOT use CSS `border` (padding-box = border-box for absolute x/y); strokes use an
+// internal overlay + box-shadow (paint.ts) or an SVG overlay (shape.ts).
 import type {
   DocumentFonts,
   IconGlyph,
@@ -22,19 +22,19 @@ import { iconKey, renderIconElement } from './icon.js';
 import { animationNeeds, compileAnimationCss, resolveAnimation, type AnimationCompileMode, type PresetTable } from './animation.js';
 import { PART_ATTR, type MotionNeeds, type MotionPart } from './animation-css.js';
 
-/** Atribut penanda node di DOM; daemon memakainya untuk screenshot elemen board. */
+/** Node marker attribute in the DOM; the daemon uses it to screenshot board elements. */
 export const NODE_ATTR = 'data-lakar-id';
 
 type Dim = number | 'hug' | 'fill' | undefined;
 
-/** Konteks parent: arah flow (`none` = semua anak absolute) dan geser `scrollY` anak-anaknya. */
+/** Parent context: flow direction (`none` = all children absolute) and the `scrollY` shift of its children. */
 type Parent = { layout: ParentLayout; scrollY: number };
 
 /** Render context: image asset URL prefix, icon glyphs (key `lib/icon`) and the document's own fonts (v26). */
 export type RenderContext = { assetBase: string; fonts?: DocumentFonts | undefined; icons: ReadonlyMap<string, IconGlyph>; keyframes?: Readonly<Record<string, any>>; presets?: PresetTable; animationMode?: AnimationCompileMode; animationTimeMs?: number; prototypeAnimations?: boolean; posterWhenReduced?: boolean };
 const DEFAULT_CTX: RenderContext = { assetBase: DEFAULT_ASSET_BASE, icons: new Map() };
 
-/** Mount board ke `root` (ganti isinya). Board: kolom flex dari kiri atas, ukuran fixed (atau tinggi hug), selalu clip. */
+/** Mount a board into `root` (replaces its content). Board: flex column from the top left, fixed size (or hug height), always clips. */
 export function mountBoardNode(board: BoardNode, root: HTMLElement, ctx: RenderContext = DEFAULT_CTX): HTMLElement {
   const d = root.ownerDocument;
   const el = d.createElement('div');
@@ -60,9 +60,9 @@ export function mountBoardNode(board: BoardNode, root: HTMLElement, ctx: RenderC
 }
 
 /**
- * Mount node bebas (v20, anak non-board halaman) ke `root` (ganti isinya): tanpa latar dan clip board, ukuran
- * mengikuti node (angka atau hug). Posisi halaman (x/y) milik pemanggil — node dirender sebagai anak flow di
- * pembungkus `data-lakar-root`. Mengembalikan elemen node (ber-`data-lakar-id`), seperti `mountBoardNode`.
+ * Mount a free node (v20, non-board child of a page) into `root` (replaces its content): no board background or clip, size
+ * follows the node (number or hug). The page position (x/y) is the caller's — the node is rendered as a flow child in the
+ * `data-lakar-root` wrapper. Returns the node element (with `data-lakar-id`), like `mountBoardNode`.
  */
 export function mountRootNode(node: ChildNode, root: HTMLElement, ctx: RenderContext = DEFAULT_CTX): HTMLElement {
   const d = root.ownerDocument;
@@ -96,7 +96,7 @@ export function mountRootNode(node: ChildNode, root: HTMLElement, ctx: RenderCon
   return wrap.firstElementChild as HTMLElement;
 }
 
-/** Pembungkus semu node bebas untuk penelusur berbasis board (font, aset, ikon, animasi): satu anak = node itu. */
+/** Pseudo wrapper of a free node for the board based walkers (fonts, assets, icons, animations): one child = that node. */
 export function rootContainer(node: ChildNode): BoardNode {
   return { type: 'board', id: node.id, name: node.name, x: 0, y: 0, width: 0, height: 'hug', children: [node] } as unknown as BoardNode;
 }
@@ -126,8 +126,8 @@ function appendChildren(
 ): void {
   let flowIndex = 0;
   for (const c of children) {
-    // Gap negatif: CSS `gap` menolak nilai < 0 → margin pada anak flow ke-2 dst. (childLayoutDecls). Anak absolute
-    // dilewati. Hanya flex row/column; grid mengabaikan gap negatif.
+    // Negative gap: CSS `gap` rejects values < 0 → margin on the 2nd and later flow children (childLayoutDecls). Absolute
+    // children are skipped. Only flex row/column; grid ignores negative gap.
     let negativeGap: number | undefined;
     if (gap !== undefined && gap < 0 && (parent.layout === 'row' || parent.layout === 'column') && c.position !== 'absolute') {
       if (flowIndex > 0) negativeGap = gap;
@@ -139,7 +139,7 @@ function appendChildren(
 
 function renderChild(d: Document, n: ChildNode, parent: Parent, ctx: RenderContext, negativeGap: number | undefined): HTMLElement {
   let el: HTMLElement;
-  /** Filter awal (drop-shadow bentuk mask) yang mendahului blur. */
+  /** Leading filters (mask shape drop-shadow) that come before blur. */
   let filters: string[] = [];
   switch (n.type) {
     case 'frame':
@@ -168,12 +168,12 @@ function renderChild(d: Document, n: ChildNode, parent: Parent, ctx: RenderConte
       break;
     case 'icon':
       el = renderIconElement(d, n, ctx.icons.get(iconKey(n.lib, n.icon)), NODE_ATTR, needsOf(n, ctx)?.iconColor);
-      // Drop shadow mengikuti bentuk glyph (seperti path); inner/spread tidak didukung.
+      // Drop shadow follows the glyph shape (like path); inner/spread are not supported.
       filters = dropShadowFilters(n.shadows);
       break;
   }
   applyDecls(el.style, childLayoutDecls(n, parent.layout, { negativeGap }));
-  // Efek bersama (termasuk text/icon) + geser scrollY parent di depan rotasi.
+  // Shared effects (text/icon included) + parent scrollY shift before the rotation.
   const perspective = (n.animations ?? [])
     .map((a) => resolveAnimation(a, ctx.keyframes, ctx.presets ?? {})?.perspective)
     .find((v): v is number => typeof v === 'number');
@@ -182,8 +182,8 @@ function renderChild(d: Document, n: ChildNode, parent: Parent, ctx: RenderConte
 }
 
 /**
- * Paint box (frame/rect/ellipse penuh): fills → background berlapis, radius, box-shadow (stroke luar +
- * shadows). Mengembalikan overlay stroke dalam yang harus ditambahkan TERAKHIR (di atas anak).
+ * Box paint (full frame/rect/ellipse): fills → stacked background, radius, box-shadow (outer stroke +
+ * shadows). Returns the inner stroke overlay that must be appended LAST (above the children).
  */
 function paintBox(
   el: HTMLElement,
@@ -199,12 +199,12 @@ function paintBox(
   return overlay;
 }
 
-/** Konteks fill node: ukuran kotak hanya bila tetap (angka); hug/fill → bitmap mesh default. */
+/** Node fill context: box size only when fixed (number); hug/fill → default mesh bitmap. */
 function fillContext(d: Document, n: { width?: Dim; height?: Dim }, ctx: RenderContext) {
   return { assetBase: ctx.assetBase, doc: d, width: typeof n.width === 'number' ? n.width : undefined, height: typeof n.height === 'number' ? n.height : undefined };
 }
 
-/** rect dan ellipse tanpa busur: box CSS. */
+/** rect and ellipse without arc: CSS box. */
 function renderBox(d: Document, n: RectNode | EllipseNode, radius: string | undefined, ctx: RenderContext): HTMLElement {
   const el = d.createElement('div');
   el.setAttribute(NODE_ATTR, n.id);
@@ -214,13 +214,13 @@ function renderBox(d: Document, n: RectNode | EllipseNode, radius: string | unde
   return el;
 }
 
-/** Ellipse busur dan path: lapisan fill ber-mask + overlay stroke SVG. `shape` undefined = tidak tergambar. */
+/** Arc ellipse and path: masked fill layer + SVG stroke overlay. `shape` undefined = nothing drawn. */
 function renderShape(d: Document, n: EllipseNode | PathNode, shape: Shape | undefined, ctx: RenderContext): HTMLElement {
   const el = d.createElement('div');
   el.setAttribute(NODE_ATTR, n.id);
   el.style.position = 'relative';
   if (!shape) return el;
-  // Mesh pada bentuk ikut mask yang sama (lapisan fill ber-mask).
+  // Mesh on a shape follows the same mask (masked fill layer).
   const layer = fillLayer(d, shape);
   const needs = needsOf(n, ctx);
   // A colour animation needs the layer even when the shape has no fill of its own.
@@ -228,7 +228,7 @@ function renderShape(d: Document, n: EllipseNode | PathNode, shape: Shape | unde
   const stroke = n.stroke ? strokeSvg(d, shape, n.stroke) : undefined;
   if (needs?.fillPart) markPart(layer, 'fill');
   if (needs?.strokePart) markPart(stroke?.lastElementChild ?? undefined, 'stroke');
-  // `paint-order` stroke sebelum fill (AD-14): overlay stroke dipasang di bawah lapisan fill.
+  // `paint-order` stroke before fill (AD-14): the stroke overlay goes below the fill layer.
   if (stroke) el.insertBefore(stroke, shape.strokeUnder ? el.firstChild : null);
   return el;
 }
@@ -239,7 +239,7 @@ function renderFrame(d: Document, n: FrameNode, ctx: RenderContext): HTMLElement
   applyDecls(el.style, frameDecls(n));
   const overlay = paintBox(el, n, radiusCss(n.radius), ctx);
   appendChildren(d, el, n.children, { layout: frameLayout(n), scrollY: n.scrollY ?? 0 }, n.gap, ctx);
-  // Stroke dalam di atas anak (seperti Figma), tidak ikut scrollY.
+  // Inner stroke above the children (like Figma), not affected by scrollY.
   if (overlay) el.appendChild(overlay);
   return el;
 }
@@ -248,11 +248,11 @@ function renderText(d: Document, n: TextNode, ctx: RenderContext): HTMLElement {
   const el = d.createElement('div');
   el.setAttribute(NODE_ATTR, n.id);
   el.dataset.lakarText = '';
-  // Satu keluarga terdaftar, tanpa generic fallback (cssFamily); sisanya dari css.ts.
+  // One registered family, no generic fallback (cssFamily); the rest from css.ts.
   const family = (name: string) => cssFamily(documentFamily(ctx.fonts, name));
   applyDecls(el.style, textDecls(n, family(textFont(n).family)));
   applyTextFills(el.style, n, fillContext(d, n, ctx));
-  // v15: `runs` memecah content menjadi teks polos + <span> per rentang bergaya (urut, tak tumpang-tindih).
+  // v15: `runs` splits content into plain text + one <span> per styled range (ordered, non overlapping).
   const runs = n.runs;
   if (!runs?.length) {
     el.textContent = n.content;
