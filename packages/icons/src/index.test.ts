@@ -7,7 +7,7 @@ import { IconCatalog, PACKAGE, SEARCH_MAX_LIMIT, editDistance, packageRoot } fro
 const cat = IconCatalog.load();
 const manifest = JSON.parse(readFileSync(join(import.meta.dirname, '..', 'package.json'), 'utf8')) as { dependencies: Record<string, string> };
 
-/** Saran dari pesan ICON_UNKNOWN (`…; saran: a, b, c`). */
+/** Suggestions from the ICON_UNKNOWN message (`…; saran: a, b, c`). */
 const suggestionsOf = (message: string) => /saran: ([a-z0-9_, -]+)/.exec(message)![1]!.split(', ');
 
 function unknown(lib: string, icon: string): LakarError {
@@ -16,23 +16,23 @@ function unknown(lib: string, icon: string): LakarError {
   } catch (e) {
     return e as LakarError;
   }
-  throw new Error(`${lib}/${icon} diharapkan tidak dikenal`);
+  throw new Error(`expected ${lib}/${icon} to be unknown`);
 }
 
 describe('@lakar/icons', () => {
-  it('mengekspor nama paket; singleton', () => {
+  it('exports the package name; singleton', () => {
     expect(PACKAGE).toBe('@lakar/icons');
     expect(IconCatalog.load()).toBe(cat);
   });
 
-  it('versi = pin package.json, dibaca dari paket terpasang', () => {
+  it('versions = the package.json pins, read from the installed packages', () => {
     expect(cat.versions).toEqual({ lucide: '1.74.0', 'simple-icons': '16.38.0' });
     expect(manifest.dependencies['lucide-static']).toBe(cat.versions.lucide);
     expect(manifest.dependencies['simple-icons']).toBe(cat.versions['simple-icons']);
     expect(JSON.parse(readFileSync(join(packageRoot('simple-icons'), 'package.json'), 'utf8')).version).toBe('16.38.0');
   });
 
-  it('data asli: 2089 lucide kanonik, 312 alias semua terpetakan, 3472 simple-icons', () => {
+  it('real data: 2089 canonical lucide icons, 312 aliases all mapped, 3472 simple-icons', () => {
     expect(cat.count('lucide')).toBe(2089);
     const aliases = cat.aliases();
     expect(aliases.size).toBe(312);
@@ -43,7 +43,7 @@ describe('@lakar/icons', () => {
     expect(cat.count('simple-icons')).toBe(3472);
   });
 
-  it('alias → kanonik + versi', () => {
+  it('alias → canonical + version', () => {
     expect(cat.canonical('lucide', 'home')).toEqual({ icon: 'house', version: '1.74.0' });
     expect(cat.canonical('lucide', 'more-horizontal')).toEqual({ icon: 'ellipsis', version: '1.74.0' });
     expect(cat.canonical('lucide', 'search')).toEqual({ icon: 'search', version: '1.74.0' });
@@ -57,7 +57,7 @@ describe('@lakar/icons', () => {
     ['lucide', 'github'],
     ['simple-icons', 'house'],
     ['simple-icons', 'githu'],
-  ])('ICON_UNKNOWN %s/%s: tepat 3 saran kanonik berbeda dari pustaka yang sama + hint iconSearch', (lib, icon) => {
+  ])('ICON_UNKNOWN %s/%s: exactly 3 distinct canonical suggestions from the same library + iconSearch hint', (lib, icon) => {
     const e = unknown(lib, icon);
     expect(e).toBeInstanceOf(LakarError);
     expect(e.code).toBe('ICON_UNKNOWN');
@@ -69,7 +69,7 @@ describe('@lakar/icons', () => {
     expect(e.hint).toMatch(/icon_search/);
   });
 
-  it('saran: hoem → house; salah pustaka → hint lib yang benar', () => {
+  it('suggestions: hoem → house; wrong library → hint with the right lib', () => {
     expect(suggestionsOf(unknown('lucide', 'hoem').message)).toContain('house');
     expect(suggestionsOf(unknown('simple-icons', 'githu').message)).toContain('github');
     expect(unknown('lucide', 'github').hint).toContain("lib:'simple-icons'");
@@ -77,7 +77,7 @@ describe('@lakar/icons', () => {
     expect(unknown('lucide', 'zzzqx').hint).not.toContain("lib:'");
   });
 
-  it('nama tak dikenal 100k karakter → ICON_UNKNOWN cepat dengan 3 saran', () => {
+  it('unknown 100k character name → fast ICON_UNKNOWN with 3 suggestions', () => {
     const t = performance.now();
     const e = unknown('lucide', 'a'.repeat(100_000));
     expect(performance.now() - t).toBeLessThan(500);
@@ -85,15 +85,15 @@ describe('@lakar/icons', () => {
     expect(suggestionsOf(e.message)).toHaveLength(3);
   });
 
-  it('query hanya pemisah → SCHEMA_INVALID', () => {
+  it('separators-only query → SCHEMA_INVALID', () => {
     for (const q of ['-', ' _ ', ' - ']) expect(() => cat.search(q), q).toThrow(expect.objectContaining({ code: 'SCHEMA_INVALID' }));
   });
 
-  it('lib tak dikenal → SCHEMA_INVALID', () => {
+  it('unknown lib → SCHEMA_INVALID', () => {
     expect(() => cat.canonical('phosphor', 'x')).toThrow(expect.objectContaining({ code: 'SCHEMA_INVALID' }));
   });
 
-  it('search: skor nama persis > awalan > token > tag; dumbbell pertama; gym memuat dumbbell', () => {
+  it('search: score exact name > prefix > token > tag; dumbbell first; gym includes dumbbell', () => {
     expect(cat.search('dumbbell')[0]).toMatchObject({ lib: 'lucide', icon: 'dumbbell' });
     expect(cat.search('gym').map((m) => m.icon)).toContain('dumbbell');
     const arrows = cat.search('arrow right');
@@ -103,7 +103,7 @@ describe('@lakar/icons', () => {
     expect(cat.search('github', { lib: 'simple-icons' }).every((m) => m.lib === 'simple-icons')).toBe(true);
   });
 
-  it('search: default 10, maks 50, deterministik; input tidak valid → SCHEMA_INVALID', () => {
+  it('search: default 10, max 50, deterministic; invalid input → SCHEMA_INVALID', () => {
     expect(cat.search('arrow')).toHaveLength(10);
     expect(cat.search('arrow', { limit: SEARCH_MAX_LIMIT })).toHaveLength(50);
     expect(cat.search('arrow', { limit: 50 })).toEqual(cat.search('arrow', { limit: 50 }));
@@ -113,7 +113,7 @@ describe('@lakar/icons', () => {
     expect(cat.search('qqqqzzzz')).toEqual([]);
   });
 
-  it('glyph: lucide stroke dari icon-nodes; simple-icons fill + warna brand; alias diterima', () => {
+  it('glyph: lucide stroke from icon-nodes; simple-icons fill + brand color; aliases accepted', () => {
     const house = cat.glyph('lucide', 'house')!;
     expect(house).toMatchObject({ lib: 'lucide', icon: 'house', kind: 'stroke', viewBox: [0, 0, 24, 24] });
     expect(house.nodes.length).toBeGreaterThan(0);
@@ -128,7 +128,7 @@ describe('@lakar/icons', () => {
     expect(cat.glyphs([{ lib: 'lucide', icon: 'star' }, { lib: 'lucide', icon: 'nope' }]).map((g) => g.icon)).toEqual(['star']);
   });
 
-  it('editDistance: transposisi = 1', () => {
+  it('editDistance: transposition = 1', () => {
     expect(editDistance('hoem', 'home')).toBe(1);
     expect(editDistance('', 'abc')).toBe(3);
     expect(editDistance('kitten', 'sitting')).toBe(3);

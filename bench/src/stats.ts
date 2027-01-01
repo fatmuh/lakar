@@ -1,4 +1,4 @@
-// Statistik ringkas untuk baseline (median 3 run, golden-set §Prosedur 2).
+// Summary statistics for the baseline (median of 3 runs, golden set, Procedure 2).
 export function median(xs: readonly number[]): number | undefined {
   if (!xs.length) return undefined;
   const s = [...xs].sort((a, b) => a - b);

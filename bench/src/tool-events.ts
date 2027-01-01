@@ -1,18 +1,18 @@
-// Pasangan tool_use → tool_result dari transkrip stream-json (murni). Dipakai pembacaan di luar waktu
-// (slug Lakar, reconnect, emoji agen); loop metrik utama `stream-metrics.ts` punya pembacaan sendiri.
+// tool_use → tool_result pairs from a stream-json transcript (pure). Used for reads outside the time
+// (Lakar slug, reconnects, agent emoji); the main metrics loop `stream-metrics.ts` has its own reader.
 import type { TimedLine } from './stream-metrics.js';
 
-/** Satu blok `tool_use` agen (pesan `assistant`). */
+/** One `tool_use` block of the agent (`assistant` message). */
 export type ToolUse = { t: number; id: string; name: string; input: any };
 
 export type ToolEvent =
   | { kind: 'use'; use: ToolUse }
-  /** Blok `tool_result` (pesan `user`) apa adanya, dengan `tool_use` pasangannya bila sudah terlihat. */
+  /** A `tool_result` block (`user` message) as is, with its paired `tool_use` if that was already seen. */
   | { kind: 'result'; t: number; block: any; use: ToolUse | undefined };
 
 /**
- * Blok tool_use/tool_result berurutan. Baris non-JSON dan pesan tanpa `message.content` array dilewati;
- * pasangan dicari lewat `tool_use_id` → `id` tool_use sebelumnya.
+ * tool_use/tool_result blocks in order. Non-JSON lines and messages without a `message.content` array are skipped;
+ * pairs are found through `tool_use_id` → the `id` of an earlier tool_use.
  */
 export function* toolEvents(lines: readonly TimedLine[]): Generator<ToolEvent> {
   const uses = new Map<string, ToolUse>();

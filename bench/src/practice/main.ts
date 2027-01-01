@@ -1,9 +1,9 @@
-// Perintah `practice [--series practice|effects|polish] --iter <k> [--only P1,P3] [--reuse-pendev <j>] [--resume] [--dry-run]`
-// (story 19): Lakar vs pen.dev pada prompt latihan beku (bukan A–E), runner + pembungkus + juri rubrik v2.1 yang sama
-// dengan `round`. Latihan bukan gerbang G0: keluarannya `bench/practice-<k>.md|json` untuk mengiterasi skill, strip Lakar
-// di `bench/practice/<k>/`. Seri `effects` (story 22): P5/P6 efek visual, `bench/effects-<k>.md|json`, strip Lakar di
-// `bench/practice/effects/<k>/`, run di `bench/runs/practice-effects/<k>/`. Kedua seri (practice dan efek) me-restart pen-desktop
-// sesudah run pen.dev terakhir iterasi.
+// The `practice [--series practice|effects|polish] --iter <k> [--only P1,P3] [--reuse-pendev <j>] [--resume] [--dry-run]` command
+// (story 19): Lakar vs pen.dev on frozen practice prompts (not A–E), with the same runner, wrapper and rubric v2.1 judge
+// as `round`. Practice is not the G0 gate: it writes `bench/practice-<k>.md|json` for iterating on the skills, and Lakar strips
+// in `bench/practice/<k>/`. The `effects` series (story 22): P5/P6 visual effects, `bench/effects-<k>.md|json`, Lakar strips in
+// `bench/practice/effects/<k>/`, runs in `bench/runs/practice-effects/<k>/`. Both series (practice and effects) restart pen-desktop
+// after the last pen.dev run of the iteration.
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { errorMessage } from '@lakar/schema';
@@ -56,57 +56,57 @@ import { EFFECT_ID, EFFECT_PROMPTS_PATH, EFFECT_PROMPTS_SHA256, loadPracticeProm
 
 export const PRACTICE_RUNS = join(RUNS_ROOT, 'practice');
 export const ROUNDS_RUNS = join(RUNS_ROOT, 'rounds');
-/** Run seri efek (story 22): artefak mentah + strip/.pen pen.dev lokal (EULA). */
+/** Effects series runs (story 22): raw artifacts, plus pen.dev strips and .pen files kept local (EULA). */
 export const EFFECTS_RUNS = join(RUNS_ROOT, 'practice-effects');
-/** Run seri polish (story 23): artefak mentah + strip/.pen pen.dev lokal (EULA). */
+/** Polish series runs (story 23): raw artifacts, plus pen.dev strips and .pen files kept local (EULA). */
 export const POLISH_RUNS = join(RUNS_ROOT, 'practice-polish');
-/** Iterasi maksimal (plan story 19, Plan Change Log 2026-11-18: iterasi 4–6, iterasi konfirmasi 7, lalu iterasi 8 = ulang penuh iterasi 7 yang batal karena cacat harness): tidak ada iterasi ke-9. */
+/** Maximum iterations (story 19 plan, Plan Change Log 2026-11-18: iterations 4–6, confirmation iteration 7, then iteration 8 = a full repeat of iteration 7, which was void because of a harness defect): there is no iteration 9. */
 export const MAX_ITER = 8;
-/** Anggaran run berbayar kumulatif semua iterasi latihan (USD): $48,09 terpakai iterasi 1–7 + $10 iterasi 8. */
+/** Cumulative budget for paid runs across all practice iterations (USD): $48.09 spent on iterations 1–7 + $10 for iteration 8. */
 export const BUDGET_USD = 58.09;
-/** Perkiraan biaya atas per prompt (USD, dari putaran 1 + kalibrasi juri): run pen.dev, run Lakar, juri 3×. */
+/** Upper cost estimate per prompt (USD, from round 1 + judge calibration): pen.dev run, Lakar run, judge 3×. */
 export const COST_ESTIMATE = { pendev: 0.9, lakar: 1.1, judge: 0.8 } as const;
 export type CostEstimate = { readonly pendev: number; readonly lakar: number; readonly judge: number };
-/** Perkiraan seri polish (plan 1.24, dari polish-1/2: pen.dev P7 ≈ $0,6; Lakar +10% untuk skill webapp). */
+/** Polish series estimate (plan 1.24, from polish-1/2: pen.dev P7 ≈ $0.6; Lakar +10% for the webapp skill). */
 export const POLISH_COST_ESTIMATE: CostEstimate = { pendev: 0.6, lakar: 1.15, judge: 0.8 };
-/** Versi rubrik juri minimum (aturan keputusan v2 butuh ≥ 2.1); versi saat ini = `bench/rubric/rubric.json` = Lampiran B. */
+/** Minimum judge rubric version (decision rules v2 need ≥ 2.1); the current version = `bench/rubric/rubric.json` = Appendix B (Lampiran B). */
 export const PRACTICE_RUBRIC_MIN = '2.1';
-/** Lulus iterasi: Lakar Setara/Lebih baik di ≥ PASS_MIN dari semua prompt. */
+/** An iteration passes when Lakar is Setara/Lebih baik (on par/better) on ≥ PASS_MIN of all prompts. */
 export const PASS_MIN = 3;
 const SKILLS_DIR = join(REPO_ROOT, 'packages/skills/skills');
 const PEN_RESTART_LIMIT_S = PEN_DESKTOP_RESTART_TIMEOUT_MS / 1000;
 const PASS_DECISIONS = ['Setara', 'Lebih baik'];
-export const PRACTICE_USAGE = 'pakai: node bench/dist/cli.js practice [--series practice|effects|polish] --iter <k> [--only P1,P3] [--reuse-pendev <j>] [--resume] [--dry-run]';
+export const PRACTICE_USAGE = 'usage: node bench/dist/cli.js practice [--series practice|effects|polish] --iter <k> [--only P1,P3] [--reuse-pendev <j>] [--resume] [--dry-run]';
 
 export type SeriesId = 'practice' | 'effects' | 'polish';
 
 /**
- * Konfigurasi seri latihan. `practice` (default, story 19) = perilaku lama persis: P1–P4, maks 8 iterasi, $58,09, lulus
- * ≥ 3 dari 4, laporan `bench/practice-<k>`. `effects` (story 22) = P5/P6, maks 3 iterasi, $15, semua prompt wajib lulus,
- * laporan `bench/effects-<k>`. Seri practice dan efek me-restart pen-desktop sesudah iterasi yang menjalankan pen.dev.
+ * Practice series configuration. `practice` (default, story 19) = exactly the old behaviour: P1–P4, max 8 iterations, $58.09, pass
+ * at ≥ 3 of 4, report `bench/practice-<k>`. `effects` (story 22) = P5/P6, max 3 iterations, $15, every prompt must pass,
+ * report `bench/effects-<k>`. The practice and effects series restart pen-desktop after an iteration that ran pen.dev.
  */
 export type SeriesConfig = {
   id: SeriesId;
-  /** Judul laporan. */
+  /** Report title. Indonesian in the series below: recorded reports are rendered again byte for byte. */
   title: string;
   promptsPath: string;
   sha: string;
   ids: RegExp;
   maxIter: number;
   budgetUsd: number;
-  /** Lulus: Setara/Lebih baik di ≥ `min` prompt, atau di semua prompt (`all`). */
+  /** Pass: Setara/Lebih baik on ≥ `min` prompts, or on every prompt (`all`). */
   passRule: { min: number } | 'all';
-  /** Laporan `bench/<reportPrefix>-<k>.md|json`. */
+  /** Report `bench/<reportPrefix>-<k>.md|json`. */
   reportPrefix: string;
-  /** Run per iterasi di `<runsRoot>/<k>/`. */
+  /** Runs of an iteration in `<runsRoot>/<k>/`. */
   runsRoot: string;
-  /** Strip Lakar tracked di `<pngDir>/<k>/<P>-lakar.png`. */
+  /** Tracked Lakar strips in `<pngDir>/<k>/<P>-lakar.png`. */
   pngDir: string;
-  /** Restart pen-desktop sesudah run pen.dev terakhir iterasi (izin Adam; seri practice dan efek). */
+  /** Restart pen-desktop after the last pen.dev run of the iteration (Adam's permission; practice and effects series). */
   restartPenDesktop: boolean;
-  /** Laporan iterasi > 1 memuat perbandingan dengan iterasi 1 (sebelum perubahan). */
+  /** Reports of iterations > 1 include a comparison with iteration 1 (before the change). */
   compareWithFirst: boolean;
-  /** Perkiraan biaya per prompt (default `COST_ESTIMATE`). */
+  /** Cost estimate per prompt (default `COST_ESTIMATE`). */
   costEstimate?: CostEstimate;
 };
 
@@ -126,7 +126,7 @@ export const PRACTICE_SERIES: SeriesConfig = {
   compareWithFirst: false,
 };
 
-/** Seri efek (story 22): maks 3 iterasi, anggaran $15, P5 dan P6 wajib lulus. */
+/** Effects series (story 22): max 3 iterations, $15 budget, P5 and P6 must both pass. */
 export const EFFECTS_SERIES: SeriesConfig = {
   id: 'effects',
   title: 'Seri efek',
@@ -144,11 +144,11 @@ export const EFFECTS_SERIES: SeriesConfig = {
 };
 
 /**
- * Seri polish (story 23 + 24 + 2.16): iterasi 1 = baseline skill/check lama, iterasi 2 = sesudah story 23 (reuse pen.dev
- * iterasi 1); iterasi 3–4 = story 24 ($17,50 → kumulatif seri ≤ $30,24, terpakai $22,58); iterasi 5–6 = story 2.16 (skill domain,
- * `--reuse-pendev 1`; keputusan plan checkpoint 2026-11-19, didelegasikan Adam: maks 6 iterasi, anggaran kumulatif
- * $34,58 = $22,58 terpakai sesudah iterasi 4 + $12 story 2.16; iterasi 6 hanya bila iterasi 5 turun dari polish-4 atau
- * rasio waktu > 1,5). P7–P9 wajib lulus.
+ * Polish series (story 23 + 24 + 2.16): iteration 1 = baseline with the old skills/check, iteration 2 = after story 23 (reuses pen.dev
+ * from iteration 1); iterations 3–4 = story 24 ($17.50 → series total ≤ $30.24, $22.58 spent); iterations 5–6 = story 2.16 (domain skills,
+ * `--reuse-pendev 1`; decided at the 2026-11-19 plan checkpoint, delegated by Adam: max 6 iterations, cumulative budget
+ * $34.58 = $22.58 spent after iteration 4 + $12 for story 2.16; iteration 6 only if iteration 5 is worse than polish-4 or
+ * the time ratio is > 1.5). P7–P9 must all pass.
  */
 export const POLISH_SERIES: SeriesConfig = {
   id: 'polish',
@@ -169,19 +169,19 @@ export const POLISH_SERIES: SeriesConfig = {
 
 export const SERIES: Record<SeriesId, SeriesConfig> = { practice: PRACTICE_SERIES, effects: EFFECTS_SERIES, polish: POLISH_SERIES };
 
-/** Jumlah minimum Setara/Lebih baik (murni). */
+/** Minimum number of Setara/Lebih baik (pure). */
 export const passMinOf = (series: Pick<SeriesConfig, 'passRule'>, total: number): number => (series.passRule === 'all' ? total : series.passRule.min);
 
 /**
- * Pakai ulang pen.dev: nomor iterasi untuk semua prompt (`--reuse-pendev 1`), atau peta per prompt
- * (`--reuse-pendev P8=1,P9=1`): prompt di luar peta menjalankan pen.dev baru.
+ * Reusing pen.dev: one iteration number for all prompts (`--reuse-pendev 1`), or a map per prompt
+ * (`--reuse-pendev P8=1,P9=1`): prompts outside the map run pen.dev again.
  */
 export type ReuseSpec = number | Record<string, number>;
 
-/** Iterasi sumber pen.dev untuk prompt `id` (murni); undefined = pen.dev baru. */
+/** Source iteration of pen.dev for prompt `id` (pure); undefined = a new pen.dev run. */
 export const reuseFor = (spec: ReuseSpec | undefined, id: string): number | undefined => (typeof spec === 'number' ? spec : spec?.[id]);
 
-/** Teks pakai ulang untuk laporan/log (murni). */
+/** Reuse text for reports and logs (pure). Indonesian because recorded reports are rendered again byte for byte. */
 export const reuseText = (spec: ReuseSpec | undefined): string =>
   spec === undefined ? 'tidak' : typeof spec === 'number' ? `iterasi ${spec}` : `${Object.entries(spec).map(([id, j]) => `${id} ← iterasi ${j}`).join(', ')}; prompt lain pen.dev baru`;
 
@@ -189,7 +189,7 @@ export type PracticeArgs = { series: SeriesId; iter: number; only: string[] | un
 
 const posInt = (s: string | undefined) => (s !== undefined && /^[1-9]\d*$/.test(s) ? Number(s) : undefined);
 
-/** Argumen CLI (murni). */
+/** CLI arguments (pure). */
 export function parsePracticeArgs(args: readonly string[]): { ok: true; value: PracticeArgs } | { ok: false; error: string } {
   let iterRaw: string | undefined;
   let seriesRaw: string | undefined;
@@ -211,38 +211,38 @@ export function parsePracticeArgs(args: readonly string[]): { ok: true; value: P
     else if (eq('--reuse-pendev') !== undefined) reuseRaw = eq('--reuse-pendev');
     else if (a === '--resume') resume = true;
     else if (a === '--dry-run') dryRun = true;
-    else return { ok: false, error: `argumen tidak dikenal: ${a}` };
+    else return { ok: false, error: `unknown argument: ${a}` };
   }
-  if (seriesRaw !== undefined && !Object.hasOwn(SERIES, seriesRaw)) return { ok: false, error: `--series ${JSON.stringify(seriesRaw)}: pilih ${Object.keys(SERIES).join('|')}` };
+  if (seriesRaw !== undefined && !Object.hasOwn(SERIES, seriesRaw)) return { ok: false, error: `--series ${JSON.stringify(seriesRaw)}: choose ${Object.keys(SERIES).join('|')}` };
   const series = SERIES[(seriesRaw ?? 'practice') as SeriesId];
   const iter = posInt(iterRaw);
-  if (iter === undefined) return { ok: false, error: '--iter wajib (bilangan bulat ≥ 1)' };
+  if (iter === undefined) return { ok: false, error: '--iter is required (whole number ≥ 1)' };
   if (iter > series.maxIter)
-    return { ok: false, error: series.id === 'practice' ? `--iter ${iter} > ${MAX_ITER}: iterasi latihan maksimal ${MAX_ITER}` : `--iter ${iter} > ${series.maxIter}: iterasi seri ${series.id} maksimal ${series.maxIter}` };
+    return { ok: false, error: series.id === 'practice' ? `--iter ${iter} > ${MAX_ITER}: practice has at most ${MAX_ITER} iterations` : `--iter ${iter} > ${series.maxIter}: the ${series.id} series has at most ${series.maxIter} iterations` };
   let only: string[] | undefined;
   if (onlyRaw !== undefined) {
     only = onlyRaw.split(',').map((x) => x.trim()).filter(Boolean);
-    if (!only.length || only.some((x) => !series.ids.test(x))) return { ok: false, error: `--only ${JSON.stringify(onlyRaw)}: daftar ID prompt latihan (mis. ${series.id === 'practice' ? 'P1,P3' : series.id === 'polish' ? 'P7' : 'P5'})` };
+    if (!only.length || only.some((x) => !series.ids.test(x))) return { ok: false, error: `--only ${JSON.stringify(onlyRaw)}: expected a list of practice prompt IDs (e.g. ${series.id === 'practice' ? 'P1,P3' : series.id === 'polish' ? 'P7' : 'P5'})` };
     only = [...new Set(only)];
   }
   let reusePendev: ReuseSpec | undefined;
   if (reuseRaw !== undefined) {
     const n = posInt(reuseRaw);
     if (n !== undefined) {
-      if (n >= iter) return { ok: false, error: `--reuse-pendev ${n} harus iterasi sebelum ${iter}` };
+      if (n >= iter) return { ok: false, error: `--reuse-pendev ${n} must be an iteration before ${iter}` };
       reusePendev = n;
     } else {
       const map: Record<string, number> = {};
       const parts = reuseRaw.split(',').map((x) => x.trim()).filter(Boolean);
-      if (!parts.length) return { ok: false, error: `--reuse-pendev ${JSON.stringify(reuseRaw)}: nomor iterasi sumber atau peta per prompt (mis. P8=1,P9=1)` };
+      if (!parts.length) return { ok: false, error: `--reuse-pendev ${JSON.stringify(reuseRaw)}: expected a source iteration number or a map per prompt (e.g. P8=1,P9=1)` };
       for (const part of parts) {
         const m = /^([A-Za-z0-9]+)=([^=]+)$/.exec(part);
         const j = m ? posInt(m[2]) : undefined;
-        if (!m || j === undefined) return { ok: false, error: `--reuse-pendev ${JSON.stringify(reuseRaw)}: nomor iterasi sumber atau peta per prompt (mis. P8=1,P9=1)` };
+        if (!m || j === undefined) return { ok: false, error: `--reuse-pendev ${JSON.stringify(reuseRaw)}: expected a source iteration number or a map per prompt (e.g. P8=1,P9=1)` };
         const id = m[1]!;
-        if (!series.ids.test(id)) return { ok: false, error: `--reuse-pendev: ${id} bukan ID prompt seri ${series.id}` };
-        if (id in map) return { ok: false, error: `--reuse-pendev: ${id} ditulis dua kali` };
-        if (j >= iter) return { ok: false, error: `--reuse-pendev ${id}=${j} harus iterasi sebelum ${iter}` };
+        if (!series.ids.test(id)) return { ok: false, error: `--reuse-pendev: ${id} is not a prompt ID of the ${series.id} series` };
+        if (id in map) return { ok: false, error: `--reuse-pendev: ${id} is listed twice` };
+        if (j >= iter) return { ok: false, error: `--reuse-pendev ${id}=${j} must be an iteration before ${iter}` };
         map[id] = j;
       }
       reusePendev = map;
@@ -251,36 +251,36 @@ export function parsePracticeArgs(args: readonly string[]): { ok: true; value: P
   return { ok: true, value: { series: series.id, iter, only, reusePendev, resume, dryRun } };
 }
 
-/** Prompt yang dijalankan (murni): semua, atau subset `--only` (ID tak dikenal → masalah). */
+/** Prompts to run (pure): all of them, or the `--only` subset (an unknown ID → a problem). */
 export function selectPrompts(all: readonly PracticePrompt[], only: readonly string[] | undefined): { prompts: PracticePrompt[]; problems: string[] } {
   if (!only) return { prompts: [...all], problems: [] };
   const unknown = only.filter((id) => !all.some((p) => p.id === id));
-  return { prompts: all.filter((p) => only.includes(p.id)), problems: unknown.map((id) => `prompt ${id} tidak ada di prompts.json`) };
+  return { prompts: all.filter((p) => only.includes(p.id)), problems: unknown.map((id) => `prompt ${id} is not in prompts.json`) };
 }
 
 export type PendevSource = { exists: boolean; status: string | undefined; wallMs: number | undefined; strip: boolean; reusedFrom?: number };
 
 /**
- * Rencana pakai ulang pen.dev (murni): setiap prompt wajib punya run pen.dev `success` dengan wall dan strip di iterasi
- * sumber (bukan pakai ulang berantai). Masalah → Abort sebelum spawn apa pun.
+ * Plan for reusing pen.dev (pure): every prompt needs a `success` pen.dev run with a wall time and a strip in the source
+ * iteration (reuse is not chained). Any problem → Abort before anything is spawned.
  */
 export function pendevReuseProblems(from: number, ids: readonly string[], read: (id: string) => PendevSource): string[] {
   const out: string[] = [];
   for (const id of ids) {
     const s = read(id);
-    if (!s.exists) out.push(`${id}: run pen.dev iterasi ${from} tidak ada${s.reusedFrom ? ` (iterasi ${from} memakai ulang iterasi ${s.reusedFrom}; pakai --reuse-pendev ${s.reusedFrom})` : ''}`);
-    else if (s.status !== 'success') out.push(`${id}: run pen.dev iterasi ${from} berstatus ${s.status ?? '?'}, bukan success`);
+    if (!s.exists) out.push(`${id}: there is no pen.dev run in iteration ${from}${s.reusedFrom ? ` (iteration ${from} reused iteration ${s.reusedFrom}; use --reuse-pendev ${s.reusedFrom})` : ''}`);
+    else if (s.status !== 'success') out.push(`${id}: the pen.dev run of iteration ${from} has status ${s.status ?? '?'}, not success`);
     else {
-      if (s.wallMs === undefined) out.push(`${id}: run pen.dev iterasi ${from} tanpa wall`);
-      if (!s.strip) out.push(`${id}: strip pen.dev iterasi ${from} tidak ada`);
+      if (s.wallMs === undefined) out.push(`${id}: the pen.dev run of iteration ${from} has no wall time`);
+      if (!s.strip) out.push(`${id}: there is no pen.dev strip in iteration ${from}`);
     }
   }
   return out;
 }
 
 /**
- * Perkiraan biaya sisa iterasi (murni): run yang belum final + juri yang belum lengkap. `reusePendev`: true = semua
- * prompt memakai ulang pen.dev, atau himpunan ID prompt yang memakai ulang.
+ * Estimated remaining cost of the iteration (pure): runs that are not final yet + incomplete judging. `reusePendev`: true = all
+ * prompts reuse pen.dev, or the set of prompt IDs that do.
  */
 export function estimateCost(i: {
   prompts: readonly string[];
@@ -301,8 +301,8 @@ export function estimateCost(i: {
 }
 
 /**
- * Biaya iterasi sebelumnya dari `bench/practice-<j>.json` (j < k). Iterasi tanpa laporan (mis. dihentikan sebelum juri)
- * memakai `fallback(j)` = jumlah biaya run/juri yang tersimpan; tanpa keduanya iterasi dilewati.
+ * Cost of earlier iterations from `bench/practice-<j>.json` (j < k). An iteration without a report (e.g. stopped before judging)
+ * uses `fallback(j)` = the sum of the stored run/judge costs; with neither, the iteration is skipped.
  */
 export function previousCosts(
   iter: number,
@@ -317,9 +317,9 @@ export function previousCosts(
   return { byIter, total: Object.values(byIter).reduce((s, x) => s + x, 0) };
 }
 
-/** Anggaran (murni): sudah terpakai + perkiraan sisa > anggaran → masalah (iterasi tidak dimulai/dilanjutkan). */
+/** Budget (pure): spent + estimated remainder > budget → a problem (the iteration does not start or continue). */
 export function budgetProblem(spent: number, estimate: number, budget = BUDGET_USD): string | undefined {
-  return spent + estimate > budget ? `anggaran: terpakai $${spent.toFixed(2)} + perkiraan sisa $${estimate.toFixed(2)} > $${budget}` : undefined;
+  return spent + estimate > budget ? `budget: spent $${spent.toFixed(2)} + estimated remainder $${estimate.toFixed(2)} > $${budget}` : undefined;
 }
 
 export type PracticeEmoji = { agent: number | undefined; glyphs: number | undefined; lint: number | undefined; judge: number | undefined };
@@ -331,7 +331,7 @@ export type PracticePromptResult = {
   size: PracticePrompt['size'];
   judgeTextSha256: string | undefined;
   runs: Partial<Record<Tool, RoundRun>>;
-  /** Iterasi asal run pen.dev bila dipakai ulang (`--reuse-pendev`). */
+  /** Iteration the pen.dev run comes from when reused (`--reuse-pendev`). */
   pendevReusedFrom: number | undefined;
   gate: GateResult | undefined;
   sizeProblems: string[];
@@ -343,7 +343,7 @@ export type PracticePromptResult = {
   cost: { lakar: number | undefined; pendev: number | undefined; pendevCounted: boolean; judge: number };
 };
 
-/** Emoji per alat (murni): (a) input tool_use agen, glyph LC-01b terpisah, (b) LC-01a+LC-01b layout_check (Lakar), (c) juri. */
+/** Emoji per tool (pure): (a) the agent's tool_use input, with LC-01b glyphs counted apart, (b) layout_check LC-01a+LC-01b (Lakar), (c) the judge. */
 export function emojiOf(run: RoundRun | undefined, judge: Agg | undefined, tool: Tool): PracticeEmoji {
   return {
     agent: run?.agentEmoji?.emoji,
@@ -356,22 +356,22 @@ export function emojiOf(run: RoundRun | undefined, judge: Agg | undefined, tool:
 export type PracticeOutcome = { pass: boolean; passCount: number; total: number; reasons: string[] };
 
 /**
- * Lulus iterasi (murni, AC story 19): semua prompt latihan ada; Lakar Setara/Lebih baik di ≥ 3; di setiap prompt waktu
- * Lakar ≤ 1,5 × pen.dev, emoji Lakar (a)/(b)/(c) = 0, dan layout_check gate = 0.
+ * Does the iteration pass (pure, AC of story 19): all practice prompts present; Lakar Setara/Lebih baik on ≥ 3; and on every prompt Lakar
+ * time ≤ 1.5 × pen.dev, Lakar emoji (a)/(b)/(c) = 0, and layout_check gate = 0.
  */
 export function practiceOutcome(results: readonly Pick<PracticePromptResult, 'id' | 'decision' | 'runs' | 'emoji'>[], expectedIds: readonly string[], passMin = PASS_MIN): PracticeOutcome {
   const reasons: string[] = [];
   const missing = expectedIds.filter((id) => !results.some((r) => r.id === id));
-  if (missing.length) reasons.push(`prompt tidak ada di iterasi ini: ${missing.join(', ')}`);
+  if (missing.length) reasons.push(`prompts missing from this iteration: ${missing.join(', ')}`);
   const passCount = results.filter((r) => PASS_DECISIONS.includes(r.decision.decision)).length;
-  if (passCount < passMin) reasons.push(`Setara/Lebih baik ${passCount} dari ${results.length} (< ${passMin})`);
+  if (passCount < passMin) reasons.push(`Setara/Lebih baik ${passCount} of ${results.length} (< ${passMin})`);
   for (const r of results) {
     const l = r.runs.lakar?.record;
     const p = r.runs.pendev?.record;
-    if (l?.wallMs === undefined || p?.wallMs === undefined) reasons.push(`${r.id}: waktu tidak terukur`);
-    else if (l.wallMs > TIME_GATE_FACTOR * p.wallMs) reasons.push(`${r.id}: waktu Lakar ${(l.wallMs / 1000).toFixed(1)} dtk > ${TIME_GATE_FACTOR} × pen.dev ${(p.wallMs / 1000).toFixed(1)} dtk`);
+    if (l?.wallMs === undefined || p?.wallMs === undefined) reasons.push(`${r.id}: time not measured`);
+    else if (l.wallMs > TIME_GATE_FACTOR * p.wallMs) reasons.push(`${r.id}: Lakar time ${(l.wallMs / 1000).toFixed(1)} s > ${TIME_GATE_FACTOR} × pen.dev ${(p.wallMs / 1000).toFixed(1)} s`);
     const e = r.emoji.lakar;
-    if (e.agent !== 0 || e.lint !== 0 || e.judge !== 0) reasons.push(`${r.id}: emoji Lakar (a) ${e.agent ?? '–'} / (b) ${e.lint ?? '–'} / (c) ${e.judge ?? '–'}`);
+    if (e.agent !== 0 || e.lint !== 0 || e.judge !== 0) reasons.push(`${r.id}: Lakar emoji (a) ${e.agent ?? '–'} / (b) ${e.lint ?? '–'} / (c) ${e.judge ?? '–'}`);
     const g = l?.lakar?.layout?.summary.gate;
     if (g !== 0) reasons.push(`${r.id}: layout_check gate ${g ?? '–'}`);
   }
@@ -395,7 +395,7 @@ export type PracticeFrozen = {
   reusePendev: ReuseSpec | undefined;
 };
 
-/** Field beku yang dibandingkan saat --resume (pid/startedAt lakard boleh berbeda karena restart). */
+/** Frozen fields compared on --resume (the lakard pid/startedAt may differ because of a restart). */
 export function practiceDrift(first: PracticeFrozen, now: PracticeFrozen): string[] {
   const pick = (f: PracticeFrozen) => ({
     head: f.head,
@@ -414,16 +414,16 @@ export function practiceDrift(first: PracticeFrozen, now: PracticeFrozen): strin
   });
   const a = pick(first);
   const b = pick(now);
-  return (Object.keys(a) as (keyof typeof a)[]).filter((k) => a[k] !== b[k]).map((k) => `${k}: ${a[k] || '(kosong)'} → ${b[k] || '(kosong)'}`);
+  return (Object.keys(a) as (keyof typeof a)[]).filter((k) => a[k] !== b[k]).map((k) => `${k}: ${a[k] || '(empty)'} → ${b[k] || '(empty)'}`);
 }
 
-/** Ringkasan Lakar satu prompt untuk perbandingan sebelum/sesudah. */
+/** Lakar summary of one prompt for the before/after comparison. */
 export type LakarSnapshot = { decision: string; t: number | undefined; d: number | undefined; wallMs: number | undefined; ratio: number | undefined };
 export type BeforeAfter = { id: string; before: LakarSnapshot | undefined; after: LakarSnapshot };
 
 type SnapshotSource = Pick<PracticePromptResult, 'id' | 'decision' | 'score' | 'runs'>;
 
-/** Ringkasan Lakar dari hasil prompt (murni). */
+/** Lakar summary from a prompt result (pure). */
 export function lakarSnapshot(r: Omit<SnapshotSource, 'id'>): LakarSnapshot {
   const l = r.runs.lakar?.record.wallMs;
   const p = r.runs.pendev?.record.wallMs;
@@ -431,7 +431,7 @@ export function lakarSnapshot(r: Omit<SnapshotSource, 'id'>): LakarSnapshot {
   return { decision: r.decision.decision, t: tl?.total, d: tl ? appealAxis(tl) : undefined, wallMs: l, ratio: l !== undefined && p ? l / p : undefined };
 }
 
-/** Perbandingan iterasi 1 (sebelum perubahan) dengan iterasi ini (murni). */
+/** Compare iteration 1 (before the change) with this iteration (pure). */
 export function beforeAfter(first: readonly SnapshotSource[] | undefined, now: readonly SnapshotSource[]): BeforeAfter[] {
   return now.map((r) => {
     const b = first?.find((x) => x.id === r.id);
@@ -440,7 +440,7 @@ export function beforeAfter(first: readonly SnapshotSource[] | undefined, now: r
 }
 
 export type PracticeReport = {
-  /** Seri (dihilangkan untuk seri `practice` default agar laporan lama tidak berubah). */
+  /** Series (left out for the default `practice` series so old reports do not change). */
   series?: SeriesId;
   iter: number;
   date: string;
@@ -455,17 +455,17 @@ export type PracticeReport = {
   penGuard: { files: number; changed: string[]; removed: string[]; added: string[] };
   lakardActiveAfter: string;
   notes: string[];
-  /** Seri practice dan efek: hasil restart pen-desktop sesudah run pen.dev terakhir; string = alasan tidak dijalankan. */
+  /** Practice and effects series: result of restarting pen-desktop after the last pen.dev run; a string = why it was not done. */
   penDesktopRestart?: PenDesktopRestart | string;
-  /** Seri efek iterasi > 1: Lakar iterasi 1 vs iterasi ini. */
+  /** Effects series, iterations > 1: Lakar in iteration 1 vs this iteration. */
   comparison?: BeforeAfter[];
-  /** Iterasi ≥ 3 (story 24): versi rubrik iterasi 1 vs iterasi ini dan wall pen.dev per prompt (lama vs baru). */
+  /** Iterations ≥ 3 (story 24): rubric version of iteration 1 vs this one, and pen.dev wall time per prompt (old vs new). */
   comparisonMeta?: ComparisonMeta;
 };
 
 export type ComparisonMeta = { rubricFirst: string | undefined; rubricNow: string | undefined; pendevWall: Record<string, { first: number | undefined; now: number | undefined }> };
 
-/** Meta perbandingan iterasi ≥ 3 (murni): versi rubrik beku + wall pen.dev iterasi 1 vs sekarang per prompt. */
+/** Comparison metadata for iterations ≥ 3 (pure): frozen rubric version + pen.dev wall time, iteration 1 vs now, per prompt. */
 export function comparisonMeta(
   first: Pick<PracticeReport, 'frozen' | 'results'> | undefined,
   now: { rubricVersion: string | undefined; results: readonly Pick<PracticePromptResult, 'id' | 'runs'>[] },
@@ -484,6 +484,7 @@ const aggText = (a: Agg | undefined) => (a ? `${num(a.median)} (rentang ${num(a.
 const sizeText = (s: PracticePrompt['size']) => `${s.width}×${s.height ?? 'bebas'}`;
 const boardsText = (r: RoundRun | undefined) => (r?.record.frames.length ? r.record.frames.map((f) => `${f.width}×${f.height}`).join(', ') : '–');
 
+// Every string in here stays Indonesian: a test renders the recorded practice/effects/polish reports again and compares them byte for byte.
 export function renderPracticeMarkdown(r: PracticeReport): string {
   const series = SERIES[r.series ?? 'practice'];
   const L: string[] = [];
@@ -491,7 +492,7 @@ export function renderPracticeMarkdown(r: PracticeReport): string {
   L.push(`Status: **${r.status}**${r.statusReasons.length ? ` (${r.statusReasons.join('; ')})` : ''}. Tanggal: ${r.date}.`, '');
   L.push('Latihan bukan gerbang G0. Prompt latihan beku (bukan A–E), runner, pembungkus, dan juri rubrik yang sama dengan putaran; keputusan memakai aturan v2 dengan baseline waktu = wall pen.dev prompt yang sama.', '');
   L.push(`## Hasil iterasi: **${r.outcome.pass ? 'lulus' : 'belum lulus'}**`, '');
-  const expected = series.id === 'practice' ? 4 : series.id === 'polish' ? 3 : 2; // jumlah prompt beku seri (P1–P4 / P5–P6 / P7–P9), bukan jumlah yang dijalankan (--only)
+  const expected = series.id === 'practice' ? 4 : series.id === 'polish' ? 3 : 2; // number of frozen prompts in the series (P1–P4 / P5–P6 / P7–P9), not the number that ran (--only)
   const rule = series.passRule === 'all' ? `semua ${expected} prompt` : `≥ ${series.passRule.min} dari ${expected}`;
   L.push(`- Lakar Setara/Lebih baik: ${r.outcome.passCount} dari ${r.outcome.total} (syarat ${rule}; di setiap prompt waktu ≤ ${TIME_GATE_FACTOR} × pen.dev, emoji Lakar 0, layout_check gate 0).`);
   for (const x of r.outcome.reasons) L.push(`- Belum terpenuhi: ${x}`);
@@ -605,55 +606,55 @@ export function renderPracticeJson(r: PracticeReport): string {
   return `${JSON.stringify(r, null, 1)}\n`;
 }
 
-/** Teks prompt hasil render (pembungkus beku + prompt latihan). */
+/** The rendered prompt text (frozen wrapper + practice prompt). */
 export const renderPractice = (protocol: Protocol, p: PracticePrompt): string => renderWith(protocol.wrapper, p.text);
 
-/** C7 prompt latihan hasil render (murni): frasa Kriteria/Prosedur/Risiko golden A–E dan token terlarang. */
+/** C7 for a rendered practice prompt (pure): phrases from the Criteria/Procedure/Risks of golden A–E and forbidden tokens. */
 export function practicePromptC7Problems(rendered: string, goldenMd: string): string[] {
   const phrases = forbiddenPhrases(forbiddenSources(goldenMd, ['A', 'B', 'C', 'D', 'E']));
-  if (!phrases.size) return ['sumber terlarang golden-set tidak ditemukan'];
+  if (!phrases.size) return ['forbidden sources not found in the golden set'];
   const joined = ` ${words(rendered).join(' ')} `;
-  const out = [...phrases].filter((p) => joined.includes(` ${p} `)).map((p) => `frasa terlarang "${p}"`);
+  const out = [...phrases].filter((p) => joined.includes(` ${p} `)).map((p) => `forbidden phrase "${p}"`);
   for (const re of FORBIDDEN_TOKENS) {
     const m = rendered.match(re);
-    if (m) out.push(`token terlarang "${m[0]}"`);
+    if (m) out.push(`forbidden token "${m[0]}"`);
   }
   return out;
 }
 
 /**
- * Penjaga rubrik (murni): versi saat ini diterima bila versi Lampiran B = rubric.json (≥ 2.1, aturan keputusan v2) dan
- * sha Lampiran B = snapshot. Versi dicatat di `frozen.json` dan menentukan aturan ukuran (`sizeRuleFor`).
+ * Rubric guard (pure): the current version is accepted when the Lampiran B version = rubric.json (≥ 2.1, decision rules v2) and
+ * the Lampiran B sha = the snapshot. The version is recorded in `frozen.json` and sets the size rule (`sizeRuleFor`).
  */
 export function practiceRubricProblems(designMd: string, rubric: RubricJson | undefined): string[] {
   const out: string[] = [];
   const v = rubricVersionOf(designMd)?.version;
-  if (!rubric) return ['bench/rubric/rubric.json tidak ada'];
-  if (!versionAtLeast(rubric.version, PRACTICE_RUBRIC_MIN)) out.push(`rubric.json versi ${rubric.version} < ${PRACTICE_RUBRIC_MIN}`);
-  if (v !== rubric.version) out.push(`versi Lampiran B ${v ?? '(tanpa baris versi)'} ≠ rubric.json ${rubric.version}`);
+  if (!rubric) return ['bench/rubric/rubric.json does not exist'];
+  if (!versionAtLeast(rubric.version, PRACTICE_RUBRIC_MIN)) out.push(`rubric.json version ${rubric.version} < ${PRACTICE_RUBRIC_MIN}`);
+  if (v !== rubric.version) out.push(`Lampiran B version ${v ?? '(no version line)'} ≠ rubric.json ${rubric.version}`);
   const s = sha256(lampiranB(designMd));
-  if (s !== rubric.sourceSha256['lampiran-b.md']) out.push(`sha256 Lampiran B ${s} ≠ rubric.json ${rubric.sourceSha256['lampiran-b.md'] ?? '(tidak ada)'}`);
+  if (s !== rubric.sourceSha256['lampiran-b.md']) out.push(`sha256 Lampiran B ${s} ≠ rubric.json ${rubric.sourceSha256['lampiran-b.md'] ?? '(none)'}`);
   return out;
 }
 
 export type PracticeJudgeTexts = Record<string, { text: string; secret: string; sha256: string; rubricVersion: string | undefined }>;
 
-/** Teks juri per prompt latihan (tanpa kriteria golden) + penjaga bocor dan C7. Gagal → Abort. */
+/** Judge text per practice prompt (without golden criteria) + the leak and C7 guards. Failure → Abort. */
 export function preparePracticeJudgeTexts(protocol: Protocol, prompts: readonly PracticePrompt[], designMd: string): PracticeJudgeTexts {
-  const targets = [...c7Targets(protocol), ...prompts.map((p) => ({ name: `prompt latihan ${p.id} (hasil render)`, text: renderPractice(protocol, p) }))];
+  const targets = [...c7Targets(protocol), ...prompts.map((p) => ({ name: `practice prompt ${p.id} (rendered)`, text: renderPractice(protocol, p) }))];
   const out: PracticeJudgeTexts = {};
   for (const p of prompts) {
     const t = buildJudgeTextWith(designMd, undefined, p.text);
     const leaks = judgeLeaks(t.text);
-    if (leaks.length) throw new Abort(`teks juri ${p.id} bocor: ${leaks.join('; ')}`);
+    if (leaks.length) throw new Abort(`judge text ${p.id} leaks: ${leaks.join('; ')}`);
     const c7 = judgeC7Problems(t.secret, targets);
-    if (c7.length) throw new Abort(`C7 juri ${p.id} gagal:\n  ${c7.join('\n  ')}`);
+    if (c7.length) throw new Abort(`judge C7 ${p.id} failed:\n  ${c7.join('\n  ')}`);
     out[p.id] = { ...t, sha256: sha256(t.text) };
   }
   return out;
 }
 
-/** Jumlah biaya run (`<P>-<alat>/run.json`) + juri (`judge/<P>/rep-k/rep.json`) yang tersimpan di satu iterasi; tanpa apa pun → undefined. */
+/** Sum of the run costs (`<P>-<tool>/run.json`) + judge costs (`judge/<P>/rep-k/rep.json`) stored in one iteration; nothing stored → undefined. */
 function storedIterationCost(dir: string): number | undefined {
   if (!existsSync(dir)) return undefined;
   let usd = 0;
@@ -687,7 +688,7 @@ export async function practiceMain(argv: string[]): Promise<number> {
   const mdPath = join(BENCH_ROOT, `${series.reportPrefix}-${iter}.md`);
   const iterDir = join(series.runsRoot, String(iter));
   if ((existsSync(mdPath) || existsSync(join(iterDir, 'frozen.json'))) && !resume && !dryRun) {
-    console.error(`practice: ${relative(REPO_ROOT, mdPath)} atau ${relative(REPO_ROOT, iterDir)} sudah ada; pakai --resume (hanya run aborted/invalid yang diulang)`);
+    console.error(`practice: ${relative(REPO_ROOT, mdPath)} or ${relative(REPO_ROOT, iterDir)} already exists; use --resume (only aborted/invalid runs are repeated)`);
     return 64;
   }
 
@@ -702,9 +703,9 @@ export async function practiceMain(argv: string[]): Promise<number> {
   const sel = selectPrompts(all, only);
   if (sel.problems.length) throw new Abort(sel.problems.join('; '));
   const prompts = sel.prompts;
-  log(`prompt latihan beku: sha256 ${promptsSha.slice(0, 12)}… = konstanta; ${prompts.map((p) => p.id).join(', ')}`);
-  // Pakai ulang pen.dev per prompt (`--reuse-pendev j` = semua; `P8=1,P9=1` = peta). Prompt tanpa sumber menjalankan
-  // pen.dev baru: hanya bila ada prompt seperti itu pen-desktop wajib hidup (penjaga md5 .pen selalu berjalan).
+  log(`practice prompts frozen: sha256 ${promptsSha.slice(0, 12)}… = constant; ${prompts.map((p) => p.id).join(', ')}`);
+  // Reuse pen.dev per prompt (`--reuse-pendev j` = all; `P8=1,P9=1` = a map). Prompts without a source run pen.dev
+  // again: only then must pen-desktop be running (the .pen md5 guard always runs).
   const reuseIter = (id: string) => reuseFor(reusePendev, id);
   const reuseDirFor = (id: string) => {
     const j = reuseIter(id);
@@ -713,25 +714,25 @@ export async function practiceMain(argv: string[]): Promise<number> {
   const freshPendev = prompts.filter((p) => !reuseIter(p.id)).map((p) => p.id);
   if (reusePendev !== undefined && typeof reusePendev === 'object') {
     const stray = Object.keys(reusePendev).filter((id) => !prompts.some((p) => p.id === id));
-    if (stray.length) throw new Abort(`--reuse-pendev: ${stray.join(', ')} tidak termasuk prompt yang dijalankan`);
+    if (stray.length) throw new Abort(`--reuse-pendev: ${stray.join(', ')} not among the prompts being run`);
   }
   const pre = preflight({ requirePenDesktop: freshPendev.length > 0 });
   const { protocol } = pre;
   const cfg = protocol.config;
-  if (!existsSync(DESIGN_MD_PATH)) throw new Abort(`DESIGN.md tidak ada (${DESIGN_MD_PATH})`);
-  if (!existsSync(GOLDEN_SET_PATH)) throw new Abort(`golden-set.md tidak ada (${GOLDEN_SET_PATH})`);
+  if (!existsSync(DESIGN_MD_PATH)) throw new Abort(`DESIGN.md does not exist (${DESIGN_MD_PATH})`);
+  if (!existsSync(GOLDEN_SET_PATH)) throw new Abort(`golden-set.md does not exist (${GOLDEN_SET_PATH})`);
   const designMd = readFileSync(DESIGN_MD_PATH, 'utf8');
   const goldenMd = readFileSync(GOLDEN_SET_PATH, 'utf8');
   const rubric = readRubricJson();
   const rp = practiceRubricProblems(designMd, rubric);
-  if (rp.length) throw new Abort(`rubrik juri bergeser: ${rp.join('; ')}`);
-  log(`rubrik juri ${rubric!.version}; Lampiran B = snapshot`);
+  if (rp.length) throw new Abort(`the judge rubric has drifted: ${rp.join('; ')}`);
+  log(`judge rubric ${rubric!.version}; Lampiran B = snapshot`);
   for (const p of prompts) {
     const c7 = practicePromptC7Problems(renderPractice(protocol, p), goldenMd);
-    if (c7.length) throw new Abort(`C7 prompt latihan ${p.id}: ${c7.join('; ')}`);
+    if (c7.length) throw new Abort(`C7 practice prompt ${p.id}: ${c7.join('; ')}`);
   }
   const judgeTexts = preparePracticeJudgeTexts(protocol, prompts, designMd);
-  log('teks juri latihan: tanpa nama alat/path; C7 juri lulus (protokol, skill, server MCP, prompt A/B dan latihan)');
+  log('practice judge texts: no tool names or paths; judge C7 passes (protocol, skills, MCP server, A/B and practice prompts)');
   const client = new LakardClient();
   let status: LakardStatus;
   try {
@@ -740,9 +741,9 @@ export async function practiceMain(argv: string[]): Promise<number> {
     throw new Abort(`lakard: ${errorMessage(e)}`);
   }
   const lp = lakarPreflightProblems(status, mcpServerNames());
-  if (lp.length) throw new Abort(`preflight Lakar: ${lp.join('; ')}`);
+  if (lp.length) throw new Abort(`Lakar preflight: ${lp.join('; ')}`);
 
-  // Pakai ulang pen.dev: setiap iterasi sumber lengkap untuk promptnya, atau Abort sebelum spawn.
+  // Reusing pen.dev: every source iteration is complete for its prompts, or Abort before spawning.
   const reuseGroups = new Map<number, string[]>();
   for (const p of prompts) {
     const j = reuseIter(p.id);
@@ -760,9 +761,9 @@ export async function practiceMain(argv: string[]): Promise<number> {
       }),
     );
   }
-  if (reuseProblems.length) throw new Abort(`iterasi sumber pen.dev tidak lengkap:\n  ${reuseProblems.join('\n  ')}`);
+  if (reuseProblems.length) throw new Abort(`the pen.dev source iteration is incomplete:\n  ${reuseProblems.join('\n  ')}`);
 
-  // Biaya: iterasi sebelumnya + yang sudah terpakai di iterasi ini (resume) + perkiraan sisa ≤ anggaran.
+  // Cost: earlier iterations + already spent in this one (resume) + estimated remainder ≤ budget.
   const prev = previousCosts(iter, (j) => readJson(join(BENCH_ROOT, `${series.reportPrefix}-${j}.json`)), (j) => storedIterationCost(join(series.runsRoot, String(j))));
   const doneRuns = new Set<string>();
   let spentHere = 0;
@@ -788,56 +789,56 @@ export async function practiceMain(argv: string[]): Promise<number> {
   const head = git(REPO_ROOT, ['rev-parse', 'HEAD']);
   const porcelain = gitPorcelain(REPO_ROOT, ['packages', 'tools', 'bench/src', 'bench/protocol', '.mcp.json']);
   const emptyMcpPath = join(iterDir, 'judge', 'mcp-empty.json');
-  const argvFor = (mcp: string, allowed: string, prompt = '<prompt hasil render>') => shellQuote(['claude', ...buildArgs({ prompt, config: cfg, mcpConfig: mcp, allowedTools: allowed })]);
+  const argvFor = (mcp: string, allowed: string, prompt = '<rendered prompt>') => shellQuote(['claude', ...buildArgs({ prompt, config: cfg, mcpConfig: mcp, allowedTools: allowed })]);
   const judgeArgv = shellQuote(['claude', ...buildJudgeArgs(cfg.model, relative(REPO_ROOT, emptyMcpPath))]);
   const archiveDir = join(RUNS_ROOT, 'lakar-archive', `${series.reportPrefix}-${iter}-${stamp()}`);
   const archiveSources = benchLakarSources([ROUNDS_RUNS, PRACTICE_RUNS, EFFECTS_RUNS, POLISH_RUNS], { root: series.runsRoot, id: String(iter) });
   const archivePlan = planLakarArchive(status.dataDir, [...new Set(archiveSources.map((x) => x.slug))], archiveDir);
 
-  console.log(`${series.id === 'practice' ? 'practice' : `practice seri ${series.id}`} iterasi ${iter}${reusePendev !== undefined ? ` (pen.dev dipakai ulang: ${reuseText(reusePendev)})` : ''}`);
-  console.log(`prompts.json sha256 ${promptsSha} (beku: sama); protocolHash ${protocol.hash}; rubrik ${rubric!.version} (Lampiran B = snapshot)`);
-  console.log(`C7 prompt latihan: lulus; C7 juri: lulus\ngit HEAD ${head}; porcelain packages/tools/bench: ${porcelain ? `TIDAK KOSONG\n${porcelain}` : 'kosong'}`);
+  console.log(`${series.id === 'practice' ? 'practice' : `practice series ${series.id}`} iteration ${iter}${reusePendev !== undefined ? ` (pen.dev reused: ${reuseText(reusePendev)})` : ''}`);
+  console.log(`prompts.json sha256 ${promptsSha} (frozen: same); protocolHash ${protocol.hash}; rubric ${rubric!.version} (Lampiran B = snapshot)`);
+  console.log(`C7 practice prompts: pass; judge C7: pass\ngit HEAD ${head}; porcelain packages/tools/bench: ${porcelain ? `NOT EMPTY\n${porcelain}` : 'empty'}`);
   for (const p of prompts) {
     const rendered = renderPractice(protocol, p);
     console.log(`\n=== ${p.id} ${p.name} (${p.kind}, ${sizeText(p.size)}) ===`);
-    console.log(`teks juri sha256 ${judgeTexts[p.id]!.sha256}`);
-    console.log(`argv Lakar:\n${argvFor(LAKAR_MCP_CONFIG, LAKAR_ALLOWED_TOOLS, rendered)}`);
+    console.log(`judge text sha256 ${judgeTexts[p.id]!.sha256}`);
+    console.log(`Lakar argv:\n${argvFor(LAKAR_MCP_CONFIG, LAKAR_ALLOWED_TOOLS, rendered)}`);
     const rd = reuseDirFor(p.id);
-    console.log(rd ? `pen.dev: dipakai ulang dari ${relative(REPO_ROOT, join(rd, `${p.id}-pendev`))}` : `pen.dev baru; argv pen.dev:\n${argvFor(PENDEV_MCP_CONFIG, PENDEV_ALLOWED_TOOLS, rendered)}`);
+    console.log(rd ? `pen.dev: reused from ${relative(REPO_ROOT, join(rd, `${p.id}-pendev`))}` : `new pen.dev run; pen.dev argv:\n${argvFor(PENDEV_MCP_CONFIG, PENDEV_ALLOWED_TOOLS, rendered)}`);
   }
-  console.log(`\n=== argv juri (stdin: satu pesan stream-json teks + gambar) ===\n${judgeArgv}`);
+  console.log(`\n=== judge argv (stdin: one stream-json message with text + images) ===\n${judgeArgv}`);
   console.log(
-    `\nbiaya: iterasi sebelumnya ${Object.entries(prev.byIter).map(([j, c]) => `${j}: $${c.toFixed(2)}`).join(', ') || '–'}; terpakai di iterasi ini $${spentHere.toFixed(2)}; perkiraan sisa $${estimate.toFixed(2)} (per prompt: pen.dev $${costEst.pendev}, Lakar $${costEst.lakar}, juri $${costEst.judge}); anggaran $${series.budgetUsd}: ${budget ?? 'cukup'}`,
+    `\ncost: earlier iterations ${Object.entries(prev.byIter).map(([j, c]) => `${j}: $${c.toFixed(2)}`).join(', ') || '–'}; spent in this iteration $${spentHere.toFixed(2)}; estimated remainder $${estimate.toFixed(2)} (per prompt: pen.dev $${costEst.pendev}, Lakar $${costEst.lakar}, judge $${costEst.judge}); budget $${series.budgetUsd}: ${budget ?? 'enough'}`,
   );
   if (series.restartPenDesktop)
     console.log(
       !freshPendev.length
-        ? '\nrestart pen-desktop: tidak (pen.dev dipakai ulang)'
-        : `\npen.dev baru: ${freshPendev.join(', ')} (preflight pen-desktop wajib; penjaga md5 .pen berjalan)\nrestart pen-desktop: sekali sesudah run pen.dev terakhir iterasi ini, sebelum juri; tunggu active + MCP pencil menjawab (maks ${PEN_RESTART_LIMIT_S} dtk); hasil dicatat di laporan${dryRun ? ' (dry-run: tidak dijalankan)' : ''}`,
+        ? '\npen-desktop restart: no (pen.dev reused)'
+        : `\nnew pen.dev runs: ${freshPendev.join(', ')} (pen-desktop preflight required; the .pen md5 guard runs)\npen-desktop restart: once after the last pen.dev run of this iteration, before judging; wait for active + the pencil MCP to answer (max ${PEN_RESTART_LIMIT_S} s); the result goes in the report${dryRun ? ' (dry-run: not done)' : ''}`,
     );
-  console.log(`\narsip dokumen Lakar bench lama (lalu restart lakard, wajib): ${describeLakarArchive(status.dataDir, archivePlan, archiveSources)}`);
+  console.log(`\narchive of old bench Lakar documents (then restart lakard, required): ${describeLakarArchive(status.dataDir, archivePlan, archiveSources)}`);
   if (dryRun) return 0;
   if (budget) throw new Abort(budget);
 
-  // ---------- arsip + restart lakard (wajib) ----------
+  // ---------- archive + restart lakard (required) ----------
   if (archivePlan.length) {
     applyLakarArchive(archivePlan);
-    log(`arsip: ${archivePlan.length} entri dokumen bench lama dipindah ke ${relative(REPO_ROOT, archiveDir)}`);
+    log(`archive: ${archivePlan.length} old bench document entries moved to ${relative(REPO_ROOT, archiveDir)}`);
   }
   const oldPid = status.pid;
-  log('restart lakard');
+  log('restarting lakard');
   restartUserUnit(LAKARD_UNIT);
   status = await waitLakard(client, oldPid);
   const lp2 = lakarPreflightProblems(status, mcpServerNames());
-  if (lp2.length) throw new Abort(`preflight Lakar sesudah restart: ${lp2.join('; ')}`);
+  if (lp2.length) throw new Abort(`Lakar preflight after the restart: ${lp2.join('; ')}`);
   const distMs = newestDistMtime();
   if (distMs === undefined || !(Date.parse(status.startedAt) > distMs))
-    throw new Abort(`lakard basi: startedAt ${status.startedAt} tidak lebih baru dari file dist terbaru ${distMs === undefined ? '(dist tidak ada)' : new Date(distMs).toISOString()}`);
-  log(`lakard di-restart (pid ${oldPid} → ${status.pid}), startedAt ${status.startedAt} > dist terbaru`);
+    throw new Abort(`lakard is stale: startedAt ${status.startedAt} is not newer than the newest dist file ${distMs === undefined ? '(no dist)' : new Date(distMs).toISOString()}`);
+  log(`lakard restarted (pid ${oldPid} → ${status.pid}), startedAt ${status.startedAt} > newest dist`);
   const notes: string[] = [
     archivePlan.length
-      ? `Sebelum run: dokumen Lakar bench lain dipindah ke \`${relative(REPO_ROOT, archiveDir)}\` (${[...new Set(archivePlan.map((x) => x.slug))].join(', ')}), lalu lakard di-restart (pid ${oldPid} → ${status.pid}).`
-      : `Sebelum run: lakard di-restart (pid ${oldPid} → ${status.pid}); arsip dokumen kosong.`,
+      ? `Before the runs: other bench Lakar documents were moved to \`${relative(REPO_ROOT, archiveDir)}\` (${[...new Set(archivePlan.map((x) => x.slug))].join(', ')}), then lakard was restarted (pid ${oldPid} → ${status.pid}).`
+      : `Before the runs: lakard was restarted (pid ${oldPid} → ${status.pid}); there was nothing to archive.`,
   ];
 
   // ---------- frozen ----------
@@ -865,18 +866,18 @@ export async function practiceMain(argv: string[]): Promise<number> {
   if (existsSync(frozenFile)) {
     frozenFirst = JSON.parse(readFileSync(frozenFile, 'utf8'));
     const drift = practiceDrift(frozenFirst.frozen, frozenNow);
-    notes.push(`Laporan dibuat ulang ${startedIso} (--resume); versi beku dari awal iterasi ${frozenFirst.date}.${drift.length ? ` Berbeda saat --resume: ${drift.join('; ')}.` : ' Tidak ada perbedaan versi.'}`);
+    notes.push(`Report generated again ${startedIso} (--resume); frozen versions are from the start of the iteration ${frozenFirst.date}.${drift.length ? ` Different on --resume: ${drift.join('; ')}.` : ' No version differences.'}`);
   } else {
     frozenFirst = { date: startedIso, frozen: frozenNow };
     writeFileSync(frozenFile, `${JSON.stringify(frozenFirst, null, 1)}\n`, { flag: 'wx' });
   }
-  if (frozenFirst.frozen.promptsSha256 !== series.sha) throw new Abort(`frozen.json: prompts sha ${frozenFirst.frozen.promptsSha256} ≠ beku`);
+  if (frozenFirst.frozen.promptsSha256 !== series.sha) throw new Abort(`frozen.json: prompts sha ${frozenFirst.frozen.promptsSha256} ≠ frozen`);
 
   const penBefore = md5PenFiles();
   writeFileSync(join(iterDir, `pen-before-${stamp()}.json`), `${JSON.stringify(penBefore, null, 1)}\n`);
-  log(`md5 ${Object.keys(penBefore).length} file .pen lama dicatat`);
+  log(`md5 ${Object.keys(penBefore).length} existing .pen files recorded`);
 
-  // ---------- run: per prompt pen.dev lalu Lakar ----------
+  // ---------- runs: per prompt, pen.dev first, then Lakar ----------
   const prevUris: string[] = [];
   const runs = new Map<string, RoundRun>();
   const mcpVersion: { v?: string } = {};
@@ -896,7 +897,7 @@ export async function practiceMain(argv: string[]): Promise<number> {
       const previous = readdirSync(iterDir).filter((x) => x.startsWith(`${key}.prev-`)).sort().map((d) => relative(REPO_ROOT, join(iterDir, d)));
       const stored = readJson<StoredRun>(runRecordPath(dir));
       if (stored && isFinalRun(stored)) {
-        log(`${key}: dipakai ulang (${stored.status})`);
+        log(`${key}: reused (${stored.status})`);
         if (stored.uri) prevUris.push(stored.uri);
         runs.set(key, roundRunFrom(iterDir, key, p.id, tool, stored, previous));
         if (stored.status === 'invalid') {
@@ -909,12 +910,12 @@ export async function practiceMain(argv: string[]): Promise<number> {
         const moved = `${dir}.prev-${stamp()}`;
         renameSync(dir, moved);
         previous.push(relative(REPO_ROOT, moved));
-        log(`${key}: percobaan sebelumnya dipindah ke ${relative(REPO_ROOT, moved)}`);
+        log(`${key}: previous attempt moved to ${relative(REPO_ROOT, moved)}`);
       }
       const runId = `${series.reportPrefix}-${iter}-${key}`;
       const rendered = renderPractice(protocol, p);
       let rec: StoredRun;
-      log(`${key}: mulai`);
+      log(`${key}: start`);
       if (tool === 'pendev') {
         pendevRan++;
         const before = systemdShow('pen-desktop', false);
@@ -937,13 +938,13 @@ export async function practiceMain(argv: string[]): Promise<number> {
       runs.set(key, roundRunFrom(iterDir, key, p.id, tool, rec, previous));
       if (rec.status === 'aborted' || rec.status === 'invalid') {
         fatal = `${key} ${rec.status}: ${rec.reason}`;
-        log(`iterasi berhenti: ${fatal}`);
+        log(`iteration stopped: ${fatal}`);
         break outer;
       }
     }
   }
 
-  // ---------- restart pen-desktop (seri practice dan efek): sesudah run pen.dev terakhir, sebelum juri ----------
+  // ---------- restart pen-desktop (practice and effects series): after the last pen.dev run, before judging ----------
   let penDesktopRestart: PenDesktopRestart | string | undefined;
   if (series.restartPenDesktop) {
     const step = await penDesktopRestartStep({
@@ -951,7 +952,7 @@ export async function practiceMain(argv: string[]): Promise<number> {
       reusedFrom: !freshPendev.length && reusePendev !== undefined ? reuseText(reusePendev) : undefined,
       file: join(iterDir, 'pen-desktop-restart.json'),
       restart: () => {
-        log('restart pen-desktop (sesudah run pen.dev terakhir)');
+        log('restarting pen-desktop (after the last pen.dev run)');
         return restartPenDesktopAfterSeries(
           penDesktopRestartDeps(async () => {
             const c = await PencilClient.connect(pre.server);
@@ -966,15 +967,15 @@ export async function practiceMain(argv: string[]): Promise<number> {
     });
     penDesktopRestart = step.result;
     if (step.ran && typeof penDesktopRestart !== 'string') {
-      log(`restart pen-desktop: ${penDesktopRestart.ok ? 'berhasil' : 'GAGAL'} (${(penDesktopRestart.ms / 1000).toFixed(1)} dtk; ${penDesktopRestart.detail})`);
-      if (!penDesktopRestart.ok) notes.push(`Restart pen-desktop GAGAL: ${penDesktopRestart.detail}. Juri tetap dijalankan.`);
+      log(`pen-desktop restart: ${penDesktopRestart.ok ? 'succeeded' : 'FAILED'} (${(penDesktopRestart.ms / 1000).toFixed(1)} s; ${penDesktopRestart.detail})`);
+      if (!penDesktopRestart.ok) notes.push(`pen-desktop restart FAILED: ${penDesktopRestart.detail}. Judging still ran.`);
     }
   }
 
-  // ---------- strip + juri + keputusan ----------
+  // ---------- strips + judging + decisions ----------
   const results: PracticePromptResult[] = [];
   let judgeCost = 0;
-  // Aturan ukuran mengikat dari versi rubrik yang dibekukan iterasi ini (simetris untuk Lakar dan pen.dev).
+  // Binding size rule from the rubric version frozen for this iteration (the same for Lakar and pen.dev).
   const sizeRule = sizeRuleFor(frozenFirst.frozen.rubric.version);
   for (const p of prompts) {
     const reuseDir = reuseDirFor(p.id);
@@ -995,7 +996,7 @@ export async function practiceMain(argv: string[]): Promise<number> {
           if (im) images[t] = im;
         }
       } catch (e) {
-        notes.push(`strip ${run.key} gagal: ${errorMessage(e)}`);
+        notes.push(`strip ${run.key} failed: ${errorMessage(e)}`);
       }
       if (t === 'pendev') pngs.pendev = run.strip?.path;
       if (t === 'lakar' && run.strip) {
@@ -1004,7 +1005,7 @@ export async function practiceMain(argv: string[]): Promise<number> {
           log(`PNG ${relative(REPO_ROOT, dest)}: ${copyPngExclusive(join(REPO_ROOT, run.strip.path), dest)}`);
           pngs.lakar = relative(REPO_ROOT, dest);
         } catch (e) {
-          fatal ??= `PNG Lakar ${run.key}: ${errorMessage(e)}`;
+          fatal ??= `Lakar PNG ${run.key}: ${errorMessage(e)}`;
         }
       }
     }
@@ -1029,16 +1030,16 @@ export async function practiceMain(argv: string[]): Promise<number> {
         reps = j.reps;
         fatal ??= j.fatal;
       } catch (e) {
-        fatal = `juri ${p.id}: harness: ${errorMessage(e)}`;
-        log(`iterasi berhenti: ${fatal}`);
+        fatal = `judge ${p.id}: harness: ${errorMessage(e)}`;
+        log(`iteration stopped: ${fatal}`);
       }
     const jc = reps.reduce((s, x) => s + x.costUsd, 0);
     judgeCost += jc;
     const score = reps.length ? aggregateScores(p.id, reps) : undefined;
     const decided: DecisionResult = !r.lakar
-      ? { decision: 'tidak dapat dinilai', why: 'run Lakar tidak dijalankan (iterasi berhenti lebih awal)' }
+      ? { decision: 'tidak dapat dinilai', why: 'the Lakar run did not happen (the iteration stopped early)' }
       : decide({ gate: gate!, lakarRunOk: lakarRec?.status === 'success', pendevRunOk: pendevRec?.status === 'success', score, pendevBrief: { sizeProblems: pendevSizeProblems } });
-    const decision = !reps.length && fatal && decided.why === NO_VALID_REPS ? { ...decided, why: `juri tidak dijalankan: iterasi dihentikan (${fatal})` } : decided;
+    const decision = !reps.length && fatal && decided.why === NO_VALID_REPS ? { ...decided, why: `judging did not run: the iteration was stopped (${fatal})` } : decided;
     results.push({
       id: p.id,
       name: p.name,
@@ -1058,19 +1059,19 @@ export async function practiceMain(argv: string[]): Promise<number> {
     });
   }
 
-  // ---------- penjaga .pen + laporan ----------
+  // ---------- .pen guard + report ----------
   const cmp = comparePenHashes(penBefore, md5PenFiles());
   const outcome = practiceOutcome(results, all.map((p) => p.id), passMinOf(series, all.length));
   const sum = (f: (x: PracticePromptResult) => number | undefined) => results.reduce((s, x) => s + (f(x) ?? 0), 0);
   const cost = { pendev: sum((x) => (x.cost.pendevCounted ? x.cost.pendev : 0)), lakar: sum((x) => x.cost.lakar), judge: judgeCost };
   const iterationCost = cost.pendev + cost.lakar + cost.judge;
   const statusReasons: string[] = [];
-  if (fatal) statusReasons.push(`dihentikan: ${fatal}`);
-  if (cmp.changed.length || cmp.removed.length) statusReasons.push(`.pen lama berubah/hilang: ${[...cmp.changed, ...cmp.removed].join(', ')}`);
+  if (fatal) statusReasons.push(`stopped: ${fatal}`);
+  if (cmp.changed.length || cmp.removed.length) statusReasons.push(`existing .pen files changed/missing: ${[...cmp.changed, ...cmp.removed].join(', ')}`);
   const complete = results.every((x) => x.score?.reps.length === JUDGE_REPS) && prompts.length === all.length;
   if (!statusReasons.length && !complete) {
-    if (prompts.length !== all.length) statusReasons.push(`--only ${prompts.map((p) => p.id).join(',')}: bukan semua prompt`);
-    for (const x of results) if (x.score?.reps.length !== JUDGE_REPS) statusReasons.push(`${x.id} tanpa juri lengkap: ${x.decision.decision} (${x.decision.why})`);
+    if (prompts.length !== all.length) statusReasons.push(`--only ${prompts.map((p) => p.id).join(',')}: not all prompts`);
+    for (const x of results) if (x.score?.reps.length !== JUDGE_REPS) statusReasons.push(`${x.id} without complete judging: ${x.decision.decision} (${x.decision.why})`);
   }
   const firstReport = series.compareWithFirst && iter > 1 ? readJson<PracticeReport>(join(BENCH_ROOT, `${series.reportPrefix}-1.json`)) : undefined;
   const report: PracticeReport = {
@@ -1095,7 +1096,7 @@ export async function practiceMain(argv: string[]): Promise<number> {
   writeFileSync(mdPath, renderPracticeMarkdown(report));
   writeFileSync(join(BENCH_ROOT, `${series.reportPrefix}-${iter}.json`), renderPracticeJson(report));
   for (const x of results) log(`${x.id}: ${x.decision.decision} (${x.decision.why})`);
-  log(`laporan: ${relative(REPO_ROOT, mdPath)} (${report.status}; ${outcome.pass ? 'lulus' : 'belum lulus'}; biaya $${iterationCost.toFixed(2)}, kumulatif $${report.cost.cumulative.toFixed(2)})`);
+  log(`report: ${relative(REPO_ROOT, mdPath)} (${report.status}; ${outcome.pass ? 'pass' : 'not yet passing'}; cost $${iterationCost.toFixed(2)}, cumulative $${report.cost.cumulative.toFixed(2)})`);
   if (report.status === 'dibatalkan') return 1;
   if (report.status !== 'lengkap') return 2;
   return 0;

@@ -1,7 +1,7 @@
-// Perintah `rejudge --from <uji-k|n> --label <slug> [--resume] [--dry-run]`: menilai ulang strip PNG putaran yang sudah
-// ada dengan rubrik juri saat ini, tanpa agen desain (tanpa lakard, tanpa pen.dev, tanpa menyentuh `.pen`). Hanya
-// `claude -p` juri yang di-spawn (3 ulangan per prompt, label X/Y acak `crypto`). Keluaran mentah di
-// `bench/runs/rejudge/<label>/` (gitignored); laporan tracked `bench/rejudge-<label>.md|json`.
+// The `rejudge --from <uji-k|n> --label <slug> [--resume] [--dry-run]` command: judges the PNG strips of an existing round again
+// with the current judge rubric, without a design agent (no lakard, no pen.dev, no touching `.pen`). Only the judge's
+// `claude -p` is spawned (3 repetitions per prompt, X/Y labels shuffled with `crypto`). Raw output goes to
+// `bench/runs/rejudge/<label>/` (gitignored); the tracked report is `bench/rejudge-<label>.md|json`.
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
@@ -21,11 +21,11 @@ import { aggregateScores, appealAxis, decide, TOOL_LABEL, TOOLS, type Agg, type 
 import { git, gitPorcelain } from './sys.js';
 
 export const REJUDGE_LABEL = /^[a-z0-9][a-z0-9-]{0,63}$/;
-export const REJUDGE_USAGE = 'pakai: node bench/dist/cli.js rejudge --from <uji-k|n> --label <slug> [--resume] [--dry-run]';
+export const REJUDGE_USAGE = 'usage: node bench/dist/cli.js rejudge --from <uji-k|n> --label <slug> [--resume] [--dry-run]';
 
 export type RejudgeArgs = { from: string; label: string; resume: boolean; dryRun: boolean };
 
-/** Argumen CLI (murni). */
+/** CLI arguments (pure). */
 export function parseRejudgeArgs(args: readonly string[]): { ok: true; value: RejudgeArgs } | { ok: false; error: string } {
   let from: string | undefined;
   let label: string | undefined;
@@ -40,16 +40,16 @@ export function parseRejudgeArgs(args: readonly string[]): { ok: true; value: Re
     else if (a.startsWith('--label=')) label = a.slice('--label='.length);
     else if (a === '--resume') resume = true;
     else if (a === '--dry-run') dryRun = true;
-    else return { ok: false, error: `argumen tidak dikenal: ${a}` };
+    else return { ok: false, error: `unknown argument: ${a}` };
   }
-  if (from === undefined) return { ok: false, error: '--from wajib (ID putaran sumber: uji-<k> atau angka)' };
-  if (!ROUND_ID.test(from)) return { ok: false, error: `--from ${JSON.stringify(from)} tidak cocok ${ROUND_ID.source}` };
-  if (label === undefined) return { ok: false, error: '--label wajib' };
-  if (!REJUDGE_LABEL.test(label)) return { ok: false, error: `--label ${JSON.stringify(label)} tidak cocok ${REJUDGE_LABEL.source}` };
+  if (from === undefined) return { ok: false, error: '--from is required (source round ID: uji-<k> or a number)' };
+  if (!ROUND_ID.test(from)) return { ok: false, error: `--from ${JSON.stringify(from)} does not match ${ROUND_ID.source}` };
+  if (label === undefined) return { ok: false, error: '--label is required' };
+  if (!REJUDGE_LABEL.test(label)) return { ok: false, error: `--label ${JSON.stringify(label)} does not match ${REJUDGE_LABEL.source}` };
   return { ok: true, value: { from, label, resume, dryRun } };
 }
 
-/** Satu prompt dari laporan putaran sumber (`bench/round-<from>.json`), hanya dibaca. */
+/** One prompt from the source round report (`bench/round-<from>.json`), read only. */
 export type RejudgeSource = {
   prompt: string;
   lakarRunOk: boolean;
@@ -59,7 +59,7 @@ export type RejudgeSource = {
   strips: Record<Tool, string>;
   sourceDecision: { decision: string; why: string } | undefined;
   sourceTotals: Record<Tool, number | undefined>;
-  /** Versi rubrik yang dibekukan putaran sumber: menentukan aturan ukuran mengikat (`sizeRuleFor`). */
+  /** Rubric version frozen by the source round: sets the binding size rule (`sizeRuleFor`). */
   sourceRubricVersion?: string | undefined;
 };
 
@@ -74,20 +74,20 @@ type SourceJson = {
   }[];
 };
 
-/** Sumber per prompt + masalah (path yang tidak ada). Masalah ≠ [] → exit ≠ 0 sebelum spawn apa pun. */
+/** Sources per prompt + problems (missing paths). Problems ≠ [] → exit ≠ 0 before anything is spawned. */
 export function loadRejudgeSources(from: string, benchRoot: string, repoRoot: string): { sources: RejudgeSource[]; problems: string[] } {
   const jsonPath = join(benchRoot, `round-${from}.json`);
-  if (!existsSync(jsonPath)) return { sources: [], problems: [`laporan putaran sumber tidak ada: ${relative(repoRoot, jsonPath)}`] };
+  if (!existsSync(jsonPath)) return { sources: [], problems: [`the source round report does not exist: ${relative(repoRoot, jsonPath)}`] };
   const src = JSON.parse(readFileSync(jsonPath, 'utf8')) as SourceJson;
   const problems: string[] = [];
   const sources: RejudgeSource[] = [];
-  if (!src.results?.length) problems.push(`${relative(repoRoot, jsonPath)}: results kosong`);
+  if (!src.results?.length) problems.push(`${relative(repoRoot, jsonPath)}: results is empty`);
   for (const r of src.results ?? []) {
     const strips = {} as Record<Tool, string>;
     for (const t of TOOLS) {
       const p = r.runs?.[t]?.strip?.path;
-      if (!p) problems.push(`${r.prompt}-${t}: strip tidak tercatat di ${relative(repoRoot, jsonPath)}`);
-      else if (!existsSync(join(repoRoot, p))) problems.push(`${r.prompt}-${t}: strip PNG tidak ada: ${p}`);
+      if (!p) problems.push(`${r.prompt}-${t}: strip not recorded in ${relative(repoRoot, jsonPath)}`);
+      else if (!existsSync(join(repoRoot, p))) problems.push(`${r.prompt}-${t}: strip PNG does not exist: ${p}`);
       else strips[t] = p;
     }
     sources.push({
@@ -105,7 +105,7 @@ export function loadRejudgeSources(from: string, benchRoot: string, repoRoot: st
   return { sources, problems };
 }
 
-/** Keputusan Adam per prompt dari tabel "## Konfirmasi Adam" laporan putaran (kolom ke-4); belum diisi → tidak ada. */
+/** Adam's decision per prompt from the "## Konfirmasi Adam" table of the round report (4th column); not filled in → left out. */
 export function adamDecisions(md: string): Record<string, string> {
   const lines = md.split('\n');
   const i = lines.findIndex((l) => l.startsWith('## Konfirmasi Adam'));
@@ -154,42 +154,42 @@ export type RejudgeReport = {
   notes: string[];
 };
 
-/** Putaran yang menjadi bahan kalibrasi (ambang lulus ditetapkan sebelum run; uji-1 = hold-out, hanya dilaporkan). */
+/** The round used for calibration (pass threshold set before the run; uji-1 = hold-out, reported only). */
 export const CALIBRATION_FROM = '1';
 
 /**
- * Ambang lulus kalibrasi (murni, plan story 17): putaran 1, 6/6 ulangan valid; A ∈ {Kalah, Setara} dengan D_P > D_L;
- * B = Setara dengan D_P ≥ D_L dan pelanggaran brief pen.dev terdeteksi; bukti R9/R10 tidak kosong.
- * Rentang > 1 pada R9/R10 hanya ditandai untuk Adam.
+ * Calibration pass threshold (pure, story 17 plan): round 1, 6/6 valid repetitions; A ∈ {Kalah, Setara} with D_P > D_L;
+ * B = Setara with D_P ≥ D_L and the pen.dev brief violation detected; R9/R10 evidence not empty.
+ * A range > 1 on R9/R10 is only flagged for Adam.
  */
 export function calibrationCheck(from: string, prompts: readonly RejudgePrompt[]): Calibration {
-  if (from !== CALIBRATION_FROM) return { applies: false, pass: false, reasons: [`putaran ${from} = hold-out; hanya dilaporkan (tanpa ambang lulus)`], flags: [] };
+  if (from !== CALIBRATION_FROM) return { applies: false, pass: false, reasons: [`round ${from} = hold-out; reported only (no pass threshold)`], flags: [] };
   const reasons: string[] = [];
   const flags: string[] = [];
   const by = new Map(prompts.map((p) => [p.prompt, p]));
   for (const id of ['A', 'B']) {
     const p = by.get(id);
     if (!p?.score) {
-      reasons.push(`${id}: tidak ada skor`);
+      reasons.push(`${id}: no score`);
       continue;
     }
-    if (p.score.validReps !== JUDGE_REPS) reasons.push(`${id}: ulangan valid ${p.score.validReps} dari ${JUDGE_REPS}`);
+    if (p.score.validReps !== JUDGE_REPS) reasons.push(`${id}: valid repetitions ${p.score.validReps} of ${JUDGE_REPS}`);
     const DL = appealAxis(p.score.tools.lakar);
     const DP = appealAxis(p.score.tools.pendev);
     const d = p.decision.decision;
     if (id === 'A') {
-      if (d !== 'Kalah' && d !== 'Setara') reasons.push(`A: keputusan ${d} ∉ {Kalah, Setara}`);
-      if (!(DL !== undefined && DP !== undefined && DP > DL)) reasons.push(`A: D pen.dev ${DP ?? '–'} tidak > D Lakar ${DL ?? '–'}`);
+      if (d !== 'Kalah' && d !== 'Setara') reasons.push(`A: decision ${d} ∉ {Kalah, Setara}`);
+      if (!(DL !== undefined && DP !== undefined && DP > DL)) reasons.push(`A: pen.dev D ${DP ?? '–'} is not > Lakar D ${DL ?? '–'}`);
     } else {
-      if (d !== 'Setara') reasons.push(`B: keputusan ${d} ≠ Setara`);
-      if (!(DL !== undefined && DP !== undefined && DP >= DL)) reasons.push(`B: D pen.dev ${DP ?? '–'} tidak ≥ D Lakar ${DL ?? '–'}`);
-      if (!p.decision.checks?.pendevBriefViolations.length) reasons.push('B: pelanggaran brief pen.dev tidak terdeteksi');
+      if (d !== 'Setara') reasons.push(`B: decision ${d} ≠ Setara`);
+      if (!(DL !== undefined && DP !== undefined && DP >= DL)) reasons.push(`B: pen.dev D ${DP ?? '–'} is not ≥ Lakar D ${DL ?? '–'}`);
+      if (!p.decision.checks?.pendevBriefViolations.length) reasons.push('B: pen.dev brief violation not detected');
     }
     for (const t of TOOLS)
       for (const c of APPEAL_CRITERIA) {
         const a = p.score.tools[t].criteria[c];
-        if (a.evidence.length !== p.score.validReps || a.evidence.some((e) => !e.bukti.trim())) reasons.push(`${id}: bukti ${c} ${TOOL_LABEL[t]} kosong`);
-        if (a.flag) flags.push(`${id} ${c} ${TOOL_LABEL[t]} rentang ${a.range}`);
+        if (a.evidence.length !== p.score.validReps || a.evidence.some((e) => !e.bukti.trim())) reasons.push(`${id}: ${c} ${TOOL_LABEL[t]} evidence is empty`);
+        if (a.flag) flags.push(`${id} ${c} ${TOOL_LABEL[t]} range ${a.range}`);
       }
   }
   return { applies: true, pass: reasons.length === 0, reasons, flags };
@@ -197,58 +197,58 @@ export function calibrationCheck(from: string, prompts: readonly RejudgePrompt[]
 
 const usd = (x: number | undefined) => (x === undefined ? '–' : `$${x.toFixed(2)}`);
 const num = (x: number | undefined) => (x === undefined ? '–' : Number.isInteger(x) ? String(x) : x.toFixed(1));
-const aggText = (a: Agg | undefined) => (a ? `${num(a.median)} (rentang ${num(a.range)})${a.flag ? ' **periksa Adam**' : ''}` : '–');
+const aggText = (a: Agg | undefined) => (a ? `${num(a.median)} (range ${num(a.range)})${a.flag ? ' **Adam to check**' : ''}` : '–');
 const one = (s: string) => s.replace(/\n/g, ' ').replace(/\|/g, '\\|');
 
 export function renderRejudgeMarkdown(r: RejudgeReport): string {
   const L: string[] = [];
-  L.push(`# Penilaian ulang juri \`${r.label}\` (sumber: putaran ${r.from})`, '');
-  L.push(`Status: **${r.status}**${r.statusReasons.length ? ` (${r.statusReasons.join('; ')})` : ''}. Tanggal: ${r.date}.`, '');
-  L.push('Strip PNG putaran sumber dinilai ulang dengan rubrik juri saat ini. Tidak ada agen desain yang dijalankan: status run dan gerbang Lakar diambil dari laporan sumber. Keputusan di bawah adalah keluaran juri dan aturan keputusan, menunggu tinjauan Adam.', '');
-  L.push('## Sumber dan versi', '');
-  L.push(`- Sumber: \`${r.source.roundJson}\`${r.source.roundMd ? ` (keputusan Adam dari \`${r.source.roundMd}\`)` : ''}`);
+  L.push(`# Judge rerun \`${r.label}\` (source: round ${r.from})`, '');
+  L.push(`Status: **${r.status}**${r.statusReasons.length ? ` (${r.statusReasons.join('; ')})` : ''}. Date: ${r.date}.`, '');
+  L.push('The PNG strips of the source round were judged again with the current judge rubric. No design agent ran: the run status and the Lakar gate come from the source report. The decisions below are the output of the judge and the decision rules, waiting for Adam to review them.', '');
+  L.push('## Source and versions', '');
+  L.push(`- Source: \`${r.source.roundJson}\`${r.source.roundMd ? ` (Adam's decisions from \`${r.source.roundMd}\`)` : ''}`);
   for (const p of r.prompts) L.push(`- Strip ${p.prompt}: ${TOOLS.map((t) => `${TOOL_LABEL[t]} \`${p.strips[t]}\``).join(', ')}`);
-  L.push(`- Model juri: \`${r.model}\`; Claude Code: ${r.claude}; git HEAD: \`${r.head}\``);
-  L.push(`- Versi rubrik: ${r.judge.rubricVersion ?? '1 (tanpa baris versi)'} (\`bench/rubric/rubric.json\`: versi ${r.judge.rubricJsonVersion ?? '–'}, ${r.judge.matchesRubricJson ? 'sama' : '**berbeda**'})`);
-  for (const [id, s] of Object.entries(r.judge.textSha256)) L.push(`- sha256 teks juri ${id}: \`${s}\``);
-  L.push(`- Argv juri: \`${r.judge.argv}\``);
-  L.push(`- Artefak mentah (gitignored): \`${r.outDir}/\` (teks juri, pemetaan X/Y, transkrip per ulangan)`, '');
-  L.push('## Ringkasan', '');
-  L.push(`| Prompt | T Lakar (maks ${MAX_TOTAL}) | T pen.dev | D Lakar (maks 4) | D pen.dev | Keputusan v${r.judge.rubricVersion ?? '1'} | Keputusan sumber | Keputusan Adam | Pelanggaran brief pen.dev |`);
+  L.push(`- Judge model: \`${r.model}\`; Claude Code: ${r.claude}; git HEAD: \`${r.head}\``);
+  L.push(`- Rubric version: ${r.judge.rubricVersion ?? '1 (no version line)'} (\`bench/rubric/rubric.json\`: version ${r.judge.rubricJsonVersion ?? '–'}, ${r.judge.matchesRubricJson ? 'same' : '**different**'})`);
+  for (const [id, s] of Object.entries(r.judge.textSha256)) L.push(`- judge text sha256 ${id}: \`${s}\``);
+  L.push(`- Judge argv: \`${r.judge.argv}\``);
+  L.push(`- Raw artifacts (gitignored): \`${r.outDir}/\` (judge texts, X/Y mapping, transcript per repetition)`, '');
+  L.push('## Summary', '');
+  L.push(`| Prompt | Lakar T (max ${MAX_TOTAL}) | pen.dev T | Lakar D (max 4) | pen.dev D | Decision v${r.judge.rubricVersion ?? '1'} | Source decision | Adam's decision | pen.dev brief violations |`);
   L.push('|---|---|---|---|---|---|---|---|---|');
   for (const p of r.prompts) {
     const t = p.score?.tools;
     L.push(
-      `| ${p.prompt} | ${num(t?.lakar.total)} | ${num(t?.pendev.total)} | ${num(t && appealAxis(t.lakar))} | ${num(t && appealAxis(t.pendev))} | **${p.decision.decision}** | ${p.sourceDecision ? `${p.sourceDecision.decision} (T ${num(p.sourceTotals.lakar)} vs ${num(p.sourceTotals.pendev)})` : '–'} | ${p.adamDecision ?? '–'} | ${one(p.decision.checks?.pendevBriefViolations.join('; ') || (p.pendevSizeProblems.join('; ') || 'tidak ada'))} |`,
+      `| ${p.prompt} | ${num(t?.lakar.total)} | ${num(t?.pendev.total)} | ${num(t && appealAxis(t.lakar))} | ${num(t && appealAxis(t.pendev))} | **${p.decision.decision}** | ${p.sourceDecision ? `${p.sourceDecision.decision} (T ${num(p.sourceTotals.lakar)} vs ${num(p.sourceTotals.pendev)})` : '–'} | ${p.adamDecision ?? '–'} | ${one(p.decision.checks?.pendevBriefViolations.join('; ') || (p.pendevSizeProblems.join('; ') || 'none'))} |`,
     );
   }
   L.push('');
-  L.push('## Kalibrasi', '');
+  L.push('## Calibration', '');
   if (r.calibration.applies) {
-    L.push(`Ambang lulus (ditetapkan sebelum run): **${r.calibration.pass ? 'lulus' : 'tidak lulus'}**.`, '');
-    L.push('- Syarat: 6/6 ulangan valid; A ∈ {Kalah, Setara} dengan D pen.dev > D Lakar; B = Setara dengan D pen.dev ≥ D Lakar dan pelanggaran brief pen.dev terdeteksi; bukti R9/R10 tidak kosong.');
-    if (r.calibration.reasons.length) for (const x of r.calibration.reasons) L.push(`- Tidak terpenuhi: ${x}`);
+    L.push(`Pass threshold (set before the run): **${r.calibration.pass ? 'pass' : 'fail'}**.`, '');
+    L.push('- Conditions: 6/6 valid repetitions; A ∈ {Kalah, Setara} with pen.dev D > Lakar D; B = Setara with pen.dev D ≥ Lakar D and the pen.dev brief violation detected; R9/R10 evidence not empty.');
+    if (r.calibration.reasons.length) for (const x of r.calibration.reasons) L.push(`- Not met: ${x}`);
   } else L.push(`${r.calibration.reasons.join('; ')}.`);
-  L.push(`- R9/R10 dengan rentang > 1 (ditandai untuk Adam, tidak menggagalkan): ${r.calibration.flags.join(', ') || 'tidak ada'}`, '');
+  L.push(`- R9/R10 with range > 1 (flagged for Adam, does not fail the calibration): ${r.calibration.flags.join(', ') || 'none'}`, '');
   for (const p of r.prompts) {
     L.push(`## Prompt ${p.prompt}`, '');
-    L.push(`- Gerbang Lakar (dari sumber): ${p.gate ? (p.gate.ok ? 'lolos' : `gagal (${p.gate.reasons.join('; ')})`) : '–'}`);
-    L.push(`- Brief mengikat pen.dev (ukuran frame): ${p.pendevSizeProblems.length ? p.pendevSizeProblems.join('; ') : 'sesuai'}`);
-    L.push(`- Keputusan v${r.judge.rubricVersion ?? '1'}: **${p.decision.decision}**. Alasan: ${p.decision.why}.`);
+    L.push(`- Lakar gate (from the source): ${p.gate ? (p.gate.ok ? 'pass' : `fail (${p.gate.reasons.join('; ')})`) : '–'}`);
+    L.push(`- Binding pen.dev brief (frame size): ${p.pendevSizeProblems.length ? p.pendevSizeProblems.join('; ') : 'matches'}`);
+    L.push(`- Decision v${r.judge.rubricVersion ?? '1'}: **${p.decision.decision}**. Reason: ${p.decision.why}.`);
     const ch = p.decision.checks;
     if (ch) {
-      L.push(`- Kalah-daya-tarik: ${ch.appealLoss.join('; ') || 'tidak ada'}; Kalah-lain: ${ch.otherLoss.join('; ') || 'tidak ada'}; R Lakar 0 vs pen.dev 2: ${ch.zeroVsTwo.join(', ') || 'tidak ada'}`);
-      L.push(`- Pelanggaran brief pen.dev: ${ch.pendevBriefViolations.join('; ') || 'tidak ada'}`);
+      L.push(`- Loses on appeal: ${ch.appealLoss.join('; ') || 'none'}; loses for other reasons: ${ch.otherLoss.join('; ') || 'none'}; R with Lakar 0 vs pen.dev 2: ${ch.zeroVsTwo.join(', ') || 'none'}`);
+      L.push(`- pen.dev brief violations: ${ch.pendevBriefViolations.join('; ') || 'none'}`);
     }
-    L.push(`- Keputusan sumber: ${p.sourceDecision ? `${p.sourceDecision.decision} (${p.sourceDecision.why})` : '–'}; keputusan Adam: ${p.adamDecision ?? '–'}`, '');
+    L.push(`- Source decision: ${p.sourceDecision ? `${p.sourceDecision.decision} (${p.sourceDecision.why})` : '–'}; Adam's decision: ${p.adamDecision ?? '–'}`, '');
     const s = p.score;
     if (!s) {
-      L.push('Juri tidak dijalankan untuk prompt ini.', '');
+      L.push('The judge did not run for this prompt.', '');
       continue;
     }
     const reps = [...s.reps].sort((a, b) => a.rep - b.rep);
-    L.push(`### Skor (ulangan valid ${s.validReps} dari ${s.reps.length})`, '');
-    L.push(`| Kriteria | Alat | ${reps.map((x) => `Ulangan ${x.rep}`).join(' | ')} | Median (rentang) |`);
+    L.push(`### Scores (valid repetitions ${s.validReps} of ${s.reps.length})`, '');
+    L.push(`| Criterion | Tool | ${reps.map((x) => `Repetition ${x.rep}`).join(' | ')} | Median (range) |`);
     L.push(`|---|---|${reps.map(() => '---|').join('')}---|`);
     for (const c of JUDGE_CRITERIA)
       for (const t of TOOLS) {
@@ -259,30 +259,30 @@ export function renderRejudgeMarkdown(r: RejudgeReport): string {
     for (const t of TOOLS) L.push(`| **D = R9 + R10** | ${TOOL_LABEL[t]} | ${reps.map(() => '').join(' | ')} | **${num(appealAxis(s.tools[t]))}** |`);
     for (const t of TOOLS) L.push(`| Slop | ${TOOL_LABEL[t]} | ${reps.map(() => '').join(' | ')} | ${aggText(s.tools[t].slop)} |`);
     L.push('');
-    L.push('### Bukti R9/R10 per ulangan', '');
+    L.push('### R9/R10 evidence per repetition', '');
     for (const t of TOOLS)
       for (const c of APPEAL_CRITERIA) {
         L.push(`**${c} ${TOOL_LABEL[t]}**`, '');
-        for (const e of s.tools[t].criteria[c].evidence) L.push(`- Ulangan ${e.rep} (skor ${e.skor}): ${e.bukti.replace(/\n/g, ' ')}`);
+        for (const e of s.tools[t].criteria[c].evidence) L.push(`- Repetition ${e.rep} (score ${e.skor}): ${e.bukti.replace(/\n/g, ' ')}`);
         L.push('');
       }
-    L.push('### Bukti kriteria lain per ulangan', '');
+    L.push('### Evidence for the other criteria per repetition', '');
     for (const t of TOOLS) {
       L.push(`**${TOOL_LABEL[t]}**`, '');
       for (const c of JUDGE_CRITERIA.filter((x) => !(APPEAL_CRITERIA as readonly string[]).includes(x)))
-        for (const e of s.tools[t].criteria[c].evidence) L.push(`- ${c}, ulangan ${e.rep} (skor ${e.skor}): ${e.bukti.replace(/\n/g, ' ')}`);
+        for (const e of s.tools[t].criteria[c].evidence) L.push(`- ${c}, repetition ${e.rep} (score ${e.skor}): ${e.bukti.replace(/\n/g, ' ')}`);
       L.push('');
     }
-    L.push('### Pemetaan X/Y per ulangan (dibuka setelah penilaian)', '');
-    L.push('| Ulangan | Desain X | Desain Y | Status | Biaya |');
+    L.push('### X/Y mapping per repetition (revealed after judging)', '');
+    L.push('| Repetition | Design X | Design Y | Status | Cost |');
     L.push('|---|---|---|---|---|');
-    for (const x of reps) L.push(`| ${x.rep} | ${TOOL_LABEL[x.mapping.X]} | ${TOOL_LABEL[x.mapping.Y]} | ${x.status}${x.retried ? ' (1 percobaan ulang)' : ''} | ${usd(x.costUsd)} |`);
+    for (const x of reps) L.push(`| ${x.rep} | ${TOOL_LABEL[x.mapping.X]} | ${TOOL_LABEL[x.mapping.Y]} | ${x.status}${x.retried ? ' (1 retry)' : ''} | ${usd(x.costUsd)} |`);
     L.push('');
   }
-  L.push('## Biaya', '');
-  L.push(`Biaya juri total: ${usd(r.judgeCostUsd)} (${r.prompts.map((p) => `${p.prompt} ${usd(p.costUsd)}`).join(', ')}). Tidak ada biaya agen desain.`, '');
+  L.push('## Cost', '');
+  L.push(`Total judge cost: ${usd(r.judgeCostUsd)} (${r.prompts.map((p) => `${p.prompt} ${usd(p.costUsd)}`).join(', ')}). No design agent cost.`, '');
   if (r.notes.length) {
-    L.push('## Catatan', '');
+    L.push('## Notes', '');
     for (const n of r.notes) L.push(`- ${n}`);
     L.push('');
   }
@@ -296,21 +296,21 @@ export type RejudgeOptions = {
   rubric: RubricJson | undefined;
   claudeVersion: string;
   head: string;
-  /** Default: `bench/`, repo, dan `bench/runs` asli. Diganti di tes. */
+  /** Default: the real `bench/`, repo and `bench/runs`. Replaced in tests. */
   benchRoot?: string;
   repoRoot?: string;
   runsRoot?: string;
-  /** Untuk tes: program pengganti `claude`. */
+  /** For tests: a program that stands in for `claude`. */
   command?: string;
   prefixArgs?: string[];
 };
 
-/** Teks juri yang dibatasi ke prompt putaran sumber (murni; urutan mengikuti `prompts`). */
+/** Judge texts limited to the prompts of the source round (pure; order follows `prompts`). */
 export function sourceJudgeTexts(texts: JudgeTexts, prompts: readonly string[]): JudgeTexts {
   return Object.fromEntries(prompts.filter((p) => texts[p]).map((p) => [p, texts[p]!]));
 }
 
-/** Inti `rejudge` (bisa dites dengan `claude` palsu). Mengembalikan exit code. */
+/** Core of `rejudge` (testable with a fake `claude`). Returns the exit code. */
 export async function runRejudge(o: RejudgeOptions): Promise<number> {
   const { from, label, resume, dryRun } = o.args;
   const benchRoot = o.benchRoot ?? BENCH_ROOT;
@@ -321,46 +321,46 @@ export async function runRejudge(o: RejudgeOptions): Promise<number> {
 
   const { sources, problems } = loadRejudgeSources(from, benchRoot, repoRoot);
   if (problems.length) {
-    console.error(`rejudge: sumber tidak lengkap:\n  ${problems.join('\n  ')}`);
+    console.error(`rejudge: the source is incomplete:\n  ${problems.join('\n  ')}`);
     return 1;
   }
-  // Teks juri dan cek sha hanya untuk prompt putaran sumber (mis. A/B): prompt protokol lain (C–E) yang belum di-snapshot
-  // di rubric.json tidak memblokir rejudge.
+  // Judge texts and the sha check cover only the prompts of the source round (e.g. A/B): other protocol prompts (C–E) without a
+  // snapshot in rubric.json do not block rejudge.
   const sourceTexts = sourceJudgeTexts(o.judgeTexts, sources.map((s) => s.prompt));
   const info = judgeTextInfo(sourceTexts);
   const shaProblems = rubricShaProblems({ version: info.rubricVersion, sha: info.textSha256 }, o.rubric);
   const missing = sources.filter((s) => !o.judgeTexts[s.prompt]).map((s) => s.prompt);
   if (missing.length) {
-    console.error(`rejudge: teks juri tidak ada untuk prompt ${missing.join(', ')}`);
+    console.error(`rejudge: no judge text for prompt ${missing.join(', ')}`);
     return 1;
   }
   const emptyMcp = join(outDir, 'mcp-empty.json');
   const judgeArgv = shellQuote(['claude', ...buildJudgeArgs(o.config.model, relative(repoRoot, emptyMcp))]);
-  console.log(`rejudge ${label} (sumber: putaran ${from})`);
-  console.log(`rubrik juri: versi ${info.rubricVersion ?? '1 (tanpa baris versi)'}; bench/rubric/rubric.json: ${shaProblems.length ? `BERBEDA (${shaProblems.join('; ')})` : `sama (versi ${o.rubric?.version})`}`);
-  console.log('preflight teks juri: penjaga bocor + C7 juri lulus');
-  for (const s of sources) console.log(`${s.prompt}: strip ${TOOLS.map((t) => `${TOOL_LABEL[t]} ${s.strips[t]}`).join(', ')}; sha256 teks juri ${info.textSha256[s.prompt]}`);
-  console.log(`\n=== argv juri (stdin: satu pesan stream-json teks + gambar; ${JUDGE_REPS} ulangan per prompt) ===\n${judgeArgv}`);
+  console.log(`rejudge ${label} (source: round ${from})`);
+  console.log(`judge rubric: version ${info.rubricVersion ?? '1 (no version line)'}; bench/rubric/rubric.json: ${shaProblems.length ? `DIFFERENT (${shaProblems.join('; ')})` : `same (version ${o.rubric?.version})`}`);
+  console.log('judge text preflight: leak guard + judge C7 pass');
+  for (const s of sources) console.log(`${s.prompt}: strip ${TOOLS.map((t) => `${TOOL_LABEL[t]} ${s.strips[t]}`).join(', ')}; judge text sha256 ${info.textSha256[s.prompt]}`);
+  console.log(`\n=== judge argv (stdin: one stream-json message with text + images; ${JUDGE_REPS} repetitions per prompt) ===\n${judgeArgv}`);
   if (dryRun) {
-    for (const s of sources) console.log(`\n=== teks juri ${s.prompt} ===\n${o.judgeTexts[s.prompt]!.text}`);
-    if (existsSync(outDir) || existsSync(mdPath)) console.log(`\ncatatan: label ${label} sudah ada (${relative(repoRoot, existsSync(outDir) ? outDir : mdPath)}); run tanpa --resume akan ditolak`);
+    for (const s of sources) console.log(`\n=== judge text ${s.prompt} ===\n${o.judgeTexts[s.prompt]!.text}`);
+    if (existsSync(outDir) || existsSync(mdPath)) console.log(`\nnote: label ${label} already exists (${relative(repoRoot, existsSync(outDir) ? outDir : mdPath)}); a run without --resume will be refused`);
     return shaProblems.length ? 1 : 0;
   }
   if (shaProblems.length) {
-    console.error(`rejudge: teks juri ≠ bench/rubric/rubric.json; jalankan rubric-snapshot dulu:\n  ${shaProblems.join('\n  ')}`);
+    console.error(`rejudge: judge texts ≠ bench/rubric/rubric.json; run rubric-snapshot first:\n  ${shaProblems.join('\n  ')}`);
     return 1;
   }
   if ((existsSync(outDir) || existsSync(mdPath)) && !resume) {
-    console.error(`rejudge: label ${label} sudah ada (${relative(repoRoot, existsSync(outDir) ? outDir : mdPath)}); pakai --resume atau label baru`);
+    console.error(`rejudge: label ${label} already exists (${relative(repoRoot, existsSync(outDir) ? outDir : mdPath)}); use --resume or a new label`);
     return 64;
   }
-  // --resume dengan teks juri yang berubah (mis. rubrik naik versi) ditolak sebelum menulis apa pun: laporan lama tidak ditimpa.
+  // --resume with a changed judge text (e.g. a newer rubric version) is refused before anything is written: the old report is not overwritten.
   const changed = sources
     .map((s) => ({ f: join(outDir, s.prompt, 'judge-text.md'), text: o.judgeTexts[s.prompt]!.text }))
     .filter(({ f, text }) => existsSync(f) && readFileSync(f, 'utf8') !== text)
     .map(({ f }) => f);
   if (changed.length) {
-    console.error(`rejudge: teks juri berbeda dari run label ${label} (${changed.map((f) => relative(repoRoot, f)).join(', ')}); pakai label baru`);
+    console.error(`rejudge: the judge text differs from the run with label ${label} (${changed.map((f) => relative(repoRoot, f)).join(', ')}); use a new label`);
     return 1;
   }
   mkdirSync(outDir, { recursive: true });
@@ -372,7 +372,7 @@ export async function runRejudge(o: RejudgeOptions): Promise<number> {
   const notes: string[] = [];
   let fatal: string | undefined;
   for (const s of sources) {
-    // Aturan ukuran putaran sumber (round-1/2: persis), bukan rubrik saat ini: keputusan lama tidak bergeser.
+    // The size rule of the source round (round-1/2: exact), not of the current rubric: old decisions do not shift.
     const pendevSizeProblems = boardSizeProblems(s.prompt, s.pendevFrames, sizeRuleFor(s.sourceRubricVersion));
     let reps: JudgeRepRecord[] = [];
     if (!fatal) {
@@ -394,12 +394,12 @@ export async function runRejudge(o: RejudgeOptions): Promise<number> {
         reps = j.reps;
         fatal = j.fatal;
       } catch (e) {
-        fatal = `juri ${s.prompt}: harness: ${errorMessage(e)}`;
+        fatal = `judge ${s.prompt}: harness: ${errorMessage(e)}`;
       }
     }
     const score = reps.length ? aggregateScores(s.prompt, reps) : undefined;
     const decision = decide({
-      gate: s.gate ?? { ok: false, reasons: ['gerbang Lakar tidak ada di sumber'], timeRatio: undefined },
+      gate: s.gate ?? { ok: false, reasons: ['the source has no Lakar gate'], timeRatio: undefined },
       lakarRunOk: s.lakarRunOk,
       pendevRunOk: s.pendevRunOk,
       score,
@@ -418,8 +418,8 @@ export async function runRejudge(o: RejudgeOptions): Promise<number> {
       costUsd: reps.reduce((x, r) => x + r.costUsd, 0),
     });
   }
-  const failed = prompts.flatMap((p) => p.score?.reps.filter((r) => r.status !== 'ok').map((r) => `${p.prompt} ulangan ${r.rep} ${r.status}`) ?? []);
-  if (failed.length) notes.push(`Ulangan juri tidak valid (tidak dihitung): ${failed.join(', ')}. \`--resume\` menjalankan ulang ulangan yang bukan \`ok\`.`);
+  const failed = prompts.flatMap((p) => p.score?.reps.filter((r) => r.status !== 'ok').map((r) => `${p.prompt} repetition ${r.rep} ${r.status}`) ?? []);
+  if (failed.length) notes.push(`Invalid judge repetitions (not counted): ${failed.join(', ')}. \`--resume\` runs every repetition again that is not \`ok\`.`);
   const complete = prompts.every((p) => p.score?.validReps === JUDGE_REPS);
   const status: RejudgeReport['status'] = fatal ? 'dibatalkan' : complete ? 'lengkap' : 'tidak lengkap';
   const report: RejudgeReport = {
@@ -427,7 +427,7 @@ export async function runRejudge(o: RejudgeOptions): Promise<number> {
     from,
     date: new Date().toISOString(),
     status,
-    statusReasons: fatal ? [`dihentikan: ${fatal}`] : complete ? [] : ['ulangan juri belum lengkap'],
+    statusReasons: fatal ? [`stopped: ${fatal}`] : complete ? [] : ['judge repetitions are incomplete'],
     source: { roundJson: relative(repoRoot, join(benchRoot, `round-${from}.json`)), roundMd: existsSync(mdSource) ? relative(repoRoot, mdSource) : undefined },
     model: o.config.model,
     claude: o.claudeVersion,
@@ -442,11 +442,11 @@ export async function runRejudge(o: RejudgeOptions): Promise<number> {
   writeFileSync(mdPath, renderRejudgeMarkdown(report));
   writeFileSync(jsonPath, `${JSON.stringify(report, null, 2)}\n`);
   for (const p of prompts) log(`${p.prompt}: ${p.decision.decision} (${p.decision.why})`);
-  log(`laporan: ${relative(repoRoot, mdPath)} (${status}${report.calibration.applies ? `; kalibrasi ${report.calibration.pass ? 'lulus' : 'tidak lulus'}` : ''})`);
+  log(`report: ${relative(repoRoot, mdPath)} (${status}${report.calibration.applies ? `; calibration ${report.calibration.pass ? 'pass' : 'fail'}` : ''})`);
   return fatal ? 1 : complete ? 0 : 2;
 }
 
-/** CLI: preflight tanpa lakard/pen.dev (protokol, teks juri + bocor + C7, rubric.json, claude --version), lalu `runRejudge`. */
+/** CLI: preflight without lakard/pen.dev (protocol, judge texts + leaks + C7, rubric.json, claude --version), then `runRejudge`. */
 export async function rejudgeMain(argv: string[]): Promise<number> {
   const parsed = parseRejudgeArgs(argv);
   if (!parsed.ok) {
@@ -454,14 +454,14 @@ export async function rejudgeMain(argv: string[]): Promise<number> {
     return 64;
   }
   const protocol = loadProtocol();
-  // Hanya prompt putaran sumber (A/B untuk putaran G0): teks C–E yang belum di-snapshot tidak dibangun/dicek di sini.
+  // Only the prompts of the source round (A/B for G0 rounds): C–E texts without a snapshot are not built or checked here.
   const sourceIds = loadRejudgeSources(parsed.value.from, BENCH_ROOT, REPO_ROOT).sources.map((s) => s.prompt);
   const judgeTexts = prepareJudgeTexts(protocol, sourceIds.filter((p) => (protocol.config.promptIds as readonly string[]).includes(p)));
   let claudeVersion: string;
   try {
     claudeVersion = execFileSync('claude', ['--version'], { encoding: 'utf8' }).trim();
   } catch {
-    throw new Abort('claude tidak ada di PATH');
+    throw new Abort('claude is not in PATH');
   }
-  return runRejudge({ args: parsed.value, config: protocol.config, judgeTexts, rubric: readRubricJson(), claudeVersion, head: `${git(REPO_ROOT, ['rev-parse', 'HEAD'])}${gitPorcelain(REPO_ROOT, ['bench/src', 'packages']) ? ' (+ perubahan bench/src atau packages belum di-commit)' : ''}` });
+  return runRejudge({ args: parsed.value, config: protocol.config, judgeTexts, rubric: readRubricJson(), claudeVersion, head: `${git(REPO_ROOT, ['rev-parse', 'HEAD'])}${gitPorcelain(REPO_ROOT, ['bench/src', 'packages']) ? ' (+ uncommitted changes in bench/src or packages)' : ''}` });
 }

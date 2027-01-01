@@ -1,12 +1,12 @@
 #!/opt/node-26/bin/node
-// CLI bench. `pendev-baseline [--prompts X,Y] [--dry-run]`: preflight → seri berselang (mis. C1 D1 E1 C2 …) hanya untuk prompt
-// terpilih (default: prompt tanpa baseline sah) → bench/baseline-pendev-<IDS>-<tanggal>.{md,json} (eksklusif, dengan promptHashes).
-// `pendev-smoke`: satu run uji murah (prompt netral pendek) untuk membuktikan init memuat tool mcp__pencil__*; tidak masuk baseline.
-// `round --round <uji-k|n> [--dry-run] [--resume]`: putaran Lakar vs pen.dev + juri buta (lihat round/main.ts).
-// `rejudge --from <uji-k|n> --label <slug> [--resume] [--dry-run]`: nilai ulang strip putaran yang ada, tanpa agen (rejudge.ts).
-// `rubric-snapshot [--version <v>]`: snapshot rubrik juri tracked di bench/rubric/ (judge/rubric.ts).
-// `practice [--series practice|effects|polish] --iter <k> [--only P1,P3] [--reuse-pendev <j>] [--resume] [--dry-run]`: latihan skill pada prompt latihan beku
-// (practice/main.ts; seri `effects` = P5/P6 efek visual, story 22); bukan gerbang G0.
+// Bench CLI. `pendev-baseline [--prompts X,Y] [--dry-run]`: preflight → interleaved series (e.g. C1 D1 E1 C2 …) only for the chosen
+// prompts (default: prompts without a valid baseline) → bench/baseline-pendev-<IDS>-<date>.{md,json} (exclusive, with promptHashes).
+// `pendev-smoke`: one cheap trial run (short neutral prompt) to prove that init loads the mcp__pencil__* tools; not part of the baseline.
+// `round --round <uji-k|n> [--dry-run] [--resume]`: a Lakar vs pen.dev round + blind judge (see round/main.ts).
+// `rejudge --from <uji-k|n> --label <slug> [--resume] [--dry-run]`: judge the strips of an existing round again, without agents (rejudge.ts).
+// `rubric-snapshot [--version <v>]`: tracked snapshot of the judge rubric in bench/rubric/ (judge/rubric.ts).
+// `practice [--series practice|effects|polish] --iter <k> [--only P1,P3] [--reuse-pendev <j>] [--resume] [--dry-run]`: skill practice on the frozen practice prompts
+// (practice/main.ts; the `effects` series = P5/P6 visual effects, story 22); not the G0 gate.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { errorMessage } from '@lakar/schema';
@@ -33,22 +33,22 @@ import { DESIGN_MD_PATH } from './judge/prompt.js';
 import { rejudgeMain } from './rejudge.js';
 import { practiceMain } from './practice/main.js';
 
-const SMOKE_PROMPT = 'Panggil tool get_app_state satu kali, lalu jawab satu kata: selesai.';
+const SMOKE_PROMPT = 'Call the get_app_state tool once, then answer with one word: done.';
 
 const NOTES = [
-  'Waktu gerbang (AD-13): `wall` = cap waktu monotonic saat baris event `result` diterima − cap waktu event stdout pertama. Setiap baris diberi cap waktu saat tiba; transkrip mentah byte-identik di `stream.jsonl`, cap waktu di `timing.json`.',
-  'Offset `tool_use` pertama → `tool_result` terakhir dan spawn → event pertama hanya diagnostik, bukan waktu gerbang.',
-  'Run gagal (is_error, subtype ≠ success, tanpa result, timeout, exit ≠ 0, 0 frame) tidak masuk median. Run tidak dipilih-pilih (C8): urutan berselang hanya prompt yang diukur (mis. C1 D1 E1 C2 D2 E2 …), maksimal percobaan per prompt dari protocol.json.',
-  '`save`, salinan `.pen` (COPYFILE_EXCL), daftar frame, dan Export PNG dilakukan harness setelah `result`, di luar waktu. pen.dev menahan dokumen di app, sedangkan Lakar menulis file di setiap execute; bias ini membuat baseline pen.dev sedikit lebih cepat, jadi konservatif bagi gerbang 1,5×.',
-  'Export memakai `{scale:1}` (default pen.dev = 2, lihat `ExportOptions.scale` di execute.md dari read_skill). Ukuran frame diambil dari `ctx.bounds` karena `height` frame bisa null (fit content).',
-  'Setiap run memakai dokumen baru (`pen-newdoc.sh`) yang diverifikasi klien MCP harness: URI sama dengan get_app_state, berbeda dari run sebelumnya, tidak ada sebelum newdoc, bukan dokumen golden, 0 node top-level.',
-  'cwd claude = direktori tmp kosong baru di luar repo (dihapus setelah run). Env proses claude: variabel berawalan CLAUDE*/AI_AGENT* dari sesi pemanggil dibuang (mis. CLAUDE_EFFORT), lalu `ENABLE_TOOL_SEARCH=false` ditambahkan agar tool MCP dimuat langsung walau `--tools ""` (simetris untuk semua alat).',
-  'Event init divalidasi per run: hanya server MCP `pencil` (connected), semua tool berawalan `mcp__pencil__`, `mcp__pencil__execute` ada, cwd di luar repo. Pelanggaran = `invalid`, seri berhenti.',
+  'Gate time (AD-13): `wall` = monotonic timestamp when the `result` event line arrives − timestamp of the first stdout event. Every line is timestamped on arrival; the raw transcript is byte-identical in `stream.jsonl`, the timestamps are in `timing.json`.',
+  'The offsets first `tool_use` → last `tool_result` and spawn → first event are diagnostics only, not gate time.',
+  'Failed runs (is_error, subtype ≠ success, no result, timeout, exit ≠ 0, 0 frames) are not part of the median. Runs are not picked (C8): the interleaved order covers only the measured prompts (e.g. C1 D1 E1 C2 D2 E2 …), with the maximum attempts per prompt from protocol.json.',
+  'The harness does `save`, the `.pen` copy (COPYFILE_EXCL), the frame list and Export PNG after `result`, outside the time. pen.dev keeps the document in the app, while Lakar writes files on every execute; this bias makes the pen.dev baseline slightly faster, so it is conservative for the 1.5× gate.',
+  'Export uses `{scale:1}` (pen.dev default = 2, see `ExportOptions.scale` in execute.md from read_skill). Frame sizes come from `ctx.bounds` because a frame\'s `height` may be null (fit content).',
+  'Every run uses a new document (`pen-newdoc.sh`), verified by the harness MCP client: same URI as get_app_state, different from earlier runs, absent before newdoc, not the golden document, 0 top-level nodes.',
+  'claude cwd = a new empty tmp directory outside the repo (deleted after the run). claude process env: variables starting with CLAUDE*/AI_AGENT* from the caller\'s session are removed (e.g. CLAUDE_EFFORT), then `ENABLE_TOOL_SEARCH=false` is added so the MCP tools load directly even with `--tools ""` (the same for all tools).',
+  'The init event is validated per run: only the MCP server `pencil` (connected), every tool starts with `mcp__pencil__`, `mcp__pencil__execute` is present, cwd is outside the repo. A violation = `invalid`, and the series stops.',
 ];
 
 async function series(pre: Preflight, ids: readonly PromptId[], out: { md: string; json: string }): Promise<number> {
   const { protocol } = pre;
-  // Seri hanya prompt terpilih: urutan berselang, kelengkapan (`seriesOutcome`) dan laporan memakai `promptIds` terpilih.
+  // The series covers only the chosen prompts: the interleaved order, completeness (`seriesOutcome`) and the report use the chosen `promptIds`.
   const cfg = { ...protocol.config, promptIds: [...ids] };
   const seriesId = stamp();
   const dir = join(RUNS_ROOT, 'pendev');
@@ -93,20 +93,20 @@ async function series(pre: Preflight, ids: readonly PromptId[], out: { md: strin
     modelUsageKeys: [...new Set(ok.flatMap((r) => r.modelUsageKeys))].sort(),
     claudeVersion: [...new Set(runs.flatMap((r) => (r.claudeCodeVersion ? [r.claudeCodeVersion] : [])))].join(', ') || pre.claudeVersion,
     toolVersions: { 'pen.dev desktop (X-AppImage-Version)': penDesktopVersion(), 'pen.dev MCP server (initialize serverInfo)': serverVersion.v },
-    effort: `default (tanpa \`--effort\`; ${userEffortLevel()}; CLAUDE_EFFORT pemanggil dibuang)`,
+    effort: `default (without \`--effort\`; ${userEffortLevel()}; the caller's CLAUDE_EFFORT is removed)`,
     wrapper: protocol.wrapper,
     prompts: Object.fromEntries(cfg.promptIds.map((p) => [p, protocol.prompts[p]])),
-    argv: shellQuote(['claude', ...buildArgs({ prompt: '<prompt hasil render>', config: cfg, mcpConfig: relative(REPO_ROOT, MCP_CONFIG), allowedTools: ALLOWED_TOOLS })]),
+    argv: shellQuote(['claude', ...buildArgs({ prompt: '<rendered prompt>', config: cfg, mcpConfig: relative(REPO_ROOT, MCP_CONFIG), allowedTools: ALLOWED_TOOLS })]),
     env: { set: cfg.env, scrubbed: buildEnv(process.env, cfg).scrubbed },
     runsPerPrompt: cfg.runsPerPrompt,
     runs,
-    notes: [...NOTES, ...(fatal ? [`Seri dihentikan: ${fatal}`] : [])],
+    notes: [...NOTES, ...(fatal ? [`Series stopped: ${fatal}`] : [])],
   };
-  // Eksklusif: baseline lama (termasuk bench/baseline-pendev.{md,json} G0) tidak pernah ditimpa.
+  // Exclusive: old baselines (including the G0 bench/baseline-pendev.{md,json}) are never overwritten.
   writeFileSync(out.md, renderMarkdown(report), { flag: 'wx' });
   writeFileSync(out.json, renderJson(report), { flag: 'wx' });
-  for (const s of summarizeRuns(runs, cfg.promptIds)) log(`${s.prompt}: ${s.successes}/${s.attempts} sukses, median ${s.wallMs.median ?? '–'} ms, $${s.costUsd.median ?? '–'}`);
-  log(`laporan: ${relative(REPO_ROOT, out.md)} (${report.status})`);
+  for (const s of summarizeRuns(runs, cfg.promptIds)) log(`${s.prompt}: ${s.successes}/${s.attempts} successful, median ${s.wallMs.median ?? '–'} ms, $${s.costUsd.median ?? '–'}`);
+  log(`report: ${relative(REPO_ROOT, out.md)} (${report.status})`);
   return outcome.exitCode;
 }
 
@@ -119,14 +119,14 @@ async function smoke(pre: Preflight): Promise<number> {
   const mf = join(dir, runId, 'metrics.json');
   const m = existsSync(mf) ? JSON.parse(readFileSync(mf, 'utf8')) : {};
   console.log(JSON.stringify({ runId, status: rec.status, reason: rec.reason, costUsd: rec.costUsd, wallMs: rec.wallMs, tools: m.init?.tools, mcpServers: m.init?.mcpServers, model: m.init?.model }, null, 1));
-  // 0 frame wajar untuk smoke (prompt tidak menggambar); yang dicek adalah init.
+  // 0 frames is normal for the smoke run (the prompt draws nothing); what is checked is init.
   return rec.status === 'invalid' || rec.status === 'aborted' || m.initProblems?.length ? 1 : 0;
 }
 
 const USAGE =
-  'pakai: node bench/dist/cli.js pendev-baseline [--prompts X,Y] [--dry-run] | pendev-smoke | round --round <uji-k|n> [--dry-run] [--resume] | rejudge --from <uji-k|n> --label <slug> [--resume] [--dry-run] | rubric-snapshot [--version <v>] | practice [--series practice|effects|polish] --iter <k> [--only P1,P3] [--reuse-pendev <j>] [--resume] [--dry-run]';
+  'usage: node bench/dist/cli.js pendev-baseline [--prompts X,Y] [--dry-run] | pendev-smoke | round --round <uji-k|n> [--dry-run] [--resume] | rejudge --from <uji-k|n> --label <slug> [--resume] [--dry-run] | rubric-snapshot [--version <v>] | practice [--series practice|effects|polish] --iter <k> [--only P1,P3] [--reuse-pendev <j>] [--resume] [--dry-run]';
 
-/** `rubric-snapshot [--version <v>]`: tulis `bench/rubric/v<ver>/` (eksklusif) dan perbarui `bench/rubric/rubric.json`. */
+/** `rubric-snapshot [--version <v>]`: write `bench/rubric/v<ver>/` (exclusive) and update `bench/rubric/rubric.json`. */
 function rubricSnapshot(args: string[]): number {
   let version: string | undefined;
   for (let i = 0; i < args.length; i++) {
@@ -135,7 +135,7 @@ function rubricSnapshot(args: string[]): number {
     if (a === '--version') version = args[++i];
     else if (a.startsWith('--version=')) version = a.slice('--version='.length);
     else {
-      console.error(`rubric-snapshot: argumen tidak dikenal: ${a}\n${USAGE}`);
+      console.error(`rubric-snapshot: unknown argument: ${a}\n${USAGE}`);
       return 64;
     }
   }
@@ -149,8 +149,8 @@ function rubricSnapshot(args: string[]): number {
     today: new Date().toISOString().slice(0, 10),
   });
   const how = writeSnapshot(plan);
-  log(`rubrik v${plan.version}: ${relative(REPO_ROOT, plan.dir)} ${how}; bench/rubric/rubric.json → v${plan.version}`);
-  for (const [id, s] of Object.entries(plan.json.judgeTextSha256)) console.log(`sha256 teks juri ${id}: ${s}`);
+  log(`rubric v${plan.version}: ${relative(REPO_ROOT, plan.dir)} ${how}; bench/rubric/rubric.json → v${plan.version}`);
+  for (const [id, s] of Object.entries(plan.json.judgeTextSha256)) console.log(`judge text sha256 ${id}: ${s}`);
   return 0;
 }
 
@@ -171,17 +171,17 @@ async function main(args: string[]): Promise<number> {
   for (const p of protocol.config.promptIds) {
     const rendered = renderPrompt(p, protocol);
     const argv = ['claude', ...buildArgs({ prompt: rendered, config: protocol.config, mcpConfig: MCP_CONFIG, allowedTools: ALLOWED_TOOLS })];
-    console.log(`\n=== ${p}: argv ===\n${shellQuote(argv)}\n=== ${p}: prompt hasil render ===\n${rendered}`);
+    console.log(`\n=== ${p}: argv ===\n${shellQuote(argv)}\n=== ${p}: rendered prompt ===\n${rendered}`);
   }
-  console.log(`\nenv tambahan: ${JSON.stringify(protocol.config.env)}; dibuang: ${buildEnv(process.env, protocol.config).scrubbed.join(', ') || '-'}`);
+  console.log(`\nextra env: ${JSON.stringify(protocol.config.env)}; removed: ${buildEnv(process.env, protocol.config).scrubbed.join(', ') || '-'}`);
   if (rest.includes('--dry-run')) return 0;
   return smoke(pre);
 }
 
 /**
- * `pendev-baseline [--prompts X,Y] [--dry-run]`: baseline pen.dev per prompt. Default = prompt protokol tanpa baseline sah
- * (belum diukur, hash prompt/model/claude/pen.dev ≠ baseline). Keluaran eksklusif `bench/baseline-pendev-<IDS>-<tanggal>.{md,json}`
- * (sudah ada → exit 64, juga saat dry-run); `bench/baseline-pendev.{md,json}` G0 tidak pernah ditimpa.
+ * `pendev-baseline [--prompts X,Y] [--dry-run]`: pen.dev baseline per prompt. Default = protocol prompts without a valid baseline
+ * (not measured yet, or prompt hash/model/claude/pen.dev ≠ baseline). Exclusive output `bench/baseline-pendev-<IDS>-<date>.{md,json}`
+ * (already exists → exit 64, also in a dry-run); the G0 `bench/baseline-pendev.{md,json}` is never overwritten.
  */
 async function pendevBaseline(args: string[]): Promise<number> {
   const parsed = parsePendevBaselineArgs(args, loadProtocol().config.promptIds);
@@ -195,36 +195,36 @@ async function pendevBaseline(args: string[]): Promise<number> {
   const index = loadBaselines();
   const current = { promptHashes: hashes, model: cfg.model, claude: pre.claudeVersion, pendevDesktop: penDesktopVersion() ?? null };
   const ids = (parsed.value.prompts ?? promptsWithoutValidBaseline(index, current, cfg.promptIds)) as PromptId[];
-  console.log(`protocolHash ${pre.protocol.hash} (info; penjaga baseline = hash per prompt)`);
+  console.log(`protocolHash ${pre.protocol.hash} (info; the baseline guard = the hash per prompt)`);
   for (const p of cfg.promptIds) {
     const b = index.byPrompt[p];
     const problems = baselineProblems({ ...index, fileProblems: [] }, current, [p]);
-    console.log(`hash prompt ${p} ${hashes[p]}: ${b ? `baseline ${b.source} (${b.date})` : 'tanpa baseline'}; ${problems.length ? `belum sah (${problems.join('; ')})` : 'sah'}${ids.includes(p) ? ' → diukur' : ''}`);
+    console.log(`prompt ${p} hash ${hashes[p]}: ${b ? `baseline ${b.source} (${b.date})` : 'no baseline'}; ${problems.length ? `not valid (${problems.join('; ')})` : 'valid'}${ids.includes(p) ? ' → will be measured' : ''}`);
   }
-  for (const b of index.superseded) console.log(`baseline tergantikan: ${b.prompt} di ${b.source} (${b.date})`);
-  for (const f of index.fileProblems) console.log(`MASALAH file baseline: ${f}`);
-  for (const x of index.incomplete) console.log(`baseline tidak lengkap (tidak dipakai): ${x}`);
+  for (const b of index.superseded) console.log(`superseded baseline: ${b.prompt} in ${b.source} (${b.date})`);
+  for (const f of index.fileProblems) console.log(`PROBLEM with a baseline file: ${f}`);
+  for (const x of index.incomplete) console.log(`incomplete baseline (not used): ${x}`);
   if (!ids.length) {
-    console.log('semua prompt sudah punya baseline sah; tidak ada yang diukur (pakai --prompts untuk memilih)');
+    console.log('every prompt already has a valid baseline; nothing to measure (use --prompts to choose)');
     return 0;
   }
   const out = baselineOutputPaths(BENCH_ROOT, ids, new Date().toISOString().slice(0, 10));
   const exists = existingOutputs(out, existsSync);
   if (exists.length) {
     console.error(
-      `pendev-baseline: keluaran sudah ada (${exists.map((f) => relative(REPO_ROOT, f)).join(', ')}); tidak ditimpa. Mengukur ulang set prompt yang sama pada tanggal yang sama butuh file itu (mis. seri tidak lengkap) dipindahkan secara manual dulu; harness tidak menghapusnya.`,
+      `pendev-baseline: the output already exists (${exists.map((f) => relative(REPO_ROOT, f)).join(', ')}); not overwritten. To measure the same set of prompts again on the same date, move that file away by hand first (e.g. after an incomplete series); the harness does not delete it.`,
     );
     return 64;
   }
   console.log(
-    `\nrencana: prompt ${ids.join(', ')}; seri berselang ${ids.map((p) => `${p}1`).join(' ')} ${ids.map((p) => `${p}2`).join(' ')} …, ${cfg.runsPerPrompt} sukses per prompt (maks ${cfg.maxAttemptsPerPrompt} percobaan); keluaran ${relative(REPO_ROOT, out.md)} + .json${parsed.value.dryRun ? ' (dry-run: tanpa spawn)' : ''}`,
+    `\nplan: prompts ${ids.join(', ')}; interleaved series ${ids.map((p) => `${p}1`).join(' ')} ${ids.map((p) => `${p}2`).join(' ')} …, ${cfg.runsPerPrompt} successes per prompt (max ${cfg.maxAttemptsPerPrompt} attempts); output ${relative(REPO_ROOT, out.md)} + .json${parsed.value.dryRun ? ' (dry-run: nothing is spawned)' : ''}`,
   );
   for (const p of ids) {
     const rendered = renderPrompt(p, pre.protocol);
     const argv = ['claude', ...buildArgs({ prompt: rendered, config: cfg, mcpConfig: MCP_CONFIG, allowedTools: ALLOWED_TOOLS })];
-    console.log(`\n=== ${p}: hash prompt ${hashes[p]} ===\n=== ${p}: argv ===\n${shellQuote(argv)}\n=== ${p}: prompt hasil render ===\n${rendered}`);
+    console.log(`\n=== ${p}: prompt hash ${hashes[p]} ===\n=== ${p}: argv ===\n${shellQuote(argv)}\n=== ${p}: rendered prompt ===\n${rendered}`);
   }
-  console.log(`\nenv tambahan: ${JSON.stringify(cfg.env)}; dibuang: ${buildEnv(process.env, cfg).scrubbed.join(', ') || '-'}`);
+  console.log(`\nextra env: ${JSON.stringify(cfg.env)}; removed: ${buildEnv(process.env, cfg).scrubbed.join(', ') || '-'}`);
   if (parsed.value.dryRun) return 0;
   return series(pre, ids, out);
 }

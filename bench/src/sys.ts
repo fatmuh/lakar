@@ -1,7 +1,7 @@
-// Bacaan sistem untuk putaran: systemd show, hash file/direktori, md5 .pen lama, git HEAD/status (hanya baca),
-// ditambah restart lakard (user service) sebelum putaran, mtime terbaru dist (bukti lakard memuat build saat ini), dan
-// satu-satunya restart pen-desktop (`restartPenDesktopAfterSeries`, izin Adam: sekali per iterasi/putaran yang
-// menjalankan pen.dev, setelah run pen.dev terakhir; dipakai seri practice, seri efek, dan round).
+// System reads for a round: systemd show, file/directory hashes, md5 of existing .pen files, git HEAD/status (read only),
+// plus the lakard restart (user service) before a round, the newest dist mtime (proof that lakard loaded the current build), and
+// the only pen-desktop restart (`restartPenDesktopAfterSeries`, Adam's permission: once per iteration/round that
+// runs pen.dev, after the last pen.dev run; used by the practice series, the effects series and round).
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
@@ -11,7 +11,7 @@ import { REPO_ROOT } from './protocol.js';
 
 export type SystemdInfo = { NRestarts?: string; ActiveEnterTimestamp?: string; MainPID?: string; ActiveState?: string; error?: string };
 
-/** `systemctl [--user] show -p NRestarts,ActiveEnterTimestamp,MainPID,ActiveState <unit>` (hanya baca). */
+/** `systemctl [--user] show -p NRestarts,ActiveEnterTimestamp,MainPID,ActiveState <unit>` (read only). */
 export function systemdShow(unit: string, user: boolean): SystemdInfo {
   try {
     const out = execFileSync('systemctl', [...(user ? ['--user'] : []), 'show', '-p', 'NRestarts,ActiveEnterTimestamp,MainPID,ActiveState', unit], { encoding: 'utf8' });
@@ -26,24 +26,24 @@ export function systemdShow(unit: string, user: boolean): SystemdInfo {
   }
 }
 
-/** `systemctl --user restart <unit>` (hanya dipakai untuk lakard; service pen-* tidak lewat sini, lihat `restartPenDesktopAfterSeries`). */
+/** `systemctl --user restart <unit>` (used only for lakard; pen-* services do not go through here, see `restartPenDesktopAfterSeries`). */
 export function restartUserUnit(unit: string): void {
-  if (unit.startsWith('pen-')) throw new Error(`restart ${unit} dilarang`);
+  if (unit.startsWith('pen-')) throw new Error(`restarting ${unit} is not allowed`);
   execFileSync('systemctl', ['--user', 'restart', unit], { encoding: 'utf8' });
 }
 
 export const PEN_DESKTOP_UNIT = 'pen-desktop';
-/** Batas tunggu pen-desktop aktif + MCP pencil menjawab sesudah restart (ms). */
+/** Time limit for pen-desktop to be active + the pencil MCP to answer after a restart (ms). */
 export const PEN_DESKTOP_RESTART_TIMEOUT_MS = 120_000;
 
 export type PenDesktopRestart = { ok: boolean; ms: number; detail: string };
 
 export type PenDesktopRestartDeps = {
-  /** `systemctl restart pen-desktop` (unit sistem). */
+  /** `systemctl restart pen-desktop` (system unit). */
   restart: () => void;
   /** `systemctl is-active pen-desktop`. */
   isActive: () => string;
-  /** Satu panggilan baca MCP pencil (mis. `get_app_state`); throw bila gagal. Dibatasi sisa batas waktu (boleh menggantung). */
+  /** One read call to the pencil MCP (e.g. `get_app_state`); throws on failure. Limited by the time left (it may hang). */
   probe: () => Promise<void>;
   sleep: (ms: number) => Promise<void>;
   now: () => number;
@@ -51,10 +51,10 @@ export type PenDesktopRestartDeps = {
 };
 
 /**
- * Restart pen-desktop **sesudah** seri pen.dev satu iterasi/putaran selesai (practice, efek, round; izin Adam), lalu tunggu
- * `is-active` dan satu panggilan baca MCP pencil berhasil, maks 120 dtk (+ satu interval tunggu). Probe yang menggantung
- * dipotong sisa batas waktu. Tidak pernah throw: hasil (berhasil/gagal, durasi) dicatat di laporan dan juri tetap jalan.
- * Tidak dipanggil saat `--reuse-pendev`, `--dry-run`, atau tanpa run pen.dev di pemanggilan itu.
+ * Restart pen-desktop **after** the pen.dev series of one iteration/round is done (practice, effects, round; Adam's permission), then wait for
+ * `is-active` and one successful read call to the pencil MCP, max 120 s (+ one wait interval). A probe that hangs
+ * is cut off by the time left. Never throws: the result (success/failure, duration) goes in the report and judging still runs.
+ * Not called with `--reuse-pendev`, `--dry-run`, or when that invocation had no pen.dev run.
  */
 export async function restartPenDesktopAfterSeries(deps: PenDesktopRestartDeps): Promise<PenDesktopRestart> {
   const t0 = deps.now();
@@ -63,7 +63,7 @@ export async function restartPenDesktopAfterSeries(deps: PenDesktopRestartDeps):
   try {
     deps.restart();
   } catch (e) {
-    return { ok: false, ms: elapsed(), detail: `systemctl restart ${PEN_DESKTOP_UNIT} gagal: ${errorMessage(e)}` };
+    return { ok: false, ms: elapsed(), detail: `systemctl restart ${PEN_DESKTOP_UNIT} failed: ${errorMessage(e)}` };
   }
   let state = '';
   let lastErr = '';
@@ -72,20 +72,20 @@ export async function restartPenDesktopAfterSeries(deps: PenDesktopRestartDeps):
     if (state === 'active') {
       try {
         await withTimeout(deps.probe(), limit - elapsed());
-        return { ok: true, ms: elapsed(), detail: `${PEN_DESKTOP_UNIT} active; MCP pencil menjawab panggilan baca` };
+        return { ok: true, ms: elapsed(), detail: `${PEN_DESKTOP_UNIT} active; the pencil MCP answered a read call` };
       } catch (e) {
         lastErr = errorMessage(e);
       }
     }
     await deps.sleep(2_000);
   }
-  return { ok: false, ms: elapsed(), detail: `batas ${Math.round(limit / 1000)} dtk terlewati: is-active ${state || '?'}${lastErr ? `; MCP pencil: ${lastErr}` : ''}` };
+  return { ok: false, ms: elapsed(), detail: `the ${Math.round(limit / 1000)} s limit passed: is-active ${state || '?'}${lastErr ? `; pencil MCP: ${lastErr}` : ''}` };
 }
 
 /**
- * Langkah restart pen-desktop sesudah seri (practice, efek, round): pen.dev dipakai ulang → alasan, tanpa restart;
- * ada run pen.dev di pemanggilan ini → `restart()` sekali, hasil ditulis ke `file`; selain itu hasil tersimpan di
- * `file` dari pemanggilan sebelumnya (`--resume`) atau alasan "tidak ada run pen.dev".
+ * The pen-desktop restart step after a series (practice, effects, round): pen.dev reused → the reason, no restart;
+ * this invocation had a pen.dev run → `restart()` once, with the result written to `file`; otherwise the result stored in
+ * `file` by an earlier invocation (`--resume`) or the reason "no pen.dev run".
  */
 export async function penDesktopRestartStep(o: {
   pendevRan: number;
@@ -93,7 +93,7 @@ export async function penDesktopRestartStep(o: {
   file: string;
   restart: () => Promise<PenDesktopRestart>;
 }): Promise<{ result: PenDesktopRestart | string; ran: boolean }> {
-  if (o.reusedFrom !== undefined) return { result: `pen.dev dipakai ulang dari ${o.reusedFrom}`, ran: false };
+  if (o.reusedFrom !== undefined) return { result: `pen.dev reused from ${o.reusedFrom}`, ran: false };
   if (o.pendevRan > 0) {
     const result = await o.restart();
     writeFileSync(o.file, `${JSON.stringify(result, null, 1)}\n`);
@@ -105,14 +105,14 @@ export async function penDesktopRestartStep(o: {
   } catch {
     stored = undefined;
   }
-  return { result: stored ?? 'tidak ada run pen.dev di pemanggilan ini', ran: false };
+  return { result: stored ?? 'no pen.dev run in this invocation', ran: false };
 }
 
-/** `p` atau reject sesudah `ms` (timer dibersihkan; tidak menahan proses). */
+/** `p`, or reject after `ms` (the timer is cleared; it does not keep the process alive). */
 async function withTimeout<T>(p: Promise<T>, ms: number): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const limit = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => reject(new Error(`probe tidak menjawab dalam ${Math.max(0, Math.round(ms / 1000))} dtk`)), Math.max(0, ms));
+    timer = setTimeout(() => reject(new Error(`the probe did not answer within ${Math.max(0, Math.round(ms / 1000))} s`)), Math.max(0, ms));
     timer.unref?.();
   });
   p.catch(() => undefined);
@@ -123,7 +123,7 @@ async function withTimeout<T>(p: Promise<T>, ms: number): Promise<T> {
   }
 }
 
-/** Dependensi nyata `restartPenDesktopAfterSeries` (probe disuntikkan pemanggil: klien MCP pencil). */
+/** Real dependencies of `restartPenDesktopAfterSeries` (the caller injects the probe: a pencil MCP client). */
 export function penDesktopRestartDeps(probe: () => Promise<void>): PenDesktopRestartDeps {
   return {
     restart: () => execFileSync('systemctl', ['restart', PEN_DESKTOP_UNIT], { encoding: 'utf8' }),
@@ -160,13 +160,13 @@ function walk(dir: string, filter: (path: string) => boolean, out: string[] = []
   return out;
 }
 
-/** sha256 direktori: sha256 atas baris `<sha256 file>  <path relatif>` terurut. */
+/** sha256 of a directory: sha256 over the sorted lines `<file sha256>  <relative path>`. */
 export function sha256Dir(dir: string): string {
   const files = walk(dir, () => true).sort();
   return sha256(files.map((f) => `${sha256(readFileSync(f))}  ${relative(dir, f)}`).join('\n'));
 }
 
-/** mtime (ms) file terbaru di `dir` (rekursif); undefined bila tidak ada file. */
+/** mtime (ms) of the newest file in `dir` (recursive); undefined when there are no files. */
 export function newestMtimeMs(dir: string): number | undefined {
   let max: number | undefined;
   for (const f of walk(dir, () => true)) {
@@ -176,10 +176,10 @@ export function newestMtimeMs(dir: string): number | undefined {
   return max;
 }
 
-/** Direktori .pen yang dijaga (md5 sebelum/sesudah putaran). Isi .pen hanya dibaca sebagai byte untuk hash. */
+/** The guarded .pen directories (md5 before/after a round). .pen contents are only read as bytes for the hash. */
 const PEN_GUARD_DIRS = ['/root/.pencil/documents', join(REPO_ROOT, 'design'), '/root/comprice', '/opt/pen'];
 
-/** md5 semua `.pen` di `dirs` (path → md5). */
+/** md5 of every `.pen` in `dirs` (path → md5). */
 export function md5PenFiles(dirs: readonly string[] = PEN_GUARD_DIRS): Record<string, string> {
   const out: Record<string, string> = {};
   for (const d of dirs) {
@@ -189,7 +189,7 @@ export function md5PenFiles(dirs: readonly string[] = PEN_GUARD_DIRS): Record<st
   return Object.fromEntries(Object.entries(out).sort(([a], [b]) => a.localeCompare(b)));
 }
 
-/** Bandingkan md5 sebelum/sesudah: file lama yang berubah atau hilang (file baru diabaikan). */
+/** Compare md5 before/after: existing files that changed or are missing (new files are ignored). */
 export function comparePenHashes(before: Record<string, string>, after: Record<string, string>): { changed: string[]; removed: string[]; added: string[] } {
   const changed: string[] = [];
   const removed: string[] = [];
@@ -204,7 +204,7 @@ export function git(repo: string, args: string[]): string {
   return execFileSync('git', ['-C', repo, ...args], { encoding: 'utf8' }).trim();
 }
 
-/** `git status --porcelain [-- paths]` apa adanya (spasi awal kolom status dipertahankan; hanya newline akhir dibuang). */
+/** `git status --porcelain [-- paths]` as is (the leading space of the status column is kept; only the final newline is removed). */
 export function gitPorcelain(repo: string, paths: readonly string[] = []): string {
   return execFileSync('git', ['-C', repo, 'status', '--porcelain', ...(paths.length ? ['--', ...paths] : [])], { encoding: 'utf8' }).trimEnd();
 }

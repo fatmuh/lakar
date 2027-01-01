@@ -1,18 +1,18 @@
-// Normalisasi bentuk untuk juri (golden-set §Prosedur 4, Lampiran B "Normalisasi bentuk"): murni, tanpa dependensi.
-// Board/frame top-level → alpha dikomposit di atas latar netral → strip vertikal (jarak 48 px) → tile + overview.
+// Normalises the shape for the judge (golden set, Procedure 4; Lampiran B "Normalisasi bentuk"): pure, no dependencies.
+// Top-level boards/frames → alpha composited on a neutral background → vertical strip (48 px gaps) → tiles + overview.
 import { decodePng, encodePngRgb, type RgbImage, type RgbaImage } from './codec.js';
 
-/** Latar netral yang sama untuk kedua alat (#808080). */
+/** The same neutral background for both tools (#808080). */
 export const NEUTRAL: readonly [number, number, number] = [0x80, 0x80, 0x80];
 export const STRIP_GAP = 48;
-/** API mengecilkan gambar bersisi panjang > 1568 px. */
+/** The API shrinks images whose long side is > 1568 px. */
 export const MAX_SIDE = 1568;
-/** Tinggi tile: ≤ 1000 untuk lebar > 600 (desktop), ≤ 1700 untuk lebih sempit (dipakai 1568 agar tidak dikecilkan API). */
+/** Tile height: ≤ 1000 for widths > 600 (desktop), ≤ 1700 for narrower ones (1568 is used so the API does not shrink them). */
 export const TILE_HEIGHT_WIDE = 1000;
 export const TILE_HEIGHT_NARROW = MAX_SIDE;
 export const NARROW_MAX_WIDTH = 600;
 
-/** RGBA di atas latar solid → RGB (alpha "straight", dibulatkan). */
+/** RGBA on a solid background → RGB ("straight" alpha, rounded). */
 export function compositeOver(img: RgbaImage, bg: readonly [number, number, number] = NEUTRAL): RgbImage {
   const n = img.width * img.height;
   const out = new Uint8Array(n * 3);
@@ -26,9 +26,9 @@ export function compositeOver(img: RgbaImage, bg: readonly [number, number, numb
   return { width: img.width, height: img.height, data: out };
 }
 
-/** Tumpuk vertikal sesuai urutan, jarak `gap` berwarna `bg`; gambar lebih sempit diletakkan di tengah. */
+/** Stack vertically in order, with `gap` in the colour `bg` between images; narrower images are centred. */
 export function stackVertical(imgs: readonly RgbImage[], gap = STRIP_GAP, bg: readonly [number, number, number] = NEUTRAL): RgbImage {
-  if (!imgs.length) throw new Error('strip: tidak ada gambar');
+  if (!imgs.length) throw new Error('strip: no images');
   const width = Math.max(...imgs.map((i) => i.width));
   const height = imgs.reduce((s, i) => s + i.height, 0) + gap * (imgs.length - 1);
   const data = new Uint8Array(width * height * 3);
@@ -44,7 +44,7 @@ export function stackVertical(imgs: readonly RgbImage[], gap = STRIP_GAP, bg: re
   return { width, height, data };
 }
 
-/** Strip dari PNG (urutan dokumen): dekode, komposit alpha di atas #808080, tumpuk. */
+/** Strip from PNGs (document order): decode, composite alpha on #808080, stack. */
 export function buildStrip(pngs: readonly Uint8Array[]): RgbImage {
   return stackVertical(pngs.map((p) => compositeOver(decodePng(p))));
 }
@@ -53,7 +53,7 @@ export function tileHeightFor(width: number): number {
   return width > NARROW_MAX_WIDTH ? TILE_HEIGHT_WIDE : TILE_HEIGHT_NARROW;
 }
 
-/** Potong menjadi tile lebar penuh dengan tinggi tetap (tile terakhir bisa lebih pendek). */
+/** Cut into full-width tiles of a fixed height (the last tile may be shorter). */
 export function tiles(img: RgbImage, tileHeight = tileHeightFor(img.width)): RgbImage[] {
   const out: RgbImage[] = [];
   const row = img.width * 3;
@@ -64,7 +64,7 @@ export function tiles(img: RgbImage, tileHeight = tileHeightFor(img.width)): Rgb
   return out;
 }
 
-/** Downscale box (rata-rata area) sampai sisi panjang ≤ `maxSide`; gambar yang sudah muat dikembalikan apa adanya. */
+/** Box downscale (area average) until the long side is ≤ `maxSide`; an image that already fits is returned as is. */
 export function downscaleBox(img: RgbImage, maxSide = MAX_SIDE): RgbImage {
   const long = Math.max(img.width, img.height);
   if (long <= maxSide) return img;
@@ -99,12 +99,12 @@ export function downscaleBox(img: RgbImage, maxSide = MAX_SIDE): RgbImage {
   return { width: w, height: h, data: out };
 }
 
-/** Gambar untuk juri: tile lebar penuh + satu overview (semua PNG tanpa metadata). */
+/** Images for the judge: full-width tiles + one overview (all PNGs without metadata). */
 export function judgeImages(strip: RgbImage): { tiles: Buffer[]; overview: Buffer } {
   return { tiles: tiles(strip).map(encodePngRgb), overview: encodePngRgb(downscaleBox(strip)) };
 }
 
-/** Gambar juri dari strip PNG yang sudah ada (`<round>/<prompt>-<alat>.png`, RGB): dekode → komposit → tile + overview. */
+/** Judge images from an existing strip PNG (`<round>/<prompt>-<tool>.png`, RGB): decode → composite → tiles + overview. */
 export function judgeImagesFromStripPng(png: Uint8Array): { tiles: Buffer[]; overview: Buffer } {
   return judgeImages(compositeOver(decodePng(png)));
 }

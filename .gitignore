@@ -8,7 +8,7 @@ packages/render/test/out/
 tests/.parity/
 tests/.motion-export/
 
-# artefak non-kode: hidup di repo lakar-meta, dipasang lewat junction (scripts\link-meta.cmd)
+# non-code artifacts: they live in the lakar-meta repo and are linked in through junctions (scripts\link-meta.cmd)
 _bmad-output/
 _bmad/
 .claude/skills/

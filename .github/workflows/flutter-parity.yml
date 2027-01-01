@@ -1,8 +1,8 @@
 name: Flutter parity
 
-# Target codegen flutter (spec-flutter-codegen): keluaran korpus harus lolos `flutter analyze` dan cocok piksel dengan
-# render Chromium (tests/flutter-parity.test.ts). Versi Flutter dipin persis agar golden piksel reproducible; kenaikan
-# versi = PR tersendiri.
+# Flutter codegen target (spec-flutter-codegen): the corpus output must pass `flutter analyze` and match the Chromium
+# render pixel by pixel (tests/flutter-parity.test.ts). The Flutter version is pinned exactly so the pixel goldens stay
+# reproducible; a version bump gets its own PR.
 on:
   pull_request:
     paths:

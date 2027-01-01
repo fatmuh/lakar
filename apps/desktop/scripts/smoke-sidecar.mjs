@@ -1,8 +1,8 @@
 #!/usr/bin/env node
-// Smoke test sidecar hasil prepare-sidecar, dijalankan persis seperti aplikasi desktop: runtime `lakar-node`
-// dibundel + `resources/sidecar/daemon` dengan env desktop. Memeriksa /status, /viewer/connections, /app/, lalu
-// server MCP bundel lewat stdio (status, read_skill, icon_search), dan bahwa daemon berhenti rapi saat stdin ditutup.
-// Pakai: node scripts/smoke-sidecar.mjs --target <rust-triple>
+// Smoke test of the prepare-sidecar output, run exactly as the desktop app does: the bundled `lakar-node` runtime
+// + `resources/sidecar/daemon` with the desktop env. Checks /status, /viewer/connections, /app/, then the bundled
+// MCP server over stdio (status, read_skill, icon_search), and that the daemon stops cleanly when stdin is closed.
+// Usage: node scripts/smoke-sidecar.mjs --target <rust-triple>
 import { spawn } from 'node:child_process';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -14,14 +14,14 @@ const tauriDir = resolve(here, '..', 'src-tauri');
 const sidecar = join(tauriDir, 'resources', 'sidecar');
 const i = process.argv.indexOf('--target');
 const target = i >= 0 ? process.argv[i + 1] : undefined;
-if (!target) throw new Error('pakai: smoke-sidecar.mjs --target <rust-triple>');
+if (!target) throw new Error('usage: smoke-sidecar.mjs --target <rust-triple>');
 const node = join(tauriDir, 'binaries', `lakar-node-${target}${target.includes('windows') ? '.exe' : ''}`);
 const daemonMain = join(sidecar, 'daemon', 'dist', 'main.js');
 const mcpMain = join(sidecar, 'mcp', 'dist', 'main.js');
 
 const log = (m) => console.log(`smoke-sidecar: ${m}`);
 function assert(cond, msg) {
-  if (!cond) throw new Error(`GAGAL: ${msg}`);
+  if (!cond) throw new Error(`FAILED: ${msg}`);
 }
 
 const work = mkdtempSync(join(tmpdir(), 'lakar-smoke-'));
@@ -48,9 +48,9 @@ const exited = new Promise((res) => daemon.on('exit', (code) => res(code)));
 
 try {
   const url = await new Promise((res, rej) => {
-    const timer = setTimeout(() => rej(new Error(`daemon tidak siap dalam 60 s:\n${output}`)), 60_000);
+    const timer = setTimeout(() => rej(new Error(`daemon not ready within 60 s:\n${output}`)), 60_000);
     daemon.on('error', (e) => rej(e));
-    daemon.on('exit', (code) => rej(new Error(`daemon keluar (${code}):\n${output}`)));
+    daemon.on('exit', (code) => rej(new Error(`daemon exited (${code}):\n${output}`)));
     daemon.stdout.on('data', () => {
       const m = /mendengarkan (http:\/\/127\.0\.0\.1:\d+)/.exec(output);
       if (m) {
@@ -63,19 +63,19 @@ try {
 
   const status = await (await fetch(`${url}/status`)).json();
   assert(status.ok && status.data.node === `v${process.env.LAKAR_DESKTOP_NODE_VERSION || '26.13.1'}`, `/status: ${JSON.stringify(status).slice(0, 300)}`);
-  assert(status.data.icons?.lucide && status.data.fonts?.missing?.length === 0, `ikon/font tidak lengkap: ${JSON.stringify({ icons: status.data.icons, fonts: status.data.fonts })}`);
+  assert(status.data.icons?.lucide && status.data.fonts?.missing?.length === 0, `icons/fonts incomplete: ${JSON.stringify({ icons: status.data.icons, fonts: status.data.fonts })}`);
 
   const conn = await (await fetch(`${url}/viewer/connections`)).json();
   assert(conn.ok && conn.data.mcp && resolve(conn.data.mcp.args[0]) === resolve(mcpMain), `/viewer/connections: ${JSON.stringify(conn)}`);
-  assert(conn.data.mcp.env.LAKAR_URL === url, 'LAKAR_URL tidak sama dengan URL daemon');
+  assert(conn.data.mcp.env.LAKAR_URL === url, 'LAKAR_URL is not the daemon URL');
 
-  // Tulis dokumen persis seperti aplikasi (New file → commit pertama → restore): menangkap regresi tulis per OS,
-  // mis. fsync direktori yang ditolak Windows.
+  // Write documents exactly as the app does (New file → first commit → restore): catches per-OS write regressions,
+  // e.g. a directory fsync that Windows rejects.
   const post = async (path, body) => (await fetch(`${url}${path}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })).json();
   const created = await post('/viewer/docs', { name: 'Smoke Test', board: { preset: 'desktop' } });
   assert(created.ok && created.data.slug === 'smoke-test' && created.data.rev === 1, `New file: ${JSON.stringify(created)}`);
   const doc = await (await fetch(`${url}/viewer/docs/smoke-test`)).json();
-  assert(doc.ok && doc.data.doc.pages[0].children[0].width === 1440, `dokumen baru: ${JSON.stringify(doc).slice(0, 200)}`);
+  assert(doc.ok && doc.data.doc.pages[0].children[0].width === 1440, `new document: ${JSON.stringify(doc).slice(0, 200)}`);
   const dup = await post('/viewer/docs/smoke-test/duplicate', {});
   assert(dup.ok, `Duplicate: ${JSON.stringify(dup)}`);
   log('New file + duplicate OK');
@@ -83,14 +83,14 @@ try {
   const app = await fetch(`${url}/app/`);
   assert(app.ok && (app.headers.get('content-type') ?? '').startsWith('text/html'), `/app/ HTTP ${app.status}`);
 
-  // MCP stdio bundel → daemon: status, skill (file skill ikut ter-deploy), ikon (lucide hasil pangkas).
+  // Bundled stdio MCP → daemon: status, skills (the skill files are deployed), icons (the pruned lucide).
   const replies = await new Promise((res, rej) => {
     const mcp = spawn(node, [mcpMain], { env: { ...process.env, LAKAR_URL: url }, stdio: ['pipe', 'pipe', 'inherit'] });
     const got = new Map();
     let buf = '';
     const timer = setTimeout(() => {
       mcp.kill();
-      rej(new Error(`MCP tidak menjawab semua permintaan (dapat: ${[...got.keys()].join(',')})`));
+      rej(new Error(`MCP did not answer every request (got: ${[...got.keys()].join(',')})`));
     }, 60_000);
     mcp.stdout.on('data', (d) => {
       buf += d;
@@ -122,18 +122,18 @@ try {
     return r.result.content.map((c) => c.text ?? '').join('\n');
   };
   assert(text(2).includes('cocok'), `MCP status: ${text(2).slice(0, 200)}`);
-  assert(text(3).length > 500, 'read_skill core kosong');
+  assert(text(3).length > 500, 'read_skill core is empty');
   assert(/arrow-right/.test(text(4)), `icon_search: ${text(4).slice(0, 200)}`);
   log('MCP status, read_skill, icon_search OK');
 
-  // Tunggu pool render selesai hangat (siap, atau melapor error seperti browser tidak ada) sebelum menutup daemon:
-  // menutup saat peluncuran browser masih berjalan menunggu peluncuran itu (perilaku pool yang sudah ada).
-  // Tanpa syarat render (macOS x64 di Rosetta) peluncuran yang menggantung hanya dicatat, bukan menggagalkan rilis.
+  // Wait for the render pool to finish warming up (ready, or reporting an error such as no browser) before closing the
+  // daemon: closing while a browser launch is in progress waits for that launch (existing pool behavior).
+  // Without the render requirement (macOS x64 under Rosetta) a hanging launch is only logged and does not fail the release.
   const renderOptional = process.env.LAKAR_SMOKE_REQUIRE_RENDER === '0';
   let warming = false;
   let pool;
-  // `auto` mencoba Chrome, Edge, lalu Chromium sistem, masing-masing sampai batas waktunya sendiri: runner yang lambat
-  // bisa menghabiskan lebih dari semenit sebelum browser yang berhasil mulai membuka halaman.
+  // `auto` tries Chrome, Edge, then the system Chromium, each up to its own timeout: a slow runner can spend
+  // more than a minute before the browser that works starts opening pages.
   const poolWaitS = renderOptional ? 60 : 180;
   const poolDeadline = Date.now() + poolWaitS * 1000;
   for (;;) {
@@ -141,20 +141,20 @@ try {
     if (!pool || (pool.size > 0 && pool.ready === pool.size) || pool.lastError) break;
     if (renderOptional && Date.now() >= poolDeadline) {
       warming = true;
-      log('pool render belum hangat dalam 60 s; dilewati karena LAKAR_SMOKE_REQUIRE_RENDER=0');
+      log('render pool not warm within 60 s; skipped because LAKAR_SMOKE_REQUIRE_RENDER=0');
       break;
     }
-    assert(Date.now() < poolDeadline, `pool render tidak selesai hangat dalam ${poolWaitS} s: ${JSON.stringify(pool)}\n${output}`);
+    assert(Date.now() < poolDeadline, `render pool did not finish warming up within ${poolWaitS} s: ${JSON.stringify(pool)}\n${output}`);
     await new Promise((r) => setTimeout(r, 500));
   }
-  log(`pool render: ${pool ? `${pool.ready}/${pool.size}${pool.browserVersion ? ` (browser ${pool.browserVersion})` : ''}${pool.lastError ? ` (${pool.lastError})` : ''}` : 'tidak ada'}`);
-  if (process.env.LAKAR_SMOKE_REQUIRE_RENDER === '1') assert(pool && pool.ready === pool.size, 'pool render tidak siap');
+  log(`render pool: ${pool ? `${pool.ready}/${pool.size}${pool.browserVersion ? ` (browser ${pool.browserVersion})` : ''}${pool.lastError ? ` (${pool.lastError})` : ''}` : 'none'}`);
+  if (process.env.LAKAR_SMOKE_REQUIRE_RENDER === '1') assert(pool && pool.ready === pool.size, 'render pool is not ready');
 
   daemon.stdin.end();
   const code = await Promise.race([exited, new Promise((r) => setTimeout(() => r('timeout'), warming ? 120_000 : 15_000))]);
-  assert(code === 0, `daemon tidak berhenti rapi setelah stdin ditutup (exit ${code}):\n${output}`);
-  log('daemon berhenti rapi saat stdin ditutup');
-  log('selesai');
+  assert(code === 0, `daemon did not stop cleanly after stdin was closed (exit ${code}):\n${output}`);
+  log('daemon stopped cleanly when stdin was closed');
+  log('done');
 } finally {
   if (daemon.exitCode === null) daemon.kill();
   rmSync(work, { recursive: true, force: true });

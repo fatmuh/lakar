@@ -1,5 +1,5 @@
-// Klien HTTP harness ke lakard (`DEFAULT_LAKARD_URL`), dipakai di luar waktu terukur. Bentuk respons AD-11 {ok, data|error}.
-// Sengaja tidak mengimpor packages/mcp (arah dependensi bench → schema saja).
+// The harness's HTTP client for lakard (`DEFAULT_LAKARD_URL`), used outside the measured time. Response shape AD-11 {ok, data|error}.
+// Does not import packages/mcp on purpose (dependency direction bench → schema only).
 import { DEFAULT_LAKARD_URL, SESSION_HEADER, errorMessage, type Finding, type FindingSummary } from '@lakar/schema';
 
 export type LakardStatus = {
@@ -12,11 +12,11 @@ export type LakardStatus = {
   icons: Record<string, string>;
   fonts?: { families: string[]; missing: string[] };
   node?: string;
-  /** Penyedia foto stok (`/status.photos`, sejak story 18). */
+  /** Stock photo provider (`/status.photos`, since story 18). */
   photos?: { provider: string; keyFile: string; imported: number };
 };
 
-/** Bentuk minimal respons `POST /photos/search` (daemon `SearchResponse`; tidak diimpor dari paket daemon). */
+/** Minimal shape of the `POST /photos/search` response (daemon `SearchResponse`; not imported from the daemon package). */
 export type PhotoSearchResult = { provider: string; fallbackReason?: string; query: string; results: { ref: string }[]; thumbnails: unknown[] };
 
 export type LakardBoard = { id: string; name: string; page: string; width: number; height: number; x: number; y: number; screen?: string; expectedSize?: unknown; wip: boolean };
@@ -50,15 +50,15 @@ export class LakardClient {
     try {
       res = await this.fetchImpl(`${this.baseUrl}${path}`, { method, headers, ...(body !== undefined ? { body: JSON.stringify(body) } : {}), signal: AbortSignal.timeout(120_000) });
     } catch (e) {
-      throw new LakardError('UNREACHABLE', `lakard tidak menjawab di ${this.baseUrl}${path}: ${errorMessage(e)}`);
+      throw new LakardError('UNREACHABLE', `lakard did not answer at ${this.baseUrl}${path}: ${errorMessage(e)}`);
     }
     let json: any;
     try {
       json = await res.json();
     } catch {
-      throw new LakardError('BAD_RESPONSE', `${path}: respons bukan JSON (HTTP ${res.status})`);
+      throw new LakardError('BAD_RESPONSE', `${path}: the response is not JSON (HTTP ${res.status})`);
     }
-    if (!json?.ok) throw new LakardError(String(json?.error?.code ?? `HTTP_${res.status}`), String(json?.error?.message ?? 'galat tanpa pesan'));
+    if (!json?.ok) throw new LakardError(String(json?.error?.code ?? `HTTP_${res.status}`), String(json?.error?.message ?? 'error without a message'));
     return json.data as T;
   }
 
@@ -66,7 +66,7 @@ export class LakardClient {
     return this.#req('GET', '/status');
   }
 
-  /** Sesi harness sendiri (AD-17) dengan versi klien = versi bench (`@lakar/schema`). */
+  /** The harness's own session (AD-17) with client version = bench version (`@lakar/schema`). */
   async createSession(version: string, schemaVersion: number): Promise<string> {
     const d = await this.#req<{ sessionId: string }>('POST', '/sessions', { client: 'lakar-bench-harness', version, schemaVersion });
     this.#session = d.sessionId;
@@ -89,7 +89,7 @@ export class LakardClient {
     return this.#req('POST', '/export', { id, scale: 1 });
   }
 
-  /** `POST /photos/search` (butuh sesi). */
+  /** `POST /photos/search` (needs a session). */
   photoSearch(body: { query: string; limit?: number; preview?: boolean; orientation?: string }): Promise<PhotoSearchResult> {
     return this.#req('POST', '/photos/search', body);
   }

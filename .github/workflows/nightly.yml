@@ -1,9 +1,9 @@
 name: Nightly desktop
 
-# Rilis malam dari tip `dev`: memanggil release.yml (build 4 OS + publish) dengan input nightly.
-# Tiap run menerbitkan pra-rilis baru dengan tag unik `nightly-<ts>` (immutable releases aktif);
-# feed updater nightly ada di branch `nightly-feed`, pointer `latest` stabil tidak ikut bergerak.
-# Jadwal: 01:00 WIB (18:00 UTC). workflow_dispatch untuk memicu manual.
+# Nightly release from the tip of `dev`: calls release.yml (4 OS builds + publish) with the nightly input.
+# Each run publishes a new pre-release with a unique `nightly-<ts>` tag (immutable releases are on);
+# the nightly updater feed lives on the `nightly-feed` branch, and the stable `latest` pointer does not move.
+# Schedule: 01:00 WIB (18:00 UTC). Use workflow_dispatch to run it by hand.
 on:
   schedule:
     - cron: '0 18 * * *'

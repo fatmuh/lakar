@@ -1,5 +1,5 @@
-// Adaptor Lakar untuk putaran: preflight lakard, snapshot dokumen, claude -p (waktu terukur, argumen sama dengan pen.dev),
-// lalu di luar waktu: slug dari transkrip, sesi HTTP harness → open → boards → layout-check → export skala 1 per board.
+// Lakar adapter for rounds: lakard preflight, document snapshot, claude -p (measured time, same arguments as pen.dev),
+// then outside the time: slug from the transcript, harness HTTP session → open → boards → layout-check → export at scale 1 per board.
 import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { LAKAR_VERSION, SCHEMA_VERSION, SLUG_PATTERN, errorMessage } from '@lakar/schema';
@@ -22,15 +22,15 @@ export const LAKAR_ALLOWED_TOOLS = `mcp__${LAKAR_SERVER}`;
 export const LAKAR_INIT_RULES: InitRules = { server: LAKAR_SERVER, requiredTools: [`mcp__${LAKAR_SERVER}__execute`], forbiddenCwdRoot: REPO_ROOT };
 export const LAKARD_UNIT = 'lakard';
 
-/** Masalah preflight lakard (murni): versi = LAKAR_VERSION, pool.ready ≥ 1, `.mcp.json` tepat [lakar]. */
+/** lakard preflight problems (pure): version = LAKAR_VERSION, pool.ready ≥ 1, `.mcp.json` exactly [lakar]. */
 export function lakarPreflightProblems(status: Pick<LakardStatus, 'version' | 'pool'> | undefined, mcpServers: readonly string[]): string[] {
   const out: string[] = [];
-  if (!status) out.push('GET /status gagal');
+  if (!status) out.push('GET /status failed');
   else {
     if (status.version !== LAKAR_VERSION) out.push(`lakard version ${status.version} ≠ LAKAR_VERSION ${LAKAR_VERSION}`);
-    if (!status.pool || !(status.pool.ready >= 1)) out.push(`pool render belum siap (ready=${status.pool?.ready ?? '?'})`);
+    if (!status.pool || !(status.pool.ready >= 1)) out.push(`render pool is not ready (ready=${status.pool?.ready ?? '?'})`);
   }
-  if (mcpServers.length !== 1 || mcpServers[0] !== LAKAR_SERVER) out.push(`.mcp.json harus berisi tepat server [${LAKAR_SERVER}], dapat [${mcpServers.join(', ')}]`);
+  if (mcpServers.length !== 1 || mcpServers[0] !== LAKAR_SERVER) out.push(`.mcp.json must contain exactly the server [${LAKAR_SERVER}], got [${mcpServers.join(', ')}]`);
   return out;
 }
 
@@ -40,7 +40,7 @@ export function mcpServerNames(path = LAKAR_MCP_CONFIG): string[] {
 
 export type DocEntry = { name: string; size: number; mtimeMs: number };
 
-/** Snapshot `<docsDir>/*.lakar.json` (nama, ukuran, mtime). */
+/** Snapshot of `<docsDir>/*.lakar.json` (name, size, mtime). */
 export function snapshotLakarDocs(docsDir: string): DocEntry[] {
   if (!existsSync(docsDir)) return [];
   return readdirSync(docsDir)
@@ -59,8 +59,8 @@ function daemonState(status: LakardStatus | undefined, systemd: SystemdInfo): Da
 }
 
 /**
- * Slug dokumen hasil agen (murni): `open_doc` terakhir (tool_result sukses) yang diikuti `execute` sukses.
- * `opened` = semua slug yang pernah dibuka agen (urut).
+ * Slug of the document the agent made (pure): the last `open_doc` (successful tool_result) followed by a successful `execute`.
+ * `opened` = every slug the agent ever opened (in order).
  */
 export function findCommittedSlug(lines: readonly TimedLine[], server = LAKAR_SERVER): { slug: string | undefined; opened: string[] } {
   const opened: string[] = [];
@@ -79,8 +79,8 @@ export function findCommittedSlug(lines: readonly TimedLine[], server = LAKAR_SE
 }
 
 /**
- * Slug `open_doc` (tool_use, sebelum result) dalam satu baris stream (murni, parse murah: hanya baris yang memuat
- * `open_doc`). Dipakai pencatatan seketika `lakar-docs.jsonl` agar run yang mati tetap bisa dibereskan arsip.
+ * `open_doc` slugs (tool_use, before the result) in one stream line (pure, cheap parsing: only lines that contain
+ * `open_doc`). Used for the immediate `lakar-docs.jsonl` log, so the archive can still clean up after a run that died.
  */
 export function openDocSlugsInLine(line: string, server = LAKAR_SERVER): string[] {
   if (!line.includes('open_doc')) return [];
@@ -93,14 +93,14 @@ export function openDocSlugsInLine(line: string, server = LAKAR_SERVER): string[
 }
 
 /**
- * Ukuran board mengikat: lebar selalu, tinggi bila bukan null (landing = tinggi bebas). `heightMode: 'min'` = tinggi ≥ yang
- * diminta apa pun versi rubrik (viewport, isi boleh bergulir: D).
+ * Binding board size: width always, height when not null (landing = free height). `heightMode: 'min'` = height ≥ the
+ * requested one whatever the rubric version (viewport, content may scroll: D).
  */
 export type BoardSpec = { width: number; height: number | null; heightMode?: 'min' };
 
 /**
- * Spesifikasi ukuran prompt golden (golden-set "Ukuran mengikat"): A lebar 1440, B 390×844, C 1440×1024 (persis),
- * D lebar 390 dengan viewport 844 (tinggi ≥ 844, selalu), E 1440×900 (persis). Prompt lain: tidak ada spesifikasi.
+ * Size specs of the golden prompts (golden set "Ukuran mengikat"): A width 1440, B 390×844, C 1440×1024 (exact),
+ * D width 390 with viewport 844 (height ≥ 844, always), E 1440×900 (exact). Other prompts: no spec.
  */
 export const GOLDEN_BOARD_SPECS: Readonly<Record<string, BoardSpec>> = {
   A: { width: 1440, height: null },
@@ -111,18 +111,18 @@ export const GOLDEN_BOARD_SPECS: Readonly<Record<string, BoardSpec>> = {
 };
 
 /**
- * Aturan ukuran mengikat. `exact` = lebar dan tinggi sama persis (rubrik < 2.2). `mobile-min-height` (rubrik ≥ 2.2) =
- * untuk spesifikasi layar mobile (tinggi tetap, lebar ≤ 480) lebar sama dan tinggi ≥ yang diminta (satu board panjang
- * bergulir sah); spesifikasi lain tetap persis. Aturan yang sama dipakai untuk Lakar (gerbang) dan pen.dev (aturan 4).
+ * Binding size rule. `exact` = width and height exactly the same (rubric < 2.2). `mobile-min-height` (rubric ≥ 2.2) =
+ * for mobile screen specs (fixed height, width ≤ 480) the same width and height ≥ the requested one (one long scrolling
+ * board is valid); other specs stay exact. The same rule applies to Lakar (gate) and pen.dev (rule 4).
  */
 export type SizeRule = 'exact' | 'mobile-min-height';
 
-/** Versi rubrik pertama yang memakai aturan ukuran mobile simetris (tinggi ≥ yang diminta). */
+/** First rubric version with the symmetric mobile size rule (height ≥ the requested one). */
 export const MOBILE_MIN_HEIGHT_RUBRIC = '2.2';
-/** Lebar maksimum spesifikasi yang dianggap layar mobile. */
+/** Maximum width of a spec that counts as a mobile screen. */
 export const MOBILE_MAX_WIDTH = 480;
 
-/** `a` ≥ `b` untuk versi bertitik (`2.10` > `2.9`); versi tak terbaca → false. */
+/** `a` ≥ `b` for dotted versions (`2.10` > `2.9`); an unreadable version → false. */
 export function versionAtLeast(a: string | undefined, b: string): boolean {
   if (!a || !/^\d+(\.\d+)*$/.test(a)) return false;
   const x = a.split('.').map(Number);
@@ -134,20 +134,20 @@ export function versionAtLeast(a: string | undefined, b: string): boolean {
   return true;
 }
 
-/** Aturan ukuran untuk versi rubrik yang dibekukan run (murni): < 2.2 atau tak diketahui → `exact`. */
+/** Size rule for the rubric version frozen by a run (pure): < 2.2 or unknown → `exact`. */
 export function sizeRuleFor(rubricVersion: string | undefined): SizeRule {
   return versionAtLeast(rubricVersion, MOBILE_MIN_HEIGHT_RUBRIC) ? 'mobile-min-height' : 'exact';
 }
 
-/** Masalah ukuran board terhadap spesifikasi (murni). Tanpa board → masalah; tanpa spesifikasi → hanya cek ada board. */
+/** Board size problems against the spec (pure). No boards → a problem; no spec → only check that there is a board. */
 export function boardSizeProblemsFor(spec: BoardSpec | undefined, boards: readonly { id: string; width: number; height: number }[], rule: SizeRule = 'exact'): string[] {
-  if (!boards.length) return ['tidak ada board'];
+  if (!boards.length) return ['no boards'];
   if (!spec) return [];
   const out: string[] = [];
   const mobileMin = spec.heightMode === 'min' || (rule === 'mobile-min-height' && spec.height !== null && spec.width <= MOBILE_MAX_WIDTH);
   for (const b of boards) {
     if (spec.height === null) {
-      if (b.width !== spec.width) out.push(`board ${b.id} lebar ${b.width} ≠ ${spec.width}`);
+      if (b.width !== spec.width) out.push(`board ${b.id} width ${b.width} ≠ ${spec.width}`);
     } else if (mobileMin) {
       if (b.width !== spec.width || b.height < spec.height) out.push(`board ${b.id} ${b.width}×${b.height} ≠ ${spec.width}×≥${spec.height}`);
     } else if (b.width !== spec.width || b.height !== spec.height) out.push(`board ${b.id} ${b.width}×${b.height} ≠ ${spec.width}×${spec.height}`);
@@ -156,8 +156,8 @@ export function boardSizeProblemsFor(spec: BoardSpec | undefined, boards: readon
 }
 
 /**
- * Ukuran board mengikat (gerbang): A semua board lebar 1440; B semua board 390×844 (rubrik ≥ 2.2: 390 × ≥ 844);
- * C 1440×1024 dan E 1440×900 persis; D 390 × ≥ 844 apa pun versi rubrik.
+ * Binding board sizes (gate): A all boards 1440 wide; B all boards 390×844 (rubric ≥ 2.2: 390 × ≥ 844);
+ * C 1440×1024 and E 1440×900 exact; D 390 × ≥ 844 whatever the rubric version.
  */
 export function boardSizeProblems(promptId: string, boards: readonly { id: string; width: number; height: number }[], rule: SizeRule = 'exact'): string[] {
   return boardSizeProblemsFor(GOLDEN_BOARD_SPECS[promptId], boards, rule);
@@ -184,7 +184,7 @@ export type RunLakarInput = {
   outDir: string;
   config: ProtocolConfig;
   client?: LakardClient;
-  /** Untuk tes. */
+  /** For tests. */
   command?: string;
   prefixArgs?: string[];
   mcpConfig?: string;
@@ -192,7 +192,7 @@ export type RunLakarInput = {
   systemd?: () => SystemdInfo;
 };
 
-/** Satu run Lakar. Preflight gagal → `aborted` (claude tidak dipanggil); dokumen lama → `invalid`. */
+/** One Lakar run. Preflight fails → `aborted` (claude is not called); old document → `invalid`. */
 export async function runLakar(i: RunLakarInput): Promise<LakarRunRecord> {
   const client = i.client ?? new LakardClient();
   const sd = i.systemd ?? (() => systemdShow(LAKARD_UNIT, true));
@@ -204,7 +204,7 @@ export async function runLakar(i: RunLakarInput): Promise<LakarRunRecord> {
   };
   mkdirSync(i.outDir, { recursive: false });
 
-  // 1. preflight per run + snapshot dokumen
+  // 1. preflight per run + document snapshot
   let status: LakardStatus | undefined;
   try {
     status = await client.status();
@@ -221,10 +221,10 @@ export async function runLakar(i: RunLakarInput): Promise<LakarRunRecord> {
   const before = snapshotLakarDocs(docsDir);
   rec.lakar.docsBefore = before.length;
   writeFileSync(join(i.outDir, 'docs-before.json'), `${JSON.stringify(before, null, 1)}\n`);
-  // 2. status reconnect sebelum
+  // 2. reconnect status before
   rec.lakar.daemonBefore = daemonState(status, sd());
 
-  // 3. claude -p (waktu terukur)
+  // 3. claude -p (measured time)
   const run = await runClaude({
     prompt: i.prompt,
     mcpConfig,
@@ -242,7 +242,7 @@ export async function runLakar(i: RunLakarInput): Promise<LakarRunRecord> {
   const m = computeMetrics(run.lines, LAKAR_INIT_RULES, { exitCode: run.exitCode, timedOut: run.timedOut });
   applyMetrics(rec, m, run, i.outDir, i.runId);
 
-  // 2'. status reconnect sesudah (sebelum operasi harness agar export harness tidak tercampur)
+  // 2'. reconnect status after (before the harness work, so the harness exports do not get mixed in)
   let after: LakardStatus | undefined;
   try {
     after = await client.status();
@@ -252,7 +252,7 @@ export async function runLakar(i: RunLakarInput): Promise<LakarRunRecord> {
   rec.lakar.daemonAfter = daemonState(after, sd());
   if (m.status === 'invalid') return rec;
 
-  // 4. slug dari transkrip (di luar waktu)
+  // 4. slug from the transcript (outside the time)
   const found = findCommittedSlug(run.lines);
   rec.lakar.slug = found.slug;
   rec.lakar.opened = found.opened;
@@ -261,21 +261,22 @@ export async function runLakar(i: RunLakarInput): Promise<LakarRunRecord> {
     rec.reason = `${rec.reason ? `${rec.reason}; ` : ''}${reason}`;
   };
   if (!found.slug) {
-    fail('no_doc: tidak ada open_doc yang diikuti execute sukses');
+    fail('no_doc: no open_doc was followed by a successful execute');
     return rec;
   }
   if (before.some((d) => d.name === `${found.slug}.lakar.json`)) {
     rec.status = 'invalid';
-    rec.reason = `dokumen lama: ${found.slug} sudah ada sebelum run`;
+    // `isFinalRun` matches the prefix `dokumen lama` in stored runs.
+    rec.reason = `dokumen lama: ${found.slug} already existed before the run`;
     return rec;
   }
   const docFile = join(docsDir, `${found.slug}.lakar.json`);
   if (!existsSync(docFile)) {
-    fail(`dokumen ${found.slug} tidak ada di ${docsDir}`);
+    fail(`document ${found.slug} does not exist in ${docsDir}`);
     return rec;
   }
 
-  // 5. sesi harness → open → boards → layout-check → export skala 1 per board; salin eksklusif
+  // 5. harness session → open → boards → layout-check → export at scale 1 per board; exclusive copies
   try {
     await client.createSession(LAKAR_VERSION, SCHEMA_VERSION);
     await client.openDoc(found.slug);

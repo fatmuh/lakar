@@ -1,4 +1,4 @@
-// Laporan baseline pen.dev (md + json). Tipe `RunRecord` juga dipakai run Lakar dan laporan putaran (round/).
+// pen.dev baseline report (md + json). The `RunRecord` type is also used by Lakar runs and round reports (round/).
 import { summarize, type Summary } from './stats.js';
 
 export type RunRecordStatus = 'success' | 'failed' | 'invalid' | 'aborted';
@@ -10,7 +10,7 @@ export type RunRecord = {
   status: RunRecordStatus;
   reason: string | undefined;
   uri: string | undefined;
-  /** Asal URI dokumen baru: output pen-newdoc.sh atau get_app_state harness. */
+  /** Where the URI of the new document comes from: pen-newdoc.sh output or the harness get_app_state. */
   uriSource: string | undefined;
   wallMs: number | undefined;
   durationMs: number | undefined;
@@ -18,7 +18,7 @@ export type RunRecord = {
   costUsd: number | undefined;
   numTurns: number | undefined;
   toolCalls: number | undefined;
-  /** Diagnostik saja. */
+  /** Diagnostics only. */
   firstToolUseMs: number | undefined;
   lastToolResultMs: number | undefined;
   spawnToFirstEventMs: number | undefined;
@@ -37,7 +37,7 @@ export type BaselineReport = {
   date: string;
   status: 'lengkap' | 'tidak lengkap' | 'dibatalkan';
   protocolHash: string;
-  /** Hash per prompt (`promptHash`) untuk prompt yang diukur; penjaga baseline (baseline tanpa field ini = masalah). */
+  /** Hash per prompt (`promptHash`) for the measured prompts; the baseline guard (a baseline without this field = a problem). */
   promptHashes?: Record<string, string>;
   model: string;
   modelUsageKeys: string[];
@@ -79,30 +79,30 @@ export function renderMarkdown(r: BaselineReport): string {
   const ids = Object.keys(r.prompts);
   const sums = summarizeRuns(r.runs, ids);
   const L: string[] = [];
-  L.push(`# Baseline waktu ${r.tool}`, '');
-  L.push(`Status: **${r.status}** (target ${r.runsPerPrompt} run sukses per prompt).`, '');
-  L.push('## Ringkasan', '');
-  L.push('| Prompt | Sukses / percobaan | Waktu median (dtk) | Rentang waktu (dtk) | Biaya median | Rentang biaya |');
+  L.push(`# Time baseline: ${r.tool}`, '');
+  L.push(`Status: **${r.status}** (target: ${r.runsPerPrompt} successful runs per prompt).`, '');
+  L.push('## Summary', '');
+  L.push('| Prompt | Successes / attempts | Median time (s) | Time range (s) | Median cost | Cost range |');
   L.push('|---|---|---|---|---|---|');
   for (const s of sums) {
     L.push(`| ${s.prompt} | ${s.successes} / ${s.attempts} | ${sec(s.wallMs.median)} | ${sec(s.wallMs.min)}–${sec(s.wallMs.max)} | ${usd(s.costUsd.median)} | ${usd(s.costUsd.min)}–${usd(s.costUsd.max)} |`);
   }
   L.push('');
-  L.push('## Versi dan protokol', '');
-  L.push(`- Tanggal: ${r.date}`);
-  L.push(`- Hash protokol (sha256 wrapper.txt + prompts.json + protocol.json): \`${r.protocolHash}\``);
-  if (r.promptHashes) for (const [id, h] of Object.entries(r.promptHashes)) L.push(`- Hash prompt ${id} (pembungkus + config tanpa promptIds + prompt; penjaga baseline): \`${h}\``);
-  L.push(`- Model (pin \`--model\`): \`${r.model}\`; kunci \`modelUsage\`: ${r.modelUsageKeys.map((k) => `\`${k}\``).join(', ') || '–'}`);
+  L.push('## Versions and protocol', '');
+  L.push(`- Date: ${r.date}`);
+  L.push(`- Protocol hash (sha256 wrapper.txt + prompts.json + protocol.json): \`${r.protocolHash}\``);
+  if (r.promptHashes) for (const [id, h] of Object.entries(r.promptHashes)) L.push(`- Prompt ${id} hash (wrapper + config without promptIds + prompt; baseline guard): \`${h}\``);
+  L.push(`- Model (pin \`--model\`): \`${r.model}\`; \`modelUsage\` keys: ${r.modelUsageKeys.map((k) => `\`${k}\``).join(', ') || '–'}`);
   L.push(`- Claude Code: ${r.claudeVersion ?? '–'}`);
   for (const [k, v] of Object.entries(r.toolVersions)) L.push(`- ${k}: ${v ?? '–'}`);
   L.push(`- Effort: ${r.effort}`);
-  L.push(`- Env proses claude: ${Object.entries(r.env.set).map(([k, v]) => `\`${k}=${v}\``).join(', ') || '–'}; dibuang dari env pemanggil: ${r.env.scrubbed.map((k) => `\`${k}\``).join(', ') || '–'}`);
+  L.push(`- claude process env: ${Object.entries(r.env.set).map(([k, v]) => `\`${k}=${v}\``).join(', ') || '–'}; removed from the caller's env: ${r.env.scrubbed.map((k) => `\`${k}\``).join(', ') || '–'}`);
   L.push('');
-  L.push('### Argumen claude', '', '```', r.argv, '```', '');
-  L.push('### Pembungkus (bench/protocol/wrapper.txt, kata per kata)', '', '```', r.wrapper.trimEnd(), '```', '');
+  L.push('### claude arguments', '', '```', r.argv, '```', '');
+  L.push('### Wrapper (bench/protocol/wrapper.txt, word for word)', '', '```', r.wrapper.trimEnd(), '```', '');
   for (const id of ids) L.push(`### Prompt ${id}`, '', '```', r.prompts[id]!, '```', '');
   L.push('## Run', '');
-  L.push('| Run | Prompt | Status | Wall (dtk) | duration_ms | Biaya | Turns | Tool call | Frame | Transkrip | .pen / PNG |');
+  L.push('| Run | Prompt | Status | Wall (s) | duration_ms | Cost | Turns | Tool calls | Frames | Transcript | .pen / PNG |');
   L.push('|---|---|---|---|---|---|---|---|---|---|---|');
   for (const x of r.runs) {
     const st = x.status + (x.reason ? ` (${x.reason})` : '') + (x.pngScaleMismatch ? ' png_scale_mismatch' : '');
@@ -111,16 +111,16 @@ export function renderMarkdown(r: BaselineReport): string {
     L.push(`| ${x.runId} | ${x.prompt} | ${cell(st)} | ${sec(x.wallMs)} | ${x.durationMs ?? '–'} | ${usd(x.costUsd)} | ${x.numTurns ?? '–'} | ${x.toolCalls ?? '–'} | ${frames} | ${kb(x.transcriptBytes)} | ${paths} |`);
   }
   L.push('');
-  L.push('### Diagnostik (bukan waktu gerbang)', '');
-  L.push('| Run | spawn → event pertama (dtk) | tool_use pertama (dtk) | tool_result terakhir (dtk) |');
+  L.push('### Diagnostics (not gate time)', '');
+  L.push('| Run | spawn → first event (s) | first tool_use (s) | last tool_result (s) |');
   L.push('|---|---|---|---|');
   for (const x of r.runs) L.push(`| ${x.runId} | ${sec(x.spawnToFirstEventMs)} | ${sec(x.firstToolUseMs)} | ${sec(x.lastToolResultMs)} |`);
   L.push('');
   const failed = sums.flatMap((s) => s.failed);
-  L.push('## Run gagal / tidak dihitung', '');
-  L.push(failed.length ? failed.map((f) => `- ${f}`).join('\n') : '- tidak ada');
+  L.push('## Failed / not counted runs', '');
+  L.push(failed.length ? failed.map((f) => `- ${f}`).join('\n') : '- none');
   L.push('');
-  L.push('## Catatan pengukuran', '');
+  L.push('## Measurement notes', '');
   for (const n of r.notes) L.push(`- ${n}`);
   L.push('');
   return L.join('\n');

@@ -1,7 +1,7 @@
 name: Desktop check
 
-# Cek ringan bahwa aplikasi Tauri (apps/desktop) terkompilasi. Hanya jalan bila kode desktop atau
-# workflow-nya berubah, agar PR lain tidak membayar kompilasi Rust. Installer lengkap: release.yml.
+# Light check that the Tauri app (apps/desktop) compiles. Runs only when the desktop code or its
+# workflows change, so other PRs do not pay for a Rust build. Full installers: release.yml.
 on:
   pull_request:
     paths:
@@ -40,7 +40,7 @@ jobs:
         with:
           workspaces: apps/desktop/src-tauri -> target
 
-      # tauri-build memeriksa bahwa externalBin dan resource ada; sidecar asli dibuat release.yml.
+      # tauri-build checks that externalBin and the resources exist; release.yml builds the real sidecar.
       - name: Placeholder sidecar
         run: |
           mkdir -p binaries resources/sidecar

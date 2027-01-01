@@ -1,34 +1,34 @@
 // Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
 
-exports[`report > markdown memuat versi, pembungkus, argv, tabel run (snapshot) 1`] = `
-"# Baseline waktu pen.dev
+exports[`report > the markdown has versions, wrapper, argv and the run table (snapshot) 1`] = `
+"# Time baseline: pen.dev
 
-Status: **tidak lengkap** (target 3 run sukses per prompt).
+Status: **tidak lengkap** (target: 3 successful runs per prompt).
 
-## Ringkasan
+## Summary
 
-| Prompt | Sukses / percobaan | Waktu median (dtk) | Rentang waktu (dtk) | Biaya median | Rentang biaya |
+| Prompt | Successes / attempts | Median time (s) | Time range (s) | Median cost | Cost range |
 |---|---|---|---|---|---|
 | A | 3 / 3 | 100.0 | 90.0–120.0 | $1.00 | $0.90–$1.10 |
 | B | 2 / 3 | 65.0 | 60.0–70.0 | $0.55 | $0.50–$0.60 |
 
-## Versi dan protokol
+## Versions and protocol
 
-- Tanggal: 2026-11-17T12:30:00.000Z
-- Hash protokol (sha256 wrapper.txt + prompts.json + protocol.json): \`abc123\`
-- Model (pin \`--model\`): \`claude-opus-5-5\`; kunci \`modelUsage\`: \`claude-opus-5-5\`
+- Date: 2026-11-17T12:30:00.000Z
+- Protocol hash (sha256 wrapper.txt + prompts.json + protocol.json): \`abc123\`
+- Model (pin \`--model\`): \`claude-opus-5-5\`; \`modelUsage\` keys: \`claude-opus-5-5\`
 - Claude Code: 2.1.325
 - pen.dev desktop: 1.2.23
 - Effort: default
-- Env proses claude: \`ENABLE_TOOL_SEARCH=false\`; dibuang dari env pemanggil: \`CLAUDE_EFFORT\`
+- claude process env: \`ENABLE_TOOL_SEARCH=false\`; removed from the caller's env: \`CLAUDE_EFFORT\`
 
-### Argumen claude
+### claude arguments
 
 \`\`\`
 claude -p '<prompt>' --model claude-opus-5-5
 \`\`\`
 
-### Pembungkus (bench/protocol/wrapper.txt, kata per kata)
+### Wrapper (bench/protocol/wrapper.txt, word for word)
 
 \`\`\`
 Mode benchmark.
@@ -50,7 +50,7 @@ Prompt B
 
 ## Run
 
-| Run | Prompt | Status | Wall (dtk) | duration_ms | Biaya | Turns | Tool call | Frame | Transkrip | .pen / PNG |
+| Run | Prompt | Status | Wall (s) | duration_ms | Cost | Turns | Tool calls | Frames | Transcript | .pen / PNG |
 |---|---|---|---|---|---|---|---|---|---|---|
 | S-A1 | A | success | 90.0 | 89500 | $0.90 | 6 | 5 | 1440×4000 | 200 KB | \`bench/runs/pendev/S-A1/design.pen\`<br>\`bench/runs/pendev/S-A1/png/F1.png\` |
 | S-B1 | B | success | 60.0 | 59500 | $0.50 | 6 | 5 | 1440×4000 | 200 KB | \`bench/runs/pendev/S-B1/design.pen\`<br>\`bench/runs/pendev/S-B1/png/F1.png\` |
@@ -59,9 +59,9 @@ Prompt B
 | S-A3 | A | success | 100.0 | 99500 | $1.00 | 6 | 5 | 1440×4000 | 200 KB | \`bench/runs/pendev/S-A3/design.pen\`<br>\`bench/runs/pendev/S-A3/png/F1.png\` |
 | S-B3 | B | success | 70.0 | 69500 | $0.60 | 6 | 5 | 1440×4000 | 200 KB | \`bench/runs/pendev/S-B3/design.pen\`<br>\`bench/runs/pendev/S-B3/png/F1.png\` |
 
-### Diagnostik (bukan waktu gerbang)
+### Diagnostics (not gate time)
 
-| Run | spawn → event pertama (dtk) | tool_use pertama (dtk) | tool_result terakhir (dtk) |
+| Run | spawn → first event (s) | first tool_use (s) | last tool_result (s) |
 |---|---|---|---|
 | S-A1 | 1.5 | 4.0 | 87.0 |
 | S-B1 | 1.5 | 4.0 | 57.0 |
@@ -70,11 +70,11 @@ Prompt B
 | S-A3 | 1.5 | 4.0 | 97.0 |
 | S-B3 | 1.5 | 4.0 | 67.0 |
 
-## Run gagal / tidak dihitung
+## Failed / not counted runs
 
 - S-B2 (failed: no_result)
 
-## Catatan pengukuran
+## Measurement notes
 
 - AD-13
 "

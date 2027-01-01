@@ -1,7 +1,7 @@
-// Metrik dari transkrip `claude -p --output-format stream-json` yang setiap barisnya diberi cap waktu saat tiba.
-// Fungsi murni: tidak tahu apa pun tentang alat yang diuji. Waktu gerbang = AD-13 (wall_ms).
+// Metrics from a `claude -p --output-format stream-json` transcript whose lines are timestamped on arrival.
+// Pure functions: they know nothing about the tool under test. Gate time = AD-13 (wall_ms).
 
-/** Satu baris stdout: `t` = ms monotonic sejak spawn (performance.now()), `line` = teks tanpa `\n`. */
+/** One stdout line: `t` = monotonic ms since spawn (performance.now()), `line` = text without `\n`. */
 export type TimedLine = { t: number; line: string };
 
 export type InitInfo = {
@@ -17,11 +17,11 @@ export type RunStatus = 'success' | 'failed' | 'invalid';
 export type RunMetrics = {
   status: RunStatus;
   reason: string | undefined;
-  /** AD-13: t(baris result) − t(event pertama). Waktu gerbang. */
+  /** AD-13: t(result line) − t(first event). Gate time. */
   wallMs: number | undefined;
-  /** Diagnostik: spawn → event pertama. */
+  /** Diagnostic: spawn → first event. */
   spawnToFirstEventMs: number | undefined;
-  /** Diagnostik (golden-set §Prosedur 3): offset relatif event pertama. */
+  /** Diagnostic (golden set, Procedure 3): offset relative to the first event. */
   firstToolUseMs: number | undefined;
   lastToolResultMs: number | undefined;
   toolSpanMs: number | undefined;
@@ -41,11 +41,11 @@ export type RunMetrics = {
 };
 
 export type InitRules = {
-  /** Satu-satunya server MCP yang boleh ada (status `connected`). `null` = tanpa server MCP dan tanpa tool (juri). */
+  /** The only MCP server allowed (status `connected`). `null` = no MCP server and no tools (judge). */
   server: string | null;
-  /** Tool wajib di init (mis. `mcp__pencil__execute`). */
+  /** Tools that must be in init (e.g. `mcp__pencil__execute`). */
   requiredTools: string[];
-  /** cwd tidak boleh berada di bawah path ini. */
+  /** cwd must not be under this path. */
   forbiddenCwdRoot: string;
 };
 
@@ -59,26 +59,26 @@ export function parseInit(ev: any): InitInfo {
   };
 }
 
-/** Masalah pada event init; kosong = valid. */
+/** Problems in the init event; empty = valid. */
 export function validateInit(init: InitInfo | undefined, rules: InitRules): string[] {
-  if (!init) return ['event system/init tidak ada'];
+  if (!init) return ['there is no system/init event'];
   const out: string[] = [];
   const s = init.mcpServers;
   if (rules.server === null) {
-    if (s.length) out.push(`mcp_servers harus [], dapat [${s.map((x) => `${x.name} ${x.status}`).join(', ')}]`);
-    if (init.tools.length) out.push(`tools harus [], dapat [${init.tools.join(', ')}]`);
+    if (s.length) out.push(`mcp_servers must be [], got [${s.map((x) => `${x.name} ${x.status}`).join(', ')}]`);
+    if (init.tools.length) out.push(`tools must be [], got [${init.tools.join(', ')}]`);
   } else {
     if (s.length !== 1 || s[0]!.name !== rules.server || s[0]!.status !== 'connected') {
-      out.push(`mcp_servers harus tepat [${rules.server} connected], dapat [${s.map((x) => `${x.name} ${x.status}`).join(', ')}]`);
+      out.push(`mcp_servers must be exactly [${rules.server} connected], got [${s.map((x) => `${x.name} ${x.status}`).join(', ')}]`);
     }
     const prefix = `mcp__${rules.server}__`;
     const foreign = init.tools.filter((t) => !t.startsWith(prefix));
-    if (foreign.length) out.push(`tool di luar ${prefix}*: ${foreign.join(', ')}`);
+    if (foreign.length) out.push(`tools outside ${prefix}*: ${foreign.join(', ')}`);
   }
-  for (const t of rules.requiredTools) if (!init.tools.includes(t)) out.push(`tool wajib tidak ada di init: ${t}`);
+  for (const t of rules.requiredTools) if (!init.tools.includes(t)) out.push(`required tool missing from init: ${t}`);
   const root = rules.forbiddenCwdRoot.replace(/\/+$/, '');
-  if (!init.cwd) out.push('cwd tidak ada di init');
-  else if (init.cwd === root || init.cwd.startsWith(`${root}/`)) out.push(`cwd ${init.cwd} berada di bawah ${root}`);
+  if (!init.cwd) out.push('no cwd in init');
+  else if (init.cwd === root || init.cwd.startsWith(`${root}/`)) out.push(`cwd ${init.cwd} is under ${root}`);
   return out;
 }
 

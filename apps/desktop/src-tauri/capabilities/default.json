@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "Layar mulai lokal (ui/index.html): status/restart lakard dan kontrol jendela strip judulnya. Viewer dari lakard (http://127.0.0.1) hanya mendapat izin lewat viewer-window.json.",
+  "description": "Local start screen (ui/index.html): lakard status/restart and the window controls in its title strip. The viewer served by lakard (http://127.0.0.1) only gets permissions through viewer-window.json.",
   "windows": ["main"],
   "permissions": [
     "core:default",

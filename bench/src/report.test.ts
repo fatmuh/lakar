@@ -57,7 +57,7 @@ const report: BaselineReport = {
 };
 
 describe('report', () => {
-  it('median dan rentang per prompt; run gagal tidak masuk median', () => {
+  it('median and range per prompt; failed runs are not part of the median', () => {
     const [a, b] = summarizeRuns(runs, ['A', 'B']);
     expect(a!.wallMs).toEqual({ n: 3, median: 100000, min: 90000, max: 120000 });
     expect(a!.costUsd.median).toBe(1.0);
@@ -66,7 +66,7 @@ describe('report', () => {
     expect(b!.failed).toEqual(['S-B2 (failed: no_result)']);
   });
 
-  it('markdown memuat versi, pembungkus, argv, tabel run (snapshot)', () => {
+  it('the markdown has versions, wrapper, argv and the run table (snapshot)', () => {
     const md = renderMarkdown(report);
     expect(md).toContain('Status: **tidak lengkap**');
     expect(md).toContain('| A | 3 / 3 | 100.0 | 90.0–120.0 | $1.00 | $0.90–$1.10 |');
@@ -74,7 +74,7 @@ describe('report', () => {
     expect(md).toMatchSnapshot();
   });
 
-  it('run dengan png_scale_mismatch dicatat di md', () => {
+  it('a run with png_scale_mismatch is listed in the md', () => {
     const md = renderMarkdown({ ...report, runs: [{ ...runs[0]!, pngScaleMismatch: true }] });
     expect(md).toMatch(/\| S-A1 \| A \| success png_scale_mismatch \|/);
   });
