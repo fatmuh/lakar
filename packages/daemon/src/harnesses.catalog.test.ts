@@ -154,7 +154,7 @@ describe('JSONC: comments and other keys intact', () => {
     expect((await t.act('zed', 'install')).json().data.state).toBe('installed');
     const now = await readFile(file, 'utf8');
     expect(now).toContain('// Zed settings');
-    expect(now).toContain('// tema');
+    expect(now).toContain('// theme');
     expect(now.startsWith('// Zed settings\n{\n  // theme\n  "theme": "One Dark",\n  "context_servers": {\n    "other": { "command": "x" },\n    "lakar": {')).toBe(true);
     expect(parseJsonc(now)).toEqual({ theme: 'One Dark', context_servers: { lain: { command: 'x' }, lakar: { source: 'custom', ...MCP } } });
     expect(await readFile(`${file}.bak`, 'utf8')).toBe(old);

@@ -96,7 +96,7 @@ describe('undo/redo agen', () => {
       // steps: two steps = two revs; asking for more than exist → NOT_FOUND without changes.
       const many = await t.step('undo', s, { steps: 3 });
       expect(many.statusCode).toBe(404);
-      expect(many.json().error.message).toContain('hanya 2 langkah');
+      expect(many.json().error.message).toContain('only 2 undo steps');
       const two = await t.step('undo', s, { steps: 2 });
       expect(two.json().data).toMatchObject({ rev: r2 + 4, undone: [{ rev: r2 + 3 }, { rev: r2 + 4 }], available: { undo: 0, redo: 2 } });
       expect(await t.boards('doc')).toEqual(['Mobile']);
@@ -119,9 +119,9 @@ describe('undo/redo agen', () => {
       const r = await t.step('undo', s);
       expect(r.statusCode).toBe(409);
       expect(r.json().error).toMatchObject({ code: 'CONFLICT', retryable: false });
-      expect(r.json().error.message).toContain('pengguna (aplikasi Lakar)');
+      expect(r.json().error.message).toContain('the user (Lakar app)');
       expect(r.json().error.message).toContain(`rev ${edit.rev}, "Edited in app"`);
-      expect(r.json().error.hint).toContain('perbaiki maju lewat execute');
+      expect(r.json().error.hint).toContain('fix forward with execute');
       expect(await t.doc('user')).toEqual(before);
       // CONFLICT drops the session stack for that document (review 31-1): even after the user undoes their own edit
       // the old steps do not come back → an honest NOT_FOUND, not a repeated CONFLICT.
@@ -136,7 +136,7 @@ describe('undo/redo agen', () => {
       await t.userEdit('user', 'Again');
       const redo = await t.step('redo', s2);
       expect(redo.statusCode).toBe(409);
-      expect(redo.json().error.message).toContain('redo ditolak');
+      expect(redo.json().error.message).toContain('redo rejected');
     } finally {
       await t.app.close();
     }
@@ -169,7 +169,7 @@ describe('undo/redo agen', () => {
       await t.execute(b);
       const r = await t.step('undo', a);
       expect(r.statusCode).toBe(409);
-      expect(r.json().error.message).toContain('agen lain (codex-mcp-client)');
+      expect(r.json().error.message).toContain('another agent (codex-mcp-client)');
       const ub = await t.step('undo', b);
       expect(ub.statusCode).toBe(200);
       expect(await t.boards('two')).toEqual(['Mobile', 'Extra 1']);
@@ -191,12 +191,12 @@ describe('undo/redo agen', () => {
       await t.execute(s);
       const redo = await t.step('redo', s);
       expect(redo.statusCode).toBe(404);
-      expect(redo.json().error.hint).toContain('execute/paste baru mengosongkan redo');
+      expect(redo.json().error.hint).toContain('a new execute/paste empties redo');
 
       await t.open(s, 'other');
       const none = await t.step('undo', s);
       expect(none.statusCode).toBe(404);
-      expect(none.json().error.message).toContain('dokumen other');
+      expect(none.json().error.message).toContain('document other');
       await t.open(s, 'one');
       expect((await t.step('undo', s)).statusCode).toBe(200);
       expect(await t.boards('one')).toEqual(['Mobile']);
@@ -241,7 +241,7 @@ describe('undo/redo agen', () => {
       const s2 = await again.session('restart');
       const r = await again.step('undo', s2);
       expect(r.statusCode).toBe(404);
-      expect(r.json().error.hint).toContain('sejak daemon berjalan');
+      expect(r.json().error.hint).toContain('since the daemon started');
       expect(await again.boards('restart')).toEqual(['Mobile', 'Extra 1']);
     } finally {
       await again.app.close();
