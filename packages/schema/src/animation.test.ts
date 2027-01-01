@@ -88,15 +88,15 @@ describe('skema v17: keyframes bertipe', () => {
     ['easing bebas', { presetId: 'fade', easing: 'cubic-bezier(0,0,1,1)' }],
     ['cubic x di luar rentang', { presetId: 'fade', easing: { cubicBezier: [-0.1, 0, 1, 1] } }],
     ['steps terlalu besar', { presetId: 'fade', easing: { steps: 1001 } }],
-    ['trigger salah', { presetId: 'fade', trigger: 'scroll' }],
+    ['trigger salah', { presetId: 'fade', trigger: 'focus' }],
   ])('%s → invalid', (_label, value) => {
     expect(LayerAnimation.safeParse(value).success).toBe(false);
   });
 
-  it('maksimum 8 animasi per layer dan 128 definisi per dokumen', () => {
-    const nine = Array.from({ length: 9 }, () => ({ presetId: 'fade' }));
-    expect(LakarDocument.safeParse(docWith({ type: 'rect', id: 'Rrrrrrr1', name: 'R', animations: nine })).success).toBe(false);
-    const many = Object.fromEntries(Array.from({ length: 129 }, (_, i) => [`kf-${i}`, { steps: validSteps }]));
+  it('maksimum 16 animasi per layer dan 512 definisi per dokumen', () => {
+    const over = Array.from({ length: 17 }, () => ({ presetId: 'fade' }));
+    expect(LakarDocument.safeParse(docWith({ type: 'rect', id: 'Rrrrrrr1', name: 'R', animations: over })).success).toBe(false);
+    const many = Object.fromEntries(Array.from({ length: 513 }, (_, i) => [`kf-${i}`, { steps: validSteps }]));
     expect(LakarDocument.safeParse(docWith({ type: 'rect', id: 'Rrrrrrr1', name: 'R' }, many)).success).toBe(false);
   });
 

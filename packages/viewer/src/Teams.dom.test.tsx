@@ -193,7 +193,7 @@ describe('joining a team', () => {
   });
   it('the app reopens an invite kept before sign-in', async () => {
     const d = daemon();
-    d.on('GET', '/status', () => ({ version: '0', schemaVersion: 25, port: 7466, cloud: true }));
+    d.on('GET', '/status', () => ({ version: '0', schemaVersion: 26, port: 7466, cloud: true }));
     d.on('GET', '/viewer/auth/status', () => ({ signedIn: true, configured: true, user: { id: 'u1', email: 'ana@example.com' } }));
     d.on('POST', '/viewer/team-invites/preview', () => ({ team: { id: 't1', name: 'Acme' }, role: 'viewer', members: 1, joined: false }));
     keepPendingInvite({ server: 'wss://sync.lakar.dev', token: teamInviteToken('abc'), name: 'Acme' });

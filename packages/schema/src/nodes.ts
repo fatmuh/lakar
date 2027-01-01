@@ -56,7 +56,12 @@ import { NODE_ADDRESS_PATTERN } from './selection.js';
 // elemennya berada; dokumen v23 dimigrasi identitas (`@lakar/core` MIGRATIONS[23]).
 // v25 (spec-custom-icons) menambah `icons` opsional di dokumen (ikon milik pengguna) dan `lib: 'custom'` pada node icon;
 // dokumen v24 dimigrasi identitas (`@lakar/core` MIGRATIONS[24]).
-export const SCHEMA_VERSION = 25 as const;
+// v26 (spec-import-exact) menambah yang dibutuhkan halaman web nyata: `fonts` dokumen (font situs/unggahan), `filters`,
+// `backdropFilters`, `clipPath`, `mask`, `transform` pada node anak, `placement`/`repeating`/`space` pada fill, `style` pada
+// stroke, `fills`/`wrapStyle`/`maxLines`/`features`/`variations`/`textStroke` pada teks, latar per rentang teks, dan animasi
+// bertipe yang lebih lengkap (animation.ts); bobot font boleh angka bulat apa pun. Dokumen v25 dimigrasi identitas
+// (`@lakar/core` MIGRATIONS[25]).
+export const SCHEMA_VERSION = 26 as const;
 
 // ---------------------------------------------------------------------------
 // Primitif
@@ -110,12 +115,11 @@ export const TokenModes = z
   .min(1)
   .refine((m) => new Set(m).size === m.length, 'tokenModes tidak boleh berisi nama ganda');
 
-const Weight = z
-  .number()
-  .int()
-  .min(100)
-  .max(900)
-  .refine((w) => w % 100 === 0, 'weight harus kelipatan 100 (100â€“900)');
+/** v26: bilangan bulat apa pun 1–1000 (font variabel memakai mis. 510); sebelumnya kelipatan 100. */
+const Weight = z.number().int().min(1).max(1000);
+
+/** Bobot token tetap kelipatan 100 (inferensi tipe token bergantung padanya). */
+const TokenWeight = Weight.refine((w) => w >= 100 && w <= 900 && w % 100 === 0, 'weight harus kelipatan 100 (100–900)');
 
 const FontFamily = z.string().min(1);
 
@@ -127,7 +131,7 @@ export const TOKEN_VALUE_SCHEMAS = {
   container: Size,
   breakpoint: Size,
   fontFamily: FontFamily,
-  fontWeight: Weight,
+  fontWeight: TokenWeight,
   fontSize: Size,
   lineHeight: Positive,
   letterSpacing: Px,
@@ -206,7 +210,8 @@ export const CATALOG_HINT = `type harus salah satu katalog v1: ${NODE_TYPES.join
 // Properti visual bersama
 // ---------------------------------------------------------------------------
 
-export const ColorStop = z.object({ offset: Unit, color: Color }).strict();
+/** `offset` boleh di luar 0–1 (v26): gradien CSS boleh mulai atau berakhir di luar kotak. */
+export const ColorStop = z.object({ offset: z.number().finite().min(-100).max(100), color: Color }).strict();
 const Stops = z.array(ColorStop).min(2);
 
 /** Batas fill efek (story 22). */
@@ -235,12 +240,55 @@ const MeshFill = z
     if (f.points && f.points.length !== n) ctx.addIssue({ code: 'custom', path: ['points'], message: `mesh: points harus ${n} titik [x,y] (columns Ã— rows), bukan ${f.points.length}` });
   });
 
+/** Panjang relatif kotak node (v26): angka = px, `{pct}` = pecahan kotak (0.5 = 50%). */
+export const BoxLength = z.union([Px, z.object({ pct: Px }).strict()]);
+export type BoxLength = z.infer<typeof BoxLength>;
+const BoxPoint = z.tuple([BoxLength, BoxLength]);
+
+/**
+ * Ukuran, posisi, dan pengulangan lapisan fill (v26; CSS background-size/-position/-repeat). `size` menimpa ukuran dari
+ * `fit`; `'auto'` = ukuran asli gambar. `position` memakai semantik CSS: `{pct}` menyejajarkan titik itu pada gambar dan
+ * kotak. Default: `fit` untuk gambar; seluruh kotak tanpa pengulangan untuk gradien.
+ */
+export const FillPlacement = z
+  .object({
+    size: z.tuple([z.union([BoxLength, z.literal('auto')]), z.union([BoxLength, z.literal('auto')])]).optional(),
+    position: BoxPoint.optional(),
+    repeat: z.enum(['both', 'x', 'y', 'none']).optional(),
+  })
+  .strict();
+export type FillPlacement = z.infer<typeof FillPlacement>;
+
+/** Ruang warna interpolasi gradien (v26); tanpa nilai = sRGB. */
+export const GRADIENT_SPACES = ['oklab', 'oklch', 'srgb-linear'] as const;
+const gradientShape = {
+  stops: Stops,
+  placement: FillPlacement.optional(),
+  /** `repeating-*-gradient()`. */
+  repeating: z.boolean().optional(),
+  space: z.enum(GRADIENT_SPACES).optional(),
+};
+/** Titik pusat gradien relatif kotak; boleh di luar kotak (v26). */
+const GradientCenter = z.tuple([Px, Px]);
+const LinearFill = z.object({ type: z.literal('linear'), angle: Px, ...gradientShape }).strict();
+/** `radius`: pecahan kotak; tuple = [pecahan lebar, pecahan tinggi] (v26). */
+const RadialFill = z.object({ type: z.literal('radial'), center: GradientCenter.optional(), radius: z.union([Positive, z.tuple([Positive, Positive])]).optional(), ...gradientShape }).strict();
+/** Gradien sudut (conic): angle derajat (0 = atas, searah jarum jam), center relatif kotak. */
+const ConicFill = z.object({ type: z.literal('conic'), angle: Px.optional(), center: GradientCenter.optional(), ...gradientShape }).strict();
+const ImageFill = z
+  .object({
+    type: z.literal('image'),
+    assetId: z.string().regex(ASSET_ID_PATTERN, 'assetId: hash sha256 hex 64 karakter'),
+    fit: z.enum(['cover', 'contain', 'fill', 'tile']),
+    placement: FillPlacement.optional(),
+  })
+  .strict();
+
 export const Fill = z.discriminatedUnion('type', [
   z.object({ type: z.literal('solid'), color: Color }).strict(),
-  z.object({ type: z.literal('linear'), angle: Px, stops: Stops }).strict(),
-  z.object({ type: z.literal('radial'), center: z.tuple([Unit, Unit]).optional(), radius: Positive.optional(), stops: Stops }).strict(),
-  /** Gradien sudut (conic): angle derajat (0 = atas, searah jarum jam), center relatif kotak. */
-  z.object({ type: z.literal('conic'), angle: Px.optional(), center: z.tuple([Unit, Unit]).optional(), stops: Stops }).strict(),
+  LinearFill,
+  RadialFill,
+  ConicFill,
   /** Grain/noise ber-seed: ubin feTurbulence deterministik, dicampur ke lapisan di bawahnya dengan `blend`. */
   z
     .object({
@@ -253,13 +301,7 @@ export const Fill = z.discriminatedUnion('type', [
     })
     .strict(),
   MeshFill,
-  z
-    .object({
-      type: z.literal('image'),
-      assetId: z.string().regex(ASSET_ID_PATTERN, 'assetId: hash sha256 hex 64 karakter'),
-      fit: z.enum(['cover', 'contain', 'fill', 'tile']),
-    })
-    .strict(),
+  ImageFill,
 ]);
 export type Fill = z.infer<typeof Fill>;
 
@@ -273,6 +315,8 @@ export const Stroke = z
       .min(1)
       .refine((s) => new Set(s).size === s.length, 'sides tidak boleh berulang')
       .optional(),
+    /** v26: garis putus-putus kotak (CSS border-style); tanpa nilai = solid. Path memakai `strokeDasharray`. */
+    style: z.enum(['solid', 'dashed', 'dotted']).optional(),
   })
   .strict();
 export type Stroke = z.infer<typeof Stroke>;
@@ -292,12 +336,64 @@ export const Shadow = z
   .strict();
 export type Shadow = z.infer<typeof Shadow>;
 
+// ---------------------------------------------------------------------------
+// Efek CSS bertipe (v26, spec-import-exact): filter, potongan, mask, dan transform sebagai nilai terstruktur (AD-1).
+// ---------------------------------------------------------------------------
+
+export const FILTERS_MAX = 8;
+export const FILTER_AMOUNTS = ['brightness', 'contrast', 'saturate', 'grayscale', 'sepia', 'invert', 'opacity'] as const;
+/** Satu fungsi filter, diterapkan berurutan sesudah `blur` node. Jumlah: 1 = tanpa perubahan (grayscale/sepia/invert: 0). */
+export const FilterEffect = z.union([
+  z.object({ type: z.enum(FILTER_AMOUNTS), value: z.number().finite().min(0).max(100) }).strict(),
+  z.object({ type: z.literal('hueRotate'), value: Px }).strict(),
+  z.object({ type: z.literal('blur'), value: Size }).strict(),
+  z.object({ type: z.literal('dropShadow'), x: Px, y: Px, blur: Size, color: Color }).strict(),
+]);
+export type FilterEffect = z.infer<typeof FilterEffect>;
+const Filters = z.array(FilterEffect).max(FILTERS_MAX);
+
+export const CLIP_POINTS_MAX = 400;
+export const CLIP_PATH_MAX = 20_000;
+/** Bentuk potongan node (CSS clip-path); berbeda dari `clip`, yang memotong isi di tepi frame. */
+export const ClipPath = z.discriminatedUnion('type', [
+  z.object({ type: z.literal('inset'), top: BoxLength, right: BoxLength, bottom: BoxLength, left: BoxLength, radius: z.union([Size, z.tuple([Size, Size, Size, Size])]).optional() }).strict(),
+  z.object({ type: z.literal('ellipse'), radius: BoxPoint, center: BoxPoint.optional() }).strict(),
+  z.object({ type: z.literal('polygon'), points: z.array(BoxPoint).min(3).max(CLIP_POINTS_MAX), rule: z.enum(['nonzero', 'evenodd']).optional() }).strict(),
+  /** `d` dalam px dari kiri-atas node. */
+  z.object({ type: z.literal('path'), d: z.string().min(1).max(CLIP_PATH_MAX).regex(/^[MmLlHhVvCcSsQqTtAaZz0-9eE+\-.,\s]+$/, 'd harus data path SVG'), rule: z.enum(['nonzero', 'evenodd']).optional() }).strict(),
+]);
+export type ClipPath = z.infer<typeof ClipPath>;
+
+export const MASK_LAYERS_MAX = 8;
+/** Mask alfa (CSS mask): bagian tembus pandang pada lapisan menyembunyikan node. */
+export const Mask = z
+  .object({
+    layers: z.array(z.discriminatedUnion('type', [LinearFill, RadialFill, ConicFill, ImageFill])).min(1).max(MASK_LAYERS_MAX),
+    composite: z.enum(['add', 'intersect', 'subtract', 'exclude']).optional(),
+  })
+  .strict();
+export type Mask = z.infer<typeof Mask>;
+
+const Matrix2d = z.tuple([Px, Px, Px, Px, Px, Px]);
+const Matrix3d = z.tuple([Px, Px, Px, Px, Px, Px, Px, Px, Px, Px, Px, Px, Px, Px, Px, Px]);
+/** Urutan CSS `matrix(a,b,c,d,e,f)` atau `matrix3d()` (perspektif termasuk di dalamnya). */
+export const TransformMatrix = z.union([Matrix2d, Matrix3d]);
+/** Transform tampilan (v26): skala, miring, atau proyeksi 3D; ukuran dan posisi layout tidak berubah. Diterapkan sesudah rotasi/cermin. */
+export const Transform = z.object({ matrix: TransformMatrix, /** Default tengah kotak. */ origin: BoxPoint.optional() }).strict();
+export type Transform = z.infer<typeof Transform>;
+
 /** Efek: dimiliki semua node anak (termasuk text dan icon). */
 const effectShape = {
   opacity: Unit.optional(),
   blend: Blend.optional(),
   blur: Size.optional(),
   backdropBlur: Size.optional(),
+  /** v26: filter CSS bertipe, sesudah `blur`; `backdropFilters` sesudah `backdropBlur`. */
+  filters: Filters.optional(),
+  backdropFilters: Filters.optional(),
+  clipPath: ClipPath.optional(),
+  mask: Mask.optional(),
+  transform: Transform.optional(),
   rotation: Px.optional(),
   shadows: z.array(Shadow).optional(),
   /** Cermin horizontal/vertikal (paritas Figma ⇧H/⇧V, v20): `scale(-1,1)`/`scale(1,-1)` sesudah rotasi. */
@@ -681,6 +777,14 @@ export const TextRunStyle = z
     letterSpacing: tok(Px).optional(),
     color: Color.optional(),
     decoration: TextDecoration.optional(),
+    /** v26: cat huruf (gradien/gambar) untuk rentang ini; menimpa `color`. */
+    fills: z.array(Fill).max(8).optional(),
+    /** v26: latar di belakang rentang, mengikuti tiap baris; `backgroundPadding` = [vertikal, horizontal] px. */
+    background: Color.optional(),
+    backgroundPadding: z.tuple([Size, Size]).optional(),
+    backgroundRadius: Size.optional(),
+    /** v26: geser garis dasar px, positif = ke atas (superskrip). */
+    baselineShift: Px.optional(),
   })
   .strict();
 export type TextRunStyle = z.infer<typeof TextRunStyle>;
@@ -699,6 +803,10 @@ export const TextRun = z
   })
   .strict();
 export type TextRun = z.infer<typeof TextRun>;
+
+/** Tag OpenType 4 karakter (`ss01`, `liga`) atau sumbu font variabel (`opsz`). */
+const FontTag = z.string().regex(/^[\x21-\x7e]{4}$/, 'tag font harus 4 karakter, mis. "ss01"');
+const fontSettings = <S extends z.ZodType>(value: S) => z.record(FontTag, value).refine((r) => Object.keys(r).length <= 32, 'maks 32 setelan font');
 
 const textShape = {
   type: z.literal('text'),
@@ -720,6 +828,17 @@ const textShape = {
   decoration: TextDecoration.optional(),
   /** v15: gaya per rentang karakter di atas gaya node (rich text). Patch `content` tanpa `runs` meresetnya. */
   runs: z.array(TextRun).optional(),
+  /** v26: cat huruf (gradien/gambar) untuk seluruh teks; menimpa `color`. */
+  fills: z.array(Fill).max(8).optional(),
+  /** v26: garis tepi huruf (CSS -webkit-text-stroke, di tengah tepi). */
+  textStroke: z.object({ color: Color, width: Size }).strict().optional(),
+  /** v26: cara membagi baris (CSS text-wrap). */
+  wrapStyle: z.enum(['balance', 'pretty']).optional(),
+  /** v26: jumlah baris maksimum; sisanya dipotong dengan elipsis. */
+  maxLines: z.number().int().min(1).max(1000).optional(),
+  /** v26: fitur OpenType (`{ss01: 1}`) dan sumbu font variabel selain bobot (`{opsz: 32}`). */
+  features: fontSettings(z.number().int().min(0).max(99)).optional(),
+  variations: fontSettings(Px).optional(),
   ...sizingShape,
   ...effectShape,
 };
@@ -1177,6 +1296,52 @@ export const CustomIcon = z
 export type CustomIcon = z.infer<typeof CustomIcon>;
 export const CustomIcons = z.record(CustomIconName, CustomIcon).refine((r) => Object.keys(r).length <= CUSTOM_ICONS_MAX, `maks ${CUSTOM_ICONS_MAX} ikon per dokumen`);
 
+// ---------------------------------------------------------------------------
+// Font dokumen (v26, spec-import-exact)
+// ---------------------------------------------------------------------------
+
+export const DOCUMENT_FONTS_MAX = 64;
+export const DOCUMENT_FONT_FACES_MAX = 128;
+export const DOCUMENT_FONT_NAME_MAX = 120;
+export const FONT_FORMATS = ['woff2', 'woff', 'truetype', 'opentype'] as const;
+const MetricOverride = z.number().finite().min(0).max(10);
+
+/** Satu berkas font dokumen: byte di store aset (`assetId` = sha256). `weight` tuple = rentang font variabel. */
+export const DocumentFontFace = z
+  .object({
+    assetId: z.string().regex(ASSET_ID_PATTERN, 'assetId: hash sha256 hex 64 karakter'),
+    format: z.enum(FONT_FORMATS),
+    weight: z.union([Weight, z.tuple([Weight, Weight])]),
+    style: z.enum(['normal', 'italic']),
+    unicodeRange: z.string().max(8000).regex(/^U\+[0-9A-Fa-f?]+(?:-[0-9A-Fa-f]+)?(?:,\s*U\+[0-9A-Fa-f?]+(?:-[0-9A-Fa-f]+)?)*$/i, 'unicodeRange harus daftar U+…').optional(),
+    /** Penimpaan metrik @font-face sebagai pecahan (1 = 100%). */
+    ascentOverride: MetricOverride.optional(),
+    descentOverride: MetricOverride.optional(),
+    lineGapOverride: MetricOverride.optional(),
+    sizeAdjust: MetricOverride.optional(),
+  })
+  .strict();
+export type DocumentFontFace = z.infer<typeof DocumentFontFace>;
+
+/**
+ * Keluarga font milik dokumen; menang atas font terdaftar bernama sama. `license: 'check'` = izin pakainya belum
+ * dipastikan (font situs berbayar atau tanpa keterangan lisensi), `'open'` = berkasnya menyatakan lisensi terbuka.
+ */
+export const DocumentFont = z
+  .object({
+    faces: z.array(DocumentFontFace).min(1).max(DOCUMENT_FONT_FACES_MAX),
+    license: z.enum(['open', 'check']),
+    licenseNote: z.string().max(300).optional(),
+    /** Host asal font, mis. `example.com`. */
+    source: z.string().max(253).optional(),
+  })
+  .strict();
+export type DocumentFont = z.infer<typeof DocumentFont>;
+export const DocumentFonts = z
+  .record(z.string().trim().min(1).max(DOCUMENT_FONT_NAME_MAX).regex(/^[^"\\<>{};]+$/, 'nama font tidak boleh berisi " \\ < > { } ;'), DocumentFont)
+  .refine((r) => Object.keys(r).length <= DOCUMENT_FONTS_MAX, `maks ${DOCUMENT_FONTS_MAX} keluarga font per dokumen`);
+export type DocumentFonts = z.infer<typeof DocumentFonts>;
+
 const documentShape = {
   schemaVersion: z.literal(SCHEMA_VERSION),
   id: Id,
@@ -1195,6 +1360,8 @@ const documentShape = {
   codePrototypes: z.array(CodePrototype).max(CODE_PROTOTYPES_MAX).optional(),
   /** Ikon milik dokumen (v25), dipakai node icon `lib: 'custom'`. */
   icons: CustomIcons.optional(),
+  /** Font milik dokumen (v26), kunci = nama keluarga. */
+  fonts: DocumentFonts.optional(),
 };
 
 export const LakarDocument = z

@@ -15,8 +15,8 @@ const codeOf = (input: unknown) => {
 const mesh6 = ['#0B1020', '#123B2A', '#0B1020', '#22C55E', '#0EA5E9', '#0B1020'];
 
 describe('skema v2: fill efek', () => {
-  it('SCHEMA_VERSION 25 (v2 dimigrasi lewat @lakar/core)', () => {
-    expect(SCHEMA_VERSION).toBe(25);
+  it('SCHEMA_VERSION 26 (v2 dimigrasi lewat @lakar/core)', () => {
+    expect(SCHEMA_VERSION).toBe(26);
   });
 
   it.each([
@@ -35,7 +35,7 @@ describe('skema v2: fill efek', () => {
 
   it.each([
     ['conic 1 stop', { type: 'conic', stops: stops.slice(0, 1) }],
-    ['conic center di luar 0..1', { type: 'conic', center: [1.5, 0], stops }],
+    ['conic center satu angka', { type: 'conic', center: [0.5], stops }],
     ['conic kunci asing', { type: 'conic', stops, radius: 1 }],
     ['noise opacity > 1', { type: 'noise', opacity: 1.2 }],
     ['noise opacity < 0', { type: 'noise', opacity: -0.1 }],

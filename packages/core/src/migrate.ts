@@ -104,6 +104,8 @@ export const MIGRATIONS: MigrationRegistry = Object.freeze({
   23: (d: RawDocument): RawDocument => ({ ...d, schemaVersion: 24 }),
   // 24 → 25 (spec-custom-icons): v25 hanya menambah `icons?` dan `lib: 'custom'`; dokumen v24 valid apa adanya.
   24: (d: RawDocument): RawDocument => ({ ...d, schemaVersion: 25 }),
+  // 25 → 26 (spec-import-exact): v26 hanya menambah field opsional dan melonggarkan batas; dokumen v25 valid apa adanya.
+  25: (d: RawDocument): RawDocument => ({ ...d, schemaVersion: 26 }),
 });
 
 export type MigrateOptions = { migrations?: MigrationRegistry; target?: number };
