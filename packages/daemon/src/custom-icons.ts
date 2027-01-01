@@ -60,7 +60,7 @@ export const AddIconsBody = z
   })
   .strict();
 export type AddIconsBody = z.infer<typeof AddIconsBody>;
-export const ADD_ICONS_HINT = "kirim {icons:[{name?, svg}], replace?}, mis. {icons:[{name:'logo-coffee', svg:'<svg viewBox=…>…</svg>'}]}";
+export const ADD_ICONS_HINT = "send {icons:[{name?, svg}], replace?}, e.g. {icons:[{name:'logo-coffee', svg:'<svg viewBox=…>…</svg>'}]}";
 
 export type AddedIcon = { lib: typeof CUSTOM_ICON_LIB; icon: string; replaced: boolean; recolorable: boolean; dropped?: PasteDropped[] };
 
