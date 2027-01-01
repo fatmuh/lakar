@@ -113,7 +113,10 @@ export function readDeclared(a: Animation, lost: (css: string) => void): Declare
   const probe = new Animation(copy, document.timeline);
   const looks: Values[] = [];
   let size: Size = { w: 0, h: 0 };
+  // A keyframe that is left out is the element's own look, which this animation must not hide while it is read.
+  const aside = !(a instanceof CSSTransition);
   try {
+    if (aside) a.effect = null;
     probe.pause();
     for (const t of times) {
       probe.currentTime = t * 1000;
@@ -123,6 +126,7 @@ export function readDeclared(a: Animation, lost: (css: string) => void): Declare
     }
   } finally {
     probe.cancel();
+    if (aside) a.effect = effect;
   }
   const name = a instanceof CSSAnimation ? a.animationName : a instanceof CSSTransition ? a.transitionProperty : a.id || [...all][0]!;
   const steady = copied && !unknown;

@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
+import { gunzipSync } from 'node:zlib';
 import { importCapture } from '../../packages/daemon/dist/paste/capture.js';
 import { ISOLATED_BROWSER_ARGS, capturePage } from '../../packages/daemon/dist/paste/page-capture.js';
 import { CHROMIUM_ARGS } from '../../packages/render/dist/index.js';
@@ -53,10 +54,11 @@ export async function documentOf(imported, node = imported.node) {
 const KIND = { load: ['load'], stop: ['inView'], back: ['scroll'], hover: ['hover'], pointer: ['pointer'] };
 
 /**
- * Worst and mean distance between page and board per kind of motion. Distances are of the movement (how far each has come
+ * Worst and mean distance between page and board per kind of motion. Elements whose motion is only
+ * approximated are counted apart (`load~`). Distances are of the movement (how far each has come
  * from its place at rest), so a layout that is a pixel off does not count twice.
  */
-export async function compareMotion(browser, { imported, truth }, player, { width = 1440, height = 900, limit = 400 } = {}) {
+export async function compareMotion(browser, { payload, imported, truth }, player, { width = 1440, height = 900, limit = 400 } = {}) {
   const doc = await documentOf(imported);
   const boardId = doc.pages[0].children[0].id;
   const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 1 });
@@ -141,16 +143,22 @@ export async function compareMotion(browser, { imported, truth }, player, { widt
   await page.evaluate(() => { window.opening = check.timed().filter((a) => a.playState === 'running'); });
 
   const kinds = {};
+  // Elements with motion that could only be approximated are counted apart, as `kind~`.
+  const data = JSON.parse(gunzipSync(Buffer.from(payload, 'base64')).toString('utf8'));
+  const rough = new Set(data.recording.animations.filter((a) => a.how === 'rough').map((a) => a.ref));
   const missed = new Map();
-  const note = (kind, s, got) => {
-    const [a, b] = [rest.get(s.ref), home.get(s.ref)];
+  const note = (kind, s, got, was) => {
+    const [a, b] = [rest.get(s.ref), was ?? home.get(s.ref)];
     if (!a || !b || !got) return;
+    // While the page is still finding its height, places say nothing about motion.
+    if (kind === 'load' && Math.abs(s.tall - a.tall) > 3) return;
+    const own = rough.has(s.ref) ? `${kind}~` : kind;
     const site = [s.x - a.x, s.top - a.top, s.x + s.w - a.x - a.w, s.top + s.h - a.top - a.h];
     const board = [0, 1, 2, 3].map((i) => got[i] - b[i]);
     const px = Math.max(...site.map((v, i) => Math.abs(v - board[i])));
     // What is invisible in both is in no wrong place.
     const seen = Math.max(s.o, got[4]) > 0.02;
-    const k = (kinds[kind] ??= { samples: 0, layers: new Set(), px: 0, opacity: 0, maxPx: 0, maxOpacity: 0, over: 0, worst: [] });
+    const k = (kinds[own] ??= { samples: 0, layers: new Set(), px: 0, opacity: 0, maxPx: 0, maxOpacity: 0, over: 0, worst: [] });
     const o = Math.abs(s.o - got[4]);
     k.samples++;
     k.layers.add(s.ref);
@@ -215,11 +223,15 @@ export async function compareMotion(browser, { imported, truth }, player, { widt
     const id = ids.get(on)?.[0];
     const c = id && (await center(id));
     if (!c || !c.top) continue;
+    // Pinned parts have moved with the page: only the change under the pointer counts.
+    await page.mouse.move(0, 0);
+    await settle();
+    const was = await read(list.slice(0, limit).map((s) => s.ref));
     await page.mouse.move(c.x + c.w / 2, c.y + c.h / 2);
     await settle();
     const got = await read(list.slice(0, limit).map((s) => s.ref));
     // The pointer stays over one thing: what sits on top of it reacts as well, so only its own parts are compared.
-    list.slice(0, limit).forEach((s, i) => note('hover', s, got[i]));
+    list.slice(0, limit).forEach((s, i) => note('hover', s, got[i], was[i]));
   }
   await page.mouse.move(0, 0);
   for (const [, list] of pick([...group('pointer', (s) => `${s.on ?? ''} ${s.at} ${s.t}`)], 60)) {

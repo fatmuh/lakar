@@ -6,7 +6,7 @@
 // The recorder lives in another JavaScript world and shares only the DOM, so both talk through events on `document`.
 // Written as text, like the snapshot script: it runs in pages, not in this package.
 
-/** Event from the recorder; `detail` is a command: `hold`, `free`, `tick <ms>` or `mark`. */
+/** Event from the recorder; `detail` is a command: `hold`, `free`, `tick <ms>`, `mark`, `wake` (the pointer moved: nothing may wait) or `paint` (canvases are about to be read). */
 export const CLOCK_EVENT = 'lakar-clock';
 /** Event from the clock to one element after `mark`; `detail` says what it listens to (`hover`, `move`) or is (`webgl`). On the root element: `page-move`; on `document`: `ready`. */
 export const CLOCK_MARK = 'lakar-clock-mark';
@@ -22,7 +22,15 @@ export const MOTION_CLOCK = String.raw`(() => {
   let frames = new Map();
   const timers = new Map();
   const time = () => (held ? now : now + real.now() - since);
-  const call = (f, args) => { try { typeof f === 'function' ? f.apply(globalThis, args) : (0, eval)(String(f)); } catch (e) { real.set(() => { throw e; }, 0); } };
+  // Scripts that work until some time has passed would never finish on a clock that stands still: after a while it goes on.
+  const PATIENCE = 40;
+  let begun = 0, told = 0;
+  const ask = () => {
+    if (!held) return time();
+    const over = real.now() - begun - PATIENCE;
+    return (told = Math.max(told, over > 0 ? now + over : now));
+  };
+  const call = (f, args) => { begun = real.now(); try { typeof f === 'function' ? f.apply(globalThis, args) : (0, eval)(String(f)); } catch (e) { real.set(() => { throw e; }, 0); } };
 
   // Without a recorder the browser's own frames and timers drive this.
   const schedule = () => {
@@ -35,10 +43,73 @@ export const MOTION_CLOCK = String.raw`(() => {
     timer = real.set(() => { sync(); expire(now); schedule(); }, Math.max(0, next - time()));
   };
   const sync = () => { const t = real.now(); if (!held) now += t - since; since = t; };
+  // Loops that only paint canvases can take all the time there is, while Lakar keeps one picture of them: they get a share.
+  // What they cost is counted by their source, as many pages make a new function for every frame.
+  const PAINT_MS = 3, PAINT_SHARE = 0.1;
+  const costs = new Map(), sources = new WeakMap(), outside = { takeRecords: () => [] };
+  let painted = 0, paintMs = 0, turn = 0, muted = false, fresh = 0, show = 0, at = 0, writes = outside;
+  const costOf = (f) => {
+    let k = sources.get(f);
+    if (k === undefined) sources.set(f, (k = Function.prototype.toString.call(f)));
+    let c = costs.get(k);
+    if (!c) costs.set(k, (c = { ms: 0, runs: 0, painted: 0, wrote: false }));
+    return c;
+  };
+  const waits = (c) => c.painted > 1 && !c.wrote && c.ms / c.runs > PAINT_MS && c.ms > (real.now() - since) * PAINT_SHARE;
   const draw = () => {
     const due = frames;
     frames = new Map();
-    for (const f of due.values()) call(f, [now]);
+    if (held && at !== scrollY) { at = scrollY; fresh = 2; }
+    turn++;
+    muted = held && !show && paintMs > 200 && paintMs > (real.now() - since) * PAINT_SHARE;
+    for (const [id, f] of due) {
+      if (!held || typeof f !== 'function') { call(f, [now]); continue; }
+      const c = costOf(f);
+      if (!fresh && waits(c)) { frames.set(id, f); continue; }
+      const before = painted, start = real.now();
+      writes.takeRecords();
+      call(f, [now]);
+      c.runs++;
+      c.ms += real.now() - start;
+      if (painted !== before) c.painted++;
+      if (!c.wrote && writes.takeRecords().some((r) => r.target.localName !== 'canvas' && r.target.isConnected)) c.wrote = true;
+    }
+    finish();
+    if (fresh) fresh--;
+    if (show) show--;
+  };
+  const loops = new WeakMap(), synced = new Set(), pixel = new Uint8Array(4);
+  const spend = (c, start) => { const ms = real.now() - start; paintMs += ms; c.ms += ms; };
+  /** May this canvas be painted in this frame? A picture that is drawn once has to be there; a loop can miss frames. */
+  const allowed = (c) => {
+    const each = c.ms / Math.max(1, c.painted);
+    if (show) return each < 200 || turn - c.last > 3;
+    if (each > 200 && c.painted > 1) return false;
+    return !muted || c.seen <= (each > 200 ? 1 : 8);
+  };
+  /** Graphics cards work later than they are told to: wait for the picture, or its cost would never show. */
+  const finish = () => {
+    for (const gl of synced) {
+      const start = real.now();
+      try { gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel); } catch (e) {}
+      const c = loops.get(gl.canvas);
+      if (c) spend(c, start);
+    }
+    synced.clear();
+  };
+  const count = (type, names) => {
+    const gl = type.startsWith('WebGL');
+    const p = globalThis[type] && globalThis[type].prototype;
+    for (const n of names) if (p && typeof p[n] === 'function') { const own = p[n]; define(p, n, function (...args) {
+      painted++;
+      if (!held) return own.apply(this, args);
+      let c = loops.get(this.canvas);
+      if (!c) loops.set(this.canvas, (c = { turn: -1, seen: 0, painted: 0, ms: 0, last: 0, ok: true }));
+      if (c.turn !== turn) { c.turn = turn; c.seen++; c.ok = allowed(c); if (c.ok) { c.painted++; c.last = turn; if (gl) synced.add(this); } }
+      if (!c.ok) return;
+      const start = real.now();
+      try { return own.apply(this, args); } finally { spend(c, start); }
+    }); }
   };
   const expire = (end) => {
     for (let guard = 0; guard < 5000; guard++) {
@@ -58,17 +129,19 @@ export const MOTION_CLOCK = String.raw`(() => {
     return id;
   };
   const define = (on, name, value) => { try { Object.defineProperty(on, name, { value, configurable: true, writable: true }); } catch (e) {} };
+  count('CanvasRenderingContext2D', ['clearRect', 'fillRect', 'drawImage', 'putImageData', 'fill', 'stroke', 'fillText']);
+  for (const t of ['WebGLRenderingContext', 'WebGL2RenderingContext']) count(t, ['clear', 'drawArrays', 'drawElements', 'drawArraysInstanced', 'drawElementsInstanced']);
   define(globalThis, 'requestAnimationFrame', function requestAnimationFrame(f) { const id = ++seq; frames.set(id, f); schedule(); return id; });
   define(globalThis, 'cancelAnimationFrame', function cancelAnimationFrame(id) { frames.delete(id); });
   define(globalThis, 'setTimeout', function setTimeout(f, ms, ...args) { return add(f, ms, args, false); });
   define(globalThis, 'setInterval', function setInterval(f, ms, ...args) { return add(f, ms, args, true); });
   define(globalThis, 'clearTimeout', function clearTimeout(id) { timers.delete(id); });
   define(globalThis, 'clearInterval', function clearInterval(id) { timers.delete(id); });
-  define(perf, 'now', function now() { return time(); });
+  define(perf, 'now', function now() { return ask(); });
   globalThis.Date = new Proxy(RealDate, {
-    construct: (T, args, self) => Reflect.construct(T, args.length ? args : [epoch + time()], self),
-    apply: () => new RealDate(epoch + time()).toString(),
-    get: (T, k) => (k === 'now' ? () => Math.floor(epoch + time()) : Reflect.get(T, k)),
+    construct: (T, args, self) => Reflect.construct(T, args.length ? args : [epoch + ask()], self),
+    apply: () => new RealDate(epoch + ask()).toString(),
+    get: (T, k) => (k === 'now' ? () => Math.floor(epoch + ask()) : Reflect.get(T, k)),
   });
   define(RealDate.prototype, 'constructor', globalThis.Date);
   // Animations made by scripts are synchronised with the same clock.
@@ -117,10 +190,12 @@ export const MOTION_CLOCK = String.raw`(() => {
   };
   listen.call(document, '${CLOCK_EVENT}', (e) => {
     const [op, ms] = String(e.detail).split(' ');
-    if (op === 'hold' && !held) { sync(); held = true; real.clear(timer); if (frame) real.caf(frame); frame = 0; }
+    if (op === 'hold' && !held) { sync(); held = true; if (writes === outside) { writes = new MutationObserver(() => {}); writes.observe(document, { attributes: true, childList: true, characterData: true, subtree: true }); } real.clear(timer); if (frame) real.caf(frame); frame = 0; }
     else if (op === 'free' && held) { held = false; since = real.now(); schedule(); }
     else if (op === 'tick' && held) { const end = now + Number(ms); expire(end); now = end; draw(); }
     else if (op === 'mark') mark();
+    else if (op === 'wake') fresh = 2;
+    else if (op === 'paint') fresh = show = 3;
     if (op === 'hold') document.dispatchEvent(new CustomEvent('${CLOCK_MARK}', { detail: 'ready' }));
   }, true);
 })()`;

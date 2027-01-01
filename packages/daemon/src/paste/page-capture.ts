@@ -25,8 +25,8 @@ const BUILT_MAX = 6_000;
 /** Time for the attempt with scripts; a page that hangs leaves enough for the attempt without. */
 export const SCRIPTS_TIMEOUT_MS = 40_000;
 /** Time for playing a page to record its motion, and what of it is kept for reading the layers afterwards. */
-export const PLAY_TIMEOUT_MS = 64_000;
-const PLAY_READ_MS = 14_000;
+export const PLAY_TIMEOUT_MS = 72_000;
+const PLAY_READ_MS = 18_000;
 /** Time for everything together; the browser is closed after it. */
 export const PAGE_CAPTURE_TIMEOUT_MS = 75_000;
 const REST = "style-src * 'unsafe-inline'; img-src * data: blob:; media-src 'none'; object-src 'none'; frame-src 'none'; child-src 'none'; worker-src 'none'; manifest-src 'none'; form-action 'none'";
@@ -224,7 +224,7 @@ async function read(browser: Browser, page: { html: string; url: string }, opts:
   };
   if (scripts) {
     // A script stuck in a loop never answers.
-    await Promise.race([session.send('Runtime.evaluate', { expression: '1' }), wait(3000).then(() => Promise.reject(new Error('the page does not respond')))]);
+    await Promise.race([session.send('Runtime.evaluate', { expression: '1' }), wait(opts.play ? 15_000 : 3000).then(() => Promise.reject(new Error('the page does not respond')))]);
     await quiet();
   }
   const { frameTree } = await session.send('Page.getFrameTree');

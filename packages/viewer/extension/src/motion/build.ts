@@ -14,6 +14,7 @@ const reason = {
   end: 'the page ends up looking different from where this motion leaves it',
   back: 'it changes back and forth while scrolling',
   on: 'it keeps changing without repeating',
+  own: 'it changes by itself while the page is scrolled or the pointer moves',
 };
 
 type Draft = Omit<CaptureAnimation, 'ref'> & { score: number; parts: string };
@@ -134,6 +135,29 @@ export function buildRecording(rec: Recording, hover: HoverResult): { recording:
   };
   const without = (channels: Channel[], own: ReadonlySet<string>) => channels.filter((c) => !(own.size && (own.has(c.name.split(' ')[0]!) || (MOVES.test(c.name) && (own.has('m') || own.has('at'))))));
 
+  const again = rec.phases.filter((p) => p.kind === 'again');
+  const lookAt = (list: readonly Moment[], t: number) => {
+    let hit: Moment | undefined;
+    for (const m of list) if (m.t <= t + 0.01) hit = m;
+      else break;
+    return hit;
+  };
+  /**
+   * Takes the looks of the second visits off the end of each channel. Returns the channels that look different there than
+   * on the way: the scroll position is not what changes them.
+   */
+  const straying = (channels: readonly Channel[], count: number) => {
+    const out = new Set<string>();
+    for (const c of channels) for (const p of c.points.splice(count)) {
+      const i = c.points.findIndex((q) => q.t >= p.t);
+      if (i < 1) continue;
+      const [a, b] = [c.points[i - 1]!, c.points[i]!];
+      // Between two steps anything in their range is right.
+      if (p.v.some((x, k) => x < Math.min(a.v[k]!, b.v[k]!) - c.tol[k]! * 6 || x > Math.max(a.v[k]!, b.v[k]!) + c.tol[k]! * 6)) out.add(c.name);
+    }
+    return out;
+  };
+
   for (const { el, list } of rec.tracks.values()) {
     if (!el.isConnected || rec.endless.has(el) || settled.length < 3) continue;
     const start = settled[0]!.t;
@@ -148,10 +172,17 @@ export function buildRecording(rec: Recording, hover: HoverResult): { recording:
       looks.unshift(values(el, list[n]!));
     }
     if (ys.length < 3) continue;
-    const { channels, origin } = channelsOf(ys, looks, home(el), list[n]!.size, undefined, restOf(el).frame);
+    const visits = again.flatMap((p) => {
+      const m = lookAt(list, p.end);
+      return m ? [{ y: p.y, v: values(el, m) }] : [];
+    });
+    const { channels, origin } = channelsOf([...ys, ...visits.map((v) => v.y)], [...looks, ...visits.map((v) => v.v)], home(el), list[n]!.size, undefined, restOf(el).frame);
     const follows: Channel[] = [];
     const jumps: Channel[] = [];
+    const strays = straying(channels, ys.length);
+    if (strays.size) rec.skip(names(el), reason.own);
     for (const c of channels) {
+      if (strays.has(c.name)) continue;
       const kinds: number[][] = [];
       for (const p of c.points) if (!kinds.some((k) => near(k, p.v, c.tol, 1.5))) kinds.push([...p.v]);
       if (kinds.length >= 4) follows.push(c);
@@ -335,7 +366,9 @@ export function buildRecording(rec: Recording, hover: HoverResult): { recording:
       span = turn;
       how = fit.error <= 1.6 ? 'near' : 'rough';
     } else {
-      const one = all.slice(0, Math.round(5000 / FRAME)).map((p) => ({ t: p.t - all[0]!.t, v: p.v }));
+      // A first jump into place is not part of the motion.
+      const jump = all.findIndex((p, i) => i > 0 && i < all.length * 0.3 && p.v.some((x, k) => Math.abs(x - all[i - 1]!.v[k]!) > c.tol[k]! * 120));
+      const one = all.slice(Math.max(0, jump)).slice(0, Math.round(5000 / FRAME)).map((p) => ({ t: p.t - all[0]!.t, v: p.v }));
       if (one.length < 30) return;
       steps = fitSteps(one, c.tol).steps;
       span = one.at(-1)!.t;
@@ -468,6 +501,12 @@ export function buildRecording(rec: Recording, hover: HoverResult): { recording:
       const at = (i: number) => [...list].reverse().find((m) => m.t <= rec.phases[i]!.end + 0.01) ?? list[0]!;
       const mid = phases.filter((i) => rec.phases[i]!.at![0] === 0.5 && rec.phases[i]!.at![1] === 0.5);
       const center = values(el, at(mid[1] ?? mid[0]!));
+      // The middle is visited several times; what looks different there each time moves for another reason.
+      const middles = mid.slice(1).map((i) => values(el, at(i)));
+      if (middles.length > 2 && channelsOf(middles.map((_v, i) => i), middles, center, list[0]!.size, undefined, restOf(el).frame).channels.some((c) => c.points.some((p) => !near(p.v, c.rest, c.tol, 6)))) {
+        rec.skip(names(el), reason.own);
+        continue;
+      }
       const axes = (['x', 'y'] as const).map((axis, k) => {
         const own = phases.slice(1).filter((i) => rec.phases[i]!.at![1 - k] === 0.5);
         const byP = new Map(own.map((i) => [rec.phases[i]!.at![k]!, i]));

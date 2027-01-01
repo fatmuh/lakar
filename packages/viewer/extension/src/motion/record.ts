@@ -16,11 +16,11 @@ const REAL = ['mouse', 'pointer'].flatMap((k) => ['move', 'over', 'out', 'enter'
 
 export type Moment = { t: number; y: number; look: Look; size: Size };
 export type Track = { el: Element; list: Moment[] };
-export type Phase = { kind: 'load' | 'stop' | 'back' | 'hover' | 'pointer' | 'end'; t: number; end: number; y: number; /** Hover and pointer: element under the pointer. */ on?: Element; /** Pointer: position in the area, 0–1. */ at?: [number, number] };
+export type Phase = { kind: 'load' | 'stop' | 'back' | 'again' | 'hover' | 'pointer' | 'end'; t: number; end: number; y: number; /** Hover and pointer: element under the pointer. */ on?: Element; /** Pointer: position in the area, 0–1. */ at?: [number, number] };
 export type Kept = { d: Declared; at: number; phase: number; anim: Animation; /** Tied to the scroll position by the browser. */ scroll?: { y: number; p: number }[]; on?: Element; done?: boolean };
 /** Where pinned (`fixed`, `sticky`) elements are on the page at scroll positions. */
 export type Pin = { el: Element; list: { y: number; top: number }[] };
-export type Truth = { kind: Phase['kind'] | 'rest'; t: number; y: number; on?: string; at?: [number, number]; ref: string; x: number; top: number; w: number; h: number; o: number };
+export type Truth = { kind: Phase['kind'] | 'rest'; t: number; y: number; on?: string; at?: [number, number]; ref: string; x: number; top: number; w: number; h: number; tall: number; o: number };
 
 export const now = () => performance.now();
 const raf = () => Promise.race([new Promise<void>((r) => requestAnimationFrame(() => r())), new Promise<void>((r) => setTimeout(r, 200))]);
@@ -44,6 +44,8 @@ export class Recording {
   truth: Truth[] | undefined;
   private lastTruth = -1e9;
   private real = 0;
+  /** How long the browser takes to draw a frame, ms. */
+  private paint = 16;
   private known = new WeakMap<Animation, Kept | null>();
   private active = new Set<Kept>();
   private watched = new Set<Element>();
@@ -52,6 +54,7 @@ export class Recording {
   private buffer: MutationRecord[] = [];
   private names = new WeakMap<Element, string>();
   private seq = 0;
+  private curtain?: CSSStyleSheet;
   private ready?: () => void;
   private opened: Promise<void>;
   /** While the scroll position or the pointer drives the page, transitions are only the way there. */
@@ -62,11 +65,22 @@ export class Recording {
     document.addEventListener(CLOCK_MARK, (e) => this.onMark(e), true);
     // The real pointer (browsers send one move when a page opens) would be recorded as motion of the page.
     for (const t of REAL) addEventListener(t, this.block, true);
+    this.veil(true);
     this.send('hold');
     this.real = now();
     this.watch.observe(document, { attributes: true, attributeOldValue: true, subtree: true, attributeFilter: ['style', 'class', 'transform', 'd', 'stroke-dashoffset', 'stroke-dasharray', 'opacity', 'fill', 'stroke', 'cx', 'cy', 'x', 'y', 'data-state', 'data-open', 'aria-expanded'] });
     const go = new Promise<void>((r) => (this.ready = r));
     this.opened = this.load(go);
+  }
+
+  /** Nobody watches while the page plays: an invisible page is not painted, which is most of the work on many sites. */
+  private veil(on: boolean): void {
+    const others = document.adoptedStyleSheets.filter((s) => s !== this.curtain);
+    if (on && !this.curtain) {
+      this.curtain = new CSSStyleSheet();
+      this.curtain.replaceSync(':root { opacity: 0 !important }');
+    }
+    document.adoptedStyleSheets = on ? [...others, this.curtain!] : others;
   }
 
   /** A stable name for an element, used in what is sent to Lakar. */
@@ -121,8 +135,15 @@ export class Recording {
   }
   /** Let the browser draw (scroll events and observers need it), then pass `n` frames. */
   async frames(n = 1, ms = FRAME): Promise<void> {
+    const t = now();
     await raf();
-    for (let i = 0; i < (this.clock ? n : 1); i++) this.tick(ms);
+    this.paint += (Math.min(400, now() - t) - this.paint) * 0.2;
+    const from = now();
+    for (let i = 0; i < (this.clock ? n : 1) && now() - from < 250; i++) this.tick(ms);
+  }
+  /** Frames to pass per frame the browser draws: more where drawing is slow. */
+  private per(least: number, most: number): number {
+    return Math.max(least, Math.min(most, Math.round((least * this.paint) / 20)));
   }
 
   private look(): void {
@@ -182,6 +203,8 @@ export class Recording {
   /** Write down how an element looks now, if that is new. `old` = its style attribute before its first change. */
   note(el: Element, old?: string | null): void {
     let track = this.tracks.get(el);
+    // A loop is known after a while, and is not what scrolling or the pointer changes.
+    if (track && this.endless.has(el) && (this.settling || track.list.length > 1500)) return;
     const first = !track;
     if (!track) {
       if (this.tracks.size >= TRACKS_MAX) return;
@@ -261,6 +284,8 @@ export class Recording {
   /** CSS transition time of elements that are driven by something else. */
   slow = new Map<Element, number>();
 
+  private restless = new Map<Element, number>();
+
   get busy(): boolean {
     return this.active.size > 0;
   }
@@ -270,8 +295,15 @@ export class Recording {
     const from = this.t;
     this.lastChange = Math.min(this.lastChange, this.t);
     while (now() < o.until && this.t - from < o.max) {
-      await this.frames(o.per ?? 3);
+      // The start needs the browser's own frames (observers, events); later the page's clock is enough.
+      await this.frames(this.t - from > 600 ? this.per(8, 20) : this.per(o.per ?? 3, 6));
       if (this.t - from >= (o.min ?? 0) && this.t - Math.max(this.lastChange, from) >= o.quiet) return;
+    }
+    // What never comes to rest, place after place, moves by itself.
+    if (this.settling && this.t - from >= o.max) for (const el of this.moving(this.t - 60)) {
+      const n = (this.restless.get(el) ?? 0) + 1;
+      this.restless.set(el, n);
+      if (n >= 4) this.endless.add(el);
     }
   }
 
@@ -295,7 +327,7 @@ export class Recording {
     while (document.readyState !== 'complete' && now() < end) await this.frames(1, 8);
     const loaded = this.t;
     while (now() < end) {
-      await this.frames(called ? 3 : 1);
+      await this.frames(called ? (this.t - loaded > 3000 ? this.per(6, 16) : this.per(3, 8)) : 1);
       if (!called) continue;
       if (this.t - loaded > 1500 && this.t - this.lastChange > 700) break;
       if (this.t - loaded > 9000) break;
@@ -311,7 +343,7 @@ export class Recording {
     for (const el of this.moving(this.t - 100)) this.endless.add(el);
     if (!this.endless.size) return;
     const end = this.t + ms;
-    while (this.t < end && now() < until) await this.frames(this.clock ? 20 : 1);
+    while (this.t < end && now() < until) await this.frames(this.clock ? this.per(20, 60) : 1);
   }
 
   async record(budget: number): Promise<void> {
@@ -372,12 +404,23 @@ export class Recording {
         if (typeof p === 'number') k.scroll.push({ y: scrollY, p });
       }
       if (this.truth) this.sampleTruth();
+     
       if (y === 0) break;
       // Larger steps when there is not enough time left for small ones.
       const spent = (now() - begin) / Math.max(1, (max - y) / step + 1);
       step = Math.max(step, Math.min(innerHeight / 3, y / Math.max(4, (until - now()) / spent)));
     }
+    // The same places once more, in another order: what only happened to change while scrolling looks different now.
+    for (const k of max > 200 ? [0.7, 0.2, 0.5, 0.05] : []) {
+      if (now() > until + 500) break;
+      scrollTo({ top: Math.round(max * k), behavior: 'instant' });
+      this.enter({ kind: 'again' });
+      this.lastChange = this.t;
+      await this.settle({ quiet: 120, min: 100, max: 1500, until: now() + 500, per: 4 });
+    }
+    scrollTo({ top: 0, behavior: 'instant' });
     this.enter({ kind: 'end' });
+    await this.settle({ quiet: 120, min: 100, max: 1500, until: now() + 500, per: 4 });
     this.settling = false;
   }
   private pin(el: Element) {
@@ -396,6 +439,7 @@ export class Recording {
   async pointerAt(p: Omit<Phase, 't' | 'end' | 'y'>, play: () => void, o: { quiet: number; max: number; until: number; settle?: boolean }): Promise<void> {
     this.settling = !!o.settle;
     this.enter(p);
+    this.send('wake');
     play();
     this.lastChange = this.t;
     await this.settle({ quiet: o.quiet, min: o.quiet, max: o.max, until: o.until, per: 4 });
@@ -407,6 +451,10 @@ export class Recording {
   async top(): Promise<void> {
     scrollTo({ top: 0, behavior: 'instant' });
     this.enter({ kind: 'end' });
+    await this.frames(2);
+    // Canvases are read after this, so they get to paint.
+    this.veil(false);
+    this.send('paint');
     await this.settle({ quiet: 250, min: 300, max: 1500, until: now() + 1500 });
     this.leave();
   }
@@ -419,6 +467,7 @@ export class Recording {
   }
   /** Let the page run by itself again. */
   free(): void {
+    this.veil(false);
     this.stop();
     this.send('free');
   }
@@ -431,8 +480,8 @@ export class Recording {
       const r = el.getBoundingClientRect();
       if (!r.width && !r.height) continue;
       let o = 1;
-      for (let e: Element | null = el; e; e = e.parentElement) o *= Number(getComputedStyle(e).opacity);
-      this.truth.push({ kind, t: 0, y: scrollY, ...more, ref: this.ref(el), x: r.left + scrollX, top: r.top + scrollY, w: r.width, h: r.height, o: getComputedStyle(el).visibility === 'hidden' ? 0 : o });
+      for (let e: Element | null = el; e && e !== document.documentElement; e = e.parentElement) o *= Number(getComputedStyle(e).opacity);
+      this.truth.push({ kind, t: 0, y: scrollY, ...more, ref: this.ref(el), x: r.left + scrollX, top: r.top + scrollY, w: r.width, h: r.height, tall: document.documentElement.scrollHeight, o: getComputedStyle(el).visibility === 'hidden' ? 0 : o });
     }
   }
   sampleRest(more: Iterable<Element>): void {
@@ -446,7 +495,7 @@ export class Recording {
     if (!p || p.kind === 'end' || !this.truth || this.truth.length > 60_000) return;
     const loops = this.declared.filter((k) => k.d.iterations === 'infinite' && !k.scroll);
     for (const k of loops) try { k.anim.currentTime = this.t - k.at; } catch { /* gone */ }
-    this.sample(p.kind, new Set(this.moved()), { t: this.t - (p.kind === 'load' ? this.zero : p.t), ...(p.on ? { on: this.ref(p.on) } : {}), ...(p.at ? { at: p.at } : {}) });
+    this.sample(p.kind, new Set(this.moved().slice(0, 250)), { t: this.t - (p.kind === 'load' ? this.zero : p.t), ...(p.on ? { on: this.ref(p.on) } : {}), ...(p.at ? { at: p.at } : {}) });
     for (const k of loops) try { k.anim.currentTime = Math.max(0, k.d.delay); } catch { /* gone */ }
   }
 }
