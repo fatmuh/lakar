@@ -1,7 +1,7 @@
-// Integrasi paste HTML (epic paste-vektor story 4, AD-15): daemon nyata + Chromium. Tiga sampel (kartu, navbar, grid
-// harga) menjadi layer dengan struktur, auto layout, tag, dan gaya terjaga; render board berbeda < 2% piksel dari
-// HTML sumber di halaman terisolasi yang sama. Skrip dan permintaan jaringan dalam HTML tidak pernah berjalan, dan
-// dokumen/riwayat tidak menyimpan HTML/CSS mentah.
+// HTML paste integration (vector paste epic story 4, AD-15): real daemon + Chromium. Three samples (card, navbar, pricing
+// grid) become layers with structure, auto layout, tags, and style kept; the board render differs < 2% of pixels from
+// the source HTML on the same isolated page. Scripts and network requests in the HTML never run, and
+// the document/history store no raw HTML/CSS.
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
@@ -21,12 +21,12 @@ const browsersPath = process.env.LAKAR_BROWSERS_PATH || baseConfig.browsersPath;
 const browserInstalled = chromiumInstalled(browsersPath);
 const sample = (name: string) => readFileSync(new URL(`../../../tests/fixtures/html/${name}.html`, import.meta.url), 'utf8');
 
-/** Toleransi per kanal dan rasio piksel berbeda maksimum (render board vs HTML sumber). */
+/** Per-channel tolerance and maximum ratio of differing pixels (board render vs source HTML). */
 const PIXEL_TOLERANCE = 24;
 const PIXEL_MAX_RATIO = 0.02;
 const BOARD_WIDTH = 1200;
 
-/** Rasio piksel yang berbeda > `tol` di salah satu kanal RGB (area tumpang tindih; selisih ukuran ≤ 1px). */
+/** Ratio of pixels that differ > `tol` in one RGB channel (overlap area; size difference ≤ 1px). */
 function diffRatio(a: DecodedPng, b: DecodedPng, tol = PIXEL_TOLERANCE): number {
   if (Math.abs(a.width - b.width) > 1 || Math.abs(a.height - b.height) > 1) return Number.POSITIVE_INFINITY;
   const w = Math.min(a.width, b.width);
@@ -88,7 +88,7 @@ describe.skipIf(!browserInstalled)('paste HTML: Chromium terisolasi → layer', 
   const boardOf = (nodeId: string) => boardIds.get(nodeId)!;
 
   async function pasteSample(html: string, name: string) {
-    const b = await call('/execute', { code: `add(null, {type:'board', name:${JSON.stringify(name)}, x:${1300 * boards++}, y:0, width:${BOARD_WIDTH}, height:900, screen:'landing'})`, description: `tambah board uji paste ${name}` });
+    const b = await call('/execute', { code: `add(null, {type:'board', name:${JSON.stringify(name)}, x:${1300 * boards++}, y:0, width:${BOARD_WIDTH}, height:900, screen:'landing'})`, description: `add paste test board ${name}` });
     expect(b.status, JSON.stringify(b.body.error)).toBe(200);
     const boardId = b.body.data.created[0].id as string;
     const r = await call('/viewer/paste', { kind: 'html', content: html, parentId: boardId });
@@ -106,7 +106,7 @@ describe.skipIf(!browserInstalled)('paste HTML: Chromium terisolasi → layer', 
     const src = await snapshotHtml(browser, html, { width: BOARD_WIDTH, fonts: d.fonts, screenshot: true });
     const a = decodePng(Buffer.from(shot.body.data.png, 'base64'));
     const b = decodePng(src.png!);
-    // Pembanding tidak boleh lolos karena dua gambar kosong: sumber punya cukup piksel non-putih.
+    // The comparison must not pass because both images are empty: the source has enough non-white pixels.
     let ink = 0;
     for (let i = 0; i < b.pixels.length; i += b.channels) if (b.pixels[i]! < 240 || b.pixels[i + 1]! < 240 || b.pixels[i + 2]! < 240) ink++;
     expect(ink / (b.width * b.height)).toBeGreaterThan(0.05);
@@ -115,7 +115,7 @@ describe.skipIf(!browserInstalled)('paste HTML: Chromium terisolasi → layer', 
     return ratio;
   }
 
-  it('kartu: kolom flex, tag semantik, gambar data URI, tombol; piksel < 2%', async () => {
+  it('card: flex column, semantic tags, data URI image, button; pixels < 2%', async () => {
     const html = sample('kartu');
     const { root, data } = await pasteSample(html, 'Kartu');
     expect(root).toMatchObject({ type: 'frame', tag: 'article', name: 'Card', layout: 'column', clip: true, radius: 16, stroke: { color: '#E2E8F0', width: 1, align: 'inside' } });
@@ -125,7 +125,7 @@ describe.skipIf(!browserInstalled)('paste HTML: Chromium terisolasi → layer', 
     expect(find(root, (n) => n.type === 'rect' && Array.isArray(n.fills) && (n.fills as { type: string }[]).some((f) => f.type === 'image'))).toHaveLength(1);
     expect(data.report).toMatchObject({ kind: 'html', images: 1, dropped: [] });
     expect(await pixelRatio(html, root.id)).toBeLessThan(PIXEL_MAX_RATIO);
-    // Pintu viewer (/viewer/docs/:slug/paste) memakai importer yang sama: layer identik (kecuali id/posisi).
+    // The viewer door (/viewer/docs/:slug/paste) uses the same importer: identical layers (except id/position).
     const v = await postJson(d.url, '/viewer/docs/html-uji/paste', { kind: 'html', content: html, parentId: boardOf(root.id) });
     expect(v.status, JSON.stringify(v.body.error)).toBe(200);
     expect(v.body.data.report).toEqual(data.report);
@@ -138,7 +138,7 @@ describe.skipIf(!browserInstalled)('paste HTML: Chromium terisolasi → layer', 
     expect(strip(all.find((n) => n.id === v.body.data.nodeId)!)).toEqual(strip(all.find((n) => n.id === root.id)!));
   }, 60_000);
 
-  it('navbar: row space-between, SVG inline menjadi vektor, tautan; piksel < 2%', async () => {
+  it('navbar: row space-between, inline SVG becomes a vector, links; pixels < 2%', async () => {
     const html = sample('navbar');
     const { root, data } = await pasteSample(html, 'Navbar');
     expect(root).toMatchObject({ type: 'frame', tag: 'nav', name: 'Main navigation', layout: 'row', justify: 'space-between', align: 'center', width: BOARD_WIDTH });
@@ -161,7 +161,7 @@ describe.skipIf(!browserInstalled)('paste HTML: Chromium terisolasi → layer', 
     expect(await pixelRatio(html, root.id)).toBeLessThan(PIXEL_MAX_RATIO);
   }, 60_000);
 
-  it('skrip, handler, dan sumber eksternal tidak pernah berjalan; dilaporkan; dokumen tanpa HTML/CSS mentah', async () => {
+  it('scripts, handlers, and external sources never run; reported; document without raw HTML/CSS', async () => {
     const at = `http://127.0.0.1:${port}`;
     const html = [
       `<link rel="stylesheet" href="${at}/s.css"><style>@import url(${at}/i.css); .box{width:120px;height:40px;background:#123456 url(${at}/bg.png)}</style>`,
@@ -169,7 +169,7 @@ describe.skipIf(!browserInstalled)('paste HTML: Chromium terisolasi → layer', 
       `<script>document.body.innerHTML = '<p>HACKED</p>'; fetch('${at}/fetch');</script>`,
       `<iframe src="${at}/frame" width="40" height="20"></iframe>`,
     ].join('\n');
-    const { root, data } = await pasteSample(html, 'Aman');
+    const { root, data } = await pasteSample(html, 'Safe');
     expect(hits).toEqual([]);
     expect(JSON.stringify(root)).not.toContain('HACKED');
     const dropped = data.report.dropped as { kind: string; name: string; count: number }[];

@@ -1,5 +1,5 @@
-// Tes spec-paste-empty-target: parentId halaman (additive) menaruh paste di kanvas kosong/luar board sebagai board
-// top-level. Konten non-board dibungkus board transparan seukuran konten; akar board internal tetap board langsung.
+// spec-paste-empty-target tests: a page parentId (additive) puts the paste on empty canvas/outside a board as a top-level
+// board. Non-board content is wrapped in a transparent board the size of the content; internal board roots stay direct boards.
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
@@ -46,8 +46,8 @@ async function setup(render: unknown = fakeRender) {
 const content = (d: LakarDocument) => ({ pages: d.pages, tokens: d.tokens ?? {}, tokenModes: d.tokenModes });
 const pageBoard = (d: LakarDocument, id: string) => d.pages[0]!.children.find((b) => b.id === id) as any;
 
-describe('paste parentId halaman (spec-paste-empty-target)', () => {
-  it('SVG di dokumen kosong → board pembungkus transparan seukuran konten di titik center; undo mengosongkan lagi', async () => {
+describe('paste with a page parentId (spec-paste-empty-target)', () => {
+  it('SVG in an empty document → transparent wrapper board of content size at the center point; undo empties it again', async () => {
     const t = await setup();
     try {
       const e = await t.createEmpty('Paste Empty SVG');
@@ -67,7 +67,7 @@ describe('paste parentId halaman (spec-paste-empty-target)', () => {
     }
   });
 
-  it('Pen bare rectangle di titik halaman → rect terbungkus tanpa tambahan latar, pojok kiri tepat x/y', async () => {
+  it('Pen bare rectangle at a page point → wrapped rect without added background, left corner exactly at x/y', async () => {
     const t = await setup();
     try {
       const e = await t.createEmpty('Paste Empty Pen');
@@ -82,7 +82,7 @@ describe('paste parentId halaman (spec-paste-empty-target)', () => {
     }
   });
 
-  it('Figma frame di dokumen kosong → frame sumber dibungkus board seukurannya', async () => {
+  it('Figma frame in an empty document → source frame wrapped in a board of its size', async () => {
     const t = await setup();
     try {
       const e = await t.createEmpty('Paste Empty Figma');
@@ -97,7 +97,7 @@ describe('paste parentId halaman (spec-paste-empty-target)', () => {
     }
   });
 
-  it('Pen multi-akar: bbox sumber dinormalisasi ke 0,0 dengan jarak relatif utuh', async () => {
+  it('multi-root Pen: source bbox normalised to 0,0 with relative spacing intact', async () => {
     const t = await setup();
     try {
       const e = await t.createEmpty('Paste Empty Pen Multi');
@@ -116,7 +116,7 @@ describe('paste parentId halaman (spec-paste-empty-target)', () => {
     }
   });
 
-  it('raster image di dokumen kosong → satu board ber-fill image tanpa children; tidak ada wrapper tertinggal', async () => {
+  it('raster image in an empty document → one image-filled board without children; no wrapper left behind', async () => {
     const t = await setup();
     try {
       const e = await t.createEmpty('Paste Empty Image');
@@ -135,7 +135,7 @@ describe('paste parentId halaman (spec-paste-empty-target)', () => {
     }
   });
 
-  it('raster tanpa x/y memakai auto-position grup yang sama: di kanan board terakhir tanpa overlap', async () => {
+  it('raster without x/y uses the same group auto-position: right of the last board without overlap', async () => {
     const t = await setup();
     try {
       const cr = await t.post('/viewer/docs', { name: 'Paste Raster Auto', board: { preset: 'mobile' } });
@@ -155,7 +155,7 @@ describe('paste parentId halaman (spec-paste-empty-target)', () => {
     }
   });
 
-  it('multi-image di halaman → board top-level independen per image, cascade 16px, satu undo menghapus semuanya', async () => {
+  it('multiple images on a page → independent top-level board per image, 16px cascade, one undo removes all', async () => {
     const t = await setup();
     try {
       const e = await t.createEmpty('Paste Empty Images');
@@ -186,14 +186,14 @@ describe('paste parentId halaman (spec-paste-empty-target)', () => {
     }
   });
 
-  it('clipboard internal non-board tanpa target → node bebas di halaman (v20) dalam satu insert ber-ID baru', async () => {
+  it('internal non-board clipboard without target → free node on the page (v20) in one insert with new IDs', async () => {
     const t = await setup();
     try {
       const e = await t.createEmpty('Paste Empty Lakar');
       const env = JSON.stringify({ $lakar: 1, nodes: [{ id: 'Frm00001', type: 'frame', name: 'Card', x: 900, y: 700, width: 80, height: 60, children: [{ id: 'Rct00001', type: 'rect', name: 'R', position: 'absolute', x: 8, y: 8, width: 20, height: 10 }] }] });
       const r = await t.post(`/viewer/docs/${e.slug}/paste`, { kind: 'lakar', content: env, parentId: e.page, x: 200, y: 100, center: true });
       expect(r.statusCode, r.body).toBe(200);
-      // Paritas Figma: layer yang disalin dari kanvas tetap layer bebas, tidak dibungkus board baru.
+      // Figma parity: a layer copied from the canvas stays a free layer, not wrapped in a new board.
       const free = pageBoard(await t.doc(e.slug), r.json().data.nodeId);
       expect(free).toMatchObject({ type: 'frame', name: 'Card', position: 'absolute', x: 160, y: 70, width: 80, height: 60 });
       expect(free.id).not.toBe('Frm00001');
@@ -204,7 +204,7 @@ describe('paste parentId halaman (spec-paste-empty-target)', () => {
     }
   });
 
-  it('clipboard internal multi-akar → satu frame kolom bebas di halaman berisi semua akar', async () => {
+  it('internal multi-root clipboard → one free column frame on the page with all roots', async () => {
     const t = await setup();
     try {
       const e = await t.createEmpty('Paste Empty Lakar Multi');
@@ -225,7 +225,7 @@ describe('paste parentId halaman (spec-paste-empty-target)', () => {
     }
   });
 
-  it('clipboard internal berisi board → board langsung anak halaman, bukan dibungkus lagi', async () => {
+  it('internal clipboard with boards → boards are direct page children, not wrapped again', async () => {
     const t = await setup();
     try {
       const e = await t.createEmpty('Paste Empty Board');
@@ -240,7 +240,7 @@ describe('paste parentId halaman (spec-paste-empty-target)', () => {
     }
   });
 
-  it('HTML di halaman memakai lebar viewport default dan tetap dibungkus seukuran akar impor', async () => {
+  it('HTML on a page uses the default viewport width and is still wrapped at the imported root size', async () => {
     const style = (s: Record<string, string>) => ({ display: 'block', 'background-color': 'rgba(0, 0, 0, 0)', 'background-image': 'none', 'box-shadow': 'none', color: 'rgb(0, 0, 0)', 'font-size': '16px', 'font-family': 'Inter', 'font-weight': '400', ...s });
     const snapshot = (width: number): HtmlSnapshot => ({
       width,
@@ -264,7 +264,7 @@ describe('paste parentId halaman (spec-paste-empty-target)', () => {
     }
   });
 
-  it('tanpa x/y di halaman kosong → 0,0; parent halaman yang tidak ada tetap 404', async () => {
+  it('no x/y on an empty page → 0,0; a missing page parent is still 404', async () => {
     const t = await setup();
     try {
       const e = await t.createEmpty('Paste Page Auto');

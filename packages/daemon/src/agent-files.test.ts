@@ -1,5 +1,5 @@
-// Tool kelola file untuk agen (spec-mcp-file-tools): /viewer/documents/{rename,move,folders,folders/rename} dalam sesi
-// MCP, serta folder dan nama tampilan di list_documents. Render palsu; data di folder sementara.
+// File management tools for agents (spec-mcp-file-tools): /viewer/documents/{rename,move,folders,folders/rename} in an MCP
+// session, plus folders and display names in list_documents. Fake render; data in a temporary folder.
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -20,7 +20,7 @@ async function setup() {
   const daemon = buildServer({ config, render: {} as never });
   const raw = (url: string, payload: object, headers: Record<string, string> = {}) => daemon.app.inject({ method: 'POST', url, payload, headers });
   const sid = (await raw('/sessions', { client: 'lakar-mcp' })).json().data.sessionId as string;
-  /** Panggil route sebagai agen; mengembalikan `[status, data | error]`. */
+  /** Call a route as the agent; returns `[status, data | error]`. */
   const call = async (path: string, body: object = {}): Promise<[number, any]> => {
     const r = await raw(path, body, { 'x-lakar-session': sid });
     const j = r.json();
@@ -33,8 +33,8 @@ async function setup() {
   return { ...daemon, raw, call, create, list, doc, calls };
 }
 
-describe('kelola file oleh agen', () => {
-  it('folder: buat (diulang → folder yang sama), ganti nama, dan muncul di list_documents', async () => {
+describe('file management by the agent', () => {
+  it('folder: create (repeat → same folder), rename, and show in list_documents', async () => {
     const t = await setup();
     const [status, made] = await t.call('/viewer/documents/folders', { name: ' Client work ' });
     expect([status, made]).toEqual([200, { folder: { id: expect.any(String), name: 'Client work' }, created: true }]);
@@ -47,7 +47,7 @@ describe('kelola file oleh agen', () => {
     await t.app.close();
   });
 
-  it('pindah beberapa file sekaligus lewat nama atau id folder; null → keluar', async () => {
+  it('move several files at once by folder name or id; null → out', async () => {
     const t = await setup();
     const [a, b] = [await t.create('Landing Kopi'), await t.create('Dasbor')];
     const { folder } = (await t.call('/viewer/documents/folders', { name: 'Klien' }))[1];
@@ -61,19 +61,19 @@ describe('kelola file oleh agen', () => {
     await t.app.close();
   });
 
-  it('satu slug tidak ada → tidak ada yang dipindah; folder tidak ada → hint menyebut folder yang ada', async () => {
+  it('one slug missing → nothing moves; folder missing → hint names the existing folders', async () => {
     const t = await setup();
     const a = await t.create('Satu');
     await t.call('/viewer/documents/folders', { name: 'Klien' });
     expect(await t.call('/viewer/documents/move', { slugs: [a, 'hilang'], folder: 'Klien' })).toEqual([404, expect.objectContaining({ code: 'NOT_FOUND', message: expect.stringContaining('hilang') })]);
     expect(await t.doc(a)).not.toHaveProperty('folder');
-    expect(await t.call('/viewer/documents/move', { slugs: [a], folder: 'Lain' })).toEqual([404, expect.objectContaining({ hint: 'folder yang ada: "Klien"; buat baru lewat create_folder' })]);
+    expect(await t.call('/viewer/documents/move', { slugs: [a], folder: 'Lain' })).toEqual([404, expect.objectContaining({ hint: 'existing folders: "Klien"; create a new one with create_folder' })]);
     expect((await t.call('/viewer/documents/move', { slugs: [], folder: null }))[0]).toBe(400);
     expect((await t.call('/viewer/documents/move', { slugs: ['../x'], folder: null }))[0]).toBe(400);
     await t.app.close();
   });
 
-  it('ganti nama: default dokumen aktif, sesi ikut pindah, folder tetap; nama terpakai → CONFLICT', async () => {
+  it('rename: defaults to the active document, session follows, folder stays; name in use → CONFLICT', async () => {
     const t = await setup();
     const [a, b] = [await t.create('Lama'), await t.create('Dipakai')];
     expect(await t.call('/viewer/documents/rename', { name: 'X' })).toEqual([409, expect.objectContaining({ code: 'NO_ACTIVE_DOC' })]);
@@ -85,14 +85,14 @@ describe('kelola file oleh agen', () => {
     expect(t.calls('rename_document').at(-1)).toMatchObject({ status: 'done', slug: 'landing-kopi', target: 'Landing Kopi' });
     expect(await t.list()).toMatchObject({ active: 'landing-kopi' });
     expect(await t.doc('landing-kopi')).toMatchObject({ title: 'Landing Kopi', folder: 'Klien', active: true });
-    // Sesi tetap bisa menulis sesudah ganti nama.
+    // The session can still write after the rename.
     expect((await t.call('/boards'))[0]).toBe(200);
     expect((await t.call('/viewer/documents/rename', { slug: b, name: 'Dasbor' }))[1]).toMatchObject({ slug: 'dasbor', from: b });
     expect((await t.call('/viewer/documents/rename', { slug: 'hilang', name: 'Apa' }))[0]).toBe(404);
     await t.app.close();
   });
 
-  it('jendela lain diberi tahu; tanpa sesi → 401; origin asing → 403', async () => {
+  it('other windows are told; no session → 401; foreign origin → 403', async () => {
     const t = await setup();
     const a = await t.create('Satu');
     const seen: string[] = [];
