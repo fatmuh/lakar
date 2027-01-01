@@ -62,6 +62,7 @@ export const fixPromptText = (slug: string, t: CommentThread, agent?: string, ap
     ...(t.nodeId !== undefined ? [`Layer: ${t.nodeId}`] : []),
     ...(t.prototype ? [`Prototype: ${t.prototype.id}`] : []),
     ...(appUrl !== undefined ? [`App: ${appUrl}`] : []),
+    ...(t.prototype?.path !== undefined ? [`Page: ${t.prototype.path}`] : []),
     ...(t.prototype?.selector !== undefined ? [`Element: ${t.prototype.selector}${t.prototype.label !== undefined ? ` (${t.prototype.label})` : ''}`] : []),
     `Pin: (${t.x}, ${t.y})`,
     `Comment: ${t.messages[0]!.text}`,

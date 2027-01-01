@@ -297,7 +297,7 @@ describe('workspace cloud (LAKAR_CLOUD_WORKSPACE=1)', () => {
         ['POST', '/viewer/app-check'],
         ['HEAD', '/viewer/connections'],
       ];
-      expect(DESKTOP_ONLY_ROUTES.size).toBe(14);
+      expect(DESKTOP_ONLY_ROUTES.size).toBe(15);
       for (const [method, url] of desktop) {
         const r = await app.inject({ method: method as 'GET', url, ...(method === 'POST' ? { payload: {} } : {}) });
         expect(r.statusCode, `${method} ${url}`).toBe(501);

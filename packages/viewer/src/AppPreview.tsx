@@ -4,6 +4,7 @@
 import { useCallback, useEffect, useState, useSyncExternalStore, type FormEvent, type ReactNode, type Ref } from 'react';
 import { CODE_PROTOTYPE_NAME_MAX } from '@lakar/schema';
 import { api, ApiError } from './api';
+import { copyText } from './copy';
 import { isDesktop, openExternal } from './desktop';
 import { isWebHost } from './host';
 import { Modal } from './NewFileDialog';
@@ -12,6 +13,9 @@ export const APP_FRAME_URL = '/viewer/app-frame';
 /** Jeda mencoba lagi alamat yang belum hidup. */
 export const RETRY_MS = 3000;
 const ALLOWED_KEY = 'lakar.viewer.appOrigins';
+/** Port lakard yang biasa; aplikasi desktop memakai port lain bila ini terpakai. */
+const DEFAULT_PORT = '7466';
+const HINT_KEY = 'lakar.viewer.appConnectHint';
 
 export const APP_SIZES = [
   { id: 'desktop', label: 'Desktop', width: 1440, height: 900 },
@@ -78,6 +82,41 @@ const subscribe = (f: () => void) => {
   listeners.add(f);
   return () => void listeners.delete(f);
 };
+
+let hintDismissed = false;
+function hintShown(): boolean {
+  try {
+    return !hintDismissed && localStorage.getItem(HINT_KEY) === null;
+  } catch {
+    return !hintDismissed;
+  }
+}
+/** Ajakan memasang skrip sambungan; sekali ditutup tidak muncul lagi (menunya tetap ada). */
+export const useConnectHint = (): boolean => useSyncExternalStore(subscribe, hintShown);
+export function dismissConnectHint(): void {
+  hintDismissed = true;
+  try {
+    localStorage.setItem(HINT_KEY, 'dismissed');
+  } catch {
+    // Storage diblokir: berlaku sampai jendela ditutup.
+  }
+  for (const f of listeners) f();
+}
+
+/** Skrip sambungan (spec-app-bridge) untuk dipasang di aplikasi; disajikan lakard di alamat viewer ini. */
+export const bridgeTag = (): string => `<script src="${location.origin}/viewer/app-bridge.js"></script>`;
+
+/** Prompt untuk agen: pasang skrip sambungan di project aplikasi. */
+export const connectAppPrompt = (url: string): string =>
+  [
+    `Connect the app at ${url} to Lakar, so comments can point at its elements and its errors show up next to the design.`,
+    '',
+    '1. Add this as the first script in <head>, in development only:',
+    `   ${bridgeTag()}`,
+    '   It must never reach a production build. Vite: a plugin with apply "serve" and transformIndexHtml. Next.js: render it in the root layout when NODE_ENV is "development".',
+    `2. If the app sends a Content-Security-Policy, allow ${location.origin} in script-src in development.`,
+    '3. Reload the app and check that the script loads and nothing else changed.',
+  ].join('\n');
 
 export function openInBrowser(url: string): void {
   if (isDesktop()) void openExternal(url);
@@ -239,6 +278,49 @@ export function AppPreviewDialog({ initial, onSubmit, onClose }: {
           </button>
         </div>
       </form>
+    </Modal>
+  );
+}
+
+/** Petunjuk memasang skrip sambungan di aplikasi (spec-app-bridge). */
+export function ConnectAppDialog({ url, onClose }: { url: string; onClose: () => void }) {
+  const [copied, setCopied] = useState<'prompt' | 'line' | 'failed' | undefined>(undefined);
+  const copy = (what: 'prompt' | 'line', text: string) =>
+    void copyText(text).then(
+      () => setCopied(what),
+      () => setCopied('failed'),
+    );
+  return (
+    <Modal label="Connect app" onClose={onClose}>
+      <div className="modal-stack">
+        <div className="modal-text">
+          <h2>Connect app</h2>
+          <p>Add one line to your app, in development only. Comments then stick to elements, and errors show up below the app.</p>
+        </div>
+        <div className="field">
+          <label className="field-label" htmlFor="app-bridge-tag">
+            First script in &lt;head&gt;
+          </label>
+          <div className="app-bridge-line">
+            <input id="app-bridge-tag" className="input" readOnly value={bridgeTag()} onFocus={(e) => e.currentTarget.select()} />
+            <button type="button" className="btn" onClick={() => copy('line', bridgeTag())}>
+              {copied === 'line' ? 'Copied' : 'Copy'}
+            </button>
+          </div>
+          {location.port !== DEFAULT_PORT && <p className="field-hint">Lakar usually runs on port {DEFAULT_PORT}, but uses {location.port} now. If comments stop sticking later, copy this line again.</p>}
+          <p className={`field-hint${copied === 'failed' ? ' danger' : ''}`} role="status">
+            {copied === 'failed' ? 'Couldn’t copy. Select the line and copy it manually.' : copied === 'prompt' ? 'Prompt copied. Paste it to your agent, then reload the app here.' : 'Or let your agent add it for you.'}
+          </p>
+        </div>
+        <div className="modal-buttons">
+          <button type="button" className="btn" onClick={onClose}>
+            Close
+          </button>
+          <button type="button" className="btn primary" data-autofocus onClick={() => copy('prompt', connectAppPrompt(url))}>
+            Copy prompt for agent
+          </button>
+        </div>
+      </div>
     </Modal>
   );
 }

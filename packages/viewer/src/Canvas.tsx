@@ -773,6 +773,7 @@ export function Canvas({
   onCommentAt,
   onPrototypeError,
   onEditApp,
+  onConnectApp,
   appsSupported,
   revealPrototype,
   outline,
@@ -898,9 +899,11 @@ export function Canvas({
   /** Klik dengan tool komentar: titik halaman + layer di bawah kursor (`nodeId`, untuk pin di layer). */
   onCommentAt?: ((at: { x: number; y: number; nodeId?: string; prototype?: CommentPrototype }) => void) | undefined;
   /** Minta agen memperbaiki error prototype lewat komentar; tidak ada = prototype hanya menawarkan salin prompt. */
-  onPrototypeError?: ((p: CodePrototype, message: string) => void) | undefined;
+  onPrototypeError?: ((p: CodePrototype, message: string, path?: string) => void) | undefined;
   /** Ganti alamat aplikasi berjalan (spec-app-preview). */
   onEditApp?: ((p: CodePrototype) => void) | undefined;
+  /** Buka petunjuk memasang skrip sambungan di aplikasi berjalan. */
+  onConnectApp?: ((p: CodePrototype) => void) | undefined;
   /** `false` = lakard tidak berjalan di komputer pengguna (workspace cloud): aplikasi berjalan tidak dimuat. */
   appsSupported?: boolean | undefined;
   /** Prototype yang baru ditambahkan pengguna: dipilih dan didekati kamera begitu muncul. */
@@ -1717,7 +1720,7 @@ export function Canvas({
       const round = (v: number) => Math.round(v * 1000) / 1000;
       const free = { id: proto.id, at: [round((px - b.x) / b.width), round((py - b.y) / b.height)] as [number, number] };
       void Promise.resolve(protoHandles.current.get(proto.id)?.pick(px - b.x, py - b.y)).then((el) =>
-        onCommentAt?.({ x: px, y: py, prototype: el ? { id: proto.id, ...el, ...(el.at ? { at: [round(el.at[0]), round(el.at[1])] } : {}) } : free }),
+        onCommentAt?.({ x: px, y: py, prototype: el?.selector !== undefined ? { id: proto.id, ...el, ...(el.at ? { at: [round(el.at[0]), round(el.at[1])] } : {}) } : { ...free, ...(el?.path !== undefined ? { path: el.path } : {}) } }),
       );
       return;
     }
@@ -1785,11 +1788,14 @@ export function Canvas({
   const previewRev = preview && !preview.loading && !preview.error ? preview.rev : undefined;
 
   // Popover komentar (280px × maks 320px + offset 14/18) dijaga tetap di dalam viewport canvas.
-  /** Pin thread (koordinat halaman); `hidden` = elemennya ter-scroll keluar layar prototype. */
+  /** Pin thread (koordinat halaman); `hidden` = elemennya ter-scroll keluar layar prototype, atau aplikasinya di halaman lain. */
   const pinAt = (t: CommentThread): { x: number; y: number; hidden: boolean } => {
     if (!t.prototype) return { ...pinPoint(t, (id) => edit.nodeGeo(id)?.box), hidden: false };
     const p = prototypes.find((c) => c.id === t.prototype!.id);
-    return p ? prototypePin(t.prototype, anchors[p.id]?.box ?? p, anchors[p.id]?.rects) : { x: t.x, y: t.y, hidden: false };
+    const a = p && anchors[p.id];
+    // Halaman aplikasi tidak diketahui: titik saat komentar dibuat (skrip belum dipasang), atau sembunyi (pindah ke halaman lain).
+    if (!p || (t.prototype.path !== undefined && a?.path === undefined)) return { x: t.x, y: t.y, hidden: a?.away === true };
+    return prototypePin(t.prototype, a?.box ?? p, a?.rects, a?.path);
   };
   const placeName = (id: string) => edit.nodeGeo(id)?.name ?? prototypes.find((p) => p.id === id)?.name;
   const shownThreads = comments && !preview ? comments.threads.filter((t) => t.status === 'open' || comments.showResolved) : [];
@@ -1802,7 +1808,7 @@ export function Canvas({
   useEffect(() => {
     if (openThreadId === undefined) shownFor.current = undefined;
     if (!openProto?.prototype || !fitted) return;
-    const { id, selector } = openProto.prototype;
+    const { id, selector, path } = openProto.prototype;
     const p = prototypes.find((c) => c.id === id);
     if (!p) return;
     const pin = pinAt(openProto);
@@ -1814,7 +1820,7 @@ export function Canvas({
     }
     if (shownFor.current.done || selector === undefined || anchors[id]?.rects[selector] === undefined) return;
     shownFor.current.done = true;
-    if (pin.hidden) protoHandles.current.get(id)?.reveal(selector);
+    if (pin.hidden) protoHandles.current.get(id)?.reveal({ selector, path });
     // `pinAt` dihitung ulang tiap render dari dependensi yang sama.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [openThreadId, openProto, anchors, prototypes, fitted, glideTo]);
@@ -1968,6 +1974,7 @@ export function Canvas({
           handles={protoHandles}
           onAskFix={canComment ? onPrototypeError : undefined}
           onEditApp={onEditApp}
+          onConnectApp={onConnectApp}
           appsSupported={appsSupported}
           onAppear={(p) => {
             if (p.id === revealPrototype) selectProto(p.id);

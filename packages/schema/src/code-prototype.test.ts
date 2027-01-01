@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { AppUrl, CodePrototype } from './nodes.js';
-import { buildPrototypeDocument, codePrototypeCsp, CODE_PROTOTYPE_SANDBOX, parsePrototypeMessage, prototypeAssets } from './code-prototype.js';
+import { AppUrl, CodePrototype, CommentPrototype } from './nodes.js';
+import { buildAppBridge, buildPrototypeDocument, codePrototypeCsp, CODE_PROTOTYPE_SANDBOX, parsePrototypeMessage, prototypeAssets } from './code-prototype.js';
 
 const SHA = 'a'.repeat(64);
 
@@ -76,5 +76,27 @@ describe('aplikasi berjalan (v23)', () => {
   it('url hanya http(s) tanpa kredensial', () => {
     for (const url of ['http://localhost:3000', 'https://a.example/x?y=a@b#z', 'http://[::1]:5173/']) expect(AppUrl.safeParse(url).success, url).toBe(true);
     for (const url of ['javascript:alert(1)', 'file:///etc/passwd', 'data:text/html,x', 'http://user:pw@host/', 'http://host\\@evil/', 'localhost:3000', '']) expect(AppUrl.safeParse(url).success, url).toBe(false);
+  });
+});
+
+describe('skrip sambungan aplikasi (v24)', () => {
+  it('path: satu garis miring di depan, tanpa query dan tanpa pindah origin', () => {
+    const ok = (path: string) => CommentPrototype.safeParse({ id: 'Proto001', path }).success;
+    for (const path of ['/', '/settings', '/a/b', '/#/settings', '/a%20b']) expect(ok(path), path).toBe(true);
+    for (const path of ['', 'settings', '//evil.example', '/\\evil.example', '/a?token=1', '/a b', `/${'x'.repeat(500)}`]) expect(ok(path), path).toBe(false);
+  });
+
+  it('pesan membawa path yang sah saja', () => {
+    expect(parsePrototypeMessage({ lakar: 'ready', x: 1 })).toEqual({ lakar: 'ready' });
+    expect(parsePrototypeMessage({ lakar: 'error', message: 'a', path: '/x' })).toEqual({ lakar: 'error', message: 'a', path: '/x' });
+    expect(parsePrototypeMessage({ lakar: 'picked', n: 1, path: '//evil' })).toEqual({ lakar: 'picked', n: 1 });
+    expect(parsePrototypeMessage({ lakar: 'rects', selectors: [], rects: [], path: '/x' })).toEqual({ lakar: 'rects', rects: {}, path: '/x' });
+  });
+
+  it('skrip sah dan hanya mempercayai lakard di port itu', () => {
+    const js = buildAppBridge(7599);
+    expect(() => new Function(js)).not.toThrow();
+    expect(js).toContain("['http://127.0.0.1:7599','http://localhost:7599']");
+    expect(js).not.toMatch(/PORT|PATH_MAX|INSPECT/);
   });
 });

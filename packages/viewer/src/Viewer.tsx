@@ -137,7 +137,7 @@ import { sheetForTab, type SheetState } from './sheet';
 import { requestCloseTab } from './tabs';
 import { getCamera, getViewState, saveCamera, saveViewState, type PanelTab } from './viewState';
 import { createPrototypePrompt, duplicateSpot } from './CodePrototypeLayer';
-import { allowApp, appName, AppPreviewDialog } from './AppPreview';
+import { allowApp, appName, AppPreviewDialog, ConnectAppDialog } from './AppPreview';
 import { useCloudWorkspace } from './cloudWorkspace';
 import { newId } from './newId';
 import { CommentsPanel, fixPromptText, type CanvasComments } from './comments';
@@ -1629,6 +1629,8 @@ export function Viewer({ slug }: { slug: string }) {
   const [importingUrl, setImportingUrl] = useState(false);
   /** Dialog alamat aplikasi berjalan (spec-app-preview): tambah, atau ganti alamat prototype `edit`. */
   const [appDialog, setAppDialog] = useState<{ edit?: CodePrototype } | undefined>(undefined);
+  /** Alamat aplikasi yang petunjuk sambungannya terbuka (spec-app-bridge). */
+  const [connectApp, setConnectApp] = useState<string | undefined>(undefined);
   const [revealPrototype, setRevealPrototype] = useState<string | undefined>(undefined);
   const cloudWorkspace = useCloudWorkspace();
   const importPage = useCallback(
@@ -2853,13 +2855,13 @@ export function Viewer({ slug }: { slug: string }) {
   const requestFix = (threadId: string, agent?: string) => commentWrite(() => api.requestFix(slug, threadId, agent));
   const cancelFix = (threadId: string) => commentWrite(() => api.cancelFix(slug, threadId));
   /** Error prototype → thread di prototype itu + permintaan fix; error yang sama memakai thread terbuka yang sudah ada. */
-  const askPrototypeFix = (p: CodePrototype, message: string) => {
-    const text = `Prototype error: ${message}`.slice(0, COMMENT_TEXT_MAX);
+  const askPrototypeFix = (p: CodePrototype, message: string, path?: string) => {
+    const text = `${p.url !== undefined ? 'App' : 'Prototype'} error: ${message}`.slice(0, COMMENT_TEXT_MAX);
     const old = commentThreads.find((t) => t.status === 'open' && t.prototype?.id === p.id && t.messages[0]!.text === text);
     setCommentsHidden(false);
     setCommentDraft(undefined);
     void commentWrite(async () => {
-      const id = old?.id ?? (await api.addComment(slug, { text, prototype: { id: p.id } })).thread.id;
+      const id = old?.id ?? (await api.addComment(slug, { text, prototype: { id: p.id, ...(path !== undefined ? { path } : {}) } })).thread.id;
       setOpenThreadId(id);
       // Thread sudah tersimpan walau permintaan fix gagal: dokumen tetap dimuat ulang supaya percobaan berikutnya memakainya.
       if (old?.fixRequest?.status !== 'open') await api.requestFix(slug, id).catch((e) => setToast(e instanceof ApiError ? failureText(e.message, e.hint) : errorText(e)));
@@ -3328,6 +3330,7 @@ export function Viewer({ slug }: { slug: string }) {
         onCommentAt={isWebHost() ? undefined : onCommentAt}
         onPrototypeError={isWebHost() ? undefined : askPrototypeFix}
         onEditApp={showApp && ((p) => setAppDialog({ edit: p }))}
+        onConnectApp={showApp && ((p) => setConnectApp(p.url))}
         appsSupported={cloudWorkspace !== true}
         revealPrototype={revealPrototype}
         overlay={
@@ -3510,6 +3513,7 @@ export function Viewer({ slug }: { slug: string }) {
           }
         />
       )}
+      {connectApp !== undefined && <ConnectAppDialog url={connectApp} onClose={() => setConnectApp(undefined)} />}
       {appDialog && <AppPreviewDialog initial={appDialog.edit?.url} onSubmit={submitApp} onClose={() => setAppDialog(undefined)} />}
       {importUrlOpen && <ImportUrlDialog busy={importingUrl} onSubmit={importPage} onClose={() => setImportUrlOpen(false)} />}
       {fileMenu && (

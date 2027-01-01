@@ -91,6 +91,7 @@ export const DESKTOP_ONLY_ROUTES: ReadonlyMap<string, DesktopRoute> = new Map([
   ['GET /viewer/auth/callback', SIGN_IN],
   ['POST /viewer/docs/:slug/export-file', EXPORT_FILE],
   ['GET /viewer/app-frame', APP_PREVIEW],
+  ['GET /viewer/app-bridge.js', APP_PREVIEW],
   ['POST /viewer/app-check', APP_PREVIEW],
 ]);
 

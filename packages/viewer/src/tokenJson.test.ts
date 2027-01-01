@@ -5,7 +5,7 @@ import { normalizeTokenJson, tokenSegment } from './tokenJson.js';
 const tokensOf = (json: unknown, collection?: string) => {
   const plan = dtcgImportPlan(
     {
-      schemaVersion: 23,
+      schemaVersion: 24,
       id: 'Doc00001',
       rev: 1,
       pages: [{ id: 'Page0001', name: 'Page', children: [] }],

@@ -6,7 +6,7 @@
 // bawah hanya membuka jaringan ke daftar host tetap. HTML tidak bisa melonggarkannya: meta CSP tambahan hanya bisa
 // memperketat, dan `base` serta tujuan form ditolak.
 
-import { PROTOTYPE_LABEL_MAX, PROTOTYPE_SELECTOR_MAX } from './nodes.js';
+import { PROTOTYPE_LABEL_MAX, PROTOTYPE_PATH, PROTOTYPE_PATH_MAX, PROTOTYPE_SELECTOR_MAX } from './nodes.js';
 
 /** Nilai atribut `sandbox` iframe. `allow-forms` supaya event `submit` tetap jalan; tujuannya ditolak `form-action`. */
 export const CODE_PROTOTYPE_SANDBOX = 'allow-scripts allow-forms';
@@ -42,6 +42,23 @@ export function codePrototypeCsp(assetOrigin?: string): string {
 }
 
 /**
+ * Alat elemen untuk kedua skrip di bawah: selektor dan nama elemen di satu titik (`pick`), dan kotak elemen yang dipin
+ * (`watch`). Id buatan library (`AUTO`, mis. React `useId`) berubah menurut urutan render, jadi tidak dipakai. Memakai `W`, `D`, `up`, `raf`, `si`, `ci`, dan `where` (halaman kini; kosong untuk prototype HTML).
+ */
+const INSPECT = String.raw`const AUTO=/^(:|«|_r_|radix-|headlessui-|mui-|react-aria)/;
+const css=(el)=>{const out=[];for(let n=el;n&&n!==D.documentElement;n=n.parentElement){const id=n.id&&!AUTO.test(n.id)&&'#'+CSS.escape(n.id);if(id&&D.querySelectorAll(id).length===1){out.unshift(id);break}
+if(n===D.body){out.unshift('body');break}let i=1;for(let s=n.previousElementSibling;s;s=s.previousElementSibling)if(s.localName===n.localName)i++;out.unshift(CSS.escape(n.localName)+':nth-of-type('+i+')')}return out.join('>')};
+const KIND={a:'Link',button:'Button',img:'Image',svg:'Icon',input:'Input',textarea:'Input',select:'Select',summary:'Accordion',p:'Text',span:'Text',li:'List item',nav:'Navigation',video:'Video'};
+const label=(el)=>{const k=KIND[el.localName]||(/^h[1-6]$/.test(el.localName)?'Heading':'Element'),t=(el.getAttribute('aria-label')||el.getAttribute('alt')||el.getAttribute('placeholder')||el.textContent||'').replace(/\s+/g,' ').trim();return t?k+' “'+(t.length>40?t.slice(0,39)+'…':t)+'”':k};
+const pick=(d)=>{let el=D.elementFromPoint(d.x,d.y);if(el&&el.closest('svg'))el=el.closest('svg');if(!el||el===D.body||el===D.documentElement)return up('picked',{n:d.n,...where()});
+const r=el.getBoundingClientRect(),q=(v,a,s)=>s>0?Math.min(1,Math.max(0,(v-a)/s)):0;up('picked',{n:d.n,selector:css(el),label:label(el),at:[q(d.x,r.left,r.width),q(d.y,r.top,r.height)],...where()})};
+const get=(s)=>{try{return D.querySelector(s)}catch{return null}};
+let watched=[],last='',poll,queued=false;
+const measure=()=>{queued=false;const rects=watched.map((s)=>{const el=get(s);if(!el||!el.getClientRects().length)return null;const r=el.getBoundingClientRect();return[r.left,r.top,r.width,r.height]}),d={selectors:watched,rects,...where()},k=JSON.stringify(d);if(k!==last){last=k;up('rects',d)}};
+W.addEventListener('scroll',()=>{if(watched.length&&!queued){queued=true;raf(measure)}},{capture:true,passive:true});
+const watch=(s)=>{ci(poll);watched=s;last='';if(s.length||where().path){measure();poll=si(measure,250)}};`;
+
+/**
  * Skrip pembungkus di dalam iframe:
  * - `play`/`pause` dari induk membekukan rAF, timer, animasi, dan media di posisi terakhir tanpa memuat ulang;
  *   waktu `performance.now()`/rAF ikut berhenti supaya animasi JS tidak melompat saat dilanjutkan;
@@ -55,7 +72,7 @@ export function codePrototypeCsp(assetOrigin?: string): string {
  * Isi pesannya berasal dari halaman yang tidak tepercaya: penerima wajib lewat `parsePrototypeMessage`.
  */
 const RUNTIME = String.raw`(()=>{
-const W=window,D=document,up=(t,d)=>{if(W.parent!==W)W.parent.postMessage({lakar:t,...d},'*')};
+const W=window,D=document,up=(t,d)=>{if(W.parent!==W)W.parent.postMessage({lakar:t,...d},'*')},where=()=>({});
 let paused=false,off=0,at=0,seq=1,held=[],media=[];
 const now=performance.now.bind(performance);
 try{performance.now=()=>(paused?at:now())-off}catch{}
@@ -80,17 +97,7 @@ W.addEventListener('error',(e)=>{const t=e.target;if(t instanceof Element){if(t.
 if(/^ResizeObserver loop/.test(e.message))return;const f=e.filename||'';const n=e.lineno-RUNTIME_LINES;err(e.message.replace(/^Uncaught /,'')+(n>0&&(!/^https?:/.test(f)||f.endsWith('/r/_prototype'))?' (line '+n+')':''))},true);
 W.addEventListener('unhandledrejection',(e)=>{const r=e.reason;err(r instanceof Error?r.name+': '+r.message:'Unhandled rejection: '+String(r))});
 D.addEventListener('securitypolicyviolation',(e)=>{if(!/^(script|style|connect)-src/.test(e.effectiveDirective))return;blocked.add(e.blockedURI);err('Blocked '+e.blockedURI+': this host is not allowed in prototypes')});
-const css=(el)=>{const out=[];for(let n=el;n&&n!==D.documentElement;n=n.parentElement){const id=n.id&&'#'+CSS.escape(n.id);if(id&&D.querySelectorAll(id).length===1){out.unshift(id);break}
-if(n===D.body){out.unshift('body');break}let i=1;for(let s=n.previousElementSibling;s;s=s.previousElementSibling)if(s.localName===n.localName)i++;out.unshift(CSS.escape(n.localName)+':nth-of-type('+i+')')}return out.join('>')};
-const KIND={a:'Link',button:'Button',img:'Image',svg:'Icon',input:'Input',textarea:'Input',select:'Select',summary:'Accordion',p:'Text',span:'Text',li:'List item',nav:'Navigation',video:'Video'};
-const label=(el)=>{const k=KIND[el.localName]||(/^h[1-6]$/.test(el.localName)?'Heading':'Element'),t=(el.getAttribute('aria-label')||el.getAttribute('alt')||el.getAttribute('placeholder')||el.textContent||'').replace(/\s+/g,' ').trim();return t?k+' “'+(t.length>40?t.slice(0,39)+'…':t)+'”':k};
-const pick=(d)=>{let el=D.elementFromPoint(d.x,d.y);if(el&&el.closest('svg'))el=el.closest('svg');if(!el||el===D.body||el===D.documentElement)return up('picked',{n:d.n});
-const r=el.getBoundingClientRect(),q=(v,a,s)=>s>0?Math.min(1,Math.max(0,(v-a)/s)):0;up('picked',{n:d.n,selector:css(el),label:label(el),at:[q(d.x,r.left,r.width),q(d.y,r.top,r.height)]})};
-const get=(s)=>{try{return D.querySelector(s)}catch{return null}};
-let watched=[],last='',poll,queued=false;
-const measure=()=>{queued=false;const rects=watched.map((s)=>{const el=get(s);if(!el||!el.getClientRects().length)return null;const r=el.getBoundingClientRect();return[r.left,r.top,r.width,r.height]}),k=JSON.stringify([watched,rects]);if(k!==last){last=k;up('rects',{selectors:watched,rects})}};
-W.addEventListener('scroll',()=>{if(watched.length&&!queued){queued=true;raf(measure)}},{capture:true,passive:true});
-const watch=(s)=>{ci(poll);watched=s;last='';if(s.length){measure();poll=si(measure,250)}};
+${INSPECT}
 W.addEventListener('message',(e)=>{const d=e.data;if(e.source!==W.parent||!d)return;
 if(d.lakar==='pause')pause();else if(d.lakar==='play')play();else if(d.lakar==='pick')pick(d);else if(d.lakar==='watch')watch(d.selectors);
 else if(d.lakar==='reveal'){const el=get(d.selector);if(el){el.scrollIntoView({block:'center',behavior:'instant'});measure()}}});
@@ -105,12 +112,47 @@ Object.defineProperty(W,k,{configurable:true,value:{get length(){return m.size},
 for(const k of ['pushState','replaceState']){const f=history[k].bind(history);history[k]=(...a)=>{try{f(...a)}catch{}}}
 })();`;
 
-/** Pesan iframe prototype → viewer. */
+/**
+ * Skrip yang dipasang pengguna di aplikasinya sendiri (spec-app-bridge), disajikan lakard di `/viewer/app-bridge.js`.
+ * Hanya bekerja di dalam bingkai. Sebelum induknya terbukti lakard di `port` (origin pesan pertama), yang dikirim hanya
+ * tanda `ready` tanpa data; error ditahan. Error yang sama dikirim lagi hanya sesudah 3 detik tanpa error itu, supaya
+ * yang muncul lagi setelah hot reload tetap terlihat. `reveal` ke halaman lain
+ * berpindah dulu: router hash tetap di dokumen yang sama, selain itu viewer mengulanginya sesudah `ready` berikutnya.
+ */
+const BRIDGE = String.raw`(()=>{
+const W=window,D=document;if(W.parent===W||W.__lakarBridge)return;W.__lakarBridge=true;
+const HOSTS=['http://127.0.0.1:PORT','http://localhost:PORT'];let home,held=[];
+const up=(t,d)=>{const m={lakar:t,...d};if(home)W.parent.postMessage(m,home);else if(t==='error'&&held.length<20)held.push(m)};
+const raf=W.requestAnimationFrame.bind(W),st=W.setTimeout.bind(W),si=W.setInterval.bind(W),ci=W.clearInterval.bind(W);
+const where=()=>({path:(location.pathname+(/^#!?\//.test(location.hash)?location.hash.split('?')[0]:'')).slice(0,PATH_MAX)});
+const seen=new Map(),err=(m,at)=>{m=String(m).slice(0,400);const t=Date.now(),old=seen.get(m);seen.set(m,t);if(t-old<3000)return;up('error',{message:at?m+' ('+at+')':m,...where()})};
+const text=(x)=>x.name+': '+x.message,file=(u)=>{try{const v=new URL(u,location.href);return v.origin===location.origin?v.pathname:v.origin+v.pathname}catch{return''}};
+W.addEventListener('error',(e)=>{const t=e.target;if(t instanceof Element){if(t.localName==='script'&&t.src&&new URL(t.src).origin===location.origin)err('Failed to load '+file(t.src));return}
+if(/^(ResizeObserver loop|Script error)/.test(e.message))return;const f=e.filename?file(e.filename):'';err(e.error instanceof Error?text(e.error):e.message.replace(/^Uncaught /,''),f&&f+':'+e.lineno)},true);
+W.addEventListener('unhandledrejection',(e)=>{const r=e.reason;err(r instanceof Error?text(r):'Unhandled rejection: '+String(r))});
+const log=console.error;console.error=(...a)=>{log.apply(console,a);const x=a.find((v)=>v instanceof Error);if(x)err(text(x))};
+${INSPECT}
+const reveal=(d,tries)=>{const el=get(d.selector);if(el){el.scrollIntoView({block:'center',behavior:'instant'});measure()}else if(tries)st(()=>reveal(d,tries-1),250)};
+const go=(path)=>{const u=new URL(path,location.origin);if(u.origin!==location.origin)return;location.assign(u.href)};
+W.addEventListener('message',(e)=>{const d=e.data;if(e.source!==W.parent||!HOSTS.includes(e.origin)||!d||typeof d.lakar!=='string')return;
+if(!home){home=e.origin;held.forEach((m)=>W.parent.postMessage(m,home));held=[]}
+if(d.lakar==='ping')up('pong');else if(d.lakar==='pick')pick(d);else if(d.lakar==='watch')watch(d.selectors);
+else if(d.lakar==='reveal'){if(d.path&&d.path!==where().path){go(d.path);if(d.selector)st(()=>reveal(d,20),250)}else if(d.selector)reveal(d,20)}});
+W.parent.postMessage({lakar:'ready'},'*');
+})();`;
+
+/** Isi `/viewer/app-bridge.js` untuk daemon di `port`. */
+export const buildAppBridge = (port: number): string => BRIDGE.replaceAll('PORT', String(port)).replace('PATH_MAX', String(PROTOTYPE_PATH_MAX));
+
+/**
+ * Pesan iframe prototype → viewer. Khusus aplikasi berjalan: `ready` = skripnya termuat, `unlinked` = halaman termuat
+ * tanpa skrip (dari wadah lakard), `path` = halaman aplikasinya.
+ */
 export type PrototypeMessage =
-  | { lakar: 'stop' }
-  | { lakar: 'error'; message: string }
-  | { lakar: 'picked'; n: number; selector?: string; label?: string; at?: [number, number] }
-  | { lakar: 'rects'; rects: Record<string, [number, number, number, number] | null> };
+  | { lakar: 'stop' | 'ready' | 'unlinked' }
+  | { lakar: 'error'; message: string; path?: string }
+  | { lakar: 'picked'; n: number; selector?: string; label?: string; at?: [number, number]; path?: string }
+  | { lakar: 'rects'; rects: Record<string, [number, number, number, number] | null>; path?: string };
 
 const finite = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
 
@@ -118,17 +160,18 @@ const finite = (v: unknown): v is number => typeof v === 'number' && Number.isFi
 export function parsePrototypeMessage(raw: unknown): PrototypeMessage | undefined {
   if (typeof raw !== 'object' || raw === null) return undefined;
   const d = raw as Record<string, unknown>;
-  if (d.lakar === 'stop') return { lakar: 'stop' };
+  if (d.lakar === 'stop' || d.lakar === 'ready' || d.lakar === 'unlinked') return { lakar: d.lakar };
+  const page = typeof d.path === 'string' && d.path.length <= PROTOTYPE_PATH_MAX && PROTOTYPE_PATH.test(d.path) ? { path: d.path } : {};
   if (d.lakar === 'error') {
     const message = typeof d.message === 'string' ? d.message.replace(/\s+/g, ' ').trim().slice(0, 500) : '';
-    return message ? { lakar: 'error', message } : undefined;
+    return message ? { lakar: 'error', message, ...page } : undefined;
   }
   if (d.lakar === 'picked' && finite(d.n)) {
     // Selektor yang dipotong menunjuk elemen lain, jadi yang terlalu panjang dibuang.
-    if (typeof d.selector !== 'string' || !d.selector || d.selector.length > PROTOTYPE_SELECTOR_MAX) return { lakar: 'picked', n: d.n };
+    if (typeof d.selector !== 'string' || !d.selector || d.selector.length > PROTOTYPE_SELECTOR_MAX) return { lakar: 'picked', n: d.n, ...page };
     const label = typeof d.label === 'string' ? d.label.replace(/\s+/g, ' ').trim().slice(0, PROTOTYPE_LABEL_MAX) : '';
     const at = Array.isArray(d.at) && d.at.length === 2 && d.at.every((v) => finite(v) && v >= 0 && v <= 1) ? (d.at as [number, number]) : undefined;
-    return { lakar: 'picked', n: d.n, selector: d.selector, ...(label ? { label } : {}), ...(at ? { at } : {}) };
+    return { lakar: 'picked', n: d.n, selector: d.selector, ...(label ? { label } : {}), ...(at ? { at } : {}), ...page };
   }
   if (d.lakar === 'rects' && Array.isArray(d.selectors) && Array.isArray(d.rects) && d.selectors.length === d.rects.length) {
     const rects = d.rects as unknown[];
@@ -137,7 +180,7 @@ export function parsePrototypeMessage(raw: unknown): PrototypeMessage | undefine
       if (typeof s !== 'string') return [];
       return [[s, Array.isArray(r) && r.length === 4 && r.every(finite) ? (r as [number, number, number, number]) : null] as const];
     });
-    return { lakar: 'rects', rects: Object.fromEntries(entries) };
+    return { lakar: 'rects', rects: Object.fromEntries(entries), ...page };
   }
   return undefined;
 }
