@@ -392,6 +392,28 @@ describe.skipIf(!browserInstalled)('in Chromium', () => {
     expect(await x('CScro001')).toBe(100);
   });
 
+  it('inView starts layers that wait outside a clipping parent, and layers taller than the window', async () => {
+    const keyframes = { up: kf([[0, { translate: [0, 60] }], [1, { translate: [0, 0] }]]), side: kf([[0, { translate: [900, 0] }], [1, { translate: [0, 0] }]]) };
+    const animations = [{ keyframesRef: 'up', durationMs: 50, trigger: 'inView' }];
+    await mount(
+      [
+        rect({ width: 100, height: 1400 }),
+        rect({ id: 'Beside01', width: 100, height: 20, animations: [{ keyframesRef: 'side', durationMs: 50, trigger: 'inView' }] }),
+        frame({ id: 'Mask0001', width: 100, height: 60, clip: true }, [rect({ id: 'Masked01', width: 100, height: 60, animations })]),
+        rect({ id: 'Tall0001', width: 50, height: 5000, animations }),
+      ],
+      keyframes,
+      { size: { width: 400, height: 6600 }, drive: true },
+    );
+    const begun = (id: string) => page.evaluate(`document.querySelector('[data-lakar-id="${id}"]').hasAttribute('data-lakar-inview')`);
+    await wait(100);
+    expect([await begun('Beside01'), await begun('Masked01'), await begun('Tall0001')]).toEqual([false, false, false]);
+    await page.evaluate('window.scrollTo(0, 1200)');
+    await expect.poll(() => begun('Beside01'), SLOW).toBe(true);
+    await expect.poll(() => begun('Masked01'), SLOW).toBe(true);
+    await expect.poll(() => begun('Tall0001'), SLOW).toBe(true);
+  });
+
   it('scroll "page" follows the distance scrolled', async () => {
     await mount([rect({ id: 'CPage001', width: 50, height: 2000, animations: [{ keyframesRef: 'slide', trigger: 'scroll', scroll: { source: 'page', range: [0, 800] } }] })], slide, { size: { width: 400, height: 2000 }, drive: true, height: 500 });
     expect(await x('CPage001')).toBe(0);

@@ -10,7 +10,7 @@
 import type { FastifyInstance } from 'fastify';
 import { touchedRoots } from '@lakar/check';
 import { applyOps, transact } from '@lakar/core';
-import { LakarError, SESSION_HEADER, SLUG_PATTERN, resolveDocument, type DocOp, type LakarDocument } from '@lakar/schema';
+import { LakarError, SESSION_HEADER, SLUG_PATTERN, resolveDocument, type AnyNode, type DocOp, type LakarDocument } from '@lakar/schema';
 import { z } from 'zod';
 import { writeAsset, writeFontAsset } from './assets.js';
 import { VIEWER_CLIENT, originOf } from './events.js';
@@ -18,9 +18,10 @@ import { NetError } from './photos/net.js';
 import { importCapture } from './paste/capture.js';
 import { withComponents } from './paste/components.js';
 import { HtmlImportError, importHtml } from './paste/html.js';
+import { MOTION_MODES, PAIR_GAP, PLAYABLE_SUFFIX, renameLive, type LiveReport } from './paste/motion.js';
 import { fontOps } from './paste/page-fonts.js';
 import { PASTE_NAME_MAX } from './paste/svg.js';
-import { PASTE_DESCRIPTION_MAX, PASTE_WIDTH_MAX, agentCreated, assertLayerCount, boardInsertOp, countNodes, type Imported, type PasteRoutesOptions } from './paste.js';
+import { PASTE_DESCRIPTION_MAX, PASTE_WIDTH_MAX, agentCreated, assertLayerCount, boardInsertOp, countNodes, keyframePasteOps, type Imported, type PasteRoutesOptions } from './paste.js';
 import { NO_ACTIVE_DOC_HINT, authorOf, type Session } from './sessions.js';
 import { URL_FETCH_URL_MAX, checkPageUrl, fetchPageHtml, fetchPublic, type FetchedPage, type PageFetch, type ResourceFetch } from './url-fetch.js';
 import { URL_BLOCKED_DETAIL } from './url-security.js';
@@ -29,6 +30,8 @@ import { URL_BLOCKED_DETAIL } from './url-security.js';
 export const URL_IMPORT_DEFAULT_WIDTH = 1440;
 /** Ref lokal board baru di daftar op impor. */
 const BOARD_REF = 'import';
+/** Local ref of the playable board of a `both` import. */
+const PLAYABLE_REF = 'playable';
 /** Ref lokal akar pohon hasil impor di dalam board (sama dengan paste). */
 const ROOT_REF = 'paste';
 export const URL_IMPORT_DEFAULT_DESCRIPTION = 'Import page';
@@ -59,10 +62,12 @@ const UrlImportBody = z
     screen: z.enum(['landing', 'app', 'mobile']).optional(),
     /** Turn repeated parts into components (default true). */
     components: z.boolean().optional(),
+    /** What to keep of the page's motion (default `static`). `both` = a still board and a playing one to its right. */
+    motion: z.enum(MOTION_MODES).optional(),
   })
   .strict();
 export type UrlImportBody = z.infer<typeof UrlImportBody>;
-const URL_IMPORT_HINT = `kirim {url: 'https://…', pageId?, x?, y?, name?, description?, width?, height?, colorScheme?: 'light'|'dark', screen?: 'landing'|'app'|'mobile', components?: boolean} (url http(s) publik maks ${URL_IMPORT_URL_MAX} karakter)`;
+const URL_IMPORT_HINT = `kirim {url: 'https://…', pageId?, x?, y?, name?, description?, width?, height?, colorScheme?: 'light'|'dark', screen?: 'landing'|'app'|'mobile', components?: boolean, motion?: 'static'|'playable'|'both'} (url http(s) publik maks ${URL_IMPORT_URL_MAX} karakter)`;
 
 export function parseUrlImportBody(body: unknown): UrlImportBody {
   const parsed = UrlImportBody.safeParse(body);
@@ -73,7 +78,7 @@ export function parseUrlImportBody(body: unknown): UrlImportBody {
 }
 
 /** Port `ChromiumRenderer.capturePage`: halaman dengan CSS, gambar, dan font situsnya → isi capture. */
-export type PageCapturer = { capturePage(page: { html: string; url: string }, opts: { width: number; height?: number; colorScheme?: 'light' | 'dark'; reader: string; fetch: ResourceFetch }): Promise<string> };
+export type PageCapturer = { capturePage(page: { html: string; url: string }, opts: { width: number; height?: number; colorScheme?: 'light' | 'dark'; reader: string; fetch: ResourceFetch; play?: 'playable' | 'both'; timeoutMs?: number }): Promise<string> };
 
 export type UrlImportRoutesOptions = PasteRoutesOptions & {
   /** Tidak ada (renderer palsu, atau viewer belum dibangun) → HTML saja, tanpa berkas situs. */
@@ -100,6 +105,37 @@ function netToLakar(e: NetError): LakarError {
 
 const emptyPage = (e: Error) => new LakarError('SCHEMA_INVALID', e.message, { hint: 'halaman harus berisi elemen atau teks yang terlihat', detailCode: 'URL_EMPTY' });
 
+/** Time for the whole import; a page that could not be played still has to be read in what is left. */
+const PLAY_IMPORT_MS = 86_000;
+
+/** The page as layers, with its motion when that was asked for. A page that cannot be played is imported standing still. */
+async function importPlayed(opts: UrlImportRoutesOptions, page: FetchedPage, width: number, body: UrlImportBody, reader: string, capturer: PageCapturer): Promise<Imported> {
+  const mode = body.motion ?? 'static';
+  const end = Date.now() + PLAY_IMPORT_MS;
+  const capture = (extra: { play?: 'playable' | 'both'; timeoutMs?: number } = {}) =>
+    capturer.capturePage({ html: page.html, url: page.finalUrl }, { width, ...(body.height !== undefined ? { height: body.height } : {}), ...(body.colorScheme ? { colorScheme: body.colorScheme } : {}), reader, fetch: opts.resource ?? fetchPublic, ...extra });
+  const layers = async (content: string, motion?: 'static') => {
+    const r = await importCapture(content, { name: body.name ?? page.title ?? hostOf(page.finalUrl), fonts: opts.fonts ?? (() => undefined), ...(opts.measure ? { measure: opts.measure } : {}), ...(opts.systemFonts ? { systemFonts: opts.systemFonts } : {}), ...(motion ? { motion } : {}) });
+    assertLayerCount('page', countNodes(r.node));
+    const made = body.components === false ? r : withComponents(r);
+    const { source: _source, ...report } = made.report;
+    return { node: made.node, report, assets: r.assets, size: { width: r.width, height: r.height }, ...(r.keyframes ? { keyframes: r.keyframes } : {}), ...(r.fonts ? { fonts: r.fonts, fontFiles: r.fontFiles ?? [] } : {}) } satisfies Imported;
+  };
+  if (mode === 'static') return layers(await capture());
+  const played = capture({ play: mode }).then((c) => layers(c)).catch((e: unknown) => {
+    if (e instanceof LakarError) throw e;
+    console.warn(`lakard: import-url without motion: ${e instanceof Error ? e.message.split('\n', 1)[0] : String(e)}`);
+    return undefined;
+  });
+  // The still board is read by itself, so it is the same board as without motion.
+  const still = mode === 'both' ? capture().then((c) => layers(c, 'static')) : undefined;
+  still?.catch(() => undefined);
+  const live = await played;
+  const quiet = still ? await still : live ? undefined : await layers(await capture({ timeoutMs: Math.max(5000, end - Date.now()) }), 'static');
+  if (!live) return { ...quiet!, report: { ...quiet!.report, motion: { exact: 0, approximated: 0, skipped: [{ name: 'page', reason: 'the page could not be played in time', count: 1 }] }, live: [] } };
+  return quiet ? { ...quiet, report: { ...quiet.report, motion: live.report.motion!, live: live.report.live ?? [] }, playable: live } : live;
+}
+
 /**
  * Halaman → pohon impor. Jalur utama memasang CSS, gambar, dan font situs lalu membacanya seperti Lakar Capture;
  * cadangannya `snapshotHtml` + `importHtml` (HTML saja).
@@ -109,12 +145,7 @@ async function importHtmlPage(opts: UrlImportRoutesOptions, page: FetchedPage, w
   const reader = opts.capturer ? await opts.reader?.() : undefined;
   if (opts.capturer && reader) {
     try {
-      const content = await opts.capturer.capturePage({ html: page.html, url: page.finalUrl }, { width, ...(body.height !== undefined ? { height: body.height } : {}), ...(body.colorScheme ? { colorScheme: body.colorScheme } : {}), reader, fetch: opts.resource ?? fetchPublic });
-      const r = await importCapture(content, { name: name ?? page.title ?? hostOf(page.finalUrl), fonts: opts.fonts ?? (() => undefined), ...(opts.measure ? { measure: opts.measure } : {}), ...(opts.systemFonts ? { systemFonts: opts.systemFonts } : {}) });
-      assertLayerCount('halaman', countNodes(r.node));
-      const made = body.components === false ? r : withComponents(r);
-      const { source: _source, ...report } = made.report;
-      return { node: made.node, report, assets: r.assets, size: { width: r.width, height: r.height }, ...(r.fonts ? { fonts: r.fonts, fontFiles: r.fontFiles ?? [] } : {}) };
+      return await importPlayed(opts, page, width, body, reader, opts.capturer);
     } catch (e) {
       if (e instanceof LakarError) throw e;
       if (e instanceof HtmlImportError) throw emptyPage(e);
@@ -155,35 +186,48 @@ const hostOf = (finalUrl: string): string => {
 };
 
 /** Board baru + isinya sebagai satu op `insert` (halaman bisa ribuan layer), dihitung dari dokumen `current`. */
-function importOps(current: LakarDocument, slug: string, body: UrlImportBody, page: FetchedPage, width: number, imported: Imported): { ops: DocOp[]; refs: Record<string, string> } {
+function importOps(current: LakarDocument, slug: string, body: UrlImportBody, page: FetchedPage, width: number, imported: Imported): { ops: DocOp[]; refs: Record<string, string>; live?: LiveReport[] } {
   const doc = resolveDocument(current);
   const target = body.pageId ? doc.pages.find((p) => p.id === body.pageId) : doc.pages[0];
   if (!target) {
     throw new LakarError('NOT_FOUND', `halaman ${body.pageId} tidak ada di dokumen ${slug}`, { hint: 'pakai pageId dari dokumen (list_boards/inspect)' });
   }
-  const fonts = fontOps(imported.node, imported.fonts, current);
+  const playable = imported.playable;
+  const fonts = [...fontOps(imported.node, imported.fonts, current), ...(playable ? fontOps(playable.node, playable.fonts, current) : [])];
+  const moving = playable ?? imported;
+  const keyframes = keyframePasteOps(moving.node, moving.keyframes, current);
   const last = target.children.at(-1) as { x?: unknown; y?: unknown; width?: unknown } | undefined;
   const num = (v: unknown) => (typeof v === 'number' ? v : 0);
   // Jalur capture sudah berupa board berisi halaman; jalur HTML saja memberi pohonnya saja.
-  const made = imported.node.type === 'board' ? imported.node : undefined;
-  const board = {
-    type: 'board',
-    name: (body.name ?? page.title ?? hostOf(page.finalUrl)).slice(0, PASTE_NAME_MAX),
-    x: Math.round(body.x ?? (last ? num(last.x) + num(last.width) + 80 : 0)),
-    y: Math.round(body.y ?? num(last?.y)),
-    width,
-    height: Math.max(1, Math.round(imported.size?.height ?? 800)),
-    screen: body.screen ?? screenOf(width),
-    fills: made?.fills ?? [{ type: 'solid', color: '#FFFFFF' }],
+  const boardFor = (from: Imported, name: string, dx: number) => {
+    const made = from.node.type === 'board' ? from.node : undefined;
+    const board = {
+      type: 'board',
+      name,
+      x: Math.round(body.x ?? (last ? num(last.x) + num(last.width) + 80 : 0)) + dx,
+      y: Math.round(body.y ?? num(last?.y)),
+      width,
+      height: Math.max(1, Math.round(from.size?.height ?? 800)),
+      screen: body.screen ?? screenOf(width),
+      fills: made?.fills ?? [{ type: 'solid', color: '#FFFFFF' }],
+    };
+    // Akar impor dipin di kiri-atas board (0,0): lebar board = lebar viewport, jadi akar memenuhi lebarnya.
+    const content = made?.children?.[0] ?? from.node;
+    const done = boardInsertOp(board, content, target.id, current, made !== undefined);
+    const live = from.report.kind === 'html' && from.report.live ? renameLive(from.report.live, content, (done.op as unknown as { node: { children: AnyNode[] } }).node.children[0]!) : undefined;
+    return { ...done, live };
   };
-  // Akar impor dipin di kiri-atas board (0,0): lebar board = lebar viewport, jadi akar memenuhi lebarnya.
-  const { op, boardId, contentId } = boardInsertOp(board, made?.children?.[0] ?? imported.node, target.id, current, made !== undefined);
-  // Fonts go first and in the same step, so one undo takes back both.
-  return { ops: [...fonts, op], refs: { [BOARD_REF]: boardId, [ROOT_REF]: contentId } };
+  const title = body.name ?? page.title ?? hostOf(page.finalUrl);
+  const first = boardFor(imported, title.slice(0, PASTE_NAME_MAX), 0);
+  const second = playable && boardFor(playable, `${title.slice(0, PASTE_NAME_MAX - PLAYABLE_SUFFIX.length)}${PLAYABLE_SUFFIX}`, width + PAIR_GAP);
+  const live = (second ?? first).live;
+  // Fonts and keyframes go first and in the same step, so one undo takes back everything.
+  return { ops: [...fonts, ...keyframes, first.op, ...(second ? [second.op] : [])], refs: { [BOARD_REF]: first.boardId, [ROOT_REF]: first.contentId, ...(second ? { [PLAYABLE_REF]: second.boardId } : {}) }, ...(live ? { live } : {}) };
 }
 
 /** Aset gambar (content-addressed) ditulis sebelum commit; bila commit gagal, aset yatim tidak merusak apa pun. */
 async function saveAssets(opts: UrlImportRoutesOptions, imported: Imported): Promise<void> {
+  if (imported.playable) await saveAssets(opts, imported.playable);
   if (!imported.assets.length && !imported.fontFiles?.length) return;
   if (!opts.dataDir) throw new LakarError('RENDER_FAILED', 'store aset tidak tersedia untuk gambar HTML', { hint: 'jalankan lakard dengan dataDir', retryable: false });
   for (const a of imported.assets) await writeAsset(opts.dataDir, a.bytes);
@@ -211,15 +255,16 @@ async function commitUrlImport(opts: UrlImportRoutesOptions, slug: string, body:
   const width = Math.round(body.width ?? URL_IMPORT_DEFAULT_WIDTH);
   const imported = await importHtmlPage(opts, page, width, body);
   const description = body.description ?? describeImport(page.title, page.finalUrl);
-  const result = (before: LakarDocument, r: { doc: LakarDocument; created: unknown[]; inverse: DocOp[] }, refs: Record<string, string>) => ({
+  const result = (before: LakarDocument, r: { doc: LakarDocument; created: unknown[]; inverse: DocOp[] }, refs: Record<string, string>, live?: LiveReport[]) => ({
     doc: r.doc,
     created: r.created,
     inverse: r.inverse,
     refs,
     nodeId: refs[ROOT_REF]!,
     boardId: refs[BOARD_REF]!,
+    ...(refs[PLAYABLE_REF] ? { playableBoardId: refs[PLAYABLE_REF] } : {}),
     boards: touchedRoots(resolveDocument(before), resolveDocument(r.doc)),
-    report: imported.report,
+    report: live ? { ...imported.report, live } : imported.report,
     page: { url: body.url, finalUrl: page.finalUrl, ...(page.title ? { title: page.title } : {}) },
   });
   // Slug room: ops impor di-commit ke sequencer (tanpa kunci/snapshot lokal); bentuk respons sama.
@@ -227,20 +272,20 @@ async function commitUrlImport(opts: UrlImportRoutesOptions, slug: string, body:
   if (room) {
     const current = opts.rooms?.doc(slug);
     if (!current) throw onMissing();
-    const { ops, refs } = importOps(current, slug, body, page, width, imported);
+    const { ops, refs, live } = importOps(current, slug, body, page, width, imported);
     await saveAssets(opts, imported);
-    return result(current, await room.client.commitOps(ops, description), refs);
+    return result(current, await room.client.commitOps(ops, description), refs, live);
   }
   return opts.docLocks.run(slug, async () => {
     const current = opts.docs.get(slug) ?? opts.rooms?.doc(slug) ?? (await opts.store.read(slug));
     if (!current) throw onMissing();
-    const { ops, refs } = importOps(current, slug, body, page, width, imported);
+    const { ops, refs, live } = importOps(current, slug, body, page, width, imported);
     await saveAssets(opts, imported);
     const committed = await transact(current, { sessionId: actor.sessionId, description }, (tx) => applyOps(tx, ops));
     await opts.store.commit(slug, committed.doc, { ...committed.entry!, ...authorOf(actor) });
     opts.docs.set(slug, committed.doc);
     if (actor.session) opts.agentSteps?.onAgentWrite(actor.session, committed.doc.id, current.rev, committed.doc.rev, committed.inverse, description);
-    return result(current, committed, refs);
+    return result(current, committed, refs, live);
   });
 }
 
@@ -258,7 +303,7 @@ export function registerUrlImportRoutes(app: FastifyInstance, opts: UrlImportRou
     );
     const origin = originOf(req.headers);
     opts.activity?.change({ kind: 'edit', slug, rev: r.doc.rev, boards: r.boards, ...(origin ? { origin } : {}) });
-    return reply.code(200).send({ ok: true, data: { slug, rev: r.doc.rev, created: r.created, inverse: r.inverse, refs: r.refs, nodeId: r.nodeId, boardId: r.boardId, report: r.report, page: r.page } });
+    return reply.code(200).send({ ok: true, data: { slug, rev: r.doc.rev, created: r.created, inverse: r.inverse, refs: r.refs, nodeId: r.nodeId, boardId: r.boardId, ...(r.playableBoardId ? { playableBoardId: r.playableBoardId } : {}), report: r.report, page: r.page } });
   });
 
   app.post('/viewer/import-url', async (req, reply) => {
@@ -277,6 +322,7 @@ export function registerUrlImportRoutes(app: FastifyInstance, opts: UrlImportRou
         ...agentCreated(r.created),
         nodeId: r.nodeId,
         boardId: r.boardId,
+        ...(r.playableBoardId ? { playableBoardId: r.playableBoardId } : {}),
         boards: r.boards,
         report: r.report,
         page: r.page,

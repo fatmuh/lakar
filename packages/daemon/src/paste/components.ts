@@ -18,7 +18,28 @@ import type { ImportedNode } from './html.js';
 /** An import with its repeated parts as components, counted in the report. Anything that is not a page stays as it is. */
 export function withComponents<T extends { node: ImportedNode; report: object }>(imported: T): T {
   const r = extractComponents(imported.node);
-  return r.components ? { ...imported, node: r.node, report: { ...imported.report, components: { masters: r.components, instances: r.instances } } } : imported;
+  if (!r.components) return imported;
+  const live = (imported.report as { live?: { nodeId: string }[] }).live;
+  return { ...imported, node: r.node, report: { ...imported.report, components: { masters: r.components, instances: r.instances }, ...(live ? { live: stillThere(live, imported.node, r.node) } : {}) } };
+}
+
+/** Notes on layers that now live inside an instance point to that instance. */
+function stillThere<T extends { nodeId: string }>(notes: readonly T[], before: ImportedNode, after: ImportedNode): T[] {
+  if (!notes.length) return [];
+  const present = new Set<unknown>();
+  const collect = (n: ImportedNode) => {
+    present.add(n.id);
+    n.children?.forEach(collect);
+  };
+  collect(after);
+  const home = new Map<unknown, string>();
+  const walk = (n: ImportedNode, around: string) => {
+    const own = present.has(n.id) ? String(n.id) : around;
+    home.set(n.id, own);
+    n.children?.forEach((c) => walk(c, own));
+  };
+  walk(before, String(after.id));
+  return notes.map((n) => ({ ...n, nodeId: home.get(n.nodeId) ?? n.nodeId }));
 }
 
 export type ExtractedComponents = { node: ImportedNode; components: number; instances: number };

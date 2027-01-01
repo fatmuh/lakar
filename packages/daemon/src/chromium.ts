@@ -509,7 +509,7 @@ export class ChromiumRenderer implements RenderPort<ResolvedDocument> {
    * Public web page → capture contents (Import from URL; `paste/page-capture.ts`). Runs in browsers of its own without a
    * network, so the render pool stays free. Site scripts need Chromium's process sandbox unless `importScripts` is `on`.
    */
-  async capturePage(page: { html: string; url: string }, opts: Omit<PageCaptureOptions, 'timeoutMs' | 'scripts' | 'generics'>): Promise<string> {
+  async capturePage(page: { html: string; url: string }, opts: Omit<PageCaptureOptions, 'scripts' | 'generics'>): Promise<string> {
     while (this.#importing >= IMPORTS_MAX) await new Promise<void>((r) => this.#waiting.push(r));
     this.#importing++;
     try {

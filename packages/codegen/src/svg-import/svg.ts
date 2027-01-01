@@ -31,7 +31,7 @@ export const KEPT_ATTRS = [
 export type KeptAttr = (typeof KEPT_ATTRS)[number];
 
 export type ImportedNode = { type: 'frame' | 'path'; name: string; children?: ImportedNode[] } & Record<string, unknown>;
-export type SvgImport = { node: ImportedNode; paths: number; kept: KeptAttr[]; dropped: PasteDropped[]; width: number; height: number };
+export type SvgImport = { node: ImportedNode; paths: number; kept: KeptAttr[]; dropped: PasteDropped[]; width: number; height: number; /** Paths with the `data-lakar-ref` marks around them, and their place in the drawing (px). */ refs?: { node: ImportedNode; refs: readonly string[]; box: { x: number; y: number; w: number; h: number; W: number; H: number } }[] };
 
 /** SVG cannot be imported (not SVG, broken, or without shapes). */
 export class SvgImportError extends Error {
@@ -219,7 +219,7 @@ export const SVG_DEPTH_MAX = 256;
 /** Computed style: value, origin (`own` = written on the element itself), and source element (`src`, for reports). */
 type Computed = Map<string, { value: string; own: boolean; src: number }>;
 
-type Shape = { name: string | undefined; segs: PathSeg[]; d: string; ctm: Matrix; style: Computed; local: Map<string, string>; opacity: number; src: number };
+type Shape = { name: string | undefined; segs: PathSeg[]; d: string; ctm: Matrix; style: Computed; local: Map<string, string>; opacity: number; src: number; /** `data-lakar-ref` of the shape and the groups around it. */ refs: readonly string[] };
 
 class Report {
   readonly dropped: PasteDropped[] = [];
@@ -324,9 +324,11 @@ function shapeD(el: XmlElement, name: string, report: Report): string | undefine
 }
 
 /** Walks the tree: inherited styles, transforms, opacity; shapes are collected, the rest reported. */
-function walk(el: XmlElement, name: string, parent: Computed, ctm: Matrix, op: number, w: Walk, depth = 0): void {
+function walk(el: XmlElement, name: string, parent: Computed, ctm: Matrix, op: number, w: Walk, depth = 0, refs: readonly string[] = []): void {
   if (depth > SVG_DEPTH_MAX) throw new SvgImportError(`SVG is too deep: more than ${SVG_DEPTH_MAX} levels of nested elements`);
   const src = ++w.report.seq;
+  const ref = el.attrs.get('data-lakar-ref');
+  if (ref) refs = [...refs, ref];
   const { inherited, local } = readPresentation(el, name, w.report);
   if (local.get('display') === 'none') return;
   const style: Computed = new Map([...parent].map(([k, v]) => [k, { ...v, own: false }]));
@@ -365,14 +367,14 @@ function walk(el: XmlElement, name: string, parent: Computed, ctm: Matrix, op: n
       w.report.drop('value', 'd');
       return;
     }
-    w.shapes.push({ name: ownName(el), segs, d: name === 'path' ? d.trim() : d, ctm: m, style, local, opacity: o, src });
+    w.shapes.push({ name: ownName(el), segs, d: name === 'path' ? d.trim() : d, ctm: m, style, local, opacity: o, src, refs });
     return;
   }
   for (const c of el.children) {
     if (!('name' in c)) continue;
     const ln = localName(c);
     if (ln === undefined || SILENT_ELEMENTS.has(ln)) continue;
-    if (CONTAINERS.has(ln) || SHAPES.has(ln)) walk(c, ln, style, m, o, w, depth + 1);
+    if (CONTAINERS.has(ln) || SHAPES.has(ln)) walk(c, ln, style, m, o, w, depth + 1, refs);
     else if (ln === 'defs') {
       // The content of defs is only useful through references (gradients, masks, filters) that are not imported: reported per element.
       for (const d of c.children) {
@@ -591,5 +593,5 @@ export function importSvg(content: string, opts: { name?: string } = {}): SvgImp
   } else {
     node = { type: 'frame', name: rootName, width: fmt(W), height: fmt(H), children };
   }
-  return { node, paths: children.length, kept: KEPT_ATTRS.filter((a) => report.kept.has(a)), dropped: report.dropped, width: fmt(W), height: fmt(H) };
+  return { node, paths: children.length, kept: KEPT_ATTRS.filter((a) => report.kept.has(a)), dropped: report.dropped, width: fmt(W), height: fmt(H), ...(w.shapes.some((s) => s.refs.length) ? { refs: children.map((c, i) => ({ node: c, refs: w.shapes[i]!.refs, box: { ...box, W, H } })) } : {}) };
 }

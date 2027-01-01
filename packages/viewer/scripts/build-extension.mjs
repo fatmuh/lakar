@@ -4,6 +4,7 @@ import { cpSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'nod
 import { createRequire } from 'node:module';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { MOTION_CLOCK } from '@lakar/codegen/capture-motion/clock';
 import { zipFiles } from '../src/zip.ts';
 import { EXTENSION_DIR as src, bundleEntry } from './extension-bundle.mjs';
 
@@ -11,7 +12,9 @@ const root = fileURLToPath(new URL('..', import.meta.url));
 const out = join(root, 'dist', 'capture-extension');
 
 mkdirSync(out, { recursive: true });
-for (const entry of ['background', 'content', 'options']) await bundleEntry(entry, out);
+for (const entry of ['background', 'content', 'options', 'record']) await bundleEntry(entry, out);
+// Runs in the page's own world, so it is a file of its own (the extension's CSP forbids `eval`).
+writeFileSync(join(out, 'clock.js'), MOTION_CLOCK);
 for (const f of ['manifest.json', 'options.css', 'icons']) cpSync(join(src, f), join(out, f), { recursive: true });
 // The same picture as the install dialog in the app; embedded so it follows the page's light/dark colors.
 writeFileSync(join(out, 'options.html'), readFileSync(join(src, 'options.html'), 'utf8').replace('<!-- art.svg -->', () => readFileSync(join(src, 'art.svg'), 'utf8')));

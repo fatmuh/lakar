@@ -5,10 +5,11 @@ import { gunzipSync } from 'node:zlib';
 import { CAPTURE_IMAGE, CAPTURE_JSON_MAX, CAPTURE_VERSION } from '@lakar/codegen/capture';
 import { cssColorHex, isClearHex } from '@lakar/render';
 import type { BoardMeasure } from '@lakar/ports';
-import type { DocumentFont, ResolvedDocument } from '@lakar/schema';
+import type { DocumentFont, KeyframesDef, ResolvedDocument } from '@lakar/schema';
 import { z } from 'zod';
 import { DEFAULT_FAMILY, MONO_FAMILY, importHtml, type FontLookup, type HtmlReport, type ImportedNode, type PendingAsset } from './html.js';
 import { CAPTURE_STYLE_PROPS, RUN_SHIFT, SNAPSHOT_DEPTH_MAX, SNAPSHOT_ELEMENTS_MAX, SPEC_PROPS, type HtmlSnapshot, type SnapBox, type SnapElement, type SnapNode, type SnapRun, type SnapStyle } from './html-page.js';
+import { MOTION_MODES, PLAYABLE_SUFFIX, applyMotion, liveOf, parseRecording, withoutMotion, type Layers, type LiveReport, type MotionMode } from './motion.js';
 import { pageFonts, type FontAsset, type PageFonts } from './page-fonts.js';
 import { settleCapture } from './settle.js';
 import { PASTE_NAME_MAX } from './svg.js';
@@ -62,6 +63,9 @@ const Envelope = z.object({
   missing: z.number().int().min(0).catch(0),
   // Bad font data costs the fonts, not the page.
   fonts: Fonts.optional().catch(undefined),
+  // The user's choice in the extension and what it recorded; anything unknown gives the still page.
+  motion: z.enum(MOTION_MODES).optional().catch(undefined),
+  recording: z.unknown().optional(),
 });
 type Images = z.infer<typeof Envelope>['images'];
 
@@ -150,6 +154,7 @@ function rebuild(raw: unknown, base: SnapStyle, images: Images, glyphs: Glyphs):
       const s = text(o[k], 200);
       if (s) el[k] = s;
     }
+    if (typeof o.ref === 'string' && /^m\d{1,7}[ab]?$/.test(o.ref)) el.ref = o.ref;
     const t = o.text as Record<string, unknown> | undefined;
     if (t && typeof t.content === 'string') {
       const raw = t.content.slice(0, TEXT_MAX);
@@ -192,7 +197,7 @@ function rebuild(raw: unknown, base: SnapStyle, images: Images, glyphs: Glyphs):
 
 /** `RenderPort.measure` untuk board sementara; `allowGlyphs` = huruf di luar font Lakar yang dipertahankan. */
 export type CaptureRender = (doc: ResolvedDocument, boardId: string, allowGlyphs: readonly number[]) => Promise<BoardMeasure>;
-export type CaptureImport = { node: ImportedNode; report: HtmlReport; assets: PendingAsset[]; width: number; height: number; page: { url: string; title?: string }; /** Document fonts the layers use, with their files. */ fonts?: Record<string, DocumentFont>; fontFiles?: FontAsset[] };
+export type CaptureImport = { node: ImportedNode; report: HtmlReport; assets: PendingAsset[]; width: number; height: number; page: { url: string; title?: string }; /** Document fonts the layers use, with their files. */ fonts?: Record<string, DocumentFont>; fontFiles?: FontAsset[]; /** Keyframes the animations use. */ keyframes?: Record<string, KeyframesDef>; /** `both`: the same page standing still; `node` is the playable one. */ still?: ImportedNode; /** With motion: layer ids by recorded element, for checks. */ elements?: ReadonlyMap<string, string[]> };
 
 /** ID sementara unik supaya `remapIdsDeep` bisa memetakan pohon (impor memakai satu op `insert`, tanpa batas 1000 op). */
 function label(node: ImportedNode): void {
@@ -225,7 +230,7 @@ const solid = (css: string | undefined) => {
  * Isi clipboard capture → node akar. Halaman penuh menjadi board seukuran halaman; elemen menjadi layer biasa, dengan
  * latar yang tadinya ada di belakangnya bila elemen itu sendiri transparan.
  */
-export async function importCapture(content: string, opts: { name?: string; fonts: FontLookup; measure?: CaptureRender; /** Installed replacements for common system fonts. */ systemFonts?: SystemFontLookup }): Promise<CaptureImport> {
+export async function importCapture(content: string, opts: { name?: string; fonts: FontLookup; measure?: CaptureRender; /** Installed replacements for common system fonts. */ systemFonts?: SystemFontLookup; /** Overrides the choice in the capture. */ motion?: MotionMode }): Promise<CaptureImport> {
   let json: unknown;
   try {
     json = JSON.parse(gunzipSync(Buffer.from(content, 'base64'), { maxOutputLength: CAPTURE_JSON_MAX }).toString('utf8'));
@@ -252,6 +257,11 @@ export async function importCapture(content: string, opts: { name?: string; font
     const size = { width: imported.width, height: imported.height };
     await settleCapture(imported.node, imported.origins, size, (doc, boardId) => measure(doc, boardId, [...glyphs.kept]), page !== undefined).catch(() => 0);
   }
+  const mode = opts.motion ?? c.motion ?? 'static';
+  const recording = mode === 'static' ? undefined : (parseRecording(c.recording) ?? { animations: [], skipped: [{ name: 'motion', reason: 'nothing was recorded', count: 1 }], live: [] });
+  const layers: Layers = imported.layers ?? new Map();
+  const motion = recording && applyMotion(imported.node, layers, recording);
+  const live = recording ? liveOf(recording, layers, (n) => imported.origins?.get(n)?.box, c.mode === 'page' ? { x: 0, y: 0 } : { x: imported.x, y: imported.y }) : [];
   const dropped = [...imported.report.dropped];
   if (glyphs.count) dropped.push({ kind: 'font', name: 'other letters and symbols', count: glyphs.count, with: 'a font of this computer' });
   const report: HtmlReport = { ...imported.report, autoLayout: autoLayouts(imported.node), dropped, source: 'capture' };
@@ -266,5 +276,11 @@ export async function importCapture(content: string, opts: { name?: string; font
     node = { type: 'board', name: title || 'Captured page', x: 0, y: 0, width, height, screen: screenOf(width), fills: [{ type: 'solid', color: background ?? '#FFFFFF' }], children: [root] };
   } else if (background && node.type === 'frame' && !node.fills) node.fills = [{ type: 'solid', color: background }];
   label(node);
-  return { node, report, assets: imported.assets, width, height, page: from, ...(imported.fonts ? { fonts: imported.fonts, fontFiles: imported.fontFiles ?? [] } : {}) };
+  if (motion) {
+    report.motion = motion.report;
+    report.live = live.map(({ node: n, live: l }): LiveReport => ({ nodeId: String((n === imported.node && c.mode === 'page' ? node.children![0]! : n).id), ...l }));
+  }
+  const still = mode === 'both' ? withoutMotion(node) : undefined;
+  if (still) node.name = `${String(node.name).slice(0, PASTE_NAME_MAX - PLAYABLE_SUFFIX.length)}${PLAYABLE_SUFFIX}`;
+  return { node, ...(motion ? { elements: new Map([...layers].map(([ref, list]) => [ref, list.map((l) => String(l.node.id))])) } : {}), ...(still ? { still } : {}), ...(motion && Object.keys(motion.keyframes).length ? { keyframes: motion.keyframes } : {}), report, assets: imported.assets, width, height, page: from, ...(imported.fonts ? { fonts: imported.fonts, fontFiles: imported.fontFiles ?? [] } : {}) };
 }

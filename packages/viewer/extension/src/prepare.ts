@@ -67,9 +67,9 @@ const num = (s: string) => Number.parseFloat(s) || 0;
 const along = (s: string | undefined, size: number) => (!s ? 0 : s.endsWith('%') ? (num(s) / 100) * size : num(s));
 
 /** `translate`, `rotate`, `scale` and `transform` combined in CSS order. */
-function matrixOf(el: Element, cs: CSSStyleDeclaration): DOMMatrix {
+export function matrixOf(el: Element, cs: CSSStyleDeclaration, box?: { w: number; h: number }): DOMMatrix {
   const m = new DOMMatrix();
-  const size = { w: (el as HTMLElement).offsetWidth ?? el.clientWidth, h: (el as HTMLElement).offsetHeight ?? el.clientHeight };
+  const size = box ?? { w: (el as HTMLElement).offsetWidth ?? el.clientWidth, h: (el as HTMLElement).offsetHeight ?? el.clientHeight };
   if (cs.translate && cs.translate !== 'none') {
     const [x, y, z] = cs.translate.split(' ');
     m.translateSelf(along(x, size.w), along(y, size.h), num(z ?? '0'));

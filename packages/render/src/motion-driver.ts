@@ -43,19 +43,66 @@ export function startMotion(root: ParentNode, specs: readonly MotionSpec[], opti
     undo.push(() => target.removeEventListener(type, fn, { capture }));
   };
 
+  /**
+   * Distance from the layer's top to the top of the scrolled content, from layout boxes. Transforms are left out on
+   * purpose: the animation itself moves the layer, and reading that back would make it chase itself.
+   */
+  const topOf = (el: HTMLElement): number => {
+    let y = 0;
+    let at: HTMLElement | null = el;
+    while (at && at !== scroller) {
+      y += at.offsetTop;
+      const parent: HTMLElement | null = at.offsetParent as HTMLElement | null;
+      // The offset parent can sit outside the scroller when the scroller is not positioned.
+      if (scroller && parent && !scroller.contains(parent) && parent !== scroller) return y - scroller.offsetTop;
+      at = parent;
+    }
+    return y;
+  };
+  const viewHeight = () => (scroller ? scroller.clientHeight : win.innerHeight);
+  const scrolled = () => (scroller ? scroller.scrollTop : win.scrollY);
+
   // --- in view -------------------------------------------------------------------------------------------------------
   const watched = specs.filter((s) => s.type === 'inView').flatMap((s) => find(s.id));
   if (watched.length) {
     if (reduce || typeof win.IntersectionObserver !== 'function') for (const el of watched) el.setAttribute('data-lakar-inview', '');
     else {
+      const show = (el: Element) => el.setAttribute('data-lakar-inview', '');
       const seen = new win.IntersectionObserver((list) => {
         for (const e of list)
           if (e.isIntersecting) {
-            e.target.setAttribute('data-lakar-inview', '');
+            show(e.target);
             seen.unobserve(e.target);
           }
       }, scroller ? { root: scroller, threshold: 0.15 } : { threshold: 0.15 });
-      for (const el of watched) seen.observe(el);
+      /** Moved out of a box that cuts it off (a word below its line, a card beside the window): never seen there. */
+      const cutOff = (el: HTMLElement): boolean => {
+        const r = el.getBoundingClientRect();
+        if (r.right <= 0 || r.left >= win.innerWidth) return true;
+        for (let p = el.parentElement; p && p !== scroller; p = p.parentElement) {
+          if (win.getComputedStyle(p).overflowY === 'visible') continue;
+          const b = p.getBoundingClientRect();
+          if (r.bottom <= b.top || r.top >= b.bottom || r.right <= b.left || r.left >= b.right) return true;
+        }
+        return false;
+      };
+      // Those, and layers too tall to ever show 15 % at once, start by where their box is without the animation.
+      let boxed = watched.filter((el) => el.offsetHeight * 0.15 > viewHeight() * 0.9 || cutOff(el));
+      for (const el of watched) if (!boxed.includes(el)) seen.observe(el);
+      const look = () => {
+        boxed = boxed.filter((el) => {
+          const top = topOf(el) - scrolled();
+          const visible = Math.min(top + el.offsetHeight, viewHeight()) - Math.max(top, 0);
+          if (visible <= 0 || visible < Math.min(el.offsetHeight * 0.15, viewHeight() * 0.3)) return true;
+          show(el);
+          return false;
+        });
+      };
+      if (boxed.length) {
+        listen(scroller ?? win, 'scroll', look);
+        listen(win, 'resize', look);
+        look();
+      }
       undo.push(() => seen.disconnect());
     }
   }
@@ -95,24 +142,6 @@ export function startMotion(root: ParentNode, specs: readonly MotionSpec[], opti
     }
   };
 
-  /**
-   * Distance from the layer's top to the top of the scrolled content, from layout boxes. Transforms are left out on
-   * purpose: the animation itself moves the layer, and reading that back would make it chase itself.
-   */
-  const topOf = (el: HTMLElement): number => {
-    let y = 0;
-    let at: HTMLElement | null = el;
-    while (at && at !== scroller) {
-      y += at.offsetTop;
-      const parent: HTMLElement | null = at.offsetParent as HTMLElement | null;
-      // The offset parent can sit outside the scroller when the scroller is not positioned.
-      if (scroller && parent && !scroller.contains(parent) && parent !== scroller) return y - scroller.offsetTop;
-      at = parent;
-    }
-    return y;
-  };
-  const viewHeight = () => (scroller ? scroller.clientHeight : win.innerHeight);
-  const scrolled = () => (scroller ? scroller.scrollTop : win.scrollY);
   const clamp = (v: number) => Math.min(1, Math.max(0, v));
   const scrollProgress = (d: Driven): number => {
     const [from, to] = d.spec.range ?? [0, 1];

@@ -1,0 +1,40 @@
+<!doctype html><html><head><title>CSS motion</title><style>
+*{box-sizing:border-box}body{margin:0;font:16px/24px sans-serif;background:#fff;color:#111}
+section{padding:40px;height:420px;position:relative}
+.box{width:160px;height:100px;background:#1d4ed8;border-radius:12px;position:absolute;top:60px}
+@keyframes rise{from{opacity:0;transform:translateY(40px) scale(.9)}to{opacity:1;transform:none}}
+#rise{left:40px;animation:rise .8s cubic-bezier(.16,1,.3,1) .2s both}
+@keyframes spin{to{transform:rotate(360deg)}}
+#spin{left:240px;width:100px;animation:spin 4s linear infinite}
+@keyframes hop{0%{transform:translateY(0);animation-timing-function:ease-in}50%{transform:translateY(-30px);opacity:.5;animation-timing-function:ease-out}100%{transform:translateY(0)}}
+#hop{left:380px;animation:hop 1.2s infinite}
+@keyframes wave{from{transform:translateX(0)}to{transform:translateX(50%)}}
+#wave{left:600px;animation:wave 2s ease-in-out -.5s infinite alternate}
+@keyframes tint{from{background-color:#1d4ed8}to{background-color:#db2777}}
+#tint{left:900px;animation:tint 1s linear .3s 2 alternate}
+#dot::after{content:"";position:absolute;right:8px;top:8px;width:20px;height:20px;border-radius:10px;background:#22c55e;animation:pulse 1.5s ease-in-out infinite}
+@keyframes pulse{50%{transform:scale(1.5);opacity:.4}}
+#dot{left:1100px}
+.card{width:300px;height:160px;background:#f3f4f6;border-radius:16px;padding:24px;position:absolute;top:40px;transition:transform .3s ease-out,box-shadow .3s,background-color .2s}
+.card .icon{width:40px;height:40px;background:#111;display:block;transition:transform .25s cubic-bezier(.4,0,.2,1) .05s}
+.card:hover{transform:translateY(-8px);box-shadow:0 12px 24px rgba(0,0,0,.25);background-color:#dbeafe}
+.card:hover>.icon{transform:translateX(12px) rotate(10deg)}
+#link{position:absolute;left:800px;top:60px;color:#1d4ed8;transition:color .15s linear}#link:hover{color:#dc2626}
+.group:hover .group-hover\:x{opacity:.3}
+.group .group-hover\:x{transition:opacity .4s}
+#line{position:absolute;left:40px;top:40px}
+#line path{stroke-dasharray:200;stroke-dashoffset:200;animation:draw 1s linear forwards}@keyframes draw{to{stroke-dashoffset:0}}
+@keyframes enter{from{opacity:0;transform:translateY(32px)}}@keyframes drift{from{translate:0 40px}to{translate:none}}
+#duo{left:40px;top:260px;animation:drift linear both,enter .6s ease-out .2s backwards;animation-timeline:scroll(),auto;animation-range:0px 300px,normal}
+@keyframes lift{from{opacity:0;transform:translateY(20%)}}
+#inner{left:300px;top:260px;height:104px;padding:30px;transform-box:content-box;animation:lift .6s .2s backwards}
+#gear{transform-origin:150px 50px;animation:spin 3s linear infinite}
+</style></head><body>
+<section><div class="box" id="rise"></div><div class="box" id="spin"></div><div class="box" id="hop"></div><div class="box" id="wave"></div><div class="box" id="tint"></div><div class="box" id="dot"></div><div class="box" id="duo"></div><div class="box" id="inner"></div></section>
+<section><div class="card" id="card" style="left:40px"><span class="icon"></span><p>Card text</p></div>
+<div class="card group" id="grp" style="left:400px"><p class="group-hover:x">Group text</p></div><a id="link" href="#">Hover me</a></section>
+<section><svg id="line" width="240" height="120" viewBox="0 0 240 120"><path d="M20 60H220" stroke="#111" stroke-width="4" fill="none"/></svg>
+<svg style="position:absolute;left:400px;top:40px" width="400" height="200" viewBox="0 0 200 100"><rect x="10" y="10" width="40" height="40" fill="#111"/><g id="gear"><rect x="140" y="20" width="20" height="60" fill="#1d4ed8"/><circle cx="150" cy="50" r="6" fill="#fff"/></g></svg>
+<div class="box" id="waapi" style="left:900px"></div></section>
+<script>document.getElementById('waapi').animate([{transform:'translateX(-60px)',opacity:0},{transform:'none',opacity:1}],{duration:700,delay:100,easing:'cubic-bezier(.22,1,.36,1)',fill:'both'})</script>
+</body></html>
