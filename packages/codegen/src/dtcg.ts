@@ -1,11 +1,11 @@
-// Konversi token Lakar ↔ JSON W3C DTCG (epic adopsi-open-pencil story 9). Murni: tanpa IO, tanpa DOM.
-// `dtcgTokensJson` = sisi tulis (dipakai route export dan viewer), `parseDtcgTokens` = sisi baca (adaptor
-// `DtcgPort` di @lakar/ports, disuntikkan daemon ke `execute` dan dipakai langsung oleh viewer).
-// Pemetaan: color/fontFamily/fontWeight 1:1; radius/spacing/container/breakpoint/fontSize/lineHeight →
-// dimension px; letterSpacing → dimension em; tipe Lakar yang tidak 1:1 disimpan di
-// `$extensions["com.lakar"].type` agar round-trip lossless. Mode tema → `$extensions.mode`; urutan
-// `tokenModes` dokumen disimpan di `$extensions["com.lakar"].tokenModes` akar (file DTCG asing tanpa
-// field ini tetap diimpor: urutan mode disusun dari urutan kemunculan).
+// Lakar token ↔ W3C DTCG JSON conversion (epic adopsi-open-pencil story 9). Pure: no IO, no DOM.
+// `dtcgTokensJson` = write side (used by the export route and the viewer), `parseDtcgTokens` = read side (the
+// `DtcgPort` adapter in @lakar/ports, injected by the daemon into `execute` and used directly by the viewer).
+// Mapping: color/fontFamily/fontWeight 1:1; radius/spacing/container/breakpoint/fontSize/lineHeight →
+// dimension px; letterSpacing → dimension em; Lakar types that are not 1:1 are kept in
+// `$extensions["com.lakar"].type` so the round trip is lossless. Theme modes → `$extensions.mode`; the document
+// `tokenModes` order is stored in the root `$extensions["com.lakar"].tokenModes` (a foreign DTCG file without this
+// field is still imported: the mode order follows the order of appearance).
 import {
   LakarError,
   MODE_NAME_PATTERN,
@@ -26,7 +26,7 @@ const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object
 const ALIAS = /^\{([^{}]+)\}$/;
 const short = (s: string) => (s.length > 60 ? `${s.slice(0, 57)}...` : s);
 
-/** Tipe Lakar yang dipetakan 1:1 ke `$type` DTCG (tanpa `com.lakar.type`). */
+/** Lakar types mapped 1:1 to a DTCG `$type` (without `com.lakar.type`). */
 const DIRECT: Partial<Record<TokenType, string>> = { color: 'color', fontFamily: 'fontFamily', fontWeight: 'fontWeight' };
 
 // ---------------------------------------------------------------------------
@@ -35,7 +35,7 @@ const DIRECT: Partial<Record<TokenType, string>> = { color: 'color', fontFamily:
 
 type AnyTokenDef = { readonly type: string; readonly value: unknown; readonly modes?: Readonly<Record<string, unknown>> };
 
-/** Nilai DTCG untuk satu nilai Lakar (dimension berbentuk `{value, unit}`). */
+/** DTCG value for one Lakar value (dimensions are `{value, unit}`). */
 function dtcgValue(type: TokenType, v: unknown): [string, unknown] {
   const direct = DIRECT[type];
   if (direct) return [direct, v];
@@ -56,14 +56,14 @@ function tokenJson(t: AnyTokenDef): Record<string, unknown> {
 }
 
 /**
- * JSON W3C DTCG dari `doc.tokens`/`doc.tokenModes`. Deterministik: urutan token = urutan tersimpan,
- * indentasi 2, newline akhir. Nama yang menimpa token lain sebagai prefix grup (mis. `a` dan `a.b`
- * sama-sama token) ditulis datar di akar agar impor apa pun tetap membaca path penuh.
+ * W3C DTCG JSON from `doc.tokens`/`doc.tokenModes`. Deterministic: token order = stored order,
+ * indent 2, trailing newline. Names that shadow another token as a group prefix (e.g. `a` and `a.b`
+ * both tokens) are written flat at the root so any import still reads the full path.
  */
 export function dtcgTokensJson(doc: Pick<LakarDocument, 'tokens' | 'tokenModes'>): string {
-  // Akar+grup ber-prototype-null: segmen bernama `constructor`/`toString` (nama token sah menurut
-  // TOKEN_NAME_PATTERN) tidak membaca rantai prototype Object — tanpa ini token hilang dari output
-  // dan `??=` akan menulis properti ke objek global.
+  // Root and groups have a null prototype: a segment named `constructor`/`toString` (a valid token name by
+  // TOKEN_NAME_PATTERN) does not read the Object prototype chain. Without this the token vanishes from the output
+  // and `??=` would write properties onto global objects.
   const root: Record<string, unknown> = Object.create(null);
   if (doc.tokenModes?.length) root.$extensions = { 'com.lakar': { tokenModes: [...doc.tokenModes] } };
   const tokens = doc.tokens ?? {};
@@ -88,15 +88,15 @@ export function dtcgTokensJson(doc: Pick<LakarDocument, 'tokens' | 'tokenModes'>
 
 type RawToken = {
   name: string;
-  /** `$type` efektif: milik token sendiri, diwarisi dari grup terdekat bila tidak ditulis. */
+  /** Effective `$type`: the token's own, inherited from the nearest group when not written. */
   dtcgType: string | undefined;
   /** `$extensions["com.lakar"].type` mentah. */
   extType: unknown;
   /** `$value` mentah. */
   value: unknown;
-  /** `$extensions.mode` mentah (kunci sudah divalidasi). */
+  /** Raw `$extensions.mode` (keys already validated). */
   modes: Map<string, unknown>;
-  /** Posisi traversal di file (agar `skipped` keluar dengan urutan file, bukan urutan fase). */
+  /** Traversal position in the file (so `skipped` comes out in file order, not phase order). */
   ord: number;
 };
 
@@ -124,11 +124,11 @@ const WEIGHT_WORDS: Record<string, number> = {
   heavy: 900,
 };
 
-/** Tipe dari segmen nama (petunjuk saat `$type` absen atau generik). Segmen dipisah `.` lalu `-`. */
+/** Type from the name segments (hint when `$type` is absent or generic). Segments are split by `.` then `-`. */
 function nameType(name: string): TokenType | undefined {
   const dot = name.toLowerCase().split('.');
   const flat = dot.flatMap((s) => s.split('-'));
-  // Pasangan segmen bersebelahan (mis. 'line-height' di 'line-height-lg'), seperti `pair` di parseCssVariables.
+  // Adjacent segment pairs (e.g. 'line-height' in 'line-height-lg'), like `pair` in parseCssVariables.
   const pairs = flat.slice(1).map((s, i) => `${flat[i]}-${s}`);
   const has = (...ws: string[]) => flat.some((s) => ws.includes(s)) || dot.some((s) => ws.includes(s)) || pairs.some((s) => ws.includes(s));
   if (has('radius', 'radii', 'rounded', 'corner')) return 'radius';
@@ -151,7 +151,7 @@ const dim = (v: unknown): { n: number; unit: string } | undefined => {
   return { n, unit: typeof v.unit === 'string' ? v.unit : 'px' };
 };
 
-/** Tipe token dari `com.lakar.type`, `$type`, lalu segmen nama. 'unsupported' = `$type` DTCG tak didukung. */
+/** Token type from `com.lakar.type`, `$type`, then name segments. 'unsupported' = unsupported DTCG `$type`. */
 function typeOf(raw: RawToken): TokenType | 'unsupported' | undefined {
   if (typeof raw.extType === 'string' && (TOKEN_TYPES as readonly string[]).includes(raw.extType)) return raw.extType as TokenType;
   const t = raw.dtcgType;
@@ -168,12 +168,12 @@ function typeOf(raw: RawToken): TokenType | 'unsupported' | undefined {
   return 'unsupported';
 }
 
-/** Nilai Lakar dari nilai DTCG mentah (bukan alias). Undefined = tidak valid untuk tipenya. */
+/** Lakar value from a raw DTCG value (not an alias). Undefined = not valid for its type. */
 function convert(type: TokenType, v: unknown): DtcgTokenValue | undefined {
   switch (type) {
     case 'color':
-      // Pertahankan nilai yang sudah sah apa adanya (mis. '#RRGGBBAA') agar round-trip lossless;
-      // bentuk rgb()/hsl() dinormalkan ke heksadesimal.
+      // Keep an already valid value as is (e.g. '#RRGGBBAA') so the round trip is lossless;
+      // rgb()/hsl() forms are normalized to hex.
       return typeof v === 'string' ? (isTokenValueOf('color', v) ? v : parseCssColor(v)) : undefined;
     case 'fontFamily': {
       if (typeof v === 'string') return v.trim() ? v : undefined;
@@ -198,7 +198,7 @@ function convert(type: TokenType, v: unknown): DtcgTokenValue | undefined {
       return d.n === 0 ? 0 : undefined;
     }
     default: {
-      // Panjang px: dimension {value, unit:px|rem}; angka polos ditoleransi sebagai px.
+      // Length in px: dimension {value, unit:px|rem}; a bare number is tolerated as px.
       const d = dim(v);
       if (!d) return typeof v === 'number' && Number.isFinite(v) ? v : undefined;
       if (d.unit === 'px') return d.n;
@@ -209,9 +209,9 @@ function convert(type: TokenType, v: unknown): DtcgTokenValue | undefined {
 }
 
 /**
- * Parse JSON W3C DTCG menjadi token bertipe Lakar. `input` boleh string JSON atau objek hasil parse;
- * input yang bukan objek (atau JSON rusak) → `LakarError` `SCHEMA_INVALID`. Tidak ada yang dibuang
- * diam-diam: entri yang tidak bisa menjadi token muncul di `skipped` dengan alasan stabil.
+ * Parses W3C DTCG JSON into typed Lakar tokens. `input` may be a JSON string or a parsed object;
+ * input that is not an object (or broken JSON) → `LakarError` `SCHEMA_INVALID`. Nothing is dropped
+ * silently: entries that cannot become tokens appear in `skipped` with a stable reason.
  */
 export function parseDtcgTokens(input: unknown, opts: DtcgParseOptions = {}): DtcgImport {
   let root = input;
@@ -219,10 +219,10 @@ export function parseDtcgTokens(input: unknown, opts: DtcgParseOptions = {}): Dt
     try {
       root = JSON.parse(input);
     } catch (e) {
-      throw new LakarError('SCHEMA_INVALID', `JSON DTCG tidak valid: ${e instanceof Error ? e.message : String(e)}`);
+      throw new LakarError('SCHEMA_INVALID', `invalid DTCG JSON: ${e instanceof Error ? e.message : String(e)}`);
     }
   }
-  if (!isObj(root)) throw new LakarError('SCHEMA_INVALID', 'JSON DTCG harus berupa objek berisi grup/token');
+  if (!isObj(root)) throw new LakarError('SCHEMA_INVALID', 'DTCG JSON must be an object of groups/tokens');
 
   const skipped: DtcgSkip[] = [];
   const skipOrder: number[] = [];
@@ -235,7 +235,7 @@ export function parseDtcgTokens(input: unknown, opts: DtcgParseOptions = {}): Dt
     skipOrder.push(ord);
   };
 
-  // Urutan mode yang dideklarasikan ekspor Lakar (round-trip); file asing boleh tidak punya.
+  // Mode order declared by a Lakar export (round trip); foreign files may not have it.
   const rootExt = isObj(root.$extensions) ? root.$extensions : {};
   const lakarExt = isObj(rootExt['com.lakar']) ? rootExt['com.lakar'] : {};
   const declared =
@@ -256,7 +256,7 @@ export function parseDtcgTokens(input: unknown, opts: DtcgParseOptions = {}): Dt
         continue;
       }
       if (!Object.hasOwn(v, '$value')) {
-        // Objek bertipe tanpa `$value` dan tanpa anak = token cacat, bukan grup; laporkan agar tak hilang diam-diam.
+        // A typed object without `$value` and without children = a broken token, not a group; report it so it is not lost silently.
         if (typeof v.$type === 'string' && !Object.keys(v).some((c) => !c.startsWith('$'))) {
           skip(ord, name, 'unsupported-value', 'Token declares $type but has no $value.');
           continue;
@@ -296,15 +296,15 @@ export function parseDtcgTokens(input: unknown, opts: DtcgParseOptions = {}): Dt
   const existing = opts.tokens ?? {};
   const cache = new Map<string, DtcgEntry | null>();
 
-  /** Bangun entry untuk satu raw (memoized; `null` = sudah dicatat di `skipped`). */
+  /** Builds the entry for one raw value (memoized; `null` = already recorded in `skipped`). */
   const build = (raw: RawToken, stack: string[]): DtcgEntry | null => {
     const hit = cache.get(raw.name);
     if (hit !== undefined) return hit;
 
-    /** Nilai mentah pada satu mode (mode tak terdefinisi → `$value`). */
+    /** Raw value in one mode (undefined mode → `$value`). */
     const rawAt = (mode: string | undefined): unknown => (mode !== undefined && raw.modes.has(mode) ? raw.modes.get(mode) : raw.value);
 
-    /** Resolve nilai (bila string alias `{a.b}` → nilai terkonversi target pada mode itu). */
+    /** Resolves a value (an alias string `{a.b}` → the converted target value in that mode). */
     const valueAt = (
       mode: string | undefined,
     ): { kind: 'value'; v: unknown } | { kind: 'alias'; v: DtcgTokenValue; alias: string; target: string; type: TokenType } | 'unknown' => {
@@ -341,7 +341,7 @@ export function parseDtcgTokens(input: unknown, opts: DtcgParseOptions = {}): Dt
       }
     }
 
-    // Nilai default: alias → nilai target divalidasi pada tipe sendiri; selain itu konversi mentah.
+    // Default value: alias → the target value is validated against its own type; otherwise raw conversion.
     let value: DtcgTokenValue;
     if (main.kind === 'alias') {
       if (!isTokenValueOf(type, main.v)) {
@@ -361,7 +361,7 @@ export function parseDtcgTokens(input: unknown, opts: DtcgParseOptions = {}): Dt
       value = c;
     }
 
-    // Nilai per mode: token alias murni mewarisi modes target; modes sendiri menimpa.
+    // Values per mode: a pure alias token inherits the target modes; its own modes override.
     const modes: Record<string, DtcgTokenValue> = {};
     if (main.kind === 'alias') {
       const te = cache.get(main.target);
@@ -404,13 +404,13 @@ export function parseDtcgTokens(input: unknown, opts: DtcgParseOptions = {}): Dt
 
   const found = [...new Set(entries.flatMap((e) => Object.keys(e.modes ?? {})))];
   const docModes = opts.modes;
-  // Mode yang diminta file: deklarasi com.lakar bila ada, lalu mode yang dipakai entri (urut kemunculan).
+  // Modes the file asks for: the com.lakar declaration if any, then modes used by entries (order of appearance).
   const wanted = declared ? [...declared, ...found.filter((m) => !declared.includes(m))] : [...found];
-  // Rekonsiliasi dengan dokumen: semua mode file sudah ada → null (mode dokumen dipertahankan);
-  // selain itu gabung: urutan dokumen dulu lalu mode baru, supaya mode yang ada tidak hilang/terurut ulang.
+  // Reconcile with the document: all file modes already exist → null (document modes kept);
+  // otherwise merge: document order first, then new modes, so existing modes are not lost or reordered.
   const tokenModes = !wanted.length ? null : docModes?.length ? (wanted.every((m) => docModes.includes(m)) ? null : [...docModes, ...wanted.filter((m) => !docModes.includes(m))]) : wanted;
 
-  // `skipped` mengikuti urutan traversal file (bukan urutan fase validasi).
+  // `skipped` follows the file traversal order (not the validation phase order).
   const sorted = skipOrder
     .map((_o, i) => i)
     .sort((a, b) => skipOrder[a]! - skipOrder[b]!)

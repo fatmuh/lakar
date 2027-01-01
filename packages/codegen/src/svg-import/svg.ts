@@ -1,19 +1,19 @@
-// Importer paste SVG (AD-14, AD-15): SVG → NodeInput Lakar (node `path`, atau `frame` berisi path). Murni dan
-// deterministik; dipakai route viewer dan route sesi (tool MCP `paste`) lewat `paste.ts`.
-// - Atribut presentasi (atribut, `style`, warisan `<svg>`/`<g>`) → properti bertipe atau allowlist `svg`.
-// - Transform dipanggang ke `d` (arc → kubik); tanpa transform `d` disalin byte-identik.
-// - Panjang stroke dalam px kotak render (stroke Lakar non-scaling): × skala viewBox→kotak × √|det transform|.
-// - Yang tidak terpetakan dibuang dan dilaporkan (`dropped`); dokumen tidak pernah menyimpan SVG mentah (AD-1).
+// SVG paste importer (AD-14, AD-15): SVG → Lakar NodeInput (`path` node, or `frame` with paths). Pure and
+// deterministic; used by the viewer route and the session route (MCP `paste` tool) through `paste.ts`.
+// - Presentation attributes (attributes, `style`, `<svg>`/`<g>` inheritance) → typed properties or the `svg` allowlist.
+// - Transforms are baked into `d` (arc → cubic); without a transform `d` is copied byte for byte.
+// - Stroke lengths are in render box px (Lakar strokes do not scale): × viewBox→box scale × √|det transform|.
+// - What cannot be mapped is dropped and reported (`dropped`); the document never stores raw SVG (AD-1).
 import { FILL_RULES, STROKE_DASH_MAX, STROKE_LINECAPS, STROKE_LINEJOINS, STROKE_MITERLIMIT_MAX, SVG_ATTR_PATTERNS } from '@lakar/schema';
 import { IDENTITY, isIdentity, multiply, parsePath, pathBounds, serializePath, transformPath, type Matrix, type PathSeg } from '@lakar/render';
 import { parseColor } from './colors.js';
 import { XmlError, parseXml, type XmlElement } from './xml.js';
 
 export type PasteDropKind = 'element' | 'attribute' | 'value';
-/** Bagian SVG yang tidak diimpor: elemen (`<mask>`), atribut tanpa padanan (`filter`), atau nilai tak didukung. */
+/** Part of the SVG that was not imported: an element (`<mask>`), an attribute without an equivalent (`filter`), or an unsupported value. */
 export type PasteDropped = { kind: PasteDropKind; name: string; count: number };
 
-/** Atribut SVG yang dipetakan ke properti Lakar (urutan laporan tetap). */
+/** SVG attributes mapped to Lakar properties (fixed report order). */
 export const KEPT_ATTRS = [
   'fill-rule',
   'stroke-linecap',
@@ -33,9 +33,9 @@ export type KeptAttr = (typeof KEPT_ATTRS)[number];
 export type ImportedNode = { type: 'frame' | 'path'; name: string; children?: ImportedNode[] } & Record<string, unknown>;
 export type SvgImport = { node: ImportedNode; paths: number; kept: KeptAttr[]; dropped: PasteDropped[]; width: number; height: number };
 
-/** SVG tidak bisa diimpor (bukan SVG, rusak, atau tanpa bentuk). */
+/** SVG cannot be imported (not SVG, broken, or without shapes). */
 export class SvgImportError extends Error {
-  /** Sebab untuk antarmuka (teks UI berbahasa Inggris dipilih pemanggil dari sini). */
+  /** Cause for the interface (the caller picks the English UI text from this). */
   readonly reason: SvgImportReason;
   constructor(message: string, reason: SvgImportReason = 'invalid') {
     super(message);
@@ -44,10 +44,10 @@ export class SvgImportError extends Error {
 }
 export type SvgImportReason = 'invalid' | 'empty' | 'too-complex';
 
-/** Panjang nama layer maksimum. */
+/** Maximum layer name length. */
 export const PASTE_NAME_MAX = 120;
 
-/** Properti presentasi yang diwariskan (dari `<svg>`, `<g>`, `<a>`). */
+/** Inherited presentation properties (from `<svg>`, `<g>`, `<a>`). */
 const INHERITED = new Set([
   'fill',
   'fill-opacity',
@@ -65,10 +65,10 @@ const INHERITED = new Set([
   'color',
   'visibility',
 ]);
-/** Properti presentasi tidak diwariskan yang ditangani importer. */
+/** Non-inherited presentation properties the importer handles. */
 const LOCAL = new Set(['opacity', 'transform', 'display', 'vector-effect']);
 
-/** Atribut geometri per elemen (dikonsumsi tanpa laporan). */
+/** Geometry attributes per element (consumed without a report). */
 const GEOMETRY: Record<string, readonly string[]> = {
   svg: ['width', 'height', 'viewBox', 'preserveAspectRatio', 'x', 'y'],
   g: [],
@@ -83,9 +83,9 @@ const GEOMETRY: Record<string, readonly string[]> = {
 };
 const SHAPES = new Set(['path', 'rect', 'circle', 'ellipse', 'line', 'polyline', 'polygon']);
 const CONTAINERS = new Set(['g', 'a']);
-/** Elemen non-visual yang dilewati tanpa laporan. */
+/** Non-visual elements skipped without a report. */
 const SILENT_ELEMENTS = new Set(['title', 'desc', 'metadata']);
-/** Atribut yang diabaikan tanpa laporan (identitas, namespace, aksesibilitas). */
+/** Attributes ignored without a report (identity, namespace, accessibility). */
 const SILENT_ATTRS = new Set(['id', 'class', 'style', 'xmlns', 'version', 'baseProfile', 'role', 'focusable', 'tabindex', 'lang']);
 
 const NUM = /^[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?$/i;
@@ -94,7 +94,7 @@ const fmt = (n: number) => {
   return Object.is(v, -0) ? 0 : v;
 };
 
-/** Panjang SVG: angka atau `px`; satuan lain/persen → undefined. */
+/** SVG length: a number or `px`; other units/percent → undefined. */
 function length(v: string | undefined): number | undefined {
   if (v === undefined) return undefined;
   const s = v.trim().replace(/px$/i, '');
@@ -102,7 +102,7 @@ function length(v: string | undefined): number | undefined {
   return NUM.test(s) && Number.isFinite(n) ? n : undefined;
 }
 
-/** Opacity: angka atau persen, dijepit 0..1. */
+/** Opacity: number or percent, clamped to 0..1. */
 function opacity(v: string): number | undefined {
   const s = v.trim();
   const pct = s.endsWith('%');
@@ -171,7 +171,7 @@ export function parseTransform(v: string): Matrix | undefined {
   return m;
 }
 
-/** Deklarasi `style="a: b; c: d"` → pasangan (nama huruf kecil, nilai tanpa `!important`). */
+/** `style="a: b; c: d"` declarations → pairs (lowercase name, value without `!important`). */
 function styleDecls(v: string): [string, string][] {
   const out: [string, string][] = [];
   for (const part of v.split(';')) {
@@ -187,14 +187,14 @@ function styleDecls(v: string): [string, string][] {
   return out;
 }
 
-/** Nama lokal elemen (`svg:path` → `path`); prefiks lain → undefined (namespace editor). */
+/** Local element name (`svg:path` → `path`); other prefixes → undefined (editor namespaces). */
 function localName(el: XmlElement): string | undefined {
   const i = el.name.indexOf(':');
   if (i === -1) return el.name;
   return el.name.slice(0, i) === 'svg' ? el.name.slice(i + 1) : undefined;
 }
 
-/** Teks langsung elemen (tanpa rekursi: kedalaman tak terbatas tidak boleh menghabiskan stack). */
+/** Direct element text (no recursion: unlimited depth must not exhaust the stack). */
 const textOf = (el: XmlElement): string =>
   el.children
     .map((c) => ('text' in c ? c.text : ''))
@@ -202,8 +202,8 @@ const textOf = (el: XmlElement): string =>
     .trim();
 
 /**
- * Nama layer dari elemen: path = `inkscape:label`, `id`, lalu `<title>` anak; akar (`root`) = `<title>` dulu
- * (judul dokumen), lalu `id`.
+ * Layer name from the element: path = `inkscape:label`, `id`, then the child `<title>`; root (`root`) = `<title>` first
+ * (document title), then `id`.
  */
 function ownName(el: XmlElement, root = false): string | undefined {
   const t = el.children.find((c): c is XmlElement => 'name' in c && localName(c) === 'title');
@@ -213,10 +213,10 @@ function ownName(el: XmlElement, root = false): string | undefined {
   return s ? s.slice(0, PASTE_NAME_MAX) : undefined;
 }
 
-/** Kedalaman elemen maksimum (penelusuran rekursif; SVG nyata jauh di bawah ini). */
+/** Maximum element depth (recursive traversal; real SVGs are far below this). */
 export const SVG_DEPTH_MAX = 256;
 
-/** Gaya terhitung: nilai, asal (`own` = ditulis pada elemen itu sendiri), dan elemen sumber (`src`, untuk laporan). */
+/** Computed style: value, origin (`own` = written on the element itself), and source element (`src`, for reports). */
 type Computed = Map<string, { value: string; own: boolean; src: number }>;
 
 type Shape = { name: string | undefined; segs: PathSeg[]; d: string; ctm: Matrix; style: Computed; local: Map<string, string>; opacity: number; src: number };
@@ -225,14 +225,14 @@ class Report {
   readonly dropped: PasteDropped[] = [];
   readonly kept = new Set<KeptAttr>();
   readonly #seen = new Set<string>();
-  /** Nomor urut elemen (sumber nilai warisan). */
+  /** Element sequence number (source of the inherited value). */
   seq = 0;
   drop(kind: PasteDropKind, name: string) {
     const hit = this.dropped.find((d) => d.kind === kind && d.name === name);
     if (hit) hit.count++;
     else this.dropped.push({ kind, name, count: 1 });
   }
-  /** Laporkan sekali per elemen sumber: nilai warisan `<g fill="url(#g)">` dihitung satu, bukan per path anak. */
+  /** Report once per source element: an inherited `<g fill="url(#g)">` value counts once, not per child path. */
   dropFrom(kind: PasteDropKind, name: string, src: number) {
     const key = `${kind}\u0000${name}\u0000${src}`;
     if (this.#seen.has(key)) return;
@@ -241,7 +241,7 @@ class Report {
   }
 }
 
-/** Atribut + deklarasi `style` elemen, dibagi ke gaya warisan/lokal; sisanya dilaporkan. */
+/** Element attributes + `style` declarations, split into inherited/local styles; the rest is reported. */
 function readPresentation(el: XmlElement, name: string, report: Report): { inherited: Map<string, string>; local: Map<string, string> } {
   const inherited = new Map<string, string>();
   const local = new Map<string, string>();
@@ -261,7 +261,7 @@ function readPresentation(el: XmlElement, name: string, report: Report): { inher
 
 type Walk = { report: Report; shapes: Shape[] };
 
-/** Bentuk dasar → `d`; geometri tak sah → undefined (tidak digambar), satuan tak didukung dilaporkan. */
+/** Basic shape → `d`; invalid geometry → undefined (not drawn), unsupported units are reported. */
 function shapeD(el: XmlElement, name: string, report: Report): string | undefined {
   if (name === 'path') return el.attrs.get('d');
   const n = (k: string, dflt?: number): number | undefined => {
@@ -314,7 +314,7 @@ function shapeD(el: XmlElement, name: string, report: Report): string | undefine
         return undefined;
       }
       if (pts.length < 2) return undefined;
-      // Jumlah ganjil: koordinat terakhir tidak dipakai (seperti browser) dan dilaporkan.
+      // Odd count: the last coordinate is not used (like browsers) and is reported.
       if (pts.length % 2) report.drop('value', 'points');
       const pairs: string[] = [];
       for (let i = 0; i + 1 < pts.length; i += 2) pairs.push(`${p(pts[i]!)} ${p(pts[i + 1]!)}`);
@@ -323,9 +323,9 @@ function shapeD(el: XmlElement, name: string, report: Report): string | undefine
   }
 }
 
-/** Telusuri pohon: gaya warisan, transform, opacity; bentuk dikumpulkan, sisanya dilaporkan. */
+/** Walks the tree: inherited styles, transforms, opacity; shapes are collected, the rest reported. */
 function walk(el: XmlElement, name: string, parent: Computed, ctm: Matrix, op: number, w: Walk, depth = 0): void {
-  if (depth > SVG_DEPTH_MAX) throw new SvgImportError(`SVG terlalu dalam: lebih dari ${SVG_DEPTH_MAX} tingkat elemen bersarang`);
+  if (depth > SVG_DEPTH_MAX) throw new SvgImportError(`SVG is too deep: more than ${SVG_DEPTH_MAX} levels of nested elements`);
   const src = ++w.report.seq;
   const { inherited, local } = readPresentation(el, name, w.report);
   if (local.get('display') === 'none') return;
@@ -374,7 +374,7 @@ function walk(el: XmlElement, name: string, parent: Computed, ctm: Matrix, op: n
     if (ln === undefined || SILENT_ELEMENTS.has(ln)) continue;
     if (CONTAINERS.has(ln) || SHAPES.has(ln)) walk(c, ln, style, m, o, w, depth + 1);
     else if (ln === 'defs') {
-      // Isi defs hanya berguna lewat rujukan (gradien, mask, filter) yang tidak diimpor: dilaporkan per elemen.
+      // The content of defs is only useful through references (gradients, masks, filters) that are not imported: reported per element.
       for (const d of c.children) {
         if (!('name' in d)) continue;
         const dn = localName(d);
@@ -386,13 +386,13 @@ function walk(el: XmlElement, name: string, parent: Computed, ctm: Matrix, op: n
 
 type Paint = { kind: 'none' } | { kind: 'color'; color: string };
 
-/** Nilai paint (`fill`/`stroke`) → warna hex atau none; tak didukung → dilaporkan sebagai none. */
+/** Paint value (`fill`/`stroke`) → hex color or none; unsupported → reported as none. */
 function paint(v: string, color: string, drop: () => void): Paint {
   const s = v.trim();
   if (s === 'none') return { kind: 'none' };
   if (/^currentcolor$/i.test(s)) return { kind: 'color', color };
   if (/^url\(/i.test(s)) {
-    // url(#gradien) [fallback]: rujukan tidak diimpor; warna fallback (termasuk currentColor) dipakai bila ada.
+    // url(#gradient) [fallback]: the reference is not imported; the fallback color (currentColor included) is used if any.
     drop();
     const fb = s.replace(/^url\([^)]*\)\s*/i, '');
     if (/^currentcolor$/i.test(fb)) return { kind: 'color', color };
@@ -407,10 +407,10 @@ function paint(v: string, color: string, drop: () => void): Paint {
   return { kind: 'color', color: c };
 }
 
-/** Node path dari satu bentuk. `box` = kotak path di frame, `k` = skala px per unit user viewBox. */
+/** Path node from one shape. `box` = path box in the frame, `k` = px scale per viewBox user unit. */
 function pathNode(s: Shape, index: number, vb: readonly [number, number, number, number], box: { x: number; y: number; w: number; h: number }, k: number, report: Report): ImportedNode {
   const get = (key: string) => s.style.get(key);
-  /** Nilai tak didukung: dilaporkan sekali per elemen yang menulisnya (warisan `<g>` tidak dihitung per path). */
+  /** Unsupported value: reported once per element that writes it (`<g>` inheritance is not counted per path). */
   const dropV = (key: string) => report.dropFrom('value', key, get(key)?.src ?? s.src);
   const colorRaw = get('color')?.value;
   const color = (colorRaw && parseColor(colorRaw)) || '#000000';
@@ -447,7 +447,7 @@ function pathNode(s: Shape, index: number, vb: readonly [number, number, number,
   if (hasFill) node.fills = [{ type: 'solid', color: (fill as { color: string }).color }];
   if (hasStroke) node.stroke = { color: (strokeP as { color: string }).color, width: fmt(strokeWidth * kStroke), align: 'center' };
   const svg: Record<string, string> = {};
-  /** Atribut fill-*: disalin bila ada fill atau ditulis pada elemen sendiri; stroke-* sama dengan stroke. */
+  /** fill-* attributes: copied when there is a fill or written on the element itself; stroke-* the same with stroke. */
   const relevant = (key: string, has: boolean) => {
     const v = get(key);
     return v && (has || v.own) ? v.value : undefined;
@@ -516,24 +516,24 @@ function pathNode(s: Shape, index: number, vb: readonly [number, number, number,
 }
 
 /**
- * Impor SVG → node Lakar + laporan. Bukan SVG, rusak, atau tanpa bentuk → SvgImportError. `name` = nama layer
- * akar (mis. nama file); default `<title>` akar, `id` akar, lalu `SVG`.
+ * Imports SVG → Lakar node + report. Not SVG, broken, or without shapes → SvgImportError. `name` = root layer
+ * name (e.g. the file name); default is the root `<title>`, root `id`, then `SVG`.
  */
 export function importSvg(content: string, opts: { name?: string } = {}): SvgImport {
   let root: XmlElement;
   try {
     root = parseXml(content.replace(/^\uFEFF/, ''));
   } catch (e) {
-    if (e instanceof XmlError) throw new SvgImportError(`SVG tidak bisa diurai: ${e.message}`);
+    if (e instanceof XmlError) throw new SvgImportError(`SVG cannot be parsed: ${e.message}`);
     throw e;
   }
-  if (localName(root) !== 'svg') throw new SvgImportError(`akar harus <svg>, bukan <${root.name}>`);
+  if (localName(root) !== 'svg') throw new SvgImportError(`the root must be <svg>, not <${root.name}>`);
   const report = new Report();
   const w: Walk = { report, shapes: [] };
   walk(root, 'svg', new Map(), IDENTITY, 1, w);
-  if (w.shapes.length === 0) throw new SvgImportError('SVG tidak berisi bentuk yang bisa diimpor (path, rect, circle, ellipse, line, polyline, polygon)', 'empty');
+  if (w.shapes.length === 0) throw new SvgImportError('SVG has no importable shapes (path, rect, circle, ellipse, line, polyline, polygon)', 'empty');
 
-  // viewBox dan ukuran: viewBox akar, width/height akar, atau kotak titik kendali semua bentuk.
+  // viewBox and size: root viewBox, root width/height, or the control point box of all shapes.
   const vbNums = root.attrs.has('viewBox') ? numbers(root.attrs.get('viewBox')!) : undefined;
   if (root.attrs.has('viewBox') && !(vbNums?.length === 4 && vbNums[2]! > 0 && vbNums[3]! > 0)) report.drop('value', 'viewBox');
   let vb: [number, number, number, number] | undefined = vbNums?.length === 4 && vbNums[2]! > 0 && vbNums[3]! > 0 ? [vbNums[0]!, vbNums[1]!, vbNums[2]!, vbNums[3]!] : undefined;
@@ -541,7 +541,7 @@ export function importSvg(content: string, opts: { name?: string } = {}): SvgImp
   const hAttr = length(root.attrs.get('height'));
   const width = wAttr !== undefined && wAttr > 0 ? wAttr : undefined;
   const height = hAttr !== undefined && hAttr > 0 ? hAttr : undefined;
-  // Satuan tak didukung (%, em, mm, …) atau ≤ 0: ukuran diambil dari viewBox/kotak bentuk, dan dilaporkan.
+  // Unsupported units (%, em, mm, …) or ≤ 0: the size comes from the viewBox/shape box, and is reported.
   if (root.attrs.has('width') && width === undefined) report.drop('value', 'width');
   if (root.attrs.has('height') && height === undefined) report.drop('value', 'height');
   if (!vb) {
@@ -554,7 +554,7 @@ export function importSvg(content: string, opts: { name?: string } = {}): SvgImp
         b = b ? [Math.min(b[0], sb[0]), Math.min(b[1], sb[1]), Math.max(b[0] + b[2], sb[0] + sb[2]), Math.max(b[1] + b[3], sb[1] + sb[3])] : [sb[0], sb[1], sb[0] + sb[2], sb[1] + sb[3]];
       }
       const [x0, y0, x1, y1] = b ?? [0, 0, 1, 1];
-      // Tanpa viewBox satuan user = px dari 0,0: bila salah satu ukuran diketahui, sumbu lain sampai tepi bentuk.
+      // Without a viewBox, user units = px from 0,0: when one size is known, the other axis goes to the shape edge.
       if (width !== undefined || height !== undefined) vb = [0, 0, width ?? Math.max(1, fmt(x1)), height ?? Math.max(1, fmt(y1))];
       else vb = [fmt(x0), fmt(y0), Math.max(1, fmt(x1 - x0)), Math.max(1, fmt(y1 - y0))];
     }
@@ -562,7 +562,7 @@ export function importSvg(content: string, opts: { name?: string } = {}): SvgImp
   const W = width ?? (height !== undefined ? (height * vb[2]) / vb[3] : vb[2]);
   const H = height ?? (width !== undefined ? (width * vb[3]) / vb[2] : vb[3]);
 
-  // preserveAspectRatio: none = regang; selain itu meet + perataan (slice dilaporkan, diperlakukan meet).
+  // preserveAspectRatio: none = stretch; otherwise meet + alignment (slice is reported and treated as meet).
   const par = (root.attrs.get('preserveAspectRatio') ?? 'xMidYMid meet').trim().split(/\s+/);
   let box = { x: 0, y: 0, w: W, h: H };
   let k: number;
@@ -575,8 +575,8 @@ export function importSvg(content: string, opts: { name?: string } = {}): SvgImp
     const bh = vb[3] * k;
     const f = (a: string | undefined) => (a === 'Min' ? 0 : a === 'Max' ? 1 : 0.5);
     box = { x: (W - bw) * f(align?.[1]), y: (H - bh) * f(align?.[2]), w: bw, h: bh };
-    // Kotak sebanding (selisih pembulatan saja) → path mengisi seluruh SVG; selain itu kotak meet apa adanya
-    // (xMin/yMin di 0,0 tetap lebih kecil dari SVG).
+    // Proportional box (only a rounding difference) → the path fills the whole SVG; otherwise the meet box as is
+    // (xMin/yMin at 0,0 is still smaller than the SVG).
     if (Math.abs(bw - W) < 1e-6 && Math.abs(bh - H) < 1e-6) box = { x: 0, y: 0, w: W, h: H };
   }
 
