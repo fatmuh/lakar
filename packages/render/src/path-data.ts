@@ -2,11 +2,11 @@
 // no imports from outside the package. Used by the daemon SVG paste importer (story 3) and the point editor (story 5).
 // Segments are normalized to absolute: H/V → L, S → C, T → Q (control points reflected); A stays A until transformed.
 
-/** Matriks afin SVG `[a, b, c, d, e, f]`: x' = a·x + c·y + e, y' = b·x + d·y + f. */
+/** SVG affine matrix `[a, b, c, d, e, f]`: x' = a·x + c·y + e, y' = b·x + d·y + f. */
 export type Matrix = readonly [number, number, number, number, number, number];
 export const IDENTITY: Matrix = [1, 0, 0, 1, 0, 0];
 
-/** Segmen absolut. `A` = [rx, ry, rotasi°, largeArc 0|1, sweep 0|1, x, y]. */
+/** Absolute segment. `A` = [rx, ry, rotation°, largeArc 0|1, sweep 0|1, x, y]. */
 export type PathSeg =
   | { cmd: 'M'; args: [number, number] }
   | { cmd: 'L'; args: [number, number] }
@@ -202,7 +202,7 @@ const fmt = (n: number) => {
   return String(Object.is(v, -0) ? 0 : v);
 };
 
-/** Segmen → `d` ringkas (4 desimal). */
+/** Segments → compact `d` (4 decimals). */
 export function serializePath(segs: readonly PathSeg[]): string {
   return segs.map((s) => s.cmd + s.args.map((v) => fmt(v)).join(' ')).join('');
 }

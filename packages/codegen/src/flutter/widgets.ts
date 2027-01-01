@@ -237,7 +237,7 @@ function fillArgs(ctx: FlutterCtx, nodeId: string, f: Record<string, unknown>): 
   }
 }
 
-/** Konversi blur CSS (σ = blur/2) → `blurRadius` Flutter (σ = r·0.57735 + 0.5). */
+/** Converts a CSS blur (σ = blur/2) → `blurRadius` Flutter (σ = r·0.57735 + 0.5). */
 export function blurRadius(blur: number): string {
   if (!(blur > 0)) return '0';
   return num(Math.max(0.0001, (blur / 2 - 0.5) / 0.57735));

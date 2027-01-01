@@ -275,7 +275,7 @@ export function styleRules(css: string): { selectors: string[]; decls: [prop: st
 /** Defined `@keyframes` names. */
 export const keyframeNames = (css: string): string[] => [...new Set([...css.matchAll(/@(?:-webkit-)?keyframes\s+["']?([\w-]+)/gi)].map((m) => m[1]!))];
 
-/** Deklarasi atribut `style`. */
+/** Declarations of the `style` attribute. */
 export const parseStyle = (style: string): [prop: string, value: string][] => splitTop(style, ';').map(decl).filter(([p, v]) => p && v);
 
 /** Tester: can an element be hit by a rule whose declarations match `test` (last compound; pseudo/attributes ignored). */

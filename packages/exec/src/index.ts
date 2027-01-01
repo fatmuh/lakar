@@ -203,7 +203,7 @@ function execErrorHint(dumped: unknown): string {
   if (name === 'SyntaxError') {
     return `write plain JavaScript (not TypeScript/JSX; no import/export/await); ${ROLLBACK}`;
   }
-  return `perbaiki snippet; ${ROLLBACK}`;
+  return `fix the snippet; ${ROLLBACK}`;
 }
 
 function describeDumped(d: unknown): string {

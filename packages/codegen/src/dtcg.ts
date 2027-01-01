@@ -30,7 +30,7 @@ const short = (s: string) => (s.length > 60 ? `${s.slice(0, 57)}...` : s);
 const DIRECT: Partial<Record<TokenType, string>> = { color: 'color', fontFamily: 'fontFamily', fontWeight: 'fontWeight' };
 
 // ---------------------------------------------------------------------------
-// Ekspor
+// Export
 // ---------------------------------------------------------------------------
 
 type AnyTokenDef = { readonly type: string; readonly value: unknown; readonly modes?: Readonly<Record<string, unknown>> };
@@ -83,16 +83,16 @@ export function dtcgTokensJson(doc: Pick<LakarDocument, 'tokens' | 'tokenModes'>
 }
 
 // ---------------------------------------------------------------------------
-// Impor
+// Import
 // ---------------------------------------------------------------------------
 
 type RawToken = {
   name: string;
   /** Effective `$type`: the token's own, inherited from the nearest group when not written. */
   dtcgType: string | undefined;
-  /** `$extensions["com.lakar"].type` mentah. */
+  /** `$extensions["com.lakar"].type` (raw). */
   extType: unknown;
-  /** `$value` mentah. */
+  /** `$value` (raw). */
   value: unknown;
   /** Raw `$extensions.mode` (keys already validated). */
   modes: Map<string, unknown>;

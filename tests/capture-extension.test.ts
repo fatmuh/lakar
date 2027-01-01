@@ -112,7 +112,7 @@ describe.skipIf(!chromiumInstalled(browsersPath))('Lakar Capture: real page → 
     await page.locator('lakar-capture').waitFor({ state: 'detached' });
     const source = decodePng(await page.screenshot({ fullPage: true }));
     await page.close();
-    const { mode, data, root } = await paste('capture-halaman', c['text/html']!);
+    const { mode, data, root } = await paste('capture-page', c['text/html']!);
     expect(mode).toBe('page');
     expect(data.page).toEqual({ url: url.replace(/\?.*$/, ''), title: 'Halaman contoh' });
     expect(c['text/plain']).not.toContain('token');
@@ -123,7 +123,7 @@ describe.skipIf(!chromiumInstalled(browsersPath))('Lakar Capture: real page → 
     expect(nodes.some((n) => n.content === 'Cari')).toBe(true);
     expect(nodes.find((n) => n.content === 'Judul penting')).toMatchObject({ runs: [{ start: 6, length: 7, style: { color: '#FFCC00' } }] });
 
-    const shot = await fetch(`${d.url}/viewer/docs/capture-halaman/export`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ boardId: root.id, scale: 1 }) });
+    const shot = await fetch(`${d.url}/viewer/docs/capture-page/export`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ boardId: root.id, scale: 1 }) });
     expect(shot.status).toBe(200);
     const png = decodePng(Buffer.from(await shot.arrayBuffer()));
     const at = (x: number, y: number, p = png) => [0, 1, 2].map((k) => p.pixels[(y * p.width + x) * p.channels + k]!);

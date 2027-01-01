@@ -6,7 +6,7 @@ import { G0_RULE_IDS, errorMessage, findingLine, summaryText, type DocOp, type F
 import { formatError, type LakarTransport } from './client.js';
 import { toolAnnotations } from './annotations.js';
 
-/** Deskripsi tool `fix_check`. */
+/** Description of the `fix_check` tool. */
 export const FIX_CHECK_DESCRIPTION =
   'Apply the automatic fixes for layout_check findings in the active document (without boardId = all boards). ' +
   'By default only safe fixes (deterministic, keeping intent): LC-12 exact height of a finished landing board (without cutting absolute nodes), LC-29 weight 400, LC-30 … and range en dash without spaces (not monospace text). ' +
@@ -15,7 +15,7 @@ export const FIX_CHECK_DESCRIPTION =
   'codes = limit the rules (e.g. ["LC-30"]); dryRun:true = apply on a copy + check without commit. ' +
   'All fixes = one rev (one undo step: undo reverts it; visual_diff {} compares with the previous rev). Skipped: target board changed since the check (stale), property bound to a token (token), ' +
   'conflicts with another fix (conflict), rejected by a core op (invalid). The boards are rendered and checked again. ' +
-  'Mengembalikan {docId, slug, rev, dryRun, boards, summary, applied:[{rule, nodeId, nodeName, kind: fix|suggestion, label, ops}], skipped:[{…, reason, detail}], ' +
+  'Returns {docId, slug, rev, dryRun, boards, summary, applied:[{rule, nodeId, nodeName, kind: fix|suggestion, label, ops}], skipped:[{…, reason, detail}], ' +
   'remaining:[findings left], newFindings:[new findings caused by fixes], ignoredStyles?:[{nodeId,property,reason,hint}]}; shown as compact lines. ' +
   'Missing board → NOT_FOUND; a document that cannot be rendered → the same error as screenshot (not committed).';
 

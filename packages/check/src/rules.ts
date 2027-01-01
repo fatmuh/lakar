@@ -124,7 +124,7 @@ export function lc01b(ctx: BoardContext): Finding[] {
 }
 
 // ---------------------------------------------------------------------------
-// LC-02a · terpotong clip
+// LC-02a · cut off by a clip
 // ---------------------------------------------------------------------------
 
 const SIDES = ['left', 'top', 'right', 'bottom'] as const;
@@ -875,7 +875,7 @@ export function lc20(ctx: BoardContext): Finding[] {
 }
 
 // ===========================================================================
-// Aturan polesan (story 1.23): luapan ink, tumpang tindih, kontras (error); spacing, proporsi, tipografi (warning).
+// Polish rules (story 1.23): ink overflow, overlap, contrast (error); spacing, proportion, typography (warning).
 // ===========================================================================
 
 const levelOf = (rule: Finding['rule']): Finding['level'] => G0_RULES[rule].level;
@@ -911,7 +911,7 @@ const dropShadow = (n: ChildNode): boolean => ((n as { shadows?: readonly { type
 const paintedCard = (n: ChildNode): boolean =>
   fillsOf(n).some((f) => f.type !== 'solid' || parseHex((f as { color: string }).color)[3] > 0) || (n as { stroke?: unknown }).stroke !== undefined || dropShadow(n);
 
-/** Batasi detail warning ≤ 120 karakter. */
+/** Keep warning details ≤ 120 characters. */
 const clip120 = (s: string): string => ([...s].length > 120 ? `${[...s].slice(0, 119).join('')}…` : s);
 
 // ---------------------------------------------------------------------------
@@ -954,7 +954,7 @@ function clearance(ctx: BoardContext, t: TextNode, ink: Rect, side: Side): { gap
       const r = a.type === 'board' ? ctx.boardRect : ctx.bounds.get(a.id);
       if (r) {
         const o = overflow(ink, r);
-        take(-o[side], `tepi ${a.name} (${a.id})`);
+        take(-o[side], `edge of ${a.name} (${a.id})`);
       }
       break;
     }
@@ -1269,7 +1269,7 @@ const over = (top: RGBA, bottom: RGB, alpha = 1): RGB => {
 };
 const lin = (c: number) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
 const luminance = (c: RGB) => 0.2126 * lin(c[0]) + 0.7152 * lin(c[1]) + 0.0722 * lin(c[2]);
-/** Rasio kontras WCAG 2. */
+/** WCAG 2 contrast ratio. */
 export function contrastRatio(a: RGB, b: RGB): number {
   const [x, y] = [luminance(a), luminance(b)].sort((p, q) => q - p) as [number, number];
   return (x + 0.05) / (y + 0.05);
@@ -1813,7 +1813,7 @@ export function lc24(ctx: BoardContext): Finding[] {
 }
 
 // ---------------------------------------------------------------------------
-// LC-18 · kartu bersarang (warning)
+// LC-18 · nested cards (warning)
 // ---------------------------------------------------------------------------
 
 export function lc18(ctx: BoardContext): Finding[] {
@@ -2170,7 +2170,7 @@ export function lc07(ctx: BoardContext): Finding[] {
 // LC-08 · size outside the scale or mismatched triple (warning)
 // ---------------------------------------------------------------------------
 
-/** Toleransi line-height terhadap token (px). */
+/** Line-height tolerance against the token (px). */
 export const LINE_HEIGHT_TOL = 0.5;
 const SCALE = Object.values(TYPE_SCALE);
 const SCALE_SIZES: ReadonlySet<number> = new Set(SCALE.map((t) => t.size));
@@ -2269,7 +2269,7 @@ export function lc10(ctx: BoardContext): Finding[] {
 // ===========================================================================
 
 // ---------------------------------------------------------------------------
-// LC-17 · struktur seksi mirip (warning)
+// LC-17 · similar section structure (warning)
 // ---------------------------------------------------------------------------
 
 /** Minimum multiset similarity (Jaccard Σmin/Σmax) between sections, and minimum visible nodes per section. */
@@ -2354,7 +2354,7 @@ export function lc17(ctx: BoardContext): Finding[] {
 }
 
 // ---------------------------------------------------------------------------
-// LC-19 · frasa terlarang (warning)
+// LC-19 · banned phrase (warning)
 // ---------------------------------------------------------------------------
 
 function exemptFromPhrases(ctx: BoardContext, t: TextNode): boolean {
@@ -2570,11 +2570,11 @@ export function lc33(ctx: BoardContext): Finding[] {
 }
 
 // ===========================================================================
-// Aturan struktural G1 (story 4): LC-13, LC-14, LC-15, LC-16, LC-21, LC-22.
+// G1 structural rules (story 4): LC-13, LC-14, LC-15, LC-16, LC-21, LC-22.
 // ===========================================================================
 
 // ---------------------------------------------------------------------------
-// LC-13 · nama layer default (info)
+// LC-13 · default layer name (info)
 // ---------------------------------------------------------------------------
 
 /** Default editor names (Appendix A) + AD-15 node type equivalents, optionally followed by a number. */
@@ -2677,7 +2677,7 @@ const ALIGN_TOL = 1;
 /** Painted: opaque fill, stroke, outer shadow, or backdrop blur. */
 const paintedAny = (n: ChildNode): boolean => paintedCard(n) || ((n as { backdropBlur?: number }).backdropBlur ?? 0) > 0;
 
-/** RGB [0,1] → [hue°, saturasi HSL]. */
+/** RGB [0,1] → [hue°, HSL saturation]. */
 function hueSat(r: number, g: number, b: number): [number, number] {
   const max = Math.max(r, g, b);
   const min = Math.min(r, g, b);

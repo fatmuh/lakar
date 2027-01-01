@@ -26,25 +26,25 @@ LC-02a (cut by a clip), LC-05 (text < 12px), LC-12 (board size, warning: mobile 
 
 All repo tests: `/opt/node-26/bin/pnpm test` (from the root).
 
-- **AD terkait:** AD-8 (render board tersentuh + check sebelum commit; temuan tidak menolak commit).
-- **Arah dependensi:** `check → schema, ports`. Definisi emoji/glyph dari `@lakar/schema`.
+- **Related AD:** AD-8 (render touched boards + check before commit; findings do not refuse the commit).
+- **Dependency direction:** `check → schema, ports`. Emoji/glyph definitions come from `@lakar/schema`.
 
-## Ekspor utama
+## Main exports
 
-- `checkBoard`, `glyphScan` (temuan glyph tanpa render + `allowGlyphs`), `sortFindings`, `boundsOf`.
-- Aturan satuan: `lc01a`, `lc01b`, `lc02a`, `lc05`, `lc12`, `lc20` (zona bawah: `bottomZone`), `lc34`, `lc35`; `touchedBoards`, `changedNodeIds`.
+- `checkBoard`, `glyphScan` (glyph findings without rendering + `allowGlyphs`), `sortFindings`, `boundsOf`.
+- Single rules: `lc01a`, `lc01b`, `lc02a`, `lc05`, `lc12`, `lc20` (bottom zone: `bottomZone`), `lc34`, `lc35`; `touchedBoards`, `changedNodeIds`.
 
-## Batasan
+## Limits
 
-- Murni, tanpa IO.
-- Teks temuan dan hint hanya memakai bahasa aturan produk (C7, `tests/check-c7.test.ts`).
-- Teks temuan dilihat agen; ubah hanya dengan sengaja.
+- Pure, no IO.
+- Finding text and hints use only product rule language (C7, `tests/check-c7.test.ts`).
+- Agents see finding text; change it only on purpose.
 
-## Tes
+## Tests
 
 ```bash
 /opt/node-26/bin/pnpm build
 /opt/node-26/bin/pnpm exec vitest run packages/check
 ```
 
-Semua tes repo: `/opt/node-26/bin/pnpm test` (dari root).
+All repo tests: `/opt/node-26/bin/pnpm test` (from the root).

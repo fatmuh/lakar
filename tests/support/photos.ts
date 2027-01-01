@@ -73,7 +73,7 @@ const pexelsPhoto = (id: string, file = `pexels-photo-${id}.jpeg`) => ({
   photographer: 'Rina Wijaya',
   photographer_url: 'https://www.pexels.com/@rina',
   avg_color: '#2E7D32',
-  alt: 'Kamar hotel dengan tempat tidur putih',
+  alt: 'Hotel room with a white bed',
   src: { original: `https://images.pexels.com/photos/${id}/${file}`, tiny: `https://images.pexels.com/photos/${id}/${file}?auto=compress&cs=tinysrgb&dpr=1&fit=crop&h=200&w=280` },
 });
 

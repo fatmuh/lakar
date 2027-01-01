@@ -53,7 +53,7 @@ async function buildServer(): Promise<ReturnType<typeof createLakarMcpServer>> {
       // Lazy import: SyncClient pulls ws + @lakar/daemon — daemon/file mode must not load it.
       const { SyncClient, maskToken } = await import('./sync-client.js');
       const s = createLakarMcpServer(new SyncClient(server.url, server.token), opts);
-      console.error(`lakar: mode server ${server.url} room ${maskToken(server.token)} (tool render/jaringan → NOT_SUPPORTED)`);
+      console.error(`lakar: server mode ${server.url} room ${maskToken(server.token)} (render/network tools → NOT_SUPPORTED)`);
       return s;
     }
     const file = fileArg();

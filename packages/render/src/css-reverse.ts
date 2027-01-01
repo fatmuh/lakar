@@ -141,7 +141,7 @@ function toDirection(words: string, box: { w: number; h: number }): number | und
   return corner[w] !== undefined ? round(corner[w]!, 4) : undefined;
 }
 
-/** Persen posisi (`50%`, `left`, `center`, …) → pecahan 0..1. */
+/** Position percentage (`50%`, `left`, `center`, …) → fraction 0..1. */
 function positionFrac(s: string, axis: 'x' | 'y'): number | undefined {
   const k: Record<string, number> = axis === 'x' ? { left: 0, center: 0.5, right: 1 } : { top: 0, center: 0.5, bottom: 1 };
   if (k[s] !== undefined) return k[s];
@@ -218,7 +218,7 @@ export function radiusFromCss(corners: readonly string[], box: { w: number; h: n
 
 const invert = (m: Readonly<Record<string, string>>): Record<string, string> => Object.fromEntries(Object.entries(m).map(([k, v]) => [v, k]));
 
-/** `align-items` computed → `align` skema (kebalikan `ALIGN`); `normal`/`stretch` → `stretch`. */
+/** Computed `align-items` → schema `align` (inverse of `ALIGN`); `normal`/`stretch` → `stretch`. */
 export function alignFromCss(v: string): string | undefined {
   const s = v.trim().replace(/^(safe|unsafe)\s+/, '');
   // `flow-start`/`flow-end`: Chromium computed serialization of `flex-start`/`flex-end` on align-self.
@@ -226,7 +226,7 @@ export function alignFromCss(v: string): string | undefined {
   return invert(ALIGN)[s] ?? alias[s];
 }
 
-/** `justify-content` computed → `justify` skema (kebalikan `JUSTIFY`); `normal`/`start`/`left` → `start`. */
+/** Computed `justify-content` → schema `justify` (inverse of `JUSTIFY`); `normal`/`start`/`left` → `start`. */
 export function justifyFromCss(v: string): string | undefined {
   const s = v.trim().replace(/^(safe|unsafe)\s+/, '');
   const alias: Record<string, string> = { normal: 'start', start: 'start', left: 'start', 'flow-start': 'start', end: 'end', right: 'end', 'flow-end': 'end' };
@@ -295,7 +295,7 @@ export function gridTracksFromPx(v: string, max = 24): number[] | undefined {
 
 export type PlacementValue = { start?: number; end?: number; span?: number };
 
-/** `grid-*-start` + `grid-*-end` computed → penempatan skema (kebalikan `gridLineCss`); `auto/auto` → {}; nama → undefined. */
+/** Computed `grid-*-start` + `grid-*-end` → schema placement (inverse of `gridLineCss`); `auto/auto` → {}; name → undefined. */
 export function gridPlacementFromCss(start: string, end: string): PlacementValue | undefined {
   // Schema GridPlacement limits (line ±25, span ≤ 24); beyond that → undefined (the importer falls back to fixed position).
   const line = (s: string) => (/^-?\d+$/.test(s) && Number(s) !== 0 && Math.abs(Number(s)) <= 25 ? Number(s) : undefined);
@@ -364,7 +364,7 @@ export function rotationFromTransformCss(v: string): number | undefined {
   return round((Math.atan2(b, a) * 180) / Math.PI, 2);
 }
 
-/** `font-weight` computed (1..1000) → kelipatan 100 terdekat (100..900). */
+/** Computed `font-weight` (1..1000) → nearest multiple of 100 (100..900). */
 export function fontWeightFromCss(v: string): number | undefined {
   const n = Number(v.trim());
   if (!Number.isFinite(n) || n < 1 || n > 1000) return undefined;
@@ -377,7 +377,7 @@ export function letterSpacingFromCss(v: string, size: number): number | undefine
   return px && size > 0 ? round(px / size, 4) : undefined;
 }
 
-/** `line-height` computed px → lineHeight skema (kebalikan `lineHeightCss`); `normal` → undefined. */
+/** Computed `line-height` px → schema lineHeight (inverse of `lineHeightCss`); `normal` → undefined. */
 export function lineHeightFromCss(v: string): number | undefined {
   const px = cssPx(v);
   return px !== undefined && px > 0 ? round(px, 2) : undefined;

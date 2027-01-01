@@ -330,7 +330,7 @@ describe('expandInstances', () => {
     );
     expect(8 ** 5).toBeGreaterThan(EXPANSION_NODES_MAX / 2);
     const e = thrown(() => expandInstances(parse(docOf([...masters, inst({}, id(), ids[0])]))));
-    expect(e.message).toContain(`ekspansi instance melebihi ${EXPANSION_NODES_MAX} node`);
+    expect(e.message).toContain(`instance expansion exceeds ${EXPANSION_NODES_MAX} nodes`);
   });
 });
 

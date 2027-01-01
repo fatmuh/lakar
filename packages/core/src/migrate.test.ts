@@ -82,7 +82,7 @@ describe('migrateDocument', () => {
 
   it('a step producing the wrong version → a plain Error (migration bug)', () => {
     const bad: MigrationRegistry = { 1: (d) => ({ ...d, schemaVersion: 1 }) };
-    expect(() => migrateDocument({ schemaVersion: 1 }, { migrations: bad, target: 2 })).toThrow(/migrasi 1 → 2/);
+    expect(() => migrateDocument({ schemaVersion: 1 }, { migrations: bad, target: 2 })).toThrow(/migration 1 → 2/);
     try {
       migrateDocument({ schemaVersion: 1 }, { migrations: bad, target: 2 });
     } catch (e) {

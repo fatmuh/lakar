@@ -90,7 +90,7 @@ export function meshPixels(f: Pick<MeshFill, 'columns' | 'rows' | 'colors' | 'po
   const sx = MESH_SIGMA / (f.columns - 1);
   const sy = MESH_SIGMA / (f.rows - 1);
   const n = pts.length;
-  // Separabel: w_k(x, y) = ex_k[x] · ey_k[y].
+  // Separable: w_k(x, y) = ex_k[x] · ey_k[y].
   const ex = new Float64Array(n * width);
   const ey = new Float64Array(n * height);
   for (let k = 0; k < n; k++) {

@@ -33,7 +33,7 @@ export function pascalName(name: string): string {
   return /^[0-9]/.test(s) ? `Frame${s}` : s;
 }
 
-/** Alokator nama unik: bentrok → sufiks angka (`title`, `title2`, …). */
+/** Unique name allocator: clash → number suffix (`title`, `title2`, …). */
 export class NameAllocator {
   private readonly used = new Set<string>();
   take(base: string): string {

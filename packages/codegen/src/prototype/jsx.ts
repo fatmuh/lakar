@@ -51,7 +51,7 @@ export const template = (s: string): string => `\`${s.replace(/\\/g, '\\\\').rep
 const key = (k: string) => (/^[A-Za-z_$][\w$]*$/.test(k) ? k : str(k));
 const camel = (s: string) => s.replace(/-([a-z0-9])/g, (_, c: string) => c.toUpperCase());
 
-/** Atribut `style` → objek gaya React. */
+/** `style` attribute → React style object. */
 export function styleObject(style: string, ctx: Pick<JsxContext, 'keyframes' | 'warn' | 'usesStyleCast'>): string | undefined {
   const out = new Map<string, string>();
   for (const [prop, raw] of parseStyle(style)) {

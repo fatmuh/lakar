@@ -48,7 +48,7 @@ export function mapPadding(p: number | readonly number[] | undefined, f: (v: num
 }
 
 // ---------------------------------------------------------------------------
-// Perencanaan penerapan
+// Planning the application
 // ---------------------------------------------------------------------------
 
 export type FixKind = 'fix' | 'suggestion';

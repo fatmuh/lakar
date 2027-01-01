@@ -6,7 +6,7 @@ import { isSkeletonName } from '@lakar/schema';
 export type Container = BoardNode | FrameNode;
 export type Rect = { x: number; y: number; width: number; height: number };
 
-/** Toleransi pembulatan (px). */
+/** Rounding tolerance (px). */
 export const TOLERANCE = 0.5;
 
 export const area = (r: Rect): number => Math.max(0, r.width) * Math.max(0, r.height);

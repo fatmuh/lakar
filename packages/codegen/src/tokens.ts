@@ -53,7 +53,7 @@ export function tokensCss(doc: TokenDoc): string {
   return out.join('\n');
 }
 
-/** Namespace tema Tailwind v4 per tipe token. */
+/** Tailwind v4 theme namespace per token type. */
 export const THEME_NAMESPACE: Readonly<Record<TokenType, string>> = {
   color: 'color',
   radius: 'radius',

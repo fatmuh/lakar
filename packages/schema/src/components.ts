@@ -170,7 +170,7 @@ function expander(doc: Doc): Expander {
   const copy = (node: ChildNode, owner: string | undefined, stack: readonly string[]): Mut | null => {
     // Only copies inside instances count (expanded nodes), not ordinary stored nodes.
     if (owner !== undefined && ++count > EXPANSION_NODES_MAX) {
-      throw new LakarError('SCHEMA_INVALID', `ekspansi instance melebihi ${EXPANSION_NODES_MAX} node`, {
+      throw new LakarError('SCHEMA_INVALID', `instance expansion exceeds ${EXPANSION_NODES_MAX} nodes`, {
         hint: 'reduce nested instances or detach some instances',
       });
     }

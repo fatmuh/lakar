@@ -145,7 +145,7 @@ export function migrateDocument(raw: unknown, opts: MigrateOptions = {}): unknow
     const out = migrations[n]!(cur);
     // A bug in a migration step (not agent input): a plain Error, not a LakarError.
     if (!isPlainObject(out) || out.schemaVersion !== n + 1) {
-      throw new Error(`migrasi ${n} → ${n + 1} menghasilkan schemaVersion ${JSON.stringify(isPlainObject(out) ? out.schemaVersion : out)}`);
+      throw new Error(`migration ${n} → ${n + 1} produced schemaVersion ${JSON.stringify(isPlainObject(out) ? out.schemaVersion : out)}`);
     }
     cur = out;
   }

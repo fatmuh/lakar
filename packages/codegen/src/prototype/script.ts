@@ -31,7 +31,7 @@ export type ScriptInfo = {
   names: Set<string>;
   /** Identifiers read as variables. */
   refs: Set<string>;
-  /** Deklarasi tingkat teratas. */
+  /** Top-level declarations. */
   top: Set<string>;
   /** Assigned without ever being declared (valid in a classic script, an error in a module). */
   implicit: Set<string>;
@@ -87,7 +87,7 @@ export type EmitOptions = {
   indent: string;
   /** `import()` helper function for URLs. */
   importer: string;
-  /** Nama modul → URL (importmap); undefined = biarkan. */
+  /** Module name → URL (importmap); undefined = leave as is. */
   resolve: (specifier: string) => string;
 };
 

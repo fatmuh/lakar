@@ -71,7 +71,7 @@ move(t, f, 0);
 
 Copy a node with its subtree with new IDs, inserted right after the source; patch (update rules) is merged into the copy root.
 
-- Returns: ID akar salinan (string 8 karakter)
+- Returns: ID of the copy root (8-character string)
 - Errors: SCHEMA_INVALID, NOT_FOUND, ICON_UNKNOWN
 
 ```js
@@ -276,7 +276,7 @@ Rename a token: the definition moves (order kept) and every {$token: from} ref i
 ```js
 setTokens({'colors.primary': '#0F62FE'});
 const b = add(null, {type:'board', name:'Home', x:0, y:0, width:390, height:844, screen:'mobile'});
-add(b, {type:'rect', name:'Aksen', width:40, height:40, fills:[{type:'solid', color:{$token:'colors.primary'}}]});
+add(b, {type:'rect', name:'Accent', width:40, height:40, fills:[{type:'solid', color:{$token:'colors.primary'}}]});
 renameToken('colors.primary', 'colors.brand');
 ```
 
@@ -553,9 +553,9 @@ add(f, {type:'path', name:'Shape / Wave', d:'M0 8 Q 12 0 24 8 T 48 8', viewBox:[
 
 ```js
 const b = add(null, {type:'board', name:'Home', x:0, y:0, width:390, height:844, screen:'mobile'});
-const row = add(b, {type:'frame', name:'Baris', layout:'row', gap:12, width:'fill', padding:[0,20], align:'center'});
+const row = add(b, {type:'frame', name:'Row', layout:'row', gap:12, width:'fill', padding:[0,20], align:'center'});
 add(row, {type:'text', name:'Paragraph', content:'Long text that wraps to the width left in this row.', size:16, lineHeight:24, width:'fill'});
-add(row, {type:'rect', name:'Penanda', width:24, height:24, radius:6, fills:[{type:'solid', color:'#2563EB'}]});
+add(row, {type:'rect', name:'Marker', width:24, height:24, radius:6, fills:[{type:'solid', color:'#2563EB'}]});
 ```
 
 ## Padding and position
@@ -577,7 +577,7 @@ add(bar, {type:'icon', lib:'lucide', icon:'house', size:24, color:'#2563EB'});
 
 ```js
 const b = add(null, {type:'board', name:'Home', x:0, y:0, width:390, height:844, screen:'mobile'});
-const g = add(b, {type:'frame', name:'Grid kartu', layout:'grid', gridTemplateColumns:[{fr:1}, {fr:1}], columnGap:12, rowGap:12, padding:16, width:'fill'});
+const g = add(b, {type:'frame', name:'Card grid', layout:'grid', gridTemplateColumns:[{fr:1}, {fr:1}], columnGap:12, rowGap:12, padding:16, width:'fill'});
 for (const n of ['One', 'Two']) add(g, {type:'rect', name:'Card ' + n, height:80, radius:12, fills:[{type:'solid', color:'#F2F4F7'}]});
 add(g, {type:'rect', name:'Wide card', height:80, radius:12, gridColumn:{span:2}, fills:[{type:'solid', color:'#E0E7FF'}]});
 ```
@@ -606,7 +606,7 @@ add(b, {type:'frame', name:'Bottom line', width:'fill', height:48, stroke:{color
 const b = add(null, {type:'board', name:'Home', x:0, y:0, width:390, height:844, screen:'mobile'});
 const hero = add(b, {type:'frame', name:'Hero / Medan', width:390, height:320, layout:'column', justify:'end', padding:24, fills:[{type:'solid', color:'#0B1020'}, {type:'mesh', columns:3, rows:2, colors:['#0B1020', '#1D4ED8', '#0B1020', '#0E7490', '#0B1020', '#0B1020'], points:[[0,0], [0.7,0.1], [1,0], [0.2,0.8], [0.6,1], [1,1]]}, {type:'noise', opacity:0.06, seed:7}]});
 add(hero, {type:'text', name:'Title', content:'A quiet night', size:28, lineHeight:36, weight:600, color:'#F8FAFC'});
-add(b, {type:'ellipse', name:'Ring progres', width:80, height:80, inner:0.8, startDeg:0, sweepDeg:300, fills:[{type:'conic', angle:0, stops:[{offset:0, color:'#22D3EE'}, {offset:0.83, color:'#2563EB'}, {offset:1, color:'#2563EB'}]}]});
+add(b, {type:'ellipse', name:'Progress ring', width:80, height:80, inner:0.8, startDeg:0, sweepDeg:300, fills:[{type:'conic', angle:0, stops:[{offset:0, color:'#22D3EE'}, {offset:0.83, color:'#2563EB'}, {offset:1, color:'#2563EB'}]}]});
 ```
 
 ## Effects

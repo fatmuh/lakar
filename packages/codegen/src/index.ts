@@ -36,7 +36,7 @@ export type CodeTarget = CodegenTarget | 'flutter';
 export type CodegenOptions = {
   /** Stored id of a board or child node (instances and masters included). */
   nodeId: string;
-  /** `flutter`: widget Dart + `lakar_tokens.dart`; `typescript` diabaikan. */
+  /** `flutter`: Dart widgets + `lakar_tokens.dart`; `typescript` is ignored. */
   target: CodeTarget;
   /** React component name of the main file; default is PascalCase of the node name. */
   componentName?: string | undefined;

@@ -96,7 +96,7 @@ const Unit = z.number().min(0).max(1);
 export const TokenName = z
   .string()
   .max(64)
-  .regex(TOKEN_NAME_PATTERN, 'nama token: segmen [a-z0-9-] dipisah titik, mis. "colors.text-primary"');
+  .regex(TOKEN_NAME_PATTERN, 'token name: [a-z0-9-] segments separated by dots, e.g. "colors.text-primary"');
 export const TokenRef = z.object({ $token: TokenName }).strict();
 export type TokenRef = z.infer<typeof TokenRef>;
 /** Flat token value (v2 shape; still accepted by `setTokens` and the v2 → v3 migration). */
@@ -150,7 +150,7 @@ const tokenDef = <T extends TokenType>(type: T) =>
     })
     .strict();
 
-/** Definisi token bertipe (AD-11): `{type, value, modes?}`. */
+/** Typed token definition (AD-11): `{type, value, modes?}`. */
 export const TokenDef = z.discriminatedUnion('type', [
   tokenDef('color'),
   tokenDef('radius'),
@@ -201,13 +201,13 @@ export const Blend = z.enum([
 ]);
 export const StrokeSide = z.enum(['top', 'right', 'bottom', 'left']);
 
-/** Katalog node v1 tertutup (AD-15). */
+/** The closed v1 node catalog (AD-15). */
 export const NODE_TYPES = ['board', 'frame', 'text', 'rect', 'ellipse', 'path', 'icon', 'instance'] as const;
 export type NodeType = (typeof NODE_TYPES)[number];
 export const CATALOG_HINT = `type must be one of the v1 catalog: ${NODE_TYPES.join(' | ')}`;
 
 // ---------------------------------------------------------------------------
-// Properti visual bersama
+// Shared visual properties
 // ---------------------------------------------------------------------------
 
 /** `offset` may be outside 0–1 (v26): a CSS gradient may start or end outside the box. */
@@ -278,7 +278,7 @@ const ConicFill = z.object({ type: z.literal('conic'), angle: Px.optional(), cen
 const ImageFill = z
   .object({
     type: z.literal('image'),
-    assetId: z.string().regex(ASSET_ID_PATTERN, 'assetId: hash sha256 hex 64 karakter'),
+    assetId: z.string().regex(ASSET_ID_PATTERN, 'assetId: 64-character sha256 hex hash'),
     fit: z.enum(['cover', 'contain', 'fill', 'tile']),
     placement: FillPlacement.optional(),
   })
@@ -535,7 +535,7 @@ export const Interaction = z
   })
   .strict()
   .superRefine((i, ctx) => {
-    if (i.trigger === 'afterDelay' && i.delayMs === undefined) ctx.addIssue({ code: 'custom', path: ['delayMs'], message: 'trigger afterDelay memerlukan delayMs integer 1..600000' });
+    if (i.trigger === 'afterDelay' && i.delayMs === undefined) ctx.addIssue({ code: 'custom', path: ['delayMs'], message: 'trigger afterDelay requires an integer delayMs 1..600000' });
     if (i.trigger !== 'afterDelay' && i.delayMs !== undefined) ctx.addIssue({ code: 'custom', path: ['delayMs'], message: 'delayMs is only for the afterDelay trigger' });
     if (i.trigger === 'key' && i.key === undefined) ctx.addIssue({ code: 'custom', path: ['key'], message: 'the key trigger needs key (a KeyboardEvent.key value)' });
     if (i.trigger !== 'key' && i.key !== undefined) ctx.addIssue({ code: 'custom', path: ['key'], message: 'key is only for the key trigger' });
@@ -719,7 +719,7 @@ const boardShape = {
   height: BoardHeight,
   screen: Screen,
   expectedSize: z.object({ width: Size, height: Size }).strict().optional(),
-  /** Board selalu clip (AD-15); ketiadaan = true. */
+  /** A board always clips (AD-15); absent = true. */
   clip: z.literal(true).optional(),
   fills: z.array(Fill).optional(),
   /** Board theme mode (AD-11); must be in `tokenModes`. Unset = the first `tokenModes` mode. */
@@ -730,7 +730,7 @@ const boardShape = {
   ...interactionShape,
   /** Board root animation (v17, amendment: boards may be animated). */
   ...animationShape,
-  /** v19: metadata breakpoint; ketiadaan = base/board biasa. */
+  /** v19: breakpoint metadata; absent = base/ordinary board. */
   breakpoint: BreakpointDef.optional(),
 };
 
@@ -861,7 +861,7 @@ const ellipseShape = {
   ...masterShape,
   ...sizingShape,
   ...paintShape,
-  /** 0 = jam 12, positif searah jarum jam. */
+  /** 0 = 12 o'clock, positive is clockwise. */
   startDeg: Px.optional(),
   sweepDeg: z.number().min(-360).max(360).optional(),
   /** Hole ratio in [0, 1). */
@@ -1122,7 +1122,7 @@ export const Page = stored.page as unknown as z.ZodType<{ id: string; name: stri
 export type Page = { id: string; name: string; background?: string; children: PageChild[] };
 
 // ---------------------------------------------------------------------------
-// Komentar canvas (v10, epic kolaborasi-agen; fixRequest v11, spec-comment-to-fix)
+// Canvas comments (v10, epic kolaborasi-agen; fixRequest v11, spec-comment-to-fix)
 // ---------------------------------------------------------------------------
 
 /** Comment message author: `user` (the app) or `agent` (MCP session; `name` = harness, e.g. "Claude Code"). */
@@ -1199,7 +1199,7 @@ export const CommentThread = z
 export type CommentThread = z.infer<typeof CommentThread>;
 
 // ---------------------------------------------------------------------------
-// Prototype kode (v21, spec-code-prototype)
+// Code prototypes (v21, spec-code-prototype)
 // ---------------------------------------------------------------------------
 
 /** HTML limit of one prototype (UTF-8 bytes): one op must still fit the sync server's 1 MiB frame after JSON escaping. */
@@ -1212,7 +1212,7 @@ const utf8Length = (s: string): number => {
   let n = 0;
   for (let i = 0; i < s.length; i++) {
     const c = s.charCodeAt(i);
-    // Pasangan surrogate = 4 byte, dihitung 2 per unit.
+    // A surrogate pair = 4 bytes, counted as 2 per unit.
     n += c < 0x80 ? 1 : c < 0x800 || (c >= 0xd800 && c <= 0xdfff) ? 2 : 3;
   }
   return n;
@@ -1313,7 +1313,7 @@ const MetricOverride = z.number().finite().min(0).max(10);
 /** One document font file: bytes in the asset store (`assetId` = sha256). `weight` tuple = variable font range. */
 export const DocumentFontFace = z
   .object({
-    assetId: z.string().regex(ASSET_ID_PATTERN, 'assetId: hash sha256 hex 64 karakter'),
+    assetId: z.string().regex(ASSET_ID_PATTERN, 'assetId: 64-character sha256 hex hash'),
     format: z.enum(FONT_FORMATS),
     weight: z.union([Weight, z.tuple([Weight, Weight])]),
     style: z.enum(['normal', 'italic']),
@@ -1336,7 +1336,7 @@ export const DocumentFont = z
     faces: z.array(DocumentFontFace).min(1).max(DOCUMENT_FONT_FACES_MAX),
     license: z.enum(['open', 'check']),
     licenseNote: z.string().max(300).optional(),
-    /** Host asal font, mis. `example.com`. */
+    /** Host the font came from, e.g. `example.com`. */
     source: z.string().max(253).optional(),
   })
   .strict();
@@ -1473,7 +1473,7 @@ export type HistoryEntry = {
 export type CreatedEntry = { id: string; name: string; path: string[] };
 
 // ---------------------------------------------------------------------------
-// Pemetaan issue zod â†’ LakarError SCHEMA_INVALID
+// Mapping zod issues â†’ LakarError SCHEMA_INVALID
 // ---------------------------------------------------------------------------
 
 type Issue = z.core.$ZodIssue;

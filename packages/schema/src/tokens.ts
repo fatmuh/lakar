@@ -98,7 +98,7 @@ export function assertTokensKnown(doc: Doc): void {
   const known = Object.keys(tokens);
   const parts = unknown.map((t) => {
     const s = suggestTokens(t, known);
-    return s.length ? `${t} (mungkin: ${s.join(', ')})` : t;
+    return s.length ? `${t} (maybe: ${s.join(', ')})` : t;
   });
   throw new LakarError('TOKEN_UNKNOWN', `unknown token: ${parts.join('; ')}`, {
     hint: known.length
@@ -108,7 +108,7 @@ export function assertTokensKnown(doc: Doc): void {
 }
 
 // ---------------------------------------------------------------------------
-// Tabel jenis-slot ↔ tipe-token (AD-11)
+// Slot kind ↔ token type table (AD-11)
 // ---------------------------------------------------------------------------
 
 /**
@@ -199,7 +199,7 @@ export function findTokenUses(pages: unknown): TokenUse[] {
 }
 
 // ---------------------------------------------------------------------------
-// Resolusi
+// Resolution
 // ---------------------------------------------------------------------------
 
 /**

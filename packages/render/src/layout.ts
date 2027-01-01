@@ -208,7 +208,7 @@ function fillContext(d: Document, n: { width?: Dim; height?: Dim }, ctx: RenderC
 function renderBox(d: Document, n: RectNode | EllipseNode, radius: string | undefined, ctx: RenderContext): HTMLElement {
   const el = d.createElement('div');
   el.setAttribute(NODE_ATTR, n.id);
-  el.style.position = 'relative'; // acuan overlay stroke
+  el.style.position = 'relative'; // reference for the stroke overlay
   const overlay = paintBox(el, n, radius, ctx);
   if (overlay) el.appendChild(overlay);
   return el;

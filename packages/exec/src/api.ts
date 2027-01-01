@@ -41,7 +41,7 @@ export const LOG_MAX_BYTES = 16 * 1024;
 export const DEFAULT_PLACE_GAP = 80;
 
 // ---------------------------------------------------------------------------
-// Tipe publik
+// Public types
 // ---------------------------------------------------------------------------
 
 /**
@@ -73,7 +73,7 @@ export type FindQuery = {
   within?: string;
 };
 
-/** Opsi `place`. */
+/** `place` options. */
 export type PlaceOptions = {
   /** Reference board ID: a position is searched to the right of that board, then below it. */
   near?: string;
@@ -89,7 +89,7 @@ export type ArrangeOptions =
   | { mode: 'spread'; axis: 'x' | 'y'; gap?: number }
   | { mode: 'grid'; cols: number; gap?: number };
 
-/** Opsi `analyze`. */
+/** `analyze` options. */
 export type AnalyzeOptions = {
   /** Node ID: audit only its subtree (itself included). Without scope = the whole document. */
   scope?: string;
@@ -117,7 +117,7 @@ export type AnalyzeReport = {
   clusters: { shape: string; count: number; ids: string[] }[];
 };
 
-/** Opsi `diff`. */
+/** `diff` options. */
 export type DiffOptions = {
   /** Node ID: diff only its subtree (itself included). Without scope = the whole document. */
   scope?: string;
@@ -143,7 +143,7 @@ export type DiffReport = {
   summary: { added: number; removed: number; changed: number; moved: number };
 };
 
-/** Opsi `iconSearch`. */
+/** `iconSearch` options. */
 export type IconSearchOptions = {
   /** Limit to one library: `lucide` (UI icons), `simple-icons` (brand logos), or `custom` (icons owned by this document). */
   lib?: 'lucide' | 'simple-icons' | 'custom';
@@ -159,7 +159,7 @@ export type NodeProps = NodeInput;
 /** Shallow patch for `update`/`duplicate`; `null` removes an optional property. */
 export type NodePatch = Record<string, unknown>;
 
-/** Tipe token (AD-11). */
+/** Token type (AD-11). */
 export type TokenTypeName = 'color' | 'radius' | 'spacing' | 'container' | 'breakpoint' | 'fontFamily' | 'fontWeight' | 'fontSize' | 'lineHeight' | 'letterSpacing';
 /** Typed token; `modes` = values per theme mode (keys from `setTokenModes`). */
 export type TokenDefinition = { type: TokenTypeName; value: string | number; modes?: Record<string, string | number> };
@@ -232,7 +232,7 @@ export interface LakarApi {
   setInteractions(id: string, interactions: Record<string, unknown>[] | null): void;
   /** Read the interactions of one node/board, or all interaction owners when `id` is not given. */
   getInteractions(id?: string): unknown;
-  /** Analisis graf prototype: starting points, reachable, dead ends, SCC cycles, dangling targets. */
+  /** Prototype graph analysis: starting points, reachable, dead ends, SCC cycles, dangling targets. */
   listFlows(): unknown;
   /** Rename a token along with every `{$token}` ref in the document (one commit). */
   renameToken(from: string, to: string): void;
@@ -434,7 +434,7 @@ function canonicalIcon(ctx: ApiContext, fn: string, lib: unknown, icon: unknown,
   return ctx.icons.canonical(l, icon);
 }
 
-/** add/replace: node icon → `icon` kanonik, `version` terpasang, `name` default `Icon / <lib> / <icon>`. */
+/** add/replace: icon node → canonical `icon`, installed `version`, default `name` `Icon / <lib> / <icon>`. */
 function iconNode(ctx: ApiContext, fn: string, node: unknown): unknown {
   if (!isPlainObject(node) || node.type !== 'icon') return node;
   const c = canonicalIcon(ctx, fn, node.lib, node.icon, node.version);
@@ -640,7 +640,7 @@ export const API: { readonly [K in keyof LakarApi]: ApiFunction } = {
     kind: 'op',
     signature: 'duplicate(id: string, patch?: {...}): string',
     doc: 'Copy a node with its subtree with new IDs, inserted right after the source; patch (update rules) is merged into the copy root.',
-    returns: 'ID akar salinan (string 8 karakter)',
+    returns: 'ID of the copy root (8-character string)',
     errors: ['SCHEMA_INVALID', 'NOT_FOUND', 'ICON_UNKNOWN'],
     example: `${BOARD}\nconst f = add(b, {type:'frame', name:'Card', layout:'column', gap:8});\nadd(f, {type:'text', name:'Title', content:'Hello', size:16});\nduplicate(f, {name:'Card 2'});`,
     call(ctx, [id, patch]) {
@@ -945,7 +945,7 @@ export const API: { readonly [K in keyof LakarApi]: ApiFunction } = {
     errors: ['SCHEMA_INVALID', 'TOKEN_UNKNOWN', 'CONFLICT'],
     example:
       "setTokens({'colors.primary': '#0F62FE'});\n" +
-      `${BOARD}\nadd(b, {type:'rect', name:'Aksen', width:40, height:40, fills:[{type:'solid', color:{$token:'colors.primary'}}]});\n` +
+      `${BOARD}\nadd(b, {type:'rect', name:'Accent', width:40, height:40, fills:[{type:'solid', color:{$token:'colors.primary'}}]});\n` +
       "renameToken('colors.primary', 'colors.brand');",
     call(ctx, [from, to]) {
       mutation(ctx, () => ctx.tx.renameToken(from, to));
@@ -1576,9 +1576,9 @@ export const API_REFERENCE: readonly ApiReferenceSection[] = [
       'icon: a `size`×`size` box. A path without width/height (or hug) uses the viewBox size.',
     ],
     example:
-      `${BOARD}\nconst row = add(b, {type:'frame', name:'Baris', layout:'row', gap:12, width:'fill', padding:[0,20], align:'center'});\n` +
+      `${BOARD}\nconst row = add(b, {type:'frame', name:'Row', layout:'row', gap:12, width:'fill', padding:[0,20], align:'center'});\n` +
       "add(row, {type:'text', name:'Paragraph', content:'Long text that wraps to the width left in this row.', size:16, lineHeight:24, width:'fill'});\n" +
-      "add(row, {type:'rect', name:'Penanda', width:24, height:24, radius:6, fills:[{type:'solid', color:'#2563EB'}]});",
+      "add(row, {type:'rect', name:'Marker', width:24, height:24, radius:6, fills:[{type:'solid', color:'#2563EB'}]});",
   },
   {
     title: 'Padding and position',
@@ -1598,7 +1598,7 @@ export const API_REFERENCE: readonly ApiReferenceSection[] = [
       "Children: `gridColumn?`/`gridRow?` `{start?, end?, span?}` (lines start at 1, negative from the end; end and span not together), e.g. `{span:2}`. A child without width stretches to the cell width; without height it stretches to the cell height only when `align` is empty/'stretch' (otherwise it follows content: give a height). `'fill'` = stretch, `'hug'` = follows content.",
     ],
     example:
-      `${BOARD}\nconst g = add(b, {type:'frame', name:'Grid kartu', layout:'grid', gridTemplateColumns:[{fr:1}, {fr:1}], columnGap:12, rowGap:12, padding:16, width:'fill'});\n` +
+      `${BOARD}\nconst g = add(b, {type:'frame', name:'Card grid', layout:'grid', gridTemplateColumns:[{fr:1}, {fr:1}], columnGap:12, rowGap:12, padding:16, width:'fill'});\n` +
       "for (const n of ['One', 'Two']) add(g, {type:'rect', name:'Card ' + n, height:80, radius:12, fills:[{type:'solid', color:'#F2F4F7'}]});\n" +
       "add(g, {type:'rect', name:'Wide card', height:80, radius:12, gridColumn:{span:2}, fills:[{type:'solid', color:'#E0E7FF'}]});",
   },
@@ -1625,7 +1625,7 @@ export const API_REFERENCE: readonly ApiReferenceSection[] = [
     example:
       `${BOARD}\nconst hero = add(b, {type:'frame', name:'Hero / Medan', width:390, height:320, layout:'column', justify:'end', padding:24, fills:[{type:'solid', color:'#0B1020'}, {type:'mesh', columns:3, rows:2, colors:['#0B1020', '#1D4ED8', '#0B1020', '#0E7490', '#0B1020', '#0B1020'], points:[[0,0], [0.7,0.1], [1,0], [0.2,0.8], [0.6,1], [1,1]]}, {type:'noise', opacity:0.06, seed:7}]});\n` +
       "add(hero, {type:'text', name:'Title', content:'A quiet night', size:28, lineHeight:36, weight:600, color:'#F8FAFC'});\n" +
-      "add(b, {type:'ellipse', name:'Ring progres', width:80, height:80, inner:0.8, startDeg:0, sweepDeg:300, fills:[{type:'conic', angle:0, stops:[{offset:0, color:'#22D3EE'}, {offset:0.83, color:'#2563EB'}, {offset:1, color:'#2563EB'}]}]});",
+      "add(b, {type:'ellipse', name:'Progress ring', width:80, height:80, inner:0.8, startDeg:0, sweepDeg:300, fills:[{type:'conic', angle:0, stops:[{offset:0, color:'#22D3EE'}, {offset:0.83, color:'#2563EB'}, {offset:1, color:'#2563EB'}]}]});",
   },
   {
     title: 'Effects',

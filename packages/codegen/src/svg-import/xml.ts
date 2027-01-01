@@ -33,7 +33,7 @@ export function parseXml(src: string): XmlElement {
   let i = 0;
   const n = src.length;
   const fail = (msg: string): never => {
-    throw new XmlError(`${msg} (posisi ${i})`);
+    throw new XmlError(`${msg} (position ${i})`);
   };
   const root: XmlElement = { name: '#document', attrs: new Map(), children: [] };
   const stack: XmlElement[] = [root];
@@ -75,7 +75,7 @@ export function parseXml(src: string): XmlElement {
       const name = nameAt(src, i + 2);
       if (!name) return fail('closing tag without a name');
       const end = src.indexOf('>', i + 2 + name.length);
-      if (end === -1 || src.slice(i + 2 + name.length, end).trim()) fail(`tag penutup </${name}> rusak`);
+      if (end === -1 || src.slice(i + 2 + name.length, end).trim()) fail(`closing tag </${name}> is malformed`);
       const open = stack.pop();
       if (!open || open === root || open.name !== name) fail(`closing tag </${name}> does not match`);
       i = end + 1;
@@ -109,7 +109,7 @@ export function parseXml(src: string): XmlElement {
         if (q !== '"' && q !== "'") fail(`the value of attribute ${key} must be quoted`);
         const end = src.indexOf(q!, i + 1);
         if (end === -1) fail(`the value of attribute ${key} is not closed`);
-        if (el.attrs.has(key)) fail(`atribut ${key} ganda`);
+        if (el.attrs.has(key)) fail(`duplicate attribute ${key}`);
         el.attrs.set(key, decodeEntities(src.slice(i + 1, end)));
         i = end + 1;
       }

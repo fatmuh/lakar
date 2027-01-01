@@ -6,7 +6,7 @@
 // Number format follows render: numbers as they are, no rounding.
 import { NOISE_DEFAULTS, noiseLayer } from './effects.js';
 
-/** Referensi token tersimpan (`{$token:"colors.primary"}`). */
+/** Stored token reference (`{$token:"colors.primary"}`). */
 export type TokenRef = { readonly $token: string };
 
 /** CSS declaration `[property, value]`. */
@@ -18,7 +18,7 @@ export const isTokenRef = (v: unknown): v is TokenRef =>
 const isNum = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 
-/** Nama variabel CSS token: `colors.text-primary` → `--colors-text-primary` (AD-11). */
+/** CSS variable name of a token: `colors.text-primary` → `--colors-text-primary` (AD-11). */
 export const cssVarName = (token: string): string => `--${token.replace(/\./g, '-')}`;
 
 /** Ref token → `var(--…)`. */
@@ -202,7 +202,7 @@ export function textShadowItemCss(sh: ShadowLike): string {
   return `${l(sh.x)} ${l(sh.y)} ${l(sh.blur)} ${colorCss(sh.color) ?? ''}`.trim();
 }
 
-/** Text: drop → `text-shadow`; inner diabaikan. */
+/** Text: drop → `text-shadow`; inner is ignored. */
 export function textShadowCss(shadows: readonly ShadowLike[] | undefined): string | undefined {
   const drop = (shadows ?? []).filter((s) => s.type !== 'inner');
   return drop.length ? drop.map(textShadowItemCss).join(', ') : undefined;
@@ -235,13 +235,13 @@ export function fontFamilyCss(v: unknown): string | undefined {
   return /^-?[A-Za-z_][\w-]*$/.test(v) ? v : `"${v.replace(/["\\]/g, '\\$&')}"`;
 }
 
-/** align flex (skema) → `align-items`. */
+/** flex align (schema) → `align-items`. */
 export const ALIGN: Readonly<Record<string, string>> = { start: 'flex-start', center: 'center', end: 'flex-end', stretch: 'stretch' };
-/** justify flex (skema) → `justify-content`. */
+/** flex justify (schema) → `justify-content`. */
 export const JUSTIFY: Readonly<Record<string, string>> = { start: 'flex-start', center: 'center', end: 'flex-end', 'space-between': 'space-between' };
 
 // ---------------------------------------------------------------------------
-// Grid (v4, AD-13): track bertipe → `grid-template-*`, penempatan → `grid-column`/`grid-row`.
+// Grid (v4, AD-13): typed tracks → `grid-template-*`, placement → `grid-column`/`grid-row`.
 // ---------------------------------------------------------------------------
 
 /** One track size (no minmax): number → px, `{fr}` → `Nfr`, `'auto'`. */
@@ -309,7 +309,7 @@ export function strokeBorderDecls(stroke: unknown): CssDecl[] {
 /** Parent layout context: flow direction, `grid`, or `none` (all children absolute). */
 export type ParentLayout = 'row' | 'column' | 'grid' | 'none';
 
-/** Properti sizing node (angka, ref token, `hug`, `fill`). */
+/** Node sizing property (number, token ref, `hug`, `fill`). */
 export type SizingLike = {
   readonly width?: unknown;
   readonly height?: unknown;
@@ -494,7 +494,7 @@ export function boardDecls(b: { readonly width?: unknown; readonly height?: unkn
 
 /**
  * Direct children of a `height:'hug'` board (render and codegen): a flow child with `height:'fill'` is treated as hug. A hug board
- * has no height to share (hug/fill cycle); without this `flex: 1 1 0px` collapses a fill container (e.g. `Halaman`)
+ * has no height to share (hug/fill cycle); without this `flex: 1 1 0px` collapses a fill container (e.g. `Page`)
  * to 0. Fixed boards and absolute children are returned as they are (the same object).
  */
 export function hugBoardChild<T extends { readonly height?: unknown; readonly position?: unknown }>(board: { readonly height?: unknown }, c: T): T {
@@ -1081,7 +1081,7 @@ export type VectorLike = {
 export type VectorSvgAttrs = {
   /** `fill-rule` of the fill mask, inside stroke clipPath, and outside stroke mask. */
   rule: 'nonzero' | 'evenodd';
-  /** Atribut tambahan path mask fill (`fill-opacity`, `shape-rendering`). */
+  /** Extra attributes of the fill mask path (`fill-opacity`, `shape-rendering`). */
   fill: SvgAttr[];
   /** Stroke path attributes: `stroke-linejoin` always first (default `miter`), then the ones set. */
   stroke: SvgAttr[];

@@ -229,7 +229,7 @@ export function checkBoard({
   return cap ? capWarnings(sorted) : sorted;
 }
 
-/** `[x, y, w, h]` dibulatkan, relatif board. */
+/** `[x, y, w, h]` rounded, relative to the board. */
 export type BoundsTuple = [number, number, number, number];
 
 /**

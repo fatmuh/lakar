@@ -119,7 +119,7 @@ const numbers = (s: string): number[] | undefined => {
   return out.every(Number.isFinite) ? out : undefined;
 };
 
-/** Urai atribut `transform`; rusak → undefined. */
+/** Parse the `transform` attribute; malformed → undefined. */
 export function parseTransform(v: string): Matrix | undefined {
   let m: Matrix = IDENTITY;
   const re = /\s*,?\s*(matrix|translate|scale|rotate|skewX|skewY)\s*\(([^)]*)\)/gy;
@@ -253,7 +253,7 @@ function readPresentation(el: XmlElement, name: string, report: Report): { inher
     else report.drop('attribute', k);
   };
   for (const [k, v] of el.attrs) if (k !== 'style') take(k, v, false);
-  // `style` menimpa atribut presentasi (spesifisitas CSS).
+  // `style` overrides presentation attributes (CSS specificity).
   const style = el.attrs.get('style');
   if (style) for (const [k, v] of styleDecls(style)) take(k, v, true);
   return { inherited, local };

@@ -4,7 +4,7 @@
 /** Limit of ops per `POST /viewer/docs/:slug/ops` request. */
 export const OPS_MAX = 1000;
 
-/** Lingkup reset override (spec-override-engine fase 1). */
+/** Scope of an override reset (spec-override-engine phase 1). */
 export const RESET_OVERRIDE_SCOPES = Object.freeze(['self', 'subtree', 'owner'] as const);
 export type ResetOverrideScope = (typeof RESET_OVERRIDE_SCOPES)[number];
 

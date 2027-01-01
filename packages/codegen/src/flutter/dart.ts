@@ -4,11 +4,11 @@
 
 /** Constructor/function call: arguments `[name | null, value]` (null = positional). */
 export type DCall = { kind: 'call'; fn: string; args: [string | null, DExpr][] };
-/** Literal list bertipe (`<Widget>[…]`). */
+/** Typed list literal (`<Widget>[…]`). */
 export type DList = { kind: 'list'; type: string; items: DExpr[] };
 /** `left ?? right` (component slot: content from the user, otherwise the master default children). */
 export type DOr = { kind: 'or'; left: string; right: DExpr };
-/** Ekspresi mentah (literal, akses field token, operasi aritmetika). */
+/** Raw expression (literal, token field access, arithmetic). */
 export type DExpr = string | DCall | DList | DOr;
 
 export const call = (fn: string, args: [string | null, DExpr | undefined][] = []): DCall => ({
@@ -111,7 +111,7 @@ export function str(s: string): string {
   return `${out}'`;
 }
 
-/** Hex `#RRGGBB[AA]` → `Color(0xAARRGGBB)`; selain hex → undefined. */
+/** Hex `#RRGGBB[AA]` → `Color(0xAARRGGBB)`; anything but hex → undefined. */
 export function colorLit(hex: unknown): string | undefined {
   if (typeof hex !== 'string') return undefined;
   const m = /^#([0-9a-f]{6})([0-9a-f]{2})?$/i.exec(hex);

@@ -43,7 +43,7 @@ export type FlutterComponent = {
   id: string;
   source: string;
   className: string;
-  /** Path relatif akar ekspor (`components/<snake>.dart`). */
+  /** Path relative to the export root (`components/<snake>.dart`). */
   file: string;
   params: Param[];
   drivers: Driver[];
@@ -246,7 +246,7 @@ export class FlutterComponents {
   private build(group: StoredMaster[], setName: string | undefined): FlutterComponent | null | 'split' {
     const axes = setName ? Object.keys(group[0]!.variantOf!.props) : [];
     const skip = (m: StoredMaster, name: string) => (setName ? axes.includes(name) : name in (m.variantOf?.props ?? {}));
-    // Gabungkan prop non-sumbu per nama.
+    // Merge non-axis props by name.
     type PropDef = ComponentDef['props'][number];
     const specs = new Map<string, { def: PropDef; defs: Map<string, Value>; bad: boolean }>();
     const slotSpecs = new Map<string, Map<string, string>>();

@@ -45,7 +45,7 @@ export type JEl = {
   style: Varying<Styled>;
   children: JChild[];
   when?: Varying<boolean> | undefined;
-  /** Akar komponen: menggabung `className`/`style` pemanggil. */
+  /** Component root: merges the caller's `className`/`style`. */
   root?: boolean;
   /** Slot frame (slot name) in the component. */
   slotFrame?: string | undefined;
@@ -60,7 +60,7 @@ export type JCond = { kind: 'cond'; when: Varying<boolean>; children: JChild[] }
 export type JUse = {
   kind: 'use';
   comp: JComponent;
-  /** Nama dasar kelas pemakai (nama layer instance). */
+  /** Base name of the user's class (instance layer name). */
   name: string;
   nodeId: string;
   /** Props that differ from the default (definition order). */
@@ -163,10 +163,10 @@ export function applySite(own: readonly CssDecl[], site: readonly SiteDecl[]): C
 }
 
 // ---------------------------------------------------------------------------
-// Evaluasi model → pohon flat
+// Evaluate the model → flat tree
 // ---------------------------------------------------------------------------
 
-/** Props lengkap: default komponen ditimpa `given`. */
+/** Full props: component defaults overridden by `given`. */
 export function fullProps(c: JComponent, given: Iterable<readonly [string, PropValue]>): Record<string, PropValue> {
   const out: Record<string, PropValue> = {};
   for (const p of c.props) out[p.name] = p.default;
@@ -269,7 +269,7 @@ export function sameChildren(a: readonly CodeNode[], b: readonly CodeNode[]): bo
 }
 
 // ---------------------------------------------------------------------------
-// Penulisan TSX + modul CSS / kelas Tailwind
+// Writing TSX + CSS module / Tailwind classes
 // ---------------------------------------------------------------------------
 
 const isBoolDriver = (d: Driver) => d.values.every((v) => typeof v === 'boolean');
@@ -302,7 +302,7 @@ export function lookupExpr<T>(v: Varying<T>, render: (t: T) => string): string {
   return level(0, []);
 }
 
-/** Ekspresi kondisi kehadiran. */
+/** Presence condition expression. */
 export function condExpr(v: Varying<boolean>): string {
   const ds = v.drivers;
   const present = combos(ds).filter((c) => v.table.get(comboKey(c)));

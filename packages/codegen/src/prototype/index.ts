@@ -17,7 +17,7 @@ export type PrototypeExportAsset = {
   path: string;
 };
 export type PrototypeExport = {
-  /** Nama komponen; berkasnya `<name>.tsx`. */
+  /** Component name; its file is `<name>.tsx`. */
   name: string;
   file: { path: string; contents: string };
   assets: PrototypeExportAsset[];
@@ -33,7 +33,7 @@ const BABEL = /^text\/(babel|jsx)$/i;
 
 const all = (root: P5.ParentNode): P5.Element[] => root.childNodes.filter(isElement).flatMap((e) => [e, ...all(e)]);
 const indent = (lines: readonly string[], by: string) => lines.map((l) => (l ? by + l : l));
-/** Buang indentasi bersama. */
+/** Strip the common indentation. */
 function dedent(text: string): string {
   const lines = text.replace(/\r\n?/g, '\n').split('\n');
   const base = Math.min(...lines.filter((l) => l.trim()).map((l) => /^[ \t]*/.exec(l)![0].length), Infinity);
@@ -217,7 +217,7 @@ export function exportPrototype(prototype: Pick<CodePrototype, 'name'> & { html:
   const hasCode = scripts.length > 0 || handlers.size > 0 || windowHandlers.length > 0;
   if (elements.some((e) => e.tagName === 'iframe')) warn('iframe', 'Embedded pages were blocked in the prototype but load in your app.');
 
-  // ---- Skrip ----
+  // ---- Script ----
   const readers = [...infos, ...[...handlers.values(), ...windowHandlers].map((h) => h.names)];
   const taken = new Set(readers.flatMap((i) => [...i.names]));
   const unique = (n: string) => {

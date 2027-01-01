@@ -21,7 +21,7 @@ export const CreateBoardInput = z
     kind: z.enum(CREATE_BOARD_KINDS).describe(
       'skeleton layout: app = dashboard, admin, point of sale, desktop/tablet/TV/watch app (default 1440 × 900, padded work area); landing = web page, email, slide, poster, social media post (default 1440 × hug, areas as wide as the board); mobile = phone screen (default 390, height follows content)',
     ),
-    name: z.string().trim().min(1).max(120).describe('"Produk / Layar", mis. "Seduh / Beranda"'),
+    name: z.string().trim().min(1).max(120).describe('"Product / Screen", e.g. "Seduh / Home"'),
     sections: z
       .array(SectionInput)
       .min(1)
