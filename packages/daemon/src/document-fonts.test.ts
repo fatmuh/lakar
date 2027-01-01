@@ -99,7 +99,7 @@ describe.skipIf(!chromiumInstalled(browsersPath))('screenshot with document font
     const r = await shot('gone');
     expect(r.status).not.toBe(200);
     expect(r.body.error).toMatchObject({ code: 'FONT_MISSING', retryable: false, message: expect.stringContaining('The font file for "Site Sans" is missing') });
-    expect(r.body.error.hint).toContain('setFonts({"Site Sans": null})');
+    expect(r.body.error!.hint).toContain('setFonts({"Site Sans": null})');
   });
 });
 

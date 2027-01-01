@@ -321,6 +321,35 @@ setKeyframes({rise:{steps:[{offset:0,props:{opacity:0}},{offset:1,props:{opacity
 renameKeyframe('rise', 'enter');
 ```
 
+### getFonts
+
+`getFonts(): {[family: string]: {license: 'open'|'check', source?, faces: [{assetId, format, weight, style, unicodeRange?}]}}`
+
+Fonts that belong to this file, e.g. the ones import_url brought along. Use the name as `family` on a text; it wins over an installed font with the same name. `weight` [min, max] = variable font: any whole number in that range works (e.g. 510). `license:'check'` = the font came from a website, so tell the user to make sure they may use it.
+
+- Mengembalikan: {[family]: {license, source?, faces}} ({} when the file has no fonts of its own)
+- Error: EXEC_ERROR
+
+```js
+const b = add(null, {type:'board', name:'Beranda', x:0, y:0, width:390, height:844, screen:'mobile'});
+const [family] = Object.keys(getFonts());
+add(b, {type:'text', name:'Title', content:'Hello', size:24, ...(family && {family})});
+```
+
+### setFonts
+
+`setFonts(map: {[family: string]: {license, source?, faces} | null}): void`
+
+Adds or replaces fonts of this file; null removes one (its texts use an installed font with that name, if there is one). `faces[]`: `{assetId, format:'woff2'|'woff'|'truetype'|'opentype', weight: number|[min,max], style:'normal'|'italic', unicodeRange?}`; assetId = a font file that is already in Lakar (from getFonts). One wrong entry rejects the whole call.
+
+- Mengembalikan: undefined
+- Error: SCHEMA_INVALID
+
+```js
+setFonts({'Site Sans': {license:'check', source:'example.com', faces:[{assetId:'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', format:'woff2', weight:[200, 800], style:'normal'}]}});
+setFonts({'Site Sans': null});
+```
+
 ### importCssVariables
 
 `importCssVariables(css: string): {tokens: {variable, token, type, status}[], modes: string[], skipped: {source, reason, detail}[]}`
@@ -587,6 +616,25 @@ add(b, {type:'ellipse', name:'Ring progres', width:80, height:80, inner:0.8, sta
 ```js
 const b = add(null, {type:'board', name:'Beranda', x:0, y:0, width:390, height:844, screen:'mobile'});
 add(b, {type:'frame', name:'Kartu terangkat', width:200, height:120, radius:12, fills:[{type:'solid', color:'#FFFFFF'}], shadows:[{x:0, y:4, blur:16, color:'#10182814'}]});
+```
+
+## Web page styles
+
+- These look exactly like the CSS property of the same name, in screenshots and in exported code. Lengths marked `L` are a number (px) or `{pct:0.5}` (50% of the box).
+- `filters[]` / `backdropFilters[]` (all child nodes, max 8, after `blur`/`backdropBlur`): `{type:'brightness'|'contrast'|'saturate'|'grayscale'|'sepia'|'invert'|'opacity', value}` (1 = 100%) | `{type:'hueRotate', value: degrees}` | `{type:'blur', value: px}` (the CSS value) | `{type:'dropShadow', x, y, blur, color}`.
+- `mask {layers:[linear|radial|conic|image fill], composite?:'add'|'intersect'|'subtract'|'exclude'}`: see-through parts of the layers hide the node; only alpha counts. The first layer is on top, as in CSS.
+- `clipPath`: `{type:'inset', top, right, bottom, left: L, radius?}` | `{type:'ellipse', radius:[L,L], center?:[L,L]}` | `{type:'polygon', points:[[L,L],…]}` | `{type:'path', d}` (px from the top left).
+- `transform {matrix, origin?:[L,L]}`: 6 numbers (CSS `matrix()`) or 16 (`matrix3d()`), applied after `rotation` and flip. It only changes how the node looks: layout, bounds and neighbours stay the same. For a plain turn use `rotation`.
+- Gradient and image fills: `placement {size?:[L|'auto', L|'auto'], position?:[L,L], repeat?:'both'|'x'|'y'|'none'}`, e.g. a dot grid = a radial fill with `size:[24,24], repeat:'both'`. Gradients also take `repeating:true` and `space:'oklab'|'oklch'|'srgb-linear'`; stop offsets may be outside 0..1.
+- `stroke.style`: 'dashed' | 'dotted' (a path uses `strokeDasharray`).
+- Text: `fills[]` paints the letters instead of `color` (gradient text); `textStroke {color, width}`; `maxLines` (cuts with …); `wrapStyle:'balance'|'pretty'`; `features {ss01:1}` and `variations {opsz:32}`; `weight` is any whole number 1..1000 (variable fonts). In `runs[].style`: `fills`, `background` with `backgroundPadding:[vertical, horizontal]` and `backgroundRadius` (follows every line), `baselineShift` px.
+- Fonts that belong to the file: `getFonts()` lists them, `setFonts()` changes them.
+
+```js
+const b = add(null, {type:'board', name:'Beranda', x:0, y:0, width:390, height:844, screen:'mobile'});
+add(b, {type:'text', name:'Headline', content:'Ship faster', size:40, weight:700, maxLines:2, wrapStyle:'balance', fills:[{type:'linear', angle:90, stops:[{offset:0, color:'#2563EB'}, {offset:1, color:'#22D3EE'}]}]});
+add(b, {type:'rect', name:'Dot grid', width:360, height:160, fills:[{type:'radial', radius:0.1, stops:[{offset:0, color:'#94A3B8'}, {offset:1, color:'#94A3B800'}], placement:{size:[24,24], repeat:'both'}}], mask:{layers:[{type:'linear', angle:180, stops:[{offset:0, color:'#000000'}, {offset:1, color:'#00000000'}]}]}});
+add(b, {type:'rect', name:'Photo tile', width:120, height:120, fills:[{type:'solid', color:'#2563EB'}], stroke:{color:'#0B1020', width:1, align:'inside', style:'dashed'}, filters:[{type:'saturate', value:1.4}], clipPath:{type:'ellipse', radius:[{pct:0.5},{pct:0.5}]}, transform:{matrix:[1, 0.1, 0, 1, 0, 0]}});
 ```
 
 ## Token

@@ -242,6 +242,10 @@ export interface LakarApi {
   setKeyframes(map: Record<string, unknown>): void;
   /** Ganti nama keyframes + semua referensi atomically. */
   renameKeyframe(from: string, to: string): void;
+  /** The file's own fonts (v26): name → license, source and font files. Empty object when there are none. */
+  getFonts(): Record<string, unknown>;
+  /** Adds or replaces fonts of the file; `null` removes one, and its texts use an installed font again. */
+  setFonts(map: Record<string, unknown>): void;
   /**
    * Buat token bertipe dari stylesheet CSS variables (`:root` = nilai default, `[data-theme="dark"]` = mode `dark`);
    * mode baru didaftarkan, token bernama sama diperbarui (mode yang tidak disebut CSS tetap). Variabel yang tak terpetakan dilaporkan di `skipped`.
@@ -984,6 +988,31 @@ export const API: { readonly [K in keyof LakarApi]: ApiFunction } = {
       return undefined;
     },
   },
+  getFonts: {
+    kind: 'read',
+    signature: "getFonts(): {[family: string]: {license: 'open'|'check', source?, faces: [{assetId, format, weight, style, unicodeRange?}]}}",
+    doc:
+      "Fonts that belong to this file, e.g. the ones import_url brought along. Use the name as `family` on a text; it wins over an installed font with the same name. `weight` [min, max] = variable font: any whole number in that range works (e.g. 510). `license:'check'` = the font came from a website, so tell the user to make sure they may use it.",
+    returns: '{[family]: {license, source?, faces}} ({} when the file has no fonts of its own)',
+    errors: ['EXEC_ERROR'],
+    example: `${BOARD}\nconst [family] = Object.keys(getFonts());\nadd(b, {type:'text', name:'Title', content:'Hello', size:24, ...(family && {family})});`,
+    call(ctx) {
+      return JSON.parse(JSON.stringify(ctx.view().fonts ?? {})) as unknown;
+    },
+  },
+  setFonts: {
+    kind: 'op',
+    signature: 'setFonts(map: {[family: string]: {license, source?, faces} | null}): void',
+    doc:
+      'Adds or replaces fonts of this file; null removes one (its texts use an installed font with that name, if there is one). `faces[]`: `{assetId, format:\'woff2\'|\'woff\'|\'truetype\'|\'opentype\', weight: number|[min,max], style:\'normal\'|\'italic\', unicodeRange?}`; assetId = a font file that is already in Lakar (from getFonts). One wrong entry rejects the whole call.',
+    returns: 'undefined',
+    errors: ['SCHEMA_INVALID'],
+    example: "setFonts({'Site Sans': {license:'check', source:'example.com', faces:[{assetId:'" + 'a'.repeat(64) + "', format:'woff2', weight:[200, 800], style:'normal'}]}});\nsetFonts({'Site Sans': null});",
+    call(ctx, [map]) {
+      mutation(ctx, () => ctx.tx.setFonts(map));
+      return undefined;
+    },
+  },
 
   importCssVariables: {
     kind: 'op',
@@ -1594,6 +1623,24 @@ export const API_REFERENCE: readonly ApiReferenceSection[] = [
     ],
     example:
       `${BOARD}\nadd(b, {type:'frame', name:'Kartu terangkat', width:200, height:120, radius:12, fills:[{type:'solid', color:'#FFFFFF'}], shadows:[{x:0, y:4, blur:16, color:'#10182814'}]});`,
+  },
+  {
+    title: 'Web page styles',
+    items: [
+      'These look exactly like the CSS property of the same name, in screenshots and in exported code. Lengths marked `L` are a number (px) or `{pct:0.5}` (50% of the box).',
+      "`filters[]` / `backdropFilters[]` (all child nodes, max 8, after `blur`/`backdropBlur`): `{type:'brightness'|'contrast'|'saturate'|'grayscale'|'sepia'|'invert'|'opacity', value}` (1 = 100%) | `{type:'hueRotate', value: degrees}` | `{type:'blur', value: px}` (the CSS value) | `{type:'dropShadow', x, y, blur, color}`.",
+      "`mask {layers:[linear|radial|conic|image fill], composite?:'add'|'intersect'|'subtract'|'exclude'}`: see-through parts of the layers hide the node; only alpha counts. The first layer is on top, as in CSS.",
+      "`clipPath`: `{type:'inset', top, right, bottom, left: L, radius?}` | `{type:'ellipse', radius:[L,L], center?:[L,L]}` | `{type:'polygon', points:[[L,L],…]}` | `{type:'path', d}` (px from the top left).",
+      '`transform {matrix, origin?:[L,L]}`: 6 numbers (CSS `matrix()`) or 16 (`matrix3d()`), applied after `rotation` and flip. It only changes how the node looks: layout, bounds and neighbours stay the same. For a plain turn use `rotation`.',
+      "Gradient and image fills: `placement {size?:[L|'auto', L|'auto'], position?:[L,L], repeat?:'both'|'x'|'y'|'none'}`, e.g. a dot grid = a radial fill with `size:[24,24], repeat:'both'`. Gradients also take `repeating:true` and `space:'oklab'|'oklch'|'srgb-linear'`; stop offsets may be outside 0..1.",
+      "`stroke.style`: 'dashed' | 'dotted' (a path uses `strokeDasharray`).",
+      "Text: `fills[]` paints the letters instead of `color` (gradient text); `textStroke {color, width}`; `maxLines` (cuts with …); `wrapStyle:'balance'|'pretty'`; `features {ss01:1}` and `variations {opsz:32}`; `weight` is any whole number 1..1000 (variable fonts). In `runs[].style`: `fills`, `background` with `backgroundPadding:[vertical, horizontal]` and `backgroundRadius` (follows every line), `baselineShift` px.",
+      'Fonts that belong to the file: `getFonts()` lists them, `setFonts()` changes them.',
+    ],
+    example:
+      `${BOARD}\nadd(b, {type:'text', name:'Headline', content:'Ship faster', size:40, weight:700, maxLines:2, wrapStyle:'balance', fills:[{type:'linear', angle:90, stops:[{offset:0, color:'#2563EB'}, {offset:1, color:'#22D3EE'}]}]});\n` +
+      "add(b, {type:'rect', name:'Dot grid', width:360, height:160, fills:[{type:'radial', radius:0.1, stops:[{offset:0, color:'#94A3B8'}, {offset:1, color:'#94A3B800'}], placement:{size:[24,24], repeat:'both'}}], mask:{layers:[{type:'linear', angle:180, stops:[{offset:0, color:'#000000'}, {offset:1, color:'#00000000'}]}]}});\n" +
+      "add(b, {type:'rect', name:'Photo tile', width:120, height:120, fills:[{type:'solid', color:'#2563EB'}], stroke:{color:'#0B1020', width:1, align:'inside', style:'dashed'}, filters:[{type:'saturate', value:1.4}], clipPath:{type:'ellipse', radius:[{pct:0.5},{pct:0.5}]}, transform:{matrix:[1, 0.1, 0, 1, 0, 0]}});",
   },
   {
     title: 'Token',
