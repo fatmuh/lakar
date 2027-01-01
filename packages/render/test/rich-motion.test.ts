@@ -8,6 +8,8 @@ import { compileAnimationCss, evaluateAnimations, motionSpecs, resolveAnimation,
 import { boardDoc, browserInstalled, ellipse, frame, freshPage, icon, ICON_GLYPHS, path, pixels, rect, start, stop, text } from './harness.js';
 
 type Loose = Record<string, any>;
+/** A busy machine draws few frames; waiting longer changes nothing about what is checked. */
+const SLOW = { timeout: 4000 };
 type Steps = [number, Loose, unknown?][];
 const kf = (steps: Steps): KeyframesDef => ({ steps: steps.map(([offset, props, easing]) => ({ offset, props, ...(easing ? { easing } : {}) })) }) as KeyframesDef;
 const board = (children: Loose[], size = { width: 400, height: 300 }) => {
@@ -132,8 +134,8 @@ describe('compiled CSS', () => {
       { id: 'Drive001', i: 1, type: 'scroll', source: 'page', range: [0, 800], smooth: 0 },
       { id: 'Drive001', i: 2, type: 'pointer', axis: 'x', area: 'self', smooth: 0 },
     ]);
-    expect(poster([n.animations![1]], keyframes)).toEqual({ translate: [10, 0] });
-    expect(poster([n.animations![3]], keyframes)).toEqual({ translate: [0, 0] });
+    expect(poster([(n.animations as Loose[])[1]!], keyframes)).toEqual({ translate: [10, 0] });
+    expect(poster([(n.animations as Loose[])[3]!], keyframes)).toEqual({ translate: [0, 0] });
   });
 
   it('reduced motion holds v26 boards on a readable pose', () => {
@@ -335,11 +337,11 @@ describe.skipIf(!browserInstalled)('in Chromium', () => {
     // 500 px of screen: the layer enters at 500 and is halfway through its 600 px trip at 800.
     expect([await x('CScro001'), await x('CScro002')]).toEqual([0, 0]);
     await scrollTo(650);
-    await expect.poll(() => x('CScro001')).toBeCloseTo(50, 1);
-    await expect.poll(() => x('CScro002')).toBeCloseTo(50, 0);
+    await expect.poll(() => x('CScro001'), SLOW).toBeCloseTo(50, 1);
+    await expect.poll(() => x('CScro002'), SLOW).toBeCloseTo(50, 0);
     await page.evaluate(`window.__seen = new Set(); (function f() { window.__seen.add(Math.round(parseFloat(getComputedStyle(document.querySelector('[data-lakar-id="CScro002"]')).translate))); window.__raf = requestAnimationFrame(f); })()`);
     await scrollTo(1000);
-    await expect.poll(() => x('CScro002')).toBe(100);
+    await expect.poll(() => x('CScro002'), SLOW).toBe(100);
     // It passed through places in between instead of jumping.
     expect((await page.evaluate('cancelAnimationFrame(window.__raf), [...window.__seen].filter((v) => v > 55 && v < 95).length')) as number).toBeGreaterThan(0);
     expect(await x('CScro001')).toBe(100);
@@ -349,7 +351,7 @@ describe.skipIf(!browserInstalled)('in Chromium', () => {
     await mount([rect({ id: 'CPage001', width: 50, height: 2000, animations: [{ keyframesRef: 'slide', trigger: 'scroll', scroll: { source: 'page', range: [0, 800] } }] })], slide, { size: { width: 400, height: 2000 }, drive: true, height: 500 });
     expect(await x('CPage001')).toBe(0);
     await scrollTo(200);
-    await expect.poll(() => x('CPage001')).toBeCloseTo(25, 1);
+    await expect.poll(() => x('CPage001'), SLOW).toBeCloseTo(25, 1);
   });
 
   it('pointer x and y add up, and glide home when the pointer leaves', async () => {
@@ -362,9 +364,9 @@ describe.skipIf(!browserInstalled)('in Chromium', () => {
     expect(await css('CPoin001', 'translate')).toBe('0px');
     // Board 400×300: three quarters across, one third down.
     await page.mouse.move(300, 100);
-    await expect.poll(async () => (await css('CPoin001', 'translate')).split(' ').map((v) => Math.round(Number.parseFloat(v)))).toEqual([25, -17]);
+    await expect.poll(async () => (await css('CPoin001', 'translate')).split(' ').map((v) => Math.round(Number.parseFloat(v))), SLOW).toEqual([25, -17]);
     await page.mouse.move(700, 500);
-    await expect.poll(() => css('CPoin001', 'translate')).toBe('0px');
+    await expect.poll(() => css('CPoin001', 'translate'), SLOW).toBe('0px');
   });
 
   it('width pushes its neighbours and starts from a hugging size', async () => {

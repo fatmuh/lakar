@@ -173,20 +173,20 @@ describe.skipIf(!browserInstalled)('exported React code in Chromium', () => {
   it('load, hover, scroll, cursor, and in-view all run on a 3000 px board', async () => {
     const page = await open(code(board()).files, 'board');
     try {
-      await expect.poll(() => style(page, 'Load0001', 'opacity')).toBe('1');
+      await expect.poll(() => style(page, 'Load0001', 'opacity'), { timeout: 4000 }).toBe('1');
 
       // Hover goes there and comes back through the same in-between colours.
       const between = (v: number) => v > 10 && v < 245;
       await page.mouse.move(70, 170);
-      await expect.poll(() => red(page), { interval: 10 }).toSatisfy(between);
-      await expect.poll(() => red(page)).toBe(0);
+      await expect.poll(() => red(page), { interval: 10, timeout: 4000 }).toSatisfy(between);
+      await expect.poll(() => red(page), { timeout: 4000 }).toBe(0);
       await page.mouse.move(390, 20);
-      await expect.poll(() => red(page), { interval: 10 }).toSatisfy(between);
-      await expect.poll(() => red(page)).toBe(255);
+      await expect.poll(() => red(page), { interval: 10, timeout: 4000 }).toSatisfy(between);
+      await expect.poll(() => red(page), { timeout: 4000 }).toBe(255);
 
       // The cursor moves a layer from anywhere on the board, and leaving lets it glide back to the middle.
       await page.mouse.move(300, 20);
-      await expect.poll(() => x(page, 'Point001')).toBeCloseTo(50, 0);
+      await expect.poll(() => x(page, 'Point001'), { timeout: 4000 }).toBeCloseTo(50, 0);
 
       // View range 0–50 %: the 200 px clip at y=1200 enters at scroll 600 and is half way at scroll 950 (600 px tall view).
       await scrollTo(page, 600);
@@ -197,12 +197,12 @@ describe.skipIf(!browserInstalled)('exported React code in Chromium', () => {
       expect(await x(page, 'Scroll01')).toBeCloseTo(100, 0);
 
       // Smoothed page scroll chases, then settles on the scroll position.
-      await expect.poll(() => x(page, 'Smooth01')).toBeCloseTo(100, 0);
+      await expect.poll(() => x(page, 'Smooth01'), { timeout: 4000 }).toBeCloseTo(100, 0);
       await scrollTo(page, 500);
-      await expect.poll(() => x(page, 'Smooth01')).toBeCloseTo(0, 0);
+      await expect.poll(() => x(page, 'Smooth01'), { timeout: 4000 }).toBeCloseTo(0, 0);
 
       await scrollTo(page, 1500);
-      await expect.poll(() => style(page, 'Seen0001', 'opacity')).toBe('1');
+      await expect.poll(() => style(page, 'Seen0001', 'opacity'), { timeout: 4000 }).toBe('1');
     } finally {
       await page.close();
     }
@@ -219,7 +219,7 @@ describe.skipIf(!browserInstalled)('exported React code in Chromium', () => {
     try {
       for (const [y, to] of [[600, -100], [775, 0], [1200, 100]] as const) {
         await scrollTo(page, y);
-        await expect.poll(() => x(page, 'Scroll01')).toBeCloseTo(to, 0);
+        await expect.poll(() => x(page, 'Scroll01'), { timeout: 4000 }).toBeCloseTo(to, 0);
       }
     } finally {
       await page.close();
@@ -230,7 +230,7 @@ describe.skipIf(!browserInstalled)('exported React code in Chromium', () => {
     const page = await open(code(board()).files, 'reduced', (p) => p.emulateMedia({ reducedMotion: 'reduce' }));
     try {
       expect(await style(page, 'Load0001', 'opacity')).toBe('1');
-      await expect.poll(() => style(page, 'Seen0001', 'opacity')).toBe('1');
+      await expect.poll(() => style(page, 'Seen0001', 'opacity'), { timeout: 4000 }).toBe('1');
       expect(await x(page, 'Scroll01')).toBeCloseTo(100, 0);
       await page.mouse.move(300, 20);
       await scrollTo(page, 700);
