@@ -20,8 +20,8 @@ describe('isLargeText / textContrastMin', () => {
     expect(isLargeText({ size: 18.66, weight: 600 })).toBe(false);
     expect(isLargeText({ size: 18, weight: 700 })).toBe(false);
     expect(textContrastMin({ name: 'Placeholder', size: 32 })).toBe(CONTRAST_MIN.placeholder);
-    expect(textContrastMin({ name: 'Judul', size: 32 })).toBe(CONTRAST_MIN.large);
-    expect(textContrastMin({ name: 'Isi', size: 14 })).toBe(CONTRAST_MIN.text);
+    expect(textContrastMin({ name: 'Title', size: 32 })).toBe(CONTRAST_MIN.large);
+    expect(textContrastMin({ name: 'Body', size: 14 })).toBe(CONTRAST_MIN.text);
   });
 });
 

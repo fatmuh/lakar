@@ -212,8 +212,8 @@ describe('codegen: component fixture', () => {
   it('editing a master changes the component file without changing the main file', () => {
     // Without the instance that really is inlined (InsKrt06): its content is a copy of the master.
     const base = structuredClone(fixture);
-    const daftar = (base.pages[0]!.children[0] as BoardNode).children[1] as { children: { id: string }[] };
-    daftar.children = daftar.children.filter((c) => c.id !== 'InsKrt06');
+    const list = (base.pages[0]!.children[0] as BoardNode).children[1] as { children: { id: string }[] };
+    list.children = list.children.filter((c) => c.id !== 'InsKrt06');
     const files = (target: CodegenTarget, d: LakarDocument) =>
       Object.fromEntries(generateCode(d, { nodeId: 'BrdCgK01', target, icons: glyphsFor(d, 'BrdCgK01') }).files.map((f) => [f.path, f.contents]));
     const changed = structuredClone(base);

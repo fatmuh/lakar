@@ -12,13 +12,13 @@ const run = (doc: LakarDocument, ops: DocOp[]) => transact(doc, { sessionId: 's'
 const body = ({ rev: _rev, ...rest }: LakarDocument) => rest;
 const code = (p: Promise<unknown>) => p.then(() => 'OK', (e) => e.code);
 
-/** Two boards; the first uses the `kopi` icon. */
+/** Two boards; the first uses the `coffee` icon. */
 async function fixture() {
   const r = await run(createDocument(), [
-    { op: 'setIcons', icons: { kopi: MONO, pita: MULTI } },
+    { op: 'setIcons', icons: { coffee: MONO, ribbon: MULTI } },
     { op: 'add', parentId: null, ref: 'a', node: { type: 'board', name: 'A', x: 0, y: 0, width: 200, height: 200, screen: 'app' } },
     { op: 'add', parentId: null, ref: 'b', node: { type: 'board', name: 'B', x: 300, y: 0, width: 200, height: 200, screen: 'app' } },
-    { op: 'add', parentId: '@a', ref: 'i', node: { type: 'icon', name: 'Icon / custom / kopi', lib: 'custom', icon: 'kopi', size: 24, color: '#123456' } },
+    { op: 'add', parentId: '@a', ref: 'i', node: { type: 'icon', name: 'Icon / custom / coffee', lib: 'custom', icon: 'coffee', size: 24, color: '#123456' } },
   ] as DocOp[]);
   return { doc: r.doc, a: r.value.refs.a!, b: r.value.refs.b!, i: r.value.refs.i! };
 }
@@ -26,8 +26,8 @@ async function fixture() {
 describe('op setIcons', () => {
   it('add, replace, remove; undo restores exactly', async () => {
     const { doc } = await fixture();
-    const r = await run(doc, [{ op: 'setIcons', icons: { kopi: MULTI, pita: null, baru: MONO } }]);
-    expect(Object.keys(r.doc.icons!)).toEqual(['kopi', 'baru']);
+    const r = await run(doc, [{ op: 'setIcons', icons: { coffee: MULTI, ribbon: null, fresh: MONO } }]);
+    expect(Object.keys(r.doc.icons!)).toEqual(['coffee', 'fresh']);
     expect(body((await run(r.doc, r.inverse)).doc).icons).toEqual(doc.icons);
   });
 
@@ -38,28 +38,28 @@ describe('op setIcons', () => {
 
   it('removing one still in use → CONFLICT and the document is intact; invalid name/image → SCHEMA_INVALID', async () => {
     const { doc, i } = await fixture();
-    await expect(run(doc, [{ op: 'setIcons', icons: { kopi: null } }])).rejects.toMatchObject({ code: 'CONFLICT', hint: expect.stringContaining(i) });
+    await expect(run(doc, [{ op: 'setIcons', icons: { coffee: null } }])).rejects.toMatchObject({ code: 'CONFLICT', hint: expect.stringContaining(i) });
     expect(await code(run(doc, [{ op: 'setIcons', icons: { 'Wrong Name': MONO } }]))).toBe('SCHEMA_INVALID');
     expect(await code(run(doc, [{ op: 'setIcons', icons: { x: { ...MONO, paths: [{ d: 'url(javascript:1)' }] } } }]))).toBe('SCHEMA_INVALID');
     expect(await code(run(doc, [{ op: 'setIcons', icons: { x: '<svg/>' } }]))).toBe('SCHEMA_INVALID');
     // Nodes removed earlier in the same transaction → allowed.
-    expect(await code(run(doc, [{ op: 'remove', id: i }, { op: 'setIcons', icons: { kopi: null } }] as DocOp[]))).toBe('OK');
+    expect(await code(run(doc, [{ op: 'remove', id: i }, { op: 'setIcons', icons: { coffee: null } }] as DocOp[]))).toBe('OK');
   });
 
   it('replacing an image only touches the boards that use it', async () => {
     const { doc, a } = await fixture();
-    const next = (await run(doc, [{ op: 'setIcons', icons: { kopi: MULTI } }])).doc;
+    const next = (await run(doc, [{ op: 'setIcons', icons: { coffee: MULTI } }])).doc;
     expect(touchedRoots(resolveDocument(doc), resolveDocument(next))).toEqual([a]);
-    const other = (await run(doc, [{ op: 'setIcons', icons: { pita: MONO } }])).doc;
+    const other = (await run(doc, [{ op: 'setIcons', icons: { ribbon: MONO } }])).doc;
     expect(touchedRoots(resolveDocument(doc), resolveDocument(other))).toEqual([]);
   });
 });
 
 it('uses are counted in overrides that only write `icon` too; search matches all words', () => {
-  expect(findCustomIconUses({ pages: [{ children: [{ type: 'instance', id: 'Inst0001', overrides: { Icon0001: { icon: 'kopi' } } }, { type: 'icon', id: 'Icon0002', lib: 'lucide', icon: 'house' }] }] })).toEqual([{ name: 'kopi', nodeId: 'Inst0001' }]);
-  const doc = { icons: { 'logo-kopi': MONO, kopi: MONO, teh: MONO } };
-  expect(searchCustomIcons(doc, 'kopi').map((m) => m.icon)).toEqual(['kopi', 'logo-kopi']);
-  expect(searchCustomIcons(doc, 'kopi logo').map((m) => m.icon)).toEqual(['logo-kopi']);
+  expect(findCustomIconUses({ pages: [{ children: [{ type: 'instance', id: 'Inst0001', overrides: { Icon0001: { icon: 'coffee' } } }, { type: 'icon', id: 'Icon0002', lib: 'lucide', icon: 'house' }] }] })).toEqual([{ name: 'coffee', nodeId: 'Inst0001' }]);
+  const doc = { icons: { 'logo-coffee': MONO, coffee: MONO, tea: MONO } };
+  expect(searchCustomIcons(doc, 'coffee').map((m) => m.icon)).toEqual(['coffee', 'logo-coffee']);
+  expect(searchCustomIcons(doc, 'coffee logo').map((m) => m.icon)).toEqual(['logo-coffee']);
   expect(searchCustomIcons(doc, '*')).toHaveLength(3);
 });
 
