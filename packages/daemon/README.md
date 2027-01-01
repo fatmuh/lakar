@@ -1,15 +1,15 @@
 # @lakar/daemon (lakard)
 
-Daemon HTTP Lakar (default di 127.0.0.1): pemilik tunggal dokumen, sesi, eksekusi snippet, render + check, export.
-Dijalankan sebagai systemd user service `lakard` (`tools/lakard/install-service.sh`).
+The Lakar HTTP daemon (on 127.0.0.1 by default): the only owner of documents, sessions, snippet execution, render + check and export.
+It runs as the `lakard` systemd user service (`tools/lakard/install-service.sh`).
 
-- **AD terkait:** AD-1 (daemon pemilik state), AD-8 (check sebelum commit), AD-10 (font lokal), AD-11 (route +
-  bentuk respons), AD-14 (loopback default; diubah AD-C3: non-loopback hanya bersama token workspace), AD-17 (sesi), AD-18 (pool render hangat).
-- **Arah dependensi:** `daemon → core, exec, render, check, icons, skills` (+ schema, ports).
+- **Related ADs:** AD-1 (the daemon owns state), AD-8 (check before commit), AD-10 (local fonts), AD-11 (routes +
+  response shapes), AD-14 (loopback by default; changed by AD-C3: non-loopback only with a workspace token), AD-17 (sessions), AD-18 (warm render pool).
+- **Dependency direction:** `daemon → core, exec, render, check, icons, skills` (+ schema, ports).
 
-## Ekspor utama
+## Main exports
 
-- `startDaemon`, `buildServer`, `loadConfig` (`~/.config/lakar/config.toml` + env `LAKAR_*`).
+- `startDaemon`, `buildServer`, `loadConfig` (`~/.config/lakar/config.toml` + `LAKAR_*` env).
 - `RenderPool`, `ChromiumRenderer`, `FontRegistry`, `DocStore`, `inspectFit`, `locateNode`.
 
 ## Import from URL: site scripts
@@ -24,33 +24,33 @@ original. It writes the original, the import and the difference as pictures, to 
 
 ## Cloud mode (AD-C3)
 
-Semua env di bawah opsional dan hanya dibaca dari environment (bukan `config.toml`). Tanpa env ini perilaku identik
-dengan desktop; satu-satunya tambahan default adalah `GET /healthz` (`{ok:true,data:{status:'ok'}}`).
+Every env variable below is optional and read only from the environment (not `config.toml`). Without them the behaviour is
+the same as desktop; the only default addition is `GET /healthz` (`{ok:true,data:{status:'ok'}}`).
 
-| Env | Arti |
+| Env | Meaning |
 | --- | --- |
-| `LAKAR_HOST` | Alamat bind: IP literal atau `localhost` saja (default `127.0.0.1`; nama host lain ditolak karena pool render tidak bisa me-resolve-nya). Alamat non-loopback (selain `127.0.0.0/8`, `::1`, `localhost`) ditolak saat start kecuali `LAKAR_WORKSPACE_TOKEN` diset. |
-| `LAKAR_WORKSPACE_TOKEN` | Minimal 16 karakter ASCII terlihat. Bila diset, setiap route kecuali `GET`/`HEAD /healthz` mewajibkan `Authorization: Bearer <token>` (constant-time); tanpa/beda → 401 `UNAUTHORIZED`. Pool render ikut mengirim token ke daemon sendiri. |
-| `LAKAR_PUBLIC_ORIGIN` | Origin publik (mis. `https://app.lakar.dev`, http/https tanpa path) yang diterima guard Origin tulis `/viewer/*`, di samping origin loopback. Dilaporkan `/status` dan respons `POST /sessions` sebagai `publicOrigin`; MCP memakainya untuk baris `Open in Lakar: <origin>/#/d/<slug>` di hasil tool tulis (AD-C6). Nilainya dimaksudkan sebagai origin gateway web cloud (yang menyajikan viewer di root `/`), jadi link itu hanya hidup di balik gateway tersebut — lakard sendiri menyajikan viewer di `/app/`. |
-| `LAKAR_CLOUD_WORKSPACE` | `1`/`true`: `/status` menambah `cloud:true`, dan route khusus desktop (pasang MCP ke harness lokal, sign-in lewat browser lokal, `export-file` ke folder lokal) menjawab 501 `NOT_SUPPORTED`. Daftarnya di `src/cloud.ts` (`DESKTOP_ONLY_ROUTES`). Viewer menyembunyikan kontrolnya. |
-| `LAKAR_MCP_PUBLIC_URL` | URL http(s) server MCP remote; dilaporkan `/status` sebagai `mcpUrl`. |
-| `LAKAR_BUILD_VERSION` | Opsional; diisi image cloud (mis. `0.1.9-nightly.202612310100`). Dilaporkan `/status` sebagai `build.version`; About viewer cloud menampilkannya sebagai Version. Maks 64 karakter ASCII terlihat; kosong = tidak diset. |
-| `LAKAR_BUILD_COMMIT` | Opsional; SHA git build (diisi image cloud). Dilaporkan `/status` sebagai `build.commit`; About viewer cloud menampilkannya dipotong 7 karakter. Aturan nilai sama dengan `LAKAR_BUILD_VERSION`. `build` hanya ada bila minimal satu dari keduanya diset. |
+| `LAKAR_HOST` | Bind address: an IP literal or `localhost` only (default `127.0.0.1`; other host names are rejected because the render pool cannot resolve them). A non-loopback address (other than `127.0.0.0/8`, `::1`, `localhost`) is rejected at start unless `LAKAR_WORKSPACE_TOKEN` is set. |
+| `LAKAR_WORKSPACE_TOKEN` | At least 16 visible ASCII characters. When set, every route except `GET`/`HEAD /healthz` requires `Authorization: Bearer <token>` (constant-time); missing or different → 401 `UNAUTHORIZED`. The render pool sends the token to its own daemon too. |
+| `LAKAR_PUBLIC_ORIGIN` | Public origin (e.g. `https://app.lakar.dev`, http/https without a path) accepted by the Origin guard for `/viewer/*` writes, besides loopback origins. Reported by `/status` and the `POST /sessions` response as `publicOrigin`; MCP uses it for the `Open in Lakar: <origin>/#/d/<slug>` line in write tool results (AD-C6). It is meant to be the origin of the cloud web gateway (which serves the viewer at the root `/`), so that link only works behind that gateway — lakard itself serves the viewer at `/app/`. |
+| `LAKAR_CLOUD_WORKSPACE` | `1`/`true`: `/status` adds `cloud:true`, and desktop-only routes (install MCP into a local harness, sign in through the local browser, `export-file` to a local folder) answer 501 `NOT_SUPPORTED`. The list is in `src/cloud.ts` (`DESKTOP_ONLY_ROUTES`). The viewer hides their controls. |
+| `LAKAR_MCP_PUBLIC_URL` | http(s) URL of the remote MCP server; reported by `/status` as `mcpUrl`. |
+| `LAKAR_BUILD_VERSION` | Optional; filled in by the cloud image (e.g. `0.1.9-nightly.202612310100`). Reported by `/status` as `build.version`; the cloud viewer's About shows it as Version. At most 64 visible ASCII characters; empty = not set. |
+| `LAKAR_BUILD_COMMIT` | Optional; the build's git SHA (filled in by the cloud image). Reported by `/status` as `build.commit`; the cloud viewer's About shows it cut to 7 characters. Same value rules as `LAKAR_BUILD_VERSION`. `build` is present only when at least one of the two is set. |
 
-Bind wildcard (`0.0.0.0`, `::`) memakai `127.0.0.1` untuk URL internal pool render. Nilai env yang salah → gagal start
-(exit 1) dengan pesan jelas; token tidak pernah dicetak.
+A wildcard bind (`0.0.0.0`, `::`) uses `127.0.0.1` for the render pool's internal URL. A bad env value → start fails
+(exit 1) with a clear message; the token is never printed.
 
-## Batasan
+## Constraints
 
-- Status HTTP, bentuk `{ok, data|error}`, pesan dan hint error dilihat agen lewat mcp: ubah hanya dengan sengaja.
-- Data di `~/.local/share/lakar` (docs, history, exports, assets). Setelah build: `systemctl --user restart lakard`.
-- Tes Chromium butuh `bash scripts/install-browser.sh`; tes memakai port acak dan dataDir sementara.
+- Agents see HTTP statuses, the `{ok, data|error}` shape, and error messages and hints through mcp: change them only on purpose.
+- Data lives in `~/.local/share/lakar` (docs, history, exports, assets). After a build: `systemctl --user restart lakard`.
+- Chromium tests need `bash scripts/install-browser.sh`; tests use a random port and a temporary dataDir.
 
-## Tes
+## Tests
 
 ```bash
 /opt/node-26/bin/pnpm build
 /opt/node-26/bin/pnpm exec vitest run packages/daemon
 ```
 
-Semua tes repo: `/opt/node-26/bin/pnpm test` (dari root).
+All repo tests: `/opt/node-26/bin/pnpm test` (from the root).
