@@ -27,6 +27,11 @@ export const TOOL_EFFECTS = {
   // Menimpa/menghapus override pada breakpoint yang sudah ada.
   set_breakpoint_overrides: 'destructive',
   list_documents: 'read',
+  // Kelola file: nama dan folder saja, isi desain tidak disentuh dan tidak ada yang dihapus.
+  rename_document: 'write',
+  move_documents: 'write',
+  create_folder: 'write',
+  rename_folder: 'write',
   inspect: 'read',
   screenshot: 'read',
   list_animation_presets: 'read',

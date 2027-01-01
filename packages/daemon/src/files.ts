@@ -14,10 +14,10 @@
 // dulu lalu berjalan seperti biasa; delete cukup melupakannya.
 import type { FastifyInstance } from 'fastify';
 import { IdAllocator, createDocument, transact, type DocumentLocks } from '@lakar/core';
-import { LakarError, SLUG_PATTERN, errorMessage, type HistoryEntry, type LakarDocument } from '@lakar/schema';
+import { LakarError, SESSION_HEADER, SLUG_PATTERN, errorMessage, type HistoryEntry, type LakarDocument } from '@lakar/schema';
 import { z } from 'zod';
 import { imageSize, writeAsset } from './assets.js';
-import { FOLDER_ID_PATTERN, FolderStore } from './folders.js';
+import { FOLDER_ID_PATTERN, FolderStore, type Folder } from './folders.js';
 import { VIEWER_CLIENT, originOf, publicSessionId, type ActivityBus, type ActivityCall, type DocChange } from './events.js';
 import type { RoomRegistry } from './rooms.js';
 import type { Sessions } from './sessions.js';
@@ -110,6 +110,12 @@ const VERSION_HINT = "kirim {name, description?, rev?} — rev default = revisi 
 const REV_PARAM = /^(0|[1-9]\d{0,9})$/;
 const FolderNameBody = z.object({ name: z.string().max(200, 'name maks 200 karakter') }).strict();
 const MoveBody = z.object({ slug: z.string(), folder: z.string().nullable() }).strict();
+// Body tool MCP kelola file (spec-mcp-file-tools).
+/** Jumlah file maksimum satu `move_documents`. */
+export const MOVE_MAX = 100;
+const AgentRenameBody = z.object({ name: NameField, slug: z.string().optional() }).strict();
+const AgentMoveBody = z.object({ slugs: z.array(z.string()).min(1).max(MOVE_MAX), folder: z.string().nullable() }).strict();
+const AgentFolderRenameBody = z.object({ folder: z.string(), name: z.string().max(200, 'name maks 200 karakter') }).strict();
 
 export type FileRoutesOptions = {
   /** Salinan memori daemon (AD-1); diperbarui setiap operasi. */
@@ -192,6 +198,8 @@ const historyEntry = (rev: number, description: string, opsSummary = ''): Histor
 
 /** Operasi file untuk modul lain (room-share). */
 export type FileRoutes = {
+  /** Folder (urut nama) dan keanggotaan slug aktif, untuk `list_documents`; kosong tanpa `dataDir`. */
+  folderState: () => Promise<{ folders: Folder[]; membership: Record<string, string> }>;
   /**
    * Arsipkan file lokal `slug` yang baru dipindah ke room `roomSlug` (best-effort, tidak melempar). `rev` = revisi
    * yang diunggah: bila file berubah sesudahnya, tidak ada yang diarsipkan dan hasilnya `false`, supaya pemanggil
@@ -293,11 +301,9 @@ export function registerFileRoutes(
   });
 
   // Rename: slug baru dari nama; target sudah ada → CONFLICT. Sesi yang membuka slug lama ikut pindah.
-  app.post<{ Params: { slug: string } }>('/viewer/docs/:slug/rename', async (req, reply) => {
-    const from = req.params.slug;
+  const renameFile = async (from: string, name: string, headers: Record<string, string | string[] | undefined>): Promise<{ slug: string; from: string }> => {
     checkSlug(from);
     roomGuard(from);
-    const name = parse(RenameBody, req.body, 'kirim {name}').name;
     const to = slugOf(name);
     const data = await locked([from, to], async () => {
       await mustExist(from);
@@ -320,8 +326,24 @@ export function registerFileRoutes(
       await keepFolders(`rename ${from}→${to}`, (f) => f.onRenamed(from, to));
       return { slug: to, from, renamed: true };
     });
-    if (data.renamed) notify(req.headers, { kind: 'rename', slug: data.slug, from: data.from });
-    return reply.code(200).send({ ok: true, data: { slug: data.slug, from: data.from } });
+    if (data.renamed) notify(headers, { kind: 'rename', slug: data.slug, from: data.from });
+    return { slug: data.slug, from: data.from };
+  };
+  app.post<{ Params: { slug: string } }>('/viewer/docs/:slug/rename', async (req, reply) => {
+    const from = req.params.slug;
+    checkSlug(from);
+    roomGuard(from);
+    const { name } = parse(RenameBody, req.body, 'kirim {name}');
+    return reply.code(200).send({ ok: true, data: await renameFile(from, name, req.headers) });
+  });
+  // Tool MCP rename_document: tanpa slug → dokumen aktif sesi.
+  app.post('/viewer/documents/rename', async (req, reply) => {
+    const session = sessions.require(req.headers[SESSION_HEADER]);
+    const body = parse(AgentRenameBody, req.body, 'kirim {name, slug?}');
+    const from = body.slug ?? session.activeSlug;
+    if (!from) throw new LakarError('NO_ACTIVE_DOC', 'belum ada dokumen aktif di sesi ini', { hint: 'kirim slug dari list_documents, atau panggil open_doc dulu' });
+    const { slug } = await renameFile(from, body.name, req.headers);
+    return reply.code(200).send({ ok: true, data: { slug, from, name: (await store.readName(slug)) ?? slug } });
   });
 
   // Duplicate: `<slug>-copy` (atau `-copy-2`, …), id dokumen baru, rev 0, riwayat baru "Duplicated from <slug>".
@@ -583,6 +605,52 @@ export function registerFileRoutes(
       notify(req.headers, { kind: 'folders', slug });
       return reply.code(200).send({ ok: true, data: { slug, folder: target } });
     });
+
+    // Tool MCP (spec-mcp-file-tools): sesi wajib, folder ditunjuk lewat nama (tanpa peka huruf besar) atau id.
+    const resolveFolder = async (ref: string): Promise<Folder> => {
+      const { folders: all } = await folders.list(async () => false);
+      const key = ref.trim().toLowerCase();
+      const hit = all.find((f) => f.id === ref) ?? all.find((f) => f.name.toLowerCase() === key);
+      if (hit) return hit;
+      const names = all.slice(0, 20).map((f) => JSON.stringify(f.name)).join(', ');
+      throw new LakarError('NOT_FOUND', `folder ${JSON.stringify(ref)} tidak ada`, { hint: `${names ? `folder yang ada: ${names}` : 'belum ada folder'}; buat baru lewat create_folder` });
+    };
+
+    // create_folder: nama yang sudah ada mengembalikan folder itu (created:false), jadi aman diulang.
+    app.post('/viewer/documents/folders', async (req, reply) => {
+      sessions.require(req.headers[SESSION_HEADER]);
+      const { name } = parse(FolderNameBody, req.body, 'kirim {name} (1–60 karakter)');
+      const { folder, created } = await folders.ensure(name);
+      if (created) notify(req.headers, { kind: 'folders' });
+      return reply.code(200).send({ ok: true, data: { folder: { id: folder.id, name: folder.name }, created } });
+    });
+
+    // rename_folder: isi folder tetap.
+    app.post('/viewer/documents/folders/rename', async (req, reply) => {
+      sessions.require(req.headers[SESSION_HEADER]);
+      const body = parse(AgentFolderRenameBody, req.body, 'kirim {folder: nama | id, name}');
+      const before = await resolveFolder(body.folder);
+      const folder = await folders.rename(before.id, body.name);
+      if (folder.name !== before.name) notify(req.headers, { kind: 'folders' });
+      return reply.code(200).send({ ok: true, data: { folder: { id: folder.id, name: folder.name }, from: before.name } });
+    });
+
+    // move_documents: semua atau tidak sama sekali; satu slug tidak ada → tidak ada yang dipindah.
+    app.post('/viewer/documents/move', async (req, reply) => {
+      sessions.require(req.headers[SESSION_HEADER]);
+      const body = parse(AgentMoveBody, req.body, `kirim {slugs: [1–${MOVE_MAX} slug], folder: nama | id | null}`);
+      const slugs = [...new Set(body.slugs)];
+      slugs.forEach(checkSlug);
+      const folder = body.folder === null ? null : await resolveFolder(body.folder);
+      await locked(slugs, async () => {
+        const missing: string[] = [];
+        for (const slug of slugs) if (!(await taken(slug))) missing.push(slug);
+        if (missing.length) throw new LakarError('NOT_FOUND', `dokumen tidak ada: ${missing.join(', ')}; tidak ada file yang dipindah`, { hint: 'pakai slug dari list_documents' });
+        await folders.moveAll(slugs, folder?.id ?? null);
+      });
+      notify(req.headers, { kind: 'folders' });
+      return reply.code(200).send({ ok: true, data: { slugs, folder: folder && { id: folder.id, name: folder.name } } });
+    });
   }
 
   // Daftar arsip: bentuk sama dengan GET /viewer/docs, urut terakhir diubah.
@@ -634,5 +702,5 @@ export function registerFileRoutes(
     return true;
   };
 
-  return { moveToRoom };
+  return { moveToRoom, folderState: async () => (folders ? folders.list(taken) : { folders: [], membership: {} }) };
 }

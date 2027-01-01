@@ -529,9 +529,22 @@ export const OPEN_DOC_DESCRIPTION =
 
 /** Deskripsi tool `list_documents` (spec-agent-open-doc). */
 export const LIST_DOCUMENTS_DESCRIPTION =
-  'Daftar dokumen Lakar (bukan arsip), terbaru dulu: {documents:[{slug, name, rev, updatedAt, open, focused, active?}], focused, active?}. ' +
+  'Daftar dokumen Lakar (bukan arsip), terbaru dulu: {documents:[{slug, name, title?, folder?, rev, updatedAt, open, focused, active?}], folders:[{id, name, documents}], focused, active?}. ' +
+  'title = nama yang dilihat pengguna (bila beda dari slug); folder = nama folder (tanpa folder = halaman Files). ' +
   'open = tampil di jendela aplikasi; focused = dokumen yang terakhir difokuskan pengguna (dipakai open_doc tanpa slug); active = dokumen kerja sesi ini. ' +
   'Pakai slug untuk open_doc {slug} bila pengguna menyebut file tertentu.';
+
+/** Deskripsi tool kelola file (spec-mcp-file-tools). */
+export const RENAME_DOCUMENT_DESCRIPTION =
+  'Ganti nama file: {name, slug?} (default dokumen aktif sesi). Slug ikut berubah mengikuti nama; sesi dan jendela yang membuka file itu ikut pindah. ' +
+  'Mengembalikan {slug, from, name}: pakai slug baru sesudahnya. Nama sudah dipakai → CONFLICT. File tim/room → NOT_SUPPORTED (ganti nama dari aplikasi).';
+export const MOVE_DOCUMENTS_DESCRIPTION =
+  'Pindahkan file ke folder: {slugs:[1–100 slug dari list_documents], folder}. folder = nama atau id; null = keluar dari folder. ' +
+  'Folder harus sudah ada (create_folder). Semua atau tidak sama sekali: satu slug tidak ada → tidak ada yang dipindah. Mengembalikan {slugs, folder}.';
+export const CREATE_FOLDER_DESCRIPTION =
+  'Buat folder untuk mengelompokkan file: {name} (1–60 karakter). Nama yang sudah ada → folder itu dikembalikan (created:false). Folder tidak bersarang. ' +
+  'Mengembalikan {folder:{id, name}, created}; isi lewat move_documents. Rapikan file pengguna hanya bila diminta.';
+export const RENAME_FOLDER_DESCRIPTION = 'Ganti nama folder: {folder: nama atau id, name}. Isinya tetap. Mengembalikan {folder:{id, name}, from}.';
 
 /** Deskripsi tool `list_pages` (story 9.2). */
 export const LIST_PAGES_DESCRIPTION =
@@ -1072,6 +1085,42 @@ export function createLakarMcpServer(backend: string | LakarTransport, opts: Lak
     'list_documents',
     { annotations: toolAnnotations('list_documents'), description: LIST_DOCUMENTS_DESCRIPTION, inputSchema: z.object({}).strict() },
     () => guarded(async () => asText(await client.call('/viewer/documents', {}))),
+  );
+
+  server.registerTool(
+    'rename_document',
+    {
+      annotations: toolAnnotations('rename_document'),
+      description: RENAME_DOCUMENT_DESCRIPTION,
+      inputSchema: z.object({ name: z.string().describe('nama baru, mis. "Landing Kopi"'), slug: z.string().optional().describe('slug file; kosongkan untuk dokumen aktif') }).strict(),
+    },
+    (args) => guarded(async () => asLinkedText(await client.call('/viewer/documents/rename', compact(args)))),
+  );
+
+  server.registerTool(
+    'move_documents',
+    {
+      annotations: toolAnnotations('move_documents'),
+      description: MOVE_DOCUMENTS_DESCRIPTION,
+      inputSchema: z.object({ slugs: z.array(z.string()).min(1).max(100).describe('slug file dari list_documents'), folder: z.string().nullable().describe('nama atau id folder; null = keluar dari folder') }).strict(),
+    },
+    (args) => guarded(async () => asText(await client.call('/viewer/documents/move', args))),
+  );
+
+  server.registerTool(
+    'create_folder',
+    { annotations: toolAnnotations('create_folder'), description: CREATE_FOLDER_DESCRIPTION, inputSchema: z.object({ name: z.string().describe('nama folder, mis. "Client work"') }).strict() },
+    (args) => guarded(async () => asText(await client.call('/viewer/documents/folders', args))),
+  );
+
+  server.registerTool(
+    'rename_folder',
+    {
+      annotations: toolAnnotations('rename_folder'),
+      description: RENAME_FOLDER_DESCRIPTION,
+      inputSchema: z.object({ folder: z.string().describe('nama atau id folder'), name: z.string().describe('nama baru (1–60 karakter)') }).strict(),
+    },
+    (args) => guarded(async () => asText(await client.call('/viewer/documents/folders/rename', args))),
   );
 
   // Halaman (story 9.2): halaman aktif sesi + outline. Route agen `/pages*`, bukan `/viewer/*`.

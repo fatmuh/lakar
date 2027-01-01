@@ -85,6 +85,10 @@ export const TOOL_ROUTES: Readonly<Record<string, string>> = {
   '/viewer/code-prototypes/screenshot': 'screenshot_prototype',
   '/viewer/import-url': 'import_url',
   '/viewer/documents': 'list_documents',
+  '/viewer/documents/rename': 'rename_document',
+  '/viewer/documents/move': 'move_documents',
+  '/viewer/documents/folders': 'create_folder',
+  '/viewer/documents/folders/rename': 'rename_folder',
   '/viewer/undo': 'undo',
   '/viewer/redo': 'redo',
   '/viewer/fix-check': 'fix_check',
@@ -504,7 +508,12 @@ function targetOf(tool: string, body: Record<string, unknown> | undefined): stri
     case 'get_page_tree':
       return str(body.page);
     case 'create_page':
+    case 'create_folder':
+    case 'rename_folder':
+    case 'rename_document':
       return str(body.name);
+    case 'move_documents':
+      return str(body.folder);
     case 'add_comment':
       return str(body.nodeId) ?? str(body.pageId);
     case 'reply_to_comment':
@@ -598,6 +607,13 @@ function finish(call: ActivityCall, statusCode: number, json: unknown): Activity
       break;
     case 'list_documents':
       if (Array.isArray(data.documents)) out.nodes = data.documents.length;
+      break;
+    case 'move_documents':
+      if (Array.isArray(data.slugs)) out.description = `Move ${data.slugs.length} file${data.slugs.length === 1 ? '' : 's'} to ${str(obj(data.folder)?.name) ?? 'Files'}`;
+      break;
+    case 'rename_document':
+      // Dokumen aktif sesi ikut berganti slug; baris Activity menunjuk file dengan nama barunya.
+      if (out.slug !== undefined && out.slug === str(data.from) && str(data.slug)) out.slug = str(data.slug);
       break;
     case 'paste':
     case 'import_url': {

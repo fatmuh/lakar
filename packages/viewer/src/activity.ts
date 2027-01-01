@@ -362,6 +362,14 @@ export function callTitle(c: ActivityCall, nameOf: (id: string) => string | unde
       return 'List boards';
     case 'list_documents':
       return 'List documents';
+    case 'create_folder':
+      return t ? `Create folder ${t}` : 'Create folder';
+    case 'rename_folder':
+      return t ? `Rename folder to ${t}` : 'Rename folder';
+    case 'rename_document':
+      return t ? `Rename file to ${t}` : 'Rename file';
+    case 'move_documents':
+      return c.description ?? (t ? `Move files to ${t}` : 'Move files');
     case 'get_selection':
       return 'Read selection';
     case 'paste':

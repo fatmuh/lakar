@@ -175,6 +175,10 @@ describe('label', () => {
     expect(callTitle({ ...base, tool: 'read_skill', target: 'webapp' })).toBe('Load webapp skill');
     expect(callTitle({ ...base, tool: 'get_selection' })).toBe('Read selection');
     expect(callTitle({ ...base, tool: 'list_documents' })).toBe('List documents');
+    expect(callTitle({ ...base, tool: 'create_folder', target: 'Client' })).toBe('Create folder Client');
+    expect(callTitle({ ...base, tool: 'rename_document', target: 'Landing Kopi' })).toBe('Rename file to Landing Kopi');
+    expect(callTitle({ ...base, tool: 'move_documents', target: 'Client' })).toBe('Move files to Client');
+    expect(callTitle({ ...base, tool: 'move_documents', description: 'Move 2 files to Client' })).toBe('Move 2 files to Client');
     expect(callTitle({ ...base, tool: 'paste', target: 'B1' })).toBe('Paste layers');
     expect(callTitle({ ...base, tool: 'export_code', target: 'N1' }, (id) => (id === 'N1' ? 'Headline' : undefined))).toBe('Export code for Headline');
     expect(callTitle({ ...base, tool: 'export_code' })).toBe('Export code for first board');

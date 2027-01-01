@@ -48,7 +48,7 @@ describe('anotasi tool MCP', () => {
   it('pemetaan efek terkunci: baca → readOnlyHint true; tulis → destructiveHint hanya bila menghapus/menimpa isi pengguna', async () => {
     const byName = Object.fromEntries((await listTools()).map((t) => [t.name, t.annotations]));
     const read = ['status', 'read_skill', 'list_fonts', 'list_boards', 'list_breakpoints', 'list_documents', 'inspect', 'screenshot', 'read_prototype', 'screenshot_prototype', 'list_animation_presets', 'layout_check', 'get_interactions', 'list_flows', 'get_selection', 'icon_search', 'photo_search', 'export_code', 'export_svg', 'visual_diff', 'list_pages', 'get_current_page', 'get_page_tree', 'get_computed_styles', 'find_nodes', 'list_tokens', 'list_comments', 'analyze_colors', 'analyze_typography', 'analyze_clusters'];
-    const write = ['open_doc', 'create_board', 'create_breakpoint', 'paste', 'import_url', 'import_image', 'export', 'undo', 'switch_page', 'create_page', 'add_comment', 'reply_to_comment', 'resolve_comment', 'fix_comment', 'set_selection'];
+    const write = ['open_doc', 'rename_document', 'move_documents', 'create_folder', 'rename_folder', 'create_board', 'create_breakpoint', 'paste', 'import_url', 'import_image', 'export', 'undo', 'switch_page', 'create_page', 'add_comment', 'reply_to_comment', 'resolve_comment', 'fix_comment', 'set_selection'];
     const destructive = ['execute', 'set_breakpoint_overrides', 'redo', 'fix_check', 'delete_comment', 'write_html', 'write_prototype', 'delete_prototype', 'set_keyframes', 'set_animation', 'set_interactions'];
     expect([...read, ...write, ...destructive].sort()).toEqual(Object.keys(byName).sort());
     for (const n of read) expect(byName[n], n).toEqual({ readOnlyHint: true });
