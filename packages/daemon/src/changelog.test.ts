@@ -2,6 +2,7 @@
 // kanal stable/nightly, cache salinan terakhir (memori + disk), dan state error route `GET /viewer/changelog`.
 // GitHub diganti fetch palsu — tes tidak menyentuh jaringan.
 import Fastify from 'fastify';
+import { readdirSync, readFileSync } from 'node:fs';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -66,6 +67,18 @@ describe('parseNotes', () => {
       { badge: 'new', text: 'Presets' },
       { badge: 'fixed', text: 'Keep emoji', pr: 108, url: 'https://github.com/fatmuh/lakar/pull/108' },
     ]);
+  });
+
+  it('catatan tulisan tangan: badge dari heading, termasuk file rilis yang sungguhan', () => {
+    expect(parseNotes('Intro.\n\n## Fixed\n- Cursor jumps\n## Before you update\n- Sign in once\n## New\n- Teams\n- fix: typo\n## Notes\n- Thanks')).toEqual([
+      { badge: 'breaking', text: 'Sign in once' },
+      { badge: 'new', text: 'Teams' },
+      { badge: 'fixed', text: 'Cursor jumps' },
+      { badge: 'fixed', text: 'Typo' },
+      { badge: 'other', text: 'Thanks' },
+    ]);
+    const dir = new URL('../../../apps/desktop/release-notes/', import.meta.url);
+    for (const f of readdirSync(dir)) expect(parseNotes(readFileSync(new URL(f, dir), 'utf8')).filter((c) => c.badge === 'other'), f).toEqual([]);
   });
 
   it('body kosong / hanya Full Changelog (nightly tanpa commit baru) → tanpa entri', () => {

@@ -40,6 +40,10 @@ pnpm --filter @lakar/desktop tauri dev              # mode pengembangan
 - **`workflow_dispatch`.** Workflow hanya membangun; installer tersedia sebagai artefak run.
 - **Cek PR.** `desktop-check.yml` menjalankan `cargo clippy` dan `cargo test` hanya bila `apps/desktop/**` atau workflow desktop berubah. CI utama (`ci.yml`) tidak menyentuh Rust.
 
+### Catatan rilis
+
+Rilis stabil memakai `release-notes/v<versi>.md` bila file itu ada saat tag dibuat: untuk isi GitHub Release dan untuk "What's new" di aplikasi (`latest.json`). Tanpa file itu, dan untuk semua nightly, catatannya daftar PR otomatis. Tulis dalam bahasa Inggris untuk pengguna, satu perubahan per bullet. Heading `Before you update`, `New`, `Improved`, dan `Fixed` menjadi badge di layar Changelog (`packages/daemon/src/changelog.ts`).
+
 ### Signing (opsional)
 
 Tanpa secret, build tetap jalan tanpa tanda tangan. macOS memakai tanda tangan ad-hoc. Pengguna mungkin perlu menjalankan `xattr -cr /Applications/Lakar.app` atau melewati SmartScreen di Windows.

@@ -343,7 +343,10 @@ jobs:
           fi
           [ -n "$prev_tag" ] || prev_tag="$(git tag -l 'v*' --sort=-v:refname | grep -vx "$tag" | head -1)"
           [ -n "$prev_tag" ] && gen_args+=(-f "previous_tag_name=$prev_tag")
-          if gh api "repos/$GITHUB_REPOSITORY/releases/generate-notes" "${gen_args[@]}" -q .body > dist/notes.txt 2>/dev/null && [ -s dist/notes.txt ]; then
+          # Catatan tulisan tangan untuk rilis stabil (README desktop, "Catatan rilis") menang atas daftar PR.
+          if [ -s "apps/desktop/release-notes/$tag.md" ]; then
+            notes_args=(--notes-file "apps/desktop/release-notes/$tag.md")
+          elif gh api "repos/$GITHUB_REPOSITORY/releases/generate-notes" "${gen_args[@]}" -q .body > dist/notes.txt 2>/dev/null && [ -s dist/notes.txt ]; then
             notes_args=(--notes-file dist/notes.txt)
           elif [ -n "$prev_tag" ] && git log --no-merges --format='- %s' "$prev_tag..HEAD" > dist/notes.txt && [ -s dist/notes.txt ]; then
             echo "::warning::generate-notes unavailable — release notes from git log since $prev_tag"
@@ -405,8 +408,10 @@ jobs:
               --draft $prerelease --generate-notes "${start_args[@]}" --title "Lakar Nightly $TAG"
             gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false
           else
+            notes=(--generate-notes)
+            if [ -s "apps/desktop/release-notes/$TAG.md" ]; then notes=(--notes-file "apps/desktop/release-notes/$TAG.md"); fi
             gh release create "$TAG" installers/* --repo "$GITHUB_REPOSITORY" --verify-tag \
-              --draft $prerelease --generate-notes --title "Lakar $TAG"
+              --draft $prerelease "${notes[@]}" --title "Lakar $TAG"
             gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false
           fi
 

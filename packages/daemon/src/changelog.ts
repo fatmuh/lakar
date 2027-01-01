@@ -71,6 +71,9 @@ const TYPE_BADGE: Record<string, ChangeBadge | null> = {
   tests: null,
 };
 
+/** Heading di catatan rilis tulisan tangan → badge. */
+const HEADING_BADGE: Record<string, ChangeBadge | undefined> = { 'before you update': 'breaking', new: 'new', improved: 'improved', fixed: 'fixed' };
+
 const capitalize = (s: string) => (s ? s[0]!.toUpperCase() + s.slice(1) : s);
 
 /**
@@ -113,17 +116,20 @@ export function sortChanges(changes: ChangeEntry[]): ChangeEntry[] {
 /**
  * Body rilis → entri perubahan. Format `generate-notes` (`* judul by @user in <url pull/N>`) dan fallback
  * `git log` (`- judul (#N)`); bagian "New Contributors", heading, dan baris "Full Changelog" diabaikan.
- * Baris bullet tanpa prefix (catatan tulisan tangan) → Other.
+ * Baris bullet tanpa prefix (catatan tulisan tangan, `apps/desktop/release-notes/`) → badge dari heading-nya
+ * (`HEADING_BADGE`), selain itu Other.
  */
 export function parseNotes(body: string | null | undefined): ChangeEntry[] {
   if (!body) return [];
   const out: ChangeEntry[] = [];
   let skip = false;
+  let section: ChangeBadge | undefined;
   for (const raw of body.split(/\r?\n/)) {
     const line = raw.trim();
     const h = /^#{1,6}\s+(.*)$/.exec(line);
     if (h) {
       skip = /new contributors/i.test(h[1]!);
+      section = HEADING_BADGE[h[1]!.trim().toLowerCase()];
       continue;
     }
     if (skip) continue;
@@ -147,6 +153,7 @@ export function parseNotes(body: string | null | undefined): ChangeEntry[] {
     }
     const c = categorize(text);
     if (!c) continue;
+    if (c.badge === 'other' && section) c.badge = section;
     out.push({ ...c, ...(pr !== undefined ? { pr } : {}), ...(url ? { url } : pr !== undefined ? { url: `https://github.com/${CHANGELOG_REPO}/pull/${pr}` } : {}) });
   }
   return sortChanges(out);
