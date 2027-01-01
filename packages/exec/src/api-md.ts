@@ -1,20 +1,20 @@
-// `api.md` skill (AD-12) dihasilkan dari tabel `API`, `API_GLOBALS`, dan `API_REFERENCE` di api.ts. Murni, tanpa IO.
-// Regenerasi file: `node scripts/gen-skill-api.mjs` setelah `pnpm build`.
+// The `api.md` skill (AD-12) is generated from the `API`, `API_GLOBALS`, and `API_REFERENCE` tables in api.ts. Pure, no IO.
+// Regenerate the file: `node scripts/gen-skill-api.mjs` after `pnpm build`.
 import { API, API_GLOBALS, API_REFERENCE } from './api.js';
 
-/** Isi `packages/skills/skills/api.md`. Setiap contoh berupa blok ```js mandiri untuk dokumen kosong. */
+/** Content of `packages/skills/skills/api.md`. Every example is a standalone ```js block for an empty document. */
 export function renderApiMarkdown(): string {
   const out: string[] = [
-    '# API snippet execute',
+    '# execute snippet API',
     '',
-    'Referensi lengkap fungsi global di snippet `execute` (sandbox QuickJS sinkron). Dihasilkan dari kode sumber Lakar; setiap contoh berjalan sendiri di dokumen kosong. Baca hanya bila deskripsi tool `execute` dan skill `core` belum cukup.',
+    'Full reference of the global functions in the `execute` snippet (synchronous QuickJS sandbox). Generated from the Lakar source; every example runs on its own on an empty document. Read it only when the `execute` tool description and the `core` skill are not enough.',
     '',
-    '## Fungsi',
+    '## Functions',
   ];
   for (const [name, f] of Object.entries(API)) {
-    out.push('', `### ${name}`, '', `\`${f.signature}\``, '', f.doc, '', `- Mengembalikan: ${f.returns}`, `- Error: ${f.errors.join(', ')}`, '', '```js', f.example, '```');
+    out.push('', `### ${name}`, '', `\`${f.signature}\``, '', f.doc, '', `- Returns: ${f.returns}`, `- Errors: ${f.errors.join(', ')}`, '', '```js', f.example, '```');
   }
-  out.push('', '## Global lain', '');
+  out.push('', '## Other globals', '');
   for (const g of Object.values(API_GLOBALS)) out.push(`- \`${g.signature}\`: ${g.doc}`);
   for (const s of API_REFERENCE) {
     out.push('', `## ${s.title}`, '', ...s.items.map((i) => `- ${i}`));

@@ -1551,7 +1551,7 @@ export type ApiReferenceSection = { title: string; items: readonly string[]; exa
 /** Reference of nodes, properties, execute response, and error codes. Used by `renderApiMarkdown()`. */
 export const API_REFERENCE: readonly ApiReferenceSection[] = [
   {
-    title: 'Katalog node v1',
+    title: 'Node catalog v1',
     items: [
       "Closed: board, frame, text, rect, ellipse, path, icon, instance (Components section). Keys outside the schema → SCHEMA_INVALID. Every child node needs a `name`.",
       "board (parent null): `{type:'board', name, x, y, width, height, screen:'landing'|'app'|'mobile', expectedSize?:{width,height}, fills?, themeMode?:string}` (themeMode must be in tokenModes). Always clips; children are stacked in a column from the top left (like a frame `layout:'column'`, align start).",
@@ -1603,7 +1603,7 @@ export const API_REFERENCE: readonly ApiReferenceSection[] = [
       "add(g, {type:'rect', name:'Wide card', height:80, radius:12, gridColumn:{span:2}, fills:[{type:'solid', color:'#E0E7FF'}]});",
   },
   {
-    title: 'Cat, stroke, radius',
+    title: 'Paint, stroke, radius',
     items: [
       "`fills[]` (frame/rect/ellipse/path/board): `fills[0]` is the bottom layer. `{type:'solid', color}` | `{type:'linear', angle, stops:[{offset, color}]}` (CSS style angle: 0 = up, 90 = right, clockwise) | `{type:'radial', center?:[cx,cy] (0..1, default middle), radius? (relative to the box, default 0.5), stops}` | `{type:'image', assetId, fit:'cover'|'contain'|'fill'|'tile'}` | effect fills `conic`/`noise`/`mesh` (Effect fills section).",
       "Colors: `'#RRGGBB'` or `'#RRGGBBAA'` (alpha in the last 2 digits, e.g. tint `#2563EB14`). rgba()/color names are rejected.",
@@ -1615,7 +1615,7 @@ export const API_REFERENCE: readonly ApiReferenceSection[] = [
       "add(b, {type:'frame', name:'Bottom line', width:'fill', height:48, stroke:{color:'#E4E7EC', width:1, align:'inside', sides:['bottom']}});",
   },
   {
-    title: 'Fill efek',
+    title: 'Effect fills',
     items: [
       "`{type:'conic', angle?, center?, stops}`: angle gradient; `angle` = start degrees (0 = top, clockwise, default 0), `center?:[cx,cy]` 0..1 (default middle), at least 2 stops. For gradient progress rings/donuts (ellipse `inner`) and rotating highlights.",
       "`{type:'noise', opacity, size?, seed?, blend?, mono?}`: seeded grain (same seed → same pixels). `opacity` 0..1 (fine grain 0.04–0.10), `size` grain size px 0.5–8 (default 1.5), `seed` integer 0..9999 (default 1), `blend` 'overlay' (default) | 'soft-light' | 'multiply' | 'screen' | 'normal', `mono` default true. Blends only with the fills below it on the same node: put it after gradient/mesh.",
@@ -1628,7 +1628,7 @@ export const API_REFERENCE: readonly ApiReferenceSection[] = [
       "add(b, {type:'ellipse', name:'Ring progres', width:80, height:80, inner:0.8, startDeg:0, sweepDeg:300, fills:[{type:'conic', angle:0, stops:[{offset:0, color:'#22D3EE'}, {offset:0.83, color:'#2563EB'}, {offset:1, color:'#2563EB'}]}]});",
   },
   {
-    title: 'Efek',
+    title: 'Effects',
     items: [
       "All child nodes: `shadows[]` `{x, y, blur, spread?, color, type?:'drop'|'inner'}` (same meaning as CSS box-shadow), `opacity` 0..1, `blend`, `blur`, `backdropBlur`, `rotation` (degrees, clockwise, center pivot, does not affect layout).",
       'Limits: on arc/ring ellipses, paths, and icons shadows follow the shape but `spread` and `inner` are not supported; `stroke.sides` is ignored on arc ellipses and paths. Text: drop shadows only.',
@@ -1655,7 +1655,7 @@ export const API_REFERENCE: readonly ApiReferenceSection[] = [
       "add(b, {type:'rect', name:'Photo tile', width:120, height:120, fills:[{type:'solid', color:'#2563EB'}], stroke:{color:'#0B1020', width:1, align:'inside', style:'dashed'}, filters:[{type:'saturate', value:1.4}], clipPath:{type:'ellipse', radius:[{pct:0.5},{pct:0.5}]}, transform:{matrix:[1, 0.1, 0, 1, 0, 0]}});",
   },
   {
-    title: 'Token',
+    title: 'Tokens',
     items: [
       "`setTokens({'colors.primary':'#0F62FE', 'spacing.4':16})`; property values may be `{$token:'colors.primary'}` (the token must exist → otherwise TOKEN_UNKNOWN). get/find return references as they are.",
       "Typed tokens `{type, value, modes?}`: color → color; radius/gap/columnGap/rowGap/padding/size/stroke.width/icon size → radius|spacing|container|breakpoint; text size → fontSize; family/weight/lineHeight/letterSpacing → same named type. Wrong slot → SCHEMA_INVALID.",
@@ -1665,7 +1665,7 @@ export const API_REFERENCE: readonly ApiReferenceSection[] = [
     ],
   },
   {
-    title: 'Komponen',
+    title: 'Components',
     items: [
       'Master = an ordinary child node with `component` (`setComponent(id, def?)`). Instance = `{type:\'instance\', name, componentId, props?, position?, x?, y?}`: its content is not stored and always follows the master (change the master → every instance changes, overrides stay).',
       "Instance content is addressed `'<instanceId>/<masterNodeId>'` (nested: `I/J/x`). `get(address)` = effective node; `update(address, patch)` = override on the outermost instance; `resetOverride(address, props?, scope?)` returns to the master (`'self'` default, `'subtree'` includes descendant layers, `'owner'` all instance overrides). move/remove/replace on instance content → SCHEMA_INVALID.",
@@ -1690,7 +1690,7 @@ export const API_REFERENCE: readonly ApiReferenceSection[] = [
     ],
   },
   {
-    title: 'Respons execute',
+    title: 'Execute response',
     items: [
       'Success: `{docId, rev, created:[{id, name, path}], value?, valueTruncated?, logs?, check?, bounds?, boundsTruncated?}`. `value` = the last expression value (JSON). A snippet without mutation ops does not bump rev (no check/bounds).',
       '`check {boards, summary:{error, warning, gate}, findings:[{level, rule, nodeId, nodeName, detail, expected}]}`: touched boards are rendered and checked before commit. Findings do not cancel the commit; fix and execute again.',
@@ -1700,7 +1700,7 @@ export const API_REFERENCE: readonly ApiReferenceSection[] = [
     ],
   },
   {
-    title: 'Kode error',
+    title: 'Error codes',
     items: [
       'SCHEMA_INVALID: wrong property/key/value (the message names the path). NOT_FOUND: ID/document/asset/skill/photo does not exist. CONFLICT: concurrent change (reserved).',
       `NO_ACTIVE_DOC: call open_doc first. EXEC_TIMEOUT: snippet > ${DEFAULT_TIMEOUT_MS / 1000} seconds. EXEC_ERROR: JavaScript error or > ${MAX_OPS} ops.`,

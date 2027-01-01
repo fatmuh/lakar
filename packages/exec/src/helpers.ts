@@ -1,28 +1,28 @@
-// Helper desain bawaan sandbox (spec-skeleton-live-build): prelude skill core yang dulu ditulis ulang agen di setiap
-// execute kini sudah ada sebagai global sebelum snippet berjalan. Dokumentasi untuk agen ada di skill core
-// (`packages/skills/skills/core.md`, bagian Prelude); nilai di sini adalah sumber kebenarannya.
+// Built-in sandbox design helpers (spec-skeleton-live-build): the skill core prelude that agents used to rewrite in every
+// execute now exists as globals before the snippet runs. Agent documentation is in skill core
+// (`packages/skills/skills/core.md`, Prelude section); the values here are their source of truth.
 //
-// Kompatibel mundur (AD-4): setiap helper dipasang sebagai properti global biasa (configurable, writable), jadi
-// snippet lama yang masih mendeklarasikan prelude sendiri (`const C={…}`, `const T=(…)=>…`) tetap sah: deklarasi
-// leksikal snippet membayangi properti global. Helper bawaan memanggil sesamanya lewat nama internal (closure),
-// jadi `const line=…` di snippet tidak merusak `Btn`; hanya data desain `C`, `FONT`, `TY`, dan `HEAD` dicari sebagai
-// identifier bebas saat dipanggil, sehingga palet/skala milik snippet (prelude lama) tetap dipakai helper bawaan.
+// Backward compatible (AD-4): each helper is installed as an ordinary global property (configurable, writable), so
+// old snippets that still declare their own prelude (`const C={…}`, `const T=(…)=>…`) stay valid: lexical declarations
+// in the snippet shadow the global properties. Built-in helpers call each other through internal names (closure),
+// so `const line=…` in a snippet does not break `Btn`; only the design data `C`, `FONT`, `TY`, and `HEAD` are looked up as
+// free identifiers at call time, so the snippet's own palette/scale (old prelude) is still used by built-in helpers.
 //
-// Palet per dokumen: `C`/`FONT` = nilai bawaan arketipe Jernih digabung dengan `keep.C`/`keep.FONT` (state sesi yang
-// eksplisit). `Palette(c, font)` menulis palet utuh dari nilai bawaan (bukan menumpuk di atas palet sebelumnya) dan
-// menyimpannya di `keep`; daemon menghapus `keep.C`/`keep.FONT` saat `open_doc` berpindah dokumen, jadi palet dokumen A
-// tidak bocor ke dokumen B. `keep` hilang saat daemon restart (seperti `keep.board`); skill core meminta `Palette`
-// diulang. Token dokumen (v3) tidak dipakai sebagai sumber palet: nilai `C` adalah literal hex di node, bukan
-// referensi `{$token}`, dan menulis token akan mengubah dokumen pengguna (ekspor tokens.css, panel Theme) tanpa diminta.
+// Per document palette: `C`/`FONT` = the default values of the Jernih archetype merged with `keep.C`/`keep.FONT` (explicit
+// session state). `Palette(c, font)` writes the whole palette from the defaults (not stacked on the previous palette) and
+// saves it in `keep`; the daemon removes `keep.C`/`keep.FONT` when `open_doc` switches documents, so the palette of document A
+// does not leak into document B. `keep` is lost when the daemon restarts (like `keep.board`); skill core asks to repeat
+// `Palette`. Document tokens (v3) are not used as a palette source: `C` values are literal hex in nodes, not
+// `{$token}` references, and writing tokens would change the user's document (tokens.css export, Theme panel) unasked.
 import { SKELETON_PREFIX } from '@lakar/schema';
 
-/** Nama global helper bawaan (urutan dokumentasi). */
+/** Built-in helper global names (documentation order). */
 export const HELPER_GLOBALS = ['C', 'FONT', 'Palette', 'R', 'TY', 'HEAD', 'fill', 'line', 'F', 'Row', 'T', 'I', 'Btn', 'Badge', 'Skel', 'Build'] as const;
 
-/** Kunci `keep` palet dokumen aktif (dihapus daemon saat `open_doc` berpindah dokumen). */
+/** `keep` keys of the active document palette (removed by the daemon when `open_doc` switches documents). */
 export const PALETTE_KEEP_KEYS = ['C', 'FONT'] as const;
 
-/** Palet bawaan (arketipe Jernih). */
+/** Default palette (Jernih archetype). */
 export const DEFAULT_C = {
   bg: '#FFFFFF',
   sub: '#F6F7F9',
@@ -45,8 +45,8 @@ export const DEFAULT_C = {
 export const DEFAULT_FONT = { h: 'Plus Jakarta Sans', b: 'Inter', m: 'JetBrains Mono' } as const;
 
 /**
- * Sumber JavaScript helper (dievaluasi di QuickJS sesudah `keep` terpasang, sebelum snippet). Helper saling memanggil
- * lewat nama internal (closure); hanya `C`, `FONT`, `TY`, `HEAD` (dan API `add`/`get`/`update`/`keep`) identifier bebas.
+ * Helper JavaScript source (evaluated in QuickJS after `keep` is installed, before the snippet). Helpers call each other
+ * through internal names (closure); only `C`, `FONT`, `TY`, `HEAD` (and the API `add`/`get`/`update`/`keep`) are free identifiers.
  */
 export const HELPERS_JS = `(function () {
   const g = globalThis;
@@ -56,7 +56,7 @@ export const HELPERS_JS = `(function () {
   const k = g.keep;
   g.C = Object.assign(JSON.parse(JSON.stringify(C0)), plain(k) && plain(k.C) ? k.C : {});
   g.FONT = Object.assign({}, FONT0, plain(k) && plain(k.FONT) ? k.FONT : {});
-  // Palet utuh dari nilai bawaan (bukan menumpuk), disimpan di keep untuk execute berikutnya di dokumen ini.
+  // The whole palette from the defaults (not stacked), saved in keep for the next execute on this document.
   const Palette = (c = {}, font = {}) => {
     for (const key of Object.keys(C)) delete C[key];
     for (const key of Object.keys(FONT)) delete FONT[key];
@@ -89,12 +89,12 @@ export const HELPERS_JS = `(function () {
     const ink = dk ? C.on : !L(C.bg) || tone === 'neutral' ? fg : '#' + fg.slice(1, 7).match(/../g).map((h) => (parseInt(h, 16) >> 1).toString(16).padStart(2, '0')).join('');
     const b = Row(p, 'Badge / ' + label, { width: 'hug', height: sm ? 20 : 24, padding: [0, sm ? 6 : 8], gap: 4, radius: 9999, fills: fill(dk ? C.on + '1F' : tone === 'neutral' ? C.sub : fg + '1F') });
     if (icon) I(b, icon, sm ? 12 : 14, ink);
-    T(b, 'Teks', label, 'caption', { color: ink });
+    T(b, 'Text', label, 'caption', { color: ink });
     return b;
   };
   const SK = ${JSON.stringify(SKELETON_PREFIX)};
   const Skel = (p, name, minHeight = 240, o = {}) => F(p, SK + name, { width: 'fill', minHeight, ...o });
-  // minHeight hanya dilepas dari placeholder (perkiraan tinggi skeleton); frame biasa mempertahankan minHeight-nya.
+  // minHeight is only dropped from a placeholder (skeleton height estimate); an ordinary frame keeps its minHeight.
   const Build = (id, o = {}) => {
     const n = get(id);
     const skel = n.name.startsWith(SK);
