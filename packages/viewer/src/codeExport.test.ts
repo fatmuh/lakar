@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { generateCode } from '@lakar/codegen';
 import { SCHEMA_VERSION, type IconGlyph, type LakarDocument } from '@lakar/schema';
-import { DEFAULT_SETTINGS, exportCode, fileMeta, fileRows, filesSummary, findStoredNode, formatBytes, glyphKeys, highlight, nodeKindLabel, zipName, type Tok } from './codeExport.js';
+import { DEFAULT_SETTINGS, exportCode, fileMeta, fileRows, filesSummary, findStoredNode, fontEntries, formatBytes, glyphKeys, highlight, nodeKindLabel, zipName, type Tok } from './codeExport.js';
 
 const BOARD = 'Board001';
 const doc = {
@@ -111,5 +111,24 @@ describe('highlight', () => {
     expect(kinds(l[6]!)[0]).toBe('keyword:@theme');
     expect(kinds(l[7]!)[0]).toBe('prop:--color-bg');
     expect(l.map((x) => x.map((t) => t.text).join(''))).toEqual(src.slice(0, -1).split('\n'));
+  });
+});
+
+describe('document fonts in the download', () => {
+  it('font files go to the paths fonts.css uses; a file that can’t be fetched is reported', async () => {
+    const face = (assetId: string) => ({ assetId, format: 'woff2' as const, weight: 400, style: 'normal' as const });
+    const own = structuredClone(doc);
+    own.fonts = { Inter: { license: 'open', faces: [face('a'.repeat(64)), { ...face('b'.repeat(64)), weight: 700 }] } };
+    own.pages[0]!.children[0]!.type === 'board' && own.pages[0]!.children[0]!.children.push({ type: 'text', id: 'Text0001', name: 'Hi', content: 'Hi', size: 16 } as never);
+    const r = await exportCode(own, BOARD, DEFAULT_SETTINGS, async () => []);
+    const css = r.files.find((f) => f.path === 'fonts.css')!.contents;
+    expect(fileMeta('fonts.css', 'react-css')).toBe('Font files');
+    const { entries, missing } = await fontEntries(r.fontFiles!, async (id) => {
+      if (id.startsWith('b')) throw new Error('404');
+      return new Uint8Array([1, 2, 3]);
+    });
+    expect(entries.map((e) => [css.includes(`url("./${e.path}")`), e.contents.length])).toEqual([[true, 3]]);
+    expect(missing).toHaveLength(1);
+    expect(css).toContain(missing[0]!);
   });
 });

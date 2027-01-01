@@ -165,7 +165,7 @@ export const CHROMIUM_ARGS: readonly string[] = ['--font-render-hinting=none', '
 /** Hasil `renderBoard`, serializable lintas `page.evaluate` (bukan exception). */
 export type RenderResult =
   | { ok: true; measure: BoardMeasure }
-  | { ok: false; code: 'FONT_MISSING'; missing: FontRequest[]; message: string }
+  | { ok: false; code: 'FONT_MISSING'; missing: FontRequest[]; message: string; /** The font loads, but lacks some characters. */ glyphs?: true }
   | { ok: false; code: 'NOT_FOUND'; assets: string[]; message: string }
   | { ok: false; code: 'ICON_UNKNOWN'; icons: string[]; message: string };
 
@@ -280,7 +280,7 @@ export async function renderBoard(
   if (uncovered.length) {
     const missing = [...new Map(uncovered.map((u) => [fontKey(u.request), u.request])).values()];
     const chars = uncovered.map((u) => `${JSON.stringify(u.char)} ${codePointLabel(u.codePoint)} di teks ${u.nodeId} (${describe(u.request)})`);
-    return { ok: false, code: 'FONT_MISSING', missing, message: `karakter tidak tercakup font: ${chars.join(', ')}` };
+    return { ok: false, code: 'FONT_MISSING', missing, glyphs: true, message: `karakter tidak tercakup font: ${chars.join(', ')}` };
   }
   const { failed, byRequest } = await loadFaces(d, usedFaces(board, opts.fonts));
   if (failed.length) return fontMissing(failed, 'font gagal dimuat');

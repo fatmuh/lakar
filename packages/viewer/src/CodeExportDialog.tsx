@@ -5,9 +5,10 @@
 import { memo, useEffect, useMemo, useState } from 'react';
 import type { IconGlyph, LakarDocument } from '@lakar/schema';
 import { api, errorText } from './api';
-import { DEFAULT_SETTINGS, exportCode, fileMeta, fileRows, filesSummary, findStoredNode, formatBytes, highlight, nodeKindLabel, TARGET_LABEL, TOK_CLASS, zipName, type CodeExportSettings, type CodegenFile, type CodegenTarget, type Tok } from './codeExport';
+import { DEFAULT_SETTINGS, exportCode, fileMeta, fontEntries, fileRows, filesSummary, findStoredNode, formatBytes, highlight, nodeKindLabel, TARGET_LABEL, TOK_CLASS, zipName, type CodeExportSettings, type CodegenFile, type CodegenFontFile, type CodegenTarget, type Tok } from './codeExport';
 import { copyText } from './Connections';
 import { download } from './ExportPopover';
+import { viewerHost } from './host';
 import { Icon } from './icons';
 import { Modal } from './NewFileDialog';
 import { zipFiles } from './zip';
@@ -27,7 +28,14 @@ async function fetchGlyphs(keys: string[]): Promise<IconGlyph[]> {
   return out;
 }
 
-type State = { state: 'loading' } | { state: 'ok'; files: CodegenFile[]; warnings: CodegenWarning[] } | { state: 'error'; message: string };
+/** Bytes of a document font from the asset store. */
+async function fetchFont(assetId: string): Promise<Uint8Array> {
+  const res = await fetch(`${viewerHost().assetBase ?? '/assets/'}${assetId}`);
+  if (!res.ok) throw new Error(String(res.status));
+  return new Uint8Array(await res.arrayBuffer());
+}
+
+type State = { state: 'loading' } | { state: 'ok'; files: CodegenFile[]; fonts: readonly CodegenFontFile[]; warnings: CodegenWarning[] } | { state: 'error'; message: string };
 
 const OPTIONS: { key: 'components' | 'tokens' | 'typescript'; title: string; sub: string }[] = [
   { key: 'components', title: 'Components as separate files', sub: 'Masters become their own component files' },
@@ -69,7 +77,7 @@ export function CodeExportDialog({ doc, nodeId, initialTarget, onClose }: { doc:
     exportCode(doc, nodeId, settings, fetchGlyphs).then(
       (r) => {
         if (!live) return;
-        setResult({ state: 'ok', files: r.files, warnings: r.warnings });
+        setResult({ state: 'ok', files: r.files, fonts: r.fontFiles ?? [], warnings: r.warnings });
         setActive((a) => {
           const alt = a?.replace(/\.(tsx|jsx)$/, settings.typescript ? '.tsx' : '.jsx');
           return r.files.find((f) => f.path === alt)?.path ?? r.files[0]?.path;
@@ -99,11 +107,12 @@ export function CodeExportDialog({ doc, nodeId, initialTarget, onClose }: { doc:
       setNote('Clipboard is not available.');
     }
   };
-  const downloadZip = () => {
+  const downloadZip = async () => {
     if (!files.length) return;
     const name = zipName(files, settings.target);
-    download(new Blob([zipFiles(files)], { type: 'application/zip' }), name);
-    setNote(`Download started: ${name}`);
+    const fonts = result.state === 'ok' && result.fonts.length ? await fontEntries(result.fonts, fetchFont) : { entries: [], missing: [] };
+    download(new Blob([zipFiles([...files, ...fonts.entries])], { type: 'application/zip' }), name);
+    setNote(fonts.missing.length ? `Download started without ${fonts.missing.length === 1 ? 'a font file' : `${fonts.missing.length} font files`} that can’t be found.` : `Download started: ${name}`);
   };
   const set = (patch: Partial<CodeExportSettings>) => {
     setNote(undefined);
@@ -231,7 +240,7 @@ export function CodeExportDialog({ doc, nodeId, initialTarget, onClose }: { doc:
           <Icon name={copied === 'file' ? 'check' : 'copy'} size={14} />
           {copied === 'file' ? 'Copied' : 'Copy file'}
         </button>
-        <button type="button" className="btn primary" disabled={!files.length} onClick={downloadZip}>
+        <button type="button" className="btn primary" disabled={!files.length} onClick={() => void downloadZip()}>
           <Icon name="download" size={14} />
           Download .zip
         </button>

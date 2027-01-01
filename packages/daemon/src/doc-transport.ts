@@ -55,6 +55,7 @@ import {
   type Mutate,
 } from './comments.js';
 import { notFound } from './errors.js';
+import { fontFileMissing } from './font-files.js';
 import { INSPECT_DEPTH_DEFAULT, WIP_PREFIX, inspectFit, locateNode, openCommentCounts } from './inspect.js';
 import { defaultPageName } from './pages.js';
 import { ANIMATION_DESCRIPTION, ANIMATION_HINT, AnimationBody, AnimationPresetsBody, KEYFRAMES_DESCRIPTION, KEYFRAMES_HINT, KeyframesBody, animationOps, keyframesOps } from './animation-ops.js';
@@ -809,7 +810,7 @@ export class DocTransport {
     };
     const result = generateCode(stored, { ...opts, icons: exportGlyphs(stored, opts, this.#iconCatalog()) });
     const files = result.files.map((f) => ({ path: f.path, contents: f.contents, bytes: Buffer.byteLength(f.contents, 'utf8') }));
-    return { docId: stored.id, slug, rev: stored.rev, id, name: hit?.node.name ?? id, target, files, warnings: result.warnings };
+    return { docId: stored.id, slug, rev: stored.rev, id, name: hit?.node.name ?? id, target, files, warnings: [...result.warnings, ...(result.fontFiles ?? []).map(fontFileMissing)] };
   }
 
   /** export_svg (vectorToSvg murni — tanpa render; paritas route `/viewer/export-svg`). */

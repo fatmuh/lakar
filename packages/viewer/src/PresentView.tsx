@@ -5,7 +5,7 @@ import { resolveDocument, resolvedBoard, type Interaction, type InteractionTrigg
 import { api, errorText } from './api';
 import { docHash } from './files';
 import { activityHub } from './activity';
-import { boardDepKeys, ensureFaces, mountLive, RenderDepsCache, repaintAssets } from './liveBoard';
+import { loadBoardDeps, mountLive, RenderDepsCache, repaintAssets } from './liveBoard';
 import { Icon } from './icons';
 import { runTransitionPreset, wait } from './prototypeTransitions';
 import { runSmartAnimate } from './prototypeSmart';
@@ -61,8 +61,7 @@ function PresentBoard({ doc, boardId, zoom, hidden, onReady }: { doc: ResolvedDo
     const host = hostRef.current;
     if (!host || !board) return;
     let live = true;
-    depsCache.ensure(boardDepKeys(board as never)).then(async (d) => {
-      await ensureFaces(host.ownerDocument, d.fonts);
+    loadBoardDeps(host.ownerDocument, depsCache, board as never, doc.fonts).then((d) => {
       if (!live) return;
       const el = mountLive(host, doc, boardId, d, { animationMode: 'present' });
       if (!isNum(board.height)) setMeasured(el.offsetHeight || undefined);

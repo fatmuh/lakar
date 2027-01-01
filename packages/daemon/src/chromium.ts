@@ -7,7 +7,7 @@ import { readFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { BoardMeasure, IconCatalogPort, MeasureOptions, RenderPort, RenderStatus, ScreenshotOptions, VideoOptions, VideoResult } from '@lakar/ports';
-import { CHROMIUM_ARGS, FREE_ROOT_VIEWPORT_WIDTH, NODE_ATTR, boardViewport, fontRequests, iconRefs, type FontFaceSource, type RenderResult } from '@lakar/render';
+import { CHROMIUM_ARGS, FREE_ROOT_VIEWPORT_WIDTH, NODE_ATTR, boardViewport, documentFaces, fontRequests, iconRefs, type FontFaceSource, type RenderResult } from '@lakar/render';
 import { ANIMATION_PRESETS, LakarError, errorMessage, findBoard, findRoot, type IconGlyph, type ResolvedDocument } from '@lakar/schema';
 import { boardLike } from './free-nodes.js';
 
@@ -242,7 +242,9 @@ export class ChromiumRenderer implements RenderPort<ResolvedDocument> {
     // Board, atau node bebas (v20) lewat pembungkus semu (font/ikon); viewport node bebas: lebarnya bila angka, selain itu lebar lapang.
     const root = findRoot(doc, boardId)?.root;
     const board = root ? boardLike(root) : undefined;
-    const fonts: FontFaceSource[] = board ? this.#opts.fonts.resolveFaces(fontRequests(board)) : [];
+    // Document fonts (v26) win over registered ones; their files come from the asset store (`/assets/`).
+    const own = documentFaces(board ? fontRequests(board) : [], doc.fonts, '/assets/');
+    const fonts: FontFaceSource[] = [...own.faces, ...this.#opts.fonts.resolveFaces(own.rest)];
     const icons: IconGlyph[] = board ? iconRefs(board).flatMap((r) => this.#opts.icons.glyph(r.lib, r.icon) ?? []) : [];
     const freeWidth = root && root.type !== 'board' ? Math.max(FREE_ROOT_VIEWPORT_WIDTH, typeof (root as { width?: unknown }).width === 'number' ? ((root as { width: number }).width) : 0) : 0;
     // Viewport = ukuran board SEBELUM mount (stabilitas layout dan golden).
@@ -265,6 +267,14 @@ export class ChromiumRenderer implements RenderPort<ResolvedDocument> {
       });
     }
     if (!result.ok) {
+      const ownMissing = [...new Set(result.missing.map((m) => m.family))].filter((f) => own.faces.some((x) => x.family.toLowerCase() === f.toLowerCase()));
+      // A document font whose file cannot be loaded (not a character outside its range, which the message already names).
+      if (ownMissing.length && !result.glyphs) {
+        throw new LakarError('FONT_MISSING', `The font file for ${ownMissing.map((f) => `"${f}"`).join(', ')} is missing from this file's assets or can't be read.`, {
+          hint: `Import the page again, add the font file again with setFonts, or remove the font with setFonts({${JSON.stringify(ownMissing[0])}: null}) to use an installed font.`,
+          retryable: false,
+        });
+      }
       throw new LakarError('FONT_MISSING', result.message, {
         hint:
           `keluarga terdaftar: ${this.#opts.fonts.families().join(', ')}. ` +

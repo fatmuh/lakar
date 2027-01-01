@@ -4,8 +4,8 @@
 // (`GET /viewer/render-deps`) dan di-cache per kunci; aset gambar dari `/assets/:hash` (origin sama).
 // Bukan `renderBoard`: cek ketat FONT_MISSING/ICON_UNKNOWN dan ukur tetap milik render daemon (acuan piksel PNG).
 // Font yang tidak dikenal tampil dengan fallback browser; ikon tanpa glyph tampil sebagai kotak kosong.
-import { fontRequests, iconKey, iconRefs, mountBoard, type FontFaceSource } from '@lakar/render';
-import { ANIMATION_PRESETS, CUSTOM_ICON_LIB, customIconNames, type IconGlyph, type ResolvedBoardNode, type ResolvedDocument, type ResolvedChildNode } from '@lakar/schema';
+import { documentFaces, fontFaceInit, fontRequests, iconKey, iconRefs, mountBoard, usedFaces, type FontFaceSource } from '@lakar/render';
+import { ANIMATION_PRESETS, CUSTOM_ICON_LIB, customIconNames, type DocumentFonts, type IconGlyph, type ResolvedBoardNode, type ResolvedDocument, type ResolvedChildNode } from '@lakar/schema';
 import { viewerHost } from './host.js';
 
 /** Base URL aset gambar (sama dengan halaman render daemon). */
@@ -21,9 +21,10 @@ export type RenderDepsResult = RenderDeps & { missing: DepKeys };
 
 export const fontDepKey = (f: { family: string; weight: number; style: string }): string => `${f.family}:${f.weight}:${f.style}`;
 
-export function boardDepKeys(board: ResolvedBoardNode): DepKeys {
+/** `fonts` = the document's own fonts (v26): their files come from the asset store, so they are not asked from lakard. */
+export function boardDepKeys(board: ResolvedBoardNode, fonts?: DocumentFonts): DepKeys {
   // Ikon dokumen (v25) digambar dari dokumen itu sendiri; hanya ikon katalog yang diminta ke lakard.
-  return { fonts: fontRequests(board).map(fontDepKey), icons: iconRefs(board).filter((r) => r.lib !== CUSTOM_ICON_LIB).map((r) => iconKey(r.lib, r.icon)) };
+  return { fonts: documentFaces(fontRequests(board), fonts, '').rest.map(fontDepKey), icons: iconRefs(board).filter((r) => r.lib !== CUSTOM_ICON_LIB).map((r) => iconKey(r.lib, r.icon)) };
 }
 
 /**
@@ -77,23 +78,21 @@ export class RenderDepsCache {
 
 // FontFace per face (url + range) sekali per dokumen viewer; face gagal dibuang agar dicoba lagi.
 const faces = new Map<string, FontFace>();
-const faceKey = (f: FontFaceSource) => `${fontDepKey(f)}|${f.url}|${f.unicodeRange ?? ''}`;
+/** Document font files that did not load, by asset id: loaded again once the file arrives (`repaintAssets`). */
+const missingFonts = new Map<string, FontFaceSource[]>();
 
 /**
- * Daftarkan face ke `document.fonts` (berlaku juga di shadow tree) dan tunggu termuat, maks `FACE_WAIT_MS`.
- * Gagal tidak melempar: teks tampil dengan fallback browser.
+ * Registers faces in `document.fonts` (they also apply inside shadow trees) and waits for them, at most `FACE_WAIT_MS`.
+ * Never throws: text falls back to a browser font. Returns the faces known to have failed.
  */
-export async function ensureFaces(d: Document, list: readonly FontFaceSource[], waitMs = FACE_WAIT_MS): Promise<void> {
+export async function ensureFaces(d: Document, list: readonly FontFaceSource[], waitMs = FACE_WAIT_MS): Promise<FontFaceSource[]> {
   const loads: Promise<unknown>[] = [];
+  const failed: FontFaceSource[] = [];
   for (const src of list) {
-    const k = faceKey(src);
+    const { key: k, family, source, descriptors } = fontFaceInit(src);
     let face = faces.get(k);
     if (!face) {
-      face = new FontFace(src.family, `url(${JSON.stringify(src.url)}) format("woff2")`, {
-        weight: String(src.weight),
-        style: src.style,
-        ...(src.unicodeRange ? { unicodeRange: src.unicodeRange } : {}),
-      });
+      face = new FontFace(family, source, descriptors);
       faces.set(k, face);
       d.fonts.add(face);
       const f = face;
@@ -102,13 +101,36 @@ export async function ensureFaces(d: Document, list: readonly FontFaceSource[], 
         if (faces.get(k) === f) faces.delete(k);
       });
     }
-    if (face.status !== 'loaded') loads.push(face.loaded.catch(() => undefined));
+    if (face.status !== 'loaded') loads.push(face.loaded.catch(() => failed.push(src)));
   }
-  if (!loads.length) return;
+  if (!loads.length) return [];
   let timer: ReturnType<typeof setTimeout> | undefined;
   await Promise.race([Promise.all(loads), new Promise((r) => (timer = setTimeout(r, waitMs)))]);
   clearTimeout(timer);
+  return [...failed];
 }
+
+const assetIdOf = (url: string): string => url.slice(url.lastIndexOf('/') + 1);
+
+/**
+ * Everything a board needs before `mountLive`: catalogue fonts and icons through `cache`, and the document's own fonts
+ * (v26) from the asset store. A document font whose file is not there is listed in `missing` and leaves `complete` false
+ * (retried on the next mount); the board still shows, with a fallback font.
+ */
+export async function loadBoardDeps(d: Document, cache: RenderDepsCache, board: ResolvedBoardNode, fonts: DocumentFonts | undefined): Promise<RenderDeps & { complete: boolean; missing: string[] }> {
+  const own = usedFaces(board, documentFaces(fontRequests(board), fonts, viewerHost().assetBase ?? LIVE_ASSET_BASE).faces);
+  const [deps, failed] = await Promise.all([
+    cache.ensure(boardDepKeys(board, fonts)).then(async (r) => (await ensureFaces(d, r.fonts), r)),
+    ensureFaces(d, own),
+  ]);
+  for (const f of failed) missingFonts.set(assetIdOf(f.url), [...(missingFonts.get(assetIdOf(f.url)) ?? []).filter((x) => fontFaceInit(x).key !== fontFaceInit(f).key), f]);
+  const missing = [...new Set(failed.map(fontDepKey))];
+  return { ...deps, complete: deps.complete && !missing.length, missing };
+}
+
+/** The document fonts a board uses; changing one of them mounts only the boards that use it again. */
+export const boardFontDeps = (board: ResolvedBoardNode | undefined, fonts: DocumentFonts | undefined): unknown =>
+  board && fonts ? documentFaces(fontRequests(board), fonts, '').faces.map((f) => [f.document?.cssFamily, fontFaceInit(f).key]) : [];
 
 /**
  * Gaya shadow root: lepas dari CSS aplikasi, setara halaman render daemon (`margin:0`, gaya UA). Board meng-clip
@@ -143,6 +165,12 @@ export function mountLive(host: HTMLElement, doc: ResolvedDocument, boardId: str
  * lagi URL latar yang gagal, jadi URL-nya diberi query baru; mount berikutnya kembali memakai URL biasa.
  */
 export function repaintAssets(d: Document, ids: readonly string[]): void {
+  for (const id of ids) {
+    const faces = missingFonts.get(id);
+    if (!faces) continue;
+    missingFonts.delete(id);
+    void ensureFaces(d, faces);
+  }
   for (const host of d.querySelectorAll<HTMLElement>('[data-lakar-live]')) {
     for (const el of host.shadowRoot?.querySelectorAll<HTMLElement>('[style*="/assets/"]') ?? []) {
       let css = el.style.cssText;
@@ -264,5 +292,5 @@ export function boardKeyframeDeps(board: ResolvedBoardNode | undefined, keyframe
 export const boardIconDeps = (board: ResolvedBoardNode | undefined, icons: Readonly<Record<string, unknown>> | undefined): unknown =>
   board && icons ? customIconNames(board).map((n) => icons[n] ?? null) : [];
 
-/** Tanda tangan isi board ter-resolve: board di-mount ulang hanya bila board, keyframes, atau ikon dependensinya berubah. */
-export const boardSignature = (board: ResolvedBoardNode | undefined, keyframes?: unknown, icons?: unknown): string => (board ? JSON.stringify([board, keyframes ?? null, icons ?? []]) : '');
+/** Signature of a resolved board: it is mounted again only when the board or the keyframes, icons or document fonts it uses change. */
+export const boardSignature = (board: ResolvedBoardNode | undefined, keyframes?: unknown, icons?: unknown, fonts?: unknown): string => (board ? JSON.stringify([board, keyframes ?? null, icons ?? [], fonts ?? []]) : '');
