@@ -1214,7 +1214,7 @@ describe.skipIf(!browserInstalled)('layout_check with real lakard responses', ()
     expect((none.content as any)[0].text).toContain('selection');
     const old = await c.callTool({ name: 'read_skill', arguments: { name: 'polish' } });
     expect(old.isError).toBe(true);
-    expect((old.content as any)[0].text).toContain('NOT_FOUND: skill "polish" does not exist:  the polish skill was split into layout, typography, color, accessibility, ui, interface, writing, review');
+    expect((old.content as any)[0].text).toContain('NOT_FOUND: skill "polish" does not exist: the polish skill was split into layout, typography, color, accessibility, ui, interface, writing, review');
   }, 60_000);
 
   it('analyze_* against a real lakard: MCP → the real /analyze/* routes, contract shape', async () => {
