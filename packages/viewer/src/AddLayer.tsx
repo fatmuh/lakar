@@ -8,8 +8,42 @@ import { Icon, type IconName } from './icons';
 
 const MENU_ICON: Record<InsertKind, IconName> = { frame: 'frame', rect: 'square', ellipse: 'circle', text: 'text', image: 'image', icon: 'shapes' };
 
+type ImportActions = { /** Diberikan → "Import page from URL…" (epic adopsi open-pencil story 8). */ onImportUrl?: (() => void) | undefined; /** Diberikan → "Capture from your browser…" (spec-browser-capture). */ onCapture?: (() => void) | undefined };
+
+/** Item impor, sama di menu "+" dan tombol Import. */
+function importItems({ onImportUrl, onCapture }: ImportActions, close: () => void): Item[] {
+  const item = (label: string, icon: IconName, go: (() => void) | undefined): Item[] =>
+    go ? [{ label, icon, run: () => { close(); go(); } }] : [];
+  return [...item('Import page from URL…', 'link', onImportUrl), ...item('Capture from your browser…', 'globe', onCapture)];
+}
+
+/** Tombol Import di kanan atas kanvas, di sebelah Export. */
+export function ImportButton({ disabled, disabledReason, ...actions }: { disabled: boolean; disabledReason: string } & ImportActions) {
+  const [at, setAt] = useState<{ x: number; y: number } | undefined>(undefined);
+  return (
+    <div className="export canvas-overlay-ui">
+      <button
+        type="button"
+        className="btn export-btn"
+        aria-haspopup="menu"
+        aria-expanded={at !== undefined}
+        disabled={disabled}
+        title={disabled ? disabledReason : undefined}
+        onClick={(e) => {
+          const r = e.currentTarget.getBoundingClientRect();
+          setAt({ x: r.left, y: r.bottom + 6 });
+        }}
+      >
+        <Icon name="fileDown" size={14} />
+        Import
+      </button>
+      {at && !disabled && <Menu x={at.x} y={at.y} items={importItems(actions, () => setAt(undefined))} onClose={() => setAt(undefined)} />}
+    </div>
+  );
+}
+
 /** Tombol "+" header Layers + menu Add layer. Tanpa board (`hasBoard` false) hanya Frame (board baru) yang aktif. */
-export function AddLayerButton({ disabled, disabledReason, hasBoard, onPick, onImportUrl, onCapture, onShowApp }: { disabled: boolean; disabledReason: string; hasBoard: boolean; onPick: (kind: InsertKind) => void; /** Diberikan → item "Import page from URL…" (epic adopsi open-pencil story 8) membuka dialog impor. */ onImportUrl?: () => void; /** Diberikan → item "Capture from your browser…" (spec-browser-capture). */ onCapture?: () => void; /** Diberikan → item "Show running app…" (spec-app-preview). */ onShowApp?: (() => void) | undefined }) {
+export function AddLayerButton({ disabled, disabledReason, hasBoard, onPick, onImportUrl, onCapture, onShowApp }: { disabled: boolean; disabledReason: string; hasBoard: boolean; onPick: (kind: InsertKind) => void; /** Diberikan → item "Show running app…" (spec-app-preview). */ onShowApp?: (() => void) | undefined } & ImportActions) {
   const [at, setAt] = useState<{ x: number; y: number } | undefined>(undefined);
   const items: Item[] = INSERT_KINDS.map(({ kind, label }) => {
     const needsBoard = kind !== 'frame' && !hasBoard;
@@ -26,27 +60,7 @@ export function AddLayerButton({ disabled, disabledReason, hasBoard, onPick, onI
       },
     };
   });
-  if (onImportUrl) {
-    items.push({
-      label: 'Import page from URL…',
-      icon: 'link',
-      separator: true,
-      run: () => {
-        setAt(undefined);
-        onImportUrl();
-      },
-    });
-  }
-  if (onCapture) {
-    items.push({
-      label: 'Capture from your browser…',
-      icon: 'globe',
-      run: () => {
-        setAt(undefined);
-        onCapture();
-      },
-    });
-  }
+  items.push(...importItems({ onImportUrl, onCapture }, () => setAt(undefined)).map((it, i) => (i === 0 ? { ...it, separator: true } : it)));
   if (onShowApp) {
     items.push({
       label: 'Show running app…',

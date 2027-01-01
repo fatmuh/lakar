@@ -98,7 +98,7 @@ import { BottomSheet, MOBILE_QUERY } from './BottomSheet';
 import { SidebarToggle, useSidebars } from './SidebarToggle';
 import { sidebarShortcut } from './sidebars';
 import { draggableLayer, dropZone, layerDropOps, type LayerDropZone } from './layerDrag';
-import { AddLayerButton, Toast, type ToastState } from './AddLayer';
+import { AddLayerButton, ImportButton, Toast, type ToastState } from './AddLayer';
 import { IconPicker } from './IconPicker';
 import { api, ApiError, errorText, OfflineError, type FontFamily, type HistoryEntry, type ImportUrlBody, type InspectResult } from './api';
 import { Canvas, type CanvasPeer, type CanvasTool, type CanvasPreview, type CanvasView, type Focus, type Highlight, type InsertPoint } from './Canvas';
@@ -2981,6 +2981,9 @@ export function Viewer({ slug }: { slug: string }) {
     );
   };
   /** Aplikasi berjalan butuh lakard di komputer ini: bukan klien web, bukan workspace cloud. */
+  const readOnlyReason = preview ? 'Not available while previewing a version' : viewOnly ? 'You can only view this file' : 'lakard is offline';
+  // Impor dan paste dikerjakan lakard; web client tanpa lakard tidak memilikinya.
+  const importActions = isWebHost() ? undefined : { onImportUrl: () => setImportUrlOpen(true), onCapture: () => setCaptureOpen(true) };
   const showApp = isWebHost() || cloudWorkspace !== false ? undefined : () => setAppDialog({});
   const submitApp = ({ url, width, height }: { url: string; width: number; height: number }) => {
     const old = appDialog?.edit;
@@ -3336,7 +3339,7 @@ export function Viewer({ slug }: { slug: string }) {
                 </span>
               )}
             </span>
-            <AddLayerButton disabled={!editable} disabledReason={preview ? 'Not available while previewing a version' : 'lakard is offline'} hasBoard={realBoards.length > 0} onPick={onMenuInsert} onImportUrl={() => setImportUrlOpen(true)} onCapture={() => setCaptureOpen(true)} onShowApp={showApp} />
+            <AddLayerButton disabled={!editable} disabledReason={readOnlyReason} hasBoard={realBoards.length > 0} onPick={onMenuInsert} {...importActions} onShowApp={showApp} />
           </div>
           {pageKids.length === 0 ? <div className="muted-note">No layers yet</div> : <LayerTree key={page?.id} nodes={treeBoards} kinds={components?.kinds} missing={missingMasters} selectedId={selectedId} selectedIds={selection} selectedPath={selectedInfo} index={index} onSelect={select} onToggle={toggleSelect} onMenu={openLayerMenu} marks={preview ? undefined : marks} renaming={renaming} onRename={renameLayer} onRenameEnd={() => setRenaming(undefined)} onStartRename={editable && !preview ? setRenaming : undefined} onHover={setLayerHover} onDropLayer={editable && !preview ? dropLayer : undefined} onLayerState={editable && !preview ? toggleLayerState : undefined} peers={preview ? undefined : peerLayers} />}
         </div>
@@ -3388,7 +3391,12 @@ export function Viewer({ slug }: { slug: string }) {
         onPathEdit={setPathEdit}
         shareBadge={shareBadge}
         leadingActions={<SidebarToggle side="right" collapsed={sidebars.collapsed.right} onToggle={() => toggleSidebar('right')} />}
-        actions={peerChips}
+        actions={
+          <>
+            {peerChips}
+            {importActions && <ImportButton disabled={!editable} disabledReason={readOnlyReason} {...importActions} />}
+          </>
+        }
         trailingActions={
           <button type="button" className="canvas-share-btn canvas-overlay-ui" onClick={() => setShareTab('collab')} title="Invite people to this file">
             Share
