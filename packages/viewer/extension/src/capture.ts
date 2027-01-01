@@ -1,4 +1,4 @@
-// Baca halaman atau satu elemen → isi clipboard Lakar. Berjalan seluruhnya di browser pengguna.
+// Reads a page or one element → Lakar clipboard content. Runs entirely in the user's browser.
 import { CAPTURE_CONTENT_MAX, CAPTURE_VERSION, captureHtml, packStyles, type CaptureData, type CaptureMode, type CaptureRecording, type MotionMode } from '@lakar/codegen/capture';
 import { CAPTURE_STYLE_PROPS, SNAPSHOT_DEPTH_MAX, SNAPSHOT_ELEMENTS_MAX, SPEC_PROPS } from '@lakar/codegen/html-snapshot';
 import snapshot from 'virtual:snapshot';
@@ -8,14 +8,14 @@ import { toBase64, type ImageAnswer } from './messages';
 import { watchHidden } from './reveal';
 import { calm, elementsIn, flattenTransforms, freezeAnimations, materializePseudo, readCanvases, type ShadowOf } from './prepare';
 
-/** Pesan yang boleh ditampilkan apa adanya ke pengguna. */
+/** A message that may be shown to the user as is. */
 export class CaptureError extends Error {}
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
-/** Warna tanpa transparansi (`rgba(…, 0.5)` dan `… / 0.5)` bukan). */
+/** A color without transparency (`rgba(…, 0.5)` and `… / 0.5)` are not). */
 const opaque = (color: string) => color !== 'transparent' && !/^rgba\(.*,\s*0?\.?\d*\)$/.test(color.replace(/,\s*1\)$/, ')').replace(/^rgba(?=\([^,]+,[^,]+,[^,]+\)$)/, 'rgb')) && !/\/\s*0?\.?\d+%?\)$/.test(color);
 
-/** Warna latar padat terdekat dari `el` ke atas; latar halaman bila tidak ada. */
+/** The nearest solid background color from `el` upwards; the page background when there is none. */
 function backdrop(el: Element | null): string {
   for (let e = el; e; e = e.parentElement ?? ((e.getRootNode() as ShadowRoot).host || null)) {
     const c = getComputedStyle(e).backgroundColor;
@@ -24,7 +24,7 @@ function backdrop(el: Element | null): string {
   return 'rgb(255, 255, 255)';
 }
 
-/** Gulir sekali sampai bawah supaya gambar malas dan animasi muncul ikut termuat, lalu kembali ke atas. */
+/** Scrolls once to the bottom so lazy images and reveal animations load too, then back to the top. */
 export async function settlePage(): Promise<{ show(): () => void }> {
   const hidden = watchHidden();
   const step = Math.max(300, innerHeight * 0.9);
@@ -68,7 +68,7 @@ async function gzip(text: string): Promise<string> {
   return toBase64(await new Response(stream).blob());
 }
 
-/** Tulis text/plain + text/html. Event `copy` berlaku juga di halaman http, tempat navigator.clipboard tidak ada. */
+/** Writes text/plain + text/html. The `copy` event also works on http pages, where navigator.clipboard is missing. */
 function copy(html: string, text: string): boolean {
   let wrote = false;
   const onCopy = (e: ClipboardEvent) => {
@@ -88,7 +88,7 @@ function copy(html: string, text: string): boolean {
 
 export type Captured = { title: string; missing: number; truncated: boolean };
 
-type Options = { /** Playable import: what was recorded, described for the page as it stands now. Called right before the tree is read. */ motion?: () => { mode: MotionMode; recording: CaptureRecording; refs: (el: Element, pseudo?: string) => string | undefined }; /** Called once animations and canvases are done, right before the tree is read. */ onStill?: () => void; /** Leave animations stopped and the page at the top. */ hold?: boolean; /** The page was scrolled through already; `show` brings back what was only visible then. */ scrolled?: { show(): () => void }; skip: (el: Element) => boolean; ask: (url: string) => Promise<ImageAnswer>; /** `part` 0–1 bila kemajuannya diketahui. */ onStep: (text: string, part?: number) => void };
+type Options = { /** Playable import: what was recorded, described for the page as it stands now. Called right before the tree is read. */ motion?: () => { mode: MotionMode; recording: CaptureRecording; refs: (el: Element, pseudo?: string) => string | undefined }; /** Called once animations and canvases are done, right before the tree is read. */ onStill?: () => void; /** Leave animations stopped and the page at the top. */ hold?: boolean; /** The page was scrolled through already; `show` brings back what was only visible then. */ scrolled?: { show(): () => void }; skip: (el: Element) => boolean; ask: (url: string) => Promise<ImageAnswer>; /** `part` 0–1 when the progress is known. */ onStep: (text: string, part?: number) => void };
 
 /** Run `run` with the page prepared for measuring, then restore the page, even on failure. */
 function still<T>(root: Element, shadowOf: ShadowOf, run: (flat: ReturnType<typeof flattenTransforms>) => T): T {
@@ -105,7 +105,7 @@ function still<T>(root: Element, shadowOf: ShadowOf, run: (flat: ReturnType<type
   }
 }
 
-/** Baca halaman atau satu elemen → isi capture (gzip + base64). Dipakai ekstensi dan impor URL daemon (`page.ts`). */
+/** Reads a page or one element → capture content (gzip + base64). Used by the extension and the daemon's URL import (`page.ts`). */
 export async function read(
   target: Element | 'page',
   opts: Options,
@@ -128,7 +128,7 @@ async function readNow(target: Element | 'page', opts: Options, mode: CaptureMod
     else hidden = await settlePage();
   }
   opts.onStep('Reading layers…');
-  // Beri browser satu frame untuk menampilkan status sebelum pembacaan yang menahan halaman.
+  // Give the browser one frame to show the status before the read that blocks the page.
   await wait(30);
   const root = target === 'page' ? document.body : target;
   const shadowOf = (el: Element) => (typeof chrome !== 'undefined' && chrome.dom && el instanceof HTMLElement ? chrome.dom.openOrClosedShadowRoot(el) : el.shadowRoot);
@@ -156,7 +156,7 @@ async function readNow(target: Element | 'page', opts: Options, mode: CaptureMod
   opts.onStep('Copying fonts…', 1);
   const fonts = await collectFonts(body, opts.ask).catch(() => undefined);
   const title = document.title.trim() || location.hostname || 'Page';
-  // Tanpa query dan hash: bisa memuat token.
+  // Without query and hash: they can hold tokens.
   const address = location.origin + location.pathname;
   const data: CaptureData = { v: CAPTURE_VERSION, mode, url: address, title, ...size, background, base: packStyles(body), body, scripts: 0, truncated: snap.truncated, images, missing, ...(fonts ? { fonts } : {}), ...(motion ? { motion: motion.mode, recording: motion.recording } : {}) };
   const payload = await gzip(JSON.stringify(data));
