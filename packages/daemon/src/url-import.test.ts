@@ -135,9 +135,9 @@ describe('POST /viewer/docs/:slug/import-url', () => {
       const data = r.json().data;
       const after = await t.doc(slug);
       expect(after.rev).toBe(before.rev + 1);
-      const isi = node(after, data.nodeId);
-      expect(isi.children).toHaveLength(1500);
-      expect([isi.children[0].content, isi.children[1499].content]).toEqual(['Baris 0', 'Baris 1499']);
+      const board = node(after, data.nodeId);
+      expect(board.children).toHaveLength(1500);
+      expect([board.children[0].content, board.children[1499].content]).toEqual(['Row 0', 'Row 1499']);
       const undo = await t.post(`/viewer/docs/${slug}/ops`, { ops: data.inverse });
       expect(undo.statusCode, undo.body.slice(0, 300)).toBe(200);
       expect(content(await t.doc(slug))).toEqual(content(before));
