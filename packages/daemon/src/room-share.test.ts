@@ -292,7 +292,7 @@ describe('file moves to a room (no duplicate)', () => {
 
 describe('comment author from the app', () => {
   const comment = (app: Awaited<ReturnType<typeof setup>>['app'], slug: string) =>
-    app.inject({ method: 'POST', url: `/viewer/docs/${slug}/comments/create`, payload: { text: 'Halo', x: 1, y: 2 } });
+    app.inject({ method: 'POST', url: `/viewer/docs/${slug}/comments/create`, payload: { text: 'Hello', x: 1, y: 2 } });
 
   it('writes under the signed-in account name so peers can tell authors apart', async () => {
     const t = await setup();
@@ -379,11 +379,11 @@ describe('POST /viewer/rooms/join (invite link)', () => {
     vi.stubEnv('LAKAR_CLOUD_KEY', 'admin-key');
     await t.app.inject({ method: 'POST', url: '/viewer/rooms/create', payload: { slug: t.slug } });
     const peer = await peerDaemon();
-    const joined = await peer.app.inject({ method: 'POST', url: '/viewer/rooms/join', payload: { server: t.sync.base, token: 'view-tok-5678', title: ' Rimbun Kopi ' } });
+    const joined = await peer.app.inject({ method: 'POST', url: '/viewer/rooms/join', payload: { server: t.sync.base, token: 'view-tok-5678', title: ' Shady Coffee ' } });
     expect(joined.statusCode, joined.body).toBe(200);
-    expect(joined.json().data.name).toBe('Rimbun Kopi');
+    expect(joined.json().data.name).toBe('Shady Coffee');
     const listed = await peer.app.inject({ method: 'GET', url: '/viewer/docs' });
-    expect(listed.json().data.docs.find((d: { slug: string }) => d.slug === joined.json().data.slug)).toMatchObject({ remote: true, name: 'Rimbun Kopi' });
+    expect(listed.json().data.docs.find((d: { slug: string }) => d.slug === joined.json().data.slug)).toMatchObject({ remote: true, name: 'Shady Coffee' });
   });
 
   it('joins under the signed-in account name when no name is sent', async () => {

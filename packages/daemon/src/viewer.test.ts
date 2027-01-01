@@ -134,15 +134,15 @@ describe('GET /viewer/docs', () => {
     const { app, put, get, docsDir } = await setup();
     try {
       await put('ok', docJson('Oooooooo', 1, [{ id: 'Bbbbbbb1', name: 'Home' }]));
-      await put('rusak', '{"schemaVersion":1,');
-      await put('rusak2', '{"schemaVersion":1}');
+      await put('broken', '{"schemaVersion":1,');
+      await put('broken2', '{"schemaVersion":1}');
       const r = await get('/viewer/docs');
       expect(r.statusCode).toBe(200);
       expect(r.json().data.docs.map((d: { slug: string }) => d.slug)).toEqual(['ok']);
       const logged = warn.mock.calls.map((c) => String(c[0])).join('\n');
-      expect(logged).toMatch(/rusak\.lakar\.json/);
-      expect(logged).toMatch(/rusak2\.lakar\.json/);
-      expect(await readFile(join(docsDir, 'rusak.lakar.json'), 'utf8')).toBe('{"schemaVersion":1,');
+      expect(logged).toMatch(/broken\.lakar\.json/);
+      expect(logged).toMatch(/broken2\.lakar\.json/);
+      expect(await readFile(join(docsDir, 'broken.lakar.json'), 'utf8')).toBe('{"schemaVersion":1,');
     } finally {
       await app.close();
     }
@@ -184,11 +184,11 @@ describe('GET /viewer/docs/:slug', () => {
   it('broken file → 400 SCHEMA_INVALID, file unchanged', async () => {
     const { app, put, get, docsDir } = await setup();
     try {
-      await put('rusak', '{"schemaVersion":1,');
-      const r = await get('/viewer/docs/rusak');
+      await put('broken', '{"schemaVersion":1,');
+      const r = await get('/viewer/docs/broken');
       expect(r.statusCode).toBe(400);
       expect(r.json()).toMatchObject({ ok: false, error: { code: 'SCHEMA_INVALID' } });
-      expect(await readFile(join(docsDir, 'rusak.lakar.json'), 'utf8')).toBe('{"schemaVersion":1,');
+      expect(await readFile(join(docsDir, 'broken.lakar.json'), 'utf8')).toBe('{"schemaVersion":1,');
     } finally {
       await app.close();
     }
@@ -231,7 +231,7 @@ describe('GET /viewer/docs/:slug/history', () => {
       const gone = '0123456789abcdef-gone';
       const lines = [
         { rev: 1, sessionId: gone, description: 'create the first home board', opsSummary: 'add×4', at: '2026-11-20T10:00:00.000Z' },
-        { rev: 2, sessionId: sid, description: 'rapikan judul hero landing', opsSummary: 'set×2, add×1', at: '2026-11-21T09:00:00.000Z' },
+        { rev: 2, sessionId: sid, description: 'tidy the landing hero title', opsSummary: 'set×2, add×1', at: '2026-11-21T09:00:00.000Z' },
       ].map((x) => JSON.stringify(x));
       lines.splice(1, 0, '{broken', JSON.stringify({ rev: 9, description: 'no session', opsSummary: 'add×1', at: '2026-11-21T11:00:00.000Z' }));
       lines.push(JSON.stringify({ rev: 3, sessionId: sid, description: 'remove the old node', opsSummary: 'remove×1', at: '2026-11-21T10:00:00.000Z' }));
@@ -244,7 +244,7 @@ describe('GET /viewer/docs/:slug/history', () => {
         data: {
           entries: [
             { rev: 3, description: 'remove the old node', opsSummary: 'remove×1', opCount: 1, at: '2026-11-21T10:00:00.000Z', session: sid.slice(0, 8), client: 'claude-code' },
-            { rev: 2, description: 'rapikan judul hero landing', opsSummary: 'set×2, add×1', opCount: 3, at: '2026-11-21T09:00:00.000Z', session: sid.slice(0, 8), client: 'claude-code' },
+            { rev: 2, description: 'tidy the landing hero title', opsSummary: 'set×2, add×1', opCount: 3, at: '2026-11-21T09:00:00.000Z', session: sid.slice(0, 8), client: 'claude-code' },
             { rev: 1, description: 'create the first home board', opsSummary: 'add×4', opCount: 4, at: '2026-11-20T10:00:00.000Z', session: '01234567' },
           ],
         },
@@ -389,13 +389,13 @@ describe('GET /app/*', () => {
     const dist = join(base, 'a', 'dist');
     await mkdir(join(dist, 'assets'), { recursive: true });
     await writeFile(join(dist, 'index.html'), '<!doctype html>');
-    await writeFile(join(base, 'secret.txt'), 'RAHASIA');
-    await writeFile(join(base, 'a', 'secret.txt'), 'RAHASIA');
+    await writeFile(join(base, 'secret.txt'), 'TOP-SECRET');
+    await writeFile(join(base, 'a', 'secret.txt'), 'TOP-SECRET');
     const { app, get } = await setup({ viewerDir: dist });
     try {
       const r = await get(url);
       expect(r.statusCode).toBe(404);
-      expect(r.body).not.toContain('RAHASIA');
+      expect(r.body).not.toContain('TOP-SECRET');
     } finally {
       await app.close();
     }

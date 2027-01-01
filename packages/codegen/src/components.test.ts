@@ -40,7 +40,7 @@ const button = (component: AnyNode = {}, extra: AnyNode = {}) =>
     [text('Labl0001', 'Click', { color: '#FFFFFF' })],
   );
 
-/** Pohon efektif ekspor (komponen dievaluasi) = pohon inline. */
+/** Effective export tree (components evaluated) = inline tree. */
 function equivalent(d: LakarDocument, nodeId = BOARD): boolean {
   const m = exportModel(d, { nodeId });
   return sameTree(evalNodes([m.root!])[0] as CodeElement, buildTree(d, { nodeId }, []).root, false);

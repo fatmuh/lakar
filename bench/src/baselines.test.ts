@@ -76,7 +76,7 @@ describe('indeks baseline per prompt', () => {
       writeFileSync(join(dir, 'baseline-pendev.json'), JSON.stringify(json({ A: 'a' }, '2026-11-17')));
       writeFileSync(join(dir, 'baseline-pendev-C-2026-11-20.json'), JSON.stringify(json({ C: 'c' }, '2026-11-20')));
       writeFileSync(join(dir, 'baseline-pendev-C-2026-11-20.md'), '# not json');
-      writeFileSync(join(dir, 'baseline-pendev-D-2026-11-20.json'), '{rusak');
+      writeFileSync(join(dir, 'baseline-pendev-D-2026-11-20.json'), '{broken');
       const idx = loadBaselines(dir);
       expect(idx.files).toEqual(['bench/baseline-pendev-C-2026-11-20.json', 'bench/baseline-pendev-D-2026-11-20.json', 'bench/baseline-pendev.json']);
       expect(Object.keys(idx.byPrompt).sort()).toEqual(['A', 'C']);

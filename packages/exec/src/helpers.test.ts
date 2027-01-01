@@ -41,23 +41,23 @@ describe('built-in sandbox helpers', () => {
   });
 
   it('a snippet without a prelude builds nodes with helpers (T uses FONT/TY)', async () => {
-    const { r } = await run(`${BOARD} const t=T(b,'Judul','Halo','h1'); Btn(b,'Coba'); Badge(b,'Baru','success','check'); get(t)`);
+    const { r } = await run(`${BOARD} const t=T(b,'Title','Hello','h1'); Btn(b,'Try'); Badge(b,'New','success','check'); get(t)`);
     expect(ok(r).value).toMatchObject({ type: 'text', family: 'Plus Jakarta Sans', size: 40, lineHeight: 48, color: DEFAULT_C.t1 });
   });
 
   it('palette from keep.C/keep.FONT (stored once in the first execute)', async () => {
     const first = ok((await run("keep.C=Object.assign(C,{acc:'#4F46E5'}); keep.FONT=Object.assign(FONT,{h:'DM Sans'}); 1")).r);
     expect(first.keep).toMatchObject({ C: { acc: '#4F46E5', bg: DEFAULT_C.bg }, FONT: { h: 'DM Sans', b: 'Inter' } });
-    const { r } = await run(`${BOARD} const t=T(b,'Judul','Halo','h1'); C.acc+'|'+get(t).family`, first.keep);
+    const { r } = await run(`${BOARD} const t=T(b,'Title','Hello','h1'); C.acc+'|'+get(t).family`, first.keep);
     expect(ok(r).value).toBe('#4F46E5|DM Sans');
   });
 
   it('keep.C not an object → default palette (no error)', async () => {
-    expect(ok((await run('C.acc', { C: 'rusak', FONT: [1] })).r).value).toBe(DEFAULT_C.acc);
+    expect(ok((await run('C.acc', { C: 'broken', FONT: [1] })).r).value).toBe(DEFAULT_C.acc);
   });
 
   it('AD-4: the old prelude (const C, const T, …) stays valid and built-in helpers use the snippet declarations too', async () => {
-    const { r } = await run(`${OLD_PRELUDE}\n${BOARD} const t=T(b,'Judul','Halo','h1'); const btn=Btn(b,'Ok'); [get(t),get(btn),get(children(btn)[0].id)]`);
+    const { r } = await run(`${OLD_PRELUDE}\n${BOARD} const t=T(b,'Title','Hello','h1'); const btn=Btn(b,'Ok'); [get(t),get(btn),get(children(btn)[0].id)]`);
     const [t, btn, label] = ok(r).value as Record<string, unknown>[];
     expect(t).toMatchObject({ family: 'Manrope', size: 40, color: '#F5F6F8' });
     // The built-in Btn uses the snippet C/FONT/TY (free identifiers → the snippet lexical declarations).
@@ -83,7 +83,7 @@ describe('built-in sandbox helpers', () => {
 
   it('helpers call each other by internal names: const line/fill/Row/T/I in a snippet do not break Btn/Badge', async () => {
     const { r } = await run(`const line=5; const fill='x'; const Row=null; const T=0; const I=undefined; const F=1;
-${BOARD} const btn=Btn(b,'Ok','secondary'); Badge(b,'Baru','success','check'); get(btn)`);
+${BOARD} const btn=Btn(b,'Ok','secondary'); Badge(b,'New','success','check'); get(btn)`);
     expect(ok(r).value).toMatchObject({ name: 'Button / Ok', stroke: { color: DEFAULT_C.line2, width: 1 }, fills: [{ type: 'solid', color: DEFAULT_C.bg }] });
   });
 
@@ -96,18 +96,18 @@ ${BOARD} const btn=Btn(b,'Ok','secondary'); Badge(b,'Baru','success','check'); g
 
 describe('helper skeleton', () => {
   it("Skel makes a '[Skeleton] name' frame with width fill + minHeight; Build fills it in place (same id)", async () => {
-    const { r } = await run(`${BOARD} const s=Skel(b,'Seksi / Menu',640); const before=get(s); const back=Build(s,{padding:[96,80],gap:24}); T(s,'Judul','Menu','h2'); [before,get(s),back===s]`);
+    const { r } = await run(`${BOARD} const s=Skel(b,'Section / Menu',640); const before=get(s); const back=Build(s,{padding:[96,80],gap:24}); T(s,'Title','Menu','h2'); [before,get(s),back===s]`);
     const [before, n, same] = ok(r).value as [Record<string, unknown>, Record<string, unknown>, boolean];
-    expect(before).toMatchObject({ name: `${SKELETON_PREFIX}Seksi / Menu`, width: 'fill', minHeight: 640 });
-    expect(n).toMatchObject({ type: 'frame', name: 'Seksi / Menu', layout: 'column', width: 'fill', padding: [96, 80], gap: 24 });
+    expect(before).toMatchObject({ name: `${SKELETON_PREFIX}Section / Menu`, width: 'fill', minHeight: 640 });
+    expect(n).toMatchObject({ type: 'frame', name: 'Section / Menu', layout: 'column', width: 'fill', padding: [96, 80], gap: 24 });
     expect(n.minHeight).toBeUndefined();
     expect(n.childIds).toHaveLength(1);
     expect(same).toBe(true);
   });
 
   it('Build on a node without the prefix only applies the patch', async () => {
-    const { r } = await run(`${BOARD} const s=F(b,'Seksi / FAQ',{minHeight:200}); Build(s,{gap:8}); Build(F(b,'Tanpa minHeight'),{gap:4}); get(s)`);
+    const { r } = await run(`${BOARD} const s=F(b,'Section / FAQ',{minHeight:200}); Build(s,{gap:8}); Build(F(b,'No minHeight'),{gap:4}); get(s)`);
     // An ordinary frame keeps the designer minHeight (only placeholders are released).
-    expect(ok(r).value).toMatchObject({ name: 'Seksi / FAQ', gap: 8, minHeight: 200 });
+    expect(ok(r).value).toMatchObject({ name: 'Section / FAQ', gap: 8, minHeight: 200 });
   });
 });

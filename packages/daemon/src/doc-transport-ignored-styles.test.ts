@@ -33,7 +33,7 @@ describe('DocTransport ignoredStyles', () => {
       "const box=add(row,{type:'rect',name:'Box',width:20,height:20})",
       "update(box,{gridColumn:{span:2}})",
     ].join(';');
-    const r = await transport.call<any>('/execute', { code, description: 'uji grid column' });
+    const r = await transport.call<any>('/execute', { code, description: 'test grid column' });
     if (!r.ok) expect.unreachable(JSON.stringify(r.error));
     const refs = b.last()!.refs;
     expect(refs.r3).toMatch(/^[A-Za-z0-9]{8}$/);

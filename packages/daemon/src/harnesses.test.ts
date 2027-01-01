@@ -144,13 +144,13 @@ describe('POST …/install', () => {
   it('claude-code: .bak byte identical; mcpServers.lakar added; other keys intact', async () => {
     const t = await setup();
     const file = join(t.home, '.claude.json');
-    const old = JSON.stringify({ oauth: { tok: 1 }, mcpServers: { lain: { command: 'x' } } }, null, 2);
+    const old = JSON.stringify({ oauth: { tok: 1 }, mcpServers: { other: { command: 'x' } } }, null, 2);
     await writeFile(file, old);
     const r = await t.act('claude-code', 'install');
     expect(r.statusCode, r.body).toBe(200);
     expect(r.json().data).toEqual({ id: 'claude-code', state: 'installed', backup: `${file}.bak` });
     expect(await readFile(`${file}.bak`, 'utf8')).toBe(old);
-    expect(JSON.parse(await readFile(file, 'utf8'))).toEqual({ oauth: { tok: 1 }, mcpServers: { lain: { command: 'x' }, lakar: MCP } });
+    expect(JSON.parse(await readFile(file, 'utf8'))).toEqual({ oauth: { tok: 1 }, mcpServers: { other: { command: 'x' }, lakar: MCP } });
     expect(await row(t, 'claude-code')).toMatchObject({ state: 'installed', matches: true });
     await t.app.close();
   });
@@ -339,12 +339,12 @@ describe('POST …/uninstall and revert', () => {
   it('uninstall on installed → lakar entry removed, .bak created, state not-installed', async () => {
     const t = await setup();
     const file = join(t.home, '.claude.json');
-    const old = JSON.stringify({ keep: 1, mcpServers: { lakar: MCP, lain: {} } });
+    const old = JSON.stringify({ keep: 1, mcpServers: { lakar: MCP, other: {} } });
     await writeFile(file, old);
     const r = await t.act('claude-code', 'uninstall');
     expect(r.json().data).toEqual({ id: 'claude-code', state: 'not-installed', backup: `${file}.bak` });
     expect(await readFile(`${file}.bak`, 'utf8')).toBe(old);
-    expect(JSON.parse(await readFile(file, 'utf8'))).toEqual({ keep: 1, mcpServers: { lain: {} } });
+    expect(JSON.parse(await readFile(file, 'utf8'))).toEqual({ keep: 1, mcpServers: { other: {} } });
     await t.app.close();
   });
 
@@ -355,7 +355,7 @@ describe('POST …/uninstall and revert', () => {
     expect((await t.act('claude-code', 'uninstall')).json().data.state).toBe('not-installed');
     expect(await readFile(file, 'utf8')).toBe('{"mcpServers":{}}');
     expect(existsSync(`${file}.bak`)).toBe(false);
-    await writeFile(file, '{ rusak');
+    await writeFile(file, '{ broken');
     expect((await t.act('claude-code', 'uninstall')).json().data.state).toBe('failed');
     await t.app.close();
   });
@@ -405,7 +405,7 @@ describe('POST …/uninstall and revert', () => {
   it('revert without .bak: a file with content other than lakar is left → restored:false', async () => {
     const t = await setup();
     const file = join(t.home, '.claude.json');
-    const old = JSON.stringify({ keep: 1, mcpServers: { lakar: MCP, lain: {} } });
+    const old = JSON.stringify({ keep: 1, mcpServers: { lakar: MCP, other: {} } });
     await writeFile(file, old);
     expect((await t.act('claude-code', 'revert')).json().data).toEqual({ id: 'claude-code', restored: false });
     expect(await readFile(file, 'utf8')).toBe(old);

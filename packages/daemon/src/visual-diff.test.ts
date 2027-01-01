@@ -216,7 +216,7 @@ async function setup() {
     return s;
   };
   const execute = async (s: string, code: string) => {
-    const r = await post('/execute', { code, description: 'langkah uji visual diff' }, s);
+    const r = await post('/execute', { code, description: 'visual diff test step' }, s);
     expect(r.statusCode, r.body).toBe(200);
     return r.json().data as { rev: number; value?: any };
   };

@@ -25,7 +25,7 @@ describe('schema v26', () => {
     ['polygon with two points', rect({ clipPath: { type: 'polygon', points: [[0, 0], [1, 1]] } })],
     ['clip path containing url()', rect({ clipPath: { type: 'path', d: 'url(#x)' } })],
     ['empty mask', rect({ mask: { layers: [] } })],
-    ['matriks 9 angka', rect({ transform: { matrix: [1, 0, 0, 0, 1, 0, 0, 0, 1] } })],
+    ['9-number matrix', rect({ transform: { matrix: [1, 0, 0, 0, 1, 0, 0, 0, 1] } })],
     ['bad feature tag', text({ features: { 'ss01"; color': 1 } })],
   ])('refused: %s', (_n, v) => expect(ok(v)).toBe(false));
 

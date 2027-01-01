@@ -175,7 +175,7 @@ describe('shuffling and message', () => {
   });
 });
 
-describe('runJudgeRep (claude palsu)', () => {
+describe('runJudgeRep (fake claude)', () => {
   const withFake = async (script: string, fn: (fake: string, dir: string) => Promise<void>) => {
     const dir = mkdtempSync(join(tmpdir(), 'bench-judge-test-'));
     try {

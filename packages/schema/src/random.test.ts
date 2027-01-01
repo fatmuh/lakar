@@ -17,7 +17,7 @@ describe('seededRandom', () => {
   });
 
   it('values are always in [0,1)', () => {
-    const r = seededRandom('uji');
+    const r = seededRandom('test');
     for (let i = 0; i < 2000; i++) {
       const v = r();
       expect(v).toBeGreaterThanOrEqual(0);

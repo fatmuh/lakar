@@ -119,7 +119,7 @@ describe('computeMetrics', () => {
   });
 
   it('non-JSON lines are stored and ignored', () => {
-    const lines: TimedLine[] = [{ t: 500, line: 'Warning: something on stdout' }, ...normal, { t: 30000, line: '{rusak' }];
+    const lines: TimedLine[] = [{ t: 500, line: 'Warning: something on stdout' }, ...normal, { t: 30000, line: '{broken' }];
     const m = computeMetrics(lines, RULES);
     expect(m.status).toBe('success');
     expect(m.nonJsonLines).toBe(2);

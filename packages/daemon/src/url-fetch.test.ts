@@ -185,7 +185,7 @@ describe('fetchPageHtml', () => {
     expect(big.kind).toBe('too-large');
     const to = await err(fetchPageHtml('http://site.test/hang', opts({ timeoutMs: 150 })));
     expect(to).toMatchObject({ kind: 'timeout', retryable: true });
-    expect(to.message).not.toContain('rahasia');
+    expect(to.message).not.toContain('secret');
   });
 
   it('missing content-type header accepted; latin1 charset decoded', async () => {

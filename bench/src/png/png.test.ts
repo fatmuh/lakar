@@ -67,7 +67,7 @@ describe('codec PNG', () => {
   it('input with tEXt/iTXt/pHYs → output only IHDR/IDAT/IEND, RGB', () => {
     const src = encodePngRgbaWithChunks(rgba(4, 3, () => [10, 20, 30, 255]), [
       { type: 'tEXt', data: Buffer.from('Software\0pen') },
-      { type: 'iTXt', data: Buffer.from('Comment\0\0\0\0\0rahasia') },
+      { type: 'iTXt', data: Buffer.from('Comment\0\0\0\0\0secret') },
       { type: 'pHYs', data: Buffer.alloc(9, 1) },
     ]);
     expect(readChunks(src).map((c) => c.type)).toEqual(['IHDR', 'tEXt', 'iTXt', 'pHYs', 'IDAT', 'IEND']);
@@ -75,7 +75,7 @@ describe('codec PNG', () => {
     const chunks = readChunks(out);
     expect(chunks.map((c) => c.type)).toEqual(['IHDR', 'IDAT', 'IEND']);
     expect(chunks[0]!.data[9]).toBe(2);
-    expect(out.includes(Buffer.from('rahasia'))).toBe(false);
+    expect(out.includes(Buffer.from('secret'))).toBe(false);
   });
 
   it('rejects unsupported colortype/interlace', () => {

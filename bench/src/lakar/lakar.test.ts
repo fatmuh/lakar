@@ -19,7 +19,7 @@ const res = (id: string, is_error = false, text = 'ok') => toolResultEvent(id, [
 describe('findCommittedSlug', () => {
   it('the last open_doc followed by a successful execute', () => {
     const lines = L([
-      use('1', 'open_doc', { slug: 'coba' }),
+      use('1', 'open_doc', { slug: 'try' }),
       res('1'),
       use('2', 'open_doc', { slug: 'kasku-landing' }),
       res('2'),
@@ -32,7 +32,7 @@ describe('findCommittedSlug', () => {
       use('6', 'execute', { code: 'z' }),
       res('6', true),
     ]);
-    expect(findCommittedSlug(lines)).toEqual({ slug: 'kasku-landing', opened: ['coba', 'kasku-landing', 'other'] });
+    expect(findCommittedSlug(lines)).toEqual({ slug: 'kasku-landing', opened: ['try', 'kasku-landing', 'other'] });
   });
 
   it('a failed open_doc does not count; no successful execute → no slug', () => {
@@ -134,14 +134,14 @@ async function fakeLakard(dataDir: string, boards: { id: string; width: number; 
   return f;
 }
 
-/** Skrip claude palsu: init lakar, open_doc slug, execute sukses, result. */
+/** Skrip fake claude: init lakar, open_doc slug, execute sukses, result. */
 function fakeClaude(dir: string, slug: string): string {
   const p = join(dir, 'fake-claude.mjs');
   const evs = [
     { type: 'system', subtype: 'init', cwd: '__CWD__', model: 'claude-opus-5-5', mcp_servers: [{ name: 'lakar', status: 'connected' }], tools: ['mcp__lakar__execute', 'mcp__lakar__open_doc'] },
     use('1', 'open_doc', { slug }),
     res('1'),
-    use('2', 'execute', { code: "text('Halo 👋')", description: 'tambah sapaan beranda' }),
+    use('2', 'execute', { code: "text('Hello 👋')", description: 'add a home greeting' }),
     res('2'),
     { type: 'result', subtype: 'success', is_error: false, total_cost_usd: 0.5, num_turns: 3, duration_ms: 1000 },
   ];
@@ -149,7 +149,7 @@ function fakeClaude(dir: string, slug: string): string {
   return p;
 }
 
-describe('runLakar (lakard + claude palsu)', () => {
+describe('runLakar (lakard + fake claude)', () => {
   let root: string;
   let fake: Fake | undefined;
   beforeEach(() => {
@@ -302,19 +302,19 @@ describe('archive of old bench documents (clashing slugs)', () => {
         writeFileSync(join(rounds, dir, 'run.json'), JSON.stringify({ status: 'success', lakar }));
       };
       put('uji-1/A-lakar', { slug: 'kasku-landing', opened: ['kasku-landing'] });
-      put('uji-1/B-lakar.prev-20261118T000000Z', { slug: undefined, opened: ['gerak-coba'] });
+      put('uji-1/B-lakar.prev-20261118T000000Z', { slug: undefined, opened: ['gerak-try'] });
       put('uji-1/A-pendev', { slug: 'not-lakar' });
       put('uji-2/B-lakar', { slug: 'gerak-beranda', opened: ['gerak-beranda', '../jahat'] });
       put('1/A-lakar', { slug: 'this-round' });
-      expect(benchLakarSlugs(rounds, '1')).toEqual(['gerak-beranda', 'gerak-coba', 'kasku-landing']);
+      expect(benchLakarSlugs(rounds, '1')).toEqual(['gerak-beranda', 'gerak-try', 'kasku-landing']);
       // Multiple roots: practice (runs/practice/<iter>) is included; only the <root>/<id> dir in progress is excluded.
       const practice = join(root, 'practice');
       mkdirSync(join(practice, '1', 'P1-lakar'), { recursive: true });
       writeFileSync(join(practice, '1', 'P1-lakar', 'run.json'), JSON.stringify({ lakar: { slug: 'practice-one', opened: ['practice-one'] } }));
       mkdirSync(join(practice, '2', 'P2-lakar'), { recursive: true });
       writeFileSync(join(practice, '2', 'P2-lakar', 'run.json'), JSON.stringify({ lakar: { slug: 'practice-two' } }));
-      expect(benchLakarSlugs([rounds, practice], { root: rounds, id: '1' })).toEqual(['gerak-beranda', 'gerak-coba', 'kasku-landing', 'practice-one', 'practice-two']);
-      expect(benchLakarSlugs([rounds, practice], { root: practice, id: '2' })).toEqual(['gerak-beranda', 'gerak-coba', 'kasku-landing', 'practice-one', 'this-round']);
+      expect(benchLakarSlugs([rounds, practice], { root: rounds, id: '1' })).toEqual(['gerak-beranda', 'gerak-try', 'kasku-landing', 'practice-one', 'practice-two']);
+      expect(benchLakarSlugs([rounds, practice], { root: practice, id: '2' })).toEqual(['gerak-beranda', 'gerak-try', 'kasku-landing', 'practice-one', 'this-round']);
 
       const data = join(root, 'data');
       mkdirSync(join(data, 'docs'), { recursive: true });

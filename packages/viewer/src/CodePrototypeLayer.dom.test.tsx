@@ -316,8 +316,8 @@ describe('code prototype on the canvas', () => {
   });
 
   it('the agent prompt holds the slug, id, and tool used', () => {
-    expect(createPrototypePrompt('kopi', { id: BOARD, name: 'Hero' })).toMatch(/slug "kopi"[\s\S]*Board001[\s\S]*write_prototype[\s\S]*screenshot_prototype/);
-    expect(fixPrototypePrompt('kopi', PROTO, ['a', 'b'])).toMatch(/Proto001[\s\S]*write_prototype[\s\S]*- a\n- b$/);
-    expect(updatePrototypePrompt('kopi', PROTO)).toMatch(/Proto001[\s\S]*read_prototype[\s\S]*Change: $/);
+    expect(createPrototypePrompt('coffee', { id: BOARD, name: 'Hero' })).toMatch(/slug "coffee"[\s\S]*Board001[\s\S]*write_prototype[\s\S]*screenshot_prototype/);
+    expect(fixPrototypePrompt('coffee', PROTO, ['a', 'b'])).toMatch(/Proto001[\s\S]*write_prototype[\s\S]*- a\n- b$/);
+    expect(updatePrototypePrompt('coffee', PROTO)).toMatch(/Proto001[\s\S]*read_prototype[\s\S]*Change: $/);
   });
 });

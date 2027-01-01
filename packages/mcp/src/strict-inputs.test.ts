@@ -1,5 +1,5 @@
 // Input strict (spec-mcp-strict-inputs): semua inputSchema tool = z.object().strict() —
-// kunci argumen salah eja/tak dikenal → error validasi (bukan di-strip diam-diam).
+// a misspelled or unknown argument key → validation error (not silently stripped).
 import { afterEach, describe, expect, it } from 'vitest';
 import { Client, InMemoryTransport } from '@modelcontextprotocol/client';
 import { createServer, type Server } from 'node:http';

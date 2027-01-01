@@ -52,7 +52,7 @@ fs.appendFileSync(process.env.SPAWNS,'1\\n');
 const w=(e)=>process.stdout.write(JSON.stringify(e)+'\\n');w({type:'system',subtype:'init',cwd:process.cwd(),tools:[],mcp_servers:[]});
 w({type:'result',subtype:'success',is_error:false,result:${JSON.stringify(JSON.stringify({ X: verdict(2), Y: verdict(1) }))},total_cost_usd:0.01});});`;
 
-describe('rejudge (claude palsu)', () => {
+describe('rejudge (fake claude)', () => {
   let root: string;
   let opts: RejudgeOptions;
   const spawns = () => (existsSync(join(root, 'spawns')) ? readFileSync(join(root, 'spawns'), 'utf8').split('\n').filter(Boolean).length : 0);

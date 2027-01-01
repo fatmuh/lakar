@@ -208,7 +208,7 @@ describe.skipIf(!browserInstalled)('render pool (AD-18) + story 12 endpoints, re
   beforeAll(async () => {
     dataDir = await mkdtemp(join(tmpdir(), 'lakar-pool-test-'));
     skillsDir = await mkdtemp(join(tmpdir(), 'lakar-skills-test-'));
-    await writeFile(join(skillsDir, 'core.md'), '# Lakar core\nisi uji', 'utf8');
+    await writeFile(join(skillsDir, 'core.md'), '# Lakar core\ntest content', 'utf8');
     d = await startDaemon(
       { ...baseConfig, port: 0, dataDir, browsersPath, renderTimeoutMs: 3000, renderPages: 2 },
       {
@@ -255,8 +255,8 @@ describe.skipIf(!browserInstalled)('render pool (AD-18) + story 12 endpoints, re
   });
 
   it('parallel: 2 sessions, 2 documents (390×844 red / 300×500 blue), concurrent screenshots → right size & colour, peakBusy 2', async () => {
-    const red = await c.boardDoc('pool-merah', 390, 844, '#FF0000');
-    const blue = await c.boardDoc('pool-biru', 300, 500, '#0000FF');
+    const red = await c.boardDoc('pool-red', 390, 844, '#FF0000');
+    const blue = await c.boardDoc('pool-blue', 300, 500, '#0000FF');
     delayMs = 400;
     try {
       const [a, b] = await Promise.all([c.call('/screenshot', {}, red.s), c.call('/screenshot', {}, blue.s)]);
@@ -273,7 +273,7 @@ describe.skipIf(!browserInstalled)('render pool (AD-18) + story 12 endpoints, re
     }
     expect((await c.status()).pool.peakBusy).toBe(2);
     const sessions = (await c.status()).sessions;
-    expect(sessions.active.find((x: any) => x.activeSlug === 'pool-merah')).toMatchObject({ id: red.s.slice(0, 8), executes: 1, lastAt: expect.any(String) });
+    expect(sessions.active.find((x: any) => x.activeSlug === 'pool-red')).toMatchObject({ id: red.s.slice(0, 8), executes: 1, lastAt: expect.any(String) });
   }, 60_000);
 
   it('crash mid lease → 503 retryable RENDER_FAILED; next is 200; status size 2 ready 2 recreated ≥ 1', async () => {
@@ -352,13 +352,13 @@ describe.skipIf(!browserInstalled)('render pool (AD-18) + story 12 endpoints, re
     expect((await c.call('/boards', { x: 1 }, s)).status).toBe(400);
   });
 
-  it('inspect: board with `Halo 👋` → 200 with bounds (allowGlyphs); tokens as is; depth; missing → NOT_FOUND', async () => {
+  it('inspect: board with `Hello 👋` → 200 with bounds (allowGlyphs); tokens as is; depth; missing → NOT_FOUND', async () => {
     const s = await c.session();
     await c.call('/docs/open', { slug: 'pool-inspect' }, s);
     const r = await c.call(
       '/execute',
       {
-        code: `setTokens({'colors.ink':'#111111'}); const b=add(null,{type:'board',name:'Sapa',x:0,y:0,width:390,height:844,screen:'mobile'}); const f=add(b,{type:'frame',name:'Kartu',layout:'column',padding:16,width:300}); add(f,{type:'text',name:'Halo',content:'Halo 👋',size:16,color:{$token:'colors.ink'}}); b`,
+        code: `setTokens({'colors.ink':'#111111'}); const b=add(null,{type:'board',name:'Greet',x:0,y:0,width:390,height:844,screen:'mobile'}); const f=add(b,{type:'frame',name:'Card',layout:'column',padding:16,width:300}); add(f,{type:'text',name:'Hello',content:'Hello 👋',size:16,color:{$token:'colors.ink'}}); b`,
         description: 'greeting board with emoji',
       },
       s,
@@ -369,49 +369,49 @@ describe.skipIf(!browserInstalled)('render pool (AD-18) + story 12 endpoints, re
     const i = await c.call('/inspect', { id: boardId }, s);
     expect(i.status, JSON.stringify(i.body.error)).toBe(200);
     expect(i.body.data).toMatchObject({ rev: 1, boardId, node: { id: boardId, type: 'board', bounds: [0, 0, 390, 844] } });
-    const kartu = i.body.data.node.children[0];
-    expect(kartu).toMatchObject({ id: ids.Kartu, bounds: [0, 0, 300, expect.any(Number)] });
-    const halo = kartu.children[0];
-    expect(halo).toMatchObject({ id: ids.Halo, content: 'Halo 👋', color: { $token: 'colors.ink' }, bounds: [16, 16, expect.any(Number), expect.any(Number)] });
-    expect(halo.bounds[2]).toBeGreaterThan(0);
+    const card = i.body.data.node.children[0];
+    expect(card).toMatchObject({ id: ids.Card, bounds: [0, 0, 300, expect.any(Number)] });
+    const hello = card.children[0];
+    expect(hello).toMatchObject({ id: ids.Hello, content: 'Hello 👋', color: { $token: 'colors.ink' }, bounds: [16, 16, expect.any(Number), expect.any(Number)] });
+    expect(hello.bounds[2]).toBeGreaterThan(0);
     const shallow = await c.call('/inspect', { id: boardId, depth: 0 }, s);
     expect(shallow.body.data.node).toMatchObject({ childCount: 1 });
     expect(shallow.body.data.node.children).toBeUndefined();
-    expect((await c.call('/inspect', { id: ids.Halo }, s)).body.data.node).toMatchObject({ id: ids.Halo, bounds: halo.bounds });
+    expect((await c.call('/inspect', { id: ids.Hello }, s)).body.data.node).toMatchObject({ id: ids.Hello, bounds: hello.bounds });
     expect((await c.call('/inspect', { id: 'Zzzzzzzz' }, s)).status).toBe(404);
     expect((await c.call('/inspect', { id: boardId, depth: 7 }, s)).status).toBe(400);
   }, 60_000);
 
   it('screenshot nodeId → node shot (scale 1; scale 2 = 2× pixels); boardId + nodeId / scale 3 → SCHEMA_INVALID', async () => {
-    const { s, boardId, created } = await c.boardDoc('pool-node', 390, 844, '#FFFFFF', `add(b,{type:'rect',name:'Kotak',width:120,height:80,fills:[{type:'solid',color:'#FF00FF'}]})`);
-    const kotak = created.find((x) => x.name === 'Kotak')!.id;
-    const r = await c.call('/screenshot', { nodeId: kotak }, s);
+    const { s, boardId, created } = await c.boardDoc('pool-node', 390, 844, '#FFFFFF', `add(b,{type:'rect',name:'Box',width:120,height:80,fills:[{type:'solid',color:'#FF00FF'}]})`);
+    const boxId = created.find((x) => x.name === 'Box')!.id;
+    const r = await c.call('/screenshot', { nodeId: boxId }, s);
     expect(r.status, JSON.stringify(r.body.error)).toBe(200);
-    expect(r.body.data).toMatchObject({ boardId, nodeId: kotak, width: 120, height: 80 });
+    expect(r.body.data).toMatchObject({ boardId, nodeId: boxId, width: 120, height: 80 });
     const png = Buffer.from(r.body.data.png, 'base64');
     expect(readPngSize(png)).toEqual({ width: 120, height: 80 });
     expect(pixel(png, 60, 40)).toEqual([255, 0, 255]);
-    const both = await c.call('/screenshot', { boardId, nodeId: kotak }, s);
+    const both = await c.call('/screenshot', { boardId, nodeId: boxId }, s);
     expect(both.status).toBe(400);
     expect(both.body.error!.code).toBe('SCHEMA_INVALID');
     expect((await c.call('/screenshot', { nodeId: 'Zzzzzzzz' }, s)).status).toBe(404);
     // Zoom review (story 2.16): scale 2 = PNG 2× the node bounds pixels; other scales → SCHEMA_INVALID.
-    const z = await c.call('/screenshot', { nodeId: kotak, scale: 2 }, s);
+    const z = await c.call('/screenshot', { nodeId: boxId, scale: 2 }, s);
     expect(z.status, JSON.stringify(z.body.error)).toBe(200);
-    expect(z.body.data).toMatchObject({ boardId, nodeId: kotak, width: 240, height: 160 });
+    expect(z.body.data).toMatchObject({ boardId, nodeId: boxId, width: 240, height: 160 });
     expect(readPngSize(Buffer.from(z.body.data.png, 'base64'))).toEqual({ width: 240, height: 160 });
     const zb = await c.call('/screenshot', { boardId, scale: 2 }, s);
     expect(zb.status, JSON.stringify(zb.body.error)).toBe(200);
     expect(readPngSize(Buffer.from(zb.body.data.png, 'base64'))).toEqual({ width: 780, height: 1688 });
     expect({ width: zb.body.data.width, height: zb.body.data.height }).toEqual({ width: 780, height: 1688 });
-    const s3 = await c.call('/screenshot', { nodeId: kotak, scale: 3 }, s);
+    const s3 = await c.call('/screenshot', { nodeId: boxId, scale: 3 }, s);
     expect(s3.status).toBe(400);
     expect(s3.body.error!.code).toBe('SCHEMA_INVALID');
   }, 60_000);
 
   it('export: scale 1 / 2 (real DPR) / node; scale 3 → 400; missing id → 404; write failure → EXPORT_FAILED', async () => {
     const { s, boardId, created } = await c.boardDoc('pool-export', 390, 844, '#FFFFFF', `add(b,{type:'text',name:'Title',content:'Hello Lakar',size:24})`);
-    const judul = created.find((x) => x.name === 'Title')!.id;
+    const titleId = created.find((x) => x.name === 'Title')!.id;
     const one = await c.call('/export', {}, s);
     expect(one.status, JSON.stringify(one.body.error)).toBe(200);
     const path1 = join(dataDir, 'exports', 'pool-export', `${boardId}-r1@1x.png`);
@@ -432,13 +432,13 @@ describe.skipIf(!browserInstalled)('render pool (AD-18) + story 12 endpoints, re
       }
     }
     expect(mixed).toBeGreaterThan(20);
-    const node = await c.call('/export', { id: judul }, s);
+    const node = await c.call('/export', { id: titleId }, s);
     expect(node.status, JSON.stringify(node.body.error)).toBe(200);
-    const ins = await c.call('/inspect', { id: judul, depth: 0 }, s);
+    const ins = await c.call('/inspect', { id: titleId, depth: 0 }, s);
     const [, , w, h] = ins.body.data.node.bounds as number[];
     expect(Math.abs(node.body.data.width - w!)).toBeLessThanOrEqual(1);
     expect(Math.abs(node.body.data.height - h!)).toBeLessThanOrEqual(1);
-    expect(node.body.data).toMatchObject({ id: judul, name: 'Title', scale: 1 });
+    expect(node.body.data).toMatchObject({ id: titleId, name: 'Title', scale: 1 });
     expect(readdirSync(join(dataDir, 'exports', 'pool-export')).filter((f) => f.endsWith('.tmp'))).toEqual([]);
     const bad = await c.call('/export', { scale: 3 }, s);
     expect(bad.status).toBe(400);
@@ -447,7 +447,7 @@ describe.skipIf(!browserInstalled)('render pool (AD-18) + story 12 endpoints, re
     // exports/<slug> is a file → mkdir fails → EXPORT_FAILED
     const s2 = await c.session();
     await c.call('/docs/open', { slug: 'pool-export-broken' }, s2);
-    await c.call('/execute', { code: `add(null,{type:'board',name:'X',x:0,y:0,width:50,height:50,screen:'app'})`, description: 'board kecil export rusak' }, s2);
+    await c.call('/execute', { code: `add(null,{type:'board',name:'X',x:0,y:0,width:50,height:50,screen:'app'})`, description: 'small board, broken export' }, s2);
     await mkdir(join(dataDir, 'exports'), { recursive: true });
     await writeFile(join(dataDir, 'exports', 'pool-export-broken'), 'not a directory', 'utf8');
     const fail = await c.call('/export', {}, s2);
@@ -462,7 +462,7 @@ describe.skipIf(!browserInstalled)('render pool (AD-18) + story 12 endpoints, re
       { name: 'core', available: true },
       ...['design-process', 'landing', 'mobile', 'webapp', 'layout', 'typography', 'color', 'accessibility', 'ui', 'interface', 'writing', 'review', 'icons', 'api', 'selection', 'break-ui', 'variants', 'export-code', 'motion'].map((name) => ({ name, available: false })),
     ]);
-    expect((await c.call('/skills/read', { name: 'core' }, s)).body.data).toEqual({ name: 'core', content: '# Lakar core\nisi uji' });
+    expect((await c.call('/skills/read', { name: 'core' }, s)).body.data).toEqual({ name: 'core', content: '# Lakar core\ntest content' });
     for (const name of ['landing', 'x']) {
       const r = await c.call('/skills/read', { name }, s);
       expect(r.status).toBe(404);
@@ -480,7 +480,7 @@ describe.skipIf(!browserInstalled)('render pool (AD-18) + story 12 endpoints, re
   });
 });
 
-describe('Chromium hilang', () => {
+describe('missing Chromium', () => {
   it('empty browsersPath → lakard still listens; status ready 0 + lastError; screenshot 503 RENDER_FAILED', async () => {
     const tmp = await mkdtemp(join(tmpdir(), 'lakar-nochrome-'));
     const empty = join(tmp, 'browsers');

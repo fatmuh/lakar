@@ -25,7 +25,7 @@ function docWith(children: Child[]): ResolvedDocument {
 
 const frame = (id: string, layout: string, children: Child[] = [], extra: Record<string, unknown> = {}): Child => ({ type: 'frame', id, name: id, layout, children, ...extra });
 const rect = (id: string, extra: Record<string, unknown> = {}): Child => ({ type: 'rect', id, name: id, width: 20, height: 20, ...extra });
-const text = (id: string, extra: Record<string, unknown> = {}): Child => ({ type: 'text', id, name: id, content: 'Halo', size: 16, ...extra });
+const text = (id: string, extra: Record<string, unknown> = {}): Child => ({ type: 'text', id, name: id, content: 'Hello', size: 16, ...extra });
 const icon = (id: string, lib: 'lucide' | 'simple-icons', extra: Record<string, unknown> = {}): Child => ({ type: 'icon', id, name: id, lib, icon: lib === 'lucide' ? 'house' : 'github', size: 20, ...extra });
 
 const evaluate = (children: Child[], updates: UpdatePatchLike[]) => ignoredStylesForUpdates(docWith(children), updates);

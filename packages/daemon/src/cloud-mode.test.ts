@@ -91,7 +91,7 @@ describe('config cloud mode (env saja)', () => {
   });
 
   it('token < 16 characters or with spaces → Error without printing the token', () => {
-    const short = 'pendek-rahasia';
+    const short = 'short-secret';
     expect(() => loadConfig({ LAKAR_WORKSPACE_TOKEN: short })).toThrow(/too short/);
     const errShort = thrown(() => loadConfig({ LAKAR_HOST: '0.0.0.0', LAKAR_WORKSPACE_TOKEN: short }));
     expect(errShort).toBeInstanceOf(Error);
@@ -423,8 +423,8 @@ describe.skipIf(!chromiumInstalled(browsersPath))('render pool with token (real 
     const ex = await post(
       '/execute',
       {
-        code: "const b=add(null,{type:'board',name:'B',x:0,y:0,width:320,height:200,screen:'mobile',fills:[{type:'solid',color:'#ff0000'}]}); add(b,{type:'text',name:'T',content:'Halo',size:24}); b",
-        description: 'board uji pool bertoken',
+        code: "const b=add(null,{type:'board',name:'B',x:0,y:0,width:320,height:200,screen:'mobile',fills:[{type:'solid',color:'#ff0000'}]}); add(b,{type:'text',name:'T',content:'Hello',size:24}); b",
+        description: 'token pool test board',
       },
       s,
     );

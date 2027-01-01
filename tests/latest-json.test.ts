@@ -83,7 +83,7 @@ describe('make-latest-json.mjs', () => {
   });
 
   it('duplicate sig per platform → fails', () => {
-    const dir = fixture({ ...SIGS, 'Lakar_0.2.1_x64-setup.exe.sig': 'SIG-LAIN' });
+    const dir = fixture({ ...SIGS, 'Lakar_0.2.1_x64-setup.exe.sig': 'SIG-OTHER' });
     const r = run(['--dir', dir, ...ARGS]);
     expect(r.status).toBe(1);
     expect(r.stderr).toContain('windows-x86_64');

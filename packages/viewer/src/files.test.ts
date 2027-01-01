@@ -70,7 +70,7 @@ describe('parseRoute', () => {
   });
   it('Settings hash constants', () => {
     expect(parseRoute(SETTINGS_HASH)).toEqual({ name: 'settings' });
-    expect(parseRoute('#/join?server=wss%3A%2F%2Fsync.lakar.dev&token=tok&name=Rimbun%20Kopi')).toEqual({ name: 'join', server: 'wss://sync.lakar.dev', token: 'tok', title: 'Rimbun Kopi' });
+    expect(parseRoute('#/join?server=wss%3A%2F%2Fsync.lakar.dev&token=tok&name=Shady%20Coffee')).toEqual({ name: 'join', server: 'wss://sync.lakar.dev', token: 'tok', title: 'Shady Coffee' });
     expect(parseRoute('#/join?server=wss%3A%2F%2Fsync.lakar.dev&token=tok&name=%20')).toEqual({ name: 'join', server: 'wss://sync.lakar.dev', token: 'tok' });
     expect(parseRoute(CONNECTIONS_HASH)).toEqual({ name: 'connections' });
     expect(parseRoute(UPDATES_HASH)).toEqual({ name: 'updates' });

@@ -66,7 +66,7 @@ function fakeDaemon() {
           },
           icons: { lucide: '1.74.0', 'simple-icons': '16.38.0' },
           photos: { provider: 'openverse', keyFile: 'absent', imported: 2 },
-          sessions: { count: 1, active: [{ id: 'a1b2c3d4', activeSlug: 'landing-kopi', createdAt: 'x', executes: 3 }] },
+          sessions: { count: 1, active: [{ id: 'a1b2c3d4', activeSlug: 'landing-coffee', createdAt: 'x', executes: 3 }] },
         },
       });
     }
@@ -130,7 +130,7 @@ function fakeDaemon() {
           rev: 5,
           total: 1,
           open: 1,
-          threads: [{ id: 'Ttttttt1', pageId: 'Pppppppp', nodeId: 'Bbbbbbbb', x: 10, y: 20, status: 'open', messages: [{ author: { kind: 'agent', name: 'claude-code' }, text: 'cek padding', at: '2026-11-24T00:00:00Z' }] }],
+          threads: [{ id: 'Ttttttt1', pageId: 'Pppppppp', nodeId: 'Bbbbbbbb', x: 10, y: 20, status: 'open', messages: [{ author: { kind: 'agent', name: 'claude-code' }, text: 'check padding', at: '2026-11-24T00:00:00Z' }] }],
         },
       });
     }
@@ -158,14 +158,14 @@ function fakeDaemon() {
       return send(200, { ok: true, data: { styles: [{ size: 16, count: 3, nodeIds: ['Nnnnnnn1'], totalNodes: 3 }, { size: 15, count: 1, nodeIds: ['Nnnnnnn2'], totalNodes: 1, offScale: true, suggestedSize: 16 }] } });
     }
     if (req.url === '/analyze/clusters') {
-      return send(200, { ok: true, data: { clusters: [{ shape: 'frame<>[text<>|rect<>]', count: 3, example: { nodeId: 'Fffffff1', boardId: 'Bbbbbbbb', name: 'Kartu' }, nodeIds: ['Fffffff1', 'Fffffff2', 'Fffffff3'], totalNodes: 3 }] } });
+      return send(200, { ok: true, data: { clusters: [{ shape: 'frame<>[text<>|rect<>]', count: 3, example: { nodeId: 'Fffffff1', boardId: 'Bbbbbbbb', name: 'Card' }, nodeIds: ['Fffffff1', 'Fffffff2', 'Fffffff3'], totalNodes: 3 }] } });
     }
     if (req.url === '/viewer/documents') {
       return send(200, { ok: true, data: { documents: [{ slug: 'untitled', name: 'untitled', rev: 3, updatedAt: 'x', open: true, focused: true }], focused: 'untitled' } });
     }
     if (req.url === '/execute') {
       if (body.code === 'boom') {
-        return send(422, { ok: false, error: { code: 'EXEC_ERROR', message: 'baris 1:1: error tak tertangkap', hint: 'perbaiki', retryable: false, editId: 'Eeeeeeee' } });
+        return send(422, { ok: false, error: { code: 'EXEC_ERROR', message: 'line 1:1: uncaught error', hint: 'fix it', retryable: false, editId: 'Eeeeeeee' } });
       }
       if (body.code === 'check') {
         return send(200, {
@@ -179,7 +179,7 @@ function fakeDaemon() {
           },
         });
       }
-      if (body.editId === 'Eeeeeeee') return send(200, { ok: true, data: { docId: 'Dddddddd', rev: 2, created: [], value: 1, logs: 'halo' } });
+      if (body.editId === 'Eeeeeeee') return send(200, { ok: true, data: { docId: 'Dddddddd', rev: 2, created: [], value: 1, logs: 'hello' } });
       return send(200, { ok: true, data: { docId: 'Dddddddd', rev: 1, created: [{ id: 'Bbbbbbbb', name: 'Tracer', path: ['Tracer'] }] } });
     }
     if (req.url === '/layout-check') {
@@ -203,14 +203,14 @@ function fakeDaemon() {
       if (body.slug === 'missing') return send(404, { ok: false, error: { code: 'NOT_FOUND', message: 'document missing does not exist', hint: 'use a slug from GET /viewer/docs', retryable: false } });
       return send(200, {
         ok: true,
-        data: { slug: body.slug ?? 'landing-kopi', rev: 4, addresses: ['Ffffffff'], nodes: [{ address: 'Ffffffff', id: 'Ffffffff', type: 'frame', name: 'Hero', boardId: 'Bbbbbbbb', bounds: [0, 0, 390, 200] }] },
+        data: { slug: body.slug ?? 'landing-coffee', rev: 4, addresses: ['Ffffffff'], nodes: [{ address: 'Ffffffff', id: 'Ffffffff', type: 'frame', name: 'Hero', boardId: 'Bbbbbbbb', bounds: [0, 0, 390, 200] }] },
       });
     }
     if (req.url === '/viewer/selection/set') {
       if (body.slug === 'missing' || (body.addresses ?? []).includes('Xxxxxxxx')) {
         return send(404, { ok: false, error: { code: 'NOT_FOUND', message: 'address is not in the document', hint: 'use an id from execute created[]', retryable: false } });
       }
-      return send(200, { ok: true, data: { slug: body.slug ?? 'landing-kopi', rev: 4, addresses: body.addresses ?? [], changed: true } });
+      return send(200, { ok: true, data: { slug: body.slug ?? 'landing-coffee', rev: 4, addresses: body.addresses ?? [], changed: true } });
     }
     if (req.url === '/viewer/export-code') {
       if (body.id === 'Zzzzzzzz') return send(404, { ok: false, error: { code: 'NOT_FOUND', message: 'node Zzzzzzzz is not in document a', hint: 'use an ID', retryable: false } });
@@ -361,9 +361,9 @@ describe('@lakar/mcp', () => {
     expect(OPEN_DOC_DESCRIPTION).toContain('viewerOpen');
     const r = await c.callTool({ name: 'open_doc', arguments: {} });
     expect(JSON.parse((r.content as any[])[0].text)).toMatchObject({ slug: 'untitled', source: 'viewer', target: { boardIds: ['Bbbbbbbb'] } });
-    await c.callTool({ name: 'open_doc', arguments: { name: 'Landing Kopi' } });
+    await c.callTool({ name: 'open_doc', arguments: { name: 'Landing Coffee' } });
     await c.callTool({ name: 'open_doc', arguments: { slug: 'x' } });
-    expect(fake.seen.filter((x) => x.path === '/docs/open').map((x) => x.body)).toEqual([{}, { name: 'Landing Kopi' }, { slug: 'x' }]);
+    expect(fake.seen.filter((x) => x.path === '/docs/open').map((x) => x.body)).toEqual([{}, { name: 'Landing Coffee' }, { slug: 'x' }]);
     const list = await c.callTool({ name: 'list_documents', arguments: {} });
     expect(JSON.parse((list.content as any[])[0].text)).toMatchObject({ focused: 'untitled', documents: [{ slug: 'untitled', open: true, focused: true }] });
     expect(fake.seen.find((x) => x.path === '/viewer/documents')!.body).toEqual({});
@@ -417,9 +417,9 @@ describe('@lakar/mcp', () => {
     await c.callTool({ name: 'list_comments', arguments: { status: 'open', pageId: 'Pppppppp', kind: 'agent' } });
     expect(fake.seen.findLast((s) => s.path === '/comments')!.body).toEqual({ status: 'open', pageId: 'Pppppppp', kind: 'agent' });
 
-    const pinned = await c.callTool({ name: 'add_comment', arguments: { text: 'cek padding', nodeId: 'Bbbbbbbb' } });
+    const pinned = await c.callTool({ name: 'add_comment', arguments: { text: 'check padding', nodeId: 'Bbbbbbbb' } });
     expect(JSON.parse((pinned.content as any)[0].text).thread.nodeId).toBe('Bbbbbbbb');
-    expect(fake.seen.findLast((s) => s.path === '/comments/create')!.body).toEqual({ text: 'cek padding', nodeId: 'Bbbbbbbb' });
+    expect(fake.seen.findLast((s) => s.path === '/comments/create')!.body).toEqual({ text: 'check padding', nodeId: 'Bbbbbbbb' });
     // Free point: x,y (+pageId) are forwarded.
     await c.callTool({ name: 'add_comment', arguments: { text: 'this area', x: 10, y: 20, pageId: 'Pppppppp' } });
     expect(fake.seen.findLast((s) => s.path === '/comments/create')!.body).toEqual({ text: 'this area', x: 10, y: 20, pageId: 'Pppppppp' });
@@ -491,7 +491,7 @@ describe('@lakar/mcp', () => {
     const r = await c.callTool({ name: 'get_selection', arguments: {} });
     expect(r.isError).toBeFalsy();
     const data = JSON.parse((r.content as any[])[0].text);
-    expect(data).toMatchObject({ slug: 'landing-kopi', rev: 4, addresses: ['Ffffffff'], nodes: [{ id: 'Ffffffff', type: 'frame', name: 'Hero', bounds: [0, 0, 390, 200] }] });
+    expect(data).toMatchObject({ slug: 'landing-coffee', rev: 4, addresses: ['Ffffffff'], nodes: [{ id: 'Ffffffff', type: 'frame', name: 'Hero', bounds: [0, 0, 390, 200] }] });
     const call = fake.seen.find((s) => s.path === '/viewer/selection')!;
     expect(call.body).toEqual({});
     expect(call.session).toMatch(/^s\d+$/);
@@ -511,7 +511,7 @@ describe('@lakar/mcp', () => {
     const r = await c.callTool({ name: 'set_selection', arguments: { addresses: ['Ffffffff', 'Bbbbbbbb'] } });
     expect(r.isError).toBeFalsy();
     const data = JSON.parse((r.content as any[])[0].text);
-    expect(data).toMatchObject({ slug: 'landing-kopi', rev: 4, addresses: ['Ffffffff', 'Bbbbbbbb'], changed: true });
+    expect(data).toMatchObject({ slug: 'landing-coffee', rev: 4, addresses: ['Ffffffff', 'Bbbbbbbb'], changed: true });
     const call = fake.seen.find((s) => s.path === '/viewer/selection/set')!;
     expect(call.body).toEqual({ addresses: ['Ffffffff', 'Bbbbbbbb'] });
     expect(call.session).toMatch(/^s\d+$/);
@@ -751,7 +751,7 @@ describe('@lakar/mcp', () => {
       'font: 2 families, missing: -',
       'icons: lucide 1.74.0, simple-icons 16.38.0',
       'photos: openverse (file key absent), imported 2',
-      'sessions: 1 (a1b2c3d4 landing-kopi, 3 execute)',
+      'sessions: 1 (a1b2c3d4 landing-coffee, 3 execute)',
     ]);
     expect(fake.seen.map((x) => x.path)).toEqual(['/status']);
   });
@@ -775,7 +775,7 @@ describe('@lakar/mcp', () => {
     fake.setVersionMode(mode);
     try {
       const c = await connect(url);
-      for (const [name, args] of [['open_doc', { slug: 'x' }], ['list_boards', {}], ['execute', { code: '1', description: 'uji versi beda mcp' }]] as const) {
+      for (const [name, args] of [['open_doc', { slug: 'x' }], ['list_boards', {}], ['execute', { code: '1', description: 'test mcp version mismatch' }]] as const) {
         const r = await c.callTool({ name, arguments: args });
         expect(r.isError, name).toBe(true);
         expect((r.content as any)[0].text).toMatch(/^VERSION_MISMATCH: version mismatch/);
@@ -900,7 +900,7 @@ describe('@lakar/mcp', () => {
 
   it('execute with check → JSON of the other fields + summary + at most 20 finding lines + a remainder line', async () => {
     const c = await connect(url);
-    const r = await c.callTool({ name: 'execute', arguments: { code: 'check', description: 'uji baris temuan check' } });
+    const r = await c.callTool({ name: 'execute', arguments: { code: 'check', description: 'test the check finding lines' } });
     expect(r.isError).toBeFalsy();
     const lines = ((r.content as any)[0].text as string).split('\n');
     expect(JSON.parse(lines[0]!)).toEqual({ docId: 'Dddddddd', rev: 4, created: [], bounds: { Bbbbbbbb: [0, 0, 390, 844] } });
@@ -1014,7 +1014,7 @@ describe('@lakar/mcp', () => {
     const c = await connect(url);
     const e = await c.callTool({ name: 'execute', arguments: { code: 'boom' } });
     expect(e.isError).toBe(true);
-    expect((e.content as any)[0].text).toMatch(/^EXEC_ERROR: .*\nhint: perbaiki\neditId: Eeeeeeee$/);
+    expect((e.content as any)[0].text).toMatch(/^EXEC_ERROR: .*\nhint: fix it\neditId: Eeeeeeee$/);
     const s = await c.callTool({ name: 'screenshot', arguments: { boardId: 'ZZZZZZZZ' } });
     expect(s.isError).toBe(true);
     expect((s.content as any)[0].text).toMatch(/^NOT_FOUND/);
@@ -1026,7 +1026,7 @@ describe('@lakar/mcp', () => {
     const edits = [{ find: 'boom', replace: '1' }];
     const r = await c.callTool({ name: 'execute', arguments: { editId: 'Eeeeeeee', edits } });
     expect(r.isError).toBeFalsy();
-    expect(JSON.parse(((r.content as any)[0].text as string).split('\n')[0]!)).toMatchObject({ rev: 2, value: 1, logs: 'halo' });
+    expect(JSON.parse(((r.content as any)[0].text as string).split('\n')[0]!)).toMatchObject({ rev: 2, value: 1, logs: 'hello' });
     expect(fake.seen.find((x) => x.path === '/execute')!.body).toEqual({ editId: 'Eeeeeeee', edits });
     const { tools } = await c.listTools();
     const exec = tools.find((t) => t.name === 'execute')!;
@@ -1108,14 +1108,14 @@ const browserInstalled = chromiumInstalled(browsersPath);
 
 const FIXTURE = `
   const b = add(null, {type:'board', name:'Home · mobile', x:0, y:0, width:390, height:800, screen:'mobile'});
-  add(b, {type:'text', name:'Sapaan', content:'Halo 👋', size:16, lineHeight:24});
+  add(b, {type:'text', name:'Greeting', content:'Hello 👋', size:16, lineHeight:24});
   add(b, {type:'text', name:'Rating', content:'★★★★★', size:16, lineHeight:24});
-  add(b, {type:'text', name:'Caption', content:'Catatan kecil', size:11});
-  add(b, {type:'text', name:'Hak cipta', content:'© 2026 Kopi', size:12, lineHeight:16});
-  const k = add(b, {type:'frame', name:'Kartu', width:200, height:40, clip:true});
-  add(k, {type:'rect', name:'Lebar', width:260, height:20, fills:[{type:'solid', color:'#DDDDDD'}]});
+  add(b, {type:'text', name:'Caption', content:'Small note', size:11});
+  add(b, {type:'text', name:'Copyright', content:'© 2026 Coffee', size:12, lineHeight:16});
+  const k = add(b, {type:'frame', name:'Card', width:200, height:40, clip:true});
+  add(k, {type:'rect', name:'Wide', width:260, height:20, fills:[{type:'solid', color:'#DDDDDD'}]});
   const c = add(b, {type:'frame', name:'Konten', layout:'column', width:390});
-  add(c, {type:'rect', name:'Isi', width:390, height:640, fills:[{type:'solid', color:'#F0F0F0'}]});
+  add(c, {type:'rect', name:'Fill', width:390, height:640, fills:[{type:'solid', color:'#F0F0F0'}]});
   add(b, {type:'frame', name:'Overlay / Tab bar', position:'absolute', x:0, y:736, width:390, height:64});`;
 
 describe.skipIf(!browserInstalled)('layout_check with real lakard responses', () => {
@@ -1190,7 +1190,7 @@ describe.skipIf(!browserInstalled)('layout_check with real lakard responses', ()
     expect(lines.slice(1, 7)).toEqual(eLines.slice(2, -1));
     expect(eLines.some((l) => l.startsWith('info · '))).toBe(false);
     expect(lines[7]).toMatch(/^info · LC-22 · Home · mobile \([A-Za-z0-9]{8}\) · Crop 0, Overlay 1, Scroll 0, Ekstra 0 · mention in the artifact conventions:/);
-    expect(lines[1]).toMatch(/^error·gate · LC-01a · Sapaan \([A-Za-z0-9]{8}\) · emoji "👋" U\+1F44B in "Halo 👋" · remove the emoji; use an icon node for icons \(icon_search\)$/);
+    expect(lines[1]).toMatch(/^error·gate · LC-01a · Greeting \([A-Za-z0-9]{8}\) · emoji "👋" U\+1F44B in "Hello 👋" · remove the emoji; use an icon node for icons \(icon_search\)$/);
     expect(lines[6]).toMatch(/^warning · LC-12 · Home · mobile \([A-Za-z0-9]{8}\) · size 390×800 · width 390, height ≥ 844 \(longer content: one long board\)$/);
     expect(text).not.toMatch(/golden|juri|rubrik|Lampiran B|skor|pen\.dev|benchmark/i);
     testLog(`[mcp] layout_check:\n${text}`);

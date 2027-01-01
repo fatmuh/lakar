@@ -417,13 +417,13 @@ describe('override carry when the variant changes', () => {
     tx.setComponent(c, { props: [], slots: [] });
     const make = (name: string, toneValue: 'solid' | 'ghost') => {
       const m = tx.add(home, { type: 'frame', name, layout: 'column', fills: [{ type: 'solid', color: '#FFFFFF' }] });
-      const title = tx.add(m, { type: 'text', name: 'Label', content: `${toneValue} utama`, size: 14 });
-      const second = tx.add(m, { type: 'text', name: 'Label', content: `${toneValue} kedua`, size: 12 });
+      const title = tx.add(m, { type: 'text', name: 'Label', content: `${toneValue} primary`, size: 14 });
+      const second = tx.add(m, { type: 'text', name: 'Label', content: `${toneValue} second`, size: 12 });
       const row = tx.add(m, { type: 'frame', name: 'Row', layout: 'row' });
       const caption = tx.add(row, { type: 'text', name: 'Label', content: `${toneValue} caption`, size: 10 });
       const part = tx.add(m, { type: 'instance', name: 'Part', componentId: c });
       const body = tx.add(m, { type: 'frame', name: 'Body', layout: 'column' });
-      const label = { name: 'label', type: 'text', default: `${toneValue} utama`, binds: [{ nodeId: title, prop: 'content' }] };
+      const label = { name: 'label', type: 'text', default: `${toneValue} primary`, binds: [{ nodeId: title, prop: 'content' }] };
       tx.setComponent(m, { props: [tone, label], slots: [{ name: 'body', nodeId: body }] });
       tx.update(m, { variantOf: { set: 'button', props: { tone: toneValue } } });
       return { m, title, second, row, caption, part, body };

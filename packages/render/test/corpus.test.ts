@@ -1,11 +1,11 @@
-// Tes render korpus dokumen (spine model-dokumen AD-3): setiap akar halaman (board dan node bebas v20) di setiap fixture `tests/fixtures/docs/v<n>`
-// dirender di Chromium setelah migrasi + resolveDocument (ekspansi instance + token), dan wajib `ok: true`. Tanpa golden piksel.
+// Document corpus render test (spine model-dokumen AD-3): every page root (board and v20 free node) of every `tests/fixtures/docs/v<n>` fixture
+// is rendered in Chromium after migration + resolveDocument (instance expansion + tokens) and must return `ok: true`. No pixel goldens.
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { resolveDocument, type ResolvedBoardNode, type ResolvedFrameNode } from '@lakar/schema';
 import { vectorToSvg } from '../src/svg.js';
-// Tes boleh memakai core lewat path relatif (manifest render TIDAK bergantung pada @lakar/core).
+// Tests may use core through a relative path (the render manifest does NOT depend on @lakar/core).
 import { parseDocument } from '../../core/src/index.js';
 import { pageRootsOf, DOC_CORPUS_ASSETS_DIR, loadDocCorpus } from '../../../tests/support/doc-corpus.ts';
 import { addAsset, browserInstalled, comparePngs, currentPage, interFaces, render, start, stop } from './harness.js';
@@ -25,14 +25,14 @@ describe.skipIf(!browserInstalled)('document corpus: render every page root', ()
     for (const f of readdirSync(DOC_CORPUS_ASSETS_DIR).filter((n) => n.endsWith('.png'))) {
       const id = addAsset(readFileSync(join(DOC_CORPUS_ASSETS_DIR, f)));
       // Asset file name = sha256 of its content; fixtures refer to it by assetId.
-      expect(`${id}.png`, `aset korpus ${f}`).toBe(f);
+      expect(`${id}.png`, `corpus asset ${f}`).toBe(f);
     }
   }, 60_000);
   afterAll(stop);
 
   it('the corpus has boards to render', () => {
     expect(cases.length).toBeGreaterThan(0);
-    expect(cases.some((c) => c.label.includes('v20/free-nodes') && c.label.includes('FreeCard')), 'node bebas v20 ikut korpus render').toBe(true);
+    expect(cases.some((c) => c.label.includes('v20/free-nodes') && c.label.includes('FreeCard')), 'the v20 free node is part of the render corpus').toBe(true);
   });
 
   it.each(cases.map((c): [string, (typeof cases)[number]] => [c.label, c]))('%s', async (label, c) => {

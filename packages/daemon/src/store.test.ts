@@ -20,7 +20,7 @@ afterAll(async () => {
   await rm(root, { recursive: true, force: true });
 });
 
-const entry = (rev: number): HistoryEntry => ({ rev, sessionId: 's', description: `rev ${rev} uji`, opsSummary: 'add×1', at: '2026-11-18T00:00:00.000Z' });
+const entry = (rev: number): HistoryEntry => ({ rev, sessionId: 's', description: `rev ${rev} test`, opsSummary: 'add×1', at: '2026-11-18T00:00:00.000Z' });
 const withRev = (doc: LakarDocument, rev: number): LakarDocument => ({ ...doc, rev });
 const tmpFiles = (dir: string) => readdirSync(dir).filter((f) => f.endsWith('.tmp'));
 
@@ -216,7 +216,7 @@ describe('DocStore', () => {
       for (;;) {
         const rev = doc.rev + 1;
         doc = { ...doc, rev };
-        await store.commit('d', doc, { rev, sessionId: 'k', description: 'commit uji kill ' + rev, opsSummary: 'update×1', at: new Date().toISOString() });
+        await store.commit('d', doc, { rev, sessionId: 'k', description: 'commit test kill ' + rev, opsSummary: 'update×1', at: new Date().toISOString() });
         process.stdout.write(rev + '\\n');
       }`;
     let lastRev = 0;

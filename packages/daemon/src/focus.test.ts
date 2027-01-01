@@ -351,8 +351,8 @@ describe('umur fokus = stream jendela', () => {
       expect(t.openTabs().at(-1)).toEqual({ slug: 'two' });
       // A null report from an origin without a stream (window already closed) is not used either.
       await t.report(null, 'winZ');
-      await t.open(await t.session(), { name: 'Tiga' });
-      expect(t.openTabs().at(-1)).toEqual({ slug: 'tiga' });
+      await t.open(await t.session(), { name: 'Three' });
+      expect(t.openTabs().at(-1)).toEqual({ slug: 'three' });
       closeA();
     } finally {
       await t.app.close();

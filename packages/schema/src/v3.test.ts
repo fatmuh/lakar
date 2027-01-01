@@ -115,7 +115,7 @@ describe('schema v3: modes', () => {
     ['empty tokenModes', { tokenModes: [] }, [board('Bbbbbbb1')]],
     ['tokenModes duplikat', { tokenModes: ['light', 'light'] }, [board('Bbbbbbb1')]],
     ['invalid mode name', { tokenModes: ['Light', 'dark'] }, [board('Bbbbbbb1')]],
-    ['nama mode > 32 karakter', { tokenModes: ['a'.repeat(33), 'dark'] }, [board('Bbbbbbb1')]],
+    ['mode name > 32 characters', { tokenModes: ['a'.repeat(33), 'dark'] }, [board('Bbbbbbb1')]],
     ['modes token tak terdaftar', { tokenModes: ['light', 'sepia'] }, [board('Bbbbbbb1')]],
     ['themeMode tak terdaftar', modes, [board('Bbbbbbb1', { themeMode: 'sepia' })]],
     ['modes without tokenModes', {}, [board('Bbbbbbb1')]],
@@ -155,7 +155,7 @@ describe('slot table', () => {
     ['text', ['weight'], ['fontWeight'], 'fontWeight'],
     ['text', ['lineHeight'], ['lineHeight'], 'lineHeight'],
     ['text', ['letterSpacing'], ['letterSpacing'], 'letterSpacing'],
-  ])('%s %j → %j (utama %s)', (nodeType, path, accepts, primary) => {
+  ])('%s %j → %j (primary %s)', (nodeType, path, accepts, primary) => {
     expect(tokenSlot(nodeType, path)).toMatchObject({ accepts, primary });
   });
 

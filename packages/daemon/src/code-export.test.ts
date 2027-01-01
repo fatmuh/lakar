@@ -207,7 +207,7 @@ describe('POST /viewer/export-svg (export_svg)', () => {
     const ops = await t.inject(`/viewer/docs/${t.slug}/ops`, {
       ops: [
         { op: 'add', parentId: t.board, node: { type: 'path', name: 'V', position: 'absolute', x: 0, y: 0, width: 24, height: 24, d: 'M0 0h24v24z', viewBox: [0, 0, 24, 24], fills: [{ type: 'solid', color: '#000000' }] }, ref: 'v' },
-        { op: 'add', parentId: t.board, node: { type: 'text', name: 'T', content: 'halo', size: 16 }, ref: 'tx' },
+        { op: 'add', parentId: t.board, node: { type: 'text', name: 'T', content: 'hello', size: 16 }, ref: 'tx' },
       ],
     });
     expect(ops.statusCode, ops.body).toBe(200);

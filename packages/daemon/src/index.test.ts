@@ -118,12 +118,12 @@ describe('@lakar/daemon', () => {
   it('an existing document is read from its file; broken file → SCHEMA_INVALID', async () => {
     const { mkdir } = await import('node:fs/promises');
     await mkdir(join(dataDir, 'docs'), { recursive: true });
-    await writeFile(join(dataDir, 'docs', 'rusak.lakar.json'), '{"schemaVersion":1,', 'utf8');
-    const r = await call('/docs/open', { slug: 'rusak' }, await newSession());
+    await writeFile(join(dataDir, 'docs', 'broken.lakar.json'), '{"schemaVersion":1,', 'utf8');
+    const r = await call('/docs/open', { slug: 'broken' }, await newSession());
     expect(r.body.ok).toBe(false);
     expect(r.body.error!.code).toBe('SCHEMA_INVALID');
-    await writeFile(join(dataDir, 'docs', 'rusak2.lakar.json'), '{"schemaVersion":1}', 'utf8');
-    expect((await call('/docs/open', { slug: 'rusak2' }, await newSession())).body.error!.code).toBe('SCHEMA_INVALID');
+    await writeFile(join(dataDir, 'docs', 'broken2.lakar.json'), '{"schemaVersion":1}', 'utf8');
+    expect((await call('/docs/open', { slug: 'broken2' }, await newSession())).body.error!.code).toBe('SCHEMA_INVALID');
   });
 
   it('newer schemaVersion file → VERSION_MISMATCH + update hint, not "broken"', async () => {
@@ -134,7 +134,7 @@ describe('@lakar/daemon', () => {
     expect(r.body.ok).toBe(false);
     expect(r.body.error!.code).toBe('VERSION_MISMATCH');
     expect(r.body.error!.hint).toMatch(/update Lakar/);
-    expect(r.body.error!.message).not.toMatch(/rusak/);
+    expect(r.body.error!.message).not.toMatch(/broken/);
   });
 
     it.each(['../x', 'A B', ''])('invalid slug %j → SCHEMA_INVALID + pattern hint', async (slug) => {
@@ -705,14 +705,14 @@ describe.skipIf(!browserInstalled)('check G0 (AD-8): execute + /layout-check', (
   const file = () => join(dataDir, 'docs', `${slug}.lakar.json`);
   const FIXTURE = `
     const b = add(null, {type:'board', name:'Home · mobile', x:0, y:0, width:390, height:800, screen:'mobile'});
-    add(b, {type:'text', name:'Sapaan', content:'Halo 👋', size:16, lineHeight:24});
+    add(b, {type:'text', name:'Greeting', content:'Hello 👋', size:16, lineHeight:24});
     add(b, {type:'text', name:'Rating', content:'★★★★★', size:16, lineHeight:24});
-    add(b, {type:'text', name:'Caption', content:'Catatan kecil', size:11});
-    add(b, {type:'text', name:'Hak cipta', content:'© 2026 Kopi', size:12, lineHeight:16});
-    const k = add(b, {type:'frame', name:'Kartu', width:200, height:40, clip:true});
-    add(k, {type:'rect', name:'Lebar', width:260, height:20, fills:[{type:'solid', color:'#DDDDDD'}]});
-    const c = add(b, {type:'frame', name:'Konten', layout:'column', width:390});
-    add(c, {type:'rect', name:'Isi', width:390, height:640, fills:[{type:'solid', color:'#F0F0F0'}]});
+    add(b, {type:'text', name:'Caption', content:'Small note', size:11});
+    add(b, {type:'text', name:'Copyright', content:'© 2026 Coffee', size:12, lineHeight:16});
+    const k = add(b, {type:'frame', name:'Card', width:200, height:40, clip:true});
+    add(k, {type:'rect', name:'Wide', width:260, height:20, fills:[{type:'solid', color:'#DDDDDD'}]});
+    const c = add(b, {type:'frame', name:'Content', layout:'column', width:390});
+    add(c, {type:'rect', name:'Fill', width:390, height:640, fills:[{type:'solid', color:'#F0F0F0'}]});
     add(b, {type:'frame', name:'Overlay / Tab bar', position:'absolute', x:0, y:736, width:390, height:64, fills:[{type:'solid', color:'#FFFFFF'}]});
     b`;
   const SIX = ['LC-01a', 'LC-01b', 'LC-05', 'LC-02a', 'LC-20', 'LC-12'];
@@ -731,11 +731,11 @@ describe.skipIf(!browserInstalled)('check G0 (AD-8): execute + /layout-check', (
     const { check } = r.body.data;
     expect(check.boards).toEqual([boardId]);
     expect(check.findings.map((f: { rule: string }) => f.rule)).toEqual(SIX);
-    expect(check.findings.map((f: { nodeName: string }) => f.nodeName)).toEqual(['Sapaan', 'Rating', 'Caption', 'Lebar', 'Konten', 'Home · mobile']);
+    expect(check.findings.map((f: { nodeName: string }) => f.nodeName)).toEqual(['Greeting', 'Rating', 'Caption', 'Wide', 'Content', 'Home · mobile']);
     expect(check.summary).toEqual({ error: 5, warning: 1, gate: 5, info: 0 });
-    expect(check.findings.some((f: { nodeId: string }) => f.nodeId === byName['Hak cipta'])).toBe(false);
-    expect(check.findings[0]).toMatchObject({ level: 'error', rule: 'LC-01a', nodeId: byName.Sapaan, detail: 'emoji "👋" U+1F44B in "Halo 👋"' });
-    expect(check.findings[3].detail).toMatch(/^sticks out of clip Kartu/);
+    expect(check.findings.some((f: { nodeId: string }) => f.nodeId === byName['Copyright'])).toBe(false);
+    expect(check.findings[0]).toMatchObject({ level: 'error', rule: 'LC-01a', nodeId: byName.Greeting, detail: 'emoji "👋" U+1F44B in "Hello 👋"' });
+    expect(check.findings[3].detail).toMatch(/^sticks out of clip Card/);
     expect(check.findings[5]).toMatchObject({ level: 'warning', detail: 'size 390×800', expected: 'width 390, height ≥ 844 (longer content: one long board)' });
     // bounds: board + new nodes, rounded, relative to the board
     expect(r.body.data.bounds[boardId]).toEqual([0, 0, 390, 800]);
@@ -871,26 +871,26 @@ describe.skipIf(!browserInstalled)('check G0 (AD-8): execute + /layout-check', (
     const ro = await call('/execute', { code: `get('${r.body.data.value}').name`, description: 'read the board name only' }, s);
     expect(ro.body.data).toEqual({ docId: r.body.data.docId, rev: r.body.data.rev, created: [], target: expect.objectContaining({ boardIds: expect.any(Array) }), value: 'Clean' });
     // update one node → bounds include the board + the changed node
-    const judul = r.body.data.created[1].id;
-    const u = await call('/execute', { code: `update('${judul}', {size: 28, lineHeight: 36})`, description: 'enlarge the clean board title' }, s);
-    expect(Object.keys(u.body.data.bounds)).toEqual([r.body.data.value, judul]);
+    const titleId = r.body.data.created[1].id;
+    const u = await call('/execute', { code: `update('${titleId}', {size: 28, lineHeight: 36})`, description: 'enlarge the clean board title' }, s);
+    expect(Object.keys(u.body.data.bounds)).toEqual([r.body.data.value, titleId]);
   }, 60_000);
 
   // spec-board-hug-height: a hug board's height = its content, measured at render; paths without rendering use the last size.
   it("board height:'hug': bounds/screenshot/list_boards = content height; grows per section; measuredHeight and place use it", async () => {
     const sid = await newSession();
     await call('/docs/open', { slug: 'check-hug' }, sid);
-    const seksi = (name: string, h: number) => `add(b, {type:'frame', name:'${name}', layout:'column', width:'fill', height:${h}, fills:[{type:'solid', color:'#EEEEEE'}]})`;
+    const section = (name: string, h: number) => `add(b, {type:'frame', name:'${name}', layout:'column', width:'fill', height:${h}, fills:[{type:'solid', color:'#EEEEEE'}]})`;
     const r1 = await call(
       '/execute',
-      { code: `const b = add(null, {type:'board', name:'Landing', x:0, y:0, width:1440, height:'hug', screen:'landing'}); keep.b = b; ${seksi('Navbar', 72)}; ${seksi('Section / Hero', 828)}; b`, description: 'hug landing: navbar and hero' },
+      { code: `const b = add(null, {type:'board', name:'Landing', x:0, y:0, width:1440, height:'hug', screen:'landing'}); keep.b = b; ${section('Navbar', 72)}; ${section('Section / Hero', 828)}; b`, description: 'hug landing: navbar and hero' },
       sid,
     );
     expect(r1.status, JSON.stringify(r1.body.error)).toBe(200);
     const b = r1.body.data.value as string;
     expect(r1.body.data.bounds[b]).toEqual([0, 0, 1440, 900]);
     // Second section: the board grows without a height number; LC-12 does not judge the exact height of a hug board.
-    const r2 = await call('/execute', { code: `const b = keep.b; ${seksi('Section / Features', 600)}; get(b).measuredHeight`, description: 'hug landing: features section' }, sid);
+    const r2 = await call('/execute', { code: `const b = keep.b; ${section('Section / Features', 600)}; get(b).measuredHeight`, description: 'hug landing: features section' }, sid);
     expect(r2.status, JSON.stringify(r2.body.error)).toBe(200);
     expect(r2.body.data.value).toBe(900); // last rendered size before this snippet
     expect(r2.body.data.bounds[b]).toEqual([0, 0, 1440, 1500]);
@@ -947,19 +947,19 @@ describe.skipIf(!browserInstalled)('check G0 (AD-8): execute + /layout-check', (
       [b, b2]`;
     const r = await call('/execute', { code, description: 'start and end scroll of feed' }, sid);
     expect(r.status, JSON.stringify(r.body.error)).toBe(200);
-    const [awal, akhir] = r.body.data.value as string[];
-    expect(r.body.data.check.boards).toEqual([awal, akhir]);
-    // Start: Kartu 4 (y 664–814) is cut by the tab bar at y 780; end: the container is reported, cards inside it no longer are.
+    const [startId, endId] = r.body.data.value as string[];
+    expect(r.body.data.check.boards).toEqual([startId, endId]);
+    // Start: Card 4 (y 664–814) is cut by the tab bar at y 780; end: the container is reported, cards inside it no longer are.
     expect(r.body.data.check.findings.map((f: { rule: string; nodeName: string }) => [f.rule, f.nodeName])).toEqual([
       ['LC-20', 'Card 4'],
       ['LC-20', 'Scroll / Feed'],
       // The two-board (scrollY) pattern is now outdated: LC-12 warning on the end board.
       ['LC-12', 'Feed end'],
     ]);
-    const lc = await call('/layout-check', { boardId: akhir }, sid);
+    const lc = await call('/layout-check', { boardId: endId }, sid);
     // layout_check adds LC-22 info (Scroll / + Overlay /) after the warnings.
     expect(lc.body.data.findings.map((f: { rule: string }) => f.rule)).toEqual(['LC-20', 'LC-12', 'LC-22']);
-    const f0 = (await call('/layout-check', { boardId: awal }, sid)).body.data.findings;
+    const f0 = (await call('/layout-check', { boardId: startId }, sid)).body.data.findings;
     expect(f0.map((f: { nodeName: string }) => f.nodeName)).toEqual(['Card 4', 'Feed start']);
     expect(f0[1]).toMatchObject({ level: 'info', rule: 'LC-22', detail: 'Crop 0, Overlay 1, Scroll 1, Ekstra 0' });
     expect(f0[0].detail).toMatch(/^card cut by the bottom zone: visible y 664–780, covered by "Overlay \/ Tab bar" \(\w+\) from y 780$/);
@@ -1230,7 +1230,7 @@ describe('local fonts (registry + FONT_MISSING)', () => {
   });
 
   it.skipIf(!browserInstalled)('unregistered family → execute 422 FONT_MISSING (hint includes Inter); fixing via edits commits right away + screenshot 200', async () => {
-    const e = await expectFontMissing(`add(b,{type:'text',name:'T',content:'Halo',size:16,family:'Roboto'})`, 'Roboto');
+    const e = await expectFontMissing(`add(b,{type:'text',name:'T',content:'Hello',size:16,family:'Roboto'})`, 'Roboto');
     expect(e.message).toContain('Roboto');
     expect(e.hint).toContain('Inter');
     const fixed = await call('/execute', { editId: e.editId, edits: [{ find: "family:'Roboto'", replace: 'weight:700' }] }, s);
@@ -1264,7 +1264,7 @@ describe('local fonts (registry + FONT_MISSING)', () => {
     const fonts = {
       families: () => real.families(),
       resolveFaces: (reqs: Parameters<FontRegistry['resolveFaces']>[0]) =>
-        real.resolveFaces(reqs).map((f) => (broken ? { ...f, url: `${f.url}.hilang` } : f)),
+        real.resolveFaces(reqs).map((f) => (broken ? { ...f, url: `${f.url}.missing` } : f)),
     } as unknown as FontRegistry;
     const renderer = new ChromiumRenderer({ browsersPath, pageUrl: () => `${d.url}/render/page`, timeoutMs: 15000, fonts, icons: IconCatalog.load() });
     try {
@@ -1491,7 +1491,7 @@ describe('video export (spec-video-export)', () => {
     s = await newSession();
     await call('/docs/open', { slug: 'video-export' }, s);
     const r = await call('/execute', {
-      code: `const b=add(null,{type:'board',name:'Video',x:0,y:0,width:121,height:81,screen:'app',fills:[{type:'solid',color:'#FFFFFF'}]}); add(b,{type:'rect',name:'Kotak',x:10,y:10,width:40,height:30,position:'absolute',fills:[{type:'solid',color:'#FF0000'}]}); b`,
+      code: `const b=add(null,{type:'board',name:'Video',x:0,y:0,width:121,height:81,screen:'app',fills:[{type:'solid',color:'#FFFFFF'}]}); add(b,{type:'rect',name:'Box',x:10,y:10,width:40,height:30,position:'absolute',fills:[{type:'solid',color:'#FF0000'}]}); b`,
     }, s);
     expect(r.status, JSON.stringify(r.body.error)).toBe(200);
     boardId = r.body.data.created[0].id;

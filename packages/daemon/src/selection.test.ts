@@ -188,7 +188,7 @@ describe('route seleksi', () => {
   it('get_selection: active document, summary + rounded bounds, missing, unmeasured, explicit slug, latest fallback, NO_ACTIVE_DOC', async () => {
     const t = await setup();
     try {
-      const a = await t.create('Sel Tiga');
+      const a = await t.create('Cell Three');
       const frame = await t.addFrame(a.slug, a.board);
       const b = await t.create('Sel Empat');
       const sid = await t.session();

@@ -12,7 +12,7 @@ const ctx = (over: Partial<Parameters<typeof scopeCss>[1]> = {}) => ({ root: 'x-
 const css = (text: string, over = {}) => scopeCss(text, ctx(over)).css;
 
 it('component name', () => {
-  expect(['Hero prototype', 'Prototype', '', '3D scene', 'kopi-senja / beranda'].map(prototypeComponentName)).toEqual(['Hero', 'Prototype', 'Prototype', 'Prototype3DScene', 'KopiSenjaBeranda']);
+  expect(['Hero prototype', 'Prototype', '', '3D scene', 'coffee-dusk / home'].map(prototypeComponentName)).toEqual(['Hero', 'Prototype', 'Prototype', 'Prototype3DScene', 'CoffeeDuskHome']);
 });
 
 describe('CSS scoped to the root', () => {

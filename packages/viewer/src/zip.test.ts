@@ -42,8 +42,8 @@ describe('zipFiles', () => {
 
   it('contents, order, UTF-8 names, folders and dates read back', () => {
     const files = [
-      { path: 'Halaman.tsx', contents: 'export function Halaman() {}\n' },
-      { path: 'components/Kartu.tsx', contents: '// Kartu “é”\n' },
+      { path: 'Page.tsx', contents: 'export function Page() {}\n' },
+      { path: 'components/Card.tsx', contents: '// Card “é”\n' },
       { path: 'tokens.css', contents: '' },
     ];
     const zip = zipFiles(files);

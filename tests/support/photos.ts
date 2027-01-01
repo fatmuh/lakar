@@ -263,7 +263,7 @@ export async function startFakeProviders(): Promise<FakeProviders> {
       if (mode.wikimedia === 'hang') return;
       // A small delay so parallel requests (if any) really overlap.
       setTimeout(() => {
-        if (typeof mode.wikimedia === 'number') return json(res, mode.wikimedia, { error: 'palsu' });
+        if (typeof mode.wikimedia === 'number') return json(res, mode.wikimedia, { error: 'fake' });
         if (mode.wikimedia === 'maxlag') {
           res.writeHead(200, { 'content-type': 'application/json', 'retry-after': '5' });
           return res.end(JSON.stringify({ error: { code: 'maxlag', info: 'Waiting for a database server: 6 seconds lagged.' } }));
@@ -278,13 +278,13 @@ export async function startFakeProviders(): Promise<FakeProviders> {
           if (mode.wikimedia === 'empty') return json(res, 200, { batchcomplete: true });
           return json(res, 200, { batchcomplete: true, query: { pages: WIKI_PAGES } });
         }
-        return json(res, 200, { error: { code: 'badvalue', info: 'palsu' } });
+        return json(res, 200, { error: { code: 'badvalue', info: 'fake' } });
       }, 25);
       return;
     }
     if (host === 'api.unsplash.com') {
       if (mode.unsplash === 'hang') return;
-      if (typeof mode.unsplash === 'number') return json(res, mode.unsplash, { errors: ['palsu'] });
+      if (typeof mode.unsplash === 'number') return json(res, mode.unsplash, { errors: ['fake'] });
       const headers: Record<string, string> = { 'content-type': 'application/json' };
       if (unsplashRemaining.value !== undefined) headers['x-ratelimit-remaining'] = String(unsplashRemaining.value);
       const send = (status: number, body: unknown) => {
@@ -311,7 +311,7 @@ export async function startFakeProviders(): Promise<FakeProviders> {
     }
     const apiMode = host === 'api.pexels.com' ? mode.pexels : host === 'api.openverse.org' && !u.pathname.endsWith('/thumb/') ? mode.openverse : 'ok';
     if (apiMode === 'hang') return; // never answers
-    if (typeof apiMode === 'number') return json(res, apiMode, { error: 'palsu' });
+    if (typeof apiMode === 'number') return json(res, apiMode, { error: 'fake' });
     if (host === 'api.pexels.com') {
       if (u.pathname === '/v1/search') {
         const n = Number(u.searchParams.get('per_page') ?? 6);

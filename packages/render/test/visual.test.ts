@@ -251,7 +251,7 @@ describe.skipIf(!browserInstalled)('render visual properties (Chromium, no daemo
       [230, 20],
     ]);
     expectColor(fade!, '#F29C9A', 'opacity 0.5 red over white', 6);
-    expectColor(mul!, '#00FF00', 'multiply kuning × cyan = hijau', 6);
+    expectColor(mul!, '#00FF00', 'multiply yellow × cyan = green', 6);
     // blur: box edges are not sharp, there is ink outside the edge.
     expect(isColor(blurEdge!, BLUE, 12)).toBe(false);
     expect(luma(blurOut!)).toBeLessThan(250);
@@ -297,7 +297,7 @@ describe.skipIf(!browserInstalled)('render visual properties (Chromium, no daemo
       [22, 132],
       [296, 212], // below right of the big star right leg tip
     ]);
-    expectColor(fullCenter!, WHITE, 'radial: pusat putih', 16);
+    expectColor(fullCenter!, WHITE, 'radial: white center', 16);
     expect(fullEdge![2]).toBeGreaterThan(fullEdge![0] + 60); // blue edge
     expectColor(strokeOut!, PINK, 'outside stroke beyond the ellipse edge', 30);
     expectColor(negTL!, RED, 'sweep −90: top left quadrant');
@@ -349,14 +349,14 @@ describe.skipIf(!browserInstalled)('render visual properties (Chromium, no daemo
       [601, 21], // avatar: corner outside the circle
       [655, 90], // avatar: inside the circle, yellow quadrant
     ]);
-    expectColor(p[0]!, RED, 'cover kuadran merah');
+    expectColor(p[0]!, RED, 'cover red quadrant');
     expectColor(p[1]!, GREEN, 'cover top right');
     expectColor(p[2]!, BG, 'contain empty side', 2);
     expectColor(p[3]!, RED, 'contain content');
-    expectColor(p[4]!, RED, 'fill kuadran merah');
-    expectColor(p[5]!, '#FDD835', 'fill kuadran kuning');
-    expectColor(p[6]!, RED, 'tile ubin kedua');
-    expectColor(p[7]!, '#FDD835', 'tile kuadran kuning');
+    expectColor(p[4]!, RED, 'fill red quadrant');
+    expectColor(p[5]!, '#FDD835', 'fill yellow quadrant');
+    expectColor(p[6]!, RED, 'tile second repeat');
+    expectColor(p[7]!, '#FDD835', 'tile yellow quadrant');
     expectColor(p[8]!, BG, 'avatar pojok', 2);
     expectColor(p[9]!, '#FDD835', 'avatar content');
 
@@ -370,7 +370,7 @@ describe.skipIf(!browserInstalled)('render visual properties (Chromium, no daemo
   it('layar-gulir: board B from duplicate with scrollY 200 shifts every Scroll / child by −200', async () => {
     const TINT = ['#E3F2FD', '#FCE4EC', '#E8F5E9', '#FFF3E0', '#EDE7F6', '#E0F7FA'];
     let doc = createDocument();
-    const tx = beginTransaction(doc, { sessionId: 'tes-render' });
+    const tx = beginTransaction(doc, { sessionId: 'render-test' });
     const a = tx.add(null, { type: 'board', name: 'A', x: 0, y: 0, width: 320, height: 400, screen: 'mobile', fills: solid('#FAFAFA') });
     tx.add(a, { type: 'text', name: 'Judul', content: 'Daftar', size: 24, lineHeight: 32, width: 'fill' });
     const scroll = tx.add(a, {
@@ -389,14 +389,14 @@ describe.skipIf(!browserInstalled)('render visual properties (Chromium, no daemo
       const row = tx.add(scroll, { type: 'frame', name: `Baris ${i + 1}`, layout: 'row', width: 'fill', height: 48, padding: [0, 12], align: 'center', radius: 8, fills: solid(color) });
       tx.add(row, { type: 'text', name: 'Label', content: `Baris ${i + 1}`, size: 16, lineHeight: 20 });
     });
-    tx.add(a, { type: 'rect', name: 'Kaki', width: 'fill', height: 40, fills: solid('#455A64') });
+    tx.add(a, { type: 'rect', name: 'Footer', width: 'fill', height: 40, fills: solid('#455A64') });
     const b = tx.duplicate(a, { name: 'B', x: 360 });
-    doc = tx.commit('layar gulir').doc;
+    doc = tx.commit('scroll screen').doc;
     const boardB = doc.pages[0]!.children.find((n) => n.id === b)! as BoardNode;
     const scrollB = boardB.children.find((n) => n.name === 'Scroll / Daftar')!.id;
-    const tx2 = beginTransaction(doc, { sessionId: 'tes-render' });
+    const tx2 = beginTransaction(doc, { sessionId: 'render-test' });
     tx2.update(scrollB, { scrollY: 200 });
-    doc = tx2.commit('gulir B').doc;
+    doc = tx2.commit('scroll B').doc;
     const resolved: ResolvedDocument = resolveDocument(doc);
 
     const shot = async (name: string, boardId: string) => {
@@ -543,7 +543,7 @@ describe.skipIf(!browserInstalled)('render visual properties (Chromium, no daemo
     expectColor(donutHole!, WHITE, 'lubang donut (mask)');
     expectColor(cardRight!, RED, 'conic from 90 deg: bottom right quadrant red', 24);
     expectColor(cardBottom!, BLUE, 'conic bottom left blue', 24);
-    expectColor(cardLeft!, BLUE, 'conic jam 12 biru', 24);
+    expectColor(cardLeft!, BLUE, 'conic 12 o\'clock blue', 24);
   });
 
   it('efek-noise-seed: grain overlay over a gradient, deterministic; different seed → different pixels', async () => {

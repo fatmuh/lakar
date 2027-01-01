@@ -51,8 +51,8 @@ async function setup() {
 const SEED = `
   setTokens({'colors.brand': {type:'color', value:'#FF6B60'}, 'colors.danger': {type:'color', value:'#DD0000'}});
   const b = add(null,{type:'board',name:'Audit',x:0,y:0,width:800,height:900,screen:'app'});
-  const kartu = () => { const k = add(b,{type:'frame',name:'Kartu',width:200,height:80}); add(k,{type:'text',name:'Judul',content:'x',size:16}); add(k,{type:'rect',name:'Chip',width:20,height:12,fills:[{type:'solid',color:'#FF6B6B'}]}); };
-  kartu(); kartu(); kartu();
+  const card = () => { const k = add(b,{type:'frame',name:'Card',width:200,height:80}); add(k,{type:'text',name:'Title',content:'x',size:16}); add(k,{type:'rect',name:'Chip',width:20,height:12,fills:[{type:'solid',color:'#FF6B6B'}]}); };
+  card(); card(); card();
   add(b,{type:'rect',name:'Solo',width:10,height:10,fills:[{type:'solid',color:'#00FF00'}]});
   add(b,{type:'rect',name:'Bound',width:10,height:10,fills:[{type:'solid',color:{$token:'colors.danger'}}]});
   add(b,{type:'text',name:'Off',content:'off',size:15});
@@ -62,7 +62,7 @@ const SEED = `
 `;
 
 describe('analyze_* (story 9.6)', () => {
-  it('colors: literal hex per nodeId, bound {$token}, kandidat token terdekat, filter boardId', async () => {
+  it('colors: literal hex per nodeId, bound {$token}, nearest token candidates, boardId filter', async () => {
     const s = await setup();
     try {
       const sid = await s.session();
@@ -106,7 +106,7 @@ describe('analyze_* (story 9.6)', () => {
     }
   });
 
-  it('typography: kelompok gaya, offScale + saran, prop token-bound', async () => {
+  it('typography: style groups, offScale + suggestion, token-bound props', async () => {
     const s = await setup();
     try {
       const sid = await s.session();
@@ -115,10 +115,10 @@ describe('analyze_* (story 9.6)', () => {
       await s.exec(sid, SEED, 'fill the audit fixture text');
       const r = (await s.post('/analyze/typography', {}, sid)).json();
       const styles = r.data.styles as any[];
-      const judul = styles.find((x) => x.size === 16)!;
-      expect(judul.count).toBe(3);
-      expect(judul.nodeIds).toHaveLength(3);
-      expect(judul.offScale).toBeUndefined();
+      const titleStyle = styles.find((x) => x.size === 16)!;
+      expect(titleStyle.count).toBe(3);
+      expect(titleStyle.nodeIds).toHaveLength(3);
+      expect(titleStyle.offScale).toBeUndefined();
       const off = styles.find((x) => x.size === 15)!;
       expect(off.offScale).toBe(true);
       expect(off.suggestedSize).toBe(14);
@@ -146,13 +146,13 @@ describe('analyze_* (story 9.6)', () => {
       await s.exec(sid, SEED, 'fill the audit cluster fixture');
       const r = (await s.post('/analyze/clusters', {}, sid)).json();
       const clusters = r.data.clusters as any[];
-      const kartu = clusters.find((c) => c.example.name === 'Kartu')!;
-      expect(kartu.count).toBe(3);
-      expect(kartu.nodeIds).toHaveLength(3);
-      expect(kartu.shape).toContain('frame');
+      const card = clusters.find((c) => c.example.name === 'Card')!;
+      expect(card.count).toBe(3);
+      expect(card.nodeIds).toHaveLength(3);
+      expect(card.shape).toContain('frame');
       // min 4 drops the 3-card cluster.
       const r4 = (await s.post('/analyze/clusters', { min: 4 }, sid)).json();
-      expect(r4.data.clusters.find((c: any) => c.example.name === 'Kartu')).toBeUndefined();
+      expect(r4.data.clusters.find((c: any) => c.example.name === 'Card')).toBeUndefined();
       // Foreign key rejected.
       expect((await s.post('/analyze/clusters', { nope: 1 }, sid)).statusCode).toBe(400);
       // Route → tool name for the Activity event (convention: one line per mapping).

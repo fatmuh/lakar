@@ -240,23 +240,23 @@ describe('document corpus: migration v4 → v5 (components, AD-12)', () => {
     master.fills = [{ type: 'solid', color: '#E0F2FE' }];
     master.radius = 20;
     const desc = byAddress(doc).get('TxtCard2')!;
-    desc.content = 'Isi master baru';
+    desc.content = 'New master content';
     desc.color = '#000000';
     const at = byAddress(resolveDocument(doc));
     expect(at.get('InsCard2')).toMatchObject({ fills: [{ type: 'solid', color: '#E0F2FE' }], radius: 20 });
     expect(at.get('InsCard1')).toMatchObject({ fills: [{ type: 'solid', color: '#FEF3C7' }], radius: 20 });
-    expect(at.get('InsCard1/TxtCard2')).toMatchObject({ content: 'Isi master baru', color: '#7C2D12' });
+    expect(at.get('InsCard1/TxtCard2')).toMatchObject({ content: 'New master content', color: '#7C2D12' });
     expect(at.get('InsCard1/InsBadg0/TxtBadg1')).toMatchObject({ content: 'Hemat' });
   });
 
   it('core mutation path: a master update through a transaction updates instances without overwriting overrides', () => {
     const tx = beginTransaction(v5(), { sessionId: 'test-corpus' });
     tx.update('MstCard1', { radius: 20, fills: [{ type: 'solid', color: '#E0F2FE' }] });
-    tx.update('TxtCard2', { content: 'Isi master baru', color: '#000000' });
+    tx.update('TxtCard2', { content: 'New master content', color: '#000000' });
     const at = byAddress(resolveDocument(tx.commit('edit master').doc));
     expect(at.get('InsCard2')).toMatchObject({ fills: [{ type: 'solid', color: '#E0F2FE' }], radius: 20 });
     expect(at.get('InsCard1')).toMatchObject({ fills: [{ type: 'solid', color: '#FEF3C7' }], radius: 20 });
-    expect(at.get('InsCard1/TxtCard2')).toMatchObject({ content: 'Isi master baru', color: '#7C2D12' });
+    expect(at.get('InsCard1/TxtCard2')).toMatchObject({ content: 'New master content', color: '#7C2D12' });
   });
 
   it('core mutation path: a commit creating a component cycle is refused with SCHEMA_INVALID, the original document intact', () => {
@@ -444,12 +444,12 @@ describe('document corpus: loader', () => {
 
   it('folder ≠ schemaVersion → the error names the file path', () => {
     write('v1/ok.lakar.json', JSON.stringify({ schemaVersion: 1 }));
-    const bad = write('v1/salah-folder.lakar.json', JSON.stringify({ schemaVersion: 2 }));
+    const bad = write('v1/wrong-folder.lakar.json', JSON.stringify({ schemaVersion: 2 }));
     expect(() => loadDocCorpus(tmp)).toThrow(bad);
   });
 
   it('broken JSON → the error names the file path', () => {
-    const bad = write('v2/rusak.lakar.json', '{ "schemaVersion": 2, ');
+    const bad = write('v2/broken.lakar.json', '{ "schemaVersion": 2, ');
     expect(() => loadDocCorpus(tmp)).toThrow(bad);
   });
 
@@ -457,7 +457,7 @@ describe('document corpus: loader', () => {
     write('v2/b.lakar.json', JSON.stringify({ schemaVersion: 2 }));
     write('v2/a.lakar.json', JSON.stringify({ schemaVersion: 2 }));
     write('v1/z.lakar.json', JSON.stringify({ schemaVersion: 1 }));
-    write('v1/catatan.json', '{}');
+    write('v1/notes.json', '{}');
     write('assets/x.lakar.json', '{}');
     expect(loadDocCorpus(tmp).map((d) => `${d.version}/${d.name}`)).toEqual(['1/z', '2/a', '2/b']);
   });

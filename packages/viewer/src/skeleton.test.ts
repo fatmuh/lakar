@@ -9,10 +9,10 @@ const board = (children: unknown[]) => ({ type: 'board', id: 'Board001', name: '
 
 describe('skeletonEntries / skeletonLabel', () => {
   it('top placeholders in document order; placeholder content is not counted; label without the prefix and "Seksi / "', () => {
-    const b = board([fr('Halaman1', 'Halaman', [fr('Skel0001', '[Skeleton] Navbar'), fr('Skel0002', '[Skeleton] Seksi / Jadwal sangrai', [fr('Skel0003', '[Skeleton] Dalam')]), fr('Hero0001', 'Seksi / Hero')])]);
+    const b = board([fr('Page0001', 'Page', [fr('Skel0001', '[Skeleton] Navbar'), fr('Skel0002', '[Skeleton] Seksi / Roast schedule', [fr('Skel0003', '[Skeleton] Inner')]), fr('Hero0001', 'Section / Hero')])]);
     expect(skeletonEntries(b)).toEqual([
       { id: 'Skel0001', label: 'Navbar' },
-      { id: 'Skel0002', label: 'Jadwal sangrai' },
+      { id: 'Skel0002', label: 'Roast schedule' },
     ]);
     expect(skeletonEntries(undefined)).toEqual([]);
     expect(skeletonLabel('[Skeleton] ')).toBe('Section');
@@ -27,9 +27,9 @@ describe('skeletonCss', () => {
   it('outline: colour and scale from host variables, label escaped, no animation of its own (the scan belongs to AgentLayer)', () => {
     const css = skeletonCss([
       { id: 'Skel0001', label: 'Hero' },
-      { id: 'Skel0002', label: 'Kata "kutip" \\ baris\nbaru' },
+      { id: 'Skel0002', label: 'Word "quote" \\ line\nnew' },
     ]);
-    expect(css).toContain('content:"Kata \\"kutip\\" \\\\ baris baru"');
+    expect(css).toContain('content:"Word \\"quote\\" \\\\ line new"');
     expect(css).toContain('border:calc(1px*var(--lakar-skel-k,1)) dashed');
     expect(css).toContain('color:var(--lakar-skel,#667085)');
     expect(css).not.toMatch(/animation:|::after/);

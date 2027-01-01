@@ -42,7 +42,7 @@ describe('C7 juri', () => {
     const protocol = loadProtocol();
     const t = buildJudgeText(readFileSync(DESIGN_MD_PATH, 'utf8'), readFileSync(GOLDEN_SET_PATH, 'utf8'), 'A', protocol.prompts.A);
     const line = t.secret.split('\n').find((l) => l.startsWith('2. '))!;
-    expect(judgeC7Problems(t.secret, [{ name: 'skill palsu', text: `Catatan: ${line}` }]).length).toBeGreaterThan(0);
+    expect(judgeC7Problems(t.secret, [{ name: 'fake skill', text: `Note: ${line}` }]).length).toBeGreaterThan(0);
   });
 
   it.each(agentModules())('agent module %s does not import judge/*', (f) => {

@@ -58,7 +58,7 @@ describe('vectorSvgAttrs (css.ts, AD-5)', () => {
     ['markers stroke', true],
     ['fill stroke', false],
     [undefined, false],
-  ])('paint-order %s → stroke di bawah fill: %s', (v, under) => {
+  ])('paint-order %s → stroke below fill: %s', (v, under) => {
     expect(strokeBeforeFill(v)).toBe(under);
   });
 });

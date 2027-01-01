@@ -13,18 +13,18 @@ afterEach(() => {
 
 describe('JoinRoomDialog', () => {
   it('pasting a web invite link joins the hosted room with the file name as title', async () => {
-    dom().daemon.on('POST', '/viewer/rooms/join', () => ({ slug: 'room-abcdef', server: 'wss://sync.lakar.dev', name: 'Rimbun Kopi', rev: 0, peers: 1, connected: true }));
+    dom().daemon.on('POST', '/viewer/rooms/join', () => ({ slug: 'room-abcdef', server: 'wss://sync.lakar.dev', name: 'Shady Coffee', rev: 0, peers: 1, connected: true }));
     const onClose = vi.fn();
     renderUi(<JoinRoomDialog onClose={onClose} />);
     expect(screen.queryByLabelText(/Server/)).toBeNull();
     expect(screen.queryByLabelText(/Your name/)).toBeNull();
     const join = screen.getByRole('button', { name: 'Join' });
     expect(join).toBeDisabled();
-    fireEvent.change(screen.getByLabelText('Invite link'), { target: { value: `https://app.lakar.dev/r/Rimbun-Kopi#t=${TOKEN}` } });
-    expect(screen.getByText('“Rimbun Kopi”')).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('Invite link'), { target: { value: `https://app.lakar.dev/r/Shady-Coffee#t=${TOKEN}` } });
+    expect(screen.getByText('“Shady Coffee”')).toBeInTheDocument();
     fireEvent.click(join);
     await waitFor(() => expect(location.hash).toBe('#/d/room-abcdef'));
-    expect(dom().daemon.find('POST', '/viewer/rooms/join')[0]?.body).toEqual({ server: 'wss://sync.lakar.dev', token: TOKEN, title: 'Rimbun Kopi' });
+    expect(dom().daemon.find('POST', '/viewer/rooms/join')[0]?.body).toEqual({ server: 'wss://sync.lakar.dev', token: TOKEN, title: 'Shady Coffee' });
     expect(onClose).toHaveBeenCalled();
   });
 
@@ -40,8 +40,8 @@ describe('JoinRoomDialog', () => {
   });
 
   it('a deep-link prefill shows as a ready invite link', () => {
-    renderUi(<JoinRoomDialog initialServer="wss://sync.lakar.dev" initialToken={TOKEN} initialTitle="Rimbun Kopi" onClose={vi.fn()} />);
-    expect(screen.getByLabelText<HTMLInputElement>('Invite link').value).toBe(`https://app.lakar.dev/r/Rimbun-Kopi#t=${TOKEN}`);
+    renderUi(<JoinRoomDialog initialServer="wss://sync.lakar.dev" initialToken={TOKEN} initialTitle="Shady Coffee" onClose={vi.fn()} />);
+    expect(screen.getByLabelText<HTMLInputElement>('Invite link').value).toBe(`https://app.lakar.dev/r/Shady-Coffee#t=${TOKEN}`);
     expect(screen.getByRole('button', { name: 'Join' })).toBeEnabled();
   });
 });

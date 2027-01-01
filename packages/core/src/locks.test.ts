@@ -43,7 +43,7 @@ describe('DocumentLocks', () => {
       }),
     ).rejects.toThrow('sinkron');
     await expect(locks.run('a', async () => Promise.reject(new Error('async')))).rejects.toThrow('async');
-    expect(await locks.run('a', () => 'lanjut')).toBe('lanjut');
+    expect(await locks.run('a', () => 'carry on')).toBe('carry on');
     expect(locks.size).toBe(0);
   });
 

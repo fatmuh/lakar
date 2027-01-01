@@ -95,7 +95,7 @@ describe('@lakar/schema', () => {
 
   it('comments (v10): optional; strict threads — layer pin/free point, status open/resolved, optional resolvedAt', () => {
     const doc = { schemaVersion: SCHEMA_VERSION, id: 'Dddddddd', rev: 0, pages: [{ id: 'Pppppppp', name: 'Page 1', children: [] }] };
-    const msg = { author: { kind: 'agent', name: 'claude-code' }, text: 'halo', at: '2026-11-24T00:00:00Z' };
+    const msg = { author: { kind: 'agent', name: 'claude-code' }, text: 'hello', at: '2026-11-24T00:00:00Z' };
     const thread = { id: 'Ttttttt1', pageId: 'Pppppppp', x: 10, y: 20, status: 'open', messages: [msg] };
     expect(LakarDocument.safeParse({ ...doc, comments: [thread] }).success).toBe(true);
     expect(LakarDocument.safeParse({ ...doc, comments: [{ ...thread, nodeId: 'Nnnnnnn1' }] }).success).toBe(true);
@@ -110,7 +110,7 @@ describe('@lakar/schema', () => {
 
   it('fixRequest (v12): optional; status open/done/failed/cancelled, optional agent+note, unknown fields refused (strict)', () => {
     const doc = { schemaVersion: SCHEMA_VERSION, id: 'Dddddddd', rev: 0, pages: [{ id: 'Pppppppp', name: 'Page 1', children: [] }] };
-    const msg = { author: { kind: 'user', name: 'You' }, text: 'halo', at: '2026-11-24T00:00:00Z' };
+    const msg = { author: { kind: 'user', name: 'You' }, text: 'hello', at: '2026-11-24T00:00:00Z' };
     const thread = { id: 'Ttttttt1', pageId: 'Pppppppp', x: 10, y: 20, status: 'open', messages: [msg] };
     const open = { status: 'open', at: '2026-11-24T01:00:00Z' };
     // Without fixRequest and every status is valid; agent and note are optional.
@@ -144,7 +144,7 @@ describe('@lakar/schema', () => {
     expect(LakarDocument.safeParse(docWith([{ ...board, id: 'Bbbbbbb1', children: [node([{ ...tap, id: 'short' }])] }])).success).toBe(false);
     expect(LakarDocument.safeParse(docWith([{ ...board, id: 'Bbbbbbb1', children: [node([{ ...tap, foo: 1 }])] }])).success).toBe(false);
     // flows: {id, name, startBoardId}; strict.
-    const flow = { id: 'Flow0001', name: 'Utama', startBoardId: 'Bbbbbbb1' };
+    const flow = { id: 'Flow0001', name: 'Primary', startBoardId: 'Bbbbbbb1' };
     expect(LakarDocument.safeParse(docWith([{ ...board, id: 'Bbbbbbb1', children: [] }], [flow])).success).toBe(true);
     expect(LakarDocument.safeParse(docWith([{ ...board, id: 'Bbbbbbb1', children: [] }], [{ ...flow, foo: 1 }])).success).toBe(false);
     expect(LakarDocument.safeParse(docWith([{ ...board, id: 'Bbbbbbb1', children: [] }], [{ ...flow, startBoardId: 'x' }])).success).toBe(false);

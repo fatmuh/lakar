@@ -40,7 +40,7 @@ async function setup() {
     const r = await app.inject({ method: 'POST', url, payload, headers });
     return { status: r.statusCode, body: r.json() };
   };
-  const slug = (await post('/viewer/docs', { name: 'Kopi', board: { preset: 'mobile' } })).body.data.slug as string;
+  const slug = (await post('/viewer/docs', { name: 'Coffee', board: { preset: 'mobile' } })).body.data.slug as string;
   const h = { [SESSION_HEADER]: (await post('/sessions', { client: 'claude-code' })).body.data.sessionId as string };
   await post('/docs/open', { slug }, h);
   const doc = async () => JSON.parse(await readFile(join(dataDir, 'docs', `${slug}.lakar.json`), 'utf8')) as LakarDocument;
@@ -52,10 +52,10 @@ describe('route /viewer/code-prototypes', () => {
   it('create from a board: placed right of the board, board width, one screen high, one rev, undoable', async () => {
     const { call, doc, board, post, h } = await setup();
     const before = (await doc()).rev;
-    const r = await call('write', { html: '<h1>Halo</h1>', sourceId: board.id });
+    const r = await call('write', { html: '<h1>Hello</h1>', sourceId: board.id });
     expect(r.status, JSON.stringify(r.body)).toBe(200);
     const b = board as unknown as { x: number; y: number; width: number };
-    expect(r.body.data).toMatchObject({ created: true, rev: before + 1, prototype: { name: `${board.name} prototype`, x: b.x + b.width + 80, y: b.y, width: b.width, height: 812, sourceId: board.id, htmlLength: 13 } });
+    expect(r.body.data).toMatchObject({ created: true, rev: before + 1, prototype: { name: `${board.name} prototype`, x: b.x + b.width + 80, y: b.y, width: b.width, height: 812, sourceId: board.id, htmlLength: 14 } });
     expect(r.body.data.prototype.html).toBeUndefined();
     expect((await doc()).codePrototypes).toHaveLength(1);
 
@@ -67,11 +67,11 @@ describe('route /viewer/code-prototypes', () => {
 
   it('export_code accepts a prototype id: one .tsx; flutter and running apps rejected; dtcg is still tokens', async () => {
     const { call, post, h } = await setup();
-    const { id } = (await call('write', { html: '<h1>Halo</h1><script>go()</script>', name: 'Hero prototype' })).body.data.prototype;
+    const { id } = (await call('write', { html: '<h1>Hello</h1><script>go()</script>', name: 'Hero prototype' })).body.data.prototype;
     const r = await post('/viewer/export-code', { id }, h);
     expect(r.status, JSON.stringify(r.body)).toBe(200);
     expect(r.body.data).toMatchObject({ id, name: 'Hero prototype', target: 'react', files: [{ path: 'Hero.tsx' }], warnings: [] });
-    expect(r.body.data.files[0].contents).toContain('<h1>Halo</h1>');
+    expect(r.body.data.files[0].contents).toContain('<h1>Hello</h1>');
     expect(r.body.data.files[0].bytes).toBe(Buffer.byteLength(r.body.data.files[0].contents));
     expect(await post('/viewer/export-code', { id, target: 'flutter' }, h)).toMatchObject({ status: 400, body: { error: { code: 'SCHEMA_INVALID' } } });
     expect((await post('/viewer/export-code', { id, target: 'dtcg' }, h)).body.data.files[0].path).toBe('tokens.json');
@@ -89,8 +89,8 @@ describe('route /viewer/code-prototypes', () => {
 
   it('update: edits change only the matching part, other fields stay; one failed edit = no commit', async () => {
     const { call, doc } = await setup();
-    const { id } = (await call('write', { html: '<h1>Halo</h1><p>x</p><p>x</p>', name: 'A' })).body.data.prototype;
-    const ok = await call('write', { id, edits: [{ oldText: 'Halo', newText: 'Hai' }] });
+    const { id } = (await call('write', { html: '<h1>Hello</h1><p>x</p><p>x</p>', name: 'A' })).body.data.prototype;
+    const ok = await call('write', { id, edits: [{ oldText: 'Hello', newText: 'Hai' }] });
     expect(ok.body.data).toMatchObject({ created: false, prototype: { id, name: 'A' } });
     expect((await call('read', { id })).body.data.prototype.html).toBe('<h1>Hai</h1><p>x</p><p>x</p>');
     const rev = (await doc()).rev;

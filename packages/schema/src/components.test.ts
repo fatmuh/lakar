@@ -96,7 +96,7 @@ describe('schema v5: components and instances', () => {
   it.each([
     ['enum default outside options', { props: [{ name: 'tone', type: 'enum', options: ['a', 'b'], default: 'c', binds: [] }], slots: [] }],
     ['enum options berulang', { props: [{ name: 'tone', type: 'enum', options: ['a', 'a'], default: 'a', binds: [] }], slots: [] }],
-    ['nama prop/slot ganda', { props: [{ name: 'body', type: 'text', default: '', binds: [] }], slots: [{ name: 'body', nodeId: 'Tttttt01' }] }],
+    ['duplicate prop/slot name', { props: [{ name: 'body', type: 'text', default: '', binds: [] }], slots: [{ name: 'body', nodeId: 'Tttttt01' }] }],
     ['default of the wrong type', { props: [{ name: 'on', type: 'boolean', default: 'yes', binds: [] }], slots: [] }],
     ['bind to a forbidden property', { props: [{ name: 'title', type: 'text', default: '', binds: [{ nodeId: 'Tttttt01', prop: 'children' }] }], slots: [] }],
     ['without slots', { props: [] }],
@@ -152,11 +152,11 @@ describe('expandInstances', () => {
   });
 
   it('basic expansion: root at the instance address, composite descendants, position from the instance, no component; input not mutated', () => {
-    const d = parse(docOf([master({ position: 'absolute', x: 10, y: 20 }), inst({ name: 'Kartu A' })]));
+    const d = parse(docOf([master({ position: 'absolute', x: 10, y: 20 }), inst({ name: 'Card A' })]));
     const before = structuredClone(d);
     const out = expandInstances(d);
     const at = nodes(out);
-    expect(at.get('Iiiiiii1')).toMatchObject({ type: 'frame', name: 'Kartu A', layout: 'column' });
+    expect(at.get('Iiiiiii1')).toMatchObject({ type: 'frame', name: 'Card A', layout: 'column' });
     const root = at.get('Iiiiiii1')!;
     expect([root.component, root.position, root.x, root.y]).toEqual([undefined, undefined, undefined, undefined]);
     expect(at.get('Iiiiiii1/Tttttt01')).toMatchObject({ type: 'text', content: 'Hello' });
@@ -193,7 +193,7 @@ describe('expandInstances', () => {
   it('props: text → content, boolean → visible, enum → icon; instance value or default', () => {
     const component = {
       props: [
-        { name: 'title', type: 'text', default: 'Judul', binds: [{ nodeId: 'Tttttt01', prop: 'content' }] },
+        { name: 'title', type: 'text', default: 'Title', binds: [{ nodeId: 'Tttttt01', prop: 'content' }] },
         { name: 'showIcon', type: 'boolean', default: true, binds: [{ nodeId: 'Cccccc01', prop: 'visible' }] },
         { name: 'tone', type: 'enum', options: ['star', 'check'], default: 'star', binds: [{ nodeId: 'Cccccc01', prop: 'icon' }] },
       ],
@@ -203,7 +203,7 @@ describe('expandInstances', () => {
     const m = master({}, [text('Tttttt01'), icon], component);
     const d = parse(docOf([m, inst(), inst({ props: { title: 'New', tone: 'check' } }, 'Iiiiiii2'), inst({ props: { showIcon: false } }, 'Iiiiiii3')]));
     const at = nodes(expandInstances(d));
-    expect(at.get('Iiiiiii1/Tttttt01')!.content).toBe('Judul');
+    expect(at.get('Iiiiiii1/Tttttt01')!.content).toBe('Title');
     expect(at.get('Iiiiiii1/Cccccc01')!.icon).toBe('star');
     expect(at.get('Iiiiiii2/Tttttt01')!.content).toBe('New');
     expect(at.get('Iiiiiii2/Cccccc01')!.icon).toBe('check');
@@ -236,7 +236,7 @@ describe('expandInstances', () => {
   it('orphan overrides and stale references: ignored and reported once per stored instance', () => {
     const component = {
       props: [
-        { name: 'title', type: 'text', default: 'Judul', binds: [{ nodeId: 'Gone0001', prop: 'content' }] },
+        { name: 'title', type: 'text', default: 'Title', binds: [{ nodeId: 'Gone0001', prop: 'content' }] },
         { name: 'tone', type: 'enum', options: ['a', 'b'], default: 'a', binds: [] },
       ],
       slots: [{ name: 'body', nodeId: 'Tttttt01' }],

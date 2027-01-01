@@ -44,7 +44,7 @@ describe('schema v2: effect fills', () => {
     ['noise size 9', { type: 'noise', opacity: 0.1, size: 9 }],
     ['noise seed pecahan', { type: 'noise', opacity: 0.1, seed: 1.5 }],
     ['noise seed 10000', { type: 'noise', opacity: 0.1, seed: 10000 }],
-    ['noise blend asing', { type: 'noise', opacity: 0.1, blend: 'difference' }],
+    ['unknown noise blend', { type: 'noise', opacity: 0.1, blend: 'difference' }],
     ['mesh colors ≠ columns×rows', { type: 'mesh', columns: 3, rows: 2, colors: mesh6.slice(0, 5) }],
     ['mesh points ≠ columns×rows', { type: 'mesh', columns: 2, rows: 2, colors: mesh6.slice(0, 4), points: [[0, 0], [1, 1], [0.5, 0.5]] }],
     ['mesh columns 1', { type: 'mesh', columns: 1, rows: 4, colors: mesh6.slice(0, 4) }],

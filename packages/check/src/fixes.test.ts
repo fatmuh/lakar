@@ -94,25 +94,25 @@ describe('safe fix', () => {
     expect(punctuated('2026-11-18 · 0812-3456-7890 · 3-5 hari', true)).toBe('2026-11-18 · 0812-3456-7890 · 3–5 hari');
   });
 
-  const seksi = (name: string, y: number, h: number) => frame(name, [0, y, 1440, h], [], solid);
-  const halaman = (end: number) => frame('Page', [0, 0, 1440, end], [seksi('Section / Hero', 0, 900), seksi('Footer', 900, end - 900)], { width: 'fill' });
+  const section = (name: string, y: number, h: number) => frame(name, [0, y, 1440, h], [], solid);
+  const pageOf = (end: number) => frame('Page', [0, 0, 1440, end], [section('Section / Hero', 0, 900), section('Footer', 900, end - 900)], { width: 'fill' });
 
   it('LC-12 landing: a visible absolute node past the fitting height → only a suggestion (review 33-2)', () => {
     const badge = rect('Overlay / Lencana', [1300, 4040, 80, 30], { position: 'absolute', x: 1300, y: 4040, ...solid });
-    const f = one(check({ name: 'Landing', screen: 'landing', width: 1440, height: 4074, children: [halaman(4050), badge] }), 'LC-12');
+    const f = one(check({ name: 'Landing', screen: 'landing', width: 1440, height: 4074, children: [pageOf(4050), badge] }), 'LC-12');
     expect(f.fix).toBeUndefined();
     expect(f.suggestions).toEqual([{ label: 'Fit height to 4050', ops: [{ op: 'update', id: f.nodeId, patch: { height: 4050 } }] }]);
     // An absolute node within the fitting height does not block the safe fix.
     const inside = rect('Overlay / Lencana', [1300, 100, 80, 30], { position: 'absolute', x: 1300, y: 100, ...solid });
-    expect(one(check({ name: 'Landing', screen: 'landing', width: 1440, height: 4074, children: [halaman(4050), inside] }), 'LC-12').fix).toBeDefined();
+    expect(one(check({ name: 'Landing', screen: 'landing', width: 1440, height: 4074, children: [pageOf(4050), inside] }), 'LC-12').fix).toBeDefined();
   });
 
   it('finished LC-12 landing: fitting height = safe fix; [WIP] and hug boards get no fix', () => {
-    const spec: Spec = { name: 'Landing', screen: 'landing', width: 1440, height: 4074, children: [halaman(4050)] };
+    const spec: Spec = { name: 'Landing', screen: 'landing', width: 1440, height: 4074, children: [pageOf(4050)] };
     const f = one(check(spec), 'LC-12');
     expect(f.fix).toEqual({ label: 'Fit height to 4050', ops: [{ op: 'update', id: expect.any(String), patch: { height: 4050 } }] });
-    expect(of(check({ ...spec, name: '[WIP] Landing', children: [halaman(4050)] }), 'LC-12')).toEqual([]);
-    expect(of(check({ ...spec, hug: true, children: [halaman(4050)] }), 'LC-12')).toEqual([]);
+    expect(of(check({ ...spec, name: '[WIP] Landing', children: [pageOf(4050)] }), 'LC-12')).toEqual([]);
+    expect(of(check({ ...spec, hug: true, children: [pageOf(4050)] }), 'LC-12')).toEqual([]);
   });
 });
 
@@ -169,14 +169,14 @@ describe('suggestions', () => {
   });
 
   it('LC-07: gap/padding to the nearest token (tie → larger), home indicator bottom padding stays', () => {
-    const fr = frame('Kartu', [0, 0, 390, 200], [], { gap: 10, padding: [22, 18, 34, 18] });
+    const fr = frame('Card', [0, 0, 390, 200], [], { gap: 10, padding: [22, 18, 34, 18] });
     const f = one(check({ children: [fr] }), 'LC-07');
     expect(f.suggestions).toEqual([{ label: 'Snap spacing to scale', ops: [{ op: 'update', id: fr.id, patch: { gap: 12, padding: [24, 20, 34, 20] } }] }]);
     expect(nearestOf([8, 12], 10)).toBe(12);
   });
 
   it('LC-08: size off the scale → nearest step; mismatched line-height → token', () => {
-    const a = text('Judul', [16, 16, 200, 30], { size: 15, lineHeight: 22 });
+    const a = text('Title', [16, 16, 200, 30], { size: 15, lineHeight: 22 });
     const b = text('Body', [16, 60, 200, 30], { size: 16, lineHeight: 30 });
     const fs = of(check({ children: [a, b] }), 'LC-08');
     expect(fs.find((f) => f.nodeId === a.id)!.suggestions![0]!.ops[0]).toEqual({ op: 'update', id: a.id, patch: { size: 16, lineHeight: 24 } });
@@ -206,7 +206,7 @@ describe('suggestions', () => {
 
   it('LC-35 text overflowing right out of a transparent Row → suggest Wrap text; planFixes only with suggestions:true', () => {
     const t = text('Prices from Rp 25.000 per month', [16, 10, 230, 20]);
-    const fs = check({ children: [frame('Baris', [16, 10, 200, 20], [t], { layout: 'row' })] }, 0, false);
+    const fs = check({ children: [frame('Row', [16, 10, 200, 20], [t], { layout: 'row' })] }, 0, false);
     const f = one(fs, 'LC-35');
     expect(f.fix).toBeUndefined();
     expect(f.suggestions).toEqual([{ label: 'Wrap text', ops: [{ op: 'update', id: t.id, patch: { width: 'fill', wrap: 'wrap' } }] }]);
