@@ -55,14 +55,13 @@ export function readSelector(selector: string): HoverRule | undefined {
   const begin = walk(at - 1, -1, /,/) + 1;
   const end = walk(at + mark.length, 1, /[\s>+~,]/);
   if (/:not\($/.test(selector.slice(0, begin))) return undefined;
-  const clean = (s: string) => s.replaceAll(mark, '').trim();
-  let trigger = clean(selector.slice(begin, end));
-  if (!trigger || /[>+~]$/.test(trigger)) trigger += '*';
+  // A mark that stands alone (`:hover > .icon`) means any element.
+  const clean = (s: string) => s.replace(/(^|[\s>+~(,])\[data-lakar-h\]/g, '$1*').replaceAll(mark, '').trim();
+  const trigger = clean(selector.slice(begin, end));
   const m = /::?(before|after)\s*$/.exec(selector);
-  let subject = clean(m ? selector.slice(0, m.index) : selector);
+  const before = m ? selector.slice(0, m.index) : selector;
+  const subject = clean(/(^|[\s>+~])$/.test(before) ? `${before}*` : before);
   if (/::/.test(subject)) return undefined;
-  subject = subject.replace(/(^|[\s>+~(,])(?=$|[\s>+~),])/g, (x, p: string) => (/[>+~]/.test(p) ? `${p}*` : x));
-  if (!subject || /[>+~]$/.test(subject)) subject += '*';
   return { trigger, subject, which: m ? (`::${m[1]}` as Which) : '' };
 }
 
