@@ -1,20 +1,20 @@
-// Format clipboard Lakar Capture (spec-browser-capture): halaman yang dibaca ekstensi browser → tempel di Lakar.
-// Clipboard memuat text/html `<span data-lakar-capture="…" data-mode="…">`; isinya JSON `CaptureData` yang di-gzip lalu
-// base64. Ekstensi menulis, viewer hanya mengenali, daemon membuka dan memvalidasi (`daemon/src/paste/capture.ts`).
-// Murni tanpa IO: gzip dikerjakan masing-masing pihak.
+// Lakar Capture clipboard format (spec-browser-capture): a page read by the browser extension → paste into Lakar.
+// The clipboard holds text/html `<span data-lakar-capture="…" data-mode="…">`; its value is the `CaptureData` JSON,
+// gzipped, then base64. The extension writes it, the viewer only recognizes it, the daemon opens and validates it
+// (`daemon/src/paste/capture.ts`). Pure, no IO: each side does its own gzip.
 import type { SnapElement, SnapNode, SnapStyle } from './html-snapshot.js';
 
 export const CAPTURE_VERSION = 1;
 export const CAPTURE_ATTR = 'data-lakar-capture';
-/** Awalan rujukan gambar di dalam capture: `capture:0` menunjuk `images[0]`. */
+/** Prefix of image references inside a capture: `capture:0` points to `images[0]`. */
 export const CAPTURE_IMAGE = 'capture:';
-/** Panjang base64 maksimum satu capture; sama dengan batas paste gambar daemon. */
+/** Maximum base64 length of one capture; the same as the daemon's image paste limit. */
 export const CAPTURE_CONTENT_MAX = 28_000_000;
-/** Ukuran JSON sesudah dibuka (penjaga bom gzip). */
+/** JSON size after unzipping (gzip bomb guard). */
 export const CAPTURE_JSON_MAX = 96 * 1024 * 1024;
 
 export type CaptureMode = 'page' | 'element';
-export type CaptureImage = { src: string; /** PNG pengganti bila `src` SVG tidak bisa menjadi vektor utuh. */ raster?: string; /** Natural size (CSS px) before downscaling. */ size?: [width: number, height: number] };
+export type CaptureImage = { src: string; /** Replacement PNG when an SVG `src` cannot become a complete vector. */ raster?: string; /** Natural size (CSS px) before downscaling. */ size?: [width: number, height: number] };
 /** One `@font-face` the page uses. Descriptors as written in CSS; metric overrides as fractions. */
 export type CaptureFont = {
   family: string;
@@ -78,18 +78,18 @@ export type CaptureData = {
   mode: CaptureMode;
   url: string;
   title: string;
-  /** Lebar area isi jendela saat diambil, dan tinggi halaman. */
+  /** Width of the window's content area when captured, and the page height. */
   width: number;
   height: number;
-  /** Warna di belakang isi: latar halaman, atau latar terdekat di belakang elemen. */
+  /** Color behind the content: the page background, or the nearest background behind the element. */
   background?: string;
-  /** Nilai gaya paling umum; elemen hanya menyimpan yang berbeda. */
+  /** The most common style values; elements only store what differs. */
   base: SnapStyle;
   body: SnapElement;
   scripts: number;
   truncated: boolean;
   images: CaptureImage[];
-  /** Jumlah gambar yang tidak bisa dibaca browser. */
+  /** Number of images the browser could not read. */
   missing: number;
   /** Site fonts. Older Lakar versions ignore this field, so the version stays 1. */
   fonts?: CaptureFonts;
@@ -104,7 +104,7 @@ const walk = (n: SnapElement, f: (e: SnapElement) => void): void => {
   for (const c of n.children) if (isEl(c)) walk(c, f);
 };
 
-/** Pindahkan nilai gaya terbanyak ke `base` dan buang nilai tertulis yang kosong (mutasi `body`). */
+/** Moves the most frequent style values to `base` and drops empty declared values (mutates `body`). */
 export function packStyles(body: SnapElement): SnapStyle {
   const counts = new Map<string, Map<string, number>>();
   walk(body, (e) => {
@@ -125,10 +125,10 @@ export function packStyles(body: SnapElement): SnapStyle {
 
 const escapeHtml = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
-/** HTML clipboard. Teksnya tampil bila ditempel ke Lakar lama yang belum mengenal capture. */
+/** Clipboard HTML. Its text shows when pasted into an older Lakar that does not know captures. */
 export const captureHtml = (payload: string, mode: CaptureMode, note: string): string => `<span ${CAPTURE_ATTR}="${payload}" data-mode="${mode}">${escapeHtml(note)}</span>`;
 
-/** Capture di HTML clipboard (browser/OS boleh membungkusnya); selain itu undefined. */
+/** The capture in clipboard HTML (the browser/OS may wrap it); otherwise undefined. */
 export function readCapture(html: string | undefined): { payload: string; mode: CaptureMode } | undefined {
   const at = html?.indexOf(`${CAPTURE_ATTR}="`) ?? -1;
   if (!html || at < 0) return undefined;
