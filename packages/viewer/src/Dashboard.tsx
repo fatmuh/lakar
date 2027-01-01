@@ -32,6 +32,7 @@ import { Search } from './Search';
 import { SettingsGeneral, SettingsLayout } from './SettingsGeneral';
 import { SettingsUpdates } from './SettingsUpdates';
 import { openInNewTab } from './tabs';
+import { TeamPage, TeamsNav } from './Teams';
 import { docSubtitle, Thumb } from './Thumb';
 import { UpdateBanner } from './UpdateBanner';
 
@@ -57,7 +58,7 @@ function store(key: string, value: string) {
   }
 }
 
-export type DashboardPage = 'recents' | 'files' | 'archive' | 'settings' | 'connections' | 'updates' | 'changelog';
+export type DashboardPage = 'recents' | 'files' | 'archive' | 'team' | 'settings' | 'connections' | 'updates' | 'changelog';
 
 /** Tombol ke halaman Connections ("Install in an agent" memasang config; salin manual ada di sana). */
 function ConnectLink({ className = '' }: { className?: string }) {
@@ -205,7 +206,12 @@ function FileLink({ d, archived, className, onOpen, onKeyDown }: { d: DocSummary
   return (
     <a className={`file-link ${className}`} href={docHash(d.slug)} aria-keyshortcuts={SHORTCUT.file.aria} title={SHORTCUT.file.title} onClick={click} onAuxClick={(e) => e.button === 1 && click(e)} onKeyDown={onKeyDown} draggable={false}>
       {displayName(d)}
-      {d.remote === true && (
+      {d.team && (
+        <span className="remote-badge" title={`Team file in ${d.team.name}${d.connected === false ? ' — reconnecting' : ''}`}>
+          {d.team.name}
+        </span>
+      )}
+      {d.remote === true && !d.team && (
         <span className="remote-badge" title={`Shared room${d.server ? ` on ${d.server}` : ''}${d.connected === false ? ' — reconnecting' : ''}`}>
           Remote
         </span>
@@ -280,7 +286,7 @@ const liveSubtitle = (live: LiveDoc | undefined, d: DocSummary) => (live?.runnin
 
 /** Project bawaan Drafts: file tanpa folder. Bukan folder tersimpan — tidak bisa di-rename atau dihapus. */
 const DRAFTS_FOLDER = { id: DRAFTS_ID, name: DRAFTS_NAME, createdAt: '' };
-const TITLES: Record<Exclude<DashboardPage, 'settings' | 'connections' | 'updates' | 'changelog'>, string> = { recents: 'Recents', files: 'Projects', archive: 'Archive' };
+const TITLES: Record<Exclude<DashboardPage, 'team' | 'settings' | 'connections' | 'updates' | 'changelog'>, string> = { recents: 'Recents', files: 'Projects', archive: 'Archive' };
 const NO_FOLDERS: FolderState = { folders: [], membership: {} };
 
 /** Urut nama folder tanpa peka huruf besar (daemon sudah mengurutkan; dijaga juga di sini). */
@@ -369,6 +375,7 @@ function useLive(onDocChange: () => void) {
 export function Dashboard({
   page = 'recents',
   folder,
+  team,
   channel,
   menuOpen,
   onCloseMenu,
@@ -376,6 +383,8 @@ export function Dashboard({
 }: {
   page?: DashboardPage;
   folder?: string;
+  /** Id tim halaman `team`. */
+  team?: string;
   /** Tab awal halaman Changelog dari `#/settings/changelog?channel=…`. */
   channel?: 'stable' | 'nightly';
   menuOpen: boolean;
@@ -492,7 +501,8 @@ export function Dashboard({
     if (!filesPage) return docs;
     if (folderState === undefined || docs === undefined) return undefined;
     if (projectsRoot) return [];
-    return inFolder(docs, membership, draftsPage ? null : (currentFolder?.id ?? null));
+    // File tim punya halaman sendiri; Projects hanya berisi file milik pengguna.
+    return inFolder(docs.filter((d) => !d.team), membership, draftsPage ? null : (currentFolder?.id ?? null));
   }, [archivedPage, archive, filesPage, docs, folderState, membership, currentFolder, projectsRoot, draftsPage]);
   const shown = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -503,6 +513,7 @@ export function Dashboard({
   const counts = useMemo(() => {
     const n = new Map<string, number>();
     for (const d of docs ?? []) {
+      if (d.team) continue;
       const id = memberOf(membership, d.slug) ?? DRAFTS_ID;
       n.set(id, (n.get(id) ?? 0) + 1);
     }
@@ -784,6 +795,7 @@ export function Dashboard({
             <span>Settings</span>
           </a>
         </nav>
+        <TeamsNav active={page === 'team' ? team : undefined} />
         <ConnectCard />
         <div className="sidebar-spacer" />
         {/* Footer per lakar-ui.pen: tautan What's new (halaman Changelog, spec-changelog-screen) dan Feedback
@@ -811,6 +823,8 @@ export function Dashboard({
         <SettingsLayout tab={page === 'connections' ? 'connections' : page === 'updates' ? 'updates' : page === 'changelog' ? 'changelog' : 'general'}>
           {page === 'connections' ? <Connections /> : page === 'updates' ? <SettingsUpdates /> : page === 'changelog' ? <Changelog key={channel ?? 'installed'} {...(channel ? { initialChannel: channel } : {})} /> : <SettingsGeneral />}
         </SettingsLayout>
+      ) : page === 'team' && team !== undefined ? (
+        <TeamPage key={team} id={team} docs={docs} />
       ) : (
         <section className={`main${filesPage ? ' files-page' : ''}${view === 'list' ? ' list-view' : ''}`}>
           {page === 'recents' && <UpdateBanner />}

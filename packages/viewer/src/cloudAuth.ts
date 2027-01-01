@@ -9,7 +9,7 @@ import { ApiError, OfflineError } from './apiError.js';
 // ---- Keputusan gate ----
 
 /** Route Dashboard tempat gate boleh tampil saat boot (deep link viewer/present/join tidak pernah). */
-export const GATE_BOOT_ROUTES = new Set(['recents', 'files', 'archive', 'settings', 'connections', 'updates', 'changelog']);
+export const GATE_BOOT_ROUTES = new Set(['recents', 'files', 'archive', 'team', 'settings', 'connections', 'updates', 'changelog']);
 
 /**
  * Gate tampil hanya bila SEMUA benar (fail-open — tabel "Kapan gate tampil" spec): status terjawab +

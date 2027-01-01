@@ -8,6 +8,8 @@ import { api, type DocSummary } from './api';
 export const displayName = (d: Pick<DocSummary, 'slug' | 'name'>): string => d.name ?? d.slug;
 
 let names: ReadonlyMap<string, string> = new Map();
+/** Tim pemilik per slug (file tim, spec-teams); objeknya stabil selama daftar tidak dimuat ulang. */
+let teams: ReadonlyMap<string, { id: string; name: string }> = new Map();
 const listeners = new Set<() => void>();
 let started = false;
 let seq = 0;
@@ -18,6 +20,7 @@ function refresh(): void {
     (docs) => {
       if (mine !== seq) return;
       names = new Map(docs.filter((d) => d.name).map((d) => [d.slug, d.name!]));
+      teams = new Map(docs.filter((d) => d.team).map((d) => [d.slug, d.team!]));
       for (const l of listeners) l();
     },
     () => {},
@@ -37,4 +40,9 @@ function subscribe(l: () => void): () => void {
 /** Nama tampilan untuk `slug` (slug sendiri bila belum ada nama); ikut berubah saat file di-rename. */
 export function useDocName(slug: string): string {
   return useSyncExternalStore(subscribe, () => names.get(slug) ?? slug);
+}
+
+/** Tim pemilik `slug`; undefined untuk file lokal dan room biasa. */
+export function useDocTeam(slug: string): { id: string; name: string } | undefined {
+  return useSyncExternalStore(subscribe, () => teams.get(slug));
 }

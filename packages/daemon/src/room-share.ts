@@ -46,6 +46,9 @@ export function syncBase(env: NodeJS.ProcessEnv): string | undefined {
   }
 }
 
+/** Kredensial dan jaringan untuk `syncCall`. */
+export type SyncCallOptions = { session?: SessionStore; activity?: ActivityBus; env?: NodeJS.ProcessEnv; fetchFn?: typeof fetch };
+
 /** Origin HTTP(S) untuk REST sync dari origin WS(S) yang tersimpan di registry room. */
 const httpBaseOf = (server: string): string => server.replace(/^ws(s?):\/\//i, 'http$1://');
 
@@ -86,15 +89,17 @@ export type RoomShareInfo = {
   editToken?: string;
   /** Token lihat saja (dikenal bila room dibuat di sini, klien ini pemilik, atau masuk lewat link view). */
   viewToken?: string;
+  /** File tim: dibuka lewat keanggotaan, jadi tidak ada token yang bisa dibagikan. */
+  team?: { id: string; name: string };
 };
 
 /** Panggil JSON ke sync server dengan kredensial cloud; error dipetakan ke LakarError (daemon tidak mati). */
-async function syncCall(
-  opts: RoomShareOptions,
+export async function syncCall(
+  opts: SyncCallOptions,
   base: string,
   path: string,
-  init: { method: 'GET' | 'POST' | 'DELETE'; body?: string },
-): Promise<{ status: number; data: Record<string, unknown> | undefined; message?: string; hint?: string }> {
+  init: { method: 'GET' | 'POST' | 'PATCH' | 'DELETE'; body?: string },
+): Promise<{ status: number; data: Record<string, unknown> | undefined; code?: string; message?: string; hint?: string }> {
   const env = opts.env ?? process.env;
   const fetchFn = opts.fetchFn ?? fetch;
   const { authorization, session: used } = await cloudAuth(opts.session, env);
@@ -113,7 +118,7 @@ async function syncCall(
       retryable: true,
     });
   }
-  let payload: { ok?: boolean; data?: Record<string, unknown>; error?: { message?: string; hint?: string } };
+  let payload: { ok?: boolean; data?: Record<string, unknown>; error?: { code?: string; message?: string; hint?: string } };
   try {
     payload = (await res.json()) as typeof payload;
   } catch {
@@ -127,6 +132,7 @@ async function syncCall(
   return {
     status: res.status,
     data: res.ok && payload.ok === true ? payload.data : undefined,
+    ...(payload.error?.code !== undefined ? { code: payload.error.code } : {}),
     ...(payload.error?.message !== undefined ? { message: payload.error.message } : {}),
     ...(payload.error?.hint !== undefined ? { hint: payload.error.hint } : {}),
   };
@@ -319,6 +325,7 @@ export function registerRoomShareRoutes(app: FastifyInstance, opts: RoomShareOpt
     if (!entry) throw notFound(`room ${slug} tidak sedang digabung`, 'gabung lewat POST /viewer/rooms/join');
     const { token } = entry.client;
     const access = entry.client.access ?? 'view';
+    if (entry.team) return reply.code(200).send({ ok: true, data: { slug, server: entry.server, access, team: { id: entry.team.id, name: entry.team.name } } satisfies RoomShareInfo });
     if (access === 'view') return reply.code(200).send({ ok: true, data: { slug, server: entry.server, access, viewToken: token } satisfies RoomShareInfo });
     let viewToken = viewTokens.get(token) ?? entry.viewToken;
     // Pemilik (atau admin key) boleh membaca meta room yang membawa viewToken; editor lain hanya bisa

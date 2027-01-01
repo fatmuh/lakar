@@ -411,6 +411,7 @@ describe('GET /viewer/events (SSE)', () => {
       await post('/docs/open', { slug: 'a' }, sid);
       await app.listen({ host: '127.0.0.1', port: 0 });
       const port = (app.server.address() as { port: number }).port;
+      const before = activity.listenerCount; // tes + listener internal daemon (file tim mengikuti akun)
       const sse = openSse(port);
       const h = await sse.headers;
       expect(h.status).toBe(200);
@@ -421,7 +422,7 @@ describe('GET /viewer/events (SSE)', () => {
       expect(hello.data.sessions).toEqual([expect.objectContaining({ id: sid.slice(0, 8), client: 'claude-code', activeSlug: 'a', executes: 0, createdAt: expect.any(String) })]);
       expect(hello.data.recent.map((e: ActivityEvent) => e.type)).toEqual(['session', 'call', 'call']);
       expect(sse.text()).not.toContain(sid);
-      expect(activity.listenerCount).toBe(2); // test + SSE
+      expect(activity.listenerCount).toBe(before + 1); // SSE
 
       await post('/execute', { code: BOARD, description: 'tambah board home awal' }, sid);
       await sse.until(() => sse.frames().filter((f) => f.event === 'call').length >= 2);
@@ -430,7 +431,7 @@ describe('GET /viewer/events (SSE)', () => {
       await sse.until(() => sse.text().includes(': ping'));
 
       sse.close();
-      await sse.until(() => activity.listenerCount === 1);
+      await sse.until(() => activity.listenerCount === before);
     } finally {
       await app.close();
     }
