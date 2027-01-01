@@ -29,7 +29,7 @@ export function WebPageStyles() {
       <div className="[font-family:Inter] font-[700] not-italic text-[32px] leading-[40px] whitespace-pre-wrap [overflow-wrap:break-word] [background:linear-gradient(90deg,_#2563EB_0%,_#F43F5E_100%)] [-webkit-background-clip:text]! [background-clip:text]! text-[transparent] box-border m-[0] absolute left-[20px] top-[770px] flex-[0_0_auto] w-[200px] h-[max-content] [filter:drop-shadow(0px_4px_3px_#00000066)]">
         Gradient headline
       </div>
-      <div className="[font-family:Inter] font-[400] not-italic text-[16px] leading-[26px] text-[#111827] whitespace-pre-wrap [overflow-wrap:break-word] box-border m-[0] absolute left-[260px] top-[770px] flex-[0_0_auto] w-[200px] h-[max-content]">
+      <div className="[font-family:Inter] font-[400] not-italic text-[16px] leading-[26px] text-[#111827] [white-space:pre-line] [overflow-wrap:break-word] box-border m-[0] absolute left-[260px] top-[770px] flex-[0_0_auto] w-[200px] h-[max-content]">
         {"Text with a "}
         <span className="bg-[#FDE68A] p-[2px_6px] rounded-[6px] [-webkit-box-decoration-break:clone] [box-decoration-break:clone]">
           highlighted passage that wraps

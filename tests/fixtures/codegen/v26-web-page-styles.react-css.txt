@@ -409,7 +409,7 @@ export default WebPageStyles;
   font-size: 16px;
   line-height: 26px;
   color: #111827;
-  white-space: pre-wrap;
+  white-space: pre-line;
   overflow-wrap: break-word;
   box-sizing: border-box;
   margin: 0;
