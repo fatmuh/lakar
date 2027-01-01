@@ -1,7 +1,7 @@
-// Route sesi prototype kode (spec-code-prototype) di balik tool `write_prototype`, `read_prototype`,
-// `delete_prototype`, dan `screenshot_prototype`: `POST /viewer/code-prototypes/{write,read,delete,screenshot}`.
-// Tulis selalu lewat op core (`addCodePrototype`/`updateCodePrototype`/`removeCodePrototype`), di dokumen lokal maupun
-// room, jadi undo agen dan riwayat berlaku. Kode hanya dijalankan di browser terisolasi (`code-prototype-page.ts`).
+// Code prototype session routes (spec-code-prototype) behind the tools `write_prototype`, `read_prototype`,
+// `delete_prototype`, and `screenshot_prototype`: `POST /viewer/code-prototypes/{write,read,delete,screenshot}`.
+// Writes always go through core ops (`addCodePrototype`/`updateCodePrototype`/`removeCodePrototype`), in local documents and
+// rooms, so agent undo and history apply. Code only runs in an isolated browser (`code-prototype-page.ts`).
 import type { FastifyInstance } from 'fastify';
 import { IdAllocator } from '@lakar/core';
 import { AppUrl, CODE_PROTOTYPE_NAME_MAX, LakarError, SESSION_HEADER, type CodePrototype, type DocOp, type LakarDocument } from '@lakar/schema';
@@ -13,9 +13,9 @@ import { activePageIndex } from './sessions.js';
 const BODY_LIMIT = 2 * 1024 * 1024;
 const EDITS_MAX = 50;
 const DESCRIPTION_MAX = 200;
-/** Jarak antarobjek di canvas. */
+/** Gap between objects on the canvas. */
 const GAP = 80;
-/** Lebar minimum yang dianggap layar desktop, dan tinggi layar bawaannya. */
+/** Minimum width treated as a desktop screen, and its default height. */
 const DESKTOP_MIN = 900;
 const DESKTOP_HEIGHT = 800;
 const PHONE_HEIGHT = 844;
@@ -26,8 +26,8 @@ const description = z.string().trim().min(1).max(DESCRIPTION_MAX).optional();
 export const WritePrototypeBody = z
   .object({
     id: z.string().min(1).optional(),
-    html: z.string().min(1, 'html tidak boleh kosong').optional(),
-    /** Aplikasi yang sedang berjalan, pengganti `html` (spec-app-preview). */
+    html: z.string().min(1, 'html must not be empty').optional(),
+    /** A running app, instead of `html` (spec-app-preview). */
     url: AppUrl.optional(),
     edits: z.array(z.object({ oldText: z.string().min(1), newText: z.string() }).strict()).min(1).max(EDITS_MAX).optional(),
     name: z.string().trim().min(1).max(CODE_PROTOTYPE_NAME_MAX).optional(),
@@ -40,11 +40,11 @@ export const WritePrototypeBody = z
   })
   .strict()
   .superRefine((b, ctx) => {
-    if ([b.html, b.edits, b.url].filter((v) => v !== undefined).length > 1) ctx.addIssue({ code: 'custom', message: 'kirim salah satu dari html, edits, atau url' });
-    if (b.id === undefined && b.html === undefined && b.url === undefined) ctx.addIssue({ code: 'custom', path: ['html'], message: 'html (atau url aplikasi yang berjalan) wajib untuk prototype baru' });
+    if ([b.html, b.edits, b.url].filter((v) => v !== undefined).length > 1) ctx.addIssue({ code: 'custom', message: 'send only one of html, edits, or url' });
+    if (b.id === undefined && b.html === undefined && b.url === undefined) ctx.addIssue({ code: 'custom', path: ['html'], message: 'html (or the url of a running app) is required for a new prototype' });
   });
 export type WritePrototypeBody = z.infer<typeof WritePrototypeBody>;
-const WRITE_HINT = 'baru: {html | url, name?, sourceId?, x?, y?, width?, height?}; ubah: {id, html | edits:[{oldText, newText}] | url, name?, …}';
+const WRITE_HINT = 'new: {html | url, name?, sourceId?, x?, y?, width?, height?}; update: {id, html | edits:[{oldText, newText}] | url, name?, …}';
 
 const ReadBody = z.object({ id: z.string().min(1).optional() }).strict();
 const DeleteBody = z.object({ id: z.string().min(1), description }).strict();
@@ -58,7 +58,7 @@ const ShotBody = z
     fullPage: z.boolean().optional(),
   })
   .strict();
-const SHOT_HINT = 'kirim {id, width?, height?, click?: [selektor CSS], scrollY?, fullPage?}';
+const SHOT_HINT = 'send {id, width?, height?, click?: [CSS selectors], scrollY?, fullPage?}';
 
 const invalid = (message: string, hint = WRITE_HINT) => new LakarError('SCHEMA_INVALID', message, { hint });
 
@@ -70,30 +70,30 @@ function parse<T>(schema: z.ZodType<T>, body: unknown, hint: string): T {
 
 function find(doc: LakarDocument, id: string): CodePrototype {
   const p = doc.codePrototypes?.find((x) => x.id === id);
-  if (!p) throw new LakarError('NOT_FOUND', `prototype ${id} tidak ada di dokumen aktif`, { hint: 'read_prototype tanpa argumen mengembalikan daftar id' });
+  if (!p) throw new LakarError('NOT_FOUND', `prototype ${id} does not exist in the active document`, { hint: 'read_prototype with no arguments returns the id list' });
   return p;
 }
 
-/** Terapkan penggantian berurutan; tiap `oldText` harus muncul tepat sekali di teks saat gilirannya. */
+/** Apply replacements in order; each `oldText` must occur exactly once in the text when its turn comes. */
 export function applyEdits(html: string, edits: readonly { oldText: string; newText: string }[]): string {
   return edits.reduce((s, e, i) => {
     const at = s.indexOf(e.oldText);
     const n = at < 0 ? 0 : s.indexOf(e.oldText, at + 1) < 0 ? 1 : 2;
-    if (n !== 1) throw invalid(`edits[${i}]: oldText ${n === 0 ? 'tidak ditemukan' : 'muncul lebih dari sekali'}`, 'salin oldText persis dari read_prototype dan sertakan teks sekitarnya sampai unik');
+    if (n !== 1) throw invalid(`edits[${i}]: oldText ${n === 0 ? 'not found' : 'occurs more than once'}`, 'copy oldText exactly from read_prototype and include surrounding text until it is unique');
     return s.slice(0, at) + e.newText + s.slice(at + e.oldText.length);
   }, html);
 }
 
 type Box = { x: number; y: number; w: number; h: number };
 const px = (v: unknown, fallback: number) => (typeof v === 'number' ? v : fallback);
-/** Ukuran anak halaman; tidak semua jenis node punya width/height. */
+/** Size of a page child; not every node type has width/height. */
 const sizeOf = (n: object | undefined): { width?: unknown; height?: unknown } => n ?? {};
 
-/** Titik kosong di baris `y` mulai `x`: digeser ke kanan melewati setiap objek halaman yang tertimpa. */
+/** Empty spot on row `y` starting at `x`: shifted right past every page object it overlaps. */
 function freeSpot(doc: LakarDocument, pageId: string, at: Box): { x: number; y: number } {
   const page = doc.pages.find((p) => p.id === pageId)!;
   const boxes: Box[] = [
-    // Tinggi board `hug` tidak tersimpan: anggap setinggi layar supaya tidak ditimpa.
+    // A `hug` board height is not stored: assume screen height so it is not covered.
     ...page.children.map((c) => ({ x: px(c.x, 0), y: px(c.y, 0), w: px(sizeOf(c).width, 400), h: px(sizeOf(c).height, 2000) })),
     ...(doc.codePrototypes ?? []).filter((p) => p.pageId === pageId).map((p) => ({ x: p.x, y: p.y, w: p.width, h: p.height })),
   ];
@@ -107,21 +107,21 @@ function freeSpot(doc: LakarDocument, pageId: string, at: Box): { x: number; y: 
 
 export type PreparedPrototype = { id: string; ops: DocOp[]; created: boolean; description: string };
 
-/** Bangun op tulis pada `doc` (murni). Room memanggilnya ulang pada replika segar. */
+/** Build the write op on `doc` (pure). Rooms call it again on a fresh replica. */
 export function prepareWritePrototype(doc: LakarDocument, body: WritePrototypeBody, activePageId: string): PreparedPrototype {
   const box = { ...(body.x !== undefined ? { x: body.x } : {}), ...(body.y !== undefined ? { y: body.y } : {}), ...(body.width !== undefined ? { width: body.width } : {}), ...(body.height !== undefined ? { height: body.height } : {}) };
   const home = body.sourceId === undefined ? undefined : doc.pages.find((p) => p.children.some((c) => c.id === body.sourceId));
   if (body.sourceId !== undefined && !home) {
-    throw new LakarError('NOT_FOUND', `sourceId ${body.sourceId} bukan board atau node di tingkat halaman`, { hint: 'pakai ID board dari list_boards' });
+    throw new LakarError('NOT_FOUND', `sourceId ${body.sourceId} is not a board or page-level node`, { hint: 'use a board ID from list_boards' });
   }
   if (body.id !== undefined) {
     const old = find(doc, body.id);
     if (old.html === undefined ? body.html !== undefined || body.edits !== undefined : body.url !== undefined) {
-      throw invalid(`prototype ${old.id} berisi ${old.html === undefined ? 'url aplikasi, bukan html' : 'html, bukan url aplikasi'}`, 'buat prototype baru tanpa id');
+      throw invalid(`prototype ${old.id} holds ${old.html === undefined ? 'an app url, not html' : 'html, not an app url'}`, 'create a new prototype without id');
     }
     const html = body.edits ? applyEdits(old.html!, body.edits) : body.html;
     const patch = { ...box, ...(html !== undefined ? { html } : {}), ...(body.url !== undefined ? { url: body.url } : {}), ...(body.name !== undefined ? { name: body.name } : {}), ...(body.sourceId !== undefined ? { sourceId: body.sourceId } : {}) };
-    if (!Object.keys(patch).length) throw invalid('tidak ada yang diubah');
+    if (!Object.keys(patch).length) throw invalid('nothing to change');
     return { id: old.id, ops: [{ op: 'updateCodePrototype', id: old.id, patch }], created: false, description: body.description ?? `Update prototype ${old.name}` };
   }
   const source = home?.children.find((c) => c.id === body.sourceId);
@@ -139,7 +139,7 @@ export function prepareWritePrototype(doc: LakarDocument, body: WritePrototypeBo
 const summary = ({ html, ...p }: CodePrototype) => ({ ...p, ...(html !== undefined ? { htmlLength: html.length } : {}) });
 
 export type CodePrototypeRoutesOptions = AgentCommitOptions & {
-  /** Browser terisolasi; tidak ada (renderer tiruan) → RENDER_FAILED. */
+  /** Isolated browser; none (fake renderer) → RENDER_FAILED. */
   shooter?: PrototypeShooter;
   asset: PrototypeShotOptions['asset'];
 };
@@ -160,16 +160,16 @@ export function registerCodePrototypeRoutes(app: FastifyInstance, opts: CodeProt
 
   app.post('/viewer/code-prototypes/read', async (req) => {
     const { slug } = active(req.headers[SESSION_HEADER]);
-    const { id } = parse(ReadBody, req.body, 'kirim {id?}');
+    const { id } = parse(ReadBody, req.body, 'send {id?}');
     const doc = await read(slug);
-    // `rev` tidak dikirim di luar tulis: Activity menganggap `rev` sebagai perubahan dokumen.
+    // `rev` is not sent outside writes: Activity treats `rev` as a document change.
     if (id !== undefined) return { ok: true, data: { docId: doc.id, slug, prototype: find(doc, id) } };
     return { ok: true, data: { docId: doc.id, slug, prototypes: (doc.codePrototypes ?? []).map(summary) } };
   });
 
   app.post('/viewer/code-prototypes/delete', async (req) => {
     const { session, slug } = active(req.headers[SESSION_HEADER]);
-    const body = parse(DeleteBody, req.body, 'kirim {id}');
+    const body = parse(DeleteBody, req.body, 'send {id}');
     const doc = await commit(slug, session, (d) => ({ ops: [{ op: 'removeCodePrototype', id: find(d, body.id).id }], description: body.description ?? `Delete prototype ${find(d, body.id).name}` }));
     return ok(doc, slug, { deleted: body.id });
   });
@@ -178,8 +178,8 @@ export function registerCodePrototypeRoutes(app: FastifyInstance, opts: CodeProt
     const { slug } = active(req.headers[SESSION_HEADER]);
     const { id, width, height, ...rest } = parse(ShotBody, req.body, SHOT_HINT);
     const p = find(await read(slug), id);
-    if (p.html === undefined) throw invalid(`prototype ${id} adalah aplikasi di ${p.url}, bukan html`, 'buka alamat itu dengan alat browsermu sendiri');
-    if (!opts.shooter) throw new LakarError('RENDER_FAILED', 'daemon ini tidak punya browser untuk memotret prototype', { hint: 'jalankan scripts/install-browser.sh' });
+    if (p.html === undefined) throw invalid(`prototype ${id} is an app at ${p.url}, not html`, 'open that address with your own browser tool');
+    if (!opts.shooter) throw new LakarError('RENDER_FAILED', 'this daemon has no browser to screenshot the prototype', { hint: 'run scripts/install-browser.sh' });
     const { png, ...meta } = await opts.shooter.shootPrototype(p.html, { width: width ?? Math.min(3000, p.width), height: height ?? Math.min(3000, p.height), ...rest, asset: opts.asset, trusted: rooms?.doc(slug) === undefined });
     return { ok: true, data: { id, name: p.name, ...meta, mimeType: 'image/png', png: png.toString('base64') } };
   });
