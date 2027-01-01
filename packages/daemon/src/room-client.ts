@@ -1,24 +1,24 @@
-// Klien room `@lakar/sync` di dalam lakard (spec-collab-cloud story 5): jembatan antara koneksi
-// WebSocket `/room/<token>` dan mesin route `DocTransport` — pola yang sama dengan SyncClient milik
-// mcp (file ini adalah inti transport yang diekstrak; sync-client.ts di mcp kini wrapper tipis di
-// atasnya, jadi perilaku tool MCP lewat `--server` identik). Dipakai `RoomRegistry` (rooms.ts) untuk
-// memasang dokumen room sebagai slug `room-<token6>` sehingga seluruh route viewer/agent berjalan
-// pada replika lokal: baca → replika; tulis → ops `DocOp` mentah `{type:'ops', baseRev, ops}`.
+// `@lakar/sync` room client inside lakard (spec-collab-cloud story 5): bridges the `/room/<token>` WebSocket
+// connection and the `DocTransport` route engine — the same pattern as mcp's SyncClient
+// (this file is the extracted transport core; mcp's sync-client.ts is now a thin wrapper over
+// it, so MCP tool behaviour through `--server` is identical). Used by `RoomRegistry` (rooms.ts) to
+// mount room documents as slug `room-<token6>` so every viewer/agent route runs
+// on the local replica: reads → replica; writes → raw `DocOp` ops `{type:'ops', baseRev, ops}`.
 //
-// KONTRAK DETERMINISTIK (protocol.ts @lakar/sync): ops broadcast dan ops sendiri (seed/`at` ada di
-// `ack`) WAJIB diterapkan lewat `applySeeded` = transact(doc, ops, {random: seededRandom(seed),
-// now: () => new Date(at)}). IdAllocator default akan menghasilkan ID berbeda → replika divergen.
-// Replika divergen/gap rev → `{type:'resync'}` → welcome baru menggantikan seluruh state.
+// DETERMINISTIC CONTRACT (@lakar/sync protocol.ts): broadcast ops and our own ops (seed/`at` come in the
+// `ack`) MUST be applied through `applySeeded` = transact(doc, ops, {random: seededRandom(seed),
+// now: () => new Date(at)}). The default IdAllocator would produce different IDs → the replica diverges.
+// Diverged replica/rev gap → `{type:'resync'}` → a new welcome replaces the whole state.
 //
-// Protokol wire diduplikasi tipis dari services/sync/src/protocol.ts (sama seperti sync-client.ts):
-// daemon tidak bergantung pada paket @lakar/sync (arah dependensi EDGES), hanya pada `ws`.
+// The wire protocol is thinly duplicated from services/sync/src/protocol.ts (same as sync-client.ts):
+// the daemon does not depend on the @lakar/sync package (EDGES dependency direction), only on `ws`.
 import WebSocket from 'ws';
 import { ErrorCode, LAKAR_VERSION, LakarDocument, LakarError, OPS_MAX, SCHEMA_VERSION, sanitizePeerDisplayName, type ApiResult, type DocOp } from '@lakar/schema';
 import { DocTransport, applySeeded, type CommitBuild, type DocCommitOutcome, type DocTransportBackend, type DocTransportOptions } from './doc-transport.js';
 
 // ---------------------------------------------------------------------------
-// Pesan server → klien (mirror services/sync/src/protocol.ts — diduplikasi tipis
-// supaya daemon tidak menarik modul @lakar/sync).
+// Server → client messages (mirror of services/sync/src/protocol.ts — thinly duplicated
+// so the daemon does not pull in the @lakar/sync module).
 // ---------------------------------------------------------------------------
 
 export type RoomPeer = { peerId: string; name: string; kind: 'human' | 'agent'; access: 'edit' | 'view'; presence?: unknown; locks?: string[] };
@@ -36,124 +36,124 @@ export type ServerMessage =
   | { type: 'locked'; peerId?: string; by?: string; nodeIds: string[] }
   | { type: 'unlocked'; peerId: string; nodeIds: string[] };
 
-/** `detailCode` penolakan ops karena node sedang di-lock peer lain (viewer memetakannya ke teks UI). */
+/** `detailCode` for ops rejected because a node is locked by another peer (the viewer maps it to UI text). */
 export const NODE_LOCKED_DETAIL = 'NODE_LOCKED';
-/** Batas lock per peer yang disimpan (payload jaringan tidak dipercaya). */
+/** Limit of stored locks per peer (network payloads are not trusted). */
 export const PEER_LOCKS_MAX = 500;
 
-/** ID node valid dari daftar mentah jaringan: string non-kosong ≤200 karakter, unik, dibatasi `PEER_LOCKS_MAX`. */
+/** Valid node IDs from a raw network list: non-empty strings ≤200 characters, unique, limited to `PEER_LOCKS_MAX`. */
 const cleanIds = (raw: unknown): string[] =>
   Array.isArray(raw) ? [...new Set(raw.filter((id): id is string => typeof id === 'string' && id.length > 0 && id.length <= 200))].slice(0, PEER_LOCKS_MAX) : [];
 
-/** Salinan peer dengan `locks` bersih (tanpa field bila kosong). */
+/** Copy of a peer with clean `locks` (no field when empty). */
 const withLocks = (peer: RoomPeer, locks: string[]): RoomPeer => {
   const { locks: _old, ...rest } = peer;
   return locks.length ? { ...rest, locks } : rest;
 };
 
-/** Kode close WS: token tak dikenal/salah (CLOSE_BAD_TOKEN di @lakar/sync). */
+/** WS close code: unknown/wrong token (CLOSE_BAD_TOKEN in @lakar/sync). */
 const CLOSE_BAD_TOKEN = 4001;
 
-/** Error fatal permanen yang dilihat pemanggil (token salah, skew skema). */
+/** Permanent fatal error seen by the caller (wrong token, schema skew). */
 export type RoomFatal = { code: ErrorCode; message: string; hint?: string };
 
-/** Hook peristiwa room untuk registry/UI; semua dipanggil dari rantai pesan serial. */
+/** Room event hooks for the registry/UI; all called from the serial message chain. */
 export type RoomClientHooks = {
-  /** Replika berganti (welcome/resync/ops broadcast/commit kita); `prev` = replika sebelumnya (undefined = welcome pertama). */
+  /** Replica replaced (welcome/resync/broadcast ops/our commit); `prev` = previous replica (undefined = first welcome). */
   onDoc?: (doc: LakarDocument, prev: LakarDocument | undefined) => void;
-  /** Daftar peer berubah atau status koneksi berubah — dipakai chip presence di viewer. */
+  /** Peer list or connection status changed — used by the viewer presence chips. */
   onPeers?: (peers: RoomPeer[], connected: boolean) => void;
-  /** Presence peer tertentu berubah (kursor/seleksi jarak jauh). */
+  /** A peer's presence changed (remote cursor/selection). */
   onPresence?: (peerId: string, presence: unknown) => void;
-  /** Error permanen (token salah / room diarsip / skew skema). */
+  /** Permanent error (wrong token / archived room / schema skew). */
   onFatal?: (fatal: RoomFatal) => void;
 };
 
 type PendingCommit = {
-  /** Pembangun payload ops — dipanggil pada replika TERKINI setiap kali ops akan dikirim (DocTransport). */
+  /** Ops payload builder — called on the LATEST replica each time ops are about to be sent (DocTransport). */
   build: CommitBuild;
-  /** Payload terakhir yang dikirim: ops + deskripsi + baseRev = rev dokumen dasar build (bukan replika kini). */
+  /** Last payload sent: ops + description + baseRev = rev of the document it was built on (not the current replica). */
   built: { ops: DocOp[]; description: string; baseRev: number } | undefined;
-  /** Sudah dicoba ulang sekali sesudah `rejected`+resync (maksimal satu retry). */
+  /** Already retried once after `rejected`+resync (at most one retry). */
   retried: boolean;
-  /** Menunggu welcome hasil `resync` sebelum payload dibangun ulang pada replika segar. */
+  /** Waiting for the welcome from `resync` before rebuilding the payload on a fresh replica. */
   resend: boolean;
-  /** Generasi kirim: `go` tertunda (sendDelayMs) dibatalkan bila pengiriman baru dijadwalkan. */
+  /** Send generation: a delayed `go` (sendDelayMs) is cancelled when a new send is scheduled. */
   gen: number;
-  /** ack ter-ack tapi apply lokal gagal → menunggu welcome resync supaya outcome membawa doc ASLI (bounded). */
+  /** Ack received but local apply failed → wait for the resync welcome so the outcome carries the REAL doc (bounded). */
   awaitDoc: { created: unknown[]; refs: Record<string, string>; timer: NodeJS.Timeout } | undefined;
   resolve: (o: DocCommitOutcome) => void;
   reject: (e: unknown) => void;
 };
 
 export type RoomClientOptions = {
-  /** Nama peer saat join (default: `peerName` agen, `name`, lalu 'lakar'). */
+  /** Peer name at join (default: the agent's `peerName`, `name`, then 'lakar'). */
   name?: string;
-  /** Jenis peer yang dilaporkan ke room (default 'human'; mcp memakai 'agent'). */
+  /** Peer kind reported to the room (default 'human'; mcp uses 'agent'). */
   kind?: 'human' | 'agent';
-  /** Slug yang dilaporkan `DocTransport` di responsnya (default: `doc.id` replika, 'room' sebelum welcome). */
+  /** Slug that `DocTransport` reports in its responses (default: replica `doc.id`, 'room' before welcome). */
   slug?: string;
-  /** Nama klien untuk sesi `DocTransport` (riwayat/author lokal; default 'lakar-viewer'). */
+  /** Client name for the `DocTransport` session (local history/author; default 'lakar-viewer'). */
   client?: string;
-  /** Backoff reconnect: awal (default 250ms), digandakan sampai `max` (default 30s), reset saat welcome. */
+  /** Reconnect backoff: initial (default 250ms), doubled up to `max` (default 30s), reset on welcome. */
   reconnectBaseMs?: number;
   reconnectMaxMs?: number;
-  /** Hook tes: tunda pengiriman ops (ms) — memaksa race commit untuk menguji jalur `rejected`. */
+  /** Test hook: delay sending ops (ms) — forces a commit race to test the `rejected` path. */
   sendDelayMs?: number;
-  /** Hook tes: dipanggil setiap kali klien meminta resync. */
+  /** Test hook: called every time the client asks for a resync. */
   onResync?: () => void;
-  /** Opsi diteruskan ke `DocTransport` (mis. katalog ikon palsu untuk tes). */
+  /** Options passed on to `DocTransport` (e.g. a fake icon catalog for tests). */
   transport?: DocTransportOptions;
   /**
-   * Dipanggil sesudah payload ops dibangun dan sebelum dikirim (unggah gambar yang dibawanya, spec-room-assets).
-   * undefined = kirim langsung. Penolakan diabaikan: edit tidak gagal karena gambar.
+   * Called after the ops payload is built and before it is sent (uploads the images it carries, spec-room-assets).
+   * undefined = send right away. A rejection is ignored: an edit does not fail because of an image.
    */
   beforeSend?: (ops: readonly DocOp[]) => Promise<void> | undefined;
-  /** Peristiwa room (ops, peer, presence, fatal) untuk ActivityBus/UI. */
+  /** Room events (ops, peer, presence, fatal) for the ActivityBus/UI. */
   hooks?: RoomClientHooks;
   /**
-   * Nilai header `Authorization` saat menyambung (room tim: session akun). Dibaca ulang setiap sambungan supaya
-   * sign-in ulang atau sign-out langsung berlaku. undefined → tanpa header (perilaku room biasa).
+   * `Authorization` header value used when connecting (team rooms: account session). Re-read on every connection so
+   * signing in again or signing out takes effect right away. undefined → no header (ordinary room behaviour).
    */
   authorization?: () => Promise<string | undefined>;
 };
 
-/** Error retryable saat koneksi putus (server down / menyambung ulang). */
+/** Retryable error while disconnected (server down / reconnecting). */
 const unavailable = (url: string) =>
-  new LakarError('EXEC_ERROR', `sync server ${url} tidak terjangkau (koneksi terputus, menyambung ulang)`, {
-    hint: 'tool gagal sementara selama server down; koneksi tersambung kembali otomatis begitu server hidup',
+  new LakarError('EXEC_ERROR', `sync server ${url} is unreachable (connection lost, reconnecting)`, {
+    hint: 'the tool fails temporarily while the server is down; the connection comes back by itself once the server is up',
     retryable: true,
   });
 
-/** Token room adalah capability — di log/status hanya 6 karakter pertama + elipsis. */
+/** A room token is a capability — logs/status show only the first 6 characters + ellipsis. */
 export const maskToken = (token: string): string => `${token.slice(0, 6)}…`;
 
 /**
- * Normalisasi URL server room → origin `ws(s)://` tanpa path, userinfo, maupun garis miring di ujung.
- * Dipakai `this.url` (jadi status/list/error tidak pernah membawa kredensial — auth room lewat token,
- * userinfo malah merusak WS) dan dedup join `RoomRegistry` (server sama dengan ejaan berbeda → satu room).
+ * Normalize a room server URL → `ws(s)://` origin without path, userinfo or trailing slash.
+ * Used by `this.url` (so status/list/errors never carry credentials — room auth goes through the token,
+ * userinfo would only break WS) and `RoomRegistry` join dedup (same server spelled differently → one room).
  */
 export function normalizeRoomServer(url: string): string {
   let parsed: URL;
   try {
     parsed = new URL(url);
   } catch {
-    throw new Error(`URL server tidak valid ${JSON.stringify(url)} (contoh: wss://sync.lakar.dev atau http://127.0.0.1:7575)`);
+    throw new Error(`invalid server URL ${JSON.stringify(url)} (example: wss://sync.lakar.dev or http://127.0.0.1:7575)`);
   }
   const proto = { 'http:': 'ws:', 'https:': 'wss:', 'ws:': 'ws:', 'wss:': 'wss:' }[parsed.protocol];
-  if (!proto) throw new Error(`protokol ${parsed.protocol} tidak didukung — pakai ws(s):// atau http(s)://`);
+  if (!proto) throw new Error(`protocol ${parsed.protocol} is not supported — use ws(s):// or http(s)://`);
   parsed.protocol = proto;
-  // Path non-root akan dijatuhkan URL join `/room/<token>` — gagal cepat, bukan loop reconnect diam-diam.
+  // A non-root path would be dropped by the join URL `/room/<token>` — fail fast, not a silent reconnect loop.
   if (parsed.pathname !== '/') {
-    throw new Error(`URL ${JSON.stringify(url)} berisi path ${JSON.stringify(parsed.pathname)} — pakai origin saja, mis. ${parsed.origin}`);
+    throw new Error(`URL ${JSON.stringify(url)} contains the path ${JSON.stringify(parsed.pathname)} — use the origin only, e.g. ${parsed.origin}`);
   }
-  // Kredensial URL bukan bagian identitas server: dibuang supaya tidak bocor ke status()/list()/pesan error.
+  // URL credentials are not part of the server identity: dropped so they do not leak into status()/list()/error messages.
   parsed.username = '';
   parsed.password = '';
   return parsed.toString().replace(/\/+$/, '');
 }
 
-/** Nama peer aman di wire/log: hanya ASCII tampak + spasi, dipangkas, maks 64 karakter; kosong → undefined. */
+/** Peer name that is safe on the wire/in logs: visible ASCII + spaces only, trimmed, max 64 characters; empty → undefined. */
 export const sanitizePeerName = (name: string | undefined): string | undefined => {
   const v = name
     ?.replace(/[^ -~]/g, '')
@@ -165,9 +165,9 @@ export const sanitizePeerName = (name: string | undefined): string | undefined =
 
 
 // ---------------------------------------------------------------------------
-// Validasi bentuk pesan server. Server sync adalah peer tepercaya-relatif, tetapi schemaVersion room bisa
-// maju dan token share membuat jaringan peer berada dalam model ancaman; pesan berbentuk salah harus di-drop,
-// bukan mengalir sebagai undefined ke state UI/replika.
+// Shape validation of server messages. The sync server is a relatively trusted peer, but the room schemaVersion can
+// move ahead and share tokens put network peers in the threat model; malformed messages must be dropped,
+// not flow as undefined into UI/replica state.
 // ---------------------------------------------------------------------------
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -187,8 +187,8 @@ function validPeer(v: unknown): RoomPeer | undefined {
   if (!isObj(v) || !isId(v.peerId) || !isStr(v.name, 200)) return undefined;
   if (v.kind !== 'human' && v.kind !== 'agent') return undefined;
   if (v.access !== 'edit' && v.access !== 'view') return undefined;
-  // Nama peer adalah teks tampil tak tepercaya: Cc/Cf (bidi/zero-width) dibuang, whitespace dinormalisasi,
-  // dan panjangnya mengikuti batas nama outbound; nama yang habis tersanitasi memakai fallback netral.
+  // Peer names are untrusted display text: Cc/Cf (bidi/zero-width) removed, whitespace normalized,
+  // and the length follows the outbound name limit; a name that sanitizes to nothing uses a neutral fallback.
   const name = sanitizePeerDisplayName(v.name) ?? 'peer';
   const out: RoomPeer = { peerId: v.peerId, name, kind: v.kind, access: v.access };
   if (v.presence !== undefined && isPresenceSize(v.presence)) out.presence = v.presence;
@@ -210,30 +210,30 @@ function validNodeIds(v: unknown): string[] | undefined {
   return ids.length === v.length ? ids : undefined;
 }
 
-/** Batas wire presence (`peer`) — presence JSON valid maks. 16 KiB plus amplop kecil. */
+/** Wire limit for presence (`peer`) — valid presence JSON is at most 16 KiB plus a small envelope. */
 export const PRESENCE_WIRE_MAX = 20 * 1024;
-/** Batas wire pesan kontrol/peer lain (welcome/ops/ack bukan kontrol kecil). */
+/** Wire limit for other control/peer messages (welcome/ops/ack are not small control messages). */
 export const CONTROL_WIRE_MAX = 128 * 1024;
-/** Batas wire absolut pesan pembawa dokumen (welcome/ops/ack); juga dipasang sebagai maxPayload ws. */
+/** Absolute wire limit for document-carrying messages (welcome/ops/ack); also set as ws maxPayload. */
 export const DOCUMENT_WIRE_MAX = 16 * 1024 * 1024;
 
 const DOCUMENT_WIRE_TYPES = new Set(['welcome', 'ops', 'ack']);
 
 /**
- * Jenis pesan dari prefix wire TANPA parse JSON. Server protokol menulis `type` sebagai field pertama;
- * frame ber-whitespace raksasa sebelum `type` sengaja tidak diakui sehingga tidak bisa menghindari cap kecil.
+ * Message type from the wire prefix WITHOUT parsing JSON. The protocol server writes `type` as the first field;
+ * frames with huge whitespace before `type` are deliberately not recognised, so they cannot dodge the small caps.
  */
 function wireType(text: string): string | undefined {
   return /^\s*\{\s*"type"\s*:\s*"([A-Za-z_]+)"\s*[,}]/.exec(text.slice(0, 256))?.[1];
 }
 
-/** Cap karakter wire untuk jenis pesan ini; jenis tak dikenal memakai cap kontrol. */
+/** Wire character cap for this message type; unknown types use the control cap. */
 function wireCap(type: string | undefined): number {
   if (type === 'peer') return PRESENCE_WIRE_MAX;
   return type !== undefined && DOCUMENT_WIRE_TYPES.has(type) ? DOCUMENT_WIRE_MAX : CONTROL_WIRE_MAX;
 }
 
-/** Panjang byte wire mentah tanpa men-decode frame besar (ws default memberi Buffer). */
+/** Raw wire byte length without decoding large frames (ws gives a Buffer by default). */
 function wireBytes(raw: unknown): number {
   if (typeof raw === 'string') return Buffer.byteLength(raw);
   if (Buffer.isBuffer(raw)) return raw.length;
@@ -243,7 +243,7 @@ function wireBytes(raw: unknown): number {
   return Buffer.byteLength(String(raw));
 }
 
-/** Prefix ASCII/UTF-8 kecil untuk mengenali `type` tanpa men-decode seluruh frame. */
+/** Small ASCII/UTF-8 prefix to recognise `type` without decoding the whole frame. */
 function wirePrefix(raw: unknown): string {
   if (typeof raw === 'string') return raw.slice(0, 256);
   if (Buffer.isBuffer(raw)) return raw.subarray(0, 256).toString('utf8');
@@ -252,10 +252,10 @@ function wirePrefix(raw: unknown): string {
   return String(raw).slice(0, 256);
 }
 
-/** Parse + validasi batas luar pesan JSON server. `doc`/`ops` tetap divalidasi schema/core di titik konsumsi. */
+/** Parse + validate the outer bounds of a server JSON message. `doc`/`ops` are still validated by schema/core where used. */
 export function parseServerMessage(raw: unknown): ServerMessage | undefined {
-  // Cap byte ditegakkan dari panjang wire mentah SEBELUM decode penuh maupun JSON.parse: frame presence/kontrol
-  // raksasa tidak boleh memakan memori/CPU parse. maxPayload ws adalah backstop absolut untuk pesan dokumen.
+  // The byte cap is enforced from the raw wire length BEFORE a full decode or JSON.parse: huge presence/control
+  // frames must not eat parse memory/CPU. ws maxPayload is the absolute backstop for document messages.
   if (wireBytes(raw) > wireCap(wireType(wirePrefix(raw)))) return undefined;
   const text = String(raw);
   let v: unknown;
@@ -304,13 +304,13 @@ export function parseServerMessage(raw: unknown): ServerMessage | undefined {
 }
 
 
-/** Batas ukuran payload presence satu peer (ephemeral; dokumen/ops tidak dibatasi di sini). */
+/** Payload size limit of one peer's presence (ephemeral; documents/ops are not limited here). */
 export const PRESENCE_JSON_MAX = 16 * 1024;
-/** Batas pesan presence per peer: klien viewer normal mengirim ≈20 Hz; 30 Hz memberi ruang tetapi menghentikan flood. */
+/** Presence message limit per peer: a normal viewer client sends ≈20 Hz; 30 Hz leaves room but stops floods. */
 export const PRESENCE_RATE_MAX = 30;
 export const PRESENCE_RATE_WINDOW_MS = 1000;
 
-/** Payload presence cukup kecil untuk disimpan/diteruskan UI? (presence ephemeral, jadi payload besar dibuang). */
+/** Is the presence payload small enough to store/forward to the UI? (presence is ephemeral, so large payloads are dropped). */
 export function presenceWithinLimit(presence: unknown): boolean {
   if (presence === undefined) return false;
   try {
@@ -320,18 +320,18 @@ export function presenceWithinLimit(presence: unknown): boolean {
   }
 }
 
-/** Laju presence agregat berkelanjutan per koneksi (token bucket). */
+/** Sustained aggregate presence rate per connection (token bucket). */
 export const PRESENCE_GLOBAL_RATE_MAX = 120;
-/** Burst presence agregat per koneksi; cukup untuk welcome berisi banyak presence awal. */
+/** Aggregate presence burst per connection; enough for a welcome with many initial presences. */
 export const PRESENCE_GLOBAL_BURST_MAX = 240;
-/** Batas peerId yang dilacak limiter (memori tetap meski peer rejoin dengan id baru terus). */
+/** Limit of peerIds the limiter tracks (memory stays fixed even if peers keep rejoining with new ids). */
 export const PRESENCE_TRACKED_PEERS_MAX = 256;
 
 /**
- * Rate limiter presence masuk: window per peer + token bucket agregat per koneksi.
- * Batas ini hanya pertahanan sisi klien: peerId bisa dipilih ulang saat rejoin, jadi ketahanan
- * rejoin sejati tetap membutuhkan penegakan di sync server (sudah dicatat di deferred-work). Bucket
- * agregat memastikan rejoin tidak menambah anggaran presence total koneksi ini.
+ * Rate limiter for incoming presence: a window per peer + an aggregate token bucket per connection.
+ * These limits are only a client-side defence: a peerId can be chosen again on rejoin, so real rejoin
+ * resistance still needs enforcement in the sync server (already noted in deferred-work). The aggregate
+ * bucket makes sure a rejoin does not add to this connection's total presence budget.
  */
 export class PresenceRateLimiter {
   readonly #hits = new Map<string, number[]>();
@@ -347,7 +347,7 @@ export class PresenceRateLimiter {
     this.#tokens = Math.min(PRESENCE_GLOBAL_BURST_MAX, this.#tokens + (elapsed * PRESENCE_GLOBAL_RATE_MAX) / 1000);
   }
 
-  /** Ingat hits peer sebagai entri paling baru; evict tertua di atas cap. */
+  /** Keep the peer's hits as the newest entry; evict the oldest above the cap. */
   #remember(peerId: string, hits: number[]): void {
     this.#hits.delete(peerId);
     this.#hits.set(peerId, hits);
@@ -358,7 +358,7 @@ export class PresenceRateLimiter {
     }
   }
 
-  /** Satu presence dari peer boleh lewat? Kostenya dihitung per peer DAN bucket agregat koneksi. */
+  /** May one presence from a peer pass? Its cost counts against the peer AND the connection's aggregate bucket. */
   allow(peerId: string): boolean {
     const t = this.now();
     this.#refill(t);
@@ -377,12 +377,12 @@ export class PresenceRateLimiter {
     return true;
   }
 
-  /** Lepas state peer yang keluar room. */
+  /** Drop the state of a peer that left the room. */
   evict(peerId: string): void {
     this.#hits.delete(peerId);
   }
 
-  /** Welcome authoritative: hanya peer dalam daftar itu yang masih dilacak. */
+  /** Authoritative welcome: only peers in that list are still tracked. */
   retain(peerIds: readonly string[]): void {
     const keep = new Set(peerIds);
     for (const id of [...this.#hits.keys()]) if (!keep.has(id)) this.#hits.delete(id);
@@ -390,14 +390,14 @@ export class PresenceRateLimiter {
 }
 
 /**
- * `RoomClient` menjaga replika dokumen room dan menjadi `DocTransportBackend` bagi `backend`
- * (DocTransport): route `/execute`, `/pages`, `/comments`, `/analyze`, `/viewer/undo|redo`,
- * `/viewer/export-code`, `/viewer/documents` berjalan pada replika; route lain → NOT_SUPPORTED.
+ * `RoomClient` keeps the room document replica and is the `DocTransportBackend` of `backend`
+ * (DocTransport): the `/execute`, `/pages`, `/comments`, `/analyze`, `/viewer/undo|redo`,
+ * `/viewer/export-code`, `/viewer/documents` routes run on the replica; other routes → NOT_SUPPORTED.
  */
 export class RoomClient implements DocTransportBackend {
   readonly url: string;
   readonly token: string;
-  /** Mesin route (baca replika + tulis lewat ops) — sama dengan yang dipakai transport file/daemon. */
+  /** Route engine (read replica + write through ops) — the same one the file/daemon transport uses. */
   readonly backend: DocTransport;
   readonly #opts: Required<Pick<RoomClientOptions, 'reconnectBaseMs' | 'reconnectMaxMs'>> & RoomClientOptions;
   #ws: WebSocket | undefined;
@@ -405,36 +405,36 @@ export class RoomClient implements DocTransportBackend {
   #peerId: string | undefined;
   readonly #peers = new Map<string, RoomPeer>();
   #connected = false;
-  /** Error permanen (token salah / room diarsip / skew skema): semua call menjawab ini, tanpa reconnect. */
+  /** Permanent error (wrong token / archived room / schema skew): every call answers with it, no reconnect. */
   #fatal: RoomFatal | undefined;
-  /** Rantai serial `#onMessage`: satu pesan diproses tuntas (termasuk await apply) sebelum berikutnya. */
+  /** `#onMessage` serial chain: one message is fully processed (including await apply) before the next. */
   #tail: Promise<void> = Promise.resolve();
   #stopped = false;
   #attempt = 0;
   #timer: NodeJS.Timeout | undefined;
-  /** Commit ops yang sedang menunggu jawaban server (satu in-flight; sisanya di `#queue`). */
+  /** Ops commit waiting for the server's answer (one in flight; the rest in `#queue`). */
   #pending: PendingCommit | undefined;
   readonly #queue: PendingCommit[] = [];
-  /** Penyedia nama peer/agensi dinamis (mis. header agen tiap panggilan di mcp). */
+  /** Dynamic peer/agent name provider (e.g. the agent header on each mcp call). */
   #peerNameFn: (() => string | undefined) | undefined;
-  /** Penunggu `waitReady()` (resolve saat welcome, reject saat fatal). */
+  /** `waitReady()` waiters (resolve on welcome, reject on fatal). */
   readonly #readyWaiters: { resolve: () => void; reject: (e: Error) => void }[] = [];
   readonly #startedAt = new Date();
   readonly #presenceRate = new PresenceRateLimiter();
 
   constructor(url: string, token: string, options: RoomClientOptions = {}) {
-    if (!token) throw new Error('klien room butuh capability token room (field `token` untuk edit, `viewToken` untuk baca)');
+    if (!token) throw new Error('room client needs a room capability token (field `token` to edit, `viewToken` to read)');
     this.token = token;
     this.url = normalizeRoomServer(url);
-    // Destruktur dengan default (bukan spread sesudahnya): `reconnectBaseMs: undefined` eksplisit
-    // tidak menimpa default → tanpa NaN pada jadwal backoff.
+    // Destructure with defaults (not a spread afterwards): an explicit `reconnectBaseMs: undefined`
+    // does not override the default → no NaN in the backoff schedule.
     const { reconnectBaseMs = 250, reconnectMaxMs = 30_000 } = options;
     this.#opts = { ...options, reconnectBaseMs, reconnectMaxMs };
     this.backend = new DocTransport(this, { client: this.#opts.client ?? 'lakar-viewer', ...options.transport });
     this.#connect();
   }
 
-  /** Nama peer saat join: `peerNameFn` (nama agen dinamis) → `name` → 'lakar'. */
+  /** Peer name at join: `peerNameFn` (dynamic agent name) → `name` → 'lakar'. */
   #peerName(): string {
     try {
       return sanitizePeerName(this.#peerNameFn?.()) ?? this.#opts.name ?? 'lakar';
@@ -443,7 +443,7 @@ export class RoomClient implements DocTransportBackend {
     }
   }
 
-  /** URL WS join: `/room/<token>?name=<peer>&kind=<kind>`. */
+  /** Join WS URL: `/room/<token>?name=<peer>&kind=<kind>`. */
   #wsUrl(): string {
     const u = new URL(`${this.url}/room/${encodeURIComponent(this.token)}`);
     u.searchParams.set('name', this.#peerName());
@@ -451,7 +451,7 @@ export class RoomClient implements DocTransportBackend {
     return u.toString();
   }
 
-  /** Buka koneksi WS baru (dipanggil ulang oleh penjadwal reconnect). */
+  /** Open a new WS connection (called again by the reconnect scheduler). */
   #connect(): void {
     if (this.#stopped || this.#fatal) return;
     const auth = this.#opts.authorization;
@@ -464,20 +464,20 @@ export class RoomClient implements DocTransportBackend {
   }
 
   #open(authorization: string | undefined): void {
-    // `followRedirects` default mati di `ws`: header session tidak pernah ikut ke host lain.
+    // `followRedirects` is off by default in `ws`: the session header never travels to another host.
     const ws = new WebSocket(this.#wsUrl(), { maxPayload: DOCUMENT_WIRE_MAX, ...(authorization ? { headers: { authorization } } : {}) });
     this.#ws = ws;
-    // Serial: handler async tidak boleh berjalan bersamaan — apply yang tersuspend tidak boleh
-    // memasang replika basi DI ATAS welcome/resync yang sudah memasang state lebih baru.
+    // Serial: async handlers must not run concurrently — a suspended apply must not
+    // install a stale replica ON TOP of a welcome/resync that already installed newer state.
     ws.on('message', (raw) => {
       this.#tail = this.#tail.then(() => this.#onMessage(raw)).catch(() => {});
     });
     ws.on('close', (code) => this.#onClose(code));
-    // Error socket tanpa listener membunuh proses; event close selalu menyusul.
+    // A socket error without a listener kills the process; a close event always follows.
     ws.on('error', () => {});
   }
 
-  /** Penjadwalan reconnect dengan backoff eksponensial (reset percobaan saat welcome). */
+  /** Reconnect scheduling with exponential backoff (attempts reset on welcome). */
   #scheduleReconnect(): void {
     if (this.#stopped || this.#fatal) return;
     const delay = Math.min(this.#opts.reconnectBaseMs * 2 ** this.#attempt, this.#opts.reconnectMaxMs);
@@ -489,7 +489,7 @@ export class RoomClient implements DocTransportBackend {
     this.#timer.unref();
   }
 
-  /** Minta state segar: server menjawab welcome baru yang menggantikan replika + daftar peer. */
+  /** Ask for fresh state: the server answers with a new welcome that replaces the replica + peer list. */
   #resync(): void {
     this.#opts.onResync?.();
     this.#send({ type: 'resync' });
@@ -500,16 +500,16 @@ export class RoomClient implements DocTransportBackend {
   }
 
   /**
-   * Terapkan ops pada replika dengan kontrak deterministik (seed + at). Gagal apply atau gap rev →
-   * replika divergen → resync (welcome baru mengoreksi state).
+   * Apply ops to the replica under the deterministic contract (seed + at). Failed apply or rev gap →
+   * diverged replica → resync (a new welcome corrects the state).
    */
   async #applyOps(ops: DocOp[], seed: string, at: string): Promise<DocCommitOutcome | undefined> {
     const base = this.#replica;
     if (!base) return undefined;
     try {
       const outcome = await applySeeded(base.doc, ops, seed, at, `room-${this.#peerId ?? 'join'}`, 'room broadcast');
-      // Stale-apply guard: replika diganti selama apply (welcome/resync lebih baru) → hasil basi
-      // dibuang; state welcome sudah authoritative, resync berjaga-jaga bila ada yang terlewat.
+      // Stale-apply guard: the replica was replaced during apply (newer welcome/resync) → the stale result
+      // is dropped; the welcome state is already authoritative, the resync is a safeguard in case something was missed.
       if (this.#replica !== base) {
         this.#resync();
         return undefined;
@@ -523,12 +523,12 @@ export class RoomClient implements DocTransportBackend {
     }
   }
 
-  /** Presence masuk boleh dipakai UI? Ukuran dan kuota per-peer+agregat dihitung sekali di sini. */
+  /** May the UI use incoming presence? Size and per-peer+aggregate quota are counted once here. */
   #acceptPresence(peerId: string, presence: unknown): boolean {
     return presenceWithinLimit(presence) && this.#presenceRate.allow(peerId);
   }
 
-  /** Peer dari welcome/peer_join: presence yang dibawanya juga memakan kuota agregat (anti bypass rejoin). */
+  /** Peers from welcome/peer_join: the presence they carry also uses the aggregate quota (no bypass by rejoin). */
   #admitPeer(peer: RoomPeer): RoomPeer {
     if (peer.presence === undefined || this.#acceptPresence(peer.peerId, peer.presence)) return peer;
     const { presence: _drop, ...rest } = peer;
@@ -545,19 +545,19 @@ export class RoomClient implements DocTransportBackend {
     if (!msg) return;
     switch (msg.type) {
       case 'welcome': {
-        // Dokumen room dipastikan skema terkini oleh server (create menolak versi lama); validasi
-        // `LakarDocument.parse` di sini menangkap skew skema daemon/server secara eksplisit (→ fatal).
+        // The server guarantees room documents use the current schema (create rejects old versions);
+        // `LakarDocument.parse` validation here catches daemon/server schema skew explicitly (→ fatal).
         let doc: LakarDocument;
         try {
           doc = LakarDocument.parse(msg.doc);
         } catch (e) {
           this.#fatal = {
             code: 'VERSION_MISMATCH',
-            message: `dokumen room tidak cocok dengan skema lakard ini: ${e instanceof LakarError ? e.message : String(e)}`,
-            hint: 'perbarui lakard atau minta dokumen disimpan dengan versi terkini',
+            message: `room document does not match this lakard's schema: ${e instanceof LakarError ? e.message : String(e)}`,
+            hint: 'update lakard or ask for the document to be saved with the current version',
           };
           this.#opts.hooks?.onFatal?.(this.#fatal);
-          // Join langsung gagal dengan alasan ini, bukan menunggu batas waktu welcome.
+          // Join fails right away with this reason instead of waiting for the welcome timeout.
           const err = new LakarError(this.#fatal.code, this.#fatal.message, { hint: this.#fatal.hint });
           for (const w of this.#readyWaiters.splice(0)) w.reject(err);
           this.#ws?.close();
@@ -579,8 +579,8 @@ export class RoomClient implements DocTransportBackend {
         for (const w of this.#readyWaiters.splice(0)) w.resolve();
         const pending = this.#pending;
         if (pending?.awaitDoc) {
-          // Welcome resync untuk commit yang apply-nya gagal pasca-ack: kembalikan doc ASLI
-          // (bukan doc tiruan) supaya rev/docId yang diteruskan ke respons route selalu valid.
+          // Resync welcome for a commit whose apply failed after the ack: return the REAL doc
+          // (not a stand-in) so the rev/docId passed to the route response are always valid.
           const { created, refs, timer } = pending.awaitDoc;
           clearTimeout(timer);
           pending.awaitDoc = undefined;
@@ -588,7 +588,7 @@ export class RoomClient implements DocTransportBackend {
           pending.resolve({ doc, inverse: [], created: created as DocCommitOutcome['created'], refs });
           this.#pump();
         } else if (pending?.resend) {
-          // Commit yang ditolak (`rejected`) dikirim ulang dengan payload BARU pada replika segar — SEKALI.
+          // A rejected commit (`rejected`) is resent with a NEW payload on a fresh replica — ONCE.
           pending.resend = false;
           this.#sendOps(pending);
         }
@@ -597,7 +597,7 @@ export class RoomClient implements DocTransportBackend {
       case 'ops': {
         if (!this.#replica) return;
         if (msg.rev !== this.#replica.rev + 1) {
-          // Gap rev = broadcast terlewat → resync alih-alih menerapkan di atas state basi.
+          // Rev gap = a missed broadcast → resync instead of applying on stale state.
           this.#resync();
           return;
         }
@@ -608,10 +608,10 @@ export class RoomClient implements DocTransportBackend {
         const pending = this.#pending;
         if (!pending) return;
         if (this.#replica && this.#replica.rev !== msg.rev - 1) {
-          // Replika meleset dari rev yang di-ack (broadcast terlewat) → resync dan gagalkan commit.
+          // Replica is off from the acked rev (missed broadcast) → resync and fail the commit.
           this.#pending = undefined;
           this.#resync();
-          pending.reject(new LakarError('CONFLICT', 'replika tertinggal dari rev ack server; dokumen disegarkan lewat resync', { hint: 'ulangi perubahan ini', retryable: true }));
+          pending.reject(new LakarError('CONFLICT', 'replica is behind the server ack rev; the document was refreshed by resync', { hint: 'repeat this change', retryable: true }));
           this.#pump();
           return;
         }
@@ -622,8 +622,8 @@ export class RoomClient implements DocTransportBackend {
           this.#pump();
           return;
         }
-        // Apply lokal gagal → resync sudah diminta dari #applyOps; ops tetap ter-commit di server.
-        // Tunggu welcome resync (bounded 10s) supaya outcome.doc = doc ASLI, bukan replika tiruan.
+        // Local apply failed → #applyOps already asked for a resync; the ops stay committed on the server.
+        // Wait for the resync welcome (bounded 10s) so outcome.doc = the REAL doc, not a stand-in replica.
         pending.awaitDoc = {
           created: msg.created,
           refs: msg.refs,
@@ -632,8 +632,8 @@ export class RoomClient implements DocTransportBackend {
             pending.awaitDoc = undefined;
             this.#pending = undefined;
             pending.reject(
-              new LakarError('EXEC_ERROR', 'commit ter-ack server tetapi state segar (resync) tidak tiba dalam 10 detik', {
-                hint: 'perubahan mungkin sudah diterapkan server; inspect/list_boards untuk keadaan kini',
+              new LakarError('EXEC_ERROR', 'the server acked the commit but fresh state (resync) did not arrive within 10 seconds', {
+                hint: 'the server may already have applied the change; use inspect/list_boards to see the current state',
                 retryable: true,
               }),
             );
@@ -647,9 +647,9 @@ export class RoomClient implements DocTransportBackend {
         const pending = this.#pending;
         if (!pending) return;
         if (!pending.retried) {
-          // baseRev basi: resync lalu BANGUN ULANG payload pada replika segar SEKALI (retry kedua →
-          // CONFLICT). Ops lama tidak di-replay verbatim — op turunan-konten (setComments, execute)
-          // dibangun dari doc segar supaya tidak menimpa edit peer yang mendarat selama resync.
+          // Stale baseRev: resync then REBUILD the payload on a fresh replica ONCE (second retry →
+          // CONFLICT). Old ops are not replayed verbatim — content-derived ops (setComments, execute)
+          // are built from the fresh doc so they do not overwrite peer edits that landed during the resync.
           pending.retried = true;
           pending.resend = true;
           pending.built = undefined;
@@ -658,8 +658,8 @@ export class RoomClient implements DocTransportBackend {
         }
         this.#pending = undefined;
         pending.reject(
-          new LakarError('CONFLICT', `ops ditolak server dua kali (rev room kini ${msg.rev}) — dokumen disegarkan`, {
-            hint: 'perubahan lain lebih dulu masuk; inspect/list_boards untuk keadaan kini lalu ulangi',
+          new LakarError('CONFLICT', `ops rejected by the server twice (room rev is now ${msg.rev}) — document refreshed`, {
+            hint: 'another change got in first; use inspect/list_boards to see the current state, then repeat',
             retryable: false,
           }),
         );
@@ -669,7 +669,7 @@ export class RoomClient implements DocTransportBackend {
       case 'opError': {
         const pending = this.#pending;
         this.#pending = undefined;
-        // Kode wire dari server divalidasi ke enum — kode asing dipetakan ke EXEC_ERROR retryable.
+        // The server's wire code is validated against the enum — unknown codes map to a retryable EXEC_ERROR.
         const parsed = ErrorCode.safeParse(msg.error.code);
         const code = parsed.success ? parsed.data : 'EXEC_ERROR';
         pending?.reject(
@@ -682,13 +682,13 @@ export class RoomClient implements DocTransportBackend {
         return;
       }
       case 'locked': {
-        // Bentuk penolakan (`by`): ops kita menyentuh node yang di-lock peer lain (advisory, TTL 2s).
+        // Rejection form (`by`): our ops touch a node locked by another peer (advisory, TTL 2s).
         if (msg.by !== undefined && this.#pending) {
           const pending = this.#pending;
           this.#pending = undefined;
           pending.reject(
-            new LakarError('CONFLICT', `ops menyentuh node yang sedang di-lock peer ${msg.by} (${cleanIds(msg.nodeIds).join(', ')})`, {
-              hint: 'lock bersifat sementara (TTL 2 detik); ulangi sebentar lagi',
+            new LakarError('CONFLICT', `ops touch a node locked by peer ${msg.by} (${cleanIds(msg.nodeIds).join(', ')})`, {
+              hint: 'locks are temporary (TTL 2 seconds); try again shortly',
               retryable: true,
               detailCode: NODE_LOCKED_DETAIL,
             }),
@@ -696,7 +696,7 @@ export class RoomClient implements DocTransportBackend {
           this.#pump();
           return;
         }
-        // Bentuk siaran (`peerId`, tanpa `by`): peer lain mulai mengedit node ini → simpan di `locks` peer itu.
+        // Broadcast form (`peerId`, no `by`): another peer started editing this node → store it in that peer's `locks`.
         if (msg.by === undefined) this.#updateLocks(msg.peerId, msg.nodeIds, true);
         return;
       }
@@ -712,8 +712,8 @@ export class RoomClient implements DocTransportBackend {
         this.#opts.hooks?.onPeers?.([...this.#peers.values()], this.#connected);
         return;
       case 'peer': {
-        // Presence ephemeral dan tidak dipercaya: payload raksasa/flood dibuang di tepi klien sebelum
-        // ActivityBus/React menyimpannya. Pesan dokumen/ops tidak lewat jalur ini.
+        // Presence is ephemeral and untrusted: huge payloads/floods are dropped at the client edge before
+        // ActivityBus/React store them. Document/ops messages do not take this path.
         if (!this.#acceptPresence(msg.peerId, msg.presence)) return;
         const p = this.#peers.get(msg.peerId);
         if (p) p.presence = msg.presence;
@@ -729,8 +729,8 @@ export class RoomClient implements DocTransportBackend {
   }
 
   /**
-   * Tambah/lepas lock node milik peer lain (siaran `locked`/`unlocked`) lalu kabari `onPeers`. Peer tak dikenal,
-   * diri sendiri, atau tanpa perubahan → diam (tidak ada event peers kosong).
+   * Add/remove another peer's node locks (`locked`/`unlocked` broadcast), then notify `onPeers`. Unknown peer,
+   * ourselves, or no change → silent (no empty peers event).
    */
   #updateLocks(peerId: unknown, nodeIds: unknown, add: boolean): void {
     if (typeof peerId !== 'string' || peerId === this.#peerId) return;
@@ -744,7 +744,7 @@ export class RoomClient implements DocTransportBackend {
     this.#opts.hooks?.onPeers?.([...this.#peers.values()], this.#connected);
   }
 
-  /** Tolak commit di udara + antrean (koneksi putus, fatal, atau klien ditutup). Idempotent. */
+  /** Reject in-flight + queued commits (connection lost, fatal, or client closed). Idempotent. */
   #failInFlight(err: Error): void {
     const pending = this.#pending;
     this.#pending = undefined;
@@ -761,12 +761,12 @@ export class RoomClient implements DocTransportBackend {
     this.#connected = false;
     this.#ws = undefined;
     if (!this.#stopped && code === CLOSE_BAD_TOKEN) {
-      // Token salah/room tidak ada = permanen: cek SEBELUM gagal generik supaya commit di udara
-      // dan waiter waitReady dijawab FORBIDDEN (bukan EXEC_ERROR "tidak terjangkau").
+      // Wrong token/no such room = permanent: check BEFORE the generic failure so in-flight commits
+      // and waitReady waiters are answered FORBIDDEN (not EXEC_ERROR "unreachable").
       this.#fatal = {
         code: 'FORBIDDEN',
-        message: 'token join ditolak sync server (room tidak ada, token salah, atau room sudah diarsip)',
-        hint: 'pakai token room dari respons create (field `token` untuk edit, `viewToken` untuk baca)',
+        message: 'join token rejected by the sync server (room does not exist, wrong token, or room archived)',
+        hint: 'use the room token from the create response (field `token` to edit, `viewToken` to read)',
       };
       const err = new LakarError('FORBIDDEN', this.#fatal.message, { hint: this.#fatal.hint });
       this.#opts.hooks?.onFatal?.(this.#fatal);
@@ -774,21 +774,21 @@ export class RoomClient implements DocTransportBackend {
       for (const w of this.#readyWaiters.splice(0)) w.reject(err);
       return;
     }
-    // Commit di udara dan antrean gagal retryable — kondisi dokumen tidak berubah dari sisi klien.
+    // In-flight and queued commits fail as retryable — the document state is unchanged from the client's side.
     this.#failInFlight(unavailable(this.url));
     if (this.#stopped) return;
     if (wasConnected || this.#peers.size) this.#opts.hooks?.onPeers?.([...this.#peers.values()], false);
     this.#scheduleReconnect();
   }
 
-  /** Antre commit ops (FIFO satu in-flight); dipanggil DocTransport lewat `backend.commit`. */
+  /** Queue an ops commit (FIFO, one in flight); called by DocTransport through `backend.commit`. */
   #enqueueCommit(build: CommitBuild): Promise<DocCommitOutcome> {
     if (this.#fatal) return Promise.reject(new LakarError(this.#fatal.code, this.#fatal.message, { hint: this.#fatal.hint }));
     if (!this.#connected || !this.#replica) return Promise.reject(unavailable(this.url));
     return new Promise<DocCommitOutcome>((resolve, reject) => {
       const pending: PendingCommit = { build, built: undefined, retried: false, resend: false, gen: 0, awaitDoc: undefined, resolve, reject };
       if (this.#pending) {
-        // Jalur tulis sudah diserialkan DocumentLocks DocTransport — antre defensif bila pemakaian lain.
+        // The write path is already serialized by DocTransport's DocumentLocks — queue defensively for any other use.
         this.#queue.push(pending);
         return;
       }
@@ -797,7 +797,7 @@ export class RoomClient implements DocTransportBackend {
     });
   }
 
-  /** Proses antrean commit berikutnya (dipanggil tiap settle: ack/rejected/opError/locked). */
+  /** Process the next queued commit (called on every settle: ack/rejected/opError/locked). */
   #pump(): void {
     if (this.#pending || !this.#connected) return;
     const next = this.#queue.shift();
@@ -807,10 +807,10 @@ export class RoomClient implements DocTransportBackend {
   }
 
   /**
-   * Bangun payload ops pada replika terkini lalu kirim `{type:'ops', baseRev, ops, desc}`.
-   * `baseRev` SELALU rev dokumen yang dipakai `build` (ditangkap sebelum await) — broadcast yang
-   * mendarat antara build dan kirim paling-paling membuat server menjawab `rejected` (resync +
-   * build ulang di replika segar), tidak pernah ops dibangun di R dikirim dengan baseRev R+1.
+   * Build the ops payload on the latest replica and send `{type:'ops', baseRev, ops, desc}`.
+   * `baseRev` is ALWAYS the rev of the document `build` used (captured before the await) — a broadcast that
+   * lands between build and send at worst makes the server answer `rejected` (resync +
+   * rebuild on a fresh replica), never ops built on R sent with baseRev R+1.
    */
   #sendOps(pending: PendingCommit): void {
     const gen = ++pending.gen;
@@ -822,7 +822,7 @@ export class RoomClient implements DocTransportBackend {
       try {
         payload = await pending.build(base);
       } catch (e) {
-        // Payload gagal dibangun pada replika ini (mutator/preview melempar) → gagalkan commit, bukan kirim.
+        // Payload failed to build on this replica (mutator/preview threw) → fail the commit instead of sending.
         if (this.#pending === pending) {
           this.#pending = undefined;
           pending.reject(e);
@@ -832,8 +832,8 @@ export class RoomClient implements DocTransportBackend {
       }
       if (this.#pending !== pending || pending.gen !== gen || pending.resend || !this.#replica) return;
       if (payload === null) {
-        // Tidak ada yang perlu ditulis pada replika segar (mis. resolve idempoten pasca-resync):
-        // commit selesai tanpa rev baru, outcome = replika apa adanya (doc asli, bukan tiruan).
+        // Nothing to write on the fresh replica (e.g. idempotent resolve after resync):
+        // the commit finishes without a new rev, outcome = the replica as is (the real doc, not a stand-in).
         const { doc } = this.#replica;
         this.#pending = undefined;
         pending.resolve({ doc, inverse: [], created: [], refs: {} });
@@ -844,7 +844,7 @@ export class RoomClient implements DocTransportBackend {
       if (wait) {
         await wait.catch(() => undefined);
         if (this.#pending !== pending || pending.gen !== gen || pending.resend || !this.#replica) return;
-        // Peer lain meng-commit selama menunggu: bangun ulang di replika kini, bukan membuang jatah retry `rejected`.
+        // Another peer committed while we waited: rebuild on the current replica instead of spending the `rejected` retry.
         if (this.#replica.doc !== base) return this.#sendOps(pending);
       }
       pending.built = { ...payload, baseRev: base.rev };
@@ -852,7 +852,7 @@ export class RoomClient implements DocTransportBackend {
         if (this.#pending !== pending || pending.gen !== gen || pending.resend || pending.built === undefined) return;
         this.#send({ type: 'ops', baseRev: pending.built.baseRev, ops: pending.built.ops, desc: pending.built.description });
       };
-      // Payload dibangun SEGERA (basis = intent pemanggil); hanya pengiriman yang ditunda hook tes.
+      // The payload is built RIGHT AWAY (based on the caller's intent); only the send is delayed by the test hook.
       const delay = this.#opts.sendDelayMs;
       if (delay === undefined) send();
       else setTimeout(send, delay).unref();
@@ -861,7 +861,7 @@ export class RoomClient implements DocTransportBackend {
   }
 
   // -------------------------------------------------------------------------
-  // DocTransportBackend (DocTransport memanggil ini langsung — jangan lempar lewat API publik)
+  // DocTransportBackend (DocTransport calls this directly — do not throw through the public API)
   // -------------------------------------------------------------------------
 
   doc(): LakarDocument {
@@ -878,31 +878,31 @@ export class RoomClient implements DocTransportBackend {
   }
 
   // -------------------------------------------------------------------------
-  // API publik (registry + wrapper mcp)
+  // Public API (registry + mcp wrapper)
   // -------------------------------------------------------------------------
 
-  /** Penyedia nama agen dinamis (mcp: header harness); juga diteruskan ke DocTransport. */
+  /** Dynamic agent name provider (mcp: harness header); also passed on to DocTransport. */
   setAgent(provider: () => string | undefined): void {
     this.#peerNameFn = provider;
     this.backend.setAgent(() => provider());
   }
 
-  /** Kirim presence klien ini (kursor/seleksi viewer) ke seluruh peer. */
+  /** Send this client's presence (viewer cursor/selection) to all peers. */
   sendPresence(presence: unknown): void {
     this.#send({ type: 'presence', presence });
   }
 
   /**
-   * Commit ops mentah apa adanya (route `/viewer/docs/:slug/ops` gaya viewer): ops eksplisit dari klien
-   * dikirim verbatim — juga saat kirim ulang pasca-rejected+resync (klien meminta ops itu, bukan turunan
-   * dokumen). Mutasi TURUNAN replika (`setComments` replace penuh, `insertPage` ber-ID mint) WAJIB lewat
-   * `commit(build)` supaya payload dibangun ulang pada replika segar dan tidak menimpa edit peer.
+   * Commit raw ops as is (viewer-style `/viewer/docs/:slug/ops` route): the client's explicit ops are
+   * sent verbatim — also when resent after rejected+resync (the client asked for those ops, not something
+   * derived from the document). Replica-DERIVED mutations (`setComments` full replace, `insertPage` with minted IDs) MUST go through
+   * `commit(build)` so the payload is rebuilt on a fresh replica and does not overwrite peer edits.
    */
   commitOps(ops: DocOp[], description: string): Promise<DocCommitOutcome> {
     return this.#enqueueCommit(async () => ({ ops, description }));
   }
 
-  /** Status transport room (bentuk `/status` + field `transport:'server'`, server, room, rev, peers). */
+  /** Room transport status (`/status` shape + fields `transport:'server'`, server, room, rev, peers). */
   async status<T>(): Promise<ApiResult<T>> {
     return {
       ok: true,
@@ -923,7 +923,7 @@ export class RoomClient implements DocTransportBackend {
     };
   }
 
-  /** Route → DocTransport pada replika (error jelas saat fatal/terputus). */
+  /** Route → DocTransport on the replica (clear error when fatal/disconnected). */
   async call<T>(path: string, body: unknown = {}): Promise<ApiResult<T>> {
     if (this.#fatal) {
       return { ok: false, error: { code: this.#fatal.code, message: this.#fatal.message, hint: this.#fatal.hint ?? '', retryable: false } };
@@ -936,65 +936,65 @@ export class RoomClient implements DocTransportBackend {
   }
 
   // -------------------------------------------------------------------------
-  // Akses registry/tes
+  // Registry/test access
   // -------------------------------------------------------------------------
 
-  /** Replika dokumen tersimpan terkini (undefined sebelum welcome pertama). */
+  /** Latest stored document replica (undefined before the first welcome). */
   get replica(): LakarDocument | undefined {
     return this.#replica?.doc;
   }
 
-  /** Rev replika (sama dengan `doc.rev`). */
+  /** Replica rev (same as `doc.rev`). */
   get rev(): number | undefined {
     return this.#replica?.rev;
   }
 
-  /** Daftar peer di room termasuk klien ini. */
+  /** Peers in the room, this client included. */
   get peerList(): RoomPeer[] {
     return [...this.#peers.values()];
   }
 
-  /** peerId klien ini (dikenal sesudah welcome). */
+  /** This client's peerId (known after welcome). */
   get peerId(): string | undefined {
     return this.#peerId;
   }
 
-  /** Akses klien ini di room (`edit` = token edit, `view` = viewToken); dikenal sesudah welcome. */
+  /** This client's access in the room (`edit` = edit token, `view` = viewToken); known after welcome. */
   get access(): 'edit' | 'view' | undefined {
     return this.#peerId !== undefined ? this.#peers.get(this.#peerId)?.access : undefined;
   }
 
-  /** Jumlah peer di room termasuk klien ini. */
+  /** Number of peers in the room, this client included. */
   get peers(): number {
     return this.#peers.size;
   }
 
-  /** true bila koneksi WS hidup dan welcome sudah diterima. */
+  /** true when the WS connection is alive and the welcome has arrived. */
   get connected(): boolean {
     return this.#connected;
   }
 
-  /** Error permanen (token salah / skew skema), bila ada. */
+  /** Permanent error (wrong token / schema skew), if any. */
   get fatal(): RoomFatal | undefined {
     return this.#fatal;
   }
 
-  /** Tunggu welcome pertama/berikutnya (join/tes). Reject saat fatal (token salah) atau klien ditutup. */
+  /** Wait for the first/next welcome (join/tests). Rejects on fatal (wrong token) or a closed client. */
   waitReady(): Promise<void> {
     if (this.#fatal) return Promise.reject(new Error(this.#fatal.message));
     if (this.#connected) return Promise.resolve();
     return new Promise((resolve, reject) => this.#readyWaiters.push({ resolve, reject }));
   }
 
-  /** Hentikan klien: tutup WS, tolak commit tertunda + waiter waitReady, matikan reconnect. */
+  /** Stop the client: close WS, reject pending commits + waitReady waiters, turn reconnect off. */
   close(): void {
     this.#stopped = true;
     if (this.#timer) clearTimeout(this.#timer);
     this.#timer = undefined;
-    // Ditolak eksplisit di sini (bukan hanya lewat #onClose): ws mungkin belum pernah OPEN sehingga
-    // event close tidak selalu terpicu — waiter dan commit jangan sampai menggantung selamanya.
+    // Rejected explicitly here (not only via #onClose): ws may never have been OPEN, so the
+    // close event does not always fire — waiters and commits must not hang forever.
     this.#failInFlight(unavailable(this.url));
-    for (const w of this.#readyWaiters.splice(0)) w.reject(new Error('RoomClient ditutup sebelum welcome'));
+    for (const w of this.#readyWaiters.splice(0)) w.reject(new Error('RoomClient closed before welcome'));
     this.#opts.hooks?.onPeers?.([], false);
     this.#ws?.close();
     this.#ws = undefined;
