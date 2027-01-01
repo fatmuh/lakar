@@ -1,24 +1,24 @@
-// Model edit titik path (epic paste-vektor story 5, AD-14): `d` diurai saat edit menjadi anchor + segmen, lalu ditulis
-// kembali sebagai `d` (`serializePath`). Murni (tanpa DOM, tanpa IO). Segmen hanya `L` dan `C`: `Q` dinaikkan ke kubik
-// secara eksak dan `A` diubah ke kubik (`flattenArcs`) saat model dibuat. Koordinat model = ruang `viewBox`.
+// Path point editing model (paste-vector epic story 5, AD-14): `d` is parsed on edit into anchors + segments, then written
+// back as `d` (`serializePath`). Pure (no DOM, no IO). Segments are only `L` and `C`: `Q` is raised to cubic
+// exactly and `A` converted to cubic (`flattenArcs`) when the model is built. Model coordinates = `viewBox` space.
 import { flattenArcs, parsePath, pathBounds, serializePath, type PathSeg } from '@lakar/render';
 import type { DocOp } from '@lakar/schema';
 
 export type Pt = { x: number; y: number };
 export type Seg = { k: 'L' } | { k: 'C'; c1: Pt; c2: Pt };
 /**
- * Subpath: `segs[i]` menghubungkan `pts[i]` ke `pts[i+1]`; pada subpath tertutup segmen terakhir kembali ke `pts[0]`
- * (`segs.length === pts.length`), terbuka `pts.length - 1`. `explicitClose` = sumber menulis titik awal lagi sebelum
- * `Z` (`L p0 Z`), dipertahankan saat ditulis ulang.
+ * Subpath: `segs[i]` connects `pts[i]` to `pts[i+1]`; in a closed subpath the last segment returns to `pts[0]`
+ * (`segs.length === pts.length`), open `pts.length - 1`. `explicitClose` = the source wrote the start point again before
+ * `Z` (`L p0 Z`), kept when writing it back.
  */
 export type Sub = { pts: Pt[]; segs: Seg[]; closed: boolean; explicitClose?: boolean };
 export type PathModel = Sub[];
-/** Alamat anchor: subpath `s`, indeks titik `i`. */
+/** Anchor address: subpath `s`, point index `i`. */
 export type AnchorRef = { s: number; i: number };
 export type PointType = 'corner' | 'smooth' | 'mirrored';
 export const POINT_TYPES: readonly PointType[] = ['corner', 'smooth', 'mirrored'];
 
-/** Titik berimpit (penggabungan titik tutup, handle terlipat). */
+/** Coincident points (merging the closing point, folded handles). */
 const EPS = 1e-6;
 const same = (a: Pt, b: Pt, eps = EPS) => Math.abs(a.x - b.x) <= eps && Math.abs(a.y - b.y) <= eps;
 const sub2 = (a: Pt, b: Pt): Pt => ({ x: a.x - b.x, y: a.y - b.y });
@@ -36,7 +36,7 @@ export const sameRef = (a: AnchorRef, b: AnchorRef) => a.s === b.s && a.i === b.
 const clone = (m: PathModel): PathModel =>
   m.map((s) => ({ ...s, pts: s.pts.map((p) => ({ ...p })), segs: s.segs.map((g) => (g.k === 'C' ? { k: 'C', c1: { ...g.c1 }, c2: { ...g.c2 } } : { k: 'L' })) }));
 
-/** `d` → model. `d` tidak sah → PathDataError dari `parsePath`. */
+/** `d` → model. Invalid `d` → PathDataError from `parsePath`. */
 export function modelFromD(d: string): PathModel {
   const segs = flattenArcs(parsePath(d));
   const out: PathModel = [];
@@ -44,7 +44,7 @@ export function modelFromD(d: string): PathModel {
   let start: Pt = { x: 0, y: 0 };
   const last = (): Pt => (cur ? cur.pts[cur.pts.length - 1]! : start);
   const ensure = () => {
-    // Perintah gambar sesudah Z tanpa M: subpath baru dari titik awal subpath sebelumnya (aturan SVG).
+    // Draw commands after Z without M: a new subpath from the previous subpath's start point (SVG rule).
     if (!cur || cur.closed) {
       cur = { pts: [{ ...start }], segs: [], closed: false };
       out.push(cur);
@@ -117,14 +117,14 @@ export function modelSegs(m: PathModel): PathSeg[] {
 
 export const serializeModel = (m: PathModel): string => serializePath(modelSegs(m));
 
-/** Jumlah anchor seluruh path. */
+/** Anchor count of the whole path. */
 export const anchorCount = (m: PathModel) => m.reduce((n, s) => n + s.pts.length, 0);
 export function allRefs(m: PathModel): AnchorRef[] {
   return m.flatMap((s, si) => s.pts.map((_, i) => ({ s: si, i })));
 }
 export const validRef = (m: PathModel, r: AnchorRef) => r.s >= 0 && r.s < m.length && r.i >= 0 && r.i < m[r.s]!.pts.length;
 
-/** Indeks segmen masuk/keluar anchor (undefined = ujung subpath terbuka). */
+/** Incoming/outgoing segment index of an anchor (undefined = end of an open subpath). */
 function inIndex(s: Sub, i: number): number | undefined {
   if (i > 0) return i - 1;
   return s.closed ? s.segs.length - 1 : undefined;
@@ -132,7 +132,7 @@ function inIndex(s: Sub, i: number): number | undefined {
 const outIndex = (s: Sub, i: number): number | undefined => (i < s.segs.length ? i : undefined);
 
 export type Handles = { in?: Pt | undefined; out?: Pt | undefined };
-/** Handle kubik di sisi anchor; yang berimpit dengan anchor tidak dihitung. */
+/** Cubic handle on one side of the anchor; one coincident with the anchor does not count. */
 export function handlesOf(m: PathModel, r: AnchorRef): Handles {
   const s = m[r.s]!;
   const p = s.pts[r.i]!;
@@ -146,7 +146,7 @@ export function handlesOf(m: PathModel, r: AnchorRef): Handles {
   return h;
 }
 
-/** Tipe titik turunan dari handle (segaris berlawanan ≤1°, panjang sama ≤1%). */
+/** Point type derived from the handles (opposite collinear ≤1°, same length ≤1%). */
 export function pointType(m: PathModel, r: AnchorRef): PointType {
   const p = m[r.s]!.pts[r.i]!;
   const h = handlesOf(m, r);
@@ -160,7 +160,7 @@ export function pointType(m: PathModel, r: AnchorRef): PointType {
   return Math.abs(la - lb) <= 0.01 * Math.max(la, lb) ? 'mirrored' : 'smooth';
 }
 
-/** Geser anchor `refs` sebesar (dx, dy) di ruang viewBox; handle ikut. */
+/** Move anchors `refs` by (dx, dy) in viewBox space; handles follow. */
 export function moveAnchors(m: PathModel, refs: readonly AnchorRef[], dx: number, dy: number): PathModel {
   const out = clone(m);
   const d = { x: dx, y: dy };
@@ -178,7 +178,7 @@ export function moveAnchors(m: PathModel, refs: readonly AnchorRef[], dx: number
   return out;
 }
 
-/** Tetapkan handle `side` anchor ke `to`; mirrored/smooth menyesuaikan handle lawan kecuali `free`. */
+/** Set handle `side` of an anchor to `to`; mirrored/smooth adjust the opposite handle unless `free`. */
 export function moveHandle(m: PathModel, r: AnchorRef, side: 'in' | 'out', to: Pt, free = false): PathModel {
   if (!validRef(m, r)) return m;
   const type = pointType(m, r);
@@ -207,7 +207,7 @@ export function moveHandle(m: PathModel, r: AnchorRef, side: 'in' | 'out', to: P
   return out;
 }
 
-/** Segmen `L` → `C` dengan handle terlipat ke ujungnya. */
+/** Segment `L` → `C` with handles folded to its ends. */
 function toCubic(s: Sub, gi: number): Extract<Seg, { k: 'C' }> {
   const g = s.segs[gi]!;
   if (g.k === 'C') return g;
@@ -217,13 +217,13 @@ function toCubic(s: Sub, gi: number): Extract<Seg, { k: 'C' }> {
   return c;
 }
 
-/** Kubik yang kedua handle-nya terlipat ke ujung → `L`. */
+/** A cubic whose two handles are folded to its ends → `L`. */
 function collapseLines(s: Sub) {
   const n = s.pts.length;
   s.segs = s.segs.map((g, i) => (g.k === 'C' && same(g.c1, s.pts[i]!, 1e-4) && same(g.c2, s.pts[(i + 1) % n]!, 1e-4) ? { k: 'L' } : g));
 }
 
-/** Ubah tipe titik `refs`. */
+/** Change the type of points `refs`. */
 export function setPointType(m: PathModel, refs: readonly AnchorRef[], type: PointType): PathModel {
   let cur = m;
   for (const r of refs) if (validRef(cur, r)) cur = setOne(cur, r, type);
@@ -247,7 +247,7 @@ function setOne(m: PathModel, r: AnchorRef, type: PointType): PathModel {
   const h = handlesOf(m, r);
   const prev = ii !== undefined ? s.pts[(r.i - 1 + n) % n]! : undefined;
   const next = oi !== undefined ? s.pts[(r.i + 1) % n]! : undefined;
-  // Arah tangen: handle yang ada (keluar − masuk), atau tetangga (next − prev).
+  // Tangent direction: existing handles (out − in), or neighbors (next − prev).
   let dir = h.in && h.out ? unit(sub2(h.out, h.in)) : h.out ? unit(sub2(h.out, p)) : h.in ? unit(sub2(p, h.in)) : undefined;
   dir ??= unit(sub2(next ?? p, prev ?? p));
   if (!dir) return m;
@@ -262,8 +262,8 @@ function setOne(m: PathModel, r: AnchorRef, type: PointType): PathModel {
   return out;
 }
 
-/**
- * Hapus anchor `refs`. Segmen masuk + keluar digabung (kubik bila salah satunya kubik, handle luar dipertahankan).
+/** Delete anchors `refs`. Incoming + outgoing segments are merged (cubic if either is cubic, outer handles kept).
+ * Subpaths with < 2 points are dropped. Everything gone → empty model (the caller removes the node).
  * Subpath dengan < 2 titik dibuang. Semua habis → model kosong (pemanggil menghapus node).
  */
 export function deletePoints(m: PathModel, refs: readonly AnchorRef[]): PathModel {
@@ -274,7 +274,7 @@ export function deletePoints(m: PathModel, refs: readonly AnchorRef[]): PathMode
     const s = out[si]!;
     for (const i of [...new Set(list)].sort((a, b) => b - a)) removeAnchor(s, i);
   }
-  // Subpath yang tersentuh dan tersisa < 2 titik dibuang; subpath lain (termasuk `M` tunggal sumber) tetap.
+  // Touched subpaths left with < 2 points are dropped; other subpaths (including a lone source `M`) stay.
   return out.filter((s, si) => !bySub.has(si) || s.pts.length >= 2);
 }
 
@@ -283,7 +283,7 @@ function removeAnchor(s: Sub, i: number) {
   const ii = inIndex(s, i);
   const oi = outIndex(s, i);
   if (ii === undefined || oi === undefined) {
-    // Ujung subpath terbuka: buang titik dan satu segmennya.
+    // End of an open subpath: drop the point and its one segment.
     s.pts.splice(i, 1);
     if (ii !== undefined) s.segs.splice(ii, 1);
     else if (oi !== undefined) s.segs.splice(oi, 1);
@@ -296,7 +296,7 @@ function removeAnchor(s: Sub, i: number) {
   const merged: Seg = gi.k === 'C' || go.k === 'C' ? { k: 'C', c1: gi.k === 'C' ? gi.c1 : { ...prev }, c2: go.k === 'C' ? go.c2 : { ...next } } : { k: 'L' };
   s.pts.splice(i, 1);
   if (i === 0) {
-    // Tertutup, titik 0: segmen masuk = segmen terakhir, keluar = segmen 0.
+    // Closed, point 0: incoming segment = last segment, outgoing = segment 0.
     s.segs.splice(0, 1);
     s.segs[s.segs.length - 1] = merged;
   } else {
@@ -305,12 +305,12 @@ function removeAnchor(s: Sub, i: number) {
   if (s.closed && s.pts.length < 2) s.segs = [];
 }
 
-/** Titik bisa dibuka: punya segmen keluar. */
+/** A point can be opened: it has an outgoing segment. */
 export const canOpenAt = (m: PathModel, r: AnchorRef) => validRef(m, r) && outIndex(m[r.s]!, r.i) !== undefined;
 
 /**
- * Buka path di anchor `r`: segmen keluar dari titik itu dibuang. Tertutup → terbuka mulai titik berikutnya sampai
- * `r`; terbuka → dipecah dua (subpath < 2 titik dibuang). Tidak bisa → model sama.
+ * Open the path at anchor `r`: the segment leaving that point is dropped. Closed → open from the next point up to
+ * `r`; open → split in two (subpaths < 2 points dropped). Not possible → same model.
  */
 export function openAt(m: PathModel, r: AnchorRef): PathModel {
   if (!canOpenAt(m, r)) return m;
@@ -331,7 +331,7 @@ export function openAt(m: PathModel, r: AnchorRef): PathModel {
   return out;
 }
 
-/** Titik pada segmen `gi` subpath `s` di parameter t. */
+/** Point on segment `gi` of subpath `s` at parameter t. */
 export function segPoint(s: Sub, gi: number, t: number): Pt {
   const a = s.pts[gi]!;
   const b = s.pts[(gi + 1) % s.pts.length]!;
@@ -344,7 +344,7 @@ export function segPoint(s: Sub, gi: number, t: number): Pt {
   };
 }
 
-/** Sisip anchor di segmen `gi` subpath `si` pada t (de Casteljau); mengembalikan model + alamat titik baru. */
+/** Insert an anchor in segment `gi` of subpath `si` at t (de Casteljau); returns the model + the new point's address. */
 export function insertPoint(m: PathModel, si: number, gi: number, t: number): { model: PathModel; ref: AnchorRef } {
   const out = clone(m);
   const s = out[si]!;
@@ -369,7 +369,7 @@ export function insertPoint(m: PathModel, si: number, gi: number, t: number): { 
 }
 
 export type SegmentHit = { s: number; seg: number; t: number; at: Pt; dist: number };
-/** Segmen terdekat dari `p` (ruang layar lewat `toScreen`) dalam `tol` px; 24 sampel per segmen. */
+/** Segment nearest to `p` (screen space through `toScreen`) within `tol` px; 24 samples per segment. */
 export function hitSegment(m: PathModel, toScreen: (q: Pt) => Pt, p: Pt, tol: number): SegmentHit | undefined {
   let best: SegmentHit | undefined;
   const N = 24;
@@ -379,7 +379,7 @@ export function hitSegment(m: PathModel, toScreen: (q: Pt) => Pt, p: Pt, tol: nu
       for (let k = 1; k <= N; k++) {
         const t1 = k / N;
         const cur = toScreen(segPoint(s, gi, t1));
-        // Jarak titik ke ruas sampel.
+        // Distance from a point to a sample span.
         const d = sub2(cur, prev);
         const l2 = d.x * d.x + d.y * d.y;
         const u = l2 > 0 ? Math.max(0, Math.min(1, ((p.x - prev.x) * d.x + (p.y - prev.y) * d.y) / l2)) : 0;
@@ -396,15 +396,15 @@ export function hitSegment(m: PathModel, toScreen: (q: Pt) => Pt, p: Pt, tol: nu
   return best;
 }
 
-/** Bentuk node path minimum untuk `editPatch`. */
+/** Minimal path node shape for `editPatch`. */
 export type PathLike = { d: string; viewBox: readonly [number, number, number, number]; width?: unknown; height?: unknown; x?: unknown; y?: unknown };
 export type ViewBox = [number, number, number, number];
 const r4 = (n: number) => +n.toFixed(4);
 
 /**
- * Patch `update` sesudah edit (AD-14): `d` baru; bila titik keluar dari viewBox, viewBox diperluas ke gabungan dan
- * `width`/`height` angka (serta `x`/`y` angka bila `absolute`) diskalakan dengan skala tampil `box` supaya bentuk
- * tetap di tempatnya. Model kosong → undefined (pemanggil menghapus node).
+ * `update` patch after an edit (AD-14): new `d`; when points leave the viewBox, the viewBox grows to the union and
+ * numeric `width`/`height` (and numeric `x`/`y` if `absolute`) are scaled by the `box` display scale so the shape
+ * stays in place. Empty model → undefined (the caller removes the node).
  */
 export function editPatch(node: PathLike, model: PathModel, box: { w: number; h: number }, absolute: boolean): Record<string, unknown> | undefined {
   const segs = modelSegs(model);
@@ -431,10 +431,10 @@ export function editPatch(node: PathLike, model: PathModel, box: { w: number; h:
   return patch;
 }
 
-/** Titik pen: anchor + handle keluar opsional (masuk = cerminannya). */
+/** Pen point: anchor + optional outgoing handle (incoming = its mirror). */
 export type PenPoint = { p: Pt; out?: Pt | undefined };
 
-/** Model dari titik pen (koordinat board). */
+/** Model from pen points (board coordinates). */
 export function penModel(points: readonly PenPoint[], closed: boolean): PathModel {
   const n = points.length;
   const inOf = (q: PenPoint): Pt | undefined => (q.out ? sub2(mul(q.p, 2), q.out) : undefined);
@@ -450,8 +450,8 @@ export function penModel(points: readonly PenPoint[], closed: boolean): PathMode
 }
 
 /**
- * NodeInput path dari titik pen (koordinat board): x/y = floor kotak, width/height = ceil (min 1), `d` digeser ke
- * origin node. Desain "Path Drawn": stroke #111111 2px, ujung dan sambungan bulat. < 2 titik → undefined.
+ * Path NodeInput from pen points (board coordinates): x/y = floor of the box, width/height = ceil (min 1), `d` shifted to
+ * the node origin. Design "Path Drawn": stroke #111111 2px, round caps and joins. < 2 points → undefined.
  */
 export function penNode(points: readonly PenPoint[], closed: boolean): Record<string, unknown> | undefined {
   if (points.length < 2) return undefined;
@@ -482,10 +482,10 @@ export function penNode(points: readonly PenPoint[], closed: boolean): Record<st
   };
 }
 
-/** Pemetaan ruang viewBox ↔ halaman untuk kotak node `box` (viewBox dipetakan non-uniform ke kotak). */
+/** viewBox ↔ page space mapping for node box `box` (the viewBox is mapped non-uniformly to the box). */
 export function viewMapping(viewBox: readonly [number, number, number, number], box: { x: number; y: number; w: number; h: number }) {
   const [vx, vy, vw, vh] = viewBox;
-  // Kotak tampil 0 (path tanpa luas) → skala 1, bukan pembagian dengan nol.
+  // Display box 0 (path without area) → scale 1, not a division by zero.
   const sx = vw > 0 && box.w > 0 ? box.w / vw : 1;
   const sy = vh > 0 && box.h > 0 ? box.h / vh : 1;
   return {
@@ -499,8 +499,8 @@ export function viewMapping(viewBox: readonly [number, number, number, number], 
 const rotated = (n: Record<string, unknown>) => typeof n.rotation === 'number' && n.rotation % 360 !== 0;
 
 /**
- * Path bisa diedit titiknya: node `path` dengan `d` sah, tanpa rotasi pada node maupun leluhurnya (`ancestors` =
- * board → parent). Geometri live berupa kotak tegak, jadi pemetaan viewBox salah di bawah rotasi.
+ * The path's points are editable: a `path` node with valid `d`, no rotation on the node or its ancestors (`ancestors` =
+ * board → parent). Live geometry is an upright box, so the viewBox mapping is wrong under rotation.
  */
 export function pathEditable(node: Record<string, unknown> | undefined, ancestors: readonly Record<string, unknown>[] = []): boolean {
   if (!node || node.type !== 'path' || typeof node.d !== 'string' || !Array.isArray(node.viewBox)) return false;
@@ -513,19 +513,19 @@ export function pathEditable(node: Record<string, unknown> | undefined, ancestor
   }
 }
 
-/** Posisi titik di panel Point: px relatif kotak node (viewBox dipetakan ke ukuran tampil), 2 desimal. */
+/** Point position in the Point panel: px relative to the node box (viewBox mapped to display size), 2 decimals. */
 export function panelXY(p: Pt, viewBox: readonly [number, number, number, number], scale: { sx: number; sy: number }): Pt {
   return { x: +((p.x - viewBox[0]) * scale.sx).toFixed(2), y: +((p.y - viewBox[1]) * scale.sy).toFixed(2) };
 }
 
-/** Δ ruang viewBox supaya titik `p` tampil di panel pada `x`/`y` (undefined = sumbu itu tetap). */
+/** Δ in viewBox space so point `p` shows `x`/`y` in the panel (undefined = that axis unchanged). */
 export function panelDelta(p: Pt, viewBox: readonly [number, number, number, number], scale: { sx: number; sy: number }, x?: number, y?: number): Pt {
   return { x: x === undefined ? 0 : x / scale.sx - (p.x - viewBox[0]), y: y === undefined ? 0 : y / scale.sy - (p.y - viewBox[1]) };
 }
 
 /**
- * Op satu aksi edit titik (AD-7): `update` dengan `editPatch`, `remove` bila model kosong, null bila tidak ada
- * perubahan (hasil sama dengan model `before`; `d` sumber yang belum dinormalisasi tidak ditulis ulang tanpa edit).
+ * Ops of one point edit action (AD-7): `update` with `editPatch`, `remove` when the model is empty, null when nothing
+ * changed (result equal to model `before`; a non-normalized source `d` is not rewritten without an edit).
  */
 export function pathEditOps(node: PathLike & { id: string }, before: PathModel, next: PathModel, box: { w: number; h: number }, absolute: boolean): DocOp[] | null {
   const patch = editPatch(node, next, box, absolute);

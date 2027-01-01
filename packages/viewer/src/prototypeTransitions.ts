@@ -1,5 +1,5 @@
-// Preset transisi prototype v18 untuk Present: WAAPI, tanpa runtime/layout mutation. Easing typed v17
-// dikompilasi ke string WAAPI; string legacy v13 diteruskan apa adanya untuk kompatibilitas.
+// v18 prototype transition presets for Present: WAAPI, no runtime/layout mutation. Typed v17 easing
+// is compiled to a WAAPI string; legacy v13 strings pass through as is for compatibility.
 import type { Transition } from '@lakar/schema';
 
 export const DEFAULT_TRANSITION_MS = 300;
@@ -20,7 +20,7 @@ export function prototypeEasing(e: Transition['easing'] | undefined, fallback = 
 export const transitionDuration = (t: Transition | undefined): number => Math.max(1, t?.durationMs ?? DEFAULT_TRANSITION_MS);
 export const transitionDirection = (t: Transition | undefined): 'left' | 'right' | 'up' | 'down' => t?.direction ?? 'left';
 
-/** Offset awal/akhir satu layar. Direction = arah gerak: left berarti layar bergerak ke kiri. */
+/** Start/end offset of one screen. Direction = motion direction: left means the screen moves left. */
 export function directionVector(direction: 'left' | 'right' | 'up' | 'down'): { x: number; y: number } {
   if (direction === 'left') return { x: -1, y: 0 };
   if (direction === 'right') return { x: 1, y: 0 };
@@ -30,11 +30,11 @@ export function directionVector(direction: 'left' | 'right' | 'up' | 'down'): { 
 
 const reduced = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-// Animasi prototype yang masih fill=both harus dibatalkan saat layer/host yang sama memulai navigasi cepat berikutnya;
-// jangan memakai getAnimations() karena itu juga akan membatalkan animasi layer v17 milik dokumen.
+// Prototype animations still filling both must be cancelled when the same layer/host starts the next quick navigation;
+// do not use getAnimations() since that would also cancel the document's own v17 layer animations.
 const ACTIVE = new WeakMap<Element, Set<Animation>>();
 
-/** Jalankan satu WAAPI bila tersedia; fallback jsdom/browser lama = timeout dengan durasi yang sama. */
+/** Run one WAAPI when available; jsdom/old browser fallback = a timeout with the same duration. */
 export function animateEl(el: Element | null | undefined, keyframes: Keyframe[] | PropertyIndexedKeyframes, options: KeyframeAnimationOptions): Animation | undefined {
   if (!el || typeof el.animate !== 'function') return undefined;
   try {
@@ -89,7 +89,7 @@ export function transitionPreset(kind: Transition['kind'], direction: 'left' | '
   }
 }
 
-/** Terapkan preset ke dua host board. Reduced motion menurunkan gerak posisi menjadi crossfade. */
+/** Apply the preset to two board hosts. Reduced motion downgrades position moves to a crossfade. */
 export function runTransitionPreset(incoming: Element | undefined, outgoing: Element | undefined, transition: Transition | undefined): number {
   const kind = transition?.kind ?? 'instant';
   if (kind === 'instant') return 0;
@@ -97,8 +97,8 @@ export function runTransitionPreset(incoming: Element | undefined, outgoing: Ele
   const ease = prototypeEasing(transition?.easing);
   let preset = transitionPreset(kind, transitionDirection(transition));
   if (reduced()) preset = { incoming: [{ opacity: 0 }, { opacity: 1 }], outgoing: [{ opacity: 1 }, { opacity: 0 }], incomingZ: 2, outgoingZ: 1 };
-  // Board luar memakai transform pemusatan+scale; tween dilakukan pada host dalamnya supaya transform dasar
-  // tidak tertimpa keyframes WAAPI. z-index tetap pada board luar.
+  // The outer board uses a centering+scale transform; the tween runs on its inner host so the base transform
+  // is not overwritten by WAAPI keyframes. z-index stays on the outer board.
   const inTween = incoming?.querySelector('.present-host') ?? incoming;
   const outTween = outgoing?.querySelector('.present-host') ?? outgoing;
   if (incoming instanceof HTMLElement) incoming.style.zIndex = String(preset.incomingZ);

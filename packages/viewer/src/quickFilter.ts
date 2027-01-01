@@ -1,8 +1,8 @@
-// Penyaring Quick actions (⌘/) — modul .ts murni supaya bisa dites tanpa JSX (QuickActions.tsx memakai ini).
+// Quick actions (⌘/) filter — a pure .ts module so it can be tested without JSX (QuickActions.tsx uses it).
 
 export type QuickItem = { id: string; label: string; group: string; hint?: string | undefined; disabled?: boolean | undefined; run: () => void };
 
-/** Item yang cocok dengan `query`: setiap kata (huruf kecil) termuat di label/grup; layer hanya saat ada kueri. */
+/** Items matching `query`: every word (lowercase) is in the label/group; layers only when there is a query. */
 export function filterQuick(items: readonly QuickItem[], query: string, max = 60): QuickItem[] {
   const words = query.toLowerCase().split(/\s+/).filter(Boolean);
   const out: QuickItem[] = [];
@@ -12,7 +12,7 @@ export function filterQuick(items: readonly QuickItem[], query: string, max = 60
     if (words.every((w) => hay.includes(w))) out.push(it);
     if (out.length >= max) break;
   }
-  // Awalan label yang cocok dengan kata pertama naik ke atas (urutan stabil selain itu).
+  // Labels starting with the first word go to the top (otherwise order is stable).
   const first = words[0];
   return first ? [...out.filter((i) => i.label.toLowerCase().startsWith(first)), ...out.filter((i) => !i.label.toLowerCase().startsWith(first))] : out;
 }

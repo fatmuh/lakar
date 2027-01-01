@@ -1,9 +1,9 @@
-// Undangan tim yang menunggu sign-in (spec-teams). Halaman undangan web (`/r/…`) dan dialog Join menyimpannya di
-// sessionStorage tab ini; App membukanya lagi begitu akun siap. Fragment URL tidak bisa dipakai untuk ini: alur sign-in
-// melewati origin lain dan membuangnya.
+// Team invite waiting for sign-in (spec-teams). The web invite page (`/r/…`) and the Join dialog keep it in this tab's
+// sessionStorage; App opens it again once the account is ready. The URL fragment cannot be used for this: the sign-in flow
+// goes through another origin and drops it.
 const KEY = 'lakar.viewer.pendingInvite';
 
-/** Hash dialog Join untuk sebuah undangan. */
+/** Join dialog hash for an invite. */
 export const joinHash = (invite: { server: string; token: string; name?: string }): string =>
   `#/join?server=${encodeURIComponent(invite.server)}&token=${encodeURIComponent(invite.token)}${invite.name ? `&name=${encodeURIComponent(invite.name)}` : ''}`;
 
@@ -11,11 +11,11 @@ export function keepPendingInvite(invite: { server: string; token: string; name?
   try {
     sessionStorage.setItem(KEY, joinHash(invite));
   } catch {
-    // penyimpanan tidak tersedia: pengguna membuka link undangan lagi sesudah sign-in
+    // storage unavailable: the user opens the invite link again after signing in
   }
 }
 
-/** Ambil (sekali) hash Join yang tersimpan. */
+/** Take (once) the stored Join hash. */
 export function takePendingInvite(): string | undefined {
   try {
     const hash = sessionStorage.getItem(KEY);

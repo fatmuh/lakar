@@ -1,30 +1,30 @@
-// Fungsi murni tata letak sentuh (aplikasi 9): snap bottom sheet mobile dan geometri pinch kanvas.
+// Pure touch layout functions (app 9): mobile bottom sheet snapping and canvas pinch geometry.
 import type { Camera } from './viewState.js';
 
 export type SheetState = 'collapsed' | 'half' | 'full';
 
-// Konstanta ini harus sama dengan tinggi sheet dan media query mobile di app.css (54px, 356px, celah 8px, 767.98px).
+// This constant must match the sheet height and mobile media query in app.css (54px, 356px, 8px gap, 767.98px).
 
-/** Tinggi sheet collapsed: grabber 16px + strip tab 38px. */
+/** Collapsed sheet height: 16px grabber + 38px tab strip. */
 export const SHEET_COLLAPSED = 54;
-/** Batas tinggi sheet half (desain "Viewer — Mobile": sheet 356px). */
+/** Half sheet height limit (design "Viewer — Mobile": 356px sheet). */
 export const SHEET_HALF_MAX = 356;
-/** Jarak sheet full dari atas viewer. */
+/** Gap of the full sheet from the top of the viewer. */
 export const SHEET_FULL_GAP = 8;
 
-/** Pilih tab panel: sheet collapsed terbuka ke half, state lain tetap. */
+/** Pick a panel tab: a collapsed sheet opens to half, other states stay. */
 export const sheetForTab = (s: SheetState): SheetState => (s === 'collapsed' ? 'half' : s);
 
-/** Tap grabber (tanpa drag): collapsed ↔ half, full → half. */
+/** Grabber tap (no drag): collapsed ↔ half, full → half. */
 export const grabberTap = (s: SheetState): SheetState => (s === 'half' ? 'collapsed' : 'half');
 
-/** Tinggi tiap state untuk area sheet setinggi `viewerH` (viewer dikurangi top bar): collapsed 54, half min(356, 50%), full tinggi − 8. */
+/** Height of each state for a sheet area of height `viewerH` (viewer minus top bar): collapsed 54, half min(356, 50%), full height − 8. */
 export function sheetHeights(viewerH: number): Record<SheetState, number> {
   const full = Math.max(SHEET_COLLAPSED, viewerH - SHEET_FULL_GAP);
   return { collapsed: SHEET_COLLAPSED, half: Math.min(full, Math.max(SHEET_COLLAPSED, Math.min(SHEET_HALF_MAX, viewerH / 2))), full };
 }
 
-/** State terdekat dari tinggi `height` sesudah drag dilepas (seri → state yang lebih rendah). */
+/** State nearest to height `height` after a drag is released (tie → the lower state). */
 export function snapSheet(height: number, viewerH: number): SheetState {
   const h = sheetHeights(viewerH);
   let best: SheetState = 'collapsed';
@@ -35,8 +35,8 @@ export function snapSheet(height: number, viewerH: number): SheetState {
 export type Point = { x: number; y: number };
 
 /**
- * Kamera pinch: dua jari dari (a0, b0) ke (a1, b1), koordinat relatif kanvas. Zoom = rasio jarak jari (dijepit
- * `clamp`); titik dokumen di bawah titik tengah awal tetap di bawah titik tengah sekarang (zoom + pan sekaligus).
+ * Pinch camera: two fingers from (a0, b0) to (a1, b1), canvas relative coordinates. Zoom = finger distance ratio (clamped by
+ * `clamp`); the document point under the initial midpoint stays under the current midpoint (zoom + pan at once).
  */
 export function pinchCamera(start: Camera, a0: Point, b0: Point, a1: Point, b1: Point, clamp: (z: number) => number = (z) => z): Camera {
   const d0 = Math.hypot(b0.x - a0.x, b0.y - a0.y);
@@ -48,13 +48,13 @@ export function pinchCamera(start: Camera, a0: Point, b0: Point, a1: Point, b1: 
   return { z, x: m1.x - (m0.x - start.x) * k, y: m1.y - (m0.y - start.y) * k };
 }
 
-/** Gerak maksimal (px) sebuah klik mouse / tap sentuh. */
+/** Maximum movement (px) of a mouse click / touch tap. */
 export const CLICK_SLOP = 3;
 export const TAP_SLOP = 8;
 
 /**
- * Arti satu pointer di kanvas: `pan` = gerak menggeser kamera, `tap` = lepas tanpa gerak (≤ `slop`) memilih/menyisip.
- * Sentuh: Select/Hand menggeser, tap memilih kecuali Hand. Mouse: Hand, Space, atau tombol tengah menggeser.
+ * Meaning of one pointer on the canvas: `pan` = movement moves the camera, `tap` = release without movement (≤ `slop`) selects/inserts.
+ * Touch: Select/Hand pan, tap selects except with Hand. Mouse: Hand, Space, or middle button pan.
  */
 export function pointerIntent({ touch, tool, spaceHeld, button }: { touch: boolean; tool: string; spaceHeld: boolean; button: number }): { pan: boolean; tap: boolean; slop: number } {
   if (touch) return { pan: tool === 'select' || tool === 'hand', tap: tool !== 'hand', slop: TAP_SLOP };
@@ -62,12 +62,12 @@ export function pointerIntent({ touch, tool, spaceHeld, button }: { touch: boole
   return { pan, tap: !pan, slop: CLICK_SLOP };
 }
 
-/** Kotak (koordinat halaman) dari drag tool sisip. */
+/** Box (page coordinates) from an insert tool drag. */
 export type DrawBox = { x: number; y: number; w: number; h: number };
 
 /**
- * Kotak drag tool sisip dari titik tekan `a` ke titik sekarang `b` (desain seperti Figma): Shift = sisi sama (1:1),
- * Alt = `a` jadi pusat kotak. Arah drag bebas (ke kiri/atas tetap menghasilkan w/h positif).
+ * Insert tool drag box from press point `a` to current point `b` (Figma-like): Shift = equal sides (1:1),
+ * Alt = `a` is the box center. Any drag direction (left/up still gives positive w/h).
  */
 export function drawBox(a: Point, b: Point, { square, center }: { square: boolean; center: boolean }): DrawBox {
   let dx = b.x - a.x;
