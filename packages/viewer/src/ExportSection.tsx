@@ -1,12 +1,12 @@
-// Seksi "Export" dan "Code" di tab Design (spec-design-panel-figma, desain design-panel-figma.pen): preset baris
-// ala Figma (skala ▾ + format ▾ + sufiks + −, "+" tambah preset). Desktop tanpa form Folder/Name — nama file disusun
-// otomatis dari nama layer + timestamp; browser mempertahankan field Name sebagai override basis, dengan timestamp
-// tetap ditambahkan saat Export. Tombol "Export" sekunder penuh, row "Preview" (thumbnail lewat export PNG), dan
-// seksi Code (select target + tombol "Export…" → dialog Export code). Bekerja pada layer terpilih (seleksi tunggal);
-// tanpa seleksi → dinonaktifkan. Menu "···" FIGMA-ONLY (tak ada aksi nyata) — dihilangkan.
-// Dua mode tujuan (spec-viewer-export-download): desktop (`__TAURI__`) langsung membuka picker direktori native OS
-// lalu menulis ke disk lewat loop POST /viewer/docs/:slug/export-file per preset; browser mengunduh lewat satu POST
-// /viewer/docs/:slug/export-download (zip untuk multi) dan `<a download>`.
+// "Export" and "Code" sections in the Design tab (spec-design-panel-figma, design design-panel-figma.pen): Figma-style
+// preset rows (scale ▾ + format ▾ + suffix + −, "+" adds a preset). Desktop without a Folder/Name form — file names are built
+// automatically from layer name + timestamp; the browser keeps the Name field as a base override, with the timestamp
+// still added on Export. Full-width secondary "Export" button, a "Preview" row (thumbnail through PNG export), and the
+// Code section (target select + "Export…" button → Export code dialog). Works on the selected layer (single selection);
+// no selection → disabled. The FIGMA-ONLY "···" menu (no real action) is omitted.
+// Two target modes (spec-viewer-export-download): desktop (`__TAURI__`) opens the OS native directory picker right away,
+// then writes to disk through a loop of POST /viewer/docs/:slug/export-file per preset; the browser downloads with one POST
+// /viewer/docs/:slug/export-download (zip for several) and `<a download>`.
 import { useEffect, useRef, useState } from 'react';
 import { api, errorText, type ExportFormat } from './api';
 import { Select } from './Select';
@@ -29,19 +29,19 @@ const slugifyName = (s: string) =>
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-+|-+$/g, '') || 'export';
 
-/** Timestamp kompak lokal untuk nama file otomatis: `YYYYMMDD-HHmmss`. */
+/** Compact local timestamp for automatic file names: `YYYYMMDD-HHmmss`. */
 const compactTimestamp = (at: Date) => {
   const p = (n: number) => String(n).padStart(2, '0');
   return `${String(at.getFullYear()).padStart(4, '0')}${p(at.getMonth() + 1)}${p(at.getDate())}-${p(at.getHours())}${p(at.getMinutes())}${p(at.getSeconds())}`;
 };
 
-/** Basis nama bersama untuk semua preset dalam satu klik Export. */
+/** Base name shared by all presets of one Export click. */
 const exportBaseName = (baseName: string, at: Date) => `${baseName}-${compactTimestamp(at)}`;
 
-/** Folder export desktop terakhir yang dipilih lewat picker; teks polos mengikuti pola updatePolicy/theme. */
+/** Last desktop export folder chosen in the picker; plain text like updatePolicy/theme. */
 export const EXPORT_DIR_KEY = 'lakar.viewer.exportDir';
 
-/** Baca folder picker terakhir; storage kosong/rusak/tidak tersedia → dialog memakai default OS. */
+/** Read the last picker folder; empty/broken/unavailable storage → the dialog uses the OS default. */
 function loadExportDir(): string | undefined {
   try {
     const saved = localStorage.getItem(EXPORT_DIR_KEY);
@@ -51,13 +51,13 @@ function loadExportDir(): string | undefined {
   }
 }
 
-/** Simpan folder pilihan picker; storage diblokir → diabaikan (export tetap jalan). */
+/** Save the chosen folder; blocked storage → ignored (export still works). */
 function saveExportDir(dir: string): void {
   try {
     const clean = dir.trim();
     if (clean) localStorage.setItem(EXPORT_DIR_KEY, clean);
   } catch {
-    // penyimpanan tidak tersedia
+    // storage unavailable
   }
 }
 
@@ -73,7 +73,7 @@ export function ExportSection({
   sel,
 }: {
   slug: string;
-  /** Seleksi tunggal yang bisa diekspor; undefined = tanpa seleksi sah (dinonaktifkan). */
+  /** The single selection that can be exported; undefined = no valid selection (disabled). */
   sel: ExportSel | undefined;
 }) {
   const [open, setOpen] = useState(true);
@@ -85,10 +85,10 @@ export function ExportSection({
   const [fpsText, setFpsText] = useState('30');
   const [previewUrl, setPreviewUrl] = useState<string | undefined>(undefined);
   const [previewOpen, setPreviewOpen] = useState(false);
-  // Ref karena state React belum tentu ter-render sebelum klik kedua; picker native tidak boleh re-entrant.
+  // A ref because React state may not have rendered before a second click; the native picker must not be re-entrant.
   const pickerOpen = useRef(false);
 
-  // Nama default browser mengikuti layer terpilih; perubahan seleksi mereset status dan pratinjau.
+  // The browser default name follows the selected layer; a selection change resets status and preview.
   useEffect(() => {
     setName(sel ? slugifyName(sel.name) : '');
     setStatus({ state: 'idle' });
@@ -98,7 +98,7 @@ export function ExportSection({
     });
   }, [sel?.nodeId, sel?.name]);
 
-  // Mode tujuan tetap selama hidup jendela: __TAURI__ disuntik sebelum skrip jalan.
+  // The target mode is fixed for the window's life: __TAURI__ is injected before scripts run.
   const desktop = isDesktop();
   const hasVideo = presets.some((p) => isVideoFormat(p.format));
   const durationSeconds = Number(durationText);
@@ -109,15 +109,15 @@ export function ExportSection({
   const run = async () => {
     if (!sel || (!desktop && !name.trim()) || !videoValid || status.state === 'busy' || pickerOpen.current) return;
 
-    // Desktop: klik Export langsung membuka picker direktori native. Batal → no-op sunyi; status lama tidak disentuh.
+    // Desktop: clicking Export opens the native directory picker right away. Cancel → silent no-op; the old status is untouched.
     let destination: string | undefined;
     if (desktop) {
       pickerOpen.current = true;
       setPickerBusy(true);
       try {
         const remembered = loadExportDir();
-        // Memori dari versi sebelumnya bisa berisi `~/Downloads` ketikan manual; viewer tidak memperluas `~`,
-        // jadi hanya path non-tilde yang menjadi defaultPath native.
+        // Memory from an older version may hold a hand-typed `~/Downloads`; the viewer does not expand `~`,
+        // so only non-tilde paths become the native defaultPath.
         destination = await pickDirectory({ title: 'Choose export folder', ...(remembered && remembered !== '~' && !remembered.startsWith('~/') ? { defaultPath: remembered } : {}) });
       } catch (e) {
         setStatus({ state: 'error', message: errorText(e) });
@@ -132,8 +132,8 @@ export function ExportSection({
 
     setStatus({ state: 'busy' });
     try {
-      // Satu timestamp untuk seluruh batch, sehingga semua file dari klik ini terlihat sebagai satu kumpulan.
-      // Desktop selalu memakai slug layer; browser memakai field Name (default slug layer) sebagai override basis lama.
+      // One timestamp for the whole batch, so all files of this click read as one set.
+      // Desktop always uses the layer slug; the browser uses the Name field (default layer slug) as the old base override.
       const at = new Date();
       const base = exportBaseName(desktop ? slugifyName(sel.name) : name.trim(), at);
       if (desktop && destination) {
@@ -169,12 +169,12 @@ export function ExportSection({
       setPreviewUrl(URL.createObjectURL(blob));
       setPreviewOpen(true);
     } catch {
-      /* pratinjau gagal → biarkan row tertutup */
+      /* preview failed → leave the row closed */
     }
   };
 
   const summary = presets.map((p) => `${p.format.toUpperCase()} ${p.scale}x`).join(' · ');
-  // Browser mempertahankan kolom Name lama, termasuk sufiks ekstensi redup; campuran format → tanpa sufiks.
+  // The browser keeps the old Name field, including the dimmed extension suffix; mixed formats → no suffix.
   const ext = presets.every((p) => p.format === presets[0]?.format) ? `.${presets[0]?.format ?? 'png'}` : undefined;
   return (
     <div className="export-section">
@@ -281,7 +281,7 @@ export function ExportSection({
               )}
             </div>
           )}
-          {/* Tombol Export (desain: sekunder netral penuh, bukan primary putih). */}
+          {/* Export button (design: full neutral secondary, not white primary). */}
           <button
             type="button"
             className="btn export-run"
@@ -337,8 +337,8 @@ export function ExportSection({
 const CODE_TARGETS: readonly CodegenTarget[] = ['react-tailwind', 'react-css'];
 
 /**
- * Seksi "Code" (desain badge 9): satu baris — select target ("React + Tailwind ▾") + tombol "Export…" membuka
- * dialog Export code dengan target awal pilihan. Tersembunyi bila tak ada penjalan `onExportCode` (preview).
+ * "Code" section (design badge 9): one row — target select ("React + Tailwind ▾") + "Export…" button opening
+ * the Export code dialog with the chosen initial target. Hidden when there is no `onExportCode` runner (preview).
  */
 export function CodeSection({ sel, onExportCode }: { sel: ExportSel | undefined; onExportCode?: ((id: string, target?: CodegenTarget) => void) | undefined }) {
   const [target, setTarget] = useState<CodegenTarget>('react-tailwind');

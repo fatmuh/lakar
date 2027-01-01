@@ -1,6 +1,6 @@
-// Folder di halaman Files (aplikasi 10; desain 02 "Files — Light/Dark", komponen Folder Item): Folder Item, menu
-// folder (Open, Rename, Delete + dialog), dialog nama folder (New/Rename), dialog "Move to…", dan target seret-lepas.
-// Folder hanya metadata viewer (`<dataDir>/folders.json`); file tidak pernah dihapus atau dipindah di disk.
+// Folders on the Files page (app 10; design 02 "Files — Light/Dark", Folder Item component): Folder Item, folder
+// menu (Open, Rename, Delete + dialog), folder name dialog (New/Rename), "Move to…" dialog, and drag-and-drop targets.
+// Folders are viewer metadata only (`<dataDir>/folders.json`); files are never deleted or moved on disk.
 import { useEffect, useRef, useState, type DragEvent, type MouseEvent } from 'react';
 import { api, ApiError, errorText, type Folder } from './api';
 import { Menu, type Item } from './FileMenu';
@@ -8,11 +8,11 @@ import { DRAFTS_NAME, fileErrorText, folderHash, folderMeta, memberOf } from './
 import { Icon } from './icons';
 import { Modal } from './NewFileDialog';
 
-/** Tipe data seret kartu/baris file (isi: slug). */
+/** Drag data type of file cards/rows (content: slug). */
 export const DRAG_TYPE = 'application/x-lakar-slug';
 export const FOLDER_NAME_MAX = 60;
 
-/** Props seret untuk kartu/baris file. */
+/** Drag props for a file card/row. */
 export function dragSource(slug: string) {
   return {
     draggable: true,
@@ -24,7 +24,7 @@ export function dragSource(slug: string) {
   };
 }
 
-/** Target lepas file: `active` selama kartu diseret di atasnya; lepas → `onDrop(slug)`. */
+/** File drop target: `active` while a card is dragged over it; drop → `onDrop(slug)`. */
 export function useDropTarget(onDrop: (slug: string) => void) {
   const [active, setActive] = useState(false);
   const accepts = (e: DragEvent) => e.dataTransfer.types.includes(DRAG_TYPE);
@@ -52,7 +52,7 @@ export function useDropTarget(onDrop: (slug: string) => void) {
   };
 }
 
-/** Folder Item: 56px, ikon folder di kotak 32px, nama 13/500, meta 12, tombol "…". Juga target lepas file. */
+/** Folder Item: 56px, folder icon in a 32px box, 13/500 name, 12 meta, "…" button. Also a file drop target. */
 export function FolderItem({
   folder,
   count,
@@ -64,13 +64,13 @@ export function FolderItem({
   folder: Folder;
   count: number;
   menuOpen: boolean;
-  /** Tanpa ini (project Drafts bawaan) kartu tidak punya menu: tidak bisa di-rename atau dihapus. */
+  /** Without it (the built-in Drafts project) the card has no menu: cannot be renamed or deleted. */
   onMenu?: ((x: number, y: number) => void) | undefined;
   onDropFile: (slug: string) => void;
   icon?: 'folder' | 'file';
 }) {
   const drop = useDropTarget(onDropFile);
-  // Kartu folder bukan tombol: tautan nama memegang fokus (Enter membuka, Shift F10 menu); tombol "…" saudaranya.
+  // A folder card is not a button: the name link holds focus (Enter opens, Shift F10 menu); the "…" button is its sibling.
   return (
     <div
       className={`folder-item${menuOpen ? ' menu-open' : ''}${drop.active ? ' drop-target' : ''}`}
@@ -127,13 +127,13 @@ export function FolderItem({
   );
 }
 
-/** Nama folder valid: dipangkas 1–60 karakter. */
+/** Valid folder name: trimmed 1–60 characters. */
 export const validFolderName = (name: string) => {
   const n = name.trim();
   return n.length >= 1 && n.length <= FOLDER_NAME_MAX;
 };
 
-/** Dialog New folder / Rename folder. Nama bentrok (tanpa peka huruf besar) ditolak sebelum dikirim. */
+/** New folder / Rename folder dialog. Clashing names (case-insensitive) are rejected before sending. */
 export function FolderNameDialog({ folder, folders, onClose }: { folder?: Folder; folders: readonly Folder[]; onClose: () => void }) {
   const [name, setName] = useState(folder?.name ?? 'Untitled project');
   const [busy, setBusy] = useState(false);
@@ -224,7 +224,7 @@ function DeleteFolderDialog({ folder, count, onClose, onDeleted }: { folder: Fol
 
 export type FolderMenuTarget = { id: string; x: number; y: number };
 
-/** Menu folder (Open, Rename, Delete) + dialognya. `onDeleted`: mis. kembali ke Files bila folder yang dibuka dihapus. */
+/** Folder menu (Open, Rename, Delete) + its dialogs. `onDeleted`: e.g. go back to Files when the open folder is deleted. */
 export function FolderMenu({
   target,
   folder,
@@ -238,7 +238,7 @@ export function FolderMenu({
   folder: Folder;
   folders: readonly Folder[];
   count: number;
-  /** Dibuka dari header halaman folder itu sendiri: tanpa "Open". */
+  /** Opened from the header of that folder's own page: without "Open". */
   fromHeader?: boolean;
   onClose: () => void;
   onDeleted?: () => void;
@@ -267,8 +267,8 @@ export function FolderMenu({
 }
 
 /**
- * Dialog "Move to…": pilihan "Files" (root) lalu setiap folder; tujuan saat ini ditandai. `folders`/`current`
- * opsional: tanpa itu (mis. dari Recents) daftar dimuat sendiri.
+ * "Move to…" dialog: "Files" (root) then every folder; the current destination is marked. `folders`/`current`
+ * optional: without them (e.g. from Recents) the list is loaded itself.
  */
 export function MoveToDialog({ slug, folders: given, current: givenCurrent, onClose, onError }: { slug: string; folders?: readonly Folder[]; current?: string | null; onClose: () => void; onError: (message: string) => void }) {
   const [state, setState] = useState<{ folders: readonly Folder[]; current: string | null } | undefined>(given ? { folders: given, current: givenCurrent ?? null } : undefined);
@@ -285,11 +285,11 @@ export function MoveToDialog({ slug, folders: given, current: givenCurrent, onCl
     api.moveToFolder(slug, folder).catch((e: unknown) => onError(fileErrorText(e, 'move', slug, errorText)));
   };
   const options: { id: string | null; name: string; icon: 'file' | 'folder' }[] = [{ id: null, name: DRAFTS_NAME, icon: 'folder' }, ...(state?.folders ?? []).map((f) => ({ id: f.id, name: f.name, icon: 'folder' as const }))];
-  /** Fokus awal: pilihan aktif pertama; tidak ada → Cancel. */
+  /** Initial focus: the first enabled choice; none → Cancel. */
   const first = state ? options.findIndex((o) => o.id !== state.current) : -1;
   const listRef = useRef<HTMLDivElement>(null);
   const cancelRef = useRef<HTMLButtonElement>(null);
-  // Daftar yang dimuat sesudah Modal terbuka: pindahkan fokus begitu pilihan tampil.
+  // List loaded after the Modal opened: move focus once the choices show.
   useEffect(() => {
     if (given || !state) return;
     (listRef.current?.querySelector<HTMLElement>('[data-autofocus]') ?? cancelRef.current)?.focus();

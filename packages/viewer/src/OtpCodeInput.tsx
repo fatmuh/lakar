@@ -1,7 +1,7 @@
-// Input OTP 6 digit bersama (spec-signin-otp-choice): SATU input asli (`autocomplete="one-time-code"`,
-// inputmode numeric) yang digambar sebagai enam kotak 3·3. Kotak hanya presentasi (aria-hidden) —
-// screen reader tetap membaca satu field "Sign-in code". Native input menjaga paste, SMS autofill,
-// arrow keys, selection, dan IME tetap benar; paste/keyboard non-digit dibuang, digit ke-6 auto-submit.
+// Shared 6-digit OTP input (spec-signin-otp-choice): ONE real input (`autocomplete="one-time-code"`,
+// inputmode numeric) drawn as six 3·3 boxes. The boxes are presentation only (aria-hidden) —
+// screen readers still read one "Sign-in code" field. The native input keeps paste, SMS autofill,
+// arrow keys, selection, and IME correct; non-digit paste/keyboard input is dropped, the 6th digit auto-submits.
 import { useEffect, useRef, useState, type ReactElement } from 'react';
 
 export function OtpCodeInput({
@@ -19,9 +19,9 @@ export function OtpCodeInput({
   error?: boolean;
   success?: boolean;
   verifying?: boolean;
-  /** Ubah untuk mengosongkan kotak dari luar (locked/expired/resend). */
+  /** Change to clear the boxes from outside (locked/expired/resend). */
   resetKey?: string | number;
-  /** Digit berubah — dipakai pemanggil untuk membersihkan error inline. */
+  /** Digits changed — used by the caller to clear the inline error. */
   onEdit?: (digits: string) => void;
   onSubmit: (code: string) => void;
 }): ReactElement {
@@ -34,8 +34,8 @@ export function OtpCodeInput({
     lastSubmitted.current = '';
   }, [resetKey]);
 
-  // Wrong-code: digit dibiarkan terlihat dan seluruhnya terseleksi, jadi mengetik satu digit baru
-  // menggantikan semuanya tanpa menghapus manual; fokus kembali ke input.
+  // Wrong code: the digits stay visible and fully selected, so typing one new digit
+  // replaces them all without deleting by hand; focus returns to the input.
   useEffect(() => {
     if (!error) return;
     const input = inputRef.current;

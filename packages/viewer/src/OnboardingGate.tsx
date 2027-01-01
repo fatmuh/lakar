@@ -1,8 +1,8 @@
-// Gate sign-in first-run (spec-first-run-signin + spec-signin-otp-choice): layar penuh pengganti
-// <main> Dashboard selama `shouldShowGate` benar. Render/state ada di `signin/SignInFlow.tsx` (AD-C10 —
-// komponen yang sama dirender bundle login web); pembungkus ini menyambungkan backend daemon (default)
-// dan SSE `auth`: sign-in selesai di jendela/tab mana pun → S5, penanda onboarding berubah di jendela
-// lain → tutup. OAuth tetap lewat browser; OTP verify selesai in-place lewat daemon.
+// First-run sign-in gate (spec-first-run-signin + spec-signin-otp-choice): a full screen replacing
+// the Dashboard <main> while `shouldShowGate` is true. Render/state live in `signin/SignInFlow.tsx` (AD-C10 —
+// the same component rendered by the web login bundle); this wrapper connects the daemon backend (default)
+// and SSE `auth`: sign-in completed in any window/tab → S5, onboarding marker changed in another
+// window → close. OAuth still goes through the browser; OTP verify completes in place through the daemon.
 import { useCallback, type ReactElement } from 'react';
 import { activityHub } from './activity';
 import type { AuthStatus } from './api';
@@ -23,14 +23,14 @@ export function OnboardingGate({
 }: {
   status: AuthStatus;
   onDone: (reason: GateDoneReason) => void;
-  /** Muat ulang `authStatus` (Try again di S4 — cache providers daemon hanya menyimpan sukses). */
+  /** Reload `authStatus` (Try again in S4 — the daemon's providers cache only keeps successes). */
   onRetry: () => void;
   /** Backend sign-in (default daemon lokal). */
   backend?: SignInBackend;
-  /** `web` = copy panel yang cocok untuk cloud; tanpa langganan SSE daemon. */
+  /** `web` = panel copy suited to the cloud; no daemon SSE subscription. */
   variant?: SignInVariant;
 }): ReactElement {
-  // SSE `auth` stabil (tanpa dependensi) — langganan tidak dibuka ulang tiap render.
+  // The `auth` SSE is stable (no dependencies) — the subscription is not reopened every render.
   const subscribeAuth = useCallback(
     (h: SignInAuthHandlers) =>
       activityHub.listen({

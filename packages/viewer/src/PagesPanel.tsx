@@ -1,7 +1,7 @@
-// Section Pages di panel kiri Viewer (aplikasi 8; desain 03 "Viewer" + komponen Page Row): header "Pages" + tombol
-// "+", baris halaman (default: ikon file; aktif: latar surface-hover, ikon check, teks primer), rename inline
-// (double-click / menu), menu konteks (Rename, Move up, Move down, Delete), dialog konfirmasi hapus, dan drag untuk
-// mengurutkan dengan garis penanda posisi jatuh. Aksi tulis dijalankan Viewer (api + toast); panel hanya UI.
+// Pages section in the Viewer left panel (app 8; design 03 "Viewer" + Page Row component): "Pages" header + "+"
+// button, page rows (default: file icon; active: surface-hover background, check icon, primary text), inline rename
+// (double-click / menu), context menu (Rename, Move up, Move down, Delete), delete confirmation dialog, and drag to
+// reorder with a drop position marker. Write actions are run by Viewer (api + toast); the panel is UI only.
 import { useEffect, useRef, useState, type DragEvent } from 'react';
 import { Menu, type Item } from './FileMenu';
 import { Icon } from './icons';
@@ -25,24 +25,24 @@ export function PagesPanel({
 }: {
   pages: readonly PageItem[];
   activeId: string | undefined;
-  /** false saat pratinjau versi atau offline: semua aksi tulis nonaktif. */
+  /** false during a version preview or offline: all write actions disabled. */
   editable: boolean;
   disabledReason: string;
   onSelect: (id: string) => void;
   onAdd: () => void;
   onRename: (id: string, name: string) => void;
   onMove: (id: string, index: number) => void;
-  /** Dipanggil sesudah konfirmasi; mengembalikan promise supaya dialog bisa menunggu. */
+  /** Called after confirmation; returns a promise so the dialog can wait. */
   onDelete: (id: string) => Promise<void>;
 }) {
   const [menu, setMenu] = useState<{ id: string; x: number; y: number } | undefined>(undefined);
   const [editingId, setEditingId] = useState<string | undefined>(undefined);
   const [deleteAsk, setDeleteAsk] = useState<PageItem | undefined>(undefined);
-  /** ID halaman yang diseret dan celah jatuh (0..n: sebelum baris `gap`). Indeks asal dihitung ulang dari ID. */
+  /** Dragged page ID and drop gap (0..n: before row `gap`). The source index is recomputed from the ID. */
   const [drag, setDrag] = useState<{ id: string; gap: number | undefined } | undefined>(undefined);
   const dragFrom = drag ? pages.findIndex((p) => p.id === drag.id) : -1;
 
-  // Tidak bisa diedit lagi (pratinjau/offline) → tutup rename inline, menu, dan dialog hapus.
+  // No longer editable (preview/offline) → close inline rename, menu, and delete dialog.
   useEffect(() => {
     if (editable) return;
     setEditingId(undefined);
@@ -68,7 +68,7 @@ export function PagesPanel({
     ];
   };
 
-  /** Celah jatuh dari posisi kursor di baris `i`: separuh atas → sebelum, separuh bawah → sesudah. */
+  /** Drop gap from the cursor position on row `i`: top half → before, bottom half → after. */
   const gapAt = (i: number, e: DragEvent<HTMLElement>) => {
     const r = e.currentTarget.getBoundingClientRect();
     return e.clientY < r.top + r.height / 2 ? i : i + 1;
@@ -135,7 +135,7 @@ export function PagesPanel({
               onDrop={(e) => {
                 e.preventDefault();
                 if (!drag) return;
-                // Halaman dimuat ulang saat diseret: indeks asal dari ID; halaman hilang → batal.
+                // Pages reloaded while dragging: source index from the ID; page gone → cancel.
                 const from = pages.findIndex((x) => x.id === drag.id);
                 setDrag(undefined);
                 if (from === -1) return;
@@ -156,7 +156,7 @@ export function PagesPanel({
   );
 }
 
-/** Rename inline: Enter/blur simpan, Escape batal, kosong = batal. `onDone(undefined)` = batal. */
+/** Inline rename: Enter/blur saves, Escape cancels, empty = cancel. `onDone(undefined)` = cancel. */
 function RenameInput({ initial, onDone }: { initial: string; onDone: (name: string | undefined) => void }) {
   const [value, setValue] = useState(initial);
   const done = useRef(false);
@@ -209,7 +209,7 @@ function DeletePageDialog({ page, onClose, onConfirm }: { page: PageItem; onClos
         </p>
       </div>
       <div className="modal-buttons">
-        {/* Fokus awal di Cancel: Enter tidak langsung menghapus. */}
+        {/* Initial focus on Cancel: Enter does not delete right away. */}
         <button type="button" data-autofocus className="btn" onClick={onClose} disabled={busy}>
           Cancel
         </button>

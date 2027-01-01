@@ -1,10 +1,10 @@
-// Menu konteks editor (editor-canvas story 6, desain bagian 05 "Context menu" QvMyG + submenu Align S2WUHS):
-// Create component (desain 08 ZHqtv) + Detach instance (hanya bila berlaku), Group, Ungroup, Duplicate, Delete, Bring
-// forward, Send backward, Align ›, Distribute ›. Dibuka dari klik kanan di
-// canvas live dan di baris Layers; item yang tidak berlaku untuk seleksi nonaktif (opacity desain 0.4). Pola posisi,
-// fokus, dan keyboard mengikuti `Menu` (FileMenu.tsx); ArrowRight/Enter membuka submenu, ArrowLeft/Escape menutupnya.
-// Item terakhir "Export code…" (epic kode story 5) membuka dialog Export code untuk satu node; bukan aksi edit, jadi
-// tetap aktif saat offline (kode dihasilkan di viewer) dan hanya tampil bila `onExportCode` diberikan.
+// Editor context menu (editor-canvas story 6, design section 05 "Context menu" QvMyG + Align submenu S2WUHS):
+// Create component (design 08 ZHqtv) + Detach instance (only when applicable), Group, Ungroup, Duplicate, Delete, Bring
+// forward, Send backward, Align ›, Distribute ›. Opened by right-click on the
+// live canvas and on Layers rows; items not applicable to the selection are disabled (design opacity 0.4). Positioning,
+// focus and keyboard follow `Menu` (FileMenu.tsx); ArrowRight/Enter opens a submenu, ArrowLeft/Escape closes it.
+// The last item "Export code…" (code epic story 5) opens the Export code dialog for one node; not an edit action, so it
+// stays enabled offline (code is generated in the viewer) and only shows when `onExportCode` is given.
 import { useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import type { EditAction } from './editActions';
 import { Icon, type IconName } from './icons';
@@ -13,7 +13,7 @@ const IS_MAC = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(naviga
 export const mod = (k: string, shift = false) => (IS_MAC ? `${shift ? '⇧' : ''}⌘${k}` : `Ctrl+${shift ? 'Shift+' : ''}${k}`);
 const alt = (k: string, shift = false) => (IS_MAC ? `${shift ? '⇧' : ''}⌥${k}` : `Alt+${shift ? 'Shift+' : ''}${k}`);
 
-/** Label, ikon, dan shortcut tiap aksi (menu, panel Design, tooltip). `shortcut` ditampilkan di menu; `hint` hanya tooltip. */
+/** Label, icon and shortcut of each action (menu, Design panel, tooltip). `shortcut` shows in the menu; `hint` is tooltip only. */
 export const ACTION_META: Record<EditAction, { label: string; icon: IconName; shortcut?: string; hint?: string; danger?: boolean; component?: boolean }> = {
   group: { label: 'Group', icon: 'group', shortcut: mod('G') },
   ungroup: { label: 'Ungroup', icon: 'ungroup', shortcut: mod('G', true) },
@@ -45,14 +45,14 @@ export const ACTION_META: Record<EditAction, { label: string; icon: IconName; sh
   'flip-v': { label: 'Flip vertical', icon: 'flipVertical', shortcut: '⇧V' },
 };
 
-/** Tooltip tombol: label + shortcut/hint. */
+/** Button tooltip: label + shortcut/hint. */
 export const actionTitle = (a: EditAction): string => {
   const m = ACTION_META[a];
   const k = m.shortcut ?? m.hint;
   return k ? `${m.label} (${k})` : m.label;
 };
 
-/** `optional`: item hanya tampil bila berlaku (Detach instance, tanpa desain: mengikuti Create component). */
+/** `optional`: item only shows when applicable (Detach instance, no design: follows Create component). */
 type Entry = { action: EditAction; separator?: boolean; optional?: boolean } | { submenu: 'align' | 'distribute'; separator?: boolean };
 const MAIN: Entry[] = [
   { action: 'create-component' },
@@ -103,24 +103,24 @@ export function EditMenu({
   onSelectInstances,
   clipboard,
 }: {
-  /** Swap component (spec-swap-instance): hanya bila seluruh seleksi instance; undefined = item disembunyikan. */
+  /** Swap component (spec-swap-instance): only when the whole selection is instances; undefined = item hidden. */
   onSwap?: (() => void) | undefined;
-  /** Select all instances: seleksi master atau instance; undefined = item disembunyikan. */
+  /** Select all instances: master or instance selection; undefined = item hidden. */
   onSelectInstances?: (() => void) | undefined;
-  /** Klik kanan → Add comment (C): komposer komentar di titik klik; undefined = item disembunyikan. */
+  /** Right-click → Add comment (C): comment composer at the click point; undefined = item hidden. */
   onAddComment?: (() => void) | undefined;
   x: number;
   y: number;
   enabled: Record<EditAction, boolean>;
   onAction: (a: EditAction) => void;
   onClose: () => void;
-  /** undefined = item Export code… disembunyikan; null = tampil nonaktif (seleksi lebih dari satu node). */
+  /** undefined = Export code… item hidden; null = shown disabled (more than one node selected). */
   onExportCode?: (() => void) | null | undefined;
-  /** Create prototype (spec-code-prototype): salin prompt agen untuk board terpilih; undefined = item disembunyikan. */
+  /** Create prototype (spec-code-prototype): copy the agent prompt for the selected board; undefined = item hidden. */
   onCreatePrototype?: (() => void) | undefined;
-  /** Section board (spec-section-groups): nama section bersama board terpilih (null = campuran/tanpa) + setter. */
+  /** Board section (spec-section-groups): the section name shared by the selected boards (null = mixed/none) + setter. */
   onSection?: { current: string | null; set: (name: string | null) => void } | undefined;
-  /** Copy/Paste di kepala menu (paritas Figma). `copy` null = nonaktif (tanpa seleksi). */
+  /** Copy/Paste at the menu head (Figma parity). `copy` null = disabled (no selection). */
   clipboard?: { copy: (() => void) | null; paste: (() => void) | null; copySvg?: (() => void) | null; copyCss?: (() => void) | null } | undefined;
 }) {
   const ref = useRef<HTMLDivElement>(null);
@@ -139,10 +139,10 @@ export function EditMenu({
     if (!el) return;
     const r = el.getBoundingClientRect();
     setPos({ left: Math.max(8, Math.min(x, window.innerWidth - r.width - 8)), top: Math.max(8, Math.min(y, window.innerHeight - r.height - 8)) });
-    // Semua item nonaktif (pratinjau/offline): fokus di menu supaya Escape tetap menutupnya.
+    // All items disabled (preview/offline): focus the menu so Escape still closes it.
     (enabledItems(el)[0] ?? el).focus();
   }, [x, y]);
-  // Submenu: di kanan item; tidak muat → di kiri menu (desain S2WUHS). Fokus item pertama bila dibuka dari keyboard.
+  // Submenu: right of the item; no room → left of the menu (design S2WUHS). Focus the first item when opened by keyboard.
   useLayoutEffect(() => {
     const el = subRef.current;
     if (!el || !sub) return;
