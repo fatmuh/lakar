@@ -1,6 +1,6 @@
-// Permukaan API snippet `execute` (AD-7) — didefinisikan SEKALI di sini: tipe publik ber-JSDoc
-// (`LakarApi`) dan tabel runtime `API` (signature, doc, contoh yang dites, implementasi host).
-// Tanpa IO. Semua op baca bekerja di salinan kerja transaksi dan mengembalikan salinan.
+// API surface of the `execute` snippet (AD-7) — defined ONCE here: the public types with JSDoc
+// (`LakarApi`) and the runtime table `API` (signature, doc, tested example, host implementation).
+// No IO. All read ops work on the transaction working copy and return copies.
 import { isPlainObject, type Transaction } from '@lakar/core';
 import type { CssVariableSkip, CssVariablesPort, DtcgPort, DtcgSkip, IconCatalogMatch, IconCatalogPort, PhotoInfo, PhotoLibraryPort } from '@lakar/ports';
 import {
@@ -23,21 +23,21 @@ import {
 } from '@lakar/schema';
 
 // ---------------------------------------------------------------------------
-// Batas
+// Limits
 // ---------------------------------------------------------------------------
 
-/** Maksimum op mutasi sukses per snippet; lebih dari ini → EXEC_ERROR + rollback. */
+/** Maximum successful mutation ops per snippet; more than this → EXEC_ERROR + rollback. */
 export const MAX_OPS = 5000;
-/** Batas waktu default satu snippet (ms). */
+/** Default time limit of one snippet (ms). */
 export const DEFAULT_TIMEOUT_MS = 2000;
-/** Ukuran maksimum `keep` (JSON, UTF-8). */
+/** Maximum size of `keep` (JSON, UTF-8). */
 export const KEEP_MAX_BYTES = 64 * 1024;
-/** Ukuran maksimum `value` (JSON, UTF-8) sebelum dipotong. */
+/** Maximum size of `value` (JSON, UTF-8) before truncation. */
 export const VALUE_MAX_BYTES = 32 * 1024;
-/** Batas log `console.log` per snippet. */
+/** `console.log` limit per snippet. */
 export const LOG_MAX_LINES = 100;
 export const LOG_MAX_BYTES = 16 * 1024;
-/** Jarak default antar-board untuk `place`. */
+/** Default distance between boards for `place`. */
 export const DEFAULT_PLACE_GAP = 80;
 
 // ---------------------------------------------------------------------------
@@ -45,45 +45,45 @@ export const DEFAULT_PLACE_GAP = 80;
 // ---------------------------------------------------------------------------
 
 /**
- * Pandangan datar sebuah node (salinan): semua properti tersimpan apa adanya (ref token `{$token}` tidak
- * di-resolve) + field turunan hanya-baca `parentId`, `path`, dan `childIds` (khusus board/frame).
- * Tidak memuat `children`. Jangan kirim balik view utuh ke `update`/`replace`/`add`.
+ * Flat view of a node (copy): all stored properties as they are (token refs `{$token}` are not
+ * resolved) + read-only derived fields `parentId`, `path`, and `childIds` (board/frame only).
+ * Does not include `children`. Do not send a whole view back to `update`/`replace`/`add`.
  */
 export type NodeView = {
   id: string;
   type: NodeType;
   name: string;
-  /** ID parent; `null` untuk anak halaman (board atau node bebas v20). */
+  /** Parent ID; `null` for page children (a board or a v20 free node). */
   parentId: string | null;
-  /** Daftar nama dari board ke node ini, mis. `['Home', 'Hero', 'Judul']`. */
+  /** Names from the board down to this node, e.g. `['Home', 'Hero', 'Title']`. */
   path: string[];
-  /** ID anak langsung (urutan dokumen); hanya pada board/frame. */
+  /** Direct child IDs (document order); only on board/frame. */
   childIds?: string[];
-  /** Board `height:'hug'`: tinggi terukur render terakhir sebelum snippet (belum terukur → tidak ada). */
+  /** `height:'hug'` board: measured height of the last render before the snippet (not measured yet → absent). */
   measuredHeight?: number;
   [prop: string]: unknown;
 };
 
-/** Kueri `find`. Semua kunci opsional; tanpa kunci = semua node. */
+/** `find` query. All keys optional; without keys = all nodes. */
 export type FindQuery = {
   type?: NodeType;
-  /** String = nama sama persis; RegExp = nama cocok (dijalankan di sandbox). */
+  /** String = exact name; RegExp = matching name (run in the sandbox). */
   name?: string | RegExp;
-  /** ID board/frame: hanya keturunan node ini. */
+  /** Board/frame ID: only descendants of this node. */
   within?: string;
 };
 
 /** Opsi `place`. */
 export type PlaceOptions = {
-  /** ID board acuan: posisi dicari di kanan board itu, lalu di bawahnya. */
+  /** Reference board ID: a position is searched to the right of that board, then below it. */
   near?: string;
-  /** Jarak minimum antar-board (default 80). */
+  /** Minimum distance between boards (default 80). */
   gap?: number;
 };
 
 export type Point = { x: number; y: number };
 
-/** Opsi `arrange`: satu mode per panggilan. */
+/** `arrange` options: one mode per call. */
 export type ArrangeOptions =
   | { mode: 'align'; align: 'left' | 'hcenter' | 'right' | 'top' | 'vcenter' | 'bottom' }
   | { mode: 'spread'; axis: 'x' | 'y'; gap?: number }
@@ -91,249 +91,249 @@ export type ArrangeOptions =
 
 /** Opsi `analyze`. */
 export type AnalyzeOptions = {
-  /** ID node: audit hanya subtree-nya (termasuk dirinya). Tanpa scope = seluruh dokumen. */
+  /** Node ID: audit only its subtree (itself included). Without scope = the whole document. */
   scope?: string;
-  /** Maks entri per kategori (default 10). */
+  /** Max entries per category (default 10). */
   limit?: number;
-  /** Minimum anggota kelompok struktur berulang yang dilaporkan (default 3). */
+  /** Minimum members of a reported repeated structure group (default 3). */
   minCluster?: number;
 };
 
-/** Frekuensi satu nilai: angka untuk px, string hex untuk warna, `"$token <nama>"` untuk referensi token. */
+/** Frequency of one value: a number for px, a hex string for colors, `"$token <name>"` for token references. */
 export type AnalyzeFreq = { value: number | string; count: number };
-/** Hasil `analyze`. */
+/** `analyze` result. */
 export type AnalyzeReport = {
-  /** Jumlah node yang diaudit (scope termasuk). */
+  /** Number of audited nodes (scope included). */
   nodes: number;
-  /** Warna pada fills/strokes/shadows/color teks/icon, urut frekuensi. `tokenColors`+`literalColors` = total pemakaian. */
+  /** Colors in fills/strokes/shadows/text/icon color, by frequency. `tokenColors`+`literalColors` = total uses. */
   colors: AnalyzeFreq[];
   literalColors: number;
   tokenColors: number;
-  /** Kombinasi family/weight/size pada node teks. */
+  /** family/weight/size combinations on text nodes. */
   typography: { family: number | string; weight: number | string; size: number | string; count: number }[];
-  /** Nilai `gap`/`columnGap`/`rowGap` dan komponen `padding` pada wadah. */
+  /** `gap`/`columnGap`/`rowGap` values and `padding` components on containers. */
   spacing: { gaps: AnalyzeFreq[]; paddings: AnalyzeFreq[] };
-  /** Subtree bentuk sama yang muncul ≥ `minCluster` kali (kandidat komponen). `shape` = tipe node + tipe anak rekursif. */
+  /** Same shaped subtrees appearing ≥ `minCluster` times (component candidates). `shape` = node type + child types, recursive. */
   clusters: { shape: string; count: number; ids: string[] }[];
 };
 
 /** Opsi `diff`. */
 export type DiffOptions = {
-  /** ID node: diff hanya subtree-nya (termasuk dirinya). Tanpa scope = seluruh dokumen. */
+  /** Node ID: diff only its subtree (itself included). Without scope = the whole document. */
   scope?: string;
-  /** Maks entri per kategori (default 50). `summary` tetap memuat total sebenarnya. */
+  /** Max entries per category (default 50). `summary` still holds the real totals. */
   limit?: number;
 };
 
-/** Referensi node dalam laporan `diff`. */
+/** Node reference in the `diff` report. */
 export type DiffRef = { id: string; type: NodeType; name: string; path: string };
-/** Node yang berubah properti (id sama). `from` tidak ada = properti baru; `to` tidak ada = properti dihapus. */
+/** Node with changed properties (same id). No `from` = new property; no `to` = property removed. */
 export type DiffChange = DiffRef & { props: Record<string, { from?: unknown; to?: unknown }> };
-/** Node yang pindah parent dan/atau urutan saudara. */
+/** Node that moved parent and/or sibling order. */
 export type DiffMove = DiffRef & { from: { parentId: string | null; index: number }; to: { parentId: string | null; index: number } };
-/** Hasil `diff` — perubahan struktural snippet ini terhadap dokumen awal. */
+/** `diff` result — structural changes of this snippet against the initial document. */
 export type DiffReport = {
   added: DiffRef[];
   removed: DiffRef[];
   changed: DiffChange[];
   moved: DiffMove[];
-  /** Kunci root dokumen yang berubah (tokens, tokenModes, flows, …; pages dilaporkan lewat node). */
+  /** Changed document root keys (tokens, tokenModes, flows, …; pages are reported through nodes). */
   docChanged: string[];
-  /** Total per kategori (tidak terpotong `limit`). */
+  /** Totals per category (not cut by `limit`). */
   summary: { added: number; removed: number; changed: number; moved: number };
 };
 
 /** Opsi `iconSearch`. */
 export type IconSearchOptions = {
-  /** Batasi ke satu pustaka: `lucide` (ikon UI), `simple-icons` (logo brand), atau `custom` (ikon milik dokumen ini). */
+  /** Limit to one library: `lucide` (UI icons), `simple-icons` (brand logos), or `custom` (icons owned by this document). */
   lib?: 'lucide' | 'simple-icons' | 'custom';
-  /** Jumlah hasil (default 10, maks 50). */
+  /** Number of results (default 10, max 50). */
   limit?: number;
 };
 
-/** Satu hasil `iconSearch`. `aliasOf` ada bila `icon` adalah alias (nilai = nama kanonik). */
+/** One `iconSearch` result. `aliasOf` is present when `icon` is an alias (value = canonical name). */
 export type IconSearchMatch = IconCatalogMatch<'lucide' | 'simple-icons' | 'custom'>;
 
-/** Properti node untuk `add`/`replace` (katalog v1 tertutup), tanpa `id`/`children`. */
+/** Node properties for `add`/`replace` (closed v1 catalog), without `id`/`children`. */
 export type NodeProps = NodeInput;
-/** Patch dangkal untuk `update`/`duplicate`; `null` menghapus properti opsional. */
+/** Shallow patch for `update`/`duplicate`; `null` removes an optional property. */
 export type NodePatch = Record<string, unknown>;
 
 /** Tipe token (AD-11). */
 export type TokenTypeName = 'color' | 'radius' | 'spacing' | 'container' | 'breakpoint' | 'fontFamily' | 'fontWeight' | 'fontSize' | 'lineHeight' | 'letterSpacing';
-/** Token bertipe; `modes` = nilai per mode tema (kunci dari `setTokenModes`). */
+/** Typed token; `modes` = values per theme mode (keys from `setTokenModes`). */
 export type TokenDefinition = { type: TokenTypeName; value: string | number; modes?: Record<string, string | number> };
-/** Hasil `getTokens`: salinan token dokumen + `tokenModes` (`[]` bila tidak ada). */
+/** `getTokens` result: a copy of the document tokens + `tokenModes` (`[]` when absent). */
 export type TokensView = { tokens: Record<string, TokenDefinition>; modes: string[] };
-/** Hasil `importCssVariables`. */
+/** `importCssVariables` result. */
 export type CssImportResult = {
   tokens: { variable: string; token: string; type: TokenTypeName; status: 'new' | 'update' }[];
-  /** `tokenModes` dokumen sesudah impor. */
+  /** Document `tokenModes` after the import. */
   modes: string[];
   skipped: CssVariableSkip[];
 };
-/** Hasil `importDtcgTokens`. `path` = path DTCG (= `token`); `alias` = target mentah `{a.b}` bila `$value` referensi. */
+/** `importDtcgTokens` result. `path` = DTCG path (= `token`); `alias` = raw target `{a.b}` when `$value` is a reference. */
 export type DtcgImportResult = {
   tokens: { path: string; token: string; type: TokenTypeName; status: 'new' | 'update'; alias?: string }[];
-  /** `tokenModes` dokumen sesudah impor. */
+  /** Document `tokenModes` after the import. */
   modes: string[];
   skipped: DtcgSkip[];
 };
 
-/** Fungsi global yang tersedia di snippet `execute`. */
+/** Global functions available in the `execute` snippet. */
 export interface LakarApi {
   /**
-   * Tambah node ke board/frame `parentId` (null = halaman, khusus board). Mengembalikan ID baru 8 karakter.
+   * Add a node to board/frame `parentId` (null = page, boards only). Returns the new 8 character ID.
    *
-   * Node `icon` ({type:'icon', lib:'lucide'|'simple-icons', icon, size, color?, strokeWidth?, filled?}): `icon` = nama
-   * ikon kanonik pustaka (alias dikonversi otomatis, mis. lucide `home` → `house`); `name` = nama layer (default
-   * `Icon / <lib> / <icon>`); `version` diisi otomatis dengan versi pustaka terpasang (jangan dikirim). Nama tidak
-   * dikenal → ICON_UNKNOWN + 3 saran (cari dengan `iconSearch`).
-   * Gambar lucide: stroke = `color` (default #000000), `strokeWidth` dalam unit grid 24 (default 2), ujung/sambungan
-   * bulat, `filled: true` mengisi bentuk dengan `color`. Simple-icons (khusus logo brand): fill = `color` (default
-   * warna brand), `strokeWidth`/`filled` diabaikan. Kotak node = `size`×`size`.
+   * `icon` node ({type:'icon', lib:'lucide'|'simple-icons', icon, size, color?, strokeWidth?, filled?}): `icon` = the
+   * canonical icon name of the library (aliases are converted automatically, e.g. lucide `home` → `house`); `name` = layer name (default
+   * `Icon / <lib> / <icon>`); `version` is filled automatically with the installed library version (do not send it). An unknown
+   * name → ICON_UNKNOWN + 3 suggestions (search with `iconSearch`).
+   * Lucide drawing: stroke = `color` (default #000000), `strokeWidth` in units of the 24 grid (default 2), round
+   * caps/joins, `filled: true` fills the shape with `color`. Simple-icons (brand logos only): fill = `color` (default
+   * brand color), `strokeWidth`/`filled` ignored. Node box = `size`×`size`.
    */
   add(parentId: string | null, node: NodeProps): string;
-  /** Merge dangkal properti; `null` menghapus properti opsional. `type`/`id`/`children` tidak bisa diubah. */
+  /** Shallow merge of properties; `null` removes an optional property. `type`/`id`/`children` cannot be changed. */
   update(id: string, patch: NodePatch): void;
-  /** Ganti semua properti (boleh ganti tipe); ID, posisi, dan anak (bila tipe baru frame/board) tetap. */
+  /** Replace all properties (the type may change); ID, position, and children (when the new type is frame/board) stay. */
   replace(id: string, node: NodeProps): void;
-  /** Pindah node ke board/frame `parentId` pada `index` (default akhir); `null` = urutan board di halaman. */
+  /** Move a node to board/frame `parentId` at `index` (default end); `null` = board order on the page. */
   move(id: string, parentId: string | null, index?: number): void;
-  /** Salin node + subtree dengan ID baru tepat setelah asal; `patch` di-merge ke akar salinan. Mengembalikan ID akar baru. */
+  /** Copy a node + subtree with new IDs right after the source; `patch` is merged into the copy root. Returns the new root ID. */
   duplicate(id: string, patch?: NodePatch): string;
-  /** Hapus node beserta subtree-nya. Master yang terhapus men-detach semua instancenya di commit yang sama. */
+  /** Remove a node with its subtree. A removed master detaches all its instances in the same commit. */
   remove(id: string): void;
   /**
-   * Ratakan posisi node (koordinat absolut dokumen): `align` tepi/tengah kotak kelompok, `spread` jarak antar
-   * merata pada satu sumbu (gap tetap atau dibagi rata), `grid` susun ulang dalam baris×kolom. Node harus
-   * berposisi absolut (`position:'absolute'` dengan x/y) atau board — anak layout auto tidak punya x/y.
+   * Line up node positions (absolute document coordinates): `align` an edge/center of the group box, `spread` even
+   * spacing on one axis (fixed gap or evenly divided), `grid` rearrange into rows×columns. Nodes must be
+   * absolutely positioned (`position:'absolute'` with x/y) or boards — auto layout children have no x/y.
    */
   arrange(ids: string[], opts: ArrangeOptions): { moved: number };
   /**
-   * Jadikan node master komponen (`{props, slots}`; tanpa argumen = `{props:[], slots:[]}` bila belum master) atau
-   * lepas status master (`null`, instancenya di-detach). Instance: `add(parent, {type:'instance', name, componentId})`.
+   * Make a node a component master (`{props, slots}`; without an argument = `{props:[], slots:[]}` when not yet a master) or
+   * drop master status (`null`, its instances are detached). Instance: `add(parent, {type:'instance', name, componentId})`.
    */
   setComponent(id: string, component?: Record<string, unknown> | null): void;
-  /** Hapus override pada `address` (ID instance = akar, atau `<instanceId>/<idNodeMaster>`); `props` = hanya properti itu. */
+  /** Remove the override at `address` (instance ID = root, or `<instanceId>/<masterNodeId>`); `props` = only those properties. */
   resetOverride(address: string, props?: string[]): void;
-  /** Ganti instance dengan node biasa ber-ID baru (props/override/slot diterapkan). `null` bila instance tersembunyi (dihapus). */
+  /** Replace an instance with ordinary nodes with new IDs (props/overrides/slots applied). `null` when the instance is hidden (removed). */
   detach(id: string): string | null;
   /**
-   * Merge token ke dokumen; `null` menghapus token. Nilai datar: token ada → ganti `value` (tipe/mode tetap),
-   * token baru → tipe diinferensi dari slot yang merujuknya. Objek `{type, value, modes?}` menggantikan token.
+   * Merge tokens into the document; `null` removes a token. Flat value: existing token → replace `value` (type/modes stay),
+   * new token → type inferred from the slots that reference it. An object `{type, value, modes?}` replaces the token.
    */
   setTokens(map: Record<string, string | number | TokenDefinition | null>): void;
-  /** Daftar mode tema dokumen (elemen pertama = default); `null` menghapus. Board memilih mode lewat `themeMode`. */
+  /** List of document theme modes (first element = default); `null` removes it. A board picks a mode through `themeMode`. */
   setTokenModes(modes: string[] | null): void;
-  /** Ganti seluruh daftar flow prototipe (`{id, name, startBoardId}`; daftar utuh, bukan patch); `null` menghapus `flows`. */
+  /** Replace the whole list of prototype flows (`{id, name, startBoardId}`; full list, not a patch); `null` removes `flows`. */
   setFlows(flows: { id: string; name: string; startBoardId: string }[] | null): void;
-  /** Ganti daftar interactions satu node/board; `null` menghapus kunci. Alamat komposit instance didukung. */
+  /** Replace the interactions list of one node/board; `null` removes the key. Composite instance addresses are supported. */
   setInteractions(id: string, interactions: Record<string, unknown>[] | null): void;
-  /** Baca interactions satu node/board, atau semua pemilik interactions bila `id` tidak diisi. */
+  /** Read the interactions of one node/board, or all interaction owners when `id` is not given. */
   getInteractions(id?: string): unknown;
   /** Analisis graf prototype: starting points, reachable, dead ends, SCC cycles, dangling targets. */
   listFlows(): unknown;
-  /** Ganti nama token beserta semua ref `{$token}` di dokumen (satu commit). */
+  /** Rename a token along with every `{$token}` ref in the document (one commit). */
   renameToken(from: string, to: string): void;
-  /** Tabel keyframes dokumen (v17), apa adanya. */
+  /** Document keyframes table (v17), as it is. */
   getKeyframes(): Record<string, unknown>;
-  /** Merge/replace definisi keyframes; null menghapus (bila tak dirujuk). */
+  /** Merge/replace keyframes definitions; null removes (when not referenced). */
   setKeyframes(map: Record<string, unknown>): void;
-  /** Ganti nama keyframes + semua referensi atomically. */
+  /** Rename keyframes + all references atomically. */
   renameKeyframe(from: string, to: string): void;
   /** The file's own fonts (v26): name → license, source and font files. Empty object when there are none. */
   getFonts(): Record<string, unknown>;
   /** Adds or replaces fonts of the file; `null` removes one, and its texts use an installed font again. */
   setFonts(map: Record<string, unknown>): void;
   /**
-   * Buat token bertipe dari stylesheet CSS variables (`:root` = nilai default, `[data-theme="dark"]` = mode `dark`);
-   * mode baru didaftarkan, token bernama sama diperbarui (mode yang tidak disebut CSS tetap). Variabel yang tak terpetakan dilaporkan di `skipped`.
+   * Create typed tokens from a CSS variables stylesheet (`:root` = default values, `[data-theme="dark"]` = mode `dark`);
+   * new modes are registered, tokens with the same name are updated (modes not named by the CSS stay). Unmapped variables are reported in `skipped`.
    */
   importCssVariables(css: string): CssImportResult;
   /**
-   * Buat token bertipe dari JSON W3C DTCG (nested group → nama dipisah `.`; `$extensions.mode` = mode tema;
-   * `$extensions["com.lakar"].type` = tipe Lakar asli; alias `{a.b}` di-resolve ke nilai target). Mode baru
-   * didaftarkan, token bernama sama diperbarui; entri yang tak didukung dilaporkan di `skipped`.
+   * Create typed tokens from W3C DTCG JSON (nested groups → names joined with `.`; `$extensions.mode` = theme mode;
+   * `$extensions["com.lakar"].type` = original Lakar type; alias `{a.b}` is resolved to the target value). New modes are
+   * registered, tokens with the same name are updated; unsupported entries are reported in `skipped`.
    */
   importDtcgTokens(json: string): DtcgImportResult;
-  /** Baca satu node (salinan datar). */
+  /** Read one node (flat copy). */
   get(id: string): NodeView;
-  /** Cari node dalam urutan dokumen. */
+  /** Find nodes in document order. */
   find(query?: FindQuery): NodeView[];
-  /** Anak langsung node (`null` = board di halaman). */
+  /** Direct children of a node (`null` = boards on the page). */
   children(id: string | null): NodeView[];
-  /** Token dokumen (bentuk tersimpan) dan daftar mode tema (`[]` bila tanpa mode). */
+  /** Document tokens (stored shape) and the list of theme modes (`[]` without modes). */
   getTokens(): TokensView;
   /**
-   * Audit konsistensi desain dalam `scope` (id board/halaman/frame; tanpa argumen = seluruh dokumen): frekuensi
-   * warna (literal vs `$token`), tipografi (family/weight/size), jarak (gap/padding), dan struktur berulang yang
-   * layak dijadikan komponen. Jalankan sebelum melapor selesai — output rapi biasanya sedikit nilai berbeda.
+   * Audit design consistency within `scope` (board/page/frame id; without an argument = the whole document): frequency of
+   * colors (literal vs `$token`), typography (family/weight/size), spacing (gap/padding), and repeated structures
+   * worth making into components. Run before reporting done — tidy output usually has few distinct values.
    */
   analyze(opts?: AnalyzeOptions): AnalyzeReport;
   /**
-   * Perubahan struktural dokumen sejak snippet ini mulai (baseline = dokumen awal execute, bukan commit terakhir):
-   * node `added`/`removed`, `changed` (perbedaan properti id sama; `children`/`slots` dilaporkan lewat moved/added/removed),
-   * `moved` (parent atau urutan saudara berubah), dan `docChanged` (kunci root yang berubah: tokens, tokenModes, flows, …).
-   * Jalankan di akhir snippet untuk verifikasi sebelum commit.
+   * Structural changes of the document since this snippet started (baseline = the initial document of this execute, not the last commit):
+   * `added`/`removed` nodes, `changed` (property differences of the same id; `children`/`slots` are reported through moved/added/removed),
+   * `moved` (parent or sibling order changed), and `docChanged` (changed root keys: tokens, tokenModes, flows, …).
+   * Run at the end of a snippet to verify before commit.
    */
   diff(opts?: DiffOptions): DiffReport;
-  /** Posisi bebas tumpang tindih untuk board baru berukuran `w`×`h`. */
+  /** Non overlapping position for a new board of size `w`×`h`. */
   place(w: number, h: number | 'hug', opts?: PlaceOptions): Point;
   /**
-   * Cari ikon di katalog terpasang (lucide = ikon UI, simple-icons = logo brand). Urut relevansi: nama persis >
-   * awalan nama/alias > token nama > tag persis > tag sebagian. Pakai `lib` + `icon` hasilnya di node icon.
+   * Search icons in the installed catalog (lucide = UI icons, simple-icons = brand logos). Ordered by relevance: exact name >
+   * name/alias prefix > name token > exact tag > partial tag. Use the resulting `lib` + `icon` in an icon node.
    */
   iconSearch(query: string, opts?: IconSearchOptions): IconSearchMatch[];
   /**
-   * Foto stok terimpor untuk ref `photo_search` (mis. `'unsplash:Kq3wLm8xT0a'` atau `'wikimedia:12345678'`). Ref harus ditulis literal di kode
-   * (`photo('unsplash:Kq3wLm8xT0a')`): daemon mengimpornya sebelum snippet berjalan. Pakai `assetId` di fill
-   * `{type:'image', assetId, fit:'cover'}`; `credit` = baris kredit siap pakai.
+   * Imported stock photo for a `photo_search` ref (e.g. `'unsplash:Kq3wLm8xT0a'` or `'wikimedia:12345678'`). The ref must be written literally in the code
+   * (`photo('unsplash:Kq3wLm8xT0a')`): the daemon imports it before the snippet runs. Use `assetId` in a fill
+   * `{type:'image', assetId, fit:'cover'}`; `credit` = ready to use credit line.
    */
   photo(ref: string): PhotoInfo;
 }
 
-/** Konteks host untuk satu snippet. */
+/** Host context for one snippet. */
 export type ApiContext = {
   tx: Transaction;
-  /** Salinan kerja hidup transaksi (hanya-baca). */
+  /** Live working copy of the transaction (read-only). */
   view(): Readonly<Doc>;
-  /** Dokumen saat snippet mulai (baseline `diff`; salinan beku, hanya-baca). */
+  /** Document when the snippet started (`diff` baseline; frozen copy, read-only). */
   baseDoc(): Readonly<Doc>;
-  /** Dipanggil setelah setiap op mutasi sukses; melempar bila melewati `MAX_OPS`. */
+  /** Called after every successful mutation op; throws when `MAX_OPS` is exceeded. */
   countOp(): void;
-  /** Katalog ikon (kanonikalisasi node icon, `iconSearch`). */
+  /** Icon catalog (icon node canonicalization, `iconSearch`). */
   icons: IconCatalogPort;
-  /** Foto terimpor (`photo`); tidak ada → setiap `photo()` NOT_FOUND. */
+  /** Imported photos (`photo`); absent → every `photo()` is NOT_FOUND. */
   photos?: PhotoLibraryPort;
-  /** Parser CSS variables (`importCssVariables`), disuntikkan daemon dari @lakar/render; tidak ada → EXEC_ERROR. */
+  /** CSS variables parser (`importCssVariables`), injected by the daemon from @lakar/render; absent → EXEC_ERROR. */
   cssVariables?: CssVariablesPort;
-  /** Parser JSON W3C DTCG (`importDtcgTokens`), disuntikkan daemon dari @lakar/codegen; tidak ada → EXEC_ERROR. */
+  /** W3C DTCG JSON parser (`importDtcgTokens`), injected by the daemon from @lakar/codegen; absent → EXEC_ERROR. */
   dtcg?: DtcgPort;
   /**
-   * Tinggi terukur board `height:'hug'` (render terakhir sebelum snippet; spec-board-hug-height). Dipakai `place` dan
-   * `measuredHeight` di view board. Tanpa entri (mis. board baru di snippet ini) = belum terukur.
+   * Measured height of `height:'hug'` boards (last render before the snippet; spec-board-hug-height). Used by `place` and
+   * `measuredHeight` in the board view. No entry (e.g. a board new in this snippet) = not measured yet.
    */
   boardHeights?: ReadonlyMap<string, number>;
   /**
-   * ID halaman aktif sesi (story 9.2): target `add(null,…)`, `children(null)`, dan `place()`. Tidak ada (sesi belum
-   * pernah switch_page, pemanggil non-sesi) → halaman pertama, perilaku lama.
+   * Active page ID of the session (story 9.2): target of `add(null,…)`, `children(null)`, and `place()`. Absent (the session never
+   * called switch_page, non session callers) → first page, the old behaviour.
    */
   activePageId?: string;
 };
 
-/** Ukuran maksimum stylesheet `importCssVariables` (karakter). */
+/** Maximum size of an `importCssVariables` stylesheet (characters). */
 export const CSS_IMPORT_MAX_CHARS = 256 * 1024;
-/** Ukuran maksimum JSON `importDtcgTokens` (karakter). */
+/** Maximum size of `importDtcgTokens` JSON (characters). */
 export const DTCG_IMPORT_MAX_CHARS = 256 * 1024;
 
-/** Format ref foto (`photo_search`): `unsplash:<id>`, `wikimedia:<pageid>`, `openverse:<uuid>`, atau `pexels:<id>` (lama). */
+/** Photo ref format (`photo_search`): `unsplash:<id>`, `wikimedia:<pageid>`, `openverse:<uuid>`, or `pexels:<id>` (old). */
 export const PHOTO_REF_PATTERN = /^(?:unsplash:[A-Za-z0-9_-]{6,32}|(?:pexels|openverse):[A-Za-z0-9-]{1,64}|wikimedia:\d{1,12})$/;
 const PHOTO_REF_LITERAL = /photo\(\s*(['"])((?:unsplash|pexels|wikimedia|openverse):[A-Za-z0-9_-]{1,64})\1/g;
 
 /**
- * Ref foto literal di kode snippet (`photo('unsplash:<id>')` / `photo('wikimedia:123')` / `photo("openverse:<uuid>")`), unik, urutan muncul.
- * Daemon mengimpornya sebelum snippet berjalan (snippet sinkron, tanpa jaringan).
+ * Literal photo refs in snippet code (`photo('unsplash:<id>')` / `photo('wikimedia:123')` / `photo("openverse:<uuid>")`), unique, in order of appearance.
+ * The daemon imports them before the snippet runs (the snippet is synchronous, without network).
  */
 export function photoRefsInCode(code: string): string[] {
   const out = new Set<string>();
@@ -343,30 +343,30 @@ export function photoRefsInCode(code: string): string[] {
 
 export type ApiFunction = {
   kind: 'op' | 'read';
-  /** Tanda tangan untuk dokumentasi (`api.md` dihasilkan dari sini oleh `scripts/gen-skill-api.mjs`). */
+  /** Signature for documentation (`api.md` is generated from here by `scripts/gen-skill-api.mjs`). */
   signature: string;
   doc: string;
   returns: string;
   errors: readonly ErrorCode[];
-  /** Snippet mandiri yang sukses di dokumen kosong (dites). */
+  /** Standalone snippet that succeeds on an empty document (tested). */
   example: string;
-  /** Implementasi host; argumen sudah berupa nilai JSON hasil dump dari QuickJS. */
+  /** Host implementation; arguments are already JSON values dumped from QuickJS. */
   call(ctx: ApiContext, args: unknown[]): unknown;
 };
 
 export type ApiGlobal = { signature: string; doc: string };
 
-/** Global non-fungsi API yang tersedia di snippet. */
+/** Non function API globals available in the snippet. */
 export const API_GLOBALS: Readonly<Record<'keep' | 'console', ApiGlobal>> = {
   keep: {
     signature: 'keep: Record<string, any>',
     doc:
-      'Objek JSON per sesi yang bertahan antar-execute (mis. keep.hero = add(...); lalu get(keep.hero) di panggilan berikutnya). ' +
-      `Disimpan hanya bila execute sukses; maks ${KEEP_MAX_BYTES / 1024} KB.`,
+      'Per session JSON object that persists between executes (e.g. keep.hero = add(...); then get(keep.hero) in the next call). ' +
+      `Saved only when execute succeeds; max ${KEEP_MAX_BYTES / 1024} KB.`,
   },
   console: {
     signature: 'console.log(...args): void',
-    doc: `Tulis ke data.logs (string apa adanya, nilai lain sebagai JSON); maks ${LOG_MAX_LINES} baris / ${LOG_MAX_BYTES / 1024} KB.`,
+    doc: `Write to data.logs (strings as they are, other values as JSON); max ${LOG_MAX_LINES} lines / ${LOG_MAX_BYTES / 1024} KB.`,
   },
 };
 
@@ -376,49 +376,49 @@ export const API_GLOBALS: Readonly<Record<'keep' | 'console', ApiGlobal>> = {
 
 const show = (v: unknown): string => (Array.isArray(v) ? 'array' : (JSON.stringify(v) ?? String(v)));
 
-const ADDRESS_HINT = 'pakai ID 8 karakter dari add()/duplicate(), get()/find()/children(), created[].id, atau keep';
+const ADDRESS_HINT = 'use the 8 character ID from add()/duplicate(), get()/find()/children(), created[].id, or keep';
 
 function requireId(fn: string, what: string, v: unknown): string {
   if (typeof v !== 'string' || !ID_PATTERN.test(v)) {
-    throw new LakarError('SCHEMA_INVALID', `${fn}: ${what} harus ID 8 karakter [A-Za-z0-9], bukan ${show(v)}`, { hint: ADDRESS_HINT });
+    throw new LakarError('SCHEMA_INVALID', `${fn}: ${what} must be an 8 character ID [A-Za-z0-9], not ${show(v)}`, { hint: ADDRESS_HINT });
   }
   return v;
 }
 
 const VIEW_KEYS = ['parentId', 'path', 'childIds', 'measuredHeight'] as const;
 
-/** Tolak field turunan NodeView (dan `children` bersarang) di argumen node/patch. */
+/** Reject NodeView derived fields (and nested `children`) in node/patch arguments. */
 function rejectDerivedKeys(fn: string, obj: unknown): void {
   if (!isPlainObject(obj)) return;
   const hit = VIEW_KEYS.filter((k) => Object.hasOwn(obj, k));
   if (hit.length) {
-    throw new LakarError('SCHEMA_INVALID', `${fn}: ${hit.join('/')} hanya-baca (field turunan get/find/children), tidak bisa dikirim balik`, {
-      hint: `parentId/path/childIds/measuredHeight hanya-baca; ambil properti yang perlu saja, mis. update(id, {gap: get(x).gap, fills: get(x).fills}); pindah parent → move(id, parentId)`,
+    throw new LakarError('SCHEMA_INVALID', `${fn}: ${hit.join('/')} is read-only (derived field of get/find/children) and cannot be sent back`, {
+      hint: `parentId/path/childIds/measuredHeight are read-only; take only the properties you need, e.g. update(id, {gap: get(x).gap, fills: get(x).fills}); to change parent → move(id, parentId)`,
     });
   }
   if (fn === 'add' && Object.hasOwn(obj, 'children')) {
-    throw new LakarError('SCHEMA_INVALID', 'add: children bersarang tidak didukung', {
-      hint: "tambahkan anak satu per satu: const f = add(b, {type:'frame', name:'Kartu'}); add(f, {type:'text', name:'Judul', content:'Halo', size:16})",
+    throw new LakarError('SCHEMA_INVALID', 'add: nested children are not supported', {
+      hint: "add children one by one: const f = add(b, {type:'frame', name:'Card'}); add(f, {type:'text', name:'Title', content:'Hello', size:16})",
     });
   }
 }
 
 // ---------------------------------------------------------------------------
-// Ikon (AD-9): kanonikalisasi sebelum op core
+// Icons (AD-9): canonicalization before the core op
 // ---------------------------------------------------------------------------
 
 const ICON_KEYS = ['icon', 'lib', 'version'] as const;
 
-/** `lib` yang dikenal katalog, atau undefined (dibiarkan sampai validasi core → SCHEMA_INVALID). */
+/** `lib` known to the catalog, or undefined (left for core validation → SCHEMA_INVALID). */
 const knownLib = (ctx: ApiContext, lib: unknown): string | undefined =>
   typeof lib === 'string' && Object.hasOwn(ctx.icons.versions, lib) ? lib : undefined;
 
 /**
- * Kanonikkan `icon` + stempel `version` untuk lib/icon gabungan. Versi asing → SCHEMA_INVALID; nama tidak
- * dikenal → ICON_UNKNOWN (dari katalog). Mengembalikan undefined bila input dibiarkan untuk validasi core.
+ * Canonicalize `icon` + stamp `version` for a merged lib/icon. Foreign version → SCHEMA_INVALID; unknown
+ * name → ICON_UNKNOWN (from the catalog). Returns undefined when the input is left for core validation.
  */
 function canonicalIcon(ctx: ApiContext, fn: string, lib: unknown, icon: unknown, version: unknown): { icon: string; version?: string } | undefined {
-  // Ikon milik dokumen (v25) tidak berversi: cukup ada di dokumen.
+  // Document owned icons (v25) have no version: being in the document is enough.
   if (lib === CUSTOM_ICON_LIB && typeof icon === 'string') {
     requireCustomIcon(ctx.view(), icon);
     return { icon };
@@ -427,8 +427,8 @@ function canonicalIcon(ctx: ApiContext, fn: string, lib: unknown, icon: unknown,
   if (l === undefined || typeof icon !== 'string') return undefined;
   const installed = ctx.icons.versions[l]!;
   if (version !== undefined && version !== null && version !== installed) {
-    throw new LakarError('SCHEMA_INVALID', `${fn}: version ikon ${show(version)} bukan versi ${l} terpasang (${installed})`, {
-      hint: 'hapus version dari node icon; diisi otomatis dengan versi pustaka terpasang',
+    throw new LakarError('SCHEMA_INVALID', `${fn}: icon version ${show(version)} is not the installed ${l} version (${installed})`, {
+      hint: 'remove version from the icon node; it is filled automatically with the installed library version',
     });
   }
   return ctx.icons.canonical(l, icon);
@@ -442,30 +442,30 @@ function iconNode(ctx: ApiContext, fn: string, node: unknown): unknown {
   return { ...node, icon: c.icon, ...(c.version ? { version: c.version } : {}), ...(node.name === undefined ? { name: `Icon / ${node.lib as string} / ${c.icon}` } : {}) };
 }
 
-/** update/duplicate: patch yang menyentuh icon/lib/version pada node icon → lib/icon digabung dari node lama. */
+/** update/duplicate: a patch touching icon/lib/version on an icon node → lib/icon merged from the old node. */
 function iconPatch(ctx: ApiContext, fn: string, id: unknown, patch: unknown): unknown {
   if (!isPlainObject(patch) || !ICON_KEYS.some((k) => Object.hasOwn(patch, k))) return patch;
   if (typeof id !== 'string' || !NODE_ADDRESS_PATTERN.test(id)) return patch;
-  // Alamat komposit: node efektif isi instance (patch menjadi override, AD-12).
+  // Composite address: the effective node inside an instance (the patch becomes an override, AD-12).
   const node = id.includes('/') ? expandedDocumentNodeAt(ctx.view() as Doc, id)?.node : walk(ctx.view()).find((e) => e.node.id === id)?.node;
   if (!node || node.type !== 'icon') return patch;
   const old = node as { lib: string; icon: string };
   const lib = Object.hasOwn(patch, 'lib') ? patch.lib : old.lib;
   const icon = Object.hasOwn(patch, 'icon') ? patch.icon : old.icon;
   const c = canonicalIcon(ctx, fn, lib, icon, patch.version);
-  // Pindah ke ikon dokumen: versi pustaka lama dibuang.
+  // Switching to a document icon: the old library version is dropped.
   return c ? { ...patch, icon: c.icon, version: c.version ?? null } : patch;
 }
 
 const ICON_SEARCH_KEYS = ['lib', 'limit'];
-const ICON_SEARCH_HINT = "contoh: iconSearch('dumbbell') atau iconSearch('arrow right', {lib:'lucide', limit:5})";
+const ICON_SEARCH_HINT = "example: iconSearch('dumbbell') or iconSearch('arrow right', {lib:'lucide', limit:5})";
 
 type Entry = { node: AnyNode; parentId: string | null; path: string[]; index: number };
 
-/** Halaman aktif sesi untuk target `add(null)`/`children(null)`/`place`; fallback halaman pertama. */
+/** Active page of the session for `add(null)`/`children(null)`/`place`; falls back to the first page. */
 const activePageOf = (ctx: ApiContext, doc: Readonly<Doc>) => doc.pages.find((p) => p.id === ctx.activePageId) ?? doc.pages[0]!;
 
-/** Semua node tersimpan dalam urutan dokumen (pre-order: halaman → board → anak; isi slot instance ber-parent instance). `index` = posisi di daftar saudara. */
+/** All stored nodes in document order (pre-order: page → board → children; instance slot content has the instance as parent). `index` = position in the sibling list. */
 function walk(doc: Readonly<Doc>): Entry[] {
   const out: Entry[] = [];
   const visit = (n: AnyNode, parentId: string | null, prefix: string[], index: number) => {
@@ -478,7 +478,7 @@ function walk(doc: Readonly<Doc>): Entry[] {
   return out;
 }
 
-/** NodeView salinan (JSON) dari entri; board `height:'hug'` yang sudah terukur mendapat `measuredHeight`. */
+/** NodeView copy (JSON) from an entry; a measured `height:'hug'` board gets `measuredHeight`. */
 function toView(e: Entry, heights?: ReadonlyMap<string, number>): NodeView {
   const { children, ...props } = e.node as AnyNode & { children?: AnyNode[] };
   const view: Record<string, unknown> = { ...props, parentId: e.parentId, path: e.path };
@@ -491,14 +491,14 @@ function toView(e: Entry, heights?: ReadonlyMap<string, number>): NodeView {
 function mustFind(fn: string, doc: Readonly<Doc>, id: string, what = 'node'): Entry {
   const hit = walk(doc).find((e) => e.node.id === id);
   if (!hit) {
-    throw new LakarError('NOT_FOUND', `${fn}: ${what} ${id} tidak ada`, {
-      hint: 'ID mungkin sudah di-remove atau berasal dari dokumen lain; cari ulang dengan find({name}) atau children(null)',
+    throw new LakarError('NOT_FOUND', `${fn}: ${what} ${id} does not exist`, {
+      hint: 'the ID may have been removed or come from another document; search again with find({name}) or children(null)',
     });
   }
   return hit;
 }
 
-/** Bungkus op mutasi: validasi wrapper → op core → hitung op sukses. */
+/** Wrap a mutation op: wrapper validation → core op → count the successful op. */
 function mutation<T>(ctx: ApiContext, fn: () => T): T {
   const r = fn();
   ctx.countOp();
@@ -508,18 +508,18 @@ function mutation<T>(ctx: ApiContext, fn: () => T): T {
 const FIND_KEYS = ['type', 'name', 'within'];
 const PLACE_KEYS = ['near', 'gap'];
 const ARRANGE_ALIGNS = ['left', 'hcenter', 'right', 'top', 'vcenter', 'bottom'] as const;
-const ARRANGE_HINT = "contoh: arrange([id1,id2], {mode:'align', align:'left'}); {mode:'spread', axis:'x', gap?:24}; {mode:'grid', cols:3, gap?:24}";
-/** Gap default `arrange` mode grid (px). */
+const ARRANGE_HINT = "example: arrange([id1,id2], {mode:'align', align:'left'}); {mode:'spread', axis:'x', gap?:24}; {mode:'grid', cols:3, gap?:24}";
+/** Default gap of `arrange` grid mode (px). */
 const DEFAULT_ARRANGE_GAP = 24;
 const isFiniteNum = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
-/** Nilai numerik properti node (x/y/width/height); non-numerik (hug/fill/token ref) → 0. */
+/** Numeric value of a node property (x/y/width/height); non numeric (hug/fill/token ref) → 0. */
 const num = (v: unknown): number => (isFiniteNum(v) ? v : 0);
 const ANALYZE_KEYS = ['scope', 'limit', 'minCluster'];
 const DIFF_KEYS = ['scope', 'limit'];
-/** Referensi token `{$token:"nama"}` — objek dengan tepat satu kunci string. */
+/** Token reference `{$token:"name"}` — an object with exactly one string key. */
 const isTokenRef = (v: unknown): v is { $token: string } =>
   typeof v === 'object' && v !== null && !Array.isArray(v) && Object.keys(v).length === 1 && typeof (v as { $token?: unknown }).$token === 'string';
-/** Kesetaraan JSON dalam (objek tak peka urutan kunci; array peka urutan). */
+/** Deep JSON equality (objects ignore key order; arrays are order sensitive). */
 const sameJson = (a: unknown, b: unknown): boolean => {
   if (a === b) return true;
   if (typeof a !== 'object' || typeof b !== 'object' || a === null || b === null) return false;
@@ -532,22 +532,22 @@ const sameJson = (a: unknown, b: unknown): boolean => {
 };
 
 type Rect = { x: number; y: number; w: number; h: number };
-/** Kotak board; `height:'hug'` = tinggi terukur (`heights`), belum terukur = 0. */
+/** Board box; `height:'hug'` = measured height (`heights`), not measured = 0. */
 const boardRect = (n: AnyNode, heights?: ReadonlyMap<string, number>): Rect => {
   const b = n as { id: string; x?: unknown; y?: unknown; width?: unknown; height?: unknown };
   const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : 0);
   return { x: num(b.x), y: num(b.y), w: num(b.width), h: b.height === 'hug' ? (heights?.get(b.id) ?? 0) : num(b.height) };
 };
-/** Dua kotak terlalu dekat (jarak < gap di kedua sumbu) = tumpang tindih. */
+/** Two boxes too close (distance < gap on both axes) = overlap. */
 const clash = (a: Rect, b: Rect, gap: number) => a.x < b.x + b.w + gap && b.x < a.x + a.w + gap && a.y < b.y + b.h + gap && b.y < a.y + a.h + gap;
 
-const CSS_IMPORT_HINT = "contoh: importCssVariables(':root { --colors-bg: #ffffff; } [data-theme=\"dark\"] { --colors-bg: #0f0f0f; }'); hanya custom property (--nama) di :root/html dan [data-theme=\"…\"]";
-const DTCG_IMPORT_HINT = 'contoh: importDtcgTokens(\'{"colors":{"bg":{"$type":"color","$value":"#FFFFFF","$extensions":{"mode":{"dark":"#0B0C0F"}}}}}\'); nama token = path grup digabung ".", mode di $extensions.mode, alias "{a.b}" menunjuk token lain di file yang sama';
+const CSS_IMPORT_HINT = "example: importCssVariables(':root { --colors-bg: #ffffff; } [data-theme=\"dark\"] { --colors-bg: #0f0f0f; }'); only custom properties (--name) in :root/html and [data-theme=\"…\"]";
+const DTCG_IMPORT_HINT = 'example: importDtcgTokens(\'{"colors":{"bg":{"$type":"color","$value":"#FFFFFF","$extensions":{"mode":{"dark":"#0B0C0F"}}}}}\'); token name = group path joined with ".", modes in $extensions.mode, alias "{a.b}" points to another token in the same file';
 
 
 type InteractionOwner = { id: string; name?: string; type?: string; interactions?: unknown[]; children?: unknown[]; slots?: Record<string, unknown[]> };
 
-/** Baca interactions tersimpan tanpa mengekspansi instance; bentuk ini yang ditulis agen dan viewer. */
+/** Read stored interactions without expanding instances; this is the shape the agent and viewer write. */
 function getInteractionsValue(doc: Doc, id?: string): unknown {
   const owners: { id: string; name: string; type: string; interactions: unknown[] }[] = [];
   let found: InteractionOwner | undefined;
@@ -559,15 +559,15 @@ function getInteractionsValue(doc: Doc, id?: string): unknown {
   };
   for (const p of doc.pages) for (const b of p.children) walk(b as unknown as InteractionOwner);
   if (id === undefined) return { owners };
-  if (!found) throw new LakarError('NOT_FOUND', `getInteractions: node ${id} tidak ada`, { hint: 'pakai ID node/board dari get_page_tree atau created[] execute' });
+  if (!found) throw new LakarError('NOT_FOUND', `getInteractions: node ${id} does not exist`, { hint: 'use a node/board ID from get_page_tree or created[] of execute' });
   const f = found as InteractionOwner;
   return { id, interactions: JSON.parse(JSON.stringify(f.interactions ?? [])) as unknown[] };
 }
 
-const BOARD = "const b = add(null, {type:'board', name:'Beranda', x:0, y:0, width:390, height:844, screen:'mobile'});";
+const BOARD = "const b = add(null, {type:'board', name:'Home', x:0, y:0, width:390, height:844, screen:'mobile'});";
 
 // ---------------------------------------------------------------------------
-// Tabel API
+// API table
 // ---------------------------------------------------------------------------
 
 export const API: { readonly [K in keyof LakarApi]: ApiFunction } = {
@@ -575,18 +575,18 @@ export const API: { readonly [K in keyof LakarApi]: ApiFunction } = {
     kind: 'op',
     signature: "add(parentId: string | null, node: {type: 'board'|'frame'|'text'|'rect'|'ellipse'|'path'|'icon'|'instance', name, ...}): string",
     doc:
-      'Tambah node ke board/frame parentId (null = halaman aktif sesi — default halaman pertama: board, atau node bebas di kanvas di luar board dengan x/y koordinat halaman, tanpa ukuran fill/constraints). Katalog tertutup: board, frame, text, rect, ellipse, path, icon, instance (bagian Komponen). ' +
-      "parentId '<instanceId>/<idFrameSlot>' mengisi slot instance. " +
-      'Anak ditambahkan satu per satu (tanpa children bersarang). Mengembalikan ID 8 karakter secara sinkron. ' +
-      "Icon: {type:'icon', lib:'lucide'|'simple-icons'|'custom' (ikon dokumen dari add_icons), icon:<nama kanonik>, size, color?, strokeWidth?, filled?}; alias dikonversi ke nama kanonik " +
-      "(lucide 'home' → 'house'), name default 'Icon / <lib> / <icon>', version diisi otomatis (jangan dikirim); nama tidak dikenal → ICON_UNKNOWN + 3 saran (cari dengan iconSearch).",
-    returns: 'ID node baru (string 8 karakter)',
+      'Add a node to board/frame parentId (null = active page of the session — default first page: a board, or a free node on the canvas outside boards with x/y page coordinates, without fill sizes/constraints). Closed catalog: board, frame, text, rect, ellipse, path, icon, instance (Components section). ' +
+      "parentId '<instanceId>/<frameSlotId>' fills an instance slot. " +
+      'Children are added one by one (no nested children). Returns the 8 character ID synchronously. ' +
+      "Icon: {type:'icon', lib:'lucide'|'simple-icons'|'custom' (document icons from add_icons), icon:<canonical name>, size, color?, strokeWidth?, filled?}; aliases are converted to canonical names " +
+      "(lucide 'home' → 'house'), name defaults to 'Icon / <lib> / <icon>', version is filled automatically (do not send it); unknown name → ICON_UNKNOWN + 3 suggestions (search with iconSearch).",
+    returns: 'new node ID (8 character string)',
     errors: ['SCHEMA_INVALID', 'NOT_FOUND', 'ICON_UNKNOWN'],
-    example: `${BOARD}\nadd(b, {type:'text', name:'Judul', content:'Halo', size:32});\nadd(b, {type:'icon', lib:'lucide', icon:'home', size:24, color:'#1A1A1A'});`,
+    example: `${BOARD}\nadd(b, {type:'text', name:'Title', content:'Hello', size:32});\nadd(b, {type:'icon', lib:'lucide', icon:'home', size:24, color:'#1A1A1A'});`,
     call(ctx, [parentId, node]) {
       rejectDerivedKeys('add', node);
       const n = iconNode(ctx, 'add', node);
-      // parentId null untuk board → halaman aktif sesi (transaction.ts menerima pageId sebagai parent board).
+      // parentId null for a board → active page of the session (transaction.ts accepts a pageId as a board parent).
       const pid = parentId === null ? (ctx.activePageId ?? null) : parentId;
       return mutation(ctx, () => ctx.tx.add(pid as string | null, n));
     },
@@ -595,14 +595,14 @@ export const API: { readonly [K in keyof LakarApi]: ApiFunction } = {
     kind: 'op',
     signature: 'update(id: string, patch: {...}): void',
     doc:
-      'Merge dangkal properti ke node; null menghapus properti opsional. type/id/children tidak bisa diubah (ganti tipe → replace). ' +
-      "id '<instanceId>/<idNodeMaster>' (isi instance) atau properti node pada instance (mis. fills) menjadi override instance itu; master tetap. id '<breakpointBoardId>/<idLayerBase>' menjadi override breakpoint board itu; base dan breakpoint wider tetap. " +
-      "Properti tambahan per tipe: anak position:'absolute' boleh membawa constraints:{h,v} (start|end|center|stretch|scale — perilaku saat parent di-resize lewat update); " +
-      'teks boleh membawa decoration:\'underline\'|\'strikethrough\'|\'none\' dan runs:[{start,length,style}] — gaya per rentang karakter (style subset: family/weight/style/size/lineHeight/letterSpacing/color/decoration, rentang terurut di dalam content). Patch content tanpa runs mereset rentang lama. ' +
-      "Master boleh membawa variantOf:{set, props:{axis→nilai}} (axis = prop enum master) dan instance variant:{axis→nilai} untuk memilih varian lain dalam set componentId-nya.",
+      'Shallow merge of properties into a node; null removes an optional property. type/id/children cannot be changed (changing type → replace). ' +
+      "id '<instanceId>/<masterNodeId>' (instance content) or node properties on an instance (e.g. fills) become overrides of that instance; the master stays. id '<breakpointBoardId>/<baseLayerId>' becomes a breakpoint override of that board; base and wider breakpoints stay. " +
+      "Extra properties per type: a child with position:'absolute' may carry constraints:{h,v} (start|end|center|stretch|scale — behaviour when the parent is resized through update); " +
+      'text may carry decoration:\'underline\'|\'strikethrough\'|\'none\' and runs:[{start,length,style}] — per character range styles (style subset: family/weight/style/size/lineHeight/letterSpacing/color/decoration, ranges ordered within content). Patching content without runs resets old ranges. ' +
+      "A master may carry variantOf:{set, props:{axis→value}} (axis = master enum prop) and an instance variant:{axis→value} to pick another variant in the set of its componentId.",
     returns: 'undefined',
     errors: ['SCHEMA_INVALID', 'NOT_FOUND', 'ICON_UNKNOWN'],
-    example: `${BOARD}\nconst t = add(b, {type:'text', name:'Judul', content:'Halo', size:32});\nupdate(t, {size: 40, color: '#1A1A1A'});`,
+    example: `${BOARD}\nconst t = add(b, {type:'text', name:'Title', content:'Hello', size:32});\nupdate(t, {size: 40, color: '#1A1A1A'});`,
     call(ctx, [id, patch]) {
       rejectDerivedKeys('update', patch);
       const p = iconPatch(ctx, 'update', id, patch);
@@ -613,10 +613,10 @@ export const API: { readonly [K in keyof LakarApi]: ApiFunction } = {
   replace: {
     kind: 'op',
     signature: "replace(id: string, node: {type, name, ...}): void",
-    doc: 'Ganti semua properti node (boleh ganti tipe, kecuali board ↔ non-board). ID dan posisi tetap; anak dipertahankan bila tipe baru frame/board.',
+    doc: 'Replace all node properties (the type may change, except board ↔ non board). ID and position stay; children are kept when the new type is frame/board.',
     returns: 'undefined',
     errors: ['SCHEMA_INVALID', 'NOT_FOUND', 'ICON_UNKNOWN'],
-    example: `${BOARD}\nconst r = add(b, {type:'rect', name:'Kotak', width:100, height:40});\nreplace(r, {type:'ellipse', name:'Bulat', width:40, height:40});`,
+    example: `${BOARD}\nconst r = add(b, {type:'rect', name:'Box', width:100, height:40});\nreplace(r, {type:'ellipse', name:'Circle', width:40, height:40});`,
     call(ctx, [id, node]) {
       rejectDerivedKeys('replace', node);
       const n = iconNode(ctx, 'replace', node);
@@ -627,10 +627,10 @@ export const API: { readonly [K in keyof LakarApi]: ApiFunction } = {
   move: {
     kind: 'op',
     signature: 'move(id: string, parentId: string | null, index?: number): void',
-    doc: "Pindah node ke board/frame parentId pada index (default akhir). parentId null hanya untuk board: mengubah urutan board di halaman. parentId '<instanceId>/<idFrameSlot>' = ke slot instance.",
+    doc: "Move a node to board/frame parentId at index (default end). parentId null only for boards: changes board order on the page. parentId '<instanceId>/<frameSlotId>' = into an instance slot.",
     returns: 'undefined',
     errors: ['SCHEMA_INVALID', 'NOT_FOUND'],
-    example: `${BOARD}\nconst f = add(b, {type:'frame', name:'Kartu', layout:'column'});\nconst t = add(b, {type:'text', name:'Judul', content:'Halo', size:16});\nmove(t, f, 0);`,
+    example: `${BOARD}\nconst f = add(b, {type:'frame', name:'Card', layout:'column'});\nconst t = add(b, {type:'text', name:'Title', content:'Hello', size:16});\nmove(t, f, 0);`,
     call(ctx, [id, parentId, index]) {
       mutation(ctx, () => ctx.tx.move(id as string, parentId as string | null, index as number | undefined));
       return undefined;
@@ -639,10 +639,10 @@ export const API: { readonly [K in keyof LakarApi]: ApiFunction } = {
   duplicate: {
     kind: 'op',
     signature: 'duplicate(id: string, patch?: {...}): string',
-    doc: 'Salin node beserta subtree dengan ID baru, disisipkan tepat setelah asal; patch (aturan update) di-merge ke akar salinan.',
+    doc: 'Copy a node with its subtree with new IDs, inserted right after the source; patch (update rules) is merged into the copy root.',
     returns: 'ID akar salinan (string 8 karakter)',
     errors: ['SCHEMA_INVALID', 'NOT_FOUND', 'ICON_UNKNOWN'],
-    example: `${BOARD}\nconst f = add(b, {type:'frame', name:'Kartu', layout:'column', gap:8});\nadd(f, {type:'text', name:'Judul', content:'Halo', size:16});\nduplicate(f, {name:'Kartu 2'});`,
+    example: `${BOARD}\nconst f = add(b, {type:'frame', name:'Card', layout:'column', gap:8});\nadd(f, {type:'text', name:'Title', content:'Hello', size:16});\nduplicate(f, {name:'Card 2'});`,
     call(ctx, [id, patch]) {
       rejectDerivedKeys('duplicate', patch);
       const p = iconPatch(ctx, 'duplicate', id, patch);
@@ -652,10 +652,10 @@ export const API: { readonly [K in keyof LakarApi]: ApiFunction } = {
   remove: {
     kind: 'op',
     signature: 'remove(id: string): void',
-    doc: 'Hapus node beserta subtree-nya; ID itu tidak bisa dipakai lagi. Master komponen yang terhapus men-detach semua instancenya (node biasa ber-ID baru) di commit yang sama.',
+    doc: 'Remove a node with its subtree; the ID cannot be reused. A removed component master detaches all its instances (ordinary nodes with new IDs) in the same commit.',
     returns: 'undefined',
     errors: ['SCHEMA_INVALID', 'NOT_FOUND'],
-    example: `${BOARD}\nconst t = add(b, {type:'text', name:'Sementara', content:'x', size:12});\nremove(t);`,
+    example: `${BOARD}\nconst t = add(b, {type:'text', name:'Temporary', content:'x', size:12});\nremove(t);`,
     call(ctx, [id]) {
       mutation(ctx, () => ctx.tx.remove(id as string));
       return undefined;
@@ -665,17 +665,17 @@ export const API: { readonly [K in keyof LakarApi]: ApiFunction } = {
     kind: 'op',
     signature: "setComponent(id: string, component?: {props: [{name, type:'text'|'boolean'|'enum', default, options?, binds:[{nodeId, prop}]}], slots: [{name, nodeId}]} | null): void",
     doc:
-      'Jadikan node anak (frame/text/rect/ellipse/path/icon) master komponen; tanpa component = {props:[], slots:[]} (master yang sudah ada tidak berubah). ' +
-      "props: nama [a-z][A-Za-z0-9]*, binds menulis nilai prop ke properti node di dalam master (prop boolean + prop:'visible' menyembunyikan node). " +
-      'slots: frame turunan master yang isinya diganti per instance. null melepas status master: semua instancenya di-detach di commit yang sama. ' +
-      "Sisipkan instance dengan add(parentId, {type:'instance', name, componentId: id, props?}). " +
-      "Variant set: update(master, {variantOf:{set, props:{axis→nilai}}}) menandai master sebagai varian (axis = prop enum-nya; satu set wajib axis sama + kombinasi unik); instance memilih lewat field variant saat add atau update(inst, {variant:{axis→nilai}}); override ikut by name-path saat berpindah dalam satu set.",
+      'Make a child node (frame/text/rect/ellipse/path/icon) a component master; without component = {props:[], slots:[]} (an existing master does not change). ' +
+      "props: name [a-z][A-Za-z0-9]*, binds writes the prop value into node properties inside the master (boolean prop + prop:'visible' hides the node). " +
+      'slots: a descendant frame of the master whose content is replaced per instance. null drops master status: all its instances are detached in the same commit. ' +
+      "Insert an instance with add(parentId, {type:'instance', name, componentId: id, props?}). " +
+      "Variant set: update(master, {variantOf:{set, props:{axis→value}}}) marks the master as a variant (axis = its enum prop; one set needs the same axes + unique combinations); an instance picks through the variant field in add or update(inst, {variant:{axis→value}}); overrides follow by name-path when switching within one set.",
     returns: 'undefined',
     errors: ['SCHEMA_INVALID', 'NOT_FOUND'],
     example:
-      `${BOARD}\nconst k = add(b, {type:'frame', name:'Kartu', layout:'column', gap:8, padding:16});\nconst t = add(k, {type:'text', name:'Judul', content:'Judul', size:16});\n` +
-      "setComponent(k, {props:[{name:'title', type:'text', default:'Judul', binds:[{nodeId:t, prop:'content'}]}], slots:[]});\n" +
-      "add(b, {type:'instance', name:'Kartu promo', componentId:k, props:{title:'Promo'}});",
+      `${BOARD}\nconst k = add(b, {type:'frame', name:'Card', layout:'column', gap:8, padding:16});\nconst t = add(k, {type:'text', name:'Title', content:'Title', size:16});\n` +
+      "setComponent(k, {props:[{name:'title', type:'text', default:'Title', binds:[{nodeId:t, prop:'content'}]}], slots:[]});\n" +
+      "add(b, {type:'instance', name:'Promo card', componentId:k, props:{title:'Promo'}});",
     call(ctx, [id, component]) {
       if (component === undefined) {
         const hit = walk(ctx.view()).find((e) => e.node.id === id);
@@ -689,14 +689,14 @@ export const API: { readonly [K in keyof LakarApi]: ApiFunction } = {
     kind: 'op',
     signature: "resetOverride(address: string, props?: string[], scope?: 'self'|'subtree'|'owner'): void",
     doc:
-      "Hapus override isi instance/breakpoint: address = '<instanceId>/<idNodeMaster>' (atau ID instance untuk override akar) atau '<breakpointBoardId>/<idLayerBase>'; props = hanya properti itu, tanpa props = semua. " +
-      "scope 'self' (default) hanya entri alamat; 'subtree' entri itu + turunannya dalam master (bukan prefix string); 'owner' semua override instance itu termasuk kunci yatim. " +
-      'Properti kembali mengikuti master/base+cascade wider. Override yatim (LC-32) juga bisa dibersihkan dengan scope owner atau alamat persisnya.',
+      "Remove instance content/breakpoint overrides: address = '<instanceId>/<masterNodeId>' (or the instance ID for root overrides) or '<breakpointBoardId>/<baseLayerId>'; props = only those properties, without props = all. " +
+      "scope 'self' (default) only the addressed entry; 'subtree' that entry + its descendants in the master (not a string prefix); 'owner' all overrides of that instance, orphan keys included. " +
+      'The properties follow the master/base+wider cascade again. Orphan overrides (LC-32) can also be cleaned with scope owner or their exact address.',
     returns: 'undefined',
     errors: ['SCHEMA_INVALID', 'NOT_FOUND'],
     example:
-      `${BOARD}\nconst k = add(b, {type:'frame', name:'Kartu', layout:'column'});\nconst t = add(k, {type:'text', name:'Judul', content:'Judul', size:16});\nsetComponent(k);\n` +
-      "const i = add(b, {type:'instance', name:'Kartu A', componentId:k});\nupdate(i + '/' + t, {content:'Promo', color:'#B42318'});\nresetOverride(i + '/' + t, ['color']);",
+      `${BOARD}\nconst k = add(b, {type:'frame', name:'Card', layout:'column'});\nconst t = add(k, {type:'text', name:'Title', content:'Title', size:16});\nsetComponent(k);\n` +
+      "const i = add(b, {type:'instance', name:'Card A', componentId:k});\nupdate(i + '/' + t, {content:'Promo', color:'#B42318'});\nresetOverride(i + '/' + t, ['color']);",
     call(ctx, [address, props, scope]) {
       mutation(ctx, () => ctx.tx.resetOverride(address as string, props, scope));
       return undefined;
@@ -706,13 +706,13 @@ export const API: { readonly [K in keyof LakarApi]: ApiFunction } = {
     kind: 'op',
     signature: 'detach(id: string): string | null',
     doc:
-      'Ganti instance dengan node biasa ber-ID baru di posisi yang sama: props, override, dan isi slot diterapkan (tampilan tetap, instance bersarang ikut menjadi node biasa; isi slot mempertahankan ID). ' +
-      'Ref token tetap ref. null bila akar instance disembunyikan prop boolean-nya sendiri (instance dihapus).',
-    returns: 'ID akar node baru (string 8 karakter) atau null',
+      'Replace an instance with ordinary nodes with new IDs in the same place: props, overrides, and slot content applied (same look, nested instances become ordinary nodes too; slot content keeps its IDs). ' +
+      'Token refs stay refs. null when the instance root is hidden by its own boolean prop (the instance is removed).',
+    returns: 'new root node ID (8 character string) or null',
     errors: ['SCHEMA_INVALID', 'NOT_FOUND'],
     example:
-      `${BOARD}\nconst k = add(b, {type:'frame', name:'Kartu', layout:'column'});\nadd(k, {type:'text', name:'Judul', content:'Judul', size:16});\nsetComponent(k);\n` +
-      "const i = add(b, {type:'instance', name:'Kartu A', componentId:k});\nconst f = detach(i);\nget(f).type;",
+      `${BOARD}\nconst k = add(b, {type:'frame', name:'Card', layout:'column'});\nadd(k, {type:'text', name:'Title', content:'Title', size:16});\nsetComponent(k);\n` +
+      "const i = add(b, {type:'instance', name:'Card A', componentId:k});\nconst f = detach(i);\nget(f).type;",
     call(ctx, [id]) {
       return mutation(ctx, () => ctx.tx.detach(id as string));
     },
@@ -721,45 +721,45 @@ export const API: { readonly [K in keyof LakarApi]: ApiFunction } = {
     kind: 'op',
     signature: "arrange(ids: string[], opts: {mode:'align', align:'left'|'hcenter'|'right'|'top'|'vcenter'|'bottom'} | {mode:'spread', axis:'x'|'y', gap?: number} | {mode:'grid', cols: number, gap?: number}): {moved: number}",
     doc:
-      'Ratakan posisi node dalam koordinat absolut dokumen (x/y tiap node dihitung dari rantai parent; node di parent berbeda tetap sejajar). ' +
-      "mode 'align' + align 'left'|'hcenter'|'right' (atau 'top'|'vcenter'|'bottom') menyamakan tepi/tengah kotak kelompok. " +
-      "mode 'spread' + axis 'x'|'y' memberi jarak antar merata: gap angka = jarak tetap dari tepi kiri/atas kelompok, tanpa gap = sisa ruang dibagi rata (urutan node mengikuti posisi sekarang). " +
-      "mode 'grid' + cols menyusun ulang dalam baris×kolom dari pojok kiri-atas kelompok (urutan membaca y lalu x; gap default 24; lebar kolom = node terlebar di kolom itu, tinggi baris = node tertinggi di baris itu). " +
-      "Syarat: tiap node punya x/y numerik — board atau anak dengan position:'absolute'. Anak layout auto tidak punya x/y → SCHEMA_INVALID (atur dulu lewat update, atau rapikan lewat gap/order parent-nya). " +
-      'Lebar/tinggi non-numerik (hug/fill) dihitung 0. Hasil: {moved} = jumlah node yang berubah posisi.',
+      'Line up node positions in absolute document coordinates (x/y of each node is computed from the parent chain; nodes in different parents still line up). ' +
+      "mode 'align' + align 'left'|'hcenter'|'right' (or 'top'|'vcenter'|'bottom') matches the edge/center of the group box. " +
+      "mode 'spread' + axis 'x'|'y' spaces evenly: numeric gap = fixed distance from the left/top edge of the group, without gap = the remaining space divided evenly (node order follows current positions). " +
+      "mode 'grid' + cols rearranges into rows×columns from the top left corner of the group (reading order y then x; default gap 24; column width = widest node in that column, row height = tallest node in that row). " +
+      "Requirement: every node has numeric x/y — a board or a child with position:'absolute'. Auto layout children have no x/y → SCHEMA_INVALID (set it through update first, or tidy up through the parent's gap/order). " +
+      'Non numeric width/height (hug/fill) counts as 0. Result: {moved} = number of nodes whose position changed.',
     returns: '{moved: number}',
     errors: ['SCHEMA_INVALID', 'NOT_FOUND'],
     example:
-      "const a = add(null, {type:'board', name:'Kartu', x:0, y:0, width:390, height:844, screen:'mobile'});\n" +
+      "const a = add(null, {type:'board', name:'Card', x:0, y:0, width:390, height:844, screen:'mobile'});\n" +
       "const c = add(null, {type:'board', name:'Detail', x:600, y:300, width:390, height:844, screen:'mobile'});\n" +
-      "const d = add(null, {type:'board', name:'Profil', x:1200, y:900, width:390, height:844, screen:'mobile'});\n" +
+      "const d = add(null, {type:'board', name:'Profile', x:1200, y:900, width:390, height:844, screen:'mobile'});\n" +
       "arrange([a, c, d], {mode:'spread', axis:'x', gap:80});",
     call(ctx, [ids, opts]) {
       if (!Array.isArray(ids) || !ids.every((i) => typeof i === 'string')) {
-        throw new LakarError('SCHEMA_INVALID', `arrange: ids harus array ID string, bukan ${show(ids)}`, { hint: ARRANGE_HINT });
+        throw new LakarError('SCHEMA_INVALID', `arrange: ids must be an array of ID strings, not ${show(ids)}`, { hint: ARRANGE_HINT });
       }
-      if (ids.length < 2) throw new LakarError('SCHEMA_INVALID', `arrange: butuh minimal 2 node, dikirim ${ids.length}`, { hint: ARRANGE_HINT });
-      if (!isPlainObject(opts)) throw new LakarError('SCHEMA_INVALID', `arrange: opsi harus objek {mode, ...}, bukan ${show(opts)}`, { hint: ARRANGE_HINT });
+      if (ids.length < 2) throw new LakarError('SCHEMA_INVALID', `arrange: needs at least 2 nodes, got ${ids.length}`, { hint: ARRANGE_HINT });
+      if (!isPlainObject(opts)) throw new LakarError('SCHEMA_INVALID', `arrange: options must be an object {mode, ...}, not ${show(opts)}`, { hint: ARRANGE_HINT });
       const o = opts as Record<string, unknown>;
       const mode = o.mode;
       if (mode !== 'align' && mode !== 'spread' && mode !== 'grid') {
-        throw new LakarError('SCHEMA_INVALID', `arrange: mode harus 'align'|'spread'|'grid', bukan ${show(mode)}`, { hint: ARRANGE_HINT });
+        throw new LakarError('SCHEMA_INVALID', `arrange: mode must be 'align'|'spread'|'grid', not ${show(mode)}`, { hint: ARRANGE_HINT });
       }
-      // Validasi opsi mode lebih dulu agar argumen yang salah → SCHEMA_INVALID sebelum NOT_FOUND id.
+      // Validate mode options first so a wrong argument → SCHEMA_INVALID before a NOT_FOUND id.
       if (mode === 'align' && !ARRANGE_ALIGNS.includes(o.align as never)) {
-        throw new LakarError('SCHEMA_INVALID', `arrange: align harus ${ARRANGE_ALIGNS.map((a) => `'${a}'`).join('|')}, bukan ${show(o.align)}`, { hint: ARRANGE_HINT });
+        throw new LakarError('SCHEMA_INVALID', `arrange: align must be ${ARRANGE_ALIGNS.map((a) => `'${a}'`).join('|')}, not ${show(o.align)}`, { hint: ARRANGE_HINT });
       }
       if (mode === 'spread') {
-        if (o.axis !== 'x' && o.axis !== 'y') throw new LakarError('SCHEMA_INVALID', `arrange: axis harus 'x'|'y', bukan ${show(o.axis)}`, { hint: ARRANGE_HINT });
-        if (o.gap !== undefined && (!isFiniteNum(o.gap) || o.gap < 0)) throw new LakarError('SCHEMA_INVALID', `arrange: gap harus angka ≥ 0, bukan ${show(o.gap)}`, { hint: 'hilangkan gap untuk jarak dibagi rata' });
+        if (o.axis !== 'x' && o.axis !== 'y') throw new LakarError('SCHEMA_INVALID', `arrange: axis must be 'x'|'y', not ${show(o.axis)}`, { hint: ARRANGE_HINT });
+        if (o.gap !== undefined && (!isFiniteNum(o.gap) || o.gap < 0)) throw new LakarError('SCHEMA_INVALID', `arrange: gap must be a number ≥ 0, not ${show(o.gap)}`, { hint: 'drop gap to divide the space evenly' });
       }
       if (mode === 'grid') {
-        if (!isFiniteNum(o.cols) || !Number.isInteger(o.cols) || o.cols < 1) throw new LakarError('SCHEMA_INVALID', `arrange: cols harus bilangan bulat ≥ 1, bukan ${show(o.cols)}`, { hint: ARRANGE_HINT });
-        if (o.gap !== undefined && (!isFiniteNum(o.gap) || o.gap < 0)) throw new LakarError('SCHEMA_INVALID', `arrange: gap harus angka ≥ 0, bukan ${show(o.gap)}`, { hint: ARRANGE_HINT });
+        if (!isFiniteNum(o.cols) || !Number.isInteger(o.cols) || o.cols < 1) throw new LakarError('SCHEMA_INVALID', `arrange: cols must be an integer ≥ 1, not ${show(o.cols)}`, { hint: ARRANGE_HINT });
+        if (o.gap !== undefined && (!isFiniteNum(o.gap) || o.gap < 0)) throw new LakarError('SCHEMA_INVALID', `arrange: gap must be a number ≥ 0, not ${show(o.gap)}`, { hint: ARRANGE_HINT });
       }
       const doc = ctx.view();
       const index = new Map(walk(doc).map((e) => [e.node.id, e]));
-      /** Posisi absolut: x/y node + offset rantai parent (board di halaman = koordinat halaman). */
+      /** Absolute position: node x/y + parent chain offsets (a board on the page = page coordinates). */
       const box = (n: AnyNode) => n as { x?: unknown; y?: unknown; width?: unknown; height?: unknown };
       const absOf = (e: Entry): Point => {
         let x = num(box(e.node).x);
@@ -777,8 +777,8 @@ export const API: { readonly [K in keyof LakarApi]: ApiFunction } = {
         const e = mustFind('arrange', doc, id);
         const b = box(e.node);
         if (!isFiniteNum(b.x) || !isFiniteNum(b.y)) {
-          throw new LakarError('SCHEMA_INVALID', `arrange: ${e.node.name} (${id}) tidak punya x/y — node berada di layout parent`, {
-            hint: "atur position:'absolute' + x/y lewat update() dulu, atau rapikan lewat gap/urutan anak pada parent layout",
+          throw new LakarError('SCHEMA_INVALID', `arrange: ${e.node.name} (${id}) has no x/y — the node is in a parent layout`, {
+            hint: "set position:'absolute' + x/y through update() first, or tidy up through gap/child order on the parent layout",
           });
         }
         const abs = absOf(e);
@@ -786,7 +786,7 @@ export const API: { readonly [K in keyof LakarApi]: ApiFunction } = {
         return { e, abs, pOff: parent, w: num(b.width), h: num(b.height) };
       });
       const round = (v: number) => Math.round(v * 1000) / 1000;
-      /** Tetapkan posisi absolut node → x/y lokal = absolut target − offset parent. */
+      /** Set a node's absolute position → local x/y = absolute target − parent offset. */
       const placeAt = (it: (typeof items)[number], ax: number, ay: number): void => {
         const b = box(it.e.node);
         const nx = round(ax - it.pOff.x);
@@ -814,7 +814,7 @@ export const API: { readonly [K in keyof LakarApi]: ApiFunction } = {
         const span = axis === 'x' ? maxX2 - minX : maxY2 - minY;
         const sizes = sorted.reduce((s, i) => s + (axis === 'x' ? i.w : i.h), 0);
         const step = gap ?? (sorted.length > 1 ? Math.max(0, (span - sizes) / (sorted.length - 1)) : 0);
-        // gap eksplisit = jarak antar tepi; tanpa gap = sisa ruang dibagi rata (juga antar tepi).
+        // explicit gap = distance between edges; without gap = the remaining space divided evenly (also between edges).
         let cursor = axis === 'x' ? minX : minY;
         for (const it of sorted) {
           if (axis === 'x') placeAt(it, cursor, it.abs.y);
@@ -846,14 +846,14 @@ export const API: { readonly [K in keyof LakarApi]: ApiFunction } = {
     kind: 'op',
     signature: 'setTokens(map: {[name: string]: string | number | {type, value, modes?} | null}): void',
     doc:
-      "Merge token ke dokumen (nama segmen [a-z0-9-] dipisah titik, mis. 'colors.primary'); null menghapus. Rujuk dengan {$token:'colors.primary'}. " +
-      'Nilai datar: token ada → ganti value (type/modes tetap); token baru → type diinferensi dari slot yang merujuknya. ' +
-      "Bertipe: {type:'color'|'radius'|'spacing'|'container'|'breakpoint'|'fontFamily'|'fontWeight'|'fontSize'|'lineHeight'|'letterSpacing', value, modes?:{dark:...}}.",
+      "Merge tokens into the document (name segments [a-z0-9-] separated by dots, e.g. 'colors.primary'); null removes. Reference with {$token:'colors.primary'}. " +
+      'Flat value: existing token → replace value (type/modes stay); new token → type inferred from the slots that reference it. ' +
+      "Typed: {type:'color'|'radius'|'spacing'|'container'|'breakpoint'|'fontFamily'|'fontWeight'|'fontSize'|'lineHeight'|'letterSpacing', value, modes?:{dark:...}}.",
     returns: 'undefined',
     errors: ['SCHEMA_INVALID', 'TOKEN_UNKNOWN'],
     example:
       "setTokens({'colors.primary': '#0F62FE', 'spacing.4': 16});\n" +
-      `${BOARD}\nadd(b, {type:'rect', name:'Aksen', width:40, height:40, fills:[{type:'solid', color:{$token:'colors.primary'}}]});`,
+      `${BOARD}\nadd(b, {type:'rect', name:'Accent', width:40, height:40, fills:[{type:'solid', color:{$token:'colors.primary'}}]});`,
     call(ctx, [map]) {
       mutation(ctx, () => ctx.tx.setTokens(map));
       return undefined;
@@ -862,7 +862,7 @@ export const API: { readonly [K in keyof LakarApi]: ApiFunction } = {
   setTokenModes: {
     kind: 'op',
     signature: 'setTokenModes(modes: string[] | null): void',
-    doc: "Ganti daftar mode tema dokumen: minimal satu, tanpa duplikat, elemen pertama = default; nama diawali huruf kecil/angka lalu [a-z0-9-], maks 32 karakter. null menghapus. Kunci token.modes dan board themeMode wajib ada di daftar ini (dicek saat commit).",
+    doc: "Replace the list of document theme modes: at least one, no duplicates, first element = default; names start with a lowercase letter/digit then [a-z0-9-], at most 32 characters. null removes. token.modes keys and board themeMode must be in this list (checked at commit).",
     returns: 'undefined',
     errors: ['SCHEMA_INVALID'],
     example:
@@ -878,15 +878,15 @@ export const API: { readonly [K in keyof LakarApi]: ApiFunction } = {
     kind: 'op',
     signature: 'setFlows(flows: {id, name, startBoardId}[] | null): void',
     doc:
-      'Ganti seluruh daftar flow prototipe (titik masuk mode Present; daftar utuh, bukan patch per-flow): {id: ID 8 karakter unik, name, startBoardId: ID board yang ada — board yang dibuat op sebelumnya di snippet yang sama sudah bisa dipakai}. ' +
-      'null menghapus flows. Interaksi antar-board dipasang lewat properti `interactions` pada node/board (lihat update).',
+      'Replace the whole list of prototype flows (entry points of Present mode; full list, not a per flow patch): {id: unique 8 character ID, name, startBoardId: ID of an existing board — a board created by an earlier op in the same snippet works}. ' +
+      'null removes flows. Interactions between boards are set through the `interactions` property on nodes/boards (see update).',
     returns: 'undefined',
     errors: ['SCHEMA_INVALID'],
     example:
       `${BOARD}\nconst c = add(null, {type:'board', name:'Detail', x:480, y:0, width:390, height:844, screen:'mobile'});\n` +
-      "const card = add(b, {type:'frame', name:'Kartu', width:342, height:64});\n" +
-      "add(card, {type:'rect', name:'Tombol', width:120, height:40, interactions:[{id:'Intr0001', trigger:'tap', action:{kind:'navigate', boardId:c}, transition:{kind:'slide', direction:'left'}}]});\n" +
-      "setFlows([{id:'Flow0001', name:'Alur utama', startBoardId:b}]);",
+      "const card = add(b, {type:'frame', name:'Card', width:342, height:64});\n" +
+      "add(card, {type:'rect', name:'Button', width:120, height:40, interactions:[{id:'Intr0001', trigger:'tap', action:{kind:'navigate', boardId:c}, transition:{kind:'slide', direction:'left'}}]});\n" +
+      "setFlows([{id:'Flow0001', name:'Main flow', startBoardId:b}]);",
     call(ctx, [flows]) {
       mutation(ctx, () => ctx.tx.setFlows(flows));
       return undefined;
@@ -895,7 +895,7 @@ export const API: { readonly [K in keyof LakarApi]: ApiFunction } = {
   setInteractions: {
     kind: 'op',
     signature: 'setInteractions(id, interactions: Interaction[] | null): void',
-    doc: 'Ganti daftar interactions prototype pada satu node/board. Trigger kanonik click/hover/press/afterDelay/key; tap/drag adalah alias kompatibilitas. smartAnimate mencocokkan layer lintas board berdasarkan name-path, jadi beri nama konsisten untuk layer yang harus morph.',
+    doc: 'Replace the prototype interactions list on one node/board. Canonical triggers click/hover/press/afterDelay/key; tap/drag are compatibility aliases. smartAnimate matches layers across boards by name-path, so give layers that must morph consistent names.',
     returns: 'undefined',
     errors: ['SCHEMA_INVALID', 'NOT_FOUND'],
     example:
