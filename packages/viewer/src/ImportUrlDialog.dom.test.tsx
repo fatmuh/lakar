@@ -2,7 +2,8 @@
 // onSubmit dengan body route; error daemon ditampilkan dengan Try again; busy mengunci field dan Escape tak menutup.
 import { screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
-import { ImportUrlDialog } from './ImportUrlDialog';
+import { ApiError } from './apiError';
+import { ImportUrlDialog, importErrorText } from './ImportUrlDialog';
 import { renderUi } from './test/dom';
 
 function open({ busy = false, onSubmit = vi.fn(async () => {}), onClose = vi.fn() } = {}) {
@@ -55,6 +56,14 @@ describe('ImportUrlDialog', () => {
     expect(await screen.findByText(/alamat non-publik ditolak/)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument();
     expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it('penyebab dari daemon ditampilkan dalam bahasa UI, bukan pesan untuk agen', () => {
+    const text = (detailCode?: string, message = 'pesan untuk agen') => importErrorText(new ApiError('SCHEMA_INVALID', message, 'hint agen', 400, detailCode ? { detailCode } : {}));
+    expect(text('TOO_MANY_LAYERS')).toMatch(/too big to import/);
+    expect(text('URL_TIMEOUT')).toMatch(/too long/);
+    expect(text('URL_HTTP', 'HTTP 403 dari example.com')).toMatch(/error 403/);
+    for (const code of [undefined, 'LAIN']) expect(text(code)).toMatch(/couldn’t be imported/);
   });
 
   it('busy: field terkunci, langkah progres tampil, Escape dan Cancel tidak menutup', async () => {

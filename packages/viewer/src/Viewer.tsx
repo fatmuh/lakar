@@ -1634,7 +1634,7 @@ export function Viewer({ slug }: { slug: string }) {
         },
         (e) => {
           editing.current--;
-          setToast(e instanceof ApiError ? failureText(e.message, e.hint) : errorText(e));
+          setToast(e instanceof ApiError && e.extra.detailCode === 'TOO_MANY_LAYERS' ? 'That’s too many layers to paste at once. Copy a smaller part.' : e instanceof ApiError ? failureText(e.message, e.hint) : errorText(e));
         },
       );
     },

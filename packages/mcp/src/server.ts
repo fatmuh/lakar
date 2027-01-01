@@ -356,14 +356,15 @@ export const WRITE_PROTOTYPE_DESCRIPTION =
 
 /** Deskripsi tool `import_url` (epic adopsi open-pencil story 8). */
 export const IMPORT_URL_DESCRIPTION =
-  'Impor halaman web dari URL sebagai board baru berisi layer yang bisa diedit (importer HTML yang sama dengan paste kind "html"). ' +
+  'Impor halaman web dari URL sebagai board baru berisi layer yang bisa diedit. ' +
   'Daemon mengambil halaman sekali atas permintaan ini: hanya http(s) publik (loopback/privat/link-local ditolak, redirect ≤3 divalidasi ulang, ' +
-  'maks 15 detik dan 10 MB), JavaScript halaman tidak dijalankan, dan render tetap tanpa jaringan (gambar hanya data URI). ' +
+  'maks 15 detik dan 10 MB) beserta CSS, gambar, dan font situsnya lewat penjaga yang sama. JavaScript halaman tidak dijalankan, ' +
+  'jadi bagian yang dibuat skrip tidak ikut. Maks 10.000 layer. ' +
   'Board dibuat di halaman pageId (default halaman pertama): width = lebar board+viewport (default 1440; preset umum 1440/768/375), ' +
   'height = tinggi konten halaman, name opsional (default <title>, lalu host), screen opsional (default dari lebar), ' +
   'x/y opsional (default kanan board terakhir + 80), description opsional (label riwayat, default "Import page <title>"). ' +
   'Mengembalikan {docId, slug, rev, created, nodeId, boardId, boards, report:{kind:"html", …} seperti paste, page:{url, finalUrl, title?}, target}. ' +
-  'Satu impor = satu rev (undo membatalkannya). URL salah/skema bukan http(s)/alamat non-publik/halaman bukan HTML → SCHEMA_INVALID; ' +
+  'Impor lebih dari 1000 layer: created hanya 200 pertama dengan createdTotal. Satu impor = satu rev (undo membatalkannya). URL salah/skema bukan http(s)/alamat non-publik/halaman bukan HTML → SCHEMA_INVALID; ' +
   'timeout/gangguan jaringan/HTTP 5xx-429 → EXEC_ERROR retryable; dokumen belum open_doc → NO_ACTIVE_DOC; daemon tanpa Chromium → RENDER_FAILED.';
 
 /** Deskripsi tool `layout_check` (aturan gerbang G0). */

@@ -8,6 +8,7 @@ import { assertBindAllowed, type DaemonConfig } from './config.js';
 import { FontRegistry } from './fonts.js';
 import { PhotoService } from './photos/service.js';
 import { buildServer, type Daemon } from './server.js';
+import type { PageFetch, ResourceFetch } from './url-fetch.js';
 
 export type RunningDaemon = Daemon & {
   url: string;
@@ -27,6 +28,9 @@ export type StartOptions = {
   onLease?: (page: Page) => Promise<void> | void;
   /** Mode `--headless` resmi: viewer statis `/app/` tidak disajikan; `/status` menandai `headless:true`. */
   headless?: boolean;
+  /** Fetch halaman dan berkas situs untuk impor URL; tes menyuntik palsu. */
+  pageFetch?: PageFetch;
+  resourceFetch?: ResourceFetch;
 };
 
 /**
@@ -60,6 +64,8 @@ export async function startDaemon(config: DaemonConfig, opts: StartOptions = {})
     photos,
     ...(opts.skillsDir ? { skillsDir: opts.skillsDir } : {}),
     ...(opts.headless ? { headless: true } : {}),
+    ...(opts.pageFetch ? { pageFetch: opts.pageFetch } : {}),
+    ...(opts.resourceFetch ? { resourceFetch: opts.resourceFetch } : {}),
   });
   await daemon.app.listen({ host: config.host, port: config.port });
   const addr = daemon.app.server.address();

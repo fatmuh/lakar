@@ -300,6 +300,31 @@ export function pasteOps(node: ImportedNode, parent: ParentLike, at: { x?: numbe
   return ops;
 }
 
+/** Layer maksimum per impor atau paste. Di atas `OPS_MAX` pohonnya masuk sebagai satu op `insert`. */
+export const IMPORT_LAYERS_MAX = 10_000;
+/** `detailCode` aditif: viewer menampilkan pesannya sendiri. */
+export const TOO_MANY_LAYERS_DETAIL = 'TOO_MANY_LAYERS';
+
+/** Respons sesi agen: daftar `created` dari paste besar dipotong supaya tidak memenuhi konteks agen. */
+export const CREATED_LIST_MAX = 200;
+export function agentCreated<T>(created: T[]): { created: T[]; createdTotal?: number } {
+  // Sampai `OPS_MAX` daftarnya tetap utuh seperti dulu.
+  return created.length <= OPS_MAX ? { created } : { created: created.slice(0, CREATED_LIST_MAX), createdTotal: created.length };
+}
+
+export function assertLayerCount(what: string, n: number): void {
+  if (n <= IMPORT_LAYERS_MAX) return;
+  throw new LakarError('SCHEMA_INVALID', `${what} menghasilkan ${n} layer; maks ${IMPORT_LAYERS_MAX}`, { hint: 'pakai bagian yang lebih kecil', detailCode: TOO_MANY_LAYERS_DETAIL });
+}
+
+/** Board baru berisi pohon impor sebagai satu op `insert` ber-ID final; akarnya di 0,0 kecuali `placed`. */
+export function boardInsertOp(board: Record<string, unknown>, content: ImportedNode, pageId: string, doc: LakarDocument, placed = false): { op: DocOp; boardId: string; contentId: string } {
+  const root: Record<string, unknown> = { ...content };
+  if (!placed) placeShellRoot(root);
+  const node = remapPasted({ ...board, children: [root] }, doc) as AnyNode & { children: AnyNode[] };
+  return { op: { op: 'insert', parentId: pageId, node: node as unknown as Record<string, unknown> }, boardId: node.id, contentId: node.children[0]!.id };
+}
+
 /** Jumlah node pohon impor. */
 export const countNodes = (n: ImportedNode): number => 1 + (n.children ?? []).reduce((a, c) => a + countNodes(c), 0);
 
@@ -385,10 +410,7 @@ async function importContent(opts: PasteRoutesOptions, slug: string, body: Paste
           : body.kind === 'pen'
             ? importPen(body.content, body.name !== undefined ? { name: body.name } : {})
             : importLakar(body.content, body.name !== undefined ? { name: body.name } : {});
-      const n = countNodes(imported.node);
-      if (n > OPS_MAX) {
-        throw new LakarError('SCHEMA_INVALID', `clipboard ${body.kind} menghasilkan ${n} layer; maks ${OPS_MAX} per paste`, { hint: 'paste seleksi yang lebih kecil' });
-      }
+      assertLayerCount(`clipboard ${body.kind}`, countNodes(imported.node));
       return { node: imported.node, report: imported.report, assets: [], ...('keyframes' in imported && imported.keyframes ? { keyframes: imported.keyframes } : {}), ...('icons' in imported && imported.icons ? { icons: imported.icons } : {}), ...('multiRoot' in imported && imported.multiRoot ? { multiRoot: true } : {}) };
     } catch (e) {
       if (e instanceof LakarError) throw e;
@@ -407,9 +429,7 @@ async function importContent(opts: PasteRoutesOptions, slug: string, body: Paste
       if (e instanceof SvgImportError) throw new LakarError('SCHEMA_INVALID', e.message, { hint: SVG_HINT });
       throw e;
     }
-    if (imported.paths > OPS_MAX - 1) {
-      throw new LakarError('SCHEMA_INVALID', `SVG berisi ${imported.paths} bentuk; maks ${OPS_MAX - 1} per paste`, { hint: 'pecah SVG menjadi beberapa paste' });
-    }
+    assertLayerCount('SVG', imported.paths);
     return { node: imported.node, report: { kind: 'svg', paths: imported.paths, kept: imported.kept, dropped: imported.dropped }, assets: [] };
   }
   if (!opts.html) {
@@ -432,10 +452,7 @@ async function importContent(opts: PasteRoutesOptions, slug: string, body: Paste
     if (e instanceof HtmlImportError) throw new LakarError('SCHEMA_INVALID', e.message, { hint: HTML_HINT });
     throw e;
   }
-  const n = countNodes(imported.node);
-  if (n > OPS_MAX) {
-    throw new LakarError('SCHEMA_INVALID', `HTML menghasilkan ${n} layer; maks ${OPS_MAX} per paste`, { hint: 'paste potongan HTML yang lebih kecil' });
-  }
+  assertLayerCount('HTML', countNodes(imported.node));
   return { node: imported.node, report: imported.report, assets: imported.assets, size: { width: imported.width, height: imported.height } };
 }
 
@@ -727,6 +744,12 @@ function buildPasteOps(body: PasteBody, imported: Imported, parent: ParentLike, 
   }
   // Capture bisa ribuan layer: satu op `insert` ber-ID final, seperti clipboard Lakar. Halaman penuh selalu board baru.
   if (body.kind === 'capture') return lakarPasteOps(imported.node, parent, doc, at, imported.size);
+  // Lebih besar dari batas op per commit: satu `insert`, selain itu `add` berantai seperti biasa.
+  if (body.kind !== 'image' && countNodes(imported.node) >= OPS_MAX) {
+    if (parent.type !== 'page') return lakarPasteOps(imported.node, parent, doc, at, imported.size);
+    const { op, boardId } = boardInsertOp(shellBoardInput(body, imported, doc, parent.id, at), imported.node, parent.id, doc);
+    return { ops: [op], rootId: boardId };
+  }
   if (parent.type === 'page') {
     if (body.kind === 'image') return { ops: imagePagePasteOps(imported, parent, doc, at) };
     return { ops: shellPasteOps(body, imported, parent, doc, at) };
@@ -807,7 +830,7 @@ export function registerPasteRoutes(app: FastifyInstance, opts: PasteRoutesOptio
         docId: r.doc.id,
         slug,
         rev: r.doc.rev,
-        created: r.created,
+        ...agentCreated(r.created),
         nodeId: r.nodeId,
         boards: r.boards,
         report: r.report,

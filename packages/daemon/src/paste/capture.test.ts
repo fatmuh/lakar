@@ -71,6 +71,29 @@ describe('importCapture', () => {
     expect(r.node.children![0]!.children!.map((n) => n.name)).toEqual(['Latar', 'Isi']);
   });
 
+  it('SVG dari <img> seukuran kotak tampilnya; cover memotong di tengah', async () => {
+    const src = `data:image/svg+xml;base64,${Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100" viewBox="0 0 100 100"><rect x="40" y="40" width="20" height="20"/></svg>').toString('base64')}`;
+    const img = (box: SnapElement['box'], style: Record<string, string> = {}) => page([el({ tag: 'img', box, img: { src: 'capture:0' }, style }), text('x', [0, 400, 100, 20])], { images: [{ src }] });
+    const shape = async (content: string) => all((await importCapture(content, { fonts })).node).find((n) => n.type === 'path');
+    expect(await shape(img([0, 0, 200, 200]))).toMatchObject({ viewBox: [0, 0, 100, 100], width: 200, height: 200 });
+    expect(await shape(img([0, 0, 200, 100], { 'object-fit': 'cover' }))).toMatchObject({ viewBox: [0, 25, 100, 50], width: 200, height: 100 });
+  });
+
+  it('ikon svg berlatar dan berpadding → frame berlatar dengan vektor di kotak isinya', async () => {
+    const icon = el({ tag: 'svg', box: [10, 10, 40, 40], svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><rect width="10" height="10"/></svg>', style: { 'background-color': 'rgb(1, 2, 3)', 'padding-top': '10px', 'padding-right': '10px', 'padding-bottom': '10px', 'padding-left': '10px' } });
+    const r = await importCapture(page([icon, text('x', [0, 60, 100, 20])]), { fonts });
+    const box = all(r.node).find((n) => JSON.stringify(n.fills) === JSON.stringify([{ type: 'solid', color: '#010203' }]))!;
+    expect(box).toMatchObject({ type: 'frame', width: 40, height: 40 });
+    expect(box.children).toMatchObject([{ position: 'absolute', x: 10, y: 10, width: 20, height: 20 }]);
+  });
+
+  it('tautan flex yang lebih tinggi dari teksnya tetap frame; yang pas menjadi teks', async () => {
+    const link = (h: number) => text('Menu', [0, 0, 80, h], { tag: 'a', style: { display: 'flex', 'align-items': 'center' } });
+    const top = async (h: number) => (await importCapture(page([link(h), text('x', [0, 60, 100, 20])]), { fonts })).node.children![0]!.children![0]!;
+    expect(await top(44)).toMatchObject({ type: 'frame', align: 'center', children: [{ type: 'text', content: 'Menu' }] });
+    expect(await top(20)).toMatchObject({ type: 'text', content: 'Menu' });
+  });
+
   it.each([
     ['bukan base64 gzip', 'AAAA'],
     ['gzip rusak', pack(data(el({ box: [0, 0, 1, 1] }))).slice(0, 60)],
