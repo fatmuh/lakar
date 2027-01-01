@@ -1,30 +1,30 @@
-// Stream aktivitas dari lakard (`GET /viewer/events`, SSE): klien EventSource dengan reconnect + backoff, dan
-// reducer murni sesi/tool call. Bentuk event disalin dari packages/daemon/src/events.ts (viewer tidak bergantung
-// pada daemon). Sesi viewer sendiri (`lakar-viewer`) tidak pernah ditampilkan.
-// Sinkron antar jendela: event `change` (tulis dari aplikasi di jendela lain: kelola file, folder, layer manual)
-// tidak masuk state Activity; `remoteEffect`/`editChange` memutuskan reaksinya. `activityHub` berbagi satu
-// EventSource per jendela untuk App (daftar, tab) dan Viewer (state Activity, muat ulang dokumen).
+// lakard activity stream (`GET /viewer/events`, SSE): EventSource client with reconnect + backoff, and a
+// pure session/tool call reducer. Event shapes are copied from packages/daemon/src/events.ts (the viewer does not depend
+// on the daemon). The viewer's own session (`lakar-viewer`) is never shown.
+// Sync between windows: `change` events (writes from the app in another window: file management, folders, manual layers)
+// do not enter the Activity state; `remoteEffect`/`editChange` decide the reaction. `activityHub` shares one
+// EventSource per window for App (lists, tabs) and Viewer (Activity state, document reload).
 
 import { api, type CloudUser } from './api.js';
 import { viewerHost } from './host.js';
 
 export const VIEWER_CLIENT = 'lakar-viewer';
-/** Sesi dianggap Live bila ada call running atau call terakhir lebih baru dari ini. */
+/** A session counts as Live when a call is running or the last call is newer than this. */
 export const LIVE_WINDOW_MS = 60_000;
-/** Call yang diingat reducer (semua sesi). */
+/** Calls the reducer remembers (all sessions). */
 export const CALLS_MAX = 300;
 
-/** `agent` = harness di balik klien MCP (`x-lakar-agent`, mis. `claude-code`); lihat `whoOf`. */
-/** `model` (opsional, spec-design-batch item 4) = model agen dari header `x-lakar-model` sesi. */
+/** `agent` = the harness behind the MCP client (`x-lakar-agent`, e.g. `claude-code`); see `whoOf`. */
+/** `model` (optional, spec-design-batch item 4) = the agent model from the session's `x-lakar-model` header. */
 export type ActivitySession = { id: string; client?: string; agent?: string; model?: string; activeSlug?: string; createdAt: string; lastAt?: string; executes: number };
 export type CallStatus = 'running' | 'done' | 'warning' | 'error';
-/** Target mutasi dokumen yang berhasil di-commit satu call (spec-agent-working-indicator). */
+/** Document mutation targets successfully committed by one call (spec-agent-working-indicator). */
 export type CallMutation = { boards?: string[]; nodes?: string[] };
 export type ActivityCall = {
   callId: string;
   session: string;
   client?: string;
-  /** Harness agen sesi (spec-canvas-agent-effects). */
+  /** Session agent harness (spec-canvas-agent-effects). */
   agent?: string;
   tool: string;
   slug?: string;
@@ -37,9 +37,9 @@ export type ActivityCall = {
   created?: string[];
   boards?: string[];
   nodes?: number;
-  /** Posisi `[x, y, w, h]` relatif board per id node (execute dan inspect selesai). */
+  /** Board-relative `[x, y, w, h]` position per node id (finished execute and inspect). */
   bounds?: Record<string, [number, number, number, number]>;
-  /** Commit dokumen oleh call ini (bukan dry-run); target untuk indikator agent-working. */
+  /** Document commit by this call (not a dry run); target of the agent-working indicator. */
   mutation?: CallMutation;
   summary?: { error: number; warning: number };
   error?: { code: string; message: string };
@@ -49,51 +49,51 @@ export type ActivityCall = {
 export type ActivityEvent = { seq: number; type: 'call'; call: ActivityCall } | { seq: number; type: 'session'; session: ActivitySession };
 export type Hello = { sessions: ActivitySession[]; recent: ActivityEvent[] };
 
-/** Perubahan dari aplikasi (salinan `DocChange` events.ts). */
+/** A change from the app (copy of `DocChange` in events.ts). */
 export type DocChange = {
   kind: 'create' | 'rename' | 'duplicate' | 'archive' | 'unarchive' | 'delete' | 'folders' | 'edit';
-  /** Dokumen hasil (rename: slug baru; duplicate: salinan). */
+  /** Resulting document (rename: new slug; duplicate: the copy). */
   slug?: string;
-  /** Slug lama (rename) atau sumber (duplicate). */
+  /** Old slug (rename) or source (duplicate). */
   from?: string;
-  /** delete: salinan arsip yang dihapus. */
+  /** delete: the archived copy that was deleted. */
   archived?: boolean;
   rev?: number;
   boards?: string[];
   origin?: string;
 };
 export type ChangeEvent = { seq: number; type: 'change'; change: DocChange };
-/** Seleksi canvas dokumen berubah (AD-9; salinan `DocSelection` events.ts). */
+/** Document canvas selection changed (AD-9; copy of `DocSelection` in events.ts). */
 export type DocSelection = { slug: string; addresses: string[]; rev?: number; origin?: string };
 export type SelectionEvent = { seq: number; type: 'selection'; selection: DocSelection };
-/** Permintaan buka tab dokumen baru dari `open_doc` agen (salinan `DocOpenRequest` events.ts). */
+/** Request to open a new document tab from an agent's `open_doc` (copy of `DocOpenRequest` in events.ts). */
 export type DocOpenRequest = { slug: string; origin?: string };
 export type OpenTabEvent = { seq: number; type: 'openTab'; openTab: DocOpenRequest };
-/** Peer room berubah atau status koneksi room berubah (story 5; broadcast-only, tanpa ring). `self` = peerId koneksi kita saat itu. */
+/** Room peers or room connection status changed (story 5; broadcast only, no ring). `self` = our connection's peerId at that moment. */
 export type PeersEvent = {
   seq: number;
   type: 'peers';
   peers: { slug: string; connected: boolean; peers: { peerId: string; name: string; kind: 'human' | 'agent'; access: 'edit' | 'view'; presence?: unknown }[]; self?: string };
 };
-/** Presence satu peer room (kursor/seleksi jarak jauh; broadcast-only). */
+/** Presence of one room peer (remote cursor/selection; broadcast only). */
 export type PresenceEvent = { seq: number; type: 'presence'; presence: { slug: string; peerId: string; presence: unknown } };
-/** Gambar file bersama (salinan `RoomAssetsChange` events.ts; broadcast-only): `arrived` = kini bisa dimuat, `unshared` = tidak bisa dibagikan dari perangkat ini. */
+/** Shared file images (copy of `RoomAssetsChange` in events.ts; broadcast only): `arrived` = can now be loaded, `unshared` = cannot be shared from this device. */
 export type UnsharedImages = { count: number; reason: 'quota' | 'size' | 'rejected' };
 export type AssetsEvent = { seq: number; type: 'assets'; assets: { slug: string; arrived?: string[]; unshared?: UnsharedImages } };
-/** Status sign-in cloud berubah (spec-cloud-auth story C/D; broadcast-only, tanpa ring). `user` hanya ada saat `signedIn`. Aditif (spec-first-run-signin task B): `reason:'expired'` = session dicabut service; `onboarding` = penanda skip/completed berubah di jendela lain. */
+/** Cloud sign-in status changed (spec-cloud-auth story C/D; broadcast only, no ring). `user` only while `signedIn`. Additive (spec-first-run-signin task B): `reason:'expired'` = session revoked by the service; `onboarding` = the skip/completed marker changed in another window. */
 export type CloudAuthState = { signedIn: boolean; user?: CloudUser; reason?: 'expired'; onboarding?: 'skipped' | 'completed' };
 export type AuthEvent = { seq: number; type: 'auth'; auth: CloudAuthState };
-/** Semua event stream `/viewer/events` sesudah `hello`. */
+/** All `/viewer/events` stream events after `hello`. */
 export type StreamEvent = ActivityEvent | ChangeEvent | SelectionEvent | OpenTabEvent | PeersEvent | PresenceEvent | AssetsEvent | AuthEvent;
 
 // ---- Reducer ----
 
 export type ActivityState = {
-  /** Sesi per id publik (urutan sisip = urutan pertama terlihat). */
+  /** Sessions per public id (insert order = order first seen). */
   sessions: Record<string, ActivitySession>;
-  /** Call terbaru per callId, urut mulai (lama → baru). */
+  /** Latest calls per callId, in start order (old → new). */
   calls: ActivityCall[];
-  /** seq event terakhir yang diterapkan (event duplikat/lama diabaikan). */
+  /** seq of the last applied event (duplicate/old events are ignored). */
   seq: number;
   connected: boolean;
 };
@@ -104,15 +104,15 @@ export const initialActivity: ActivityState = { sessions: {}, calls: [], seq: 0,
 
 const isViewer = (client: string | undefined) => client === VIEWER_CLIENT;
 /**
- * Restore dan kelola halaman dari aplikasi (tool `restore`/`pages`, client `lakar-viewer`) tidak tampil di
- * Activity, tetapi tetap mengubah dokumen: viewer lain (dan viewer yang sama) memuat ulang karenanya.
+ * Restore and page management from the app (`restore`/`pages` tools, client `lakar-viewer`) do not show in
+ * Activity, but still change the document: other viewers (and the same viewer) reload because of them.
  */
 export const isDocChangeFromViewer = (c: Pick<ActivityCall, 'client' | 'tool'>) => isViewer(c.client) && (c.tool === 'restore' || c.tool === 'pages');
 
 function applyEvent(state: ActivityState, event: StreamEvent): ActivityState {
   if (event.seq <= state.seq) return state;
   const next: ActivityState = { ...state, seq: event.seq };
-  // Perubahan dari aplikasi, seleksi, buka tab, event room, dan auth tidak tampil di Activity.
+  // Changes from the app, selection, open tab, room events and auth do not show in Activity.
   if (event.type === 'change' || event.type === 'selection' || event.type === 'openTab' || event.type === 'peers' || event.type === 'presence' || event.type === 'assets' || event.type === 'auth') return next;
   if (event.type === 'session') {
     if (isViewer(event.session.client)) return next;
@@ -144,11 +144,11 @@ export function activityReducer(state: ActivityState, action: ActivityAction): A
     case 'connection':
       return state.connected === action.connected ? state : { ...state, connected: action.connected };
     case 'hello': {
-      // Snapshot penuh (sambung pertama atau reconnect, mungkin daemon restart): bangun ulang dari nol.
+      // Full snapshot (first connect or reconnect, maybe a daemon restart): rebuild from scratch.
       let s: ActivityState = { sessions: {}, calls: [], seq: 0, connected: true };
       for (const x of action.hello.sessions) if (!isViewer(x.client)) s.sessions[x.id] = x;
       for (const e of action.hello.recent) s = applyEvent(s, e);
-      // Snapshot sesi lebih otoritatif untuk executes/activeSlug daripada hasil replay.
+      // Session snapshots are more authoritative for executes/activeSlug than the replay.
       for (const x of action.hello.sessions) if (!isViewer(x.client) && s.sessions[x.id]) s.sessions[x.id] = { ...s.sessions[x.id]!, ...x, lastAt: maxIso(s.sessions[x.id]!.lastAt, x.lastAt) };
       return s;
     }
@@ -163,24 +163,24 @@ const maxIso = (a: string | undefined, b: string | undefined) => (a && b ? (a > 
 
 export type SessionView = {
   session: ActivitySession;
-  /** Call untuk dokumen ini (dan call tanpa dokumen, mis. read_skill), terbaru dulu. */
+  /** Calls for this document (and calls without a document, e.g. read_skill), newest first. */
   calls: ActivityCall[];
   live: boolean;
   running: boolean;
-  /** Waktu call terakhir (ms) atau undefined. */
+  /** Time of the last call (ms) or undefined. */
   lastCallAt: number | undefined;
 };
 
 export const callEndMs = (c: ActivityCall) => Date.parse(c.startedAt) + (c.durationMs ?? 0);
 
-/** Live = ada call running atau call terakhir < `LIVE_WINDOW_MS`; selain itu Idle. */
+/** Live = a call running or the last call < `LIVE_WINDOW_MS`; otherwise Idle. */
 export function isLive(calls: readonly ActivityCall[], now: number): boolean {
   if (calls.some((c) => c.status === 'running')) return true;
   const last = Math.max(-Infinity, ...calls.map((c) => (c.status === 'running' ? Date.parse(c.startedAt) : callEndMs(c))));
   return Number.isFinite(last) && now - last < LIVE_WINDOW_MS;
 }
 
-/** Sesi yang relevan untuk `slug` (dokumen aktif sesi atau pernah memanggil tool pada slug), Live dulu. */
+/** Sessions relevant to `slug` (the session's active document, or it has called a tool on the slug), Live first. */
 export function sessionsForSlug(state: ActivityState, slug: string, now: number): SessionView[] {
   const out: SessionView[] = [];
   for (const session of Object.values(state.sessions)) {
@@ -195,8 +195,8 @@ export function sessionsForSlug(state: ActivityState, slug: string, now: number)
 }
 
 /**
- * Event selesai yang membuat dokumen `slug` yang tampil (rev `shownRev`) usang: rev baru dan board tersentuh.
- * `boards` hanya diketahui dari execute (`check.boards`) dan paste; tool lain → `undefined` (muat ulang semua board).
+ * A finished event that makes document `slug` on screen (rev `shownRev`) stale: new rev and touched boards.
+ * `boards` is only known from execute (`check.boards`) and paste; other tools → `undefined` (reload all boards).
  */
 export function revChange(event: StreamEvent, slug: string, shownRev: number): { rev: number; boards?: string[] } | undefined {
   if (event.type !== 'call') return undefined;
@@ -206,22 +206,22 @@ export function revChange(event: StreamEvent, slug: string, shownRev: number): {
   return c.tool === 'execute' || c.tool === 'paste' ? { rev: c.rev, boards: c.boards ?? [] } : { rev: c.rev };
 }
 
-// ---- Sinkron antar jendela ----
+// ---- Sync between windows ----
 
-/** Event kelola file untuk tab (bentuk sama dengan `FileEvent` api.ts, plus `remote`). */
+/** File management event for tabs (same shape as `FileEvent` in api.ts, plus `remote`). */
 export type RemoteFileEvent = { type: 'rename'; from: string; to: string; remote: true } | { type: 'archive'; slug: string; remote: true } | { type: 'delete'; slug: string; archived: boolean; remote: true };
 
-/** Reaksi jendela ini atas perubahan dari jendela lain. */
+/** This window's reaction to a change from another window. */
 export type RemoteEffect = {
-  /** Slug yang cache dokumen/screenshot-nya dibuang (dokumen pindah/hilang/dibuat ulang). */
+  /** Slugs whose document/screenshot cache is dropped (document moved/gone/recreated). */
   invalidate: string[];
-  /** Diteruskan ke pendengar tab (rename/archive/delete). */
+  /** Forwarded to tab listeners (rename/archive/delete). */
   fileEvent?: RemoteFileEvent;
 };
 
 /**
- * Perubahan `change` dari jendela lain → reaksi jendela ini; gema jendela sendiri (`origin` sama) → undefined
- * (jendela pengirim sudah memuat ulang sendiri). Semua reaksi memuat ulang daftar (Dashboard, folder, thumbnail).
+ * A `change` from another window → this window's reaction; our own window's echo (same `origin`) → undefined
+ * (the sending window already reloads itself). All reactions reload lists (Dashboard, folders, thumbnails).
  */
 export function remoteEffect(change: DocChange, origin: string): RemoteEffect | undefined {
   if (change.origin !== undefined && change.origin === origin) return undefined;
@@ -237,7 +237,7 @@ export function remoteEffect(change: DocChange, origin: string): RemoteEffect | 
     case 'create':
     case 'duplicate':
     case 'unarchive':
-      // Slug bisa dipakai ulang (dokumen lama dihapus lalu dibuat lagi): jangan pakai cache lama.
+      // A slug can be reused (old document deleted, then created again): don't use the old cache.
       return { invalidate: slug ? [slug] : [] };
     case 'folders':
     case 'edit':
@@ -248,8 +248,8 @@ export function remoteEffect(change: DocChange, origin: string): RemoteEffect | 
 }
 
 /**
- * Permintaan buka tab (agen membuat dokumen baru lewat `open_doc` tanpa slug) untuk jendela `origin` → slug; tanpa
- * origin di permintaan = jendela mana pun. Selain itu undefined.
+ * Tab open request (an agent created a new document through `open_doc` without a slug) for window `origin` → slug; without
+ * an origin in the request = any window. Otherwise undefined.
  */
 export function openTabRequest(event: StreamEvent, origin: string): string | undefined {
   if (event.type !== 'openTab') return undefined;
@@ -258,7 +258,7 @@ export function openTabRequest(event: StreamEvent, origin: string): string | und
   return r.origin === undefined || r.origin === origin ? r.slug : undefined;
 }
 
-/** Restore/kelola halaman (event call aplikasi) dari jendela lain yang selesai → daftar perlu dimuat ulang. */
+/** A finished restore/page management (app call event) from another window → lists need reloading. */
 export function remoteDocCall(event: StreamEvent, origin: string): boolean {
   if (event.type !== 'call') return false;
   const c = event.call;
@@ -266,8 +266,8 @@ export function remoteDocCall(event: StreamEvent, origin: string): boolean {
 }
 
 /**
- * Event `change` `edit` (layer manual dari jendela lain) yang membuat dokumen `slug` (rev `shownRev`) usang:
- * rev baru dan board tersentuh. Gema jendela sendiri diabaikan (sudah dimuat ulang sesudah execute).
+ * A `change` `edit` event (manual layers from another window) that makes document `slug` (rev `shownRev`) stale:
+ * new rev and touched boards. Our own window's echo is ignored (already reloaded after the execute).
  */
 export function editChange(event: StreamEvent, slug: string, shownRev: number, origin: string): { rev: number; boards: string[] } | undefined {
   if (event.type !== 'change') return undefined;
@@ -277,7 +277,7 @@ export function editChange(event: StreamEvent, slug: string, shownRev: number, o
   return { rev: c.rev, boards: c.boards ?? [] };
 }
 
-/** Dokumen `slug` yang sedang dibuka diarsip/dihapus di jendela lain → alasan; selain itu undefined. */
+/** The open document `slug` was archived/deleted in another window → the reason; otherwise undefined. */
 export function goneReason(event: StreamEvent, slug: string, origin: string): 'archived' | 'deleted' | undefined {
   if (event.type !== 'change') return undefined;
   const c = event.change;
@@ -287,7 +287,7 @@ export function goneReason(event: StreamEvent, slug: string, origin: string): 'a
   return undefined;
 }
 
-/** Slug `slug` muncul lagi (dibuat, dipulihkan dari arsip, duplikat, atau hasil rename) → muat ulang. */
+/** Slug `slug` appears again (created, restored from archive, duplicated, or renamed to) → reload. */
 export function slugAppeared(event: StreamEvent, slug: string): boolean {
   if (event.type !== 'change') return false;
   const c = event.change;
@@ -297,14 +297,14 @@ export function slugAppeared(event: StreamEvent, slug: string): boolean {
 // ---- Label ----
 
 /**
- * Identitas yang ditampilkan untuk sesi/call: harness agen (`agent`, dari clientInfo MCP) bila ada, selain itu klien
- * (`lakar-mcp`, `lakar-viewer`). Masukan untuk `harnessLabel`/`harnessColor`.
+ * The identity shown for a session/call: the agent harness (`agent`, from MCP clientInfo) when present, otherwise the client
+ * (`lakar-mcp`, `lakar-viewer`). Input for `harnessLabel`/`harnessColor`.
  */
 export const whoOf = (x: { client?: string | undefined; agent?: string | undefined } | undefined): string | undefined => x?.agent ?? x?.client;
 
 /**
- * Nama harness dari pola client/agent: `claude-ai` (Claude Desktop/claude.ai) → Claude, `claude` lain → Claude Code,
- * `codex` → Codex, `gemini` → Gemini CLI, `cursor` → Cursor, `lakar-mcp` → MCP agent; lainnya apa adanya.
+ * Harness name from the client/agent pattern: `claude-ai` (Claude Desktop/claude.ai) → Claude, other `claude` → Claude Code,
+ * `codex` → Codex, `gemini` → Gemini CLI, `cursor` → Cursor, `lakar-mcp` → MCP agent; anything else as is.
  */
 export function harnessLabel(client: string | undefined): string {
   if (!client) return 'Agent';
@@ -315,18 +315,18 @@ export function harnessLabel(client: string | undefined): string {
   if (c.includes('gemini')) return 'Gemini CLI';
   if (c.includes('cursor')) return 'Cursor';
   if (c === 'lakar-mcp') return 'MCP agent';
-  // Kelola file dari aplikasi (New file, Duplicate) mencatat riwayat atas nama viewer.
+  // File management from the app (New file, Duplicate) records history under the viewer's name.
   if (c === 'lakar-viewer') return 'You';
   return client;
 }
 
-/** Warna agen: Codex = `--codex`, lainnya `--agent`. */
+/** Agent color: Codex = `--codex`, others `--agent`. */
 export const harnessColor = (client: string | undefined) => (client?.toLowerCase().includes('codex') ? 'codex' : 'agent');
 
 const secs = (ms: number) => (ms < 10_000 ? `${(Math.round(ms / 100) / 10).toFixed(1)}s` : `${Math.round(ms / 1000)}s`);
 const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? '' : 's'}`;
 
-/** Judul baris tool call. `nameOf` memetakan id node ke nama (Layers). */
+/** Tool call row title. `nameOf` maps node ids to names (Layers). */
 export function callTitle(c: ActivityCall, nameOf: (id: string) => string | undefined = () => undefined): string {
   const t = c.target ? (nameOf(c.target) ?? c.target) : undefined;
   switch (c.tool) {
@@ -374,7 +374,7 @@ export function callTitle(c: ActivityCall, nameOf: (id: string) => string | unde
       return 'Read selection';
     case 'paste':
       return 'Paste layers';
-    // spec-agent-undo: daemon mengisi `description` dari label riwayat ("Undo: …") saat call selesai.
+    // spec-agent-undo: the daemon fills `description` from the history label ("Undo: …") when the call finishes.
     case 'undo':
       return c.description ?? 'Undo agent step';
     case 'redo':
@@ -394,7 +394,7 @@ export function callTitle(c: ActivityCall, nameOf: (id: string) => string | unde
   }
 }
 
-/** Keterangan baris: durasi, jumlah node, temuan, atau error. */
+/** Row caption: duration, node count, findings, or error. */
 export function callMeta(c: ActivityCall, now: number): string {
   if (c.status === 'running') return `running ${secs(Math.max(0, now - Date.parse(c.startedAt)))}`;
   if (c.status === 'error') return c.error ? `${c.error.code}` : 'failed';
@@ -410,7 +410,7 @@ export function callMeta(c: ActivityCall, now: number): string {
   return parts.join(' · ');
 }
 
-/** Waktu ringkas di kanan baris: now / 12s / 3m / 2h. */
+/** Short time at the right of the row: now / 12s / 3m / 2h. */
 export function shortAgo(ms: number, now: number): string {
   const s = Math.max(0, Math.round((now - ms) / 1000));
   if (s < 5) return 'now';
@@ -436,15 +436,15 @@ export type StreamHandlers = {
   onHello: (hello: Hello) => void;
   onEvent: (event: StreamEvent) => void;
   onConnection: (connected: boolean) => void;
-  /** Stream tersambung lagi setelah putus: dokumen perlu dimuat ulang (event yang hilang tidak diputar ulang). */
+  /** Stream reconnected after a drop: the document needs reloading (missed events are not replayed). */
   onReconnect?: () => void;
 };
 
 export const BACKOFF_MS = [1000, 2000, 4000, 8000, 15000] as const;
 
 /**
- * Sambung ke `/viewer/events`; putus → tutup dan sambung ulang dengan backoff (1, 2, 4, 8, 15 dtk, lalu 15).
- * Kembalikan fungsi penutup.
+ * Connect to `/viewer/events`; on drop → close and reconnect with backoff (1, 2, 4, 8, 15 s, then 15).
+ * Returns a close function.
  */
 export function connectActivity(handlers: StreamHandlers, opts: { url?: string; EventSource?: EventSourceCtor; setTimeout?: (fn: () => void, ms: number) => unknown; clearTimeout?: (h: unknown) => void } = {}): () => void {
   const url = opts.url ?? '/viewer/events';
@@ -487,7 +487,7 @@ export function connectActivity(handlers: StreamHandlers, opts: { url?: string; 
     src.addEventListener('session', onData);
     src.addEventListener('change', onData);
     src.addEventListener('selection', onData);
-    // Bukan `open` (nama event bawaan EventSource saat tersambung).
+    // Not `open` (EventSource's built-in event name on connect).
     src.addEventListener('openTab', onData);
     src.addEventListener('peers', onData);
     src.addEventListener('presence', onData);
@@ -512,19 +512,19 @@ export function connectActivity(handlers: StreamHandlers, opts: { url?: string; 
   };
 }
 
-// ---- Hub: satu stream per jendela ----
+// ---- Hub: one stream per window ----
 
 export type HubListener = {
-  /** Setiap event sesudah `hello` (call, session, change, selection, openTab, peers, presence, auth). */
+  /** Every event after `hello` (call, session, change, selection, openTab, peers, presence, auth). */
   onEvent?: (event: StreamEvent) => void;
-  /** Stream tersambung lagi (event yang hilang tidak diputar ulang): muat ulang. */
+  /** The stream reconnected (missed events are not replayed): reload. */
   onReconnect?: () => void;
 };
 
 /**
- * Satu EventSource `/viewer/events` dibagi App dan Viewer (batas koneksi HTTP/1.1 per host kecil, dan tiap
- * tab browser sudah memakai satu). State Activity direduksi di sini sehingga Viewer yang baru dipasang langsung
- * melihat sesi/call terkini tanpa menunggu `hello` baru. Tersambung selama ada pelanggan (state atau event).
+ * One `/viewer/events` EventSource shared by App and Viewer (the HTTP/1.1 per-host connection limit is small, and each
+ * browser tab already uses one). Activity state is reduced here so a newly mounted Viewer sees the latest
+ * sessions/calls at once without waiting for a new `hello`. Connected while there are subscribers (state or events).
  */
 export class ActivityHub {
   #state: ActivityState = initialActivity;
@@ -539,7 +539,7 @@ export class ActivityHub {
 
   getState = (): ActivityState => this.#state;
 
-  /** Untuk `useSyncExternalStore`. */
+  /** For `useSyncExternalStore`. */
   subscribeState = (l: () => void): (() => void) => {
     this.#stateListeners.add(l);
     this.#ensure();
@@ -593,7 +593,7 @@ export class ActivityHub {
 }
 
 /**
- * Hub jendela ini. Stream membawa origin jendela (`?origin=`, sama dengan header `x-lakar-origin`): daemon membuang
- * fokus jendela ini saat stream tertutup (jendela ditutup/di-reload), dan `openTab` hanya menuju jendela yang hidup.
+ * This window's hub. The stream carries the window origin (`?origin=`, same as the `x-lakar-origin` header): the daemon drops
+ * this window's focus when the stream closes (window closed/reloaded), and `openTab` only targets live windows.
  */
 export const activityHub = new ActivityHub((h) => connectActivity(h, { url: `/viewer/events?origin=${encodeURIComponent(api.origin)}` }));
