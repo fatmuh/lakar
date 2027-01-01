@@ -1,7 +1,8 @@
 // Paste SVG viewer (epic paste-vektor story 3): deteksi clipboard, target parent, teks toast dan report (desain
 // G0vf1/nE6dL, r69qO, w2am0).
 import { describe, expect, it } from 'vitest';
-import { PASTE_NO_TARGET, canUndoPaste, canvasPasteTarget, clipboardPaste, clipboardSvg, htmlKept, htmlSource, fileLayerName, isLakarJson, isLakarPropsJson, isPenJson, isSvgFile, joinList, lakarEnvelope, lakarHasBoards, lakarPropsEnvelope, pasteDescription, pasteReportDescription, pasteReportItems, pasteReportText, pasteTarget, pasteTitle, silentPaste, svgFromText, type PasteReport } from './paste.js';
+import { PASTE_NO_TARGET, canUndoPaste, canvasPasteTarget, clipboardPaste, clipboardSvg, htmlKept, htmlSource, fileLayerName, isLakarJson, isLakarPropsJson, isPenJson, isSvgFile, joinList, lakarEnvelope, lakarHasBoards, lakarPropsEnvelope, pasteDescription, pasteReportDescription, pasteReportItems, pasteReportText, pasteTarget, pasteTitle, silentPaste, svgFromText, type PasteReport, pickPaste } from './paste.js';
+import { captureHtml } from '@lakar/codegen/capture';
 import type { GeoNode } from './gesture.js';
 
 const doc = {
@@ -350,5 +351,39 @@ describe('pasteTarget — node bebas dan board (v20)', () => {
     expect(pasteTarget(doc, ['T'], new Set(['T']))).toEqual({ parentId: 'P' });
     expect(pasteTarget(doc, ['B'], new Set(['B']))).toEqual({ parentId: 'B' });
     expect(pasteTarget(doc, ['B'])).toEqual({ parentId: 'B' });
+  });
+});
+
+describe('capture dari ekstensi browser (spec-browser-capture)', () => {
+  const payload = 'H4sIAAAA'.repeat(20);
+  const report = { kind: 'html' as const, layers: 12, autoLayout: 3, texts: 5, images: 2, vectors: 0, source: 'capture' as const };
+
+  it('penanda capture menang atas HTML dan teks biasa; mode halaman ikut', () => {
+    expect(clipboardPaste({ files: [], text: 'Judul\nhttps://a.test/', html: captureHtml(payload, 'page', 'x') })).toEqual({ capture: payload, page: true });
+    expect(clipboardPaste({ files: [], text: '<svg/>', html: captureHtml(payload, 'element', 'x') })).toEqual({ capture: payload, page: false });
+  });
+
+  it('pickPaste: isi dan jenis route per pilihan', () => {
+    expect(pickPaste({ capture: payload, page: true })).toEqual({ content: payload, kind: 'capture', page: true });
+    expect(pickPaste({ capture: payload, page: false })).toEqual({ content: payload, kind: 'capture' });
+    expect(pickPaste({ html: '<p>x</p>' })).toEqual({ content: '<p>x</p>', kind: 'html' });
+    expect(pickPaste({ text: '<svg/>' })).toEqual({ content: '<svg/>', kind: 'svg' });
+  });
+
+  it('judul dan alasan laporan menyebut browser, bukan kode HTML', () => {
+    expect(pasteTitle({ ...report, dropped: [] })).toBe('Pasted 12 layers from your browser');
+    const items = pasteReportItems({
+      ...report,
+      dropped: [
+        { kind: 'request', name: 'external image', count: 2 },
+        { kind: 'font', name: 'letters outside Latin', count: 4 },
+        { kind: 'font', name: 'symbols and emoji', count: 1 },
+        { kind: 'element', name: 'elements beyond the import limit', count: 1 },
+      ],
+    });
+    expect(items.map((i) => i.what)).toEqual(['2 external images', '4 letters outside Latin', '1 symbol or emoji', 'Elements beyond the import limit']);
+    expect(items[0]!.why).toMatch(/extension’s options/);
+    expect(items[1]!.why).toMatch(/can’t be exported/);
+    expect(items[3]!.why).toMatch(/one part of the page/);
   });
 });

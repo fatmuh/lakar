@@ -1,0 +1,544 @@
+// Snapshot DOM untuk importer HTML: bentuk data, properti yang dibaca, dan skrip pembacanya. Dipakai dua pihak:
+// - daemon (`paste/html-page.ts`) di halaman Chromium terisolasi untuk paste HTML dan impor URL;
+// - ekstensi Lakar Capture (`packages/viewer/extension`) di halaman asli pengguna (opsi `capture`).
+/** Batas elemen dan kedalaman snapshot (sisanya dipotong, `truncated`). */
+export const SNAPSHOT_ELEMENTS_MAX = 5000;
+export const SNAPSHOT_DEPTH_MAX = 256;
+
+/** Kotak dokumen `[x, y, w, h]` (px CSS, 2 desimal). */
+export type SnapBox = [x: number, y: number, w: number, h: number];
+export type SnapStyle = Record<string, string>;
+
+/** Rentang teks bergaya lain: hanya properti yang berbeda dari elemennya. */
+export type SnapRun = { start: number; length: number; style: SnapStyle };
+export type SnapText = { k: 'text'; content: string; box: SnapBox; lines: number };
+export type SnapElement = {
+  k: 'el';
+  tag: string;
+  id?: string;
+  cls?: string;
+  label?: string;
+  box: SnapBox;
+  /** Subset computed style (`STYLE_PROPS`). */
+  style: SnapStyle;
+  /** Nilai tertulis (`SPEC_PROPS`): style inline, lalu aturan stylesheet yang menang; kosong = tidak ditulis. */
+  spec: SnapStyle;
+  children: SnapNode[];
+  /** Kandidat teks: hanya teks, `<br>`, dan elemen inline tanpa kotak. `mixed` = tag inline bergaya teks lain. */
+  text?: { content: string; lines: number; mixed: string[]; /** Capture: lebar teks terpasang (kotak elemen bisa lebih lebar). */ w?: number; /** Capture: gaya computed yang berbeda per rentang. */ runs?: SnapRun[] };
+  /**
+   * Gambar elemen: `<img>` (`src` hanya bila data URI). Capture juga mengisinya untuk `<video>`/`<canvas>`, dan `url`
+   * menyimpan alamat absolut sampai ekstensi mengambil gambarnya. `raster` = PNG pengganti untuk SVG yang rumit.
+   */
+  img?: { src?: string; url?: string; raster?: string; /** Ikon `mask-image`: gambar diwarnai dengan warna ini. */ tint?: string };
+  /** `<svg>` inline: XML dengan ukuran tampil dan paint computed dipanggang. */
+  svg?: string;
+  /** Capture: SVG memuat gradien, filter, teks, atau gambar yang tidak bisa menjadi vektor Lakar. */
+  svgComplex?: true;
+  /** Capture: isi yang tampil di kolom formulir (sandi ditulis sebagai titik) dan warnanya. */
+  field?: { content: string; color: string };
+  /** Atribut `on*` (tidak pernah dijalankan). */
+  handlers?: string[];
+  /** Pseudo-elemen `::before`/`::after` dengan `content` yang tidak diimpor (capture mengimpor yang absolut). */
+  pseudo?: string[];
+};
+export type SnapNode = SnapElement | SnapText;
+export type BlockedRequest = { type: string; url: string };
+export type HtmlSnapshot = { width: number; body: SnapElement; scripts: number; requests: BlockedRequest[]; truncated: boolean };
+
+/** Properti computed yang dibaca (kebab-case, `getPropertyValue`). */
+export const STYLE_PROPS = [
+  'display',
+  'position',
+  'top',
+  'left',
+  'right',
+  'bottom',
+  'flex-direction',
+  'flex-wrap',
+  'flex-grow',
+  'flex-basis',
+  'justify-content',
+  'align-items',
+  'align-content',
+  'align-self',
+  'justify-items',
+  'justify-self',
+  'row-gap',
+  'column-gap',
+  'grid-template-columns',
+  'grid-template-rows',
+  'grid-template-areas',
+  'grid-auto-flow',
+  'grid-column-start',
+  'grid-column-end',
+  'grid-row-start',
+  'grid-row-end',
+  'padding-top',
+  'padding-right',
+  'padding-bottom',
+  'padding-left',
+  'margin-top',
+  'margin-right',
+  'margin-bottom',
+  'margin-left',
+  'border-top-width',
+  'border-right-width',
+  'border-bottom-width',
+  'border-left-width',
+  'border-top-style',
+  'border-right-style',
+  'border-bottom-style',
+  'border-left-style',
+  'border-top-color',
+  'border-right-color',
+  'border-bottom-color',
+  'border-left-color',
+  'border-top-left-radius',
+  'border-top-right-radius',
+  'border-bottom-right-radius',
+  'border-bottom-left-radius',
+  'background-color',
+  'background-image',
+  'background-size',
+  'background-repeat',
+  'background-position',
+  'box-shadow',
+  'opacity',
+  'mix-blend-mode',
+  'filter',
+  'backdrop-filter',
+  'transform',
+  'overflow-x',
+  'overflow-y',
+  'visibility',
+  'font-family',
+  'font-size',
+  'font-weight',
+  'font-style',
+  'line-height',
+  'letter-spacing',
+  'text-align',
+  'color',
+  'text-shadow',
+  'text-decoration-line',
+  'text-overflow',
+  'font-variant-numeric',
+  'white-space',
+  'object-fit',
+  'min-width',
+  'max-width',
+  'min-height',
+  'max-height',
+  'z-index',
+  'outline-style',
+  'clip-path',
+  'mask-image',
+] as const;
+/** Properti yang dibaca sebagai nilai tertulis (computed-nya selalu px terpakai). */
+export const SPEC_PROPS = ['width', 'height', 'grid-template-columns', 'grid-template-rows'] as const;
+
+/**
+ * Skrip snapshot (JavaScript, dijalankan di halaman lewat `page.evaluate`). Ditulis sebagai string karena paket ini
+ * tidak memakai lib DOM. Argumen: `{styleProps, specProps, maxElements, maxDepth}`.
+ *
+ * `capture: true` (ekstensi, halaman asli pengguna) menambah: akar bebas (`root`), nilai tertulis dari CSS Typed OM
+ * (stylesheet lintas origin tidak bisa dibaca), isi shadow DOM (`shadowOf` opsional), isi kolom formulir,
+ * canvas/video, `<use>` SVG, nama layer tanpa kelas utilitas, dan pembuangan elemen mengambang yang tak terlihat.
+ * Tanpa `capture` hasilnya sama persis dengan sebelumnya.
+ */
+export const SNAPSHOT_FN = String.raw`(opts) => {
+  const SKIP = new Set(['head', 'style', 'link', 'meta', 'title', 'template', 'base', 'script']);
+  const TEXT_PROPS = ['font-family', 'font-size', 'font-weight', 'font-style', 'color', 'letter-spacing', 'text-decoration-line', 'line-height'];
+  const REPLACED = new Set(['img', 'svg', 'iframe', 'video', 'audio', 'canvas', 'object', 'embed', 'input', 'textarea', 'select', 'button', 'progress', 'meter']);
+  const r2 = (n) => Math.round(n * 100) / 100;
+  const sx = window.scrollX, sy = window.scrollY;
+  const boxOf = (r) => [r2(r.left + sx), r2(r.top + sy), r2(r.width), r2(r.height)];
+  const root = opts.root || document.body;
+  let count = 0, scripts = 0, truncated = false;
+
+  // Aturan stylesheet (termasuk @media yang cocok, @supports, @layer) untuk nilai tertulis.
+  const rules = [];
+  const collect = (list) => {
+    for (const r of list) {
+      if (r.selectorText !== undefined && r.style) rules.push(r);
+      else if (r.cssRules) {
+        if (r.media && r.media.mediaText && !window.matchMedia(r.media.mediaText).matches) continue;
+        collect(r.cssRules);
+      }
+    }
+  };
+  if (!opts.capture) for (const sh of document.styleSheets) { try { collect(sh.cssRules); } catch (e) {} }
+  const splitSel = (s) => { const out = []; let d = 0, cur = ''; for (const ch of s) { if (ch === '(' || ch === '[') d++; else if (ch === ')' || ch === ']') d--; if (ch === ',' && d === 0) { out.push(cur); cur = ''; } else cur += ch; } out.push(cur); return out.map((x) => x.trim()).filter(Boolean); };
+  const specificity = (sel) => {
+    const s = sel.replace(/\[[^\]]*\]/g, ' .a ').replace(/::[\w-]+/g, ' z ');
+    const a = (s.match(/#[\w-]+/g) || []).length;
+    const b = (s.match(/\.[\w-]+|:[\w-]+/g) || []).length;
+    const c = (s.match(/(^|[\s>+~(])[a-zA-Z][\w-]*/g) || []).length;
+    return a * 10000 + b * 100 + c;
+  };
+  const specified = (el, prop) => {
+    if (opts.capture) { try { return String(el.computedStyleMap().get(prop) ?? ''); } catch (e) { return ''; } }
+    let best = undefined, bestKey = -1;
+    for (let i = 0; i < rules.length; i++) {
+      const r = rules[i];
+      const v = r.style.getPropertyValue(prop);
+      if (!v) continue;
+      let spec = -1;
+      for (const part of splitSel(r.selectorText)) { try { if (el.matches(part)) spec = Math.max(spec, specificity(part)); } catch (e) {} }
+      if (spec < 0) continue;
+      const key = (r.style.getPropertyPriority(prop) ? 2e9 : 0) + spec * 1000 + i;
+      if (key >= bestKey) { bestKey = key; best = v; }
+    }
+    const inline = el.style ? el.style.getPropertyValue(prop) : '';
+    if (inline && (el.style.getPropertyPriority(prop) || bestKey < 2e9)) best = inline;
+    return best || '';
+  };
+
+  const hasBox = (cs) =>
+    !/^rgba\(\d+, \d+, \d+, 0\)$|^transparent$/.test(cs.getPropertyValue('background-color')) ||
+    cs.getPropertyValue('background-image') !== 'none' ||
+    cs.getPropertyValue('box-shadow') !== 'none' ||
+    ['top', 'right', 'bottom', 'left'].some((s) => parseFloat(cs.getPropertyValue('border-' + s + '-width')) > 0 || parseFloat(cs.getPropertyValue('padding-' + s)) > 0);
+  const plainInline = (el) => {
+    if (REPLACED.has(el.localName)) return false;
+    const cs = getComputedStyle(el);
+    if (cs.display === 'none') return true;
+    if (cs.display !== 'inline' || hasBox(cs)) return false;
+    return parseFloat(cs.marginLeft) === 0 && parseFloat(cs.marginRight) === 0;
+  };
+  // Warna modern (oklch, oklab, lab, color()) → rgba lewat kanvas, karena skema Lakar memakai hex sRGB.
+  const MODERN = /\b(?:oklch|oklab|lab|lch|hwb|color)\((?:[^()]|\([^()]*\))*\)/g;
+  const rgbCache = new Map();
+  let pen;
+  const toRgb = (c) => {
+    if (rgbCache.has(c)) return rgbCache.get(c);
+    const cut = /\s*\/\s*([\d.]+)(%?)\s*\)$/.exec(c);
+    const alpha = cut ? parseFloat(cut[1]) / (cut[2] ? 100 : 1) : 1;
+    let out = c;
+    try {
+      if (!pen) { const k = document.createElement('canvas'); k.width = k.height = 1; pen = k.getContext('2d', { willReadFrequently: true }); }
+      pen.fillStyle = '#000';
+      pen.fillStyle = cut ? c.slice(0, cut.index) + ')' : c;
+      pen.fillRect(0, 0, 1, 1);
+      const d = pen.getImageData(0, 0, 1, 1).data;
+      out = alpha >= 1 ? 'rgb(' + d[0] + ', ' + d[1] + ', ' + d[2] + ')' : 'rgba(' + d[0] + ', ' + d[1] + ', ' + d[2] + ', ' + alpha + ')';
+    } catch (e) {}
+    rgbCache.set(c, out);
+    return out;
+  };
+  const plain = (v) => {
+    if (!v) return v;
+    const c = v.search(MODERN) < 0 ? v : v.replace(MODERN, toRgb);
+    return c.includes('gradient(') ? c.replace(/ in (?:oklab|oklch|srgb|lab|lch|hsl)(?: (?:shorter|longer|increasing|decreasing) hue)?(?=,)/g, '').replace(/\(in (?:oklab|oklch|srgb|lab|lch|hsl), ?/g, '(') : c;
+  };
+
+  const shadowOf = (el) => (opts.capture ? (opts.shadowOf ? opts.shadowOf(el) : el.shadowRoot) : null);
+  // Pohon tampil: isi shadow root, dan isi slot yang benar-benar dipasang.
+  const kidsOf = (el) => {
+    const sh = shadowOf(el);
+    if (sh) return [...sh.childNodes];
+    if (opts.capture && el.localName === 'slot') { const a = el.assignedNodes({ flatten: true }); if (a.length) return a; }
+    return [...el.childNodes];
+  };
+  const inlineOnly = (el) => {
+    if (opts.capture && (el.localName === 'slot' || shadowOf(el))) return false;
+    for (const n of el.childNodes) {
+      if (n.nodeType === 3 || n.nodeType === 8) continue;
+      if (n.nodeType !== 1) return false;
+      const tag = n.localName;
+      if (tag === 'br' || SKIP.has(tag)) continue;
+      if (!plainInline(n) || !inlineOnly(n)) return false;
+    }
+    return true;
+  };
+  const linesOf = (rects) => {
+    const tops = [];
+    for (const r of rects) { if (r.width <= 0 && r.height <= 0) continue; if (!tops.some((t) => Math.abs(t - r.top) < Math.max(2, r.height / 2))) tops.push(r.top); }
+    return Math.max(1, tops.length);
+  };
+  const mixedOf = (el) => {
+    const base = getComputedStyle(el);
+    const out = new Set();
+    for (const d of el.querySelectorAll('*')) {
+      if (d.localName === 'br' || SKIP.has(d.localName)) continue;
+      const cs = getComputedStyle(d);
+      if (cs.display === 'none' || !(d.textContent || '').trim()) continue;
+      if (TEXT_PROPS.some((p) => cs.getPropertyValue(p) !== base.getPropertyValue(p))) out.add(d.localName);
+    }
+    return [...out];
+  };
+  const SHAPES = new Set(['path', 'rect', 'circle', 'ellipse', 'line', 'polyline', 'polygon']);
+  const BAKED = { 'fill-opacity': '1', 'stroke-opacity': '1', opacity: '1', 'fill-rule': 'nonzero', 'stroke-linecap': 'butt', 'stroke-linejoin': 'miter', 'stroke-dasharray': 'none' };
+  const svgOf = (el, box) => {
+    const clone = el.cloneNode(true);
+    const src = [el, ...el.querySelectorAll('*')];
+    const dst = [clone, ...clone.querySelectorAll('*')];
+    for (let i = 0; i < src.length; i++) {
+      if (!SHAPES.has(src[i].localName) && !(opts.capture && src[i].localName === 'use')) {
+        // Warna warisan (<svg fill="var(--x)">, <g stroke="currentColor">) ikut dipanggang.
+        if (opts.capture) for (const k of ['fill', 'stroke']) if (/var\(|currentcolor/i.test(src[i].getAttribute(k) || '')) dst[i].setAttribute(k, plain(getComputedStyle(src[i]).getPropertyValue(k)));
+        continue;
+      }
+      const cs = getComputedStyle(src[i]);
+      dst[i].setAttribute('fill', plain(cs.getPropertyValue('fill')));
+      dst[i].setAttribute('stroke', plain(cs.getPropertyValue('stroke')));
+      dst[i].setAttribute('stroke-width', cs.getPropertyValue('stroke-width').replace(/px$/, ''));
+      if (opts.capture) {
+        for (const k in BAKED) { const v = cs.getPropertyValue(k); if (v && v !== BAKED[k]) dst[i].setAttribute(k, v); }
+        if (cs.display === 'none' || cs.visibility === 'hidden') dst[i].setAttribute('display', 'none');
+      }
+      dst[i].removeAttribute('style');
+      dst[i].removeAttribute('class');
+    }
+    if (opts.capture) {
+      clone.querySelectorAll('[display="none"]').forEach((n) => n.remove());
+      inlineUses(clone, 0);
+      borrowDefs(clone);
+    }
+    clone.setAttribute('width', String(box[2]));
+    clone.setAttribute('height', String(box[3]));
+    clone.setAttribute('color', plain(getComputedStyle(el).color));
+    clone.removeAttribute('style');
+    clone.removeAttribute('class');
+    const xml = new XMLSerializer().serializeToString(clone);
+    return opts.capture ? plain(xml) : xml;
+  };
+
+  const SVG = 'http://www.w3.org/2000/svg';
+  // <use href="#ikon"> → salinan isinya; simbol membawa viewBox-nya ke <svg> yang belum punya.
+  const inlineUses = (clone, level) => {
+    for (const use of clone.querySelectorAll('use')) {
+      const ref = use.getAttribute('href') || use.getAttribute('xlink:href') || '';
+      const target = ref.startsWith('#') && level < 4 ? document.getElementById(ref.slice(1)) : null;
+      if (!target) continue;
+      const g = document.createElementNS(SVG, 'g');
+      for (const a of use.attributes) if (!/^(href|xlink:href|x|y|width|height|style|class)$/.test(a.name)) g.setAttribute(a.name, a.value);
+      const x = parseFloat(use.getAttribute('x')) || 0, y = parseFloat(use.getAttribute('y')) || 0;
+      if (x || y) g.setAttribute('transform', ((g.getAttribute('transform') || '') + ' translate(' + x + ' ' + y + ')').trim());
+      if (target.localName === 'symbol') {
+        const vb = target.getAttribute('viewBox');
+        if (vb && !clone.getAttribute('viewBox')) clone.setAttribute('viewBox', vb);
+        for (const a of ['fill', 'stroke', 'stroke-width', 'stroke-linecap', 'stroke-linejoin']) if (target.hasAttribute(a) && !/var\(|currentcolor/i.test(target.getAttribute(a))) g.setAttribute(a, target.getAttribute(a));
+        for (const c of target.childNodes) g.appendChild(c.cloneNode(true));
+      } else g.appendChild(target.cloneNode(true));
+      use.replaceWith(g);
+      if (g.querySelector('use')) inlineUses(clone, level + 1);
+    }
+  };
+  // url(#id) yang menunjuk definisi di SVG lain pada halaman ikut disalin.
+  const borrowDefs = (clone) => {
+    const ids = new Set((clone.outerHTML.match(/url\((?:&quot;|["'])?#[^)"'&]+/g) || []).map((m) => m.replace(/^.*#/, '')));
+    for (const id of ids) {
+      if (clone.querySelector('#' + CSS.escape(id))) continue;
+      const def = document.getElementById(id);
+      if (def && def.namespaceURI === SVG) clone.insertBefore(def.cloneNode(true), clone.firstChild);
+    }
+  };
+  // Nama layer: kelas utilitas (Tailwind) dan kelas acak (CSS-in-JS) tidak berguna sebagai nama.
+  const UTILITY = /^(-?(m|p|w|h|z|gap|top|left|right|bottom|inset|min|max|size|space|text|font|bg|border|rounded|shadow|flex|grid|col|row|items|justify|content|self|place|order|overflow|object|opacity|leading|tracking|transition|duration|ease|delay|animate|cursor|select|pointer|divide|ring|outline|translate|scale|rotate|origin|from|via|to|line|whitespace|break|align|float|clear|aspect|basis|grow|shrink|fill|stroke|sr|not|group|peer|snap|scroll|touch|will|backdrop|blur|filter|table|decoration|underline|list|container|block|inline|hidden|relative|absolute|fixed|sticky|static|contents|isolate|visible|invisible|truncate|uppercase|lowercase|capitalize|italic|antialiased|d|ml|mr|mt|mb|mx|my|pl|pr|pt|pb|px|py))(-|$)/;
+  const readable = (c) => {
+    if (c.length < 3 || c.length > 48 || /[:[\]/.!@]/.test(c)) return false;
+    const head = c.replace(/(__|--|_)[A-Za-z0-9+/=-]{5,}$/, '');
+    return /^[A-Za-z][A-Za-z]{2,}([-_]{1,2}[A-Za-z]+)*$/.test(head) && !UTILITY.test(head) && !/^(css|jsx|sc|svelte|styles?|emotion|chakra)[-_]/.test(head) && !/[bcdfghjklmnpqrstvwxz]{5,}/i.test(head);
+  };
+  const classOf = (el) => {
+    if (!opts.capture) return el.classList[0];
+    const c = [...el.classList].find(readable);
+    return c && c.replace(/(__|--|_)[A-Za-z0-9+/=-]{5,}$/, '');
+  };
+  const fieldOf = (el, tag, cs) => {
+    if (tag === 'select') { const o = el.selectedOptions[0]; return o ? { content: o.text.trim(), color: cs.color } : undefined; }
+    if (tag === 'input' && /^(checkbox|radio|range|color|file|image|hidden)$/.test(el.type)) return undefined;
+    if (tag !== 'input' && tag !== 'textarea') return undefined;
+    const value = el.type === 'password' ? '\u2022'.repeat(Math.min(12, el.value.length)) : el.value;
+    if (value) return { content: value.slice(0, 2000), color: cs.color };
+    return el.placeholder ? { content: el.placeholder.slice(0, 2000), color: getComputedStyle(el, '::placeholder').color } : undefined;
+  };
+  const frameOf = (el, tag) => {
+    try {
+      let source = el, w = el.width, h = el.height;
+      if (tag === 'video') { w = el.videoWidth; h = el.videoHeight; }
+      if (!w || !h) throw new Error('kosong');
+      const k = Math.min(1, 2048 / Math.max(w, h));
+      const c = document.createElement('canvas');
+      c.width = Math.max(1, Math.round(w * k));
+      c.height = Math.max(1, Math.round(h * k));
+      c.getContext('2d').drawImage(source, 0, 0, c.width, c.height);
+      // Kanvas WebGL biasanya sudah dikosongkan setelah tampil: lebih baik dilaporkan daripada menjadi gambar kosong.
+      const s = document.createElement('canvas');
+      s.width = s.height = 24;
+      const sc = s.getContext('2d');
+      sc.drawImage(c, 0, 0, 24, 24);
+      if (!sc.getImageData(0, 0, 24, 24).data.some((v, i) => i % 4 === 3 && v > 0)) throw new Error('kosong');
+      return { src: c.toDataURL('image/webp', 0.85) };
+    } catch (e) {
+      return tag === 'video' && el.poster ? { url: el.poster } : undefined;
+    }
+  };
+  const cased = (s, how) => (how === 'uppercase' ? s.toUpperCase() : how === 'lowercase' ? s.toLowerCase() : how === 'capitalize' ? s.replace(/(^|\s)(\S)/g, (m, a, b) => a + b.toUpperCase()) : s);
+  // Elemen mengambang yang tidak terlihat (menu tertutup, teks khusus pembaca layar) tidak ikut; elemen alir tetap,
+  // karena memakan tempat.
+  const unseen = (el, cs) => {
+    if (!/^(absolute|fixed)$/.test(cs.position)) return false;
+    if (cs.visibility === 'hidden' || parseFloat(cs.opacity) === 0) return true;
+    const r = el.getBoundingClientRect();
+    if (r.width <= 1 && r.height <= 1 && cs.overflow !== 'visible') return true;
+    return r.width > 0 && (r.right + sx <= 0 || r.bottom + sy <= 0 || r.left + sx >= document.documentElement.scrollWidth);
+  };
+
+  // Isi teks dengan gaya per rentang. Spasi dirapikan seperti browser; hasilnya dicocokkan dengan innerText, dan bila
+  // berbeda (mis. CSS yang tidak lazim) teks tetap tanpa rentang.
+  const RUN_PROPS = [...TEXT_PROPS];
+  const runsOf = (el, content) => {
+    const base = getComputedStyle(el);
+    const keep = /^(pre|break-spaces)/.test(base.whiteSpace);
+    let text = '';
+    const parts = [];
+    const walk = (n, cs, deco) => {
+      if (n.nodeType === 3) {
+        let t = cased(n.data, cs.textTransform);
+        if (!keep) { t = t.replace(/[ \t\n\r\f]+/g, ' '); if (!text || /[ \n]$/.test(text)) t = t.replace(/^ /, ''); }
+        if (!t) return;
+        const style = {};
+        for (const p of RUN_PROPS) { const v = plain(p === 'text-decoration-line' ? deco : cs.getPropertyValue(p)); if (v !== plain(base.getPropertyValue(p))) style[p] = v; }
+        parts.push({ start: text.length, length: t.length, style });
+        text += t;
+      } else if (n.nodeType === 1) {
+        if (n.localName === 'br') { text = text.replace(/ $/, '') + '\n'; return; }
+        if (SKIP.has(n.localName)) return;
+        const c = getComputedStyle(n);
+        if (c.display === 'none' || c.visibility !== 'visible') return;
+        const own = c.textDecorationLine;
+        for (const k of n.childNodes) walk(k, c, own !== 'none' ? own : deco);
+      }
+    };
+    for (const k of el.childNodes) walk(k, base, base.textDecorationLine);
+    // Elemen blok yang dipasang inline (<p style="display:inline">) membuat innerText menyisipkan baris kosong.
+    if (content.replace(/\s+/g, '') !== text.replace(/\s+/g, '')) return undefined;
+    content = text.trimEnd();
+    const runs = parts.map((p) => ({ ...p, length: Math.min(p.length, content.length - p.start) })).filter((p) => p.length > 0 && Object.keys(p.style).length);
+    return { content, runs: runs.length ? runs.slice(0, 500) : undefined };
+  };
+  // ::before/::after absolut punya posisi dan ukuran terpakai, jadi bisa menjadi layer. Yang mengalir tidak.
+  const pseudoOf = (el, which, cs, node) => {
+    const p = getComputedStyle(el, which);
+    if (p.display === 'none' || !/^(absolute|fixed)$/.test(p.position) || cs.position === 'static' || parseFloat(p.opacity) === 0 || p.visibility === 'hidden') return undefined;
+    const content = /^"((?:[^"\\]|\\.)*)"$/.exec(p.content);
+    const text = content ? content[1].replace(/\\(.)/g, '$1').trim() : '';
+    if (!content || /[\ue000-\uf8ff]/.test(text)) return undefined;
+    const num = (k) => parseFloat(p.getPropertyValue(k));
+    let w = num('width'), h = num('height'), x = num('left'), y = num('top');
+    if (![w, h, x, y].every(Number.isFinite)) return undefined;
+    if (p.boxSizing !== 'border-box') {
+      w += num('padding-left') + num('padding-right') + num('border-left-width') + num('border-right-width');
+      h += num('padding-top') + num('padding-bottom') + num('border-top-width') + num('border-bottom-width');
+    }
+    const move = /^matrix\(1, 0, 0, 1, (-?[\d.]+), (-?[\d.]+)\)$/.exec(p.transform);
+    if (move) { x += +move[1]; y += +move[2]; }
+    if (w < 0.5 || h < 0.5 || (!text && !hasBox(p))) return undefined;
+    const box = [r2(node.box[0] + parseFloat(cs.borderLeftWidth) + num('margin-left') + x), r2(node.box[1] + parseFloat(cs.borderTopWidth) + num('margin-top') + y), r2(w), r2(h)];
+    const out = { k: 'el', tag: 'span', cls: which.slice(2), box, style: {}, spec: {}, children: [] };
+    for (const k of opts.styleProps) out.style[k] = plain(p.getPropertyValue(k));
+    if (move) out.style.transform = 'none';
+    if (text) out.text = { content: text, lines: 1, mixed: [] };
+    maskIcon(out, p);
+    return out;
+  };
+
+  // Ikon mask-image: url(…) berwarna latar → gambar yang diwarnai.
+  const maskIcon = (node, s) => {
+    const m = /^url\("((?:[^"\\]|\\.)*)"\)$/.exec(s.getPropertyValue('mask-image') || s.getPropertyValue('-webkit-mask-image') || '');
+    if (!m || node.children.length || node.text || s.getPropertyValue('background-image') !== 'none') return;
+    node.img = { url: m[1].replace(/\\(.)/g, '$1'), tint: node.style['background-color'] };
+    node.style['background-color'] = 'rgba(0, 0, 0, 0)';
+    node.style['mask-image'] = 'none';
+  };
+
+  const visit = (el, depth, out) => {
+    const tag = el.localName;
+    if (tag === 'script') { scripts++; return; }
+    if (SKIP.has(tag)) return;
+    if (opts.skip && opts.skip(el)) return;
+    const cs = getComputedStyle(el);
+    if (cs.display === 'none') return;
+    if (opts.capture && el !== root && unseen(el, cs)) return;
+    // display:contents diratakan, kecuali body (akar snapshot harus satu elemen).
+    if (cs.display === 'contents' && el !== root) {
+      if (opts.capture) kids(el, cs, depth, out);
+      else for (const c of el.children) visit(c, depth, out);
+      return;
+    }
+    if (count >= opts.maxElements || depth > opts.maxDepth) { truncated = true; return; }
+    count++;
+    const node = { k: 'el', tag, box: boxOf(el.getBoundingClientRect()), style: {}, spec: {}, children: [] };
+    if (el.id && (!opts.capture || readable(el.id))) node.id = el.id;
+    if (el.classList && el.classList.length) { const c = classOf(el); if (c) node.cls = c; }
+    const label = el.getAttribute('aria-label');
+    if (label) node.label = label;
+    for (const p of opts.styleProps) node.style[p] = plain(cs.getPropertyValue(p));
+    for (const p of opts.specProps) node.spec[p] = specified(el, p);
+    const handlers = el.getAttributeNames().filter((a) => /^on/i.test(a));
+    if (handlers.length) node.handlers = handlers.map((a) => a.toLowerCase());
+    const pseudo = ['::before', '::after'].filter((p) => { const c = getComputedStyle(el, p).content; return c && c !== 'none' && c !== 'normal'; });
+    const made = {};
+    if (opts.capture && !REPLACED.has(tag)) for (const p of pseudo) made[p] = pseudoOf(el, p, cs, node);
+    const left = pseudo.filter((p) => !made[p]);
+    if (left.length) node.pseudo = left;
+    const before = made['::before'], after = made['::after'];
+    out.push(node);
+    if (tag === 'img') {
+      const src = el.currentSrc || el.getAttribute('src') || '';
+      node.img = src.startsWith('data:') ? { src } : opts.capture && src ? { url: new URL(src, document.baseURI).href } : {};
+      return;
+    }
+    if (tag === 'svg') {
+      node.svg = svgOf(el, node.box);
+      if (opts.capture && /<(linearGradient|radialGradient|pattern|filter|image|text|mask|clipPath|foreignObject|use)[\s>]/.test(node.svg)) node.svgComplex = true;
+      return;
+    }
+    if (opts.capture && REPLACED.has(tag)) {
+      const field = fieldOf(el, tag, cs);
+      if (field) node.field = { content: field.content, color: plain(field.color) };
+      const img = tag === 'canvas' || tag === 'video' ? frameOf(el, tag) : undefined;
+      if (img) node.img = img;
+    }
+    if (REPLACED.has(tag) && tag !== 'button') return;
+    // innerText (bukan textContent): teks yang hanya ada di turunan display:none tidak menjadi layer kosong.
+    if (!before && !after && inlineOnly(el) && el.innerText.trim()) {
+      // Teks di kotak setinggi nol (kepala tabel tersembunyi) tidak terlihat.
+      if (opts.capture && node.box[3] < 1) return;
+      const range = document.createRange();
+      range.selectNodeContents(el);
+      node.text = { content: el.innerText.replace(/\n+$/, ''), lines: linesOf(range.getClientRects()), mixed: mixedOf(el) };
+      if (opts.capture) {
+        node.text.w = r2(range.getBoundingClientRect().width);
+        const rich = runsOf(el, node.text.content);
+        if (rich) { node.text.content = rich.content; if (rich.runs) node.text.runs = rich.runs; }
+      }
+      return;
+    }
+    if (before) node.children.push(before);
+    kids(el, cs, depth, node.children);
+    if (after) node.children.push(after);
+    if (opts.capture) maskIcon(node, cs);
+  };
+  const kids = (el, cs, depth, list) => {
+    const pre = /^pre/.test(cs.whiteSpace) || cs.whiteSpace === 'break-spaces';
+    for (const n of kidsOf(el)) {
+      if (n.nodeType === 3) {
+        const raw = opts.capture ? cased(n.data, cs.textTransform) : n.data;
+        const content = pre ? raw : raw.replace(/\s+/g, ' ').trim();
+        if (!content.trim()) continue;
+        const range = document.createRange();
+        range.selectNodeContents(n);
+        const r = range.getBoundingClientRect();
+        if (r.width <= 0 && r.height <= 0) continue;
+        list.push({ k: 'text', content, box: boxOf(r), lines: linesOf(range.getClientRects()) });
+      } else if (n.nodeType === 1) visit(n, depth + 1, list);
+    }
+  };
+  const out = [];
+  visit(root, 0, out);
+  return { body: out[0], scripts, truncated };
+}`;

@@ -7,7 +7,7 @@
     "node": ">=26"
   },
   "scripts": {
-    "build": "tsc -p tsconfig.json && vite build && pnpm run build:login",
+    "build": "tsc -p tsconfig.json && tsc -p extension && vite build && node scripts/build-extension.mjs && pnpm run build:login",
     "build:login": "vite build -c vite.login.config.ts",
     "dev": "vite",
     "test": "vitest run --root ../.. packages/viewer/"

@@ -12,6 +12,7 @@ export function ImportUrlDialog({
   busy,
   onSubmit,
   onClose,
+  onCapture,
 }: {
   /** Sementara permintaan impor berjalan: field dikunci, langkah progres ditampilkan, Escape/scrim tak menutup. */
   busy: boolean;
@@ -19,6 +20,8 @@ export function ImportUrlDialog({
   onSubmit: (body: Omit<ImportUrlBody, 'pageId'>) => Promise<void>;
   /** Tutup dialog (unmount). */
   onClose: () => void;
+  /** Buka dialog Lakar Capture (spec-browser-capture) sebagai gantinya. */
+  onCapture?: () => void;
 }) {
   const [url, setUrl] = useState('');
   const [preset, setPreset] = useState<ImportPresetId>('desktop');
@@ -111,6 +114,14 @@ export function ImportUrlDialog({
           </div>
           <p className="field-hint">Fetches the page once, up to 15 s / 10 MB. Page scripts never run.</p>
         </div>
+        {onCapture && !locked && (
+          <p className="field-hint">
+            Page needs a sign-in or looks wrong?{' '}
+            <button type="button" className="link-btn" onClick={onCapture}>
+              Capture it from your browser
+            </button>
+          </p>
+        )}
         {locked && (
           <ol className="import-steps muted-note" aria-label="Import progress">
             <li aria-hidden="true">

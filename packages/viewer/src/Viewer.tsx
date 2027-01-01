@@ -88,7 +88,8 @@ import { attachSelectionReporter } from './selectionSync';
 import { lastAgentLabel, pruneSelection, shareBadgeText, undoSkippedFor } from './liveChanges';
 import { UndoSkippedToast, type UndoSkipped } from './UndoSkippedToast';
 import { PasteToast, type PasteToastState } from './PasteToast';
-import { canUndoPaste, canvasPasteTarget, clipboardPaste, envelopeIds, isLakarPropsJson, rasterImages, iconsForNodes, keyframesForNodes, lakarEnvelope, lakarHasBoards, lakarPropsEnvelope, pasteTarget, silentPaste, type PasteDrop } from './paste';
+import { canUndoPaste, canvasPasteTarget, clipboardPaste, envelopeIds, isLakarPropsJson, rasterImages, iconsForNodes, keyframesForNodes, lakarEnvelope, lakarHasBoards, lakarPropsEnvelope, pasteTarget, pickPaste, silentPaste, type PasteDrop } from './paste';
+import { CaptureDialog } from './CaptureDialog';
 import { ImportUrlDialog } from './ImportUrlDialog';
 import { importToastTitle } from './importUrl';
 import { activityHub, editChange, goneReason, harnessLabel, revChange, sessionsForSlug, slugAppeared, whoOf, type StreamEvent } from './activity';
@@ -504,6 +505,7 @@ export function Viewer({ slug }: { slug: string }) {
     setCssImportOpen(false);
     setDtcgImportOpen(false);
     setImportUrlOpen(false);
+    setCaptureOpen(false);
     setAppDialog(undefined);
   }, [preview]);
   const offline = useOffline();
@@ -1576,7 +1578,7 @@ export function Viewer({ slug }: { slug: string }) {
     [runEdit, setToast],
   );
   const pasteContent = useCallback(
-    (content: string, kind: 'svg' | 'html' | 'figma' | 'pen' | 'lakar' | 'image', name?: string, at?: { parentId: string; x?: number; y?: number; center?: boolean }, after?: () => void, extraDropped?: PasteDrop[], cursor?: Point) => {
+    (content: string, kind: 'svg' | 'html' | 'figma' | 'pen' | 'lakar' | 'image' | 'capture', name?: string, at?: { parentId: string; x?: number; y?: number; center?: boolean }, after?: () => void, extraDropped?: PasteDrop[], cursor?: Point) => {
       const d = docRef.current;
       if (!editableRef.current || !d) return;
       // Satu tulis viewer sekaligus: paste tidak dibuang diam-diam (preventDefault sudah dipanggil).
@@ -1608,12 +1610,15 @@ export function Viewer({ slug }: { slug: string }) {
         return;
       }
       editing.current++;
+      // Halaman besar butuh beberapa detik (diukur ulang di daemon).
+      if (kind === 'capture') setToastState({ message: 'Adding the captured page…', kind: 'busy' });
       // Salinan bernama bawaan dinomori ulang (Figma: paste "Frame 1" = "Frame 2"); nama manual tetap.
       if (kind === 'lakar') content = renameEnvelope(content, layerNamer(d));
       api.paste(slug, { content, parentId: target.parentId, ...(kind !== 'svg' ? { kind } : {}), ...(name ? { name } : {}), ...(target.x !== undefined ? { x: target.x } : {}), ...(target.y !== undefined ? { y: target.y } : {}), ...(target.center ? { center: true } : {}) }).then(
         (r) => {
           editing.current--;
-          setStacks(recordCommit(stacks.current, r.inverse, kind === 'html' ? 'Paste HTML' : kind === 'svg' ? 'Paste SVG' : kind === 'image' ? 'Paste image' : 'Paste layers', Date.now()));
+          if (kind === 'capture') setToastState(undefined);
+          setStacks(recordCommit(stacks.current, r.inverse, kind === 'html' ? 'Paste HTML' : kind === 'capture' ? 'Paste captured page' : kind === 'svg' ? 'Paste SVG' : kind === 'image' ? 'Paste image' : 'Paste layers', Date.now()));
           pasteEntry.current = stacks.current.undo[stacks.current.undo.length - 1];
           pendingSelect.current = r.nodeId;
           pendingSelectAll.current = r.created.map((c) => c.id);
@@ -1624,7 +1629,7 @@ export function Viewer({ slug }: { slug: string }) {
           // (SVG/HTML/Figma/Pencil) atau ada yang dibuang → toast + laporan tetap (informatif).
           const report = extraDropped?.length ? { ...r.report, dropped: [...r.report.dropped, ...extraDropped] } : r.report;
           if (silentPaste(report)) setPasteToast(undefined);
-          else setPasteToast({ key: Date.now(), report, layer: r.created.find((c) => c.id === r.nodeId)?.name ?? name ?? (kind === 'html' ? 'HTML' : kind === 'svg' ? 'SVG' : kind === 'image' ? 'image' : 'layers'), nodeId: r.nodeId });
+          else setPasteToast({ key: Date.now(), report, layer: r.created.find((c) => c.id === r.nodeId)?.name ?? name ?? r.page?.title ?? (kind === 'html' ? 'HTML' : kind === 'svg' ? 'SVG' : kind === 'image' ? 'image' : 'layers'), nodeId: r.nodeId });
           after?.();
         },
         (e) => {
@@ -1634,6 +1639,16 @@ export function Viewer({ slug }: { slug: string }) {
       );
     },
     [slug, pageId, loadDoc, setToast, setStacks, setSelectedId],
+  );
+  /** Tempel isi clipboard berupa teks. Halaman penuh dari ekstensi browser selalu menjadi board baru di kanan board terakhir. */
+  const pastePick = useCallback(
+    (pick: Parameters<typeof pickPaste>[0]) => {
+      const { content, kind, page } = pickPaste(pick);
+      const d = docRef.current;
+      const home = page ? (d?.pages.find((p) => p.id === pageId) ?? d?.pages[0])?.id : undefined;
+      pasteContent(content, kind, undefined, home ? { parentId: home } : undefined);
+    },
+    [pageId, pasteContent],
   );
   const undoPaste = useCallback(() => {
     if (editing.current > 0) setToast("Couldn't undo the paste while another edit is saving. Try again in a moment.");
@@ -1645,6 +1660,7 @@ export function Viewer({ slug }: { slug: string }) {
   // Menu "+" → "Import page from URL…" membuka ImportUrlDialog; sukses = satu commit (board baru + isi),
   // invers ke tumpukan undo jendela ini, board dipilih, toast "Imported N layers from host" + Paste Report.
   const [importUrlOpen, setImportUrlOpen] = useState(false);
+  const [captureOpen, setCaptureOpen] = useState(false);
   const [importingUrl, setImportingUrl] = useState(false);
   /** Dialog alamat aplikasi berjalan (spec-app-preview): tambah, atau ganti alamat prototype `edit`. */
   const [appDialog, setAppDialog] = useState<{ edit?: CodePrototype } | undefined>(undefined);
@@ -1695,8 +1711,7 @@ export function Viewer({ slug }: { slug: string }) {
       internalClip.current = undefined;
       e.preventDefault();
       const cursorAt = viewRef.current?.().cursor;
-      if ('html' in pick) pasteContent(pick.html, 'html');
-      else if ('images' in pick) {
+      if ('images' in pick) {
         const files = pick.images;
         void (async () => {
           const max = 20 * 1024 * 1024;
@@ -1724,10 +1739,7 @@ export function Viewer({ slug }: { slug: string }) {
           }
           pasteContent(JSON.stringify({ images }), 'image', undefined, undefined, undefined, dropped, cursorAt);
         })();
-      } else if ('figma' in pick) pasteContent(pick.figma, 'figma');
-      else if ('pen' in pick) pasteContent(pick.pen, 'pen');
-      else if ('lakar' in pick) pasteContent(pick.lakar, 'lakar');
-      else if ('text' in pick) pasteContent(pick.text, 'svg');
+      } else if (!('file' in pick)) pastePick(pick);
       else
         void pick.file.text().then(
           (text) => pasteContent(text, 'svg', pick.name, undefined, undefined, undefined, cursorAt),
@@ -1736,7 +1748,7 @@ export function Viewer({ slug }: { slug: string }) {
     };
     window.addEventListener('paste', onPaste);
     return () => window.removeEventListener('paste', onPaste);
-  }, [editable, pasteContent, setToast]);
+  }, [editable, pasteContent, pastePick, setToast]);
 
   /** Tujuan sudah diketahui: Image → pemilih file, Icon → pemilih ikon, lainnya langsung disisipkan. */
   const beginInsert = useCallback(
@@ -2149,10 +2161,8 @@ export function Viewer({ slug }: { slug: string }) {
       setToast('Nothing to paste.');
       return;
     }
-    const content = 'text' in pick ? pick.text : 'html' in pick ? pick.html : 'figma' in pick ? pick.figma : 'pen' in pick ? pick.pen : pick.lakar;
-    const kind = 'lakar' in pick ? 'lakar' : 'pen' in pick ? 'pen' : 'figma' in pick ? 'figma' : 'html' in pick ? 'html' : 'svg';
-    pasteContent(content, kind);
-  }, [readClipboardPick, pasteContent, setToast]);
+    pastePick(pick);
+  }, [readClipboardPick, pastePick, setToast]);
   /**
    * Ctrl/⌘+Shift+V (paste over) dan Ctrl/⌘+Shift+R (paste to replace), paritas Figma:
    * - over: isi clipboard ditempel di parent seleksi primer, dipusatkan pada bbox seleksi
@@ -2170,11 +2180,9 @@ export function Viewer({ slug }: { slug: string }) {
       const index = indexGeo(scene);
       const members = topMost(index, selectionRef.current);
       const primary = members[members.length - 1];
-      if (!primary || primary.type === 'board') {
+      if (!primary || primary.type === 'board' || ('capture' in pick && pick.page)) {
         // Board / tanpa seleksi: tempel biasa (ke dalam board, terpusat).
-        const content = 'text' in pick ? pick.text : 'html' in pick ? pick.html : 'figma' in pick ? pick.figma : 'pen' in pick ? pick.pen : pick.lakar;
-        const kind = 'lakar' in pick ? 'lakar' : 'pen' in pick ? 'pen' : 'figma' in pick ? 'figma' : 'html' in pick ? 'html' : 'svg';
-        pasteContent(content, kind);
+        pastePick(pick);
         return;
       }
       const parentId = primary.parentId;
@@ -2199,15 +2207,14 @@ export function Viewer({ slug }: { slug: string }) {
       const bh = Math.max(...members.map((m) => m.y + m.box.h)) - by;
       const x = mode === 'over' ? Math.round(pw ? bx + bw / 2 - pw / 2 : bx) : primary.x;
       const y = mode === 'over' ? Math.round(ph ? by + bh / 2 - ph / 2 : by) : primary.y;
-      const content = 'text' in pick ? pick.text : 'html' in pick ? pick.html : 'figma' in pick ? pick.figma : 'pen' in pick ? pick.pen : pick.lakar;
-      const kind = 'lakar' in pick ? 'lakar' : 'pen' in pick ? 'pen' : 'figma' in pick ? 'figma' : 'html' in pick ? 'html' : 'svg';
+      const { content, kind } = pickPaste(pick);
       pasteContent(content, kind, undefined, { parentId, x, y }, mode === 'replace' ? () => {
         const plan = planAction('delete', scene, members.map((m) => m.id));
         // Bagian dari paste-replace, bukan hapus yang disengaja: tanpa toast "Deleted …".
         if (plan && !('error' in plan)) void runPlan(plan, false);
       } : undefined);
     },
-    [pasteContent, readClipboardPick, runPlan, setToast],
+    [pasteContent, pastePick, readClipboardPick, runPlan, setToast],
   );
   /** Jalankan aksi untuk `ids` (default seleksi): aksi tak berlaku → toast/diam; satu permintaan tulis sekaligus. */
   const runAction = useCallback(
@@ -3329,7 +3336,7 @@ export function Viewer({ slug }: { slug: string }) {
                 </span>
               )}
             </span>
-            <AddLayerButton disabled={!editable} disabledReason={preview ? 'Not available while previewing a version' : 'lakard is offline'} hasBoard={realBoards.length > 0} onPick={onMenuInsert} onImportUrl={() => setImportUrlOpen(true)} onShowApp={showApp} />
+            <AddLayerButton disabled={!editable} disabledReason={preview ? 'Not available while previewing a version' : 'lakard is offline'} hasBoard={realBoards.length > 0} onPick={onMenuInsert} onImportUrl={() => setImportUrlOpen(true)} onCapture={() => setCaptureOpen(true)} onShowApp={showApp} />
           </div>
           {pageKids.length === 0 ? <div className="muted-note">No layers yet</div> : <LayerTree key={page?.id} nodes={treeBoards} kinds={components?.kinds} missing={missingMasters} selectedId={selectedId} selectedIds={selection} selectedPath={selectedInfo} index={index} onSelect={select} onToggle={toggleSelect} onMenu={openLayerMenu} marks={preview ? undefined : marks} renaming={renaming} onRename={renameLayer} onRenameEnd={() => setRenaming(undefined)} onStartRename={editable && !preview ? setRenaming : undefined} onHover={setLayerHover} onDropLayer={editable && !preview ? dropLayer : undefined} onLayerState={editable && !preview ? toggleLayerState : undefined} peers={preview ? undefined : peerLayers} />}
         </div>
@@ -3628,7 +3635,8 @@ export function Viewer({ slug }: { slug: string }) {
       )}
       {connectApp !== undefined && <ConnectAppDialog url={connectApp} onClose={() => setConnectApp(undefined)} />}
       {appDialog && <AppPreviewDialog initial={appDialog.edit?.url} onSubmit={submitApp} onClose={() => setAppDialog(undefined)} />}
-      {importUrlOpen && <ImportUrlDialog busy={importingUrl} onSubmit={importPage} onClose={() => setImportUrlOpen(false)} />}
+      {importUrlOpen && <ImportUrlDialog busy={importingUrl} onSubmit={importPage} onClose={() => setImportUrlOpen(false)} onCapture={() => { setImportUrlOpen(false); setCaptureOpen(true); }} />}
+      {captureOpen && <CaptureDialog onClose={() => setCaptureOpen(false)} />}
       {fileMenu && (
         <FileMenu
           target={{ slug, x: fileMenu.x, y: fileMenu.y }}

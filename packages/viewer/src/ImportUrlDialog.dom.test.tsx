@@ -76,4 +76,13 @@ describe('ImportUrlDialog', () => {
     await v2.user.click(screen.getByRole('button', { name: 'Cancel' }));
     expect(v2.onClose).toHaveBeenCalledTimes(1);
   });
+
+  it('onCapture: tautan ke Lakar Capture, hilang saat impor berjalan', async () => {
+    const onCapture = vi.fn();
+    const { user, rerender } = renderUi(<ImportUrlDialog busy={false} onSubmit={vi.fn()} onClose={vi.fn()} onCapture={onCapture} />);
+    await user.click(screen.getByRole('button', { name: 'Capture it from your browser' }));
+    expect(onCapture).toHaveBeenCalledTimes(1);
+    rerender(<ImportUrlDialog busy onSubmit={vi.fn()} onClose={vi.fn()} onCapture={onCapture} />);
+    expect(screen.queryByRole('button', { name: 'Capture it from your browser' })).toBeNull();
+  });
 });

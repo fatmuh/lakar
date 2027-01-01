@@ -1223,7 +1223,7 @@ export function buildServer({
     sessions,
     activity,
     rooms,
-    ...(snapshotter ? { html: snapshotter } : {}),
+    ...(snapshotter ? { html: snapshotter, measure: (doc, boardId, allowGlyphs) => render.measure(doc, boardId, { allowGlyphs }) } : {}),
     fonts: (family) => fonts.entry(family),
     dataDir: config.dataDir,
     agentSteps,

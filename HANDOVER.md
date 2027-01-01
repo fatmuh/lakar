@@ -2,6 +2,12 @@
 
 Catatan serah-terima untuk melanjutkan di ADE atau IDE lain. Aturan dan jebakan repo ada di [AGENTS.md](AGENTS.md).
 
+## Update 2027-01-01 — ekstensi browser Lakar Capture
+
+- Menyalin halaman yang sedang dilihat (juga di balik login) ke clipboard; Ctrl/⌘+V di Lakar menjadikannya layer. Spec: `spec-browser-capture.md`.
+- Ekstensi dibangun bersama viewer: `packages/viewer/dist/capture-extension/` dan `/viewer/lakar-capture.zip`. Dialog pemasangan ada di menu "+" → "Capture from your browser…".
+- Hasil tempel diukur di Chromium daemon dan dicocokkan dengan halaman asli (`packages/daemon/src/paste/settle.ts`).
+
 ## Update 2027-01-01 — ikon sendiri dari SVG
 
 - Dialog ikon (Insert icon dan **Change icon** di panel Design) menerima SVG sendiri: tombol **Add SVG**, tempel, atau seret. **Manage** mengganti nama, mengganti SVG, dan menghapus. Agen memakai tool MCP baru `add_icons`; `icon_search` mengenal `lib: 'custom'`.

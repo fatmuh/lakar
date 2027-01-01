@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width" />
+    <title>Lakar Capture</title>
+    <link rel="icon" href="icons/32.png" />
+    <link rel="stylesheet" href="options.css" />
+  </head>
+  <body>
+    <main>
+      <div class="art"><!-- art.svg --></div>
+      <h1>Lakar Capture</h1>
+      <p class="lead">Copy any web page, or one part of it, into Lakar as editable layers.</p>
+      <ol>
+        <li>
+          <h2>Start</h2>
+          <p>On the page you want, click the Lakar icon<span id="shortcut"></span></p>
+        </li>
+        <li>
+          <h2>Pick</h2>
+          <p>Click one part, or choose Full page.</p>
+        </li>
+        <li>
+          <h2>Paste</h2>
+          <p>Open a file in Lakar and press <span class="keys" id="paste"><kbd>Ctrl</kbd><kbd>V</kbd></span></p>
+        </li>
+      </ol>
+      <section>
+        <div>
+          <h2 id="images">Images from other sites</h2>
+          <p id="why">Most sites keep images on a separate address. To copy those, Chrome asks to let Lakar Capture read data on all sites. It only reads a page when you capture it.</p>
+        </div>
+        <button id="toggle" type="button" role="switch" aria-checked="false" aria-labelledby="images" aria-describedby="why"><i></i></button>
+      </section>
+      <p class="note">Captures go to your clipboard. Nothing is sent anywhere.</p>
+    </main>
+    <script src="options.js"></script>
+  </body>
+</html>
