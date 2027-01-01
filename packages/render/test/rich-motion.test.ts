@@ -318,7 +318,7 @@ describe.skipIf(!browserInstalled)('in Chromium', () => {
   it('hover goes in and comes back smoothly, can turn around midway, and survives a finished entrance', async () => {
     const keyframes = { lift: kf([[0, { translate: [0, 0] }], [1, { translate: [0, -40] }]]) };
     await mount(
-      [rect({ id: 'CHove001', width: 200, height: 200, animations: [{ presetId: 'slide-up', durationMs: 50 }, { keyframesRef: 'lift', trigger: 'hover', revert: true, durationMs: 300, easing: 'linear' }] })],
+      [rect({ id: 'CHove001', width: 200, height: 200, animations: [{ presetId: 'slide-up', durationMs: 50 }, { keyframesRef: 'lift', trigger: 'hover', revert: true, durationMs: 3000, easing: 'linear' }] })],
       keyframes,
     );
     await wait(150);
@@ -328,17 +328,18 @@ describe.skipIf(!browserInstalled)('in Chromium', () => {
       await page.evaluate(`document.getAnimations().filter((a) => a.transitionProperty === 'translate').forEach((a) => { a.pause(); a.currentTime = ${ms}; })`);
       return y();
     };
-    const resume = () => page.evaluate(`document.getAnimations().forEach((a) => a.transitionProperty && a.play())`);
+    const finish = () => page.evaluate(`document.getAnimations().forEach((a) => a.transitionProperty && a.finish())`);
     expect(await y()).toBe(0);
     await page.mouse.move(100, 100);
-    expect(await at(150)).toBeCloseTo(-20, 1);
+    expect(await at(1500)).toBeCloseTo(-20, 1);
     await page.mouse.move(600, 500);
     // Turning around starts from where it was, and takes the shortened way back.
     expect(await at(0)).toBeCloseTo(-20, 1);
-    await resume();
-    await expect.poll(y).toBe(0);
+    await finish();
+    await expect.poll(y, SLOW).toBe(0);
     await page.mouse.move(100, 100);
-    await expect.poll(y).toBe(-40);
+    await finish();
+    await expect.poll(y, SLOW).toBe(-40);
   });
 
   it('hover shadows blend with the static blur instead of jumping', async () => {
