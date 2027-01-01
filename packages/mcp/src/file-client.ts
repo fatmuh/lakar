@@ -1,30 +1,30 @@
-// Klien transport file untuk `lakar --file <path>`: membungkus `FileTransport` (@lakar/daemon) supaya
-// server MCP bisa memakai `call(path, body)` + `status()` + `setAgent()` yang sama dengan `DaemonClient`,
-// tanpa proses lakard sama sekali (spec-collab-cloud story 2).
+// File transport client for `lakar --file <path>`: wraps `FileTransport` (@lakar/daemon) so the
+// MCP server can use the same `call(path, body)` + `status()` + `setAgent()` as `DaemonClient`,
+// without any lakard process (spec-collab-cloud story 2).
 import { FileTransport, type FileTransportOptions } from '@lakar/daemon';
 import type { ApiResult } from '@lakar/schema';
 import { CLIENT_NAME, agentHeader, type AgentInfo, type LakarTransport } from './client.js';
 
-/** `FileClient` adalah `LakarTransport` untuk mode file: `call()` meneruskan ke `FileTransport`. */
+/** `FileClient` is the `LakarTransport` for file mode: `call()` forwards to `FileTransport`. */
 export class FileClient implements LakarTransport {
-  /** Backend route-per-route pada satu `.lakar.json` (DocStore + transaksi core, tanpa HTTP). */
+  /** Route by route backend on one `.lakar.json` (DocStore + core transaction, no HTTP). */
   readonly backend: FileTransport;
 
   constructor(file: string, options: FileTransportOptions = {}) {
     this.backend = new FileTransport(file, { client: CLIENT_NAME, ...options });
   }
 
-  /** Penyedia clientInfo agen → nama harness yang disanitasi (sama dengan header `x-lakar-agent`). */
+  /** Agent clientInfo provider → sanitized harness name (same as the `x-lakar-agent` header). */
   setAgent(provider: () => AgentInfo | undefined): void {
     this.backend.setAgent(() => agentHeader(provider()));
   }
 
-  /** Status transport file (bentuk `/status` + field `transport:'file'`, `file`, `slug`). */
+  /** File transport status (`/status` shape + fields `transport:'file'`, `file`, `slug`). */
   async status<T>(): Promise<ApiResult<T>> {
     return this.backend.status<T>();
   }
 
-  /** Meneruskan route tool ke backend; hasil `ApiResult` sama persis dengan respons daemon. */
+  /** Forwards a tool route to the backend; the `ApiResult` is exactly the daemon response. */
   async call<T>(path: string, body: unknown = {}): Promise<ApiResult<T>> {
     return this.backend.call<T>(path, body);
   }

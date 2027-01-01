@@ -1,33 +1,33 @@
-// Anotasi tool MCP (epic adopsi open-pencil story 2): satu tabel efek per tool → `ToolAnnotations` di `tools/list`.
-// Tanpa anotasi, spesifikasi MCP menganggap tool menulis dan merusak (readOnlyHint false, destructiveHint true), jadi
-// harness tidak bisa memberi izin baca otomatis. Tool baru wajib punya baris di sini: argumen `toolAnnotations` bertipe
-// `ToolName` (nama di luar tabel gagal typecheck), dan tes `tools/list` (annotations.test.ts) menolak tool yang tidak
-// ada di tabel atau terdaftar tanpa `annotations: toolAnnotations(...)`.
+// MCP tool annotations (open-pencil adoption epic story 2): one effect table per tool → `ToolAnnotations` in `tools/list`.
+// Without annotations, the MCP specification assumes a tool writes and destroys (readOnlyHint false, destructiveHint true), so
+// a harness cannot grant read permission automatically. A new tool must have a row here: the `toolAnnotations` argument is typed
+// `ToolName` (a name outside the table fails typecheck), and the `tools/list` test (annotations.test.ts) rejects a tool that is
+// not in the table or registered without `annotations: toolAnnotations(...)`.
 import type { ToolAnnotations } from '@modelcontextprotocol/server';
 
 /**
- * Efek tool terhadap lingkungan:
- * - `read`: tidak mengubah dokumen, berkas, maupun state sesi yang tampak pengguna.
- * - `write`: mengubah sesuatu, tetapi tidak menghapus atau menimpa isi pengguna (hanya menambah, berkas ekspor, sesi).
- * - `destructive`: bisa menghapus atau menimpa isi pengguna (node yang sudah ada di dokumen).
+ * Effect of a tool on the environment:
+ * - `read`: does not change documents, files, or session state visible to the user.
+ * - `write`: changes something but does not delete or overwrite user content (only adds, export files, session).
+ * - `destructive`: can delete or overwrite user content (nodes already in the document).
  */
 export type ToolEffect = 'read' | 'write' | 'destructive';
 
 export const TOOL_EFFECTS = {
   status: 'read',
-  // Daftar font terpasang (keluarga + weight + style) untuk pemilihan tipografi sebelum menulis.
+  // List of installed fonts (family + weight + style) for choosing typography before writing.
   list_fonts: 'read',
   read_skill: 'read',
   list_boards: 'read',
   list_breakpoints: 'read',
-  // Menambah board kerangka; hanya board kosong yang dipakai ulang, isi pengguna tidak ditimpa.
+  // Adds a skeleton board; only an empty board is reused, user content is not overwritten.
   create_board: 'write',
-  // Menambah satu breakpoint board baru; isi pengguna tidak ditimpa.
+  // Adds one new breakpoint board; user content is not overwritten.
   create_breakpoint: 'write',
-  // Menimpa/menghapus override pada breakpoint yang sudah ada.
+  // Overwrites/removes overrides on an existing breakpoint.
   set_breakpoint_overrides: 'destructive',
   list_documents: 'read',
-  // Kelola file: nama dan folder saja, isi desain tidak disentuh dan tidak ada yang dihapus.
+  // File management: names and folders only, design content is untouched and nothing is deleted.
   rename_document: 'write',
   move_documents: 'write',
   create_folder: 'write',
@@ -39,70 +39,70 @@ export const TOOL_EFFECTS = {
   list_flows: 'read',
   layout_check: 'read',
   get_selection: 'read',
-  // Hanya mengubah seleksi canvas (state memori; dokumen tidak disentuh). Pengguna bisa menimpanya.
+  // Only changes the canvas selection (in memory state; the document is untouched). The user can override it.
   set_selection: 'write',
   icon_search: 'read',
-  // `replace:true` menimpa gambar ikon yang sudah dipakai.
+  // `replace:true` overwrites icon drawings already in use.
   add_icons: 'destructive',
-  // Hanya mencari ke penyedia foto; impor terjadi saat foto dipakai lewat execute.
+  // Only searches the photo providers; the import happens when the photo is used through execute.
   photo_search: 'read',
-  // Menulis file aset baru di <dataDir>/assets/ (berdasar hash isi); isi desain tidak disentuh.
+  // Writes a new asset file in <dataDir>/assets/ (by content hash); design content is untouched.
   import_image: 'write',
-  // Isi berkas dikembalikan di respons; tidak ada yang ditulis ke disk.
+  // File content is returned in the response; nothing is written to disk.
   export_code: 'read',
   export_svg: 'read',
   visual_diff: 'read',
-  // Mengganti dokumen aktif sesi atau membuat dokumen baru.
+  // Switches the session's active document or creates a new document.
   open_doc: 'write',
-  // Hanya menambah node baru.
+  // Only adds new nodes.
   paste: 'write',
-  // Menulis HTML sebagai layer baru; mode replace dapat menghapus node yang dipilih.
+  // Writes HTML as new layers; replace mode can delete the selected node.
   write_html: 'destructive',
-  // Prototype kode di canvas: menulis ulang HTML/JS prototype yang sudah ada; menghapusnya.
+  // Code prototype on the canvas: rewrites the HTML/JS of an existing prototype; removes it.
   write_prototype: 'destructive',
   read_prototype: 'read',
   delete_prototype: 'destructive',
   screenshot_prototype: 'read',
-  // Menambah satu board berisi hasil impor; fetch http(s) hanya atas permintaan eksplisit (anti-SSRF di daemon).
+  // Adds one board with the import result; http(s) fetch only on explicit request (anti SSRF in the daemon).
   import_url: 'write',
-  // Menulis PNG di <dataDir>/exports/, bukan isi desain.
+  // Writes a PNG in <dataDir>/exports/, not design content.
   export: 'write',
-  // Hanya membalik langkah sesi ini; ada rev lain sesudahnya → CONFLICT, jadi edit pengguna tidak tersentuh. Yang
-  // terhapus hanya node tambahan sesi ini, dan isi yang diubah langkah itu kembali ke versi sebelumnya.
+  // Only reverts this session's steps; another rev after them → CONFLICT, so user edits are untouched. What is
+  // removed are only nodes added by this session, and content changed by the step returns to the previous version.
   undo: 'write',
-  // JS bebas: bisa menghapus atau mengubah node mana pun.
+  // Free JS: can delete or change any node.
   set_keyframes: 'destructive',
   set_animation: 'destructive',
   set_interactions: 'destructive',
   execute: 'destructive',
-  // Mengulang langkah execute/paste; langkah execute bisa menghapus atau menimpa node pengguna (beda dengan undo).
+  // Repeats an execute/paste step; an execute step can delete or overwrite user nodes (unlike undo).
   redo: 'destructive',
-  // Menimpa properti node yang ada (anotasi statis: dryRun tidak mengubahnya).
+  // Overwrites properties of existing nodes (static annotation: dryRun does not change it).
   fix_check: 'destructive',
   list_pages: 'read',
   get_current_page: 'read',
   get_page_tree: 'read',
-  // Persepsi baca-saja (spec-perceptual-parity): nilai efektif node, query lintas dokumen, introspeksi token.
+  // Read only perception (spec-perceptual-parity): effective node values, cross document queries, token introspection.
   get_computed_styles: 'read',
   find_nodes: 'read',
   list_tokens: 'read',
-  // Hanya mengubah state sesi (halaman aktif), bukan dokumen.
+  // Only changes session state (active page), not the document.
   switch_page: 'write',
-  // Menambah halaman baru; isi pengguna tidak dihapus/ditimpa.
+  // Adds a new page; user content is not deleted/overwritten.
   create_page: 'write',
   list_comments: 'read',
-  // Audit desain baca-saja (story 9.6): frekuensi warna, gaya teks, struktur berulang.
+  // Read only design audit (story 9.6): color frequency, text styles, repeated structures.
   analyze_colors: 'read',
   analyze_typography: 'read',
   analyze_clusters: 'read',
-  // Menambah thread/pesan komentar baru; node pengguna tidak dihapus/ditimpa.
+  // Adds a new comment thread/message; user nodes are not deleted/overwritten.
   add_comment: 'write',
   reply_to_comment: 'write',
-  // Mengubah status thread (resolved/open), idempoten.
+  // Changes the thread status (resolved/open), idempotent.
   resolve_comment: 'write',
-  // Menutup permintaan fix (mailbox) pada thread: status + satu pesan hasil; node pengguna tidak dihapus/ditimpa.
+  // Closes a fix request (mailbox) on a thread: status + one result message; user nodes are not deleted/overwritten.
   fix_comment: 'write',
-  // Menghapus thread komentar permanen dari dokumen.
+  // Permanently removes a comment thread from the document.
   delete_comment: 'destructive',
 } as const satisfies Record<string, ToolEffect>;
 
@@ -114,7 +114,7 @@ const ANNOTATIONS: Record<ToolEffect, ToolAnnotations> = {
   destructive: { readOnlyHint: false, destructiveHint: true },
 };
 
-/** Anotasi MCP untuk tool `name`, diturunkan dari `TOOL_EFFECTS` (salinan baru tiap panggilan). */
+/** MCP annotations for tool `name`, derived from `TOOL_EFFECTS` (a fresh copy per call). */
 export function toolAnnotations(name: ToolName): ToolAnnotations {
   return { ...ANNOTATIONS[TOOL_EFFECTS[name]] };
 }

@@ -1,12 +1,12 @@
-// Koreksi baseline teks Flutter terhadap render Chromium (acuan 1:1). Chromium membulatkan ascent/descent font ke px
-// CSS bulat lalu membagi leading dengan floor, sehingga baseline dalam line box selalu bilangan bulat:
+// Flutter text baseline correction against Chromium render (the 1:1 reference). Chromium rounds font ascent/descent to
+// whole CSS px and splits leading with floor, so the baseline in a line box is always an integer:
 //   chromium = round(a·fs) + floor((lh − round(a·fs) − round(d·fs)) / 2)
-// Flutter (`height` + `TextLeadingDistribution.even`) memakai metrik pecahan:
+// Flutter (`height` + `TextLeadingDistribution.even`) uses fractional metrics:
 //   flutter  = (lh − (a + d)·fs) / 2 + a·fs
-// Selisihnya (−0,3…+0,7 px) tidak bergantung device pixel ratio dan sama untuk setiap baris paragraf; diukur di
-// chromium-headless-shell untuk DSF 1/2,625/3 dan ukuran/line-height bulat maupun pecahan. Murni.
+// The difference (−0.3…+0.7 px) does not depend on device pixel ratio and is the same for every line of a paragraph; measured in
+// chromium-headless-shell at DSF 1/2.625/3 and with whole and fractional size/line-height. Pure.
 
-/** Metrik vertikal hhea (= OS/2 typo, lineGap 0) per keluarga registry Fontsource daemon, seragam di semua face. */
+/** hhea vertical metrics (= OS/2 typo, lineGap 0) per family of the daemon's Fontsource registry, uniform across faces. */
 const FONT_METRICS: Readonly<Record<string, { upm: number; ascent: number; descent: number }>> = {
   inter: { upm: 2048, ascent: 1984, descent: 494 },
   'plus jakarta sans': { upm: 1000, ascent: 1038, descent: 222 },
@@ -19,8 +19,8 @@ const FONT_METRICS: Readonly<Record<string, { upm: number; ascent: number; desce
 };
 
 /**
- * Geser vertikal (px, negatif = naik) agar baseline Flutter jatuh di baseline Chromium; undefined bila keluarga tidak
- * dikenal atau nilai tidak valid. Dibulatkan 4 desimal; |Δ| < 0,005 → 0.
+ * Vertical shift (px, negative = up) so the Flutter baseline lands on the Chromium baseline; undefined when the family is
+ * unknown or the value invalid. Rounded to 4 decimals; |Δ| < 0.005 → 0.
  */
 export function baselineShift(family: string, fontSize: number, lineHeight: number): number | undefined {
   const m = FONT_METRICS[family.trim().toLowerCase()];

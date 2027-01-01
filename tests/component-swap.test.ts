@@ -1,5 +1,5 @@
-// Swap component (spec-swap-instance): op dari componentSwap.ts dijalankan lewat `applyOps` core sungguhan. Hasilnya
-// dicek pada `resolveDocument` (yang dirender canvas), tanpa referensi basi, dan undo memulihkan dokumen persis (AD-8).
+// Swap component (spec-swap-instance): ops from componentSwap.ts run through the real core `applyOps`. The result is
+// checked on `resolveDocument` (what the canvas renders), without stale references, and undo restores the document exactly (AD-8).
 import { describe, expect, it } from 'vitest';
 import { instanceIssues, resolveDocument, type DocOp, type LakarDocument } from '../packages/schema/src/index.ts';
 import { applyOps, beginTransaction, createDocument, transact } from '../packages/core/src/index.ts';
@@ -11,7 +11,7 @@ const seeded = (seed: number) => {
   return () => ((s = (Math.imul(s, 1664525) + 1013904223) >>> 0) / 0x1_0000_0000);
 };
 
-/** Master Button (Label, Hint, slot Extra), Link (Label), Panel (slot Extra), Card berisi Button; dua instance Button. */
+/** Button master (Label, Hint, slot Extra), Link (Label), Panel (slot Extra), Card holding a Button; two Button instances. */
 function fixture() {
   const tx = beginTransaction(createDocument(seeded(1)), { sessionId: 's', random: seeded(2) });
   const b = tx.add(null, { type: 'board', name: 'Home', x: 0, y: 0, width: 800, height: 600, screen: 'app' });
@@ -54,8 +54,8 @@ const resolved = (doc: LakarDocument, id: string): Record<string, any> | undefin
   return undefined;
 };
 
-describe('swap lewat applyOps core', () => {
-  it('teks, warna, ukuran, dan posisi ikut; isi slot tanpa tempat dibuang', async () => {
+describe('swap through core applyOps', () => {
+  it('text, color, size, and position carry over; slot content without a place is dropped', async () => {
     const f = fixture();
     const r = await swap(f.doc, [f.one], f.link.root);
     expect(r.lostSlots).toBe(1);
@@ -64,7 +64,7 @@ describe('swap lewat applyOps core', () => {
     expect(resolved(r.doc, f.nested)).toBeUndefined();
   });
 
-  it('isi slot bernama sama tetap, termasuk instance di dalamnya yang ikut ditukar', async () => {
+  it('same-named slot content stays, including instances inside it that are swapped too', async () => {
     const f = fixture();
     const r = await swap(f.doc, [f.nested, f.one, f.two], f.panel.root);
     expect(r.lostSlots).toBe(0);
@@ -73,7 +73,7 @@ describe('swap lewat applyOps core', () => {
     expect(resolved(r.doc, f.two)).toMatchObject({ name: 'Mine' });
   });
 
-  it('instance di dalam master ditukar → semua instance master itu ikut; siklus ditolak tanpa op', async () => {
+  it('swapping an instance inside a master → all instances of that master follow; cycles are refused without an op', async () => {
     const f = fixture();
     const r = await swap(f.doc, [f.inCard], f.link.root);
     expect(resolved(r.doc, `${f.inCard}/${f.link.label}`)).toMatchObject({ content: 'Link' });

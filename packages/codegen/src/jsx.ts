@@ -1,7 +1,7 @@
-// Model JSX antara untuk ekspor dengan komponen (story 3): elemen, teks/prop, slot, kondisi, pemakaian komponen,
-// dan nilai yang bergantung prop (`Varying`, tabel per kombinasi nilai prop "driver"). Model yang sama dievaluasi
-// kembali menjadi pohon flat (cek pemakaian dan tes kesetaraan) dan ditulis menjadi TSX + modul CSS / kelas Tailwind,
-// sehingga yang dicek sama dengan yang ditulis. Murni dan deterministik.
+// Intermediate JSX model for export with components (story 3): elements, text/props, slots, conditions, component uses,
+// and prop-dependent values (`Varying`, a table per combination of "driver" prop values). The same model is evaluated
+// back into a flat tree (use check and equivalence tests) and written as TSX + CSS module / Tailwind classes,
+// so what is checked is what is written. Pure and deterministic.
 import type { CssDecl } from '@lakar/render';
 import { camelProp, jsxAttr, jsxText, reactAttr, rule, type CodegenTarget } from './emit.js';
 import { NameAllocator } from './names.js';
@@ -9,15 +9,15 @@ import { declToTailwind, needsInlineStyle } from './tailwind.js';
 import type { CodeElement, CodeNode, CodegenWarning } from './tree.js';
 
 export type PropValue = string | boolean;
-/** Prop yang menentukan sebuah nilai; `values` = semua opsi (enum) atau `[true, false]`. */
+/** Prop that determines a value; `values` = all options (enum) or `[true, false]`. */
 export type Driver = { name: string; values: readonly PropValue[] };
-/** Nilai per kombinasi driver (kunci `comboKey`); tanpa driver = statis (kunci ''). */
+/** Value per driver combination (`comboKey` key); without drivers = static (key ''). */
 export type Varying<T> = { drivers: readonly Driver[]; table: ReadonlyMap<string, T> };
 
 export const comboKey = (values: readonly PropValue[]): string => values.map((v) => JSON.stringify(v)).join(',');
 export const fixed = <T>(v: T): Varying<T> => ({ drivers: [], table: new Map([['', v]]) });
 
-/** Semua kombinasi nilai driver (urutan driver, lalu urutan opsi). */
+/** All combinations of driver values (driver order, then option order). */
 export function combos(drivers: readonly Driver[]): PropValue[][] {
   let out: PropValue[][] = [[]];
   for (const d of drivers) out = out.flatMap((c) => d.values.map((v) => [...c, v]));
@@ -26,13 +26,13 @@ export function combos(drivers: readonly Driver[]): PropValue[][] {
 
 export function pick<T>(v: Varying<T>, props: Readonly<Record<string, PropValue>>): T {
   const key = comboKey(v.drivers.map((d) => props[d.name]!));
-  if (!v.table.has(key)) throw new Error(`codegen: nilai varian tidak ada untuk ${key}`);
+  if (!v.table.has(key)) throw new Error(`codegen: no variant value for ${key}`);
   return v.table.get(key)!;
 }
 
-/** Gaya satu elemen: deklarasi + `::after`. */
+/** Style of one element: declarations + `::after`. */
 export type Styled = { decls: CssDecl[]; after?: CssDecl[] | undefined };
-/** Deklarasi kelas pemakai (selisih akar); `important` bila keluarganya juga ditulis komponen. */
+/** User class declarations (root difference); `important` when the component also writes that family. */
 export type SiteDecl = [prop: string, value: string, important: boolean];
 
 export type JEl = {
@@ -45,9 +45,9 @@ export type JEl = {
   style: Varying<Styled>;
   children: JChild[];
   when?: Varying<boolean> | undefined;
-  /** Akar komponen: menggabung `className`/`style` pemanggil. */
+  /** Component root: merges the caller's `className`/`style`. */
   root?: boolean;
-  /** Frame slot (nama slot) di komponen. */
+  /** Slot frame (slot name) in the component. */
   slotFrame?: string | undefined;
   warnings?: CodegenWarning[] | undefined;
   /** See `CodeElement.motion`. */
@@ -60,10 +60,10 @@ export type JCond = { kind: 'cond'; when: Varying<boolean>; children: JChild[] }
 export type JUse = {
   kind: 'use';
   comp: JComponent;
-  /** Nama dasar kelas pemakai (nama layer instance). */
+  /** Base name of the user's class (instance layer name). */
   name: string;
   nodeId: string;
-  /** Props yang berbeda dari default (urutan definisi). */
+  /** Props that differ from the default (definition order). */
   props: [string, PropValue][];
   site: Varying<SiteDecl[]>;
   slots: [string, JChild[]][];
@@ -73,23 +73,23 @@ export type JChild = JEl | JText | JProp | JSlot | JCond | JUse;
 
 export type ExportedProp = { name: string; type: 'text' | 'boolean' | 'enum'; default: PropValue; options?: readonly string[] | undefined };
 
-/** Komponen React hasil satu master. */
+/** React component produced by one master. */
 export type JComponent = {
   name: string;
   masterId: string;
-  /** Nama master (header berkas). */
+  /** Master name (file header). */
   source: string;
   props: readonly ExportedProp[];
   slots: readonly string[];
   root: JEl;
-  /** Kehadiran akar (prop boolean `visible` pada akar master). */
+  /** Root presence (boolean `visible` prop on the master root). */
   rootWhen?: Varying<boolean> | undefined;
-  /** Peringatan tingkat komponen (prop tidak didukung). */
+  /** Component level warnings (unsupported props). */
   warnings: CodegenWarning[];
 };
 
 // ---------------------------------------------------------------------------
-// Keluarga shorthand dan kaskade kelas pemakai
+// Shorthand families and the user class cascade
 // ---------------------------------------------------------------------------
 
 const FAMILY_EXACT: Readonly<Record<string, string>> = {
@@ -107,7 +107,7 @@ const FAMILY_EXACT: Readonly<Record<string, string>> = {
 const FAMILY_PREFIXES = ['background', 'margin', 'padding', 'overflow', 'border-radius', 'border', 'grid-template', 'mask', 'font'] as const;
 
 /**
- * Keluarga shorthand properti: properti yang bisa saling menimpa lewat shorthand dianggap satu keluarga (`gap`,
+ * Property shorthand families: properties that can overwrite each other through a shorthand count as one family (`gap`,
  * `flex`, `flex-flow`, `background*`, `margin*`, `padding*`, `overflow*`, `border-radius*`, `border*`,
  * `grid-template*`, `mask*`, `font*`).
  */
@@ -129,16 +129,16 @@ function byFamily(decls: readonly CssDecl[]): Map<string, CssDecl[]> {
   return out;
 }
 
-/** Bentuk normal deklarasi: dikelompokkan per keluarga (urutan antar keluarga tidak bermakna, di dalam keluarga bermakna). */
+/** Normal form of declarations: grouped per family (order between families is meaningless, within a family it matters). */
 export function normDecls(decls: readonly CssDecl[] | undefined): string {
   if (!decls) return '';
   return JSON.stringify([...byFamily(decls).entries()].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)));
 }
 
 /**
- * Selisih deklarasi akar asli `actual` terhadap akar komponen `own`, per keluarga. Keluarga yang berbeda ditulis
- * utuh dari `actual`, didahului `unset` untuk properti `own` yang tidak ada di `actual`; `important` bila `own` juga
- * menulis keluarga itu.
+ * Difference of the actual root declarations `actual` against the component root `own`, per family. A differing family is written
+ * whole from `actual`, preceded by `unset` for `own` properties missing in `actual`; `important` when `own` also
+ * writes that family.
  */
 export function siteDiff(actual: readonly CssDecl[], own: readonly CssDecl[]): SiteDecl[] {
   const fa = byFamily(actual);
@@ -156,17 +156,17 @@ export function siteDiff(actual: readonly CssDecl[], own: readonly CssDecl[]): S
   return out;
 }
 
-/** Kaskade kelas pemakai di atas deklarasi akar komponen (keluarga yang ditulis pemakai menang utuh). */
+/** Cascade of the user class over the component root declarations (a family written by the user wins whole). */
 export function applySite(own: readonly CssDecl[], site: readonly SiteDecl[]): CssDecl[] {
   const fams = new Set(site.map(([p]) => family(p)));
   return [...own.filter(([p]) => !fams.has(family(p))), ...site.filter(([, v]) => v !== 'unset').map(([p, v]): CssDecl => [p, v])];
 }
 
 // ---------------------------------------------------------------------------
-// Evaluasi model → pohon flat
+// Evaluate the model → flat tree
 // ---------------------------------------------------------------------------
 
-/** Props lengkap: default komponen ditimpa `given`. */
+/** Full props: component defaults overridden by `given`. */
 export function fullProps(c: JComponent, given: Iterable<readonly [string, PropValue]>): Record<string, PropValue> {
   const out: Record<string, PropValue> = {};
   for (const p of c.props) out[p.name] = p.default;
@@ -176,14 +176,14 @@ export function fullProps(c: JComponent, given: Iterable<readonly [string, PropV
 
 type Env = { props: Readonly<Record<string, PropValue>>; slots: ReadonlyMap<string, CodeNode[]>; slotEls: Map<CodeElement, string> | undefined };
 
-/** Render komponen untuk props lengkap dan isi slot; `slotEls` (opsional) menerima frame slot komponen ini. */
+/** Renders a component for complete props and slot content; `slotEls` (optional) receives this component's slot frames. */
 export function evalComponent(c: JComponent, props: Readonly<Record<string, PropValue>>, slots: ReadonlyMap<string, CodeNode[]>, slotEls?: Map<CodeElement, string>): CodeElement | null {
   if (c.rootWhen && !pick(c.rootWhen, props)) return null;
   const out = evalNodes([c.root], { props, slots, slotEls });
   return (out[0] as CodeElement | undefined) ?? null;
 }
 
-/** Evaluasi anak-anak model menjadi pohon flat (props kosong untuk berkas utama). */
+/** Evaluates model children into a flat tree (empty props for the main file). */
 export function evalNodes(nodes: readonly JChild[], env: Env = { props: {}, slots: new Map(), slotEls: undefined }): CodeNode[] {
   const out: CodeNode[] = [];
   for (const n of nodes) {
@@ -226,7 +226,7 @@ export function evalNodes(nodes: readonly JChild[], env: Env = { props: {}, slot
 }
 
 // ---------------------------------------------------------------------------
-// Perbandingan pohon flat (abaikan nama kelas dan id node; id SVG dinormalkan)
+// Flat tree comparison (ignores class names and node ids; SVG ids normalized)
 // ---------------------------------------------------------------------------
 
 const normAttr = (v: string) => v.replace(/[A-Za-z0-9-]+-stroke\b/g, '#stroke');
@@ -238,8 +238,8 @@ const attrsEq = (a: readonly [string, string][], b: readonly [string, string][])
 };
 
 /**
- * `a` sama dengan `s`? `root` = deklarasi akar tidak dibandingkan. Frame slot `s` (di `slotEls`) hanya dibandingkan
- * dirinya; anak yang berbeda dicatat di `slotsOut` (frame slot asli per nama).
+ * Is `a` equal to `s`? `root` = root declarations are not compared. Slot frames of `s` (in `slotEls`) are only compared
+ * themselves; differing children are recorded in `slotsOut` (the real slot frame per name).
  */
 export function sameTree(a: CodeElement, s: CodeElement, root: boolean, slotEls?: ReadonlyMap<CodeElement, string>, slotsOut?: Map<string, CodeElement>): boolean {
   if (a.tag !== s.tag || a.motion !== s.motion || !!a.svgChild !== !!s.svgChild || !attrsEq(a.attrs, s.attrs) || normDecls(a.after) !== normDecls(s.after)) return false;
@@ -269,23 +269,23 @@ export function sameChildren(a: readonly CodeNode[], b: readonly CodeNode[]): bo
 }
 
 // ---------------------------------------------------------------------------
-// Penulisan TSX + modul CSS / kelas Tailwind
+// Writing TSX + CSS module / Tailwind classes
 // ---------------------------------------------------------------------------
 
 const isBoolDriver = (d: Driver) => d.values.every((v) => typeof v === 'boolean');
-/** Kunci objek literal untuk opsi enum; `__proto__` ditulis sebagai kunci terhitung (literal biasa mengganti prototipe). */
+/** Object literal key for an enum option; `__proto__` is written as a computed key (a plain literal replaces the prototype). */
 const propKey = (o: PropValue) => {
   const s = String(o);
   if (s === '__proto__') return '["__proto__"]';
   return /^[A-Za-z_$][\w$]*$/.test(s) ? s : JSON.stringify(s);
 };
 
-/** String literal JS; kelas Tailwind berisi `\` memakai `String.raw` supaya pemindai dan runtime melihat teks sama. */
+/** JS string literal; Tailwind classes containing `\` use `String.raw` so the scanner and the runtime see the same text. */
 export const jsStr = (s: string): string => (s.includes('\\') ? `String.raw\`${s}\`` : JSON.stringify(s));
 
 /**
- * Ekspresi pemilih nilai varian, bersarang per driver: ternary untuk boolean, lookup objek untuk enum (tanpa kunci
- * gabungan, jadi opsi berisi pemisah apa pun tidak bisa bentrok).
+ * Variant value selector expression, nested per driver: ternary for boolean, object lookup for enum (no combined
+ * key, so options containing any separator cannot collide).
  */
 export function lookupExpr<T>(v: Varying<T>, render: (t: T) => string): string {
   const ds = v.drivers;
@@ -302,7 +302,7 @@ export function lookupExpr<T>(v: Varying<T>, render: (t: T) => string): string {
   return level(0, []);
 }
 
-/** Ekspresi kondisi kehadiran. */
+/** Presence condition expression. */
 export function condExpr(v: Varying<boolean>): string {
   const ds = v.drivers;
   const present = combos(ds).filter((c) => v.table.get(comboKey(c)));
@@ -314,7 +314,7 @@ export function condExpr(v: Varying<boolean>): string {
 
 const wrapCond = (c: string) => (/ \|\| | \? /.test(c) ? `(${c})` : c);
 
-/** Nilai atribut: string polos (atribut JSX) atau ekspresi. */
+/** Attribute value: plain string (JSX attribute) or expression. */
 type AttrValue = { str: string } | { expr: string };
 
 const styleObj = (decls: readonly CssDecl[]) => `{ ${decls.map(([p, v]) => `${camelProp(p)}: ${JSON.stringify(v)}`).join(', ')} }`;
@@ -329,7 +329,7 @@ function twSite(site: readonly SiteDecl[]): { classes: string[]; style: CssDecl[
   return { classes, style };
 }
 
-/** Penulis satu berkas TSX (+ modul CSS). */
+/** Writer of one TSX file (+ CSS module). */
 class FileWriter {
   private readonly alloc = new NameAllocator();
   private readonly rules: string[] = [];
@@ -345,7 +345,7 @@ class FileWriter {
     return this.target === 'react-css';
   }
 
-  /** Kelas modul CSS untuk satu gaya (atau selisih pemakai); kosong → undefined. */
+  /** CSS module class for one style (or user difference); empty → undefined. */
   private cssClass(base: string, decls: readonly SiteDecl[], after: readonly CssDecl[] | undefined): string | undefined {
     if (!decls.length && !after) return undefined;
     const cls = this.alloc.take(base);
@@ -354,7 +354,7 @@ class FileWriter {
     return cls;
   }
 
-  /** Atribut className + style untuk gaya bervarian (elemen) atau selisih pemakai. */
+  /** className + style attributes for a variant style (element) or user difference. */
   private classAndStyle<T>(base: string, v: Varying<T>, toSite: (t: T) => { decls: SiteDecl[]; after?: CssDecl[] | undefined }): { cls?: AttrValue | undefined; style?: string | undefined } {
     const entries = [...v.table.values()];
     if (this.css) {
@@ -409,7 +409,7 @@ class FileWriter {
     if (!this.uses.includes(c)) this.uses.push(c);
   }
 
-  /** Atribut JSX dari nilai. */
+  /** JSX attribute from a value. */
   private attr(name: string, v: AttrValue): string {
     return 'str' in v ? jsxAttr(name, v.str) : `${name}={${v.expr}}`;
   }
@@ -418,9 +418,9 @@ class FileWriter {
     const { cls, style } = this.elStyle(n);
     const props: string[] = [];
     if (n.root) {
-      // Kelas akar + kelas pemanggil dalam satu template (String.raw bila kelas Tailwind memuat `\`). Kelas statis
-      // terakhir harus diikuti spasi: pemindai kandidat Tailwind tidak mengenali kelas yang menempel ke `${`
-      // (`w-[fit-content]${…}` tidak ikut dikompilasi; ditemukan uji paritas spec kode-4).
+      // Root class + caller class in one template (String.raw when Tailwind classes contain `\`). The last static class
+      // must be followed by a space: the Tailwind candidate scanner does not see a class glued to `${`
+      // (`w-[fit-content]${…}` is not compiled; found by the spec kode-4 parity test).
       const extra = "${className ? ` ${className}` : ''}";
       if (cls === undefined) props.push('className={className}');
       else if ('str' in cls) props.push(`className={${cls.str.includes('\\') ? 'String.raw' : ''}\`${cls.str} \${className ?? ''}\`.trimEnd()}`);
@@ -432,7 +432,7 @@ class FileWriter {
     return props;
   }
 
-  /** Blok berisi satu atau beberapa anak (fragment bila ≠ 1 elemen tanpa syarat). */
+  /** Block with one or more children (fragment when ≠ 1 unconditional element). */
   private block(children: readonly JChild[], d: number) {
     const single = children.length === 1 && (children[0]!.kind === 'el' || children[0]!.kind === 'use') && !(children[0] as JEl | JUse).when;
     if (single) this.node(children[0]!, d);
@@ -508,7 +508,7 @@ class FileWriter {
   }
 }
 
-/** Nama prop yang dipakai ekspresi di pohon (driver, `{prop}`, slot). */
+/** Prop names used by expressions in the tree (drivers, `{prop}`, slots). */
 function usedNames(nodes: readonly JChild[], out = new Set<string>()): Set<string> {
   const drivers = (v: Varying<unknown> | undefined) => v?.drivers.forEach((d) => out.add(d.name));
   for (const n of nodes) {
@@ -551,7 +551,7 @@ export const NO_HOOK: MotionHook = { directive: '', imports: '', call: '' };
 export type WrittenFile = { tsx: string; css?: string | undefined; uses: JComponent[] };
 
 /**
- * Tulis berkas utama: `export function <name>()` dengan akar `root`. `componentDir` = prefiks impor komponen
+ * Writes the main file: `export function <name>()` with root `root`. `componentDir` = component import prefix
  * (`./components/`).
  */
 export function writeMain(name: string, root: JChild, target: CodegenTarget, header: string, componentDir: string, hook: MotionHook = NO_HOOK): WrittenFile {
@@ -564,8 +564,8 @@ export function writeMain(name: string, root: JChild, target: CodegenTarget, hea
 const tsType = (p: ExportedProp) => (p.type === 'text' ? 'string' : p.type === 'boolean' ? 'boolean' : p.options!.map((o) => JSON.stringify(o)).join(' | '));
 
 /**
- * Tulis berkas komponen. `componentDir` = prefiks impor komponen lain dari berkas ini. `typescript: false` (story 5,
- * opsi dialog "TypeScript") = JavaScript: tanpa `import type`, blok `export type <X>Props`, dan anotasi parameter.
+ * Writes a component file. `componentDir` = import prefix of other components from this file. `typescript: false` (story 5,
+ * the "TypeScript" dialog option) = JavaScript: no `import type`, `export type <X>Props` block, or parameter annotations.
  */
 export function writeComponent(c: JComponent, target: CodegenTarget, header: string, componentDir: string, typescript = true, hook: MotionHook = NO_HOOK): WrittenFile {
   const w = new FileWriter(target, c.name);
@@ -588,7 +588,7 @@ export function writeComponent(c: JComponent, target: CodegenTarget, header: str
   return { tsx, css: w.css ? w.cssText() : undefined, uses: w.uses };
 }
 
-/** Elemen flat → model statis (anak elemen lewat `child`, teks apa adanya). */
+/** Flat element → static model (child elements through `child`, text as is). */
 export function staticEl(e: CodeElement, child: (c: CodeElement) => JChild = (c) => staticEl(c)): JEl {
   const j: JEl = {
     kind: 'el',

@@ -1,16 +1,16 @@
-// Pohon HTML (parse5) → teks JSX (spec-prototype-tsx-export). Atribut memakai nama React, spasi yang terlihat di
-// halaman dipertahankan, dan yang tidak punya padanan JSX dicatat lewat `JsxContext`. Murni.
+// HTML tree (parse5) → JSX text (spec-prototype-tsx-export). Attributes use React names, spaces visible in the
+// page are kept, and what has no JSX equivalent is recorded through `JsxContext`. Pure.
 import type { DefaultTreeAdapterTypes as P5 } from 'parse5';
 import { serialize } from 'parse5';
 import { parseStyle, renameKeyframes } from './css.js';
 
 export type JsxContext = {
   keyframes: ReadonlyMap<string, string>;
-  /** Elemen mungkin ditampilkan sebaris oleh CSS (spasi di sekitarnya terlihat). */
+  /** The element may be shown inline by CSS (the surrounding spaces are visible). */
   inline: Matcher;
-  /** Elemen mungkin memakai `white-space: pre*` (baris baru terlihat). */
+  /** The element may use `white-space: pre*` (newlines are visible). */
   pre: Matcher;
-  /** Daftarkan handler sebaris; mengembalikan penanda `data-on`, atau undefined bila dibuang. */
+  /** Registers an inline handler; returns the `data-on` marker, or undefined when dropped. */
   handler: (type: string, code: string) => string | undefined;
   warn: (code: string, message: string) => void;
   usesStyleCast: () => void;
@@ -23,10 +23,10 @@ const INLINE = new Set('a abbr b bdi bdo cite code data del dfn em i ins kbd lab
 const BLOCK = new Set(
   'address article aside blockquote body dd details dialog div dl dt fieldset figcaption figure footer form h1 h2 h3 h4 h5 h6 header hr li main nav ol p pre section summary table tbody td tfoot th thead tr ul style script template'.split(' '),
 );
-/** Induk yang tidak boleh punya teks spasi. */
+/** Parents that must not have space text. */
 const NO_TEXT = new Set('table thead tbody tfoot tr colgroup select optgroup datalist picture video audio ul ol dl svg g defs'.split(' '));
 
-/** Nama React yang berbeda dari nama HTML. */
+/** React names that differ from the HTML names. */
 const RENAMED: Record<string, string> = Object.fromEntries(
   (
     'className=class htmlFor=for acceptCharset=accept-charset httpEquiv=http-equiv tabIndex readOnly maxLength minLength colSpan rowSpan cellPadding cellSpacing autoComplete autoFocus autoPlay autoCapitalize autoCorrect playsInline srcSet srcLang srcDoc crossOrigin referrerPolicy fetchPriority dateTime encType formAction formMethod formNoValidate formTarget noValidate inputMode enterKeyHint contentEditable spellCheck useMap isMap allowFullScreen frameBorder hrefLang noModule controlsList disablePictureInPicture popoverTarget popoverTargetAction accessKey itemProp itemScope itemType itemID itemRef'
@@ -43,15 +43,15 @@ const SAME = new Set(
 const BOOLEAN = new Set('disabled required checked selected multiple hidden readOnly autoFocus autoPlay playsInline controls loop muted open reversed formNoValidate noValidate allowFullScreen default itemScope inert async defer isMap disablePictureInPicture'.split(' '));
 const NUMBER = new Set('tabIndex maxLength minLength colSpan rowSpan rows cols size span start'.split(' '));
 
-/** Literal string JS bergaya sumber. */
+/** JS string literal in source style. */
 export const str = (s: string): string => `'${s.replace(/\\/g, '\\\\').replace(/'/g, "\\'").replace(/\n/g, '\\n').replace(/\r/g, '\\r').replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029')}'`;
-/** Isi template literal. */
+/** Template literal content. */
 export const template = (s: string): string => `\`${s.replace(/\\/g, '\\\\').replace(/`/g, '\\`').replace(/\$\{/g, '\\${')}\``;
 
 const key = (k: string) => (/^[A-Za-z_$][\w$]*$/.test(k) ? k : str(k));
 const camel = (s: string) => s.replace(/-([a-z0-9])/g, (_, c: string) => c.toUpperCase());
 
-/** Atribut `style` → objek gaya React. */
+/** `style` attribute → React style object. */
 export function styleObject(style: string, ctx: Pick<JsxContext, 'keyframes' | 'warn' | 'usesStyleCast'>): string | undefined {
   const out = new Map<string, string>();
   for (const [prop, raw] of parseStyle(style)) {
@@ -69,7 +69,7 @@ export function styleObject(style: string, ctx: Pick<JsxContext, 'keyframes' | '
   return `{ ${[...out].map(([k, v]) => `${key(k)}: ${str(v)}`).join(', ')} }${custom ? ' as CSSProperties' : ''}`;
 }
 
-/** Nilai atribut JSX; yang memuat karakter khusus menjadi ekspresi string. */
+/** JSX attribute value; one with special characters becomes a string expression. */
 export const attrValue = (v: string) => (/["&\\\n\r{}<>]/.test(v) ? `{${str(v)}}` : `"${v}"`);
 
 export const attrOf = (el: P5.Element, name: string): string | undefined => el.attrs.find((a) => a.name === name && !a.prefix)?.value;
@@ -78,7 +78,7 @@ export const isElement = (n: P5.Node): n is P5.Element => 'tagName' in n;
 const isText = (n: P5.Node): n is P5.TextNode => n.nodeName === '#text';
 export const textOf = (el: P5.Element): string => el.childNodes.filter(isText).map((t) => t.value).join('');
 
-/** Atribut elemen → daftar atribut JSX. */
+/** Element attributes → JSX attribute list. */
 export function attributes(el: P5.Element, ctx: JsxContext): string[] {
   const svg = el.namespaceURI === SVG;
   const custom = !svg && el.tagName.includes('-');
@@ -114,7 +114,7 @@ export function attributes(el: P5.Element, ctx: JsxContext): string[] {
       else spread.push([name, value]);
       continue;
     }
-    // Nilai awal yang boleh diubah pengguna: React menyebutnya `default*`.
+    // Initial value the user may change: React calls it `default*`.
     if (el.tagName === 'input' && name === 'checked') {
       out.push('defaultChecked');
       continue;
@@ -130,7 +130,7 @@ export function attributes(el: P5.Element, ctx: JsxContext): string[] {
     } else if (react && BOOLEAN.has(react)) out.push(react);
     else if (react && NUMBER.has(react) && /^-?\d+$/.test(value)) out.push(`${react}={${value}}`);
     else if (react) out.push(`${react}=${attrValue(value)}`);
-    // Direktif Alpine singkat (`@click`, `:class`) tidak sah di JSX; bentuk panjangnya sah lewat spread.
+    // Short Alpine directives (`@click`, `:class`) are invalid in JSX; the long form is valid through spread.
     else spread.push([name.replace(/^@/, 'x-on:').replace(/^:/, 'x-bind:'), value]);
   }
   if (el.tagName === 'select') {
@@ -152,7 +152,7 @@ const jsxText = (s: string) =>
     .replace(/[{}]/g, (c) => `{'${c}'}`)
     .replace(/\u00a0/g, '&nbsp;');
 
-/** Anak yang dicetak; `space` = satu spasi terlihat. */
+/** Printed children; `space` = one visible space. */
 type Piece = { kind: 'space' } | { kind: 'text'; text: string } | { kind: 'block'; lines: string[]; inline: boolean };
 
 function pieces(parent: P5.Element, ctx: JsxContext, pre: boolean): Piece[] {
@@ -198,7 +198,7 @@ function pieces(parent: P5.Element, ctx: JsxContext, pre: boolean): Piece[] {
 
 const WIDTH = 110;
 
-/** Elemen → baris JSX tanpa indentasi luar. Kosong = tidak dicetak (skrip, gaya, metadata; ditangani pemanggil). */
+/** Element → JSX lines without outer indentation. Empty = not printed (script, style, metadata; handled by the caller). */
 export function element(el: P5.Element, ctx: JsxContext, parentPre = false): string[] {
   const tag = el.tagName;
   if (tag === 'script' && (el as { lakarData?: boolean }).lakarData !== true) return [];
@@ -218,7 +218,7 @@ export function element(el: P5.Element, ctx: JsxContext, parentPre = false): str
   return wrap(open('>'), kids, `</${tag}>`);
 }
 
-/** Cetak anak di antara tag; spasi yang terlihat menjadi `{' '}` supaya tidak dihapus JSX. */
+/** Prints children between tags; visible spaces become `{' '}` so JSX does not drop them. */
 export function wrap(open: string[], kids: readonly Piece[], close: string): string[] {
   if (!kids.length) return [...open.slice(0, -1), open.at(-1)! + close];
   const single = kids.every((k) => k.kind !== 'block' || (k.inline && k.lines.length === 1));
@@ -238,5 +238,5 @@ export function wrap(open: string[], kids: readonly Piece[], close: string): str
   return [...open, ...body.map((l) => `  ${l}`), close];
 }
 
-/** Isi `<body>` sebagai anak elemen akar. */
+/** `<body>` content as children of the root element. */
 export const bodyPieces = (body: P5.Element, ctx: JsxContext): Piece[] => pieces(body, ctx, false);

@@ -1,7 +1,7 @@
-// Tes spec-paste-id-uniqueness: `remapIdsDeep` (satu pintu salinan subtree) dan op `duplicate` yang memakainya —
-// ID baru di semua level termasuk isi slot, ref internal dipetakan, master instance tidak berubah, varian yang
-// kombinasinya sudah dipakai dilepas, dan instance tanpa master dilaporkan. Setiap kasus menegaskan nol ID ganda
-// di seluruh dokumen (termasuk isi slot).
+// spec-paste-id-uniqueness tests: `remapIdsDeep` (the single subtree copy entry point) and the `duplicate` op that uses it —
+// new IDs at every level including slot content, internal refs remapped, instance masters unchanged, variants whose
+// combination is already used are detached, and instances without a master are reported. Every case asserts zero
+// duplicate IDs in the whole document (slot content included).
 import { describe, expect, it } from 'vitest';
 import { componentIssues, type AnyNode, type LakarDocument } from '@lakar/schema';
 import { IdAllocator, applyOps, beginTransaction, createDocument, remapIdsDeep, transact } from './index.js';
@@ -14,7 +14,7 @@ const boardIn = (name = 'Home', x = 0) => ({ type: 'board', name, x, y: 0, width
 
 type Raw = Record<string, any>;
 
-/** Semua ID tersimpan dokumen (halaman, board, anak, isi slot) — pre-order, duplikat ikut. */
+/** Every stored ID of the document (pages, boards, children, slot content) — pre-order, duplicates included. */
 function storedIds(doc: LakarDocument): string[] {
   const out: string[] = [];
   const walk = (n: Raw) => {
@@ -28,7 +28,7 @@ function storedIds(doc: LakarDocument): string[] {
   }
   return out;
 }
-/** Invarian: nol ID ganda di seluruh dokumen + tanpa masalah struktural komponen. */
+/** Invariant: zero duplicate IDs in the document + no structural component issues. */
 function expectUnique(doc: LakarDocument) {
   const ids = storedIds(doc);
   expect(ids.filter((id, i) => ids.indexOf(id) !== i)).toEqual([]);
@@ -55,8 +55,8 @@ function stored(doc: LakarDocument, id: string): Raw | undefined {
 }
 
 /**
- * Board Home: master Kartu (M) > [Judul (T), Body (B, slot body) > Isi (S0)], prop title → T.content; instance I1
- * dengan isi slot body = [Wrap (W) > Teks slot (SC)] dan override Judul; board Detail dengan tombol navigate ke Home.
+ * Board Home: master Card (M) > [Title (T), Body (B, slot body) > Content (S0)], prop title → T.content; instance I1
+ * with body slot content = [Wrap (W) > Slot text (SC)] and a Title override; board Detail with a button that navigates to Home.
  */
 function fixture() {
   const tx = beginTransaction(createDocument(seeded(1)), { sessionId: 's', random: seeded(2) });
@@ -64,15 +64,15 @@ function fixture() {
   const m = tx.add(home, { type: 'frame', name: 'Kartu', layout: 'column', gap: 8 });
   const t = tx.add(m, { type: 'text', name: 'Judul', content: 'Halo', size: 16 });
   const b = tx.add(m, { type: 'frame', name: 'Body', layout: 'column' });
-  const s0 = tx.add(b, { type: 'text', name: 'Isi', content: 'Default', size: 14 });
+  const s0 = tx.add(b, { type: 'text', name: 'Content', content: 'Default', size: 14 });
   tx.setComponent(m, { props: [{ name: 'title', type: 'text', default: 'Halo', binds: [{ nodeId: t, prop: 'content' }] }], slots: [{ name: 'body', nodeId: b }] });
   const i1 = tx.add(home, { type: 'instance', name: 'Kartu A', componentId: m });
   const w = tx.add(`${i1}/${b}`, { type: 'frame', name: 'Wrap', layout: 'column' });
-  const sc = tx.add(w, { type: 'text', name: 'Teks slot', content: 'Isi A', size: 12 });
+  const sc = tx.add(w, { type: 'text', name: 'Slot text', content: 'Content A', size: 12 });
   tx.update(`${i1}/${t}`, { content: 'Judul A' });
   const detail = tx.add(null, boardIn('Detail', 500));
-  const btn = tx.add(detail, { type: 'frame', name: 'Tombol', layout: 'none', width: 80, height: 40, x: 10, y: 10, position: 'absolute', interactions: [{ id: 'Nav00001', trigger: 'tap', action: { kind: 'navigate', boardId: home } }] });
-  const self = tx.add(detail, { type: 'frame', name: 'Ke diri', layout: 'none', width: 80, height: 40, x: 10, y: 60, position: 'absolute', interactions: [{ id: 'Nav00002', trigger: 'tap', action: { kind: 'navigate', boardId: detail } }] });
+  const btn = tx.add(detail, { type: 'frame', name: 'Button', layout: 'none', width: 80, height: 40, x: 10, y: 10, position: 'absolute', interactions: [{ id: 'Nav00001', trigger: 'tap', action: { kind: 'navigate', boardId: home } }] });
+  const self = tx.add(detail, { type: 'frame', name: 'To self', layout: 'none', width: 80, height: 40, x: 10, y: 60, position: 'absolute', interactions: [{ id: 'Nav00002', trigger: 'tap', action: { kind: 'navigate', boardId: detail } }] });
   const doc = tx.commit('fixture').doc;
   expectUnique(doc);
   return { doc, home, m, t, b, s0, i1, w, sc, detail, btn, self };
@@ -81,7 +81,7 @@ function fixture() {
 const run = (doc: LakarDocument, ops: unknown) => transact(doc, { sessionId: 'viewer', description: 'ops' }, (tx) => applyOps(tx, ops));
 
 describe('remapIdsDeep', () => {
-  it('ID baru di semua level termasuk isi slot; input tidak dimutasi; peta lengkap', () => {
+  it('new IDs at every level including slot content; input not mutated; complete map', () => {
     const f = fixture();
     const src = stored(f.doc, f.i1) as AnyNode;
     const before = structuredClone(src);
@@ -95,13 +95,13 @@ describe('remapIdsDeep', () => {
     expect(r.fresh).toEqual([...r.map.values()]);
     const taken = new Set(storedIds(f.doc));
     for (const id of r.fresh) expect(taken.has(id)).toBe(false);
-    // Instance baru tetap menunjuk master lama beserta kunci override-nya.
+    // The new instance still points at the old master, with its override keys.
     expect(copy.componentId).toBe(f.m);
     expect(Object.keys(copy.overrides)).toEqual([f.t]);
     expect(r.missing).toEqual([]);
   });
 
-  it('master: bind/slot menunjuk node salinan', () => {
+  it('master: bind/slot point at the copied nodes', () => {
     const f = fixture();
     const r = remapIdsDeep(stored(f.doc, f.m) as AnyNode, IdAllocator.forDocument(f.doc));
     const c = (r.node as Raw).component;
@@ -109,7 +109,7 @@ describe('remapIdsDeep', () => {
     expect(c.slots[0].nodeId).toBe(r.map.get(f.b));
   });
 
-  it('navigate ke board yang ikut tersalin dipetakan; ke board lain dibiarkan', () => {
+  it('navigate to a board that is copied too is remapped; to other boards left alone', () => {
     const f = fixture();
     const r = remapIdsDeep(stored(f.doc, f.detail) as AnyNode, IdAllocator.forDocument(f.doc), { doc: f.doc });
     const kids = (r.node as Raw).children as Raw[];
@@ -117,7 +117,7 @@ describe('remapIdsDeep', () => {
     expect(kids[1]!.interactions[0].action.boardId).toBe(r.node.id);
   });
 
-  it('dokumen tujuan tanpa master: instance+master tersalin bersama → instance menunjuk master salinan (override ikut)', () => {
+  it('target document without the master: instance+master copied together → the instance points at the copied master (overrides follow)', () => {
     const f = fixture();
     const home = stored(f.doc, f.home) as AnyNode;
     const other = createDocument(seeded(9));
@@ -126,12 +126,12 @@ describe('remapIdsDeep', () => {
     expect(inst.componentId).toBe(r.map.get(f.m));
     expect(Object.keys(inst.overrides)).toEqual([r.map.get(f.t)]);
     expect(r.missing).toEqual([]);
-    // Instance saja (tanpa master) ke dokumen lain → dilaporkan.
+    // Only the instance (no master) into another document → reported.
     const lone = remapIdsDeep(stored(f.doc, f.i1) as AnyNode, IdAllocator.forDocument(other), { doc: other });
     expect(lone.missing).toEqual([{ id: lone.node.id, name: 'Kartu A', componentId: f.m }]);
   });
 
-  it('varian: kombinasi yang sudah dipakai di tujuan → variantOf salinan dilepas; belum dipakai → dipertahankan', async () => {
+  it('variant: a combination already used in the target → the variantOf of the copy is dropped; unused → kept', async () => {
     const f = fixture();
     const v = await run(f.doc, [
       { op: 'setComponent', id: f.m, component: { props: [{ name: 'size', type: 'enum', options: ['sm', 'lg'], default: 'sm', binds: [] }], slots: [] } },
@@ -146,8 +146,8 @@ describe('remapIdsDeep', () => {
   });
 });
 
-describe('duplicate memakai remapIdsDeep', () => {
-  it('instance berisi slot bersarang: nol ID ganda, master tetap, dua kali duplicate → ID berbeda', async () => {
+describe('duplicate uses remapIdsDeep', () => {
+  it('instance with nested slot content: zero duplicate IDs, master unchanged, two duplicates → different IDs', async () => {
     const f = fixture();
     const d = await run(f.doc, [
       { op: 'duplicate', id: f.i1, ref: 'a' },
@@ -163,11 +163,11 @@ describe('duplicate memakai remapIdsDeep', () => {
     }
     expect(a.slots.body[0].id).not.toBe(b.slots.body[0].id);
     expect(b.name).toBe('Kartu A2');
-    // created mencakup isi slot salinan.
+    // created includes the copied slot content.
     expect(d.created.map((c) => c.id)).toEqual(expect.arrayContaining([a.slots.body[0].id, a.slots.body[0].children[0].id]));
   });
 
-  it('board berisi master + instance + navigate-ke-diri: nol ID ganda, navigate menunjuk salinan', async () => {
+  it('board with master + instance + navigate-to-self: zero duplicate IDs, navigate points at the copy', async () => {
     const f = fixture();
     const d = await run(f.doc, [
       { op: 'duplicate', id: f.home, patch: { x: 1000 }, ref: 'h' },
@@ -180,11 +180,11 @@ describe('duplicate memakai remapIdsDeep', () => {
     const h = stored(d.doc, d.value.refs.h!)!;
     const m2 = h.children.find((c: Raw) => c.component);
     expect(m2.component.props[0].binds[0].nodeId).toBe(m2.children[0].id);
-    // Instance di board salinan tetap menunjuk master lama (bukan master salinan).
+    // The instance on the copied board still points at the old master (not the copied one).
     expect(h.children.find((c: Raw) => c.type === 'instance').componentId).toBe(f.m);
   });
 
-  it('master varian: duplicate tidak lagi ditolak "kombinasi varian harus unik" (salinan keluar dari set)', async () => {
+  it('variant master: duplicate is no longer refused with "variant combinations must be unique" (the copy leaves the set)', async () => {
     const f = fixture();
     const v = await run(f.doc, [
       { op: 'setComponent', id: f.m, component: { props: [{ name: 'size', type: 'enum', options: ['sm', 'lg'], default: 'sm', binds: [] }], slots: [] } },
@@ -193,12 +193,12 @@ describe('duplicate memakai remapIdsDeep', () => {
     const d = await run(v.doc, [{ op: 'duplicate', id: f.m, ref: 'c' }]);
     expectUnique(d.doc);
     expect(stored(d.doc, d.value.refs.c!)!.variantOf).toBeUndefined();
-    // Patch yang membawa variantOf baru (mis. "tambah varian") tetap berlaku.
+    // A patch that brings a new variantOf (e.g. "add variant") still applies.
     const e = await run(v.doc, [{ op: 'duplicate', id: f.m, patch: { variantOf: { set: 'Kartu', props: { size: 'lg' } } }, ref: 'c' }]);
     expect(stored(e.doc, e.value.refs.c!)!.variantOf).toEqual({ set: 'Kartu', props: { size: 'lg' } });
   });
 
-  it('undo duplicate memulihkan dokumen persis', async () => {
+  it('undo of duplicate restores the document exactly', async () => {
     const f = fixture();
     const d = await run(f.doc, [{ op: 'duplicate', id: f.i1 }]);
     const u = await run(d.doc, d.inverse);

@@ -1,5 +1,5 @@
-// Emisi media query breakpoint (v19, spec-breakpoints). Lingkup v1 sengaja jujur: target react-css tanpa
-// komponen mendapat media query penuh untuk deklarasi kelas; target lain mendapat peringatan parsial.
+// Breakpoint media query output (v19, spec-breakpoints). The v1 scope is honest on purpose: the react-css target without
+// components gets full media queries for class declarations; other targets get a partial warning.
 import type { CssDecl } from '@lakar/render';
 import { breakpointBoards, type ExpandedChildNode, type LakarDocument } from '@lakar/schema';
 import { buildTree, mergeDecls, type CodeElement, type CodegenWarning, type CodeTree } from './tree.js';
@@ -8,8 +8,8 @@ import { rule } from './emit.js';
 const declMap = (decls: readonly CssDecl[]) => new Map(mergeDecls(decls));
 
 /**
- * Beda nilai akhir per properti CSS. Properti yang hilang di breakpoint ditulis `revert`: bukan replikasi
- * sempurna untuk warisan non-bawaan, tetapi perilaku paling setia yang tersedia pada CSS murni.
+ * Difference of the final value per CSS property. A property missing at the breakpoint is written `revert`: not a perfect
+ * replica for non-initial inheritance, but the most faithful behavior pure CSS offers.
  * A new `background` shorthand resets its longhands, so those are written again after it.
  */
 export function declDiff(base: readonly CssDecl[], variant: readonly CssDecl[]): CssDecl[] {
@@ -44,12 +44,12 @@ function indexNodes(nodes: readonly ExpandedChildNode[], stripPrefix?: string): 
   return out;
 }
 
-/** Breakpoint board untuk base `baseId`, bila ada (dipakai untuk peringatan target yang belum penuh). */
+/** Breakpoint boards for base `baseId`, if any (used to warn for targets that are not complete). */
 export function hasResponsiveBreakpoints(doc: LakarDocument, baseId: string): boolean {
   return breakpointBoards(doc, baseId).length > 0;
 }
 
-/** Peringatan target yang belum mengimplementasikan media query (deduplikasi dilakukan caller). */
+/** Warning for targets that do not implement media queries yet (the caller deduplicates). */
 export function breakpointUnsupportedWarning(baseId: string, detail: string): CodegenWarning {
   return {
     code: 'breakpoint-partial',
@@ -59,9 +59,9 @@ export function breakpointUnsupportedWarning(baseId: string, detail: string): Co
 }
 
 /**
- * CSS media query untuk base board `tree` pada target react-css inline. `classNames` harus hasil
- * `assignClassNames(tree.root)`. Cascade ditulis wider → narrower sehingga aturan narrower yang muncul
- * belakangan menang untuk width yang memenuhi keduanya, persis semantik max-width.
+ * Media query CSS for base board `tree` on the inline react-css target. `classNames` must be the result of
+ * `assignClassNames(tree.root)`. The cascade is written wider → narrower so the narrower rule that comes
+ * later wins for widths matching both, exactly the max-width semantics.
  */
 export function breakpointMediaCss(doc: LakarDocument, tree: CodeTree, classNames: Map<CodeElement, string>, warnings: CodegenWarning[]): string {
   if (tree.node.type !== 'board' || tree.node.breakpoint) return '';
@@ -78,7 +78,7 @@ export function breakpointMediaCss(doc: LakarDocument, tree: CodeTree, className
     const bpNodes = indexNodes(bpTree.board.children, bp.id);
     const rules: string[] = [];
     let unsupported = false;
-    // Root board ikut dibandingkan: width/height root adalah perbedaan utama breakpoint, bukan override map.
+    // The root board is compared too: root width/height are the main breakpoint difference, not in the override map.
     const rootCls = classNames.get(tree.root);
     if (rootCls) {
       const rootDiff = declDiff(tree.root.decls, bpTree.root.decls);

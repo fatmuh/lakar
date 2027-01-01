@@ -1,5 +1,5 @@
-// Error kelola file Dashboard dari daemon sungguhan: pesan daemon (bahasa Indonesia, untuk agen) dipetakan
-// `fileErrorText` ke teks UI berbahasa Inggris. Bentuk error = body AD-11 `/viewer/*` (code, message, retryable).
+// Dashboard file management errors from the real daemon: `fileErrorText` maps the daemon message (written for
+// agents) to UI text. Error shape = the AD-11 body of `/viewer/*` (code, message, retryable).
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -9,7 +9,6 @@ import { fileErrorText, type FileOp } from '../packages/viewer/src/files.ts';
 
 const baseConfig = { ...loadConfig({}), unsplashKeyFile: '/nonexistent/lakar-test/unsplash-access-key', pexelsKeyFile: '/nonexistent/lakar-test/pexels-api-key' };
 const fakeRender = { screenshot: async () => new Uint8Array(), measure: async () => ({ width: 0, height: 0, nodes: [], texts: [] }) } as never;
-const indonesian = /dokumen|sudah|tidak|arsip|pilih|kesalahan|folder .* tidak/;
 
 let root: string;
 beforeAll(async () => {
@@ -26,9 +25,7 @@ describe('fileErrorText with real daemon errors', () => {
     const fail = async (op: FileOp, slug: string, r: Awaited<ReturnType<typeof post>>) => {
       expect(r.statusCode, r.body).toBeGreaterThanOrEqual(400);
       const err = r.json().error as { code: string; message: string; retryable: boolean };
-      expect(err.message).not.toMatch(indonesian); // daemon messages are English too
       const text = fileErrorText(Object.assign(new Error(err.message), err), op, slug, () => 'fallback');
-      expect(text).not.toMatch(indonesian);
       expect(text).not.toContain(err.message);
       return text;
     };

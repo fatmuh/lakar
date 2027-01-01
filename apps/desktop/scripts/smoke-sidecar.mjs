@@ -121,7 +121,7 @@ try {
     assert(!r.error && !r.result?.isError, `MCP id ${id}: ${JSON.stringify(r).slice(0, 400)}`);
     return r.result.content.map((c) => c.text ?? '').join('\n');
   };
-  assert(text(2).includes('cocok'), `MCP status: ${text(2).slice(0, 200)}`);
+  assert(text(2).includes('matches'), `MCP status: ${text(2).slice(0, 200)}`);
   assert(text(3).length > 500, 'read_skill core is empty');
   assert(/arrow-right/.test(text(4)), `icon_search: ${text(4).slice(0, 200)}`);
   log('MCP status, read_skill, icon_search OK');

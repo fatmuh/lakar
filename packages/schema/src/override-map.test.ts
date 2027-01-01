@@ -18,8 +18,8 @@ const text = (id: string, name: string): ChildNode => ({ type: 'text', id, name,
 const inst = (id: string, name: string, componentId: string): InstanceNode => ({ type: 'instance', id, name, x: 0, y: 0, componentId }) as unknown as InstanceNode;
 const resolver = (masters: Record<string, ChildNode>) => (i: InstanceNode) => masters[`${i.id}:${i.componentId}`] ?? masters[i.componentId];
 
-describe('aljabar override pipih internal', () => {
-  it('flatten/group round-trip; null adalah nilai penghapus yang berbeda dari properti absen', () => {
+describe('internal flat override algebra', () => {
+  it('flatten/group round-trip; null is a removing value, different from an absent property', () => {
     const nested = { Tttttt01: { content: 'A', color: null }, Ffffff01: { fills: [{ type: 'solid', color: '#fff' }] } };
     const flat = flattenOverrides(nested);
     expect(flat.get('Tttttt01|color')).toBeNull();
@@ -27,7 +27,7 @@ describe('aljabar override pipih internal', () => {
     expect(groupOverrides(flat)).toEqual(nested);
   });
 
-  it('merge terjadi per properti, bukan mengganti seluruh entri layer', () => {
+  it('merge happens per property, not by replacing the whole layer entry', () => {
     const merged = mergeOverrideMaps(
       { Tttttt01: { content: 'A', size: 12, color: '#111111' } },
       { Tttttt01: { size: null }, Tttttt02: { content: 'B' } },
@@ -37,7 +37,7 @@ describe('aljabar override pipih internal', () => {
 });
 
 describe('name-path master', () => {
-  it('root adalah <root>; nama sibling duplikat disuffix #2/#3 sesuai urutan; nested instance tetap daun', () => {
+  it('the root is <root>; duplicate sibling names get suffix #2/#3 in order; a nested instance stays a leaf', () => {
     const inner = frame('Mmmmmmm2', 'Inner', [text('Xxxxxxx1', 'Inner child')]);
     const j = inst('Jjjjjjj1', 'Slot', 'Ccccccc1');
     const root = frame('Mmmmmmm1', 'Root', [text('Aaaaaaa1', 'Item'), text('Aaaaaaa2', 'Item'), text('Aaaaaaa3', 'Item'), frame('Ffffff01', 'Group', [j, text('Uuuuuuu1', 'Leaf')])]);
@@ -52,7 +52,7 @@ describe('name-path master', () => {
 });
 
 describe('carry override by name-path', () => {
-  it('root alias, layer langsung, dan isi nested instance diterjemahkan; undo drop tetap urusan invers map utuh', () => {
+  it('root alias, direct layers and nested instance content are translated; undoing a drop is still the job of the whole inverse map', () => {
     const inner = frame('Ccccccc1', 'Inner', [text('Xxxxxxx1', 'Label')]);
     const source = frame('Sssssss1', 'Root', [text('Aaaaaaa1', 'Title'), frame('Ffffff01', 'Row', [text('Bbbbbbb1', 'Label'), inst('Jjjjjjj1', 'Part', 'Ccccccc1')])]);
     const target = frame('Tttttt01', 'Root', [text('Aaaaaaa2', 'Title'), frame('Ffffff02', 'Row', [text('Bbbbbbb2', 'Label'), inst('Jjjjjjj2', 'Part', 'Ccccccc1')])]);
@@ -66,7 +66,7 @@ describe('carry override by name-path', () => {
         Sssssss1: { radius: 8 },
         Aaaaaaa1: { content: 'X' },
         Bbbbbbb1: { color: '#FF0000' },
-        'Jjjjjjj1/Xxxxxxx1': { content: 'Dalam' },
+        'Jjjjjjj1/Xxxxxxx1': { content: 'Inner' },
       },
       resolveInstance: resolver({ Ccccccc1: inner }),
     });
@@ -74,13 +74,13 @@ describe('carry override by name-path', () => {
       Anchor002: { fills: null, radius: 8 },
       Aaaaaaa2: { content: 'X' },
       Bbbbbbb2: { color: '#FF0000' },
-      'Jjjjjjj2/Xxxxxxx1': { content: 'Dalam' },
+      'Jjjjjjj2/Xxxxxxx1': { content: 'Inner' },
     });
     expect(r.dropped).toEqual([]);
     expect(r.moved).toBe(5);
   });
 
-  it('alias root yang bertabrakan digabung per properti dengan urutan override terakhir menang', () => {
+  it('colliding root aliases are merged per property, the last override winning', () => {
     const source = frame('Sssssss1', 'Root', []);
     const target = frame('Tttttt01', 'Root', []);
     const r = carryOverridesByNamePath({
@@ -94,7 +94,7 @@ describe('carry override by name-path', () => {
     expect(r.overrides).toEqual({ Anchor002: { fills: null, radius: 8, padding: 12 } });
   });
 
-  it('nested instance dengan componentId sama tetapi variant efektif berbeda menerjemahkan segmen dalam rekursif', () => {
+  it('a nested instance with the same componentId but a different effective variant translates inner segments recursively', () => {
     const innerSolid = frame('Isolid001', 'Inner solid', [text('Xsolid001', 'Label')]) as Raw;
     const innerGhost = frame('Ighost001', 'Inner ghost', [text('Xghost001', 'Label')]) as Raw;
     innerSolid.variantOf = { set: 'part', props: { tone: 'solid' } };
@@ -109,14 +109,14 @@ describe('carry override by name-path', () => {
       targetMaster: target,
       sourceAnchorId: 'Sssssss1',
       targetAnchorId: 'Tttttt01',
-      overrides: { 'Jjjjjjj1/Xsolid001': { content: 'dalam' } },
+      overrides: { 'Jjjjjjj1/Xsolid001': { content: 'inner' } },
       resolveInstance: (i) => (i.variant?.tone === 'ghost' ? (innerGhost as ChildNode) : (innerSolid as ChildNode)),
     });
-    expect(r.overrides).toEqual({ 'Jjjjjjj2/Xghost001': { content: 'dalam' } });
+    expect(r.overrides).toEqual({ 'Jjjjjjj2/Xghost001': { content: 'inner' } });
     expect(r.dropped).toEqual([]);
   });
 
-  it('rename/garis struktur berbeda dan mismatch nested menjatuhkan seluruh kunci itu', () => {
+  it('rename/different structure path and nested mismatch drop the whole key', () => {
     const inner = frame('Ccccccc1', 'Inner', [text('Xxxxxxx1', 'Label')]);
     const other = frame('Ccccccc2', 'Other', [text('Xxxxxxx2', 'Label')]);
     const source = frame('Sssssss1', 'Root', [text('Aaaaaaa1', 'Title'), inst('Jjjjjjj1', 'Part', 'Ccccccc1')]);
@@ -139,7 +139,7 @@ describe('carry override by name-path', () => {
 });
 
 describe('subtree override keys', () => {
-  it('turunan dihitung dari tree master/nested instance, bukan prefix string', () => {
+  it('descendants are computed from the master/nested instance tree, not a string prefix', () => {
     const inner = frame('Ccccccc1', 'Inner', [frame('Xxxxxxx1', 'Box', [text('Yyyyyyy1', 'Leaf')])]);
     const j = inst('Jjjjjjj1', 'Part', 'Ccccccc1');
     const root = frame('Mmmmmmm1', 'Root', [frame('Ffffff01', 'Group', [text('Uuuuuuu1', 'Leaf')]), j, text('Uxxyyyy1', 'Prefixed-looking')]);

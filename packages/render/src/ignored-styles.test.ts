@@ -1,5 +1,5 @@
-// Aturan murni ignoredStyles (spec-ignored-styles-feedback): kontainer, item grid, parent none, teks wrap,
-// ikon fill, dedup, dan node yang hilang. Tanpa Chromium.
+// Pure ignoredStyles rules (spec-ignored-styles-feedback): containers, grid items, parent none, wrapped text,
+// icon fill, dedup, and missing nodes. No Chromium.
 import { describe, expect, it } from 'vitest';
 import { SCHEMA_VERSION, resolveDocument, type LakarDocument, type ResolvedDocument } from '@lakar/schema';
 import { ignoredStylesForUpdates, type UpdatePatchLike } from './ignored-styles.js';
@@ -32,7 +32,7 @@ const evaluate = (children: Child[], updates: UpdatePatchLike[]) => ignoredStyle
 const compact = (list: ReturnType<typeof ignoredStylesForUpdates>) => list.map((i) => [i.nodeId, i.property, i.reason]);
 
 describe('ignoredStylesForUpdates', () => {
-  it('template grid di frame non-grid dilaporkan; layout grid tidak', () => {
+  it('a grid template on a non-grid frame is reported; on a grid layout it is not', () => {
     const f = frame('Frame001', 'row');
     const g = frame('Frame002', 'grid');
     const out = evaluate([f, g], [
@@ -43,7 +43,7 @@ describe('ignoredStylesForUpdates', () => {
     expect(out[0]!.hint).toBe('gridTemplateColumns ignored: frame layout is "row"; grid templates only apply when layout is "grid"');
   });
 
-  it('gap/align/justify di frame layout none dilaporkan; padding tetap efektif', () => {
+  it('gap/align/justify on a layout none frame are reported; padding stays effective', () => {
     const f = frame('Frame001', 'none');
     const out = evaluate([f], [{ id: f.id, patch: { gap: 12, columnGap: 8, rowGap: 8, align: 'center', justify: 'end', padding: 16 } }]);
     expect(compact(out)).toEqual([
@@ -56,7 +56,7 @@ describe('ignoredStylesForUpdates', () => {
     expect(out[0]!.hint).toContain('frame layout is "none"');
   });
 
-  it('wrap hanya berlaku di flex row/column; gap negatif di grid dilaporkan, gap positif tidak', () => {
+  it('wrap only applies to flex row/column; a negative grid gap is reported, a positive one is not', () => {
     const g = frame('Frame001', 'grid');
     const r = frame('Frame002', 'row');
     const out = evaluate([g, r], [
@@ -84,7 +84,7 @@ describe('ignoredStylesForUpdates', () => {
     expect(out[0]!.hint).toContain('parent layout is "row"');
   });
 
-  it('anak frame layout none diperlakukan absolut meski position tidak tersimpan; update position juga tidak berpengaruh', () => {
+  it('children of a layout none frame are treated as absolute even without a stored position; updating position has no effect either', () => {
     const f = frame('Frame001', 'none', [rect('Rect0001')]);
     const out = evaluate([f], [
       { id: 'Rect0001', patch: { gridColumn: { span: 2 }, position: 'absolute' } },
@@ -96,12 +96,12 @@ describe('ignoredStylesForUpdates', () => {
     expect(out[1]!.hint).toBe('position ignored: children of a frame with layout "none" are always positioned absolutely');
   });
 
-  it('position di parent flex tetap berpengaruh (masuk/keluar flow), tidak dilaporkan', () => {
+  it('position in a flex parent still matters (in/out of flow), not reported', () => {
     const f = frame('Frame001', 'row', [rect('Rect0001')]);
     expect(evaluate([f], [{ id: 'Rect0001', patch: { position: 'absolute', x: 4, y: 4 } }])).toEqual([]);
   });
 
-  it('height teks wrap efektif content-driven; wrap fixed tidak dilaporkan', () => {
+  it('height of wrapped text is content-driven; fixed wrap is not reported', () => {
     const wrapDefault = text('Text0001', { width: 120 });
     const wrapFixed = text('Text0002', { width: 120, wrap: 'fixed', height: 40 });
     const out = evaluate([frame('Frame001', 'column', [wrapDefault, wrapFixed])], [
@@ -112,7 +112,7 @@ describe('ignoredStylesForUpdates', () => {
     expect(out[0]!.hint).toContain('wrapping text height is content-driven');
   });
 
-  it('strokeWidth/filled simple-icons dilaporkan; lucide tidak', () => {
+  it('strokeWidth/filled on simple-icons reported; lucide not', () => {
     const simple = icon('Icon0001', 'simple-icons');
     const lucide = icon('Icon0002', 'lucide');
     const out = evaluate([frame('Frame001', 'row', [simple, lucide])], [
@@ -125,7 +125,7 @@ describe('ignoredStylesForUpdates', () => {
     ]);
   });
 
-  it('update berulang diringkas per node+property; properti efektif dan node hilang dilewati', () => {
+  it('repeated updates are collapsed per node+property; effective properties and missing nodes are skipped', () => {
     const row = frame('Frame001', 'row', [rect('Rect0001')]);
     const out = evaluate([row], [
       { id: 'Rect0001', patch: { gridColumn: { span: 2 }, width: 40 } },

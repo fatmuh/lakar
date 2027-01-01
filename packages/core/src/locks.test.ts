@@ -4,7 +4,7 @@ import { DocumentLocks } from './index.js';
 const tick = () => new Promise<void>((r) => setTimeout(r, 5));
 
 describe('DocumentLocks', () => {
-  it("dua run('a') bersamaan berurutan FIFO; run('b') paralel tidak menunggu 'a'", async () => {
+  it("two concurrent run('a') run in FIFO order; a parallel run('b') does not wait for 'a'", async () => {
     const locks = new DocumentLocks();
     const log: string[] = [];
     let releaseA1!: () => void;
@@ -35,7 +35,7 @@ describe('DocumentLocks', () => {
     expect(locks.size).toBe(0);
   });
 
-  it('kunci dilepas setelah fn melempar (sinkron maupun async)', async () => {
+  it('the lock is released after fn throws (sync or async)', async () => {
     const locks = new DocumentLocks();
     await expect(
       locks.run('a', () => {
@@ -47,17 +47,17 @@ describe('DocumentLocks', () => {
     expect(locks.size).toBe(0);
   });
 
-  it('antrean setelah error tetap berjalan berurutan', async () => {
+  it('the queue after an error still runs in order', async () => {
     const locks = new DocumentLocks();
     const log: string[] = [];
     const first = locks.run('a', async () => {
       await tick();
-      log.push('gagal');
+      log.push('failed');
       throw new Error('x');
     });
-    const second = locks.run('a', () => log.push('kedua'));
+    const second = locks.run('a', () => log.push('second'));
     await expect(first).rejects.toThrow('x');
     await second;
-    expect(log).toEqual(['gagal', 'kedua']);
+    expect(log).toEqual(['failed', 'second']);
   });
 });

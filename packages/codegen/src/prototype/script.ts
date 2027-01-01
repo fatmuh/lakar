@@ -1,5 +1,5 @@
-// Skrip prototype → kode biasa di dalam satu fungsi async (spec-prototype-tsx-export). Dibaca dengan acorn hanya untuk
-// tahu nama, `import`, dan batas template literal; kodenya sendiri tidak ditulis ulang. Murni, tidak menjalankan apa pun.
+// Prototype script → ordinary code inside one async function (spec-prototype-tsx-export). Read with acorn only to
+// learn names, `import`s, and template literal bounds; the code itself is not rewritten. Pure, runs nothing.
 import { parse, type Node, type Program } from 'acorn';
 
 type Ast = Node & Record<string, unknown>;
@@ -13,7 +13,7 @@ function walk(node: Ast, visit: (n: Ast, parent: Ast | undefined, key: string) =
   }
 }
 
-/** Nama yang diikat pola (`{ a, b: [c] = 1, ...d }`). */
+/** Names bound by a pattern (`{ a, b: [c] = 1, ...d }`). */
 function bound(p: unknown): string[] {
   if (!isNode(p)) return [];
   if (p.type === 'Identifier') return [p.name as string];
@@ -27,19 +27,19 @@ function bound(p: unknown): string[] {
 export type ScriptInfo = {
   program: Program;
   code: string;
-  /** Semua identifier, termasuk nama properti: nama bantuan ekspor harus menghindarinya. */
+  /** All identifiers, property names included: export helper names must avoid them. */
   names: Set<string>;
-  /** Identifier yang dibaca sebagai variabel. */
+  /** Identifiers read as variables. */
   refs: Set<string>;
-  /** Deklarasi tingkat teratas. */
+  /** Top-level declarations. */
   top: Set<string>;
-  /** Diisi tanpa pernah dideklarasikan (sah di skrip biasa, error di modul). */
+  /** Assigned without ever being declared (valid in a classic script, an error in a module). */
   implicit: Set<string>;
-  /** Isi string dan template. */
+  /** String and template content. */
   texts: string[];
 };
 
-/** Baca skrip sebagai kode modul (aturan ketat berkas `.tsx`); pesan error bila tidak bisa. */
+/** Reads the script as module code (the strict rules of a `.tsx` file); an error message when it cannot. */
 export function readScript(code: string): ScriptInfo | { error: string } {
   let program: Program;
   try {
@@ -75,7 +75,7 @@ export function readScript(code: string): ScriptInfo | { error: string } {
   return info;
 }
 
-/** Penanganan sebaris (`onclick="…"`): badan fungsi, jadi `return` sah. */
+/** Inline handler (`onclick="…"`): a function body, so `return` is valid. */
 export function readHandler(code: string): ScriptInfo | { error: string } {
   const r = readScript(`(function (event) {\n${code}\n})`);
   return 'error' in r ? { error: r.error } : r;
@@ -85,15 +85,15 @@ const quote = (s: string) => `'${s.replace(/\\/g, '\\\\').replace(/'/g, "\\'").r
 
 export type EmitOptions = {
   indent: string;
-  /** Fungsi bantuan `import()` untuk URL. */
+  /** `import()` helper function for URLs. */
   importer: string;
-  /** Nama modul → URL (importmap); undefined = biarkan. */
+  /** Module name → URL (importmap); undefined = leave as is. */
   resolve: (specifier: string) => string;
 };
 
 /**
- * Teks skrip siap ditempel di fungsi async: `import` statis menjadi `await import()`, `export` dilepas, `this` teratas
- * menjadi `window`, indentasi disesuaikan tanpa menyentuh isi template literal.
+ * Script text ready to paste into an async function: static `import` becomes `await import()`, `export` is dropped, top level `this`
+ * becomes `window`, indentation adjusted without touching template literal content.
  */
 export function emitScript(info: ScriptInfo, o: EmitOptions): string {
   const { code } = info;
@@ -129,7 +129,7 @@ export function emitScript(info: ScriptInfo, o: EmitOptions): string {
     }
     if (n.type === 'ThisExpression') edits.push({ start: n.start, end: n.end, text: 'window' });
     if (n.type === 'MetaProperty' && parent) return false;
-    // Di dalam fungsi dan kelas `this` milik mereka sendiri; template di dalamnya tetap harus dilindungi.
+    // Inside functions and classes `this` is their own; templates inside them must still be protected.
     if (/^(FunctionDeclaration|FunctionExpression|ClassDeclaration|ClassExpression)$/.test(n.type)) {
       walk(n, (c) => {
         if (c.type === 'TemplateElement') fixed.push([c.start, c.end]);

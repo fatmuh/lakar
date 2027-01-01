@@ -1,4 +1,4 @@
-// Inti dokumen Lakar: allocator ID, transaksi operasi, kunci per dokumen, migrasi (AD-2, AD-3, AD-4). Tanpa IO.
+// Lakar document core: ID allocator, operation transaction, per-document lock, migration (AD-2, AD-3, AD-4). No IO.
 import { SCHEMA_VERSION, type LakarDocument as Doc } from '@lakar/schema';
 import { IdAllocator, type RandomSource } from './ids.js';
 
@@ -22,7 +22,7 @@ export {
   type TransactionOptions,
 } from './transaction.js';
 
-/** Dokumen kosong: satu halaman, rev 0. */
+/** Empty document: one page, rev 0. */
 export function createDocument(random?: RandomSource): Doc {
   const ids = new IdAllocator([], random);
   return { schemaVersion: SCHEMA_VERSION, id: ids.next(), rev: 0, tokens: {}, pages: [{ id: ids.next(), name: 'Page 1', children: [] }] };

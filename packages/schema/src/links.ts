@@ -1,13 +1,13 @@
-// Link viewer satu sumber (AD-C6): hash `#/d/<slug>` dipakai viewer (`docHash`) dan URL lengkap dipakai MCP
-// untuk link "Open in Lakar" di workspace cloud (`LAKAR_PUBLIC_ORIGIN`).
+// One source for viewer links (AD-C6): the `#/d/<slug>` hash is used by the viewer (`docHash`) and the full URL by MCP
+// for the "Open in Lakar" link in cloud workspaces (`LAKAR_PUBLIC_ORIGIN`).
 
-/** Hash route Viewer untuk dokumen `slug`: `#/d/<slug>` (slug di-encode). */
+/** Viewer hash route for document `slug`: `#/d/<slug>` (slug encoded). */
 export const viewerDocHash = (slug: string): string => `#/d/${encodeURIComponent(slug)}`;
 
 /**
- * URL viewer workspace cloud untuk dokumen `slug` di bawah `origin` (skema+host+port): `<origin>/#/d/<slug>`. Gateway
- * cloud menyajikan viewer di root `/` (spec-web-root-url); `/app/` adalah path lakard lokal (desktop), yang tidak
- * memakai helper ini (`docLink` viewer). `origin` dimaksudkan sebagai origin gateway web cloud (`LAKAR_PUBLIC_ORIGIN`,
- * yang menyajikan viewer di root `/`), jadi link hanya hidup di balik gateway tersebut.
+ * Cloud workspace viewer URL for document `slug` under `origin` (scheme+host+port): `<origin>/#/d/<slug>`. The cloud
+ * gateway serves the viewer at the root `/` (spec-web-root-url); `/app/` is the local lakard path (desktop), which does
+ * not use this helper (viewer `docLink`). `origin` is meant to be the cloud web gateway origin (`LAKAR_PUBLIC_ORIGIN`,
+ * which serves the viewer at `/`), so the link only works behind that gateway.
  */
 export const viewerDocUrl = (origin: string, slug: string): string => `${origin.replace(/\/+$/, '')}/${viewerDocHash(slug)}`;

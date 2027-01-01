@@ -1,5 +1,5 @@
-// Integrasi MCP end-to-end (spec-override-engine fase 1): execute membuat variant set, menulis override,
-// menukar variant (carry by name-path), lalu resetOverride scope owner lewat argumen opsional baru.
+// End-to-end MCP integration (spec-override-engine phase 1): execute builds a variant set, writes overrides,
+// swaps variants (carry by name path), then resetOverride scope owner through the new optional argument.
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -14,7 +14,7 @@ const browsersPath = process.env.LAKAR_BROWSERS_PATH || baseConfig.browsersPath;
 const browserInstalled = chromiumInstalled(browsersPath);
 const text = (r: any) => (r.content as { type: string; text: string }[]).find((c) => c.type === 'text')!.text;
 
-describe.skipIf(!browserInstalled)('MCP execute: variant carry dan reset override scopes', () => {
+describe.skipIf(!browserInstalled)('MCP execute: variant carry and override reset scopes', () => {
   let d: RunningDaemon;
   let dataDir: string;
 
@@ -29,7 +29,7 @@ describe.skipIf(!browserInstalled)('MCP execute: variant carry dan reset overrid
     if (dataDir) await rm(dataDir, { recursive: true, force: true });
   });
 
-  it('override ikut ke master variant target dan scope owner membersihkan seluruh peta', async () => {
+  it('overrides carry over to the target variant master and scope owner clears the whole map', async () => {
     const agent = new Client({ name: 'agen-override', version: '0' });
     try {
       const [ct, st] = InMemoryTransport.createLinkedPair();
@@ -59,7 +59,7 @@ expected[solid.m] = {fills};
 expected[ghost.title] = {content:'Carry'};
 resetOverride(i, undefined, 'owner');
 ({carried, expected, afterReset:get(i).overrides ?? null});`;
-      const r = await agent.callTool({ name: 'execute', arguments: { code, description: 'variant carry dan reset owner' } });
+      const r = await agent.callTool({ name: 'execute', arguments: { code, description: 'variant carry and owner reset' } });
       expect(r.isError, text(r)).toBeFalsy();
       const out = JSON.parse(text(r).split('\n')[0]!);
       expect(out.value.afterReset).toBeNull();
@@ -86,7 +86,7 @@ describe.skipIf(!browserInstalled)('MCP breakpoint tools end-to-end', () => {
     if (dataDir) await rm(dataDir, { recursive: true, force: true });
   });
 
-  it('create_breakpoint, set_breakpoint_overrides, dan list_breakpoints bekerja di dokumen nyata', async () => {
+  it('create_breakpoint, set_breakpoint_overrides, and list_breakpoints work on a real document', async () => {
     const agent = new Client({ name: 'agen-breakpoint', version: '0' });
     try {
       const [ct, st] = InMemoryTransport.createLinkedPair();
@@ -96,7 +96,7 @@ describe.skipIf(!browserInstalled)('MCP breakpoint tools end-to-end', () => {
       const setup = await agent.callTool({
         name: 'execute',
         arguments: {
-          description: 'base untuk breakpoint flow',
+          description: 'base for the breakpoint flow',
           code: `const b=add(null,{type:'board',name:'Home',x:0,y:0,width:1440,height:800,screen:'landing'});
 const h=add(b,{type:'frame',name:'Hero',width:'fill',layout:'column',gap:24,padding:32});
 const t=add(h,{type:'text',name:'Title',content:'Responsive',size:48});

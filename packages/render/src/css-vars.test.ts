@@ -1,4 +1,4 @@
-// Parser impor CSS variables (epic token-tema story 2): matriks spec-token-2-read-api, murni tanpa Chromium.
+// CSS variables import parser (epic token-tema story 2): spec-token-2-read-api matrix, pure without Chromium.
 import { describe, expect, it } from 'vitest';
 import { cssVarName } from './css.js';
 import { parseCssColor, parseCssVariables } from './css-vars.js';
@@ -27,7 +27,7 @@ const DESIGN_CSS = `
 }`;
 
 describe('parseCssVariables', () => {
-  it('contoh desain dialog impor: tipe, nama, mode, dan skip bayangan', () => {
+  it('import dialog design example: types, names, modes, and shadow skips', () => {
     const r = byToken(DESIGN_CSS);
     expect(r.entries.map((e) => e.token)).toEqual(['colors.bg', 'colors.surface', 'colors.brand.primary', 'radius.md', 'space.4', 'font.sans']);
     expect(r.t['colors.bg']).toEqual({ variable: '--colors-bg', token: 'colors.bg', type: 'color', value: '#FFFFFF', modes: { dark: '#0F0F0F' }, status: 'new' });
@@ -40,32 +40,32 @@ describe('parseCssVariables', () => {
     for (const e of r.entries) expect(cssVarName(e.token)).toBe(e.variable);
   });
 
-  it('token dokumen yang sudah ada dipakai ulang (status update, tipe lama dipertahankan)', () => {
+  it('existing document tokens are reused (status update, old type kept)', () => {
     const r = byToken(':root { --colors-text-primary: #111; --space-4: 1rem; }', { tokens: { 'colors.text-primary': { type: 'color' }, 'space.4': { type: 'radius' } } });
     expect(r.t['colors.text-primary']).toMatchObject({ variable: '--colors-text-primary', status: 'update', value: '#111111' });
     expect(r.t['space.4']).toMatchObject({ type: 'radius', value: 16, status: 'update' });
   });
 
-  it('nama tidak sah dan selektor/at-rule tidak didukung dilaporkan; sisanya tetap diimpor', () => {
+  it('invalid names and unsupported selectors/at-rules are reported; the rest is still imported', () => {
     const r = parseCssVariables(':root { --Brand: #fff; --ok-a: #000; --a--b: 4px; --_x: 1px } .dark { --a: 1px } @media (prefers-color-scheme: dark) { :root { --c: #000 } } [data-theme="Dark Mode"] { --ok-a: #fff }');
     expect(r.entries.map((e) => e.token)).toEqual(['ok.a', 'a--b']);
     expect(reasons(r)).toMatchObject({ '--Brand': 'invalid-name', '--_x': 'invalid-name', '.dark': 'unsupported-selector', '@media (prefers-color-scheme: dark)': 'unsupported-selector', '[data-theme="Dark Mode"]': 'invalid-mode' });
     for (const s of r.skipped) expect(s.detail.length).toBeGreaterThan(10);
   });
 
-  it('mode tanpa blok root: mode pertama jadi default', () => {
+  it('modes without a root block: the first mode becomes the default', () => {
     const r = byToken("[data-theme=light] { --c: #fff } [data-theme='dark'] { --c: #000 }");
     expect(r.t.c).toMatchObject({ value: '#FFFFFF', modes: { dark: '#000000' } });
     expect(r.tokenModes).toEqual(['light', 'dark']);
   });
 
-  it('root satu aturan dengan mode → mode itu default; mode lama dokumen dipertahankan', () => {
+  it('a single root rule with a mode → that mode is the default; old document modes are kept', () => {
     const r = byToken(':root, [data-theme="day"] { --c: #fff } [data-theme="night"] { --c: #000 }');
     expect(r.tokenModes).toEqual(['day', 'night']);
     expect(r.t.c!.modes).toEqual({ night: '#000000' });
     expect(parseCssVariables(':root { --c: #fff } [data-theme=dark] { --c: #000 }', { modes: ['light', 'dark'] }).tokenModes).toBeNull();
     expect(parseCssVariables(':root { --c: #fff } [data-theme=sepia] { --c: #eee }', { modes: ['light', 'dark'] }).tokenModes).toEqual(['light', 'dark', 'sepia']);
-    // Root + blok light terpisah: root = mode light (nilai light yang beda masuk modes.light).
+    // Separate root + light blocks: root = light mode (differing light values go into modes.light).
     const light = byToken(':root { --c: #fff } [data-theme=light] { --c: #eee } [data-theme=dark] { --c: #000 }');
     expect(light.tokenModes).toEqual(['light', 'dark']);
     expect(light.t.c).toMatchObject({ value: '#FFFFFF', modes: { light: '#EEEEEE', dark: '#000000' } });
@@ -73,7 +73,7 @@ describe('parseCssVariables', () => {
     expect(parseCssVariables(':root { --c: #fff }').tokenModes).toBeNull();
   });
 
-  it('satuan dan petunjuk nama', () => {
+  it('units and name hints', () => {
     const r = byToken(':root { --text-lg: 1.25rem; --leading-tight: 1.25; --leading-6: 24px; --tracking-wide: 0.05em; --font-weight-bold: 700; --font-weight-normal: normal; --breakpoint-md: 768px; --container-lg: 64rem; --rounded-full: 9999px; --font-mono: ui-monospace, monospace; --z-10: 10; --opacity: 50%; --tracking-px: 1px; --font-base: 16px }');
     expect(r.t['text.lg']).toMatchObject({ type: 'fontSize', value: 20 });
     expect(r.t['leading.6']).toMatchObject({ type: 'lineHeight', value: 24 });
@@ -89,14 +89,14 @@ describe('parseCssVariables', () => {
     expect(r.skipped.find((s) => s.source === '--leading-tight')!.detail).toContain('line-height');
   });
 
-  it('alias var() mengikuti mode; alias tak dikenal dilewati', () => {
+  it('var() aliases follow the mode; unknown aliases are skipped', () => {
     const r = byToken(':root { --a: #111; --b: var(--a); --c: var(--nope) } [data-theme=dark] { --a: #eee }');
     expect(r.t.b).toMatchObject({ type: 'color', value: '#111111', modes: { dark: '#EEEEEE' } });
     expect(reasons(r)).toEqual({ '--c': 'unsupported-value' });
     expect(reasons(parseCssVariables(':root { --a: var(--b); --b: var(--a) }'))).toEqual({ '--a': 'unsupported-value', '--b': 'unsupported-value' });
   });
 
-  it('nilai mode beda jenis → mixed-values; komentar, !important, dan deklarasi berulang', () => {
+  it('mode values of different types → mixed-values; comments, !important, and repeated declarations', () => {
     const r = byToken(':root { --c: #fff; /* --x: 1px; */ --s: 4px !important; --s: 8px; --q: "a;b" } [data-theme=dark] { --c: 12px }');
     expect(reasons(r)).toMatchObject({ '--c': 'mixed-values' });
     expect(r.t.s).toMatchObject({ value: 8 });
@@ -104,32 +104,32 @@ describe('parseCssVariables', () => {
     expect(r.t.q).toMatchObject({ type: 'fontFamily', value: 'a;b' });
   });
 
-  it('token dokumen bertipe sama digabung: mode yang tidak disebut CSS tetap, value lama dipakai tanpa nilai root', () => {
+  it('document tokens of the same type are merged: modes not named by the CSS stay, the old value is used when there is no root value', () => {
     const tokens = { 'colors.bg': { type: 'color', value: '#FFFFFF', modes: { dark: '#0F0F0F', dim: '#333333' } } };
-    // Root + dim: value baru, dim dari CSS, dark tetap.
+    // Root + dim: new value, dim from CSS, dark stays.
     expect(byToken(':root { --colors-bg: #fafafa } [data-theme=dim] { --colors-bg: #222 }', { tokens, modes: ['light', 'dark', 'dim'] }).t['colors.bg']).toMatchObject({
       value: '#FAFAFA',
       modes: { dark: '#0F0F0F', dim: '#222222' },
       status: 'update',
     });
-    // Mode dark disebut CSS tanpa nilai variabel ini → nilai root berlaku di dark (mode lama dihapus).
+    // Dark mode named by CSS without this variable value → the root value applies in dark (old mode removed).
     expect(byToken(':root { --colors-bg: #fafafa } [data-theme=dark] { --other-a: #000 }', { tokens, modes: ['light', 'dark', 'dim'] }).t['colors.bg']!.modes).toEqual({ dim: '#333333' });
-    // File khusus dark (tanpa root): value lama tetap, dark diperbarui.
+    // Dark-only file (no root): old value stays, dark updated.
     expect(byToken('[data-theme=dark] { --colors-bg: #000 }', { tokens, modes: ['light', 'dark', 'dim'] }).t['colors.bg']).toMatchObject({
       value: '#FFFFFF',
       modes: { dark: '#000000', dim: '#333333' },
     });
-    // Tipe berbeda: tidak digabung.
+    // Different type: not merged.
     expect(byToken(':root { --colors-bg: 4px }', { tokens }).t['colors.bg']).toEqual({ variable: '--colors-bg', token: 'colors.bg', type: 'spacing', value: 4, status: 'update' });
   });
 
-  it('CSS tidak rapi: } dan ; liar di tingkat atas tidak menelan aturan berikutnya', () => {
+  it('messy CSS: stray } and ; at top level do not swallow the next rule', () => {
     const r = byToken(':root { --a: #111 }; } [data-theme=dark] { --a: #eee }');
     expect(r.t.a).toMatchObject({ value: '#111111', modes: { dark: '#EEEEEE' } });
     expect(r.skipped).toEqual([]);
   });
 
-  it('tanpa variabel → tanpa entri', () => {
+  it('without variables → no entries', () => {
     expect(parseCssVariables('body { color: red }')).toEqual({ entries: [], tokenModes: null, skipped: [{ source: 'body', reason: 'unsupported-selector', detail: expect.any(String) }] });
     expect(parseCssVariables('')).toEqual({ entries: [], tokenModes: null, skipped: [] });
   });

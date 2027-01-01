@@ -1,15 +1,15 @@
-// Bantuan kecil yang ditulis ke berkas ekspor (spec-prototype-tsx-export). Hanya bagian yang dipakai skrip yang ikut.
-// Semuanya berhenti lewat `signal`, jadi komponen bisa dilepas dan dipasang lagi.
+// Small helpers written into the export file (spec-prototype-tsx-export). Only the parts the script uses are included.
+// All of them stop through `signal`, so the component can be unmounted and mounted again.
 
-/** Nama bantuan di berkas ekspor; bisa bersufiks bila skrip prototype memakai nama yang sama. */
+/** Helper names in the export file; may get a suffix when the prototype script uses the same name. */
 export type HelperNames = { scope: string; loadScript: string; importModule: string; on: string };
 
-/** Nama global yang punya versi sendiri di dalam komponen. */
+/** Global names that have their own version inside the component. */
 export const SHADOWED = ['window', 'document', 'self', 'globalThis', 'addEventListener', 'setTimeout', 'setInterval', 'requestAnimationFrame', 'IntersectionObserver', 'ResizeObserver', 'MutationObserver'] as const;
 export type Shadowed = (typeof SHADOWED)[number];
 
 export type ScopeNeeds = {
-  /** Skrip membaca posisi atau ukuran gulir lewat `documentElement`/`body`. */
+  /** The script reads scroll position or size through `documentElement`/`body`. */
   metrics: boolean;
   gsap: boolean;
   handlers: boolean;
@@ -17,7 +17,7 @@ export type ScopeNeeds = {
 
 const OBSERVERS = ['IntersectionObserver', 'ResizeObserver', 'MutationObserver'];
 
-/** Fungsi pembuat lingkup: `window`, `document`, timer, dan observer milik satu komponen. */
+/** Scope factory: `window`, `document`, timers, and observers owned by one component. */
 export function scopeSource(n: HelperNames, used: ReadonlySet<Shadowed>, needs: ScopeNeeds): string {
   const has = (k: Shadowed) => used.has(k);
   const win = has('window') || has('self') || has('globalThis');

@@ -48,7 +48,7 @@ const tags = raw
   .filter((m) => m !== null)
   .map((m) => [Number(m[1]), Number(m[2]), Number(m[3])]);
 
-if (tags.length === 0) fail('tidak ada tag stable vX.Y.Z di daftar — baseline tidak bisa diturunkan');
+if (tags.length === 0) fail('no stable tag vX.Y.Z in the list — cannot derive a baseline');
 
 // Sort by semver, not lexically: v0.1.10 > v0.1.9.
 tags.sort((a, b) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2]);

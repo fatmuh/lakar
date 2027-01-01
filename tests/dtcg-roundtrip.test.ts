@@ -1,6 +1,6 @@
-// Round-trip token ↔ JSON W3C DTCG (epic adopsi-open-pencil story 9): untuk setiap dokumen korpus bertoken,
-// `dtcgTokensJson` → `parseDtcgTokens` mengembalikan token, tipe, nilai, modes, dan `tokenModes` yang identik
-// (lossless). Juga skenario impor file asing: mode + alias + entri tak didukung.
+// Token ↔ W3C DTCG JSON round trip (epic adopsi-open-pencil story 9): for every corpus document with tokens,
+// `dtcgTokensJson` → `parseDtcgTokens` returns identical tokens, types, values, modes, and `tokenModes`
+// (lossless). Also the foreign-file import scenario: modes + aliases + unsupported entries.
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -16,11 +16,11 @@ const tokenized = corpus.filter((c) => Object.keys(c.doc.tokens ?? {}).length > 
 const DTCG_FIXTURES = join(fileURLToPath(new URL('.', import.meta.url)), 'fixtures', 'dtcg');
 
 describe('dtcgTokensJson → parseDtcgTokens (round-trip lossless)', () => {
-  it('korpus punya dokumen bertoken', () => {
+  it('the corpus has documents with tokens', () => {
     expect(tokenized.length).toBeGreaterThan(0);
   });
 
-  it.each(tokenized.map((c) => [c.label, c.doc] as const))('%s: token + tokenModes identik, byte deterministik', (_label, doc) => {
+  it.each(tokenized.map((c) => [c.label, c.doc] as const))('%s: identical token + tokenModes, deterministic bytes', (_label, doc) => {
     const json = dtcgTokensJson(doc);
     expect(dtcgTokensJson(doc)).toBe(json);
     const parsed = parseDtcgTokens(json);
@@ -28,12 +28,12 @@ describe('dtcgTokensJson → parseDtcgTokens (round-trip lossless)', () => {
     const rebuilt = Object.fromEntries(parsed.entries.map((e) => [e.token, { type: e.type, value: e.value, ...(e.modes ? { modes: e.modes } : {}) }]));
     expect(rebuilt).toEqual(doc.tokens ?? {});
     expect(parsed.tokenModes ?? doc.tokenModes ?? null).toEqual(doc.tokenModes ?? null);
-    // Round-trip kedua: JSON impor → ekspor ulang = byte sama.
+    // Second round trip: import JSON → export again = identical bytes.
     const doc2 = { ...doc, tokens: rebuilt, ...(parsed.tokenModes ? { tokenModes: parsed.tokenModes } : {}) } as LakarDocument;
     expect(dtcgTokensJson(doc2)).toBe(json);
   });
 
-  it('fixture modes-alias-unsupported: mode, alias ter-resolve, kolom alias, dan skipped tak dibuang', () => {
+  it('modes-alias-unsupported fixture: modes, resolved aliases, alias column, and skipped entries not dropped', () => {
     const parsed = parseDtcgTokens(readFileSync(join(DTCG_FIXTURES, 'modes-alias-unsupported.json'), 'utf8'));
     expect(parsed.tokenModes).toEqual(['light', 'dark']);
     const byToken = new Map(parsed.entries.map((e) => [e.token, e]));

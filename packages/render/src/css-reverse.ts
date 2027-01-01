@@ -1,7 +1,7 @@
-// Tabel kebalikan pemetaan CSS (AD-5, AD-15): nilai CSS (computed style Chromium, atau nilai tertulis untuk track
-// grid) → nilai skema Lakar. Dipakai importer paste HTML di daemon; berada di sebelah `css.ts` supaya setiap arah
-// pemetaan ditulis sekali. Murni: tanpa IO, tanpa DOM. Nilai yang tidak terpetakan → undefined (pemanggil
-// melaporkannya). Format computed Chromium: warna `rgb()/rgba()`, panjang `px`, bayangan "warna x y blur spread".
+// Reverse tables of the CSS mapping (AD-5, AD-15): CSS value (Chromium computed style, or the written value for grid
+// tracks) → Lakar schema value. Used by the daemon's HTML paste importer; it sits next to `css.ts` so each mapping
+// direction is written once. Pure: no IO, no DOM. Unmappable value → undefined (the caller
+// reports it). Chromium computed format: colors `rgb()/rgba()`, lengths `px`, shadows "color x y blur spread".
 import { ALIGN, JUSTIFY } from './css.js';
 import { parseCssColor } from './css-vars.js';
 
@@ -10,7 +10,7 @@ const round = (n: number, d = 2): number => {
   return Object.is(v, -0) ? 0 : v;
 };
 
-/** Pecah `s` pada `sep` di level atas (di luar kurung dan kutip). */
+/** Split `s` at `sep` at the top level (outside parentheses and quotes). */
 export function splitTopLevel(s: string, sep: ',' | ' '): string[] {
   const out: string[] = [];
   let depth = 0;
@@ -30,11 +30,11 @@ export function splitTopLevel(s: string, sep: ',' | ' '): string[] {
     cur += ch;
   }
   out.push(cur.trim());
-  // Spasi: token kosong (spasi beruntun) dibuang; koma: bagian kosong dipertahankan (pemanggil menolaknya).
+  // Space: empty tokens (repeated spaces) are dropped; comma: empty parts are kept (the caller rejects them).
   return sep === ' ' ? out.filter(Boolean) : out.length === 1 && out[0] === '' ? [] : out;
 }
 
-/** Panjang `Npx` (atau `0`) → angka px; selain itu undefined. */
+/** `Npx` length (or `0`) → px number; otherwise undefined. */
 export function cssPx(v: string | undefined): number | undefined {
   if (v === undefined) return undefined;
   const m = /^(-?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?)(px)?$/i.exec(v.trim());
@@ -44,7 +44,7 @@ export function cssPx(v: string | undefined): number | undefined {
   return round(n, 4);
 }
 
-/** Warna CSS → hex skema (`#RRGGBB`/`#RRGGBBAA`); `transparent` → `#00000000`; tak terpetakan → undefined. */
+/** CSS color → schema hex (`#RRGGBB`/`#RRGGBBAA`); `transparent` → `#00000000`; unmappable → undefined. */
 export function cssColorHex(v: string | undefined): string | undefined {
   if (v === undefined) return undefined;
   const s = v.trim().toLowerCase();
@@ -52,7 +52,7 @@ export function cssColorHex(v: string | undefined): string | undefined {
   return parseCssColor(s);
 }
 
-/** Hex dengan alpha 00 (tidak terlihat). */
+/** Hex with alpha 00 (invisible). */
 export const isClearHex = (hex: string): boolean => /^#[0-9A-F]{6}00$/i.test(hex);
 
 export type ShadowValue = { type?: 'inner'; x: number; y: number; blur: number; spread?: number; color: string };
@@ -83,16 +83,16 @@ function shadowList(v: string, withSpread: boolean): ShadowValue[] | undefined {
   return out;
 }
 
-/** `box-shadow` computed → bayangan skema (urutan sama; pertama di atas). `none` → []; tak terpetakan → undefined. */
+/** Computed `box-shadow` → schema shadows (same order; first on top). `none` → []; unmappable → undefined. */
 export const boxShadowsFromCss = (v: string): ShadowValue[] | undefined => shadowList(v, true);
 
-/** `text-shadow` computed → bayangan drop skema; tak terpetakan → undefined. */
+/** Computed `text-shadow` → schema drop shadows; unmappable → undefined. */
 export const textShadowsFromCss = (v: string): ShadowValue[] | undefined => shadowList(v, false);
 
 export type StopValue = { offset: number; color: string };
 export type GradientFill = { type: 'linear'; angle: number; stops: StopValue[] } | { type: 'conic'; angle?: number; center?: [number, number]; stops: StopValue[] };
 
-/** Stop gradien CSS (`warna [p%] [p%]`) → stop skema; posisi hilang diinterpolasi seperti CSS. */
+/** CSS gradient stops (`color [p%] [p%]`) → schema stops; missing positions are interpolated as in CSS. */
 function parseStops(items: readonly string[]): StopValue[] | undefined {
   const raw: { color: string; at?: number }[] = [];
   for (const it of items) {
@@ -107,7 +107,7 @@ function parseStops(items: readonly string[]): StopValue[] | undefined {
   if (raw.length < 2) return undefined;
   if (raw[0]!.at === undefined) raw[0]!.at = 0;
   if (raw[raw.length - 1]!.at === undefined) raw[raw.length - 1]!.at = 1;
-  // Posisi monoton (CSS: posisi lebih kecil dari sebelumnya dinaikkan), lalu isi celah secara merata.
+  // Monotonic positions (CSS: a position smaller than the previous one is raised), then fill the gaps evenly.
   let max = -Infinity;
   for (const r of raw) if (r.at !== undefined) r.at = max = Math.max(max, r.at);
   for (let i = 0; i < raw.length; i++) {
@@ -122,7 +122,7 @@ function parseStops(items: readonly string[]): StopValue[] | undefined {
   return raw.map((r) => ({ offset: round(r.at!, 4), color: r.color }));
 }
 
-/** Sudut CSS (`90deg`, `0.25turn`, `1.57rad`, `100grad`) → derajat. */
+/** CSS angle (`90deg`, `0.25turn`, `1.57rad`, `100grad`) → degrees. */
 function angleDeg(s: string): number | undefined {
   const m = /^(-?\d*\.?\d+)(deg|turn|rad|grad)$/.exec(s.trim());
   if (!m) return undefined;
@@ -131,7 +131,7 @@ function angleDeg(s: string): number | undefined {
   return round(n * k, 4);
 }
 
-/** Arah `to <sisi|sudut>` → sudut CSS; sudut bergantung rasio kotak (garis 0%/100% melewati sudut kotak). */
+/** `to <side|corner>` direction → CSS angle; a corner depends on the box ratio (the 0%/100% lines pass through the box corners). */
 function toDirection(words: string, box: { w: number; h: number }): number | undefined {
   const w = words.trim().split(/\s+/).sort().join(' ');
   const side: Record<string, number> = { top: 0, right: 90, bottom: 180, left: 270 };
@@ -141,7 +141,7 @@ function toDirection(words: string, box: { w: number; h: number }): number | und
   return corner[w] !== undefined ? round(corner[w]!, 4) : undefined;
 }
 
-/** Persen posisi (`50%`, `left`, `center`, …) → pecahan 0..1. */
+/** Position percentage (`50%`, `left`, `center`, …) → fraction 0..1. */
 function positionFrac(s: string, axis: 'x' | 'y'): number | undefined {
   const k: Record<string, number> = axis === 'x' ? { left: 0, center: 0.5, right: 1 } : { top: 0, center: 0.5, bottom: 1 };
   if (k[s] !== undefined) return k[s];
@@ -149,8 +149,8 @@ function positionFrac(s: string, axis: 'x' | 'y'): number | undefined {
 }
 
 /**
- * Satu lapisan `background-image` gradien → fill skema: `linear-gradient` (sudut atau `to …`) dan `conic-gradient`
- * (`from`, `at` persen). Radial/repeating/url → undefined (pemanggil melaporkan atau menanganinya sendiri).
+ * One `background-image` gradient layer → schema fill: `linear-gradient` (angle or `to …`) and `conic-gradient`
+ * (`from`, `at` percent). Radial/repeating/url → undefined (the caller reports or handles it).
  */
 export function gradientFromCss(layer: string, box: { w: number; h: number }): GradientFill | undefined {
   const m = /^(linear|conic)-gradient\((.*)\)$/s.exec(layer.trim());
@@ -195,8 +195,8 @@ export function gradientFromCss(layer: string, box: { w: number; h: number }): G
 }
 
 /**
- * Empat sudut `border-*-radius` computed (`8px`, `8px 4px`, `50%`) → radius skema (angka bila sama, selain itu
- * `[tl, tr, br, bl]`). Persen dihitung dari kotak; sudut elips memakai sumbu terkecil (`lossy`).
+ * Four computed `border-*-radius` corners (`8px`, `8px 4px`, `50%`) → schema radius (a number when equal, otherwise
+ * `[tl, tr, br, bl]`). Percent is computed from the box; elliptical corners use the smaller axis (`lossy`).
  */
 export function radiusFromCss(corners: readonly string[], box: { w: number; h: number }): { radius?: number | [number, number, number, number]; lossy: boolean } {
   let lossy = false;
@@ -218,15 +218,15 @@ export function radiusFromCss(corners: readonly string[], box: { w: number; h: n
 
 const invert = (m: Readonly<Record<string, string>>): Record<string, string> => Object.fromEntries(Object.entries(m).map(([k, v]) => [v, k]));
 
-/** `align-items` computed → `align` skema (kebalikan `ALIGN`); `normal`/`stretch` → `stretch`. */
+/** Computed `align-items` → schema `align` (inverse of `ALIGN`); `normal`/`stretch` → `stretch`. */
 export function alignFromCss(v: string): string | undefined {
   const s = v.trim().replace(/^(safe|unsafe)\s+/, '');
-  // `flow-start`/`flow-end`: serialisasi computed Chromium untuk `flex-start`/`flex-end` pada align-self.
+  // `flow-start`/`flow-end`: Chromium computed serialization of `flex-start`/`flex-end` on align-self.
   const alias: Record<string, string> = { normal: 'stretch', start: 'start', 'self-start': 'start', 'flow-start': 'start', end: 'end', 'self-end': 'end', 'flow-end': 'end' };
   return invert(ALIGN)[s] ?? alias[s];
 }
 
-/** `justify-content` computed → `justify` skema (kebalikan `JUSTIFY`); `normal`/`start`/`left` → `start`. */
+/** Computed `justify-content` → schema `justify` (inverse of `JUSTIFY`); `normal`/`start`/`left` → `start`. */
 export function justifyFromCss(v: string): string | undefined {
   const s = v.trim().replace(/^(safe|unsafe)\s+/, '');
   const alias: Record<string, string> = { normal: 'start', start: 'start', left: 'start', 'flow-start': 'start', end: 'end', right: 'end', 'flow-end': 'end' };
@@ -235,7 +235,7 @@ export function justifyFromCss(v: string): string | undefined {
 
 export type TrackValue = number | 'auto' | { fr: number } | { minmax: [number | 'auto', number | 'auto' | { fr: number }] };
 
-/** Satu ukuran track tertulis (`120px`, `1fr`, `auto`, `0`). */
+/** One written track size (`120px`, `1fr`, `auto`, `0`). */
 function trackSize(s: string): number | 'auto' | { fr: number } | undefined {
   if (s === 'auto') return 'auto';
   const fr = /^(\d*\.?\d+)fr$/.exec(s);
@@ -245,8 +245,8 @@ function trackSize(s: string): number | 'auto' | { fr: number } | undefined {
 }
 
 /**
- * Template grid tertulis (`repeat(3, 1fr)`, `200px minmax(0, 1fr) auto`) → track skema (kebalikan `gridTemplateCss`).
- * Nama garis, `auto-fill`/`auto-fit`, persen, dan fungsi lain → undefined. Maks `max` track.
+ * Written grid template (`repeat(3, 1fr)`, `200px minmax(0, 1fr) auto`) → schema tracks (reverse of `gridTemplateCss`).
+ * Line names, `auto-fill`/`auto-fit`, percent, and other functions → undefined. At most `max` tracks.
  */
 export function gridTemplateFromCss(v: string, max = 24): TrackValue[] | undefined {
   const s = v.trim();
@@ -272,7 +272,7 @@ export function gridTemplateFromCss(v: string, max = 24): TrackValue[] | undefin
       if (!(n >= 1) || rest.length !== 1) return undefined;
       const inner = splitTopLevel(rest[0]!, ' ').map(one);
       if (inner.some((x) => x === undefined)) return undefined;
-      // Cek batas sebelum mengisi: `repeat(10000000, 1fr)` tidak boleh membangun jutaan track.
+      // Check the limit before filling: `repeat(10000000, 1fr)` must not build millions of tracks.
       if (out.length + n * inner.length > max) return undefined;
       for (let i = 0; i < n; i++) out.push(...(inner as TrackValue[]));
     } else {
@@ -285,7 +285,7 @@ export function gridTemplateFromCss(v: string, max = 24): TrackValue[] | undefin
   return out.length ? out : undefined;
 }
 
-/** Template computed (track terpakai, `258.6px 258.7px`) → track px; selain px → undefined. */
+/** Computed template (used tracks, `258.6px 258.7px`) → px tracks; other than px → undefined. */
 export function gridTracksFromPx(v: string, max = 24): number[] | undefined {
   const parts = splitTopLevel(v.trim(), ' ');
   if (!parts.length || parts.length > max) return undefined;
@@ -295,9 +295,9 @@ export function gridTracksFromPx(v: string, max = 24): number[] | undefined {
 
 export type PlacementValue = { start?: number; end?: number; span?: number };
 
-/** `grid-*-start` + `grid-*-end` computed → penempatan skema (kebalikan `gridLineCss`); `auto/auto` → {}; nama → undefined. */
+/** Computed `grid-*-start` + `grid-*-end` → schema placement (inverse of `gridLineCss`); `auto/auto` → {}; name → undefined. */
 export function gridPlacementFromCss(start: string, end: string): PlacementValue | undefined {
-  // Batas skema GridPlacement (garis ±25, span ≤ 24); di luar itu → undefined (importer jatuh ke posisi tetap).
+  // Schema GridPlacement limits (line ±25, span ≤ 24); beyond that → undefined (the importer falls back to fixed position).
   const line = (s: string) => (/^-?\d+$/.test(s) && Number(s) !== 0 && Math.abs(Number(s)) <= 25 ? Number(s) : undefined);
   const span = (s: string) => {
     const m = /^span (\d+)$/.exec(s);
@@ -319,7 +319,7 @@ export function gridPlacementFromCss(start: string, end: string): PlacementValue
   return out;
 }
 
-/** Nilai `mix-blend-mode` yang punya padanan `blend` skema (nama CSS sama). */
+/** `mix-blend-mode` values with a schema `blend` equivalent (same CSS names). */
 export const BLEND_MODES = [
   'normal',
   'multiply',
@@ -341,7 +341,7 @@ export const BLEND_MODES = [
 
 export const blendFromCss = (v: string): string | undefined => ((BLEND_MODES as readonly string[]).includes(v.trim()) ? v.trim() : undefined);
 
-/** `filter`/`backdrop-filter` → blur skema (2σ, kebalikan `effectDecls`); `none` → 0; fungsi lain → undefined. */
+/** `filter`/`backdrop-filter` → schema blur (2σ, reverse of `effectDecls`); `none` → 0; other functions → undefined. */
 export function blurFromFilterCss(v: string): number | undefined {
   const s = v.trim();
   if (s === 'none' || s === '') return 0;
@@ -350,7 +350,7 @@ export function blurFromFilterCss(v: string): number | undefined {
   return px !== undefined && px >= 0 ? round(px * 2, 4) : undefined;
 }
 
-/** `transform` computed → rotasi derajat (matrix rotasi murni tanpa translasi/skala); `none` → 0; lainnya undefined. */
+/** Computed `transform` → rotation in degrees (pure rotation matrix without translation/scale); `none` → 0; others undefined. */
 export function rotationFromTransformCss(v: string): number | undefined {
   const s = v.trim();
   if (s === 'none') return 0;
@@ -364,26 +364,26 @@ export function rotationFromTransformCss(v: string): number | undefined {
   return round((Math.atan2(b, a) * 180) / Math.PI, 2);
 }
 
-/** `font-weight` computed (1..1000) → kelipatan 100 terdekat (100..900). */
+/** Computed `font-weight` (1..1000) → nearest multiple of 100 (100..900). */
 export function fontWeightFromCss(v: string): number | undefined {
   const n = Number(v.trim());
   if (!Number.isFinite(n) || n < 1 || n > 1000) return undefined;
   return Math.min(900, Math.max(100, Math.round(n / 100) * 100));
 }
 
-/** `letter-spacing` px → pecahan ukuran font (kebalikan `letterSpacingCss`); `normal`/0 → undefined. */
+/** `letter-spacing` px → fraction of the font size (reverse of `letterSpacingCss`); `normal`/0 → undefined. */
 export function letterSpacingFromCss(v: string, size: number): number | undefined {
   const px = cssPx(v);
   return px && size > 0 ? round(px / size, 4) : undefined;
 }
 
-/** `line-height` computed px → lineHeight skema (kebalikan `lineHeightCss`); `normal` → undefined. */
+/** Computed `line-height` px → schema lineHeight (inverse of `lineHeightCss`); `normal` → undefined. */
 export function lineHeightFromCss(v: string): number | undefined {
   const px = cssPx(v);
   return px !== undefined && px > 0 ? round(px, 2) : undefined;
 }
 
-/** `text-align` computed → align teks skema; `start`/`left` → undefined (default). */
+/** Computed `text-align` → schema text align; `start`/`left` → undefined (default). */
 export function textAlignFromCss(v: string): 'center' | 'right' | 'justify' | undefined {
   const s = v.trim();
   if (s === 'center' || s === '-webkit-center') return 'center';

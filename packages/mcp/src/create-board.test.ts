@@ -15,26 +15,26 @@ const browsersPath = process.env.LAKAR_BROWSERS_PATH || baseConfig.browsersPath;
 describe('planSections', () => {
   const plan = (kind: 'landing' | 'app' | 'mobile', sections: unknown[]) => planSections(CreateBoardInput.parse({ kind, name: 'Uji / Layar', sections }));
 
-  it('kunci unik, ASCII, dari bagian sesudah "/"; nama tanpa huruf → s<n>', () => {
+  it('unique ASCII key from the part after "/"; a name without letters → s<n>', () => {
     expect(plan('landing', ['Kartu', 'Kartu', 'Seksi / Café favorit', '…', '3 langkah', '注文']).map((s) => s.key)).toEqual(['kartu', 'kartu2', 'cafeFavorit', 's4', 's3Langkah', 's6']);
   });
 
-  it('zona: Sidebar hanya app, bilah bawah hanya mobile; tinggi eksplisit menang', () => {
+  it('zones: Sidebar only for app, bottom bar only for mobile; an explicit height wins', () => {
     expect(plan('app', ['Sidebar', 'Header', 'KPI', { name: 'Tabel', height: 400 }]).map((s) => [s.zone, s.height])).toEqual([['sidebar', 280], ['flow', 56], ['flow', 140], ['flow', 400]]);
-    // Status bar mobile ditambahkan sendiri bila tidak disebut.
+    // A mobile status bar is added automatically when not named.
     expect(plan('mobile', ['Sidebar', 'Overlay / Tab bar']).map((s) => [s.key, s.zone])).toEqual([['statusBar', 'flow'], ['sidebar', 'flow'], ['tabBar', 'bottom']]);
     expect(plan('mobile', ['Status bar', 'Daftar']).map((s) => s.key)).toEqual(['statusBar', 'daftar']);
     expect(plan('landing', ['Tab bar']).map((s) => s.zone)).toEqual(['flow']);
   });
 
-  it('input tidak sah ditolak', () => {
+  it('invalid input is rejected', () => {
     for (const bad of [{ sections: [] }, { sections: [' '] }, { kind: 'tv' }, { background: 'red' }, { extra: 1 }]) {
       expect(CreateBoardInput.safeParse({ kind: 'app', name: 'A / B', sections: ['Isi'], ...bad }).success, JSON.stringify(bad)).toBe(false);
     }
   });
 });
 
-describe.skipIf(!chromiumInstalled(browsersPath))('create_board terhadap daemon nyata', () => {
+describe.skipIf(!chromiumInstalled(browsersPath))('create_board against a real daemon', () => {
   let d: RunningDaemon;
   let dataDir: string;
   const clients: Client[] = [];
@@ -67,7 +67,7 @@ describe.skipIf(!chromiumInstalled(browsersPath))('create_board terhadap daemon 
   const run = (c: Client, code: string) => tool(c, 'execute', { code, description: 'uji create board lakar' });
   const boards = async (c: Client) => JSON.parse(await tool(c, 'list_boards', {})).boards as any[];
 
-  it('panggilan pertama tanpa open_doc: dokumen dibuat, kerangka + keep.s siap diisi, check bersih', async () => {
+  it('first call without open_doc: document created, skeleton + keep.s ready to fill, check clean', async () => {
     const c = await connect();
     const made = await board(c, { kind: 'landing', name: 'Biji / Beranda', sections: ['Navbar', 'Seksi / Hero', 'Footer'] });
     expect(made).toMatchObject({ reused: false, sections: [{ key: 'navbar' }, { key: 'hero' }, { key: 'footer' }] });
@@ -77,7 +77,7 @@ describe.skipIf(!chromiumInstalled(browsersPath))('create_board terhadap daemon 
     expect(out).toContain(made.sections[1].id);
   }, 60_000);
 
-  it('board kosong dipakai ulang; board berisi tidak disentuh; board kedua tidak bertabrakan', async () => {
+  it('an empty board is reused; a board with content is untouched; a second board does not collide', async () => {
     const c = await connect();
     await tool(c, 'open_doc', { slug: 'pakai-ulang' });
     await run(c, `add(null,{type:'board',name:'Frame 1',x:0,y:0,width:800,height:600,screen:'app'})`);
@@ -90,14 +90,14 @@ describe.skipIf(!chromiumInstalled(browsersPath))('create_board terhadap daemon 
     expect(list).toHaveLength(2);
     const [x, y] = [list.find((b) => b.id === a), list.find((b) => b.id === second.board)];
     expect(x).toMatchObject({ name: '[WIP] Kasir / Ringkasan · app', width: 1440, height: 900, screen: 'app' });
-    // Kerangka mobile direntang sampai layar pertama penuh.
+    // The mobile skeleton stretches until the first screen is full.
     expect(y.height).toBeGreaterThanOrEqual(844);
     expect(y.height).toBeLessThanOrEqual(848);
     expect(y.x >= x.x + x.width || x.x >= y.x + y.width || y.y >= x.y + x.height).toBe(true);
     expect(await tool(c, 'layout_check', {})).toContain('0 error');
   }, 60_000);
 
-  it('mobile: isi lebih pendek dari perkiraan tidak memicu LC-12 selama kerangka tersisa', async () => {
+  it('mobile: content shorter than the estimate does not trigger LC-12 while skeletons remain', async () => {
     const c = await connect();
     await tool(c, 'open_doc', { slug: 'mobile-tumbuh' });
     await board(c, { kind: 'mobile', name: 'Uji / Beranda', sections: ['Daftar', 'Kartu'] });
@@ -107,7 +107,7 @@ describe.skipIf(!chromiumInstalled(browsersPath))('create_board terhadap daemon 
 
   it.each([
     ['dashboard 1280', { kind: 'app', width: 1280, height: 800, sections: ['Sidebar', 'Header', 'KPI', 'Grafik', 'Tabel'] }, 1280, 800],
-    ['dashboard panjang', { kind: 'app', height: 'hug', sections: ['Sidebar', 'Header', 'KPI', 'Grafik', 'Tabel', 'Aktivitas'] }, 1440, 'hug'],
+    ['long dashboard', { kind: 'app', height: 'hug', sections: ['Sidebar', 'Header', 'KPI', 'Grafik', 'Tabel', 'Aktivitas'] }, 1440, 'hug'],
     ['TV', { kind: 'app', width: 1920, height: 1080, sections: ['Header', 'KPI', 'Peta'] }, 1920, 1080],
     ['tablet tegak', { kind: 'app', width: 768, height: 1024, sections: ['Sidebar', 'Header', 'Pesanan', 'Pembayaran'] }, 768, 1024],
     ['tablet rebah', { kind: 'app', width: 1024, height: 768, sections: ['Header', 'Produk'] }, 1024, 768],
@@ -115,9 +115,9 @@ describe.skipIf(!chromiumInstalled(browsersPath))('create_board terhadap daemon 
     ['landing tablet', { kind: 'landing', width: 768, sections: ['Navbar', 'Hero', 'Footer'] }, 768, 'hug'],
     ['slide', { kind: 'landing', width: 1920, height: 1080, sections: ['Judul', 'Isi'] }, 1920, 1080],
     ['post', { kind: 'landing', width: 1080, height: 1350, sections: ['Hero', 'Fitur', 'Harga', 'CTA'] }, 1080, 1350],
-    ['HP 412', { kind: 'mobile', width: 412, height: 915, sections: ['Header', 'Daftar', 'Tab bar'] }, 412, 915],
-    ['HP 360', { kind: 'mobile', width: 360, height: 640, sections: ['Header', 'Daftar'] }, 360, 640],
-  ] as const)('ukuran: %s tanpa temuan check, kerangka di dalam board', async (label, args, width, height) => {
+    ['phone 412', { kind: 'mobile', width: 412, height: 915, sections: ['Header', 'Daftar', 'Tab bar'] }, 412, 915],
+    ['phone 360', { kind: 'mobile', width: 360, height: 640, sections: ['Header', 'Daftar'] }, 360, 640],
+  ] as const)('size: %s without check findings, skeletons inside the board', async (label, args, width, height) => {
     const c = await connect();
     await tool(c, 'open_doc', { slug: `ukuran-${label.toLowerCase().replaceAll(' ', '-')}` });
     const made = await board(c, { name: 'Uji / Layar', ...args });
@@ -128,8 +128,8 @@ describe.skipIf(!chromiumInstalled(browsersPath))('create_board terhadap daemon 
       expect(b.height).toBeGreaterThanOrEqual(height as number);
     } else if (height === 'hug') expect(b.heightMode).toBe('hug');
     else expect(b.height).toBe(height);
-    expect(await tool(c, 'layout_check', {})).toContain('0 error (0 gerbang), 0 warning');
-    // Semua kerangka terlihat utuh: bounds terukur tidak keluar board.
+    expect(await tool(c, 'layout_check', {})).toContain('0 error (0 gate), 0 warning');
+    // Every skeleton is visible in full: measured bounds stay inside the board.
     for (const s of made.sections) {
       const info = JSON.parse(await tool(c, 'inspect', { id: s.id }));
       const [x, y, w, h] = (info.node ?? info).bounds as number[];
@@ -137,7 +137,7 @@ describe.skipIf(!chromiumInstalled(browsersPath))('create_board terhadap daemon 
     }
   }, 60_000);
 
-  it('slug tidak sah → error daemon apa adanya', async () => {
+  it('invalid slug → the daemon error as is', async () => {
     const r = await (await connect()).callTool({ name: 'create_board', arguments: { kind: 'app', name: 'A / B', sections: ['Isi'], slug: 'Tidak Sah' } });
     expect(r.isError).toBe(true);
     expect(text(r)).toContain('SCHEMA_INVALID');

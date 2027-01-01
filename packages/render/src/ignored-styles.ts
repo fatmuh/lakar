@@ -1,6 +1,6 @@
-// Evaluator murni feedback `ignoredStyles` (spec-ignored-styles-feedback): patch update dievaluasi pada
-// dokumen FINAL ter-resolve terhadap konteks parent final. Aturannya sengaja konservatif — hanya kunci yang
-// pasti tidak ditulis renderer atau ditimpa paksa oleh model layout. Tanpa IO/DOM.
+// Pure evaluator of the `ignoredStyles` feedback (spec-ignored-styles-feedback): update patches are evaluated on the
+// FINAL resolved document against the final parent context. The rules are deliberately conservative — only keys that
+// are certainly not written by the renderer or forcibly overridden by the layout model. No IO/DOM.
 import type { ResolvedDocument } from '@lakar/schema';
 import { frameLayout, textWrapMode, type ParentLayout } from './css.js';
 
@@ -16,7 +16,7 @@ export type IgnoredStyleReason =
   | 'simple-icon-fill'
   | 'custom-icon-filled';
 
-/** Satu properti update yang tidak berpengaruh visual pada keadaan akhir. */
+/** One update property with no visual effect on the final state. */
 export type IgnoredStyle = {
   nodeId: string;
   property: string;
@@ -24,7 +24,7 @@ export type IgnoredStyle = {
   hint: string;
 };
 
-/** Patch op update yang dicatat core. */
+/** Update op patch recorded by core. */
 export type UpdatePatchLike = { id: string; patch: Record<string, unknown> };
 
 type NodeLike = {
@@ -39,7 +39,7 @@ type NodeLike = {
 
 type Hit = { node: NodeLike; parent: NodeLike | null };
 
-/** Indeks id → node + parent pada dokumen ter-resolve (instance sudah terurai, id komposit ikut terindeks). */
+/** id → node + parent index of the resolved document (instances already expanded, composite ids indexed too). */
 function indexNodes(doc: ResolvedDocument): Map<string, Hit> {
   const out = new Map<string, Hit>();
   const walk = (node: NodeLike, parent: NodeLike | null) => {
@@ -87,9 +87,9 @@ const GRID_TEMPLATE_KEYS = new Set(['gridTemplateColumns', 'gridTemplateRows']);
 const GRID_ITEM_KEYS = new Set(['gridColumn', 'gridRow']);
 
 /**
- * Alasan satu kunci patch pasti tidak berpengaruh pada `node` final, atau `undefined` bila berpengaruh/tidak
- * cukup pasti. Nilai patch hanya dipakai untuk kasus yang bergantung nilai (gap negatif); penghapusan kunci
- * yang memang tidak terpakai juga dinilai tidak berefek.
+ * Reason why one patch key certainly has no effect on the final `node`, or `undefined` when it has an effect or it is not
+ * certain enough. The patch value is only used for value dependent cases (negative gap); removing a key that is
+ * unused anyway also counts as no effect.
  */
 function ignoredReason(node: NodeLike, parent: NodeLike | null, property: string, value: unknown): { reason: IgnoredStyleReason; layout?: string } | undefined {
   if (node.type === 'frame') {
@@ -103,7 +103,7 @@ function ignoredReason(node: NodeLike, parent: NodeLike | null, property: string
   if (node.type !== 'board') {
     const layout = parentLayout(parent);
     if (GRID_ITEM_KEYS.has(property)) {
-      // Renderer memperlakukan SEMUA anak parent none sebagai absolute, meskipun kunci position tidak ada.
+      // The renderer treats ALL children of a none parent as absolute, even without a position key.
       if (node.position === 'absolute' || layout === 'none') return { reason: 'absolute-item' };
       if (layout !== 'grid') return { reason: 'parent-not-grid', layout };
     }
@@ -117,8 +117,8 @@ function ignoredReason(node: NodeLike, parent: NodeLike | null, property: string
 }
 
 /**
- * Hitung properti patch update yang pasti tidak berpengaruh pada dokumen final ter-resolve. Update berulang
- * diringkas satu entri per `(nodeId, property)`; node yang sudah hilang/tidak terrender dilewati konservatif.
+ * Computes the update patch properties that certainly have no effect on the final resolved document. Repeated updates are
+ * collapsed to one entry per `(nodeId, property)`; nodes already removed/not rendered are conservatively skipped.
  */
 export function ignoredStylesForUpdates(doc: ResolvedDocument, updates: readonly UpdatePatchLike[]): IgnoredStyle[] {
   if (!updates.length) return [];

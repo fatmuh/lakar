@@ -1,6 +1,6 @@
-// Op JSON route ops viewer (AD-7): validasi bentuk tiap op lalu jalankan lewat `Transaction` yang sama dengan
-// API `execute`, sehingga isi node/patch/token divalidasi dengan pesan dan kode yang sama. Op dialamati dengan
-// ID; node yang dibuat op sebelumnya di daftar yang sama dialamati dengan `"@<ref>"`. Tanpa IO.
+// JSON ops of the viewer ops route (AD-7): validates the shape of each op, then runs it through the same `Transaction` as
+// the `execute` API, so node/patch/token content is validated with the same messages and codes. Ops are addressed by
+// ID; a node made by an earlier op in the same list is addressed with `"@<ref>"`. No IO.
 import { LakarError, OPS_MAX, OP_REF_PATTERN, type DocOp, type DocOpKind, type ResetOverrideScope } from '@lakar/schema';
 import { isPlainObject } from './object.js';
 import type { Transaction } from './transaction.js';
@@ -25,7 +25,7 @@ const OP_KEYS: Record<DocOpKind, { required: readonly string[]; optional: readon
   setComponent: { required: ['id', 'component'], optional: [] },
   resetOverride: { required: ['id'], optional: ['props', 'scope'] },
   detach: { required: ['id'], optional: ['ref'] },
-  // Op level-dokumen (bukan node): dipakai klien sync untuk mutasi komentar/halaman.
+  // Document-level ops (not nodes): used by the sync client for comment/page mutations.
   setComments: { required: ['comments'], optional: [] },
   insertPage: { required: ['page'], optional: ['index'] },
   removePage: { required: ['id'], optional: [] },
@@ -38,59 +38,59 @@ const OP_KEYS: Record<DocOpKind, { required: readonly string[]; optional: readon
 };
 
 const OPS_HINT =
-  'kirim {ops:[{op:"update", id, patch}, {op:"add", parentId, node, ref?}, {op:"move", id, parentId, index?}, …]}; op: ' +
+  'send {ops:[{op:"update", id, patch}, {op:"add", parentId, node, ref?}, {op:"move", id, parentId, index?}, …]}; op: ' +
   Object.keys(OP_KEYS).join(' | ') +
-  '; node baru di permintaan yang sama dialamati "@<ref>"';
+  '; new nodes of the same request are addressed as "@<ref>"';
 
 const show = (v: unknown): string => (Array.isArray(v) ? 'array' : (JSON.stringify(v) ?? 'undefined'));
 
-/** Bungkus error op ke-`i` dengan prefiks `ops[i] ` (kode, hint, retryable tetap). */
+/** Wraps the error of op `i` with the prefix `ops[i] ` (code, hint, retryable unchanged). */
 function atOp(i: number, e: unknown): unknown {
   if (!(e instanceof LakarError)) return e;
   return new LakarError(e.code, `ops[${i}] ${e.message}`, { hint: e.hint, retryable: e.retryable });
 }
 
-/** Bentuk op tervalidasi (kunci ketat); isi node/patch divalidasi `Transaction`. */
+/** Validated op shape (strict keys); node/patch content is validated by `Transaction`. */
 function checkShape(raw: unknown): DocOp {
-  if (!isPlainObject(raw)) throw new LakarError('SCHEMA_INVALID', `op harus objek {op, …}, bukan ${show(raw)}`, { hint: OPS_HINT });
+  if (!isPlainObject(raw)) throw new LakarError('SCHEMA_INVALID', `an op must be an object {op, …}, not ${show(raw)}`, { hint: OPS_HINT });
   const kind = raw.op;
   if (typeof kind !== 'string' || !Object.hasOwn(OP_KEYS, kind)) {
-    throw new LakarError('SCHEMA_INVALID', `op tidak dikenal: ${show(kind)}`, { hint: OPS_HINT });
+    throw new LakarError('SCHEMA_INVALID', `unknown op: ${show(kind)}`, { hint: OPS_HINT });
   }
   const spec = OP_KEYS[kind as DocOpKind];
   const extra = Object.keys(raw).filter((k) => k !== 'op' && !spec.required.includes(k) && !spec.optional.includes(k));
-  if (extra.length) throw new LakarError('SCHEMA_INVALID', `${kind}: kunci tidak dikenal ${extra.join(', ')}`, { hint: OPS_HINT });
+  if (extra.length) throw new LakarError('SCHEMA_INVALID', `${kind}: unknown key ${extra.join(', ')}`, { hint: OPS_HINT });
   const missing = spec.required.filter((k) => !Object.hasOwn(raw, k));
-  if (missing.length) throw new LakarError('SCHEMA_INVALID', `${kind}: kunci wajib ${missing.join(', ')} tidak ada`, { hint: OPS_HINT });
+  if (missing.length) throw new LakarError('SCHEMA_INVALID', `${kind}: required key ${missing.join(', ')} is missing`, { hint: OPS_HINT });
   if (raw.ref !== undefined && (typeof raw.ref !== 'string' || !OP_REF_PATTERN.test(raw.ref))) {
-    throw new LakarError('SCHEMA_INVALID', `${kind}: ref harus cocok ${OP_REF_PATTERN.source}, bukan ${show(raw.ref)}`, { hint: OPS_HINT });
+    throw new LakarError('SCHEMA_INVALID', `${kind}: ref must match ${OP_REF_PATTERN.source}, not ${show(raw.ref)}`, { hint: OPS_HINT });
   }
   return raw as DocOp;
 }
 
 export type ApplyOpsResult = {
-  /** Ref lokal → ID node yang dibuat (cara klien mengetahui ID baru per op). */
+  /** Local ref → ID of the created node (how the client learns the new ID per op). */
   refs: Record<string, string>;
 };
 
 /**
- * Jalankan `ops` berurutan pada `tx`. Error op pertama yang gagal dilempar dengan prefiks `ops[i] `; pemanggil
- * (biasanya `transact`) me-rollback seluruh transaksi. Tidak commit.
+ * Runs `ops` in order on `tx`. The error of the first failing op is thrown with prefix `ops[i] `; the caller
+ * (usually `transact`) rolls back the whole transaction. Does not commit.
  */
 export function applyOps(tx: Transaction, ops: unknown): ApplyOpsResult {
-  if (!Array.isArray(ops)) throw new LakarError('SCHEMA_INVALID', `ops harus array, bukan ${show(ops)}`, { hint: OPS_HINT });
-  if (ops.length === 0) throw new LakarError('SCHEMA_INVALID', 'ops kosong', { hint: OPS_HINT });
-  if (ops.length > OPS_MAX) throw new LakarError('SCHEMA_INVALID', `ops maks ${OPS_MAX} per permintaan, dikirim ${ops.length}`, { hint: 'pecah menjadi beberapa permintaan' });
-  // Tanpa prototipe: ref seperti "__proto__" atau "constructor" tetap kunci biasa.
+  if (!Array.isArray(ops)) throw new LakarError('SCHEMA_INVALID', `ops must be an array, not ${show(ops)}`, { hint: OPS_HINT });
+  if (ops.length === 0) throw new LakarError('SCHEMA_INVALID', 'ops is empty', { hint: OPS_HINT });
+  if (ops.length > OPS_MAX) throw new LakarError('SCHEMA_INVALID', `ops at most ${OPS_MAX} per request, got ${ops.length}`, { hint: 'split into several requests' });
+  // No prototype: refs like "__proto__" or "constructor" stay ordinary keys.
   const refs: Record<string, string> = Object.create(null) as Record<string, string>;
-  /** `"@ref"` → ID; selain itu nilai apa adanya (divalidasi op core). */
+  /** `"@ref"` → ID; otherwise the value as is (validated by the core op). */
   const addr = (v: unknown): unknown => {
     if (typeof v !== 'string' || !v.startsWith('@')) return v;
-    // `"@ref/…"` = alamat komposit di dalam instance yang dibuat op sebelumnya (mis. "@kartu/Tttttt01").
+    // `"@ref/…"` = composite address inside an instance made by an earlier op (e.g. "@card/Tttttt01").
     const slash = v.indexOf('/');
     const name = slash < 0 ? v.slice(1) : v.slice(1, slash);
     if (!Object.hasOwn(refs, name)) {
-      throw new LakarError('SCHEMA_INVALID', `ref ${v} tidak dikenal`, { hint: 'ref dipakai sesudah op add/duplicate/detach dengan ref yang sama di daftar ops ini' });
+      throw new LakarError('SCHEMA_INVALID', `unknown ref ${v}`, { hint: 'a ref is used after the add/duplicate/detach op with that ref in this ops list' });
     }
     return slash < 0 ? refs[name] : `${refs[name]}${v.slice(slash)}`;
   };
@@ -98,7 +98,7 @@ export function applyOps(tx: Transaction, ops: unknown): ApplyOpsResult {
     try {
       const o = checkShape(raw);
       if ((o.op === 'add' || o.op === 'duplicate' || o.op === 'detach') && o.ref !== undefined && Object.hasOwn(refs, o.ref)) {
-        throw new LakarError('SCHEMA_INVALID', `${o.op}: ref ${JSON.stringify(o.ref)} sudah dipakai`, { hint: 'pakai ref unik per permintaan' });
+        throw new LakarError('SCHEMA_INVALID', `${o.op}: ref ${JSON.stringify(o.ref)} is already used`, { hint: 'use a unique ref per request' });
       }
       let id: string | undefined;
       switch (o.op) {
@@ -196,24 +196,24 @@ export function applyOps(tx: Transaction, ops: unknown): ApplyOpsResult {
 }
 
 /**
- * Bungkus `tx` dengan fasad `Transaction` yang mencatat setiap pemanggilan sebagai `DocOp` setara
- * (untuk klien sync: snippet `execute` dijalankan pada replika lokal, ops-nya dikirim ke server dan
- * diterapkan ulang di sana dengan seed deterministik). ID yang di-mint di transaksi ini dikembalikan
- * pemanggilnya lalu dicatat sebagai `ref` + ditulis `"@<ref>"` pada field `id`/`parentId` op berikutnya —
- * persis mekanisme `addr` di `applyOps`.
+ * Wraps `tx` in a `Transaction` facade that records each call as an equivalent `DocOp`
+ * (for the sync client: an `execute` snippet runs on a local replica, its ops are sent to the server and
+ * applied there again with a deterministic seed). IDs minted in this transaction are returned to
+ * the caller, recorded as `ref`, and written as `"@<ref>"` in the `id`/`parentId` field of later ops,
+ * exactly the `addr` mechanism of `applyOps`.
  *
- * Batasan terdokumentasi (sama dengan route ops): referensi ke ID minted di dalam payload `node`/`patch`/
- * `component` (mis. `componentId`, `binds[].nodeId`) dan ID node dalam yang di-mint `duplicate`/`detach`/
- * ekspansi tidak bisa dialamatkan `"@<ref>"` — op seperti itu gagal `SCHEMA_INVALID` saat replay.
+ * Documented limit (same as the ops route): references to minted IDs inside the `node`/`patch`/
+ * `component` payload (e.g. `componentId`, `binds[].nodeId`) and inner node IDs minted by `duplicate`/`detach`/
+ * expansion cannot be addressed as `"@<ref>"`; such ops fail with `SCHEMA_INVALID` on replay.
  */
 export function recordOps(tx: Transaction): { tx: Transaction; ops: DocOp[]; localRefs: Record<string, string> } {
   const ops: DocOp[] = [];
-  /** Ref op (`r1`, …) → ID preview lokal; dipakai daemon memetakan feedback ke ID final room. */
+  /** Op ref (`r1`, …) → local preview ID; used by the daemon to map feedback to the final room IDs. */
   const localRefs: Record<string, string> = Object.create(null) as Record<string, string>;
-  /** ID minted (nilai kembali add/duplicate/detach) → nama ref lokal. */
+  /** Minted ID (return value of add/duplicate/detach) → local ref name. */
   const minted = new Map<string, string>();
   let n = 0;
-  /** Alamat `v` yang berawal ID minted → `"@<ref>"` (segmen komposit `/…` dipertahankan). */
+  /** Address `v` that starts with a minted ID → `"@<ref>"` (composite segments `/…` are kept). */
   const remap = <T>(v: T): T => {
     if (typeof v !== 'string') return v;
     const slash = v.indexOf('/');
@@ -221,7 +221,7 @@ export function recordOps(tx: Transaction): { tx: Transaction; ops: DocOp[]; loc
     const ref = minted.get(head);
     return (ref === undefined ? v : `@${ref}${slash < 0 ? '' : v.slice(slash)}`) as T;
   };
-  /** Daftarkan ID hasil op mint; `undefined`/`null` (mis. detach menghapus akar) → tanpa ref. */
+  /** Registers the result ID of a minting op; `undefined`/`null` (e.g. detach removed the root) → no ref. */
   const ref = (id: string | null | undefined): string | undefined => {
     if (id === null || id === undefined) return undefined;
     const r = `r${++n}`;

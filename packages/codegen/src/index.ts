@@ -1,7 +1,7 @@
-// @lakar/codegen (AD-16): satu generator kode murni untuk viewer dan daemon. Dokumen tersimpan (AD-10) → komponen
-// React (TSX) dengan modul CSS atau kelas Tailwind v4, plus file token. Master menjadi komponen React tersendiri dan
-// instance menjadi pemakaiannya (story 3). Deps hanya `@lakar/schema`, `@lakar/render`, dan tipe `@lakar/ports` (AD-17); tanpa IO.
-// Deterministik: input sama → byte sama.
+// @lakar/codegen (AD-16): one pure code generator for the viewer and daemon. Stored document (AD-10) → React
+// components (TSX) with CSS modules or Tailwind v4 classes, plus a token file. Masters become their own React components and
+// instances become their uses (story 3). Deps are only `@lakar/schema`, `@lakar/render`, and `@lakar/ports` types (AD-17); no IO.
+// Deterministic: same input → same bytes.
 import { glyphMap } from '@lakar/render';
 import { breakpointBoards, type IconGlyph, type LakarDocument } from '@lakar/schema';
 import { componentsOf, Exporter, warningsOf } from './components.js';
@@ -30,25 +30,25 @@ export { dtcgTokensJson, parseDtcgTokens } from './dtcg.js';
 export { breakpointMediaCss, breakpointUnsupportedWarning, declDiff, hasResponsiveBreakpoints } from './breakpoints.js';
 export { flutterTokensDart, generateFlutter, snakeName, FLUTTER_MIN_VERSION, TOKENS_FILE as FLUTTER_TOKENS_FILE, type FlutterFontFace, type FlutterOptions, type FlutterResult } from './flutter/index.js';
 
-/** Semua target `generateCode`: React (CSS module / Tailwind) dan Flutter (spec-flutter-codegen). */
+/** All `generateCode` targets: React (CSS module / Tailwind) and Flutter (spec-flutter-codegen). */
 export type CodeTarget = CodegenTarget | 'flutter';
 
 export type CodegenOptions = {
-  /** Id tersimpan board atau node anak (termasuk instance dan master). */
+  /** Stored id of a board or child node (instances and masters included). */
   nodeId: string;
-  /** `flutter`: widget Dart + `lakar_tokens.dart`; `typescript` diabaikan. */
+  /** `flutter`: Dart widgets + `lakar_tokens.dart`; `typescript` is ignored. */
   target: CodeTarget;
-  /** Nama komponen React berkas utama; default PascalCase dari nama node. */
+  /** React component name of the main file; default is PascalCase of the node name. */
   componentName?: string | undefined;
-  /** Glyph ikon (daemon me-resolve dari katalog @lakar/icons); ikon tanpa glyph → kotak kosong + warning. Daftar yang dibutuhkan: `iconRefs`. */
+  /** Icon glyphs (the daemon resolves them from the @lakar/icons catalog); an icon without a glyph → empty box + warning. Required list: `iconRefs`. */
   icons?: readonly IconGlyph[] | undefined;
-  /** Prefiks URL aset gambar (default `/assets/`). */
+  /** Image asset URL prefix (default `/assets/`). */
   assetBase?: string | undefined;
-  /** Master sebagai berkas komponen terpisah dan instance sebagai pemakaiannya (default true); false = semua di-inline. */
+  /** Masters as separate component files and instances as their uses (default true); false = everything inlined. */
   components?: boolean | undefined;
-  /** Sertakan `tokens.css` (default true); false = tanpa berkas token (`theme.css` Tailwind tetap). */
+  /** Include `tokens.css` (default true); false = no token file (the Tailwind `theme.css` stays). */
   tokens?: boolean | undefined;
-  /** TypeScript (default true): `.tsx` dengan props bertipe; false = JavaScript `.jsx` tanpa anotasi tipe. */
+  /** TypeScript (default true): `.tsx` with typed props; false = JavaScript `.jsx` without type annotations. */
   typescript?: boolean | undefined;
 };
 
@@ -56,40 +56,40 @@ export type CodegenFile = { path: string; contents: string };
 export type CodegenResult = {
   files: CodegenFile[];
   warnings: CodegenWarning[];
-  /** Hanya target `flutter`: face font yang dipakai (dibundel daemon sebagai TTF). */
+  /** `flutter` target only: font faces used (bundled by the daemon as TTF). */
   fonts?: FlutterFontFace[] | undefined;
-  /** Hanya target `flutter`: id aset gambar yang dirujuk. */
+  /** `flutter` target only: ids of referenced images. */
   assets?: string[] | undefined;
   /** React targets, only when document fonts (v26) are used: files `fonts.css` points to. The caller copies the bytes. */
   fontFiles?: CodegenFontFile[] | undefined;
 };
 
-/** Folder berkas komponen (relatif akar ekspor). */
+/** Component file folder (relative to the export root). */
 export const COMPONENTS_DIR = 'components/';
 
-/** Model ekspor dengan komponen: akar berkas utama, komponen yang dipakai (urut ditemukan), dan peringatan. */
+/** Export model with components: main file root, used components (in discovery order), and warnings. */
 export type ExportModel = {
   name: string;
-  /** Akar berkas utama; undefined bila berkas utama adalah komponen itu sendiri (`nodeId` = master). */
+  /** Main file root; undefined when the main file is the component itself (`nodeId` = master). */
   root: JChild | undefined;
-  /** Komponen berkas utama bila `nodeId` = master. */
+  /** Main file component when `nodeId` = master. */
   main: JComponent | undefined;
   components: JComponent[];
   warnings: CodegenWarning[];
-  /** Nama sumber (nama node) untuk header. */
+  /** Source name (node name) for the header. */
   source: string;
-  /** Node ter-ekspansi yang diekspor (dipakai stylesheet animasi). */
+  /** Exported expanded node (used by the animation stylesheet). */
   animationNode: import('@lakar/schema').AnyNode;
   /** Looks of each exported component that together show all its animated layers, for exports with v26 motion. */
   motionNodes: import('@lakar/schema').AnyNode[];
 };
 
-/** Bangun model ekspor dengan komponen (dipakai `generateCode`, `iconRefs`, dan tes kesetaraan). */
+/** Builds the export model with components (used by `generateCode`, `iconRefs`, and equivalence tests). */
 export function exportModel(doc: LakarDocument, opts: Omit<CodegenOptions, 'target' | 'components'>, requested: TreeCtx['requested'] = new Map()): ExportModel {
   const treeWarnings: CodegenWarning[] = [];
   const tree = buildTree(doc, { nodeId: opts.nodeId, icons: opts.icons, assetBase: opts.assetBase, componentName: opts.componentName }, treeWarnings, requested);
   const names = new NameAllocator();
-  // Tipe React yang diimpor berkas komponen tidak boleh dipakai sebagai nama komponen.
+  // React types imported by component files must not be used as component names.
   names.take('CSSProperties');
   names.take('ReactNode');
   const ex = new Exporter(doc, storedIndex(doc), { icons: opts.icons, assetBase: opts.assetBase }, requested, names, tree.motion);
@@ -101,7 +101,7 @@ export function exportModel(doc: LakarDocument, opts: Omit<CodegenOptions, 'targ
   let main: JComponent | undefined;
   let name = tree.name;
   if (tree.node.type !== 'board' && ex.isMaster(tree.node.id) && !tree.node.id.includes('/')) {
-    // Berkas utama = komponen master itu sendiri (nama dari componentName bila ada).
+    // Main file = the master component itself (name from componentName if given).
     if (opts.componentName !== undefined) names.take(pascalName(opts.componentName));
     ex.exportRoot = tree.node.id;
     main = ex.component(tree.node.id) ?? undefined;
@@ -109,7 +109,7 @@ export function exportModel(doc: LakarDocument, opts: Omit<CodegenOptions, 'targ
     if (main) name = main.name;
   }
   if (!main) {
-    // Nama bisa sudah dipakai komponen bersarang (build master utama yang gagal) → nama unik.
+    // The name may already be taken by a nested component (a failed main master build) → unique name.
     name = names.take(name);
     root = ex.toJ(tree.root);
   }
@@ -142,7 +142,7 @@ function motionHook(motion: MotionExport | undefined, board: string): MotionHook
   };
 }
 
-/** Pasang CSS animasi ke hasil React; Tailwind menerima `animations.css` opsional. */
+/** Attaches animation CSS to the React result; Tailwind gets an optional `animations.css`. */
 function attachAnimation(files: CodegenFile[], warnings: CodegenWarning[], doc: LakarDocument, node: import('@lakar/schema').AnyNode, target: CodegenTarget, motion?: MotionExport, typescript = true): void {
   const a = motion ?? exportAnimationCss(doc, node);
   if (motion?.specs.length) files.push({ path: `${MOTION_FILE}${typescript ? '.ts' : '.js'}`, contents: typescript ? MOTION_RUNTIME_TS : MOTION_RUNTIME_JS });
@@ -158,12 +158,12 @@ ${a.css}` });
 }
 
 /**
- * Ekspor satu board/node menjadi file kode. `react-css` → `<Name>.tsx`, `<Name>.module.css`, `components/*`,
- * `tokens.css`; `react-tailwind` → `<Name>.tsx`, `components/*.tsx`, `tokens.css`, `theme.css`. Node tidak ada →
+ * Exports one board/node as code files. `react-css` → `<Name>.tsx`, `<Name>.module.css`, `components/*`,
+ * `tokens.css`; `react-tailwind` → `<Name>.tsx`, `components/*.tsx`, `tokens.css`, `theme.css`. Missing node →
  * `LakarError('NOT_FOUND')`.
  */
 export function generateCode(doc: LakarDocument, options: CodegenOptions): CodegenResult {
-  // Ikon milik dokumen tidak perlu dikirim pemanggil: gambarnya ada di dokumen itu sendiri.
+  // Document icons need not be sent by the caller: their drawings are in the document itself.
   const opts: CodegenOptions = doc.icons ? { ...options, icons: [...glyphMap(options.icons, doc.icons).values()] } : options;
   if (opts.target === 'flutter') {
     const r = generateFlutter(doc, opts);
@@ -204,8 +204,8 @@ export function generateCode(doc: LakarDocument, options: CodegenOptions): Codeg
   addTokenFiles(files, doc, opts, fonts);
   const bpWarnings: CodegenWarning[] = [];
   if (hasResponsiveBreakpoints(doc, opts.nodeId)) {
-    // Dokumen tanpa komponen harus tetap identik byte dengan components:false (kontrak lama). Karena pemetaan
-    // kelasnya sama, media query bisa dihitung lewat pohon inline lalu ditempel ke modul utama.
+    // A document without components must stay byte identical with components:false (old contract). Since the class
+    // mapping is the same, media queries can be computed from the inline tree and appended to the main module.
     const noComponents = !m.main && m.components.length === 0;
     if (opts.target === 'react-css' && noComponents) {
       const tree = buildTree(doc, { nodeId: opts.nodeId, icons: opts.icons, assetBase: opts.assetBase, componentName: opts.componentName }, []);
@@ -218,7 +218,7 @@ export function generateCode(doc: LakarDocument, options: CodegenOptions): Codeg
   return { files, warnings: [...m.warnings, ...animationWarnings, ...bpWarnings, ...(fonts?.warnings ?? [])], ...(fonts ? { fontFiles: fonts.files } : {}) };
 }
 
-/** Keluaran story 2: instance di-inline, satu berkas komponen. */
+/** Story 2 output: instances inlined, one component file. */
 function generateInline(doc: LakarDocument, opts: CodegenOptions & { target: CodegenTarget }): CodegenResult {
   const warnings: CodegenWarning[] = tokenVarCollisions(doc).map(([variable, names]) => ({
     code: 'token-var-collision',
@@ -255,15 +255,15 @@ function addTokenFiles(files: CodegenFile[], doc: LakarDocument, opts: CodegenOp
 }
 
 /**
- * Ikon yang diminta ekspor `opts` (termasuk varian enum di komponen dan ikon di dalam instance), unik dan terurut
- * `lib` lalu `icon`. Pemanggil me-resolve glyph-nya lalu meneruskannya sebagai `icons`.
+ * Icons requested by export `opts` (enum variants in components and icons inside instances included), unique and sorted by
+ * `lib` then `icon`. The caller resolves their glyphs and passes them back as `icons`.
  */
 export function iconRefs(doc: LakarDocument, opts: Omit<CodegenOptions, 'target' | 'icons'>): { lib: string; icon: string }[] {
   const requested: TreeCtx['requested'] = new Map();
   if (opts.components === false) buildTree(doc, { nodeId: opts.nodeId }, [], requested);
   else exportModel(doc, { nodeId: opts.nodeId, componentName: opts.componentName, assetBase: opts.assetBase }, requested);
-  // Ikon hasil override breakpoint tidak tampak pada pohon base. Pindai setiap breakpoint base agar daemon/viewer
-  // me-resolve glyph yang dibutuhkan media query, bukan hanya glyph width dasar.
+  // Icons from breakpoint overrides do not show in the base tree. Scan every breakpoint base so the daemon/viewer
+  // resolves the glyphs the media queries need, not only the base width glyphs.
   for (const bp of breakpointBoards(doc, opts.nodeId)) buildTree(doc, { nodeId: bp.id }, [], requested);
   return [...requested.values()].sort((a, b) => (a.lib === b.lib ? (a.icon < b.icon ? -1 : a.icon > b.icon ? 1 : 0) : a.lib < b.lib ? -1 : 1));
 }

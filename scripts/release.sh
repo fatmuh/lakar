@@ -27,15 +27,15 @@ VERSION="$(sed -nE "s/^export const LAKAR_VERSION = '([^']+)';.*/\1/p" packages/
 [[ -n "$VERSION" ]] || die "LAKAR_VERSION not found in packages/schema/src/version.ts"
 TAG="v$VERSION"
 HEAD="$(git rev-parse HEAD)"
-say "versi $VERSION (tag $TAG), HEAD ${HEAD:0:12}$([[ $DRY == 1 ]] && echo ', DRY-RUN: no effects')"
+say "version $VERSION (tag $TAG), HEAD ${HEAD:0:12}$([[ $DRY == 1 ]] && echo ', DRY-RUN: no effects')"
 
 # Check 1: clean tree.
 dirty="$(git status --porcelain)"
 if [[ -n "$dirty" ]]; then
   n="$(wc -l <<<"$dirty" | tr -d " ")"  # BSD wc (macOS) puts spaces before the number
-  if [[ $DRY == 1 ]]; then say "cek tree: KOTOR ($n path) — rilis nyata akan ditolak"; else die "the tree is dirty ($n paths); commit or stash first"; fi
+  if [[ $DRY == 1 ]]; then say "check tree: DIRTY ($n paths) — a real release would be refused"; else die "the tree is dirty ($n paths); commit or stash first"; fi
 else
-  say "cek tree: bersih"
+  say "check tree: clean"
 fi
 
 # Check 2: tag.
@@ -66,8 +66,8 @@ step 3 "install-browser" bash "$ROOT/scripts/install-browser.sh"
 step 4 "restart service" systemctl --user restart lakard
 
 if [[ $DRY == 1 ]]; then
-  say "[5] tunggu http://127.0.0.1:$PORT/status to report version $VERSION (dry-run)"
-  say "dry-run selesai: no tag, build, or restart was run"
+  say "[5] wait for http://127.0.0.1:$PORT/status to report version $VERSION (dry-run)"
+  say "dry-run done: no tag, build, or restart was run"
   exit 0
 fi
 say "[5] wait for /status version $VERSION"

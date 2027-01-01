@@ -1,4 +1,4 @@
-// Guard objek JSON polos bersama core dan exec. Tanpa IO.
+// Plain JSON object guard shared by core and exec. No IO.
 
-/** Objek non-null yang bukan array (nilai JSON `{...}`). */
+/** Non-null object that is not an array (JSON value `{...}`). */
 export const isPlainObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);

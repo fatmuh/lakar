@@ -1,4 +1,4 @@
-// Warna CSS/SVG → hex Lakar `#RRGGBB` atau `#RRGGBBAA` (importer paste SVG, AD-15). Murni.
+// CSS/SVG color → Lakar hex `#RRGGBB` or `#RRGGBBAA` (SVG paste importer, AD-15). Pure.
 
 const NAMED =
   'aliceblue:f0f8ff,antiquewhite:faebd7,aqua:00ffff,aquamarine:7fffd4,azure:f0ffff,beige:f5f5dc,bisque:ffe4c4,black:000000,' +
@@ -38,24 +38,24 @@ const hex2 = (n: number) =>
     .padStart(2, '0')
     .toUpperCase();
 
-/** Hex dari komponen 0..255 + alpha 0..1; alpha yang dibulatkan menjadi FF → 6 digit (sama dengan hex `…FF`). */
+/** Hex from 0..255 components + alpha 0..1; an alpha that rounds to FF → 6 digits (same as hex `…FF`). */
 const toHex = (r: number, g: number, b: number, a: number) => `#${hex2(r)}${hex2(g)}${hex2(b)}${Math.round(a * 255) >= 255 ? '' : hex2(a * 255)}`;
 
 const NUM = /^[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?$/i;
 
-/** Komponen rgb: angka 0..255 atau persen. */
+/** rgb component: number 0..255 or percent. */
 function channel(s: string): number | undefined {
   if (s.endsWith('%')) return NUM.test(s.slice(0, -1)) ? (parseFloat(s) / 100) * 255 : undefined;
   return NUM.test(s) ? parseFloat(s) : undefined;
 }
-/** Alpha: angka 0..1 atau persen. */
+/** Alpha: number 0..1 or percent. */
 function alpha(s: string | undefined): number | undefined {
   if (s === undefined) return 1;
   if (s.endsWith('%')) return NUM.test(s.slice(0, -1)) ? Math.min(1, Math.max(0, parseFloat(s) / 100)) : undefined;
   return NUM.test(s) ? Math.min(1, Math.max(0, parseFloat(s))) : undefined;
 }
 
-/** Argumen fungsi warna: `a, b, c[, d]` atau `a b c[ / d]`. */
+/** Color function arguments: `a, b, c[, d]` or `a b c[ / d]`. */
 function args(body: string): string[] | undefined {
   const t = body.trim();
   if (t.includes(',')) return t.split(',').map((x) => x.trim());
@@ -72,7 +72,7 @@ function hslToRgb(h: number, s: number, l: number): [number, number, number] {
   return [f(0) * 255, f(8) * 255, f(4) * 255];
 }
 
-/** Warna CSS → hex Lakar; tidak dikenal → undefined. `currentColor`/`none`/`url()` ditangani pemanggil. */
+/** CSS color → Lakar hex; unknown → undefined. `currentColor`/`none`/`url()` are handled by the caller. */
 export function parseColor(input: string): string | undefined {
   const s = input.trim().toLowerCase();
   if (s === 'transparent') return '#00000000';

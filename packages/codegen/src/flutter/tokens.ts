@@ -1,18 +1,18 @@
-// `lakar_tokens.dart` (spec-flutter-codegen): token dokumen (AD-11) sebagai kelas `LakarTokens` dengan satu instance
-// `static const` per mode (`tokenModes`; mode pertama = default), disediakan untuk subpohon oleh InheritedWidget
-// `LakarTheme`. Hanya `package:flutter/widgets.dart`: tidak bergantung pada `package:flutter/material.dart` maupun
-// `package:material_ui` (tipe `ThemeExtension` keduanya berbeda sejak Flutter 3.47, sehingga ekstensi Material hanya
-// cocok dengan salah satu jenis proyek). Murni dan deterministik.
+// `lakar_tokens.dart` (spec-flutter-codegen): document tokens (AD-11) as a `LakarTokens` class with one
+// `static const` instance per mode (`tokenModes`; first mode = default), provided to a subtree by the InheritedWidget
+// `LakarTheme`. Only `package:flutter/widgets.dart`: depends on neither `package:flutter/material.dart` nor
+// `package:material_ui` (their `ThemeExtension` types differ since Flutter 3.47, so a Material extension only
+// fits one kind of project). Pure and deterministic.
 import type { LakarDocument, TokenDef, TokenType } from '@lakar/schema';
 import { camelName, NameAllocator } from '../names.js';
 import { colorLit, DART_RESERVED, num, str } from './dart.js';
 
 type TokenDoc = Pick<LakarDocument, 'tokens' | 'tokenModes'>;
 
-/** Field Dart satu token. */
+/** Dart field of one token. */
 export type TokenField = { field: string; type: TokenType; dart: 'Color' | 'double' | 'FontWeight' | 'String' };
 
-/** Nama mode bila dokumen tanpa `tokenModes`. */
+/** Mode name when the document has no `tokenModes`. */
 export const BASE_MODE = 'base';
 
 const DART_TYPE: Readonly<Record<TokenType, TokenField['dart']>> = {
@@ -30,7 +30,7 @@ const DART_TYPE: Readonly<Record<TokenType, TokenField['dart']>> = {
 
 const safe = (alloc: NameAllocator, base: string) => alloc.take(DART_RESERVED.has(base) ? `${base}Value` : base);
 
-/** Peta nama token → field Dart (urutan tersimpan; bentrok → sufiks angka). */
+/** Map token name → Dart field (stored order; clash → numeric suffix). */
 export function tokenFields(doc: TokenDoc): Map<string, TokenField> {
   const alloc = new NameAllocator();
   const out = new Map<string, TokenField>();
@@ -40,18 +40,18 @@ export function tokenFields(doc: TokenDoc): Map<string, TokenField> {
   return out;
 }
 
-/** Mode dokumen → identifier `static const` (mode pertama = default). */
+/** Document mode → `static const` identifier (first mode = default). */
 export function modeIdents(doc: TokenDoc): [mode: string, ident: string][] {
   const alloc = new NameAllocator();
   return (doc.tokenModes?.length ? doc.tokenModes : [BASE_MODE]).map((m) => [m, safe(alloc, camelName(m, 'mode'))]);
 }
 
-/** Nilai token di `mode` (`modes[mode] ?? value`). */
+/** Token value in `mode` (`modes[mode] ?? value`). */
 export function tokenValueIn(t: TokenDef, mode: string): unknown {
   return (t.modes as Record<string, unknown> | undefined)?.[mode] ?? t.value;
 }
 
-/** Literal Dart untuk nilai token bertipe; nilai tak terpetakan → nilai netral tipe itu. */
+/** Dart literal for a typed token value; a value that cannot be mapped → the neutral value of that type. */
 export function tokenLiteral(type: TokenType, value: unknown): string {
   switch (DART_TYPE[type]) {
     case 'Color':
@@ -72,7 +72,7 @@ const LERP: Readonly<Record<TokenField['dart'], (f: string) => string>> = {
   String: (f) => `t < 0.5 ? ${f} : other.${f}`,
 };
 
-/** Isi `lakar_tokens.dart`. */
+/** Content of `lakar_tokens.dart`. */
 export function flutterTokensDart(doc: TokenDoc): string {
   const fields = tokenFields(doc);
   const defs = Object.entries(doc.tokens ?? {}) as [string, TokenDef][];

@@ -1,13 +1,13 @@
-// Versi Lakar: satu sumber untuk daemon (`/status`, `/sessions`) dan mcp (`SERVER_VERSION`).
-// Dinaikkan bersama tag rilis `v<LAKAR_VERSION>` (scripts/release.sh).
+// Lakar version: one source for the daemon (`/status`, `/sessions`) and mcp (`SERVER_VERSION`).
+// Bumped together with the release tag `v<LAKAR_VERSION>` (scripts/release.sh).
 export const LAKAR_VERSION = '0.1.0';
 
-/** Header HTTP pembawa sessionId (AD-17); nama header HTTP tidak peka huruf besar. */
+/** HTTP header that carries the sessionId (AD-17); HTTP header names are case-insensitive. */
 export const SESSION_HEADER = 'x-lakar-session';
-/** Port default lakard (AD-14: hanya 127.0.0.1). */
+/** Default lakard port (AD-14: 127.0.0.1 only). */
 export const DEFAULT_LAKARD_PORT = 7466;
-/** URL default lakard untuk klien (mcp, harness bench). */
+/** Default lakard URL for clients (mcp, bench harness). */
 export const DEFAULT_LAKARD_URL = `http://127.0.0.1:${DEFAULT_LAKARD_PORT}`;
-/** Hint bila versi klien (mcp) dan lakard berbeda. */
+/** Hint when the client (mcp) and lakard versions differ. */
 export const VERSION_HINT =
-  'bangun ulang lalu restart service: /opt/node-26/bin/pnpm -C /root/lakar build && systemctl --user restart lakard (atau bash /root/lakar/scripts/release.sh)';
+  'rebuild and restart the service: /opt/node-26/bin/pnpm -C /root/lakar build && systemctl --user restart lakard (or bash /root/lakar/scripts/release.sh)';

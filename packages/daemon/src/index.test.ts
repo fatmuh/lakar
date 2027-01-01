@@ -378,7 +378,7 @@ describe('execute AD-7: description, editId, keep, value/logs', () => {
     const code = `const b = ${BOARD};\nconst t = add(b, {type:'text', name:'Title', content:'Hello', size:'big'});`;
     const r = await call('/execute', { code, description: 'hero title through a fix' }, s);
     expect(r.body.error!.code).toBe('SCHEMA_INVALID');
-    expect(r.body.error!.message).toMatch(/^baris 2:/);
+    expect(r.body.error!.message).toMatch(/^line 2:/);
     expect(r.body.error!.hint).toMatch(/execute\(\{editId:'[A-Za-z0-9]{8}', edits:\[\{find:/);
     const editId = r.body.error!.editId!;
     expect(await snapshot()).toEqual(before);
@@ -608,7 +608,7 @@ describe('icons (AD-9): canonical, ICON_UNKNOWN, /icons/search, render', () => {
     const r = await call('/execute', { code: `const b = ${BOARD};\nadd(b, {type:'icon', lib:'lucide', icon:'${icon}', size:24});` }, s);
     expect(r.status).toBe(422);
     expect(r.body.error!.code).toBe('ICON_UNKNOWN');
-    expect(r.body.error!.message).toMatch(/^baris 2:/);
+    expect(r.body.error!.message).toMatch(/^line 2:/);
     const sug = suggestionsOf(r.body.error!.message);
     expect(sug).toHaveLength(3);
     expect(new Set(sug).size).toBe(3);

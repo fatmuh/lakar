@@ -1,4 +1,4 @@
-// Op core breakpoint (spec-breakpoints): edit virtual menjadi override, reset, refusal struktural, guard base, undo.
+// Core breakpoint ops (spec-breakpoints): virtual edits become overrides, reset, structural refusal, base guard, undo.
 import { describe, expect, it } from 'vitest';
 import { LakarError, resolveDocument, SCHEMA_VERSION, zodToLakarError, LakarDocument, type BoardNode, type LakarDocument as Doc } from '@lakar/schema';
 import { applyOps, beginTransaction, transact } from './index.js';
@@ -10,7 +10,7 @@ const PHONE = 'Bp390001';
 
 const parse = (raw: unknown): Doc => {
   const r = LakarDocument.safeParse(raw);
-  if (!r.success) throw zodToLakarError(r.error, 'dokumen tidak valid');
+  if (!r.success) throw zodToLakarError(r.error, 'invalid document');
   return r.data;
 };
 const fixture = (): Doc =>
@@ -104,8 +104,8 @@ const effective = (doc: Doc, boardId: string, nodeId: string): Raw | undefined =
 };
 const runOps = (doc: Doc, ops: unknown) => transact(doc, { sessionId: 's', description: 'ops' }, (tx) => applyOps(tx, ops));
 
-describe('update alamat breakpoint → override tersimpan', () => {
-  it('menulis override board sendiri tanpa mengubah base/tablet; nilai efektif cascade benar', async () => {
+describe('update at a breakpoint address → stored override', () => {
+  it('writes the own override of the board without changing base/tablet; the effective cascade value is right', async () => {
     const doc = fixture();
     const tx = beginTransaction(doc, { sessionId: 's' });
     tx.update(`${PHONE}/Title001`, { content: 'Mobile', color: '#0000FF' });
@@ -117,21 +117,21 @@ describe('update alamat breakpoint → override tersimpan', () => {
     expect(board(r.doc, TABLET).breakpoint!.overrides!.Title001).toEqual({ color: '#FF0000' });
     expect(effective(r.doc, PHONE, `${PHONE}/Title001`)).toMatchObject({ content: 'Mobile', color: '#0000FF', size: 28 });
     expect(effective(r.doc, PHONE, `${PHONE}/Hero0001`)).toMatchObject({ layout: 'column', gap: 12 });
-    // Invers op mengembalikan map override persis.
+    // The inverse op restores the override map exactly.
     const back = await runOps(r.doc, r.inverse);
     expect({ ...back.doc, rev: doc.rev }).toEqual(doc);
   });
 
-  it('edit base menjangkau breakpoint kecuali properti yang di-override', () => {
+  it('base edits reach breakpoints except overridden properties', () => {
     const doc = fixture();
     const tx = beginTransaction(doc, { sessionId: 's' });
-    tx.update('Title001', { content: 'Base baru', size: 52, color: '#333333' });
+    tx.update('Title001', { content: 'New base', size: 52, color: '#333333' });
     const r = tx.commit('edit base');
-    expect(effective(r.doc, PHONE, `${PHONE}/Title001`)).toMatchObject({ content: 'Base baru', size: 28, color: '#FF0000' });
-    expect(effective(r.doc, TABLET, `${TABLET}/Title001`)).toMatchObject({ content: 'Base baru', size: 52, color: '#FF0000' });
+    expect(effective(r.doc, PHONE, `${PHONE}/Title001`)).toMatchObject({ content: 'New base', size: 28, color: '#FF0000' });
+    expect(effective(r.doc, TABLET, `${TABLET}/Title001`)).toMatchObject({ content: 'New base', size: 52, color: '#FF0000' });
   });
 
-  it('override invalid ditolak sebelum ditulis; properti terlarang ditolak', () => {
+  it('an invalid override is refused before writing; forbidden properties are refused', () => {
     const doc = fixture();
     expect(code(() => beginTransaction(doc, { sessionId: 's' }).update(`${PHONE}/Title001`, { size: -1 }))).toBe('SCHEMA_INVALID');
     expect(code(() => beginTransaction(doc, { sessionId: 's' }).update(`${PHONE}/Title001`, { type: 'rect' }))).toBe('SCHEMA_INVALID');
@@ -139,8 +139,8 @@ describe('update alamat breakpoint → override tersimpan', () => {
   });
 });
 
-describe('resetOverride breakpoint', () => {
-  it('props selektif menghapus hanya properti itu; nilai kembali mewarisi cascade', async () => {
+describe('breakpoint resetOverride', () => {
+  it('selective props remove only that property; the value inherits the cascade again', async () => {
     const doc = fixture();
     const tx = beginTransaction(doc, { sessionId: 's' });
     tx.resetOverride(`${PHONE}/Title001`, ['size']);
@@ -151,7 +151,7 @@ describe('resetOverride breakpoint', () => {
     expect({ ...back.doc, rev: doc.rev }).toEqual(doc);
   });
 
-  it('scope subtree membersihkan key layer dan turunannya; owner membersihkan semua override board', () => {
+  it('scope subtree clears the layer key and its descendants; owner clears every board override', () => {
     const doc = fixture();
     const tx = beginTransaction(doc, { sessionId: 's' });
     tx.resetOverride(`${PHONE}/Hero0001`, undefined, 'subtree');
@@ -167,25 +167,25 @@ describe('resetOverride breakpoint', () => {
 
 describe('structural writes breakpoint', () => {
   it.each([
-    ['add ke board breakpoint', (tx: { add: (p: string | null, n: unknown) => unknown }, ids: { phone: string }) => tx.add(ids.phone, { type: 'rect', name: 'R', width: 10, height: 10 })],
-    ['add ke alamat virtual', (tx: { add: (p: string | null, n: unknown) => unknown }, ids: { phone: string }) => tx.add(`${ids.phone}/Hero0001`, { type: 'rect', name: 'R', width: 10, height: 10 })],
+    ['add to a breakpoint board', (tx: { add: (p: string | null, n: unknown) => unknown }, ids: { phone: string }) => tx.add(ids.phone, { type: 'rect', name: 'R', width: 10, height: 10 })],
+    ['add to a virtual address', (tx: { add: (p: string | null, n: unknown) => unknown }, ids: { phone: string }) => tx.add(`${ids.phone}/Hero0001`, { type: 'rect', name: 'R', width: 10, height: 10 })],
     ['remove alamat virtual', (tx: { remove: (id: string) => unknown }, ids: { phone: string }) => tx.remove(`${ids.phone}/Title001`)],
     ['move alamat virtual', (tx: { move: (id: string, p: string | null) => unknown }, ids: { phone: string; base: string }) => tx.move(`${ids.phone}/Title001`, ids.base)],
-    ['move node ke breakpoint', (tx: { move: (id: string, p: string | null) => unknown }, ids: { phone: string }) => tx.move('Title001', ids.phone)],
+    ['move a node into a breakpoint', (tx: { move: (id: string, p: string | null) => unknown }, ids: { phone: string }) => tx.move('Title001', ids.phone)],
     ['replace alamat virtual', (tx: { replace: (id: string, n: unknown) => unknown }, ids: { phone: string }) => tx.replace(`${ids.phone}/Title001`, { type: 'rect', name: 'R', width: 10, height: 10 })],
     ['duplicate alamat virtual', (tx: { duplicate: (id: string) => unknown }, ids: { phone: string }) => tx.duplicate(`${ids.phone}/Title001`)],
   ])('%s → refusal actionable', (_label, run) => {
     const doc = fixture();
     const e = caught(() => run(beginTransaction(doc, { sessionId: 's' }) as never, { phone: PHONE, base: BASE }));
     expect(e.code).toBe('SCHEMA_INVALID');
-    expect(e.hint).toContain('Layer breakpoint berasal dari board dasar');
+    expect(e.hint).toContain('Breakpoint layers come from the base board');
   });
 
-  it('remove base yang masih dirujuk → CONFLICT; breakpoint boleh dihapus lebih dulu di transaksi sama', () => {
+  it('removing a base still referenced → CONFLICT; the breakpoint may be removed first in the same transaction', () => {
     const doc = fixture();
     const e = caught(() => beginTransaction(doc, { sessionId: 's' }).remove(BASE));
     expect(e.code).toBe('CONFLICT');
-    expect(e.hint).toContain('hapus breakpoint');
+    expect(e.hint).toContain('remove the breakpoint');
 
     const tx = beginTransaction(doc, { sessionId: 's' });
     tx.remove(PHONE);

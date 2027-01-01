@@ -1,5 +1,5 @@
-// Tes korpus dokumen (spine model-dokumen AD-3): setiap fixture `tests/fixtures/docs/v<n>/*.lakar.json` wajib
-// bermigrasi ke SCHEMA_VERSION, lolos validasi, dan lolos `resolveDocument` (ekspansi instance + token). Render ada di `packages/render/test/corpus.test.ts`.
+// Document corpus test (spine model-dokumen AD-3): every fixture `tests/fixtures/docs/v<n>/*.lakar.json` must
+// migrate to SCHEMA_VERSION, pass validation, and pass `resolveDocument` (instance expansion + tokens). Render is in `packages/render/test/corpus.test.ts`.
 import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -10,7 +10,7 @@ import { boardsOf, loadDocCorpus, missingVersions, pageRootsOf, type CorpusDoc }
 
 const corpus = loadDocCorpus();
 
-/** Kode LakarError yang dilempar `fn` (kelas bisa berasal dari salinan dist/src berbeda, jadi cek `code`). */
+/** The LakarError code thrown by `fn` (the class may come from a different dist/src copy, so check `code`). */
 function thrownCode(fn: () => unknown): string | undefined {
   try {
     fn();
@@ -21,7 +21,7 @@ function thrownCode(fn: () => unknown): string | undefined {
 }
 
 type LooseNode = { type?: unknown; fills?: unknown; children?: unknown };
-/** Semua node (board dan seluruh turunannya) di semua halaman dokumen mentah atau ter-parse. */
+/** All nodes (boards and all their descendants) on all pages of a raw or parsed document. */
 function allNodes(doc: unknown): LooseNode[] {
   const out: LooseNode[] = [];
   const walk = (list: unknown) => {
@@ -34,64 +34,64 @@ function allNodes(doc: unknown): LooseNode[] {
   for (const p of ((doc as { pages?: unknown }).pages as { children?: unknown }[] | undefined) ?? []) walk(p.children);
   return out;
 }
-/** Tipe fill yang dipakai node. */
+/** Fill types used by a node. */
 const fillTypes = (n: LooseNode): string[] => (Array.isArray(n.fills) ? (n.fills as { type?: unknown }[]).map((f) => String(f.type)) : []);
 
 const FILL_TYPES = ['solid', 'linear', 'radial', 'conic', 'noise', 'mesh', 'image'] as const;
 const V2_ONLY_FILLS = new Set(['conic', 'noise', 'mesh']);
 
-describe('korpus dokumen: cakupan versi', () => {
-  it('setiap versi 1..SCHEMA_VERSION punya minimal satu fixture', () => {
-    expect(missingVersions(corpus, SCHEMA_VERSION), 'versi tanpa fixture di tests/fixtures/docs').toEqual([]);
+describe('document corpus: version coverage', () => {
+  it('every version 1..SCHEMA_VERSION has at least one fixture', () => {
+    expect(missingVersions(corpus, SCHEMA_VERSION), 'versions without a fixture in tests/fixtures/docs').toEqual([]);
   });
 
-  it('missingVersions mendeteksi versi yang kosong', () => {
+  it('missingVersions detects an empty version', () => {
     expect(missingVersions([{ version: 1 }], 3)).toEqual([2, 3]);
     expect(missingVersions([], 1)).toEqual([1]);
   });
 
-  it('tidak ada fixture dengan versi di atas SCHEMA_VERSION', () => {
+  it('no fixture has a version above SCHEMA_VERSION', () => {
     expect(corpus.filter((d) => d.version > SCHEMA_VERSION).map((d) => d.path)).toEqual([]);
   });
 });
 
-describe('korpus dokumen: migrasi, validasi, resolveDocument', () => {
+describe('document corpus: migration, validation, resolveDocument', () => {
   it.each(corpus.map((d): [string, CorpusDoc] => [`v${d.version}/${d.name}`, d]))('%s', (_label, d) => {
     let doc;
     try {
       doc = parseDocument(d.raw);
     } catch (e) {
-      throw new Error(`${d.path}: parseDocument gagal: ${(e as Error).message}`);
+      throw new Error(`${d.path}: parseDocument failed: ${(e as Error).message}`);
     }
     expect(doc.schemaVersion, d.path).toBe(SCHEMA_VERSION);
     try {
       resolveDocument(doc);
     } catch (e) {
-      throw new Error(`${d.path}: resolveDocument gagal: ${(e as Error).message}`);
+      throw new Error(`${d.path}: resolveDocument failed: ${(e as Error).message}`);
     }
   });
 
-  it('fixture rusak (pages: []) ditolak SCHEMA_INVALID', () => {
+  it('a broken fixture (pages: []) is refused with SCHEMA_INVALID', () => {
     const broken = { ...structuredClone(corpus[0]!.raw), pages: [] };
     expect(thrownCode(() => parseDocument(broken))).toBe('SCHEMA_INVALID');
   });
 
-  it('fixture v1 tidak memakai fill khusus v2 (conic/noise/mesh)', () => {
+  it('v1 fixtures do not use v2-only fills (conic/noise/mesh)', () => {
     const offenders = corpus
       .filter((d) => d.version === 1)
       .flatMap((d) => allNodes(d.raw).flatMap((n) => fillTypes(n).filter((t) => V2_ONLY_FILLS.has(t)).map((t) => `${d.path}: fill ${t}`)));
     expect(offenders).toEqual([]);
   });
 
-  it('gabungan korpus mencakup semua tipe node dan semua jenis fill', () => {
+  it('the combined corpus covers all node types and all fill types', () => {
     const nodes = corpus.flatMap((d) => allNodes(parseDocument(d.raw)));
     const types = new Set(nodes.map((n) => String(n.type)));
     const fills = new Set(nodes.flatMap(fillTypes));
-    expect(NODE_TYPES.filter((t) => !types.has(t)), 'tipe node tanpa fixture').toEqual([]);
-    expect(FILL_TYPES.filter((t) => !fills.has(t)), 'jenis fill tanpa fixture').toEqual([]);
+    expect(NODE_TYPES.filter((t) => !types.has(t)), 'node types without a fixture').toEqual([]);
+    expect(FILL_TYPES.filter((t) => !fills.has(t)), 'fill types without a fixture').toEqual([]);
   });
 
-  it('boardsOf mengembalikan board dari semua halaman', () => {
+  it('boardsOf returns the boards of all pages', () => {
     const d = corpus.find((x) => x.version === 1 && x.name === 'landing-dua-halaman')!;
     const doc = parseDocument(d.raw);
     expect(doc.pages.length).toBeGreaterThanOrEqual(2);
@@ -100,14 +100,14 @@ describe('korpus dokumen: migrasi, validasi, resolveDocument', () => {
     expect(new Set(boards.map((b) => b.page))).toEqual(new Set(doc.pages.map((p) => p.name)));
   });
 
-  it('pageRootsOf memuat node bebas v20 sedangkan boardsOf tetap khusus board', () => {
+  it('pageRootsOf includes v20 free nodes while boardsOf stays board-only', () => {
     const d = corpus.find((x) => x.version === 20 && x.name === 'free-nodes')!;
     const doc = parseDocument(d.raw);
     expect(pageRootsOf(doc).map((b) => b.id)).toEqual(expect.arrayContaining(['Board001', 'FreeRect', 'FreeCard']));
     expect(boardsOf(doc).map((b) => b.id)).toEqual(['Board001']);
   });
 
-  it('migrasi tidak memutasi raw fixture', () => {
+  it('migration does not mutate the raw fixture', () => {
     const v1 = corpus.find((d) => d.version === 1)!;
     const before = JSON.stringify(v1.raw);
     parseDocument(v1.raw);
@@ -115,7 +115,7 @@ describe('korpus dokumen: migrasi, validasi, resolveDocument', () => {
   });
 });
 
-/** Substitusi ref `{$token}` di `raw.pages` dengan nilai token datar lama (v1/v2), tanpa skema. */
+/** Substitute `{$token}` refs in `raw.pages` with the old flat token values (v1/v2), without a schema. */
 function substituteFlat(raw: Record<string, unknown>): unknown {
   const tokens = (raw.tokens ?? {}) as Record<string, unknown>;
   const sub = (v: unknown): unknown => {
@@ -129,22 +129,22 @@ function substituteFlat(raw: Record<string, unknown>): unknown {
   return sub(raw.pages);
 }
 
-describe('korpus dokumen: migrasi token v2 → v3 (AD-11)', () => {
-  it.each(corpus.filter((d) => d.version < 3).map((d): [string, CorpusDoc] => [`v${d.version}/${d.name}`, d]))('tampilan tetap: %s', (_label, d) => {
+describe('document corpus: token migration v2 → v3 (AD-11)', () => {
+  it.each(corpus.filter((d) => d.version < 3).map((d): [string, CorpusDoc] => [`v${d.version}/${d.name}`, d]))('looks the same: %s', (_label, d) => {
     expect(resolveTokens(parseDocument(d.raw)).pages, d.path).toEqual(substituteFlat(d.raw));
   });
 
-  it('fixture v3 memakai semua tipe token, dua mode, board dengan dan tanpa themeMode', () => {
+  it('the v3 fixtures use all token types, two modes, boards with and without themeMode', () => {
     const v3 = corpus.filter((d) => d.version === 3).map((d) => parseDocument(d.raw));
     const types = new Set(v3.flatMap((doc) => Object.values(doc.tokens ?? {}).map((t) => t.type)));
-    expect(TOKEN_TYPES.filter((t) => !types.has(t)), 'tipe token tanpa fixture v3').toEqual([]);
+    expect(TOKEN_TYPES.filter((t) => !types.has(t)), 'token types without a v3 fixture').toEqual([]);
     expect(v3.some((doc) => doc.tokenModes?.join() === 'light,dark' && Object.values(doc.tokens ?? {}).some((t) => t.modes))).toBe(true);
     const boards = v3.flatMap((doc) => doc.pages.flatMap((p) => p.children as BoardNode[]));
     expect(boards.some((b) => b.themeMode === 'dark')).toBe(true);
     expect(boards.some((b) => b.themeMode === undefined)).toBe(true);
   });
 
-  it('fixture v3 tema-mode: board gelap memakai nilai mode dark, board terang memakai value/modes.light', () => {
+  it('v3 theme-mode fixture: the dark board uses dark mode values, the light board uses value/modes.light', () => {
     const d = corpus.find((x) => x.version === 3 && x.name === 'tema-mode')!;
     const r = resolveTokens(parseDocument(d.raw));
     const [light, dark] = r.pages[0]!.children as ResolvedBoardNode[];
@@ -161,17 +161,17 @@ describe('korpus dokumen: migrasi token v2 → v3 (AD-11)', () => {
   });
 });
 
-describe('korpus dokumen: migrasi v3 → v4 (grid, AD-13)', () => {
-  it.each(corpus.filter((d) => d.version === 3).map((d): [string, CorpusDoc] => [`v${d.version}/${d.name}`, d]))('identitas: %s', (_label, d) => {
+describe('document corpus: migration v3 → v4 (grid, AD-13)', () => {
+  it.each(corpus.filter((d) => d.version === 3).map((d): [string, CorpusDoc] => [`v${d.version}/${d.name}`, d]))('identity: %s', (_label, d) => {
     expect(migrateDocument(d.raw, { target: 4 }), d.path).toEqual({ ...d.raw, schemaVersion: 4 });
   });
 
-  it.each(corpus.filter((d) => d.version < 4).map((d): [string, CorpusDoc] => [`v${d.version}/${d.name}`, d]))('%s: hasil v3 = hasil versi kini kecuali versi', (_label, d) => {
+  it.each(corpus.filter((d) => d.version < 4).map((d): [string, CorpusDoc] => [`v${d.version}/${d.name}`, d]))('%s: the v3 result = the current version result except the version', (_label, d) => {
     const v3 = migrateDocument(d.raw, { target: 3 }) as Record<string, unknown>;
     expect(parseDocument(d.raw), d.path).toEqual({ ...v3, schemaVersion: SCHEMA_VERSION });
   });
 
-  it('fixture v4 memakai grid: semua jenis track, rows, gap sumbu, penempatan span dan start/end', () => {
+  it('the v4 fixtures use grid: all track types, rows, axis gaps, span and start/end placement', () => {
     const v4 = corpus.filter((d) => d.version === 4).map((d) => parseDocument(d.raw));
     const nodes = v4.flatMap((doc) => allNodes(doc)) as Record<string, unknown>[];
     const grids = nodes.filter((n) => n.type === 'frame' && n.layout === 'grid');
@@ -185,17 +185,17 @@ describe('korpus dokumen: migrasi v3 → v4 (grid, AD-13)', () => {
   });
 });
 
-/** Node ter-ekspansi berdasarkan alamat (id) di seluruh dokumen. */
+/** Expanded nodes by address (id) across the document. */
 function byAddress(doc: unknown): Map<string, Record<string, unknown>> {
   return new Map(allNodes(doc).map((n) => [String((n as { id?: unknown }).id), n as Record<string, unknown>]));
 }
 
-describe('korpus dokumen: migrasi v4 → v5 (komponen, AD-12)', () => {
-  it.each(corpus.filter((d) => d.version === 4).map((d): [string, CorpusDoc] => [`v${d.version}/${d.name}`, d]))('identitas: %s', (_label, d) => {
+describe('document corpus: migration v4 → v5 (components, AD-12)', () => {
+  it.each(corpus.filter((d) => d.version === 4).map((d): [string, CorpusDoc] => [`v${d.version}/${d.name}`, d]))('identity: %s', (_label, d) => {
     expect(migrateDocument(d.raw, { target: 5 }), d.path).toEqual({ ...d.raw, schemaVersion: 5 });
   });
 
-  it.each(corpus.filter((d) => d.version < 5).map((d): [string, CorpusDoc] => [`v${d.version}/${d.name}`, d]))('%s: tanpa instance, expandInstances = dokumen itu sendiri', (_label, d) => {
+  it.each(corpus.filter((d) => d.version < 5).map((d): [string, CorpusDoc] => [`v${d.version}/${d.name}`, d]))('%s: without instances, expandInstances = the document itself', (_label, d) => {
     const doc = parseDocument(d.raw);
     expect(expandInstances(doc)).toBe(doc);
     expect(resolveDocument(doc)).toEqual(resolveTokens(doc));
@@ -203,7 +203,7 @@ describe('korpus dokumen: migrasi v4 → v5 (komponen, AD-12)', () => {
 
   const v5 = () => parseDocument(corpus.find((x) => x.version === 5 && x.name === 'komponen-kartu')!.raw);
 
-  it('fixture v5 memakai master, prop text/boolean/enum, slot, override akar/anak/bersarang, dan instance bersarang', () => {
+  it('the v5 fixtures use masters, text/boolean/enum props, slots, root/child/nested overrides, and nested instances', () => {
     const nodes = allNodes(v5()) as Record<string, unknown>[];
     const masters = nodes.filter((n) => n.component !== undefined) as { component: { props: { type: string }[]; slots: unknown[] } }[];
     expect(new Set(masters.flatMap((m) => m.component.props.map((p) => p.type)))).toEqual(new Set(['text', 'boolean', 'enum']));
@@ -214,7 +214,7 @@ describe('korpus dokumen: migrasi v4 → v5 (komponen, AD-12)', () => {
     expect(instances.some((i) => i.slots !== undefined)).toBe(true);
   });
 
-  it('fixture v5 ter-resolve: alamat komposit, props, override, slot, dan token', () => {
+  it('v5 fixtures resolve: composite addresses, props, overrides, slots, and tokens', () => {
     const r = resolveDocument(v5());
     expect(instanceIssues(r)).toEqual([]);
     const at = byAddress(r);
@@ -229,12 +229,12 @@ describe('korpus dokumen: migrasi v4 → v5 (komponen, AD-12)', () => {
     expect((at.get('InsCard2/BdyCard1')!.children as { id: string }[]).map((c) => c.id)).toEqual(['TxtSlot1']);
     expect(at.get('TxtSlot1')).toMatchObject({ color: '#101828' });
     expect(at.get('InsBadg2/TxtBadg1')).toMatchObject({ content: 'Draf' });
-    // Master tetap tampil apa adanya; master bersarang di Card ikut terurai di tempat tersimpannya.
+    // Masters are still shown as they are; masters nested in Card are expanded where they are stored.
     expect(at.get('MstCard1')!.component).toBeDefined();
     expect(at.get('InsBadg0/TxtBadg1')).toMatchObject({ content: 'Baru' });
   });
 
-  it('mengubah master memperbarui semua instance tanpa menimpa override', () => {
+  it('editing a master updates all instances without overwriting overrides', () => {
     const doc = v5() as LakarDocument;
     const master = byAddress(doc).get('MstCard1')!;
     master.fills = [{ type: 'solid', color: '#E0F2FE' }];
@@ -249,37 +249,37 @@ describe('korpus dokumen: migrasi v4 → v5 (komponen, AD-12)', () => {
     expect(at.get('InsCard1/InsBadg0/TxtBadg1')).toMatchObject({ content: 'Hemat' });
   });
 
-  it('jalur mutasi core: update master lewat transaksi memperbarui instance tanpa menimpa override', () => {
-    const tx = beginTransaction(v5(), { sessionId: 'tes-korpus' });
+  it('core mutation path: a master update through a transaction updates instances without overwriting overrides', () => {
+    const tx = beginTransaction(v5(), { sessionId: 'test-corpus' });
     tx.update('MstCard1', { radius: 20, fills: [{ type: 'solid', color: '#E0F2FE' }] });
     tx.update('TxtCard2', { content: 'Isi master baru', color: '#000000' });
-    const at = byAddress(resolveDocument(tx.commit('ubah master').doc));
+    const at = byAddress(resolveDocument(tx.commit('edit master').doc));
     expect(at.get('InsCard2')).toMatchObject({ fills: [{ type: 'solid', color: '#E0F2FE' }], radius: 20 });
     expect(at.get('InsCard1')).toMatchObject({ fills: [{ type: 'solid', color: '#FEF3C7' }], radius: 20 });
     expect(at.get('InsCard1/TxtCard2')).toMatchObject({ content: 'Isi master baru', color: '#7C2D12' });
   });
 
-  it('jalur mutasi core: commit yang membuat siklus komponen ditolak SCHEMA_INVALID, dokumen asli utuh', () => {
+  it('core mutation path: a commit creating a component cycle is refused with SCHEMA_INVALID, the original document intact', () => {
     const doc = v5();
     const before = structuredClone(doc);
-    const tx = beginTransaction(doc, { sessionId: 'tes-korpus' });
+    const tx = beginTransaction(doc, { sessionId: 'test-corpus' });
     tx.add('BdyCard1', { type: 'instance', name: 'Siklus', componentId: 'MstCard1' });
     expect(thrownCode(() => tx.commit('siklus'))).toBe('SCHEMA_INVALID');
     expect(doc).toEqual(before);
   });
 });
 
-describe('korpus dokumen: migrasi v5 → v6 (vektor, AD-14)', () => {
-  it.each(corpus.filter((d) => d.version === 5).map((d): [string, CorpusDoc] => [`v${d.version}/${d.name}`, d]))('identitas: %s', (_label, d) => {
+describe('document corpus: migration v5 → v6 (vectors, AD-14)', () => {
+  it.each(corpus.filter((d) => d.version === 5).map((d): [string, CorpusDoc] => [`v${d.version}/${d.name}`, d]))('identity: %s', (_label, d) => {
     expect(migrateDocument(d.raw, { target: 6 }), d.path).toEqual({ ...d.raw, schemaVersion: 6 });
   });
 
-  it.each(corpus.filter((d) => d.version < 6).map((d): [string, CorpusDoc] => [`v${d.version}/${d.name}`, d]))('%s: hasil v5 = hasil versi kini kecuali versi', (_label, d) => {
+  it.each(corpus.filter((d) => d.version < 6).map((d): [string, CorpusDoc] => [`v${d.version}/${d.name}`, d]))('%s: the v5 result = the current version result except the version', (_label, d) => {
     const v5 = migrateDocument(d.raw, { target: 5 }) as Record<string, unknown>;
     expect(parseDocument(d.raw), d.path).toEqual({ ...v5, schemaVersion: SCHEMA_VERSION });
   });
 
-  it('fixture v6 memakai semua atribut vektor bertipe, semua atribut allowlist svg, dan frame ikon multi-path', () => {
+  it('the v6 fixtures use all typed vector attributes, all svg allowlist attributes, and multi-path icon frames', () => {
     const nodes = corpus.filter((d) => d.version === 6).flatMap((d) => allNodes(parseDocument(d.raw))) as Record<string, unknown>[];
     const paths = nodes.filter((n) => n.type === 'path');
     for (const k of ['fillRule', 'strokeLinecap', 'strokeLinejoin', 'strokeDasharray', 'strokeMiterlimit']) expect(paths.some((p) => p[k] !== undefined), k).toBe(true);
@@ -295,34 +295,34 @@ describe('korpus dokumen: migrasi v5 → v6 (vektor, AD-14)', () => {
 
   const v6 = () => parseDocument(corpus.find((x) => x.version === 6 && x.name === 'ikon-vektor')!.raw);
 
-  it('jalur mutasi core: update properti vektor diterima; svg di luar allowlist ditolak SCHEMA_INVALID, dokumen asli utuh', () => {
-    const ok = beginTransaction(v6(), { sessionId: 'tes-korpus' });
+  it('core mutation path: vector property updates accepted; svg outside the allowlist refused with SCHEMA_INVALID, original document intact', () => {
+    const ok = beginTransaction(v6(), { sessionId: 'test-corpus' });
     ok.update('PthZig01', { strokeLinecap: 'round', strokeDasharray: [4, 2], svg: { 'stroke-opacity': '0.5' } });
     expect(byAddress(ok.commit('vektor').doc).get('PthZig01')).toMatchObject({ strokeLinecap: 'round', strokeDasharray: [4, 2], svg: { 'stroke-opacity': '0.5' } });
     const doc = v6();
     const before = structuredClone(doc);
     for (const patch of [{ svg: { transform: 'rotate(4)' } }, { svg: { 'stroke-opacity': 'url(#a)' } }]) {
-      const tx = beginTransaction(doc, { sessionId: 'tes-korpus' });
+      const tx = beginTransaction(doc, { sessionId: 'test-corpus' });
       expect(thrownCode(() => {
         tx.update('PthZig01', patch);
-        tx.commit('di luar allowlist');
+        tx.commit('outside allowlist');
       })).toBe('SCHEMA_INVALID');
     }
     expect(doc).toEqual(before);
   });
 });
 
-describe('korpus dokumen: migrasi v6 → v7 (tag semantik, AD-1)', () => {
-  it.each(corpus.filter((d) => d.version === 6).map((d): [string, CorpusDoc] => [`v${d.version}/${d.name}`, d]))('identitas: %s', (_label, d) => {
+describe('document corpus: migration v6 → v7 (semantic tags, AD-1)', () => {
+  it.each(corpus.filter((d) => d.version === 6).map((d): [string, CorpusDoc] => [`v${d.version}/${d.name}`, d]))('identity: %s', (_label, d) => {
     expect(migrateDocument(d.raw, { target: 7 }), d.path).toEqual({ ...d.raw, schemaVersion: 7 });
   });
 
-  it.each(corpus.filter((d) => d.version < 7).map((d): [string, CorpusDoc] => [`v${d.version}/${d.name}`, d]))('%s: hasil v6 = hasil versi kini kecuali versi', (_label, d) => {
+  it.each(corpus.filter((d) => d.version < 7).map((d): [string, CorpusDoc] => [`v${d.version}/${d.name}`, d]))('%s: the v6 result = the current version result except the version', (_label, d) => {
     const v6 = migrateDocument(d.raw, { target: 6 }) as Record<string, unknown>;
     expect(parseDocument(d.raw), d.path).toEqual({ ...v6, schemaVersion: SCHEMA_VERSION });
   });
 
-  it('fixture v7 (hasil paste HTML sampel) memakai tag pada frame dan text, dan auto layout row/column/grid', () => {
+  it('the v7 fixtures (pasted sample HTML) use tags on frames and text, and row/column/grid auto layout', () => {
     const nodes = corpus.filter((d) => d.version === 7).flatMap((d) => allNodes(parseDocument(d.raw))) as Record<string, unknown>[];
     const tags = new Set(nodes.map((n) => n.tag).filter(Boolean));
     for (const t of ['article', 'nav', 'section', 'h3', 'p', 'button', 'a', 'ul', 'li']) expect(tags.has(t), t).toBe(true);
@@ -331,85 +331,85 @@ describe('korpus dokumen: migrasi v6 → v7 (tag semantik, AD-1)', () => {
     expect(new Set(nodes.map((n) => n.layout).filter(Boolean))).toEqual(new Set(['row', 'column', 'grid']));
   });
 
-  it('jalur mutasi core: tag di allowlist diterima; tag asing dan tag pada rect ditolak SCHEMA_INVALID', () => {
+  it('core mutation path: allowlisted tags accepted; foreign tags and tags on rect refused with SCHEMA_INVALID', () => {
     const doc = parseDocument(corpus.find((x) => x.version === 7)!.raw);
     const frame = (allNodes(doc) as Record<string, unknown>[]).find((n) => n.type === 'frame' && n.tag === 'nav')!;
     const rect = (allNodes(doc) as Record<string, unknown>[]).find((n) => n.type === 'rect')!;
-    const ok = beginTransaction(doc, { sessionId: 'tes-korpus' });
+    const ok = beginTransaction(doc, { sessionId: 'test-corpus' });
     ok.update(frame.id as string, { tag: 'header' });
     expect(byAddress(ok.commit('tag').doc).get(frame.id as string)).toMatchObject({ tag: 'header' });
     for (const [id, patch] of [[frame.id, { tag: 'div' }], [rect.id, { tag: 'p' }]] as const) {
-      const tx = beginTransaction(doc, { sessionId: 'tes-korpus' });
+      const tx = beginTransaction(doc, { sessionId: 'test-corpus' });
       expect(thrownCode(() => {
         tx.update(id as string, patch);
-        tx.commit('tag salah');
+        tx.commit('bad tag');
       })).toBe('SCHEMA_INVALID');
     }
   });
 });
 
-describe("korpus dokumen: migrasi v7 → v8 (board height:'hug', spec-board-hug-height)", () => {
-  it.each(corpus.filter((d) => d.version === 7).map((d): [string, CorpusDoc] => [`v${d.version}/${d.name}`, d]))('identitas: %s', (_label, d) => {
+describe("document corpus: migration v7 → v8 (board height:'hug', spec-board-hug-height)", () => {
+  it.each(corpus.filter((d) => d.version === 7).map((d): [string, CorpusDoc] => [`v${d.version}/${d.name}`, d]))('identity: %s', (_label, d) => {
     expect(migrateDocument(d.raw), d.path).toEqual({ ...d.raw, schemaVersion: SCHEMA_VERSION });
   });
 
-  it.each(corpus.filter((d) => d.version < 8).map((d): [string, CorpusDoc] => [`v${d.version}/${d.name}`, d]))('%s: tinggi board tetap angka setelah migrasi', (_label, d) => {
+  it.each(corpus.filter((d) => d.version < 8).map((d): [string, CorpusDoc] => [`v${d.version}/${d.name}`, d]))('%s: board heights stay numbers after migration', (_label, d) => {
     for (const p of parseDocument(d.raw).pages) for (const b of p.children as BoardNode[]) expect(typeof b.height, `${d.path} ${b.id}`).toBe('number');
   });
 
-  it("fixture v8 memuat board height:'hug' (landing) di samping board bertinggi angka", () => {
+  it("the v8 fixtures hold a height:'hug' (landing) board next to numeric-height boards", () => {
     const boards = corpus.filter((d) => d.version === 8).flatMap((d) => parseDocument(d.raw).pages.flatMap((p) => p.children as BoardNode[]));
     expect(boards.some((b) => b.height === 'hug' && b.screen === 'landing')).toBe(true);
     expect(boards.some((b) => typeof b.height === 'number')).toBe(true);
   });
 
-  it("jalur mutasi core: hug ↔ angka lewat update; 'fill' dan string lain ditolak SCHEMA_INVALID", () => {
+  it("core mutation path: hug ↔ number through update; 'fill' and other strings refused with SCHEMA_INVALID", () => {
     const doc = parseDocument(corpus.find((x) => x.version === 8)!.raw);
     const hug = doc.pages.flatMap((p) => p.children as BoardNode[]).find((b) => b.height === 'hug')!;
-    const tx = beginTransaction(doc, { sessionId: 'tes-korpus' });
+    const tx = beginTransaction(doc, { sessionId: 'test-corpus' });
     tx.update(hug.id, { height: 2400 });
     const fixed = tx.commit('fixed').doc;
     expect(byAddress(fixed).get(hug.id)).toMatchObject({ height: 2400 });
-    const back = beginTransaction(fixed, { sessionId: 'tes-korpus' });
+    const back = beginTransaction(fixed, { sessionId: 'test-corpus' });
     back.update(hug.id, { height: 'hug' });
     expect(byAddress(back.commit('hug').doc).get(hug.id)).toMatchObject({ height: 'hug' });
     for (const height of ['fill', 'auto']) {
-      const bad = beginTransaction(doc, { sessionId: 'tes-korpus' });
+      const bad = beginTransaction(doc, { sessionId: 'test-corpus' });
       expect(thrownCode(() => {
         bad.update(hug.id, { height });
-        bad.commit('tinggi salah');
+        bad.commit('bad height');
       })).toBe('SCHEMA_INVALID');
     }
   });
 });
 
-describe('korpus dokumen: migrasi v8 → v9 (frame wrap, epic adopsi-open-pencil)', () => {
-  it.each(corpus.filter((d) => d.version === 8).map((d): [string, CorpusDoc] => [`v${d.version}/${d.name}`, d]))('identitas: %s', (_label, d) => {
+describe('document corpus: migration v8 → v9 (frame wrap, epic adopsi-open-pencil)', () => {
+  it.each(corpus.filter((d) => d.version === 8).map((d): [string, CorpusDoc] => [`v${d.version}/${d.name}`, d]))('identity: %s', (_label, d) => {
     expect(migrateDocument(d.raw), d.path).toEqual({ ...d.raw, schemaVersion: SCHEMA_VERSION });
   });
 
-  it.each(corpus.filter((d) => d.version < 9).map((d): [string, CorpusDoc] => [`v${d.version}/${d.name}`, d]))('%s: tanpa frame wrap di versi lama', (_label, d) => {
-    // Hanya frame: text sudah punya `wrap` enum (auto|wrap|fixed) jauh sebelum v9.
+  it.each(corpus.filter((d) => d.version < 9).map((d): [string, CorpusDoc] => [`v${d.version}/${d.name}`, d]))('%s: no frame wrap in old versions', (_label, d) => {
+    // Frames only: text has had a `wrap` enum (auto|wrap|fixed) long before v9.
     const frames = (allNodes(parseDocument(d.raw)) as Record<string, unknown>[]).filter((n) => n.type === 'frame');
     for (const n of frames) expect(n.wrap, `${d.path} ${String(n.id)}`).toBeUndefined();
   });
 
-  it('fixture v9 memakai wrap:true pada frame row dan column dengan gap sumbu silang', () => {
+  it('the v9 fixtures use wrap:true on row and column frames with a cross-axis gap', () => {
     const frames = (corpus.filter((d) => d.version === 9).flatMap((d) => allNodes(parseDocument(d.raw))) as Record<string, unknown>[]).filter((n) => n.type === 'frame' && n.wrap === true);
     expect(frames.some((f) => f.layout === 'row' && f.rowGap !== undefined)).toBe(true);
     expect(frames.some((f) => f.layout === 'column' && f.columnGap !== undefined)).toBe(true);
   });
 
-  it('jalur mutasi core: wrap boolean ↔ hapus lewat update; non-boolean dan wrap di node lain ditolak SCHEMA_INVALID', () => {
+  it('core mutation path: wrap boolean ↔ removal through update; non-boolean and wrap on other nodes refused with SCHEMA_INVALID', () => {
     const doc = parseDocument(corpus.find((x) => x.version === 9)!.raw);
     const frames = (allNodes(doc) as Record<string, unknown>[]).filter((n) => n.type === 'frame');
     const wrapFrame = frames.find((n) => n.wrap === true)!;
     const rect = (allNodes(doc) as Record<string, unknown>[]).find((n) => n.type === 'rect')!;
-    const tx = beginTransaction(doc, { sessionId: 'tes-korpus' });
+    const tx = beginTransaction(doc, { sessionId: 'test-corpus' });
     tx.update(wrapFrame.id as string, { wrap: null });
-    const off = tx.commit('tanpa wrap').doc;
+    const off = tx.commit('without wrap').doc;
     expect(byAddress(off).get(wrapFrame.id as string)!.wrap).toBeUndefined();
-    const back = beginTransaction(off, { sessionId: 'tes-korpus' });
+    const back = beginTransaction(off, { sessionId: 'test-corpus' });
     back.update(wrapFrame.id as string, { wrap: true });
     expect(byAddress(back.commit('wrap').doc).get(wrapFrame.id as string)).toMatchObject({ wrap: true });
     for (const [id, patch] of [
@@ -417,17 +417,17 @@ describe('korpus dokumen: migrasi v8 → v9 (frame wrap, epic adopsi-open-pencil
       [wrapFrame.id, { wrap: 1 }],
       [rect.id, { wrap: true }],
     ] as const) {
-      const bad = beginTransaction(doc, { sessionId: 'tes-korpus' });
+      const bad = beginTransaction(doc, { sessionId: 'test-corpus' });
       expect(thrownCode(() => {
         bad.update(id as string, patch);
-        bad.commit('wrap salah');
+        bad.commit('bad wrap');
       })).toBe('SCHEMA_INVALID');
     }
     expect(doc).toEqual(parseDocument(corpus.find((x) => x.version === 9)!.raw));
   });
 });
 
-describe('korpus dokumen: loader', () => {
+describe('document corpus: loader', () => {
   let tmp: string | undefined;
   afterEach(() => {
     if (tmp) rmSync(tmp, { recursive: true, force: true });
@@ -442,18 +442,18 @@ describe('korpus dokumen: loader', () => {
     return path;
   };
 
-  it('folder ≠ schemaVersion → error menyebut path file', () => {
+  it('folder ≠ schemaVersion → the error names the file path', () => {
     write('v1/ok.lakar.json', JSON.stringify({ schemaVersion: 1 }));
     const bad = write('v1/salah-folder.lakar.json', JSON.stringify({ schemaVersion: 2 }));
     expect(() => loadDocCorpus(tmp)).toThrow(bad);
   });
 
-  it('JSON rusak → error menyebut path file', () => {
+  it('broken JSON → the error names the file path', () => {
     const bad = write('v2/rusak.lakar.json', '{ "schemaVersion": 2, ');
     expect(() => loadDocCorpus(tmp)).toThrow(bad);
   });
 
-  it('membaca v<n>/*.lakar.json saja, urut versi lalu nama', () => {
+  it('reads v<n>/*.lakar.json only, ordered by version then name', () => {
     write('v2/b.lakar.json', JSON.stringify({ schemaVersion: 2 }));
     write('v2/a.lakar.json', JSON.stringify({ schemaVersion: 2 }));
     write('v1/z.lakar.json', JSON.stringify({ schemaVersion: 1 }));
@@ -462,7 +462,7 @@ describe('korpus dokumen: loader', () => {
     expect(loadDocCorpus(tmp).map((d) => `${d.version}/${d.name}`)).toEqual(['1/z', '2/a', '2/b']);
   });
 
-  it('fixture tidak valid di v2 → tes validasi menyebut nama file', () => {
+  it('an invalid fixture in v2 → the validation test names the file', () => {
     const bad = write('v2/node-asing.lakar.json', JSON.stringify({ ...corpus.find((d) => d.version === 2)!.raw, pages: [] }));
     const [d] = loadDocCorpus(tmp);
     expect(d!.path).toBe(bad);

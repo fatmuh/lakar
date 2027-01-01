@@ -1,12 +1,12 @@
-// Data path SVG (`d`, AD-14): parser, serializer, transform afin, dan kotak batas. Murni (tanpa DOM, tanpa IO),
-// tanpa import dari luar paket. Dipakai importer paste SVG daemon (story 3) dan editor titik (story 5).
-// Segmen dinormalkan ke absolut: H/V → L, S → C, T → Q (titik kendali dipantulkan); A tetap A sampai ditransformasi.
+// SVG path data (`d`, AD-14): parser, serializer, affine transform, and bounding box. Pure (no DOM, no IO),
+// no imports from outside the package. Used by the daemon SVG paste importer (story 3) and the point editor (story 5).
+// Segments are normalized to absolute: H/V → L, S → C, T → Q (control points reflected); A stays A until transformed.
 
-/** Matriks afin SVG `[a, b, c, d, e, f]`: x' = a·x + c·y + e, y' = b·x + d·y + f. */
+/** SVG affine matrix `[a, b, c, d, e, f]`: x' = a·x + c·y + e, y' = b·x + d·y + f. */
 export type Matrix = readonly [number, number, number, number, number, number];
 export const IDENTITY: Matrix = [1, 0, 0, 1, 0, 0];
 
-/** Segmen absolut. `A` = [rx, ry, rotasi°, largeArc 0|1, sweep 0|1, x, y]. */
+/** Absolute segment. `A` = [rx, ry, rotation°, largeArc 0|1, sweep 0|1, x, y]. */
 export type PathSeg =
   | { cmd: 'M'; args: [number, number] }
   | { cmd: 'L'; args: [number, number] }
@@ -15,7 +15,7 @@ export type PathSeg =
   | { cmd: 'A'; args: [number, number, number, number, number, number, number] }
   | { cmd: 'Z'; args: [] };
 
-/** Kalikan `m × n` (terapkan `n` dulu, lalu `m`). */
+/** Multiply `m × n` (apply `n` first, then `m`). */
 export function multiply(m: Matrix, n: Matrix): Matrix {
   return [
     m[0] * n[0] + m[2] * n[1],
@@ -33,13 +33,13 @@ export const isIdentity = (m: Matrix, eps = 1e-12): boolean =>
 const apply = (m: Matrix, x: number, y: number): [number, number] => [m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5]];
 
 const ARG_COUNT: Record<string, number> = { M: 2, L: 2, H: 1, V: 1, C: 6, S: 4, Q: 4, T: 2, A: 7, Z: 0 };
-/** Angka SVG; sticky (`lastIndex`) supaya tokenisasi linear tanpa menyalin sisa string. */
+/** SVG number; sticky (`lastIndex`) so tokenizing is linear without copying the rest of the string. */
 const NUMBER = /[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?/y;
 
-/** Error parse `d` (posisi karakter disebut di pesan). */
+/** `d` parse error (the character position is in the message). */
 export class PathDataError extends Error {}
 
-/** Tokenisasi `d` → perintah dan angka. Flag arc boleh rapat (`a1 1 0 104 4`). */
+/** Tokenize `d` → commands and numbers. Arc flags may be tight (`a1 1 0 104 4`). */
 function tokenize(d: string): (string | number)[] {
   const out: (string | number)[] = [];
   let i = 0;
@@ -58,9 +58,9 @@ function tokenize(d: string): (string | number)[] {
       i++;
       continue;
     }
-    // Flag arc (argumen ke-4 dan ke-5): satu karakter 0/1.
+    // Arc flags (4th and 5th argument): one character 0/1.
     if (cmd === 'A' && (argIndex % 7 === 3 || argIndex % 7 === 4)) {
-      if (ch !== '0' && ch !== '1') throw new PathDataError(`flag arc harus 0 atau 1 di posisi ${i}`);
+      if (ch !== '0' && ch !== '1') throw new PathDataError(`arc flag must be 0 or 1 at position ${i}`);
       out.push(ch === '1' ? 1 : 0);
       argIndex++;
       i++;
@@ -68,9 +68,9 @@ function tokenize(d: string): (string | number)[] {
     }
     NUMBER.lastIndex = i;
     const m = NUMBER.exec(d);
-    if (!m) throw new PathDataError(`karakter tak dikenal ${JSON.stringify(ch)} di posisi ${i}`);
+    if (!m) throw new PathDataError(`unknown character ${JSON.stringify(ch)} at position ${i}`);
     const v = parseFloat(m[0]);
-    if (!Number.isFinite(v)) throw new PathDataError(`angka di luar jangkauan di posisi ${i}`);
+    if (!Number.isFinite(v)) throw new PathDataError(`number out of range at position ${i}`);
     out.push(v);
     argIndex++;
     i += m[0].length;
@@ -78,7 +78,7 @@ function tokenize(d: string): (string | number)[] {
   return out;
 }
 
-/** Urai `d` → segmen absolut. `d` kosong/tidak diawali M → PathDataError. */
+/** Parse `d` → absolute segments. Empty `d` or not starting with M → PathDataError. */
 export function parsePath(d: string): PathSeg[] {
   const tokens = tokenize(d);
   const segs: PathSeg[] = [];
@@ -86,12 +86,12 @@ export function parsePath(d: string): PathSeg[] {
   let y = 0;
   let sx = 0;
   let sy = 0;
-  // Titik kendali terakhir untuk S/T (refleksi).
+  // Last control point for S/T (reflection).
   let lastC: [number, number] | undefined;
   let lastQ: [number, number] | undefined;
   let i = 0;
-  if (tokens.length === 0) throw new PathDataError('d kosong');
-  if (typeof tokens[0] !== 'string' || tokens[0].toUpperCase() !== 'M') throw new PathDataError('d harus diawali M/m');
+  if (tokens.length === 0) throw new PathDataError('d is empty');
+  if (typeof tokens[0] !== 'string' || tokens[0].toUpperCase() !== 'M') throw new PathDataError('d must start with M/m');
   let cmd = '';
   while (i < tokens.length) {
     const t = tokens[i]!;
@@ -105,13 +105,13 @@ export function parsePath(d: string): PathSeg[] {
         lastC = lastQ = undefined;
         continue;
       }
-    } else if (!cmd || cmd === 'Z' || cmd === 'z') throw new PathDataError('angka tanpa perintah');
+    } else if (!cmd || cmd === 'Z' || cmd === 'z') throw new PathDataError('number without a command');
     const up = cmd.toUpperCase();
     const n = ARG_COUNT[up]!;
     const a: number[] = [];
     for (let k = 0; k < n; k++) {
       const v = tokens[i + k];
-      if (typeof v !== 'number') throw new PathDataError(`perintah ${cmd} butuh ${n} angka`);
+      if (typeof v !== 'number') throw new PathDataError(`command ${cmd} needs ${n} numbers`);
       a.push(v);
     }
     i += n;
@@ -125,7 +125,7 @@ export function parsePath(d: string): PathSeg[] {
         sx = x;
         sy = y;
         segs.push({ cmd: 'M', args: [x, y] });
-        // Pasangan berikutnya = lineto implisit.
+        // Following pairs = implicit lineto.
         cmd = rel ? 'l' : 'L';
         lastC = lastQ = undefined;
         break;
@@ -202,14 +202,14 @@ const fmt = (n: number) => {
   return String(Object.is(v, -0) ? 0 : v);
 };
 
-/** Segmen → `d` ringkas (4 desimal). */
+/** Segments → compact `d` (4 decimals). */
 export function serializePath(segs: readonly PathSeg[]): string {
   return segs.map((s) => s.cmd + s.args.map((v) => fmt(v)).join(' ')).join('');
 }
 
 /**
- * Arc SVG (endpoint parameterization, SVG 1.1 F.6) → kubik. `from` = titik awal. Radius 0 → garis lurus; titik
- * awal = akhir → tanpa segmen.
+ * SVG arc (endpoint parameterization, SVG 1.1 F.6) → cubic. `from` = start point. Radius 0 → straight line; start
+ * point = end point → no segments.
  */
 export function arcToCubics(from: [number, number], arc: readonly [number, number, number, number, number, number, number]): PathSeg[] {
   const [x1, y1] = from;
@@ -265,7 +265,7 @@ export function arcToCubics(from: [number, number], arc: readonly [number, numbe
   return out;
 }
 
-/** Ganti arc dengan kubik (titik awal dilacak). */
+/** Replace arcs with cubics (the start point is tracked). */
 export function flattenArcs(segs: readonly PathSeg[]): PathSeg[] {
   const out: PathSeg[] = [];
   let cur: [number, number] = [0, 0];
@@ -302,7 +302,7 @@ export function flattenArcs(segs: readonly PathSeg[]): PathSeg[] {
   return out;
 }
 
-/** Terapkan matriks ke semua titik; arc diubah ke kubik dulu (transform umum tidak menjaga parameter arc). */
+/** Apply a matrix to all points; arcs are converted to cubics first (a general transform does not keep arc parameters). */
 export function transformPath(segs: readonly PathSeg[], m: Matrix): PathSeg[] {
   return flattenArcs(segs).map((s): PathSeg => {
     const a = s.args as readonly number[];
@@ -312,7 +312,7 @@ export function transformPath(segs: readonly PathSeg[], m: Matrix): PathSeg[] {
   });
 }
 
-/** Kotak titik ujung + titik kendali (arc lewat kubik) `[x, y, w, h]`; tanpa titik → undefined. */
+/** Box of endpoints + control points (arcs through cubics) `[x, y, w, h]`; no points → undefined. */
 export function pathBounds(segs: readonly PathSeg[]): [number, number, number, number] | undefined {
   let minX = Infinity;
   let minY = Infinity;

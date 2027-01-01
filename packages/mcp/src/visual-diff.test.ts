@@ -1,5 +1,5 @@
-// Tool MCP `visual_diff` (spec-agent-visual-diff): terdaftar dengan deskripsi dan skema input, meneruskan argumen ke
-// POST /visual-diff, menyajikan overlay sebagai gambar (seperti screenshot) + JSON meta tanpa base64, dan error daemon.
+// `visual_diff` MCP tool (spec-agent-visual-diff): registered with a description and input schema, forwards arguments to
+// POST /visual-diff, returns the overlay as an image (like screenshot) + JSON meta without base64, and daemon errors.
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createServer, type Server } from 'node:http';
 import { Client, InMemoryTransport } from '@modelcontextprotocol/client';
@@ -21,7 +21,7 @@ function fakeDaemon() {
     };
     if (req.url === '/sessions') return send(200, { ok: true, data: { sessionId: 's1', version: LAKAR_VERSION, schemaVersion: SCHEMA_VERSION } });
     if (req.url === '/viewer/visual-diff') {
-      if (body.fromRev === 99) return send(404, { ok: false, error: { code: 'NOT_FOUND', message: 'versi r99 dokumen a tidak punya snapshot', hint: 'versi ini dibuat sebelum snapshot tersedia', retryable: false } });
+      if (body.fromRev === 99) return send(404, { ok: false, error: { code: 'NOT_FOUND', message: 'version r99 of document a has no snapshot', hint: 'this version was created before snapshots existed', retryable: false } });
       return send(200, {
         ok: true,
         data: {
@@ -60,18 +60,18 @@ describe('tool MCP visual_diff', () => {
   });
   afterAll(() => new Promise<void>((r) => fake.server.close(() => r())));
 
-  it('terdaftar: deskripsi menyebut default rev, overlay, regions, nodes, ukuran beda, dan error; skema input', async () => {
+  it('registered: the description names the rev defaults, overlay, regions, nodes, size difference, and errors; input schema', async () => {
     const c = await connect(url);
     const tool = (await c.listTools()).tools.find((t) => t.name === 'visual_diff')!;
     expect(tool.description).toBe(VISUAL_DIFF_DESCRIPTION);
-    for (const s of ['tulis terakhir sesi', "since 'session'", 'previousRev', 'boardId ATAU nodeId', 'changedRatio', 'regions:[{bounds:[x,y,w,h], pixels, nodes', 'sizeDelta', 'antialiasing diabaikan', 'NOT_FOUND', "missing 'from'|'to'"]) {
+    for (const s of ["session's last write", "since 'session'", 'previousRev', 'boardId OR nodeId', 'changedRatio', 'regions:[{bounds:[x,y,w,h], pixels, nodes', 'sizeDelta', 'antialiasing ignored', 'NOT_FOUND', "missing 'from'|'to'"]) {
       expect(VISUAL_DIFF_DESCRIPTION).toContain(s);
     }
     expect(Object.keys((tool.inputSchema as { properties: Record<string, unknown> }).properties).sort()).toEqual(['boardId', 'fromRev', 'nodeId', 'since', 'toRev']);
     expect(SERVER_INSTRUCTIONS).toContain('visual_diff');
   });
 
-  it('meneruskan argumen ke POST /visual-diff; hasil = gambar overlay + JSON meta tanpa png', async () => {
+  it('forwards arguments to POST /visual-diff; result = overlay image + JSON meta without png', async () => {
     const c = await connect(url);
     fake.seen.length = 0;
     const r = await c.callTool({ name: 'visual_diff', arguments: { nodeId: 'Tttttttt', since: 'session' } });
@@ -89,7 +89,7 @@ describe('tool MCP visual_diff', () => {
     expect(fake.seen.find((x) => x.path === '/viewer/visual-diff')!.body).toEqual({});
   });
 
-  it('error daemon → isError dengan kode dan hint', async () => {
+  it('daemon error → isError with code and hint', async () => {
     const c = await connect(url);
     const r = await c.callTool({ name: 'visual_diff', arguments: { fromRev: 99 } });
     expect(r.isError).toBe(true);

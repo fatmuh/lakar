@@ -1,27 +1,50 @@
 # @lakar/check
 
-Aturan gerbang G0 atas dokumen ter-resolve + hasil ukur render: LC-01a (emoji), LC-01b (glyph sebagai ikon),
-LC-02a (terpotong clip), LC-05 (teks < 12px), LC-12 (ukuran board, warning: mobile lebar 390 dan tinggi ≥ 844, "tinggi pas" untuk board mobile panjang, pola dua board `Scroll /`+`scrollY` usang), LC-31 (mockup ber-cat berisi teks terpotong rata di tepi bawah seksi/board), LC-33 (warning: placeholder `[Skeleton] …` tersisa di board tanpa `[WIP] `; placeholder dan wadah yang isinya hanya placeholder tidak dinilai aturan lain, spec-skeleton-live-build), LC-32 (warning: override/prop/slot instance atau bind master yang merujuk node master yang sudah tidak ada atau nilainya tidak lagi sah untuk node master, dari `instanceIssues` hasil `resolveDocument`), LC-20 (tertutup zona bawah, termasuk bar mengambang dan kapsul ber-fill di dalam pembungkus absolut transparan: konten akhir, unit terpotong, judul seksi yatim, konten di celah di bawah bar dan di celah antar-bar), LC-34 (warning: saudara konten (teks, ikon, gambar, grup berisi konten) tumpang tindih tanpa sengaja di luar domain LC-11, mis. ikon/gambar absolut menimpa teks atau grup; detail memuat irisan `[x,y,w,h]`), LC-35 (warning: teks keluar > 1 px dari kotak frame induk tanpa clip; detail memuat sisi, px, bounds teks dan frame; saran `Wrap text` `{width:'fill', wrap:'wrap'}`).
+G0 gate rules over a resolved document + render measurements: LC-01a (emoji), LC-01b (glyph as icon),
+LC-02a (cut by a clip), LC-05 (text < 12px), LC-12 (board size, warning: mobile width 390 and height ≥ 844, "fitting height" for long mobile boards, the old `Scroll /`+`scrollY` two-board pattern), LC-31 (painted mockup with text cut flat at the bottom edge of a section/board), LC-33 (warning: `[Skeleton] …` placeholders left on a board without `[WIP] `; placeholders and wrappers holding only placeholders are not judged by other rules, spec-skeleton-live-build), LC-32 (warning: instance override/prop/slot or master bind that refers to a master node that no longer exists or whose value is no longer valid for the master node, from `instanceIssues` of `resolveDocument`), LC-20 (covered by the bottom zone, including floating bars and filled capsules inside a transparent absolute wrapper: final content, cut units, orphaned section titles, content in the gap below a bar and between bars), LC-34 (warning: content siblings (text, icon, image, group with content) overlapping by accident outside the LC-11 domain, e.g. an absolute icon/image over text or a group; detail carries the intersection `[x,y,w,h]`), LC-35 (warning: text leaving the box of a parent frame without clip by > 1 px; detail carries the side, px, text and frame bounds; suggestion `Wrap text` `{width:'fill', wrap:'wrap'}`).
 
-- **AD terkait:** AD-8 (render board tersentuh + check sebelum commit; temuan tidak menolak commit).
-- **Arah dependensi:** `check → schema, ports`. Definisi emoji/glyph dari `@lakar/schema`.
+- **Related AD:** AD-8 (render touched boards + check before commit; findings do not refuse the commit).
+- **Dependency direction:** `check → schema, ports`. Emoji/glyph definitions come from `@lakar/schema`.
 
-## Ekspor utama
+## Main exports
 
-- `checkBoard`, `glyphScan` (temuan glyph tanpa render + `allowGlyphs`), `sortFindings`, `boundsOf`.
-- Aturan satuan: `lc01a`, `lc01b`, `lc02a`, `lc05`, `lc12`, `lc20` (zona bawah: `bottomZone`), `lc34`, `lc35`; `touchedBoards`, `changedNodeIds`.
+- `checkBoard`, `glyphScan` (glyph findings without rendering + `allowGlyphs`), `sortFindings`, `boundsOf`.
+- Single rules: `lc01a`, `lc01b`, `lc02a`, `lc05`, `lc12`, `lc20` (bottom zone: `bottomZone`), `lc34`, `lc35`; `touchedBoards`, `changedNodeIds`.
 
-## Batasan
+## Limits
 
-- Murni, tanpa IO.
-- Teks temuan dan hint hanya memakai bahasa aturan produk (C7, `tests/check-c7.test.ts`).
-- Teks temuan dilihat agen; ubah hanya dengan sengaja.
+- Pure, no IO.
+- Finding text and hints use only product rule language (C7, `tests/check-c7.test.ts`).
+- Agents see finding text; change it only on purpose.
 
-## Tes
+## Tests
 
 ```bash
 /opt/node-26/bin/pnpm build
 /opt/node-26/bin/pnpm exec vitest run packages/check
 ```
 
-Semua tes repo: `/opt/node-26/bin/pnpm test` (dari root).
+All repo tests: `/opt/node-26/bin/pnpm test` (from the root).
+
+- **Related AD:** AD-8 (render touched boards + check before commit; findings do not refuse the commit).
+- **Dependency direction:** `check → schema, ports`. Emoji/glyph definitions come from `@lakar/schema`.
+
+## Main exports
+
+- `checkBoard`, `glyphScan` (glyph findings without rendering + `allowGlyphs`), `sortFindings`, `boundsOf`.
+- Single rules: `lc01a`, `lc01b`, `lc02a`, `lc05`, `lc12`, `lc20` (bottom zone: `bottomZone`), `lc34`, `lc35`; `touchedBoards`, `changedNodeIds`.
+
+## Limits
+
+- Pure, no IO.
+- Finding text and hints use only product rule language (C7, `tests/check-c7.test.ts`).
+- Agents see finding text; change it only on purpose.
+
+## Tests
+
+```bash
+/opt/node-26/bin/pnpm build
+/opt/node-26/bin/pnpm exec vitest run packages/check
+```
+
+All repo tests: `/opt/node-26/bin/pnpm test` (from the root).

@@ -16,7 +16,7 @@ import {
 import type { BoardMeasure, NodeBounds, TextMeasure } from '@lakar/ports';
 import type { ResolvedBoardNode, ResolvedDocument } from '@lakar/schema';
 
-// ---- Pembangun dokumen + BoardMeasure sintetis (bounds ditulis eksplisit).
+// ---- Builders for synthetic documents + BoardMeasure (bounds written out explicitly).
 type R = [number, number, number, number];
 type Loose = Record<string, any>;
 
@@ -35,9 +35,9 @@ const frame = (name: string, r: R, children: Loose[], extra: Loose = {}): Loose 
   _r: r,
 });
 
-type BoardSpec = { name?: string; x?: number; y?: number; width?: number; height?: number; screen?: 'mobile' | 'app' | 'landing'; expectedSize?: { width: number; height: number }; children: Loose[]; id?: string; /** Board `height:'hug'` (v8): `height` = tinggi terukur. */ hug?: true };
+type BoardSpec = { name?: string; x?: number; y?: number; width?: number; height?: number; screen?: 'mobile' | 'app' | 'landing'; expectedSize?: { width: number; height: number }; children: Loose[]; id?: string; /** Board `height:'hug'` (v8): `height` = the measured height. */ hug?: true };
 
-/** Dokumen satu halaman dengan board-board `specs`; measure per board dari `_r` setiap node. */
+/** A one-page document with the `specs` boards; each board measure comes from every node `_r`. */
 function docOf(specs: BoardSpec[], tokens?: Record<string, string | number>): { doc: ResolvedDocument; boards: string[]; measures: Map<string, BoardMeasure> } {
   const measures = new Map<string, BoardMeasure>();
   const boards = specs.map((s) => {
@@ -47,7 +47,7 @@ function docOf(specs: BoardSpec[], tokens?: Record<string, string | number>): { 
     const strip = (children: Loose[]): Loose[] =>
       children.map(({ _r, _ink, _lines, _lh, children: kids, ...n }) => {
         const r = _r as R | undefined;
-        // Tanpa `_r`: node tanpa entri bounds terukur (menguji fallback aturan).
+        // Without `_r`: a node with no measured bounds entry (tests the rule fallback).
         if (r) nodes.push({ id: n.id as string, x: r[0], y: r[1], width: r[2], height: r[3] });
         if (_ink || _lines || _lh) {
           const ink = _ink as R | undefined;
@@ -76,29 +76,29 @@ function docOf(specs: BoardSpec[], tokens?: Record<string, string | number>): { 
   return { doc: doc as unknown as ResolvedDocument, boards: boards.map((b) => b.id), measures };
 }
 
-/** Semua temuan checkBoard (semua level dan aturan). */
+/** All checkBoard findings (all levels and rules). */
 const runAll = (spec: BoardSpec | BoardSpec[], which = 0): Finding[] => {
   const { doc, boards, measures } = docOf(Array.isArray(spec) ? spec : [spec]);
   return checkBoard({ doc, boardId: boards[which]!, measure: measures.get(boards[which]!)! });
 };
 /**
- * Aturan G1: struktural (story 4), tipografi/spacing (story 5), konten/seksi (story 6). Fixture aturan G0 sengaja sintetis (bar absolut, rect
- * tanpa cat, nama bebas, ukuran huruf/padding bebas), jadi `run` menyaringnya; fixture G1 memakai `runAll`.
+ * G1 rules: structural (story 4), typography/spacing (story 5), content/sections (story 6). G0 rule fixtures are deliberately synthetic (absolute
+ * bars, rects without paint, free names, free font sizes/padding), so `run` filters them out; G1 fixtures use `runAll`.
  */
 const G1_FILTERED = new Set(['LC-13', 'LC-14', 'LC-15', 'LC-16', 'LC-21', 'LC-22', 'LC-03', 'LC-06', 'LC-07', 'LC-08', 'LC-09', 'LC-10', 'LC-17', 'LC-19', 'LC-34', 'LC-35']);
 const run = (spec: BoardSpec | BoardSpec[], which = 0): Finding[] => runAll(spec, which).filter((f) => !G1_FILTERED.has(f.rule));
 const rules = (f: Finding[]) => f.map((x) => x.rule);
 const only = (f: Finding[], rule: string) => f.filter((x) => x.rule === rule);
-/** Board mobile 390×844 bersih + anak tambahan. */
+/** A clean 390×844 mobile board + extra children. */
 const clean = (children: BoardSpec['children'], extra: Partial<BoardSpec> = {}): BoardSpec => ({ children, ...extra });
 
 describe('@lakar/check', () => {
-  it('mengekspor nama paket', () => {
+  it('exports the package name', () => {
     expect(PACKAGE).toBe('@lakar/check');
   });
 });
 
-describe('frame grid (v4): anak diperlakukan flow, tidak crash', () => {
+describe('grid frame (v4): children are treated as flow, no crash', () => {
   const card = (name: string, r: R, kids: Loose[] = []) => frame(name, r, kids, { layout: 'column', padding: 12, radius: 12, fills: [{ type: 'solid', color: '#F2F4F7' }] });
   const gridSpec = () => {
     const a = card('Kartu A', [16, 16, 173, 80], [text('Satu', [28, 28, 149, 20], { color: '#101828' })]);
@@ -116,11 +116,11 @@ describe('frame grid (v4): anak diperlakukan flow, tidak crash', () => {
     return clean([g]);
   };
 
-  it('grid bersih: tanpa temuan (termasuk aturan khusus row/column)', () => {
+  it('clean grid: no findings (including the row/column-specific rules)', () => {
     expect(run(gridSpec())).toEqual([]);
   });
 
-  it('anak grid meluber dari induk tetap dilaporkan (dihitung sebagai flow)', () => {
+  it('a grid child overflowing its parent is still reported (counted as flow)', () => {
     const t = text('Judul yang sangat panjang meluber', [16, 16, 420, 20], { color: '#101828' });
     const g = frame('Grid', [0, 0, 390, 52], [t], { layout: 'grid', gridTemplateColumns: [{ fr: 1 }], padding: 16, clip: true });
     let f: Finding[] = [];
@@ -130,17 +130,17 @@ describe('frame grid (v4): anak diperlakukan flow, tidak crash', () => {
 });
 
 describe('LC-01a emoji', () => {
-  it.each(['Halo 👋', '✅ Lunas', '⭐ 4,9', '❤️', '1️⃣ Pilih', '🇮🇩', '👩‍💻', '👋🏽', '▶️ Putar', '#️⃣', '1️'])('positif %s', (s) => {
+  it.each(['Halo 👋', '✅ Lunas', '⭐ 4,9', '❤️', '1️⃣ Pilih', '🇮🇩', '👩‍💻', '👋🏽', '▶️ Putar', '#️⃣', '1️'])('positive %s', (s) => {
     expect(emojiIn(s).length).toBeGreaterThan(0);
     expect(rules(run(clean([text(s, [0, 0, 100, 20])])))).toContain('LC-01a');
   });
 
-  it.each(['© 2026 Kopi', 'Merek®', 'Kopi™', '©️', '#1 di Jakarta', 'Langkah 3*', 'Rp 25.000', '❤', '★', '✔'])('negatif %s', (s) => {
+  it.each(['© 2026 Kopi', 'Merek®', 'Kopi™', '©️', '#1 di Jakarta', 'Langkah 3*', 'Rp 25.000', '❤', '★', '✔'])('negative %s', (s) => {
     expect(emojiIn(s)).toEqual([]);
     expect(only(run(clean([text(s, [0, 0, 100, 20])])), 'LC-01a')).toEqual([]);
   });
 
-  it('grapheme: ZWJ, bendera, skin tone, keycap tanpa VS16', () => {
+  it('grapheme: ZWJ, flags, skin tone, keycap without VS16', () => {
     expect(isEmojiGrapheme('👨‍👩‍👧')).toBe(true);
     expect(isEmojiGrapheme('🇮🇩')).toBe(true);
     expect(isEmojiGrapheme('3⃣')).toBe(true);
@@ -148,34 +148,34 @@ describe('LC-01a emoji', () => {
     expect(isEmojiGrapheme('®️')).toBe(false);
   });
 
-  it('detail menyebut emoji, code point, dan konten; satu temuan per node', () => {
+  it('detail names the emoji, code point, and content; one finding per node', () => {
     const f = only(run(clean([text('Halo 👋 👋 🎉', [0, 0, 100, 20], { name: 'Sapaan' })])), 'LC-01a');
     expect(f).toHaveLength(1);
-    expect(f[0]).toMatchObject({ level: 'error', nodeName: 'Sapaan', expected: 'hapus emoji; ikon pakai node icon (icon_search)' });
-    expect(f[0]!.detail).toBe('emoji "👋" U+1F44B, "🎉" U+1F389 di "Halo 👋 👋 🎉"');
+    expect(f[0]).toMatchObject({ level: 'error', nodeName: 'Sapaan', expected: 'remove the emoji; use an icon node for icons (icon_search)' });
+    expect(f[0]!.detail).toBe('emoji "👋" U+1F44B, "🎉" U+1F389 in "Halo 👋 👋 🎉"');
   });
 });
 
-describe('LC-01b glyph sebagai ikon', () => {
-  it.each(['★★★★★', '☆ 4,9', '  ✓ Gratis ongkir', '• Kopi susu', '→', '▶ Putar', '▶︎ Putar'])('positif %j', (s) => {
+describe('LC-01b glyph as icon', () => {
+  it.each(['★★★★★', '☆ 4,9', '  ✓ Gratis ongkir', '• Kopi susu', '→', '▶ Putar', '▶︎ Putar'])('positive %j', (s) => {
     expect(leadingIconGlyph(s)).toBeDefined();
     const f = run(clean([text(s, [0, 0, 100, 20])]));
     expect(rules(f)).toEqual(['LC-01b']);
   });
 
-  it.each(['Lihat semua →', 'Jakarta → Bandung', 'Naik 12% ↑', '4,9 ★', '▶️ Putar'])('negatif %j', (s) => {
+  it.each(['Lihat semua →', 'Jakarta → Bandung', 'Naik 12% ↑', '4,9 ★', '▶️ Putar'])('negative %j', (s) => {
     expect(only(run(clean([text(s, [0, 0, 100, 20])])), 'LC-01b')).toEqual([]);
   });
 
-  it('expected menyarankan ikon lucide', () => {
+  it('expected suggests a lucide icon', () => {
     const [f] = run(clean([text('★★★★★', [0, 0, 100, 20], { name: 'Rating' })]));
-    expect(f!.detail).toBe('glyph "★" U+2605 sebagai ikon di "★★★★★"');
+    expect(f!.detail).toBe('glyph "★" U+2605 used as an icon in "★★★★★"');
     expect(f!.expected).toContain('lucide star');
   });
 });
 
 describe('glyphScan → allowGlyphs', () => {
-  it('emoji + glyph ikon di-allow; ©, → di tengah, dan glyph yang juga muncul di luar temuan tidak', () => {
+  it('emoji + icon glyphs are allowed; ©, a mid-text →, and glyphs that also appear outside findings are not', () => {
     const { doc, boards } = docOf([
       clean([
         text('Halo 👋🏽', [0, 0, 1, 1]),
@@ -188,44 +188,44 @@ describe('glyphScan → allowGlyphs', () => {
     ]);
     const { findings, allowGlyphs } = glyphScan(doc.pages[0]!.children.find((b) => b.id === boards[0])! as ResolvedBoardNode);
     expect(rules(findings)).toEqual(['LC-01a', 'LC-01b', 'LC-01b']);
-    // → juga muncul di "Lihat →" (bukan temuan) → tidak di-allow, tetap FONT_MISSING saat ukur.
+    // → also appears in "Lihat →" (not a finding) → not allowed, still FONT_MISSING at measure time.
     expect(allowGlyphs).toEqual([0x2190, 0x25b6, 0x1f3fd, 0x1f44b]);
   });
 
-  it('glyph temuan yang juga dipakai di luar temuan pada board yang sama tidak di-allow', () => {
+  it('a finding glyph also used outside findings on the same board is not allowed', () => {
     const scan = (...contents: string[]) => {
       const { doc, boards } = docOf([clean(contents.map((c) => text(c, [0, 0, 1, 1])))]);
       return glyphScan(doc.pages[0]!.children.find((b) => b.id === boards[0])! as ResolvedBoardNode);
     };
-    // ❤️ (emoji) + "Suka ❤" (tanpa VS16, bukan temuan): U+2764 harus tetap FONT_MISSING.
+    // ❤️ (emoji) + "Suka ❤" (no VS16, not a finding): U+2764 must still be FONT_MISSING.
     const heart = scan('❤️ Favorit', 'Suka ❤');
     expect(rules(heart.findings)).toEqual(['LC-01a']);
     expect(heart.allowGlyphs).toEqual([0xfe0f]);
-    // VS16 dari emoji tidak membebaskan "©️".
+    // VS16 from the emoji does not free "©️".
     expect(scan('▶️ Putar', '©️ 2026').allowGlyphs).toEqual([0x25b6]);
-    // "4,9 ★" tidak ikut terukur karena "★★★★★" di board yang sama.
+    // "4,9 ★" is not measured along because "★★★★★" is on the same board.
     expect(scan('★★★★★', '4,9 ★').allowGlyphs).toEqual([]);
     expect(scan('★★★★★', '☆ 4,9').allowGlyphs).toEqual([0x2605, 0x2606]);
   });
 });
 
-describe('LC-02a terpotong', () => {
-  it('anak 260 di frame clip 200 → keluar 60 di kanan; 0,4 px → lolos', () => {
+describe('LC-02a clipped', () => {
+  it('a 260 child in a 200 clip frame → 60 out on the right; 0.4 px → passes', () => {
     const child = rect('Lebar', [10, 100, 260, 20]);
     const f = run(clean([frame('Kartu', [10, 100, 200, 40], [child], { clip: true })]));
     expect(rules(f)).toEqual(['LC-02a']);
     expect(f[0]).toMatchObject({ nodeId: child.id });
-    expect(f[0]!.detail).toMatch(/^keluar 60px di kanan dari clip Kartu/);
+    expect(f[0]!.detail).toMatch(/^sticks out of clip Kartu \(\w+\) 60px on the right/);
     const ok = run(clean([frame('Kartu', [10, 100, 200, 40], [rect('Pas', [10, 100, 200.4, 20])], { clip: true })]));
     expect(ok).toEqual([]);
   });
 
-  it('board selalu clip; node luas 0 dilewati', () => {
+  it('a board always clips; zero-area nodes are skipped', () => {
     expect(rules(run(clean([rect('Keluar', [300, 0, 120, 10])])))).toEqual(['LC-02a']);
     expect(run(clean([rect('Garis', [300, 0, 120, 0])]))).toEqual([]);
   });
 
-  it('hanya node terluar; keturunan tetap diuji terhadap clip lebih dalam', () => {
+  it('only the outermost node; descendants are still tested against deeper clips', () => {
     const inner = rect('Dalam', [400, 0, 10, 10]);
     const deep = rect('Dalam clip', [300, 50, 200, 10]);
     const wrap = frame('Wrap', [300, 0, 200, 100], [inner, frame('Klip', [300, 40, 50, 20], [deep], { clip: true })]);
@@ -233,11 +233,11 @@ describe('LC-02a terpotong', () => {
     expect(f.map((x) => x.nodeName)).toEqual(['Wrap', 'Dalam clip']);
   });
 
-  it('Crop: 2 pertama bebas, ke-3 → "maks 2"; Scroll bebas vertikal saja; rotasi bebas', () => {
+  it('Crop: first 2 exempt, 3rd → "max 2"; Scroll exempts only the vertical axis; rotation exempt', () => {
     const crop = (i: number) => frame(`Crop / ${i}`, [0, i * 50, 100, 40], [rect(`Isi ${i}`, [-20, i * 50 - 20, 200, 100])], { clip: true });
     const f = run(clean([crop(1), crop(2), crop(3)]));
     expect(f.map((x) => x.nodeName)).toEqual(['Isi 3']);
-    expect(f[0]!.detail).toContain('maks 2');
+    expect(f[0]!.detail).toContain('max 2');
 
     const scrollV = run(clean([frame('Scroll / Konten', [0, 100, 390, 300], [rect('Panjang', [0, -100, 390, 900])], { clip: true, scrollY: 200 })]));
     expect(rules(scrollV)).toEqual(['LC-12']);
@@ -249,7 +249,7 @@ describe('LC-02a terpotong', () => {
   });
 });
 
-describe('LC-05 teks < 12', () => {
+describe('LC-05 text < 12', () => {
   it.each([
     [11, 1],
     [11.5, 1],
@@ -260,13 +260,13 @@ describe('LC-05 teks < 12', () => {
     if (n) expect(f[0]).toMatchObject({ detail: `size ${size}px`, expected: '≥ 12' });
   });
 
-  it('konten kosong / spasi dilewati', () => {
+  it('empty content / spaces are skipped', () => {
     expect(run(clean([text('  ', [0, 0, 10, 10], { size: 8 })]))).toEqual([]);
   });
 });
 
 describe('LC-12 board', () => {
-  it('mobile 390×800 → warning ukuran (bukan gerbang)', () => {
+  it('mobile 390×800 → size warning (not a gate)', () => {
     const f = run({ children: [], height: 800, name: 'Home · mobile' });
     expect(f).toEqual([
       {
@@ -274,21 +274,21 @@ describe('LC-12 board', () => {
         rule: 'LC-12',
         nodeId: expect.any(String),
         nodeName: 'Home · mobile',
-        detail: 'ukuran 390×800',
-        expected: 'lebar 390, tinggi ≥ 844 (isi lebih panjang: satu board panjang)',
-        // spec-check-autofix: saran ukuran (aditif).
+        detail: 'size 390×800',
+        expected: 'width 390, height ≥ 844 (longer content: one long board)',
+        // spec-check-autofix: size suggestion (additive).
         suggestions: [{ label: 'Resize to 390×844', ops: [{ op: 'update', id: f[0]!.nodeId, patch: { height: 844 } }] }],
       },
     ]);
     expect(summarizeFindings(f)).toEqual({ error: 0, warning: 1, gate: 0, info: 0 });
   });
 
-  it('app 1440×900 dan ×1024 lolos; 1440×800 tidak; landing tinggi bebas; expectedSize menang', () => {
+  it('app 1440×900 and ×1024 pass; 1440×800 does not; landing height is free; expectedSize wins', () => {
     expect(run({ children: [], screen: 'app', width: 1440, height: 900 })).toEqual([]);
     expect(run({ children: [], screen: 'app', width: 1440, height: 1024 })).toEqual([]);
-    expect(run({ children: [], screen: 'app', width: 1440, height: 800 })[0]!.expected).toBe('1440×900 atau 1440×1024');
+    expect(run({ children: [], screen: 'app', width: 1440, height: 800 })[0]!.expected).toBe('1440×900 or 1440×1024');
     expect(run({ children: [], screen: 'landing', width: 1440, height: 5123 })).toEqual([]);
-    expect(run({ children: [], screen: 'landing', width: 1280, height: 900 })[0]!.expected).toBe('lebar 1440 (tinggi bebas)');
+    expect(run({ children: [], screen: 'landing', width: 1280, height: 900 })[0]!.expected).toBe('width 1440 (any height)');
     expect(run({ children: [], screen: 'app', width: 400, height: 300, expectedSize: { width: 400, height: 300 } })).toEqual([]);
   });
 
@@ -302,43 +302,43 @@ describe('LC-12 board', () => {
   });
   const tabAt = (H: number) => frame('Overlay / Tab bar', [0, H - 98, 390, 64], [], { position: 'absolute', layout: 'row', ...solidFill });
 
-  it('mobile panjang 390×1320 dengan tab bar di H−98, isi pas → tanpa temuan ukuran; lebar lain atau < 844 → temuan', () => {
+  it('long mobile 390×1320 with a tab bar at H−98, content fits → no size finding; other width or < 844 → finding', () => {
     expect(run(long(1320, 1222 - 24, [tabAt(1320)]))).toEqual([]);
     expect(run(long(1177, 1177 - 24))).toEqual([]);
-    expect(run({ children: [], width: 500, height: 1320 })[0]!.detail).toBe('ukuran 500×1320');
-    expect(run({ children: [], height: 700 })[0]!.expected).toContain('tinggi ≥ 844');
+    expect(run({ children: [], width: 500, height: 1320 })[0]!.detail).toBe('size 500×1320');
+    expect(run({ children: [], height: 700 })[0]!.expected).toContain('height ≥ 844');
   });
 
-  it('mobile panjang tidak pas: isi berakhir 200 px di atas zona → warning "tinggi pas = N"', () => {
+  it('long mobile not fitting: content ends 200 px above the zone → warning "fitting height = N"', () => {
     const f = only(run(long(1320, 1222 - 200, [tabAt(1320)])), 'LC-12');
     expect(f).toHaveLength(1);
-    expect(f[0]!.detail).toBe('tinggi 1320, isi berakhir 200 px di atas zona bawah: tinggi pas = 1144');
+    expect(f[0]!.detail).toBe('height 1320, content ends 200 px above the bottom zone: fitting height = 1144');
     expect(summarizeFindings(f).gate).toBe(0);
-    // Tanpa zona: dihitung ke tepi bawah board.
-    expect(only(run(long(1320, 1000)), 'LC-12')[0]!.detail).toBe('tinggi 1320, isi berakhir 320 px di atas tepi bawah: tinggi pas = 1024');
-    // Board 844 tidak dinilai tinggi pas.
+    // Without a zone: measured to the bottom edge of the board.
+    expect(only(run(long(1320, 1000)), 'LC-12')[0]!.detail).toBe('height 1320, content ends 320 px above the bottom edge: fitting height = 1024');
+    // An 844 board is not judged for fitting height.
     expect(run(long(844, 600))).toEqual([]);
-    // Tanpa zona, dengan Home indicator: isi berakhir 24 di atas home indicator → pas (tanpa temuan).
+    // Without a zone, with a Home indicator: content ends 24 above the home indicator → fits (no finding).
     const home = rect('Home indicator', [0, 1320 - 34, 390, 34], { position: 'absolute' });
     expect(only(run(long(1320, 1320 - 34 - 24, [home])), 'LC-12')).toEqual([]);
     const home2 = rect('Home indicator', [0, 1320 - 34, 390, 34], { position: 'absolute' });
-    expect(only(run(long(1320, 1000, [home2])), 'LC-12')[0]!.detail).toBe('tinggi 1320, isi berakhir 286 px di atas Home indicator: tinggi pas = 1058');
+    expect(only(run(long(1320, 1000, [home2])), 'LC-12')[0]!.detail).toBe('height 1320, content ends 286 px above the Home indicator: fitting height = 1058');
   });
 
-  it('pola lama: Scroll / ber-scrollY > 0 → warning pola dua board usang', () => {
+  it('old pattern: Scroll / with scrollY > 0 → warning for the outdated two-board pattern', () => {
     const s = frame('Scroll / Konten', [0, 0, 390, 844], [rect('Isi', [0, -300, 390, 1100])], { clip: true, scrollY: 300 });
     const f = only(run(clean([s])), 'LC-12');
-    expect(f[0]!.detail).toBe('pola dua board usang (Scroll / Konten scrollY 300)');
-    expect(f[0]!.expected).toContain('satu board panjang');
+    expect(f[0]!.detail).toBe('old two-board pattern (Scroll / Konten scrollY 300)');
+    expect(f[0]!.expected).toContain('one long 390 × H board');
     expect(only(run(clean([frame('Scroll / Konten', [0, 0, 390, 844], [], { clip: true })])), 'LC-12')).toEqual([]);
   });
 
-  // spec-board-height-fit: tinggi board landing = bawah isi (insiden landing-kopi-lereng: board 4074, isi 4050).
+  // spec-board-height-fit: landing board height = bottom of content (landing-kopi-lereng incident: board 4074, content 4050).
   const seksi = (name: string, y: number, h: number) => frame(name, [0, y, 1440, h], [], solidFill);
   const landing = (H: number, kids: Loose[], name = 'Kopi / Beranda · landing · Jernih') => ({ name, screen: 'landing' as const, width: 1440, height: H, children: kids });
   const halaman = (end: number, extra: Loose = {}, pad = 0) => frame('Halaman', [0, 0, 1440, end + pad], [seksi('Seksi / Hero', 0, 900), seksi('Footer', 900, end - 900)], { width: 'fill', ...extra });
 
-  it('landing: isi berakhir 24 px di atas tepi bawah → warning "tinggi pas = N" dengan update', () => {
+  it('landing: content ends 24 px above the bottom edge → warning "fitting height = N" with update', () => {
     const f = only(run(landing(4074, [halaman(4050)])), 'LC-12');
     expect(f).toEqual([
       {
@@ -346,16 +346,16 @@ describe('LC-12 board', () => {
         rule: 'LC-12',
         nodeId: expect.any(String),
         nodeName: 'Kopi / Beranda · landing · Jernih',
-        detail: 'tinggi 4074, isi berakhir 24 px di atas tepi bawah: tinggi pas = 4050',
-        expected: 'tinggi 4050 = bawah seksi terakhir (sisa ≤ 8 px; padding bawah wadah dihitung isi): update(board, {height:4050})',
-        // spec-check-autofix: fix aman tinggi pas (aditif).
+        detail: 'height 4074, content ends 24 px above the bottom edge: fitting height = 4050',
+        expected: 'height 4050 = bottom of the last section (slack ≤ 8 px; wrapper bottom padding counts as content): update(board, {height:4050})',
+        // spec-check-autofix: safe fitting-height fix (additive).
         fix: { label: 'Fit height to 4050', ops: [{ op: 'update', id: f[0]!.nodeId, patch: { height: 4050 } }] },
       },
     ]);
     expect(summarizeFindings(f).gate).toBe(0);
   });
 
-  it('landing: pas, sisa ≤ 8 px, [WIP] , kosong, atau expectedSize → tanpa temuan tinggi', () => {
+  it('landing: fits, slack ≤ 8 px, [WIP] , empty, or expectedSize → no height finding', () => {
     expect(run(landing(4050, [halaman(4050)]))).toEqual([]);
     expect(run(landing(4058, [halaman(4050)]))).toEqual([]);
     expect(only(run(landing(4059, [halaman(4050)])), 'LC-12')).toHaveLength(1);
@@ -364,101 +364,101 @@ describe('LC-12 board', () => {
     expect(run({ ...landing(2000, [halaman(1400)]), expectedSize: { width: 1440, height: 2000 } })).toEqual([]);
   });
 
-  it('landing: padding bawah wadah = isi (bukan ruang kosong); wadah setinggi board dinilai dari anaknya + padding', () => {
-    // Wadah hug berpadding bawah 40: bawah wadah = bawah isi.
+  it('landing: wrapper bottom padding = content (not empty space); a board-height wrapper is judged by its children + padding', () => {
+    // A hug wrapper with 40 bottom padding: wrapper bottom = content bottom.
     expect(run(landing(4090, [halaman(4050, { padding: [0, 0, 40, 0] }, 40)]))).toEqual([]);
-    // Wadah height:'fill' setinggi board, padding bawah 40: isi berakhir 4050 + 40.
+    // A height:'fill' wrapper as tall as the board, 40 bottom padding: content ends at 4050 + 40.
     const fill = frame('Halaman', [0, 0, 1440, 5000], [seksi('Seksi / Hero', 0, 900), seksi('Footer', 900, 3150)], { width: 'fill', height: 'fill', padding: [0, 0, 40, 0] });
-    expect(only(run(landing(5000, [fill])), 'LC-12')[0]!.detail).toBe('tinggi 5000, isi berakhir 910 px di atas tepi bawah: tinggi pas = 4090');
+    expect(only(run(landing(5000, [fill])), 'LC-12')[0]!.detail).toBe('height 5000, content ends 910 px above the bottom edge: fitting height = 4090');
     const pas = frame('Halaman', [0, 0, 1440, 4090], [seksi('Seksi / Hero', 0, 900), seksi('Footer', 900, 3150)], { width: 'fill', height: 'fill', padding: [0, 0, 40, 0] });
     expect(run(landing(4090, [pas]))).toEqual([]);
-    // Frame bertinggi angka setinggi board = seksi utuh (hero 1440×900 di board 900), tanpa temuan.
+    // A numeric-height frame as tall as the board = a whole section (1440×900 hero on a 900 board), no finding.
     const hero = frame('Seksi / Hero', [0, 0, 1440, 900], [rect('Isi', [80, 96, 1280, 400], solidFill)], { width: 'fill', height: 900, padding: [96, 80], ...solidFill });
     expect(only(run(landing(900, [hero])), 'LC-12')).toEqual([]);
-    // Wadah fill yang isinya di tengah (justify center / baris align center): celah terbagi → dihitung isi, tanpa temuan.
+    // A fill wrapper with centered content (justify center / align-center row): the gap is split → counted as content, no finding.
     const kids = () => [seksi('Seksi / Hero', 400, 900), seksi('Footer', 1300, 3150)];
     expect(only(run(landing(5000, [frame('Halaman', [0, 0, 1440, 5000], kids(), { width: 'fill', height: 'fill', justify: 'center' })])), 'LC-12')).toEqual([]);
     expect(only(run(landing(5000, [frame('Halaman', [0, 0, 1440, 5000], kids(), { layout: 'row', width: 'fill', height: 'fill', align: 'center' })])), 'LC-12')).toEqual([]);
-    // Seksi terakhir bertinggi tetap yang menyentuh tepi bawah (ruang bawah footer disengaja) = isi, tanpa temuan.
+    // A fixed-height last section touching the bottom edge (deliberate footer bottom space) = content, no finding.
     const footer = frame('Footer', [0, 900, 1440, 400], [rect('Isi', [80, 964, 1280, 120], solidFill)], { height: 400, ...solidFill });
     expect(run(landing(1300, [frame('Halaman', [0, 0, 1440, 1300], [seksi('Seksi / Hero', 0, 900), footer], { width: 'fill' })]))).toEqual([]);
-    // Overlay absolut di bawah isi tidak dihitung isi.
+    // An absolute overlay below the content is not counted as content.
     const ov = frame('Overlay / Cookie', [0, 3990, 1440, 84], [], { position: 'absolute', ...solidFill });
-    expect(only(run(landing(4074, [halaman(4050), ov])), 'LC-12')[0]!.detail).toContain('tinggi pas = 4050');
+    expect(only(run(landing(4074, [halaman(4050), ov])), 'LC-12')[0]!.detail).toContain('fitting height = 4050');
   });
 
-  it('tabrakan dengan board lain di halaman → detail nama+ID, expected place(w,h)', () => {
+  it('collision with another board on the page → detail name+ID, expected place(w,h)', () => {
     const f = run([{ children: [], name: 'A', id: 'Aaaaaaaa' }, { children: [], name: 'B', x: 200 }], 1);
-    expect(f[0]!.detail).toBe('bertabrakan dengan board A (Aaaaaaaa)');
+    expect(f[0]!.detail).toBe('collides with board A (Aaaaaaaa)');
     expect(f[0]!.expected).toContain('place(390, 844)');
     expect(run([{ children: [], name: 'A' }, { children: [], name: 'B', x: 390 }], 1)).toEqual([]);
   });
 
-  // spec-board-hug-height: board `height:'hug'` = tinggi isi menurut definisi.
-  it("landing height:'hug' dengan ruang kosong di bawah isi (tinggi terukur > bawah isi) → tanpa sub-cek tinggi pas", () => {
+  // spec-board-hug-height: a `height:'hug'` board = content height by definition.
+  it("landing height:'hug' with empty space below the content (measured height > content bottom) → no fitting-height sub-check", () => {
     expect(only(run({ ...landing(4074, [halaman(4050)]), hug: true }), 'LC-12')).toEqual([]);
-    // Board fixed yang sama tetap dilapor (AD-4: perilaku lama tidak berubah).
+    // The same fixed board is still reported (AD-4: old behavior unchanged).
     expect(only(run(landing(4074, [halaman(4050)])), 'LC-12')).toHaveLength(1);
   });
 
-  it("mobile height:'hug' panjang → tanpa sub-cek tinggi pas; lebar salah dan tinggi < minimum tetap dilapor", () => {
+  it("long mobile height:'hug' → no fitting-height sub-check; wrong width and height < minimum are still reported", () => {
     expect(only(run({ ...long(1320, 1000), hug: true }), 'LC-12')).toEqual([]);
-    expect(only(run({ children: [], width: 500, height: 1320, hug: true }), 'LC-12')[0]!.detail).toBe('ukuran 500×1320');
-    expect(only(run({ children: [], height: 600, hug: true }), 'LC-12')[0]!.expected).toContain('tinggi ≥ 844');
+    expect(only(run({ children: [], width: 500, height: 1320, hug: true }), 'LC-12')[0]!.detail).toBe('size 500×1320');
+    expect(only(run({ children: [], height: 600, hug: true }), 'LC-12')[0]!.expected).toContain('height ≥ 844');
   });
 
-  it('spec-fast-first-paint: lebar HP lain dan board hug app/landing ukuran bebas sah; HP sempit tetap punya tinggi minimal', () => {
+  it('spec-fast-first-paint: other phone widths and hug app/landing boards of free size are valid; a narrow phone still has a minimum height', () => {
     for (const width of [320, 360, 412, 430, 480]) expect(only(run({ children: [], width, height: 800, hug: true }), 'LC-12'), String(width)).toEqual([]);
-    expect(only(run({ children: [], width: 360, height: 500 }), 'LC-12')[0]!.expected).toContain('tinggi ≥ 560');
+    expect(only(run({ children: [], width: 360, height: 500 }), 'LC-12')[0]!.expected).toContain('height ≥ 560');
     expect(only(run({ children: [], screen: 'app', width: 768, height: 2200, hug: true }), 'LC-12')).toEqual([]);
     expect(only(run({ children: [], screen: 'landing', width: 768, height: 2200, hug: true }), 'LC-12')).toEqual([]);
-    // Tinggi tetap tanpa expectedSize tetap dinilai dengan ukuran default.
-    expect(only(run({ children: [], screen: 'app', width: 768, height: 1024 }), 'LC-12')[0]!.detail).toBe('ukuran 768×1024');
+    // A fixed height without expectedSize is still judged with the default size.
+    expect(only(run({ children: [], screen: 'app', width: 768, height: 1024 }), 'LC-12')[0]!.detail).toBe('size 768×1024');
   });
 
-  it('expectedSize pada board hug dinilai dengan tinggi terukur', () => {
+  it('expectedSize on a hug board is judged with the measured height', () => {
     expect(run({ children: [], screen: 'app', width: 400, height: 300, hug: true, expectedSize: { width: 400, height: 300 } })).toEqual([]);
-    expect(only(run({ children: [], screen: 'app', width: 400, height: 280, hug: true, expectedSize: { width: 400, height: 300 } }), 'LC-12')[0]!.detail).toBe('ukuran 400×280');
+    expect(only(run({ children: [], screen: 'app', width: 400, height: 280, hug: true, expectedSize: { width: 400, height: 300 } }), 'LC-12')[0]!.detail).toBe('size 400×280');
   });
 
-  it('tabrakan board hug: tinggi terukur (measure sendiri, `heights` untuk board lain); tanpa ukuran = 0', () => {
+  it('hug board collision: measured height (own measure, `heights` for other boards); no size = 0', () => {
     const specs: BoardSpec[] = [
       { children: [], name: 'Landing', id: 'Hugboar1', screen: 'landing', width: 1440, height: 3000, hug: true },
       { children: [], name: 'Bawah', id: 'Bawahbr1', screen: 'landing', width: 1440, height: 900, y: 2000 },
     ];
     const { doc, measures } = docOf(specs);
-    // Board hug yang dinilai: tinggi = measure (3000) → menabrak board di y 2000; expected place(w,'hug').
+    // The hug board being judged: height = measure (3000) → hits the board at y 2000; expected place(w,'hug').
     const own = only(checkBoard({ doc, boardId: 'Hugboar1', measure: measures.get('Hugboar1')! }), 'LC-12');
-    expect(own[0]!.detail).toBe('bertabrakan dengan board Bawah (Bawahbr1)');
+    expect(own[0]!.detail).toBe('collides with board Bawah (Bawahbr1)');
     expect(own[0]!.expected).toContain("place(1440, 'hug')");
-    // Board lain: tinggi hug dari `heights`; tanpa entri = 0 (tidak menabrak).
+    // Other board: hug height from `heights`; no entry = 0 (no collision).
     const other = (heights?: Map<string, number>) => only(checkBoard({ doc, boardId: 'Bawahbr1', measure: measures.get('Bawahbr1')!, heights }), 'LC-12');
-    expect(other(new Map([['Hugboar1', 3000]]))[0]!.detail).toBe('bertabrakan dengan board Landing (Hugboar1)');
+    expect(other(new Map([['Hugboar1', 3000]]))[0]!.detail).toBe('collides with board Landing (Hugboar1)');
     expect(other(new Map([['Hugboar1', 1800]]))).toEqual([]);
     expect(other()).toEqual([]);
   });
 });
 
-describe('LC-20 konten tertutup bar bawah', () => {
+describe('LC-20 content covered by the bottom bar', () => {
   const tab = () => rect('Overlay / Tab bar', [0, 780, 390, 64], { position: 'absolute' });
 
-  it('wrapper flow terbesar, anak terakhir terlihat utuh melewati y(O)−8 → temuan pada wrapper', () => {
+  it('largest flow wrapper, last child fully visible past y(O)−8 → finding on the wrapper', () => {
     const last = rect('Kartu terakhir', [0, 600, 390, 180]);
     const wrap = frame('Konten', [0, 0, 390, 780], [rect('Kartu', [0, 0, 390, 600]), last]);
     const f = run(clean([wrap, tab()]));
     expect(rules(f)).toEqual(['LC-20']);
     expect(f[0]).toMatchObject({ nodeId: wrap.id, nodeName: 'Konten' });
-    expect(f[0]!.detail).toBe(`konten terakhir Kartu terakhir (${last.id}) berakhir di y 780, Overlay / Tab bar (${f[0]!.detail.match(/Tab bar \((\w+)\)/)![1]}) mulai di y 780`);
-    expect(f[0]!.expected).toBe('berakhir ≤ 772 (y Overlay / Tab bar − 8); tambah padding bawah pada Konten');
+    expect(f[0]!.detail).toBe(`last content Kartu terakhir (${last.id}) ends at y 780, Overlay / Tab bar (${f[0]!.detail.match(/Tab bar \((\w+)\)/)![1]}) starts at y 780`);
+    expect(f[0]!.expected).toBe('end ≤ 772 (y Overlay / Tab bar − 8); add bottom padding on Konten');
   });
 
-  it('berakhir tepat di y(O)−8 lolos; bar kecil / jauh dari bawah bukan bar bawah', () => {
+  it('ending exactly at y(O)−8 passes; a small bar / one far from the bottom is not a bottom bar', () => {
     expect(run(clean([frame('Konten', [0, 0, 390, 772], [rect('A', [0, 0, 390, 772])]), tab()]))).toEqual([]);
     const badge = rect('Overlay / Badge', [300, 780, 60, 64], { position: 'absolute' });
     expect(run(clean([frame('Konten', [0, 0, 390, 800], [rect('A', [0, 0, 390, 800])]), badge]))).toEqual([]);
   });
 
-  it('Scroll: posisi awal (terpotong, scrollY 0) tidak dievaluasi; posisi akhir (scrollY > 0) dievaluasi', () => {
+  it('Scroll: the start position (clipped, scrollY 0) is not evaluated; the end position (scrollY > 0) is', () => {
     const scroll = (scrollY: number, lastY: number) =>
       frame('Scroll / Konten', [0, 0, 390, 844], [rect('Atas', [0, lastY - 600, 390, 600]), rect('Akhir', [0, lastY, 390, 200])], { clip: true, ...(scrollY ? { scrollY } : {}) });
     expect(run(clean([scroll(0, 700), tab()]))).toEqual([]);
@@ -467,12 +467,12 @@ describe('LC-20 konten tertutup bar bawah', () => {
     expect(f[0]!.nodeName).toBe('Scroll / Konten');
   });
 
-  it('wrapper hug yang melewati board (posisi awal, terpotong board) → tidak dievaluasi', () => {
+  it('a hug wrapper running past the board (start position, clipped by the board) → not evaluated', () => {
     const wrap = frame('Konten', [0, 0, 390, 1200], [rect('Kartu', [0, 0, 390, 600]), rect('Akhir', [0, 600, 390, 600])]);
     expect(only(run(clean([wrap, tab()])), 'LC-20')).toEqual([]);
   });
 
-  it('wadah tanpa clip: anak yang melewati bottom wadah tetap terlihat → dievaluasi; wadah clip → terpotong, tidak dievaluasi', () => {
+  it('wrapper without clip: a child past the wrapper bottom stays visible → evaluated; clip wrapper → clipped, not evaluated', () => {
     const kids = () => [rect('Kartu', [0, 0, 390, 590]), rect('Akhir', [0, 590, 390, 200])];
     const f = run(clean([frame('Konten', [0, 0, 390, 700], kids()), tab()]));
     expect(rules(f)).toEqual(['LC-20']);
@@ -480,50 +480,50 @@ describe('LC-20 konten tertutup bar bawah', () => {
     expect(only(run(clean([frame('Konten', [0, 0, 390, 700], kids(), { clip: true }), tab()])), 'LC-20')).toEqual([]);
   });
 
-  it('tanpa frame → board sebagai wadah; anak absolute dan Status bar diabaikan', () => {
+  it('without a frame → the board is the wrapper; absolute children and the Status bar are ignored', () => {
     const f = run(clean([rect('Status bar', [0, 0, 390, 44]), rect('Isi', [0, 44, 390, 760]), tab()]));
     expect(f.map((x) => [x.rule, x.nodeName])).toEqual([['LC-20', 'Home']]);
   });
 });
 
-describe('LC-20 zona bawah struktural', () => {
+describe('LC-20 structural bottom zone', () => {
   const solid = { fills: [{ type: 'solid', color: '#FFFFFF' }] };
   const abs = (name: string, r: R, extra: Loose = {}) => frame(name, r, [], { position: 'absolute', layout: 'row', ...solid, ...extra });
   const scroll = (kids: Loose[]) => frame('Scroll / Konten', [0, 0, 390, 844], kids, { clip: true });
   const lc20 = (f: Finding[]) => only(f, 'LC-20');
   const C7 = /rubrik|juri|skor|golden/i;
 
-  it('(a) kartu terpotong bilah aksi absolut → satu temuan pada kartu (unit terluar saja)', () => {
+  it('(a) card cut by an absolute action bar → one finding on the card (outermost unit only)', () => {
     const kartu = frame('Kartu / Ulasan', [16, 662, 358, 98], [text('Isi ulasan', [32, 678, 300, 20]), rect('Avatar', [32, 702, 40, 40], solid)], solid);
     const bar = abs('Bilah aksi', [0, 738, 390, 106]);
     const f = run(clean([scroll([rect('Atas', [0, 0, 390, 662]), kartu, rect('Bawah', [0, 770, 390, 400])]), bar]));
     expect(f.map((x) => [x.rule, x.nodeId])).toEqual([['LC-20', kartu.id]]);
-    expect(f[0]!.detail).toBe(`kartu terpotong zona bawah: terlihat y 662–738, tertutup "Bilah aksi" (${bar.id}) mulai y 738`);
-    expect(f[0]!.expected).toBe('seluruhnya di atas y 730 (zona − 8) atau seluruhnya di bawah zona: geser/padatkan konten di atasnya, atau akhiri layar pertama sebelum kartu ini');
+    expect(f[0]!.detail).toBe(`card cut by the bottom zone: visible y 662–738, covered by "Bilah aksi" (${bar.id}) from y 738`);
+    expect(f[0]!.expected).toBe('fully above y 730 (zone − 8) or fully below the zone: move/tighten the content above, or end the first screen before this card');
     expect(`${f[0]!.detail} ${f[0]!.expected}`).not.toMatch(C7);
   });
 
-  it('(a′) elemen absolut sebelum konten (z-order) atau tanpa fill bukan zona', () => {
+  it('(a′) an absolute element before the content (z-order) or without fill is not a zone', () => {
     const kids = () => [rect('Atas', [0, 0, 390, 662]), rect('Kartu', [16, 662, 358, 98], solid), rect('Bawah', [0, 770, 390, 400])];
     expect(lc20(run(clean([abs('Bilah aksi', [0, 738, 390, 106]), scroll(kids())])))).toEqual([]);
     expect(lc20(run(clean([scroll(kids()), abs('Bilah aksi', [0, 738, 390, 106], { fills: [] })])))).toEqual([]);
     expect(lc20(run(clean([scroll(kids()), abs('Bilah aksi', [0, 738, 390, 106], { fills: undefined, backdropBlur: 20 })])))).toHaveLength(1);
-    // Anak flow (non-absolut) tidak pernah jadi anggota zona; lebar < 50% juga bukan.
+    // Flow (non-absolute) children are never zone members; width < 50% is not either.
     expect(lc20(run(clean([scroll(kids()), frame('Bilah aksi', [0, 738, 390, 106], [], solid)])))).toEqual([]);
     expect(lc20(run(clean([scroll(kids()), abs('FAB', [300, 738, 80, 80])])))).toEqual([]);
   });
 
-  it('(b) judul seksi yatim di atas mini player + tab bar → satu temuan pada judul; kartu seksi tidak terpisah', () => {
+  it('(b) orphan section title above mini player + tab bar → one finding on the title; section cards are not split', () => {
     const judul = text('Episode baru', [16, 650, 200, 22], { size: 22, name: 'Judul' });
     const item = (y: number) => frame(`Item ${y}`, [16, y, 358, 100], [text('Eps. 1', [32, y + 16, 200, 20])], solid);
     const seksi = frame('Seksi / Episode baru', [0, 650, 390, 400], [judul, frame('Daftar', [0, 686, 390, 364], [item(686), item(794)])], { gap: 14 });
     const f = run(clean([scroll([rect('Atas', [0, 0, 390, 634]), seksi]), abs('Mini player', [8, 690, 374, 56]), abs('Tab bar', [0, 746, 390, 64])]));
     expect(f.map((x) => [x.rule, x.nodeId])).toEqual([['LC-20', judul.id]]);
-    expect(f[0]!.detail).toBe(`judul seksi "Episode baru" di Seksi / Episode baru (${seksi.id}) terlihat, isinya tertutup zona bawah "Mini player" + "Tab bar" mulai y 690`);
-    expect(f[0]!.expected).toBe('tampilkan ≥ 24 px isi di atas y 690 atau pindahkan seluruh seksi ke bawah zona (akhiri layar pertama dengan rapi)');
+    expect(f[0]!.detail).toBe(`section title "Episode baru" in Seksi / Episode baru (${seksi.id}) is visible, its content is covered by the bottom zone "Mini player" + "Tab bar" from y 690`);
+    expect(f[0]!.expected).toBe('show ≥ 24 px of content above y 690 or move the whole section below the zone (end the first screen cleanly)');
   });
 
-  it('(b′) judul tidak lebih besar dari isi, atau isi terlihat ≥ 24 px → bukan judul yatim', () => {
+  it('(b′) title not larger than the body, or body visible ≥ 24 px → not an orphan title', () => {
     const mk = (size: number, listY: number) =>
       run(
         clean([
@@ -532,21 +532,21 @@ describe('LC-20 zona bawah struktural', () => {
           abs('Tab bar', [0, 746, 390, 64]),
         ]),
       );
-    const heading = (f: Finding[]) => lc20(f).filter((x) => x.detail.startsWith('judul seksi'));
-    // Judul 14 px = isi 14 px: bukan judul; teks isi yang terpotong tetap dilaporkan sebagai unit.
+    const heading = (f: Finding[]) => lc20(f).filter((x) => x.detail.startsWith('section title'));
+    // 14 px title = 14 px body: not a title; the clipped body text is still reported as a unit.
     expect(heading(mk(14, 686))).toEqual([]);
-    expect(lc20(mk(14, 686)).map((x) => x.detail.split(':')[0])).toEqual(['teks terpotong zona bawah']);
+    expect(lc20(mk(14, 686)).map((x) => x.detail.split(':')[0])).toEqual(['text cut by the bottom zone']);
     expect(lc20(mk(22, 660))).toEqual([]);
   });
 
-  it('(b″) latar absolut setinggi layar di awal board tidak memutus tumpukan zona', () => {
+  it('(b″) a screen-height absolute background at the start of the board does not break the zone stack', () => {
     const judul = text('Episode baru', [16, 650, 200, 22], { size: 22, name: 'Judul' });
     const seksi = frame('Seksi', [0, 650, 390, 400], [judul, frame('Daftar', [0, 686, 390, 364], [frame('Item', [16, 686, 358, 100], [text('Eps. 1', [32, 702, 200, 20])], solid)])]);
     const f = run(clean([abs('Latar', [0, 0, 390, 844]), scroll([rect('Atas', [0, 0, 390, 634]), seksi]), abs('Mini player', [8, 690, 374, 56]), abs('Tab bar', [0, 746, 390, 64])]));
     expect(f.map((x) => [x.rule, x.nodeId])).toEqual([['LC-20', judul.id]]);
   });
 
-  it('wadah utama / Scroll ber-fill gambar bukan unit; kartu terpotong clip gulir tepat di tepi zona → "terpotong"', () => {
+  it('main wrapper / Scroll with an image fill is not a unit; a card cut by the scroll clip right at the zone edge → "clipped"', () => {
     const img = { fills: [{ type: 'image', assetId: 'a'.repeat(64), fit: 'cover' }] };
     const s = frame('Scroll / Konten', [0, 0, 390, 844], [rect('Atas', [0, 0, 390, 700]), rect('Lanjut', [0, 790, 390, 400])], { clip: true, ...img });
     expect(lc20(run(clean([s, abs('Tab bar', [0, 780, 390, 64])])))).toEqual([]);
@@ -554,145 +554,145 @@ describe('LC-20 zona bawah struktural', () => {
     const feed = frame('Scroll / Feed', [0, 0, 390, 780], [rect('Atas', [0, 0, 390, 630]), kartu], { clip: true });
     const f = lc20(run(clean([feed, abs('Tab bar', [0, 780, 390, 64])])));
     expect(f.map((x) => x.nodeId)).toEqual([kartu.id]);
-    expect(f[0]!.detail).toMatch(/^kartu terpotong zona bawah: terlihat y 640–780/);
+    expect(f[0]!.detail).toMatch(/^card cut by the bottom zone: visible y 640–780/);
   });
 
-  it('(c) tab bar absolut ber-fill, konten berakhir ≥ 8 px di atasnya → tanpa temuan', () => {
+  it('(c) absolute filled tab bar, content ends ≥ 8 px above it → no finding', () => {
     expect(run(clean([frame('Konten', [0, 0, 390, 772], [rect('Kartu', [16, 600, 358, 172], solid)]), abs('Tab bar', [0, 780, 390, 64])]))).toEqual([]);
   });
 
-  it('(d) layar gulir: kartu terakhir terlihat utuh ≤ Z − 8, berikutnya seluruhnya di bawah zona → tanpa temuan', () => {
+  it('(d) scrolling screen: last card fully visible ≤ Z − 8, the next one entirely below the zone → no finding', () => {
     const kids = [rect('Kartu 1', [16, 0, 358, 550], solid), rect('Kartu 2', [16, 560, 358, 210], solid), rect('Kartu 3', [16, 786, 358, 200], solid)];
     expect(run(clean([scroll(kids), abs('Tab bar', [0, 780, 390, 64])]))).toEqual([]);
   });
 
-  it('(e)(f) landing desktop tanpa elemen bawah; footer anak flow di tepi bawah → tanpa temuan', () => {
+  it('(e)(f) desktop landing without a bottom element; flow-child footer at the bottom edge → no finding', () => {
     const landing = (kids: Loose[]) => run({ screen: 'landing', width: 1440, height: 3000, children: kids });
     expect(landing([frame('Hero', [0, 0, 1440, 800], [], solid), frame('Fitur', [0, 800, 1440, 2200], [], solid)])).toEqual([]);
     expect(landing([frame('Isi', [0, 0, 1440, 2600], [rect('Blok', [0, 2400, 1440, 200], solid)]), frame('Footer', [0, 2600, 1440, 400], [text('© Kopi', [80, 2700, 200, 20])], solid)])).toEqual([]);
   });
 
-  it('Crop dinilai sebagai satu unit (isinya dilewati)', () => {
+  it('a Crop is judged as one unit (its content is skipped)', () => {
     const img = { fills: [{ type: 'image', assetId: 'a'.repeat(64), fit: 'cover' }] };
     const crop = frame('Crop / Foto', [16, 700, 358, 100], [rect('Foto', [0, 650, 400, 300], img)], { clip: true });
     const f = lc20(run(clean([scroll([rect('Atas', [0, 0, 390, 700]), crop, rect('Lanjut', [0, 800, 390, 400])]), abs('Tab bar', [0, 780, 390, 64])])));
     expect(f.map((x) => x.nodeId)).toEqual([crop.id]);
-    expect(f[0]!.detail).toMatch(/^gambar terpotong zona bawah: terlihat y 700–780/);
+    expect(f[0]!.detail).toMatch(/^image cut by the bottom zone: visible y 700–780/);
   });
 
-  it('baris berstroke sebagian dinilai dari isinya; sliver teks tanpa tinta tidak dilaporkan', () => {
+  it('a partly stroked row is judged by its content; a text sliver without ink is not reported', () => {
     const line = { stroke: { color: '#E5E5E5', width: 1, align: 'inside', sides: ['bottom'] } };
     const row = (y: number) => frame(`Baris ${y}`, [16, y, 358, 66], [text('Nama', [32, y + 12, 200, 20], { size: 14 })], { layout: 'row', ...line });
-    // Baris 670–736 (isi 682–702) utuh; baris 736–802 hanya 2 px kosong di atas zona.
+    // Row 670–736 (content 682–702) is whole; row 736–802 has only 2 empty px above the zone.
     expect(lc20(run(clean([scroll([rect('Atas', [0, 0, 390, 670]), row(670), row(736), row(802)]), abs('Bilah', [0, 738, 390, 106])])))).toEqual([]);
     const cutRow = row(700);
     const f = lc20(run(clean([scroll([rect('Atas', [0, 0, 390, 700]), cutRow, row(766), row(832)]), abs('Bilah', [0, 738, 390, 106])])));
     expect(f.map((x) => x.nodeId)).toEqual([cutRow.id]);
-    expect(f[0]!.detail).toMatch(/^baris /);
+    expect(f[0]!.detail).toMatch(/^row /);
     const sliver = text('Judul', [16, 736, 200, 28], { size: 20, lineHeight: 28 });
     expect(lc20(run(clean([scroll([rect('Atas', [0, 0, 390, 736]), sliver, rect('Lanjut', [0, 764, 390, 400])]), abs('Bilah', [0, 738, 390, 106])])))).toEqual([]);
   });
 
-  it('posisi akhir: padding bawah wadah transparan tidak dihitung sebagai konten', () => {
+  it('end position: bottom padding of a transparent wrapper is not counted as content', () => {
     const wrap = frame('Konten', [0, 0, 390, 690], [rect('Kartu', [16, 0, 358, 666], solid)], { padding: [0, 0, 24, 0] });
     const s = frame('Scroll / Konten', [0, 0, 390, 844], [wrap], { clip: true, scrollY: 400 });
     expect(lc20(run(clean([s, abs('Mini player', [8, 690, 374, 56]), abs('Tab bar', [0, 746, 390, 64])])))).toEqual([]);
   });
 
-  // Tab bar mengambang (celah di bawahnya): kartu ber-fill tinggi 64 jarak 8 di Scroll yang clip sampai 844.
+  // Floating tab bar (gap below it): filled cards 64 tall, gap 8, in a Scroll that clips to 844.
   const card = (y: number) => frame(`Kartu ${y}`, [16, y, 358, 64], [text(`Eps. ${y}`, [32, y + 20, 200, 20])], solid);
   const floatBar = () => abs('Tab bar', [20, 756, 350, 64]);
 
-  it('(B1) tab bar mengambang: kartu terlihat di celah di bawahnya dan terpotong tepi board → satu temuan pada kartu', () => {
+  it('(B1) floating tab bar: card visible in the gap below it and cut by the board edge → one finding on the card', () => {
     const peek = card(830);
     const f = lc20(run(clean([scroll([rect('Atas', [0, 0, 390, 676]), card(676), frame('Jeda', [0, 748, 390, 74], []), peek]), floatBar()])));
     expect(f.map((x) => x.nodeId)).toEqual([peek.id]);
-    expect(f[0]!.detail).toBe(`kartu terlihat di celah di bawah zona bawah mengambang "Tab bar" (${f[0]!.detail.match(/\((\w+)\)/)![1]}) (y 830–844), terpotong`);
-    expect(f[0]!.expected).toBe('jangan biarkan konten terlihat di celah di bawah bar mengambang: akhiri daftar sebelum zona, beri latar penutup sampai tepi bawah, atau tempelkan bar ke tepi bawah');
+    expect(f[0]!.detail).toBe(`card visible in the gap below the floating bottom zone "Tab bar" (${f[0]!.detail.match(/\((\w+)\)/)![1]}) (y 830–844), cut`);
+    expect(f[0]!.expected).toBe('do not let content show in the gap below a floating bar: end the list before the zone, add a covering background to the bottom edge, or attach the bar to the bottom edge');
     expect(`${f[0]!.detail} ${f[0]!.expected}`).not.toMatch(C7);
   });
 
-  it('(B1′) kartu sebagian di belakang zona yang menyembul ke celah → temuan; kartu utuh sepenuhnya di celah → tidak', () => {
+  it('(B1′) card partly behind the zone peeking into the gap → finding; card entirely whole in the gap → none', () => {
     const behind = rect('Kartu', [16, 790, 358, 40], solid);
     const f = lc20(run(clean([scroll([rect('Atas', [0, 0, 390, 676]), card(676), frame('Jeda', [0, 748, 390, 42], []), behind, frame('Ekor', [0, 838, 390, 300], [])]), floatBar()])));
     expect(f.map((x) => x.nodeId)).toEqual([behind.id]);
-    expect(f[0]!.detail).toMatch(/\(y 820–830\), sebagian di belakang zona$/);
+    expect(f[0]!.detail).toMatch(/\(y 820–830\), partly behind the zone$/);
     const whole = rect('Kartu', [16, 824, 358, 16], solid);
     expect(lc20(run(clean([scroll([rect('Atas', [0, 0, 390, 676]), card(676), frame('Jeda', [0, 748, 390, 76], []), whole, frame('Ekor', [0, 848, 390, 300], [])]), floatBar()])))).toEqual([]);
   });
 
-  it('(B1″) celah ditutup node ber-fill sesudah konten (Home indicator ber-fill) → tanpa temuan', () => {
+  it('(B1″) gap covered by a filled node after the content (filled Home indicator) → no finding', () => {
     const peek = card(830);
     const hi = rect('Home indicator', [0, 820, 390, 24], solid);
     expect(lc20(run(clean([scroll([rect('Atas', [0, 0, 390, 676]), card(676), frame('Jeda', [0, 748, 390, 74], []), peek]), floatBar(), hi])))).toEqual([]);
   });
 
-  it('(B2) tab bar mengambang bersih: konten terakhir ≤ zona − 8, celah kosong → tanpa temuan', () => {
+  it('(B2) clean floating tab bar: last content ≤ zone − 8, gap empty → no finding', () => {
     expect(lc20(run(clean([scroll([rect('Atas', [0, 0, 390, 676]), card(676)]), floatBar()])))).toEqual([]);
     expect(lc20(run(clean([scroll([rect('Atas', [0, 0, 390, 676]), card(676), frame('Jeda', [0, 748, 390, 300], [])]), floatBar()])))).toEqual([]);
   });
 
-  it('(B3) kapsul mengambang dengan celah 60 px (> 48) tetap zona; kartu terpotong di tepinya → temuan', () => {
+  it('(B3) floating capsule with a 60 px gap (> 48) is still a zone; card cut at its edge → finding', () => {
     const kartu = rect('Kartu', [16, 700, 358, 72], solid);
     const kapsul = abs('Kapsul', [16, 720, 358, 64]);
     const f = lc20(run(clean([scroll([rect('Atas', [0, 0, 390, 700]), kartu, frame('Lanjut', [0, 780, 390, 400], [])]), kapsul])));
     expect(f.map((x) => x.nodeId)).toEqual([kartu.id]);
-    expect(f[0]!.detail).toBe(`kartu terpotong zona bawah: terlihat y 700–720, tertutup "Kapsul" (${kapsul.id}) mulai y 720`);
-    // Terlalu tinggi untuk bar mengambang (> 120) atau terlalu jauh (> 96) → bukan zona.
+    expect(f[0]!.detail).toBe(`card cut by the bottom zone: visible y 700–720, covered by "Kapsul" (${kapsul.id}) from y 720`);
+    // Too tall for a floating bar (> 120) or too far (> 96) → not a zone.
     expect(lc20(run(clean([scroll([rect('Atas', [0, 0, 390, 600]), rect('Kartu', [16, 600, 358, 72], solid)]), abs('Panel', [16, 620, 358, 164])])))).toEqual([]);
     expect(lc20(run(clean([scroll([rect('Atas', [0, 0, 390, 600]), rect('Kartu', [16, 600, 358, 72], solid)]), abs('Kapsul', [16, 620, 358, 64])])))).toEqual([]);
   });
 
-  it('(B4) kapsul ber-fill di dalam pembungkus absolut transparan = anggota zona', () => {
+  it('(B4) filled capsule inside a transparent absolute wrapper = zone member', () => {
     const kartu = rect('Kartu', [16, 700, 358, 72], solid);
     const kapsul = frame('Kapsul', [16, 756, 358, 64], [], { layout: 'row', ...solid });
     const wrap = frame('Bawah', [0, 740, 390, 104], [kapsul], { position: 'absolute' });
     const f = lc20(run(clean([scroll([rect('Atas', [0, 0, 390, 700]), kartu, frame('Lanjut', [0, 780, 390, 400], [])]), wrap])));
     expect(f.map((x) => x.nodeId)).toEqual([kartu.id]);
-    expect(f[0]!.detail).toBe(`kartu terpotong zona bawah: terlihat y 700–756, tertutup "Kapsul" (${kapsul.id}) mulai y 756`);
-    // Pembungkus ber-fill sendiri adalah kandidat biasa; pembungkus flow (bukan absolut) bukan pembungkus.
+    expect(f[0]!.detail).toBe(`card cut by the bottom zone: visible y 700–756, covered by "Kapsul" (${kapsul.id}) from y 756`);
+    // A filled wrapper is itself an ordinary candidate; a flow (non-absolute) wrapper is not a wrapper.
     expect(lc20(run(clean([scroll([rect('Atas', [0, 0, 390, 700]), kartu, frame('Lanjut', [0, 780, 390, 400], [])]), frame('Bawah', [0, 740, 390, 104], [frame('Kapsul', [16, 756, 358, 64], [], solid)])])))).toEqual([]);
   });
 
-  // Dua bar bertumpuk dengan celah 8 di antaranya (mini player y674–738, tab bar y746–810); Home indicator ber-fill menutup sisanya.
+  // Two stacked bars with an 8 gap between them (mini player y674–738, tab bar y746–810); a filled Home indicator covers the rest.
   const mini = (h = 64) => abs('Mini player', [8, 674, 374, h]);
   const tabs = () => abs('Tab bar', [0, 746, 390, 64]);
   const home = () => rect('Home indicator', [0, 810, 390, 34], solid);
 
-  it('(L1) celah antar-bar: kartu di bawah kedua bar mengintip di celah → satu temuan pada kartu', () => {
+  it('(L1) gap between bars: a card below both bars peeks through the gap → one finding on the card', () => {
     const kartu = rect('Kartu', [16, 700, 358, 80], solid);
     const f = lc20(run(clean([scroll([rect('Atas', [0, 0, 390, 666]), frame('Jeda', [0, 666, 390, 34], []), kartu, frame('Lanjut', [0, 780, 390, 400], [])]), mini(), tabs(), home()])));
     expect(f.map((x) => x.nodeId)).toEqual([kartu.id]);
-    expect(f[0]!.detail).toBe('kartu terlihat di celah di antara bar zona bawah "Mini player" dan "Tab bar" (y 738–746), sebagian tertutup bar');
-    expect(f[0]!.expected).toBe('jangan biarkan konten mengintip di celah antar-bar: rapatkan bar (celah 0), beri latar penutup di belakang keduanya, atau akhiri daftar sebelum zona');
+    expect(f[0]!.detail).toBe('card visible in the gap between bottom zone bars "Mini player" and "Tab bar" (y 738–746), partly covered by a bar');
+    expect(f[0]!.expected).toBe('do not let content peek through the gap between bars: close the gap (0), put a covering background behind both, or end the list before the zone');
     expect(`${f[0]!.detail} ${f[0]!.expected}`).not.toMatch(C7);
   });
 
-  it('(L1′) kedua bar di dalam pembungkus `Overlay /` transparan → tetap satu temuan pada kartu', () => {
+  it('(L1′) both bars inside a transparent `Overlay /` wrapper → still one finding on the card', () => {
     const kartu = rect('Kartu', [16, 700, 358, 80], solid);
     const wrap = frame('Overlay / Bawah', [0, 674, 390, 136], [mini(), tabs()], { position: 'absolute', layout: 'none' });
     const f = lc20(run(clean([scroll([rect('Atas', [0, 0, 390, 666]), frame('Jeda', [0, 666, 390, 34], []), kartu, frame('Lanjut', [0, 780, 390, 400], [])]), wrap, home()])));
     expect(f.map((x) => x.nodeId)).toEqual([kartu.id]);
-    expect(f[0]!.detail).toBe('kartu terlihat di celah di antara bar zona bawah "Mini player" dan "Tab bar" (y 738–746), sebagian tertutup bar');
+    expect(f[0]!.detail).toBe('card visible in the gap between bottom zone bars "Mini player" and "Tab bar" (y 738–746), partly covered by a bar');
   });
 
-  it('(L2) celah antar-bar bersih: konten berakhir ≤ zona − 8, atau celah ditutup panel latar / anggota zona → tanpa temuan', () => {
+  it('(L2) clean gap between bars: content ends ≤ zone − 8, or the gap is covered by a background panel / zone member → no finding', () => {
     expect(lc20(run(clean([scroll([rect('Atas', [0, 0, 390, 594]), rect('Kartu', [16, 594, 358, 64], solid)]), mini(), tabs(), home()])))).toEqual([]);
     const body = () => scroll([rect('Atas', [0, 0, 390, 666]), frame('Jeda', [0, 666, 390, 34], []), rect('Kartu', [16, 700, 358, 80], solid), frame('Lanjut', [0, 780, 390, 400], [])]);
     expect(lc20(run(clean([body(), rect('Latar', [0, 674, 390, 170], { position: 'absolute', ...solid }), mini(), tabs(), home()])))).toEqual([]);
     expect(lc20(run(clean([body(), mini(), abs('Pemisah', [0, 736, 390, 12]), tabs(), home()])))).toEqual([]);
   });
 
-  it('(L3) bar menempel (celah 0) → sub-cek celah antar-bar tidak memicu', () => {
+  it('(L3) touching bars (gap 0) → the between-bars sub-check does not fire', () => {
     expect(lc20(run(clean([scroll([rect('Atas', [0, 0, 390, 666]), frame('Jeda', [0, 666, 390, 34], []), rect('Kartu', [16, 700, 358, 80], solid), frame('Lanjut', [0, 780, 390, 400], [])]), mini(72), tabs(), home()])))).toEqual([]);
   });
 
-  it('(L4) unit utuh di dalam celah antar-bar → tidak dilaporkan', () => {
+  it('(L4) a whole unit inside the gap between bars → not reported', () => {
     expect(lc20(run(clean([scroll([rect('Atas', [0, 0, 390, 666]), frame('Jeda', [0, 666, 390, 73], []), rect('Garis', [16, 739, 358, 6], solid), frame('Lanjut', [0, 745, 390, 400], [])]), mini(), tabs(), home()])))).toEqual([]);
   });
 });
 
-describe('LC-20 board mobile panjang', () => {
+describe('LC-20 long mobile board', () => {
   const solid = { fills: [{ type: 'solid', color: '#FFFFFF' }] };
   const H = 1320;
   const tab = () => frame('Overlay / Tab bar', [0, H - 98, 390, 64], [], { position: 'absolute', layout: 'row', ...solid });
@@ -702,41 +702,41 @@ describe('LC-20 board mobile panjang', () => {
     return frame('Konten', [0, 0, 390, end], [rect('Atas', [16, 60, 358, end - 260], solid), frame('Butir terakhir', [16, end - 190, 358, 190], [text('Ganti oli', [32, end - 170, 200, 20])], solid)]);
   };
 
-  it('positif: butir terakhir di bawah tab bar yang menempel di bawah board', () => {
+  it('positive: last item under the tab bar stuck to the bottom of the board', () => {
     const f = only(run({ height: H, children: [body(-40), tab(), home()] }), 'LC-20');
     expect(f).toHaveLength(1);
-    expect(f[0]!.detail).toContain(`mulai di y ${H - 98}`);
+    expect(f[0]!.detail).toContain(`starts at y ${H - 98}`);
   });
 
-  it('negatif: padding bawah cukup', () => {
+  it('negative: enough bottom padding', () => {
     expect(run({ height: H, children: [body(24), tab(), home()] })).toEqual([]);
   });
 });
 
-describe('LC-31 mockup terpotong rata', () => {
+describe('LC-31 mockup cut flat', () => {
   const solid = { fills: [{ type: 'solid', color: '#FFFFFF' }] };
   const card = (r: R) => frame('Dasbor', r, [text('Reservasi malam ini', [r[0] + 24, r[1] + 24, 300, 24])], { ...solid, radius: 16 });
   const landing = (kids: Loose[]) => run({ screen: 'landing', width: 1440, height: 2000, children: kids });
 
-  it('positif: kartu di Crop / yang rata dengan tepi bawah hero → error gerbang', () => {
+  it('positive: card in a Crop / flush with the hero bottom edge → gate error', () => {
     const k = card([680, 300, 680, 520]);
     const crop = frame('Crop / Dasbor', [680, 300, 680, 420], [k], { clip: true, layout: 'none' });
     const hero = frame('Hero', [0, 0, 1440, 720], [crop], { layout: 'row', ...solid });
     const f = only(landing([hero, frame('Fitur', [0, 720, 1440, 1280], [], solid)]), 'LC-31');
-    expect(f.map((x) => [x.nodeId, x.level, x.detail])).toEqual([[k.id, 'error', 'terpotong rata 100px di tepi bawah Hero']]);
-    expect(f[0]!.expected).toBe('tampilkan utuh (padding bawah ≥ 64) atau kurangi isi');
+    expect(f.map((x) => [x.nodeId, x.level, x.detail])).toEqual([[k.id, 'error', 'cut flat 100px at the bottom edge of Hero']]);
+    expect(f[0]!.expected).toBe('show it whole (bottom padding ≥ 64) or reduce the content');
     expect(summarizeFindings(f).gate).toBe(1);
   });
 
-  it('positif: hanya kartu terluar; tepi Crop rata dengan tepi bawah board mobile', () => {
+  it('positive: only the outermost card; Crop edge flush with the mobile board bottom edge', () => {
     const inner = frame('Baris', [32, 760, 326, 60], [text('Isi', [40, 770, 100, 20])], solid);
     const k = frame('Kartu', [16, 700, 358, 200], [text('Judul', [32, 716, 200, 20]), inner], solid);
     const crop = frame('Crop / Pratinjau', [16, 700, 358, 144], [k], { clip: true, layout: 'none' });
     const f = only(run({ children: [frame('Konten', [0, 0, 390, 844], [rect('Atas', [0, 0, 390, 700]), crop])] }), 'LC-31');
-    expect(f.map((x) => [x.nodeId, x.detail])).toEqual([[k.id, 'terpotong rata 56px di tepi bawah Home']]);
+    expect(f.map((x) => [x.nodeId, x.detail])).toEqual([[k.id, 'cut flat 56px at the bottom edge of Home']]);
   });
 
-  it('negatif: hero utuh dengan padding bawah; kartu fitur ber-Crop / selebar < 90% board', () => {
+  it('negative: whole hero with bottom padding; feature card in a Crop / narrower than 90% of the board', () => {
     const k = card([680, 300, 680, 320]);
     const hero = frame('Hero', [0, 0, 1440, 720], [frame('Crop / Dasbor', [680, 300, 680, 356], [k], { clip: true, layout: 'none' })], solid);
     expect(only(landing([hero]), 'LC-31')).toEqual([]);
@@ -745,7 +745,7 @@ describe('LC-31 mockup terpotong rata', () => {
     expect(only(landing([frame('Fitur', [0, 760, 1440, 400], [fitur], solid)]), 'LC-31')).toEqual([]);
   });
 
-  it('negatif: tanpa teks, transparan, di Scroll /, Overlay /, atau berotasi', () => {
+  it('negative: no text, transparent, in Scroll /, Overlay /, or rotated', () => {
     const mk = (k: Loose) => only(landing([frame('Hero', [0, 0, 1440, 720], [frame('Crop / Dasbor', [680, 300, 680, 420], [k], { clip: true, layout: 'none' })], solid)]), 'LC-31');
     expect(mk(frame('Foto', [680, 300, 680, 520], [], solid))).toEqual([]);
     expect(mk(frame('Dasbor', [680, 300, 680, 520], [text('A', [700, 320, 100, 20])]))).toEqual([]);
@@ -755,7 +755,7 @@ describe('LC-31 mockup terpotong rata', () => {
     expect(only(run(clean([s])), 'LC-31')).toEqual([]);
   });
 
-  it('kartu yang sudah dilaporkan LC-02a (clip biasa) tidak dilaporkan lagi', () => {
+  it('a card already reported by LC-02a (plain clip) is not reported again', () => {
     const k = card([680, 300, 680, 520]);
     const hero = frame('Hero', [0, 0, 1440, 720], [k], { ...solid, clip: true });
     const f = landing([hero]);
@@ -764,10 +764,10 @@ describe('LC-31 mockup terpotong rata', () => {
   });
 });
 
-describe('LC-02c non-teks meluap dari isi wadah', () => {
+describe('LC-02c non-text overflowing the wrapper content box', () => {
   const card = { fills: [{ type: 'solid', color: '#FFFFFF' }], stroke: { color: '#E4E7EC', width: 1, align: 'inside' } };
   const app = (kids: Loose[]) => run({ screen: 'app', width: 1440, height: 900, children: kids });
-  /** Kartu KPI P8 polish-4: `Batang mini` (7×8, gap 4) di baris `Nilai` space-between masuk padding kanan kartu. */
+  /** P8 polish-4 KPI card: `Batang mini` (7×8, gap 4) in the space-between `Nilai` row runs into the card right padding. */
   const kpi = (barsX = 811.5) => {
     const bars = frame('Batang mini', [barsX, 168, 80, 40], [0, 1, 2, 3, 4, 5, 6].map((i) => rect('Hari', [barsX + 12 * i, 180, 8, 28], { fills: [{ type: 'solid', color: '#9DB4E6' }] })), { layout: 'row', gap: 4 });
     const angka = frame('Angka', [688, 160, 107.5, 48], [text('186', [688, 160, 76.4, 48], { size: 40 }), text('trip', [770.4, 184, 25.1, 24], { size: 16 })], { layout: 'row', gap: 6 });
@@ -776,101 +776,101 @@ describe('LC-02c non-teks meluap dari isi wadah', () => {
     return { bars, k };
   };
 
-  it('positif: kartu KPI P8 minimal → error gerbang pada Batang mini (luapan kanan 19.5, sisa 4.5)', () => {
+  it('positive: minimal P8 KPI card → gate error on Batang mini (right overflow 19.5, 4.5 left)', () => {
     const { bars, k } = kpi();
     const f = only(app([k]), 'LC-02c');
     expect(f.map((x) => [x.level, x.nodeId, x.detail])).toEqual([
-      ['error', bars.id, 'meluap 19.5px di kanan (sisa 4.5px ke tepi Kartu / Pengiriman) dari isi Nilai'],
+      ['error', bars.id, 'overflows Nilai content 19.5px on the right (4.5px left to Kartu / Pengiriman edge)'],
     ]);
-    expect(f[0]!.expected).toBe('di dalam isi wadah: kecilkan, bungkus, atau beri ruang (sisa ke tepi ≥ 8 atau ≥ separuh padding)');
+    expect(f[0]!.expected).toBe('inside the wrapper content: shrink, wrap, or give room (distance to edge ≥ 8 or ≥ half the padding)');
     expect(summarizeFindings(f).gate).toBe(1);
-    // batang di dalam isi kartu → bersih
+    // bars inside the card content box → clean
     expect(only(app([kpi(792).k]), 'LC-02c')).toEqual([]);
   });
 
-  it('positif: anak flow tumpah keluar kartu (sisa negatif); padding kecil memakai batas padding/2', () => {
+  it('positive: flow child spilling out of the card (negative room); small padding uses the padding/2 limit', () => {
     const r = rect('Bar', [16, 16, 220, 20], { fills: [{ type: 'solid', color: '#2563EB' }] });
     const f = only(app([frame('Kartu', [0, 0, 200, 52], [r], { padding: 16, ...card })]), 'LC-02c');
-    expect(f.map((x) => [x.nodeId, x.detail])).toEqual([[r.id, 'meluap 52px di kanan (sisa -36px ke tepi Kartu) dari isi Kartu']]);
-    // padding 8: sisa 3 < 4 → temuan; sisa 5 ≥ 4 → bukan
+    expect(f.map((x) => [x.nodeId, x.detail])).toEqual([[r.id, 'overflows Kartu content 52px on the right (-36px left to Kartu edge)']]);
+    // padding 8: room 3 < 4 → finding; room 5 ≥ 4 → none
     const tight = rect('Bar', [8, 8, 189, 20], { fills: [{ type: 'solid', color: '#2563EB' }] });
     expect(only(app([frame('Kartu', [0, 0, 200, 36], [tight], { padding: 8, ...card })]), 'LC-02c').map((x) => x.nodeId)).toEqual([tight.id]);
     const ok = rect('Bar', [8, 8, 187, 20], { fills: [{ type: 'solid', color: '#2563EB' }] });
     expect(only(app([frame('Kartu', [0, 0, 200, 36], [ok], { padding: 8, ...card })]), 'LC-02c')).toEqual([]);
   });
 
-  it('bersarang: frame meluap beserta anaknya → satu temuan (node terluar)', () => {
+  it('nested: an overflowing frame with its children → one finding (outermost node)', () => {
     const inner = rect('Isi', [24, 24, 200, 20], { fills: [{ type: 'solid', color: '#2563EB' }] });
     const outer = frame('Baris', [24, 24, 200, 20], [inner], { layout: 'row' });
     const f = only(app([frame('Kartu', [0, 0, 220, 68], [outer], { padding: 24, ...card })]), 'LC-02c');
     expect(f.map((x) => x.nodeId)).toEqual([outer.id]);
   });
 
-  it('negatif: luapan kecil ke padding lega, wadah tanpa cat, Overlay /, Crop /, rotasi, gap negatif, Scroll /, absolut, LC-02a, teks', () => {
+  it('negative: small overflow into roomy padding, unpainted wrapper, Overlay /, Crop /, rotation, negative gap, Scroll /, absolute, LC-02a, text', () => {
     const blue = { fills: [{ type: 'solid', color: '#2563EB' }] };
     const k = (kids: Loose[], extra: Loose = {}) => frame('Kartu', [0, 0, 200, 100], kids, { padding: 24, ...card, ...extra });
     const wide = (extra: Loose = {}) => rect('Bar', [24, 24, 190, 20], { ...blue, ...extra });
-    // 2px ke padding 24 (sisa 22)
+    // 2px into padding 24 (22 left)
     expect(only(app([k([rect('Bar', [24, 24, 154, 20], blue)])]), 'LC-02c')).toEqual([]);
-    // induk dan leluhur tanpa cat (board bukan wadah tampak)
+    // unpainted parent and ancestors (the board is not a visible wrapper)
     expect(only(app([frame('Grup', [0, 0, 200, 100], [wide()], { padding: 24 })]), 'LC-02c')).toEqual([]);
     expect(only(app([k([wide({ name: 'Overlay / Sorot' })])]), 'LC-02c')).toEqual([]);
     expect(only(app([frame('Crop / Foto', [0, 0, 200, 100], [wide()], { padding: 24, ...card })]), 'LC-02c')).toEqual([]);
     expect(only(app([k([frame('Crop / Pratinjau', [24, 24, 152, 52], [wide()], { layout: 'column' })])]), 'LC-02c')).toEqual([]);
     expect(only(app([k([wide({ rotation: 4 })])]), 'LC-02c')).toEqual([]);
-    // leluhur `Overlay / …` atau leluhur berotasi di rantai
+    // an `Overlay / …` or rotated ancestor in the chain
     expect(only(app([k([frame('Overlay / Sorot', [24, 24, 152, 20], [wide()], { layout: 'row' })])]), 'LC-02c')).toEqual([]);
     expect(only(app([k([frame('Baris', [24, 24, 152, 20], [wide()], { layout: 'row', rotation: 3 })])]), 'LC-02c')).toEqual([]);
     expect(only(app([k([wide()], { layout: 'row', gap: -8 })]), 'LC-02c')).toEqual([]);
-    // sumbu vertikal di Scroll / atau scrollY (sisi kiri/kanan tetap dinilai)
+    // vertical axis in Scroll / or scrollY (left/right sides are still judged)
     const tall = () => rect('Daftar', [24, 24, 152, 120], blue);
     expect(only(app([frame('Scroll / Isi', [0, 0, 200, 100], [tall()], { padding: 24, ...card })]), 'LC-02c')).toEqual([]);
     expect(only(app([k([tall()], { scrollY: 40 })]), 'LC-02c')).toEqual([]);
     expect(only(app([k([tall()])]), 'LC-02c')).toHaveLength(1);
     expect(only(app([k([wide({ position: 'absolute' })])]), 'LC-02c')).toEqual([]);
-    // tumpah dari kartu ber-clip → LC-02a, bukan LC-02c
+    // spilling out of a clipping card → LC-02a, not LC-02c
     const cut = rect('Bar', [24, 24, 220, 20], blue);
     const f = app([k([cut], { clip: true })]);
     expect(f.filter((x) => x.nodeId === cut.id).map((x) => x.rule)).toEqual(['LC-02a']);
-    // keturunan node LC-02a: baris transparan lebar tetap terpotong clip kartu, anaknya lebih lebar → hanya LC-02a pada baris
+    // descendant of an LC-02a node: a wide transparent row is still cut by the card clip, its child is wider → only LC-02a on the row
     const child = rect('Isi', [24, 24, 260, 20], blue);
     const row = frame('Baris', [24, 24, 230, 20], [child], { layout: 'row' });
     const g = app([k([row], { clip: true })]);
     expect(g.filter((x) => x.rule === 'LC-02a' || x.rule === 'LC-02c').map((x) => [x.rule, x.nodeId])).toEqual([['LC-02a', row.id]]);
-    // teks dinilai LC-02b
+    // text is judged by LC-02b
     expect(only(app([k([text('Judul yang sangat panjang', [24, 24, 190, 20])])]), 'LC-02c')).toEqual([]);
   });
 });
 
-describe('LC-31 konten rata di tepi bawah board/seksi dan daftar rata', () => {
+describe('LC-31 content flush at the board/section bottom edge and flush lists', () => {
   const card = { fills: [{ type: 'solid', color: '#FFFFFF' }], stroke: { color: '#E4E7EC', width: 1, align: 'inside' } };
   const app = (kids: Loose[]) => run({ screen: 'app', width: 1440, height: 900, children: kids });
   const kartu = (r: R, extra: Loose = {}) => frame('Kartu / Stok', r, [text('Stok gudang', [r[0] + 20, r[1] + 20, 200, 20])], { padding: 20, ...card, ...extra });
 
-  it('positif: kartu berakhir rata di tepi bawah board (−2..+1) → error gerbang', () => {
+  it('positive: card ending flush at the board bottom edge (−2..+1) → gate error', () => {
     const k = kartu([300, 700, 600, 200]);
     const f = only(app([frame('Area', [0, 0, 1440, 900], [k], { layout: 'none' })]), 'LC-31');
-    expect(f.map((x) => [x.nodeId, x.level, x.detail])).toEqual([[k.id, 'error', 'rata di tepi bawah Home tanpa ruang bawah (sisa 0px)']]);
+    expect(f.map((x) => [x.nodeId, x.level, x.detail])).toEqual([[k.id, 'error', 'flush with the bottom edge of Home, no bottom space (0px left)']]);
     expect(summarizeFindings(f).gate).toBe(1);
     const k2 = kartu([300, 700, 600, 198.5]);
-    expect(only(app([frame('Area', [0, 0, 1440, 900], [k2], { layout: 'none' })]), 'LC-31').map((x) => x.detail)).toEqual(['rata di tepi bawah Home tanpa ruang bawah (sisa 1.5px)']);
+    expect(only(app([frame('Area', [0, 0, 1440, 900], [k2], { layout: 'none' })]), 'LC-31').map((x) => x.detail)).toEqual(['flush with the bottom edge of Home, no bottom space (1.5px left)']);
   });
 
-  it('positif: kartu rata di tepi bawah seksi ber-clip selebar board', () => {
+  it('positive: card flush at the bottom edge of a board-wide clipping section', () => {
     const k = kartu([300, 500, 600, 300]);
     const seksi = frame('Seksi / Ringkasan', [0, 400, 1440, 400], [k], { layout: 'none', clip: true, fills: [{ type: 'solid', color: '#F6F7F9' }] });
     const f = only(app([frame('Isi', [0, 0, 1440, 900], [seksi], { layout: 'none' })]), 'LC-31');
-    expect(f.map((x) => [x.nodeId, x.detail])).toEqual([[k.id, 'rata di tepi bawah Seksi / Ringkasan tanpa ruang bawah (sisa 0px)']]);
+    expect(f.map((x) => [x.nodeId, x.detail])).toEqual([[k.id, 'flush with the bottom edge of Seksi / Ringkasan, no bottom space (0px left)']]);
   });
 
-  it('negatif: sidebar penuh tinggi, footer/tab bar selebar board, kartu dengan margin bawah ≥ 3px', () => {
+  it('negative: full-height sidebar, board-wide footer/tab bar, card with bottom margin ≥ 3px', () => {
     const side = frame('Sidebar', [0, 0, 240, 900], [text('Menu', [20, 20, 100, 20])], card);
     const footer = frame('Footer', [0, 820, 1440, 80], [text('© Lumbung', [20, 840, 100, 20])], card);
     const k = kartu([300, 697, 600, 200]);
     expect(only(app([frame('Area', [0, 0, 1440, 900], [side, footer, k], { layout: 'none' })]), 'LC-31')).toEqual([]);
   });
 
-  it('negatif: sidebar dan area kerja di bawah header, kolom tengah dalam baris di bawah header', () => {
+  it('negative: sidebar and work area below the header, middle column in a row below the header', () => {
     const header = frame('Header', [0, 0, 1440, 64], [text('Lumbung', [24, 20, 100, 24])], card);
     const side = frame('Sidebar', [0, 64, 240, 836], [text('Menu', [20, 84, 100, 20])], card);
     const main = frame('Area kerja', [240, 64, 1200, 836], [text('Ringkasan', [272, 96, 200, 28])], card);
@@ -880,7 +880,7 @@ describe('LC-31 konten rata di tepi bawah board/seksi dan daftar rata', () => {
     expect(only(app([header, body]), 'LC-31')).toEqual([]);
   });
 
-  /** Tabel P8 polish-4: kartu ber-clip padding [20,0,0,0], baris terakhir rata di tepi bawah kartu. */
+  /** P8 polish-4 table: clipping card with padding [20,0,0,0], last row flush at the card bottom edge. */
   const table = (pad: number | number[], lastFill = true) => {
     const x = 280;
     const row = (name: string, y: number, fill = true) =>
@@ -901,21 +901,21 @@ describe('LC-31 konten rata di tepi bawah board/seksi dan daftar rata', () => {
   };
   const bottom = (r: R) => r[1] + r[3];
 
-  it('positif: daftar rata P8 minimal → error pada baris terakhir', () => {
+  it('positive: minimal P8 flush list → error on the last row', () => {
     const { k, last } = table([20, 0, 0, 0]);
     const f = only(app([frame('Area kerja', [240, 0, 1200, 900], [k], { layout: 'column', padding: 32 })]), 'LC-31');
-    expect(f.map((x) => [x.nodeId, x.level, x.detail])).toEqual([[last.id, 'error', 'baris terakhir rata di tepi bawah Kartu / Pesanan keluar (bawah 0px, atas 20px)']]);
-    expect(f[0]!.expected).toBe('padding bawah setara padding atas, atau tampilkan baris utuh');
+    expect(f.map((x) => [x.nodeId, x.level, x.detail])).toEqual([[last.id, 'error', 'last row flush with the bottom edge of Kartu / Pesanan keluar (bottom 0px, top 20px)']]);
+    expect(f[0]!.expected).toBe('bottom padding equal to top padding, or show the row whole');
   });
 
-  it('negatif: daftar bergaris tanpa ruang atas, kartu dengan padding bawah, baris terakhir tak ber-cat', () => {
+  it('negative: lined list without top room, card with bottom padding, unpainted last row', () => {
     const wrap = (k: Loose) => only(app([frame('Area kerja', [240, 0, 1200, 900], [k], { layout: 'column', padding: 32 })]), 'LC-31');
     expect(wrap(table(0).k)).toEqual([]);
     expect(wrap(table(20).k)).toEqual([]);
     expect(wrap(table([20, 0, 0, 0], false).k)).toEqual([]);
   });
 
-  it('baris terakhir menggantung 30px di bawah kartu tanpa clip → LC-02c saja, bukan LC-31', () => {
+  it('last row hanging 30px below a card without clip → only LC-02c, not LC-31', () => {
     const { k, last } = table([20, 0, 0, 0]);
     k.clip = false;
     k._r = [k._r[0], k._r[1], k._r[2], k._r[3] - 30];
@@ -925,8 +925,8 @@ describe('LC-31 konten rata di tepi bawah board/seksi dan daftar rata', () => {
   });
 });
 
-describe('fixture enam aturan', () => {
-  it('tepat 6 temuan: LC-01a, LC-01b, LC-02a, LC-05, LC-20 (error) lalu LC-12 (warning); © bukan temuan', () => {
+describe('six-rule fixture', () => {
+  it('exactly 6 findings: LC-01a, LC-01b, LC-02a, LC-05, LC-20 (error) then LC-12 (warning); © is not a finding', () => {
     const copy = text('© 2026 Kopi', [0, 80, 100, 15], { size: 12, name: 'Hak cipta' });
     const spec: BoardSpec = {
       height: 800,
@@ -957,7 +957,7 @@ describe('touchedBoards / changedNodeIds', () => {
       tokens,
     ).doc;
 
-  it('baca-saja → []; tambah board → board baru; ubah node → board-nya; pindah board', () => {
+  it('read-only → []; add board → new board; change node → its board; move board', () => {
     const a = two();
     expect(touchedBoards(a, structuredClone(a))).toEqual([]);
     const add = structuredClone(a);
@@ -973,7 +973,7 @@ describe('touchedBoards / changedNodeIds', () => {
     expect(changedNodeIds(a, mv, ['Bbbbbbb1'])).toEqual([]);
   });
 
-  it('nilai token ter-resolve berubah di 2 board → keduanya tersentuh', () => {
+  it('a resolved token value changing on 2 boards → both are touched', () => {
     const a = two();
     const b = structuredClone(a);
     ((b.pages[0]!.children[0] as ResolvedBoardNode).children[0] as { color?: string }).color = '#111111';
@@ -981,14 +981,14 @@ describe('touchedBoards / changedNodeIds', () => {
     expect(touchedBoards(a, b)).toEqual(['Bbbbbbb1', 'Bbbbbbb2']);
   });
 
-  it('reorder anak → indeks berubah tercatat', () => {
+  it('reorder children → the index change is recorded', () => {
     const a = two();
     const b = structuredClone(a);
     (b.pages[0]!.children[1] as ResolvedBoardNode).children.reverse();
     expect(changedNodeIds(a, b, ['Bbbbbbb2'])).toEqual(['Rrrrrr02', 'Tttttt02']);
   });
 
-  it('node bebas v20 tercatat touchedRoots, tetapi touchedBoards tetap khusus board', () => {
+  it('a v20 free node is recorded in touchedRoots, but touchedBoards stays board-only', () => {
     const a = two();
     const b = structuredClone(a);
     b.pages[0]!.children.push({ type: 'rect', id: 'Ffffff01', name: 'Free', position: 'absolute', x: 900, y: 20, width: 10, height: 10 } as never);
@@ -1007,7 +1007,7 @@ describe('touchedBoards / changedNodeIds', () => {
 });
 
 describe('boundsOf', () => {
-  it('dibulatkan, board [0,0,w,h], maks cap + truncated', () => {
+  it('rounded, board [0,0,w,h], max cap + truncated', () => {
     const { boards, measures } = docOf([{ children: [rect('A', [1.4, 2.6, 10.5, 3], { id: 'Aaaaaaa1' }), rect('B', [0, 0, 1, 1], { id: 'Aaaaaaa2' })] }]);
     expect(boundsOf(measures, [boards[0]!, 'Aaaaaaa1', 'Aaaaaaa2', 'Tidakada'], 2)).toEqual({
       bounds: { [boards[0]!]: [0, 0, 390, 844], Aaaaaaa1: [1, 3, 11, 3] },
@@ -1016,8 +1016,8 @@ describe('boundsOf', () => {
   });
 });
 
-describe('kinerja aturan murni', () => {
-  it('500 node ≤ 20 ms (asersi longgar 100 ms)', () => {
+describe('pure rule performance', () => {
+  it('500 nodes ≤ 20 ms (loose assertion 100 ms)', () => {
     const children = Array.from({ length: 100 }, (_, i) =>
       frame(`Baris ${i}`, [0, i * 8, 390, 8], [text(`Item ${i} ★`, [0, i * 8, 100, 8]), rect('R', [100, i * 8, 10, 8]), text('Rp 25.000', [200, i * 8, 50, 8], { size: 11 }), rect('S', [300, i * 8, 10, 8])], {
         clip: i % 2 === 0,
@@ -1026,8 +1026,8 @@ describe('kinerja aturan murni', () => {
     const { doc, boards, measures } = docOf([{ children, height: 844 }]);
     const measure = measures.get(boards[0]!)!;
     expect(measure.nodes).toHaveLength(500);
-    // Waktu tercepat dari beberapa putaran: biaya aturan itu sendiri, tidak ikut jeda penjadwalan saat seluruh
-    // suite berjalan paralel.
+    // Fastest of several rounds: the cost of the rules themselves, without scheduling pauses while the whole
+    // suite runs in parallel.
     const fastest = (run: () => void): number => {
       let best = Infinity;
       for (let i = 0; i < 5; i++) {
@@ -1042,7 +1042,7 @@ describe('kinerja aturan murni', () => {
     testLog(`[check] aturan G0 500 node: ${ms.toFixed(2)} ms`);
     expect(f.length).toBeGreaterThan(0);
     expect(ms).toBeLessThan(100);
-    // Dengan zona bawah (tab bar absolut ber-fill): LC-20 menilai setiap node.
+    // With a bottom zone (absolute filled tab bar): LC-20 judges every node.
     const z = docOf([{ children: [...children, rect('Tab bar', [0, 780, 390, 64], { position: 'absolute', fills: [{ type: 'solid', color: '#FFFFFF' }] })], height: 844 }]);
     const zm = z.measures.get(z.boards[0]!)!;
     checkBoard({ doc: z.doc, boardId: z.boards[0]!, measure: zm });
@@ -1054,15 +1054,15 @@ describe('kinerja aturan murni', () => {
 
 
 // ---------------------------------------------------------------------------
-// Aturan polesan (story 1.23)
+// Polish rules (story 1.23)
 // ---------------------------------------------------------------------------
 
 const solidFill = (c: string) => ({ fills: [{ type: 'solid', color: c }] });
 const badgeOf = (label: string, r: R, extra: Loose = {}) =>
   frame(`Badge / ${label}`, r, [text(label, [r[0] + 6, r[1] + 2, r[2] - 12, 16], { size: 12, name: 'Teks', color: '#0B5A2B' })], { layout: 'row', ...solidFill('#15803D1F'), radius: 9999, ...extra });
 
-describe('LC-02b ink teks meluap dari induk', () => {
-  /** Baris daftar B round-2: kolom teks fill 122, judul hug meluap ke lencana. */
+describe('LC-02b text ink overflowing its parent', () => {
+  /** Round-2 B list row: 122 fill text column, hug title overflowing into the badge. */
   const row = (inkW: number, badgeX = 286) => {
     const judul = text('Kekuatan tubuh atas', [152, 10, 122, 20], { name: 'Judul', size: 14, lineHeight: 20, _ink: [152, 10, inkW, 20], _lh: 20 });
     const teks = frame('Teks', [152, 10, 122, 40], [judul, text('40 mnt', [152, 30, 122, 20], { name: 'Meta', _ink: [152, 30, 40, 20], _lh: 20 })]);
@@ -1070,29 +1070,29 @@ describe('LC-02b ink teks meluap dari induk', () => {
     return { judul, spec: clean([frame('Item', [20, 0, 350, 60], [teks, badge], { layout: 'row', padding: [10, 16], ...solidFill('#241D18') })]) };
   };
 
-  it('positif: ink melewati kolom dan menabrak lencana', () => {
+  it('positive: ink passes the column and hits the badge', () => {
     const { judul, spec } = row(138.5, 286);
     const f = only(run(spec), 'LC-02b');
     expect(f).toHaveLength(1);
     expect(f[0]).toMatchObject({ level: 'error', nodeId: judul.id });
-    expect(f[0]!.detail).toContain('16.5px di kanan');
+    expect(f[0]!.detail).toContain('16.5px on the right');
   });
 
-  it('negatif: ink pas di kolom; luapan kecil ke padding yang masih lega', () => {
+  it('negative: ink fits the column; small overflow into padding that still has room', () => {
     expect(only(run(row(120).spec), 'LC-02b')).toEqual([]);
-    // kartu padding 16, teks meluap 2px ke padding kanan → sisa 14px ke tepi kartu
+    // card padding 16, text overflows 2px into the right padding → 14px left to the card edge
     const t = text('Tambal komposit', [16, 16, 100, 20], { _ink: [16, 16, 102, 20], _lh: 20 });
     expect(only(run(clean([frame('Kartu', [0, 0, 132, 52], [t], { padding: 16, ...solidFill('#F6F7F9') })])), 'LC-02b')).toEqual([]);
   });
 
-  it('negatif: di dalam Crop / atau Overlay /', () => {
+  it('negative: inside Crop / or Overlay /', () => {
     const t = text('Judul panjang sekali', [0, 0, 60, 20], { _ink: [0, 0, 160, 20] });
     expect(only(run(clean([frame('Crop / Foto', [0, 0, 80, 40], [t], { ...solidFill('#000000') })])), 'LC-02b')).toEqual([]);
   });
 });
 
-describe('LC-11 saudara tumpang tindih sebagian', () => {
-  it('positif: dua teks absolut beririsan sebagian', () => {
+describe('LC-11 siblings partly overlapping', () => {
+  it('positive: two absolute texts partly intersecting', () => {
     const a = text('Label kiri', [0, 0, 100, 20], { position: 'absolute' });
     const b = text('Label kanan', [80, 10, 100, 20], { position: 'absolute' });
     const f = only(run(clean([frame('Grafik', [0, 0, 300, 100], [a, b], { layout: 'none' })])), 'LC-11');
@@ -1100,13 +1100,13 @@ describe('LC-11 saudara tumpang tindih sebagian', () => {
     expect(f[0]).toMatchObject({ level: 'error', nodeId: b.id });
   });
 
-  it('positif: ink teks flow menimpa saudara flow', () => {
+  it('positive: flow text ink over a flow sibling', () => {
     const t = text('Judul yang terlalu panjang', [0, 0, 100, 20], { _ink: [0, 0, 150, 20] });
     const i = { type: 'icon', id: nid(), name: 'Ikon', lib: 'lucide', icon: 'check', size: 20, _r: [120, 0, 20, 20] };
     expect(only(run(clean([frame('Baris', [0, 0, 200, 20], [t, i], { layout: 'row' })])), 'LC-11')).toHaveLength(1);
   });
 
-  it('negatif: label termuat penuh di dalam bentuk (layout none), Overlay /, gap negatif', () => {
+  it('negative: label fully contained in a shape (layout none), Overlay /, negative gap', () => {
     const ring = frame('Ring', [0, 0, 96, 96], [{ type: 'ellipse', id: nid(), name: 'Jalur', _r: [0, 0, 96, 96] }, frame('Tengah', [0, 0, 96, 96], [text('60%', [30, 38, 36, 20])], { position: 'absolute' })], { layout: 'none' });
     expect(only(run(clean([ring])), 'LC-11')).toEqual([]);
     const ov = frame('Kartu', [0, 0, 300, 100], [text('A', [0, 0, 100, 20], { position: 'absolute' }), frame('Overlay / Lencana', [80, 10, 100, 20], [text('B', [80, 10, 100, 20])], { position: 'absolute' })], { layout: 'none' });
@@ -1116,63 +1116,63 @@ describe('LC-11 saudara tumpang tindih sebagian', () => {
   });
 });
 
-describe('LC-34 saudara tumpang tindih tanpa sengaja (warning)', () => {
+describe('LC-34 siblings overlapping by accident (warning)', () => {
   const IMG = { fills: [{ type: 'image', assetId: 'a'.repeat(64), fit: 'cover' }] };
   const ico = (r: R, extra: Loose = {}): Loose => ({ type: 'icon', id: nid(), name: 'Ikon', lib: 'lucide', icon: 'mail', size: r[2], position: 'absolute', x: r[0], y: r[1], ...extra, _r: r });
-  /** Input dengan teks flow `Placeholder` [12,10,160,20] dan satu saudara `k`. */
+  /** Input with flow text `Placeholder` [12,10,160,20] and one sibling `k`. */
   const input = (k: Loose, extra: Loose = {}) => {
     const ph = text('Email kamu di sini', [12, 10, 160, 20], { name: 'Placeholder', _ink: [12, 10, 160, 20] });
     return { ph, spec: clean([frame('Input / Email', [0, 0, 300, 40], [ph, k], { layout: 'row', padding: [10, 12], ...extra })]) };
   };
 
-  it('positif: ikon absolut menimpa sebagian teks flow di Input / Email', () => {
+  it('positive: absolute icon partly over flow text in Input / Email', () => {
     const i = ico([160, 10, 20, 20]);
     const { ph, spec } = input(i);
     const all = runAll(spec);
     const f = only(all, 'LC-34');
     expect(f).toHaveLength(1);
     expect(f[0]).toMatchObject({ level: 'warning', nodeId: i.id });
-    expect(f[0]!.detail).toContain('ikon tumpang tindih teks Placeholder');
+    expect(f[0]!.detail).toContain('icon overlaps text Placeholder');
     expect(f[0]!.detail).toContain(`(${ph.id})`);
-    expect(f[0]!.detail).toContain('di Input / Email');
-    expect(f[0]!.detail).toContain('irisan [160,10,12,20]');
-    expect(f[0]!.detail).toContain('60% dari yang lebih kecil');
+    expect(f[0]!.detail).toContain('in Input / Email');
+    expect(f[0]!.detail).toContain('overlap [160,10,12,20]');
+    expect(f[0]!.detail).toContain('60% of the smaller');
     expect(f[0]!.expected).toContain('Overlay /');
     expect(only(all, 'LC-11')).toEqual([]);
   });
 
-  it('positif: gambar absolut menimpa sebagian grup berteks (rasio luas < 5)', () => {
+  it('positive: absolute image partly over a group with text (area ratio < 5)', () => {
     const grup = frame('Kartu', [0, 0, 200, 100], [text('Judul kartu', [16, 16, 120, 20])], { padding: 16 });
     const img = rect('Foto', [150, 50, 100, 100], { position: 'absolute', x: 150, y: 50, ...IMG });
     const f = only(runAll(clean([frame('Seksi', [0, 0, 390, 200], [grup, img])])), 'LC-34');
     expect(f).toHaveLength(1);
     expect(f[0]).toMatchObject({ level: 'warning', nodeId: img.id });
-    expect(f[0]!.detail).toContain(`gambar tumpang tindih grup Kartu (${grup.id})`);
-    expect(f[0]!.detail).toContain('irisan [150,50,50,50]');
+    expect(f[0]!.detail).toContain(`image overlaps group Kartu (${grup.id})`);
+    expect(f[0]!.detail).toContain('overlap [150,50,50,50]');
   });
 
-  it('negatif: domain LC-11 (keduanya flow, keduanya berteks)', () => {
-    // Keduanya flow: ink teks menimpa ikon flow → LC-11, bukan LC-34.
+  it('negative: LC-11 domain (both flow, both with text)', () => {
+    // Both flow: text ink over a flow icon → LC-11, not LC-34.
     const t = text('Judul yang terlalu panjang', [0, 0, 100, 20], { _ink: [0, 0, 150, 20] });
     const i = { type: 'icon', id: nid(), name: 'Ikon', lib: 'lucide', icon: 'check', size: 20, _r: [120, 0, 20, 20] };
     const flow = runAll(clean([frame('Baris', [0, 0, 200, 20], [t, i], { layout: 'row' })]));
     expect(only(flow, 'LC-11')).toHaveLength(1);
     expect(only(flow, 'LC-34')).toEqual([]);
-    // Keduanya berteks (absolut).
+    // Both have text (absolute).
     const a = text('Label kiri', [0, 0, 100, 20], { position: 'absolute' });
     const b = text('Label kanan', [80, 10, 100, 20], { position: 'absolute' });
     expect(only(runAll(clean([frame('Grafik', [0, 0, 300, 100], [a, b], { layout: 'none' })])), 'LC-34')).toEqual([]);
   });
 
-  it('negatif: termuat penuh, lencana kecil di atas non-teks, bentuk dekoratif', () => {
-    // Ikon termuat penuh di dalam gambar (tombol putar di thumbnail).
+  it('negative: fully contained, small badge over non-text, decorative shapes', () => {
+    // Icon fully contained in an image (play button on a thumbnail).
     const thumb = rect('Thumbnail', [0, 0, 120, 80], IMG);
     expect(only(runAll(clean([frame('Video', [0, 0, 120, 80], [thumb, ico([50, 30, 20, 20])], { layout: 'none' })])), 'LC-34')).toEqual([]);
-    // Lencana 10×10 di tepi avatar 40×40 (luas × 5 ≤ luas avatar).
+    // 10×10 badge on the edge of a 40×40 avatar (area × 5 ≤ avatar area).
     const avatar = rect('Avatar', [0, 0, 40, 40], IMG);
     const dot = ico([34, -4, 10, 10]);
     expect(only(runAll(clean([frame('Profil', [20, 20, 60, 60], [avatar, dot], { layout: 'none' })])), 'LC-34')).toEqual([]);
-    // Rect/ellipse/path tanpa gambar dan frame kosong menimpa teks: dekoratif.
+    // Rect/ellipse/path without an image and empty frames over text: decorative.
     for (const deco of [
       rect('Blob', [150, 0, 80, 40], { position: 'absolute', x: 150, y: 0, ...solidFill('#FFE4D6') }),
       { type: 'ellipse', id: nid(), name: 'Lingkaran', position: 'absolute', x: 150, y: 0, _r: [150, 0, 80, 40] },
@@ -1183,21 +1183,21 @@ describe('LC-34 saudara tumpang tindih tanpa sengaja (warning)', () => {
     }
   });
 
-  it('negatif: Overlay /, Crop /, rotasi, opacity 0', () => {
+  it('negative: Overlay /, Crop /, rotation, opacity 0', () => {
     expect(only(runAll(input(ico([160, 10, 20, 20], { name: 'Overlay / Ikon' })).spec), 'LC-34')).toEqual([]);
     expect(only(runAll(input(frame('Crop / Foto', [150, 0, 80, 40], [rect('Foto', [150, 0, 80, 40], IMG)], { position: 'absolute', x: 150, y: 0 })).spec), 'LC-34')).toEqual([]);
     expect(only(runAll(input(ico([160, 10, 20, 20], { rotation: 45 })).spec), 'LC-34')).toEqual([]);
     expect(only(runAll(input(ico([160, 10, 20, 20], { opacity: 0 })).spec), 'LC-34')).toEqual([]);
   });
 
-  it('negatif: wadah gap negatif atau di dalam Overlay / / Crop / / Chart /', () => {
+  it('negative: negative-gap wrapper or inside Overlay / / Crop / / Chart /', () => {
     expect(only(runAll(input(ico([160, 10, 20, 20]), { gap: -8 }).spec), 'LC-34')).toEqual([]);
     for (const name of ['Overlay / Kartu', 'Crop / Kartu', 'Chart / Penjualan']) {
       const { spec } = input(ico([160, 10, 20, 20]));
       const wrapped = clean([frame(name, [0, 0, 300, 40], spec.children, { layout: 'none' })]);
       expect(only(runAll(wrapped), 'LC-34'), name).toEqual([]);
     }
-    // Wadah (atau leluhurnya) terotasi atau opacity 0: isinya tidak dinilai.
+    // A rotated or opacity 0 wrapper (or ancestor): its content is not judged.
     for (const extra of [{ rotation: 5 }, { opacity: 0 }]) {
       const { spec } = input(ico([160, 10, 20, 20]), extra);
       expect(only(runAll(spec), 'LC-34'), JSON.stringify(extra)).toEqual([]);
@@ -1206,20 +1206,20 @@ describe('LC-34 saudara tumpang tindih tanpa sengaja (warning)', () => {
     }
   });
 
-  it('negatif: anggota zona bawah LC-20 dan chrome (Status bar, Home indicator)', () => {
+  it('negative: LC-20 bottom zone members and chrome (Status bar, Home indicator)', () => {
     const flowIco = (r: R) => ico(r, { position: undefined, x: undefined, y: undefined });
-    // Zona bawah: bar ber-fill absolut menempel bawah board, menimpa sebagian grup berteks.
+    // Bottom zone: absolute filled bar stuck to the board bottom, partly over a group with text.
     const konten = frame('Konten', [0, 700, 390, 100], [text('Isi terakhir', [16, 716, 200, 20])], { padding: 16 });
     const tab = frame('Tab bar', [0, 780, 390, 64], [flowIco([40, 790, 24, 24])], { position: 'absolute', x: 0, y: 780, layout: 'row', ...solidFill('#FFFFFF') });
     expect(only(runAll(clean([konten, tab])), 'LC-34')).toEqual([]);
-    // Chrome di atas: Status bar / Home indicator dikecualikan; bilah biasa dengan geometri sama dilaporkan.
+    // Chrome on top: Status bar / Home indicator are exempt; an ordinary bar with the same geometry is reported.
     const isi = frame('Isi', [0, 20, 390, 100], [text('Judul halaman', [16, 36, 200, 20])], { padding: 16 });
     const bar = (name: string) => frame(name, [0, 0, 390, 40], [flowIco([340, 10, 24, 24])], { position: 'absolute', x: 0, y: 0, layout: 'row' });
     for (const name of ['Status bar', 'Home indicator']) expect(only(runAll(clean([isi, bar(name)])), 'LC-34'), name).toEqual([]);
     expect(only(runAll(clean([isi, bar('Bilah atas')])), 'LC-34')).toHaveLength(1);
   });
 
-  it('batas: > 3 temuan per board → 3 (cap), cap:false melihat semua', () => {
+  it('limit: > 3 findings per board → 3 (cap), cap:false sees all', () => {
     const rows = Array.from({ length: 5 }, (_, n) => input(ico([160, 10 + n * 50, 20, 20])).spec.children[0]!);
     rows.forEach((r, n) => {
       r._r = [0, n * 50, 300, 40];
@@ -1232,49 +1232,49 @@ describe('LC-34 saudara tumpang tindih tanpa sengaja (warning)', () => {
   });
 });
 
-describe('LC-35 teks keluar dari frame induk (warning)', () => {
-  /** Teks hug [16,10,230,20] di Row transparan [16,10,200,20]: meluap 30 px ke kanan tanpa menabrak apa pun. */
+describe('LC-35 text leaving its parent frame (warning)', () => {
+  /** Hug text [16,10,230,20] in a transparent Row [16,10,200,20]: overflows 30 px to the right without hitting anything. */
   const spill = (rowExtra: Loose = {}, textExtra: Loose = {}, wrap: (row: Loose) => Loose[] = (row) => [row]) => {
     const t = text('Harga mulai Rp 25.000 per bulan', [16, 10, 230, 20], { _ink: [16, 10, 230, 20], _lh: 20, ...textExtra });
     const row = frame('Baris', [16, 10, 200, 20], [t], { layout: 'row', ...rowExtra });
     return { t, row, spec: clean(wrap(row)) };
   };
 
-  it('positif: teks hug di Row transparan meluap 30 px ke kanan (LC-02b diam)', () => {
+  it('positive: hug text in a transparent Row overflows 30 px to the right (LC-02b silent)', () => {
     const { t, row, spec } = spill();
     const all = runAll(spec);
     expect(only(all, 'LC-02b')).toEqual([]);
     const f = only(all, 'LC-35');
     expect(f).toHaveLength(1);
     expect(f[0]).toMatchObject({ level: 'warning', nodeId: t.id });
-    expect(f[0]!.detail).toBe(`teks "Harga mulai Rp …" keluar 30px di kanan dari frame Baris (${row.id}); teks [16,10,230,20], frame [16,10,200,20]`);
+    expect(f[0]!.detail).toBe(`text "Harga mulai Rp …" leaves frame Baris (${row.id}) 30px on the right; text [16,10,230,20], frame [16,10,200,20]`);
     expect(f[0]!.expected).toContain("width:'fill'");
     expect(f[0]!.suggestions).toEqual([{ label: 'Wrap text', ops: [{ op: 'update', id: t.id, patch: { width: 'fill', wrap: 'wrap' } }] }]);
   });
 
-  it('positif: teks sudah fill+wrap → warning tanpa saran; induk layout none → tanpa saran', () => {
+  it('positive: text already fill+wrap → warning without suggestion; layout none parent → no suggestion', () => {
     const none = only(runAll(spill({ layout: 'none' }).spec), 'LC-35')[0]!;
     expect(none.suggestions).toBeUndefined();
-    // Induk non-flow: width:'fill' tidak berlaku, hint tidak menyarankannya.
+    // Non-flow parent: width:'fill' does not apply, the hint does not suggest it.
     expect(none.expected).not.toContain("width:'fill'");
-    expect(none.expected).toContain('geser teks ke dalam frame');
+    expect(none.expected).toContain('move the text into the frame');
     const { spec } = spill({}, { width: 'fill', wrap: 'wrap' });
     const f = only(runAll(spec), 'LC-35');
     expect(f).toHaveLength(1);
     expect(f[0]!.suggestions).toBeUndefined();
   });
 
-  it('vertikal: kotak teks lebih tinggi dari frame ber-tinggi tetap → warning tanpa saran', () => {
+  it('vertical: text box taller than a fixed-height frame → warning without suggestion', () => {
     const t = text('Dua baris', [16, 16, 100, 60], { _ink: [16, 16, 100, 60], _lines: 3, _lh: 20 });
     const box = frame('Kotak', [16, 16, 200, 40], [t], { layout: 'row', height: 40 });
     const f = only(runAll(clean([box])), 'LC-35');
     expect(f).toHaveLength(1);
-    expect(f[0]!.detail).toContain('20px di bawah');
+    expect(f[0]!.detail).toContain('20px on the bottom');
     expect(f[0]!.suggestions).toBeUndefined();
   });
 
-  it('negatif: induk board, induk clip, leluhur Crop / / Overlay / / rotasi', () => {
-    // Induk board: teks [0,0,100,20] di dalam board tidak dinilai (tepi board = LC-02a).
+  it('negative: board parent, clip parent, Crop / / Overlay / / rotated ancestor', () => {
+    // Board parent: text [0,0,100,20] inside the board is not judged (board edge = LC-02a).
     expect(only(runAll(clean([text('Langsung di board', [0, 0, 100, 20])])), 'LC-35')).toEqual([]);
     const cases: [string, Loose[]][] = [
       ['clip', spill({ clip: true }).spec.children],
@@ -1284,7 +1284,7 @@ describe('LC-35 teks keluar dari frame induk (warning)', () => {
     for (const [name, kids] of cases) expect(only(runAll(clean(kids)), 'LC-35'), name).toEqual([]);
   });
 
-  it('negatif: sumbu vertikal di bawah Scroll / atau scrollY; sumbu horizontal tetap dinilai', () => {
+  it('negative: vertical axis under Scroll / or scrollY; the horizontal axis is still judged', () => {
     const tall = () => text('Isi panjang', [16, 16, 100, 60], { _ink: [16, 16, 100, 60] });
     for (const extra of [{ name: 'Scroll / Isi' }, { name: 'Isi', scrollY: 10 }]) {
       const box = frame('Kotak', [16, 16, 200, 40], [tall()], { layout: 'row', height: 40 });
@@ -1294,57 +1294,57 @@ describe('LC-35 teks keluar dari frame induk (warning)', () => {
     expect(only(runAll(spill({}, {}, (row) => [frame('Scroll / Isi', [0, 0, 390, 200], [row])]).spec), 'LC-35')).toHaveLength(1);
   });
 
-  it('negatif: teks sudah LC-02b / LC-03; luapan ≤ 1 px; teks kosong atau tak terlihat', () => {
-    // LC-02b: Row ber-cat → tepi wadah tertabrak (error), LC-35 diam.
+  it('negative: text already LC-02b / LC-03; overflow ≤ 1 px; empty or invisible text', () => {
+    // LC-02b: painted Row → the wrapper edge is hit (error), LC-35 silent.
     const painted = runAll(spill(solidFill('#F2F4F7')).spec);
     expect(only(painted, 'LC-02b')).toHaveLength(1);
     expect(only(painted, 'LC-35')).toEqual([]);
-    // LC-03: ink melewati kotak teks.
+    // LC-03: ink passes the text box.
     const ink = runAll(spill({}, { _ink: [16, 10, 240, 20] }).spec);
     expect(only(ink, 'LC-03')).toHaveLength(1);
     expect(only(ink, 'LC-35')).toEqual([]);
-    // Luapan 1 px.
+    // 1 px overflow.
     expect(only(runAll(spill({}, { _ink: [16, 10, 201, 20] }, (row) => {
       row.children[0]._r = [16, 10, 201, 20];
       return [row];
     }).spec), 'LC-35')).toEqual([]);
-    // Keturunan node LC-02a (Kartu melewati tepi board): teks yang meluap dari Row-nya tidak dilaporkan lagi.
+    // Descendant of an LC-02a node (Card past the board edge): text overflowing its Row is not reported again.
     const cutT = text('Harga mulai Rp 25.000', [250, 10, 90, 20], { _ink: [250, 10, 90, 20], _lh: 20 });
     const cutRow = frame('Baris', [250, 10, 60, 20], [cutT], { layout: 'row' });
     const cutAll = runAll(clean([frame('Kartu', [250, 0, 200, 40], [cutRow])]));
     expect(only(cutAll, 'LC-02a').length).toBeGreaterThan(0);
     expect(only(cutAll, 'LC-35')).toEqual([]);
-    // Teks kosong.
+    // Empty text.
     expect(only(runAll(spill({}, { content: '  ' }).spec), 'LC-35')).toEqual([]);
-    // Tak terlihat: di luar clip leluhur.
+    // Invisible: outside an ancestor clip.
     const hidden = frame('Jendela', [0, 0, 390, 100], [frame('Baris', [16, 200, 200, 20], [text('Tersembunyi sekali', [16, 200, 230, 20])], { layout: 'row' })], { clip: true, layout: 'none' });
     expect(only(runAll(clean([hidden])), 'LC-35')).toEqual([]);
   });
 
-  it('placeholder [Skeleton] tidak dinilai', () => {
+  it('[Skeleton] placeholders are not judged', () => {
     const { spec } = spill({ name: '[Skeleton] Baris' });
     expect(only(runAll({ ...spec, name: '[WIP] Home' }), 'LC-35')).toEqual([]);
   });
 });
 
-describe('LC-04 kontras teks', () => {
-  it('positif: abu muda di atas putih (error, gerbang)', () => {
+describe('LC-04 text contrast', () => {
+  it('positive: light gray on white (error, gate)', () => {
     const t = text('Keterangan', [0, 0, 100, 20], { color: '#98A2B3' });
     const f = only(run(clean([t])), 'LC-04');
     expect(f).toHaveLength(1);
     expect(f[0]).toMatchObject({ level: 'error', nodeId: t.id });
-    expect(f[0]!.detail).toMatch(/kontras 2\.\d+:1 \(#98A2B3 di atas #FFFFFF\)/);
+    expect(f[0]!.detail).toMatch(/contrast 2\.\d+:1 \(#98A2B3 on #FFFFFF\)/);
     expect(summarizeFindings(f).gate).toBe(1);
   });
 
-  it('positif: teks lencana nada terang di atas tint hex8 (komposit)', () => {
+  it('positive: light-tone badge text on a hex8 tint (composite)', () => {
     const t = text('Selesai', [6, 2, 50, 16], { size: 12, color: '#15803D' });
     const f = only(run(clean([frame('Badge / Selesai', [0, 0, 62, 20], [t], { layout: 'row', ...solidFill('#15803D1F') })])), 'LC-04');
     expect(f).toHaveLength(1);
     expect(f[0]!.detail).toContain('4.25:1');
   });
 
-  it('negatif: teks gelap; teks besar ≥ 3:1; nada gelap di atas tint', () => {
+  it('negative: dark text; large text ≥ 3:1; dark tone on tint', () => {
     expect(only(run(clean([text('Judul', [0, 0, 100, 20], { color: '#101828' })])), 'LC-04')).toEqual([]);
     expect(only(run(clean([text('Judul besar', [0, 0, 200, 32], { size: 24, color: '#8A8A8A' })])), 'LC-04')).toEqual([]);
     expect(only(run(clean([text('Judul kecil', [0, 0, 200, 20], { size: 14, color: '#8A8A8A' })])), 'LC-04')).toHaveLength(1);
@@ -1352,7 +1352,7 @@ describe('LC-04 kontras teks', () => {
     expect(only(run(clean([frame('Badge / Selesai', [0, 0, 62, 20], [t], { layout: 'row', ...solidFill('#15803D1F') })])), 'LC-04')).toEqual([]);
   });
 
-  it('dilewati: teks di atas foto tanpa scrim (hanya warning scrim), atau tertutup sebagian lapisan', () => {
+  it('skipped: text over a photo without scrim (only the scrim warning), or partly covered by a layer', () => {
     const img = { fills: [{ type: 'image', assetId: 'a'.repeat(64), fit: 'cover' }] };
     const onPhoto = only(run(clean([frame('Image / Sampul', [0, 0, 200, 100], [text('Judul', [10, 10, 100, 20], { color: '#FFFFFF' })], img)])), 'LC-04');
     expect(onPhoto.map((f) => [f.level, f.detail.split(' ')[0]])).toEqual([['warning', 'scrim:']]);
@@ -1360,7 +1360,7 @@ describe('LC-04 kontras teks', () => {
     expect(only(run(clean([partial])), 'LC-04')).toEqual([]);
   });
 
-  it('gradien atau opacity → warning (stop terburuk), tidak dihitung gerbang', () => {
+  it('gradient or opacity → warning (worst stop), not counted in the gate', () => {
     const grad = { fills: [{ type: 'linear', angle: 90, stops: [{ offset: 0, color: '#0F172A' }, { offset: 1, color: '#94A3B8' }] }] };
     const f = only(run(clean([frame('Hero', [0, 0, 300, 100], [text('Judul', [10, 10, 100, 20], { color: '#FFFFFF' })], grad)])), 'LC-04');
     expect(f).toHaveLength(1);
@@ -1394,13 +1394,13 @@ describe('LC-04 with v26 text paint', () => {
 
   it('tiles, masks and clip shapes behind a text are not treated as a plain background', () => {
     const t = text('Title', [10, 10, 100, 20], { color: '#FFFFFF' });
-    const over = (extra: Loose) => lc04([frame('Card', [0, 0, 200, 100], [t], { layout: 'none', fills: [{ ...gradient('#FFFFFF', '#F1F5F9'), ...extra }] })]).filter((f) => f.detail.startsWith('kontras'));
+    const over = (extra: Loose) => lc04([frame('Card', [0, 0, 200, 100], [t], { layout: 'none', fills: [{ ...gradient('#FFFFFF', '#F1F5F9'), ...extra }] })]).filter((f) => f.detail.startsWith('contrast'));
     expect(over({})).toHaveLength(1);
     expect(over({ placement: { size: [24, 24], repeat: 'both' } })).toEqual([]);
   });
 });
 
-describe('LC-04 lengkap: ambang, batas kontrol, ikon tanpa label, scrim', () => {
+describe('LC-04 complete: thresholds, control borders, unlabeled icons, scrim', () => {
   const lc04 = (kids: Loose[]) => only(run(clean(kids)), 'LC-04');
   const sub = (f: Finding[], prefix: string) => f.filter((x) => x.detail.startsWith(prefix));
   const white = { fills: [{ type: 'solid', color: '#FFFFFF' }] };
@@ -1408,27 +1408,27 @@ describe('LC-04 lengkap: ambang, batas kontrol, ikon tanpa label, scrim', () => 
   const img = { fills: [{ type: 'image', assetId: 'b'.repeat(64), fit: 'cover' }] };
   const t = (size: number, weight?: number, extra: Loose = {}) => text('Keterangan', [16, 16, 200, Math.ceil(size * 1.3)], { size, color: '#949494', ...(weight ? { weight } : {}), ...extra });
 
-  it('teks kecil 16px #949494 di #FFF (3,03:1) → error gerbang ≥ 4.5', () => {
+  it('small 16px #949494 text on #FFF (3.03:1) → gate error ≥ 4.5', () => {
     const f = lc04([t(16)]);
     expect(f).toHaveLength(1);
     expect(f[0]).toMatchObject({ level: 'error' });
-    expect(f[0]!.detail).toMatch(/^kontras 3\.0\d:1 \(#949494 di atas #FFFFFF\)/);
+    expect(f[0]!.detail).toMatch(/^contrast 3\.0\d:1 \(#949494 on #FFFFFF\)/);
     expect(f[0]!.expected).toMatch(/^≥ 4\.5:1/);
     expect(summarizeFindings(f).gate).toBe(1);
   });
 
-  it('teks besar: ≥ 24px berat 400 lulus 3:1; 23px error', () => {
+  it('large text: ≥ 24px weight 400 passes 3:1; 23px errors', () => {
     expect(lc04([t(24)])).toEqual([]);
     expect(lc04([t(23)])).toHaveLength(1);
   });
 
-  it('teks besar tebal: 18,66px 700 lulus; 18,66px 600 dan 18px 700 error', () => {
+  it('large bold text: 18.66px 700 passes; 18.66px 600 and 18px 700 error', () => {
     expect(lc04([t(18.66, 700)])).toEqual([]);
     expect(lc04([t(18.66, 600)])).toHaveLength(1);
     expect(lc04([t(18, 700)])).toHaveLength(1);
   });
 
-  it('layer Placeholder 24px dinilai 4.5:1, bukan 3:1', () => {
+  it('24px Placeholder layer is judged at 4.5:1, not 3:1', () => {
     const f = lc04([t(24, undefined, { name: 'Placeholder' })]);
     expect(f).toHaveLength(1);
     expect(f[0]!.level).toBe('error');
@@ -1438,115 +1438,115 @@ describe('LC-04 lengkap: ambang, batas kontrol, ikon tanpa label, scrim', () => 
   const input = (extra: Loose, kids: Loose[] = [text('Cari pesanan', [28, 28, 200, 20], { name: 'Placeholder', color: '#475467' })]) =>
     frame('Input / Cari', [16, 16, 300, 44], kids, { layout: 'row', ...extra });
 
-  it('batas kontrol gagal: Input / stroke #D0D5DD di board #FFF → error gerbang 1.47:1', () => {
+  it('control border fails: Input / stroke #D0D5DD on a #FFF board → gate error 1.47:1', () => {
     const k = input({ ...white, ...stroke('#D0D5DD') });
-    const f = sub(lc04([k]), 'batas kontrol');
+    const f = sub(lc04([k]), 'control border');
     expect(f).toHaveLength(1);
-    expect(f[0]).toMatchObject({ level: 'error', nodeId: k.id, detail: 'batas kontrol 1.47:1 (#D0D5DD di atas #FFFFFF)' });
-    expect(f[0]!.expected).toContain('border-input (#7D8798)');
+    expect(f[0]).toMatchObject({ level: 'error', nodeId: k.id, detail: 'control border 1.47:1 (#D0D5DD on #FFFFFF)' });
+    expect(f[0]!.expected).toContain('border-input stroke (#7D8798)');
     expect(summarizeFindings(f).gate).toBe(1);
   });
 
-  it('batas kontrol lulus: stroke border-input; fill aksen tanpa stroke; keturunan bercat ≥ 3:1', () => {
-    expect(sub(lc04([input({ ...white, ...stroke('#7D8798') })]), 'batas kontrol')).toEqual([]);
+  it('control border passes: border-input stroke; accent fill without stroke; painted descendant ≥ 3:1', () => {
+    expect(sub(lc04([input({ ...white, ...stroke('#7D8798') })]), 'control border')).toEqual([]);
     const checked = frame('Checkbox / Setuju', [16, 16, 20, 20], [icon('lucide', [18, 18, 16, 16], { color: '#FFFFFF' })], { layout: 'row', fills: [{ type: 'solid', color: '#2563EB' }] });
-    expect(sub(lc04([checked]), 'batas kontrol')).toEqual([]);
+    expect(sub(lc04([checked]), 'control border')).toEqual([]);
     const radio = frame('Radio / Kirim', [16, 16, 200, 24], [frame('Lingkaran', [16, 16, 20, 20], [], { ...stroke('#7D8798') }), text('Kirim', [44, 18, 100, 20], { color: '#101828' })], { layout: 'row' });
-    expect(sub(lc04([radio]), 'batas kontrol')).toEqual([]);
+    expect(sub(lc04([radio]), 'control border')).toEqual([]);
   });
 
-  it('kontrol tanpa batas: fill #F6F7F9 tanpa stroke, keturunan tak bercat → error 1.07:1 (fill)', () => {
-    const f = sub(lc04([input({ fills: [{ type: 'solid', color: '#F6F7F9' }] })]), 'batas kontrol');
+  it('control without a border: #F6F7F9 fill without stroke, unpainted descendants → error 1.07:1 (fill)', () => {
+    const f = sub(lc04([input({ fills: [{ type: 'solid', color: '#F6F7F9' }] })]), 'control border');
     expect(f).toHaveLength(1);
-    expect(f[0]).toMatchObject({ level: 'error', detail: 'batas kontrol 1.07:1 (#F6F7F9 di atas #FFFFFF)' });
+    expect(f[0]).toMatchObject({ level: 'error', detail: 'control border 1.07:1 (#F6F7F9 on #FFFFFF)' });
   });
 
-  it('kontrol tanpa cat sama sekali → error "tanpa batas terlihat"; kontrol bersarang dinilai sekali (terluar)', () => {
-    const f = sub(lc04([input({})]), 'batas kontrol');
-    expect(f.map((x) => x.detail)).toEqual(['batas kontrol: tanpa batas terlihat (tanpa stroke dan fill)']);
+  it('control without any paint → error "no visible border"; nested controls are judged once (outermost)', () => {
+    const f = sub(lc04([input({})]), 'control border');
+    expect(f.map((x) => x.detail)).toEqual(['control border: no visible border (no stroke and no fill)']);
     const nested = frame('Input / Tanggal', [16, 16, 300, 44], [frame('Checkbox / Sepanjang hari', [24, 24, 20, 20], [], { ...stroke('#D0D5DD') })], { layout: 'row', ...stroke('#7D8798') });
-    expect(sub(lc04([nested]), 'batas kontrol')).toEqual([]);
+    expect(sub(lc04([nested]), 'control border')).toEqual([]);
   });
 
-  it('kontrol di latar komposit (gradien / opacity) → warning; di atas foto → dilewati', () => {
+  it('control on a composite background (gradient / opacity) → warning; over a photo → skipped', () => {
     const grad = { fills: [{ type: 'linear', angle: 90, stops: [{ offset: 0, color: '#FFFFFF' }, { offset: 1, color: '#F2F4F7' }] }] };
-    const onGrad = sub(lc04([frame('Panel', [0, 0, 390, 100], [input({ ...white, ...stroke('#D0D5DD') })], { layout: 'column', ...grad })]), 'batas kontrol');
+    const onGrad = sub(lc04([frame('Panel', [0, 0, 390, 100], [input({ ...white, ...stroke('#D0D5DD') })], { layout: 'column', ...grad })]), 'control border');
     expect(onGrad.map((x) => x.level)).toEqual(['warning']);
-    expect(onGrad[0]!.detail).toContain('perkiraan');
-    const faded = sub(lc04([input({ ...white, ...stroke('#98A2B3'), opacity: 0.5 })]), 'batas kontrol');
+    expect(onGrad[0]!.detail).toContain('estimate');
+    const faded = sub(lc04([input({ ...white, ...stroke('#98A2B3'), opacity: 0.5 })]), 'control border');
     expect(faded.map((x) => x.level)).toEqual(['warning']);
-    expect(sub(lc04([frame('Image / Latar', [0, 0, 390, 100], [input({ ...white, ...stroke('#D0D5DD') })], { layout: 'column', ...img })]), 'batas kontrol')).toEqual([]);
+    expect(sub(lc04([frame('Image / Latar', [0, 0, 390, 100], [input({ ...white, ...stroke('#D0D5DD') })], { layout: 'column', ...img })]), 'control border')).toEqual([]);
   });
 
-  it('ikon tanpa label gagal: IconButton / Tutup #D0D5DD; baris Bintang 5 ikon #F5B700 → error per ikon', () => {
+  it('unlabeled icon fails: IconButton / Tutup #D0D5DD; Bintang row of 5 #F5B700 icons → error per icon', () => {
     const ib = frame('IconButton / Tutup', [16, 16, 44, 44], [icon('lucide', [26, 26, 24, 24], { color: '#D0D5DD' })], { layout: 'row' });
-    const f = sub(lc04([ib]), 'ikon tanpa label');
+    const f = sub(lc04([ib]), 'unlabeled icon');
     expect(f).toHaveLength(1);
-    expect(f[0]).toMatchObject({ level: 'error', detail: 'ikon tanpa label 1.47:1 (#D0D5DD di atas #FFFFFF)' });
-    expect(f[0]!.expected).toContain('beri label teks');
+    expect(f[0]).toMatchObject({ level: 'error', detail: 'unlabeled icon 1.47:1 (#D0D5DD on #FFFFFF)' });
+    expect(f[0]!.expected).toContain('add a text label');
     const stars = frame('Bintang', [16, 80, 120, 20], [0, 1, 2, 3, 4].map((i) => icon('lucide', [16 + i * 24, 80, 20, 20], { color: '#F5B700' })), { layout: 'row' });
     const card = frame('Kartu / Ulasan', [0, 60, 390, 120], [text('Ulasan Rina', [16, 60, 200, 20], { color: '#101828' }), stars], { layout: 'column', ...white });
-    const sf = sub(lc04([card]), 'ikon tanpa label');
+    const sf = sub(lc04([card]), 'unlabeled icon');
     expect(sf).toHaveLength(5);
-    expect(sf.every((x) => x.level === 'error' && x.detail.startsWith('ikon tanpa label 1.'))).toBe(true);
+    expect(sf.every((x) => x.level === 'error' && x.detail.startsWith('unlabeled icon 1.'))).toBe(true);
   });
 
-  it('deretan ikon: berlabel oleh teks nilai pendek bersebelahan ("4,8 dari 312 ulasan"); kalimat panjang atau nama tanpa angka bukan label', () => {
+  it('icon row: labeled by adjacent short value text ("4,8 dari 312 ulasan"); a long sentence or a name without a number is not a label', () => {
     const stars = (y: number) => frame('Bintang', [16, y, 120, 20], [0, 1, 2, 3, 4].map((i) => icon('lucide', [16 + i * 24, y, 20, 20], { color: '#F5B700' })), { layout: 'row' });
     const rating = frame('Rating', [16, 16, 360, 20], [stars(16), text('4,8 dari 312 ulasan pemilik', [144, 16, 200, 20], { color: '#101828' })], { layout: 'row' });
-    expect(sub(lc04([rating]), 'ikon tanpa label')).toEqual([]);
+    expect(sub(lc04([rating]), 'unlabeled icon')).toEqual([]);
     const skor = frame('Skor', [16, 16, 120, 90], [text('4,8', [16, 16, 60, 40], { size: 32, color: '#101828' }), stars(60), text('1.284 ulasan', [16, 84, 100, 20], { color: '#475467' })], { layout: 'column' });
-    expect(sub(lc04([skor]), 'ikon tanpa label')).toEqual([]);
+    expect(sub(lc04([skor]), 'unlabeled icon')).toEqual([]);
     const quote = 'Langganan bulanan bikin pengeluaran laundry saya tetap Rp 165.000 per bulan.';
     const card = frame('Kartu / Testimoni', [0, 0, 390, 200], [stars(16), text(quote, [16, 44, 358, 60], { color: '#101828' }), text('Bima Prasetyo', [16, 120, 200, 20], { color: '#101828' })], { layout: 'column', ...white });
-    expect(sub(lc04([card]), 'ikon tanpa label')).toHaveLength(5);
+    expect(sub(lc04([card]), 'unlabeled icon')).toHaveLength(5);
   });
 
-  it('bintang tanpa pembungkus langsung di baris: nama bukan label (error per ikon); teks nilai "4,8" di baris itu → berlabel', () => {
+  it('stars without a direct wrapper in the row: a name is not a label (error per icon); value text "4,8" in that row → labeled', () => {
     const starsAt = () => [0, 1, 2, 3, 4].map((i) => icon('lucide', [16 + i * 24, 16, 20, 20], { icon: 'star', color: '#F5B700' }));
     const row = frame('Baris ulasan', [16, 16, 360, 20], [...starsAt(), text('Bima Prasetyo', [140, 16, 120, 20], { color: '#101828' })], { layout: 'row' });
-    expect(sub(lc04([row]), 'ikon tanpa label')).toHaveLength(5);
+    expect(sub(lc04([row]), 'unlabeled icon')).toHaveLength(5);
     const rated = frame('Baris ulasan', [16, 16, 360, 20], [...starsAt(), text('4,8', [140, 16, 40, 20], { color: '#101828' })], { layout: 'row' });
-    expect(sub(lc04([rated]), 'ikon tanpa label')).toEqual([]);
+    expect(sub(lc04([rated]), 'unlabeled icon')).toEqual([]);
   });
 
-  it('Checkbox / digambar dengan ikon square: ikon = batas (#7D8798 lulus, #D0D5DD 1.47:1)', () => {
+  it('Checkbox / drawn with a square icon: the icon = the border (#7D8798 passes, #D0D5DD 1.47:1)', () => {
     const cb = (c: string) => frame('Checkbox / Setuju', [16, 16, 200, 24], [icon('lucide', [16, 16, 24, 24], { icon: 'square', color: c }), text('Setuju', [48, 18, 100, 20], { color: '#101828' })], { layout: 'row' });
-    expect(sub(lc04([cb('#7D8798')]), 'batas kontrol')).toEqual([]);
-    expect(sub(lc04([cb('#D0D5DD')]), 'batas kontrol').map((x) => x.detail)).toEqual(['batas kontrol 1.47:1 (#D0D5DD di atas #FFFFFF)']);
+    expect(sub(lc04([cb('#7D8798')]), 'control border')).toEqual([]);
+    expect(sub(lc04([cb('#D0D5DD')]), 'control border').map((x) => x.detail)).toEqual(['control border 1.47:1 (#D0D5DD on #FFFFFF)']);
   });
 
-  it('ikon berlabel atau dikecualikan: Button / ikon + teks; wadah tint + judul; simple-icons; Status bar', () => {
+  it('labeled or exempt icons: Button / icon + text; tint wrapper + title; simple-icons; Status bar', () => {
     const btn = frame('Button / Simpan', [16, 16, 120, 44], [icon('lucide', [28, 28, 20, 20], { color: '#D0D5DD' }), text('Simpan', [52, 28, 60, 20], { color: '#101828' })], { layout: 'row' });
     const tint = frame('Wadah ikon', [16, 16, 40, 40], [icon('lucide', [24, 24, 24, 24], { color: '#D0D5DD' })], { layout: 'row', fills: [{ type: 'solid', color: '#F2F4F7' }] });
     const card = frame('Kartu', [0, 0, 390, 120], [tint, text('Pengiriman', [16, 64, 200, 20], { color: '#101828' })], { layout: 'column', ...white });
     const logo = icon('simple-icons', [16, 200, 24, 24], { color: '#D0D5DD' });
     const bar = frame('Status bar', [0, 300, 390, 44], [icon('lucide', [350, 310, 20, 20], { color: '#D0D5DD' })], { layout: 'row' });
-    expect(sub(lc04([btn, card, logo, bar]), 'ikon tanpa label')).toEqual([]);
+    expect(sub(lc04([btn, card, logo, bar]), 'unlabeled icon')).toEqual([]);
   });
 
-  it('scrim tidak ada: teks di foto, gradien multi-hue, dan di atas blob blur ≥ 24 → warning; jam Status bar dilewati', () => {
+  it('missing scrim: text on a photo, multi-hue gradient, and over a blur ≥ 24 blob → warning; the Status bar clock is skipped', () => {
     const onPhoto = frame('Image / Hero', [0, 0, 390, 200], [text('Kopi pagi', [16, 16, 200, 30], { color: '#FFFFFF' })], { layout: 'column', ...img });
     const f = sub(lc04([onPhoto]), 'scrim:');
     expect(f).toHaveLength(1);
-    expect(f[0]).toMatchObject({ level: 'warning', detail: 'scrim: teks di atas foto tanpa scrim (fill solid ≥ 0,5) "Kopi pagi"' });
+    expect(f[0]).toMatchObject({ level: 'warning', detail: 'scrim: text over a photo without a scrim (solid fill ≥ 0.5) "Kopi pagi"' });
     expect(summarizeFindings(f).gate).toBe(0);
     const multi = { fills: [{ type: 'linear', angle: 90, stops: [{ offset: 0, color: '#1D4ED8' }, { offset: 1, color: '#7E22CE' }] }] };
     expect(sub(lc04([frame('Hero', [0, 0, 390, 200], [text('Judul', [16, 16, 200, 30], { color: '#FFFFFF' })], { layout: 'column', ...multi })]), 'scrim:').map((x) => x.detail)).toEqual([
-      'scrim: teks di atas gradien tanpa scrim (fill solid ≥ 0,5) "Judul"',
+      'scrim: text over a gradient without a scrim (solid fill ≥ 0.5) "Judul"',
     ]);
-    // Kontras gagal di gradien multi-hue → satu temuan LC-04 (kontras), tanpa warning scrim ganda.
+    // Contrast fails on a multi-hue gradient → one LC-04 finding (contrast), no second scrim warning.
     const orange = { fills: [{ type: 'linear', angle: 90, stops: [{ offset: 0, color: '#2563EB' }, { offset: 1, color: '#F97316' }] }] };
     const once = lc04([frame('Hero', [0, 0, 390, 200], [text('Judul', [16, 16, 200, 30], { color: '#FFFFFF' })], { layout: 'column', ...orange })]);
-    expect(once.map((x) => [x.level, x.detail.split(' ')[0]])).toEqual([['warning', 'kontras']]);
+    expect(once.map((x) => [x.level, x.detail.split(' ')[0]])).toEqual([['warning', 'contrast']]);
     const blob = rect('Blob', [0, 0, 120, 300], { position: 'absolute', fills: [{ type: 'solid', color: '#7C3AED' }], blur: 40 });
     const fx = frame('Hero', [0, 0, 390, 300], [blob, text('Judul', [100, 100, 100, 20], { color: '#101828', position: 'absolute' })], { layout: 'none' });
-    expect(sub(lc04([fx]), 'scrim:').map((x) => x.detail)).toEqual(['scrim: teks di atas efek tanpa scrim (fill solid ≥ 0,5) "Judul"']);
+    expect(sub(lc04([fx]), 'scrim:').map((x) => x.detail)).toEqual(['scrim: text over an effect without a scrim (solid fill ≥ 0.5) "Judul"']);
     const bar = frame('Status bar', [0, 0, 390, 44], [text('09:41', [24, 12, 50, 20], { color: '#FFFFFF' })], { layout: 'row' });
     expect(sub(lc04([frame('Image / Hero', [0, 0, 390, 300], [bar], { layout: 'column', ...img })]), 'scrim:')).toEqual([]);
   });
 
-  it('scrim ada: rect solid alpha ≥ 0,5 memuat ink; fill solid di atas foto di node yang sama; ellipse memuat keempat sudut ink', () => {
+  it('scrim present: solid rect alpha ≥ 0.5 covering the ink; solid fill over a photo on the same node; ellipse covering all four ink corners', () => {
     const scrim = rect('Scrim', [0, 100, 390, 100], { position: 'absolute', fills: [{ type: 'solid', color: '#00000080' }] });
     const hero = frame('Image / Hero', [0, 0, 390, 200], [scrim, text('Kopi pagi', [16, 150, 200, 30], { color: '#FFFFFF', position: 'absolute' })], { layout: 'none', ...img });
     expect(sub(lc04([hero]), 'scrim:')).toEqual([]);
@@ -1561,24 +1561,24 @@ describe('LC-04 lengkap: ambang, batas kontrol, ikon tanpa label, scrim', () => 
     expect(sub(lc04([edgeDisc]), 'scrim:')).toHaveLength(1);
   });
 
-  it('gradien satu hue: tanpa warning scrim, kontras stop terburuk tetap dinilai', () => {
+  it('single-hue gradient: no scrim warning, worst-stop contrast is still judged', () => {
     const tint = { fills: [{ type: 'linear', angle: 90, stops: [{ offset: 0, color: '#1E3A8A' }, { offset: 1, color: '#93C5FD' }] }] };
     const f = lc04([frame('Hero', [0, 0, 390, 200], [text('Judul', [16, 16, 200, 30], { color: '#FFFFFF' })], { layout: 'column', ...tint })]);
     expect(sub(f, 'scrim:')).toEqual([]);
-    expect(sub(f, 'kontras').map((x) => x.level)).toEqual(['warning']);
+    expect(sub(f, 'contrast').map((x) => x.level)).toEqual(['warning']);
   });
 });
 
-describe('LC-23 celah teks ↔ badge/tombol/ikon', () => {
+describe('LC-23 gap between text and badge/button/icon', () => {
   const rowWith = (gapPx: number, name = 'Baris') =>
     frame(name, [0, 0, 300, 24], [text('Kopi susu', [0, 2, 100, 20], { _ink: [0, 2, 100, 20] }), badgeOf('Baru', [100 + gapPx, 0, 50, 24])], { layout: 'row' });
-  it('positif: celah 4 → warning', () => {
+  it('positive: gap 4 → warning', () => {
     const f = only(run(clean([rowWith(4)])), 'LC-23');
     expect(f).toHaveLength(1);
     expect(f[0]).toMatchObject({ level: 'warning' });
-    expect(f[0]!.detail).toContain('celah 4px');
+    expect(f[0]!.detail).toContain('4px gap');
   });
-  it('negatif: celah 12; di dalam Button /; ikon < 20', () => {
+  it('negative: gap 12; inside Button /; icon < 20', () => {
     expect(only(run(clean([rowWith(12)])), 'LC-23')).toEqual([]);
     expect(only(run(clean([frame('Button / Kirim', [0, 0, 300, 40], [rowWith(4, 'Isi')], { layout: 'row' })])), 'LC-23')).toEqual([]);
     const i = { type: 'icon', id: nid(), name: 'Ikon', lib: 'lucide', icon: 'check', size: 16, _r: [104, 4, 16, 16] };
@@ -1586,64 +1586,64 @@ describe('LC-23 celah teks ↔ badge/tombol/ikon', () => {
   });
 });
 
-describe('LC-24 proporsi badge di baris', () => {
+describe('LC-24 badge proportion in a row', () => {
   const rowWith = (badgeH: number, wrapper = false) => {
     const b = badgeOf('Berikutnya', [250, 0, 80, badgeH]);
     const kids = [frame('Teks', [0, 0, 200, 40], [text('Percakapan', [0, 0, 200, 20], { size: 14, lineHeight: 20, _lh: 20 }), text('Unit 4', [0, 20, 200, 20], { size: 14, _lh: 20 })]), wrapper ? frame('Status', [250, 0, 100, badgeH], [b], { layout: 'row' }) : b];
     return { b, spec: clean([frame('Item', [0, 0, 350, 40], kids, { layout: 'row', gap: 12 })]) };
   };
-  it('positif: lencana 24 di samping judul line-height 20 (juga lewat pembungkus)', () => {
+  it('positive: 24 badge beside a line-height 20 title (also through a wrapper)', () => {
     for (const w of [false, true]) {
       const { b, spec } = rowWith(24, w);
       const f = only(run(spec), 'LC-24');
       expect(f).toHaveLength(1);
       expect(f[0]).toMatchObject({ level: 'warning', nodeId: b.id });
-      expect(f[0]!.detail).toContain('tinggi 24 > line-height 20');
+      expect(f[0]!.detail).toContain('height 24 > line-height 20');
     }
   });
-  it('negatif: lencana sm 20; lencana di kolom', () => {
+  it('negative: sm 20 badge; badge in a column', () => {
     expect(only(run(rowWith(20).spec), 'LC-24')).toEqual([]);
     const col = frame('Legenda', [0, 0, 200, 80], [text('Menit belajar', [0, 0, 200, 20], { _lh: 20 }), badgeOf('+20', [0, 24, 60, 24])]);
     expect(only(run(clean([col])), 'LC-24')).toEqual([]);
   });
 });
 
-describe('LC-18 kartu bersarang', () => {
+describe('LC-18 nested cards', () => {
   const inner = (extra: Loose) => frame('Kartu dalam', [16, 16, 200, 80], [text('A', [32, 32, 50, 20]), text('B', [32, 52, 50, 20])], { padding: 16, ...extra });
-  it('positif: kartu bergaris di dalam kartu berbayang', () => {
+  it('positive: outlined card inside a shadowed card', () => {
     const k = inner({ stroke: { color: '#E4E7EC', width: 1, align: 'inside' } });
     const outer = frame('Kartu', [0, 0, 232, 160], [k, text('C', [16, 100, 50, 20])], { padding: 16, ...solidFill('#FFFFFF'), shadows: [{ x: 0, y: 4, blur: 16, color: '#10182814' }] });
     const f = only(run(clean([outer])), 'LC-18');
     expect(f).toHaveLength(1);
     expect(f[0]).toMatchObject({ level: 'warning', nodeId: k.id });
   });
-  it('negatif: bidang tint tanpa garis/bayangan di dalam kartu; garis satu sisi', () => {
+  it('negative: tint area without outline/shadow inside a card; one-sided line', () => {
     const outer = (k: Loose) => frame('Kartu', [0, 0, 232, 160], [k, text('C', [16, 100, 50, 20])], { padding: 16, stroke: { color: '#E4E7EC', width: 1, align: 'inside' } });
     expect(only(run(clean([outer(inner(solidFill('#F6F7F9')))])), 'LC-18')).toEqual([]);
     expect(only(run(clean([outer(inner({ stroke: { color: '#E4E7EC', width: 1, align: 'inside', sides: ['bottom'] } }))])), 'LC-18')).toEqual([]);
   });
 });
 
-describe('LC-25 radius konsentris', () => {
+describe('LC-25 concentric radius', () => {
   const card = (ri: number, ro = 20, pad = 12) => {
     const c = frame('Ikon', [pad, pad, 40, 40], [], { radius: ri, ...solidFill('#E6F2F1') });
     return { c, spec: clean([frame('Item', [0, 0, 300, 64], [c, text('Judul', [64, 22, 100, 20])], { layout: 'row', padding: pad, radius: ro, ...solidFill('#FFFFFF') })]) };
   };
-  it('positif: luar 12, dalam 12, padding 12', () => {
+  it('positive: outer 12, inner 12, padding 12', () => {
     const { c, spec } = card(12, 12);
     const f = only(run(spec), 'LC-25');
     expect(f).toHaveLength(1);
     expect(f[0]).toMatchObject({ level: 'warning', nodeId: c.id });
-    expect(f[0]!.detail).toContain('radius 12 di sudut kiri atas Item (radius 12, padding 12)');
+    expect(f[0]!.detail).toContain('radius 12 at top left corner of Item (radius 12, padding 12)');
   });
-  it('negatif: luar = dalam + padding; induk full; padding > 24', () => {
+  it('negative: outer = inner + padding; full-round parent; padding > 24', () => {
     expect(only(run(card(8, 20).spec), 'LC-25')).toEqual([]);
     expect(only(run(card(8, 9999).spec), 'LC-25')).toEqual([]);
     expect(only(run(card(8, 12, 32).spec), 'LC-25')).toEqual([]);
   });
 });
 
-describe('LC-26 ritme judul', () => {
+describe('LC-26 heading rhythm', () => {
   const col = (above: number, below: number, prev: Loose) => {
     const h = text('Pelajaran hari ini', [0, 0, 0, 0], { size: 20, weight: 600 });
     const y1 = 100 + above;
@@ -1651,13 +1651,13 @@ describe('LC-26 ritme judul', () => {
     return { h, spec: clean([frame('Konten', [0, 0, 350, 400], [prev, h, frame('Daftar', [0, y1 + 28 + below, 350, 100], [text('Butir', [0, y1 + 28 + below, 100, 20])])])]) };
   };
   const card = () => frame('Kartu', [0, 0, 350, 100], [text('Target mingguan', [0, 0, 200, 20], { size: 16 }), text('90 dari 150', [0, 24, 200, 20])]);
-  it('positif: ruang atas 24 = bawah 24', () => {
+  it('positive: space above 24 = below 24', () => {
     const { h, spec } = col(24, 24, card());
     const f = only(run(spec), 'LC-26');
     expect(f).toHaveLength(1);
     expect(f[0]).toMatchObject({ level: 'warning', nodeId: h.id });
   });
-  it('negatif: atas 32 > bawah 12; sebelumnya overline; nilai harga', () => {
+  it('negative: above 32 > below 12; preceded by an overline; price value', () => {
     expect(only(run(col(32, 12, card()).spec), 'LC-26')).toEqual([]);
     expect(only(run(col(8, 16, text('CARA KERJA', [0, 80, 100, 20], { size: 12 })).spec), 'LC-26')).toEqual([]);
     const { h, spec } = col(8, 8, card());
@@ -1666,48 +1666,48 @@ describe('LC-26 ritme judul', () => {
   });
 });
 
-describe('LC-27/28/29/30 tipografi dan tanda baca', () => {
-  it('LC-27: 7 ukuran → warning; 6 → tidak', () => {
+describe('LC-27/28/29/30 typography and punctuation', () => {
+  it('LC-27: 7 sizes → warning; 6 → none', () => {
     const sizes = (n: number) => clean(Array.from({ length: n }, (_, i) => text(`T${i}`, [0, i * 30, 100, 20], { size: 12 + i * 2 })));
     expect(only(run(sizes(7)), 'LC-27')).toHaveLength(1);
     expect(only(run(sizes(6)), 'LC-27')).toEqual([]);
   });
-  it('LC-28: rata-rata > 80 karakter per baris', () => {
+  it('LC-28: average > 80 characters per line', () => {
     const long = 'a'.repeat(200);
     expect(only(run(clean([text(long, [0, 0, 380, 40], { _lines: 2 })])), 'LC-28')).toHaveLength(1);
     expect(only(run(clean([text('a'.repeat(120), [0, 0, 380, 40], { _lines: 2 })])), 'LC-28')).toEqual([]);
   });
-  it('LC-29: bobot < 400 di bawah 18px', () => {
+  it('LC-29: weight < 400 below 18px', () => {
     expect(only(run(clean([text('Tipis', [0, 0, 100, 20], { weight: 300 })])), 'LC-29')).toHaveLength(1);
     expect(only(run(clean([text('Tipis besar', [0, 0, 300, 40], { weight: 300, size: 32 })])), 'LC-29')).toEqual([]);
   });
-  it.each(['09.00-10.00', '09:00 - 10:00', 'Rp 50-100 rb', '5-10 menit', 'Memuat...'])('LC-30 positif %j', (s) => {
+  it.each(['09.00-10.00', '09:00 - 10:00', 'Rp 50-100 rb', '5-10 menit', 'Memuat...'])('LC-30 positive %j', (s) => {
     expect(only(run(clean([text(s, [0, 0, 200, 20])])), 'LC-30')).toHaveLength(1);
   });
-  it.each(['2026-11-18', '0812-3456-7890', 'PO-2611-084', 'SKU B-12', 'A1-B2', '09.00–10.00', 'Memuat…'])('LC-30 negatif %j', (s) => {
+  it.each(['2026-11-18', '0812-3456-7890', 'PO-2611-084', 'SKU B-12', 'A1-B2', '09.00–10.00', 'Memuat…'])('LC-30 negative %j', (s) => {
     expect(only(run(clean([text(s, [0, 0, 200, 20])])), 'LC-30')).toEqual([]);
   });
-  it('LC-30: "..." di teks mono (cuplikan kode) tidak dihitung', () => {
+  it('LC-30: "..." in mono text (code snippet) is not counted', () => {
     expect(only(run(clean([text('fetch(url, ...)', [0, 0, 200, 20], { family: 'JetBrains Mono' })])), 'LC-30')).toEqual([]);
   });
 });
 
-describe('batas warning per aturan per board', () => {
-  it('12 teks bobot 300 berukuran 14 → 3 temuan LC-29, temuan ketiga "(+9 serupa)", detail ≤ 120', () => {
+describe('warning cap per rule per board', () => {
+  it('12 texts of weight 300 at size 14 → 3 LC-29 findings, third one "(+9 similar)", detail ≤ 120', () => {
     const kids = Array.from({ length: 12 }, (_, i) => text(`Butir tipis nomor ${i + 1} dengan keterangan yang cukup panjang untuk dipotong rapi`, [0, i * 24, 380, 20], { weight: 300 }));
     const f = only(run(clean(kids)), 'LC-29');
     expect(f).toHaveLength(3);
-    expect(f[2]!.detail.endsWith('(+9 serupa)')).toBe(true);
-    expect(f[0]!.detail.endsWith('serupa)')).toBe(false);
+    expect(f[2]!.detail.endsWith('(+9 similar)')).toBe(true);
+    expect(f[0]!.detail.endsWith('similar)')).toBe(false);
     for (const x of f) expect([...x.detail].length).toBeLessThanOrEqual(120);
   });
-  it('error tidak dibatasi', () => {
+  it('errors are not capped', () => {
     const kids = Array.from({ length: 5 }, (_, i) => text(`Abu ${i}`, [0, i * 24, 100, 20], { color: '#D0D5DD' }));
     expect(only(run(clean(kids)), 'LC-04')).toHaveLength(5);
   });
 });
 
-describe('LC-32 referensi instance basi (AD-12)', () => {
+describe('LC-32 stale instance references (AD-12)', () => {
   const stored = (overrides?: Loose) =>
     LakarDocument.parse({
       schemaVersion: SCHEMA_VERSION,
@@ -1757,11 +1757,11 @@ describe('LC-32 referensi instance basi (AD-12)', () => {
   };
   const check = (overrides?: Loose) => checkBoard({ doc: resolveDocument(stored(overrides)), boardId: 'Brd00001', measure });
 
-  it('instance tanpa referensi basi: tanpa LC-32', () => {
+  it('instance without stale references: no LC-32', () => {
     expect(only(check({ Txt00001: { content: 'Hai' } }), 'LC-32')).toEqual([]);
   });
 
-  it('override yatim → satu warning LC-32 pada instance, gerbang tetap 0', () => {
+  it('orphan override → one LC-32 warning on the instance, gate stays 0', () => {
     const f = check({ Gone0001: { content: 'x' }, Txt00001: { content: 'Hai' } });
     const lc32 = only(f, 'LC-32');
     expect(lc32).toEqual([expect.objectContaining({ level: 'warning', nodeId: 'Ins00001', nodeName: 'Kartu / A' })]);
@@ -1769,13 +1769,13 @@ describe('LC-32 referensi instance basi (AD-12)', () => {
     expect(summarizeFindings(f).gate).toBe(0);
   });
 
-  it('dokumen sintetis tanpa resolveDocument: LC-32 tidak muncul (tanpa laporan ekspansi)', () => {
+  it('synthetic document without resolveDocument: LC-32 does not appear (no expansion report)', () => {
     expect(rules(run(clean([text('Halo', [0, 0, 100, 20], { color: '#101828' })])))).not.toContain('LC-32');
   });
 });
 
 describe('LC-32 per board (AD-12)', () => {
-  it('dua board: setiap board hanya mendapat LC-32 instance miliknya', () => {
+  it('two boards: each board only gets LC-32 for its own instances', () => {
     const board = (id: string, x: number, children: Loose[]) => ({ type: 'board', id, name: id, x, y: 0, width: 390, height: 844, screen: 'mobile', children });
     const m = { type: 'frame', id: 'Mst00001', name: 'Kartu', layout: 'column', component: { props: [], slots: [] }, children: [{ type: 'text', id: 'Txt00001', name: 'Teks', content: 'Halo', size: 14, color: '#101828' }] };
     const doc = resolveDocument(
@@ -1804,36 +1804,36 @@ describe('LC-32 per board (AD-12)', () => {
 });
 
 // ===========================================================================
-// Aturan struktural G1 (story 4): LC-13, LC-14, LC-15, LC-16, LC-21, LC-22.
+// G1 structural rules (story 4): LC-13, LC-14, LC-15, LC-16, LC-21, LC-22.
 // ===========================================================================
 
 const paint = (c = '#FFFFFF') => ({ fills: [{ type: 'solid', color: c }] });
 const icon = (lib: string, r: R, extra: Loose = {}): Loose => ({ type: 'icon', id: nid(), name: `Icon / ${lib}`, lib, icon: 'check', size: r[2], ...extra, _r: r });
 const path = (name: string, r: R, extra: Loose = {}): Loose => ({ type: 'path', id: nid(), name, d: 'M0 0L10 10', viewBox: [0, 0, 24, 24], ...paint('#111111'), ...extra, _r: r });
 
-describe('LC-13 nama layer default (info)', () => {
-  it.each(['Rectangle 2', 'Group', 'svg12', 'Frame', 'Ellipse 3', 'Path', 'Image', 'Vector 7'])('positif %j', (name) => {
+describe('LC-13 default layer name (info)', () => {
+  it.each(['Rectangle 2', 'Group', 'svg12', 'Frame', 'Ellipse 3', 'Path', 'Image', 'Vector 7'])('positive %j', (name) => {
     const f = only(runAll(clean([rect(name, [0, 0, 100, 20], paint())])), 'LC-13');
     expect(f).toHaveLength(1);
     expect(f[0]).toMatchObject({ level: 'info', nodeName: name });
   });
-  it.each(['Image / Kamar', 'Teks', 'Rectangle besar', 'Kartu / Harga', 'Icon / lucide / check'])('negatif %j', (name) => {
+  it.each(['Image / Kamar', 'Teks', 'Rectangle besar', 'Kartu / Harga', 'Icon / lucide / check'])('negative %j', (name) => {
     expect(only(runAll(clean([rect(name, [0, 0, 100, 20], paint())])), 'LC-13')).toEqual([]);
   });
-  it('board bernama default juga dilaporkan', () => {
+  it('a board with a default name is also reported', () => {
     expect(only(runAll(clean([], { name: 'Board 1' })), 'LC-13').map((f) => f.nodeName)).toEqual(['Board 1']);
   });
-  it('maks 3 info per board; ketiga "(+n serupa)"', () => {
+  it('max 3 info per board; third one "(+n similar)"', () => {
     const f = only(runAll(clean(Array.from({ length: 5 }, (_, i) => rect(`Rectangle ${i}`, [0, i * 30, 100, 20], paint())))), 'LC-13');
     expect(f).toHaveLength(3);
-    expect(f[2]!.detail.endsWith('(+2 serupa)')).toBe(true);
-    expect(f[0]!.detail.endsWith('serupa)')).toBe(false);
+    expect(f[2]!.detail.endsWith('(+2 similar)')).toBe(true);
+    expect(f[0]!.detail.endsWith('similar)')).toBe(false);
   });
 });
 
-describe('LC-14 absolut di dalam flex', () => {
+describe('LC-14 absolute inside flex', () => {
   const abs = { position: 'absolute' };
-  it('positif: anak absolut di frame row/column dan di board', () => {
+  it('positive: absolute child in a row/column frame and in a board', () => {
     const kids = [
       frame('Baris', [0, 0, 390, 40], [rect('Titik', [10, 10, 8, 8], { ...paint('#F00000'), ...abs })], { layout: 'row' }),
       frame('Kolom', [0, 40, 390, 200], [rect('Lencana', [10, 50, 20, 20], { ...paint('#F00000'), ...abs })]),
@@ -1842,10 +1842,10 @@ describe('LC-14 absolut di dalam flex', () => {
     const f = only(runAll(clean(kids)), 'LC-14');
     expect(f.map((x) => x.nodeName)).toEqual(['Titik', 'Lencana', 'Bar bawah']);
     expect(f.every((x) => x.level === 'warning')).toBe(true);
-    expect(f[0]!.detail).toContain('layout row Baris');
+    expect(f[0]!.detail).toContain('row layout Baris');
     expect(f[2]!.detail).toContain('board');
   });
-  it('negatif: Overlay /, Crop /, Status bar, Home indicator, induk layout none, leluhur Overlay/Crop', () => {
+  it('negative: Overlay /, Crop /, Status bar, Home indicator, layout none parent, Overlay/Crop ancestor', () => {
     const kids = [
       frame('Overlay / Tab bar', [0, 780, 390, 64], [rect('Isi', [0, 780, 10, 10], { ...paint(), ...abs })], { ...abs, ...paint() }),
       frame('Crop / Efek', [0, 0, 390, 300], [rect('Blob', [0, 0, 200, 200], { ...paint('#FF0000'), ...abs })], { ...abs, clip: true }),
@@ -1857,43 +1857,43 @@ describe('LC-14 absolut di dalam flex', () => {
   });
 });
 
-describe('LC-15 > 1 pustaka ikon UI', () => {
-  it('lucide + pustaka lain (fixture cast) → 1 warning di board', () => {
+describe('LC-15 > 1 UI icon library', () => {
+  it('lucide + another library (cast fixture) → 1 warning on the board', () => {
     const f = only(runAll(clean([icon('lucide', [0, 0, 24, 24]), icon('lucide', [30, 0, 24, 24]), icon('phosphor', [60, 0, 24, 24])])), 'LC-15');
     expect(f).toHaveLength(1);
-    expect(f[0]).toMatchObject({ level: 'warning', nodeName: 'Home', detail: '2 pustaka ikon UI: lucide 2, phosphor 1' });
+    expect(f[0]).toMatchObject({ level: 'warning', nodeName: 'Home', detail: '2 UI icon libraries: lucide 2, phosphor 1' });
   });
-  it('lucide + simple-icons (logo) → tidak', () => {
+  it('lucide + simple-icons (logo) → none', () => {
     expect(only(runAll(clean([icon('lucide', [0, 0, 24, 24]), icon('simple-icons', [30, 0, 24, 24])])), 'LC-15')).toEqual([]);
   });
 });
 
-describe('LC-16 ikon digambar manual (error bukan gerbang)', () => {
-  it('path 24×24 bernama "Centang" → error, summary gate tidak bertambah', () => {
+describe('LC-16 icon drawn by hand (error, not a gate)', () => {
+  it('24×24 path named "Centang" → error, summary gate does not grow', () => {
     const f = runAll(clean([path('Centang', [0, 0, 24, 24])]));
     const lc16 = only(f, 'LC-16');
     expect(lc16).toHaveLength(1);
     expect(lc16[0]).toMatchObject({ level: 'error', nodeName: 'Centang' });
-    expect(lc16[0]!.detail).toBe('path 24×24 "Centang" digambar manual');
+    expect(lc16[0]!.detail).toBe('path 24×24 "Centang" drawn by hand');
     const s = summarizeFindings(f);
     expect(s.error).toBe(1);
     expect(s.gate).toBe(0);
   });
-  it('batas 32 × 32 (+0,5); tanpa ukuran terukur → width/height angka, lalu viewBox', () => {
+  it('32 × 32 limit (+0.5); without measured size → numeric width/height, then viewBox', () => {
     expect(only(runAll(clean([path('Ikon kecil', [0, 0, 32.4, 32])])), 'LC-16')).toHaveLength(1);
     expect(only(runAll(clean([path('Ikon besar', [0, 0, 33, 24])])), 'LC-16')).toEqual([]);
     const unmeasured = (extra: Loose) => {
       const { _r, ...p } = path('Tanpa ukur', [0, 0, 0, 0], extra);
       return only(runAll(clean([p])), 'LC-16').map((f) => f.detail);
     };
-    // Fallback 1: width/height angka (menang atas viewBox).
-    expect(unmeasured({ width: 20, height: 20, viewBox: [0, 0, 100, 100] })).toEqual(['path 20×20 "Tanpa ukur" digambar manual']);
+    // Fallback 1: numeric width/height (wins over viewBox).
+    expect(unmeasured({ width: 20, height: 20, viewBox: [0, 0, 100, 100] })).toEqual(['path 20×20 "Tanpa ukur" drawn by hand']);
     expect(unmeasured({ width: 48, height: 48, viewBox: [0, 0, 24, 24] })).toEqual([]);
-    // Fallback 2: viewBox bila width/height bukan angka.
-    expect(unmeasured({ width: 'hug', viewBox: [0, 0, 24, 24] })).toEqual(['path 24×24 "Tanpa ukur" digambar manual']);
+    // Fallback 2: viewBox when width/height are not numbers.
+    expect(unmeasured({ width: 'hug', viewBox: [0, 0, 24, 24] })).toEqual(['path 24×24 "Tanpa ukur" drawn by hand']);
     expect(unmeasured({ viewBox: [0, 0, 64, 64] })).toEqual([]);
   });
-  it('negatif: path tersembunyi (opacity 0, atau di luar clip/board sama sekali)', () => {
+  it('negative: hidden path (opacity 0, or completely outside the clip/board)', () => {
     const kids = [
       path('Centang 0', [0, 0, 24, 24], { opacity: 0 }),
       path('Di luar board', [500, 0, 24, 24], { position: 'absolute' }),
@@ -1901,21 +1901,21 @@ describe('LC-16 ikon digambar manual (error bukan gerbang)', () => {
     ];
     expect(only(runAll(clean(kids)), 'LC-16')).toEqual([]);
   });
-  it('negatif: Chart /, Shape /, path 88×32', () => {
+  it('negative: Chart /, Shape /, 88×32 path', () => {
     const kids = [path('Chart / Garis', [0, 0, 24, 24]), path('Shape / Gelombang', [0, 30, 24, 24]), path('Sparkline', [0, 60, 88, 32])];
     expect(only(runAll(clean(kids)), 'LC-16')).toEqual([]);
   });
 });
 
-describe('LC-21 struktural', () => {
+describe('LC-21 structural', () => {
   const lc21 = (f: Finding[], prefix: string) => only(f, 'LC-21').filter((x) => x.detail.startsWith(prefix));
-  it('radius: 4 nilai terlihat di luar 0 dan full → 1 warning di board', () => {
+  it('radius: 4 visible values besides 0 and full → 1 warning on the board', () => {
     const kids = [4, 8, 12, 20].map((r, i) => rect(`Kartu ${i}`, [0, i * 100, 200, 80], { ...paint('#EEEEEE'), radius: r }));
     const f = lc21(runAll(clean(kids)), 'radius:');
     expect(f).toHaveLength(1);
-    expect(f[0]).toMatchObject({ level: 'warning', nodeName: 'Home', detail: 'radius: 4 nilai (4, 8, 12, 20)' });
+    expect(f[0]).toMatchObject({ level: 'warning', nodeName: 'Home', detail: 'radius: 4 values (4, 8, 12, 20)' });
   });
-  it('radius: 3 nilai + pill/lingkaran, tuple dipecah, node tak bercat → tidak', () => {
+  it('radius: 3 values + pill/circle, split tuples, unpainted nodes → none', () => {
     const kids = [
       rect('Kartu', [0, 0, 200, 80], { ...paint('#EEEEEE'), radius: [8, 8, 0, 0] }),
       rect('Panel', [0, 100, 200, 80], { ...paint('#EEEEEE'), radius: 12 }),
@@ -1926,19 +1926,19 @@ describe('LC-21 struktural', () => {
     ];
     expect(lc21(runAll(clean(kids)), 'radius:')).toEqual([]);
   });
-  it('spacer kosong: frame tanpa anak dan tanpa cat, atau rect tanpa cat, anak flow → warning', () => {
+  it('empty spacer: frame without children and paint, or rect without paint, flow child → warning', () => {
     const kids = [
       text('Atas', [0, 0, 100, 20]),
       frame('Jarak', [0, 20, 390, 24], []),
       rect('Jarak 2', [0, 44, 390, 16], { fills: [{ type: 'solid', color: '#FFFFFF00' }] }),
       text('Bawah', [0, 60, 100, 20]),
-      // Frame kosong 0×0 tidak memakan ruang: bukan spacer.
+      // An empty 0×0 frame takes no space: not a spacer.
       frame('Isi', [0, 80, 0, 0], [], { layout: 'row' }),
     ];
-    const f = lc21(runAll(clean(kids)), 'spacer kosong:');
+    const f = lc21(runAll(clean(kids)), 'empty spacer:');
     expect(f.map((x) => x.nodeName)).toEqual(['Jarak', 'Jarak 2']);
   });
-  it('spacer kosong: Image /, absolut, frame ber-fill/stroke/bayangan → tidak', () => {
+  it('empty spacer: Image /, absolute, frame with fill/stroke/shadow → none', () => {
     const kids = [
       frame('Image / Kamar', [0, 0, 390, 200], []),
       frame('Hiasan', [0, 200, 390, 24], [], { position: 'absolute' }),
@@ -1946,47 +1946,47 @@ describe('LC-21 struktural', () => {
       frame('Bingkai', [0, 230, 390, 40], [], { stroke: { color: '#E5E7EB', width: 1, align: 'inside' } }),
       frame('Bayang', [0, 280, 390, 40], [], { shadows: [{ x: 0, y: 2, blur: 8, color: '#0000001A' }] }),
     ];
-    expect(lc21(runAll(clean(kids)), 'spacer kosong:')).toEqual([]);
+    expect(lc21(runAll(clean(kids)), 'empty spacer:')).toEqual([]);
   });
-  it('padding ganda: board mobile, frame tak bercat selebar isi induk berpadding di dalam leluhur berpadding → warning', () => {
+  it('double padding: mobile board, unpainted frame as wide as the padded parent content under a padded ancestor → warning', () => {
     const inner = frame('Daftar', [20, 0, 350, 100], [text('Butir', [40, 0, 100, 20])], { padding: [0, 20] });
     const kids = [frame('Layar', [0, 0, 390, 844], [inner], { padding: 20, ...paint('#F8F8F8') })];
-    const f = lc21(runAll(clean(kids)), 'padding ganda:');
+    const f = lc21(runAll(clean(kids)), 'doubled padding:');
     expect(f).toHaveLength(1);
     expect(f[0]!.nodeName).toBe('Daftar');
-    expect(f[0]!.detail).toContain('padding kiri 20 di dalam padding kiri 20 Layar');
+    expect(f[0]!.detail).toContain('left padding 20 inside left padding 20 of Layar');
   });
-  it('padding ganda: leluhur di atas wadah bercat tidak dihitung; board app/landing, kartu bercat, komponen → tidak', () => {
+  it('double padding: ancestors above a painted wrapper do not count; app/landing board, painted card, component → none', () => {
     const card = (name: string, extra: Loose) => frame(name, [20, 0, 350, 100], [text('Isi', [40, 0, 100, 20])], { padding: 16, ...extra });
     const screen = (kid: Loose) => [frame('Layar', [0, 0, 390, 844], [kid], { padding: 20 })];
-    // Kartu bercat dan komponen: bukan padding ganda.
-    expect(lc21(runAll(clean(screen(card('Kartu', paint('#FFFFFF'))))), 'padding ganda:')).toEqual([]);
-    expect(lc21(runAll(clean(screen(card('Button / Utama', {})))), 'padding ganda:')).toEqual([]);
-    // Board app/landing.
-    expect(lc21(runAll(clean(screen(card('Daftar', {})), { screen: 'app', width: 1440, height: 900 })), 'padding ganda:')).toEqual([]);
-    // Frame selebar isi kartu bercat (padding 0) di layar berpadding: leluhur bercat pertama = kartu (tanpa padding sisi) → berhenti.
+    // Painted card and component: not double padding.
+    expect(lc21(runAll(clean(screen(card('Kartu', paint('#FFFFFF'))))), 'doubled padding:')).toEqual([]);
+    expect(lc21(runAll(clean(screen(card('Button / Utama', {})))), 'doubled padding:')).toEqual([]);
+    // App/landing board.
+    expect(lc21(runAll(clean(screen(card('Daftar', {})), { screen: 'app', width: 1440, height: 900 })), 'doubled padding:')).toEqual([]);
+    // A frame as wide as a painted card content (padding 0) in a padded screen: first painted ancestor = the card (no side padding) → stop.
     const inner = frame('Baris', [20, 0, 350, 40], [text('Isi', [36, 0, 50, 20])], { padding: [0, 16] });
     const painted = frame('Kartu', [20, 0, 350, 100], [inner], paint('#FFFFFF'));
-    expect(lc21(runAll(clean(screen(painted))), 'padding ganda:')).toEqual([]);
-    // Frame lebih sempit dari isi induk → bukan selebar isi.
-    expect(lc21(runAll(clean(screen(frame('Sempit', [20, 0, 200, 100], [text('Isi', [40, 0, 50, 20])], { padding: 16 })))), 'padding ganda:')).toEqual([]);
+    expect(lc21(runAll(clean(screen(painted))), 'doubled padding:')).toEqual([]);
+    // A frame narrower than the parent content → not full width.
+    expect(lc21(runAll(clean(screen(frame('Sempit', [20, 0, 200, 100], [text('Isi', [40, 0, 50, 20])], { padding: 16 })))), 'doubled padding:')).toEqual([]);
   });
-  it('teks di baris tabel: ≥ 3 baris row sejajar dengan teks langsung → warning per baris', () => {
+  it('text in table rows: ≥ 3 aligned row rows with direct text → warning per row', () => {
     const row = (y: number) =>
       frame('Baris', [0, y, 390, 44], [text('Nama', [0, y, 120, 20]), text('Status', [130, y, 100, 20]), text('Rp 10.000', [240, y, 100, 20])], { layout: 'row' });
-    const f = lc21(runAll(clean([frame('Tabel', [0, 0, 390, 200], [row(0), row(44), row(88), row(132)])])), 'teks di baris tabel:');
+    const f = lc21(runAll(clean([frame('Tabel', [0, 0, 390, 200], [row(0), row(44), row(88), row(132)])])), 'text in table row:');
     expect(f).toHaveLength(3);
-    expect(f[2]!.detail.endsWith('(+1 serupa)')).toBe(true);
-    expect(f[0]!.detail).toContain('3 teks langsung di baris (4 baris sejajar di Tabel)');
+    expect(f[2]!.detail.endsWith('(+1 similar)')).toBe(true);
+    expect(f[0]!.detail).toContain('3 texts directly in the row (4 aligned rows in Tabel)');
   });
-  it('teks di baris tabel: daftar ikon+teks+kontrol, sel ber-frame, kolom tidak sejajar, < 3 baris → tidak', () => {
+  it('text in table rows: icon+text+control list, framed cells, unaligned columns, < 3 rows → none', () => {
     const list = (y: number) =>
       frame('Butir', [0, y, 390, 44], [icon('lucide', [0, y, 24, 24]), text('Notifikasi', [32, y, 200, 20]), rect('Toggle', [340, y, 44, 24], paint('#00AA00'))], { layout: 'row' });
     const cells = (y: number) =>
       frame('Baris', [0, y, 390, 44], ['Nama', 'Status', 'Harga'].map((t, i) => frame(`Sel / ${t}`, [i * 130, y, 120, 44], [text(t, [i * 130, y, 100, 20])])), { layout: 'row' });
     const ragged = (y: number, dx: number) =>
       frame('Baris', [0, y, 390, 44], [text('Nama', [0, y, 120, 20]), text('Status', [130 + dx, y, 100, 20]), text('Harga', [240, y, 100, 20])], { layout: 'row' });
-    // Daftar antrean: nomor (1 teks lepas) + avatar berinisial + tumpukan teks + status → bukan tabel.
+    // Queue list: number (1 loose text) + initials avatar + text stack + status → not a table.
     const queue = (y: number) =>
       frame('Antrean', [0, y, 390, 56], [
         text('02', [0, y, 20, 20]),
@@ -1994,108 +1994,108 @@ describe('LC-21 struktural', () => {
         frame('Teks', [76, y, 200, 40], [text('Fajar', [76, y, 100, 20]), text('11.30', [76, y + 20, 100, 20])]),
         frame('Status', [290, y, 100, 40], [text('Menunggu', [290, y, 80, 20])]),
       ], { layout: 'row' });
-    const check = (kids: Loose[]) => lc21(runAll(clean([frame('Daftar', [0, 0, 390, 400], kids)])), 'teks di baris tabel:');
+    const check = (kids: Loose[]) => lc21(runAll(clean([frame('Daftar', [0, 0, 390, 400], kids)])), 'text in table row:');
     expect(check([queue(0), queue(56), queue(112)])).toEqual([]);
     expect(check([list(0), list(44), list(88)])).toEqual([]);
     expect(check([cells(0), cells(44), cells(88)])).toEqual([]);
     expect(check([ragged(0, 0), ragged(44, 6), ragged(88, 12)])).toEqual([]);
     expect(check([ragged(0, 0), ragged(44, 0)])).toEqual([]);
   });
-  it('bidang efek: dua bidang terpisah (mesh + blob blur) → 1 warning di board', () => {
+  it('effect areas: two separate areas (mesh + blur blob) → 1 warning on the board', () => {
     const mesh = { fills: [{ type: 'mesh', columns: 2, rows: 2, colors: ['#FF0000', '#00FF00', '#0000FF', '#FFFF00'] }] };
     const kids = [rect('Hero mesh', [0, 0, 390, 300], mesh), rect('Blob', [100, 500, 200, 200], { ...paint('#7C3AED'), blur: 60 })];
-    const f = lc21(runAll(clean(kids)), 'bidang efek:');
+    const f = lc21(runAll(clean(kids)), 'effect areas:');
     expect(f).toHaveLength(1);
-    expect(f[0]).toMatchObject({ nodeName: 'Home', detail: 'bidang efek: 2 bidang terpisah ("Hero mesh", "Blob")' });
-    // Label bidang = node efek terluas: blob kecil yang beririsan dengan mesh tidak menggantikan nama mesh.
+    expect(f[0]).toMatchObject({ nodeName: 'Home', detail: 'effect areas: 2 separate areas ("Hero mesh", "Blob")' });
+    // Area label = the largest effect node: a small blob intersecting the mesh does not replace the mesh name.
     const withSmall = [rect('Titik blur', [0, 0, 60, 60], { ...paint('#22C55E'), blur: 30 }), ...kids];
-    expect(lc21(runAll(clean(withSmall)), 'bidang efek:')[0]!.detail).toBe('bidang efek: 2 bidang terpisah ("Hero mesh", "Blob")');
+    expect(lc21(runAll(clean(withSmall)), 'effect areas:')[0]!.detail).toBe('effect areas: 2 separate areas ("Hero mesh", "Blob")');
   });
-  it('bidang efek: gradien multi-hue luas = efek; satu bidang bertumpuk/bersarang, gradien satu hue/scrim, ring kecil → tidak', () => {
+  it('effect areas: a large multi-hue gradient = effect; one stacked/nested area, single-hue/scrim gradient, small ring → none', () => {
     const conic = { fills: [{ type: 'conic', stops: [{ offset: 0, color: '#FF0000' }, { offset: 1, color: '#0000FF' }] }] };
     const oneHue = { fills: [{ type: 'linear', angle: 90, stops: [{ offset: 0, color: '#2563EB' }, { offset: 1, color: '#1E40AF' }] }] };
     const scrim = { fills: [{ type: 'linear', angle: 180, stops: [{ offset: 0, color: '#00000000' }, { offset: 1, color: '#000000CC' }] }] };
     const mesh = { fills: [{ type: 'mesh', columns: 2, rows: 2, colors: ['#FF0000', '#00FF00', '#0000FF', '#FFFF00'] }] };
-    // Bidang efek bersarang + blob yang beririsan = satu bidang; gradien satu hue dan scrim di tempat lain bukan efek.
+    // A nested effect area + intersecting blob = one area; a single-hue gradient and a scrim elsewhere are not effects.
     const field = frame('Crop / Efek', [0, 0, 390, 300], [rect('Mesh', [0, 0, 390, 300], mesh), rect('Blob', [200, 100, 150, 150], { ...paint('#F97316'), blur: 40, position: 'absolute' })], { clip: true, layout: 'none' });
     const kids = [field, rect('Kartu biru', [0, 320, 390, 300], oneHue), rect('Scrim', [0, 640, 390, 200], scrim), rect('Ring', [10, 700, 40, 40], conic)];
-    expect(lc21(runAll(clean(kids)), 'bidang efek:')).toEqual([]);
-    // Dua blob blur tak beririsan di sudut berlawanan satu `Crop /` atau satu frame clip = satu bidang.
+    expect(lc21(runAll(clean(kids)), 'effect areas:')).toEqual([]);
+    // Two non-intersecting blur blobs in opposite corners of one `Crop /` or one clip frame = one area.
     const blob = (name: string, r: R) => rect(name, r, { ...paint('#F97316'), blur: 40, position: 'absolute' });
     for (const wrap of [{ name: 'Crop / Efek', extra: { clip: true } }, { name: 'Hero', extra: { clip: true } }]) {
       const box = frame(wrap.name, [0, 0, 390, 400], [blob('Blob kiri atas', [0, 0, 100, 100]), blob('Blob kanan bawah', [290, 300, 100, 100])], { layout: 'none', ...wrap.extra });
-      expect(lc21(runAll(clean([box])), 'bidang efek:'), wrap.name).toEqual([]);
+      expect(lc21(runAll(clean([box])), 'effect areas:'), wrap.name).toEqual([]);
     }
-    // Conic multi-hue luas (≥ 20% layar) di luar bidang pertama → bidang kedua.
-    expect(lc21(runAll(clean([field, rect('Latar conic', [0, 400, 390, 300], conic)])), 'bidang efek:')).toHaveLength(1);
+    // A large multi-hue conic (≥ 20% of the screen) outside the first area → second area.
+    expect(lc21(runAll(clean([field, rect('Latar conic', [0, 400, 390, 300], conic)])), 'effect areas:')).toHaveLength(1);
   });
 });
 
-describe('LC-22 jumlah node berkonvensi (info)', () => {
-  it('board dengan Crop/Overlay/Scroll/Ekstra → satu info', () => {
+describe('LC-22 convention node count (info)', () => {
+  it('board with Crop/Overlay/Scroll/Ekstra → one info', () => {
     const kids = [
       frame('Scroll / Isi', [0, 0, 390, 700], [frame('Crop / Efek', [0, 0, 390, 200], [], paint('#EEEEEE')), frame('Ekstra / Testimoni', [0, 200, 390, 200], [text('Isi', [0, 200, 50, 20])])]),
       frame('Overlay / Tab bar', [0, 780, 390, 64], [], { position: 'absolute', ...paint() }),
     ];
     const f = only(runAll(clean(kids)), 'LC-22');
     expect(f).toEqual([
-      { level: 'info', rule: 'LC-22', nodeId: expect.any(String), nodeName: 'Home', detail: 'Crop 1, Overlay 1, Scroll 1, Ekstra 1', expected: 'sebut di artefak konvensi: (batas Crop ≤ 2, Ekstra ≤ 1 per board)' },
+      { level: 'info', rule: 'LC-22', nodeId: expect.any(String), nodeName: 'Home', detail: 'Crop 1, Overlay 1, Scroll 1, Ekstra 1', expected: 'mention in the artifact conventions: (limits Crop ≤ 2, Ekstra ≤ 1 per board)' },
     ]);
   });
   it('`Extra /` counts like the older `Ekstra /`', () => {
     const kids = ['Extra / Logos', 'Ekstra / Testimoni'].map((n, i) => frame(n, [0, i * 200, 390, 200], [text('Isi', [0, i * 200, 50, 20])]));
     expect(only(runAll(clean(kids)), 'LC-22')[0]!.detail).toBe('Crop 0, Overlay 0, Scroll 0, Ekstra 2');
   });
-  it('board tanpa node konvensi → tidak ada temuan', () => {
+  it('board without convention nodes → no finding', () => {
     expect(only(runAll(clean([text('Halo', [0, 0, 100, 20])])), 'LC-22')).toEqual([]);
   });
-  it('urutan level: error → warning → info', () => {
+  it('level order: error → warning → info', () => {
     const f = runAll(clean([rect('Rectangle', [0, 0, 100, 20], { position: 'absolute', ...paint() }), path('Centang', [0, 40, 24, 24]), frame('Overlay / X', [0, 800, 390, 44], [], { position: 'absolute', ...paint() })]));
     const levels = f.map((x) => x.level);
     expect(levels).toEqual([...levels].sort((a, b) => ['error', 'warning', 'info'].indexOf(a) - ['error', 'warning', 'info'].indexOf(b)));
-    // Dalam level: urutan dokumen (board LC-22 sebelum node LC-13).
+    // Within a level: document order (board LC-22 before node LC-13).
     expect(rules(f)).toEqual(['LC-16', 'LC-14', 'LC-22', 'LC-13']);
   });
 });
 
 // ===========================================================================
-// Tipografi dan spacing G1 (story 5): LC-03, LC-06, LC-07, LC-08, LC-09, LC-10 (warning, tanpa gerbang).
+// G1 typography and spacing (story 5): LC-03, LC-06, LC-07, LC-08, LC-09, LC-10 (warning, no gate).
 // ===========================================================================
 
 const landing = (children: Loose[]): BoardSpec => ({ children, screen: 'landing', width: 1440, height: 900 });
 const app = (children: Loose[]): BoardSpec => ({ children, screen: 'app', width: 1440, height: 900 });
 const PARA = 'Kami membantu warung mencatat stok dan penjualan harian dengan mudah';
 
-describe('LC-03 teks tetap berisiko meluber', () => {
-  it("positif: wrap:'fixed' terukur 2 baris → warning", () => {
+describe('LC-03 fixed text at risk of overflowing', () => {
+  it("positive: wrap:'fixed' measured at 2 lines → warning", () => {
     const f = only(runAll(clean([text('Kopi susu gula aren', [0, 0, 100, 40], { name: 'Judul', wrap: 'fixed', _lines: 2, _lh: 20 })])), 'LC-03');
     expect(f).toHaveLength(1);
-    expect(f[0]).toMatchObject({ level: 'warning', nodeName: 'Judul', expected: `wrap:'wrap' dengan lebar fill/angka, atau beri ruang` });
-    expect(f[0]!.detail.startsWith('wrap fixed: 2 baris')).toBe(true);
+    expect(f[0]).toMatchObject({ level: 'warning', nodeName: 'Judul', expected: `wrap:'wrap' with a fill/numeric width, or give room` });
+    expect(f[0]!.detail.startsWith('wrap fixed: 2 lines')).toBe(true);
     expect(summarizeFindings(f).gate).toBe(0);
   });
-  it('positif: ink melewati kotak > 1px (kiri/kanan); baris × line-height melewati tinggi kotak', () => {
+  it('positive: ink passes the box > 1px (left/right); lines × line-height passes the box height', () => {
     const wide = only(runAll(clean([text('Meta pesanan', [0, 0, 100, 20], { _ink: [0, 2, 104, 16] })])), 'LC-03');
     expect(wide).toHaveLength(1);
-    expect(wide[0]!.detail).toContain('melewati kotaknya 4px');
+    expect(wide[0]!.detail).toContain('passes its box by 4px');
     const left = only(runAll(clean([text('Nama', [10, 0, 100, 20], { _ink: [7, 2, 50, 16] })])), 'LC-03');
     expect(left).toHaveLength(1);
     const tall = only(runAll(clean([text('Isi panjang', [0, 0, 200, 40], { wrap: 'wrap', _lines: 3, _lh: 20 })])), 'LC-03');
     expect(tall).toHaveLength(1);
-    expect(tall[0]!.detail.startsWith('3 baris × 20 > tinggi kotak 40')).toBe(true);
+    expect(tall[0]!.detail.startsWith('3 lines × 20 > box height 40')).toBe(true);
   });
-  it('satu temuan per teks (fixed didahulukan)', () => {
+  it('one finding per text (fixed comes first)', () => {
     const f = only(runAll(clean([text('Kopi susu', [0, 0, 100, 20], { wrap: 'fixed', _lines: 2, _lh: 20, _ink: [0, 0, 110, 40] })])), 'LC-03');
     expect(f).toHaveLength(1);
     expect(f[0]!.detail.startsWith('wrap fixed')).toBe(true);
   });
-  it('teks yang sudah error LC-02b (ink meluap dari induk) tidak diberi LC-03 lagi', () => {
+  it('text already an LC-02b error (ink overflowing its parent) does not get LC-03 too', () => {
     const t = text('Meta pesanan panjang', [0, 0, 100, 20], { _ink: [0, 2, 130, 16] });
     const all = runAll(clean([frame('Kartu', [0, 0, 100, 20], [t], { layout: 'row', ...paint() })]));
     expect(only(all, 'LC-02b').map((f) => f.nodeId)).toEqual([t.id]);
     expect(only(all, 'LC-03')).toEqual([]);
   });
-  it('negatif: fixed 1 baris; ink lebih 1px; teks kosong; teks tak terlihat', () => {
+  it('negative: fixed 1 line; ink 1px over; empty text; invisible text', () => {
     const kids = [
       text('Satu baris', [0, 0, 100, 20], { wrap: 'fixed', _lines: 1, _lh: 20 }),
       text('Pas', [0, 30, 100, 20], { _ink: [0, 32, 101, 16] }),
@@ -2106,23 +2106,23 @@ describe('LC-03 teks tetap berisiko meluber', () => {
   });
 });
 
-describe('LC-06 paragraf di bawah minimum', () => {
-  it('positif: landing/mobile 14px paragraf di luar kartu; kartu ber-cat 12px; app 12px', () => {
+describe('LC-06 paragraph below minimum', () => {
+  it('positive: landing/mobile 14px paragraph outside a card; painted card 12px; app 12px', () => {
     for (const spec of [landing([text(PARA, [0, 0, 300, 40], { _lines: 2 })]), clean([text(PARA, [0, 0, 300, 40], { _lines: 2 })])]) {
       const f = only(runAll(spec), 'LC-06');
       expect(f).toHaveLength(1);
-      expect(f[0]!.detail.startsWith('paragraf 14px 2 baris')).toBe(true);
+      expect(f[0]!.detail.startsWith('14px paragraph, 2 lines')).toBe(true);
       expect(f[0]!.expected).toBe('≥ 16px (body)');
     }
     const card = frame('Kartu / Fitur', [0, 0, 340, 120], [text(PARA, [24, 24, 280, 32], { size: 12, _lines: 2 })], { padding: 24, ...paint() });
     const inCard = only(runAll(landing([card])), 'LC-06');
     expect(inCard).toHaveLength(1);
-    expect(inCard[0]!.expected).toBe('≥ 14px (body-sm di kartu)');
+    expect(inCard[0]!.expected).toBe('≥ 14px (body-sm in a card)');
     const ap = only(runAll(app([text(PARA, [0, 0, 300, 32], { size: 12, _lines: 2 })])), 'LC-06');
     expect(ap).toHaveLength(1);
     expect(ap[0]!.expected).toBe('≥ 14px (body-sm)');
   });
-  it('negatif: app 14px; landing 14px di kartu ber-cat; judul 600; < 6 kata; 1 baris; di dalam komponen', () => {
+  it('negative: app 14px; landing 14px in a painted card; 600 title; < 6 words; 1 line; inside a component', () => {
     expect(only(runAll(app([text(PARA, [0, 0, 300, 40], { _lines: 2 })])), 'LC-06')).toEqual([]);
     const card = frame('Kartu', [0, 0, 340, 120], [text(PARA, [24, 24, 280, 40], { _lines: 2 })], { padding: 24, ...paint() });
     expect(only(runAll(landing([card])), 'LC-06')).toEqual([]);
@@ -2137,8 +2137,8 @@ describe('LC-06 paragraf di bawah minimum', () => {
   });
 });
 
-describe('LC-07 spacing di luar himpunan', () => {
-  it('positif: gap 10 + padding [0,10] → satu warning per frame berisi daftar nilai; padding 112; Chip / height 28; IconButton / width 36', () => {
+describe('LC-07 spacing outside the set', () => {
+  it('positive: gap 10 + padding [0,10] → one warning per frame listing the values; padding 112; Chip / height 28; IconButton / width 36', () => {
     const kids = [
       frame('Daftar', [0, 0, 390, 100], [], { gap: 10, padding: [0, 10] }),
       frame('Seksi', [0, 100, 390, 300], [], { padding: [112, 20] }),
@@ -2154,13 +2154,13 @@ describe('LC-07 spacing di luar himpunan', () => {
     const ib = only(runAll(clean([frame('IconButton / Tutup', [0, 0, 36, 44], [], { width: 36, height: 44 })])), 'LC-07');
     expect(ib.map((x) => x.detail)).toEqual(['width 36']);
   });
-  it('cap: 5 frame → 3 temuan, ketiga "(+2 serupa)"', () => {
+  it('cap: 5 frames → 3 findings, third one "(+2 similar)"', () => {
     const kids = Array.from({ length: 5 }, (_, i) => frame(`Baris ${i}`, [0, i * 50, 390, 40], [], { gap: 10 }));
     const f = only(runAll(clean(kids)), 'LC-07');
     expect(f).toHaveLength(3);
-    expect(f[2]!.detail).toBe('gap 10 (+2 serupa)');
+    expect(f[2]!.detail).toBe('gap 10 (+2 similar)');
   });
-  it('negatif: nilai token, gap negatif, padding bawah 34, Status bar/Home indicator + keturunan, komponen 44/56, lebar Button bebas, frame non-komponen', () => {
+  it('negative: token values, negative gap, bottom padding 34, Status bar/Home indicator + descendants, 44/56 components, free Button width, non-component frame', () => {
     const kids = [
       ...[0, 2, 4, 6, 8, 12, 16, 20, 24, 32, 40, 48, 64, 80, 96, 128].map((v, i) => frame(`F${i}`, [0, i * 10, 390, 10], [], { gap: v, padding: v })),
       frame('Tumpuk', [0, 200, 390, 40], [], { gap: -8, layout: 'row' }),
@@ -2175,12 +2175,12 @@ describe('LC-07 spacing di luar himpunan', () => {
   });
 });
 
-describe('LC-08 ukuran dan triple tipe', () => {
-  it('positif: ukuran di luar skala (13px, KPI / Nilai 56)', () => {
+describe('LC-08 type size and triple', () => {
+  it('positive: size off the scale (13px, KPI / Nilai 56)', () => {
     const f = only(runAll(clean([text('09.30', [0, 0, 60, 20], { name: 'Jam', size: 13, lineHeight: 20 }), text('1.204', [0, 40, 200, 68], { name: 'KPI / Nilai', size: 56, lineHeight: 67.2 })])), 'LC-08');
     expect(f.map((x) => [x.nodeName, x.detail])).toEqual([
-      ['Jam', '13/20 di luar skala'],
-      ['KPI / Nilai', '56/67.2 di luar skala'],
+      ['Jam', '13/20 outside the scale'],
+      ['KPI / Nilai', '56/67.2 outside the scale'],
     ]);
   });
   it('`KPI / Value` gets the same sizes as the older `KPI / Nilai`', () => {
@@ -2189,14 +2189,14 @@ describe('LC-08 ukuran dan triple tipe', () => {
     expect(kpi('KPI / Value', 28, 33.6)).toEqual([]);
     expect(kpi('Value', 28, 33.6)).toHaveLength(1);
   });
-  it('positif: triple tak cocok 16/20; 32 tanpa lineHeight (terukur 39); KPI / Nilai 28/32', () => {
+  it('positive: mismatched triple 16/20; 32 without lineHeight (measured 39); KPI / Nilai 28/32', () => {
     const f = only(runAll(clean([text('Isi', [0, 0, 100, 20], { size: 16, lineHeight: 20 }), text('Judul', [0, 40, 200, 39], { size: 32, _lh: 39, _lines: 1 })])), 'LC-08');
     expect(f.map((x) => x.detail)).toEqual(['16/20 (token 16/24)', '32/39 (token 32/40)']);
     const kpi = only(runAll(clean([text('486', [0, 0, 100, 32], { name: 'KPI / Nilai', size: 28, lineHeight: 32 })])), 'LC-08');
-    expect(kpi.map((x) => x.detail)).toEqual(['28/32 (KPI 28/33.6 atau 28/36)']);
+    expect(kpi.map((x) => x.detail)).toEqual(['28/32 (KPI 28/33.6 or 28/36)']);
     expect(f[0]!.level).toBe('warning');
   });
-  it('negatif: 16/24, 20/28, 22/28, 12/16 ±0,5; KPI / Nilai 32/38,4 dan 28/36 (triple skala); Display / 72/80; tanpa ukur; < 12px (LC-05)', () => {
+  it('negative: 16/24, 20/28, 22/28, 12/16 ±0.5; KPI / Nilai 32/38.4 and 28/36 (scale triple); Display / 72/80; no measure; < 12px (LC-05)', () => {
     const kids = [
       text('A', [0, 0, 100, 24], { size: 16, lineHeight: 24 }),
       text('B', [0, 30, 100, 28], { size: 20, lineHeight: 28 }),
@@ -2210,19 +2210,19 @@ describe('LC-08 ukuran dan triple tipe', () => {
     ];
     const f = runAll(clean(kids));
     expect(only(f, 'LC-08')).toEqual([]);
-    // < 12px: hanya error LC-05, tidak dilaporkan ganda sebagai LC-08.
+    // < 12px: only the LC-05 error, not reported again as LC-08.
     expect(only(f, 'LC-05').map((x) => x.nodeName)).toEqual(['Kecil']);
   });
 });
 
-describe('LC-09 keluarga font', () => {
-  it('3 keluarga non-mono (kosong = Inter) → satu warning di board', () => {
+describe('LC-09 font families', () => {
+  it('3 non-mono families (empty = Inter) → one warning on the board', () => {
     const kids = [text('A', [0, 0, 100, 20]), text('B', [0, 30, 100, 20], { family: 'Plus Jakarta Sans' }), text('C', [0, 60, 100, 20], { family: 'Lora' })];
     const f = only(runAll(clean(kids)), 'LC-09');
     expect(f).toHaveLength(1);
-    expect(f[0]).toMatchObject({ nodeName: 'Home', level: 'warning', detail: '3 keluarga font: Inter, Plus Jakarta Sans, Lora' });
+    expect(f[0]).toMatchObject({ nodeName: 'Home', level: 'warning', detail: '3 font families: Inter, Plus Jakarta Sans, Lora' });
   });
-  it('2 keluarga + JetBrains Mono → tidak; teks kosong/tak terlihat tidak dihitung', () => {
+  it('2 families + JetBrains Mono → none; empty/invisible text is not counted', () => {
     const kids = [
       text('A', [0, 0, 100, 20]),
       text('B', [0, 30, 100, 20], { family: 'Plus Jakarta Sans' }),
@@ -2234,13 +2234,13 @@ describe('LC-09 keluarga font', () => {
   });
 });
 
-describe('LC-10 target sentuh di board mobile', () => {
+describe('LC-10 touch target on a mobile board', () => {
   const small = () => [
     frame('IconButton / Kembali', [0, 0, 40, 40], [], { width: 40, height: 40 }),
     text('Semua', [300, 60, 60, 20], { name: 'Link / Semua' }),
     frame('Tab / Beranda', [0, 100, 169, 40], [], { height: 40 }),
   ];
-  it('positif: mobile 390: IconButton / 40×40, Link / teks tinggi 20, Tab / 169×40', () => {
+  it('positive: mobile 390: IconButton / 40×40, Link / text height 20, Tab / 169×40', () => {
     const f = only(runAll(clean(small())), 'LC-10');
     expect(f.map((x) => [x.nodeName, x.detail])).toEqual([
       ['IconButton / Kembali', '40×40 < 44×44'],
@@ -2249,7 +2249,7 @@ describe('LC-10 target sentuh di board mobile', () => {
     ]);
     expect(summarizeFindings(f)).toEqual({ error: 0, warning: 3, gate: 0, info: 0 });
   });
-  it('negatif: board app/landing, mobile lebar 744, Button / 342×48, Badge / kecil, node tak terlihat', () => {
+  it('negative: app/landing board, mobile width 744, Button / 342×48, Badge / small, invisible node', () => {
     expect(only(runAll(app(small())), 'LC-10')).toEqual([]);
     expect(only(runAll(landing(small())), 'LC-10')).toEqual([]);
     expect(only(runAll({ children: small(), width: 744, height: 1133 }), 'LC-10')).toEqual([]);
@@ -2262,9 +2262,9 @@ describe('LC-10 target sentuh di board mobile', () => {
   });
 });
 
-// ---- Konten dan struktur seksi (story G1 6)
+// ---- Section content and structure (G1 story 6)
 
-/** Seksi landing: judul 32 + grid `layout:'row'` berisi `n` kartu (frame + judul 20 + isi 16) = 2 + 3n node. */
+/** Landing section: 32 title + `layout:'row'` grid of `n` cards (frame + 20 title + 16 body) = 2 + 3n nodes. */
 const section = (name: string, y: number, n: number, extra: Loose = {}): Loose =>
   frame(name, [0, y, 1440, 200], [
     text('Judul seksi', [80, y + 24, 600, 40], { size: 32, name: 'Judul' }),
@@ -2274,43 +2274,43 @@ const section = (name: string, y: number, n: number, extra: Loose = {}): Loose =
     ])), { layout: 'row', gap: 16 }),
   ], extra);
 
-describe('LC-17 struktur seksi mirip', () => {
+describe('LC-17 similar section structure', () => {
   it('`Section /` layers count as sections, also next to older `Seksi /` ones', () => {
     for (const [x, y] of [['Section / Features', 'Section / Benefits'], ['Seksi / Fitur', 'Section / Benefits']] as const) {
       const [a, b] = [section(x, 0, 3), section(y, 220, 3)];
       // Two children inside one wrapper beside another section: only the named layers are compared.
       const f = only(runAll(landing([frame('Page', [0, 0, 1440, 900], [frame('Band', [0, 0, 1440, 420], [a, b]), frame('Footer', [0, 440, 1440, 200], [])])])), 'LC-17');
-      expect(f.map((n) => [n.nodeId, n.detail]), y).toEqual([[b.id, `mirip ${x} (${a.id}): 100%`]]);
+      expect(f.map((n) => [n.nodeId, n.detail]), y).toEqual([[b.id, `similar to ${x} (${a.id}): 100%`]]);
     }
   });
-  it('positif: dua Seksi / judul + 3 kartu identik → 1 warning pada seksi kedua', () => {
+  it('positive: two Seksi / title + 3 identical cards → 1 warning on the second section', () => {
     const a = section('Seksi / Fitur', 0, 3);
     const b = section('Seksi / Manfaat', 220, 3);
     const f = only(runAll(landing([a, b])), 'LC-17');
     expect(f).toHaveLength(1);
-    expect(f[0]).toMatchObject({ level: 'warning', nodeId: b.id, nodeName: 'Seksi / Manfaat', detail: `mirip Seksi / Fitur (${a.id}): 100%` });
-    expect(f[0]!.expected).toBe('variasikan komposisi antar-seksi (tata letak, jenis isi), bukan judul + kartu identik berulang');
+    expect(f[0]).toMatchObject({ level: 'warning', nodeId: b.id, nodeName: 'Seksi / Manfaat', detail: `similar to Seksi / Fitur (${a.id}): 100%` });
+    expect(f[0]!.expected).toBe('vary the composition between sections (layout, content type), not repeated identical heading + cards');
     expect(summarizeFindings(f).gate).toBe(0);
   });
-  it('tiga seksi identik → satu temuan per seksi kedua dan ketiga (pasangan terbaik = seksi pertama)', () => {
+  it('three identical sections → one finding for the second and third sections (best pair = first section)', () => {
     const [a, b, c] = [section('Seksi / A', 0, 3), section('Seksi / B', 220, 3), section('Seksi / C', 440, 3)];
     const f = only(runAll(landing([a, b, c])), 'LC-17');
     expect(f.map((x) => [x.nodeId, x.detail])).toEqual([
-      [b.id, `mirip Seksi / A (${a.id}): 100%`],
-      [c.id, `mirip Seksi / A (${a.id}): 100%`],
+      [b.id, `similar to Seksi / A (${a.id}): 100%`],
+      [c.id, `similar to Seksi / A (${a.id}): 100%`],
     ]);
   });
-  it('fallback tanpa Seksi /: board → Halaman (satu-satunya anak flow, kolom) → dua anak frame berpola sama', () => {
+  it('fallback without Seksi /: board → Halaman (only flow child, column) → two child frames with the same pattern', () => {
     const a = section('Fitur', 0, 3);
     const b = section('Harga', 220, 3);
     const f = only(runAll(landing([frame('Halaman', [0, 0, 1440, 900], [a, b])])), 'LC-17');
     expect(f).toHaveLength(1);
-    expect(f[0]).toMatchObject({ nodeId: b.id, detail: `mirip Fitur (${a.id}): 100%` });
+    expect(f[0]).toMatchObject({ nodeId: b.id, detail: `similar to Fitur (${a.id}): 100%` });
   });
-  it('negatif: 3 vs 4 kartu (Jaccard < 0,9)', () => {
+  it('negative: 3 vs 4 cards (Jaccard < 0.9)', () => {
     expect(only(runAll(landing([section('Seksi / A', 0, 3), section('Seksi / B', 220, 4)])), 'LC-17')).toEqual([]);
   });
-  it('negatif: kartu dalam satu grid (anak row) tanpa Seksi /', () => {
+  it('negative: cards in one grid (row child) without Seksi /', () => {
     const card = (i: number) => frame(`Kartu ${i}`, [i * 300, 0, 280, 300], [
       text('Judul', [i * 300, 0, 200, 28], { size: 20 }),
       text('Isi', [i * 300, 40, 200, 24], { size: 16 }),
@@ -2320,7 +2320,7 @@ describe('LC-17 struktur seksi mirip', () => {
     ]);
     expect(only(runAll(landing([frame('Grid', [0, 0, 1440, 300], [card(0), card(1), card(2)], { layout: 'row' })])), 'LC-17')).toEqual([]);
   });
-  it('negatif: baris daftar (anak layout row) di tumpukan utama kolom tanpa Seksi /', () => {
+  it('negative: list rows (row layout children) in the main column stack without Seksi /', () => {
     const row = (y: number) => frame(`Item / ${y}`, [20, y, 350, 64], [
       frame('Ikon', [32, y + 12, 40, 40], [{ type: 'icon', id: nid(), name: 'Ikon', lib: 'lucide', icon: 'book', size: 20, _r: [42, y + 22, 20, 20] }], { layout: 'row' }),
       frame('Teks', [84, y + 12, 200, 40], [text('Judul', [84, y + 12, 200, 20], { size: 16 }), text('Meta', [84, y + 34, 200, 18], { size: 14 })]),
@@ -2328,23 +2328,23 @@ describe('LC-17 struktur seksi mirip', () => {
     ], { layout: 'row' });
     expect(only(runAll(clean([frame('Daftar', [0, 0, 390, 300], [row(20), row(92), row(164)], { padding: 20, gap: 8 })])), 'LC-17')).toEqual([]);
   });
-  it('negatif: seksi bersarang (leluhur–keturunan)', () => {
+  it('negative: nested sections (ancestor–descendant)', () => {
     const inner = section('Seksi / Dalam', 0, 3);
     const outer = frame('Seksi / Luar', [0, 0, 1440, 220], [inner]);
     expect(only(runAll(landing([outer])), 'LC-17')).toEqual([]);
   });
-  it('negatif: seksi < 6 node terlihat', () => {
+  it('negative: section < 6 visible nodes', () => {
     expect(only(runAll(landing([section('Seksi / A', 0, 1), section('Seksi / B', 220, 1)])), 'LC-17')).toEqual([]);
   });
-  it('negatif: tumpukan utama berupa row (sidebar + main)', () => {
+  it('negative: main stack is a row (sidebar + main)', () => {
     const side = section('Sidebar', 0, 3);
     const main = section('Main', 0, 3);
     expect(only(runAll(app([frame('Layar', [0, 0, 1440, 900], [side, main], { layout: 'row' })])), 'LC-17')).toEqual([]);
   });
 });
 
-describe('LC-19 frasa terlarang', () => {
-  it('positif: kata utuh, tanpa beda huruf, spasi ganda, tanda hubung', () => {
+describe('LC-19 banned phrases', () => {
+  it('positive: whole word, case-insensitive, double space, hyphen', () => {
     const kids = [
       text('Pelajari Lebih Lanjut →', [0, 0, 300, 20], { name: 'Tautan' }),
       text('Unlock your data.', [0, 30, 300, 20]),
@@ -2353,19 +2353,19 @@ describe('LC-19 frasa terlarang', () => {
     ];
     const f = only(runAll(landing(kids)), 'LC-19');
     expect(f).toHaveLength(3);
-    expect(f[0]).toMatchObject({ level: 'warning', nodeId: kids[0]!.id, detail: 'frasa terlarang "pelajari lebih lanjut" (id) di "Pelajari Lebih Lanjut →"', expected: 'ganti dengan aksi/klaim spesifik dari konten' });
-    expect(f[1]!.detail).toBe('frasa terlarang "unlock" (en) di "Unlock your data."');
-    expect(f[2]!.detail).toBe('frasa terlarang "klik di sini" (id) di "Klik  di sini" (+1 serupa)');
+    expect(f[0]).toMatchObject({ level: 'warning', nodeId: kids[0]!.id, detail: 'banned phrase "pelajari lebih lanjut" (id) in "Pelajari Lebih Lanjut →"', expected: 'replace with a specific action/claim from the content' });
+    expect(f[1]!.detail).toBe('banned phrase "unlock" (en) in "Unlock your data."');
+    expect(f[2]!.detail).toBe('banned phrase "klik di sini" (id) in "Klik  di sini" (+1 similar)');
     const all = only(runAll(landing([kids[3]!])), 'LC-19');
-    expect(all[0]!.detail).toBe('frasa terlarang "next-level" (en) di "Analitik next-level untuk warung"');
+    expect(all[0]!.detail).toBe('banned phrase "next-level" (en) in "Analitik next-level untuk warung"');
     expect(summarizeFindings(f).gate).toBe(0);
   });
-  it('beberapa frasa dalam satu teks → satu temuan', () => {
+  it('several phrases in one text → one finding', () => {
     const f = only(runAll(landing([text('Seamless and next-level. Learn more', [0, 0, 400, 20])])), 'LC-19');
     expect(f).toHaveLength(1);
-    expect(f[0]!.detail).toBe('frasa terlarang "learn more" (en), "seamless" (en), "next-level" (en) di "Seamless and next-level. Learn more"');
+    expect(f[0]!.detail).toBe('banned phrase "learn more" (en), "seamless" (en), "next-level" (en) in "Seamless and next-level. Learn more"');
   });
-  it('negatif: bukan kata utuh; di dalam Input /; bernama atau berleluhur Label; tak terlihat', () => {
+  it('negative: not a whole word; inside Input /; named or descended from Label; invisible', () => {
     const kids = [
       text('unlocked', [0, 0, 300, 20]),
       text('Seamlessly', [0, 30, 300, 20]),
@@ -2377,52 +2377,52 @@ describe('LC-19 frasa terlarang', () => {
     ];
     expect(only(runAll(landing(kids)), 'LC-19')).toEqual([]);
   });
-  it('positif: Label di dalam Button / Link / Tab tidak dikecualikan (keputusan Adam 2026-11-19)', () => {
+  it("positive: Label inside Button / Link / Tab is not exempt (Adam's decision 2026-11-19)", () => {
     const btn = frame('Button / Info', [0, 0, 200, 44], [text('Pelajari lebih lanjut', [16, 12, 168, 20], { name: 'Label' })], { layout: 'row' });
     const link = frame('Link / Info', [0, 60, 200, 20], [frame('Label', [0, 60, 200, 20], [text('Learn more', [0, 60, 200, 20])], { layout: 'row' })], { layout: 'row' });
     const f = only(runAll(landing([btn, link])), 'LC-19');
-    expect(f.map((x) => x.detail)).toEqual(['frasa terlarang "pelajari lebih lanjut" (id) di "Pelajari lebih lanjut"', 'frasa terlarang "learn more" (en) di "Learn more"']);
+    expect(f.map((x) => x.detail)).toEqual(['banned phrase "pelajari lebih lanjut" (id) in "Pelajari lebih lanjut"', 'banned phrase "learn more" (en) in "Learn more"']);
   });
 });
 
-describe('skeleton (spec-skeleton-live-build): placeholder tidak dinilai, LC-33 di board selesai', () => {
+describe('skeleton (spec-skeleton-live-build): placeholders are not judged, LC-33 on a finished board', () => {
   const landing = (name: string, kids: Loose[]): BoardSpec => ({ name, screen: 'landing', width: 1440, height: 2000, hug: true, children: kids });
-  // Dua placeholder kosong kembar ber-minHeight (seksi mirip, spacer kosong, tinggi di luar token bila dinilai).
+  // Two identical empty placeholders with minHeight (similar sections, empty spacer, off-token height if judged).
   const skel = (n: string, y: number, h: number, kids: Loose[] = []) => frame(`[Skeleton] Seksi / ${n}`, [0, y, 1440, h], kids, { width: 'fill', minHeight: h });
   const page = (kids: Loose[]) => frame('Halaman', [0, 0, 1440, 2000], kids, { width: 'fill' });
   const nav = () => frame('Navbar', [0, 0, 1440, 72], [text('Biji Pagi', [80, 26, 100, 20], { color: '#101828', size: 16, lineHeight: 24 })], { layout: 'row', width: 'fill', height: 72, padding: [0, 80] });
 
-  it('board [WIP] dengan placeholder kosong: tanpa temuan sama sekali (semua aturan)', () => {
+  it('[WIP] board with empty placeholders: no findings at all (all rules)', () => {
     const f = runAll(landing('[WIP] Biji Pagi / Beranda · landing · Jernih', [page([nav(), skel('Hero', 72, 760), skel('Menu', 832, 640), skel('Jadwal', 1472, 640)])]));
     expect(f).toEqual([]);
   });
 
-  it('isi di dalam placeholder juga dilewati (mis. teks kecil yang belum dirapikan)', () => {
+  it('content inside a placeholder is skipped too (e.g. small text not tidied yet)', () => {
     const f = runAll(landing('[WIP] B · landing', [page([skel('Hero', 0, 760, [text('kecil', [80, 80, 40, 10], { size: 9 })])])]));
     expect(only(f, 'LC-05')).toEqual([]);
   });
 
-  it('board tanpa [WIP] dengan placeholder tersisa → LC-33 warning per placeholder teratas, gerbang 0', () => {
+  it('board without [WIP] with leftover placeholders → LC-33 warning per top placeholder, gate 0', () => {
     const b = landing('Biji Pagi / Beranda · landing · Jernih', [page([nav(), skel('Menu', 72, 640, [frame('[Skeleton] Dalam', [0, 72, 1440, 100], [])]), skel('Footer', 712, 240)])]);
     const f = only(runAll(b), 'LC-33');
     expect(f.map((x) => [x.level, x.nodeName, x.detail])).toEqual([
-      ['warning', '[Skeleton] Seksi / Menu', 'placeholder "Seksi / Menu" belum diisi'],
-      ['warning', '[Skeleton] Seksi / Footer', 'placeholder "Seksi / Footer" belum diisi'],
+      ['warning', '[Skeleton] Seksi / Menu', 'placeholder "Seksi / Menu" not filled yet'],
+      ['warning', '[Skeleton] Seksi / Footer', 'placeholder "Seksi / Footer" not filled yet'],
     ]);
     expect(f[0]!.expected).toContain('Build(id');
     expect(summarizeFindings(f).gate).toBe(0);
   });
 
-  it('board landing tinggi tetap tanpa [WIP] dengan placeholder tersisa: LC-12 tinggi pas menghitung placeholder (bukan hanya navbar)', () => {
+  it('fixed-height landing board without [WIP] with leftover placeholders: LC-12 fitting height counts the placeholders (not just the navbar)', () => {
     const fixed: BoardSpec = { name: 'Biji Pagi / Beranda · landing · Jernih', screen: 'landing', width: 1440, height: 1072, children: [frame('Halaman', [0, 0, 1440, 1072], [nav(), skel('Menu', 72, 1000)], { width: 'fill' })] };
     const f = runAll(fixed);
     expect(only(f, 'LC-12')).toEqual([]);
     expect(only(f, 'LC-33')).toHaveLength(1);
-    // Ruang kosong sungguhan di bawah placeholder tetap dilaporkan dengan tinggi pas yang memuat placeholder.
+    // Real empty space below the placeholder is still reported, with a fitting height that includes the placeholder.
     const slack = only(runAll({ ...fixed, height: 1400 }), 'LC-12');
-    expect(slack[0]?.detail).toContain('tinggi pas = 1072');
+    expect(slack[0]?.detail).toContain('fitting height = 1072');
   });
-  it('placeholder terisi (nama tanpa prefiks) dinilai seperti biasa', () => {
+  it('a filled placeholder (name without prefix) is judged as usual', () => {
     const filled = frame('Seksi / Menu', [0, 0, 1440, 400], [text('kecil', [80, 80, 40, 10], { size: 9, color: '#101828' })], { width: 'fill' });
     expect(rules(run(landing('B · landing', [page([filled])])))).toContain('LC-05');
   });

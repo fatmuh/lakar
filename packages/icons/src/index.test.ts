@@ -7,8 +7,8 @@ import { IconCatalog, PACKAGE, SEARCH_MAX_LIMIT, editDistance, packageRoot } fro
 const cat = IconCatalog.load();
 const manifest = JSON.parse(readFileSync(join(import.meta.dirname, '..', 'package.json'), 'utf8')) as { dependencies: Record<string, string> };
 
-/** Suggestions from the ICON_UNKNOWN message (`…; saran: a, b, c`). */
-const suggestionsOf = (message: string) => /saran: ([a-z0-9_, -]+)/.exec(message)![1]!.split(', ');
+/** Suggestions from the ICON_UNKNOWN message (`…; suggestions: a, b, c`). */
+const suggestionsOf = (message: string) => /suggestions: ([a-z0-9_, -]+)/.exec(message)![1]!.split(', ');
 
 function unknown(lib: string, icon: string): LakarError {
   try {

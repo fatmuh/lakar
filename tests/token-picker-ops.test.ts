@@ -1,7 +1,7 @@
-// Token Picker panel Design (epic token-tema story 4): op dari tokenPicker.ts dijalankan lewat `applyOps` core
-// sungguhan (tanpa daemon). Membuktikan Done-when epic "mengubah satu token mengubah semua pemakainya" ujung ke ujung:
-// pasang token lewat picker → ubah nilai token (setCellOps panel Theme) → `resolveDocument` memberi nilai baru di
-// semua pemakai (mode efektif board), plus detach per mode, buat token dari nilai, dan invers (AD-8) yang persis.
+// Design panel Token Picker (epic token-tema story 4): the ops from tokenPicker.ts run through the real core
+// `applyOps` (no daemon). Proves the epic's Done-when "changing one token changes all its users" end to end:
+// bind a token in the picker → change the token value (setCellOps of the Theme panel) → `resolveDocument` gives the new
+// value to every user (the board's effective mode), plus per-mode detach, creating a token from a value, and exact inverses (AD-8).
 import { describe, expect, it } from 'vitest';
 import { resolveDocument, type DocOp, type LakarDocument } from '../packages/schema/src/index.ts';
 import { applyOps, beginTransaction, createDocument } from '../packages/core/src/index.ts';
@@ -14,7 +14,7 @@ const seeded = (seed: number) => {
   return () => ((s = (Math.imul(s, 1664525) + 1013904223) >>> 0) / 0x1_0000_0000);
 };
 
-/** Board L (light): rect A, rect B (radius 8); board D (dark): rect C. Semua fill literal. */
+/** Board L (light): rect A, rect B (radius 8); board D (dark): rect C. All fills are literals. */
 function fixture() {
   const tx = beginTransaction(createDocument(seeded(3)), { sessionId: 's', random: seeded(4) });
   tx.setTokenModes(['light', 'dark']);
@@ -47,7 +47,7 @@ const opsOf = (b: Built): DocOp[] => {
 };
 const tokensOf = (d: LakarDocument) => (d.tokens ?? {}) as unknown as TokenMap;
 
-/** Target panel Design seperti Viewer: node tersimpan + ter-resolve + mode efektif board pemilik. */
+/** Design panel target as in the Viewer: stored node + resolved node + effective mode of the owning board. */
 function targets(doc: LakarDocument, ids: string[]): DesignTarget[] {
   const res = resolveDocument(doc);
   return ids.map((id) => {
@@ -57,7 +57,7 @@ function targets(doc: LakarDocument, ids: string[]): DesignTarget[] {
   });
 }
 
-/** Commit `ops`, cek satu rev, lalu terapkan invers dan cek dokumen kembali persis. */
+/** Commit `ops`, check for a single rev, then apply the inverse and check the document is back exactly. */
 function roundTrip(doc: LakarDocument, ops: DocOp[]) {
   const r = run(doc, ops);
   expect(r.doc.rev).toBe(doc.rev + 1);
@@ -65,8 +65,8 @@ function roundTrip(doc: LakarDocument, ops: DocOp[]) {
   return r.doc;
 }
 
-describe('op Token Picker di core', () => {
-  it('pasang token ke 3 node lintas board, lalu ubah token: semua pemakai berubah (mode efektif masing-masing)', () => {
+describe('Token Picker ops in core', () => {
+  it('bind a token to 3 nodes across boards, then change the token: every user changes (each with its effective mode)', () => {
     const { doc, ids } = fixture();
     const attached = roundTrip(doc, opsOf(applyTokenOps(targets(doc, [ids.a, ids.b, ids.c]), fillColorSpec(0), 'colors.bg')));
     expect(find(attached, ids.a)!.fills[0].color).toEqual({ $token: 'colors.bg' });
@@ -80,7 +80,7 @@ describe('op Token Picker di core', () => {
     expect(find(resolveDocument(dark), ids.c)!.fills[0].color).toBe('#00FF00');
   });
 
-  it('detach multi-board: literal mode aktif per board dalam satu rev; undo mengembalikan ref', () => {
+  it("multi-board detach: the active mode's literal per board in one rev; undo restores the refs", () => {
     const { doc, ids } = fixture();
     const attached = run(doc, opsOf(applyTokenOps(targets(doc, [ids.a, ids.c]), fillColorSpec(0), 'colors.bg'))).doc;
     const detached = roundTrip(attached, opsOf(detachOps(targets(attached, [ids.a, ids.c]), fillColorSpec(0), tokensOf(attached), attached.tokenModes)));
@@ -88,7 +88,7 @@ describe('op Token Picker di core', () => {
     expect(find(detached, ids.c)!.fills[0].color).toBe('#0F0F0F');
   });
 
-  it('buat token dari nilai: token baru + ref dalam satu rev; undo menghapus keduanya', () => {
+  it('create a token from a value: new token + ref in one rev; undo removes both', () => {
     const { doc, ids } = fixture();
     const ts = targets(doc, [ids.b]);
     const next = roundTrip(doc, opsOf(createTokenOps(tokensOf(doc), 'radius.card', 'radius', specState(ts, radiusSpec()), ts, radiusSpec())));
@@ -97,7 +97,7 @@ describe('op Token Picker di core', () => {
     expect(find(resolveDocument(next), ids.b)!.radius).toBe(8);
   });
 
-  it('token color di slot radius ditolak core (tabel slot sama dengan saringan picker)', () => {
+  it('a color token in a radius slot is rejected by core (same slot table as the picker filter)', () => {
     const { doc, ids } = fixture();
     expect(() => run(doc, [{ op: 'update', id: ids.b, patch: { radius: { $token: 'colors.bg' } } }])).toThrow();
   });

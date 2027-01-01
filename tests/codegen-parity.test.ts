@@ -1,9 +1,9 @@
-// Uji paritas piksel ekspor kode (spec kode-4, R5, AD-6): keluaran @lakar/codegen (React + CSS modules dan React +
-// Tailwind v4 yang dikompilasi compiler Tailwind asli) di-SSR dengan React, dimuat di Chromium Lakar, lalu
-// dibandingkan dengan render acuan board/node yang sama (`renderBoard` dist, CHROMIUM_ARGS daemon). Ambang: piksel
-// dengan selisih kanal > PARITY_TOLERANCE harus < 1% luas. Skip bersih bila chromium-headless-shell tidak terpasang.
-// Diagnosis: LAKAR_PARITY_LOG=1 mencetak rasio tiap perbandingan; LAKAR_PARITY_KEEP=1 menyimpan berkas ekspor +
-// index.html di tests/.parity/; kasus gagal menulis PNG acuan/ekspor/diff di packages/render/test/out/parity/.
+// Pixel parity test of code export (kode-4 spec, R5, AD-6): the @lakar/codegen output (React + CSS modules and React +
+// Tailwind v4 compiled by the real Tailwind compiler) is SSRed with React, loaded in Lakar Chromium, then
+// compared with the reference render of the same board/node (`renderBoard` dist, daemon CHROMIUM_ARGS). Threshold: pixels
+// with a channel difference > PARITY_TOLERANCE must be < 1% of the area. Skips cleanly without chromium-headless-shell.
+// Diagnosis: LAKAR_PARITY_LOG=1 prints the ratio of each comparison; LAKAR_PARITY_KEEP=1 keeps the export files +
+// index.html in tests/.parity/; failing cases write reference/export/diff PNGs in packages/render/test/out/parity/.
 import { mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
@@ -12,8 +12,8 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import type { Page } from 'playwright-core';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
-// Regresi sengaja di pemetaan (verify ticket): `frameDecls` milik @lakar/render, sebagaimana dipakai codegen, bisa
-// dibuat membuang padding. Render acuan tidak terpengaruh: harness memuat dist render apa adanya di Chromium.
+// Deliberate mapping regression (verify ticket): `frameDecls` of @lakar/render, as used by codegen, can be
+// made to drop padding. The reference render is unaffected: the harness loads the render dist as it is in Chromium.
 const regress = vi.hoisted(() => ({ dropFramePadding: false }));
 vi.mock('../packages/render/dist/index.js', async (importOriginal) => {
   const m = await importOriginal<typeof import('../packages/render/dist/index.js')>();
@@ -66,7 +66,7 @@ const require = createRequire(import.meta.url);
 const React = require('react') as { createElement(type: unknown, props?: unknown): unknown };
 const ReactServer = require('react-dom/server') as { renderToStaticMarkup(el: unknown): string };
 const TW_DIR = dirname(fileURLToPath(import.meta.resolve('tailwindcss/index.css')));
-/** Berkas ekspor ditulis di dalam repo agar `react` ter-resolve dan vitest mentransformasi TSX; dihapus afterAll. */
+/** Export files are written inside the repo so `react` resolves and vitest transforms the TSX; removed in afterAll. */
 const WORK_DIR = join(root, 'tests', '.parity');
 const PARITY_OUT = join(OUT_DIR, 'parity');
 
@@ -84,7 +84,7 @@ const docs: { label: string; doc: LakarDocument }[] = [
 const docOf = (label: string) => docs.find((d) => d.label === label)!.doc;
 const hasInstances = (d: LakarDocument) => JSON.stringify(d).includes('"componentId"');
 
-/** Semua ikon di dokumen ter-ekspansi + yang diminta ekspor (varian enum), glyph dari katalog asli. */
+/** All icons in the expanded document + those the export asks for (enum variants), glyphs from the real catalog. */
 function glyphsFor(doc: LakarDocument, nodeId: string, components: boolean): IconGlyph[] {
   const refs = new Map<string, { lib: string; icon: string }>();
   const walk = (v: unknown) => {
@@ -110,7 +110,7 @@ const boardOf = (doc: LakarDocument, nodeId: string) => {
 let seq = 0;
 let exportPage: Page;
 
-/** Tulis berkas ekspor ke direktori kerja baru (modul vitest di-cache per path, jadi tiap ekspor dapat folder sendiri). */
+/** Write the export files to a new working directory (vitest modules are cached per path, so each export gets its own folder). */
 function writeExport(files: readonly CodegenFile[]): string {
   const dir = join(WORK_DIR, String(++seq).padStart(4, '0'));
   for (const f of files) {
@@ -120,19 +120,19 @@ function writeExport(files: readonly CodegenFile[]): string {
   return dir;
 }
 
-/** CSS aplikasi untuk target CSS modules: tokens.css, lalu modul CSS (ter-scope) dalam urutan evaluasi impor. */
+/** App CSS for the CSS modules target: tokens.css, then the (scoped) CSS modules in import evaluation order. */
 async function cssModulesCss(dir: string, files: readonly CodegenFile[], entry: string): Promise<string> {
   const byPath = new Map(files.map((f) => [f.path, f.contents]));
   let css = byPath.get('tokens.css') ?? '';
   for (const p of cssModuleOrder(files, entry)) {
-    // Nama kelas ter-scope diambil dari modul CSS yang diimpor komponen (vitest), jadi markup dan CSS selaras.
+    // Scoped class names come from the CSS module imported by the component (vitest), so markup and CSS match.
     const styles = ((await import(pathToFileURL(join(dir, p)).href)) as { default: Record<string, string> }).default;
     css += `\n${scopeCssModule(byPath.get(p)!, (n) => styles[n]!)}`;
   }
   return css;
 }
 
-/** CSS aplikasi untuk target Tailwind: `@import "tailwindcss"` + theme.css, dikompilasi Tailwind v4 dengan kandidat dari pemindai oxide. */
+/** App CSS for the Tailwind target: `@import "tailwindcss"` + theme.css, compiled by Tailwind v4 with candidates from the oxide scanner. */
 async function tailwindCss(dir: string, files: readonly CodegenFile[]): Promise<string> {
   const byPath = new Map(files.map((f) => [f.path, f.contents]));
   const compiler = await compile('@import "tailwindcss";\n@import "./theme.css";\n', {
@@ -142,7 +142,7 @@ async function tailwindCss(dir: string, files: readonly CodegenFile[]): Promise<
       if (base === TW_DIR) return { path: join(TW_DIR, id), base: TW_DIR, content: await readFile(join(TW_DIR, id), 'utf8') };
       const rel = id.replace(/^\.\//, '');
       const content = byPath.get(rel);
-      if (content === undefined) throw new Error(`stylesheet ${id} tidak ada di ekspor`);
+      if (content === undefined) throw new Error(`stylesheet ${id} is not in the export`);
       return { path: join(dir, rel), base: dir, content };
     },
   });
@@ -168,7 +168,7 @@ const SETTLE_IN_PAGE = `async (faces) => {
   return [...document.fonts].filter((f) => f.status === 'error').map((f) => f.family + ' ' + f.weight);
 }`;
 
-/** Render ekspor: CSS aplikasi + SSR komponen utama di halaman Chromium terpisah, screenshot elemen akar. */
+/** Render the export: app CSS + SSR of the main component in a separate Chromium page, screenshot the root element. */
 async function renderExport(
   files: readonly CodegenFile[],
   target: CodegenTarget,
@@ -181,17 +181,17 @@ async function renderExport(
   const mod = (await import(pathToFileURL(join(dir, entry)).href)) as { default: unknown };
   const body = ReactServer.renderToStaticMarkup(React.createElement(mod.default));
   const html = exportPageHtml({ css, fonts: fontFaceCss(faces), body, wrapperStyle });
-  // Halaman lengkap disimpan di samping berkas ekspor untuk diagnosis (LAKAR_PARITY_KEEP=1 menyimpan folder kerja).
+  // The full page is saved next to the export files for diagnosis (LAKAR_PARITY_KEEP=1 keeps the working folder).
   writeFileSync(join(dir, 'index.html'), html);
   await exportPage.setViewportSize(viewport);
   await exportPage.setContent(html, { waitUntil: 'load' });
   const errors = (await exportPage.evaluate(`(${SETTLE_IN_PAGE})(${JSON.stringify(faces)})`)) as string[];
-  expect(errors, 'font ekspor gagal dimuat').toEqual([]);
+  expect(errors, 'export fonts failed to load').toEqual([]);
   const sel = wrapperStyle === undefined ? '#root > *' : '#wrap > *';
   return exportPage.locator(sel).first().screenshot({ type: 'png', scale: 'css', animations: 'disabled', caret: 'hide' });
 }
 
-/** True bila `nodeId` adalah master tersimpan (node dengan kunci `component`). */
+/** True when `nodeId` is a stored master (a node with the `component` key). */
 function isMaster(doc: LakarDocument, nodeId: string): boolean {
   let hit = false;
   const walk = (v: unknown) => {
@@ -206,8 +206,8 @@ function isMaster(doc: LakarDocument, nodeId: string): boolean {
 }
 
 /**
- * Render acuan (AD-6): board yang memuat `nodeId` lewat `renderBoard`; screenshot board atau node. Ekspor master
- * = komponen dengan props default, jadi acuannya instance default master itu (`withDefaultInstance`).
+ * Reference render (AD-6): the board holding `nodeId` through `renderBoard`; screenshot the board or node. A master export
+ * = the component with default props, so its reference is that master's default instance (`withDefaultInstance`).
  */
 async function renderReference(doc: LakarDocument, nodeId: string, icons: readonly IconGlyph[]): Promise<Buffer> {
   const board = boardOf(doc, nodeId);
@@ -222,13 +222,13 @@ async function renderReference(doc: LakarDocument, nodeId: string, icons: readon
 
 type Parity = { ratio: number; ok: boolean; reason?: string | undefined };
 
-/** Bandingkan; gagal (kecuali regresi sengaja, `artifacts` false) → PNG acuan/ekspor/diff di `packages/render/test/out/parity/`. */
+/** Compare; on failure (except deliberate regressions, `artifacts` false) → reference/export/diff PNGs in `packages/render/test/out/parity/`. */
 async function parity(label: string, ref: Buffer, exp: Buffer, artifacts = true): Promise<Parity> {
-  // maxRatio 0: diff selalu dibuat bila ada piksel berbeda; lulus/gagal hanya ditentukan `withinParity` (< 1%).
+  // maxRatio 0: a diff is always made when any pixel differs; pass/fail is only decided by `withinParity` (< 1%).
   const r = await comparePngs(exp, ref, PARITY_TOLERANCE, 0);
   const ratio = r.ratio ?? 1;
   const ok = r.ratio !== undefined && withinParity(r.ratio);
-  if (process.env.LAKAR_PARITY_LOG === '1') console.info(`paritas ${label}: ${((r.ratio ?? 1) * 100).toFixed(4)}%`);
+  if (process.env.LAKAR_PARITY_LOG === '1') console.info(`parity ${label}: ${((r.ratio ?? 1) * 100).toFixed(4)}%`);
   if (!ok && artifacts) {
     mkdirSync(PARITY_OUT, { recursive: true });
     const safe = label.replace(/[^A-Za-z0-9.-]+/g, '_');
@@ -243,26 +243,26 @@ type Case = { label: string; doc: LakarDocument; nodeId: string; target: Codegen
 
 type CaseResult = { parity: Parity; warnings: string[]; files: CodegenFile[]; ref: Buffer };
 
-/** Satu kasus: render acuan, ekspor, render ekspor, bandingkan. `mutate` mengubah berkas ekspor sebelum dirender (regresi sengaja). */
+/** One case: reference render, export, render the export, compare. `mutate` changes the export files before rendering (deliberate regression). */
 async function runCase(c: Case, mutate?: (files: CodegenFile[]) => CodegenFile[]): Promise<CaseResult> {
   const icons = glyphsFor(c.doc, c.nodeId, c.components);
   const board = boardOf(c.doc, c.nodeId);
   const ref = await renderReference(c.doc, c.nodeId, icons);
   const out = generateCode(c.doc, { nodeId: c.nodeId, target: c.target, icons, assetBase: ASSET_BASE, components: c.components });
   const files = mutate ? mutate(out.files) : out.files;
-  // Akar halaman: viewport awal mengikuti helper render (node bebas hug memakai ruang lapang). Node bebas diekspor
-  // sebagai komponen lepas, jadi harness membungkusnya seperti `mountRootNode` (flex column align-start).
+  // Page root: the initial viewport follows the render helper (a free hug node gets roomy space). Free nodes are exported
+  // as standalone components, so the harness wraps them like `mountRootNode` (flex column align-start).
   const freeRoot = (board as { type?: unknown }).type !== 'board';
   const wrapper = c.wrapperStyle ?? (freeRoot ? 'display:flex;flex-direction:column;align-items:flex-start' : undefined);
   const exp = await renderExport(files, c.target, pageRootViewport(board), wrapper);
   return { parity: await parity(c.label, ref, exp, !mutate && !regress.dropFramePadding), warnings: out.warnings.map((w) => `${w.code} ${w.nodeId ?? '-'}`), files: out.files, ref };
 }
 
-const failMessage = (c: Case, r: CaseResult) => `${c.label}: ${(r.parity.ratio * 100).toFixed(3)}% piksel berbeda (ambang < ${PARITY_MAX_RATIO * 100}%) ${r.parity.reason ?? ''}`;
+const failMessage = (c: Case, r: CaseResult) => `${c.label}: ${(r.parity.ratio * 100).toFixed(3)}% of pixels differ (threshold < ${PARITY_MAX_RATIO * 100}%) ${r.parity.reason ?? ''}`;
 
 /**
- * Ekspor node (master dan instance sebagai berkas utama): akar adalah anak flow, jadi dibungkus elemen yang meniru
- * parent-nya di board (arah flex, align, lebar konten). Acuan = screenshot node itu di render board.
+ * Node export (master and instance as the main file): the root is a flow child, so it is wrapped in an element that mimics
+ * its parent on the board (flex direction, align, content width). Reference = screenshot of that node in the board render.
  */
 const PUSTAKA = 'display:flex;flex-direction:column;width:320px';
 const BARIS_ATAS = 'display:flex;flex-direction:row;align-items:flex-start';
@@ -277,7 +277,7 @@ const nodeCases: Case[] = [
   TARGETS.map((target) => ({ label: `${n.doc} node ${n.nodeId} ${target}`, doc: docOf(n.doc), nodeId: n.nodeId, target, components: true, wrapperStyle: n.wrapperStyle })),
 );
 
-/** Nilai token pengganti untuk uji "ubah token lalu ekspor ulang" (warna, spacing, radius, ukuran teks, per mode). */
+/** Replacement token values for the "change a token and export again" test (color, spacing, radius, text size, per mode). */
 const TOKEN_CHANGES = {
   'colors.brand': { value: '#DC2626', modes: { dark: '#F87171' } },
   'colors.card': { value: '#FFF7ED', modes: { dark: '#1C1917' } },
@@ -287,8 +287,8 @@ const TOKEN_CHANGES = {
   'font.size-hero': { value: 44, modes: { dark: 32 } },
 };
 
-// Semua akar halaman: board dan node bebas v20. Node bebas hug tidak punya viewport tetap, tetapi render acuan dan
-// ekspor sama-sama diukur sebagai akar lepas (wrapper flex seperti mountRootNode).
+// All page roots: boards and v20 free nodes. A free hug node has no fixed viewport, but the reference render and
+// export are both measured as a standalone root (flex wrapper like mountRootNode).
 const boardCases: Case[] = docs.flatMap(({ label, doc }) =>
   doc.pages
     .flatMap((p) => p.children)
@@ -305,7 +305,7 @@ const boardCases: Case[] = docs.flatMap(({ label, doc }) =>
     ),
 );
 
-describe.skipIf(!browserInstalled)('codegen: paritas piksel ekspor terhadap render Chromium (R5)', () => {
+describe.skipIf(!browserInstalled)('codegen: pixel parity of the export against the Chromium render (R5)', () => {
   beforeAll(async () => {
     rmSync(WORK_DIR, { recursive: true, force: true });
     await start();
@@ -329,11 +329,11 @@ describe.skipIf(!browserInstalled)('codegen: paritas piksel ekspor terhadap rend
     expect(r.files[0]!.contents).toMatch(/^export function /m);
   }, 60_000);
 
-  it.each(TARGETS)('interaksi prop (%s): setiap kombinasi open × detail × tone × arah × rata adalah pemakaian <Chip …/> dan lulus ambang', async (target) => {
+  it.each(TARGETS)('prop interaction (%s): every open × detail × tone × direction × align combination is a <Chip …/> usage and passes the threshold', async (target) => {
     const c: Case = { label: `interaksi kombinasi ${target}`, doc: docOf('interaksi'), nodeId: 'BrdInt01', target, components: true };
     const r = await runCase(c);
-    // Hanya master di canvas yang di-inline (tampil sebagai node tersimpan, bukan props default); semua instance
-    // kombinasi, instance Baris, dan Chip bersarang di master Baris adalah pemakaian komponen.
+    // Only the master on canvas is inlined (shown as a stored node, not default props); all combination instances,
+    // the Baris instance, and the Chip nested in the Baris master are component usages.
     expect(r.warnings).toEqual(['instance-inlined MstIntC1', 'instance-inlined MstIntR1']);
     const main = r.files[0]!.contents;
     expect(main.match(/<Chip\b/g)?.length).toBe(25);
@@ -350,15 +350,15 @@ describe.skipIf(!browserInstalled)('codegen: paritas piksel ekspor terhadap rend
   }, 60_000);
 
   it.each(TARGETS.flatMap((t) => ['BrdLnd01', 'BrdLnd02'].map((b): [CodegenTarget, string] => [t, b])))(
-    'landing (%s, %s): ubah nilai token lalu ekspor ulang tetap lulus; hanya berkas token yang berubah',
+    'landing (%s, %s): changing token values and exporting again still passes; only token files change',
     async (target, nodeId) => {
-      const base: Case = { label: `landing token asli ${nodeId} ${target}`, doc: docOf('landing'), nodeId, target, components: true };
-      const changed: Case = { ...base, label: `landing token diubah ${nodeId} ${target}`, doc: withTokenValues(docOf('landing'), TOKEN_CHANGES) };
+      const base: Case = { label: `landing original tokens ${nodeId} ${target}`, doc: docOf('landing'), nodeId, target, components: true };
+      const changed: Case = { ...base, label: `landing changed tokens ${nodeId} ${target}`, doc: withTokenValues(docOf('landing'), TOKEN_CHANGES) };
       const a = await runCase(base);
       const b = await runCase(changed);
       expect(a.parity.ok, failMessage(base, a)).toBe(true);
       expect(b.parity.ok, failMessage(changed, b)).toBe(true);
-      // Perubahan token memang terlihat di acuan (bukan lulus karena tidak ada yang berubah).
+      // The token change is really visible in the reference (not passing because nothing changed).
       const seen = await comparePngs(a.ref, b.ref, PARITY_TOLERANCE, 0);
       expect(seen.ratio ?? 1).toBeGreaterThan(PARITY_MAX_RATIO);
       const tokenFiles = new Set(['tokens.css', 'theme.css']);
@@ -373,7 +373,7 @@ describe.skipIf(!browserInstalled)('codegen: paritas piksel ekspor terhadap rend
     120_000,
   );
 
-  it.each(TARGETS)('regresi sengaja di pemetaan css.ts yang dipakai codegen (%s: frameDecls tanpa padding) membuat paritas gagal', async (target) => {
+  it.each(TARGETS)('deliberate regression in the css.ts mapping used by codegen (%s: frameDecls without padding) makes parity fail', async (target) => {
     const c: Case = { label: `landing regresi pemetaan ${target}`, doc: docOf('landing'), nodeId: 'BrdLnd01', target, components: true };
     regress.dropFramePadding = true;
     try {
@@ -386,7 +386,7 @@ describe.skipIf(!browserInstalled)('codegen: paritas piksel ekspor terhadap rend
     }
   }, 60_000);
 
-  it.each(TARGETS)('regresi sengaja di keluaran (%s: padding dibuang dari berkas) membuat paritas gagal', async (target) => {
+  it.each(TARGETS)('deliberate regression in the output (%s: padding dropped from files) makes parity fail', async (target) => {
     const c: Case = { label: `landing regresi padding ${target}`, doc: docOf('landing'), nodeId: 'BrdLnd01', target, components: true };
     let removed = 0;
     const r = await runCase(c, (files) => {

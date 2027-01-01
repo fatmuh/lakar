@@ -1,11 +1,11 @@
-// Tes golden layout (Design Notes story 7): bounds numerik (±0,5px) + PNG golden per baris matriks.
-// Frame diberi fill tint (story 8) agar golden bermakna; bounds tidak berubah.
+// Golden layout tests (story 7 Design Notes): numeric bounds (±0.5px) + a PNG golden per matrix row.
+// Frames get a tint fill (story 8) so goldens are meaningful; bounds do not change.
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { BoardMeasure, NodeBounds } from '../src/index.js';
 import { boardDoc, browserInstalled, compareGolden, frame, interFaces, rect, render, start, stop, text } from './harness.js';
 
 const faces = interFaces(400);
-// Tint fill (story 8) supaya golden memperlihatkan box frame, bukan hanya teks.
+// Tint fill (story 8) so goldens show the frame boxes, not only text.
 const TINT = [{ type: 'solid', color: '#E3F2FD' }];
 const INNER = [{ type: 'solid', color: '#FFE0B2' }];
 
@@ -13,19 +13,19 @@ async function run(name: string, children: Record<string, unknown>[], size?: { w
   const { doc, boardId } = boardDoc(children, size);
   const { result, png } = await render(doc, boardId, faces);
   expect(result.ok, JSON.stringify(result)).toBe(true);
-  if (!result.ok || !png) throw new Error('render gagal');
+  if (!result.ok || !png) throw new Error('render failed');
   await compareGolden(name, png);
   const m: BoardMeasure = result.measure;
   return (id: unknown): NodeBounds => {
     const b = m.nodes.find((n) => n.id === id);
-    if (!b) throw new Error(`node ${String(id)} tidak diukur`);
+    if (!b) throw new Error(`node ${String(id)} was not measured`);
     return b;
   };
 }
 
 const near = (v: number, want: number) => expect(Math.abs(v - want), `${v} ≈ ${want}`).toBeLessThanOrEqual(0.5);
 
-describe.skipIf(!browserInstalled)('render layout (Chromium, tanpa daemon)', () => {
+describe.skipIf(!browserInstalled)('render layout (Chromium, no daemon)', () => {
   beforeAll(start, 60_000);
   afterAll(stop);
 
@@ -42,7 +42,7 @@ describe.skipIf(!browserInstalled)('render layout (Chromium, tanpa daemon)', () 
     near(at(f.id).height, 40);
   });
 
-  it('column: gap + padding [v,h], anak meregang (align default)', async () => {
+  it('column: gap + [v,h] padding, children stretch (default align)', async () => {
     const t = [text('Satu'), text('Dua'), text('Tiga')];
     const f = frame({ fills: TINT, layout: 'column', width: 300, padding: [12, 16], gap: 6 }, t);
     const at = await run('column', [f]);
@@ -56,7 +56,7 @@ describe.skipIf(!browserInstalled)('render layout (Chromium, tanpa daemon)', () 
     near(at(f.id).height, 12 + 20 * 3 + 6 * 2 + 12);
   });
 
-  it('hug: frame row hug = padding + anak + gap', async () => {
+  it('hug: hug row frame = padding + children + gap', async () => {
     const a = text('Aa', { width: 50 });
     const b = text('Bb', { width: 50 });
     const f = frame({ fills: TINT, layout: 'row', width: 'hug', height: 'hug', padding: 8, gap: 4 }, [a, b]);
@@ -66,7 +66,7 @@ describe.skipIf(!browserInstalled)('render layout (Chromium, tanpa daemon)', () 
     near(at(b.id).x, 62);
   });
 
-  it('fill: sumbu utama dan silang di parent fixed', async () => {
+  it('fill: main and cross axis in a fixed parent', async () => {
     const a = text('Atas', { height: 40 });
     const inner = text('Dalam fill');
     const b = frame({ fills: INNER, layout: 'column', width: 'fill', height: 'fill', padding: 4 }, [inner]);
@@ -78,7 +78,7 @@ describe.skipIf(!browserInstalled)('render layout (Chromium, tanpa daemon)', () 
     near(at(inner.id).x, 4);
   });
 
-  it('fill di parent hug berperilaku hug; fill silang meregang ke anak terlebar', async () => {
+  it('fill in a hug parent behaves as hug; cross fill stretches to the widest child', async () => {
     const a = text('Kiri', { width: 100 });
     const b = text('Halo', { width: 'fill' });
     const row = frame({ fills: TINT, layout: 'row', width: 'hug', gap: 8 }, [a, b]);
@@ -95,7 +95,7 @@ describe.skipIf(!browserInstalled)('render layout (Chromium, tanpa daemon)', () 
     near(at(col.id).width, 200);
   });
 
-  it('min/max: fill dengan maxWidth 120 di row 400; minWidth menimpa min 0 milik fill', async () => {
+  it('min/max: fill with maxWidth 120 in a 400 row; minWidth overrides the min 0 of fill', async () => {
     const a = text('Max 120', { width: 'fill', maxWidth: 120 });
     const r1 = frame({ fills: TINT, layout: 'row', width: 400 }, [a]);
     const b = text('Fixed 380', { width: 380 });
@@ -107,7 +107,7 @@ describe.skipIf(!browserInstalled)('render layout (Chromium, tanpa daemon)', () 
     near(at(c.id).x, 380);
   });
 
-  it('gap negatif: tiga fixed 40 dengan gap −12', async () => {
+  it('negative gap: three fixed 40 with gap −12', async () => {
     const t = ['A1', 'B2', 'C3'].map((s) => text(s, { width: 40 }));
     const f = frame({ fills: TINT, layout: 'row', gap: -12 }, t);
     const abs = text('Abs', { position: 'absolute', x: 200, y: 0, width: 40 });
@@ -117,14 +117,14 @@ describe.skipIf(!browserInstalled)('render layout (Chromium, tanpa daemon)', () 
     near(at(t[1]!.id).x, 28);
     near(at(t[2]!.id).x, 56);
     near(at(f.id).width, 40 * 3 - 24);
-    // anak absolute dilewati: Y tetap 20 − 5 di bawah X
+    // the absolute child is skipped: Y stays 20 − 5 below X
     const g0 = at(g.id).y;
     const kids = (g as { children: { id: string }[] }).children;
     near(at(kids[2]!.id).y - g0, 15);
     near(at(abs.id).x, 200);
   });
 
-  it('absolute: relatif border-box parent, tidak menggeser flow', async () => {
+  it('absolute: relative to the parent border box, does not shift the flow', async () => {
     const flow = text('Flow');
     const abs = text('Abs', { position: 'absolute', x: 5, y: 7 });
     const f = frame({ fills: TINT, layout: 'column', width: 200, height: 100, padding: 20 }, [flow, abs]);
@@ -136,7 +136,7 @@ describe.skipIf(!browserInstalled)('render layout (Chromium, tanpa daemon)', () 
     near(at(flow.id).y - p.y, 20);
   });
 
-  it('layout none: anak absolute di (x,y), anak flow di (0,0); hug = padding', async () => {
+  it('layout none: absolute child at (x,y), flow child at (0,0); hug = padding', async () => {
     const abs = text('Abs', { position: 'absolute', x: 30, y: 40 });
     const flow = text('Flow');
     const f = frame({ fills: TINT, layout: 'none', width: 200, height: 100 }, [abs, flow]);
@@ -150,7 +150,7 @@ describe.skipIf(!browserInstalled)('render layout (Chromium, tanpa daemon)', () 
     near(at(h.id).height, 20);
   });
 
-  it('absolute hug = max-content: teks wrap absolute di frame none hug tidak diperas', async () => {
+  it('absolute hug = max-content: absolute wrapped text in a hug none frame is not squeezed', async () => {
     const long = text('Overlay absolute dengan kalimat yang cukup panjang', { position: 'absolute', x: 0, y: 0, wrap: 'wrap' });
     const h = frame({ fills: TINT, layout: 'none', width: 'hug', height: 'hug', padding: 10 }, [long]);
     const { doc, boardId } = boardDoc([h], { width: 440, height: 60 });
@@ -164,8 +164,8 @@ describe.skipIf(!browserInstalled)('render layout (Chromium, tanpa daemon)', () 
     expect(result.measure.texts.find((t) => t.id === long.id)!.lines).toBe(1);
   });
 
-  // Grid v4 (editor-canvas story 7): hanya rect (tanpa teks) supaya golden tidak bergantung rasterisasi font.
-  it('grid: track px/fr, rows, gap sumbu, span, start/end, align center, anak absolute', async () => {
+  // Grid v4 (editor-canvas story 7): only rects (no text) so the golden does not depend on font rasterization.
+  it('grid: px/fr tracks, rows, axis gaps, span, start/end, align center, absolute child', async () => {
     const solid = (color: string) => [{ type: 'solid', color }];
     const a = rect({ width: 'fill', height: 'fill', fills: solid('#1E88E5') });
     const b = rect({ width: 'fill', height: 20, gridColumn: { span: 2 }, fills: solid('#43A047') });
@@ -179,14 +179,14 @@ describe.skipIf(!browserInstalled)('render layout (Chromium, tanpa daemon)', () 
     const at = await run('grid', [g], { width: 420, height: 120 });
     near(at(g.id).width, 400);
     near(at(g.id).height, 10 + 40 + 8 + 30 + 10);
-    // Kolom: 80 | (380 - 80 - 20) / 3 = 93.33 | 186.67.
+    // Columns: 80 | (380 - 80 - 20) / 3 = 93.33 | 186.67.
     near(at(a.id).x, 10);
     near(at(a.id).y, 10);
     near(at(a.id).width, 80);
     near(at(a.id).height, 40);
     near(at(b.id).x, 100);
     near(at(b.id).width, 93.333 + 10 + 186.667);
-    near(at(b.id).y, 20); // align center di baris 40
+    near(at(b.id).y, 20); // align center in row 40
     near(at(c.id).x, 10);
     near(at(c.id).y, 58);
     near(at(c.id).width, 80 + 10 + 93.333);
@@ -197,8 +197,8 @@ describe.skipIf(!browserInstalled)('render layout (Chromium, tanpa daemon)', () 
     near(at(e.id).y, 0);
   });
 
-  // Cabang sizing/penempatan grid lain (tanpa golden baru: bounds saja).
-  it('grid: hug, tanpa ukuran, gridRow span/start, gap negatif diabaikan; gap sumbu di flex', async () => {
+  // Other grid sizing/placement branches (no new golden: bounds only).
+  it('grid: hug, no size, gridRow span/start, negative gap ignored; axis gaps in flex', async () => {
     const solid = (color: string) => [{ type: 'solid', color }];
     const tall = rect({ width: 'fill', gridRow: { span: 2 }, fills: solid('#1E88E5') });
     const plain = rect({ height: 30, fills: solid('#43A047') });
@@ -212,32 +212,32 @@ describe.skipIf(!browserInstalled)('render layout (Chromium, tanpa daemon)', () 
     const { result } = await render(doc, boardId, faces);
     if (!result.ok) throw new Error(JSON.stringify(result));
     const at = (id: unknown) => result.measure.nodes.find((n) => n.id === id)!;
-    // gap -8 diabaikan (tanpa margin): kolom 0 / 100 / 200, baris 0 / 30.
+    // gap -8 is ignored (no margin): columns 0 / 100 / 200, rows 0 / 30.
     near(at(tall.id).x, 0);
     near(at(tall.id).height, 60);
     near(at(plain.id).x, 100);
-    near(at(plain.id).width, 100); // tanpa width → regang selebar sel
+    near(at(plain.id).width, 100); // no width → stretches to the cell width
     near(at(plain.id).y, 0);
     near(at(hug.id).x, 200);
-    near(at(hug.id).width, 30); // hug = isi, tidak diregang
+    near(at(hug.id).width, 30); // hug = content, not stretched
     near(at(hug.id).height, 30);
     near(at(low.id).x, 200);
     near(at(low.id).y, 30);
     near(at(g.id).height, 60);
-    near(at(r2.id).x - at(r1.id).x, 20 + 12); // columnGap menimpa gap di flex row
+    near(at(r2.id).x - at(r1.id).x, 20 + 12); // columnGap overrides gap in a flex row
   });
 });
 
-// spec-board-hug-height: board `height:'hug'` = tinggi isi flow, diukur saat render (tanpa golden baru).
+// spec-board-hug-height: board `height:'hug'` = flow content height, measured at render (no new golden).
 describe.skipIf(!browserInstalled)("render board height:'hug' (Chromium)", () => {
   beforeAll(start, 60_000);
   afterAll(stop);
 
-  /** Tinggi PNG dari IHDR (byte 20..23). */
+  /** PNG height from IHDR (bytes 20..23). */
   const pngHeight = (png: Buffer) => png.readUInt32BE(20);
   const hugSize = (width: number) => ({ width, height: 'hug' }) as unknown as { width: number; height: number };
 
-  it('tinggi terukur = isi flow (seksi hug + fixed); anak absolute tidak menambah tinggi; anak fill = isinya; PNG utuh', async () => {
+  it('measured height = flow content (hug + fixed sections); absolute children add no height; a fill child = its content; PNG intact', async () => {
     const solid = (color: string) => [{ type: 'solid', color }];
     const nav = frame({ layout: 'row', width: 'fill', height: 72, fills: solid('#ECEFF1') }, []);
     const hero = frame({ layout: 'column', width: 'fill', padding: [40, 20], gap: 8, fills: TINT }, [text('Judul'), text('Sub')]);
@@ -247,7 +247,7 @@ describe.skipIf(!browserInstalled)("render board height:'hug' (Chromium)", () =>
     const { result, png } = await render(doc, boardId, faces);
     if (!result.ok || !png) throw new Error(JSON.stringify(result));
     const at = (id: unknown) => result.measure.nodes.find((n) => n.id === id)!;
-    // nav 72 + hero (40 + 20 + 8 + 20 + 40 = 128) + fill (isi 30) = 230.
+    // nav 72 + hero (40 + 20 + 8 + 20 + 40 = 128) + fill (content 30) = 230.
     near(at(hero.id).height, 128);
     near(at(fill.id).height, 30);
     near(result.measure.height, 230);

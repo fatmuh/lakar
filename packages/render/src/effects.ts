@@ -1,31 +1,31 @@
 /// <reference lib="dom" />
-// Fill efek (story 22): noise/grain ber-seed (ubin SVG feTurbulence) dan mesh (medan warna titik kendali, canvas 2D).
-// Murni browser (AD-6): tanpa API Node, tanpa WebGL. Deterministik: input sama → piksel sama (dikunci tes golden +
-// render ganda byte-identik). Sinkron, jadi `mountBoard` tetap sinkron.
+// Effect fills (story 22): seeded noise/grain (SVG feTurbulence tile) and mesh (control point color field, canvas 2D).
+// Pure browser (AD-6): no Node APIs, no WebGL. Deterministic: same input → same pixels (locked by golden tests +
+// byte identical double render). Synchronous, so `mountBoard` stays synchronous.
 import type { ResolvedFill } from '@lakar/schema';
 
 type NoiseFill = Extract<ResolvedFill, { type: 'noise' }>;
 type MeshFill = Extract<ResolvedFill, { type: 'mesh' }>;
 
-/** Ukuran ubin noise (px CSS); diulang `repeat`. */
+/** Noise tile size (CSS px); repeated with `repeat`. */
 export const NOISE_TILE = 256;
 /** Default noise (Design Notes §Skema). */
 export const NOISE_DEFAULTS = { size: 1.5, seed: 1, blend: 'overlay', mono: true } as const;
 /**
- * Sisi terpanjang bitmap mesh (px; batas desain ≤ 512) dan ukuran bila kotak belum diketahui (hug/fill). 320 cukup
- * untuk medan mulus yang diskalakan bilinear dan menjaga mesh < 30 ms per fill (dikunci tes latensi).
+ * Longest side of the mesh bitmap (px; design limit ≤ 512) and the size when the box is not yet known (hug/fill). 320 is enough
+ * for a smooth field scaled bilinearly and keeps mesh < 30 ms per fill (locked by a latency test).
  */
 export const MESH_BITMAP_MAX = 320;
 export const MESH_BITMAP_FALLBACK = 256;
-/** σ Gauss mesh relatif jarak grid (Design Notes §Render). */
+/** Mesh Gaussian σ relative to the grid spacing (Design Notes §Render). */
 export const MESH_SIGMA = 0.6;
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 const n4 = (n: number) => String(+n.toFixed(4));
 
 /**
- * Data URI SVG ubin noise: feTurbulence fractalNoise (baseFrequency = 1/size, 3 oktaf, seed, stitch) → matriks warna
- * (abu bila mono, kontras ×1,8 di sekitar 0,5) → alpha konstan = opacity.
+ * SVG data URI of the noise tile: feTurbulence fractalNoise (baseFrequency = 1/size, 3 octaves, seed, stitch) → color
+ * matrix (gray when mono, contrast ×1.8 around 0.5) → constant alpha = opacity.
  */
 export function noiseTileUrl(f: NoiseFill): string {
   const size = f.size ?? NOISE_DEFAULTS.size;
@@ -46,12 +46,12 @@ export function noiseTileUrl(f: NoiseFill): string {
   return `url("data:image/svg+xml,${encodeURIComponent(svg)}")`;
 }
 
-/** Lapisan CSS noise: ubin 256 px diulang dari kiri atas. */
+/** Noise CSS layer: 256 px tile repeated from the top left. */
 export function noiseLayer(f: NoiseFill): string {
   return `${noiseTileUrl(f)} 0 0 / ${NOISE_TILE}px ${NOISE_TILE}px repeat`;
 }
 
-/** Ukuran bitmap mesh: rasio kotak, sisi terpanjang ≤ MESH_BITMAP_MAX; kotak belum diketahui → 256×256. */
+/** Mesh bitmap size: box ratio, longest side ≤ MESH_BITMAP_MAX; unknown box → 256×256. */
 export function meshBitmapSize(w: number | undefined, h: number | undefined): { width: number; height: number } {
   if (!w || !h || !(w > 0) || !(h > 0)) return { width: MESH_BITMAP_FALLBACK, height: MESH_BITMAP_FALLBACK };
   const s = Math.min(1, MESH_BITMAP_MAX / Math.max(w, h));
@@ -64,7 +64,7 @@ const hex = (c: string): [number, number, number, number] => {
   return [p(0), p(2), p(4), v.length >= 8 ? p(6) : 255];
 };
 
-/** Titik kendali mesh: `points` atau grid rata (baris demi baris). */
+/** Mesh control points: `points` or an even grid (row by row). */
 export function meshPoints(f: Pick<MeshFill, 'columns' | 'rows' | 'points'>): [number, number][] {
   if (f.points) return f.points.map(([x, y]) => [x, y]);
   const out: [number, number][] = [];
@@ -72,7 +72,7 @@ export function meshPoints(f: Pick<MeshFill, 'columns' | 'rows' | 'points'>): [n
   return out;
 }
 
-/** Hash bilangan bulat deterministik per piksel (32 bit; tiap byte = dither satu kanal). */
+/** Deterministic integer hash per pixel (32 bit; each byte = dither of one channel). */
 function hash32(x: number, y: number): number {
   let h = (Math.imul(x, 374761393) + Math.imul(y, 668265263)) | 0;
   h = Math.imul(h ^ (h >>> 13), 1274126177);
@@ -80,9 +80,9 @@ function hash32(x: number, y: number): number {
 }
 
 /**
- * Piksel RGBA mesh (murni, tanpa DOM): tiap piksel = rata-rata warna sRGB titik kendali berbobot Gauss
- * (σ = 0,6 × jarak grid per sumbu, dalam koordinat kotak 0..1, jadi bentuk medan tidak bergantung rasio bitmap),
- * + dither hash ±0,5 LSB agar tanpa banding.
+ * Mesh RGBA pixels (pure, no DOM): each pixel = Gaussian weighted average of the control point sRGB colors
+ * (σ = 0.6 × grid spacing per axis, in 0..1 box coordinates, so the field shape does not depend on the bitmap ratio),
+ * + ±0.5 LSB hash dither to avoid banding.
  */
 export function meshPixels(f: Pick<MeshFill, 'columns' | 'rows' | 'colors' | 'points'>, width: number, height: number): Uint8ClampedArray<ArrayBuffer> {
   const pts = meshPoints(f);
@@ -90,7 +90,7 @@ export function meshPixels(f: Pick<MeshFill, 'columns' | 'rows' | 'colors' | 'po
   const sx = MESH_SIGMA / (f.columns - 1);
   const sy = MESH_SIGMA / (f.rows - 1);
   const n = pts.length;
-  // Separabel: w_k(x, y) = ex_k[x] · ey_k[y].
+  // Separable: w_k(x, y) = ex_k[x] · ey_k[y].
   const ex = new Float64Array(n * width);
   const ey = new Float64Array(n * height);
   for (let k = 0; k < n; k++) {
@@ -113,8 +113,8 @@ export function meshPixels(f: Pick<MeshFill, 'columns' | 'rows' | 'colors' | 'po
       for (let k = 0; k < n; k++) {
         const w = ex[k * width + x]! * ey[k * height + y]!;
         const c = cols[k]!;
-        // RGB dirata-ratakan premultiplied (bobot × alpha) seperti gradien CSS: titik transparan tidak menggelapkan
-        // atau mewarnai tetangganya; alpha dirata-ratakan biasa.
+        // RGB is averaged premultiplied (weight × alpha) like CSS gradients: transparent points do not darken
+        // or tint their neighbors; alpha is averaged plainly.
         const wa = w * c[3];
         acc[0]! += wa * c[0];
         acc[1]! += wa * c[1];
@@ -127,7 +127,7 @@ export function meshPixels(f: Pick<MeshFill, 'columns' | 'rows' | 'colors' | 'po
       const aSum = acc[3]!;
       for (let ch = 0; ch < 4; ch++) {
         const v = ch === 3 ? (sum > 0 ? aSum / sum : cols[0]![3]) : aSum > 0 ? acc[ch]! / aSum : cols[0]![ch]!;
-        // Dither ±0,5 LSB pada RGB (byte hash per kanal); alpha tanpa dither.
+        // ±0.5 LSB dither on RGB (one hash byte per channel); alpha without dither.
         out[i + ch] = ch === 3 ? Math.round(v) : Math.round(v + ((h >>> (ch * 8)) & 255) / 256 - 0.5);
       }
     }
@@ -137,7 +137,7 @@ export function meshPixels(f: Pick<MeshFill, 'columns' | 'rows' | 'colors' | 'po
 
 const meshCache = new Map<string, string>();
 
-/** Data URL PNG mesh (canvas 2D `putImageData` → `toDataURL`), cache per (fill, ukuran bitmap). */
+/** Mesh PNG data URL (canvas 2D `putImageData` → `toDataURL`), cached per (fill, bitmap size). */
 export function meshDataUrl(f: MeshFill, w: number | undefined, h: number | undefined, doc: Document): string {
   const { width, height } = meshBitmapSize(w, h);
   const key = `${JSON.stringify([f.columns, f.rows, f.colors, f.points ?? null])}@${width}x${height}`;
@@ -147,7 +147,7 @@ export function meshDataUrl(f: MeshFill, w: number | undefined, h: number | unde
   canvas.width = width;
   canvas.height = height;
   const g = canvas.getContext('2d', { colorSpace: 'srgb' });
-  if (!g) throw new Error('canvas 2D tidak tersedia untuk fill mesh');
+  if (!g) throw new Error('canvas 2D is not available for a mesh fill');
   g.putImageData(new ImageData(meshPixels(f, width, height), width, height), 0, 0);
   const url = canvas.toDataURL('image/png');
   if (meshCache.size > 64) meshCache.clear();
@@ -155,7 +155,7 @@ export function meshDataUrl(f: MeshFill, w: number | undefined, h: number | unde
   return url;
 }
 
-/** Lapisan CSS mesh: bitmap diskalakan ke kotak (upscale bilinear browser). */
+/** Mesh CSS layer: bitmap scaled to the box (browser bilinear upscale). */
 export function meshLayer(f: MeshFill, w: number | undefined, h: number | undefined, doc: Document): string {
   return `url("${meshDataUrl(f, w, h, doc)}") 0 0 / 100% 100% no-repeat`;
 }

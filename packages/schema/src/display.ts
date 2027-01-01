@@ -1,11 +1,11 @@
-// Sanitasi teks tampil yang dikontrol peer jaringan: bukan validasi keamanan HTML (React sudah
-// meng-escape), tetapi pertahanan terhadap spoofing/kebingungan visual — karakter kontrol/format
-// (termasuk bidi override) dibuang, whitespace dirapikan, dan panjang dibatasi konsisten.
+// Sanitizes display text controlled by a network peer: not an HTML security check (React already
+// escapes), but a defense against spoofing and visual confusion: control/format characters
+// (bidi overrides included) are dropped, whitespace is tidied, and length is limited consistently.
 
-/** Panjang nama peer untuk chip/tag/pill; sama dengan batas nama outbound (64 karakter). */
+/** Peer name length for chips/tags/pills; same as the outbound name limit (64 characters). */
 export const PEER_DISPLAY_NAME_MAX = 64;
 
-/** Teks tampil satu baris: buang Cc/Cf, rapatkan whitespace menjadi spasi, pangkas per code point. */
+/** One-line display text: drop Cc/Cf, collapse whitespace into a space, cut by code point. */
 export function sanitizeDisplayText(raw: string, max: number): string {
   const clean = raw
     .replace(/[\p{Cc}\p{Cf}]/gu, '')
@@ -14,7 +14,7 @@ export function sanitizeDisplayText(raw: string, max: number): string {
   return [...clean].slice(0, max).join('').trimEnd();
 }
 
-/** Nama peer untuk tampilan; undefined bila tidak ada karakter tampak yang tersisa. */
+/** Peer name for display; undefined when no visible character is left. */
 export function sanitizePeerDisplayName(raw: string): string | undefined {
   const clean = sanitizeDisplayText(raw, PEER_DISPLAY_NAME_MAX);
   return clean || undefined;

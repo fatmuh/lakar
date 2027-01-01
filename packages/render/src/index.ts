@@ -1,8 +1,8 @@
 /// <reference lib="dom" />
-// Render murni: dokumen (sudah di-resolve) → DOM (AD-5, AD-6).
-// HANYA `import type` dari luar paket dan impor relatif `./x.js`: dist/*.js dimuat apa adanya sebagai
-// module di halaman Chromium (dan nanti browser B), tanpa bundler, tanpa API Node.
-// Dokumen yang diterima sudah di-resolve token-nya oleh daemon lewat pipa `resolveDocument` (AD-10), jadi tipe `Resolved*`.
+// Pure render: (resolved) document → DOM (AD-5, AD-6).
+// ONLY `import type` from outside the package and relative `./x.js` imports: dist/*.js is loaded as is as a
+// module in a Chromium page (and later browser B), without a bundler, without Node APIs.
+// The document received already has its tokens resolved by the daemon through the `resolveDocument` pipeline (AD-10), hence the `Resolved*` types.
 import type { IconGlyph, ResolvedBoardNode as BoardNode, ResolvedDocument as LakarDocument } from '@lakar/schema';
 import { codePointLabel, fontKey, fontRequests, loadFaces, missingFaces, runOnlyFonts, uncoveredGlyphs, usedFaces, type FontFaceSource, type FontRequest } from './fonts.js';
 import { assetIds, decodeAssets, decodeDataUrls, inlineDataUrls } from './assets.js';
@@ -39,7 +39,7 @@ export { iconColor, iconSvgSpec } from './icon.js';
 export { vectorToSvg, type SvgDropped, type SvgExport } from './svg.js';
 export { ignoredStylesForUpdates, type IgnoredStyle, type IgnoredStyleReason, type UpdatePatchLike } from './ignored-styles.js';
 export { IDENTITY, PathDataError, arcToCubics, flattenArcs, isIdentity, multiply, parsePath, pathBounds, serializePath, transformPath, type Matrix, type PathSeg } from './path-data.js';
-// Pemetaan CSS tunggal (AD-5): dipakai render, Copy as viewer, dan codegen.
+// Single CSS mapping (AD-5): used by render, viewer Copy as, and codegen.
 export {
   BOARD_DEFAULT_BACKGROUND,
   boardDecls,
@@ -115,9 +115,9 @@ export {
   type StopLike,
   type TokenRef,
 } from './css.js';
-// Impor CSS variables (epic token-tema story 2): kebalikan cssVarName, dipakai execute (lewat daemon) dan viewer.
+// CSS variables import (token-theme epic story 2): reverse of cssVarName, used by execute (through the daemon) and the viewer.
 export { CSS_IMPORT_MODE_NAME, CSS_IMPORT_TOKEN_NAME, parseCssColor, parseCssVariables } from './css-vars.js';
-// Tabel kebalikan AD-5 (epic paste-vektor story 4): computed style → nilai skema, dipakai importer HTML daemon.
+// AD-5 reverse tables (paste-vector epic story 4): computed style → schema values, used by the daemon HTML importer.
 export {
   BLEND_MODES,
   alignFromCss,
@@ -183,10 +183,10 @@ export {
   type ResolvedAnimation,
 } from './animation.js';
 
-/** Argumen Chromium bersama daemon dan harness tes (stabilitas golden). */
+/** Chromium arguments shared by the daemon and the test harness (golden stability). */
 export const CHROMIUM_ARGS: readonly string[] = ['--font-render-hinting=none', '--force-color-profile=srgb', '--disable-lcd-text'];
 
-/** Hasil `renderBoard`, serializable lintas `page.evaluate` (bukan exception). */
+/** Result of `renderBoard`, serializable across `page.evaluate` (not an exception). */
 export type RenderResult =
   | { ok: true; measure: BoardMeasure }
   | { ok: false; code: 'FONT_MISSING'; missing: FontRequest[]; message: string; /** The font loads, but lacks some characters. */ glyphs?: true }
@@ -198,7 +198,7 @@ export function findBoard(doc: LakarDocument, boardId: string): BoardNode | unde
   return undefined;
 }
 
-/** Target render anak halaman (v20): board, atau node bebas beserta pembungkus semunya untuk penelusur font/aset. */
+/** Page child render target (v20): a board, or a free node with its pseudo wrapper for the font/asset walkers. */
 type RenderTarget = { kind: 'board'; board: BoardNode } | { kind: 'root'; node: ChildNode; board: BoardNode };
 function findTarget(doc: LakarDocument, id: string): RenderTarget | undefined {
   for (const p of doc.pages)
@@ -211,23 +211,23 @@ function findTarget(doc: LakarDocument, id: string): RenderTarget | undefined {
 const mountTarget = (t: RenderTarget, root: HTMLElement, ctx: Parameters<typeof mountBoardNode>[2]): HTMLElement =>
   t.kind === 'board' ? mountBoardNode(t.board as never, root, ctx) : mountRootNode(t.node as never, root, ctx);
 
-/** Tinggi viewport awal board `height:'hug'` (sebelum mount; tinggi akhir = hasil ukur). */
+/** Initial viewport height of a `height:'hug'` board (before mount; the final height = measured). */
 export const HUG_VIEWPORT_HEIGHT = 900;
 
 /**
- * Viewport render board sebelum mount (stabilitas layout dan golden): ukuran board; board `height:'hug'` memakai
- * `HUG_VIEWPORT_HEIGHT`, lalu pemanggil menyamakan viewport dengan tinggi terukur sebelum screenshot.
+ * Board render viewport before mount (layout and golden stability): the board size; a `height:'hug'` board uses
+ * `HUG_VIEWPORT_HEIGHT`, then the caller matches the viewport to the measured height before the screenshot.
  */
 export function boardViewport(b: { readonly width: number; readonly height: number | 'hug' }): { width: number; height: number } {
   return { width: Math.max(1, Math.ceil(b.width)), height: Math.max(1, Math.ceil(typeof b.height === 'number' ? b.height : HUG_VIEWPORT_HEIGHT)) };
 }
 
-/** Lebar viewport awal node bebas hug/tanpa lebar angka; pembungkus max-content, angka ini hanya ruang layout awal. */
+/** Initial viewport width of a free node that is hug/without a numeric width; the wrapper is max-content, this is only the initial layout space. */
 export const FREE_ROOT_VIEWPORT_WIDTH = 1440;
 
 /**
- * Viewport render awal untuk akar halaman (board atau node bebas v20). Board memakai ukuran tetapnya; node bebas
- * hug memakai ruang lapang lalu pemanggil menyamakan viewport dengan hasil ukur sebelum screenshot.
+ * Initial render viewport for a page root (board or v20 free node). A board uses its fixed size; a hug free node
+ * uses generous space, then the caller matches the viewport to the measurement before the screenshot.
  */
 export function pageRootViewport(root: { readonly type?: unknown; readonly width?: unknown; readonly height?: unknown }): { width: number; height: number } {
   if (root.type === 'board' && typeof root.width === 'number') return boardViewport({ width: root.width, height: root.height === 'hug' ? 'hug' : typeof root.height === 'number' ? root.height : HUG_VIEWPORT_HEIGHT });
@@ -237,8 +237,8 @@ export function pageRootViewport(root: { readonly type?: unknown; readonly width
 }
 
 /**
- * Ganti isi `root` dengan DOM board `boardId` (tanpa memuat font). Mengembalikan elemen board.
- * `icons` = data glyph (JSON); ikon tanpa glyph → elemen kosong berukuran size.
+ * Replace the content of `root` with the DOM of board `boardId` (without loading fonts). Returns the board element.
+ * `icons` = glyph data (JSON); an icon without a glyph → an empty element of its size.
  */
 export function mountBoard(
   doc: LakarDocument,
@@ -247,7 +247,7 @@ export function mountBoard(
   opts: { assetBase?: string; icons?: readonly IconGlyph[]; presets?: PresetTable; animationMode?: AnimationCompileMode; animationTimeMs?: number; prototypeAnimations?: boolean; posterWhenReduced?: boolean } = {},
 ): HTMLElement {
   const target = findTarget(doc, boardId);
-  if (!target) throw new Error(`board ${boardId} tidak ada`);
+  if (!target) throw new Error(`board ${boardId} does not exist`);
   return mountTarget(target, root, { assetBase: opts.assetBase ?? DEFAULT_ASSET_BASE, icons: glyphMap(opts.icons, doc.icons), fonts: doc.fonts, keyframes: doc.keyframes ?? {}, ...(opts.presets ? { presets: opts.presets } : {}), ...(opts.animationMode ? { animationMode: opts.animationMode } : {}), ...(opts.animationTimeMs !== undefined ? { animationTimeMs: opts.animationTimeMs } : {}), ...(opts.prototypeAnimations !== undefined ? { prototypeAnimations: opts.prototypeAnimations } : {}), ...(opts.posterWhenReduced ? { posterWhenReduced: true } : {}) });
 }
 
@@ -262,11 +262,11 @@ const fontMissing = (missing: FontRequest[], why: string): RenderResult => ({
 const nextFrame = (w: Window) => new Promise<void>((r) => w.requestAnimationFrame(() => r()));
 
 /**
- * Render + ukur board. Alur: cek glyph setiap node icon (`opts.icons`, tidak lengkap → ICON_UNKNOWN)
- * → cek face untuk setiap varian teks → cek cakupan glyph (`unicode-range`, kecuali `allowGlyphs`)
- * → muat face → muat + decode aset gambar (gagal → NOT_FOUND) → mount → decode bitmap efek (data URL; gagal diabaikan) →
- * `fonts.ready` + 2 rAF → verifikasi ulang status `loaded` → ukur.
- * Board tidak ada → exception (bukan FONT_MISSING).
+ * Render + measure a board. Flow: check the glyph of every icon node (`opts.icons`, incomplete → ICON_UNKNOWN)
+ * → check a face for every text variant → check glyph coverage (`unicode-range`, except `allowGlyphs`)
+ * → load faces → load + decode image assets (failure → NOT_FOUND) → mount → decode effect bitmaps (data URLs; failure ignored) →
+ * `fonts.ready` + 2 rAF → re-verify `loaded` status → measure.
+ * Missing board → exception (not FONT_MISSING).
  */
 export async function renderBoard(
   doc: LakarDocument,
@@ -276,7 +276,7 @@ export async function renderBoard(
     fonts: readonly FontFaceSource[];
     assetBase?: string | undefined;
     icons?: readonly IconGlyph[] | undefined;
-    /** Code point yang boleh di luar cakupan font (langkah 1b). Hanya untuk ukur check; PNG tidak memakainya. */
+    /** Code points allowed outside font coverage (step 1b). Only for check measurement; PNG does not use it. */
     allowGlyphs?: readonly number[] | undefined;
     presets?: PresetTable | undefined;
     animationMode?: AnimationCompileMode | undefined;
@@ -285,49 +285,49 @@ export async function renderBoard(
   },
 ): Promise<RenderResult> {
   const target = findTarget(doc, boardId);
-  if (!target) throw new Error(`board ${boardId} tidak ada`);
-  // Node bebas (v20): penelusur font/aset/ikon memakai pembungkus semu; mount memakai `mountRootNode`.
+  if (!target) throw new Error(`board ${boardId} does not exist`);
+  // Free node (v20): the font/asset/icon walkers use the pseudo wrapper; mounting uses `mountRootNode`.
   const board = target.board;
   const icons = glyphMap(opts.icons, doc.icons);
   const absentIcons = iconRefs(board)
     .map((r) => iconKey(r.lib, r.icon))
     .filter((k) => !icons.has(k));
   if (absentIcons.length) {
-    return { ok: false, code: 'ICON_UNKNOWN', icons: absentIcons, message: `glyph ikon tidak diberikan: ${absentIcons.join(', ')}` };
+    return { ok: false, code: 'ICON_UNKNOWN', icons: absentIcons, message: `icon glyphs not provided: ${absentIcons.join(', ')}` };
   }
   const d = root.ownerDocument;
   const requests = fontRequests(board);
   const optional = runOnlyFonts(board);
   const absent = missingFaces(requests, opts.fonts).filter((r) => !optional.has(fontKey(r)));
-  if (absent.length) return fontMissing(absent, 'font tidak diberikan');
-  // 1b. Karakter di luar unicode-range face akan dirender Chromium dengan font sistem → tolak.
+  if (absent.length) return fontMissing(absent, 'font not provided');
+  // 1b. Characters outside the face unicode-range would be rendered by Chromium with a system font → reject.
   const uncovered = uncoveredGlyphs(board, opts.fonts, opts.allowGlyphs ?? []);
   if (uncovered.length) {
     const missing = [...new Map(uncovered.map((u) => [fontKey(u.request), u.request])).values()];
-    const chars = uncovered.map((u) => `${JSON.stringify(u.char)} ${codePointLabel(u.codePoint)} di teks ${u.nodeId} (${describe(u.request)})`);
-    return { ok: false, code: 'FONT_MISSING', missing, glyphs: true, message: `karakter tidak tercakup font: ${chars.join(', ')}` };
+    const chars = uncovered.map((u) => `${JSON.stringify(u.char)} ${codePointLabel(u.codePoint)} in text ${u.nodeId} (${describe(u.request)})`);
+    return { ok: false, code: 'FONT_MISSING', missing, glyphs: true, message: `characters not covered by the font: ${chars.join(', ')}` };
   }
   const { failed, byRequest } = await loadFaces(d, usedFaces(board, opts.fonts));
-  if (failed.length) return fontMissing(failed, 'font gagal dimuat');
+  if (failed.length) return fontMissing(failed, 'font failed to load');
   const assetBase = opts.assetBase ?? DEFAULT_ASSET_BASE;
-  // `images` dipegang sampai pengukuran selesai (gambar ter-decode tidak dibuang sebelum dilukis).
+  // `images` is held until measurement is done (decoded images are not dropped before painting).
   const { failed: absentAssets, images } = await decodeAssets(d, assetIds(board), assetBase);
   if (absentAssets.length) {
-    return { ok: false, code: 'NOT_FOUND', assets: absentAssets, message: `aset gambar tidak bisa dimuat: ${absentAssets.join(', ')}` };
+    return { ok: false, code: 'NOT_FOUND', assets: absentAssets, message: `image assets could not be loaded: ${absentAssets.join(', ')}` };
   }
   const mountOpts = { assetBase, icons, fonts: doc.fonts, keyframes: doc.keyframes ?? {}, ...(opts.presets ? { presets: opts.presets } : {}), ...(opts.animationTimeMs !== undefined ? { animationTimeMs: opts.animationTimeMs } : {}), ...(opts.prototypeAnimations !== undefined ? { prototypeAnimations: opts.prototypeAnimations } : {}) };
   const measureMode = opts.animationMode === 'static' ? 'measure' : opts.animationMode;
   const el = mountTarget(target, root, { ...mountOpts, ...(measureMode ? { animationMode: measureMode } : {}) });
-  // Bitmap efek (mesh PNG, ubin noise SVG) di-decode sebelum 2 rAF dan ukur; dipegang sampai ukur selesai.
+  // Effect bitmaps (mesh PNG, SVG noise tile) are decoded before the 2 rAF and measurement; held until measurement is done.
   const effectImages = await decodeDataUrls(d, inlineDataUrls(el));
   await d.fonts.ready;
   const w = d.defaultView!;
   await nextFrame(w);
   await nextFrame(w);
   const notLoaded = requests.filter((r) => (byRequest.get(fontKey(r)) ?? []).some((f) => f.status !== 'loaded' || !d.fonts.has(f)));
-  if (notLoaded.length) return fontMissing(notLoaded, 'font tidak berstatus loaded');
+  if (notLoaded.length) return fontMissing(notLoaded, 'font is not in loaded state');
   const measure = measureBoard(el);
-  // Mode static: ukur dulu geometri dasar, baru aktifkan style freeze/poster di pass kedua.
+  // Static mode: measure the base geometry first, then enable the freeze/poster style in the second pass.
   if (opts.animationMode === 'static') {
     mountTarget(target, root, { ...mountOpts, animationMode: 'static' });
     await decodeDataUrls(d, inlineDataUrls(root));

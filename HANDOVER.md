@@ -1,277 +1,277 @@
-# HANDOVER — posisi pekerjaan Lakar (build lakar-paper selesai)
+# HANDOVER — where the Lakar work stands (lakar-paper build done)
 
-Catatan serah-terima untuk melanjutkan di ADE atau IDE lain. Aturan dan jebakan repo ada di [AGENTS.md](AGENTS.md).
+Handover notes for continuing in another ADE or IDE. The repo rules and pitfalls are in [AGENTS.md](AGENTS.md).
 
-## Update 2027-01-01 — Import from URL mengambil halaman utuh
+## Update 2027-01-01 — Import from URL fetches the whole page
 
-- Halaman dibuka bersama CSS, gambar, dan font situsnya (diambil daemon lewat penjaga anti-SSRF, skrip halaman tetap mati), lalu dibaca dengan kode Lakar Capture. Batasnya 10.000 layer. Spec: `spec-import-url-full-page.md`.
-- Tombol **Import** di sebelah Export berisi Import page from URL dan Capture from your browser. Keduanya juga tetap ada di menu "+"; web client tanpa lakard tidak menampilkannya.
-- Pembacanya `packages/viewer/dist/page-capture.js`, dibangun bersama viewer. Tanpa berkas itu impor kembali ke jalur lama (HTML saja).
+- The page is opened with its CSS, images and site fonts (fetched by the daemon through the anti-SSRF guard; the page's scripts stay off), then read with the Lakar Capture code. The limit is 10,000 layers. Spec: `spec-import-url-full-page.md`.
+- The **Import** button next to Export holds Import page from URL and Capture from your browser. Both also stay in the "+" menu; the web client without lakard does not show them.
+- The reader is `packages/viewer/dist/page-capture.js`, built together with the viewer. Without that file the import falls back to the old path (HTML only).
 
-## Update 2027-01-01 — ekstensi browser Lakar Capture
+## Update 2027-01-01 — Lakar Capture browser extension
 
-- Menyalin halaman yang sedang dilihat (juga di balik login) ke clipboard; Ctrl/⌘+V di Lakar menjadikannya layer. Spec: `spec-browser-capture.md`.
-- Ekstensi dibangun bersama viewer: `packages/viewer/dist/capture-extension/` dan `/viewer/lakar-capture.zip`. Dialog pemasangan ada di menu "+" → "Capture from your browser…".
-- Hasil tempel diukur di Chromium daemon dan dicocokkan dengan halaman asli (`packages/daemon/src/paste/settle.ts`).
+- Copies the page you are looking at (also behind a login) to the clipboard; Ctrl/⌘+V in Lakar turns it into layers. Spec: `spec-browser-capture.md`.
+- The extension is built together with the viewer: `packages/viewer/dist/capture-extension/` and `/viewer/lakar-capture.zip`. The install dialog is in the "+" menu → "Capture from your browser…".
+- The pasted result is measured in the daemon's Chromium and matched against the original page (`packages/daemon/src/paste/settle.ts`).
 
-## Update 2027-01-01 — ikon sendiri dari SVG
+## Update 2027-01-01 — your own icons from SVG
 
-- Dialog ikon (Insert icon dan **Change icon** di panel Design) menerima SVG sendiri: tombol **Add SVG**, tempel, atau seret. **Manage** mengganti nama, mengganti SVG, dan menghapus. Agen memakai tool MCP baru `add_icons`; `icon_search` mengenal `lib: 'custom'`.
-- Skema naik ke **v25**: gambar ikon tersimpan di dokumen (`doc.icons`), jadi ikut tautan berbagi, file tim, ekspor, riwayat, dan undo. File v25 tidak bisa dibuka aplikasi versi lama. Satu op core: `setIcons`.
-- Pembaca SVG pindah dari `packages/daemon/src/paste/` ke `packages/codegen/src/svg-import/` supaya viewer bisa memakainya. Detail dan batasannya di `lakar-meta`, `spec-custom-icons.md`.
+- The icon dialog (Insert icon, and **Change icon** in the Design panel) accepts your own SVG: the **Add SVG** button, paste, or drag. **Manage** renames, replaces the SVG and deletes. Agents use the new MCP tool `add_icons`; `icon_search` knows `lib: 'custom'`.
+- The schema moves to **v25**: icon drawings are stored in the document (`doc.icons`), so they go along with share links, team files, exports, history and undo. A v25 file cannot be opened by an older app version. One core op: `setIcons`.
+- The SVG reader moved from `packages/daemon/src/paste/` to `packages/codegen/src/svg-import/` so the viewer can use it. Details and limits are in `lakar-meta`, `spec-custom-icons.md`.
 
-## Update 2027-01-01 — agen bisa merapikan file
+## Update 2027-01-01 — agents can tidy up files
 
-- Empat tool MCP baru: `rename_document`, `move_documents`, `create_folder`, `rename_folder`. `list_documents` kini juga memuat `title`, `folder`, dan daftar `folders`. Tidak ada tool untuk menghapus atau mengarsipkan; itu tetap di aplikasi.
-- Route-nya `/viewer/documents/*` di `packages/daemon/src/files.ts`. Detail dan batasannya di `lakar-meta`, `spec-mcp-file-tools.md`.
+- Four new MCP tools: `rename_document`, `move_documents`, `create_folder`, `rename_folder`. `list_documents` now also has `title`, `folder` and a `folders` list. There is no tool to delete or archive; that stays in the app.
+- The routes are `/viewer/documents/*` in `packages/daemon/src/files.ts`. Details and limits are in `lakar-meta`, `spec-mcp-file-tools.md`.
 
-## Update 2027-01-01 — tukar komponen dan pilih semua instance
+## Update 2027-01-01 — swap a component and select all instances
 
-- Nama komponen di panel instance kini tombol: klik untuk menukar komponennya, untuk satu atau banyak instance sekaligus (satu langkah undo). Teks, prop, override, dan isi slot yang cocok ikut pindah; sisanya dibuang. **Select all instances** ada di menu klik kanan, panel, dan Quick actions.
-- Logikanya murni di `packages/viewer/src/componentSwap.ts`; core dan skema tidak berubah. Aturan pindah dan batasannya di `lakar-meta`, `spec-swap-instance.md`.
+- The component name in the instance panel is now a button: click it to swap the component, for one or many instances at once (one undo step). Text, props, overrides and slot content that match move over; the rest is dropped. **Select all instances** is in the context menu, the panel and Quick actions.
+- The logic is pure, in `packages/viewer/src/componentSwap.ts`; core and schema did not change. The carry-over rules and limits are in `lakar-meta`, `spec-swap-instance.md`.
 
-## Update 2027-01-01 — prototype menjadi komponen React (`.tsx`)
+## Update 2027-01-01 — prototype to React component (`.tsx`)
 
-- Menu prototype di canvas punya **Export React component…**, dan `export_code` menerima id prototype. Hasilnya satu berkas `.tsx`: markup JSX, CSS yang dibatasi ke komponen, dan skrip yang berhenti saat komponen dilepas. Konverternya di `packages/codegen/src/prototype/` (subpath `@lakar/codegen/prototype`, dimuat malas oleh viewer).
-- `tests/prototype-export.test.ts` menjalankan hasilnya di browser dan membandingkan gambarnya dengan prototype asli. Detail dan batasannya di `lakar-meta`, `spec-prototype-tsx-export.md`.
+- The prototype menu on the canvas has **Export React component…**, and `export_code` accepts a prototype id. The result is one `.tsx` file: JSX markup, CSS scoped to the component, and a script that stops when the component unmounts. The converter is in `packages/codegen/src/prototype/` (subpath `@lakar/codegen/prototype`, lazy-loaded by the viewer).
+- `tests/prototype-export.test.ts` runs the result in a browser and compares its image with the original prototype. Details and limits are in `lakar-meta`, `spec-prototype-tsx-export.md`.
 
-## Update 2027-01-01 — kanvas terisi lebih cepat (`create_board`)
+## Update 2027-01-01 — the canvas fills sooner (`create_board`)
 
-- Tool MCP baru `create_board`: agen memanggilnya sebelum membaca skill, jadi kerangka muncul ±6–8 detik sesudah prompt (sebelumnya 51–57 detik kanvas kosong). Mobile kini satu blok per execute seperti landing. Detail dan angka ukur di `lakar-meta`, `spec-fast-first-paint.md`.
+- New MCP tool `create_board`: the agent calls it before reading skills, so the skeleton appears about 6–8 seconds after the prompt (before, the canvas stayed empty for 51–57 seconds). Mobile now does one block per execute, like landing. Details and measurements are in `lakar-meta`, `spec-fast-first-paint.md`.
 
-## Update 2027-01-01 — rilis stabil `v0.2.0`
+## Update 2027-01-01 — stable release `v0.2.0`
 
-- Rilis stabil pertama sejak `v0.1.8`: 152 commit, skema v10 → v24. Isi untuk pengguna ada di [v0.2.0.md](apps/desktop/release-notes/v0.2.0.md).
-- Uji pembaruan data dari lakard `v0.1.8`: 13 file terbuka dan 23 board identik. Detail di `lakar-meta`, `spec-release-v0.2.0.md`. Pemasangan pembaruan di aplikasi desktop `v0.1.8` belum diuji di server ini.
-- Cek `claude-review` di PR ke `main` masih gagal di sisi layanan (`api.moccilabs.com`). Key atau kuotanya perlu dicek Fatmuh.
+- The first stable release since `v0.1.8`: 152 commits, schema v10 → v24. What is new for users is in [v0.2.0.md](apps/desktop/release-notes/v0.2.0.md).
+- Data upgrade test from lakard `v0.1.8`: 13 files open and 23 boards are identical. Details in `lakar-meta`, `spec-release-v0.2.0.md`. Installing the update in the `v0.1.8` desktop app has not been tested on this server.
+- The `claude-review` check on the PR to `main` still fails on the service side (`api.moccilabs.com`). Fatmuh needs to check the key or quota.
 
-## Update 2026-11-24 — gelombang Figma-parity + cloud collab MERGED ke `dev` + alur nightly
+## Update 2026-11-24 — Figma-parity + cloud collab wave MERGED into `dev` + nightly flow
 
-**Semua PR #64–#78 sudah merged ke branch `dev`** (bukan `main` — fitur masuk nightly dulu, `main` untuk rilis stabil).
-Penomoran ulang skema yang dilakukan saat merge: section-groups tetap v11, comment-to-fix direnomor ke v12
-(`MIGRATIONS[11]`), prototype mode direnomor ke v13 (`MIGRATIONS[12]`, fixture `tests/fixtures/docs/v13/prototype`,
-goldens `v13-prototype.*`). Stack cloud (#70–#78, cabang dari v10) di-merge lewat `feat/cloud-signin` — tidak
-menyentuh `SCHEMA_VERSION`, konfliknya union di wiring `services/*`, `comments.ts` (mailbox fix + room commit),
-`Canvas.tsx` (ConnectionLayer + PeerLayer berdampingan), `Viewer.tsx` (tab prototype; checks tab tetap dibuang —
-UI Checks sudah dihapus dev), `recordOps` fasad ditambah `setFlows`.
+**All PRs #64–#78 are merged into the `dev` branch** (not `main` — features go into nightly first, `main` is for stable releases).
+Schema renumbering done at merge time: section-groups stays v11, comment-to-fix was renumbered to v12
+(`MIGRATIONS[11]`), prototype mode was renumbered to v13 (`MIGRATIONS[12]`, fixture `tests/fixtures/docs/v13/prototype`,
+goldens `v13-prototype.*`). The cloud stack (#70–#78, branched from v10) was merged through `feat/cloud-signin` — it does not
+touch `SCHEMA_VERSION`; the conflicts were unions in the `services/*` wiring, `comments.ts` (fix mailbox + room commit),
+`Canvas.tsx` (ConnectionLayer + PeerLayer side by side), `Viewer.tsx` (prototype tab; the checks tab stays removed —
+dev had deleted UI Checks), and the `recordOps` facade gained `setFlows`.
 
-Perbaikan bug laten yang tertangkap saat merge:
-- `files.test.ts`: marker konflik ter-commit oleh merge `feat/named-versions` (union ulang benar).
-- Fixture `v11-section-groups`: board tanpa children → `walkBoard` yield 0 (di-fix saat merge #67).
-- Tes `nodeId di board lain` di export-file: judul janji `EXPORT_FAILED` tapi assertion tak pernah ditulis.
+Latent bugs caught and fixed during the merge:
+- `files.test.ts`: conflict markers committed by the `feat/named-versions` merge (a correct re-union).
+- Fixture `v11-section-groups`: a board without children → `walkBoard` yields 0 (fixed while merging #67).
+- The export-file test `nodeId on another board`: the title promised `EXPORT_FAILED` but the assertion was never written.
 
-**Pemisahan repo cloud**: `services/api` + `services/sync` + `deploy/` dipindah ke repo private
-`fatmuh/lakar-cloud` (public repo ini MIT). Repo private memasang `fatmuh/lakar` sebagai submodule `lakar/`
-(branch `dev`) — `@lakar/schema`/`@lakar/core` di-resolve lewat pnpm workspace di sana; PR cloud → repo private,
-PR kode publik → repo ini. Tes e2e terhadap server sync sungguhan (`tests/rooms.test.ts`, `packages/mcp/src/
-sync-client.test.ts`) ikut pindah. Klien cloud (viewer rooms, daemon `room-client.ts`, mcp `sync-client.ts`)
-tetap publik — kontraknya lewat protokol WS/HTTP, bukan impor kode.
+**Cloud repo split**: `services/api` + `services/sync` + `deploy/` moved to the private repo
+`fatmuh/lakar-cloud` (this public repo is MIT). The private repo mounts `fatmuh/lakar` as the submodule `lakar/`
+(branch `dev`) — `@lakar/schema`/`@lakar/core` are resolved through the pnpm workspace there; cloud PRs → private repo,
+public code PRs → this repo. The e2e tests against a real sync server (`tests/rooms.test.ts`, `packages/mcp/src/
+sync-client.test.ts`) moved with it. The cloud clients (viewer rooms, daemon `room-client.ts`, mcp `sync-client.ts`)
+stay public — their contract is the WS/HTTP protocol, not code imports.
 
-**Alur dev → main**: PR fitur menargetkan `dev`. Nightly build: `.github/workflows/nightly.yml` (01:00 WIB +
-manual dispatch) memanggil `release.yml` (`workflow_call`, input `nightly`) → installer 4 OS → rilis pra-rilis
-`nightly` yang tag-nya dipindah ke tip dev terbaru. Rilis stabil tetap tag `v*` di `main` (merge `dev` → `main`
-saat siap rilis).
+**dev → main flow**: feature PRs target `dev`. Nightly build: `.github/workflows/nightly.yml` (01:00 WIB +
+manual dispatch) calls `release.yml` (`workflow_call`, input `nightly`) → installers for 4 OSes → a
+`nightly` pre-release whose tag moves to the latest dev tip. Stable releases remain `v*` tags on `main` (merge `dev` → `main`
+when ready to release).
 
-## Branch dan PR
+## Branches and PRs
 
-Semua PR ada di repo GitHub `fatmuh/lakar` (dulu `adamramadhn/lakar`; alamat lama di-redirect).
+All PRs are in the GitHub repo `fatmuh/lakar` (formerly `adamramadhn/lakar`; the old address redirects).
 
-Semua PR di bawah sudah di-merge ke `main`.
+All PRs below are merged into `main`.
 
-| Branch | Isi | PR |
+| Branch | Contents | PR |
 |---|---|---|
-| `claude/desktop-tauri-f5e05a` | Aplikasi desktop Tauri + release workflow + halaman Connections (MCP) | #5 |
-| `claude/app-design-parity` | Semua fitur edit di aplikasi + audit desain (#7 sampai #14 sudah masuk ke sini) | #6 |
-| `g1` | Pekerjaan G1 dari VPS: aturan `layout_check` sisa, skill per domain, rubrik v2.3, golden A–E | #15 |
-| `docs/new-initiative` | Inisiatif `initiative-lakar-paper`, inisiatif lama ditutup, spine arsitektur model dokumen | #16, #17 |
-| `feat/model-dokumen` | Build ketujuh epic `initiative-lakar-paper`, skema v7 | #18 |
+| `claude/desktop-tauri-f5e05a` | Tauri desktop app + release workflow + Connections page (MCP) | #5 |
+| `claude/app-design-parity` | All editing features in the app + design audit (#7 to #14 went into this) | #6 |
+| `g1` | G1 work from the VPS: the remaining `layout_check` rules, per-domain skills, rubric v2.3, golden A–E | #15 |
+| `docs/new-initiative` | Initiative `initiative-lakar-paper`, old initiative closed, document model architecture spine | #16, #17 |
+| `feat/model-dokumen` | Build of the seven epics of `initiative-lakar-paper`, schema v7 | #18 |
 
-**Rilis.** Tag `v0.1.0` ada di `20b913c` (merge #18). `release.yml` menerbitkan GitHub Release dengan installer Windows (exe, msi), macOS (arm64, x64), Linux (AppImage, deb) dan `SHA256SUMS.txt`: https://github.com/fatmuh/lakar/releases/tag/v0.1.0. Job `macos-x64` gagal sekali di langkah Smoke-test sidecar lalu lolos saat dijalankan ulang. Lognya tidak sempat terbaca, jadi penyebabnya belum diketahui. Awasi bila terulang.
+**Release.** Tag `v0.1.0` is on `20b913c` (merge #18). `release.yml` published the GitHub Release with installers for Windows (exe, msi), macOS (arm64, x64), Linux (AppImage, deb) and `SHA256SUMS.txt`: https://github.com/fatmuh/lakar/releases/tag/v0.1.0. The `macos-x64` job failed once at the Smoke-test sidecar step and passed on re-run. The log was not read in time, so the cause is unknown. Watch for it if it happens again.
 
-## Isi `claude/app-design-parity`
+## What is in `claude/app-design-parity`
 
-Spec per fitur ada di `_bmad-output/implementation-artifacts/` — sejak meta split (PR #48/#52) lokasinya di repo `lakar-meta`, bukan di repo ini.
+The per-feature specs are in `_bmad-output/implementation-artifacts/` — since the meta split (PR #48/#52) they live in the `lakar-meta` repo, not in this one.
 
-| Fitur | Spec |
+| Feature | Spec |
 |---|---|
-| Kelola file: New file + preset board, rename, duplicate, archive, delete, halaman Files/Archive | `spec-app-1-file-management.md` |
-| Export PNG 1x/2x, Copy as CSS/Tailwind/JSON, unduhan desktop ke Downloads | `spec-app-2-export-copy.md` |
-| Snapshot per rev, History Restore/Compare/pratinjau | `spec-app-3-history-restore.md` |
-| Sisip/hapus layer manual (Frame, Rectangle, Ellipse, Text, Image, Icon), Undo | `spec-app-4-manual-layers.md` |
-| Presence agen (cursor, outline, "Just changed") | `spec-app-5-agent-presence.md` |
+| File management: New file + board presets, rename, duplicate, archive, delete, Files/Archive pages | `spec-app-1-file-management.md` |
+| PNG 1x/2x export, Copy as CSS/Tailwind/JSON, desktop downloads to Downloads | `spec-app-2-export-copy.md` |
+| Snapshot per rev, History Restore/Compare/preview | `spec-app-3-history-restore.md` |
+| Manual layer insert/delete (Frame, Rectangle, Ellipse, Text, Image, Icon), Undo | `spec-app-4-manual-layers.md` |
+| Agent presence (cursor, outline, "Just changed") | `spec-app-5-agent-presence.md` |
 | Search dropdown, Settings General | `spec-app-6-dashboard-search-settings.md` |
-| Tab multi-dokumen, window chrome desktop | `spec-app-7-titlebar-tabs.md` |
-| Kelola Pages | `spec-app-8-pages.md` |
-| Layout tablet/mobile | `spec-app-9-viewer-responsive.md` |
-| Folder + Move to… | `spec-app-10-folders.md` |
+| Multi-document tabs, desktop window chrome | `spec-app-7-titlebar-tabs.md` |
+| Pages management | `spec-app-8-pages.md` |
+| Tablet/mobile layout | `spec-app-9-viewer-responsive.md` |
+| Folders + Move to… | `spec-app-10-folders.md` |
 
-Perubahan sesudah gelombang fitur di atas:
-- **Perbaikan tulis di Windows** (`1b6b60c`). Sebelumnya New file dan semua commit gagal dengan `EPERM fsync`. Smoke test release kini juga membuat dan menduplikasi file.
-- **Sinkron antar-jendela.** Event `change` dikirim untuk penulisan dari aplikasi. Cache blob dan ukuran snapshot dibatasi.
-- **Audit desain Dashboard dan Viewer.** Celah visual dan state ditutup, error daemon diterjemahkan ke pesan Inggris, dan aksesibilitas kartu diperbaiki.
+Changes after the feature wave above:
+- **Writing fixed on Windows** (`1b6b60c`). Before, New file and every commit failed with `EPERM fsync`. The release smoke test now also creates and duplicates a file.
+- **Sync between windows.** The `change` event is sent for writes from the app. The blob cache and snapshot sizes are bounded.
+- **Dashboard and Viewer design audit.** Visual and state gaps closed, daemon errors translated into English messages, and card accessibility fixed.
 
-**Installer uji terakhir:** artefak run GitHub Actions `44963466533` di workflow "Release desktop".
+**Last test installer:** artifact of GitHub Actions run `44963466533` in the "Release desktop" workflow.
 
-## Arah kerja (sejak 2026-11-22)
+## Direction of work (since 2026-11-22)
 
-- **Inisiatif aktif: `_bmad-output/initiative-lakar-paper/`** — sekarang di repo `lakar-meta` (meta split #48/#52; `_bmad` dan `_bmad-output` tidak lagi di repo kode). Tujuannya Lakar setara paper.design: editor canvas, agen di canvas yang sama, token dan tema, komponen, ekspor kode, paste HTML/SVG dan vektor. Tidak ada gerbang benchmark.
-- **`initiative-lakar` ditutup dan tidak mengikat.** G0 selesai, B (viewer + desktop) sudah dibangun, G1 vs pen.dev tidak dilanjutkan. File-nya disimpan sebagai riwayat.
-- **Desain dulu, baru kode (C6 inisiatif baru).** UI/UX/motion mengikuti `design/lakar-ui.pen`. Layar baru didesain dulu di Pencil, lalu dikodekan lewat MCP pencil.
-- **Installer sudah diuji Fatmuh** dari build GitHub Actions dan terpasang aman.
+- **Active initiative: `_bmad-output/initiative-lakar-paper/`** — now in the `lakar-meta` repo (meta split #48/#52; `_bmad` and `_bmad-output` are no longer in the code repo). The goal is Lakar on par with paper.design: canvas editor, agents on the same canvas, tokens and themes, components, code export, HTML/SVG paste and vectors. There is no benchmark gate.
+- **`initiative-lakar` is closed and not binding.** G0 is done, B (viewer + desktop) is built, G1 vs pen.dev is not continued. Its files are kept as history.
+- **Design first, then code (C6 of the new initiative).** UI/UX/motion follow `design/lakar-ui.pen`. New screens are designed in Pencil first, then coded through the pencil MCP.
+- **The installer has been tested by Fatmuh** from a GitHub Actions build and installs safely.
 
-### Epic adopsi open-pencil (2026-11-24)
+### open-pencil adoption epic (2026-11-24)
 
-Epic ke-8 (`epic-adopsi-open-pencil`, 12 story: anotasi tool MCP, LC-34/35 overlap/overflow, aturan skill, snapping+smart guide+pengukur jarak+zoom, flex wrap skema v9, Copy as PNG, impor URL, token DTCG, updater desktop, instal MCP ke harness) sudah merge lewat PR #36–#51.
+The 8th epic (`epic-adopsi-open-pencil`, 12 stories: MCP tool annotations, LC-34/35 overlap/overflow, skill rules, snapping + smart guides + distance measure + zoom, flex wrap schema v9, Copy as PNG, URL import, DTCG tokens, desktop updater, MCP install into harnesses) is merged through PRs #36–#51.
 
-- **Retrospektif: `accepted`** — `lakar-meta/_bmad-output/initiative-lakar-paper/tickets/epic-adopsi-open-pencil/epic-adopsi-open-pencil-retrospective.md` + 3 ADR di folder yang sama. Semua 12 tiket `done`.
-- **Verifikasi retro (Linux, Node 26):** build + 3028 tes hijau; SSRF/guard Origin, impor URL nyata, PNG `nodeId` + kompat lama, DTCG ekspor/impor, 20 anotasi tool MCP, dan `flex-wrap`/`row-gap` dilatih live ke daemon.
-- **Temuan fix-now dari retro** (regex TOML Codex, inline-table lakar, `.bak` revert, prefiks translasi IPv6 SSRF, `checkPageUrl` untuk fetcher terinjeksi, `??=` prototype DTCG, versi `release.yml`, `undoLabel` impor) diperbaiki di branch `fix/retro-adopsi-open-pencil`.
-- **Sisa:** 23 item defer tercatat di `deferred-work.md` (race/symlink config, content-encoding, updater bytes/origin, tes kontrak serde Rust, kesenjangan tes viewer, dsb.).
-- **Rilis `v0.1.6` dipotong 2026-11-24** — memuat semua epic adopsi + fix retro. Cek artefak updater macOS bernama `Lakar_0.1.6_*` (uji nyata fix `release.yml` versi dari tag).
+- **Retrospective: `accepted`** — `lakar-meta/_bmad-output/initiative-lakar-paper/tickets/epic-adopsi-open-pencil/epic-adopsi-open-pencil-retrospective.md` + 3 ADRs in the same folder. All 12 tickets are `done`.
+- **Retro verification (Linux, Node 26):** build + 3028 tests green; SSRF/Origin guard, a real URL import, PNG `nodeId` + old compatibility, DTCG export/import, 20 MCP tool annotations, and `flex-wrap`/`row-gap` exercised live against the daemon.
+- **Fix-now findings from the retro** (Codex TOML regex, lakar inline table, `.bak` revert, SSRF IPv6 translation prefixes, `checkPageUrl` for injected fetchers, DTCG prototype `??=`, `release.yml` version, import `undoLabel`) are fixed on branch `fix/retro-adopsi-open-pencil`.
+- **Left over:** 23 deferred items recorded in `deferred-work.md` (config race/symlink, content-encoding, updater bytes/origin, Rust serde contract tests, viewer test gaps, and so on).
+- **Release `v0.1.6` was cut on 2026-11-24** — it has all the adoption epics + retro fixes. Check for the macOS updater artifact named `Lakar_0.1.6_*` (a real test of the `release.yml` version-from-tag fix).
 
-### Epic kolaborasi agen (2026-11-24, selesai — semua story merged ke main)
+### Agent collaboration epic (2026-11-24, done — all stories merged into main)
 
-Epic ke-9 (`epic-kolaborasi-agen`, 6 story, dipecah dari hasil refresh riset open-pencil): desain UI kolaborasi di `lakar-ui.pen` (9.1), tool halaman via MCP (9.2), model+tool komentar canvas (9.3), UI komentar viewer (9.4), pratinjau execute dry-run (9.5), audit desain `analyze_*` (9.6). **Semua merged: PR #55, #56, #60 (pengganti #57 yang tertutup saat base-nya dihapus), #58, #59.** Server MCP = 32 tool. Tag `v0.1.7` dipotong di atasnya (rilis berjalan).
+The 9th epic (`epic-kolaborasi-agen`, 6 stories, split from the results of the refreshed open-pencil research): collaboration UI design in `lakar-ui.pen` (9.1), page tools over MCP (9.2), canvas comment model + tools (9.3), comment UI in the viewer (9.4), execute dry-run preview (9.5), design audit `analyze_*` (9.6). **All merged: PRs #55, #56, #60 (replaces #57, which was closed when its base was deleted), #58, #59.** The MCP server = 32 tools. Tag `v0.1.7` was cut on top of it (release running).
 
-- **9.1 selesai.** Section 12 · Agent collaboration tercommit ke `design/lakar-ui.pen` (lakar-meta `48206e9`): 16 layar (8 dark + 8 light) + 7 komponen baru (Comment Pin, Comment Message, Thread Row, Page Row·Agent, Change Op Row, Audit Color Row, Cluster Card); 19 PNG pratinjau di `design/previews/`; catatan di `design/README.md`.
-- **9.2 selesai di branch `feat/agent-page-tools` (merged via PR #55).** Lima tool baru: `list_pages`, `get_current_page`, `switch_page` (nama/id), `create_page`, `get_page_tree`. `session.activePage` menjadi target `add(null)`/`children(null)`/`place()`; default halaman pertama jadi sesi lama identik. Server MCP 25 tool.
-- **9.3 di branch `feat/canvas-comments` (merged via PR #56).** Skema v10: `comments` opsional di dokumen — thread pin `nodeId` (mengikuti layer) atau titik bebas `x,y` (koordinat halaman), pesan berpenulis `user|agent`, status `open|resolved` + `resolvedAt`. Route agen `/comments*` (list/create/reply/resolve, resolve idempoten tanpa rev), 4 tool MCP baru → server 29 tool. `collectIds` ikut memindai id thread. Route viewer + UI = story 9.4.
-- **9.5 di branch `feat/execute-dry-run` (merged via PR #60).** `execute({dryRun:true})` menjalankan ops+check pada salinan: respons `{dryRun, rev, changes, check, bounds, value, logs}` tanpa commit — `changes` = diff struktural `{added, updated, deleted, moved, other, counts}` (reorder/pindah-parent/perubahan tokens·comments·pages ikut terlihat, perbandingan key-order-insensitive). ID pratinjau sekali-pakai.
-- **9.6 di branch `feat/analyze-audit` (merged via PR #58).** Tiga route baca `/analyze/colors|typography|clusters` pada dokumen aktif sesi + 3 tool MCP → server 32 tool: frekuensi warna literal vs `{$token}` (mesh `colors[]` dan `props` instance ikut; kandidat token terdekat jarak RGB), gaya teks off-scale vs `TYPE_SCALE`/`DISPLAY_SIZES` dengan `suggestedSize`, dan struktur kontainer berulang (signature tipe+prop+nilai primitif+anak/slot; instance/master dilewati). Envelope `{docId, slug, rev}`; daftar `uses`/`nodeIds` dibatasi 20 dengan `truncated`.
-- **9.4 di branch `feat/viewer-comments` (merged via PR #59).** UI komentar lengkap sesuai Section 12: route viewer `/viewer/docs/:slug/comments*` (mutasi dibagi dengan route agen; penulis `{user,You}`, riwayat `lakar-viewer`, event `change` ber-origin), tool Comment (toolbar + `C`), pin avatar mengikuti layer, popover thread/draft (diklem ke viewport), dan tab Comments di sidebar (filter Open/Resolved/All, "This page", grup Resolved lipat, "Show resolved on canvas" persisten). Thread ikut dokumen → komentar agen tampil live lewat `change`/`loadDoc` yang sudah ada.
+- **9.1 done.** Section 12 · Agent collaboration is committed into `design/lakar-ui.pen` (lakar-meta `48206e9`): 16 screens (8 dark + 8 light) + 7 new components (Comment Pin, Comment Message, Thread Row, Page Row·Agent, Change Op Row, Audit Color Row, Cluster Card); 19 preview PNGs in `design/previews/`; notes in `design/README.md`.
+- **9.2 done on branch `feat/agent-page-tools` (merged via PR #55).** Five new tools: `list_pages`, `get_current_page`, `switch_page` (name/id), `create_page`, `get_page_tree`. `session.activePage` becomes the target of `add(null)`/`children(null)`/`place()`; it defaults to the first page, so old sessions behave identically. The MCP server has 25 tools.
+- **9.3 on branch `feat/canvas-comments` (merged via PR #56).** Schema v10: optional `comments` in the document — threads pinned to a `nodeId` (follows the layer) or a free point `x,y` (page coordinates), messages authored by `user|agent`, status `open|resolved` + `resolvedAt`. Agent routes `/comments*` (list/create/reply/resolve; resolve is idempotent without a rev), 4 new MCP tools → 29 tools. `collectIds` also scans thread ids. Viewer route + UI = story 9.4.
+- **9.5 on branch `feat/execute-dry-run` (merged via PR #60).** `execute({dryRun:true})` runs ops + check on a copy: the response `{dryRun, rev, changes, check, bounds, value, logs}` without a commit — `changes` = a structural diff `{added, updated, deleted, moved, other, counts}` (reorder/re-parenting/token·comment·page changes show too; comparison ignores key order). Preview IDs are single-use.
+- **9.6 on branch `feat/analyze-audit` (merged via PR #58).** Three read routes `/analyze/colors|typography|clusters` on the session's active document + 3 MCP tools → 32 tools: frequency of literal colours vs `{$token}` (mesh `colors[]` and instance `props` included; nearest token candidates by RGB distance), off-scale text styles vs `TYPE_SCALE`/`DISPLAY_SIZES` with `suggestedSize`, and repeated container structures (signature of type + props + primitive values + children/slots; instances/masters skipped). Envelope `{docId, slug, rev}`; the `uses`/`nodeIds` lists are limited to 20 with `truncated`.
+- **9.4 on branch `feat/viewer-comments` (merged via PR #59).** The full comment UI per Section 12: viewer routes `/viewer/docs/:slug/comments*` (mutations shared with the agent routes; author `{user,You}`, history `lakar-viewer`, `change` event with an origin), the Comment tool (toolbar + `C`), avatar pins that follow the layer, a thread/draft popover (clamped to the viewport), and a Comments tab in the sidebar (Open/Resolved/All filter, "This page", a collapsible Resolved group, a persistent "Show resolved on canvas"). Threads travel with the document → agent comments show live through the existing `change`/`loadDoc`.
 
-## Langkah berikutnya
+## Next steps
 
-0. **Agen di canvas: selesai dan sudah di `main` (2026-11-23).** Riset pendukung ada di `research-agent-canvas-references.md`. Agar `bmad-build` ter-render dengan benar, skrip `_bmad` harus versi 6.13.0-next (commit `138d7f1`).
-   1. **Agen bekerja di dokumen yang terbuka** (#20, `spec-agent-open-doc.md`). `open_doc {}` memakai dokumen yang sedang difokuskan di aplikasi, atau membuat dokumen baru dan membuka tabnya. Ada juga tool `list_documents`, dan respons tulis membawa `target`.
-   2. **Skill desain dari Emil Kowalski** (#22, `spec-design-skills-emil.md`). Skill opsional `break-ui` dan `variants`, isi non-animasi masuk ke `ui`/`review`. Lima skill animasi dipasang di `.claude/skills/`. Atribusi MIT ada di `packages/skills/NOTICE.md`.
-   3. **Efek canvas saat agen bekerja** (#21, `spec-canvas-agent-effects.md`). Desainnya ada di `lakar-ui.pen` section 04, baris `GRlb7`. Isinya: identitas agen lewat header `x-lakar-agent`, warna per sesi, label "✦ Generating", fade-in node, cursor 180 ms, dan baris Activity `terminal-chunk-in`.
-   4. **Tinggi board landing** (#22, `spec-board-height-fit.md`). LC-12 memberi peringatan bila ada ruang kosong di bawah isi board landing yang sudah jadi, dan skill `landing` mengambil tinggi dari `bounds`.
+0. **Agents on the canvas: done and already on `main` (2026-11-23).** The supporting research is in `research-agent-canvas-references.md`. For `bmad-build` to render correctly, the `_bmad` script must be version 6.13.0-next (commit `138d7f1`).
+   1. **Agents work in the open document** (#20, `spec-agent-open-doc.md`). `open_doc {}` uses the document currently focused in the app, or creates a new one and opens its tab. There is also a `list_documents` tool, and write responses carry `target`.
+   2. **Design skills from Emil Kowalski** (#22, `spec-design-skills-emil.md`). Optional skills `break-ui` and `variants`; the non-animation content went into `ui`/`review`. Five animation skills are installed in `.claude/skills/`. The MIT attribution is in `packages/skills/NOTICE.md`.
+   3. **Canvas effects while an agent works** (#21, `spec-canvas-agent-effects.md`). The design is in `lakar-ui.pen` section 04, row `GRlb7`. It covers: agent identity through the `x-lakar-agent` header, a colour per session, the "✦ Generating" label, node fade-in, a 180 ms cursor, and the `terminal-chunk-in` Activity row.
+   4. **Landing board height** (#22, `spec-board-height-fit.md`). LC-12 warns when there is empty space below the content of a finished landing board, and the `landing` skill takes the height from `bounds`.
 
-   5. **Identitas agen di History/Dashboard dan warna sesi yang konsisten** (#24, `spec-agent-identity-history.md`).
-   6. **Harness tes DOM viewer** (#25, `spec-viewer-dom-harness.md`). Tes ditulis sebagai `*.dom.test.tsx` (jsdom + Testing Library) dan dijalankan oleh `pnpm test` sebagai project vitest `viewer-dom`.
-   7. **Build live per seksi** (#26, `spec-progressive-live-build.md`) dan **board `height:'hug'`** (#28, `spec-board-hug-height.md`, skema v8).
-   8. **Sidebar kiri/kanan bisa di-collapse, pill `layout_check` dihapus** (#27, `spec-viewer-collapsible-panels.md`).
-   9. **Kerangka dulu, lalu satu blok per execute, plus prelude bawaan** (#29, `spec-skeleton-live-build.md`). Marker `[Skeleton] `, helper `Skel`/`Build`/`Palette`, dan LC-33.
-   10. **Installer menutup `lakar-node.exe` yang sedang berjalan** (#30, `spec-installer-locked-node.md`). Config MCP di Windows menunjuk salinan Node yang stabil.
-   11. **Epic loop verifikasi agen** (riset `research-open-pencil-features-for-lakar/`):
-       - `undo`/`redo` agen (#31, `spec-agent-undo.md`);
+   5. **Agent identity in History/Dashboard and consistent session colours** (#24, `spec-agent-identity-history.md`).
+   6. **Viewer DOM test harness** (#25, `spec-viewer-dom-harness.md`). Tests are written as `*.dom.test.tsx` (jsdom + Testing Library) and run by `pnpm test` as the vitest project `viewer-dom`.
+   7. **Live build section by section** (#26, `spec-progressive-live-build.md`) and **`height:'hug'` boards** (#28, `spec-board-hug-height.md`, schema v8).
+   8. **Left/right sidebars can collapse, the `layout_check` pill is removed** (#27, `spec-viewer-collapsible-panels.md`).
+   9. **Skeleton first, then one block per execute, plus a built-in prelude** (#29, `spec-skeleton-live-build.md`). The `[Skeleton] ` marker, the `Skel`/`Build`/`Palette` helpers, and LC-33.
+   10. **The installer closes a running `lakar-node.exe`** (#30, `spec-installer-locked-node.md`). The MCP config on Windows points at a stable copy of Node.
+   11. **Agent verification loop epic** (research `research-open-pencil-features-for-lakar/`):
+       - agent `undo`/`redo` (#31, `spec-agent-undo.md`);
        - `visual_diff` (#32, `spec-agent-visual-diff.md`);
        - `fix_check` (#33, `spec-check-autofix.md`).
 
-       Ketiganya berbagi hook `AgentSteps.onAgentWrite`. Server MCP kini punya 19 tool.
+       All three share the `AgentSteps.onAgentWrite` hook. The MCP server now has 19 tools.
 
-   **Rilis:** `v0.1.1` sampai `v0.1.5` terbit pada 2026-11-23. Cek `claude-review` di CI gagal di sisi layanan (`api.moccilabs.com` menolak dalam sekitar 1 detik). Sebagai gantinya, PR besar di-review lokal oleh subagen sebelum merge. Key atau kuota secret itu perlu dicek Fatmuh.
+   **Releases:** `v0.1.1` to `v0.1.5` were published on 2026-11-23. The `claude-review` check in CI fails on the service side (`api.moccilabs.com` refuses within about 1 second). Instead, large PRs are reviewed locally by a subagent before merging. Fatmuh needs to check that secret's key or quota.
 
-   **Perlu uji manual Fatmuh** dengan installer terbaru:
-   - Dari sesi Claude baru, prompt "buatkan landing page menggunakan lakar". Kerangka seksi muncul dengan shimmer, lalu terisi per blok secara live.
-   - Dua agen (Claude Code dan Codex) tampil dengan warna dan nama masing-masing.
-   - Upgrade installer saat aplikasi dan sesi MCP sedang berjalan berhasil tanpa dialog error.
-1. **Uji manual `v0.1.0` oleh Fatmuh.** Pasang installer rilis, lalu cek butir Done-when yang tersisa (lihat "Sisa" di bawah).
-2. **Build `initiative-lakar-paper` selesai dan sudah di `main` (#18).** Semua 34 tiket berstatus done. Semua story dijalankan lewat `bmad-build-auto`. Spec ada di `_bmad-output/implementation-artifacts/spec-{model-dokumen,editor,agen,token,komponen,kode,vektor}-*.md`. Spine arsitektur ada di `_bmad-output/initiative-lakar-paper/tickets/epic-model-dokumen/architecture-model-dokumen/architecture-model-dokumen.md`. Skema kini v7.
-   - **Model dokumen.** Korpus v1/v2, token bertipe dengan mode tema (v3), `resolveDocument` sebagai satu pintu resolusi, dan `css.ts` sebagai pemetaan CSS tunggal.
-   - **Editor canvas.** Route `/viewer/docs/:slug/ops` dengan op invers untuk undo/redo, board sebagai DOM hidup, select/move/resize, panel Design, aksi edit, dan grid (v4).
-   - **Agen di canvas.** Seleksi bersama lewat `get_selection`, perubahan agen tampil live tanpa menimpa edit manual, dan skill `selection`.
-   - **Token dan tema.** API baca token untuk agen, panel Theme, dan Token Picker di panel Design.
-   - **Komponen.** Master dan instance (v5), op komponen, UI komponen di viewer, serta props dan slot.
-   - **Kode.** Paket `@lakar/codegen` (React + Tailwind atau CSS), komponen sebagai file React, uji paritas piksel, dialog Export code, tool `export_code`, dan impor CSS variables.
-   - **Paste dan vektor.** Atribut SVG bertipe pada path (v6), importer SVG dan HTML dengan tool `paste` (tag v7), Pen tool, dan edit titik.
-   - **Sisa (butuh Fatmuh).** Butir Done-when yang butuh installer release desktop dan demo manual Fatmuh: membuat landing page dari nol dan alur varian lewat agen.
-   - **Tema tertunda utama.** Viewer belum punya harness tes DOM/komponen, jadi wiring UI hanya dites lewat logika murni. Dokumen nyata v1/v2 pengguna dan bench (termasuk di VPS) belum masuk korpus; caranya ada di `tests/fixtures/docs/README.md`. Item lain ada di `deferred-work.md`.
-3. **Item tertunda.** Lihat `_bmad-output/implementation-artifacts/deferred-work.md`.
+   **Needs manual testing by Fatmuh** with the latest installer:
+   - From a new Claude session, the prompt "build a landing page with lakar". The section skeleton appears with a shimmer, then fills block by block, live.
+   - Two agents (Claude Code and Codex) show with their own colour and name.
+   - Upgrading the installer while the app and an MCP session are running succeeds without an error dialog.
+1. **Manual test of `v0.1.0` by Fatmuh.** Install the release installer, then check the remaining Done-when items (see "Left over" below).
+2. **The `initiative-lakar-paper` build is done and already on `main` (#18).** All 34 tickets are done. Every story ran through `bmad-build-auto`. The specs are in `_bmad-output/implementation-artifacts/spec-{model-dokumen,editor,agen,token,komponen,kode,vektor}-*.md`. The architecture spine is in `_bmad-output/initiative-lakar-paper/tickets/epic-model-dokumen/architecture-model-dokumen/architecture-model-dokumen.md`. The schema is now v7.
+   - **Document model.** v1/v2 corpus, typed tokens with theme modes (v3), `resolveDocument` as the single resolution entry point, and `css.ts` as the single CSS mapping.
+   - **Canvas editor.** The `/viewer/docs/:slug/ops` route with inverse ops for undo/redo, boards as live DOM, select/move/resize, the Design panel, editing actions, and grid (v4).
+   - **Agents on the canvas.** Shared selection through `get_selection`, agent changes shown live without overwriting manual edits, and the `selection` skill.
+   - **Tokens and themes.** A token read API for agents, the Theme panel, and the Token Picker in the Design panel.
+   - **Components.** Masters and instances (v5), component ops, component UI in the viewer, and props and slots.
+   - **Code.** The `@lakar/codegen` package (React + Tailwind or CSS), components as React files, pixel parity tests, the Export code dialog, the `export_code` tool, and CSS variables import.
+   - **Paste and vectors.** Typed SVG attributes on paths (v6), SVG and HTML importers with the `paste` tool (v7 tag), the Pen tool, and point editing.
+   - **Left over (needs Fatmuh).** The Done-when items that need the desktop release installer and Fatmuh's manual demo: building a landing page from scratch and the variant flow through an agent.
+   - **Main deferred theme.** The viewer has no DOM/component test harness yet, so the UI wiring is only tested through pure logic. Real v1/v2 documents of users and the bench (including on the VPS) are not in the corpus yet; how to add them is in `tests/fixtures/docs/README.md`. Other items are in `deferred-work.md`.
+3. **Deferred items.** See `_bmad-output/implementation-artifacts/deferred-work.md`.
 
-## Merapikan lingkungan lokal
+## Tidying the local environment
 
-- Worktree lama ada di `.claude/worktrees/`. Hapus dengan `git worktree remove <path>` bila tidak dipakai lagi.
-- Checkout utama `D:\Work\Personal\lakar` mungkin masih menunjukkan `design/lakar-ui.pen` sebagai modified. Salinannya sudah di-commit di `claude/app-design-parity`.
+- Old worktrees are in `.claude/worktrees/`. Delete them with `git worktree remove <path>` when no longer used.
+- The main checkout `D:\Work\Personal\lakar` may still show `design/lakar-ui.pen` as modified. A copy of it is already committed on `claude/app-design-parity`.
 
-## Pindah environment / server baru (tutorial langkah per langkah)
+## Moving to a new environment / server (step by step)
 
-Dua repo terlibat: `fatmuh/lakar` (kode, publik) dan `fatmuh/lakar-meta` (privat: `_bmad-output/`, `_bmad/`, `.claude/skills/`, `design/` termasuk `lakar-ui.pen`). Checkout meta dipasang kembali ke path aslinya lewat junction (Windows) atau symlink (Linux) oleh `scripts/link-meta`.
+Two repos are involved: `fatmuh/lakar` (code, public) and `fatmuh/lakar-meta` (private: `_bmad-output/`, `_bmad/`, `.claude/skills/`, `design/` including `lakar-ui.pen`). The meta checkout is mounted back at its original paths through junctions (Windows) or symlinks (Linux) by `scripts/link-meta`.
 
-### 1. Prasyarat
+### 1. Requirements
 
-| Alat | Keterangan |
+| Tool | Notes |
 |---|---|
-| Git + akses GitHub | `lakar-meta` privat → login `gh auth login` atau SSH key/PAT scope `repo` di akun yang diundang |
-| Node ≥ 26 | Windows: nvm; Linux: `bash tools/node26/install.sh` (pasang ke `/opt/node-26`, tidak menyentuh Node sistem) |
-| pnpm 12.21.0 | `npx -y pnpm@12.21.0` selalu bisa dipakai tanpa instal global |
-| Browser render | Windows: Edge/Chrome sistem (`LAKAR_BROWSER_CHANNEL=msedge`); Linux: `bash scripts/install-browser.sh` (chromium-headless-shell ke `~/.cache/lakar/ms-playwright`) |
-| Rust + prasyarat Tauri | Hanya untuk build aplikasi desktop; CI yang membangun installer resmi |
-| Pencil | Untuk membuka/mengedit `design/lakar-ui.pen` — lihat langkah 6 |
+| Git + GitHub access | `lakar-meta` is private → log in with `gh auth login` or an SSH key/PAT with scope `repo` on an invited account |
+| Node ≥ 26 | Windows: nvm; Linux: `bash tools/node26/install.sh` (installs into `/opt/node-26`, does not touch the system Node) |
+| pnpm 12.21.0 | `npx -y pnpm@12.21.0` always works without a global install |
+| Render browser | Windows: system Edge/Chrome (`LAKAR_BROWSER_CHANNEL=msedge`); Linux: `bash scripts/install-browser.sh` (chromium-headless-shell into `~/.cache/lakar/ms-playwright`) |
+| Rust + Tauri prerequisites | Only to build the desktop app; CI builds the official installers |
+| Pencil | To open/edit `design/lakar-ui.pen` — see step 6 |
 
-### 2. Clone dan tautkan meta
+### 2. Clone and link the meta repo
 
 ```sh
 git clone https://github.com/fatmuh/lakar
 git clone https://github.com/fatmuh/lakar-meta
 cd lakar
-scripts\link-meta.cmd D:\path\ke\lakar-meta      # Windows (junction)
-bash scripts/link-meta.sh /path/ke/lakar-meta   # Linux/macOS (symlink)
+scripts\link-meta.cmd D:\path\to\lakar-meta      # Windows (junction)
+bash scripts/link-meta.sh /path/to/lakar-meta   # Linux/macOS (symlink)
 ```
 
-Tanpa argumen, script mencoba env `LAKAR_META` lalu file `%USERPROFILE%\.lakar-meta`/`~/.lakar-meta` berisi path meta. Path yang kembali berfungsi persis seperti sebelum split: `_bmad-output/`, `_bmad/`, `.claude/skills/`, `design/` — Pencil, BMAD, dan bench tidak perlu tahu bedanya. Commit perubahan di path itu selalu di repo `lakar-meta`, bukan `lakar`.
+Without an argument, the script tries the env `LAKAR_META`, then the file `%USERPROFILE%\.lakar-meta`/`~/.lakar-meta` containing the meta path. The restored paths work exactly as before the split: `_bmad-output/`, `_bmad/`, `.claude/skills/`, `design/` — Pencil, BMAD and the bench need not know the difference. Commit changes under those paths always in the `lakar-meta` repo, not in `lakar`.
 
-### 3. Build dan tes
+### 3. Build and test
 
 ```sh
 pnpm install
-pnpm build        # wajib sebelum daemon atau tes yang pakai dist
-pnpm test         # opsional tapi disarankan sekali
+pnpm build        # required before the daemon or tests that use dist
+pnpm test         # optional but worth running once
 ```
 
-### 4. Jalankan
+### 4. Run
 
 ```sh
-pnpm lakard       # daemon + viewer di http://127.0.0.1:7466/app/
+pnpm lakard       # daemon + viewer at http://127.0.0.1:7466/app/
 ```
 
-- **Windows**: `set LAKAR_BROWSER_CHANNEL=msedge` (atau `auto`) supaya render memakai browser sistem.
-- **Linux server sebagai service**: `bash tools/lakard/install-service.sh` (systemd `--user`). Agar tetap hidup setelah logout: `sudo loginctl enable-linger <user>` — keputusan admin, skrip hanya melaporkannya.
-- **Akses viewer dari laptop** saat daemon di server: `ssh -L 7466:127.0.0.1:7466 user@server` lalu buka `http://127.0.0.1:7466/app/`. Daemon memang sengaja loopback-only.
-- **Aplikasi desktop** tidak perlu dibangun lokal; pasang installer dari GitHub Releases. Di server headless cukup daemon + viewer lewat tunnel.
+- **Windows**: `set LAKAR_BROWSER_CHANNEL=msedge` (or `auto`) so rendering uses the system browser.
+- **Linux server as a service**: `bash tools/lakard/install-service.sh` (systemd `--user`). To keep it running after logout: `sudo loginctl enable-linger <user>` — an admin decision; the script only reports it.
+- **Reaching the viewer from a laptop** when the daemon is on a server: `ssh -L 7466:127.0.0.1:7466 user@server`, then open `http://127.0.0.1:7466/app/`. The daemon is loopback-only on purpose.
+- **The desktop app** need not be built locally; install it from GitHub Releases. On a headless server the daemon + viewer through a tunnel is enough.
 
-### 5. Hubungkan agen (MCP)
+### 5. Connect an agent (MCP)
 
-Buka viewer → Settings → Connections → "Install in an agent". Lakar mendeteksi 16 harness (Amp, Claude Code, Claude Desktop, Cline, Codex, Continue, Cursor, Gemini CLI, Goose, JetBrains Junie, Kiro, OpenCode, Pi, VS Code, Windsurf, Zed) lalu menulis config MCP-nya (dengan backup `.bak` dan Undo); klien lain lewat "Other MCP client". Ini satu klik — tidak perlu edit file JSON manual.
+Open the viewer → Settings → Connections → "Install in an agent". Lakar detects 16 harnesses (Amp, Claude Code, Claude Desktop, Cline, Codex, Continue, Cursor, Gemini CLI, Goose, JetBrains Junie, Kiro, OpenCode, Pi, VS Code, Windsurf, Zed) and writes their MCP config (with a `.bak` backup and Undo); other clients use "Other MCP client". It is one click — no manual JSON editing.
 
-### 6. Pencil / pen.dev (file `.pen` dan aturan desain)
+### 6. Pencil / pen.dev (`.pen` files and design rules)
 
-`design/lakar-ui.pen` adalah sumber kebenaran visual dan **terenkripsi** — jangan pernah dibaca/diubah sebagai teks. Dua cara memakainya:
+`design/lakar-ui.pen` is the visual source of truth and is **encrypted** — never read or change it as text. Two ways to use it:
 
-- **Mesin dengan GUI (laptop/PC desainer):** pasang aplikasi Pencil dari https://pen.dev (Windows/macOS; AppImage untuk Linux). Buka `design/lakar-ui.pen` dari aplikasi. Untuk agen, config Pencil MCP menunjuk binary `mcp-server-*` di dalam instalasi aplikasi (lihat contoh di `.mcp.json` atau config harness).
-- **Server headless:** aplikasi desktop tidak bisa (butuh display). Pakai CLI resminya:
+- **A machine with a GUI (laptop/designer PC):** install the Pencil app from https://pen.dev (Windows/macOS; AppImage for Linux). Open `design/lakar-ui.pen` from the app. For agents, the Pencil MCP config points at the `mcp-server-*` binary inside the app installation (see the example in `.mcp.json` or the harness config).
+- **A headless server:** the desktop app cannot run (it needs a display). Use the official CLI:
 
   ```sh
-  npm install -g @pen.dev/cli      # butuh Node ≥ 22.19; Node 26 aman
-  pen login                         # sekali; atau PEN_CLI_KEY=pencil_cli_... untuk non-interaktif/CI
+  npm install -g @pen.dev/cli      # needs Node ≥ 22.19; Node 26 is fine
+  pen login                         # once; or PEN_CLI_KEY=pencil_cli_... for non-interactive/CI
   pen interactive --in design/lakar-ui.pen --out design/lakar-ui.pen
   pen --prompt "..." --out design/lakar-ui.pen
   ```
 
-  CLI menjalankan engine editor yang sama dengan aplikasi — hasil file identik, hanya tanpa canvas live (minta `--enable-preview`/`--preview-output` untuk PNG). `PEN_CLI_KEY` dibuat di Developer Keys di org settings pen.dev.
+  The CLI runs the same editor engine as the app — the resulting file is identical, only without a live canvas (ask for `--enable-preview`/`--preview-output` to get PNGs). `PEN_CLI_KEY` is created under Developer Keys in the pen.dev org settings.
 
-- **Aturan desain-dulu.** Layar/fitur UI baru didesain dulu di `lakar-ui.pen` lewat Pencil (aplikasi atau CLI), baru diimplementasikan di viewer/desktop. Jangan mengarang tampilan langsung di kode.
+- **Design-first rule.** New UI screens/features are designed in `lakar-ui.pen` through Pencil (app or CLI) first, then implemented in the viewer/desktop. Do not invent the look directly in code.
 
-### 7. Data dan kunci yang TIDAK ikut git (bawa manual bila perlu)
+### 7. Data and keys that do NOT travel with git (carry them by hand if needed)
 
-| Apa | Lokasi di mesin ini |
+| What | Location on this machine |
 |---|---|
-| Dokumen desain (daemon CLI) | `%USERPROFILE%\.local\share\Lakar` |
-| Data aplikasi desktop (dokumen, config, log) | `%LOCALAPPDATA%\id.lakar.desktop\data` |
-| Kunci privat updater Tauri | `C:\Users\Fatmuh\.lakar-updater-key\` — JANGAN masuk repo; sudah ada sebagai secret `TAURI_SIGNING_PRIVATE_KEY` di GitHub, cukup untuk build rilis |
-| API key foto (pexels/unsplash) | file yang ditunjuk `LAKAR_PEXELS_KEY_FILE`/`LAKAR_UNSPLASH_KEY_FILE` di config daemon |
-| Pointer lokasi meta | `%USERPROFILE%\.lakar-meta` atau env `LAKAR_META` (atau selalu pakai argumen script) |
+| Design documents (CLI daemon) | `%USERPROFILE%\.local\share\Lakar` |
+| Desktop app data (documents, config, logs) | `%LOCALAPPDATA%\id.lakar.desktop\data` |
+| Tauri updater private key | `C:\Users\Fatmuh\.lakar-updater-key\` — NEVER put it in the repo; it already exists as the `TAURI_SIGNING_PRIVATE_KEY` secret on GitHub, which is enough for release builds |
+| Photo API keys (pexels/unsplash) | the files named by `LAKAR_PEXELS_KEY_FILE`/`LAKAR_UNSPLASH_KEY_FILE` in the daemon config |
+| Pointer to the meta location | `%USERPROFILE%\.lakar-meta` or env `LAKAR_META` (or always pass the script argument) |
 
-Di Linux, path setara: `~/.local/share/lakar` (daemon) dan `~/.local/share/id.lakar.desktop` (desktop). Folder data tinggal disalin utuh — semua dokumen ikut.
+On Linux the equivalent paths are: `~/.local/share/lakar` (daemon) and `~/.local/share/id.lakar.desktop` (desktop). Just copy the data folder as a whole — all documents come along.
 
-### 8. Checklist pindah
+### 8. Moving checklist
 
-1. `gh auth login` di mesin baru (akses `lakar-meta`).
-2. Clone `lakar` + `lakar-meta`, jalankan `link-meta`.
+1. `gh auth login` on the new machine (access to `lakar-meta`).
+2. Clone `lakar` + `lakar-meta`, run `link-meta`.
 3. `pnpm install && pnpm build`.
-4. Browser: `scripts/install-browser.sh` (Linux) atau pastikan Edge/Chrome ada (Windows).
-5. Salin folder data dokumen bila mau melanjutkan file lama.
-6. `pnpm lakard` → buka viewer → install MCP ke harness → verifikasi agen bisa `open_doc`.
-7. Pasang Pencil (GUI) atau `@pen.dev/cli` + `pen login` (headless) bila akan menyentuh `lakar-ui.pen`.
-8. Tidak perlu: kunci updater (CI), Rust/Tauri (kecuali build desktop), installer lama.
+4. Browser: `scripts/install-browser.sh` (Linux) or make sure Edge/Chrome is there (Windows).
+5. Copy the document data folder if you want to continue old files.
+6. `pnpm lakard` → open the viewer → install MCP into the harness → verify the agent can `open_doc`.
+7. Install Pencil (GUI) or `@pen.dev/cli` + `pen login` (headless) if you will touch `lakar-ui.pen`.
+8. Not needed: the updater key (CI), Rust/Tauri (unless building the desktop app), old installers.

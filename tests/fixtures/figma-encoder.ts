@@ -1,7 +1,7 @@
-// Encoder Kiwi minimal untuk fixture tes Figma (dipakai paste-figma.test.ts dan paste-page-target.test.ts).
+// Minimal Kiwi encoder for Figma test fixtures (used by paste-figma.test.ts and paste-page-target.test.ts).
 import { deflateSync } from 'node:zlib';
 
-// ---- Encoder Kiwi minimal untuk fixture (mirror ByteBuffer tulis evanw/kiwi). ----
+// ---- Minimal Kiwi encoder for fixtures (mirror of the evanw/kiwi write ByteBuffer). ----
 class WB {
   private bytes: number[] = [];
   byte(v: number): this {

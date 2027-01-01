@@ -43,7 +43,7 @@ describe('inputSchema strict', () => {
     ['undo', { step: 2 }, 'step'],
     ['status', { foo: 1 }, 'foo'],
     ['inspect', { id: 'Abcdef01', kedalaman: 3 }, 'kedalaman'],
-  ])('%s dengan kunci tak dikenal → error validasi menyebut kuncinya', async (tool, args, key) => {
+  ])('%s with an unknown key → validation error naming the key', async (tool, args, key) => {
     const c = await connect(await fakeDaemon());
     const r = await c.callTool({ name: tool, arguments: args });
     expect(r.isError, JSON.stringify(r.content)).toBe(true);
@@ -51,7 +51,7 @@ describe('inputSchema strict', () => {
     await c.close();
   });
 
-  it('argumen valid tetap lolos validasi (sampai ke daemon)', async () => {
+  it('valid arguments still pass validation (and reach the daemon)', async () => {
     const c = await connect(await fakeDaemon());
     const r = await c.callTool({ name: 'list_boards', arguments: {} });
     expect(r.isError, JSON.stringify(r.content)).toBeFalsy();

@@ -1,4 +1,4 @@
-// Penulisan teks keluaran: TSX (React, `jsx: react-jsx`), modul CSS, dan kelas Tailwind dari pohon kode. Murni.
+// Output text writing: TSX (React, `jsx: react-jsx`), CSS module, and Tailwind classes from the code tree. Pure.
 import type { CssDecl } from '@lakar/render';
 import { NameAllocator } from './names.js';
 import { declToTailwind, needsInlineStyle } from './tailwind.js';
@@ -6,7 +6,7 @@ import type { CodeElement, CodeNode } from './tree.js';
 
 export type CodegenTarget = 'react-css' | 'react-tailwind';
 
-/** Kelas per elemen (CSS module): nama unik camelCase, urutan pohon (pre-order). */
+/** Class per element (CSS module): unique camelCase name, tree order (pre-order). */
 export function assignClassNames(root: CodeElement): Map<CodeElement, string> {
   const alloc = new NameAllocator();
   const out = new Map<CodeElement, string>();
@@ -20,28 +20,28 @@ export function assignClassNames(root: CodeElement): Map<CodeElement, string> {
 
 export const camelProp = (p: string) => p.replace(/-([a-z])/g, (_m, c: string) => c.toUpperCase());
 
-/** Atribut SVG → nama prop React (`stroke-width` → `strokeWidth`; `aria-*`/`data-*` tetap). */
+/** SVG attribute → React prop name (`stroke-width` → `strokeWidth`; `aria-*`/`data-*` unchanged). */
 export const reactAttr = (name: string) => (name.startsWith('aria-') || name.startsWith('data-') ? name : camelProp(name));
 
 /**
- * Atribut JSX: string polos bila aman, selain itu ekspresi string literal. Backslash boleh polos (string atribut JSX
- * tidak memproses escape), jadi kelas Tailwind `\_` tetap terbaca pemindai; `&` diproses sebagai entitas → ekspresi.
+ * JSX attribute: plain string when safe, otherwise a string literal expression. Backslashes may stay plain (JSX attribute strings
+ * do not process escapes), so the Tailwind `\_` class is still read by the scanner; `&` is processed as an entity → expression.
  */
 export function jsxAttr(name: string, value: string): string {
   return /^[^"{}<>&\r\n]*$/.test(value) ? `${name}="${value}"` : `${name}={${JSON.stringify(value)}}`;
 }
 
-/** Prop `style` React dari deklarasi. */
+/** React `style` prop from declarations. */
 export function styleProp(decls: readonly CssDecl[]): string {
   return `style={{ ${decls.map(([p, v]) => `${camelProp(p)}: ${JSON.stringify(v)}`).join(', ')} }}`;
 }
 
-/** Teks JSX: polos bila aman (tanpa karakter khusus JSX, tanpa spasi tepi/baris baru), selain itu `{"…"}`. */
+/** JSX text: plain when safe (no JSX special characters, no edge spaces/newlines), otherwise `{"…"}`. */
 export function jsxText(text: string): string {
   return text !== '' && /^[^{}<>&"'\r\n\u2028\u2029`]*$/.test(text) && text.trim() === text ? text : `{${JSON.stringify(text)}}`;
 }
 
-/** Kelas Tailwind satu elemen + deklarasi yang ditulis ke `style`. */
+/** Tailwind classes of one element + declarations written into `style`. */
 export function tailwindClasses(e: CodeElement): { classes: string[]; style: CssDecl[] } {
   const classes: string[] = [];
   const style: CssDecl[] = [];
@@ -56,7 +56,7 @@ export function tailwindClasses(e: CodeElement): { classes: string[]; style: Css
   return { classes, style };
 }
 
-/** JSX elemen beserta anak-anaknya, diindentasi `depth` level (2 spasi). */
+/** JSX of an element and its children, indented `depth` levels (2 spaces). */
 export function emitJsx(root: CodeElement, target: CodegenTarget, classNames: Map<CodeElement, string>, depth: number): string {
   const lines: string[] = [];
   const pad = (d: number) => '  '.repeat(d);
@@ -94,7 +94,7 @@ export function rule(selector: string, decls: readonly CssDecl[]): string {
   return `${selector} {\n${decls.map(([p, v]) => `  ${p}: ${v};`).join('\n')}\n}\n`;
 }
 
-/** Modul CSS: satu aturan per elemen (urutan pohon) + `::after` untuk overlay stroke. */
+/** CSS module: one rule per element (tree order) + `::after` for stroke overlays. */
 export function emitCssModule(root: CodeElement, classNames: Map<CodeElement, string>): string {
   const rules: string[] = [];
   const walk = (e: CodeElement) => {

@@ -1,5 +1,5 @@
-// Sandbox `execute` (AD-7): QuickJS build release **sync**, tanpa fs/jaringan,
-// dengan batas waktu (interrupt handler) dan batas memori per panggilan.
+// `execute` sandbox (AD-7): QuickJS **sync** release build, without fs/network,
+// with a time limit (interrupt handler) and a memory limit per call.
 import {
   RELEASE_SYNC,
   newQuickJSWASMModuleFromVariant,
@@ -24,47 +24,47 @@ export const DEFAULT_MEMORY_BYTES = 64 * 1024 * 1024;
 export type RunOptions = {
   timeoutMs?: number;
   memoryBytes?: number;
-  /** `keep` sesi dari execute sukses sebelumnya (default `{}`). */
+  /** Session `keep` from the previous successful execute (default `{}`). */
   keep?: Record<string, unknown>;
-  /** Katalog ikon (wajib): kanonikalisasi node icon dan `iconSearch` (AD-9). */
+  /** Icon catalog (required): icon node canonicalization and `iconSearch` (AD-9). */
   icons: IconCatalogPort;
-  /** Foto terimpor untuk `photo(ref)` (daemon mengimpor ref literal sebelum snippet). Tidak ada → `photo()` NOT_FOUND. */
+  /** Imported photos for `photo(ref)` (the daemon imports literal refs before the snippet). Absent → `photo()` NOT_FOUND. */
   photos?: PhotoLibraryPort;
-  /** Parser CSS variables untuk `importCssVariables` (daemon: @lakar/render). Tidak ada → EXEC_ERROR. */
+  /** CSS variables parser for `importCssVariables` (daemon: @lakar/render). Absent → EXEC_ERROR. */
   cssVariables?: CssVariablesPort;
-  /** Parser JSON W3C DTCG untuk `importDtcgTokens` (daemon: @lakar/codegen). Tidak ada → EXEC_ERROR. */
+  /** W3C DTCG JSON parser for `importDtcgTokens` (daemon: @lakar/codegen). Absent → EXEC_ERROR. */
   dtcg?: DtcgPort;
-  /** Tinggi terukur board `height:'hug'` (render terakhir; `place`, `measuredHeight`). Tidak ada → belum terukur. */
+  /** Measured height of `height:'hug'` boards (last render; `place`, `measuredHeight`). Absent → not measured yet. */
   boardHeights?: ReadonlyMap<string, number>;
-  /** ID halaman aktif sesi (target `add(null)`/`children(null)`/`place`). Tidak ada → halaman pertama. */
+  /** Active page ID of the session (target of `add(null)`/`children(null)`/`place`). Absent → first page. */
   activePageId?: string;
 };
 export type RunSuccess = {
   ok: true;
-  /** Nilai ekspresi terakhir (JSON); tidak ada bila `undefined`. Dipotong → string + `valueTruncated`. */
+  /** The last expression value (JSON); absent when `undefined`. Truncated → string + `valueTruncated`. */
   value?: unknown;
   valueTruncated?: true;
-  /** Baris `console.log` (sudah dibatasi; baris terakhir menandai pemotongan). */
+  /** `console.log` lines (already limited; the last line marks truncation). */
   logs: string[];
-  /** `keep` baru; pemanggil menyimpannya hanya bila commit sukses. */
+  /** New `keep`; the caller saves it only when the commit succeeds. */
   keep: Record<string, unknown>;
 };
 export type RunResult = RunSuccess | { ok: false; error: LakarError };
 
 const WASM_PAGE = 64 * 1024;
-/** Ruang dasar heap WASM (runtime + konteks kosong) di luar batas memori snippet. */
+/** Base WASM heap space (runtime + empty context) outside the snippet memory limit. */
 const BASE_HEAP_BYTES = 16 * 1024 * 1024;
 
-// exec dikompilasi tanpa lib DOM/@types/node; `WebAssembly.Memory` diambil lewat tipe minimal.
+// exec is compiled without the DOM lib/@types/node; `WebAssembly.Memory` is taken through a minimal type.
 type WasmMemoryCtor = new (d: { initial: number; maximum: number }) => object;
 const WasmMemory = (globalThis as unknown as { WebAssembly: { Memory: WasmMemoryCtor } }).WebAssembly.Memory;
 
 const modules = new Map<number, Promise<QuickJSWASMModule>>();
 /**
- * Muat modul WASM sekali per batas memori (async); setelah itu eksekusi snippet sepenuhnya sinkron.
- * Batas memori ditegakkan dengan `WebAssembly.Memory` ber-`maximum`: di build ini `setMemoryLimit`
- * QuickJS tidak bisa menghitung ukuran alokasi (malloc_usable_size tidak tersedia), jadi heap WASM
- * itu sendiri yang dibatasi. Snippet dijalankan berurutan (sinkron), jadi batas modul = batas per panggilan.
+ * Load the WASM module once per memory limit (async); after that snippet execution is fully synchronous.
+ * The memory limit is enforced with a `WebAssembly.Memory` with `maximum`: in this build QuickJS `setMemoryLimit`
+ * cannot count allocation sizes (malloc_usable_size is not available), so the WASM heap
+ * itself is limited. Snippets run sequentially (synchronous), so the module limit = the per call limit.
  */
 function loadQuickJS(memoryBytes: number = DEFAULT_MEMORY_BYTES): Promise<QuickJSWASMModule> {
   let p = modules.get(memoryBytes);
@@ -84,9 +84,9 @@ const HOST_FIND = '__lakar_find';
 const HOST_LOG = '__lakar_log';
 
 /**
- * Prelude di dalam QuickJS: `console.log`, `keep`, dan `find` (filter RegExp dijalankan di sandbox,
- * jadi bisa di-interrupt). Nilai lengkapnya adalah fungsi `finish` yang menyerialisasi nilai akhir dan
- * `keep` dengan `JSON.stringify` di dalam sandbox.
+ * Prelude inside QuickJS: `console.log`, `keep`, and `find` (the RegExp filter runs in the sandbox,
+ * so it can be interrupted). Its completion value is the `finish` function that serializes the final value and
+ * `keep` with `JSON.stringify` inside the sandbox.
  */
 const prelude = (keepJson: string) => `(function () {
   const g = globalThis;
@@ -112,13 +112,13 @@ const prelude = (keepJson: string) => `(function () {
     const out = {};
     try { out.value = JSON.stringify(value); } catch (e) { out.value = JSON.stringify(String(value)); }
     const k = g.keep;
-    if (k === null || typeof k !== 'object' || Array.isArray(k)) out.keepError = 'keep harus objek JSON, bukan ' + (Array.isArray(k) ? 'array' : k === null ? 'null' : typeof k);
-    else { try { out.keep = JSON.stringify(k); } catch (e) { out.keepError = 'keep tidak bisa diserialisasi JSON: ' + (e && e.message ? e.message : String(e)); } }
+    if (k === null || typeof k !== 'object' || Array.isArray(k)) out.keepError = 'keep must be a JSON object, not ' + (Array.isArray(k) ? 'array' : k === null ? 'null' : typeof k);
+    else { try { out.keep = JSON.stringify(k); } catch (e) { out.keepError = 'keep cannot be serialized to JSON: ' + (e && e.message ? e.message : String(e)); } }
     return out;
   };
 })()`;
 
-/** Panjang UTF-8 tanpa TextEncoder (exec dikompilasi tanpa lib DOM). */
+/** UTF-8 length without TextEncoder (exec is compiled without the DOM lib). */
 function utf8Length(s: string): number {
   let n = 0;
   for (let i = 0; i < s.length; i++) {
@@ -133,7 +133,7 @@ function utf8Length(s: string): number {
   return n;
 }
 
-/** Potong string ke maksimum `max` byte UTF-8 (perkiraan aman per karakter). */
+/** Truncate a string to at most `max` UTF-8 bytes (safe estimate per character). */
 function truncateUtf8(s: string, max: number): string {
   let n = 0;
   let i = 0;
@@ -164,13 +164,13 @@ class LogBuffer {
   }
   result(): string[] {
     if (!this.#dropped) return this.lines;
-    return [...this.lines, `… (log dipotong: ${this.#dropped} baris dibuang; batas ${LOG_MAX_LINES} baris / ${LOG_MAX_BYTES / 1024} KB)`];
+    return [...this.lines, `… (log truncated: ${this.#dropped} lines dropped; limit ${LOG_MAX_LINES} lines / ${LOG_MAX_BYTES / 1024} KB)`];
   }
 }
 
 type Dumped = { name?: unknown; message?: unknown; stack?: unknown; lineNumber?: unknown; __lakarError?: unknown };
 
-/** Lokasi baris snippet dari error QuickJS: frame `snippet.js:L:K` pertama, atau `lineNumber` SyntaxError. */
+/** Snippet line location from a QuickJS error: the first `snippet.js:L:C` frame, or the SyntaxError `lineNumber`. */
 function snippetLocation(dumped: unknown, code: string): { line: number; column?: number; text: string } | undefined {
   if (!dumped || typeof dumped !== 'object') return undefined;
   const d = dumped as Dumped;
@@ -185,25 +185,25 @@ function snippetLocation(dumped: unknown, code: string): { line: number; column?
 
 function withLocation(msg: string, loc: ReturnType<typeof snippetLocation>): string {
   if (!loc) return msg;
-  return `baris ${loc.line}${loc.column !== undefined ? `:${loc.column}` : ''}: ${msg}${loc.text ? `\n> ${loc.text}` : ''}`;
+  return `line ${loc.line}${loc.column !== undefined ? `:${loc.column}` : ''}: ${msg}${loc.text ? `\n> ${loc.text}` : ''}`;
 }
 
-const ROLLBACK = 'semua perubahan snippet ini dibatalkan (rollback penuh)';
+const ROLLBACK = 'all changes of this snippet were undone (full rollback)';
 
 function execErrorHint(dumped: unknown): string {
   const d = (dumped && typeof dumped === 'object' ? dumped : {}) as Dumped;
   const name = typeof d.name === 'string' ? d.name : '';
   const message = typeof d.message === 'string' ? d.message : '';
   if (name === 'ReferenceError') {
-    return `global yang tersedia hanya: ${SNIPPET_GLOBALS.join(', ')}; helper bawaan: ${HELPER_GLOBALS.join(', ')} (tanpa import/require/await/fetch); ${ROLLBACK}`;
+    return `only these globals are available: ${SNIPPET_GLOBALS.join(', ')}; built-in helpers: ${HELPER_GLOBALS.join(', ')} (no import/require/await/fetch); ${ROLLBACK}`;
   }
   if (name === 'TypeError' && /undefined|null/.test(message)) {
-    return `nilai null/undefined: periksa ID (pakai ID dari add()/find()/children() atau created[].id) dan isi keep (hanya berisi yang disimpan execute sukses sebelumnya di sesi ini); ${ROLLBACK}`;
+    return `null/undefined value: check the ID (use IDs from add()/find()/children() or created[].id) and the keep content (it holds only what earlier successful executes of this session saved); ${ROLLBACK}`;
   }
   if (name === 'SyntaxError') {
-    return `tulis JavaScript biasa (bukan TypeScript/JSX; tanpa import/export/await); ${ROLLBACK}`;
+    return `write plain JavaScript (not TypeScript/JSX; no import/export/await); ${ROLLBACK}`;
   }
-  return `perbaiki snippet; ${ROLLBACK}`;
+  return `fix the snippet; ${ROLLBACK}`;
 }
 
 function describeDumped(d: unknown): string {
@@ -219,11 +219,11 @@ function describeDumped(d: unknown): string {
 }
 
 /**
- * Jalankan snippet di atas transaksi `tx`. Snippet TIDAK commit/rollback sendiri:
- * pemanggil wajib `tx.rollback()` bila `ok:false` dan `tx.commit()` bila `ok:true`.
- * Error host (mis. SCHEMA_INVALID dari `add`) bisa ditangkap snippet; bila tidak tertangkap,
- * kodenya diteruskan apa adanya (+ lokasi baris). Error snippet lain → EXEC_ERROR, lewat batas waktu →
- * EXEC_TIMEOUT. Lebih dari `MAX_OPS` op mutasi → EXEC_ERROR walau ditangkap snippet.
+ * Run a snippet on transaction `tx`. The snippet does NOT commit/rollback by itself:
+ * the caller must `tx.rollback()` when `ok:false` and `tx.commit()` when `ok:true`.
+ * Host errors (e.g. SCHEMA_INVALID from `add`) can be caught by the snippet; when uncaught,
+ * their code is passed on as is (+ line location). Other snippet errors → EXEC_ERROR, over the time limit →
+ * EXEC_TIMEOUT. More than `MAX_OPS` mutation ops → EXEC_ERROR even when the snippet catches it.
  */
 export async function runSnippet(code: string, tx: Transaction, opts: RunOptions): Promise<RunResult> {
   const memoryBytes = opts.memoryBytes ?? DEFAULT_MEMORY_BYTES;
@@ -247,8 +247,8 @@ export async function runSnippet(code: string, tx: Transaction, opts: RunOptions
   const logs = new LogBuffer();
   let ops = 0;
   let fatal: LakarError | undefined;
-  // Dokumen awal snippet (baseline `diff`): mutasi hanya terjadi lewat panggilan API saat eval, jadi
-  // salinan di sini pasti pra-snippet.
+  // Document at the start of the snippet (`diff` baseline): mutations only happen through API calls during eval, so
+  // a copy here is surely pre snippet.
   const baseDoc = JSON.parse(JSON.stringify(tx.view())) as Doc;
   const apiCtx: ApiContext = {
     tx,
@@ -263,8 +263,8 @@ export async function runSnippet(code: string, tx: Transaction, opts: RunOptions
     countOp() {
       ops++;
       if (ops > MAX_OPS) {
-        fatal = new LakarError('EXEC_ERROR', `snippet melewati batas ${MAX_OPS} op mutasi per execute`, {
-          hint: `pecah pekerjaan ke beberapa execute (simpan ID di keep untuk dilanjutkan); ${ROLLBACK}`,
+        fatal = new LakarError('EXEC_ERROR', `the snippet exceeded the limit of ${MAX_OPS} mutation ops per execute`, {
+          hint: `split the work over several executes (save IDs in keep to continue); ${ROLLBACK}`,
         });
         throw fatal;
       }
@@ -272,11 +272,11 @@ export async function runSnippet(code: string, tx: Transaction, opts: RunOptions
   };
 
   const timeoutError = () =>
-    new LakarError('EXEC_TIMEOUT', `snippet melewati batas waktu ${timeoutMs} ms`, {
-      hint: `hindari loop tak berujung; pecah pekerjaan besar menjadi beberapa execute; ${ROLLBACK}`,
+    new LakarError('EXEC_TIMEOUT', `the snippet exceeded the ${timeoutMs} ms time limit`, {
+      hint: `avoid endless loops; split large work into several executes; ${ROLLBACK}`,
     });
 
-  /** Petakan error QuickJS (sudah di-dump) ke LakarError + lokasi baris snippet. */
+  /** Map a (dumped) QuickJS error to a LakarError + snippet line location. */
   const toLakarError = (dumped: unknown): LakarError => {
     if (timedOut) return timeoutError();
     const loc = snippetLocation(dumped, code);
@@ -284,11 +284,11 @@ export async function runSnippet(code: string, tx: Transaction, opts: RunOptions
     const host = fatal ?? (typeof idx === 'number' ? hostErrors[idx] : undefined);
     if (host) return new LakarError(host.code, withLocation(host.message, loc), { hint: host.hint, retryable: host.retryable });
     if (/out of memory/i.test(describeDumped(dumped))) {
-      return new LakarError('EXEC_ERROR', `snippet melewati batas memori ${memoryBytes} byte`, {
-        hint: `kurangi data yang dibuat di snippet; ${ROLLBACK}`,
+      return new LakarError('EXEC_ERROR', `the snippet exceeded the ${memoryBytes} byte memory limit`, {
+        hint: `reduce the data created in the snippet; ${ROLLBACK}`,
       });
     }
-    const what = loc ? describeDumped(dumped) : `error tak tertangkap di snippet: ${describeDumped(dumped)}`;
+    const what = loc ? describeDumped(dumped) : `uncaught error in the snippet: ${describeDumped(dumped)}`;
     return new LakarError('EXEC_ERROR', withLocation(what, loc), { hint: execErrorHint(dumped) });
   };
 
@@ -326,16 +326,16 @@ export async function runSnippet(code: string, tx: Transaction, opts: RunOptions
     if (pre.error) {
       const dumped = ctx.dump(pre.error) as unknown;
       pre.error.dispose();
-      throw new Error(`prelude sandbox gagal: ${describeDumped(dumped)}`);
+      throw new Error(`sandbox prelude failed: ${describeDumped(dumped)}`);
     }
     const finish = pre.value;
     try {
-      // Helper desain bawaan (prelude skill core, spec-skeleton-live-build): global biasa yang boleh dideklarasi ulang.
+      // Built-in design helpers (skill core prelude, spec-skeleton-live-build): ordinary globals that may be redeclared.
       const helpers = ctx.evalCode(HELPERS_JS, HELPERS_FILE, { type: 'global', strict: true });
       if (helpers.error) {
         const dumped = ctx.dump(helpers.error) as unknown;
         helpers.error.dispose();
-        throw new Error(`helper sandbox gagal: ${describeDumped(dumped)}`);
+        throw new Error(`sandbox helper failed: ${describeDumped(dumped)}`);
       }
       helpers.value.dispose();
       const result = ctx.evalCode(code, SNIPPET_FILE, { type: 'global', strict: true });
@@ -363,19 +363,19 @@ export async function runSnippet(code: string, tx: Transaction, opts: RunOptions
       ctx.dispose();
       runtime.dispose();
     } catch {
-      // Runtime rusak (mis. setelah out of memory): buang modulnya, panggilan berikutnya memuat ulang.
+      // Broken runtime (e.g. after out of memory): drop the module, the next call loads it again.
       modules.delete(memoryBytes);
     }
   }
 }
 
 function finishResult(out: { value?: string; keep?: string; keepError?: string }, logs: string[]): RunResult {
-  const keepHint = `keep harus objek JSON biasa (string/angka/boolean/null/array/objek; tanpa fungsi atau siklus), maks ${KEEP_MAX_BYTES / 1024} KB; mis. keep.hero = add(...); ${ROLLBACK}`;
+  const keepHint = `keep must be a plain JSON object (string/number/boolean/null/array/object; no functions or cycles), max ${KEEP_MAX_BYTES / 1024} KB; e.g. keep.hero = add(...); ${ROLLBACK}`;
   if (out.keepError !== undefined) return { ok: false, error: new LakarError('SCHEMA_INVALID', out.keepError, { hint: keepHint }) };
   const keepJson = out.keep ?? '{}';
   const keepBytes = utf8Length(keepJson);
   if (keepBytes > KEEP_MAX_BYTES) {
-    return { ok: false, error: new LakarError('SCHEMA_INVALID', `keep terlalu besar: ${keepBytes} byte (maks ${KEEP_MAX_BYTES})`, { hint: `simpan ID saja di keep, bukan data node; ${keepHint}` }) };
+    return { ok: false, error: new LakarError('SCHEMA_INVALID', `keep is too large: ${keepBytes} bytes (max ${KEEP_MAX_BYTES})`, { hint: `save only IDs in keep, not node data; ${keepHint}` }) };
   }
   const res: RunSuccess = { ok: true, logs, keep: JSON.parse(keepJson) as Record<string, unknown> };
   if (out.value !== undefined) {
@@ -398,7 +398,7 @@ function toHandle(ctx: QuickJSContext, v: unknown): QuickJSHandle | undefined {
   const r = ctx.evalCode(`(${JSON.stringify(v)})`);
   if (r.error) {
     r.error.dispose();
-    throw new Error('gagal mengirim nilai host ke snippet');
+    throw new Error('failed to send a host value to the snippet');
   }
   return r.value;
 }

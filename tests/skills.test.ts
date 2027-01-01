@@ -85,7 +85,7 @@ describe('skills: api.md is generated from api.ts', () => {
     expect(read('api') === renderApiMarkdown(), `api.md is stale; ${REGEN}`).toBe(true);
   });
   it('says results are ordered by relevance (not the old term)', () => {
-    expect(read('api')).toMatch(/urut relevansi/i);
+    expect(read('api')).toMatch(/ordered by relevance/i);
   });
 });
 

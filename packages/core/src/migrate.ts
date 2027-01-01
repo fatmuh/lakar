@@ -1,64 +1,64 @@
-// Migrasi dokumen antarversi skema (AD-2). Murni: hanya memeriksa `schemaVersion` dan menjalankan
-// rantai langkah n→n+1; validasi penuh tetap oleh `LakarDocument`. Write-back hasil migrasi ada di daemon.
+// Document migration between schema versions (AD-2). Pure: only checks `schemaVersion` and runs the
+// chain of n→n+1 steps; full validation stays with `LakarDocument`. Writing the migrated result back is in the daemon.
 import { LakarDocument, LakarError, SCHEMA_VERSION, zodToLakarError, type LakarDocument as Doc } from '@lakar/schema';
 import { host } from './host.js';
 import { isPlainObject } from './object.js';
 import { inferTokens } from './tokens-infer.js';
 
 export type RawDocument = Record<string, unknown>;
-/** Satu langkah: dokumen versi n → dokumen versi n+1. Boleh memutasi argumennya (sudah salinan). */
+/** One step: document version n → document version n+1. May mutate its argument (already a copy). */
 export type Migration = (doc: RawDocument) => RawDocument;
-/** Kunci n = langkah n→n+1. */
+/** Key n = step n→n+1. */
 export type MigrationRegistry = Readonly<Record<number, Migration>>;
 
 /**
- * Registri migrasi resmi.
- * - 1 → 2 (story 22): v2 hanya menambah jenis fill (`conic`, `noise`, `mesh`); dokumen v1 valid apa adanya, jadi langkahnya
- *   identitas yang hanya menaikkan `schemaVersion`. Pembaca v1 tidak bisa membuka v2 (fill baru), maka versinya naik.
- * - 2 → 3 (epic model-dokumen story 2, AD-11): token datar menjadi `{type, value}` lewat `inferTokens` (tipe dari
- *   slot yang paling sering merujuk; ref dari slot lain di-detach ke nilai literal, jadi tampilan tetap). Tanpa
- *   `tokenModes`/`modes`. Dokumen tanpa `tokens` hanya naik versi. Murni: input tidak dimutasi.
- * - 3 → 4 (epic editor-canvas story 7, AD-13): v4 hanya menambah `layout:'grid'`, track grid, `columnGap`/`rowGap`,
- *   dan `gridColumn`/`gridRow`; dokumen v3 valid apa adanya, jadi langkahnya identitas yang menaikkan versi.
- * - 4 → 5 (epic komponen story 2, AD-12): v5 hanya menambah master `component` dan tipe node `instance`; dokumen v4
- *   valid apa adanya, jadi langkahnya identitas yang menaikkan versi.
- * - 5 → 6 (epic paste-vektor story 2, AD-14): v6 hanya menambah atribut vektor bertipe dan `svg` pada node `path`;
- *   dokumen v5 valid apa adanya, jadi langkahnya identitas yang menaikkan versi.
- * - 6 → 7 (epic paste-vektor story 4, AD-1): v7 hanya menambah `tag` semantik opsional pada frame dan text;
- *   dokumen v6 valid apa adanya, jadi langkahnya identitas yang menaikkan versi.
- * - 7 → 8 (spec-board-hug-height): v8 hanya membolehkan `height:'hug'` pada board; board v7 selalu bertinggi angka
- *   dan tetap angka (tidak diubah menjadi hug), jadi langkahnya identitas yang menaikkan versi.
- * - 8 → 9 (story flex-wrap, epic adopsi-open-pencil): v9 hanya menambah `wrap?:boolean` pada frame; dokumen v8
- *   valid apa adanya, jadi langkahnya identitas yang menaikkan versi.
- * - 9 → 10 (epic kolaborasi-agen story 9.3): v10 hanya menambah `comments` opsional di root dokumen; dokumen v9
- *   valid apa adanya, jadi langkahnya identitas yang menaikkan versi.
- * - 10 → 11 (spec-section-groups): v11 hanya menambah `section` opsional pada board; dokumen v10 valid apa adanya,
- *   jadi langkahnya identitas yang menaikkan versi.
- * - 11 → 12 (spec-comment-to-fix): v12 hanya menambah `fixRequest` opsional pada thread komentar; dokumen v11
- *   valid apa adanya, jadi langkahnya identitas yang menaikkan versi.
- * - 12 → 13 (spec-prototype-mode): v13 hanya menambah `interactions` opsional pada node anak/board dan `flows`
- *   opsional di root dokumen; dokumen v12 valid apa adanya, jadi langkahnya identitas yang menaikkan versi.
- * - 13 → 14 (spec-resize-constraints): v14 hanya menambah `constraints` opsional pada node anak `position:'absolute'`;
- *   dokumen v13 valid apa adanya, jadi langkahnya identitas yang menaikkan versi.
- * - 14 → 15 (spec-rich-text): v15 hanya menambah `decoration`/`runs` opsional pada node teks; dokumen v14 valid
- *   apa adanya, jadi langkahnya identitas yang menaikkan versi.
- * - 15 → 16 (spec-variant-set): v16 hanya menambah `variantOf` opsional pada master dan `variant` opsional pada
- *   instance; dokumen v15 valid apa adanya, jadi langkahnya identitas yang menaikkan versi.
- * - 16 → 17 (spec-animation): v17 hanya menambah `keyframes`/`animations`/perspective opsional; dokumen v16
- *   valid apa adanya, jadi langkahnya identitas yang menaikkan versi.
- * - 17 → 18 (spec-prototype-interactions): v18 hanya memperluas bentuk interaction/transition opsional;
- *   dokumen v17 valid apa adanya, jadi langkahnya identitas yang menaikkan versi.
- * - 18 → 19 (spec-breakpoints): v19 hanya menambah `breakpoint` opsional pada board; dokumen v18 valid apa
- *   adanya, jadi langkahnya identitas yang menaikkan versi.
- * - 19 → 20 (spec-free-canvas-nodes): v20 hanya mengizinkan node bebas (non-board) di halaman; dokumen v19 hanya
- *   berisi board di halaman dan tetap valid, jadi langkahnya identitas yang menaikkan versi.
- * - 20 → 21 (spec-code-prototype): v21 hanya menambah `codePrototypes` opsional di root dokumen; dokumen v20 valid
- *   apa adanya, jadi langkahnya identitas yang menaikkan versi.
- * - 21 → 22 (spec-prototype-polish): v22 hanya menambah `prototype` opsional pada thread komentar; dokumen v21 valid
- *   apa adanya, jadi langkahnya identitas yang menaikkan versi.
- * - 22 → 23 (spec-app-preview): v23 hanya menambah `url` opsional pada prototype kode; dokumen v22 valid apa adanya.
- * - 23 → 24 (spec-app-bridge): v24 hanya menambah `path` opsional pada pin komentar di prototype; dokumen v23 valid apa adanya.
- * - 24 → 25 (spec-custom-icons): v25 hanya menambah `icons` opsional dan `lib: 'custom'`; dokumen v24 valid apa adanya.
+ * Official migration registry.
+ * - 1 → 2 (story 22): v2 only adds fill types (`conic`, `noise`, `mesh`); v1 documents are valid as they are, so the step is
+ *   identity and only bumps `schemaVersion`. A v1 reader cannot open v2 (new fills), so the version goes up.
+ * - 2 → 3 (epic model-dokumen story 2, AD-11): flat tokens become `{type, value}` through `inferTokens` (type from the
+ *   slot that refers to them most; refs from other slots are detached to literal values, so the look stays). No
+ *   `tokenModes`/`modes`. Documents without `tokens` only bump the version. Pure: input not mutated.
+ * - 3 → 4 (epic editor-canvas story 7, AD-13): v4 only adds `layout:'grid'`, grid tracks, `columnGap`/`rowGap`,
+ *   and `gridColumn`/`gridRow`; v3 documents are valid as they are, so the step is identity and bumps the version.
+ * - 4 → 5 (epic komponen story 2, AD-12): v5 only adds the master `component` and the `instance` node type; v4 documents
+ *   are valid as they are, so the step is identity and bumps the version.
+ * - 5 → 6 (epic paste-vektor story 2, AD-14): v6 only adds typed vector attributes and `svg` on `path` nodes;
+ *   v5 documents are valid as they are, so the step is identity and bumps the version.
+ * - 6 → 7 (epic paste-vektor story 4, AD-1): v7 only adds the optional semantic `tag` on frames and text;
+ *   v6 documents are valid as they are, so the step is identity and bumps the version.
+ * - 7 → 8 (spec-board-hug-height): v8 only allows `height:'hug'` on boards; v7 boards always have a numeric height
+ *   and keep it (not changed to hug), so the step is identity and bumps the version.
+ * - 8 → 9 (story flex-wrap, epic adopsi-open-pencil): v9 only adds `wrap?:boolean` on frames; v8 documents
+ *   are valid as they are, so the step is identity and bumps the version.
+ * - 9 → 10 (epic kolaborasi-agen story 9.3): v10 only adds optional `comments` at the document root; v9 documents
+ *   are valid as they are, so the step is identity and bumps the version.
+ * - 10 → 11 (spec-section-groups): v11 only adds optional `section` on boards; v10 documents are valid as they are,
+ *   so the step is identity and bumps the version.
+ * - 11 → 12 (spec-comment-to-fix): v12 only adds optional `fixRequest` on comment threads; v11 documents
+ *   are valid as they are, so the step is identity and bumps the version.
+ * - 12 → 13 (spec-prototype-mode): v13 only adds optional `interactions` on child nodes/boards and optional `flows`
+ *   at the document root; v12 documents are valid as they are, so the step is identity and bumps the version.
+ * - 13 → 14 (spec-resize-constraints): v14 only adds optional `constraints` on `position:'absolute'` child nodes;
+ *   v13 documents are valid as they are, so the step is identity and bumps the version.
+ * - 14 → 15 (spec-rich-text): v15 only adds optional `decoration`/`runs` on text nodes; v14 documents are valid
+ *   as they are, so the step is identity and bumps the version.
+ * - 15 → 16 (spec-variant-set): v16 only adds optional `variantOf` on masters and optional `variant` on
+ *   instances; v15 documents are valid as they are, so the step is identity and bumps the version.
+ * - 16 → 17 (spec-animation): v17 only adds optional `keyframes`/`animations`/perspective; v16 documents
+ *   are valid as they are, so the step is identity and bumps the version.
+ * - 17 → 18 (spec-prototype-interactions): v18 only widens the optional interaction/transition shapes;
+ *   v17 documents are valid as they are, so the step is identity and bumps the version.
+ * - 18 → 19 (spec-breakpoints): v19 only adds optional `breakpoint` on boards; v18 documents are valid as they
+ *   are, so the step is identity and bumps the version.
+ * - 19 → 20 (spec-free-canvas-nodes): v20 only allows free (non-board) nodes on a page; v19 documents only
+ *   have boards on pages and stay valid, so the step is identity and bumps the version.
+ * - 20 → 21 (spec-code-prototype): v21 only adds optional `codePrototypes` at the document root; v20 documents are valid
+ *   as they are, so the step is identity and bumps the version.
+ * - 21 → 22 (spec-prototype-polish): v22 only adds optional `prototype` on comment threads; v21 documents are valid
+ *   as they are, so the step is identity and bumps the version.
+ * - 22 → 23 (spec-app-preview): v23 only adds optional `url` on code prototypes; v22 documents are valid as they are.
+ * - 23 → 24 (spec-app-bridge): v24 only adds optional `path` on prototype comment pins; v23 documents are valid as they are.
+ * - 24 → 25 (spec-custom-icons): v25 only adds optional `icons` and `lib: 'custom'`; v24 documents are valid as they are.
  */
 export const MIGRATIONS: MigrationRegistry = Object.freeze({
   1: (d: RawDocument): RawDocument => ({ ...d, schemaVersion: 2 }),
@@ -74,88 +74,88 @@ export const MIGRATIONS: MigrationRegistry = Object.freeze({
   7: (d: RawDocument): RawDocument => ({ ...d, schemaVersion: 8 }),
   8: (d: RawDocument): RawDocument => ({ ...d, schemaVersion: 9 }),
   9: (d: RawDocument): RawDocument => ({ ...d, schemaVersion: 10 }),
-  // 10 → 11 (spec-section-groups): v11 hanya menambah `section?` pada board; dokumen v10 valid apa adanya.
+  // 10 → 11 (spec-section-groups): v11 only adds `section?` on boards; v10 documents are valid as they are.
   10: (d: RawDocument): RawDocument => ({ ...d, schemaVersion: 11 }),
-  // 11 → 12 (spec-comment-to-fix): v12 hanya menambah `fixRequest?` pada thread komentar; dokumen v11 valid apa adanya.
+  // 11 → 12 (spec-comment-to-fix): v12 only adds `fixRequest?` on comment threads; v11 documents are valid as they are.
   11: (d: RawDocument): RawDocument => ({ ...d, schemaVersion: 12 }),
-  // 12 → 13 (spec-prototype-mode): v13 hanya menambah `interactions?`/`flows?`; dokumen v12 valid apa adanya.
+  // 12 → 13 (spec-prototype-mode): v13 only adds `interactions?`/`flows?`; v12 documents are valid as they are.
   12: (d: RawDocument): RawDocument => ({ ...d, schemaVersion: 13 }),
-  // 13 → 14 (spec-resize-constraints): v14 hanya menambah `constraints?` pada anak absolute; dokumen v13 valid apa adanya.
+  // 13 → 14 (spec-resize-constraints): v14 only adds `constraints?` on absolute children; v13 documents are valid as they are.
   13: (d: RawDocument): RawDocument => ({ ...d, schemaVersion: 14 }),
-  // 14 → 15 (spec-rich-text): v15 hanya menambah `decoration?`/`runs?` pada teks; dokumen v14 valid apa adanya.
+  // 14 → 15 (spec-rich-text): v15 only adds `decoration?`/`runs?` on text; v14 documents are valid as they are.
   14: (d: RawDocument): RawDocument => ({ ...d, schemaVersion: 15 }),
-  // 15 → 16 (spec-variant-set): v16 hanya menambah `variantOf?`/`variant?`; dokumen v15 valid apa adanya.
+  // 15 → 16 (spec-variant-set): v16 only adds `variantOf?`/`variant?`; v15 documents are valid as they are.
   15: (d: RawDocument): RawDocument => ({ ...d, schemaVersion: 16 }),
-  // 16 → 17 (spec-animation): v17 hanya menambah animasi opsional; dokumen v16 valid apa adanya.
+  // 16 → 17 (spec-animation): v17 only adds optional animations; v16 documents are valid as they are.
   16: (d: RawDocument): RawDocument => ({ ...d, schemaVersion: 17 }),
-  // 17 → 18 (spec-prototype-interactions): v18 hanya memperluas interactions/transition opsional; dokumen v17 valid apa adanya.
+  // 17 → 18 (spec-prototype-interactions): v18 only widens optional interactions/transition; v17 documents are valid as they are.
   17: (d: RawDocument): RawDocument => ({ ...d, schemaVersion: 18 }),
-  // 18 → 19 (spec-breakpoints): v19 hanya menambah metadata breakpoint opsional; dokumen v18 valid apa adanya.
+  // 18 → 19 (spec-breakpoints): v19 only adds optional breakpoint metadata; v18 documents are valid as they are.
   18: (d: RawDocument): RawDocument => ({ ...d, schemaVersion: 19 }),
-  // 19 → 20 (spec-free-canvas-nodes): node bebas di halaman opsional; dokumen v19 valid apa adanya.
+  // 19 → 20 (spec-free-canvas-nodes): free nodes on a page are optional; v19 documents are valid as they are.
   19: (d: RawDocument): RawDocument => ({ ...d, schemaVersion: 20 }),
-  // 20 → 21 (spec-code-prototype): v21 hanya menambah `codePrototypes?`; dokumen v20 valid apa adanya.
+  // 20 → 21 (spec-code-prototype): v21 only adds `codePrototypes?`; v20 documents are valid as they are.
   20: (d: RawDocument): RawDocument => ({ ...d, schemaVersion: 21 }),
-  // 21 → 22 (spec-prototype-polish): v22 hanya menambah `prototype?` pada thread komentar; dokumen v21 valid apa adanya.
+  // 21 → 22 (spec-prototype-polish): v22 only adds `prototype?` on comment threads; v21 documents are valid as they are.
   21: (d: RawDocument): RawDocument => ({ ...d, schemaVersion: 22 }),
-  // 22 → 23 (spec-app-preview): v23 hanya menambah `url?` pada prototype kode; dokumen v22 valid apa adanya.
+  // 22 → 23 (spec-app-preview): v23 only adds `url?` on code prototypes; v22 documents are valid as they are.
   22: (d: RawDocument): RawDocument => ({ ...d, schemaVersion: 23 }),
-  // 23 → 24 (spec-app-bridge): v24 hanya menambah `path?` pada pin komentar di prototype; dokumen v23 valid apa adanya.
+  // 23 → 24 (spec-app-bridge): v24 only adds `path?` on prototype comment pins; v23 documents are valid as they are.
   23: (d: RawDocument): RawDocument => ({ ...d, schemaVersion: 24 }),
-  // 24 → 25 (spec-custom-icons): v25 hanya menambah `icons?` dan `lib: 'custom'`; dokumen v24 valid apa adanya.
+  // 24 → 25 (spec-custom-icons): v25 only adds `icons?` and `lib: 'custom'`; v24 documents are valid as they are.
   24: (d: RawDocument): RawDocument => ({ ...d, schemaVersion: 25 }),
-  // 25 → 26 (spec-import-exact): v26 hanya menambah field opsional dan melonggarkan batas; dokumen v25 valid apa adanya.
+  // 25 → 26 (spec-import-exact): v26 only adds optional fields and loosens limits; v25 documents are valid as they are.
   25: (d: RawDocument): RawDocument => ({ ...d, schemaVersion: 26 }),
 });
 
 export type MigrateOptions = { migrations?: MigrationRegistry; target?: number };
 
 /**
- * Bawa dokumen mentah ke versi `target` (default `SCHEMA_VERSION`). Input tidak dimutasi.
- * Versi sama → dikembalikan apa adanya. Lebih baru / langkah hilang → VERSION_MISMATCH.
- * Bukan objek / versi bukan integer ≥ 1 → SCHEMA_INVALID.
+ * Brings a raw document to version `target` (default `SCHEMA_VERSION`). Input not mutated.
+ * Same version → returned as is. Newer / missing step → VERSION_MISMATCH.
+ * Not an object / version not an integer ≥ 1 → SCHEMA_INVALID.
  */
 export function migrateDocument(raw: unknown, opts: MigrateOptions = {}): unknown {
   const migrations = opts.migrations ?? MIGRATIONS;
   const target = opts.target ?? SCHEMA_VERSION;
   if (!isPlainObject(raw)) {
-    throw new LakarError('SCHEMA_INVALID', 'dokumen tidak valid: harus objek JSON', { hint: 'file dokumen harus berisi objek {schemaVersion, id, rev, pages}' });
+    throw new LakarError('SCHEMA_INVALID', 'invalid document: must be a JSON object', { hint: 'the document file must hold an object {schemaVersion, id, rev, pages}' });
   }
   const version = raw.schemaVersion;
   if (typeof version !== 'number' || !Number.isInteger(version) || version < 1) {
-    throw new LakarError('SCHEMA_INVALID', `dokumen tidak valid: schemaVersion harus integer ≥ 1, bukan ${JSON.stringify(version) ?? 'undefined'}`, {
-      hint: 'dokumen Lakar wajib membawa schemaVersion (versi saat ini: ' + SCHEMA_VERSION + ')',
+    throw new LakarError('SCHEMA_INVALID', `invalid document: schemaVersion must be an integer ≥ 1, not ${JSON.stringify(version) ?? 'undefined'}`, {
+      hint: 'a Lakar document must carry schemaVersion (current version: ' + SCHEMA_VERSION + ')',
     });
   }
   if (version > target) {
-    throw new LakarError('VERSION_MISMATCH', `dokumen schemaVersion ${version} lebih baru dari yang didukung (${target})`, {
-      hint: 'perbarui Lakar (daemon dan paket) ke versi yang mendukung dokumen ini; jangan sunting file secara manual',
+    throw new LakarError('VERSION_MISMATCH', `document schemaVersion ${version} is newer than the supported one (${target})`, {
+      hint: 'update Lakar (daemon and packages) to a version that supports this document; do not edit the file by hand',
     });
   }
   if (version === target) return raw;
   for (let n = version; n < target; n++) {
     if (!Object.hasOwn(migrations, n)) {
-      throw new LakarError('VERSION_MISMATCH', `tidak ada migrasi schemaVersion ${n} → ${n + 1}`, {
-        hint: 'versi Lakar ini tidak bisa membuka dokumen lama tersebut; pakai versi Lakar yang menyertakan migrasinya',
+      throw new LakarError('VERSION_MISMATCH', `no migration for schemaVersion ${n} → ${n + 1}`, {
+        hint: 'this Lakar version cannot open that old document; use a Lakar version that ships its migration',
       });
     }
   }
   let cur: RawDocument = host.structuredClone(raw);
   for (let n = version; n < target; n++) {
     const out = migrations[n]!(cur);
-    // Bug di langkah migrasi (bukan input agen): Error biasa, bukan LakarError.
+    // A bug in a migration step (not agent input): a plain Error, not a LakarError.
     if (!isPlainObject(out) || out.schemaVersion !== n + 1) {
-      throw new Error(`migrasi ${n} → ${n + 1} menghasilkan schemaVersion ${JSON.stringify(isPlainObject(out) ? out.schemaVersion : out)}`);
+      throw new Error(`migration ${n} → ${n + 1} produced schemaVersion ${JSON.stringify(isPlainObject(out) ? out.schemaVersion : out)}`);
     }
     cur = out;
   }
   return cur;
 }
 
-/** Dokumen dari luar (file): migrasi ke versi kini lalu validasi. Rusak → SCHEMA_INVALID. */
+/** External document (file): migrate to the current version, then validate. Broken → SCHEMA_INVALID. */
 export function parseDocument(value: unknown, opts: Pick<MigrateOptions, 'migrations'> = {}): Doc {
   const migrated = migrateDocument(value, { migrations: opts.migrations });
   const r = LakarDocument.safeParse(migrated);
-  if (!r.success) throw zodToLakarError(r.error, 'dokumen tidak valid');
+  if (!r.success) throw zodToLakarError(r.error, 'invalid document');
   return r.data;
 }
