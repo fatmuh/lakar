@@ -19,6 +19,7 @@ const OP_KEYS: Record<DocOpKind, { required: readonly string[]; optional: readon
   setInteractions: { required: ['id', 'interactions'], optional: [] },
   renameToken: { required: ['from', 'to'], optional: [] },
   setKeyframes: { required: ['keyframes'], optional: [] },
+  setIcons: { required: ['icons'], optional: [] },
   renameKeyframe: { required: ['from', 'to'], optional: [] },
   setComponent: { required: ['id', 'component'], optional: [] },
   resetOverride: { required: ['id'], optional: ['props', 'scope'] },
@@ -138,6 +139,9 @@ export function applyOps(tx: Transaction, ops: unknown): ApplyOpsResult {
           break;
         case 'setKeyframes':
           tx.setKeyframes(o.keyframes);
+          break;
+        case 'setIcons':
+          tx.setIcons(o.icons);
           break;
         case 'renameKeyframe':
           tx.renameKeyframe(o.from, o.to);
@@ -269,6 +273,10 @@ export function recordOps(tx: Transaction): { tx: Transaction; ops: DocOp[]; loc
     setKeyframes(map) {
       tx.setKeyframes(map);
       ops.push({ op: 'setKeyframes', keyframes: map as Record<string, unknown> });
+    },
+    setIcons(map) {
+      tx.setIcons(map);
+      ops.push({ op: 'setIcons', icons: map as Record<string, unknown> });
     },
     renameKeyframe(from, to) {
       tx.renameKeyframe(from, to);

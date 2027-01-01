@@ -218,7 +218,7 @@ describe('target sisip instance', () => {
 describe('breakpoint board virtual editing', () => {
   function responsiveDoc(): LakarDocument {
     return {
-      schemaVersion: 24,
+      schemaVersion: 25,
       id: 'DocBkpt1',
       rev: 0,
       pages: [

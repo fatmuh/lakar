@@ -32,6 +32,7 @@ import {
   type LakarDocument,
   pageBoards,
 } from '@lakar/schema';
+import { assertIconRefs, parseAddIcons, prepareAddIcons, searchIcons } from './custom-icons.js';
 import { freeNodesField, rootIconRefs } from './free-nodes.js';
 import { RETIRED_SKILLS, SKILL_NAMES, SKILLS_DIR, listSkills, readSkill } from '@lakar/skills';
 import { z } from 'zod';
@@ -264,6 +265,8 @@ export class DocTransport {
         return this.#skillRead(body);
       case '/viewer/animation-presets':
         return this.#animationPresets(body);
+      case '/viewer/icons/add':
+        return this.#addIcons(body);
       case '/viewer/keyframes':
         return this.#keyframes(body);
       case '/viewer/animation':
@@ -448,6 +451,20 @@ export class DocTransport {
       noteWrite(this.#session, outcome.doc.id, beforeRev);
       return outcome.doc;
     });
+  }
+
+  async #addIcons(rawBody: unknown): Promise<unknown> {
+    const slug = this.#active();
+    const body = parseAddIcons(rawBody);
+    const before = this.#doc().rev;
+    let last!: ReturnType<typeof prepareAddIcons>;
+    // Dibangun ulang pada replika terkini setiap kali op dikirim (nama ikon bisa baru saja dipakai peer).
+    const doc = await this.#locks.run(slug, async () => {
+      const outcome = await this.#backend.commit((d) => (last = prepareAddIcons(d, body)));
+      noteWrite(this.#session, outcome.doc.id, before);
+      return outcome.doc;
+    });
+    return { docId: doc.id, slug, rev: doc.rev, icons: last.added };
   }
 
   async #keyframes(rawBody: unknown): Promise<unknown> {
@@ -635,7 +652,7 @@ export class DocTransport {
           const before = resolveDocument(fresh);
           const after = resolveDocument(preview.doc);
           try {
-            for (const id of touchedRoots(before, after)) for (const r of rootIconRefs(after, id)) this.#iconCatalog().canonical(r.lib, r.icon);
+            for (const id of touchedRoots(before, after)) assertIconRefs(this.#iconCatalog(), after, rootIconRefs(after, id));
           } catch (e) {
             if (e instanceof LakarError) {
               throw new LakarError(e.code, e.message, { hint: [e.hint, NOT_COMMITTED].filter(Boolean).join('; '), retryable: e.retryable });
@@ -746,7 +763,7 @@ export class DocTransport {
 
   async #iconSearch(rawBody: unknown): Promise<unknown> {
     const body = this.#parse(IconSearchBody, rawBody, ICON_SEARCH_HINT);
-    const results = this.#iconCatalog().search(body.query, { ...(body.lib ? { lib: body.lib } : {}), ...(body.limit !== undefined ? { limit: body.limit } : {}) });
+    const results = searchIcons(this.#iconCatalog(), this.#session.activeSlug ? this.#doc() : undefined, body);
     return { query: body.query, results };
   }
 
@@ -851,7 +868,7 @@ export class DocTransport {
             const preview = await transact(base, { sessionId: session.id, description: `${Verb}: ${step.description}` }, (tx) => applyOps(tx, step.ops));
             const before = resolveDocument(base);
             const after = resolveDocument(preview.doc);
-            for (const id of touchedRoots(before, after)) for (const r of rootIconRefs(after, id)) this.#iconCatalog().canonical(r.lib, r.icon);
+            for (const id of touchedRoots(before, after)) assertIconRefs(this.#iconCatalog(), after, rootIconRefs(after, id));
             return { ops: step.ops, description: `${Verb}: ${step.description}` };
           });
           // Board tersentuh untuk respons (paritas): hitung dari dokumen sebelum/sesudah commit.

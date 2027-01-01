@@ -503,7 +503,7 @@ export type VisualDiffRoutesOptions = {
   store: DocStore;
   render: RenderPort<ResolvedDocument>;
   activeDoc: (header: string | string[] | undefined) => { session: Session; slug: string };
-  assertIcons: (board: ResolvedDocument['pages'][number]['children'][number]) => void;
+  assertIcons: (doc: ResolvedDocument, board: ResolvedDocument['pages'][number]['children'][number]) => void;
   /** Room `@lakar/sync` yang digabung: sisi "terkini" bisa berupa replika room. */
   rooms?: { doc(slug: string): LakarDocument | undefined; has(slug: string): boolean };
 };
@@ -570,7 +570,7 @@ export function registerVisualDiffRoutes(app: FastifyInstance, { docs, store, re
 
     const shoot = async (doc: ResolvedDocument, board: Side['board'] | undefined): Promise<Side | null> => {
       if (!board) return null;
-      assertIcons(board);
+      assertIcons(doc, board);
       const [png, measure] = await Promise.all([
         render.screenshot(doc, board.id),
         render.measure(doc, board.id, { allowGlyphs: glyphScan(boardLike(board)).allowGlyphs }),

@@ -4,6 +4,7 @@
 import { isPlainObject, type Transaction } from '@lakar/core';
 import type { CssVariableSkip, CssVariablesPort, DtcgPort, DtcgSkip, IconCatalogMatch, IconCatalogPort, PhotoInfo, PhotoLibraryPort } from '@lakar/ports';
 import {
+  CUSTOM_ICON_LIB,
   ICON_SEARCH_DEFAULT_LIMIT,
   ICON_SEARCH_MAX_LIMIT,
   ID_PATTERN,
@@ -12,6 +13,8 @@ import {
   NODE_TYPES,
   analyzePrototypeFlows,
   expandedDocumentNodeAt,
+  requireCustomIcon,
+  searchCustomIcons,
   type AnyNode,
   type ErrorCode,
   type LakarDocument as Doc,
@@ -142,14 +145,14 @@ export type DiffReport = {
 
 /** Opsi `iconSearch`. */
 export type IconSearchOptions = {
-  /** Batasi ke satu pustaka: `lucide` (ikon UI) atau `simple-icons` (logo brand). */
-  lib?: 'lucide' | 'simple-icons';
+  /** Batasi ke satu pustaka: `lucide` (ikon UI), `simple-icons` (logo brand), atau `custom` (ikon milik dokumen ini). */
+  lib?: 'lucide' | 'simple-icons' | 'custom';
   /** Jumlah hasil (default 10, maks 50). */
   limit?: number;
 };
 
 /** Satu hasil `iconSearch`. `aliasOf` ada bila `icon` adalah alias (nilai = nama kanonik). */
-export type IconSearchMatch = IconCatalogMatch<'lucide' | 'simple-icons'>;
+export type IconSearchMatch = IconCatalogMatch<'lucide' | 'simple-icons' | 'custom'>;
 
 /** Properti node untuk `add`/`replace` (katalog v1 tertutup), tanpa `id`/`children`. */
 export type NodeProps = NodeInput;
@@ -410,7 +413,12 @@ const knownLib = (ctx: ApiContext, lib: unknown): string | undefined =>
  * Kanonikkan `icon` + stempel `version` untuk lib/icon gabungan. Versi asing → SCHEMA_INVALID; nama tidak
  * dikenal → ICON_UNKNOWN (dari katalog). Mengembalikan undefined bila input dibiarkan untuk validasi core.
  */
-function canonicalIcon(ctx: ApiContext, fn: string, lib: unknown, icon: unknown, version: unknown): { icon: string; version: string } | undefined {
+function canonicalIcon(ctx: ApiContext, fn: string, lib: unknown, icon: unknown, version: unknown): { icon: string; version?: string } | undefined {
+  // Ikon milik dokumen (v25) tidak berversi: cukup ada di dokumen.
+  if (lib === CUSTOM_ICON_LIB && typeof icon === 'string') {
+    requireCustomIcon(ctx.view(), icon);
+    return { icon };
+  }
   const l = knownLib(ctx, lib);
   if (l === undefined || typeof icon !== 'string') return undefined;
   const installed = ctx.icons.versions[l]!;
@@ -427,7 +435,7 @@ function iconNode(ctx: ApiContext, fn: string, node: unknown): unknown {
   if (!isPlainObject(node) || node.type !== 'icon') return node;
   const c = canonicalIcon(ctx, fn, node.lib, node.icon, node.version);
   if (!c) return node;
-  return { ...node, icon: c.icon, version: c.version, ...(node.name === undefined ? { name: `Icon / ${node.lib as string} / ${c.icon}` } : {}) };
+  return { ...node, icon: c.icon, ...(c.version ? { version: c.version } : {}), ...(node.name === undefined ? { name: `Icon / ${node.lib as string} / ${c.icon}` } : {}) };
 }
 
 /** update/duplicate: patch yang menyentuh icon/lib/version pada node icon → lib/icon digabung dari node lama. */
@@ -441,7 +449,8 @@ function iconPatch(ctx: ApiContext, fn: string, id: unknown, patch: unknown): un
   const lib = Object.hasOwn(patch, 'lib') ? patch.lib : old.lib;
   const icon = Object.hasOwn(patch, 'icon') ? patch.icon : old.icon;
   const c = canonicalIcon(ctx, fn, lib, icon, patch.version);
-  return c ? { ...patch, icon: c.icon, version: c.version } : patch;
+  // Pindah ke ikon dokumen: versi pustaka lama dibuang.
+  return c ? { ...patch, icon: c.icon, version: c.version ?? null } : patch;
 }
 
 const ICON_SEARCH_KEYS = ['lib', 'limit'];
@@ -565,7 +574,7 @@ export const API: { readonly [K in keyof LakarApi]: ApiFunction } = {
       'Tambah node ke board/frame parentId (null = halaman aktif sesi — default halaman pertama: board, atau node bebas di kanvas di luar board dengan x/y koordinat halaman, tanpa ukuran fill/constraints). Katalog tertutup: board, frame, text, rect, ellipse, path, icon, instance (bagian Komponen). ' +
       "parentId '<instanceId>/<idFrameSlot>' mengisi slot instance. " +
       'Anak ditambahkan satu per satu (tanpa children bersarang). Mengembalikan ID 8 karakter secara sinkron. ' +
-      "Icon: {type:'icon', lib:'lucide'|'simple-icons', icon:<nama kanonik>, size, color?, strokeWidth?, filled?}; alias dikonversi ke nama kanonik " +
+      "Icon: {type:'icon', lib:'lucide'|'simple-icons'|'custom' (ikon dokumen dari add_icons), icon:<nama kanonik>, size, color?, strokeWidth?, filled?}; alias dikonversi ke nama kanonik " +
       "(lucide 'home' → 'house'), name default 'Icon / <lib> / <icon>', version diisi otomatis (jangan dikirim); nama tidak dikenal → ICON_UNKNOWN + 3 saran (cari dengan iconSearch).",
     returns: 'ID node baru (string 8 karakter)',
     errors: ['SCHEMA_INVALID', 'NOT_FOUND', 'ICON_UNKNOWN'],
@@ -1419,9 +1428,9 @@ export const API: { readonly [K in keyof LakarApi]: ApiFunction } = {
   },
   iconSearch: {
     kind: 'read',
-    signature: "iconSearch(query: string, opts?: {lib?: 'lucide'|'simple-icons', limit?: number}): {lib, icon, tags?, title?, aliasOf?}[]",
+    signature: "iconSearch(query: string, opts?: {lib?: 'lucide'|'simple-icons'|'custom', limit?: number}): {lib, icon, tags?, title?, aliasOf?}[]",
     doc:
-      'Cari ikon di katalog terpasang: lucide (ikon UI) dan simple-icons (khusus logo brand). Urut relevansi: nama persis > awalan nama/alias > ' +
+      'Cari ikon milik dokumen ini (custom, selalu lebih dulu) dan katalog terpasang: lucide (ikon UI) dan simple-icons (khusus logo brand). Urut relevansi: nama persis > awalan nama/alias > ' +
       `token nama > tag persis > tag sebagian; default ${ICON_SEARCH_DEFAULT_LIMIT} hasil, maks ${ICON_SEARCH_MAX_LIMIT}. Pakai lib + icon hasilnya di node icon (alias juga diterima, disimpan sebagai nama kanonik).`,
     returns: '{lib, icon, tags?, title?, aliasOf?}[] (bisa kosong)',
     errors: ['SCHEMA_INVALID'],
@@ -1434,14 +1443,16 @@ export const API: { readonly [K in keyof LakarApi]: ApiFunction } = {
       if (!isPlainObject(o)) throw new LakarError('SCHEMA_INVALID', `iconSearch: opsi harus objek {lib?, limit?}, bukan ${show(o)}`, { hint: ICON_SEARCH_HINT });
       const unknown = Object.keys(o).filter((k) => !ICON_SEARCH_KEYS.includes(k));
       if (unknown.length) throw new LakarError('SCHEMA_INVALID', `iconSearch: kunci opsi tidak dikenal: ${unknown.join(', ')}`, { hint: `kunci yang didukung: ${ICON_SEARCH_KEYS.join(', ')}` });
-      if (o.lib !== undefined && knownLib(ctx, o.lib) === undefined) {
-        throw new LakarError('SCHEMA_INVALID', `iconSearch: lib tidak dikenal: ${show(o.lib)}`, { hint: `lib salah satu: ${Object.keys(ctx.icons.versions).join(', ')} (atau hilangkan untuk semua)` });
+      if (o.lib !== undefined && o.lib !== CUSTOM_ICON_LIB && knownLib(ctx, o.lib) === undefined) {
+        throw new LakarError('SCHEMA_INVALID', `iconSearch: lib tidak dikenal: ${show(o.lib)}`, { hint: `lib salah satu: ${[...Object.keys(ctx.icons.versions), CUSTOM_ICON_LIB].join(', ')} (atau hilangkan untuk semua)` });
       }
       const limit = o.limit ?? ICON_SEARCH_DEFAULT_LIMIT;
       if (typeof limit !== 'number' || !Number.isInteger(limit) || limit < 1 || limit > ICON_SEARCH_MAX_LIMIT) {
         throw new LakarError('SCHEMA_INVALID', `iconSearch: limit harus bilangan bulat 1–${ICON_SEARCH_MAX_LIMIT}, bukan ${show(limit)}`, { hint: `hilangkan limit untuk default ${ICON_SEARCH_DEFAULT_LIMIT}` });
       }
-      const res = ctx.icons.search(query, { ...(o.lib !== undefined ? { lib: o.lib as string } : {}), limit });
+      const own = o.lib === undefined || o.lib === CUSTOM_ICON_LIB ? searchCustomIcons(ctx.view(), query, limit) : [];
+      const rest = o.lib === CUSTOM_ICON_LIB ? 0 : limit - own.length;
+      const res = [...own, ...(rest > 0 ? ctx.icons.search(query, { ...(o.lib !== undefined ? { lib: o.lib as string } : {}), limit: rest }) : [])];
       return JSON.parse(JSON.stringify(res)) as unknown;
     },
   },

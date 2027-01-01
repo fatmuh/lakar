@@ -7004,10 +7004,152 @@ button.panel-tab:hover {
   background: none;
 }
 .modal.icon-picker {
+  width: 520px;
+}
+.icon-picker-body {
   display: flex;
   flex-direction: column;
   gap: 14px;
-  width: 520px;
+  min-height: 0;
+}
+.icon-picker-body.over {
+  border-radius: 8px;
+  outline: 1px solid var(--accent);
+  outline-offset: 8px;
+}
+.icon-picker-head,
+.icon-picker-foot,
+.icon-section {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.icon-picker-head h2 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+}
+.icon-picker-foot .muted-note {
+  padding: 0;
+}
+.icon-note {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.icon-note.error {
+  color: var(--danger);
+}
+.icon-results {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 120px;
+  max-height: min(380px, 50vh);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.icon-section h3 {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 12px;
+  font-weight: 500;
+}
+.icon-results .icon-grid + .icon-section {
+  margin-top: 8px;
+}
+.icon-cell.own svg {
+  color: var(--text-primary);
+}
+.icon-manage {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.icon-manage li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 40px;
+  border-top: 1px solid var(--border);
+  font-size: 13px;
+}
+.icon-manage li:first-child {
+  border-top: 0;
+}
+.icon-manage li > svg {
+  flex: none;
+  margin: 0 4px;
+  color: var(--text-primary);
+}
+.icon-manage-name {
+  flex: 1;
+  min-width: 0;
+  height: 28px;
+  padding: 0 8px;
+  border: 1px solid transparent;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--text-primary);
+  font: inherit;
+  line-height: 26px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+input.icon-manage-name:hover {
+  border-color: var(--border);
+}
+input.icon-manage-name:focus {
+  border-color: var(--accent);
+  background: var(--input);
+  outline: none;
+}
+.icon-manage-use {
+  flex: none;
+  color: var(--text-muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.dp-icon-pick {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  height: 28px;
+  padding: 0 8px;
+  border-radius: 5px;
+  background: var(--input);
+  color: var(--text-primary);
+  font-size: 12px;
+  text-align: left;
+}
+.dp-icon-pick span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.dp-icon-pick > :last-child {
+  flex: none;
+  color: var(--text-muted);
+}
+.dp-icon-pick:hover:not(:disabled) {
+  background: var(--surface-hover);
+}
+.dp-icon-pick:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+.dp-note {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 11px;
+  line-height: 1.4;
 }
 .icon-search {
   display: flex;
@@ -7037,9 +7179,6 @@ button.panel-tab:hover {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(76px, 1fr));
   gap: 6px;
-  min-height: 120px;
-  max-height: 320px;
-  overflow-y: auto;
   align-content: start;
 }
 .icon-cell {

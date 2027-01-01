@@ -2,6 +2,12 @@
 
 Catatan serah-terima untuk melanjutkan di ADE atau IDE lain. Aturan dan jebakan repo ada di [AGENTS.md](AGENTS.md).
 
+## Update 2027-01-01 — ikon sendiri dari SVG
+
+- Dialog ikon (Insert icon dan **Change icon** di panel Design) menerima SVG sendiri: tombol **Add SVG**, tempel, atau seret. **Manage** mengganti nama, mengganti SVG, dan menghapus. Agen memakai tool MCP baru `add_icons`; `icon_search` mengenal `lib: 'custom'`.
+- Skema naik ke **v25**: gambar ikon tersimpan di dokumen (`doc.icons`), jadi ikut tautan berbagi, file tim, ekspor, riwayat, dan undo. File v25 tidak bisa dibuka aplikasi versi lama. Satu op core: `setIcons`.
+- Pembaca SVG pindah dari `packages/daemon/src/paste/` ke `packages/codegen/src/svg-import/` supaya viewer bisa memakainya. Detail dan batasannya di `lakar-meta`, `spec-custom-icons.md`.
+
 ## Update 2027-01-01 — agen bisa merapikan file
 
 - Empat tool MCP baru: `rename_document`, `move_documents`, `create_folder`, `rename_folder`. `list_documents` kini juga memuat `title`, `folder`, dan daftar `folders`. Tidak ada tool untuk menghapus atau mengarsipkan; itu tetap di aplikasi.

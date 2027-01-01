@@ -9,6 +9,7 @@
 // `{steps?}`. Event Activity (`undo`/`redo`) dipancarkan hook `TOOL_ROUTES`, jadi viewer memuat ulang seperti execute.
 import type { FastifyInstance } from 'fastify';
 import { touchedRoots } from '@lakar/check';
+import { assertIconRefs } from './custom-icons.js';
 import { rootIconRefs } from './free-nodes.js';
 import { applyOps, transact, type DocumentLocks } from '@lakar/core';
 import { LakarError, SESSION_HEADER, resolveDocument, type DocOp, type HistoryEntry, type LakarDocument } from '@lakar/schema';
@@ -165,7 +166,7 @@ export function registerAgentUndoRoutes(app: FastifyInstance, { docs, store, doc
             const before = resolveDocument(doc);
             const after = resolveDocument(committed.doc);
             const touched = touchedRoots(before, after);
-            for (const id of touched) for (const r of rootIconRefs(after, id)) icons.canonical(r.lib, r.icon);
+            for (const id of touched) assertIconRefs(icons, after, rootIconRefs(after, id));
             await store.commit(slug, committed.doc, { ...committed.entry, ...authorOf(session) });
             docs.set(slug, committed.doc);
             // Tumpukan diperbarui per commit: gagal di langkah berikutnya tidak membuat rantai tidak sinkron.

@@ -429,7 +429,7 @@ export const EXECUTE_DESCRIPTION =
   'diff({scope?, limit?}?) → {added, removed, changed (per properti {from,to}), moved (parent/urutan), docChanged, summary} perubahan struktural snippet ini terhadap dokumen awal — jalankan di akhir untuk verifikasi sebelum commit; ' +
   "NodeView = properti tersimpan (token apa adanya) + parentId, path, childIds, measuredHeight (board height:'hug') (hanya-baca: jangan kirim balik ke update/add); " +
   "place(w, h|'hug', {near?, gap?}) → {x,y} posisi board baru yang tidak tumpang tindih (gap default 80); " +
-  "iconSearch(query, {lib?:'lucide'|'simple-icons', limit?}) → [{lib, icon, tags?, title?, aliasOf?}] cari ikon (default 10, maks 50; sama dengan tool icon_search). " +
+  "iconSearch(query, {lib?:'lucide'|'simple-icons'|'custom', limit?}) → [{lib, icon, tags?, title?, aliasOf?}] cari ikon (default 10, maks 50; sama dengan tool icon_search). " +
   "photo('<ref>') → {assetId, width, height, credit, license, creator, sourcePageUrl} foto stok untuk ref dari tool photo_search; tulis ref sebagai literal string " +
   "(daemon mengimpornya sekali sebelum snippet berjalan; ref dari variabel → NOT_FOUND), pakai di fills [{type:'image', assetId:p.assetId, fit:'cover'}]; credit untuk ringkasan akhir, bukan node UI kecuali diminta. " +
   'keep: objek JSON per sesi yang bertahan antar-execute bila sukses (mis. keep.hero = add(...); lalu get(keep.hero)). ' +
@@ -439,7 +439,7 @@ export const EXECUTE_DESCRIPTION =
   "Katalog node v1 (tertutup): board (parent null) {type:'board', name, x, y, width, height (angka | 'hug' = ikut isi), screen:'landing'|'app'|'mobile', expectedSize?:{width,height}, fills?}; " +
   "frame {layout?:'none'|'row'|'column', gap? (boleh negatif), padding?: n|[v,h]|[t,r,b,l], align?:'start'|'center'|'end'|'stretch', justify?:'start'|'center'|'end'|'space-between', clip?, scrollY?}; " +
   "text {content, size, family?, weight? (100–900), style?:'normal'|'italic', lineHeight? px, letterSpacing? em, align?:'left'|'center'|'right'|'justify', wrap?:'auto'|'wrap'|'fixed', numeric?:'proportional'|'tabular', color?}; " +
-  "rect {}; ellipse {startDeg?, sweepDeg? (-360..360), inner? [0,1)}; path {d, viewBox:[x,y,w,h]}; icon {lib:'lucide'|'simple-icons', icon (nama kanonik, mis. 'arrow-right'), size, color?, strokeWidth?, filled?}. " +
+  "rect {}; ellipse {startDeg?, sweepDeg? (-360..360), inner? [0,1)}; path {d, viewBox:[x,y,w,h]}; icon {lib:'lucide'|'simple-icons'|'custom', icon (nama kanonik, mis. 'arrow-right'), size, color?, strokeWidth?, filled?}. " +
   "Icon: lucide = ikon UI, simple-icons = khusus logo brand; jangan pakai emoji/karakter sebagai ikon. Alias dikonversi otomatis ke nama kanonik (lucide 'home' → 'house'); " +
   "name default 'Icon / <lib> / <icon>'; version diisi otomatis (jangan dikirim). Lucide: stroke = color (default #000000), strokeWidth dalam unit grid 24 (default 2), " +
   'filled:true mengisi bentuk dengan color; simple-icons: fill = color (default warna brand), strokeWidth/filled diabaikan; kotak = size×size. ' +
@@ -465,9 +465,16 @@ export const EXECUTE_DESCRIPTION =
   'other berisi perubahan non-node (tokens, comments, pages). ID pada added/created hanya berlaku untuk pratinjau ini — commit sungguhan mencetak ID baru. ' +
   'Pakai untuk memverifikasi dampak sebelum menerapkan.';
 
+/** Deskripsi tool `add_icons` (spec-custom-icons). */
+export const ADD_ICONS_DESCRIPTION =
+  'Tambah ikon milik pengguna (SVG) ke dokumen aktif, mis. ikon dari project atau logo produk. Sesudahnya pakai seperti ikon biasa: ' +
+  "node {type:'icon', lib:'custom', icon:<nama>, size, color?}. SVG satu warna mengikuti `color` node (recolorable:true); SVG multiwarna memakai warnanya sendiri. " +
+  'Gradien, filter, gambar, dan teks di SVG tidak didukung dan dilaporkan di `dropped`. Satu SVG gagal → tidak ada yang ditambahkan. ' +
+  "Nama yang sudah ada → CONFLICT, kecuali replace:true. Lihat ikon yang sudah ada: icon_search {lib:'custom', query:'*'}.";
+
 /** Deskripsi tool `icon_search` (AD-9). */
 export const ICON_SEARCH_DESCRIPTION =
-  'Cari ikon untuk node icon di execute. Pustaka: lucide (ikon UI) dan simple-icons (KHUSUS logo brand, mis. github, whatsapp). ' +
+  'Cari ikon untuk node icon di execute. Pustaka: lucide (ikon UI) dan simple-icons (KHUSUS logo brand, mis. github, whatsapp). Ikon milik dokumen aktif (lib custom, dari add_icons) muncul lebih dulu. ' +
   'Mengembalikan {query, results:[{lib, icon, tags?, title?, aliasOf?}]} urut relevansi: nama persis > awalan nama/alias > token nama > tag persis > tag sebagian (default 10, maks 50). ' +
   "Pakai lib + icon hasilnya apa adanya: add(b, {type:'icon', lib, icon, size}). icon = nama kanonik; alias (aliasOf ada) juga diterima dan otomatis disimpan sebagai nama kanonik. " +
   'Di dalam snippet execute, fungsi yang sama tersedia sebagai iconSearch(query, {lib?, limit?}).';
@@ -1604,7 +1611,7 @@ export function createLakarMcpServer(backend: string | LakarTransport, opts: Lak
       description: ICON_SEARCH_DESCRIPTION,
       inputSchema: z.object({
         query: z.string().describe('kata kunci, mis. "dumbbell", "arrow right", "github"'),
-        lib: z.enum(['lucide', 'simple-icons']).optional().describe('batasi pustaka: lucide (ikon UI) atau simple-icons (logo brand)'),
+        lib: z.enum(['lucide', 'simple-icons', 'custom']).optional().describe('batasi pustaka: lucide (ikon UI), simple-icons (logo brand), atau custom (ikon milik dokumen aktif; query "*" = semua)'),
         limit: z.number().int().optional().describe('jumlah hasil 1–50 (default 10)'),
       }).strict(),
     },
@@ -1615,6 +1622,28 @@ export function createLakarMcpServer(backend: string | LakarTransport, opts: Lak
         if (limit !== undefined) body.limit = limit;
         return asText(await client.call('/icons/search', body));
       }),
+  );
+
+  server.registerTool(
+    'add_icons',
+    {
+      annotations: toolAnnotations('add_icons'),
+      description: ADD_ICONS_DESCRIPTION,
+      inputSchema: z.object({
+        icons: z
+          .array(
+            z.object({
+              name: z.string().optional().describe('nama ikon: huruf kecil/angka/tanda hubung, mis. "logo-kopi"; kosong → dari judul SVG'),
+              svg: z.string().describe('isi file SVG utuh, mulai dari <svg …>'),
+            }).strict(),
+          )
+          .describe('1–50 ikon'),
+        replace: z.boolean().optional().describe('true → ikon dengan nama yang sama diganti gambarnya, dan semua layer yang memakainya ikut berubah'),
+        description: z.string().optional().describe('ringkasan untuk riwayat'),
+      }).strict(),
+    },
+    ({ icons, replace, description }) =>
+      guarded(async () => asText(await client.call('/viewer/icons/add', { icons, ...(replace !== undefined ? { replace } : {}), ...(description !== undefined ? { description } : {}) }))),
   );
 
   server.registerTool(

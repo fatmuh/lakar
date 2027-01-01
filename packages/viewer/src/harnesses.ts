@@ -29,6 +29,7 @@ export const MCP_TOOLS = [
   'export',
   'export_code',
   'icon_search',
+  'add_icons',
   'photo_search',
   'get_selection',
   'paste',

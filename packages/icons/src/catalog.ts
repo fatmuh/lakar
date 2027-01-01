@@ -52,7 +52,7 @@ export function editDistance(a: string, b: string): number {
   return d[m]![n]!;
 }
 
-const libOrder = (lib: IconLib) => ICON_LIBS.indexOf(lib);
+const libOrder = (lib: string) => (ICON_LIBS as readonly string[]).indexOf(lib);
 
 export class IconCatalog {
   static #instance: IconCatalog | undefined;

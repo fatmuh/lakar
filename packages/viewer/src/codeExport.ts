@@ -3,7 +3,7 @@
 // sama dengan daemon), baris daftar file, ukuran, meta, ikon, nama zip, dan pewarnaan kode. Daemon `export_code`
 // memanggil generator dan opsi yang sama, jadi berkasnya identik (AD-16).
 import { generateCode, iconRefs, type CodegenFile, type CodegenResult, type CodegenTarget } from '@lakar/codegen';
-import type { IconGlyph, LakarDocument } from '@lakar/schema';
+import { CUSTOM_ICON_LIB, type IconGlyph, type LakarDocument } from '@lakar/schema';
 /** Nama ikon baris file (subset IconName icons.tsx; tanpa impor agar modul ini murni untuk tes Node). */
 export type FileIconName = 'palette' | 'wind' | 'fileType' | 'component' | 'fileCode';
 
@@ -20,7 +20,8 @@ export const codegenOptions = (nodeId: string, s: CodeExportSettings) => ({ node
 
 /** Kunci render-deps `lib/icon` untuk ikon yang diminta ekspor (termasuk varian enum dan isi instance). */
 export function glyphKeys(doc: LakarDocument, nodeId: string, s: CodeExportSettings): string[] {
-  return iconRefs(doc, codegenOptions(nodeId, s)).map((r) => `${r.lib}/${r.icon}`);
+  // Ikon dokumen tidak diminta: codegen mengambil gambarnya dari dokumen.
+  return iconRefs(doc, codegenOptions(nodeId, s)).filter((r) => r.lib !== CUSTOM_ICON_LIB).map((r) => `${r.lib}/${r.icon}`);
 }
 
 /** Ekspor: glyph diambil `fetchGlyphs` (kunci `lib/icon`; yang tidak ada dilewati → warning codegen), lalu generateCode. */

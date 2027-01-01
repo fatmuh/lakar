@@ -2,6 +2,7 @@
 // React (TSX) dengan modul CSS atau kelas Tailwind v4, plus file token. Master menjadi komponen React tersendiri dan
 // instance menjadi pemakaiannya (story 3). Deps hanya `@lakar/schema`, `@lakar/render`, dan tipe `@lakar/ports` (AD-17); tanpa IO.
 // Deterministik: input sama → byte sama.
+import { glyphMap } from '@lakar/render';
 import { breakpointBoards, type IconGlyph, type LakarDocument } from '@lakar/schema';
 import { componentsOf, Exporter, warningsOf } from './components.js';
 import { assignClassNames, emitCssModule, emitJsx, type CodegenTarget } from './emit.js';
@@ -134,7 +135,9 @@ ${a.css}` });
  * `tokens.css`; `react-tailwind` → `<Name>.tsx`, `components/*.tsx`, `tokens.css`, `theme.css`. Node tidak ada →
  * `LakarError('NOT_FOUND')`.
  */
-export function generateCode(doc: LakarDocument, opts: CodegenOptions): CodegenResult {
+export function generateCode(doc: LakarDocument, options: CodegenOptions): CodegenResult {
+  // Ikon milik dokumen tidak perlu dikirim pemanggil: gambarnya ada di dokumen itu sendiri.
+  const opts: CodegenOptions = doc.icons ? { ...options, icons: [...glyphMap(options.icons, doc.icons).values()] } : options;
   if (opts.target === 'flutter') {
     const r = generateFlutter(doc, opts);
     const tree = buildTree(doc, { nodeId: opts.nodeId, icons: opts.icons, assetBase: opts.assetBase, componentName: opts.componentName }, []);

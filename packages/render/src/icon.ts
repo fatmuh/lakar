@@ -8,8 +8,10 @@
 //   24 (default 2), linecap/linejoin round, fill none; `filled: true` → bentuk diisi `color`. Atribut glyph
 //   `fill="currentColor"` → `color`.
 // - simple-icons (`kind: 'fill'`): fill = `color` (default warna brand); `strokeWidth`/`filled` diabaikan.
+// - ikon dokumen (`lib: 'custom'`, v25): tiap path membawa paint sendiri; `currentColor` = `color` node (default warna
+//   asli ikon), hex = warna tetap. `strokeWidth` node menimpa tebal semua stroke; `filled` diabaikan.
 // - Kotak node = size×size; viewBox glyph dipetakan penuh; overflow terlihat (stroke tepi tidak terpotong).
-import type { IconGlyph, ResolvedBoardNode as BoardNode, ResolvedChildNode as ChildNode, ResolvedIconNode as IconNode } from '@lakar/schema';
+import type { CustomIcon, IconGlyph, ResolvedBoardNode as BoardNode, ResolvedChildNode as ChildNode, ResolvedIconNode as IconNode } from '@lakar/schema';
 
 import type { CssDecl, SvgSpec } from './css.js';
 import { buildSvg, svgPaint } from './shape.js';
@@ -22,7 +24,7 @@ export const DEFAULT_ICON_COLOR = '#000000';
 /** Elemen glyph yang boleh dibuat (bentuk SVG dasar saja). */
 const TAGS = new Set(['path', 'circle', 'rect', 'line', 'ellipse', 'polyline', 'polygon', 'g']);
 /** Atribut glyph yang boleh disalin (geometri + paint); handler `on*`/href tidak pernah disalin. */
-const ATTR = /^(?:d|cx|cy|r|rx|ry|x|y|x1|x2|y1|y2|width|height|points|fill|stroke|stroke-width|fill-rule|clip-rule|transform|opacity)$/;
+const ATTR = /^(?:d|cx|cy|r|rx|ry|x|y|x1|x2|y1|y2|width|height|points|fill|stroke|stroke-width|stroke-linecap|stroke-linejoin|stroke-miterlimit|stroke-dasharray|stroke-dashoffset|fill-rule|clip-rule|fill-opacity|stroke-opacity|transform|opacity)$/;
 
 /** Kunci ikon `lib/icon` (sama dengan `iconKey` @lakar/schema; render tidak boleh impor runtime). */
 export const iconKey = (lib: string, icon: string): string => `${lib}/${icon}`;
@@ -44,9 +46,39 @@ export function iconRefs(board: BoardNode): IconRef[] {
   return [...out.values()];
 }
 
-/** Peta glyph berdasarkan `iconKey`. */
-export function glyphMap(glyphs: readonly IconGlyph[] | undefined): Map<string, IconGlyph> {
-  return new Map((glyphs ?? []).map((g) => [iconKey(g.lib, g.icon), g]));
+/** Ikon dokumen → glyph (bentuk yang sama dengan katalog, jadi render dan codegen memakai satu jalur). */
+export function customIconGlyph(name: string, icon: CustomIcon): IconGlyph {
+  return {
+    lib: 'custom',
+    icon: name,
+    viewBox: icon.viewBox,
+    kind: 'fill',
+    nodes: icon.paths.map((p) => {
+      const a: Record<string, string> = { d: p.d, fill: p.fill ?? 'none' };
+      if (p.fillRule) a['fill-rule'] = p.fillRule;
+      if (p.fillOpacity !== undefined) a['fill-opacity'] = String(p.fillOpacity);
+      if (p.stroke) {
+        a.stroke = p.stroke;
+        a['stroke-width'] = String(p.strokeWidth ?? 1);
+        if (p.strokeLinecap) a['stroke-linecap'] = p.strokeLinecap;
+        if (p.strokeLinejoin) a['stroke-linejoin'] = p.strokeLinejoin;
+        if (p.strokeMiterlimit !== undefined) a['stroke-miterlimit'] = String(p.strokeMiterlimit);
+        if (p.strokeDasharray) a['stroke-dasharray'] = p.strokeDasharray.join(' ');
+        if (p.strokeDashoffset !== undefined) a['stroke-dashoffset'] = String(p.strokeDashoffset);
+        if (p.strokeOpacity !== undefined) a['stroke-opacity'] = String(p.strokeOpacity);
+      }
+      if (p.opacity !== undefined) a.opacity = String(p.opacity);
+      return ['path', a] as const;
+    }),
+    ...(icon.color ? { brandColor: icon.color } : {}),
+  };
+}
+
+/** Peta glyph berdasarkan `iconKey`: glyph katalog dari pemanggil ditambah ikon milik dokumen. */
+export function glyphMap(glyphs: readonly IconGlyph[] | undefined, docIcons?: Readonly<Record<string, CustomIcon>> | undefined): Map<string, IconGlyph> {
+  const out = new Map((glyphs ?? []).map((g) => [iconKey(g.lib, g.icon), g]));
+  for (const [name, icon] of Object.entries(docIcons ?? {})) out.set(iconKey('custom', name), customIconGlyph(name, icon));
+  return out;
 }
 
 /**
@@ -76,11 +108,13 @@ export function iconSvgSpec(
     color = svgPaint(n.color ?? glyph.brandColor ?? DEFAULT_ICON_COLOR, style);
     attrs.push(['fill', color]);
   }
+  /** Tebal stroke node menimpa tebal tiap path ikon dokumen. */
+  const width = glyph.lib === 'custom' && typeof n.strokeWidth === 'number' ? String(n.strokeWidth) : undefined;
   const children: SvgSpec[] = [];
   for (const [tag, a] of glyph.nodes) {
     if (!TAGS.has(tag)) continue;
     const ca: [string, string][] = [];
-    for (const [k, v] of Object.entries(a)) if (ATTR.test(k)) ca.push([k, v === 'currentColor' ? color : v]);
+    for (const [k, v] of Object.entries(a)) if (ATTR.test(k)) ca.push([k, v === 'currentColor' ? color : k === 'stroke-width' && width !== undefined ? width : v]);
     children.push({ tag, attrs: ca, style: [], children: [] });
   }
   return { tag: 'svg', attrs, style, children };

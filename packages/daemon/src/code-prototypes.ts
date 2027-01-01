@@ -3,14 +3,12 @@
 // Tulis selalu lewat op core (`addCodePrototype`/`updateCodePrototype`/`removeCodePrototype`), di dokumen lokal maupun
 // room, jadi undo agen dan riwayat berlaku. Kode hanya dijalankan di browser terisolasi (`code-prototype-page.ts`).
 import type { FastifyInstance } from 'fastify';
-import { IdAllocator, applyOps, transact, type DocumentLocks } from '@lakar/core';
+import { IdAllocator } from '@lakar/core';
 import { AppUrl, CODE_PROTOTYPE_NAME_MAX, LakarError, SESSION_HEADER, type CodePrototype, type DocOp, type LakarDocument } from '@lakar/schema';
 import { z } from 'zod';
-import type { AgentSteps } from './agent-undo.js';
+import { agentCommitter, type AgentCommitOptions } from './agent-commit.js';
 import type { PrototypeShot, PrototypeShotOptions } from './code-prototype-page.js';
-import type { DocCommitOutcome } from './doc-transport.js';
-import { NO_ACTIVE_DOC_HINT, activePageIndex, authorOf, type Session, type Sessions } from './sessions.js';
-import type { DocStore } from './store.js';
+import { activePageIndex } from './sessions.js';
 
 const BODY_LIMIT = 2 * 1024 * 1024;
 const EDITS_MAX = 50;
@@ -140,13 +138,7 @@ export function prepareWritePrototype(doc: LakarDocument, body: WritePrototypeBo
 
 const summary = ({ html, ...p }: CodePrototype) => ({ ...p, ...(html !== undefined ? { htmlLength: html.length } : {}) });
 
-export type CodePrototypeRoutesOptions = {
-  docs: Map<string, LakarDocument>;
-  store: DocStore;
-  docLocks: DocumentLocks;
-  sessions: Sessions;
-  agentSteps?: AgentSteps;
-  rooms?: { doc(slug: string): LakarDocument | undefined; get(slug: string): { client: { commit(build: (doc: LakarDocument) => { ops: DocOp[]; description: string }): Promise<DocCommitOutcome> } } | undefined };
+export type CodePrototypeRoutesOptions = AgentCommitOptions & {
   /** Browser terisolasi; tidak ada (renderer tiruan) → RENDER_FAILED. */
   shooter?: PrototypeShooter;
   asset: PrototypeShotOptions['asset'];
@@ -154,32 +146,8 @@ export type CodePrototypeRoutesOptions = {
 export type PrototypeShooter = { shootPrototype(html: string, opts: Omit<PrototypeShotOptions, 'timeoutMs'> & { trusted: boolean }): Promise<PrototypeShot> };
 
 export function registerCodePrototypeRoutes(app: FastifyInstance, opts: CodePrototypeRoutesOptions): void {
-  const { docs, store, docLocks, sessions, rooms } = opts;
-  const noDoc = () => new LakarError('NO_ACTIVE_DOC', 'sesi ini belum punya dokumen aktif', { hint: NO_ACTIVE_DOC_HINT });
-  const active = (header: string | string[] | undefined): { session: Session; slug: string } => {
-    const session = sessions.require(header);
-    if (!session.activeSlug) throw noDoc();
-    return { session, slug: session.activeSlug };
-  };
-  const read = async (slug: string): Promise<LakarDocument> => {
-    const doc = rooms?.doc(slug) ?? docs.get(slug) ?? (await store.read(slug));
-    if (!doc) throw noDoc();
-    return doc;
-  };
-  const commit = async (slug: string, session: Session, build: (doc: LakarDocument) => { ops: DocOp[]; description: string }): Promise<LakarDocument> => {
-    const room = rooms?.get(slug);
-    if (room) return (await room.client.commit(build)).doc;
-    return docLocks.run(slug, async () => {
-      const current = docs.get(slug) ?? (await store.read(slug));
-      if (!current) throw noDoc();
-      const built = build(current);
-      const done = await transact(current, { sessionId: session.id, description: built.description }, (tx) => applyOps(tx, built.ops));
-      await store.commit(slug, done.doc, { ...done.entry!, ...authorOf(session) });
-      docs.set(slug, done.doc);
-      opts.agentSteps?.onAgentWrite(session, done.doc.id, current.rev, done.doc.rev, done.inverse, built.description);
-      return done.doc;
-    });
-  };
+  const { rooms } = opts;
+  const { active, read, commit } = agentCommitter(opts);
   const ok = (doc: LakarDocument, slug: string, data: object) => ({ ok: true, data: { docId: doc.id, slug, rev: doc.rev, ...data } });
 
   app.post('/viewer/code-prototypes/write', { bodyLimit: BODY_LIMIT }, async (req) => {

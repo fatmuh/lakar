@@ -25,7 +25,7 @@ export {
   type UncoveredGlyph,
 } from './fonts.js';
 export { assetIds } from './assets.js';
-export { DEFAULT_ICON_COLOR, DEFAULT_ICON_STROKE_WIDTH, iconKey, iconRefs, type IconRef } from './icon.js';
+export { DEFAULT_ICON_COLOR, DEFAULT_ICON_STROKE_WIDTH, customIconGlyph, glyphMap, iconKey, iconRefs, type IconRef } from './icon.js';
 export { DEFAULT_ASSET_BASE, DROP_SHADOW_BLUR_FACTOR } from './paint.js';
 export { ellipseShape, pathShape, shapeFillLayerDecls, strokeSvgSpec, svgPaint, type Shape, type ViewBox } from './shape.js';
 export { iconSvgSpec } from './icon.js';
@@ -213,7 +213,7 @@ export function mountBoard(
 ): HTMLElement {
   const target = findTarget(doc, boardId);
   if (!target) throw new Error(`board ${boardId} tidak ada`);
-  return mountTarget(target, root, { assetBase: opts.assetBase ?? DEFAULT_ASSET_BASE, icons: glyphMap(opts.icons), keyframes: doc.keyframes ?? {}, ...(opts.presets ? { presets: opts.presets } : {}), ...(opts.animationMode ? { animationMode: opts.animationMode } : {}), ...(opts.animationTimeMs !== undefined ? { animationTimeMs: opts.animationTimeMs } : {}), ...(opts.prototypeAnimations !== undefined ? { prototypeAnimations: opts.prototypeAnimations } : {}) });
+  return mountTarget(target, root, { assetBase: opts.assetBase ?? DEFAULT_ASSET_BASE, icons: glyphMap(opts.icons, doc.icons), keyframes: doc.keyframes ?? {}, ...(opts.presets ? { presets: opts.presets } : {}), ...(opts.animationMode ? { animationMode: opts.animationMode } : {}), ...(opts.animationTimeMs !== undefined ? { animationTimeMs: opts.animationTimeMs } : {}), ...(opts.prototypeAnimations !== undefined ? { prototypeAnimations: opts.prototypeAnimations } : {}) });
 }
 
 const describe = (r: FontRequest) => `${r.family} ${r.weight} ${r.style}`;
@@ -253,7 +253,7 @@ export async function renderBoard(
   if (!target) throw new Error(`board ${boardId} tidak ada`);
   // Node bebas (v20): penelusur font/aset/ikon memakai pembungkus semu; mount memakai `mountRootNode`.
   const board = target.board;
-  const icons = glyphMap(opts.icons);
+  const icons = glyphMap(opts.icons, doc.icons);
   const absentIcons = iconRefs(board)
     .map((r) => iconKey(r.lib, r.icon))
     .filter((k) => !icons.has(k));

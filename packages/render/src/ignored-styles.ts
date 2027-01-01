@@ -13,7 +13,8 @@ export type IgnoredStyleReason =
   | 'absolute-item'
   | 'parent-always-absolute'
   | 'text-wrap-height'
-  | 'simple-icon-fill';
+  | 'simple-icon-fill'
+  | 'custom-icon-filled';
 
 /** Satu properti update yang tidak berpengaruh visual pada keadaan akhir. */
 export type IgnoredStyle = {
@@ -76,6 +77,8 @@ function hint(property: string, reason: IgnoredStyleReason, layout?: string): st
       return `${property} ignored: wrapping text height is content-driven; set wrap to "fixed" or "auto" to control height`;
     case 'simple-icon-fill':
       return `${property} ignored: simple-icons glyphs are fill-based; strokeWidth and filled only apply to stroke icons`;
+    case 'custom-icon-filled':
+      return `${property} ignored: custom icons keep the fill of their SVG; filled only applies to lucide icons`;
   }
 }
 
@@ -109,6 +112,7 @@ function ignoredReason(node: NodeLike, parent: NodeLike | null, property: string
 
   if (node.type === 'text' && property === 'height' && textWrapMode(node) === 'wrap') return { reason: 'text-wrap-height' };
   if (node.type === 'icon' && node.lib === 'simple-icons' && (property === 'strokeWidth' || property === 'filled')) return { reason: 'simple-icon-fill' };
+  if (node.type === 'icon' && node.lib === 'custom' && property === 'filled') return { reason: 'custom-icon-filled' };
   return undefined;
 }
 

@@ -1,0 +1,94 @@
+// Route `POST /viewer/icons/add` (tool add_icons), pencarian gabungan, gerbang referensi ikon, dan tempel lintas file.
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { buildServer, loadConfig } from './index.js';
+
+let root: string;
+beforeAll(async () => {
+  root = await mkdtemp(join(tmpdir(), 'lakar-icons-'));
+});
+afterAll(async () => {
+  await rm(root, { recursive: true, force: true });
+});
+
+const LINE = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12h14"/></svg>';
+const TWO = '<svg viewBox="0 0 24 24"><path fill="red" d="M0 0h4v4z"/><path fill="blue" d="M8 0h4v4z"/></svg>';
+
+async function setup() {
+  const config = { ...loadConfig({}), unsplashKeyFile: '/nonexistent/lakar-test/u', pexelsKeyFile: '/nonexistent/lakar-test/p', port: 0, dataDir: await mkdtemp(join(root, 'data-')) };
+  const daemon = buildServer({ config, render: {} as never });
+  const raw = (url: string, payload: object, headers: Record<string, string> = {}) => daemon.app.inject({ method: 'POST', url, payload, headers });
+  const sid = (await raw('/sessions', { client: 'lakar-mcp' })).json().data.sessionId as string;
+  const call = async (path: string, body: object = {}): Promise<[number, any]> => {
+    const r = await raw(path, body, { 'x-lakar-session': sid });
+    return [r.statusCode, r.json().data ?? r.json().error];
+  };
+  const create = async (name: string) => (await raw('/viewer/docs', { name, board: { preset: 'desktop' } })).json().data.slug as string;
+  const ops = async (slug: string, list: object[]) => (await raw(`/viewer/docs/${slug}/ops`, { ops: list })).json();
+  const doc = async (slug: string) => (await daemon.app.inject({ method: 'GET', url: `/viewer/docs/${slug}` })).json().data.doc;
+  return { ...daemon, raw, call, create, ops, doc };
+}
+
+describe('add_icons', () => {
+  it('menambah ke dokumen aktif, melaporkan hasil, tercatat di Activity, dan bisa di-undo agen', async () => {
+    const t = await setup();
+    const slug = await t.create('Kopi');
+    expect((await t.call('/viewer/icons/add', { icons: [{ svg: LINE }] }))[1].code).toBe('NO_ACTIVE_DOC');
+    await t.call('/docs/open', { slug });
+    const [status, r] = await t.call('/viewer/icons/add', { icons: [{ name: 'panah', svg: LINE }, { svg: TWO }] });
+    expect([status, r]).toEqual([200, expect.objectContaining({ slug, rev: 2, icons: [{ lib: 'custom', icon: 'panah', replaced: false, recolorable: true }, { lib: 'custom', icon: 'icon', replaced: false, recolorable: false }] })]);
+    expect(Object.keys((await t.doc(slug)).icons)).toEqual(['panah', 'icon']);
+    const activity = t.activity.recent().flatMap((e) => (e.type === 'call' && e.call.tool === 'add_icons' ? [e.call] : []));
+    expect(activity.at(-1)).toMatchObject({ status: 'done', description: 'Add 2 icons' });
+    expect((await t.call('/viewer/undo', {}))[0]).toBe(200);
+    expect((await t.doc(slug)).icons).toBeUndefined();
+  });
+
+  it('satu SVG rusak → tidak ada yang masuk; nama terpakai → CONFLICT, replace:true mengganti', async () => {
+    const t = await setup();
+    const slug = await t.create('Kopi');
+    await t.call('/docs/open', { slug });
+    const [bad, err] = await t.call('/viewer/icons/add', { icons: [{ name: 'a', svg: LINE }, { name: 'b', svg: '<p>x</p>' }] });
+    expect([bad, err.code, err.message]).toEqual([400, 'SCHEMA_INVALID', expect.stringContaining('icons[1] (b)')]);
+    expect((await t.doc(slug)).icons).toBeUndefined();
+    await t.call('/viewer/icons/add', { icons: [{ name: 'a', svg: LINE }] });
+    expect((await t.call('/viewer/icons/add', { icons: [{ name: 'a', svg: TWO }] }))[1].code).toBe('CONFLICT');
+    expect((await t.call('/viewer/icons/add', { icons: [{ name: 'a', svg: TWO }], replace: true }))[1].icons[0]).toMatchObject({ icon: 'a', replaced: true });
+    expect((await t.doc(slug)).icons.a.paths).toHaveLength(2);
+  });
+
+  it('icon_search: ikon dokumen lebih dulu dalam batas yang sama; lib custom hanya ikon dokumen', async () => {
+    const t = await setup();
+    await t.call('/docs/open', { slug: await t.create('Kopi') });
+    await t.call('/viewer/icons/add', { icons: [{ name: 'house-kopi', svg: LINE }] });
+    const all = (await t.call('/icons/search', { query: 'house', limit: 3 }))[1].results;
+    expect(all).toHaveLength(3);
+    expect(all.slice(0, 2)).toMatchObject([{ lib: 'custom', icon: 'house-kopi' }, { lib: 'lucide', icon: 'house' }]);
+    expect((await t.call('/icons/search', { query: '*', lib: 'custom' }))[1].results).toEqual([{ lib: 'custom', icon: 'house-kopi' }]);
+    expect((await t.call('/icons/search', { query: 'house', lib: 'lucide', limit: 1 }))[1].results[0].lib).toBe('lucide');
+  });
+});
+
+it('node custom yang ikonnya tidak ada ditolak; tempel ke file lain membawa ikonnya dengan nama unik', async () => {
+  const t = await setup();
+  const [a, b] = [await t.create('Asal'), await t.create('Tujuan')];
+  const boardOf = async (s: string) => (await t.doc(s)).pages[0].children[0];
+  const node = { type: 'icon', name: 'Ikon', lib: 'custom', icon: 'panah', size: 24 };
+  expect((await t.ops(a, [{ op: 'add', parentId: (await boardOf(a)).id, node }])).error.code).toBe('ICON_UNKNOWN');
+  await t.call('/docs/open', { slug: a });
+  await t.call('/viewer/icons/add', { icons: [{ name: 'panah', svg: LINE }] });
+  expect((await t.ops(a, [{ op: 'add', parentId: (await boardOf(a)).id, node }])).ok).toBe(true);
+  await t.call('/docs/open', { slug: b });
+  await t.call('/viewer/icons/add', { icons: [{ name: 'panah', svg: TWO }] });
+
+  const copied = (await boardOf(a)).children[0];
+  const content = JSON.stringify({ $lakar: 2, nodes: [copied], icons: { panah: (await t.doc(a)).icons.panah } });
+  const paste = async () => (await t.raw(`/viewer/docs/${b}/paste`, { kind: 'lakar', parentId: (await boardOf(b)).id, content })).json();
+  expect((await paste()).ok).toBe(true);
+  expect((await boardOf(b)).children[0]).toMatchObject({ lib: 'custom', icon: 'panah-2' });
+  const doc = await t.doc(b);
+  expect(Object.keys(doc.icons)).toEqual(['panah', 'panah-2']);
+  expect(doc.icons['panah-2']).toEqual((await t.doc(a)).icons.panah);
+});

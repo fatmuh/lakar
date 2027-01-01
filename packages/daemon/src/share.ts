@@ -7,6 +7,7 @@ import type { IconCatalogPort, RenderPort } from '@lakar/ports';
 import { iconRefs } from '@lakar/render';
 import { LakarError, SLUG_PATTERN, errorMessage, resolveDocument, type IconGlyph, type LakarDocument, type ResolvedDocument } from '@lakar/schema';
 import { z } from 'zod';
+import { assertIconRefs } from './custom-icons.js';
 import { notFound } from './errors.js';
 import { readPngSize } from './png.js';
 import type { ActivityBus } from './events.js';
@@ -89,7 +90,7 @@ async function renderSnapshot({ docs, store, render, icons, roomDoc, isTeamFile 
   // Node bebas (v20) ikut di-snapshot seperti board (gambar di posisi halamannya).
   for (const board of boards) {
     // AD-9: ikon tak dikenal katalog → ICON_UNKNOWN + saran sebelum render (sama dengan /export).
-    for (const ref of iconRefs(boardLike(board))) icons.canonical(ref.lib, ref.icon);
+    assertIconRefs(icons, doc, iconRefs(boardLike(board)));
     const png = await render.screenshot(doc, board.id);
     // Ukuran dari PNG (skala 1 = px CSS) supaya board `height:'hug'` membawa tinggi terukurnya.
     const { width, height } = readPngSize(png);

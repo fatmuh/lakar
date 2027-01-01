@@ -72,6 +72,7 @@ export const TOOL_ROUTES: Readonly<Record<string, string>> = {
   '/layout-check': 'layout_check',
   '/viewer/visual-diff': 'visual_diff',
   '/icons/search': 'icon_search',
+  '/viewer/icons/add': 'add_icons',
   '/photos/search': 'photo_search',
   '/viewer/selection': 'get_selection',
   '/viewer/selection/set': 'set_selection',
@@ -512,6 +513,10 @@ function targetOf(tool: string, body: Record<string, unknown> | undefined): stri
     case 'rename_folder':
     case 'rename_document':
       return str(body.name);
+    case 'add_icons': {
+      const first = Array.isArray(body.icons) && body.icons.length === 1 ? obj(body.icons[0]) : undefined;
+      return str(first?.name);
+    }
     case 'move_documents':
       return str(body.folder);
     case 'add_comment':
@@ -607,6 +612,9 @@ function finish(call: ActivityCall, statusCode: number, json: unknown): Activity
       break;
     case 'list_documents':
       if (Array.isArray(data.documents)) out.nodes = data.documents.length;
+      break;
+    case 'add_icons':
+      if (Array.isArray(data.icons)) out.description = data.icons.length === 1 ? `Add icon ${str(obj(data.icons[0])?.icon) ?? ''}`.trim() : `Add ${data.icons.length} icons`;
       break;
     case 'move_documents':
       if (Array.isArray(data.slugs)) out.description = `Move ${data.slugs.length} file${data.slugs.length === 1 ? '' : 's'} to ${str(obj(data.folder)?.name) ?? 'Files'}`;

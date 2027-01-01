@@ -1,5 +1,6 @@
 // Aturan G0 (AD-8): satu fungsi per aturan. Masukan: board ter-resolve + hasil ukur render. Murni.
 import {
+  CUSTOM_ICON_LIB,
   COMPONENT_SIZES,
   CONTRAST_MIN,
   CONTROL_PREFIXES,
@@ -2562,8 +2563,8 @@ export function lc14(ctx: BoardContext): Finding[] {
 // LC-15 · > 1 pustaka ikon UI (warning)
 // ---------------------------------------------------------------------------
 
-/** Pustaka logo merek, bukan ikon UI. */
-const BRAND_ICON_LIBS = new Set(['simple-icons']);
+/** Bukan pustaka ikon UI: logo merek, dan ikon milik dokumen (pilihan pengguna, sering dipakai bersama lucide). */
+const BRAND_ICON_LIBS = new Set<string>(['simple-icons', CUSTOM_ICON_LIB]);
 
 export function lc15(ctx: BoardContext): Finding[] {
   const libs = new Map<string, number>();
