@@ -266,7 +266,7 @@ export class FolderStore {
     }
   }
 
-  /** File diduplikasi: salinan mengikuti keanggotaan sumber (sumber di root → salinan di root). */
+  /** File duplicated: the copy follows the source membership (source in root → copy in root). */
   onDuplicated(from: string, to: string): Promise<void> {
     return this.#mutate((d) => ({ changed: setMember(d, to, memberOf(d.membership, from)), result: undefined }));
   }
