@@ -19,20 +19,21 @@ Semua kartu putih + garis tipis + satu aksen biru; grafik garis tipis tanpa area
 
 ## Alur execute
 
-Bertahap (live): execute 1 = board + sidebar + header + `Skel` untuk KPI dan baris bawah (`keep.s`); lalu satu blok per execute: KPI, baris bawah (`Build` di tempat); terakhir semua temuan `check` + review sekaligus.
+Bertahap (live): `create_board` (`Sidebar` = kolom kiri, area terakhir mengisi sisa tinggi), lalu satu blok per execute dengan `Build` di tempat: palet + sidebar; header; KPI; baris bawah; terakhir semua temuan `check` + review sekaligus.
 
 ## Contoh teruji
 
 Dasbor operasional jaringan laundry kiloan, arketipe Padat (langkah khas: KPI utama di bidang gelap merek dengan sparkline, volume harian bertumpuk per layanan; tabel memperlihatkan keadaan):
 
+```text
+create_board({"kind":"app","name":"Lipat / Ringkasan","sections":["Sidebar","Header","KPI","Bawah"]})
+```
+
 ```js
 Palette({sub:'#F3F6F5',field:'#E3F1EF',acc2:'#7C3AED',data:['#0F766E','#5EB8AE','#7C3AED']},{h:'Inter',b:'Inter',m:'IBM Plex Mono'});
-const p=place(1440,900);
-const b=add(null,{type:'board',name:'[WIP] Lipat / Ringkasan · app · Padat',x:p.x,y:p.y,width:1440,height:900,screen:'app',fills:fill(C.sub)});
-keep.board=b;
-const app=Row(b,'Aplikasi',{width:'fill',height:'fill',align:'stretch'});
+update(keep.board,{fills:fill(C.sub)});
 // Sidebar: grup berlabel, item aktif = fill aksen solid
-const sb=F(app,'Sidebar',{width:248,padding:16,gap:24,fills:fill(C.bg),stroke:{...line(),sides:['right']}});
+const sb=Build(keep.s.sidebar,{padding:16,gap:24,fills:fill(C.bg),stroke:{...line(),sides:['right']}});
 const lg=Row(sb,'Logo',{gap:12,padding:[4,8]});
 const mk=Row(lg,'Logo / Tanda',{width:32,height:32,radius:8,justify:'center',fills:fill(C.acc)}); I(mk,'shirt',18,C.on);
 T(lg,'Wordmark','Lipat','h4');
@@ -42,15 +43,17 @@ for(const [g,items] of [['Operasional',[['layout-dashboard','Ringkasan',1,''],['
  for(const [ic,l,on,n] of items){const it=Row(gr,'Nav / '+l,{width:'fill',height:40,gap:12,padding:[0,12],radius:8,fills:fill(on?C.acc:C.bg)});
   I(it,ic,20,on?C.on:C.t2); T(it,'Label',l,'label',{width:'fill',color:on?C.on:C.t1}); if(n) Badge(it,n,'neutral');}
 }
-const main=F(app,'Area kerja',{width:'fill',padding:32,gap:24});
-const hd=Row(main,'Header',{width:'fill',justify:'space-between'});
+```
+
+Header:
+
+```js
+const hd=Build(keep.s.header,{layout:'row',align:'center',justify:'space-between'});
 const ht=F(hd,'Judul',{gap:4}); T(ht,'Judul','Ringkasan hari ini','title-lg'); T(ht,'Konteks','Kamis, 14 Mei · 3 outlet buka','body-sm',{color:C.t2});
 const ha=Row(hd,'Aksi',{gap:12});
 const sel=Row(ha,'Input / Outlet',{height:40,gap:8,padding:[0,12],radius:8,fills:fill(C.bg),stroke:line('#7D8798')}); // batas kontrol ≥ 3:1
 I(sel,'store',16,C.t2); T(sel,'Nilai','Semua outlet','body-sm'); I(sel,'chevron-down',16,C.t2);
 Btn(ha,'Pesanan baru','primary',{height:40,padding:[0,16]});
-keep.s={kpi:Skel(main,'KPI',140),bawah:Skel(main,'Bawah',560)};
-b
 ```
 
 KPI (palet dari `keep`): satu utama di bidang gelap + sparkline, lainnya putih dengan chip delta:

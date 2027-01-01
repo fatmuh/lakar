@@ -20,6 +20,8 @@ export const TOOL_EFFECTS = {
   read_skill: 'read',
   list_boards: 'read',
   list_breakpoints: 'read',
+  // Menambah board kerangka; hanya board kosong yang dipakai ulang, isi pengguna tidak ditimpa.
+  create_board: 'write',
   // Menambah satu breakpoint board baru; isi pengguna tidak ditimpa.
   create_breakpoint: 'write',
   // Menimpa/menghapus override pada breakpoint yang sudah ada.

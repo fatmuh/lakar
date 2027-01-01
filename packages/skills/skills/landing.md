@@ -18,25 +18,20 @@ Board `1440` (`screen:'landing'`, `height:'hug'`): tinggi = isi; jangan isi atau
 
 ## Alur execute
 
-Execute 1 = skeleton: board hug + `Halaman` + semua seksi rencana (footer terakhir) sebagai `Skel(page,nama,perkiraan tinggi)` di `keep.s`. Lalu satu blok per execute dari atas: navbar; teks hero; visual hero; header seksi; satu baris kartu; …; `Build(keep.s.x,{…})` saat blok pertama seksinya + perbaikan `check`. Penutup: review → perbaikan + lepas `[WIP] ` (sisa `[Skeleton] ` → LC-33).
+`create_board` = board hug + `Halaman` + semua seksi rencana (footer terakhir) sebagai kerangka di `keep.s`. Lalu satu blok per execute dari atas: navbar; teks hero; visual hero; header seksi; satu baris kartu; …; `Build(keep.s.x,{…})` saat blok pertama seksinya + perbaikan `check`. Penutup: review → perbaikan + lepas `[WIP] ` (sisa `[Skeleton] ` → LC-33).
 
 ## Contoh teruji
 
-Skeleton (contoh dipendekkan: tiga seksi):
+Kerangka (contoh dipendekkan: tiga seksi):
 
-```js
-const p=place(1440,'hug');
-const b=add(null,{type:'board',name:'[WIP] Biji Pagi / Beranda · landing · Jernih',x:p.x,y:p.y,width:1440,height:'hug',screen:'landing',fills:fill(C.bg)});
-const page=F(b,'Halaman',{width:'fill'});
-keep.s={nav:Skel(page,'Navbar',72),hero:Skel(page,'Seksi / Hero',876),fitur:Skel(page,'Seksi / Fitur',760)};
-keep.board=b;
-b
+```text
+create_board({"kind":"landing","name":"Biji Pagi / Beranda","sections":["Navbar","Seksi / Hero","Seksi / Fitur"]})
 ```
 
 Navbar 72:
 
 ```js
-const nav=Build(keep.s.nav,{layout:'row',height:72,padding:[0,80],align:'center',justify:'space-between',stroke:{...line(),sides:['bottom']}});
+const nav=Build(keep.s.navbar,{layout:'row',height:72,padding:[0,80],align:'center',justify:'space-between',stroke:{...line(),sides:['bottom']}});
 const logo=Row(nav,'Logo',{gap:12});
 const mark=Row(logo,'Logo / Tanda',{width:32,height:32,radius:8,justify:'center',fills:fill(C.acc)});
 I(mark,'coffee',20,C.on);

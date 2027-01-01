@@ -344,7 +344,9 @@ export function lc12(ctx: BoardContext, doc: ResolvedDocument, heights?: Readonl
   } else {
     const d = SCREEN_SIZES[b.screen];
     const heights: readonly number[] = d.heights;
-    if (!near(w, d.width) || (heights.length > 0 && !heights.some((x) => near(h, x))) || h < d.minHeight - TOLERANCE) {
+    // Board mobile yang masih memuat kerangka: tinggi belum final (isi mengganti perkiraan), jadi belum dinilai.
+    const growing = b.screen === 'mobile' && b.name.startsWith(WIP_PREFIX) && ctx.nodes.some((n) => isSkeletonName(n.name));
+    if (!near(w, d.width) || (heights.length > 0 && !heights.some((x) => near(h, x))) || (!growing && h < d.minHeight - TOLERANCE)) {
       details.push(`ukuran ${size}`);
       expected.push(
         heights.length
@@ -354,7 +356,7 @@ export function lc12(ctx: BoardContext, doc: ResolvedDocument, heights?: Readonl
             : `lebar ${d.width} (tinggi bebas)`,
       );
       suggestions.push(resize(d.width, heights.length ? nearestOf(heights, h) : h < d.minHeight - TOLERANCE ? d.minHeight : undefined));
-    } else if (b.screen === 'mobile' && !hug && h > d.minHeight + TOLERANCE) {
+    } else if (b.screen === 'mobile' && !hug && !growing && h > d.minHeight + TOLERANCE) {
       // Board mobile panjang: tinggi harus pas dengan isi (tanpa ruang kosong besar di atas zona bawah / tepi bawah).
       const zone = bottomZone(ctx);
       // Tanpa zona bawah: batasnya tepi atas `Home indicator` (bila ada), bukan tepi board.

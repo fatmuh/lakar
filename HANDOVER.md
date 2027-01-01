@@ -2,6 +2,10 @@
 
 Catatan serah-terima untuk melanjutkan di ADE atau IDE lain. Aturan dan jebakan repo ada di [AGENTS.md](AGENTS.md).
 
+## Update 2027-01-01 — kanvas terisi lebih cepat (`create_board`)
+
+- Tool MCP baru `create_board`: agen memanggilnya sebelum membaca skill, jadi kerangka muncul ±6–8 detik sesudah prompt (sebelumnya 51–57 detik kanvas kosong). Mobile kini satu blok per execute seperti landing. Detail dan angka ukur di `lakar-meta`, `spec-fast-first-paint.md`.
+
 ## Update 2027-01-01 — rilis stabil `v0.2.0`
 
 - Rilis stabil pertama sejak `v0.1.8`: 152 commit, skema v10 → v24. Isi untuk pengguna ada di [v0.2.0.md](apps/desktop/release-notes/v0.2.0.md).

@@ -20,6 +20,7 @@ import {
   ANIMATION_PRESETS,
   CODE_PROTOTYPE_HOSTS, LAKAR_VERSION, SCHEMA_VERSION, VERSION_HINT, errorMessage, findingLine, summaryText, viewerDocUrl, type ApiResult, type Finding, type FindingSummary } from '@lakar/schema';
 import { DaemonClient, formatError, type LakarTransport } from './client.js';
+import { registerCreateBoardTool } from './create-board.js';
 import { registerFixCheckTool } from './fix-check.js';
 import { TOOL_EFFECTS, toolAnnotations, type ToolName } from './annotations.js';
 
@@ -111,13 +112,13 @@ export function formatExecute(data: ExecuteData): string {
 }
 
 /**
- * Mulai ke-N ini, baris jumlah execute membawa pengingat batas skill (pada error juga). Sejak
- * spec-skeleton-live-build landing dibangun skeleton dulu lalu satu blok per execute, jadi pengingat dua tingkat:
- * mobile/app dulu, landing mulai `EXECUTE_LANDING_REMINDER_FROM`.
+ * Mulai ke-N ini, baris jumlah execute membawa pengingat batas skill (pada error juga). Semua jenis layar dibangun
+ * kerangka dulu lalu satu blok per execute (spec-fast-first-paint), jadi pengingat dua tingkat: mobile/app
+ * (±5–7 blok + perbaikan) dulu, landing mulai `EXECUTE_LANDING_REMINDER_FROM`.
  */
-export const EXECUTE_REMINDER_FROM = 4;
+export const EXECUTE_REMINDER_FROM = 11;
 /**
- * Mulai ke-N ini pengingat juga berlaku untuk landing: skeleton + navbar + 2 blok hero + ±6 seksi × 2–3 blok (header,
+ * Mulai ke-N ini pengingat juga berlaku untuk landing: navbar + 2 blok hero + ±6 seksi × 2–3 blok (header,
  * baris kartu) + footer + penutup ≈ 20–25 execute kecil.
  */
 export const EXECUTE_LANDING_REMINDER_FROM = 26;
@@ -127,12 +128,12 @@ export function executeCountLine(n: number): string {
   const head = `execute ke-${n} di sesi ini`;
   if (n < EXECUTE_REMINDER_FROM) return head;
   if (n < EXECUTE_LANDING_REMINDER_FROM) {
-    return `${head} · batas skill mobile (3) / app (4) termasuk perbaikan tercapai — lanjut screenshot/export; landing: lanjut satu blok per execute`;
+    return `${head} · satu layar mobile/app biasanya selesai ≤ 10 execute termasuk perbaikan: bila semua blok terisi, lanjut review/export; landing atau layar berikutnya: lanjut satu blok per execute`;
   }
-  return `${head} · melewati batas skill (mobile 3, app 4, landing blok + 1, termasuk perbaikan) — hentikan perbaikan kecil, lanjut screenshot/export`;
+  return `${head} · melewati jumlah wajar satu layar (mobile/app 10, landing 25) — hentikan perbaikan kecil, lanjut review/export`;
 }
 
-/** Tambahkan baris jumlah execute ke hasil tool: selalu pada sukses, pada error hanya bila N ≥ 3. */
+/** Tambahkan baris jumlah execute ke hasil tool: selalu pada sukses, pada error hanya mulai `EXECUTE_REMINDER_FROM`. */
 export function withExecuteCount(result: CallToolResult, n: number): CallToolResult {
   if (result.isError && n < EXECUTE_REMINDER_FROM) return result;
   const content = [...(result.content ?? [])];
@@ -231,7 +232,7 @@ export const STATUS_DESCRIPTION =
 
 /** Deskripsi tool `read_skill`. */
 export const READ_SKILL_DESCRIPTION =
-  'Baca panduan skill Lakar (Markdown). Baca design-process sekali per sesi sebelum pekerjaan desain pertama (brief, langkah kecil, review berjalan, perbaiki di tempat) + ' +
+  'Baca panduan skill Lakar (Markdown). Layar baru: create_board dulu, baru skill. Baca design-process sekali per sesi sebelum pekerjaan desain pertama (brief, langkah kecil, review berjalan, perbaiki di tempat) + ' +
   'core (alur kerja, prelude helper, token, konvensi) + delapan skill domain ' +
   '(layout, typography, color, accessibility, ui, interface, writing, review) + skill jenis layar (landing, mobile, atau webapp; ' +
   'aplikasi desktop/dashboard → webapp; berisi contoh teruji) di giliran yang sama (11 panggilan paralel); icons bila ragu nama ikon; api hanya untuk referensi lengkap; ' +
@@ -245,14 +246,14 @@ export const READ_SKILL_DESCRIPTION =
 /** Instruksi server MCP (dikirim saat initialize): urutan kerja singkat. */
 export const SERVER_INSTRUCTIONS =
   'Lakar: canvas desain lewat kode. Prompt singkat (mis. "buatkan landing page menggunakan lakar") cukup: jalankan alur lengkap ini tanpa bertanya. ' +
-  'Sebelum menggambar, read_skill design-process (sekali per sesi) + core + layout + typography + color + accessibility + ui + interface + writing + review ' +
-  '+ landing/mobile/webapp di giliran yang sama (paralel); aplikasi desktop/dashboard → webapp. ' +
-  'Lalu open_doc {} tanpa slug (dokumen yang terbuka di aplikasi Lakar; tidak ada → dokumen baru yang terbuka sendiri sebagai tab) dan get_selection: ' +
-  'bangun di board terpilih, atau board kosong (ubah ukuran dan nama sesuai jenis layar), atau board baru lewat place; ' +
-  'open_doc {slug} hanya bila pengguna meminta file tertentu atau file baru. ' +
-  'Lalu rencana singkat, posting brief desain pendek sebelum execute pertama, dan langsung bangun bertahap supaya pengguna melihat canvas tumbuh live: execute pertama = board + semua seksi/area rencana ' +
-  "sebagai placeholder Skel (skeleton), lalu satu blok kecil per execute (navbar, teks hero, visual hero, header seksi, satu baris kartu) yang mengisi placeholder di tempat lewat Build, " +
-  "untuk landing dan webapp (board landing height:'hug' mengikuti isi, jangan isi atau naikkan tingginya; [WIP] sampai execute penutup); satu board utuh untuk mobile; " +
+  'Layar baru: panggilan tool PERTAMA = create_board {kind, name, sections} dari permintaan pengguna (membuka dokumen sendiri, kerangka langsung terlihat), sebelum skill dan rencana. ' +
+  'Di giliran yang sama, sesudahnya, paralel: read_skill design-process (sekali per sesi) + core + layout + typography + color + accessibility + ui + interface + writing + review ' +
+  '+ landing/mobile/webapp; aplikasi desktop/dashboard → webapp. ' +
+  'Mengubah desain yang ada: tanpa create_board; open_doc {} tanpa slug (dokumen yang terbuka di aplikasi Lakar) + get_selection, lalu ubah hanya yang diminta; ' +
+  'open_doc {slug} (atau slug di create_board) hanya bila pengguna meminta file tertentu atau file baru. ' +
+  'Lalu brief desain pendek dan langsung execute blok pertama di giliran yang sama (photo_search bila perlu foto: sesudah execute itu, di giliran yang sama); rincian blok berikutnya dipikirkan saat gilirannya, bukan di depan. ' +
+  'Satu blok kecil per execute dari atas (navbar/header, teks hero, visual hero, header seksi, satu baris kartu, satu daftar) yang mengisi placeholder di tempat lewat Build(keep.s.<key>), ' +
+  "untuk semua jenis layar termasuk mobile (board landing dan mobile height:'hug' mengikuti isi, jangan isi atau naikkan tingginya; [WIP] sampai execute penutup); " +
   'helper prelude skill core sudah bawaan di setiap execute: jangan ditulis ulang, palet arketipe sekali per dokumen lewat Palette(c, font); ' +
   'baca check di respons execute; fix aman temuan check: fix_check (satu rev, saran dinilai sendiri); perbaiki sisanya dengan editId/edits atau update; ' +
   'akhiri dengan satu screenshot board + satu screenshot zoom (nodeId, scale 2) area terpadat (skill review), satu execute perbaikan, ' +
@@ -715,6 +716,8 @@ export function createLakarMcpServer(backend: string | LakarTransport, opts: Lak
 
   type BoardsData = { rev: number; boards: { id: string; name: string; page: string; width: number; height: number; breakpoint?: { baseId: string; overrides?: Record<string, Record<string, unknown>> } }[] };
   const flatCount = (overrides: Record<string, Record<string, unknown>> | undefined) => Object.values(overrides ?? {}).reduce((n, patch) => n + Object.keys(patch).length, 0);
+
+  registerCreateBoardTool(server, client, asLinkedText, guarded);
 
   server.registerTool(
     'create_breakpoint',

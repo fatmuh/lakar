@@ -29,7 +29,7 @@ Gambaran besar dulu; detail hanya di area yang disentuh.
 
 ## 2. Brief sebelum mutasi
 
-Sebelum mutasi desain pertama (`execute` tulis, `paste`, impor, tool tulis lain), posting brief pendek ke pengguna. Satu brief per arah; bila arah berubah, posting brief baru sebelum mutasi berikutnya.
+Sebelum mutasi desain pertama (`execute` tulis, `paste`, impor, tool tulis lain; bukan `create_board`), posting brief pendek ke pengguna. Satu brief per arah; bila arah berubah, posting brief baru sebelum mutasi berikutnya.
 
 ```text
 Konsep: <arah visual + alasan cocok untuk produk>
@@ -49,7 +49,7 @@ Rencana: <3–6 area/seksi yang dibangun atau diubah>
 
 Pengguna menilai proses dari canvas yang tumbuh.
 
-- Desain baru: ikuti skill jenis layar. Landing/webapp: skeleton dulu, lalu satu kelompok visual per execute; mobile mengikuti `mobile`.
+- Desain baru: ikuti skill jenis layar. `create_board` dulu, lalu satu kelompok visual per execute, juga untuk mobile.
 - Kelompok visual = unit utuh: navbar, teks hero, visual hero, header seksi, satu baris kartu, satu panel, satu form.
 - Bukan satu node; bukan seluruh layar.
 - Desain lama: satu area target per execute; area di luar brief tidak berubah.

@@ -8,6 +8,7 @@ import { HELPER_GLOBALS } from '../packages/exec/src/helpers.ts';
 import { IconCatalog } from '../packages/icons/src/index.ts';
 import { FontRegistry } from '../packages/daemon/src/fonts.ts';
 import { DOMAIN_SKILLS, OPTIONAL_SKILLS, PROCESS_SKILLS, SCREEN_SKILLS, SKILL_NAMES, SKILLS_DIR, estimateTokens, splitCode } from '../packages/skills/src/index.ts';
+import { CreateBoardInput, planSections } from '../packages/mcp/src/create-board.ts';
 import { testLog } from './support/log.ts';
 
 const read = (name: string) => readFileSync(join(SKILLS_DIR, `${name}.md`), 'utf8');
@@ -163,30 +164,29 @@ describe('skill: struktur', () => {
     expect(read('review')).toMatch(/`fix_check` \(fix aman `check`\), lalu satu execute perbaikan/);
   });
 
-  it('bangun bertahap: skeleton dulu lalu satu blok per execute (spec-skeleton-live-build); board hug tumbuh sendiri (spec-board-hug-height)', () => {
-    expect(read('core')).toContain('execute 1 = board + semua seksi/area rencana sebagai `Skel`');
+  it('bangun bertahap: create_board sebelum skill lalu satu blok per execute di semua jenis layar (spec-fast-first-paint)', () => {
+    expect(read('core')).toMatch(/^1\. Layar baru: `create_board\([^\n]*PERTAMA/m);
     expect(read('core')).toContain('satu blok per execute');
-    expect(read('landing')).toContain('Execute 1 = skeleton');
-    const blocks = splitCode(read('landing')).blocks.filter((b) => b.lang === 'js');
-    const [first, ...rest] = blocks;
-    // Board landing height:'hug' lewat place(w,'hug'): tinggi tidak ditebak.
-    expect(first!.code).toMatch(/type:'board'[^\n]*?height:'hug'/);
-    expect(first!.code).toContain("place(1440,'hug')");
-    expect(first!.code).toMatch(/name:'\[WIP\] /);
-    // Execute skeleton: semua seksi sebagai Skel di keep.s, tanpa isi.
-    expect(first!.code).toMatch(/keep\.s=\{[^}]*Skel\(/);
-    expect(first!.code).not.toMatch(/\bT\(|\bBtn\(/);
-    // Blok berikutnya kecil dan mengisi placeholder di tempat (Build) atau menambah ke seksi yang sudah diisi.
-    const fills = rest.slice(0, -1);
-    expect(fills.length).toBeGreaterThanOrEqual(5);
-    for (const b of fills) expect(b.code).toMatch(/keep\.s\.\w+/);
-    for (const b of fills) expect(b.code.split('\n').length, b.code.slice(0, 60)).toBeLessThanOrEqual(40);
-    // Tidak ada execute yang mengisi atau menaikkan tinggi board (rencana PR #26 "tinggi + perkiraan" dicabut).
-    for (const b of blocks) expect(b.code).not.toMatch(/update\(keep\.board,\s*\{[^}]*height/);
-    expect(read('landing')).not.toMatch(/perkiraan seksi|tinggi pas/);
-    // Webapp: execute 1 sidebar + header + skeleton, lalu KPI dan baris bawah diisi di tempat.
-    const web = splitCode(read('webapp')).blocks.filter((b) => b.lang === 'js').map((b) => b.code);
-    expect(web.map((c) => (/Skel\(/.test(c) ? 'skel' : /Build\(keep\.s\./.test(c) ? 'build' : '-'))).toEqual(['skel', 'build', 'build']);
+    expect(read('mobile')).not.toMatch(/satu board lengkap|Tanpa execute keempat/);
+    for (const name of SCREEN_SKILLS) {
+      const [first, ...rest] = splitCode(read(name)).blocks;
+      // Kerangka = panggilan tool, bukan snippet; argumennya sah dan jenisnya sesuai skill.
+      const call = /^create_board\((\{[^]*\})\)$/.exec(first!.code);
+      expect(call, `${name}.md blok pertama`).not.toBeNull();
+      expect(CreateBoardInput.parse(JSON.parse(call![1]!)).kind).toBe(name === 'webapp' ? 'app' : name);
+      const blocks = rest.filter((b) => b.lang === 'js').map((b) => b.code);
+      expect(blocks.length, name).toBeGreaterThanOrEqual(4);
+      for (const code of blocks) {
+        expect(code, name).not.toMatch(/type:'board'/);
+        expect(code.split('\n').length, `${name}: ${code.slice(0, 60)}`).toBeLessThanOrEqual(40);
+      }
+      // Semua kerangka contoh dipakai (diisi di tempat atau dilepas).
+      for (const s of planSections(CreateBoardInput.parse(JSON.parse(call![1]!)))) expect(blocks.join('\n'), `${name} ${s.key}`).toContain(`keep.s.${s.key}`);
+    }
+    // Landing: tinggi board tidak pernah diisi; mobile: dikunci sekali dari tinggi terukur di blok terakhir.
+    expect(read('landing')).not.toMatch(/update\(keep\.board,\s*\{[^}]*height|perkiraan seksi|tinggi pas/);
+    const mobile = splitCode(read('mobile')).blocks.filter((b) => b.lang === 'js').map((b) => b.code);
+    expect(mobile.map((c) => c.includes('measuredHeight'))).toEqual(mobile.map((_, i) => i === mobile.length - 1));
   });
 
   it('klaim weight font di core.md sesuai registry font terpasang', () => {
