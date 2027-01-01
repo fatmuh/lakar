@@ -995,7 +995,7 @@ export const API: { readonly [K in keyof LakarApi]: ApiFunction } = {
       "Fonts that belong to this file, e.g. the ones import_url brought along. Use the name as `family` on a text; it wins over an installed font with the same name. `weight` [min, max] = variable font: any whole number in that range works (e.g. 510). `license:'check'` = the font came from a website, so tell the user to make sure they may use it.",
     returns: '{[family]: {license, source?, faces}} ({} when the file has no fonts of its own)',
     errors: ['EXEC_ERROR'],
-    example: `${BOARD}\nconst [family] = Object.keys(getFonts());\nadd(b, {type:'text', name:'Title', content:'Hello', size:24, ...(family && {family})});`,
+    example: `${BOARD}\nconst [family] = Object.keys(getFonts());\nadd(b, {type:'text', name:'Title', content:'Hello', size:24, lineHeight:32, ...(family && {family})});`,
     call(ctx) {
       return JSON.parse(JSON.stringify(ctx.view().fonts ?? {})) as unknown;
     },
@@ -1638,7 +1638,7 @@ export const API_REFERENCE: readonly ApiReferenceSection[] = [
       'Fonts that belong to the file: `getFonts()` lists them, `setFonts()` changes them.',
     ],
     example:
-      `${BOARD}\nadd(b, {type:'text', name:'Headline', content:'Ship faster', size:40, weight:700, maxLines:2, wrapStyle:'balance', fills:[{type:'linear', angle:90, stops:[{offset:0, color:'#2563EB'}, {offset:1, color:'#22D3EE'}]}]});\n` +
+      `${BOARD}\nadd(b, {type:'text', name:'Headline', content:'Ship faster', size:40, lineHeight:48, weight:700, maxLines:2, wrapStyle:'balance', fills:[{type:'linear', angle:90, stops:[{offset:0, color:'#2563EB'}, {offset:1, color:'#22D3EE'}]}]});\n` +
       "add(b, {type:'rect', name:'Dot grid', width:360, height:160, fills:[{type:'radial', radius:0.1, stops:[{offset:0, color:'#94A3B8'}, {offset:1, color:'#94A3B800'}], placement:{size:[24,24], repeat:'both'}}], mask:{layers:[{type:'linear', angle:180, stops:[{offset:0, color:'#000000'}, {offset:1, color:'#00000000'}]}]}});\n" +
       "add(b, {type:'rect', name:'Photo tile', width:120, height:120, fills:[{type:'solid', color:'#2563EB'}], stroke:{color:'#0B1020', width:1, align:'inside', style:'dashed'}, filters:[{type:'saturate', value:1.4}], clipPath:{type:'ellipse', radius:[{pct:0.5},{pct:0.5}]}, transform:{matrix:[1, 0.1, 0, 1, 0, 0]}});",
   },

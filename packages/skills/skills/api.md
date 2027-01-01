@@ -333,7 +333,7 @@ Fonts that belong to this file, e.g. the ones import_url brought along. Use the 
 ```js
 const b = add(null, {type:'board', name:'Beranda', x:0, y:0, width:390, height:844, screen:'mobile'});
 const [family] = Object.keys(getFonts());
-add(b, {type:'text', name:'Title', content:'Hello', size:24, ...(family && {family})});
+add(b, {type:'text', name:'Title', content:'Hello', size:24, lineHeight:32, ...(family && {family})});
 ```
 
 ### setFonts
@@ -632,7 +632,7 @@ add(b, {type:'frame', name:'Kartu terangkat', width:200, height:120, radius:12, 
 
 ```js
 const b = add(null, {type:'board', name:'Beranda', x:0, y:0, width:390, height:844, screen:'mobile'});
-add(b, {type:'text', name:'Headline', content:'Ship faster', size:40, weight:700, maxLines:2, wrapStyle:'balance', fills:[{type:'linear', angle:90, stops:[{offset:0, color:'#2563EB'}, {offset:1, color:'#22D3EE'}]}]});
+add(b, {type:'text', name:'Headline', content:'Ship faster', size:40, lineHeight:48, weight:700, maxLines:2, wrapStyle:'balance', fills:[{type:'linear', angle:90, stops:[{offset:0, color:'#2563EB'}, {offset:1, color:'#22D3EE'}]}]});
 add(b, {type:'rect', name:'Dot grid', width:360, height:160, fills:[{type:'radial', radius:0.1, stops:[{offset:0, color:'#94A3B8'}, {offset:1, color:'#94A3B800'}], placement:{size:[24,24], repeat:'both'}}], mask:{layers:[{type:'linear', angle:180, stops:[{offset:0, color:'#000000'}, {offset:1, color:'#00000000'}]}]}});
 add(b, {type:'rect', name:'Photo tile', width:120, height:120, fills:[{type:'solid', color:'#2563EB'}], stroke:{color:'#0B1020', width:1, align:'inside', style:'dashed'}, filters:[{type:'saturate', value:1.4}], clipPath:{type:'ellipse', radius:[{pct:0.5},{pct:0.5}]}, transform:{matrix:[1, 0.1, 0, 1, 0, 0]}});
 ```
