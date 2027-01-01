@@ -1,19 +1,19 @@
-// Master → widget Flutter, instance → pemakaian widget (spec-flutter-codegen story 2b/2c; AD-12, AD-16). Isi widget
-// diturunkan dari ekspansi instance sintetis master lewat `expandInstances` (AD-10) — satu per kombinasi nilai prop
-// boolean/enum — sehingga aturan props/override/slot tidak ditulis ulang di sini (sama dengan target React).
+// Master → Flutter widget, instance → widget use (spec-flutter-codegen story 2b/2c; AD-12, AD-16). Widget content is
+// derived from a synthetic instance expansion of the master with `expandInstances` (AD-10), one per combination of
+// boolean/enum prop values, so the props/override/slot rules are not rewritten here (same as the React target).
 //
-// - Prop text → parameter `String` lewat penanda di `content`; slot → `List<Widget>?`.
-// - Variant set (v16) → SATU widget: sumbu varian menjadi parameter enum, isinya `switch` atas master tiap kombinasi.
-//   Prop non-sumbu digabung per nama (tipe/opsi/default bool-enum wajib sama; default text boleh beda → `String?`).
-//   Bila tidak bisa digabung, setiap master varian menjadi widget sendiri.
-// - Override warna yang dipakai instance di dokumen (fill solid tunggal, warna stroke, `color` teks/ikon; node milik
-//   master sendiri, bukan instance bersarang) → parameter `Color?` dengan default nilai master (`p ?? <default>`).
-// - Kombinasi > COMBOS_MAX → domain prop dipersempit ke nilai yang dipakai instance di dokumen (prop yang hanya
-//   memakai default menjadi tetap); masih lebih → komponen tidak diekspor.
+// - Text prop → `String` parameter through a marker in `content`; slot → `List<Widget>?`.
+// - Variant set (v16) → ONE widget: variant axes become enum parameters, the content is a `switch` over the masters of each combination.
+//   Non-axis props are merged by name (type/options/bool-enum default must match; text defaults may differ → `String?`).
+//   When they cannot be merged, each variant master becomes its own widget.
+// - Color overrides used by instances in the document (single solid fill, stroke color, text/icon `color`; nodes owned by
+//   the master itself, not nested instances) → `Color?` parameter defaulting to the master value (`p ?? <default>`).
+// - Combinations > COMBOS_MAX → prop domains are narrowed to the values used by instances in the document (props that only
+//   use the default become fixed); still more → the component is not exported.
 //
-// Setiap instance dicek: badan widget hasil ekspansinya harus cocok dengan badan komponen untuk kombinasi itu, dengan
-// lubang hanya di posisi parameter text/warna (nilai lubang menjadi argumen); selain itu di-inline dengan warning
-// `instance-inlined`. Murni.
+// Every instance is checked: the widget body of its expansion must match the component body for that combination, with
+// holes only at text/color parameter positions (hole values become arguments); otherwise it is inlined with warning
+// `instance-inlined`. Pure.
 import { expandInstances, LakarError, type ComponentDef, type ExpandedBoardNode, type ExpandedChildNode, type LakarDocument } from '@lakar/schema';
 import { COMBOS_MAX } from '../components.js';
 import { camelName, NameAllocator, pascalName } from '../names.js';
@@ -22,7 +22,7 @@ import { call, colorLit, DART_RESERVED, flat, mapLeaves, orElse, print, str, tex
 import { nodeBody, nodeWidget, placeNode, type FlutterCtx, type ParentCtx, type SlotHook } from './widgets.js';
 
 type Value = string | boolean;
-/** Sel kombinasi: nilai driver, atau null bila master varian itu tidak punya prop tersebut. */
+/** Combination cell: the driver value, or null when that variant master does not have the prop. */
 type Cell = Value | null;
 type StoredNode = Readonly<Record<string, unknown>>;
 type StoredMaster = StoredNode & { id: string; name: string; component: ComponentDef; variantOf?: { set: string; props: Record<string, string> } };
@@ -35,10 +35,10 @@ type ColorParam = { kind: 'color'; prop: string; ident: string };
 type Param = TextParam | BoolParam | EnumParam | SlotParam | ColorParam;
 type Driver = BoolParam | EnumParam;
 
-/** Titik override warna: `prop` node `key` ('' = akar) master `master`, diganti sentinel `hex` (literal `lit`). */
+/** Color override point: `prop` of node `key` ('' = root) of master `master`, replaced by sentinel `hex` (literal `lit`). */
 type Point = { master: string; key: string; prop: 'fills' | 'stroke' | 'color'; name: string; param?: ColorParam; lit: string; value: unknown };
 
-/** Satu widget komponen yang sudah dibangun (satu master, atau satu variant set). */
+/** One built component widget (one master, or one variant set). */
 export type FlutterComponent = {
   id: string;
   source: string;
@@ -48,29 +48,29 @@ export type FlutterComponent = {
   params: Param[];
   drivers: Driver[];
   enums: string[];
-  /** Master anggota → prop tetap (nilai sumbu varian, prop yang dipersempit ke satu nilai). */
+  /** Member master → fixed props (variant axis values, props narrowed to one value). */
   members: Map<string, Record<string, Value>>;
-  /** Titik override warna per master anggota (literal sentinel → parameter). */
+  /** Color override points per member master (literal sentinel → parameter). */
   points: Point[];
-  /** Pohon widget per kelompok kombinasi yang menghasilkan pohon sama (pola `switch`). */
+  /** Widget tree per group of combinations that give the same tree (`switch` pattern). */
   groups: { patterns: string[]; tree: DExpr }[];
-  /** Driver yang menjadi subjek `switch` utama (sisanya prop daun: `switch` di argumen yang dipengaruhinya). */
+  /** Driver that is the subject of the main `switch` (the rest are leaf props: `switch` in the argument they affect). */
   subject: Driver[];
-  /** Ada kombinasi sumbu tanpa master → cabang `_` kosong agar `switch` lengkap. */
+  /** There is an axis combination without a master → empty `_` branch so the `switch` is exhaustive. */
   holes: boolean;
-  /** Badan pembanding per kombinasi (penanda text/warna, placeholder slot), anak default slot, default warna. */
+  /** Comparison body per combination (text/color markers, slot placeholders), default slot children, default colors. */
   bodies: Map<string, { body: string; slots: Map<string, string>; defaults: Map<string, string> }>;
   used: FlutterCtx['used'];
   deps: Set<string>;
 };
 
-/** Identifier yang tidak boleh menjadi nama parameter widget (selain kata cadangan Dart). */
+/** Identifiers that must not be widget parameter names (besides Dart reserved words). */
 const PARAM_RESERVED = new Set([...DART_RESERVED, 'key', 'context', 'build', 'createElement', 'debugFillProperties']);
-/** Lubang pembanding: ekspresi warna yang ditulis `color()` dan literal string Dart. */
+/** Comparison holes: color expressions written by `color()` and Dart string literals. */
 const COLOR_RE = String.raw`(?:Color\(0x[0-9A-F]{8}\)|t\.[A-Za-z_$][\w$]*)`;
 const STR_RE = String.raw`'(?:[^'\\]|\\.)*'`;
 const POINTS_MAX = 256;
-/** Batas kombinasi yang dihitung untuk faktorisasi (pohon tiap kombinasi dibangun sekali). */
+/** Limit of combinations computed for factoring (the tree of each combination is built once). */
 const FACTOR_MAX = 1024;
 
 const sentinel = (prop: string) => `${prop}`;
@@ -79,7 +79,7 @@ const snake = (cls: string) => cls.replace(/([a-z0-9])([A-Z])/g, '$1_$2').toLowe
 const reEscape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 
-/** Regex `text` dengan setiap token di `holes` sebagai grup bernama (kemunculan berikutnya → backreference). */
+/** Regex of `text` with every token in `holes` as a named group (later occurrences → backreference). */
 function holesRegex(text: string, holes: ReadonlyMap<string, string>): { re: RegExp; names: Map<string, string> } {
   const names = new Map<string, string>();
   if (!holes.size) return { re: new RegExp(`^${reEscape(text)}$`, 's'), names };
@@ -100,7 +100,7 @@ function holesRegex(text: string, holes: ReadonlyMap<string, string>): { re: Reg
   return { re: new RegExp(`${src}$`, 's'), names };
 }
 
-/** Id node tersimpan di bawah node slot master (isi default slot), dihitung sekali per master. */
+/** Stored node ids under the master slot nodes (default slot content), computed once per master. */
 const SLOTTED = new WeakMap<object, Set<string>>();
 function slotted(master: StoredMaster): Set<string> {
   let out = SLOTTED.get(master);
@@ -119,7 +119,7 @@ function slotted(master: StoredMaster): Set<string> {
   return out;
 }
 
-/** Salin node ter-ekspansi dengan id relatif master: akar sintetis → id master, `sid/x` → `x`. */
+/** Copies an expanded node with ids relative to the master: synthetic root → master id, `sid/x` → `x`. */
 function relabel(n: ExpandedChildNode, sid: string, masterId: string): ExpandedChildNode {
   const id = n.id === sid ? masterId : n.id.startsWith(`${sid}/`) ? n.id.slice(sid.length + 1) : n.id;
   const out = { ...n, id } as ExpandedChildNode;
@@ -168,7 +168,7 @@ export class FlutterComponents {
     }
   }
 
-  /** Ekspansi instance sintetis master dengan `props`/`overrides` (null = akar disembunyikan bind `visible`). */
+  /** Synthetic instance expansion of the master with `props`/`overrides` (null = root hidden by a `visible` bind). */
   private expandMaster(master: StoredMaster, props: Record<string, Value>, overrides?: Record<string, Record<string, unknown>>): ExpandedChildNode | null {
     const id = this.synthId();
     const inst = { type: 'instance', id, name: master.name, componentId: master.id, props, ...(overrides && Object.keys(overrides).length ? { overrides } : {}) };
@@ -178,7 +178,7 @@ export class FlutterComponents {
     return n ? relabel(n, id, master.id) : null;
   }
 
-  /** Master yang dipilih instance (varian v16: master set yang nilai sumbunya cocok; selain itu `componentId`). */
+  /** Master picked by the instance (v16 variant: the set master whose axis values match; otherwise `componentId`). */
   private masterOf(inst: StoredNode): string | undefined {
     const anchor = this.masters.get(String(inst.componentId));
     if (!anchor) return undefined;
@@ -190,7 +190,7 @@ export class FlutterComponents {
     return undefined;
   }
 
-  /** Instance tersimpan di dokumen yang memilih salah satu master `ids`, beserta master terpilihnya. */
+  /** Stored instances in the document that pick one of the masters `ids`, with the picked master. */
   private instancesOf(ids: ReadonlySet<string>): [StoredNode, string][] {
     const out: [StoredNode, string][] = [];
     for (const n of this.stored.values()) {
@@ -201,7 +201,7 @@ export class FlutterComponents {
     return out;
   }
 
-  /** Komponen untuk master `id` (dibangun sekali; anggota variant set berbagi satu widget); null bila tidak bisa diekspor. */
+  /** Component for master `id` (built once; variant set members share one widget); null when it cannot be exported. */
   component(id: string): FlutterComponent | null {
     if (this.models.has(id)) return this.models.get(id)!;
     const master = this.masters.get(id);
@@ -211,7 +211,7 @@ export class FlutterComponents {
     }
     const set = master.variantOf ? this.sets.get(master.variantOf.set) : undefined;
     if (set && set.length > 1) {
-      // Terdaftar null selama pembangunan: instance bersarang anggota set sendiri → inline.
+      // Registered as null while building: a nested instance of a member of the same set → inline.
       for (const m of set) this.models.set(m.id, null);
       const c = this.tryBuild(set, master.variantOf!.set);
       if (c !== 'split') {
@@ -308,7 +308,7 @@ export class FlutterComponents {
     const domain = (mid: string, d: Driver): Cell[] => (d.axis ? [members.get(mid)![d.prop]!] : !has(mid, d) ? [null] : d.kind === 'bool' ? [true, false] : [...d.values.keys()]);
     const count = () => [...members.keys()].reduce((sum, mid) => sum + driversOf().reduce((n, d) => n * domain(mid, d).length, 1), 0);
 
-    // Persempit ke nilai yang dipakai instance di dokumen (default selalu ikut).
+    // Narrow to the values used by instances in the document (the default is always included).
     const restrict = () => {
       const usedMembers = new Set<string>();
       const usedVals = new Map<string, Set<Value>>();
@@ -340,8 +340,8 @@ export class FlutterComponents {
       }
       params = params.filter((p) => !drop.has(p));
     };
-    // Kombinasi > COMBOS_MAX: faktorisasi (prop daun ditulis sebagai `switch` di argumennya) atas domain penuh bila
-    // kombinasinya masih terjangkau; selain itu domain dipersempit dulu.
+    // Combinations > COMBOS_MAX: factor (leaf props written as a `switch` in their argument) over the full domain when
+    // the combinations are still reachable; otherwise narrow the domain first.
     let restricted = false;
     if (count() > COMBOS_MAX && count() > FACTOR_MAX) {
       restrict();
@@ -388,8 +388,8 @@ export class FlutterComponents {
       return out;
     };
 
-    // Titik override warna dari instance di dokumen; dipertahankan bila mengganti nilainya hanya mengubah ekspresi
-    // warna di pohon widget (dicek pada kombinasi default master itu).
+    // Color override points from instances in the document; kept when replacing their value only changes color
+    // expressions in the widget tree (checked on the default combination of that master).
     const perInstance = this.pointsOf(members).filter((g) => g.complete && g.points.length);
     const candidates = [...new Set(perInstance.flatMap((g) => g.points))];
     const verified = new Set<Point>();
@@ -404,8 +404,8 @@ export class FlutterComponents {
         if (!plain.includes(p.lit) && tree.includes(p.lit) && holesRegex(tree, new Map([[p.lit, COLOR_RE]])).re.test(plain)) verified.add(p);
       }
     }
-    // Hanya titik dari instance yang SEMUA titiknya lolos: parameter yang tidak membuat satu instance pun menjadi
-    // pemakaian tidak ditulis.
+    // Only points from instances whose points ALL pass: a parameter that does not make any instance a
+    // use is not written.
     const kept = new Set(perInstance.filter((g) => g.points.every((p) => verified.has(p))).flatMap((g) => g.points));
     const colorParams = new Map<string, ColorParam>();
     let points: Point[] = candidates.filter((p) => kept.has(p)).map((p) => {
@@ -482,7 +482,7 @@ export class FlutterComponents {
       return r === 'ok';
     };
     if (!attempt()) {
-      // Faktorisasi gagal (prop struktural terlalu banyak): persempit domain lalu coba lagi.
+      // Factoring failed (too many structural props): narrow the domain and try again.
       if (restricted) return null;
       restrict();
       if (!members.size || count() > FACTOR_MAX) return null;
@@ -501,8 +501,8 @@ export class FlutterComponents {
   }
 
   /**
-   * Titik override warna kandidat per instance di dokumen (urut tersimpan). `complete` = setiap override instance itu
-   * berupa titik yang didukung; hanya instance lengkap yang menyumbang parameter (yang lain tetap inline).
+   * Candidate color override points per instance in the document (stored order). `complete` = every override of that instance
+   * is a supported point; only complete instances contribute parameters (the others stay inline).
    */
   private pointsOf(members: ReadonlyMap<string, unknown>): { points: Point[]; complete: boolean }[] {
     const out: { points: Point[]; complete: boolean }[] = [];
@@ -514,9 +514,9 @@ export class FlutterComponents {
       let complete = true;
       for (const [rawKey, o] of Object.entries(overrides)) {
         const key = rawKey === inst.componentId || rawKey === mid ? '' : rawKey;
-        // Node di dalam instance bersarang tidak dijadikan parameter (komponen bersarangnya tetap pemakaian).
+        // Nodes inside nested instances do not become parameters (their nested component stays a use).
         const node = key === '' ? master : this.stored.get(key);
-        // Isi default slot diganti pemakai: node di dalamnya bukan titik parameter.
+        // Default slot content is replaced by users: nodes in it are not parameter points.
         if (!isObj(o) || key.includes('/') || !node || slotted(master).has(key)) {
           complete = false;
           continue;
@@ -554,7 +554,7 @@ export class FlutterComponents {
     return out;
   }
 
-  /** Daun pohon komponen: penanda text → parameter (`p ?? 'default'` bila default varian beda), sentinel warna → `p ?? default`. */
+  /** Component tree leaf: text marker → parameter (`p ?? 'default'` when variant defaults differ), color sentinel → `p ?? default`. */
   private substitute(leaf: string, mid: string, texts: readonly TextParam[], pts: readonly Point[], defaults: ReadonlyMap<string, string>): DExpr {
     let out = leaf;
     for (const p of texts) {
@@ -584,13 +584,13 @@ export class FlutterComponents {
   }
 
   /**
-   * Faktorisasi: himpunan driver "daun" — mengubahnya hanya mengganti daun pohon widget (bentuk sama) — sehingga cabang
-   * `switch` utama cukup atas driver sisanya. null bila cabangnya tetap > COMBOS_MAX.
+   * Factoring: the set of "leaf" drivers (changing them only changes widget tree leaves, same shape) so the main
+   * `switch` branches only need the remaining drivers. null when the branches are still > COMBOS_MAX.
    */
   private partition(drivers: readonly Driver[], items: readonly { mid: string; combo: Cell[]; tree: DExpr }[]): Set<Driver> | null {
     const shapes = new Map(items.map((it) => [it, flat(mapLeaves(it.tree, () => '#'))]));
     const leaf = new Set(drivers.filter((d) => !d.axis));
-    // Driver yang sendirian mengubah bentuk (pasangan kombinasi yang hanya beda di driver itu) → struktural.
+    // Drivers that alone change the shape (a pair of combinations that differ only in that driver) → structural.
     for (const d of [...leaf]) {
       const k = drivers.indexOf(d);
       const seen = new Map<string, string>();
@@ -626,7 +626,7 @@ export class FlutterComponents {
     }
   }
 
-  /** Gabungkan pohon satu cabang (bentuk sama): daun yang berbeda antar kombinasi → `switch` atas driver daun. */
+  /** Merges the trees of one branch (same shape): leaves that differ between combinations → `switch` over leaf drivers. */
   private mergeLeaves(drivers: readonly Driver[], leaf: ReadonlySet<Driver>, bucket: readonly { combo: Cell[]; tree: DExpr }[]): DExpr {
     const lists = bucket.map((it) => {
       const out: string[] = [];
@@ -644,7 +644,7 @@ export class FlutterComponents {
     });
   }
 
-  /** `switch` ekspresi untuk satu daun: subjek = himpunan driver daun terkecil yang menentukan nilainya. */
+  /** `switch` expression for one leaf: subject = the smallest set of leaf drivers that determines its value. */
   private leafSwitch(drivers: readonly Driver[], leaf: ReadonlySet<Driver>, combos: readonly Cell[][], vals: readonly string[]): string {
     const varying = drivers.map((_, i) => i).filter((i) => leaf.has(drivers[i]!) && new Set(combos.map((c) => JSON.stringify(c[i]))).size > 1);
     const subsets: number[][] = [];
@@ -677,9 +677,7 @@ export class FlutterComponents {
     return `switch (${subject}) { ${[...cases].map(([val, pats]) => `${pats.join(' || ')} => ${val}`).join(', ')} }`;
   }
 
-  /**
-   * Pemakaian komponen untuk node ter-ekspansi `n` bila `n` akar instance yang setara komponennya; undefined → inline.
-   */
+  /** Component use for expanded node `n` when `n` is an instance root equal to its component; undefined → inline. */
   usage(ctx: FlutterCtx, n: ExpandedChildNode, parent: ParentCtx): DExpr | undefined {
     const sid = n.id.slice(n.id.lastIndexOf('/') + 1);
     const inst = this.stored.get(sid);
@@ -742,12 +740,12 @@ export class FlutterComponents {
     return placeNode(ctx, n, call(comp.className, args), parent);
   }
 
-  /** Semua komponen yang berhasil dibangun (pemakaiannya dicari di teks berkas oleh index.ts). */
+  /** All components that were built (index.ts looks for their uses in the file text). */
   built(): FlutterComponent[] {
     return [...new Set([...this.models.values()].filter((c): c is FlutterComponent => c !== null))];
   }
 
-  /** Teks Dart enum + kelas satu komponen (tanpa header/impor; impor diturunkan dari teks ini oleh index.ts). */
+  /** Dart text of one component's enums + class (without header/imports; index.ts derives imports from this text). */
   classText(c: FlutterComponent): string {
     const L: string[] = [];
     for (const e of c.enums) L.push(e, '');
@@ -768,7 +766,7 @@ export class FlutterComponents {
     if (c.groups.length === 1 && !c.holes) body.push(`    return ${print(textReset(c.groups[0]!.tree), 2, 7)};`);
     else {
       const subject = c.subject.length === 1 ? c.subject[0]!.ident : `(${c.subject.map((d) => d.ident).join(', ')})`;
-      // Gaya teks netral (lihat textReset) membungkus switch sekali, bukan per cabang.
+      // The neutral text style (see textReset) wraps the switch once, not per branch.
       const reset = c.groups.some((g) => hasText(flat(g.tree)));
       const pad = reset ? '  ' : '';
       body.push(reset ? '    return DefaultTextStyle(' : `    return switch (${subject}) {`);
