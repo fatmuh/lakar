@@ -368,6 +368,7 @@ export const IMPORT_URL_DESCRIPTION =
   'x/y optional (default: right of the last board + 80), description optional (history label, default "Import page <title>"). ' +
   'motion = "static" (default, a still board), "playable" (the layers carry the site\'s motion: opening, reveals, hover, scroll, pointer, loops) or "both" (a still board and, to its right, a playable one named "<name> – Playable"; playableBoardId); playing the page takes up to 90 seconds. ' +
   'With motion the report adds motion: {exact, approximated, skipped: [{name, reason, count}]} and live: [{nodeId, kind: "canvas"|"webgl"|"video", x, y, width, height}] = drawings that are still pictures here, relative to the board. ' +
+  'Repeated parts (cards, list rows, buttons) become component masters with instances, counted in report.components {masters, instances}; components: false keeps every part as its own layers. ' +
   'Returns {docId, slug, rev, created, nodeId, boardId, boards, report: {kind: "html", …} as for paste, page: {url, finalUrl, title?}, target}. report.fonts lists the fonts added; license "check" means the user must make sure they may use it. ' +
   'Above 1000 layers, created holds only the first 200, with createdTotal. One import = one revision (undo takes it back, fonts included). Bad URL, not http(s), non-public address or not an HTML page → SCHEMA_INVALID; ' +
   'timeout, network trouble or HTTP 5xx/429 → EXEC_ERROR (retryable); no document opened with open_doc → NO_ACTIVE_DOC; daemon without Chromium → RENDER_FAILED.';
@@ -1068,6 +1069,7 @@ export function createLakarMcpServer(backend: string | LakarTransport, opts: Lak
         name: z.string().optional().describe('board name (default: the page <title>, then the host)'),
         screen: z.enum(['landing', 'app', 'mobile']).optional().describe('board screen kind (default from the width)'),
         motion: z.enum(['static', 'playable', 'both']).optional().describe('what to keep of the site\'s motion (default static)'),
+        components: z.boolean().optional().describe('turn repeated parts into components (default true)'),
         x: z.number().optional().describe('board x position on the page (default: right of the last board + 80)'),
         y: z.number().optional().describe('board y position (default: follows the last board)'),
         description: z.string().optional().describe('history label (default "Import page <title>")'),

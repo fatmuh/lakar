@@ -648,7 +648,7 @@ describe('@lakar/mcp', () => {
     expect(IMPORT_URL_DESCRIPTION).toContain('http(s)');
     expect(IMPORT_URL_DESCRIPTION).toContain('NO_ACTIVE_DOC');
     const tool = (await c.listTools()).tools.find((t) => t.name === 'import_url')!;
-    expect(Object.keys((tool.inputSchema as any).properties).sort()).toEqual(['colorScheme', 'description', 'height', 'motion', 'name', 'pageId', 'screen', 'url', 'width', 'x', 'y']);
+    expect(Object.keys((tool.inputSchema as any).properties).sort()).toEqual(['colorScheme', 'components', 'description', 'height', 'motion', 'name', 'pageId', 'screen', 'url', 'width', 'x', 'y']);
     expect((tool.inputSchema as any).required).toEqual(['url']);
   });
 
