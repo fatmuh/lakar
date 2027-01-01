@@ -1,13 +1,13 @@
-// Dialog "Import from URL" (epic adopsi open-pencil story 8, desain section 11): alamat halaman + preset lebar
-// board, lalu daemon mengambil halaman secara eksplisit (anti-SSRF, 15 s/10 MB, tanpa skrip) dan melewatkannya ke
-// pipeline HTML yang sama dengan paste. Pola mengikuti NewFileDialog: Modal (Escape/klik scrim, dikunci saat sibuk).
+// "Import from URL" dialog (epic adopsi open-pencil story 8, design section 11): page address + board width preset,
+// then the daemon explicitly fetches the page (anti-SSRF, 15 s/10 MB, no scripts) and runs it through the
+// same HTML pipeline as paste. Follows the NewFileDialog pattern: Modal (Escape/scrim click, locked while busy).
 import { useState } from 'react';
 import type { FormEvent, KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { ApiError, type ImportMotion, type ImportUrlBody } from './api';
 import { IMPORT_PRESETS, IMPORT_STEPS, MOTION_CHOICES, importView, presetWidth, validPageUrl, type ImportPresetId } from './importUrl';
 import { Modal } from './NewFileDialog';
 
-/** Penyebab dari `detailCode` daemon (pesan daemon sendiri ditujukan ke agen). */
+/** Cause from the daemon's `detailCode` (the daemon's own message is meant for agents). */
 const IMPORT_ERRORS: Record<string, string> = {
   URL_BLOCKED: 'This address can’t be imported. Use the public address of the page.',
   URL_TIMEOUT: 'The site took too long to answer. Try again in a moment.',
@@ -58,20 +58,20 @@ function Choice<T extends string>({ label, hint, options, value, disabled, onCha
   );
 }
 
-/** Dialog impor URL: dirender saat dibuka; `onSubmit` dipanggil dengan body route `…/import-url` (pageId = page aktif). */
+/** URL import dialog: rendered when opened; `onSubmit` is called with the body of the `…/import-url` route (pageId = active page). */
 export function ImportUrlDialog({
   busy,
   onSubmit,
   onClose,
   onCapture,
 }: {
-  /** Sementara permintaan impor berjalan: field dikunci, langkah progres ditampilkan, Escape/scrim tak menutup. */
+  /** While the import request runs: fields locked, progress steps shown, Escape/scrim do not close. */
   busy: boolean;
-  /** Dipanggil dengan body `POST /viewer/docs/:slug/import-url`; resolve → dialog tutup, reject → error ditampilkan. */
+  /** Called with the body of `POST /viewer/docs/:slug/import-url`; resolve → dialog closes, reject → error shown. */
   onSubmit: (body: Omit<ImportUrlBody, 'pageId'>) => Promise<void>;
-  /** Tutup dialog (unmount). */
+  /** Close the dialog (unmount). */
   onClose: () => void;
-  /** Buka dialog Lakar Capture (spec-browser-capture) sebagai gantinya. */
+  /** Open the Lakar Capture dialog (spec-browser-capture) instead. */
   onCapture?: () => void;
 }) {
   const [url, setUrl] = useState('');

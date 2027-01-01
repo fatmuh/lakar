@@ -1,5 +1,5 @@
-// Helper dialog Import from URL (epic adopsi open-pencil story 8, desain section 11): preset lebar board,
-// validasi URL sisi klien (pemeriksaan anti-SSRF penuh tetap di daemon), dan judul toast hasil impor.
+// Helpers for the Import from URL dialog (epic adopsi open-pencil story 8, design section 11): board width presets,
+// client-side URL validation (the full anti-SSRF check stays in the daemon), and the result toast title.
 import type { ImportMotion, ImportUrlBody, ImportUrlResult } from './api.js';
 
 /** "Board width" choices: the user's own screen first, then the three sizes New file has. */
@@ -38,10 +38,10 @@ export function importView(id: ImportPresetId, screen: Screen, dark: boolean): P
   };
 }
 
-/** Langkah progres yang ditampilkan saat impor berjalan (desain: Fetched page → Rendered → Converting to layers). */
+/** Progress steps shown while an import runs (design: Fetched page → Rendered → Converting to layers). */
 export const IMPORT_STEPS = ['Fetched page', 'Rendered', 'Converting to layers'] as const;
 
-/** URL layak kirim: http(s) dengan host. Alamat lokal/privat ditolak lagi oleh daemon (pesan errornya ditampilkan). */
+/** A URL worth sending: http(s) with a host. The daemon still rejects local/private addresses (its error message is shown). */
 export function validPageUrl(raw: string): boolean {
   try {
     const u = new URL(raw.trim());
@@ -51,14 +51,14 @@ export function validPageUrl(raw: string): boolean {
   }
 }
 
-/** Judul toast sukses: "Imported N layers from <host>" (N dari report HTML; fallback host URL tujuan). */
+/** Success toast title: "Imported N layers from <host>" (N from the HTML report; host falls back to the target URL's). */
 export function importToastTitle(r: ImportUrlResult): string {
   const layers = r.report.kind === 'html' ? r.report.layers : r.created.length;
   let host = r.page.finalUrl;
   try {
     host = new URL(r.page.finalUrl).hostname;
   } catch {
-    /* pakai URL apa adanya */
+    /* use the URL as is */
   }
   return `Imported ${layers} ${layers === 1 ? 'layer' : 'layers'} from ${host}`;
 }

@@ -1,13 +1,13 @@
-// Toast paste SVG dan Paste Report (epic paste-vektor story 3; desain G0vf1/nE6dL memakai Toast r69qO, Details
-// membuka Paste Report w2am0). Paste HTML (story 4, desain rkIyP/GXHxW) langsung membuka Paste Report. Toast naik 8px dalam 200ms dan hilang sendiri sesudah 6 dtk (berhenti saat di-hover);
-// report tetap terbuka sampai ditutup. Teks dari paste.ts (murni).
+// SVG paste toast and Paste Report (epic paste-vektor story 3; design G0vf1/nE6dL uses Toast r69qO, Details
+// opens Paste Report w2am0). HTML paste (story 4, design rkIyP/GXHxW) opens the Paste Report directly. The toast rises 8px over 200ms and goes away after 6 s (paused while hovered);
+// the report stays open until closed. Text comes from paste.ts (pure).
 import { useEffect, useState } from 'react';
 import { copyText } from './Connections';
 import { Icon } from './icons';
 import { fontsToCheck, pasteDescription, pasteMotion, pasteReportNotes, type PasteReportItem, pasteReportDescription, pasteReportItems, pasteReportText, pasteTitle, type PasteReport } from './paste';
 import { UNDO_SKIPPED_MS } from './UndoSkippedToast';
 
-export type PasteToastState = { key: number; report: PasteReport; layer: string; nodeId?: string | undefined; /** Judul toast pengganti (impor URL: "Imported N layers from host"). */ title?: string; /** Label aksi undo pengganti ("Undo import"). */ undoLabel?: string };
+export type PasteToastState = { key: number; report: PasteReport; layer: string; nodeId?: string | undefined; /** Replacement toast title (URL import: "Imported N layers from host"). */ title?: string; /** Replacement undo action label ("Undo import"). */ undoLabel?: string };
 
 const IS_MAC = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
 
