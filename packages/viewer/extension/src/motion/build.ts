@@ -25,6 +25,8 @@ export function buildRecording(rec: Recording, hover: HoverResult, part?: Elemen
   const pseudo = new Set<string>();
   const ignore = () => undefined;
   rec.sampleRest(hover.changes.map((h) => h.el));
+  // For the check: also what moved and got no animation has to be found among the layers.
+  if (rec.truth) for (const el of rec.moved()) wanted.set(el, rec.ref(el));
   const rests = new Map<string, { v: Values; frame?: Frame; origin: Origin; turned: boolean }>();
   const restOf = (el: Element, which: Which = '') => {
     const k = rec.ref(el) + which;
@@ -326,8 +328,10 @@ export function buildRecording(rec: Recording, hover: HoverResult, part?: Elemen
     const channels = without(found.channels, own).filter((c) => !skip.has(c.name));
     const windows: { part: Point[]; c: Channel }[][] = [];
     for (const c of channels) {
-      if (rec.endless.has(el) && c.points.at(-1)!.t > b - 300) {
-        endlessOf(el, c, b, trigger, found.origin);
+      // Recording of a loop may stop before the phase does.
+      const end = Math.min(b, list.findLast((m) => m.t <= b)?.t ?? b);
+      if (rec.endless.has(el) && c.points.at(-1)!.t > end - 300) {
+        endlessOf(el, c, end, trigger, found.origin);
         continue;
       }
       const part = activePart(c.points, c.tol);
@@ -358,6 +362,7 @@ export function buildRecording(rec: Recording, hover: HoverResult, part?: Elemen
     const tail = all.slice(Math.min(Math.floor(all.length * 0.15), 120));
     const found = tail.length > 30 ? findPeriod(tail, c.tol) : undefined;
     const spun = c.name === 'rotate' && tail.length > 60 ? fitSteps(tail, c.tol, { linear: true, max: 3 }) : undefined;
+    let wait = 0;
     let steps, span = 0, direction: 'normal' | 'alternate' = 'normal', how: How;
     if (spun && spun.error <= 1.5 && spun.steps.length === 2) {
       // A steady turn never returns to an old value, only to an old angle.
@@ -367,10 +372,11 @@ export function buildRecording(rec: Recording, hover: HoverResult, part?: Elemen
       steps = [{ t: 0, v: [from], ease: 'linear' as const }, { t: span, v: [from + 360 * Math.sign(perMs)] }];
       how = 'near';
     } else if (found) {
-      const { points: one, turn } = onePeriod(tail, found, c.points[0]!.t);
+      const { points: one, turn, late } = onePeriod(tail, found, c.points[0]!.t);
       const fit = fitSteps(one, c.tol);
       steps = fit.steps;
       span = turn;
+      wait = Math.round(late);
       how = fit.error <= 1.6 ? 'near' : 'rough';
     } else if (c.name === 'translate' && tail.length > 30 && (span = lapOf(el, tail, c)) && span > 0) {
       // A steady run that was never seen to start over: its repeated content says after how far it can.
@@ -390,7 +396,7 @@ export function buildRecording(rec: Recording, hover: HoverResult, part?: Elemen
       how = 'rough';
     }
     if (!(span > 30) || span > 600_000) return rec.skip(names(el), reason.on);
-    for (const p of merge([{ name: c.name, steps, how }], 0, span)) add(el, '', [{ how: p.how, names: p.names, trigger, steps: p.steps, durationMs: Math.round(span), delayMs: 0, iterations: 'infinite', direction, fillMode: 'both', posterTimeMs: 0 }], origin);
+    for (const p of merge([{ name: c.name, steps, how }], 0, span)) add(el, '', [{ how: p.how, names: p.names, trigger, steps: p.steps, durationMs: Math.round(span), delayMs: wait, iterations: 'infinite', direction, fillMode: 'both', posterTimeMs: wait }], origin);
   };
   const fitAll = (channels: readonly Channel[]) => {
     const out = [];

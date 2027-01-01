@@ -237,9 +237,10 @@ export function findPeriod(points: readonly Point[], tol: readonly number[]): { 
 
 /**
  * One turn of a repeating recording, closed so that its end meets its start. `zero` = the time the loop is started at:
- * the turn begins at that phase, so things that move one after the other keep doing so. `turn` = its exact length.
+ * the turn begins at that phase, so things that move one after the other keep doing so. `turn` = its exact length;
+ * `late` = how long after `zero` the turn begins, when it was moved to a leap nearby.
  */
-export function onePeriod(points: readonly Point[], found: { lag: number; jump?: number }, zero = points[0]!.t): { points: Point[]; turn: number } {
+export function onePeriod(points: readonly Point[], found: { lag: number; jump?: number }, zero = points[0]!.t): { points: Point[]; turn: number; late: number } {
   const { lag, jump } = found;
   const dt = points[1]!.t - points[0]!.t;
   // A turn rarely takes a whole number of frames: several turns together tell its length better.
@@ -264,7 +265,7 @@ export function onePeriod(points: readonly Point[], found: { lag: number; jump?:
   const [a, b] = [out.at(-2), out.at(-1)!];
   // After a leap the last value is where one more frame would have taken it.
   out.push({ t: turn, v: shift || leap === 0 ? b.v.map((v, k) => v + (v - (a ?? b).v[k]!)) : out[0]!.v });
-  return { points: out.filter((p, i) => i === out.length - 1 || p.t < turn - dt * 0.2), turn };
+  return { points: out.filter((p, i) => i === out.length - 1 || p.t < turn - dt * 0.2), turn, late: shift && shift < dt * 3 ? shift : 0 };
 }
 
 /**

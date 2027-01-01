@@ -75,6 +75,7 @@ export class Recording {
     document.addEventListener(CLOCK_MARK, (e) => this.onMark(e), true);
     // The real pointer (browsers send one move when a page opens) would be recorded as motion of the page.
     for (const t of REAL) addEventListener(t, this.block, true);
+    (globalThis as { navigation?: EventTarget }).navigation?.addEventListener('navigate', this.stay);
     if (opts.unseen) this.veil(true);
     this.send('hold');
     this.real = now();
@@ -215,7 +216,7 @@ export class Recording {
   note(el: Element, old?: string | null): void {
     let track = this.tracks.get(el);
     // A loop is known after a while, and is not what scrolling or the pointer changes.
-    if (track && this.endless.has(el) && (this.settling || track.list.length > 1500)) return;
+    if (track && this.endless.has(el) && (this.settling || track.list.length > 2400)) return;
     const first = !track;
     if (!track) {
       if (this.tracks.size >= TRACKS_MAX) return;
@@ -436,6 +437,20 @@ export class Recording {
       step = Math.max(step, Math.min(innerHeight / 3, y / Math.max(4, (until - now()) / spent)));
     }
     // The same places once more, in another order: what only happened to change while scrolling looks different now.
+    // A range shorter than the steps: go back to where it was crossed and take smaller ones.
+    for (const k of this.declared.filter((k) => k.scroll && k.scroll.filter((s) => s.p > 0.001 && s.p < 0.999).length < 3).slice(0, 16)) {
+      const all = k.scroll!.toSorted((a, b) => a.y - b.y);
+      const i = all.findIndex((s, i) => i > 0 && Math.abs(s.p - all[i - 1]!.p) > 0.05);
+      if (i < 0 || now() > until) continue;
+      const last = all.findLastIndex((s, i) => i > 0 && Math.abs(s.p - all[i - 1]!.p) > 0.05);
+      const [lo, hi] = [all[i - 1]!.y, all[last]!.y];
+      for (let n = 1; n < 8; n++) {
+        scrollTo({ top: lo + ((hi - lo) * n) / 8, behavior: 'instant' });
+        await this.frames(1);
+        const p = (k.anim.effect as KeyframeEffect | null)?.getComputedTiming().progress;
+        if (typeof p === 'number') k.scroll!.push({ y: scrollY, p });
+      }
+    }
     // Things that changed at almost every step are looked at where they are on screen.
     const steps = this.phases.filter((p) => p.kind === 'back');
     const often = [...this.tracks.values()].filter((t) => t.el.isConnected && !this.endless.has(t.el) && !this.pins.has(t.el) && steps.filter((p) => t.list.some((m) => m.t > p.t && m.t <= p.end)).length > Math.max(5, steps.length / 4));
@@ -496,12 +511,17 @@ export class Recording {
   private block = (e: Event) => {
     if (e.isTrusted) e.stopImmediatePropagation();
   };
+  /** A script that opens another page while the pointer is tried out would end the recording. */
+  private stay = (e: Event) => {
+    if (e.cancelable && !(e as Event & { destination?: { sameDocument: boolean } }).destination?.sameDocument) e.preventDefault();
+  };
   stop(): void {
     for (const t of REAL) removeEventListener(t, this.block, true);
     this.watch.disconnect();
   }
   /** Let the page run by itself again. */
   free(): void {
+    (globalThis as { navigation?: EventTarget }).navigation?.removeEventListener('navigate', this.stay);
     this.veil(false);
     this.stop();
     this.send('free');
@@ -527,7 +547,7 @@ export class Recording {
   sampleRest(more: Iterable<Element>): void {
     if (this.truth) this.sample('rest', new Set([...this.moved(), ...more]));
   }
-  private moved = () => [...this.tracks.keys(), ...this.declared.filter((k) => !k.d.which).map((k) => k.d.el), ...this.pins.keys()];
+  moved = () => [...this.tracks.keys(), ...this.declared.filter((k) => !k.d.which).map((k) => k.d.el), ...this.pins.keys()];
 
   private sampleTruth(): void {
     this.lastTruth = this.t;

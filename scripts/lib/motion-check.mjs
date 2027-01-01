@@ -181,6 +181,10 @@ export async function compareMotion(browser, { payload, imported, truth }, playe
     if ((seen && px > 3) || o > 0.05) k.over++;
     if ((seen && px > 1.5) || o > 0.03) k.worst.push({ ref: s.ref, id: ids.get(s.ref)[0], t: Math.round(s.t), y: Math.round(s.y), at: s.at, px: +px.toFixed(2), o: +o.toFixed(3), site: [...site.map(Math.round), +s.o.toFixed(2)], board: [...board.map(Math.round), +got[4].toFixed(2)] });
   };
+  const off = (s, got) => {
+    const [a, b] = [rest.get(s.ref), home.get(s.ref)];
+    return a && b ? Math.max(Math.abs(s.x - a.x - got[0] + b[0]), Math.abs(s.top - a.top - got[1] + b[1])) : 0;
+  };
   const wants = (s, kind) => {
     const list = ids.get(s.ref);
     if (!list?.length) return false;
@@ -200,9 +204,16 @@ export async function compareMotion(browser, { payload, imported, truth }, playe
   };
 
   for (const [t, list] of pick([...group('load', (s) => s.t)], 40)) {
-    await page.evaluate((t) => { for (const a of window.opening) { a.pause(); a.currentTime = t; } }, t);
-    const got = await read(list.slice(0, limit).map((s) => s.ref));
-    list.slice(0, limit).forEach((s, i) => note('load', s, got[i]));
+    const some = list.slice(0, limit);
+    const seek = async (t) => {
+      await page.evaluate((t) => { for (const a of window.opening) { a.pause(); a.currentTime = Math.max(0, t); } }, t);
+      return read(some.map((s) => s.ref));
+    };
+    const got = await seek(t);
+    // A loop leaps back between two frames; which side of the leap a moment falls on is chance.
+    const leaps = some.flatMap((s, i) => (got[i] && ids.get(s.ref).some((id) => loops.has(id)) && off(s, got[i]) > 20 ? [i] : []));
+    if (leaps.length) for (const near of [await seek(t - 17), await seek(t + 17)]) for (const i of leaps) if (near[i] && off(some[i], near[i]) < off(some[i], got[i])) got[i] = near[i];
+    some.forEach((s, i) => note('load', s, got[i]));
   }
   await page.evaluate(() => { for (const a of window.opening) if (a.effect.getComputedTiming().endTime !== Infinity) a.finish(); });
   for (const [y, list] of group('stop', (s) => s.y)) {

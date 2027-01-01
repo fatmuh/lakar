@@ -23,14 +23,15 @@ export const MOTION_CLOCK = String.raw`(() => {
   const timers = new Map();
   const time = () => (held ? now : now + real.now() - since);
   // Scripts that work until some time has passed would never finish on a clock that stands still: after a while it goes on.
-  const PATIENCE = 40;
-  let begun = 0, told = 0;
+  const PATIENCE = 40, ASKS = 400;
+  let begun = 0, told = 0, asks = 0;
   const ask = () => {
     if (!held) return time();
-    const over = real.now() - begun - PATIENCE;
+    if (!asks++) begun = real.now();
+    const over = asks > ASKS ? real.now() - begun - PATIENCE : 0;
     return (told = Math.max(told, over > 0 ? now + over : now));
   };
-  const call = (f, args) => { begun = real.now(); try { typeof f === 'function' ? f.apply(globalThis, args) : (0, eval)(String(f)); } catch (e) { real.set(() => { throw e; }, 0); } };
+  const call = (f, args) => { asks = 0; try { typeof f === 'function' ? f.apply(globalThis, args) : (0, eval)(String(f)); } catch (e) { real.set(() => { throw e; }, 0); } };
 
   // Without a recorder the browser's own frames and timers drive this.
   const schedule = () => {
@@ -192,7 +193,7 @@ export const MOTION_CLOCK = String.raw`(() => {
     const [op, ms] = String(e.detail).split(' ');
     if (op === 'hold' && !held) { sync(); held = true; if (writes === outside) { writes = new MutationObserver(() => {}); writes.observe(document, { attributes: true, childList: true, characterData: true, subtree: true }); } real.clear(timer); if (frame) real.caf(frame); frame = 0; }
     else if (op === 'free' && held) { held = false; since = real.now(); schedule(); }
-    else if (op === 'tick' && held) { const end = now + Number(ms); expire(end); now = end; draw(); }
+    else if (op === 'tick' && held) { asks = 0; const end = now + Number(ms); expire(end); now = end; draw(); }
     else if (op === 'mark') mark();
     else if (op === 'wake') fresh = 2;
     else if (op === 'paint') fresh = show = 3;

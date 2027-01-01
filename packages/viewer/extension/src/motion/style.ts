@@ -252,6 +252,11 @@ export function relative(list: readonly Values[], rest: Values, turned?: readonl
       near = t.rot;
       out.push({ translate: moves[i]!, rotate: [t.rot - own.rot], scale: [t.sx / own.sx, t.sy / own.sy] });
     }
+    // Mirrored both ways all the time is half a turn.
+    if (out.length && out.every((o) => o.scale![0]! < 0 && o.scale![1]! < 0)) for (const o of out) {
+      o.rotate = [o.rotate![0]! + 180];
+      o.scale = [-o.scale![0]!, -o.scale![1]!];
+    }
     // A rest that is turned and then scaled differently on both sides only fits when the scale keeps its proportions.
     if (out.length === list.length && (Math.abs(own!.rot) < 0.01 || even || out.every((o) => Math.abs(o.scale![0]! - o.scale![1]!) < 1e-3))) {
       if (!even || Math.abs(own!.rot) < 0.01 || out.every((o) => Math.abs(o.scale![0]! - o.scale![1]!) < 1e-3)) return out;
