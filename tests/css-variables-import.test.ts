@@ -1,6 +1,6 @@
-// Impor CSS variables ujung ke ujung tanpa daemon (epic token-tema story 2): parser asli @lakar/render disuntikkan ke
-// `runSnippet` @lakar/exec seperti daemon, lalu commit core. Tes di `tests/` boleh mengimpor beberapa paket lewat path
-// relatif (exec tidak bergantung pada render, AD-17).
+// CSS variables import end to end without a daemon (epic token-tema story 2): the real @lakar/render parser is injected into
+// `runSnippet` of @lakar/exec like the daemon does, then core commits. Tests in `tests/` may import several packages by
+// relative path (exec does not depend on render, AD-17).
 import { describe, expect, it } from 'vitest';
 import { beginTransaction, createDocument } from '../packages/core/src/index.ts';
 import { runSnippet } from '../packages/exec/src/index.ts';
@@ -12,7 +12,7 @@ import type { IconCatalogPort } from '../packages/ports/src/index.ts';
 const icons: IconCatalogPort = {
   versions: {},
   canonical: () => {
-    throw new Error('tidak dipakai');
+    throw new Error('not used');
   },
   search: () => [],
   glyph: () => undefined,
@@ -44,8 +44,8 @@ async function execute(doc: LakarDocument, code: string) {
   return { value: r.value as any, ...tx.commit('impor') };
 }
 
-describe('importCssVariables (parser asli)', () => {
-  it('contoh file: tipe, nama, nilai mode, round trip cssVarName, board dark me-resolve nilai dark', async () => {
+describe('importCssVariables (real parser)', () => {
+  it('sample file: types, names, mode values, cssVarName round trip, a dark board resolves the dark value', async () => {
     const { value, doc } = await execute(createDocument(), `importCssVariables(${JSON.stringify(SAMPLE)})`);
     expect(doc.tokenModes).toEqual(['light', 'dark']);
     expect(doc.tokens).toEqual({
@@ -68,15 +68,15 @@ describe('importCssVariables (parser asli)', () => {
 
     const used = await execute(
       doc,
-      "const b = add(null, {type:'board', name:'Gelap', x:0, y:0, width:390, height:844, screen:'mobile', themeMode:'dark', fills:[{type:'solid', color:{$token:'colors.bg'}}]});" +
-        "add(b, {type:'text', name:'Judul', content:'Halo', size:{$token:'text.lg'}, lineHeight:{$token:'leading.7'}, weight:{$token:'font.weight.semibold'}, letterSpacing:{$token:'tracking.tight'}, family:{$token:'font.sans'}, color:{$token:'colors.text.primary'}});",
+      "const b = add(null, {type:'board', name:'Dark', x:0, y:0, width:390, height:844, screen:'mobile', themeMode:'dark', fills:[{type:'solid', color:{$token:'colors.bg'}}]});" +
+        "add(b, {type:'text', name:'Title', content:'Hello', size:{$token:'text.lg'}, lineHeight:{$token:'leading.7'}, weight:{$token:'font.weight.semibold'}, letterSpacing:{$token:'tracking.tight'}, family:{$token:'font.sans'}, color:{$token:'colors.text.primary'}});",
     );
     const board = resolveDocument(used.doc).pages[0]!.children[0]! as ResolvedBoardNode;
     expect(board.fills).toEqual([{ type: 'solid', color: '#0F0F0F' }]);
     expect(board.children[0]).toMatchObject({ size: 20, lineHeight: 28, weight: 600, letterSpacing: -0.02, family: 'Inter', color: '#F5F5F5' });
   });
 
-  it('impor kedua: token yang sudah ada diperbarui (ref tetap), mode dan nilai mode lama dipertahankan', async () => {
+  it('second import: existing tokens are updated (refs stay), old modes and mode values are kept', async () => {
     const first = await execute(createDocument(), `importCssVariables(${JSON.stringify(SAMPLE)})`);
     const withRef = await execute(first.doc, "const b = add(null, {type:'board', name:'B', x:0, y:0, width:390, height:844, screen:'mobile', fills:[{type:'solid', color:{$token:'colors.bg'}}]}); b");
     const { value, doc } = await execute(withRef.doc, `importCssVariables(':root { --colors-bg: #fafafa; } [data-theme="dim"] { --colors-bg: #333; }')`);
@@ -86,7 +86,7 @@ describe('importCssVariables (parser asli)', () => {
     expect((resolveDocument(doc).pages[0]!.children[0] as ResolvedBoardNode).fills).toEqual([{ type: 'solid', color: '#FAFAFA' }]);
   });
 
-  it('pola nama/mode di render sama dengan schema', () => {
+  it('the name/mode patterns in render match the schema', () => {
     expect(CSS_IMPORT_TOKEN_NAME.source).toBe(TOKEN_NAME_PATTERN.source);
     expect(CSS_IMPORT_MODE_NAME.source).toBe(MODE_NAME_PATTERN.source);
   });
