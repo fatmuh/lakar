@@ -1,7 +1,7 @@
-// Route halaman untuk agen (story 9.2): daftar halaman, halaman aktif sesi, pindah halaman, buat halaman,
-// dan outline pohon halaman. Berbeda dengan pages.ts (route `/viewer/*` milik aplikasi): `switch_page` hanya
-// mengubah state SESI (tanpa rev, tanpa riwayat, tanpa memindahkan fokus viewer), dan `create_page` mencatat
-// riwayat atas nama sesi agen (`authorOf`), bukan `lakar-viewer`. Event aktivitas mengalir lewat TOOL_ROUTES.
+// Page routes for agents (story 9.2): list pages, the session's active page, switch page, create page,
+// and the page tree outline. Unlike pages.ts (the app's `/viewer/*` routes): `switch_page` only
+// changes SESSION state (no rev, no history, no viewer focus change), and `create_page` records
+// history under the agent session (`authorOf`), not `lakar-viewer`. Activity events flow through TOOL_ROUTES.
 import type { FastifyInstance, FastifyReply } from 'fastify';
 import { IdAllocator, type DocumentLocks } from '@lakar/core';
 import { ID_PATTERN, LakarError, SESSION_HEADER, masterForInstance, resolveDocument, type AnyNode, type HistoryEntry, type LakarDocument, type Page } from '@lakar/schema';
@@ -13,16 +13,16 @@ import { NO_ACTIVE_DOC_HINT, activePageIndex, authorOf, noteWrite, type Session 
 import type { DocStore } from './store.js';
 import { PAGE_NAME_MAX, defaultPageName } from './pages.js';
 
-/** Resolver sesi+dokumen aktif (definisi di server.ts; sama seperti registerVisualDiffRoutes). */
+/** Session+active document resolver (defined in server.ts; same as registerVisualDiffRoutes). */
 export type ActiveDoc = (header: string | string[] | undefined) => { session: Session; slug: string };
 
 export type AgentPageRoutesOptions = {
-  /** Salinan memori daemon (AD-1). */
+  /** Daemon memory copies (AD-1). */
   docs: Map<string, LakarDocument>;
   store: DocStore;
   docLocks: DocumentLocks;
   activeDoc: ActiveDoc;
-  /** Room `@lakar/sync` yang digabung: dokumen aktif bisa berupa replika room. */
+  /** Joined `@lakar/sync` rooms: the active document can be a room replica. */
   rooms?: RoomRegistry;
 };
 
@@ -37,10 +37,10 @@ const ok = (reply: FastifyReply, data: unknown) => reply.code(200).send({ ok: tr
 const PageName = z
   .string()
   .transform((s) => s.trim())
-  .pipe(z.string().min(1, 'nama halaman tidak boleh kosong').max(PAGE_NAME_MAX, `nama halaman maks ${PAGE_NAME_MAX} karakter`));
-export const SwitchBody = z.object({ page: z.string().min(1, 'page tidak boleh kosong') }).strict();
+  .pipe(z.string().min(1, 'page name must not be empty').max(PAGE_NAME_MAX, `page name must be at most ${PAGE_NAME_MAX} characters`));
+export const SwitchBody = z.object({ page: z.string().min(1, 'page must not be empty') }).strict();
 export const CreateBody = z.object({ name: PageName.optional() }).strict();
-/** Batas maxNodes tree (spec-perceptual-parity): default menjaga respons tetap hemat tanpa input lama berubah bentuk. */
+/** Tree maxNodes limits (spec-perceptual-parity): the default keeps responses small without changing the shape for old input. */
 export const TREE_MAXNODES_DEFAULT = 1000;
 export const TREE_MAXNODES_MAX = 5000;
 export const TreeBody = z
@@ -51,19 +51,19 @@ export const TreeBody = z
     maxNodes: z.number().int().min(1).max(TREE_MAXNODES_MAX).optional(),
   })
   .strict();
-export const TREE_BODY_HINT = `kirim {page?, depth?, format?, maxNodes?} (page = nama/id halaman; depth 0–${INSPECT_DEPTH_MAX}, default ${INSPECT_DEPTH_DEFAULT}; format json (default) atau outline (teks indentasi hemat token); maxNodes 1–${TREE_MAXNODES_MAX}, default ${TREE_MAXNODES_DEFAULT})`;
+export const TREE_BODY_HINT = `send {page?, depth?, format?, maxNodes?} (page = page name/id; depth 0–${INSPECT_DEPTH_MAX}, default ${INSPECT_DEPTH_DEFAULT}; format json (default) or outline (token-saving indented text); maxNodes 1–${TREE_MAXNODES_MAX}, default ${TREE_MAXNODES_DEFAULT})`;
 
-/** Ringkasan satu halaman untuk respons list/switch/tree. */
+/** One page summary for list/switch/tree responses. */
 export const pageSummary = <P extends { id: string; name: string; children: readonly { type?: unknown }[] }>(p: P, index: number) => {
-  // `boards` = jumlah board saja; node bebas (v20) dihitung terpisah dan hanya muncul bila ada (aditif).
+  // `boards` = board count only; free nodes (v20) are counted separately and appear only when present (additive).
   const boards = p.children.filter((c) => c.type === 'board').length;
   const free = p.children.length - boards;
   return { id: p.id, name: p.name, index, boards, ...(free ? { freeNodes: free } : {}) };
 };
 
 /**
- * Halaman dari nama ATAU id (open-pencil `switch_page` menerima keduanya). Id dicek dulu; nama tidak
- * unik → SCHEMA_INVALID (pakai id). Tidak ditemukan → NOT_FOUND dengan hint list_pages.
+ * Page by name OR id (open-pencil `switch_page` accepts both). Id checked first; a non-unique
+ * name → SCHEMA_INVALID (use the id). Not found → NOT_FOUND with a list_pages hint.
  */
 export function resolvePageRef<P extends { id: string; name: string }>(doc: { pages: readonly P[] }, ref: string, slug: string): { page: P; index: number } {
   if (ID_PATTERN.test(ref)) {
@@ -72,28 +72,28 @@ export function resolvePageRef<P extends { id: string; name: string }>(doc: { pa
   }
   const byName = doc.pages.map((p, i) => ({ p, i })).filter(({ p }) => p.name === ref);
   if (byName.length > 1) {
-    throw new LakarError('SCHEMA_INVALID', `nama halaman ${JSON.stringify(ref)} dipakai ${byName.length} halaman di ${slug}`, {
-      hint: 'pakai id halaman dari list_pages, bukan nama',
+    throw new LakarError('SCHEMA_INVALID', `page name ${JSON.stringify(ref)} is used by ${byName.length} pages in ${slug}`, {
+      hint: 'use the page id from list_pages, not the name',
     });
   }
   if (byName.length === 1) return { page: byName[0]!.p, index: byName[0]!.i };
   const names = doc.pages.map((p) => p.name).join(', ');
-  throw new LakarError('NOT_FOUND', `halaman ${JSON.stringify(ref)} tidak ada di dokumen ${slug}`, {
-    hint: `lihat daftar dengan list_pages; halaman di dokumen ini: ${names}`,
+  throw new LakarError('NOT_FOUND', `page ${JSON.stringify(ref)} does not exist in document ${slug}`, {
+    hint: `see the list with list_pages; pages in this document: ${names}`,
   });
 }
 
-/** Panjang `content` teks maksimum di outline JSON (hemat token). */
+/** Maximum text `content` length in the JSON outline (token saving). */
 const CONTENT_MAX = 120;
-/** Panjang nama/content maksimum per baris outline teks. */
+/** Maximum name/content length per text outline line. */
 const OUTLINE_TEXT_MAX = 48;
 
 const cut = (s: string, max: number): string => (s.length > max ? `${s.slice(0, max)}…` : s);
 
 /**
- * Outline ringkas sebuah node: id/type/name + geometri tersimpan + `content` teks terpotong; anak sampai
- * `depth`, lebih dalam → `childCount`. Mengembalikan `{node, truncated}` (`truncated` = ada pemotongan depth).
- * `comments` = {@link openCommentCounts}: node dengan thread terbuka membawa `commentCount` (aditif).
+ * Compact outline of a node: id/type/name + stored geometry + truncated text `content`; children down to
+ * `depth`, deeper → `childCount`. Returns `{node, truncated}` (`truncated` = depth cut happened).
+ * `comments` = {@link openCommentCounts}: nodes with open threads carry `commentCount` (additive).
  */
 export function outlineNode(n: AnyNode, depth: number, comments: ReadonlyMap<string, number> = new Map()): { node: Record<string, unknown>; truncated: boolean } {
   const out: Record<string, unknown> = { id: n.id, type: n.type, name: n.name };
@@ -124,7 +124,7 @@ export function outlineNode(n: AnyNode, depth: number, comments: ReadonlyMap<str
 }
 
 // ---------------------------------------------------------------------------
-// Tree halaman dengan statistik, budget node, marker instance/virtual, dan format outline (spec-perceptual-parity)
+// Page tree with statistics, node budget, instance/virtual markers, and outline format (spec-perceptual-parity)
 // ---------------------------------------------------------------------------
 
 export type PageTreeStats = { boardCount: number; nodeCount: number; returnedNodeCount: number; depth: number; maxNodes: number };
@@ -136,20 +136,20 @@ export type PageTreeResult = {
   truncatedReasons: ('depth' | 'maxNodes')[];
 };
 
-/** Jumlah node di subtree termasuk node itu sendiri (rekursif, untuk statistik dan hitungan descendant). */
+/** Number of nodes in the subtree including the node itself (recursive, for statistics and descendant counts). */
 export function countTreeNodes(n: AnyNode): number {
   const kids = 'children' in n ? (n.children as readonly AnyNode[]) : undefined;
   return 1 + (kids ?? []).reduce((a, c) => a + countTreeNodes(c), 0);
 }
 
 /**
- * Bangun pohon halaman ter-resolve dengan budget node depth-first (spec-perceptual-parity D):
- * - `virtual:true` pada node hasil ekspansi instance (alamat komposit), root instance diberi
+ * Build the resolved page tree with a depth-first node budget (spec-perceptual-parity D):
+ * - `virtual:true` on nodes from instance expansion (composite address), instance roots get
  *   `instance:{componentId, componentName?, variant?, propCount?}`;
- * - traversal depth-first berhenti saat `maxNodes` tercapai (`truncatedReasons` menyebut penyebabnya);
- * - `format:'outline'` memakai baris teks indentasi dua spasi sebagai tampilan utama (`outline`), sementara
- *   `children` tetap ada sebagai ringkasan root board (tanpa anak bersarang — childCount saja).
- * Murni: dipakai route `/pages/tree` dan transport file.
+ * - depth-first traversal stops when `maxNodes` is reached (`truncatedReasons` names the cause);
+ * - `format:'outline'` uses two-space indented text lines as the main view (`outline`), while
+ *   `children` remains as a summary of the board roots (no nested children — childCount only).
+ * Pure: used by route `/pages/tree` and the file transport.
  */
 export function buildPageTree(opts: {
   stored: LakarDocument;
@@ -167,7 +167,7 @@ export function buildPageTree(opts: {
   const lines: string[] = [];
   let returned = 0;
 
-  /** Marker instance/virtual aditif untuk satu node ter-resolve. */
+  /** Additive instance/virtual marker for one resolved node. */
   const markers = (n: AnyNode): Record<string, unknown> => {
     const out: Record<string, unknown> = {};
     if (isVirtualAddress(n.id)) out.virtual = true;
@@ -184,7 +184,7 @@ export function buildPageTree(opts: {
     return out;
   };
 
-  /** Baris outline satu node: `Nama [type] extras · N nodes · virtual · id` (indentasi dua spasi per level). */
+  /** One node outline line: `Name [type] extras · N nodes · virtual · id` (two-space indent per level). */
   const lineFor = (n: AnyNode, level: number, descendants: number): string => {
     const rec = n as unknown as Record<string, unknown>;
     const inst = instances.get(lastSegment(n.id));
@@ -206,7 +206,7 @@ export function buildPageTree(opts: {
     return `${'  '.repeat(level)}${cut(n.name, OUTLINE_TEXT_MAX)} [${typePart}]${extras.length ? ` ${extras.join(' ')}` : ''} · ${meta.join(' · ')}`;
   };
 
-  /** Emisi depth-first: satu node per budget; anak berhenti saat budget habis (truncatedReasons maxNodes). */
+  /** Depth-first emission: one node per budget; children stop when the budget runs out (truncatedReasons maxNodes). */
   const emit = (n: AnyNode, depthLeft: number, level: number): Record<string, unknown> | undefined => {
     if (budget.left <= 0) {
       reasons.add('maxNodes');
@@ -258,7 +258,7 @@ export function buildPageTree(opts: {
   };
   if (format === 'outline') {
     result.outline = lines.join('\n');
-    // Ringkasan root minimal: board tetap terlihat sebagai daftar, detailnya milik baris outline.
+    // Minimal root summary: boards stay visible as a list, their detail lives in the outline lines.
     result.children = page.children.map((b) => {
       const rec = b as unknown as Record<string, unknown>;
       const out: Record<string, unknown> = { id: b.id, type: b.type, name: b.name };
@@ -273,21 +273,21 @@ export function buildPageTree(opts: {
 }
 
 export function registerAgentPageRoutes(app: FastifyInstance, { docs, store, docLocks, activeDoc, rooms }: AgentPageRoutesOptions): void {
-  /** Dokumen aktif: salinan memori lokal atau replika room (slug `room-*` tidak ada di `docs`). */
+  /** Active document: local memory copy or room replica (`room-*` slugs are not in `docs`). */
   const docAt = (slug: string): LakarDocument | undefined => docs.get(slug) ?? rooms?.doc(slug);
-  // Daftar halaman + halaman aktif sesi. Tanpa argumen.
+  // Page list + the session's active page. No arguments.
   app.post('/pages', async (req, reply) => {
     const { session, slug } = activeDoc(req.headers[SESSION_HEADER]);
-    parse(z.object({}).strict(), req.body, 'kirim {} (tanpa argumen)');
+    parse(z.object({}).strict(), req.body, 'send {} (no arguments)');
     const doc = docAt(slug)!;
     const i = activePageIndex(session, doc);
     return ok(reply, { docId: doc.id, rev: doc.rev, pages: doc.pages.map(pageSummary), active: pageSummary(doc.pages[i]!, i) });
   });
 
-  // Pindah halaman aktif sesi: {page} = nama atau id. State sesi — tanpa rev/riwayat.
+  // Switch the session's active page: {page} = name or id. Session state — no rev/history.
   app.post('/pages/switch', async (req, reply) => {
     const { session, slug } = activeDoc(req.headers[SESSION_HEADER]);
-    const body = parse(SwitchBody, req.body, 'kirim {page} (nama atau id halaman dari list_pages)');
+    const body = parse(SwitchBody, req.body, 'send {page} (page name or id from list_pages)');
     const doc = docAt(slug)!;
     const { page, index } = resolvePageRef(doc, body.page.trim(), slug);
     const previousId = doc.pages[activePageIndex(session, doc)]!.id;
@@ -295,13 +295,13 @@ export function registerAgentPageRoutes(app: FastifyInstance, { docs, store, doc
     return ok(reply, { docId: doc.id, rev: doc.rev, page: pageSummary(page, index), previous: { id: previousId } });
   });
 
-  // Buat halaman di akhir dan jadikan aktif sesi. Riwayat atas nama sesi agen (bukan lakar-viewer).
+  // Create a page at the end and make it the session's active one. History under the agent session (not lakar-viewer).
   app.post('/pages/create', async (req, reply) => {
     const { session, slug } = activeDoc(req.headers[SESSION_HEADER]);
-    const body = parse(CreateBody, req.body, 'kirim {name?} (1–100 karakter; kosongkan untuk "Page N")');
-    // Slug room: halaman baru menjadi op insertPage lewat klien room (riwayat di sisi sequencer).
-    // ID dan "Page N" di-mint di dalam `commit(build)` pada replika terkini — retry pasca-resync
-    // me-mint ulang supaya tidak menabrak halaman yang dibuat peer selama jeda.
+    const body = parse(CreateBody, req.body, 'send {name?} (1–100 characters; omit for "Page N")');
+    // Room slug: the new page becomes an insertPage op through the room client (history on the sequencer side).
+    // ID and "Page N" are minted inside `commit(build)` on the latest replica — a retry after resync
+    // mints again so it does not collide with a page a peer created meanwhile.
     const room = rooms?.get(slug);
     if (room) {
       let pageId = '';
@@ -317,7 +317,7 @@ export function registerAgentPageRoutes(app: FastifyInstance, { docs, store, doc
     }
     const data = await docLocks.run(slug, async () => {
       const doc = docAt(slug);
-      if (!doc) throw new LakarError('NO_ACTIVE_DOC', 'sesi ini belum punya dokumen aktif', { hint: NO_ACTIVE_DOC_HINT });
+      if (!doc) throw new LakarError('NO_ACTIVE_DOC', 'this session has no active document yet', { hint: NO_ACTIVE_DOC_HINT });
       const name = body.name ?? defaultPageName(doc.pages);
       const next = structuredClone(doc);
       const pageId = IdAllocator.forDocument(next).next();
@@ -333,8 +333,8 @@ export function registerAgentPageRoutes(app: FastifyInstance, { docs, store, doc
     return ok(reply, data);
   });
 
-  // Outline pohon halaman: {page?} (nama/id, default halaman aktif sesi), {depth?} 0..6 (default 2),
-  // {format?} json/outline, {maxNodes?} 1–5000 (default 1000). Input lama tetap valid; field baru aditif.
+  // Page tree outline: {page?} (name/id, default the session's active page), {depth?} 0..6 (default 2),
+  // {format?} json/outline, {maxNodes?} 1–5000 (default 1000). Old input stays valid; new fields are additive.
   app.post('/pages/tree', async (req, reply) => {
     const { session, slug } = activeDoc(req.headers[SESSION_HEADER]);
     const body = parse(TreeBody, req.body, TREE_BODY_HINT);
@@ -352,7 +352,7 @@ export function registerAgentPageRoutes(app: FastifyInstance, { docs, store, doc
       children: tree.children,
       stats: tree.stats,
       ...(tree.outline !== undefined ? { outline: tree.outline } : {}),
-      // `truncated` lama tetap boolean + `depth` root; `truncatedReasons` baru menjelaskan penyebab (depth/maxNodes).
+      // Old `truncated` stays boolean + root `depth`; the new `truncatedReasons` explains the cause (depth/maxNodes).
       ...(tree.truncated ? { truncated: true, depth, truncatedReasons: tree.truncatedReasons } : {}),
     });
   });
