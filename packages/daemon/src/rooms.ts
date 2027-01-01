@@ -1,11 +1,11 @@
-// Jembatan room `@lakar/sync` di dalam lakard (spec-collab-cloud story 5): `RoomRegistry` memegang
-// `RoomClient` per room yang digabung dan memetakannya sebagai slug `room-<token6>` sehingga seluruh
-// route viewer/agent berjalan pada replika lokal — baca dari replika, tulis sebagai ops ke sequencer
-// room. Dokumen room hanya hidup di memori (tidak pernah masuk DocStore); keluar (`leave`) menutup
-// koneksi dan membuang entri.
+// `@lakar/sync` room bridge inside lakard (spec-collab-cloud story 5): `RoomRegistry` holds a
+// `RoomClient` per joined room and maps it to slug `room-<token6>` so every
+// viewer/agent route runs on the local replica — read from the replica, write as ops to the room
+// sequencer. Room documents live only in memory (never enter DocStore); `leave` closes the
+// connection and drops the entry.
 //
-// Peristiwa klien diteruskan ke `ActivityBus` (event `change` untuk rev baru, `peers`/`presence`
-// untuk chip dan kursor peer di viewer) — stream `/viewer/events` yang sama, tanpa EventSource baru.
+// Client events are forwarded to `ActivityBus` (`change` event for a new rev, `peers`/`presence`
+// for peer chips and cursors in the viewer) — the same `/viewer/events` stream, no new EventSource.
 import type { FastifyReply } from 'fastify';
 import { chmod, mkdir, open, readFile, rename, rm } from 'node:fs/promises';
 import { dirname } from 'node:path';
@@ -17,34 +17,34 @@ import type { ActivityBus } from './events.js';
 import type { RoomAssets, Unshared } from './room-assets.js';
 import { normalizeRoomServer, RoomClient, type RoomClientOptions, type RoomPeer } from './room-client.js';
 
-/** Prefiks slug dokumen room — pembeda dispatch dari dokumen lokal di seluruh route. */
+/** Slug prefix of room documents — the dispatch discriminator from local documents across all routes. */
 export const ROOM_SLUG_PREFIX = 'room-';
 
-/** Tim pemilik file room (spec-teams): aksesnya dari keanggotaan akun `userId`, bukan dari tokennya. */
-export type RoomTeam = { id: string; name: string; /** Akun yang membuka file ini di perangkat ini. */ userId: string };
+/** Owning team of a room file (spec-teams): access comes from the membership of account `userId`, not from its token. */
+export type RoomTeam = { id: string; name: string; /** Account that opened this file on this device. */ userId: string };
 
-/** Entri room yang terdaftar. */
+/** Registered room entry. */
 export type RoomEntry = {
   slug: string;
   server: string;
   client: RoomClient;
-  /** Transport level-dokumen (`DocTransport` di atas replika) — route agent didelegasikan ke sini. */
+  /** Document-level transport (`DocTransport` over the replica) — agent routes are delegated here. */
   transport: DocTransport;
   joinedAt: string;
-  /** Perubahan replika terakhir (diperbarui hook onDoc) — `updatedAt` di daftar dokumen. */
+  /** Last replica change (updated by the onDoc hook) — `updatedAt` in the document list. */
   updatedAt: string;
-  /** Judul room yang diketahui saat create di daemon ini (protokol WS belum membawa title untuk joiner lain). */
+  /** Room title known at create time on this daemon (the WS protocol does not yet carry a title to other joiners). */
   title?: string;
   /**
-   * Token view room ini bila daemon mengetahuinya (pemilik: dari create/meta). Membuka link "can view" milik
-   * sendiri lalu menggabungkannya mengembalikan entri ini, bukan file room kedua.
+   * View token of this room if the daemon knows it (owner: from create/meta). Opening your own
+   * "can view" link and joining it returns this entry, not a second room file.
    */
   viewToken?: string;
-  /** File tim: sambungan membawa session akun, dan entri dilepas begitu akses dicabut atau akun keluar. */
+  /** Team file: the connection carries the account session, and the entry is released once access is revoked or the account signs out. */
   team?: RoomTeam;
 };
 
-/** Ringkasan satu room untuk `GET /viewer/docs` dan `/viewer/documents` (field `remote`/`server`/`peers` additive). */
+/** Summary of one room for `GET /viewer/docs` and `/viewer/documents` (fields `remote`/`server`/`peers` additive). */
 export type RoomSummary = {
   slug: string;
   name: string;
@@ -60,49 +60,49 @@ export type RoomSummary = {
 export type RoomJoinResult = { slug: string; server: string; name: string; rev: number; peers: number; connected: boolean };
 
 export type RoomRegistryOptions = {
-  /** Bus aktivitas untuk event `change`/`peers`/`presence` (opsional; tes tanpa UI boleh kosong). */
+  /** Activity bus for `change`/`peers`/`presence` events (optional; tests without UI may omit it). */
   activity?: ActivityBus;
-  /** Opsi diteruskan ke `DocTransport` (katalog ikon daemon). */
+  /** Options passed on to `DocTransport` (daemon icon catalog). */
   transport?: DocTransportOptions;
-  /** Nama peer kita di room (default 'Lakar'). */
+  /** Our peer name in the room (default 'Lakar'). */
   name?: string;
-  /** Nama peer dinamis (mis. akun cloud yang sign-in); dipakai bila join tidak membawa `name`, sebelum `name`. */
+  /** Dynamic peer name (e.g. the signed-in cloud account); used when join carries no `name`, before `name`. */
   peerName?: () => Promise<string | undefined>;
-  /** Jenis peer yang dilaporkan (default 'human'). */
+  /** Reported peer kind (default 'human'). */
   kind?: 'human' | 'agent';
-  /** Nama klien sesi `DocTransport` (default 'lakar-viewer'). */
+  /** `DocTransport` session client name (default 'lakar-viewer'). */
   client?: string;
-  /** Opsi `RoomClient` tambahan (hook tes reconnect/sendDelay). */
+  /** Extra `RoomClient` options (reconnect/sendDelay test hooks). */
   clientOptions?: RoomClientOptions;
-  /** Diff board tersentuh antar replika (default: `touchedBoards` + resolveDocument; tes bisa melewati). */
+  /** Touched boards diff between replicas (default: `touchedBoards` + resolveDocument; tests may skip it). */
   touched?: (prev: LakarDocument, next: LakarDocument) => string[];
   /**
-   * Slug terklaim di luar registry (dokumen lokal di memori/disk/arsip). Dipakai `#freeSlug` dua arah:
-   * join tidak boleh menempelkan slug `room-*` di atas file lokal yang sudah ada.
+   * Slug claimed outside the registry (local document in memory/disk/archive). Used by `#freeSlug` in both directions:
+   * join must not attach a `room-*` slug on top of an existing local file.
    */
   claimed?: (slug: string) => boolean | Promise<boolean>;
-  /** Dipanggil sesudah `leave` berhasil (pemilik registry melepas pin sesi/fokus/seleksi). */
+  /** Called after a successful `leave` (the registry owner releases session pins/focus/selection). */
   onLeave?: (slug: string) => void;
   /**
-   * Sidecar keanggotaan room (`<dataDir>/rooms.json`, mode 0600 — isinya capability token). Join sukses
-   * menambah entri, `leave` membuangnya, dan `restore()` menggabung ulang semuanya saat daemon mulai —
-   * tanpa ini file yang sudah dipindah ke room hilang dari daftar setiap kali aplikasi ditutup.
+   * Room membership sidecar (`<dataDir>/rooms.json`, mode 0600 — it holds capability tokens). A successful join
+   * adds an entry, `leave` removes it, and `restore()` rejoins all of them when the daemon starts —
+   * without it, a file moved into a room would disappear from the list every time the app closes.
    */
   stateFile?: string;
   /**
-   * Header `Authorization` untuk room tim di `server` (ws/wss ternormalisasi). Wajib undefined untuk server selain
-   * sync server yang dikonfigurasi: session akun tidak boleh sampai ke server dari link orang lain.
+   * `Authorization` header for team rooms on `server` (normalized ws/wss). Must be undefined for any server other than the
+   * configured sync server: the account session must not reach a server from someone else's link.
    */
   teamAuthorization?: (server: string) => Promise<string | undefined>;
-  /** Id akun yang sedang sign-in; room tim milik akun lain tidak digabung ulang saat start. */
+  /** Id of the signed-in account; team rooms of another account are not rejoined at start. */
   accountId?: () => Promise<string | undefined>;
-  /** Penyamaan gambar file bersama (spec-room-assets); tanpa ini gambar tetap di perangkat masing-masing. */
+  /** Sync of shared file images (spec-room-assets); without it images stay on each device. */
   assets?: Pick<RoomAssets, 'docChanged' | 'peersChanged' | 'beforeSend' | 'unshared' | 'close'>;
-  /** Log peringatan (default console.warn). */
+  /** Warning log (default console.warn). */
   log?: (message: string) => void;
 };
 
-/** Satu room yang diingat lintas restart daemon. */
+/** One room remembered across daemon restarts. */
 type SavedRoom = { server: string; token: string; title?: string; viewToken?: string; team?: RoomTeam };
 
 const isRoomTeam = (v: unknown): v is RoomTeam => {
@@ -115,7 +115,7 @@ const isSavedRoom = (v: unknown): v is SavedRoom => {
   return typeof r === 'object' && r !== null && typeof r.server === 'string' && typeof r.token === 'string' && (r.title === undefined || typeof r.title === 'string') && (r.viewToken === undefined || typeof r.viewToken === 'string') && (r.team === undefined || isRoomTeam(r.team));
 };
 
-/** Baca sidecar room; file hilang/rusak → kosong (tidak pernah menggagalkan start daemon). */
+/** Read the room sidecar; missing/broken file → empty (never fails daemon start). */
 async function readSavedRooms(file: string): Promise<SavedRoom[]> {
   try {
     const v = JSON.parse(await readFile(file, 'utf8')) as { rooms?: unknown };
@@ -125,7 +125,7 @@ async function readSavedRooms(file: string): Promise<SavedRoom[]> {
   }
 }
 
-/** Tulis sidecar atomik mode 0600 (tmp → fsync → rename). */
+/** Write the sidecar atomically with mode 0600 (tmp → fsync → rename). */
 async function writeSavedRooms(file: string, rooms: readonly SavedRoom[]): Promise<void> {
   await mkdir(dirname(file), { recursive: true });
   const tmp = `${file}.${process.pid}.tmp`;
@@ -145,13 +145,13 @@ async function writeSavedRooms(file: string, rooms: readonly SavedRoom[]): Promi
   }
 }
 
-/** Kode error join yang berarti room tidak akan pernah bisa digabung lagi (token dicabut/room diarsip). */
+/** Join error codes meaning the room can never be joined again (token revoked/room archived). */
 const GONE_CODES = new Set(['FORBIDDEN', 'NOT_FOUND', 'SCHEMA_INVALID']);
 
-/** Waktu tunggu welcome pertama saat join (server tidak merespons → EXEC_ERROR, bukan hang). */
+/** Wait for the first welcome at join (unresponsive server → EXEC_ERROR, not a hang). */
 export const ROOM_JOIN_TIMEOUT_MS = 15_000;
 
-/** 6 karakter pertama token → potongan slug aman (huruf kecil/angka/tanda hubung). */
+/** First 6 characters of a token → safe slug piece (lowercase letters/digits/hyphens). */
 const tokenSlug = (token: string): string => {
   const s = token
     .slice(0, 6)
@@ -162,28 +162,28 @@ const tokenSlug = (token: string): string => {
 };
 
 /**
- * Peta slug `room-*` → room aktif. `doc(slug)` mengembalikan replika terkini (dipakai `docOf` di
- * route baca); `get(slug)` untuk delegasi tulis lewat `transport`/`commitOps`.
+ * Map of `room-*` slug → active room. `doc(slug)` returns the latest replica (used by `docOf` in
+ * read routes); `get(slug)` for write delegation through `transport`/`commitOps`.
  */
 export class RoomRegistry {
   readonly #opts: RoomRegistryOptions;
   readonly #rooms = new Map<string, RoomEntry>();
-  /** Join yang sedang berjalan per (server, token) — join konkuren room yang sama memakai hasil yang sama. */
+  /** Join in progress per (server, token) — concurrent joins of the same room use the same result. */
   readonly #joining = new Map<string, Promise<RoomJoinResult>>();
-  /** Sambungan file tim yang belum terdaftar; `leaveTeams` menandainya basi supaya tidak terdaftar sesudah akses berakhir. */
+  /** Team file connections not yet registered; `leaveTeams` marks them stale so they are not registered after access ends. */
   readonly #teamJoins = new Set<{ team: RoomTeam; stale: boolean }>();
-  /** `close()` sudah dipanggil: join yang selesai terlambat tidak boleh mendaftarkan room bocor. */
+  /** `close()` has been called: a join that finishes late must not register a leaked room. */
   #closed = false;
-  /** Room tersimpan yang gagal digabung ulang karena gangguan sementara: tetap ditulis ke sidecar. */
+  /** Saved rooms that failed to rejoin because of a temporary fault: still written to the sidecar. */
   readonly #unrestored = new Map<string, SavedRoom>();
-  /** Serialisasi tulis sidecar. */
+  /** Serialization of sidecar writes. */
   #saveChain: Promise<void> = Promise.resolve();
 
   constructor(opts: RoomRegistryOptions = {}) {
     this.#opts = opts;
   }
 
-  /** `slug` adalah slug dokumen room (prefiks) DAN benar-benar terdaftar. */
+  /** `slug` is a room document slug (prefix) AND really registered. */
   get(slug: string): RoomEntry | undefined {
     return this.#rooms.get(slug);
   }
@@ -192,28 +192,28 @@ export class RoomRegistry {
     return this.#rooms.has(slug);
   }
 
-  /** Semua room terdaftar. */
+  /** All registered rooms. */
   entries(): IterableIterator<RoomEntry> {
     return this.#rooms.values();
   }
 
-  /** Gambar di `slug` yang tidak bisa dibagikan (kuota penuh atau ditolak server). */
+  /** Images in `slug` that cannot be shared (quota full or rejected by the server). */
   unshared(slug: string): Unshared | undefined {
     const entry = this.#rooms.get(slug);
     return entry && this.#opts.assets?.unshared(entry);
   }
 
-  /** Replika terkini dokumen room (undefined = bukan room/belum ada welcome). */
+  /** Latest room document replica (undefined = not a room/no welcome yet). */
   doc(slug: string): LakarDocument | undefined {
     return this.#rooms.get(slug)?.client.replica;
   }
 
-  /** Slug terklaim: room terdaftar atau milik dokumen lokal (memori/disk/arsip lewat `claimed`). */
+  /** Slug claimed: a registered room or owned by a local document (memory/disk/archive via `claimed`). */
   async #taken(slug: string): Promise<boolean> {
     return this.#rooms.has(slug) || (await this.#opts.claimed?.(slug)) === true;
   }
 
-  /** Slug bebas `room-<token6>`; tabrakan (token lain, awalan sama, atau file lokal) → akhiran `-2`, `-3`, … */
+  /** Free slug `room-<token6>`; collisions (another token, same prefix, or a local file) → suffix `-2`, `-3`, … */
   async #freeSlug(token: string): Promise<string> {
     const base = `${ROOM_SLUG_PREFIX}${tokenSlug(token)}`;
     if (!(await this.#taken(base))) return base;
@@ -224,18 +224,18 @@ export class RoomRegistry {
   }
 
   /**
-   * Gabung room: `server` = origin http(s)/ws(s) (tanpa path), `token` = capability token room.
-   * Idempotent per (server, token) dengan server TERNORMALISASI (userinfo/garis miring dibuang): join
-   * ulang — serial maupun konkuren — mengembalikan entri/promise yang sama. Token view yang dikenal untuk
-   * room yang sudah digabung (lihat `setViewToken`) juga mengembalikan entri itu.
-   * Gagal → LakarError AD-11 (token salah → FORBIDDEN; tak terjangkau → EXEC_ERROR retryable).
+   * Join a room: `server` = http(s)/ws(s) origin (without path), `token` = room capability token.
+   * Idempotent per (server, token) with the NORMALIZED server (userinfo/slashes dropped): joining
+   * again — serially or concurrently — returns the same entry/promise. A known view token of an
+   * already joined room (see `setViewToken`) also returns that entry.
+   * Failure → AD-11 LakarError (wrong token → FORBIDDEN; unreachable → retryable EXEC_ERROR).
    */
   async join(server: string, token: string, peerName?: string, roomTitle?: string, team?: RoomTeam): Promise<RoomJoinResult> {
     let normalized: string;
     try {
       normalized = normalizeRoomServer(server);
     } catch (e) {
-      throw new LakarError('SCHEMA_INVALID', e instanceof Error ? e.message : String(e), { hint: 'server = origin ws(s):// atau http(s):// tanpa path; token = capability token room' });
+      throw new LakarError('SCHEMA_INVALID', e instanceof Error ? e.message : String(e), { hint: 'server = ws(s):// or http(s):// origin without a path; token = room capability token' });
     }
     const existing = [...this.#rooms.values()].find((r) => r.server === normalized && (r.client.token === token || r.viewToken === token));
     if (existing) return this.#result(existing);
@@ -252,7 +252,7 @@ export class RoomRegistry {
     return p;
   }
 
-  /** Join satu kali per percobaan; slug yang terklaim file lokal selama jeda welcome → coba slug berikutnya. */
+  /** One join per attempt; slug claimed by a local file during the welcome wait → try the next slug. */
   async #join(server: string, token: string, peerName?: string, roomTitle?: string, team?: RoomTeam, stale: () => boolean = () => false): Promise<RoomJoinResult> {
     const name = peerName ?? (await this.#opts.peerName?.().catch(() => undefined)) ?? this.#opts.name;
     for (let attempt = 1; ; attempt++) {
@@ -283,7 +283,7 @@ export class RoomRegistry {
             onDoc: (doc, prev) => {
               entry.updatedAt = new Date().toISOString();
               this.#opts.clientOptions?.hooks?.onDoc?.(doc, prev);
-              // Board tersentuh dari diff replika lama→baru (sama dengan ops.ts) supaya viewer hanya me-render ulang itu.
+              // Touched boards from the old→new replica diff (same as ops.ts) so the viewer re-renders only those.
               let boards: string[] | undefined;
               if (prev && this.#opts.touched) {
                 try {
@@ -307,18 +307,18 @@ export class RoomRegistry {
             onFatal: (fatal) => {
               this.#opts.clientOptions?.hooks?.onFatal?.(fatal);
               this.#opts.activity?.peers({ slug, connected: false, peers: client.peerList, ...(client.peerId !== undefined ? { self: client.peerId } : {}) });
-              // File tim yang aksesnya dicabut (dikeluarkan, tim/file dihapus, session mati) hilang dari daftar.
+              // A team file whose access was revoked (removed, team/file deleted, session dead) disappears from the list.
               if (team && fatal.code === 'FORBIDDEN' && this.#rooms.get(slug) === entry) this.leave(slug);
             },
           },
         });
       } catch (e) {
-        throw new LakarError('SCHEMA_INVALID', e instanceof Error ? e.message : String(e), { hint: 'server = origin ws(s):// atau http(s):// tanpa path; token = capability token room' });
+        throw new LakarError('SCHEMA_INVALID', e instanceof Error ? e.message : String(e), { hint: 'server = ws(s):// or http(s):// origin without a path; token = room capability token' });
       }
       entry.client = client;
       entry.transport = client.backend;
-      // Timer dibersihkan di `finally` (welcome bisa tiba lebih dulu — jangan biarkan reject yatim)
-      // dan di-unref supaya tidak menahan proses hidup.
+      // The timer is cleared in `finally` (welcome may arrive first — do not leave an orphan reject)
+      // and unref'd so it does not keep the process alive.
       let timer: NodeJS.Timeout | undefined;
       try {
         await Promise.race([
@@ -327,8 +327,8 @@ export class RoomRegistry {
             timer = setTimeout(
               () =>
                 reject(
-                  new LakarError('EXEC_ERROR', `sync server ${server} tidak merespons join (welcome tidak tiba dalam ${ROOM_JOIN_TIMEOUT_MS / 1000} detik)`, {
-                    hint: 'periksa URL server dan token room, lalu coba lagi',
+                  new LakarError('EXEC_ERROR', `sync server ${server} did not answer the join (no welcome within ${ROOM_JOIN_TIMEOUT_MS / 1000} seconds)`, {
+                    hint: 'check the server URL and room token, then try again',
                     retryable: true,
                   }),
                 ),
@@ -345,27 +345,27 @@ export class RoomRegistry {
       } finally {
         clearTimeout(timer);
       }
-      // Registry ditutup selama join berjalan (shutdown): jangan daftarkan klien yang tidak akan ditutup lagi.
+      // Registry closed while the join was running (shutdown): do not register a client that will never be closed.
       if (this.#closed) {
         client.close();
-        throw new LakarError('EXEC_ERROR', 'lakard sedang berhenti — join dibatalkan', { hint: 'mulai ulang lakard lalu coba lagi', retryable: true });
+        throw new LakarError('EXEC_ERROR', 'lakard is shutting down — join cancelled', { hint: 'restart lakard and try again', retryable: true });
       }
-      // Balapan join-vs-buat: slug yang bebas saat `#freeSlug` bisa terklaim file lokal selama `waitReady`
-      // (New file tidak memegang kunci registry) → tutup klien ini dan minta slug bebas baru.
+      // Join-vs-create race: a slug free at `#freeSlug` can be claimed by a local file during `waitReady`
+      // (New file does not hold the registry lock) → close this client and ask for a new free slug.
       if (await this.#taken(slug)) {
         client.close();
         if (attempt >= 5) {
-          throw new LakarError('CONFLICT', `slug ${slug} terus diperebutkan dokumen lokal`, { hint: 'tutup pembuatan file lokal yang berjalan lalu coba lagi', retryable: true });
+          throw new LakarError('CONFLICT', `slug ${slug} keeps being taken by local documents`, { hint: 'stop the local file creation in progress and try again', retryable: true });
         }
         continue;
       }
-      // Sign-out, ganti akun, atau keluar dari tim selama menyambung: `leaveTeams` belum melihat entri ini, jadi akun
-      // dicek ulang tepat sebelum pendaftaran (tidak ada `await` di antara cek dan `#rooms.set`).
+      // Sign-out, account switch, or leaving the team while connecting: `leaveTeams` has not seen this entry, so the account
+      // is checked again right before registration (no `await` between the check and `#rooms.set`).
       if (team && ((this.#opts.accountId && (await this.#opts.accountId().catch(() => undefined)) !== team.userId) || stale())) {
         client.close();
-        throw new LakarError('FORBIDDEN', 'akses ke file tim berakhir selama file dibuka', { hint: 'sign in dengan akun anggota tim, lalu buka lagi' });
+        throw new LakarError('FORBIDDEN', 'access to the team file ended while it was being opened', { hint: 'sign in with a team member account, then open it again' });
       }
-      // Akses dicabut di antara welcome dan pendaftaran: jangan tinggalkan entri yang tidak bisa dipakai.
+      // Access revoked between welcome and registration: do not leave an unusable entry behind.
       if (team && client.fatal) {
         client.close();
         throw new LakarError(client.fatal.code, client.fatal.message, { hint: client.fatal.hint });
@@ -391,8 +391,8 @@ export class RoomRegistry {
   }
 
   /**
-   * Catat token view room `slug` (pemilik mengetahuinya dari create/meta) supaya link view milik sendiri
-   * dikenali sebagai room yang sama, juga sesudah restart (disimpan di sidecar). No-op bila tidak berubah.
+   * Record the view token of room `slug` (the owner knows it from create/meta) so your own view link
+   * is recognised as the same room, also after a restart (kept in the sidecar). No-op when unchanged.
    */
   setViewToken(slug: string, viewToken: string): void {
     const entry = this.#rooms.get(slug);
@@ -401,12 +401,12 @@ export class RoomRegistry {
     void this.#persist();
   }
 
-  /** File tim yang sedang terbuka, per token room (= id file di API tim). */
+  /** Open team files, per room token (= file id in the team API). */
   teamFile(teamId: string, token: string): RoomEntry | undefined {
     return [...this.#rooms.values()].find((r) => r.team?.id === teamId && r.client.token === token);
   }
 
-  /** Samakan judul file dan nama tim dengan server (di-rename anggota lain). `true` bila ada yang berubah. */
+  /** Bring the file title and team name in line with the server (renamed by another member). `true` if anything changed. */
   setTeamFile(slug: string, title: string, teamName: string): boolean {
     const entry = this.#rooms.get(slug);
     if (!entry?.team || (entry.title === title && entry.team.name === teamName)) return false;
@@ -416,7 +416,7 @@ export class RoomRegistry {
     return true;
   }
 
-  /** Lepas file tim yang memenuhi `match` (keluar dari tim, sign-out, ganti akun). */
+  /** Release team files matching `match` (left the team, sign-out, account switch). */
   leaveTeams(match: (team: RoomTeam) => boolean): void {
     for (const j of this.#teamJoins) if (match(j.team)) j.stale = true;
     for (const entry of [...this.#rooms.values()]) if (entry.team && match(entry.team)) this.leave(entry.slug);
@@ -425,11 +425,11 @@ export class RoomRegistry {
     if (dropped) void this.#persist();
   }
 
-  /** Keluar room: tutup koneksi + buang entri (replika ikut dibuang — dokumen room tidak pernah ditulis ke DocStore). */
+  /** Leave a room: close the connection + drop the entry (the replica goes too — room documents are never written to DocStore). */
   leave(slug: string): { slug: string; server: string } {
     const entry = this.#rooms.get(slug);
     if (!entry) {
-      throw new LakarError('NOT_FOUND', `room ${slug} tidak sedang digabung`, { hint: 'lihat daftar di GET /viewer/docs (entri remote) atau gabung lewat POST /viewer/rooms/join' });
+      throw new LakarError('NOT_FOUND', `room ${slug} is not joined`, { hint: 'see the list in GET /viewer/docs (remote entries) or join with POST /viewer/rooms/join' });
     }
     this.#rooms.delete(slug);
     entry.client.close();
@@ -440,8 +440,8 @@ export class RoomRegistry {
   }
 
   /**
-   * Tulis keanggotaan room terkini ke sidecar (best-effort, dicatat bila gagal). Tidak berjalan sesudah
-   * `close()` — shutdown mengosongkan registry tetapi room tetap harus diingat untuk start berikutnya.
+   * Write the current room membership to the sidecar (best-effort, logged on failure). Does not run after
+   * `close()` — shutdown empties the registry but the rooms must still be remembered for the next start.
    */
   #persist(): Promise<void> {
     const file = this.#opts.stateFile;
@@ -452,28 +452,28 @@ export class RoomRegistry {
     ];
     this.#saveChain = this.#saveChain
       .then(() => writeSavedRooms(file, list))
-      .catch((e: unknown) => (this.#opts.log ?? console.warn)(`lakard: gagal menyimpan daftar room: ${e instanceof Error ? e.message : String(e)}`));
+      .catch((e: unknown) => (this.#opts.log ?? console.warn)(`lakard: failed to save the room list: ${e instanceof Error ? e.message : String(e)}`));
     return this.#saveChain;
   }
 
   /**
-   * Gabung ulang semua room di sidecar (start daemon). Room yang ditolak permanen (token dicabut, room
-   * diarsip) dibuang dari sidecar; gangguan sementara (server tak terjangkau) tetap diingat untuk start
-   * berikutnya. Tidak pernah melempar.
+   * Rejoin every room in the sidecar (daemon start). Rooms rejected permanently (token revoked, room
+   * archived) are removed from the sidecar; temporary faults (server unreachable) stay remembered for the next
+   * start. Never throws.
    */
   async restore(): Promise<void> {
     const file = this.#opts.stateFile;
     if (!file) return;
     const saved = await readSavedRooms(file);
     if (saved.length === 0) return;
-    // Diingat semua sebelum menyambung: room pertama yang siap menulis ulang sidecar, dan daemon yang ditutup di tengah
-    // jalan tidak boleh kehilangan room yang belum sempat tersambung.
+    // All remembered before connecting: the first room that is ready rewrites the sidecar, and a daemon closed halfway
+    // must not lose rooms that have not connected yet.
     const keyOf = (r: SavedRoom) => `${r.server} ${r.token}`;
     for (const r of saved) this.#unrestored.set(keyOf(r), r);
     const account = saved.some((r) => r.team) ? await this.#opts.accountId?.().catch(() => undefined) : undefined;
     await Promise.all(
       saved.map(async (r) => {
-        // File tim milik akun yang sudah keluar atau berganti: tidak digabung ulang (dan dibuang dari sidecar).
+        // Team files of an account that signed out or changed: not rejoined (and removed from the sidecar).
         if (r.team && r.team.userId !== account) return void this.#unrestored.delete(keyOf(r));
         try {
           const joined = await this.join(r.server, r.token, undefined, r.title, r.team);
@@ -483,19 +483,19 @@ export class RoomRegistry {
           if (this.#closed) return;
           const code = e instanceof LakarError ? e.code : undefined;
           if (code !== undefined && GONE_CODES.has(code)) return void this.#unrestored.delete(keyOf(r));
-          (this.#opts.log ?? console.warn)(`lakard: gagal menggabung ulang room ${r.title ?? ''} (${r.server}): ${e instanceof Error ? e.message : String(e)}`);
+          (this.#opts.log ?? console.warn)(`lakard: failed to rejoin room ${r.title ?? ''} (${r.server}): ${e instanceof Error ? e.message : String(e)}`);
         }
       }),
     );
     await this.#persist();
   }
 
-  /** Kirim presence klien ini ke peer room (kursor/seleksi viewer). No-op bila slug bukan room. */
+  /** Send this client's presence to room peers (viewer cursor/selection). No-op when the slug is not a room. */
   sendPresence(slug: string, presence: unknown): void {
     this.#rooms.get(slug)?.client.sendPresence(presence);
   }
 
-  /** Ringkasan semua room aktif (urutan join) untuk daftar dokumen. */
+  /** Summary of all active rooms (join order) for the document list. */
   list(): RoomSummary[] {
     const out: RoomSummary[] = [];
     for (const entry of this.#rooms.values()) {
@@ -515,8 +515,8 @@ export class RoomRegistry {
   }
 
   /**
-   * Tutup semua klien (shutdown daemon). Promise selesai sesudah tulis `rooms.json` yang masih berjalan
-   * tuntas — pemanggil yang lalu menghapus/memindah dataDir (tes, shutdown) tidak bertabrakan dengan file tmp.
+   * Close all clients (daemon shutdown). The promise resolves after any `rooms.json` write still in progress
+   * finishes — callers that then delete/move dataDir (tests, shutdown) do not collide with the tmp file.
    */
   close(): Promise<void> {
     this.#closed = true;
@@ -527,16 +527,16 @@ export class RoomRegistry {
   }
 }
 
-/** Lookup minimal yang dibutuhkan registrar route (hindari dependensi pada bentuk registry penuh). */
+/** Minimal lookup needed by the route registrar (avoids depending on the full registry shape). */
 export type RoomLookup = {
   get(slug: string): RoomEntry | undefined;
   doc(slug: string): LakarDocument | undefined;
 };
 
 /**
- * Delegasi route agent ke `DocTransport` room lalu petakan `ApiResult` ke respons HTTP.
- * `agent` (header x-lakar-agent) dipasang ke transport room per panggilan — sesi room dipakai
- * bersama, jadi label hanya informatif (komentar/riwayat atas nama agen terakhir pemanggil).
+ * Delegate agent routes to the room `DocTransport`, then map the `ApiResult` to an HTTP response.
+ * `agent` (header x-lakar-agent) is set on the room transport per call — the room session is
+ * shared, so the label is only informative (comments/history under the last calling agent).
  */
 export async function roomCall(room: RoomEntry, path: string, body: unknown, reply: FastifyReply, agent?: string): Promise<unknown> {
   if (agent !== undefined) room.transport.setAgent(() => agent);
@@ -546,12 +546,12 @@ export async function roomCall(room: RoomEntry, path: string, body: unknown, rep
 }
 
 // ---------------------------------------------------------------------------
-// Route `/viewer/rooms/*` (guard Origin /viewer/* di server.ts berlaku otomatis untuk non-GET)
+// `/viewer/rooms/*` routes (the server.ts /viewer/* Origin guard applies automatically to non-GET)
 // ---------------------------------------------------------------------------
 
-// `title` (aditif): nama file dari link undangan (`/r/<nama>`) — protokol WS belum membawa judul room untuk joiner.
+// `title` (additive): file name from the invite link (`/r/<name>`) — the WS protocol does not yet carry the room title to joiners.
 const JoinBody = z.object({ server: z.string().min(1), token: z.string().min(1), name: z.string().max(64).optional(), title: z.string().max(200).optional() }).strict();
-const JOIN_HINT = 'kirim {server, token} (server = origin http(s)/ws(s) sync server, token = capability token room)';
+const JOIN_HINT = 'send {server, token} (server = http(s)/ws(s) origin of the sync server, token = room capability token)';
 const PresenceBody = z.object({ presence: z.unknown() }).strict();
 
 type RoomRoutesOptions = { rooms: RoomRegistry };
@@ -559,8 +559,8 @@ type RoomRoutesOptions = { rooms: RoomRegistry };
 /**
  * `POST /viewer/rooms/join {server, token, name?, title?}` → `{slug, server, name, rev, peers, connected}`.
  * `POST /viewer/rooms/:slug/leave` → `{slug, server}`.
- * `PUT /viewer/rooms/:slug/presence {presence}` → siarkan presence klien ini ke peer (kursor/seleksi).
- * `GET /viewer/rooms/:slug/peers` → daftar peer + status koneksi (polling awal; sisanya event `peers`).
+ * `PUT /viewer/rooms/:slug/presence {presence}` → broadcast this client's presence to peers (cursor/selection).
+ * `GET /viewer/rooms/:slug/peers` → peer list + connection status (initial polling; the rest via `peers` events).
  */
 export function registerRoomRoutes(app: import('fastify').FastifyInstance, { rooms }: RoomRoutesOptions): void {
   app.post('/viewer/rooms/join', async (req, reply) => {
@@ -575,7 +575,7 @@ export function registerRoomRoutes(app: import('fastify').FastifyInstance, { roo
 
   app.post('/viewer/rooms/:slug/leave', async (req, reply) => {
     const { slug } = req.params as { slug: string };
-    if (!SLUG_PATTERN.test(slug)) throw new LakarError('NOT_FOUND', `room ${slug} tidak ada`, { hint: 'pakai slug dari GET /viewer/docs' });
+    if (!SLUG_PATTERN.test(slug)) throw new LakarError('NOT_FOUND', `room ${slug} does not exist`, { hint: 'use a slug from GET /viewer/docs' });
     const r = rooms.leave(slug);
     return reply.code(200).send({ ok: true, data: r });
   });
@@ -584,9 +584,9 @@ export function registerRoomRoutes(app: import('fastify').FastifyInstance, { roo
     const { slug } = req.params as { slug: string };
     const parsed = PresenceBody.safeParse(req.body);
     if (!parsed.success) {
-      throw new LakarError('SCHEMA_INVALID', parsed.error.issues.map((i) => `${i.path.join('.') || 'body'}: ${i.message}`).join('; '), { hint: 'kirim {presence} (objek bebas: {cursor:{x,y}, selection:[…], name, kind})' });
+      throw new LakarError('SCHEMA_INVALID', parsed.error.issues.map((i) => `${i.path.join('.') || 'body'}: ${i.message}`).join('; '), { hint: 'send {presence} (free-form object: {cursor:{x,y}, selection:[…], name, kind})' });
     }
-    if (!rooms.has(slug)) throw new LakarError('NOT_FOUND', `room ${slug} tidak sedang digabung`, { hint: 'gabung lewat POST /viewer/rooms/join' });
+    if (!rooms.has(slug)) throw new LakarError('NOT_FOUND', `room ${slug} is not joined`, { hint: 'join with POST /viewer/rooms/join' });
     rooms.sendPresence(slug, parsed.data.presence);
     return reply.code(200).send({ ok: true, data: { slug } });
   });
@@ -594,7 +594,7 @@ export function registerRoomRoutes(app: import('fastify').FastifyInstance, { roo
   app.get('/viewer/rooms/:slug/peers', async (req, reply) => {
     const { slug } = req.params as { slug: string };
     const entry = rooms.get(slug);
-    if (!entry) throw new LakarError('NOT_FOUND', `room ${slug} tidak sedang digabung`, { hint: 'gabung lewat POST /viewer/rooms/join' });
+    if (!entry) throw new LakarError('NOT_FOUND', `room ${slug} is not joined`, { hint: 'join with POST /viewer/rooms/join' });
     const peers: RoomPeer[] = entry.client.peerList;
     const unshared = rooms.unshared(slug);
     return reply.code(200).send({ ok: true, data: { slug, connected: entry.client.connected, peers, self: entry.client.peerId, ...(unshared ? { unshared } : {}) } });
