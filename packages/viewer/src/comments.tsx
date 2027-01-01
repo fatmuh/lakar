@@ -1,8 +1,8 @@
-// UI komentar di viewer (epic kolaborasi-agen story 9.4, desain "Viewer — Comments" 02–05):
-// - Pin avatar bulat di canvas (warna penulis: pengguna hijau `--avatar`, agen warna harness), resolved = pudar + centang.
-// - Popover thread (CommentThreadCard): pesan + Reply + Resolve/Unresolve; popover komentar baru (NewCommentCard).
-// - Panel Comments di sidebar kiri: chip Open/Resolved/All, baris thread, grup "Resolved · N" pudar, toggle pin resolved.
-// Teks UI Inggris; komentar kode Indonesia.
+// Viewer comment UI (agent-collaboration epic story 9.4, "Viewer — Comments" design 02–05):
+// - Round avatar pins on the canvas (author color: user green `--avatar`, agents the harness color), resolved = faded + check mark.
+// - Thread popover (CommentThreadCard): messages + Reply + Resolve/Unresolve; new comment popover (NewCommentCard).
+// - Comments panel in the left sidebar: Open/Resolved/All chips, thread rows, faded "Resolved · N" group, resolved pins toggle.
+// UI text is English.
 import { useEffect, useRef, useState } from 'react';
 import type { CommentPrototype } from '@lakar/schema';
 import type { CommentAuthor, CommentThread } from './api.js';
@@ -12,19 +12,19 @@ import { relativeTime } from './format.js';
 import { useNow } from './hooks.js';
 import { Icon } from './icons.js';
 
-/** Warna pin/avatar komentar: pengguna = hijau avatar; agen = warna pilihan harness-nya (stabil antar-sesi). */
+/** Comment pin/avatar color: user = avatar green; agent = its harness's chosen color (stable across sessions). */
 export type CommentColor = AgentColor | 'user';
 export const authorColor = (a: CommentAuthor): CommentColor => (a.kind === 'user' ? 'user' : preferredColor(a.name));
 
 /**
- * Nama tampilan penulis: pengguna = nama akun yang tersimpan di pesan (pesan lama/tanpa akun menyimpan "You");
- * agen = label harness (claude-code → Claude Code). Di room, nama inilah yang membedakan penulis antar-peer.
+ * Author display name: user = account name stored in the message (old messages/no account store "You");
+ * agent = harness label (claude-code → Claude Code). In a room this name distinguishes authors between peers.
  */
 export const authorName = (a: CommentAuthor): string => (a.kind === 'user' ? a.name : harnessLabel(a.name));
 
 const initial = (name: string) => (name.trim()[0] ?? '?').toUpperCase();
 
-/** Lingkaran avatar berisi huruf awal, warna `authorColor`. */
+/** Avatar circle with the initial letter, color `authorColor`. */
 export function CommentAvatar({ author, size = 24 }: { author: CommentAuthor; size?: number }) {
   return (
     <span className={`comment-avatar ${authorColor(author)}`} style={{ width: size, height: size, fontSize: Math.round(size * 0.44) }}>
@@ -33,25 +33,25 @@ export function CommentAvatar({ author, size = 24 }: { author: CommentAuthor; si
   );
 }
 
-/** Label lokasi thread untuk chip/baris meta: nama layer pin (dari `nameOf`/daemon), elemen atau nama prototype, nama halaman, atau "Free point". */
+/** Thread location label for chip/meta line: pinned layer name (from `nameOf`/daemon), element or prototype name, page name, or "Free point". */
 export function threadLocation(t: CommentThread, nameOf: (id: string) => string | undefined, pageNameOf?: (id: string) => string | undefined): string {
   if (t.nodeId !== undefined) return nameOf(t.nodeId) ?? t.nodeName ?? 'Node';
   if (t.prototype) return t.prototype.label ?? nameOf(t.prototype.id) ?? 'Prototype';
   return pageNameOf?.(t.pageId) ?? t.pageName ?? 'Free point';
 }
 
-/** Waktu pesan terakhir thread (untuk urutan terbaru-dulu di panel). */
+/** Time of the thread's last message (for newest-first ordering in the panel). */
 const lastAt = (t: CommentThread) => t.messages[t.messages.length - 1]!.at;
 
-/** Posisi halaman pin thread: pin di layer = kiri-atas box node kini; titik bebas/node hilang = (x, y) tersimpan. */
+/** Page position of a thread pin: on a layer = top left of the node's current box; free point/missing node = stored (x, y). */
 export const pinPoint = (t: CommentThread, nodeBox: (id: string) => { x: number; y: number } | undefined): { x: number; y: number } => {
   const box = t.nodeId !== undefined ? nodeBox(t.nodeId) : undefined;
   return box ? { x: box.x, y: box.y } : { x: t.x, y: t.y };
 };
 
 /**
- * Prompt fix (mailbox, spec-comment-to-fix): teks yang di-append daemon sebagai pesan pengguna saat minta fix,
- * disalin apa adanya oleh tombol Copy prompt — bentuknya harus tetap sama dengan `fixPrompt` di
+ * Fix prompt (mailbox, spec-comment-to-fix): the text the daemon appends as a user message when a fix is requested,
+ * copied as is by the Copy prompt button — its form must stay the same as `fixPrompt` in
  * `packages/daemon/src/comments.ts`.
  */
 export const fixPromptText = (slug: string, t: CommentThread, agent?: string, appUrl?: string): string =>
@@ -75,40 +75,40 @@ export const fixPromptText = (slug: string, t: CommentThread, agent?: string, ap
   ].join('\n');
 
 /**
- * Layer komentar di Canvas (prop `comments`): thread halaman ini, popover terbuka/draft baru, dan callback
- * tulisnya. `undefined` = layer disembunyikan (pratinjau versi / tanpa dokumen).
+ * Canvas comment layer (`comments` prop): threads of this page, the open popover/new draft, and write
+ * callbacks. `undefined` = layer hidden (version preview / no document).
  */
 export type CanvasComments = {
   threads: readonly CommentThread[];
-  /** Pin resolved ikut tampil (toggle panel, disimpan pemanggil). */
+  /** Resolved pins show too (panel toggle, stored by the caller). */
   showResolved: boolean;
-  /** Thread yang popover-nya terbuka. */
+  /** Thread whose popover is open. */
   openId?: string | undefined;
-  /** Draft komentar baru (koordinat halaman; `nodeId` = layer pin). */
+  /** New comment draft (page coordinates; `nodeId` = pinned layer). */
   draft?: { x: number; y: number; nodeId?: string | undefined; prototype?: CommentPrototype | undefined } | undefined;
-  /** Request tulis sedang berjalan (input popover nonaktif). */
+  /** A write request is in progress (popover input disabled). */
   busy?: boolean | undefined;
-  /** Buka popover thread `id` (undefined = tutup). */
+  /** Open the popover of thread `id` (undefined = close). */
   onOpen: (id: string | undefined) => void;
   onReply: (threadId: string, text: string) => Promise<unknown> | void;
   onResolve: (threadId: string, resolved: boolean) => Promise<unknown> | void;
-  /** Hapus thread permanen. */
+  /** Delete a thread permanently. */
   onDelete: (threadId: string) => Promise<unknown> | void;
-  /** Minta fix pada thread (mailbox, spec-comment-to-fix); `agent` = harness yang dituju bila dipilih di menu. */
+  /** Request a fix on a thread (mailbox, spec-comment-to-fix); `agent` = target harness when chosen in the menu. */
   onRequestFix: (threadId: string, agent?: string) => Promise<unknown> | void;
-  /** Batalkan permintaan fix yang masih open. */
+  /** Cancel a still open fix request. */
   onCancelFix: (threadId: string) => Promise<unknown> | void;
-  /** Salin prompt fix thread ke clipboard (tanpa mengubah thread). */
+  /** Copy a thread's fix prompt to the clipboard (without changing the thread). */
   onCopyPrompt: (thread: CommentThread) => void;
-  /** Nama harness agen Live pada dokumen ini (opsi menu "Choose agent"; kosong/tiada = hanya "Any agent"). */
+  /** Names of Live agent harnesses on this document ("Choose agent" menu options; empty/absent = only "Any agent"). */
   fixAgents?: readonly string[] | undefined;
   onDraftSubmit: (text: string) => Promise<unknown> | void;
   onDraftCancel: () => void;
 };
 
 /**
- * Pin komentar di canvas (desain 02): lingkaran avatar di titik halaman; `selected` = cincin aksen + popover terbuka;
- * thread resolved tampil pudar dengan centang ("Dimmed pins with a check"). `x`,`y` = koordinat layar (sudah × kamera).
+ * Comment pin on the canvas (design 02): avatar circle at the page point; `selected` = accent ring + open popover;
+ * resolved threads show faded with a check mark ("Dimmed pins with a check"). `x`,`y` = screen coordinates (camera already applied).
  */
 export function CommentPin({ thread, x, y, selected, onClick }: { thread: CommentThread; x: number; y: number; selected: boolean; onClick: () => void }) {
   const resolved = thread.status === 'resolved';
@@ -130,7 +130,7 @@ export function CommentPin({ thread, x, y, selected, onClick }: { thread: Commen
   );
 }
 
-/** Satu gelembung pesan di popover thread. */
+/** One message bubble in the thread popover. */
 function CommentMessageRow({ author, text, at, now }: { author: CommentAuthor; text: string; at: string; now: number }) {
   return (
     <div className="comment-msg">
@@ -147,7 +147,7 @@ function CommentMessageRow({ author, text, at, now }: { author: CommentAuthor; t
   );
 }
 
-/** Baris input + tombol kirim (panah) untuk komentar baru dan balasan. */
+/** Input row + send button (arrow) for new comments and replies. */
 function CommentInput({ placeholder, autoFocus = false, busy, onSubmit }: { placeholder: string; autoFocus?: boolean; busy: boolean; onSubmit: (text: string) => Promise<unknown> | void }) {
   const [text, setText] = useState('');
   const ref = useRef<HTMLInputElement>(null);
@@ -158,7 +158,7 @@ function CommentInput({ placeholder, autoFocus = false, busy, onSubmit }: { plac
     const t = text.trim();
     if (!t || busy) return;
     const res = onSubmit(t);
-    // Teks baru dibersihkan saat tulis sukses — gagal (offline/error) → teks tetap untuk dikirim ulang.
+    // Text is only cleared when the write succeeds — failure (offline/error) → the text stays to be resent.
     if (res && typeof (res as Promise<unknown>).then === 'function') (res as Promise<unknown>).then(() => setText(''), () => {});
     else setText('');
   };
@@ -179,8 +179,8 @@ function CommentInput({ placeholder, autoFocus = false, busy, onSubmit }: { plac
 }
 
 /**
- * Popover thread terbuka di canvas (desain 03/04): judul + chip lokasi, tombol Resolve/Unresolve, daftar pesan,
- * input Reply, dan catatan bahwa agen ikut membaca thread.
+ * Open thread popover on the canvas (design 03/04): title + location chip, Resolve/Unresolve button, message list,
+ * Reply input, and a note that agents read the thread too.
  */
 export function CommentThreadCard({
   thread,
@@ -205,16 +205,16 @@ export function CommentThreadCard({
   y: number;
   /** Menulis (request berjalan): input dinonaktifkan. */
   busy: boolean;
-  /** Nama harness agen Live pada dokumen ini (menu "Choose agent"). */
+  /** Names of Live agent harnesses on this document ("Choose agent" menu). */
   fixAgents?: readonly string[] | undefined;
   onReply: (text: string) => Promise<unknown> | void;
   onResolve: (resolved: boolean) => void;
   onDelete: () => void;
-  /** Minta fix; `agent` = harness yang dituju bila dipilih di menu split. */
+  /** Request a fix; `agent` = target harness when chosen in the split menu. */
   onRequestFix: (agent?: string) => Promise<unknown> | void;
-  /** Batalkan permintaan fix yang masih open (tombol Stop). */
+  /** Cancel a still open fix request (Stop button). */
   onCancelFix: () => Promise<unknown> | void;
-  /** Salin prompt fix thread ke clipboard. */
+  /** Copy the thread fix prompt to the clipboard. */
   onCopyPrompt: () => void;
   onClose: () => void;
 }) {
@@ -246,8 +246,8 @@ export function CommentThreadCard({
         ))}
       </div>
       <CommentInput placeholder="Reply…" busy={busy} onSubmit={onReply} />
-      {/* Mailbox "Ask agent to fix" (spec-comment-to-fix): open = status + Stop; done = chip penutup;
-          failed = chip + Retry; cancelled/tanpa request = aksi awal. Thread resolved tidak menawarkan fix. */}
+      {/* "Ask agent to fix" mailbox (spec-comment-to-fix): open = status + Stop; done = closing chip;
+          failed = chip + Retry; cancelled/no request = the initial action. Resolved threads do not offer fixes. */} */}
       {!resolved &&
         (fix?.status === 'open' ? (
           <div className="comment-fix-status" role="status">
@@ -324,8 +324,8 @@ export function CommentThreadCard({
 }
 
 /**
- * Popover komentar baru di titik klik tool komentar (desain 02): chip lokasi, input "Write a comment…",
- * dan petunjuk pin + mention agen.
+ * New comment popover at the comment tool click point (design 02): location chip, "Write a comment…" input,
+ * and a hint about pins + mentioning agents.
  */
 export function NewCommentCard({ location, x, y, busy, onSubmit, onClose }: { location: string; x: number; y: number; busy: boolean; onSubmit: (text: string) => Promise<unknown> | void; onClose: () => void }) {
   return (
@@ -347,11 +347,11 @@ export function NewCommentCard({ location, x, y, busy, onSubmit, onClose }: { lo
   );
 }
 
-// ---- Panel Comments (sidebar kiri, desain 05) ----
+// ---- Comments panel (left sidebar, design 05) ----
 
 type Filter = 'open' | 'resolved' | 'all';
 
-/** Baris thread di panel: avatar, nama, kutipan pesan pembuka, lokasi + jumlah pesan, waktu relatif. */
+/** Thread row in the panel: avatar, name, opening message excerpt, location + message count, relative time. */
 function CommentRow({ thread, nameOf, pageNameOf, now, dimmed, disabled, onOpen }: { thread: CommentThread; nameOf: (id: string) => string | undefined; pageNameOf: (id: string) => string | undefined; now: number; dimmed: boolean; disabled?: boolean | undefined; onOpen: () => void }) {
   const first = thread.messages[0]!;
   const resolved = thread.status === 'resolved';
@@ -376,8 +376,8 @@ function CommentRow({ thread, nameOf, pageNameOf, now, dimmed, disabled, onOpen 
 }
 
 /**
- * Panel Comments (desain 05): chip filter `Open · n` / `Resolved · n` / `All`, toggle "This page", daftar thread
- * terbaru-dulu (grup resolved pudar dan bisa dilipat), dan footer toggle "Show resolved on canvas".
+ * Comments panel (design 05): filter chips `Open · n` / `Resolved · n` / `All`, "This page" toggle, thread list
+ * newest first (resolved group faded and foldable), and a "Show resolved on canvas" footer toggle.
  */
 export function CommentsPanel({
   threads,
@@ -391,14 +391,14 @@ export function CommentsPanel({
 }: {
   threads: readonly CommentThread[];
   currentPageId: string;
-  /** Pin resolved tampil di canvas (footer switch). */
+  /** Resolved pins show on the canvas (footer switch). */
   showResolved: boolean;
   onShowResolved: (v: boolean) => void;
-  /** Buka thread di canvas (pindah halaman + fokus pin). */
+  /** Open a thread on the canvas (switch page + focus the pin). */
   onOpen: (t: CommentThread) => void;
   nameOf: (id: string) => string | undefined;
   pageNameOf: (id: string) => string | undefined;
-  /** Pratinjau versi: baris nonaktif (pin/popover disembunyikan canvas; klik tidak bisa membuka). */
+  /** Version preview: rows disabled (the canvas hides pins/popover; a click cannot open). */
   disabled?: boolean | undefined;
 }) {
   const now = useNow(30_000);

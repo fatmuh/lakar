@@ -1,9 +1,9 @@
-// Dialog Share (plan-share-link-ui, mockup KxNaI): daftar share aktif dokumen lewat proxy daemon
-// (`api.*Share`), link field + Copy, toggle izin (view selalu on), select Expires 7/30/90/Never,
-// "Update snapshot" (re-render + PUT; URL & komentar tetap), footer "Only people with the link can open it".
-// Cloud env belum diset di lakard → pesan "not configured" saja (tak ada aksi); cloud terkonfigurasi
-// tapi belum sign-in (spec-cloud-auth story D) → CTA "Sign in to create share links" (OAuth langsung
-// di sini, provider lain → Settings → Connections). Event SSE `auth` me-refresh fase itu.
+// Share dialog (plan-share-link-ui, mockup KxNaI): the document's active shares through the daemon proxy
+// (`api.*Share`), link field + Copy, permission toggles (view always on), Expires select 7/30/90/Never,
+// "Update snapshot" (re-render + PUT; URL & comments stay), footer "Only people with the link can open it".
+// Cloud env not set in lakard → only the "not configured" message (no actions); cloud configured
+// but not signed in (spec-cloud-auth story D) → "Sign in to create share links" CTA (OAuth directly
+// here, other providers → Settings → Connections). The SSE `auth` event refreshes that phase.
 import { useEffect, useRef, useState, type ReactElement } from 'react';
 import { activityHub } from './activity';
 import { api, ApiError, errorText, type AuthStatus, type ShareLink, type ShareList } from './api';
@@ -18,7 +18,7 @@ import { ShareTabs, type ShareTab } from './CollabShareDialog';
 
 type Phase = 'loading' | 'creating' | 'ready' | 'unconfigured' | 'signin';
 
-/** Umur singkat untuk baris link ("2 min ago"). */
+/** Short age for the link row ("2 min ago"). */
 function ageOf(iso: string): string {
   const s = Math.max(0, (Date.now() - new Date(iso).getTime()) / 1000);
   if (s < 60) return 'just now';
@@ -37,21 +37,21 @@ function fmtTime(iso: string): string {
   const time = d.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit', hour12: false });
   return sameDay ? `today, ${time}` : `${d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}, ${time}`;
 }
-/** Ringkas izin jadi teks "View, comment, download". */
+/** Summarise permissions as text "View, comment, download". */
 function permText(s: ShareLink): string {
   const parts = ['View'];
   if (s.permissions.comment) parts.push('comment');
   if (s.permissions.download) parts.push('download');
   return parts.join(', ');
 }
-/** Ikon izin yang tampil di baris Active links. */
+/** Permission icons shown on an Active links row. */
 function permIcons(s: ShareLink): IconName[] {
   const icons: IconName[] = ['eye'];
   if (s.permissions.comment) icons.push('messageCircle');
   if (s.permissions.download) icons.push('download');
   return icons;
 }
-/** URL tampil pendek (host + /s/token) — token penuh tetap di href/copy. */
+/** Short display URL (host + /s/token) — the full token stays in href/copy. */
 function shortUrl(url: string): string {
   return url.replace(/^https?:\/\//, '');
 }
@@ -62,7 +62,7 @@ const EXPIRE_OPTIONS = [
   { id: 'never', label: 'Never' },
 ] as const;
 type ExpireId = (typeof EXPIRE_OPTIONS)[number]['id'];
-/** Petakan ISO kedaluwarsa ke bucket select terdekat (nilai sembarang dari PATCH lain tetap terbaca). */
+/** Map the expiry ISO to the nearest select bucket (arbitrary values from another PATCH stay readable). */
 function expireBucket(expiresAt: string | null): ExpireId {
   if (expiresAt === null) return 'never';
   const days = (new Date(expiresAt).getTime() - Date.now()) / 86_400_000;
@@ -75,9 +75,9 @@ function expired(s: ShareLink): boolean {
 }
 
 /**
- * Error kredensial dari panggilan service lewat lakard: 401/UNAUTHORIZED langsung, atau EXPORT_FAILED
- * yang pesan/hint-nya jelas soal auth (proxy share memetakan 401 service → EXPORT_FAILED dengan hint
- * LAKAR_CLOUD_KEY / "sign in"). Error lain (service down, respons rusak) bukan urusan sign-in.
+ * Credential error from a service call through lakard: 401/UNAUTHORIZED directly, or EXPORT_FAILED
+ * whose message/hint are clearly about auth (the share proxy maps a service 401 → EXPORT_FAILED with a
+ * LAKAR_CLOUD_KEY / "sign in" hint). Other errors (service down, broken response) are not about sign-in.
  */
 function isAuthError(e: unknown): boolean {
   if (!(e instanceof ApiError)) return false;
@@ -93,21 +93,21 @@ function PermToggle({ on, disabled, label, onChange }: { on: boolean; disabled?:
   );
 }
 
-export function ShareDialog({ slug, onClose, onTab }: { slug: string; onClose: () => void; /** Tab atas (Collaborate / Snapshot link); tanpa ini dialog tampil seperti dulu. */ onTab?: (t: ShareTab) => void }): ReactElement {
+export function ShareDialog({ slug, onClose, onTab }: { slug: string; onClose: () => void; /** Top tabs (Collaborate / Snapshot link); without it the dialog looks as before. */ onTab?: (t: ShareTab) => void }): ReactElement {
   const tabs = onTab ? <ShareTabs tab="snapshot" onChange={onTab} /> : null;
   const docName = useDocName(slug);
-  // Workspace cloud (AD-C3): sign-in lewat web app, jadi fase `signin` tanpa CTA sign-in (route auth → 501).
+  // Cloud workspace (AD-C3): sign-in through the web app, so the `signin` phase has no sign-in CTA (auth route → 501).
   const cloud = useCloudWorkspace();
   const [phase, setPhase] = useState<Phase>('loading');
   const [list, setList] = useState<ShareList>({ configured: false, shares: [] });
-  const [auth, setAuth] = useState<AuthStatus | undefined>(undefined); // undefined = route tak ada/daemon lama
+  const [auth, setAuth] = useState<AuthStatus | undefined>(undefined); // undefined = no route/old daemon
   const [active, setActive] = useState<string | undefined>(undefined); // token "this link"
   const [busy, setBusy] = useState<string | undefined>(undefined); // 'create' | 'refresh' | token
   const [error, setError] = useState<string | undefined>(undefined);
   const [copied, setCopied] = useState<string | undefined>(undefined);
   const [confirmRevoke, setConfirmRevoke] = useState<string | undefined>(undefined);
   const [justUpdated, setJustUpdated] = useState(false);
-  // Alur OAuth dibagi lewat `useCloudSignIn` (spec-first-run-signin task C); `phase==='waiting'` = menunggu SSE `auth`.
+  // The OAuth flow is shared through `useCloudSignIn` (spec-first-run-signin task C); `phase==='waiting'` = waiting for SSE `auth`.
   const signin = useCloudSignIn();
   const waiting = signin.phase === 'waiting';
   const setWaiting = (v: boolean) => {
@@ -117,9 +117,9 @@ export function ShareDialog({ slug, onClose, onTab }: { slug: string; onClose: (
   const [chooser, setChooser] = useState(false); // chooser provider inline (>1 OAuth diiklankan)
   const copyTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const updatedTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  /** `false` sesudah unmount — dipakai bersama boot mount + boot SSE. */
+  /** `false` after unmount — used by both mount boot and SSE boot. */
   const alive = useRef(true);
-  /** Naik tiap boot; hanya boot terbaru yang menerapkan hasilnya (balapan mount ↔ SSE `auth`). */
+  /** Rises per boot; only the latest boot applies its result (mount ↔ SSE `auth` race). */
   const bootGen = useRef(0);
   useEffect(
     () => () => {
@@ -130,7 +130,7 @@ export function ShareDialog({ slug, onClose, onTab }: { slug: string; onClose: (
   );
 
   const load = async (keepActive = true): Promise<boolean> => {
-    // Reload daftar → label "updated just now" kedaluwarsa bersama data lama.
+    // Reload the list → the "updated just now" label expires with the old data.
     setJustUpdated(false);
     try {
       const l = await api.listShares(slug);
@@ -150,12 +150,12 @@ export function ShareDialog({ slug, onClose, onTab }: { slug: string; onClose: (
   };
 
   /**
-   * Alur buka (dipakai mount + event SSE `auth`): status auth + daftar share diambil paralel.
-   * `authStatus` best-effort — route bisa tidak ada di daemon lama → `undefined` → perilaku lama.
-   * Fase `signin` hanya masuk bila signed-out DAN daftar share ditolak karena kredensial — deployment
-   * era admin-key (`LAKAR_CLOUD_KEY`) tetap menjawab daftar walau belum sign-in → alur share normal.
-   * `unconfigured` tetap dari `configured:false`. Generasi menahan hasil boot usang (balapan
-   * mount ↔ SSE); error non-auth → pesan error + fase `ready` (sama seperti mount lama).
+   * Open flow (used on mount + SSE `auth` events): auth status + share list fetched in parallel.
+   * `authStatus` is best effort — the route may not exist on an old daemon → `undefined` → old behaviour.
+   * The `signin` phase only applies when signed out AND the share list is rejected for credentials — an
+   * admin-key era deployment (`LAKAR_CLOUD_KEY`) still answers the list without sign-in → normal share flow.
+   * `unconfigured` still comes from `configured:false`. The generation holds back a stale boot result (mount
+   * ↔ SSE race); non-auth error → error message + `ready` phase (same as the old mount).
    */
   const boot = async (): Promise<void> => {
     const gen = ++bootGen.current;
@@ -188,7 +188,7 @@ export function ShareDialog({ slug, onClose, onTab }: { slug: string; onClose: (
         setPhase('ready');
         return;
       }
-      // Tanpa link aktif → buat link pertama otomatis (daemon render + upload).
+      // No active link → create the first one automatically (daemon renders + uploads).
       setPhase('creating');
       await api.createShare(slug);
       if (!stale()) await load(false);
@@ -200,7 +200,7 @@ export function ShareDialog({ slug, onClose, onTab }: { slug: string; onClose: (
     }
   };
 
-  // Buka dialog: boot di atas (list → signin/unconfigured/ready; tanpa link → auto-create).
+  // Dialog open: the boot above (list → signin/unconfigured/ready; no link → auto-create).
   useEffect(() => {
     alive.current = true;
     void boot();
@@ -210,9 +210,9 @@ export function ShareDialog({ slug, onClose, onTab }: { slug: string; onClose: (
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [slug]);
 
-  // SSE `auth` (sign-in/out di jendela lain atau callback browser): status disegarkan → CTA hilang
-  // dan alur share berjalan normal (matrix story D). State CTA lokal direset supaya konsisten.
-  // Boot menelan errornya sendiri (generasi + `alive` di atas menahan hasil usang/unmount).
+  // SSE `auth` (sign in/out in another window or the browser callback): status refreshed → the CTA goes away
+  // and the share flow runs normally (story D matrix). Local CTA state is reset to stay consistent.
+  // Boot swallows its own errors (generation + `alive` above hold back stale/unmounted results).
   useEffect(
     () =>
       activityHub.listen({
@@ -228,9 +228,9 @@ export function ShareDialog({ slug, onClose, onTab }: { slug: string; onClose: (
   );
 
   /**
-   * OAuth dari CTA sign-in (task C: `useCloudSignIn.start`): `{url}` daemon dibuka di browser
-   * sistem; SSE `auth` yang memajukan fase. Error sign-in disalin ke `error` dialog supaya tampil
-   * di posisi yang sama seperti sebelum refactor.
+   * OAuth from the sign-in CTA (task C: `useCloudSignIn.start`): the daemon's `{url}` opens in the system
+   * browser; SSE `auth` advances the phase. The sign-in error is copied to the dialog `error` so it shows
+   * in the same place as before the refactor.
    */
   const startSignIn = async (provider: 'google' | 'github') => {
     setError(undefined);
@@ -251,7 +251,7 @@ export function ShareDialog({ slug, onClose, onTab }: { slug: string; onClose: (
     }
   };
 
-  /** Optimistic PATCH: revert + pesan error bila service menolak/down. */
+  /** Optimistic PATCH: revert + error message when the service rejects/is down. */
   const patch = async (s: ShareLink, apply: (s: ShareLink) => ShareLink, body: Parameters<typeof api.patchShare>[1]) => {
     setError(undefined);
     setList((l) => ({ ...l, shares: l.shares.map((x) => (x.token === s.token ? apply(x) : x)) }));
@@ -308,7 +308,7 @@ export function ShareDialog({ slug, onClose, onTab }: { slug: string; onClose: (
       await api.refreshShare(current.token, slug);
       await load();
       setJustUpdated(true);
-      // Label "updated just now" bersifat sesaat — bersihkan setelah beberapa detik.
+      // The "updated just now" label is temporary — clear it after a few seconds.
       clearTimeout(updatedTimer.current);
       updatedTimer.current = setTimeout(() => setJustUpdated(false), 4000);
     } catch (e) {
@@ -335,9 +335,9 @@ export function ShareDialog({ slug, onClose, onTab }: { slug: string; onClose: (
     );
   }
 
-  // Fase `signin` (story D): cloud terkonfigurasi tapi belum ada session — CTA menggantikan pesan
-  // "not configured". Satu provider OAuth → start langsung; lebih dari satu → chooser inline;
-  // tanpa OAuth yang diiklankan (mis. hanya magic link) → arahkan ke Settings → Connections.
+  // `signin` phase (story D): cloud configured but no session yet — the CTA replaces the
+  // "not configured" message. One OAuth provider → start directly; more than one → inline chooser;
+  // no advertised OAuth (e.g. only magic link) → point to Settings → Connections.
   if (phase === 'signin') {
     const advertised = auth?.providers;
     const oauth = advertised === undefined ? (['google', 'github'] as const) : advertised.filter((p): p is 'google' | 'github' => p === 'google' || p === 'github');
@@ -460,8 +460,8 @@ export function ShareDialog({ slug, onClose, onTab }: { slug: string; onClose: (
                 <span className="field-label">Guests with this link can</span>
                 <div className="share-expires">
                   Expires
-                  {/* Link kedaluwarsa menampilkan state "Expired" (disabled) — bukan bucket
-                      terdekat yang menyesatkan; memilih durasi lain menghidupkan link lagi. */}
+                  {/* An expired link shows the "Expired" state (disabled) — not a misleading nearest
+                      bucket; picking another duration revives the link. */} */}
                   <Select<ExpireId | 'expired'>
                     align="end"
                     value={expired(current) ? 'expired' : expireBucket(current.expiresAt)}

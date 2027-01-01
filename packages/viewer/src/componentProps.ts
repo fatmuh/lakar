@@ -1,7 +1,7 @@
-// Props dan slot komponen di panel Design (epic komponen story 5, desain 08 Components: C2xbUQ/yjpLy grup Component,
-// xTIr4/rmfSe grup Instance, Prop Row zbNXr). Murni: model baris panel dan `DocOp` dibangun dari dokumen tersimpan
-// terbaru. Definisi master ditulis utuh lewat `setComponent`, nilai prop instance lewat `update(I, {props})`, dan isi
-// slot lewat `add`/`move` ke alamat slot `I/<frameSlot>` (story 3, AD-12); invers dari core (AD-8).
+// Component props and slots in the Design panel (components epic story 5, design 08 Components: C2xbUQ/yjpLy Component group,
+// xTIr4/rmfSe Instance group, Prop Row zbNXr). Pure: panel row model and `DocOp`s built from the latest stored
+// document. The master definition is written whole through `setComponent`, instance prop values through `update(I, {props})`, and slot
+// content through `add`/`move` to the slot address `I/<frameSlot>` (story 3, AD-12); inverses from core (AD-8).
 import { Align, Blend, COMPONENT_NAME_PATTERN, Justify, Layout, VISIBLE_BIND, type ComponentDef, type ComponentProp, type DocOp, type LakarDocument } from '@lakar/schema';
 import { instanceRootOf, isComposite, type ComponentInfo } from './componentModel.js';
 
@@ -9,7 +9,7 @@ type Raw = Record<string, unknown> & { id: string; name: string; type: string; c
 export type PropType = ComponentProp['type'];
 type Bind = { nodeId: string; prop: string };
 
-/** Node tersimpan berdasarkan ID, termasuk isi slot instance. */
+/** Stored node by ID, including instance slot content. */
 export function findStored(doc: LakarDocument, id: string): Raw | undefined {
   let hit: Raw | undefined;
   const walk = (n: Raw) => {
@@ -25,7 +25,7 @@ export function findStored(doc: LakarDocument, id: string): Raw | undefined {
   return hit;
 }
 
-/** Definisi komponen master (salinan dangkal aman: dipakai sebagai dasar definisi baru). */
+/** Master component definition (safe shallow copy: used as the base of a new definition). */
 export function masterDef(doc: LakarDocument, masterId: string): ComponentDef | undefined {
   const n = findStored(doc, masterId);
   return n && n.type !== 'instance' && n.component ? (n.component as ComponentDef) : undefined;
@@ -33,7 +33,7 @@ export function masterDef(doc: LakarDocument, masterId: string): ComponentDef | 
 
 export type LayerOption = { id: string; name: string; type: string; depth: number; root: boolean };
 
-/** Master + turunan tersimpannya (rantai children, tanpa isi instance bersarang), urut dokumen. */
+/** Master + its stored descendants (children chain, without nested instance content), document order. */
 export function masterLayers(doc: LakarDocument, masterId: string): LayerOption[] {
   const root = findStored(doc, masterId);
   if (!root) return [];
@@ -46,7 +46,7 @@ export function masterLayers(doc: LakarDocument, masterId: string): LayerOption[
   return out;
 }
 
-/** Nilai enum skema per properti (bind enum: options bawaan diganti nilai ini). */
+/** Schema enum values per property (bound enum: default options are replaced by these). */
 const TEXT_ALIGN = ['left', 'center', 'right', 'justify'] as const;
 export function enumValuesOf(nodeType: string, prop: string): readonly string[] | undefined {
   if (prop === 'align') return nodeType === 'text' ? TEXT_ALIGN : Align.options;
@@ -57,11 +57,11 @@ export function enumValuesOf(nodeType: string, prop: string): readonly string[] 
 }
 
 /**
- * Properti yang bisa diikat per tipe prop dan tipe node. Nilai prop ditulis apa adanya, jadi enum hanya ke properti
- * bernilai string. Boolean `visible` tidak ditawarkan untuk akar master (instance akan hilang dari canvas/Layers).
+ * Bindable properties per prop type and node type. The prop value is written as is, so enum only goes to properties
+ * with string values. Boolean `visible` is not offered for the master root (the instance would vanish from canvas/Layers).
  */
 export function bindProps(propType: PropType, nodeType: string, root: boolean): string[] {
-  // Nama ikon tak dikenal katalog ditolak route ops (ICON_UNKNOWN + saran) saat commit, bukan dirender rusak.
+  // Icon names unknown to the catalog are rejected by the ops route (ICON_UNKNOWN + suggestions) at commit, not rendered broken.
   if (propType === 'text') return nodeType === 'text' ? ['content'] : nodeType === 'icon' ? ['icon'] : [];
   if (propType === 'boolean') return root ? [] : [VISIBLE_BIND];
   const out: string[] = [];
@@ -75,9 +75,9 @@ export function bindProps(propType: PropType, nodeType: string, root: boolean): 
 const BIND_LABEL: Record<string, string> = { content: 'Text', visible: 'Visibility', color: 'Color', align: 'Align', family: 'Font', layout: 'Layout', justify: 'Justify', blend: 'Blend', icon: 'Icon' };
 export const bindLabel = (prop: string): string => BIND_LABEL[prop] ?? prop;
 
-/** Nama camelCase dari nama layer ("Brand title" → "brandTitle"); tidak sah → fallback. */
+/** camelCase name from a layer name ("Brand title" → "brandTitle"); invalid → fallback. */
 export function camelName(source: string, fallback: string): string {
-  // Awalan non-huruf dibuang sebelum camelCase ("2 Column" → "column", bukan "olumn").
+  // Leading non-letters are dropped before camelCase ("2 Column" → "column", not "olumn").
   const words = source
     .replace(/[^A-Za-z0-9]+/g, ' ')
     .replace(/^[^A-Za-z]+/, '')
@@ -93,7 +93,7 @@ export function camelName(source: string, fallback: string): string {
 
 const namesOf = (def: ComponentDef) => [...def.props.map((p) => p.name), ...def.slots.map((s) => s.name)];
 
-/** Nama unik di gabungan props + slots: `base`, `base2`, `base3`, … */
+/** Unique name across props + slots: `base`, `base2`, `base3`, … */
 export function uniqueName(def: ComponentDef, base: string): string {
   const taken = new Set(namesOf(def));
   if (!taken.has(base)) return base;
@@ -103,7 +103,7 @@ export function uniqueName(def: ComponentDef, base: string): string {
   }
 }
 
-/** Pesan inline nama prop/slot (undefined = sah). `current` = nama lama yang sedang diganti. */
+/** Inline message for a prop/slot name (undefined = valid). `current` = the old name being replaced. */
 export function nameProblem(def: ComponentDef, name: string, current?: string): string | undefined {
   if (!COMPONENT_NAME_PATTERN.test(name)) return 'Use a camelCase name like showBadge (letters and digits, up to 32)';
   if (name !== current && namesOf(def).includes(name)) return `“${name}” is already used in this component`;
@@ -115,10 +115,10 @@ const instancesOf = (info: ComponentInfo, masterId: string) => (info.masterById.
 const propsOf = (inst: Record<string, unknown>) => (inst.props ?? {}) as Record<string, string | boolean>;
 const propsPatch = (props: Record<string, string | boolean>) => (Object.keys(props).length ? props : null);
 
-/** Options bawaan prop enum baru (diganti nilai enum skema saat di-bind ke align/justify/layout/blend). */
+/** Default options of a new enum prop (replaced by schema enum values when bound to align/justify/layout/blend). */
 export const DEFAULT_ENUM_OPTIONS: readonly string[] = ['default', 'alternate'];
 
-/** Tambah prop (menu Add property). Text: bind otomatis ke teks master pertama yang belum terikat `content`. */
+/** Add a prop (Add property menu). Text: auto bind to the first master text not yet bound to `content`. */
 export function addPropOps(doc: LakarDocument, masterId: string, type: PropType): { ops: DocOp[]; name: string } | undefined {
   const def = masterDef(doc, masterId);
   if (!def) return undefined;
@@ -137,7 +137,7 @@ export function addPropOps(doc: LakarDocument, masterId: string, type: PropType)
   return { ops: [setDef(masterId, { props: [...def.props, prop], slots: def.slots })], name: prop.name };
 }
 
-/** Options enum dari teks dipisah koma: trim, tanpa kosong/duplikat. */
+/** Enum options from comma separated text: trimmed, no empties/duplicates. */
 export function parseOptions(text: string): string[] {
   return [...new Set(text.split(',').map((s) => s.trim()).filter(Boolean))];
 }
@@ -145,10 +145,10 @@ export function parseOptions(text: string): string[] {
 export type PropChange = { name?: string; default?: string | boolean; options?: readonly string[]; binds?: readonly Bind[] };
 
 /**
- * Ubah prop `name`: satu `setComponent` + `update(I, {props})` yang memindah nilai ke nama baru (rename) atau
- * membuang nilai enum yang hilang dari options. Options enum kosong ditolak; default yang hilang dari options → option
- * pertama. Ganti bind enum ke properti ber-enum skema saat options tidak cocok → options = nilai enum skema, default =
- * nilai node itu (atau option pertama); options yang diketik harus cocok dengan setiap properti ber-enum terikat.
+ * Change prop `name`: one `setComponent` + `update(I, {props})` that moves values to the new name (rename) or
+ * drops enum values gone from options. Empty enum options are rejected; a default gone from options → first
+ * option. Changing an enum bind to a schema enum property when options don't match → options = schema enum values, default =
+ * that node's value (or first option); typed options must match every bound enum property.
  */
 export function updatePropOps(doc: LakarDocument, info: ComponentInfo, masterId: string, name: string, change: PropChange): DocOp[] | { error: string } {
   const def = masterDef(doc, masterId);
@@ -165,7 +165,7 @@ export function updatePropOps(doc: LakarDocument, info: ComponentInfo, masterId:
   if (next.type === 'enum') {
     let options = change.options ? [...change.options] : [...next.options];
     let dflt = change.default !== undefined ? String(change.default) : next.default;
-    // Bind ke properti ber-enum skema (align/justify/layout/blend): options harus nilai sah properti itu.
+    // Bind to a schema enum property (align/justify/layout/blend): options must be valid values of that property.
     const enums = next.binds.flatMap((b) => {
       const node = findStored(doc, b.nodeId);
       const values = node ? enumValuesOf(node.type, b.prop) : undefined;
@@ -189,8 +189,8 @@ export function updatePropOps(doc: LakarDocument, info: ComponentInfo, masterId:
   if (JSON.stringify(next) === JSON.stringify(old)) return [];
   const props = def.props.map((p, j) => (j === i ? (next as ComponentProp) : p));
   const ops: DocOp[] = [setDef(masterId, { props, slots: def.slots })];
-  // Instance: nilai dipindah ke nama baru (nilai yatim bernama sama dibuang), dan nilai enum yang tidak lagi ada di
-  // options dibuang (kembali ke default) dalam rev yang sama.
+  // Instances: values move to the new name (an orphan value with the same name is dropped), and enum values no longer in
+  // options are dropped (back to default) in the same rev.
   for (const inst of instancesOf(info, masterId)) {
     const cur = propsOf(inst);
     if (!Object.hasOwn(cur, old.name)) continue;
@@ -203,7 +203,7 @@ export function updatePropOps(doc: LakarDocument, info: ComponentInfo, masterId:
 }
 const sameRecord = (a: Record<string, unknown>, b: Record<string, unknown>) => Object.keys(a).length === Object.keys(b).length && Object.entries(a).every(([k, v]) => Object.hasOwn(b, k) && b[k] === v);
 
-/** Hapus prop: `setComponent` tanpa prop itu + buang nilainya di setiap instance. */
+/** Delete a prop: `setComponent` without it + drop its value on every instance. */
 export function removePropOps(doc: LakarDocument, info: ComponentInfo, masterId: string, name: string): DocOp[] {
   const def = masterDef(doc, masterId);
   if (!def || !def.props.some((p) => p.name === name)) return [];
@@ -218,7 +218,7 @@ export function removePropOps(doc: LakarDocument, info: ComponentInfo, masterId:
 }
 
 // ---------------------------------------------------------------------------
-// Baris panel master (Prop Row zbNXr)
+// Master panel rows (Prop Row zbNXr)
 // ---------------------------------------------------------------------------
 
 export type MasterPropRow = { name: string; type: PropType; prop: ComponentProp; defaultText: string; bindText: string };
@@ -227,14 +227,14 @@ export type MasterSlotRow = { name: string; nodeId: string; frameName: string; c
 const layersText = (n: number) => `${n} layer${n === 1 ? '' : 's'}`;
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
-/** Teks default baris prop: text “…”, boolean true/false, enum `<default> · <jumlah options>`. */
+/** Default text of a prop row: text “…”, boolean true/false, enum `<default> · <option count>`. */
 export function defaultText(p: ComponentProp): string {
   if (p.type === 'text') return `“${p.default}”`;
   if (p.type === 'boolean') return String(p.default);
   return `${p.default} · ${p.options.length}`;
 }
 
-/** Target bind: akar master → label properti ("Fill"); layer lain → nama layer (+ properti bila bukan text/visibility). */
+/** Bind target: master root → property label ("Fill"); other layers → layer name (+ property when not text/visibility). */
 export function bindText(binds: readonly Bind[], masterId: string, nameOf: (id: string) => string | undefined): string {
   if (!binds.length) return 'Not bound';
   if (binds.length > 1) return `${binds.length} bindings`;
@@ -246,7 +246,7 @@ export function bindText(binds: readonly Bind[], masterId: string, nameOf: (id: 
 
 export type MasterModel = { masterId: string; props: MasterPropRow[]; slots: MasterSlotRow[]; layers: LayerOption[]; frames: LayerOption[] };
 
-/** Model grup Component master (baris props/slots, layer untuk bind, frame kandidat slot). */
+/** Component group model of a master (prop/slot rows, layers to bind, slot candidate frames). */
 export function masterModel(doc: LakarDocument, masterId: string): MasterModel | undefined {
   const def = masterDef(doc, masterId);
   if (!def) return undefined;
@@ -265,10 +265,10 @@ export function masterModel(doc: LakarDocument, masterId: string): MasterModel |
 }
 
 // ---------------------------------------------------------------------------
-// Slot pada master
+// Slots on the master
 // ---------------------------------------------------------------------------
 
-/** Frame turunan master (bukan akar, rantai children tersimpan) yang belum menjadi slot. */
+/** Master descendant frames (not the root, stored children chain) not yet slots. */
 export function slotFrameCandidates(doc: LakarDocument, masterId: string): LayerOption[] {
   const def = masterDef(doc, masterId);
   if (!def) return [];
@@ -276,7 +276,7 @@ export function slotFrameCandidates(doc: LakarDocument, masterId: string): Layer
   return masterLayers(doc, masterId).filter((l) => !l.root && l.type === 'frame' && !used.has(l.id));
 }
 
-/** Master leluhur node tersimpan (rantai parent tersimpan, berhenti di isi slot/komposit); bukan node itu sendiri. */
+/** Ancestor master of a stored node (stored parent chain, stops at slot content/composite); not the node itself. */
 export function masterOfNode(info: ComponentInfo, id: string): string | undefined {
   if (isComposite(id)) return undefined;
   for (let p = info.stored.get(id)?.parentId; p && !isComposite(p); p = info.stored.get(p)?.parentId) {
@@ -286,7 +286,7 @@ export function masterOfNode(info: ComponentInfo, id: string): string | undefine
   return undefined;
 }
 
-/** Info grup "Slot" untuk frame di dalam master: master pemilik dan nama slot (bila sudah slot). */
+/** "Slot" group info for a frame inside a master: owning master and slot name (when already a slot). */
 export function slotFrameInfo(doc: LakarDocument, info: ComponentInfo, id: string): { masterId: string; masterName: string; slot: string | undefined } | undefined {
   if (info.stored.get(id)?.type !== 'frame') return undefined;
   const masterId = masterOfNode(info, id);
@@ -295,7 +295,7 @@ export function slotFrameInfo(doc: LakarDocument, info: ComponentInfo, id: strin
   return { masterId, masterName: info.masterById.get(masterId)?.name ?? 'Component', slot: def.slots.find((s) => s.nodeId === id)?.name };
 }
 
-/** Tandai frame sebagai slot (nama = camelCase nama frame, unik). */
+/** Mark a frame as a slot (name = camelCase of the frame name, unique). */
 export function addSlotOps(doc: LakarDocument, masterId: string, frameId: string): { ops: DocOp[]; name: string } | undefined {
   const def = masterDef(doc, masterId);
   const frame = findStored(doc, frameId);
@@ -305,7 +305,7 @@ export function addSlotOps(doc: LakarDocument, masterId: string, frameId: string
   return { ops: [setDef(masterId, { props: def.props, slots: [...def.slots, { name, nodeId: frameId }] })], name };
 }
 
-/** Rename slot: `setComponent` + pindahkan isi `slots` instance ke nama baru. */
+/** Rename a slot: `setComponent` + move instances' `slots` content to the new name. */
 export function renameSlotOps(doc: LakarDocument, info: ComponentInfo, masterId: string, name: string, to: string): DocOp[] | { error: string } {
   const def = masterDef(doc, masterId);
   if (!def || !def.slots.some((s) => s.name === name)) return { error: 'This slot no longer exists' };
@@ -321,7 +321,7 @@ export function renameSlotOps(doc: LakarDocument, info: ComponentInfo, masterId:
   return ops;
 }
 
-/** Lepas slot: `setComponent` tanpa slot itu (isi slot instance menjadi yatim, LC-32; bisa di-undo). */
+/** Remove a slot: `setComponent` without it (instance slot content becomes orphaned, LC-32; undoable). */
 export function removeSlotOps(doc: LakarDocument, masterId: string, name: string): DocOp[] {
   const def = masterDef(doc, masterId);
   if (!def || !def.slots.some((s) => s.name === name)) return [];
@@ -329,14 +329,14 @@ export function removeSlotOps(doc: LakarDocument, masterId: string, name: string
 }
 
 // ---------------------------------------------------------------------------
-// Instance: nilai props dan isi slot
+// Instance: prop values and slot content
 // ---------------------------------------------------------------------------
 
 export type InstancePropRow = { name: string; type: PropType; value: string | boolean; options: readonly string[]; visibility: boolean };
 export type InstanceSlotRow = { name: string; frameId: string; address: string; filled: boolean; text: string };
 export type InstanceModel = { instanceId: string; masterId: string; props: InstancePropRow[]; slots: InstanceSlotRow[] };
 
-/** Nilai efektif prop instance: nilai tersimpan yang sah, atau default (sama dengan ekspansi). */
+/** Effective instance prop value: the valid stored value, or the default (same as expansion). */
 export function propValue(p: ComponentProp, given: Record<string, unknown>): string | boolean {
   if (!Object.hasOwn(given, p.name)) return p.default;
   const g = given[p.name];
@@ -364,7 +364,7 @@ export function instanceModel(doc: LakarDocument, info: ComponentInfo, instanceI
   };
 }
 
-/** Nilai prop instance: `update(I, {props})`; nilai = default membuang kunci, peta kosong → `props:null`. */
+/** Instance prop value: `update(I, {props})`; value = default drops the key, empty map → `props:null`. */
 export function setInstancePropOps(doc: LakarDocument, info: ComponentInfo, instanceId: string, name: string, value: string | boolean): DocOp[] {
   const inst = info.instances.get(instanceId);
   const def = inst ? masterDef(doc, inst.componentId as string) : undefined;
@@ -378,17 +378,17 @@ export function setInstancePropOps(doc: LakarDocument, info: ComponentInfo, inst
   return [{ op: 'update', id: instanceId, patch: { props: propsPatch(next) } }];
 }
 
-/** Sisip node baru ke slot instance (`ref` = node baru di respons). */
+/** Insert a new node into an instance slot (`ref` = new node in the response). */
 export const slotAddOp = (address: string, node: Record<string, unknown>): DocOp => ({ op: 'add', parentId: address, node, ref: 'slotted' });
-/** Pindahkan layer tersimpan ke akhir slot instance. */
+/** Move a stored layer to the end of an instance slot. */
 export const slotMoveOp = (id: string, address: string): DocOp => ({ op: 'move', id, parentId: address });
 
 export const MOVE_CANDIDATES_MAX = 20;
 
 /**
- * Layer yang bisa dipindah ke slot instance `instanceId` (menu "Move into slot"): node tersimpan board instance itu
- * (rantai children, urut dokumen), tanpa board, instance itu dan leluhurnya, master mana pun beserta turunannya, dan
- * leluhur master instance itu. Maks. `MOVE_CANDIDATES_MAX`.
+ * Layers that can move into a slot of instance `instanceId` ("Move into slot" menu): stored nodes of the instance's board
+ * (children chain, document order), without the board, the instance and its ancestors, any master and its descendants, and
+ * ancestors of the instance's master. Max `MOVE_CANDIDATES_MAX`.
  */
 export function moveCandidates(doc: LakarDocument, info: ComponentInfo, instanceId: string): { id: string; name: string; type: string }[] {
   const s = info.stored.get(instanceId);
@@ -407,7 +407,7 @@ export function moveCandidates(doc: LakarDocument, info: ComponentInfo, instance
   const blocked = new Set([...ancestorsOf(instanceId), ...ancestorsOf(masterId)]);
   const out: { id: string; name: string; type: string }[] = [];
   const walk = (n: Raw) => {
-    // Master mana pun (beserta isinya) tidak ditawarkan: memindah isinya mengubah semua instance master itu.
+    // No master (or its content) is offered: moving its content changes all instances of that master.
     if (n.id === instanceId || n.id === masterId || info.kinds.get(n.id) === 'master') return;
     if (n.type !== 'board' && !blocked.has(n.id)) out.push({ id: n.id, name: n.name, type: n.type });
     for (const c of n.children ?? []) walk(c);
