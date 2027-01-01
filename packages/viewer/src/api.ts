@@ -1,67 +1,67 @@
-// Klien lakard untuk viewer. Endpoint baca: /viewer/* (termasuk /viewer/connections), /status, dan endpoint sesi (open, screenshot,
-// inspect, layout-check) yang tidak mengubah dokumen. Endpoint tulis: kelola file (POST/DELETE /viewer/docs*; sesudahnya
-// cache dokumen/screenshot slug terkait dibuang, lalu pendengar `onDocsChanged` dan `onFileEvent` dipanggil), Restore, dan layer manual di bawah.
-// History (aplikasi 3): versi lama dari snapshot (GET revs/:rev, POST revs/:rev/screenshot, di-cache per
-// `slug@rev`, isinya tidak pernah berubah) dan Restore (tulis, lewat antrean yang sama).
-// Kelola halaman (aplikasi 8): tambah/rename/pindah/hapus halaman (tulis, lewat antrean yang sama).
-// Ops (editor canvas, AD-7/AD-8): POST /viewer/docs/:slug/ops = satu commit semua-atau-tidak; respons membawa op invers (undo).
-// Paste/impor (epic paste-vektor + adopsi open-pencil story 8): POST /viewer/docs/:slug/paste (SVG/HTML) dan
-// POST /viewer/docs/:slug/import-url (halaman web → board baru), keduanya satu commit + invers.
-// Layer manual (aplikasi 4): `execute` (POST /execute dari sesi viewer sendiri, kode dari codegen.ts), unggah
-// gambar (POST /viewer/assets, byte mentah), dan cari ikon (POST /icons/search).
-// Folder (aplikasi 10): GET/POST /viewer/folders*, tulis lewat antrean yang sama (memanggil pendengar `onDocsChanged`).
-// Komentar (story 9.4): POST /viewer/docs/:slug/comments* (list/create/reply/resolve) — penulis pengguna aplikasi.
-// Sinkron antar jendela: setiap permintaan membawa id jendela (`x-lakar-origin`, acak per muat halaman) sehingga event
-// `change` dari jendela ini bisa dikenali sebagai gema; perubahan dari jendela lain diterapkan lewat `applyRemote`.
-// Memori: blob URL PNG di-revoke saat entri cache dibuang (dengan jeda, supaya <img> yang masih memakainya sempat
-// diganti); cache versi lama (`#revDocs`, `#revShots`) dibatasi LRU.
-// Bentuk respons AD-11: {ok:true,data} | {ok:false,error}.
+// lakard client for the viewer. Read endpoints: /viewer/* (including /viewer/connections), /status and the session endpoints (open, screenshot,
+// inspect, layout-check) that do not change documents. Write endpoints: file management (POST/DELETE /viewer/docs*; afterwards
+// the document/screenshot cache of the affected slugs is dropped, then `onDocsChanged` and `onFileEvent` listeners are called), Restore and manual layers below.
+// History (app 3): old versions from snapshots (GET revs/:rev, POST revs/:rev/screenshot, cached per `slug@rev`,
+// their content never changes) and Restore (a write, through the same queue).
+// Page management (app 8): add/rename/move/delete pages (writes, through the same queue).
+// Ops (editor canvas, AD-7/AD-8): POST /viewer/docs/:slug/ops = one all-or-nothing commit; the response carries inverse ops (undo).
+// Paste/import (vector paste epic + open-pencil adoption story 8): POST /viewer/docs/:slug/paste (SVG/HTML) and
+// POST /viewer/docs/:slug/import-url (web page → new board), both one commit + inverse.
+// Manual layers (app 4): `execute` (POST /execute from the viewer's own session, code from codegen.ts), image
+// upload (POST /viewer/assets, raw bytes) and icon search (POST /icons/search).
+// Folders (app 10): GET/POST /viewer/folders*, writes through the same queue (calls `onDocsChanged` listeners).
+// Comments (story 9.4): POST /viewer/docs/:slug/comments* (list/create/reply/resolve) — authored by the app user.
+// Sync between windows: every request carries a window id (`x-lakar-origin`, random per page load) so `change`
+// events from this window can be recognised as echoes; changes from other windows are applied through `applyRemote`.
+// Memory: PNG blob URLs are revoked when their cache entry is dropped (with a delay, so an <img> still using them
+// has time to be replaced); the old version caches (`#revDocs`, `#revShots`) are LRU bounded.
+// AD-11 response shape: {ok:true,data} | {ok:false,error}.
 import type { FontFaceSource } from '@lakar/render';
 import type { CommentPrototype, DocOp, Finding, FindingSummary, IconGlyph, LakarDocument } from '@lakar/schema';
 import type { PasteReport } from './paste.js';
 import { viewerHost } from './host.js';
 import { ApiError, OfflineError } from './apiError.js';
 
-/** Respons GET /viewer/render-deps (dipakai liveBoard.ts; tanpa impor relatif agar api.ts bisa dites di Node). */
+/** GET /viewer/render-deps response (used by liveBoard.ts; no relative import so api.ts can be tested in Node). */
 export type RenderDepsResult = { fonts: FontFaceSource[]; icons: IconGlyph[]; missing: { fonts: string[]; icons: string[] } };
 
-/** Header sesi (sama dengan SESSION_HEADER @lakar/schema; disalin agar bundle tidak menarik zod). */
+/** Session header (same as SESSION_HEADER in @lakar/schema; copied so the bundle does not pull in zod). */
 const SESSION_HEADER = 'x-lakar-session';
 const CLIENT = 'lakar-viewer';
-/** Header id jendela (sama dengan ORIGIN_HEADER events.ts). */
+/** Window id header (same as ORIGIN_HEADER in events.ts). */
 const ORIGIN_HEADER = 'x-lakar-origin';
 
-/** Id acak jendela ini (pola `[A-Za-z0-9_-]`, cocok dengan validasi daemon). */
+/** Random id of this window (pattern `[A-Za-z0-9_-]`, matches the daemon's validation). */
 function newOrigin(): string {
   const c = (globalThis as { crypto?: { randomUUID?: () => string } }).crypto;
   return c?.randomUUID ? c.randomUUID() : `w${Math.random().toString(36).slice(2)}${Date.now().toString(36)}`;
 }
 const ORIGIN = newOrigin();
 
-/** Batas entri cache versi lama (LRU). */
+/** Entry limit of the old version cache (LRU). */
 export const REV_DOCS_MAX = 40;
 export const REV_SHOTS_MAX = 60;
-/** Jeda sebelum blob URL yang dibuang dari cache di-revoke (<img> lama sempat diganti PNG baru). */
+/** Delay before a blob URL dropped from the cache is revoked (the old <img> has time to get the new PNG). */
 export const REVOKE_DELAY_MS = 30_000;
 
-/** Awal kanvas New file (sama dengan `BoardChoice` di files.ts; tanpa impor relatif agar api.ts bisa dites di Node). */
+/** Starting canvas of New file (same as `BoardChoice` in files.ts; no relative import so api.ts can be tested in Node). */
 export type BoardChoice = { preset: 'blank' | 'desktop' | 'tablet' | 'mobile' } | { preset: 'custom'; width: number; height: number };
-/** Kelola file dari aplikasi yang memengaruhi tab title bar (dipancarkan setelah tulis sukses). */
+/** File management from the app that affects title bar tabs (emitted after a successful write). */
 export type FileEvent = ({ type: 'rename'; from: string; to: string } | { type: 'archive'; slug: string } | { type: 'delete'; slug: string; archived: boolean }) & {
-  /** Terjadi di jendela lain (diterima lewat stream). */
+  /** Happened in another window (received through the stream). */
   remote?: boolean;
 };
-/** Folder viewer (metadata, bukan direktori); id stabil `f` + 10 karakter. */
+/** Viewer folder (metadata, not a directory); stable id `f` + 10 characters. */
 export type Folder = { id: string; name: string; createdAt: string };
-/** `GET /viewer/folders`: folder urut nama + keanggotaan slug → id folder (slug aktif saja). */
+/** `GET /viewer/folders`: folders sorted by name + slug → folder id membership (active slugs only). */
 export type FolderState = { folders: Folder[]; membership: Record<string, string> };
 /**
- * Ringkasan `GET /viewer/docs`. Field opsional (aplikasi 11, kolom List view): `createdAt` = entri riwayat pertama,
- * `lastClient` = klien penulis terakhir, `lastAgent` = harness agennya (spec-agent-identity-history), `check` = hasil check terakhir yang mencakup semua board pada rev ini.
+ * Summary from `GET /viewer/docs`. Optional fields (app 11, List view columns): `createdAt` = first history entry,
+ * `lastClient` = last writing client, `lastAgent` = its agent harness (spec-agent-identity-history), `check` = last check result covering all boards at this rev.
  */
 export type DocSummary = {
   slug: string;
-  /** Nama tampilan case-sensitive (mis. `My Landing`); tidak ada → tampilkan slug. */
+  /** Case-sensitive display name (e.g. `My Landing`); absent → show the slug. */
   name?: string;
   rev: number;
   updatedAt: string;
@@ -71,18 +71,18 @@ export type DocSummary = {
   lastClient?: string;
   lastAgent?: string;
   check?: { error: number; warning: number };
-  /** Dokumen room `@lakar/sync` yang digabung (story 5): bukan file lokal — tanpa history/snapshot/folder. */
+  /** A joined `@lakar/sync` room document (story 5): not a local file — no history/snapshot/folder. */
   remote?: boolean;
-  /** Origin sync server room (`remote` saja). */
+  /** Room sync server origin (`remote` only). */
   server?: string;
-  /** File tim (spec-teams): tim pemiliknya; aksesnya dari keanggotaan, bukan dari link. */
+  /** Team file (spec-teams): the owning team; access comes from membership, not from a link. */
   team?: { id: string; name: string };
-  /** Jumlah peer di room, termasuk klien daemon (`remote` saja). */
+  /** Number of peers in the room, including daemon clients (`remote` only). */
   peers?: number;
-  /** Koneksi room hidup (`remote` saja; false = menyambung ulang). */
+  /** Room connection alive (`remote` only; false = reconnecting). */
   connected?: boolean;
 };
-/** Bentuk respons `GET /viewer/changelog` (salinan tipe daemon `changelog.ts`; viewer tidak mengimpor daemon). */
+/** `GET /viewer/changelog` response shape (copy of the daemon types in `changelog.ts`; the viewer does not import the daemon). */
 export type ChangelogChannel = 'stable' | 'nightly';
 export type ChangeBadge = 'breaking' | 'new' | 'improved' | 'fixed' | 'other';
 export type ChangeEntry = { badge: ChangeBadge; text: string; pr?: number; url?: string };
@@ -95,13 +95,13 @@ export type ChangelogData = {
   releasesUrl: string;
 };
 
-/** Status pool render (`/status` → `pool`); `lastError` mis. "Chrome atau Edge tidak ditemukan …" di aplikasi desktop. */
+/** Render pool status (`/status` → `pool`); `lastError` e.g. "Chrome or Edge not found …" in the desktop app. */
 export type PoolStatus = { size: number; ready: number; browserVersion?: string; lastError?: string };
-/** Identitas build (`/status.build`, aditif): hanya ada bila `LAKAR_BUILD_VERSION`/`LAKAR_BUILD_COMMIT` diset (image cloud). */
+/** Build identity (`/status.build`, additive): only present when `LAKAR_BUILD_VERSION`/`LAKAR_BUILD_COMMIT` are set (cloud image). */
 export type DaemonBuild = { version?: string; commit?: string };
 /**
- * `cloud`/`mcpUrl`/`publicOrigin` aditif (AD-C3, AD-C6): hanya ada di workspace cloud (`LAKAR_CLOUD_WORKSPACE=1`,
- * `LAKAR_MCP_PUBLIC_URL`, `LAKAR_PUBLIC_ORIGIN`). `build` aditif: identitas build yang berjalan.
+ * `cloud`/`mcpUrl`/`publicOrigin` are additive (AD-C3, AD-C6): only present in a cloud workspace (`LAKAR_CLOUD_WORKSPACE=1`,
+ * `LAKAR_MCP_PUBLIC_URL`, `LAKAR_PUBLIC_ORIGIN`). `build` is additive: identity of the running build.
  */
 export type DaemonStatus = {
   version: string;
@@ -116,17 +116,17 @@ export type DaemonStatus = {
   build?: DaemonBuild;
 };
 
-/** Personal access token gateway workspace cloud (AD-C5, `GET /gateway/tokens`); token mentah tidak pernah ada di sini. */
+/** Personal access token of the cloud workspace gateway (AD-C5, `GET /gateway/tokens`); the raw token is never here. */
 export type GatewayToken = { id: string; name: string; createdAt: string; expiresAt: string; lastUsedAt?: string | null };
-/** Hasil `POST /gateway/tokens`: `token` mentah hanya ditampilkan sekali. */
+/** Result of `POST /gateway/tokens`: the raw `token` is only shown once. */
 export type CreatedGatewayToken = { id: string; token: string; expiresAt: string };
-/** Config server MCP stdio dari `GET /viewer/connections`; `null` bila entry MCP tidak ditemukan. */
+/** stdio MCP server config from `GET /viewer/connections`; `null` when the MCP entry is not found. */
 export type McpServerConfig = { command: string; args: string[]; env: { LAKAR_URL: string } };
 export type Connections = { url: string; mcp: McpServerConfig | null };
 /**
- * Baris harness dari `GET /viewer/connections/harnesses` (Install in an agent): state terdeteksi/terpasang,
- * path file config, dan pratinjau entri (`preview`, untuk dialog Confirm + badge "Adds N lines").
- * `failed` tidak pernah muncul di GET — hanya sebagai `state` hasil POST (`HarnessResult`).
+ * Harness row from `GET /viewer/connections/harnesses` (Install in an agent): detected/installed state,
+ * config file path and entry preview (`preview`, for the Confirm dialog + "Adds N lines" badge).
+ * `failed` never appears in GET — only as the `state` of a POST result (`HarnessResult`).
  */
 export type HarnessState = 'installed' | 'not-installed' | 'not-found' | 'manual';
 export type HarnessFormat = 'json' | 'toml' | 'jsonc' | 'yaml' | 'manual';
@@ -141,90 +141,90 @@ export type HarnessInfo = {
   format: HarnessFormat;
   preview: string | null;
   linesAdded: number;
-  /** File config sudah ada (daemon lama tidak mengirim → anggap ada). `false` = Install membuatnya. */
+  /** The config file already exists (an old daemon does not send it → assume it exists). `false` = Install creates it. */
   configExists?: boolean;
 };
-/** Hasil `POST /viewer/connections/harnesses/:id/install|uninstall`; `message` terisi saat `state:'failed'`. */
+/** Result of `POST /viewer/connections/harnesses/:id/install|uninstall`; `message` is set when `state:'failed'`. */
 export type HarnessResult = { id: string; state: HarnessState | 'failed'; message?: string; backup?: string };
-/** Hasil `POST …/:id/revert` (Undo toast / pulihkan `.bak`) dan `POST …/:id/reveal` (buka file di file manager OS). */
+/** Result of `POST …/:id/revert` (Undo toast / restore `.bak`) and `POST …/:id/reveal` (open the file in the OS file manager). */
 export type HarnessRevertResult = { id: string; restored: boolean };
 export type HarnessRevealResult = { id: string; opened: boolean };
 export type Screenshot = { boardId: string; width: number; height: number; url: string };
-/** Baris export-download yang tidak selesai dalam deadline daemon (header aditif yang sudah didekode). */
+/** An export-download row that did not finish within the daemon deadline (additive header, already decoded). */
 export type ExportFormat = 'png' | 'svg' | 'mp4' | 'webm';
 export type ExportVideoTiming = { durationSeconds?: number; fps?: number };
 export type ExportDownloadUnfinished = { index: number; scale: 1 | 2; format: ExportFormat; suffix: string };
 export type InspectNode = Record<string, unknown> & { id: string; name: string; type?: string; bounds?: [number, number, number, number]; children?: InspectNode[]; childCount?: number };
 export type InspectResult = { docId: string; rev: number; boardId: string; node: InspectNode; truncated?: boolean };
 export type HistoryEntry = { rev: number; description: string; opsSummary: string; opCount: number; at: string; session: string; client?: string; agent?: string; snapshot?: boolean; label?: string; versionDescription?: string };
-/** Hasil execute dari viewer (subset respons `/execute`). */
+/** Result of an execute from the viewer (subset of the `/execute` response). */
 export type ExecuteResult = { docId: string; rev: number; created: { id: string; name: string }[]; check?: { boards?: string[] } };
 export type UploadedAsset = { assetId: string; mime: string; width: number; height: number };
 export type IconResult = { lib: string; icon: string; title?: string; aliasOf?: string };
-/** Hasil operasi halaman (`/viewer/docs/:slug/pages…`). */
+/** Result of a page operation (`/viewer/docs/:slug/pages…`). */
 export type PageResult = { slug: string; rev: number; pageId: string };
-/** Peer room (story 5): `kind` membedakan chip bulat (human) dan kotak (agent) di title bar. */
+/** Room peer (story 5): `kind` distinguishes the round (human) and square (agent) chip in the title bar. */
 export type RoomPeer = {
   peerId: string;
   name: string;
   kind: 'human' | 'agent';
   access: 'edit' | 'view';
   presence?: unknown;
-  /** Node yang sedang di-lock peer ini (lock advisory sync server, TTL pendek selama peer mengedit). */
+  /** Nodes this peer currently locks (advisory sync server lock, short TTL while the peer edits). */
   locks?: string[];
 };
-/** Hasil `POST /viewer/rooms/join`. */
+/** Result of `POST /viewer/rooms/join`. */
 export type RoomJoin = { slug: string; server: string; name: string; rev: number; peers: number; connected: boolean };
-/** Hasil `GET /viewer/rooms/:slug/peers`. */
-/** `unshared` = gambar file ini yang tidak bisa dibagikan dari perangkat ini (spec-room-assets). */
+/** Result of `GET /viewer/rooms/:slug/peers`. */
+/** `unshared` = images of this file that cannot be shared from this device (spec-room-assets). */
 export type RoomPeers = { slug: string; connected: boolean; peers: RoomPeer[]; self?: string; unshared?: { count: number; reason: 'quota' | 'size' | 'rejected' } };
 /**
- * Link room untuk dialog Share (`GET /viewer/rooms/:slug/share`, `POST /viewer/rooms/create`): `server` = origin sync
- * (ws/wss), `access` = akses klien ini; token hanya ada untuk akses yang boleh dibagikan klien ini.
+ * Room links for the Share dialog (`GET /viewer/rooms/:slug/share`, `POST /viewer/rooms/create`): `server` = sync
+ * origin (ws/wss), `access` = this client's access; a token is only present for access this client may share.
  */
 export type RoomShare = { slug: string; server: string; access: 'edit' | 'view'; editToken?: string; viewToken?: string; team?: { id: string; name: string } };
 
-// ---- Tim (spec-teams): proxy lakard ke API tim sync server; session hanya di lakard. ----
+// ---- Teams (spec-teams): lakard proxies to the sync server's team API; the session stays in lakard. ----
 export type TeamRole = 'owner' | 'editor' | 'viewer';
-/** Tim dari sudut pandang akun ini (`role` = peran akun ini). */
+/** A team from this account's point of view (`role` = this account's role). */
 export type Team = { id: string; name: string; role: TeamRole; members: number; files: number; createdAt: string };
-/** `email` hanya dikirim ke owner. */
+/** `email` is only sent to the owner. */
 export type TeamMember = { id: string; name: string; avatarUrl: string | null; role: TeamRole; joinedAt: string; you: boolean; email?: string };
-/** `slug` ada bila file sedang terbuka di lakard ini. */
+/** `slug` is set when the file is currently open in this lakard. */
 export type TeamFile = { id: string; title: string; rev: number; createdAt: string; updatedAt: string; createdBy: string | null; canDelete: boolean; slug?: string };
 export type TeamInviteRole = 'editor' | 'viewer';
 export type TeamInvite = { role: TeamInviteRole; token: string; expiresAt: string };
-/** `available:false` = sync server tanpa fitur tim (atau tanpa akun): bagian Teams disembunyikan. */
+/** `available:false` = sync server without the teams feature (or no account): the Teams section is hidden. */
 export type TeamList = { available: boolean; signedIn: boolean; server?: string; teams: Team[] };
 export type TeamDetail = { team: Team; members: TeamMember[]; files: TeamFile[] };
 export type TeamInvitePreview = { team: { id: string; name: string }; role: TeamInviteRole; members: number; joined: boolean };
 /**
- * Hasil `POST /viewer/docs/:slug/ops`: `inverse` = op yang membatalkan commit ini (kosong bila tanpa efek). ID node baru
- * per op diketahui lewat `refs` (ref lokal → ID; kirim `ref` pada add/duplicate). `created` = semua node yang muncul
- * di commit ini, termasuk subtree yang disisip ulang `insert` (undo hapus) dengan ID lamanya, jadi bukan hanya node baru.
+ * Result of `POST /viewer/docs/:slug/ops`: `inverse` = ops that undo this commit (empty if it had no effect). New node ids
+ * per op are known through `refs` (local ref → ID; send `ref` on add/duplicate). `created` = all nodes that appeared
+ * in this commit, including subtrees re-inserted by `insert` (undo of a delete) with their old ids, so not only new nodes.
  */
 export type OpsResult = { slug: string; rev: number; created: { id: string; name: string; path: string[] }[]; inverse: DocOp[]; refs: Record<string, string> };
 /** Body paste (route `POST /viewer/docs/:slug/paste`, epic paste-vektor story 3–4; `kind` default `svg`). */
 export type PasteBody = { content: string; parentId: string; kind?: 'svg' | 'html' | 'figma' | 'pen' | 'lakar' | 'image' | 'capture'; x?: number; y?: number; center?: boolean; name?: string; description?: string; width?: number };
-/** Hasil paste: seperti ops (`inverse` untuk undo) + node akar baru dan laporan importer. */
-export type PasteResult = OpsResult & { nodeId: string; report: PasteReport; /** Hanya kind capture: halaman asalnya. */ page?: { url: string; title?: string } };
-/** Body impor URL (route `POST /viewer/docs/:slug/import-url`, epic adopsi open-pencil story 8). */
-/** Hasil `POST /viewer/app-check`: `blocked` = `header` melarang aplikasi ditampilkan di dalam bingkai. */
+/** Paste result: like ops (`inverse` for undo) + the new root node and the importer report. */
+export type PasteResult = OpsResult & { nodeId: string; report: PasteReport; /** Kind capture only: the source page. */ page?: { url: string; title?: string } };
+/** URL import body (route `POST /viewer/docs/:slug/import-url`, open-pencil adoption epic story 8). */
+/** Result of `POST /viewer/app-check`: `blocked` = `header` forbids showing the app inside a frame. */
 export type AppCheck = { state: 'ok' } | { state: 'down' } | { state: 'blocked'; header: string };
 
 export type ImportUrlBody = { url: string; pageId?: string; x?: number; y?: number; name?: string; description?: string; width?: number; /** Window height while the page loads. */ height?: number; /** Theme the site is read in. */ colorScheme?: 'light' | 'dark'; screen?: 'landing' | 'app' | 'mobile'; /** How much of the site's motion comes along (default static). */ motion?: ImportMotion; /** Repeated parts become components (default true). */ components?: boolean };
 export type ImportMotion = 'static' | 'playable' | 'both';
-/** Hasil impor URL: seperti paste + `boardId` board baru dan metadata halaman yang diambil. */
+/** URL import result: like paste + the new `boardId` and metadata of the fetched page. */
 export type ImportUrlResult = OpsResult & { nodeId: string; boardId: string; /** The moving copy, when both were asked for. */ playableBoardId?: string; report: PasteReport; page: { url: string; finalUrl: string; title?: string } };
 
-// ---- Sign-in cloud (spec-cloud-auth story D): status/start/logout lewat `/viewer/auth/*`.
-// Session disimpan daemon (dataDir/session.json) — viewer tidak pernah memegang token. ----
+// ---- Cloud sign-in (spec-cloud-auth story D): status/start/logout through `/viewer/auth/*`.
+// The session is stored by the daemon (dataDir/session.json) — the viewer never holds the token. ----
 
-/** Profil akun dari `/viewer/auth/status` (`user`, bentuk `CloudUser` daemon). */
+/** Account profile from `/viewer/auth/status` (`user`, the daemon's `CloudUser` shape). */
 export type CloudUser = { id: string; email: string; name?: string; avatarUrl?: string };
-/** Provider sign-in yang diiklankan service; `email` = magic link (butuh alamat email). */
+/** Sign-in providers advertised by the service; `email` = magic link (needs an email address). */
 export type AuthProvider = 'google' | 'github' | 'email';
-/** `GET /viewer/auth/status`: `configured:false` = LAKAR_CLOUD_URL belum diset; `host` = host service; `providers` hanya ada bila service menjawab. `onboarding` aditif (spec-first-run-signin) — daemon lama tanpa field → gate tidak tampil. */
+/** `GET /viewer/auth/status`: `configured:false` = LAKAR_CLOUD_URL not set; `host` = service host; `providers` only when the service answers. `onboarding` is additive (spec-first-run-signin) — old daemon without the field → the gate is not shown. */
 export type AuthStatus = {
   signedIn: boolean;
   configured: boolean;
@@ -233,17 +233,17 @@ export type AuthStatus = {
   host?: string;
   onboarding?: { signin: 'pending' | 'skipped' | 'completed' | 'disabled' };
 };
-/** Body `POST /viewer/auth/start`: OAuth (`google`/`github`) → `{url}` untuk dibuka di browser sistem; magic link (`email`) → `{sent:true}`. */
+/** `POST /viewer/auth/start` body: OAuth (`google`/`github`) → `{url}` to open in the system browser; magic link (`email`) → `{sent:true}`. */
 export type AuthStartBody = { provider: 'google' | 'github' } | { provider: 'email'; email: string; method?: 'otp' | 'link' };
 export type AuthStartResult = { url: string } | { sent: true };
-/** Hasil verifikasi OTP daemon — session sudah tersimpan di daemon saat promise ini resolve. */
+/** Daemon OTP verification result — the session is already stored in the daemon when this promise resolves. */
 export type AuthOtpVerifyResult = { signedIn: true; user: CloudUser };
 
-// ---- Share link (plan-share-link-ui): proxy daemon → @lakar/api; kunci cloud hanya di daemon. ----
+// ---- Share link (plan-share-link-ui): daemon → @lakar/api proxy; cloud keys only in the daemon. ----
 
-/** Izin satu share link (lihat selalu ada — token = izin). */
+/** Permissions of one share link (view is always there — token = permission). */
 export type SharePermissions = { comment: boolean; download: boolean };
-/** Satu baris "Active links" di dialog Share (meta service + url halaman tamu). */
+/** One "Active links" row in the Share dialog (service metadata + guest page url). */
 export type ShareLink = {
   token: string;
   slug: string;
@@ -256,36 +256,36 @@ export type ShareLink = {
   views: number;
   boards: { id: string; name: string; w: number; h: number }[];
 };
-/** `GET /viewer/docs/:slug/shares`: `configured:false` = cloud env belum diset di lakard. */
+/** `GET /viewer/docs/:slug/shares`: `configured:false` = cloud env not set in lakard. */
 export type ShareList = { configured: boolean; host?: string; shares: ShareLink[] };
-/** Hasil upload/refresh snapshot share. */
+/** Result of uploading/refreshing a share snapshot. */
 export type ShareUpload = { token: string; url: string; boards: number };
-/** Body PATCH share: izin parsial dan/atau kedaluwarsa (null = Never). */
+/** PATCH share body: partial permissions and/or expiry (null = Never). */
 export type SharePatch = { permissions?: Partial<SharePermissions>; expiresAt?: string | null };
 
 /** Font terpasang (GET /viewer/fonts). */
 export type FontFamily = { family: string; weights: number[]; styles: string[] };
 export type LayoutCheck = { docId: string; rev: number; boards: unknown; summary: FindingSummary; findings: Finding[]; ranAt: number };
 
-// ---- Komentar (epic kolaborasi-agen story 9.4) ----
+// ---- Comments (agent-collaboration epic story 9.4) ----
 
-/** Penulis pesan komentar (bentuk `CommentAuthor` @lakar/schema; disalin agar bundle tidak menarik zod). */
+/** Comment message author (`CommentAuthor` shape from @lakar/schema; copied so the bundle does not pull in zod). */
 export type CommentAuthor = { kind: 'user' | 'agent'; name: string };
 export type CommentMessage = { author: CommentAuthor; text: string; at: string };
 /**
- * Permintaan fix pada thread (skema v12, spec-comment-to-fix): `open` = menunggu agen; `done`/`failed` = ditutup
- * agen (`agent` = harness penutup, `note` opsional); `cancelled` = dibatalkan pengguna. `at` = transisi terakhir.
+ * Fix request on a thread (schema v12, spec-comment-to-fix): `open` = waiting for an agent; `done`/`failed` = closed
+ * by an agent (`agent` = closing harness, `note` optional); `cancelled` = cancelled by the user. `at` = last transition.
  */
 export type CommentFixRequest = { status: 'open' | 'done' | 'failed' | 'cancelled'; agent?: string; at: string; note?: string };
 /**
- * Thread komentar di root dokumen (skema v10): pin di layer (`nodeId`) atau titik bebas koordinat halaman
- * (`x`,`y`). `pageName`/`nodeName` hanya diisi respons list viewer (nama untuk panel; aditif).
+ * Comment thread at the document root (schema v10): pinned on a layer (`nodeId`) or a free point in page coordinates
+ * (`x`,`y`). `pageName`/`nodeName` are only filled by the viewer list response (names for the panel; additive).
  */
 export type CommentThread = {
   id: string;
   pageId: string;
   nodeId?: string;
-  /** Pin di prototype kode (skema v22). */
+  /** Pin on a code prototype (schema v22). */
   prototype?: CommentPrototype;
   x: number;
   y: number;
@@ -296,7 +296,7 @@ export type CommentThread = {
   pageName?: string;
   nodeName?: string;
 };
-/** Body thread baru: pin di layer (`nodeId`), di prototype kode (`prototype`), atau titik bebas (`x`,`y` wajib; `pageId` → halaman itu). */
+/** New thread body: pin on a layer (`nodeId`), on a code prototype (`prototype`), or a free point (`x`,`y` required; `pageId` → that page). */
 export type CommentCreateBody = { text: string; nodeId?: string; prototype?: CommentPrototype; pageId?: string; x?: number; y?: number };
 export type CommentCreateResult = { slug: string; rev: number; thread: CommentThread };
 export type CommentReplyResult = { slug: string; rev: number; threadId: string; message: CommentMessage; thread: CommentThread };
@@ -304,8 +304,8 @@ export type CommentResolveResult = { slug: string; rev: number; threadId: string
 export type CommentDeleteResult = { slug: string; rev: number; threadId: string };
 export type CommentFixResult = { slug: string; rev: number; threadId: string; fixRequest: CommentFixRequest; thread: CommentThread };
 
-// Kelas error tinggal di `apiError.ts` (tanpa dependensi, dipakai juga bundle login); re-export menjaga
-// impor lama `from './api'` dan identitas kelas yang sama.
+// The error class lives in `apiError.ts` (no dependencies, also used by the login bundle); the re-export keeps
+// old `from './api'` imports and the same class identity working.
 export { ApiError, OfflineError };
 
 // ---- Status koneksi (banner offline) ----
@@ -328,7 +328,7 @@ export const connection = {
       listeners.delete(l);
     };
   },
-  /** Komponen yang memuat data mendaftar di sini; tombol Retry memanggil semuanya. */
+  /** Components that load data register here; the Retry button calls them all. */
   onRetry(l: Listener) {
     retryListeners.add(l);
     return () => {
@@ -351,7 +351,7 @@ async function request<T>(method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE', p
         [ORIGIN_HEADER]: ORIGIN,
       },
       ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
-      // Permintaan yang harus selamat saat halaman ditutup (pagehide).
+      // A request that must survive the page closing (pagehide).
       ...(keepalive ? { keepalive: true } : {}),
     });
   } catch (e) {
@@ -362,13 +362,13 @@ async function request<T>(method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE', p
   try {
     json = await res.json();
   } catch {
-    // Proxy/dev server tanpa lakard di belakangnya (502/504) dihitung offline.
+    // A proxy/dev server without lakard behind it (502/504) counts as offline.
     if (res.status === 502 || res.status === 503 || res.status === 504) {
       setOffline(true);
       throw new OfflineError(`HTTP ${res.status}`);
     }
     setOffline(false);
-    throw new ApiError('EXEC_ERROR', `respons lakard bukan JSON (HTTP ${res.status})`, 'periksa log lakard', res.status);
+    throw new ApiError('EXEC_ERROR', `lakard response is not JSON (HTTP ${res.status})`, 'check the lakard log', res.status);
   }
   setOffline(false);
   if (!json.ok) {
@@ -379,8 +379,8 @@ async function request<T>(method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE', p
   return json.data as T;
 }
 
-/** Revoke blob URL screenshot `shot` sesudah `REVOKE_DELAY_MS` (gagal render → tidak ada URL). */
-/** Ukuran PNG dari header IHDR (byte 16–23, big-endian); bukan PNG → 0. */
+/** Revoke the screenshot blob URL `shot` after `REVOKE_DELAY_MS` (render failed → there is no URL). */
+/** PNG size from the IHDR header (bytes 16–23, big-endian); not a PNG → 0. */
 export function pngSize(bytes: Uint8Array): { width: number; height: number } {
   if (bytes.length < 24 || bytes[0] !== 0x89 || bytes[1] !== 0x50) return { width: 0, height: 0 };
   const v = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
@@ -401,7 +401,7 @@ async function fetchPng(path: string): Promise<Screenshot> {
     try {
       err = ((await res.json()) as { error?: typeof err }).error;
     } catch {
-      // bukan JSON
+      // not JSON
     }
     throw new ApiError(err?.code ?? 'EXEC_ERROR', err?.message ?? `HTTP ${res.status}`, err?.hint ?? '', res.status);
   }
@@ -420,13 +420,13 @@ function revokeLater(shot: Promise<Screenshot>) {
   );
 }
 
-/** Pakai entri LRU: pindah ke ujung terbaru. */
+/** Touch an LRU entry: move it to the newest end. */
 function touch<V>(map: Map<string, V>, key: string, value: V) {
   map.delete(key);
   map.set(key, value);
 }
 
-/** Buang entri tertua sampai `map` ≤ `max`; `evicted` dipanggil untuk tiap entri yang dibuang. */
+/** Drop the oldest entries until `map` ≤ `max`; `evicted` is called for each dropped entry. */
 function trim<V>(map: Map<string, V>, max: number, evicted?: (v: V) => void) {
   while (map.size > max) {
     const [k, v] = map.entries().next().value as [string, V];
@@ -446,33 +446,33 @@ class ViewerClient {
   #session: Promise<string> | undefined;
   /** Slug aktif sesi viewer (POST /docs/open memindahkannya). */
   #active: string | undefined;
-  /** Slug yang terlihat di GET /viewer/docs: hanya ini yang boleh dibuka (open_doc membuat dokumen baru). */
+  /** Slugs seen in GET /viewer/docs: only these may be opened (open_doc creates a new document). */
   #known = new Set<string>();
-  /** Antrean serial: open + permintaan dokumen tidak boleh saling menyela dalam satu sesi. */
+  /** Serial queue: open + document requests must not interleave within one session. */
   #queue: Promise<unknown> = Promise.resolve();
-  /** Rev dokumen aktif menurut respons `/docs/open` terakhir. */
+  /** Rev of the active document according to the last `/docs/open` response. */
   #activeRev = -1;
-  /** Screenshot per `slug@rev:boardId` (rev dari daemon). */
+  /** Screenshot per `slug@rev:boardId` (rev from the daemon). */
   #shots = new Map<string, Promise<Screenshot>>();
-  /** Screenshot terbaru per `slug:boardId` dengan rev render-nya: board yang tidak berubah sejak `seenRev` dipakai ulang. */
+  /** Latest screenshot per `slug:boardId` with its render rev: a board unchanged since `seenRev` is reused. */
   #latest = new Map<string, { rev: number; shot: Promise<Screenshot> }>();
-  /** Permintaan screenshot yang sedang antre, per argumen pemanggil. */
+  /** Screenshot requests currently queued, per caller argument. */
   #pending = new Map<string, Promise<Screenshot>>();
-  /** Dokumen versi lama per `slug@rev` (snapshot tidak berubah). */
+  /** Old version documents per `slug@rev` (snapshots never change). */
   #revDocs = new Map<string, Promise<LakarDocument>>();
-  /** PNG board versi lama per `slug@rev:boardId`. */
+  /** Old version board PNGs per `slug@rev:boardId`. */
   #revShots = new Map<string, Promise<Screenshot>>();
-  /** Pendengar perubahan daftar file (kelola file dari aplikasi). */
+  /** File list change listeners (file management from the app). */
   #changed = new Set<() => void>();
-  /** Pendengar rename/archive/delete dengan slug (tab title bar). */
+  /** Rename/archive/delete listeners with the slug (title bar tabs). */
   #fileEvents = new Set<(e: FileEvent) => void>();
 
-  /** Id jendela ini (dikirim di setiap permintaan sebagai `x-lakar-origin`). */
+  /** Id of this window (sent on every request as `x-lakar-origin`). */
   readonly origin = ORIGIN;
 
   /**
-   * Terapkan perubahan dari jendela lain (`remoteEffect` activity.ts): buang cache slug terkait, beri tahu
-   * pendengar daftar, lalu pendengar tab bila ada event file.
+   * Apply changes from another window (`remoteEffect` in activity.ts): drop the cache of the affected slugs, notify the
+   * list listeners, then the tab listeners when there is a file event.
    */
   applyRemote(effect: { invalidate: string[]; fileEvent?: FileEvent }) {
     this.#invalidate(...effect.invalidate);
@@ -482,12 +482,12 @@ class ViewerClient {
     }
   }
 
-  /** Daftar mungkin usang (restore/halaman di jendela lain, stream tersambung ulang): beri tahu pendengar daftar. */
+  /** The list may be stale (restore/page in another window, stream reconnected): notify the list listeners. */
   notifyDocsChanged() {
     this.#invalidate();
   }
 
-  /** Ukuran cache (untuk test kebocoran memori). */
+  /** Cache sizes (for the memory leak test). */
   cacheSizes() {
     return { shots: this.#shots.size, latest: this.#latest.size, revDocs: this.#revDocs.size, revShots: this.#revShots.size };
   }
@@ -496,15 +496,15 @@ class ViewerClient {
     return request<DaemonStatus>('GET', '/status');
   }
 
-  // ---- Personal access token (AD-C5/AD-C8): route gateway workspace cloud, bukan route lakard. Di luar cloud
-  // (atau sebelum gateway ada) route ini 404 — pemanggil menyembunyikan bagiannya. ----
+  // ---- Personal access token (AD-C5/AD-C8): cloud workspace gateway route, not a lakard route. Outside the cloud
+  // (or before the gateway exists) this route is 404 — the caller hides its section. ----
 
-  /** Daftar PAT akun (`GET /gateway/tokens`). */
+  /** The account's PAT list (`GET /gateway/tokens`). */
   gatewayTokens() {
     return request<{ tokens: GatewayToken[] }>('GET', '/gateway/tokens').then((d) => d.tokens);
   }
 
-  /** Buat PAT (`POST /gateway/tokens`); token mentah hanya ada di respons ini. */
+  /** Create a PAT (`POST /gateway/tokens`); the raw token is only in this response. */
   createGatewayToken(name: string, expiresInDays: number) {
     return request<CreatedGatewayToken>('POST', '/gateway/tokens', { name, expiresInDays });
   }
@@ -518,14 +518,14 @@ class ViewerClient {
     return request<Connections>('GET', '/viewer/connections');
   }
 
-  /** Riwayat rilis per kanal (`GET /viewer/changelog`, spec-changelog-screen); `refresh` melewati cache lakard. */
+  /** Release history per channel (`GET /viewer/changelog`, spec-changelog-screen); `refresh` bypasses the lakard cache. */
   changelog(channel: ChangelogChannel, refresh = false) {
     return request<ChangelogData>('GET', `/viewer/changelog?channel=${channel}${refresh ? '&refresh=1' : ''}`);
   }
 
   /**
-   * Instalasi MCP ke harness (GET/POST `/viewer/connections/harnesses*`; "Install in an agent"). Bukan tulis
-   * dokumen, jadi tidak lewat antrean `#write` dan tidak membuang cache; kegagalan bisnis tetap 200
+   * MCP installation into harnesses (GET/POST `/viewer/connections/harnesses*`; "Install in an agent"). Not a document
+   * write, so it does not go through the `#write` queue and does not drop caches; business failures are still 200
    * (`state:'failed'` + `message`).
    */
   harnesses() {
@@ -540,12 +540,12 @@ class ViewerClient {
     return request<HarnessResult>('POST', `${harnessPath(id)}/uninstall`);
   }
 
-  /** Pulihkan `<file>.bak` ke file config (`restored:false` bila backup tidak ada). */
+  /** Restore `<file>.bak` over the config file (`restored:false` when there is no backup). */
   revertHarness(id: string): Promise<HarnessRevertResult> {
     return request<HarnessRevertResult>('POST', `${harnessPath(id)}/revert`);
   }
 
-  /** Buka file config harness di file manager OS (`opened:false` bila file tidak ada). */
+  /** Open the harness config file in the OS file manager (`opened:false` when the file does not exist). */
   revealHarness(id: string): Promise<HarnessRevealResult> {
     return request<HarnessRevealResult>('POST', `${harnessPath(id)}/reveal`);
   }
@@ -564,8 +564,8 @@ class ViewerClient {
 
   // ---- Room `@lakar/sync` (story 5) ----
 
-  /** Gabung room: `{server, token}` → slug `room-<token6>` yang tampil di Dashboard sebagai remote. */
-  /** Gabung room. `title` = nama file dari link undangan (judul room lokal); nama peer default = akun cloud di lakard. */
+  /** Join a room: `{server, token}` → slug `room-<token6>`, shown as remote on the Dashboard. */
+  /** Join a room. `title` = file name from the invite link (local room title); default peer name = the cloud account in lakard. */
   joinRoom(server: string, token: string, opts: { name?: string; title?: string } = {}): Promise<RoomJoin> {
     return request<RoomJoin>('POST', '/viewer/rooms/join', {
       server,
@@ -575,12 +575,12 @@ class ViewerClient {
     });
   }
 
-  /** Pindahkan dokumen lokal ke room baru di sync server (dokumen lokal tetap) dan gabung dengan akses edit. */
+  /** Move a local document into a new room on the sync server (the local document stays) and join with edit access. */
   createRoom(slug: string): Promise<RoomShare> {
     return request('POST', '/viewer/rooms/create', { slug });
   }
 
-  /** Link undangan room yang sedang digabung (token edit/view yang boleh dibagikan). */
+  /** Invite links of the joined room (edit/view tokens that may be shared). */
   roomShare(slug: string): Promise<RoomShare> {
     return request('GET', `/viewer/rooms/${encodeURIComponent(slug)}/share`);
   }
@@ -614,7 +614,7 @@ class ViewerClient {
   teamInvites(id: string): Promise<{ invites: TeamInvite[] }> {
     return request('GET', teamPath(id, '/invites'));
   }
-  /** Link aktif untuk peran ini (dibuat bila belum ada); `reset` mematikan yang lama. */
+  /** Active link for this role (created if none yet); `reset` turns off the old one. */
   createTeamInvite(id: string, role: TeamInviteRole, reset = false): Promise<{ invite: TeamInvite }> {
     return request('POST', teamPath(id, '/invites'), { role, ...(reset ? { reset } : {}) });
   }
@@ -627,11 +627,11 @@ class ViewerClient {
   acceptTeamInvite(server: string, token: string): Promise<{ team: Team }> {
     return request('POST', '/viewer/team-invites/accept', { server, token });
   }
-  /** Buka file tim di lakard ini → slug dokumennya. */
+  /** Open a team file in this lakard → its document slug. */
   openTeamFile(id: string, fileId: string): Promise<{ slug: string }> {
     return request('POST', teamPath(id, `/files/${encodeURIComponent(fileId)}/open`), {});
   }
-  /** Pindahkan file lokal ke tim; salinan lokal masuk Archive. */
+  /** Move a local file to a team; the local copy goes to Archive. */
   moveToTeam(id: string, slug: string): Promise<{ slug: string }> {
     return request('POST', teamPath(id, '/files'), { slug });
   }
@@ -642,24 +642,24 @@ class ViewerClient {
     return request('DELETE', teamPath(id, `/files/${encodeURIComponent(fileId)}`));
   }
 
-  /** Keluar room (koneksi WS ditutup; dokumen tidak disimpan lokal). */
+  /** Leave a room (the WS connection is closed; the document is not stored locally). */
   leaveRoom(slug: string): Promise<{ slug: string; server: string }> {
     return request('POST', `/viewer/rooms/${encodeURIComponent(slug)}/leave`);
   }
 
-  /** Daftar peer + status koneksi room (untuk chip title bar; sisanya event `peers` di stream). */
+  /** Peer list + room connection status (for title bar chips; the rest comes from `peers` events on the stream). */
   listRoomPeers(slug: string): Promise<RoomPeers> {
     return request('GET', `/viewer/rooms/${encodeURIComponent(slug)}/peers`);
   }
 
-  /** Siarkan presence klien ini ke peer room (kursor/seleksi; payload bebas). */
+  /** Broadcast this client's presence to room peers (cursor/selection; free-form payload). */
   sendRoomPresence(slug: string, presence: unknown): Promise<{ slug: string }> {
     return request('PUT', `/viewer/rooms/${encodeURIComponent(slug)}/presence`, { presence });
   }
 
   /**
-   * Deps render canvas live (GET /viewer/render-deps): face font (`family:weight:style`) dan glyph ikon (`lib/nama`).
-   * Kunci yang tidak dikenal daemon kembali di `missing`, bukan error.
+   * Live canvas render deps (GET /viewer/render-deps): font faces (`family:weight:style`) and icon glyphs (`lib/name`).
+   * Keys the daemon does not know come back in `missing`, not as errors.
    */
   async renderDeps(keys: { fonts: readonly string[]; icons: readonly string[] }): Promise<RenderDepsResult> {
     const qs = new URLSearchParams();
@@ -669,24 +669,24 @@ class ViewerClient {
     return request<RenderDepsResult>('GET', `/viewer/render-deps${s ? `?${s}` : ''}`);
   }
 
-  /** Font terpasang di lakard (GET /viewer/fonts): keluarga + bobot + gaya, urut nama (panel Design). */
+  /** Fonts installed in lakard (GET /viewer/fonts): family + weight + style, sorted by name (Design panel). */
   async fonts(): Promise<FontFamily[]> {
     const { families } = await request<{ families: FontFamily[] }>('GET', '/viewer/fonts');
     return families;
   }
 
-  /** Riwayat revisi dokumen (GET /viewer/docs/:slug/history), urut rev turun. */
+  /** Document revision history (GET /viewer/docs/:slug/history), newest rev first. */
   async getHistory(slug: string): Promise<HistoryEntry[]> {
     const { entries } = await request<{ entries: HistoryEntry[] }>('GET', `/viewer/docs/${encodeURIComponent(slug)}/history`);
     return entries;
   }
 
-  /** Versi bernama (spec-viewer-named-versions): tag `rev` (default terkini) dengan judul `name` + deskripsi; snapshot rev itu di-pin. */
+  /** Named version (spec-viewer-named-versions): tag `rev` (default current) with title `name` + description; that rev's snapshot is pinned. */
   async nameVersion(slug: string, name: string, rev?: number, description?: string): Promise<{ rev: number; name: string; at: string; description?: string }> {
     return request('POST', `/viewer/docs/${encodeURIComponent(slug)}/versions`, { name, ...(description ? { description } : {}), ...(rev !== undefined ? { rev } : {}) });
   }
 
-  /** Hapus label versi bernama di `rev` (snapshot kembali masuk retensi biasa). */
+  /** Remove the named version label at `rev` (the snapshot goes back to normal retention). */
   async unnameVersion(slug: string, rev: number): Promise<void> {
     await request('DELETE', `/viewer/docs/${encodeURIComponent(slug)}/versions/${rev}`);
   }
@@ -705,7 +705,7 @@ class ViewerClient {
     };
   }
 
-  /** Dipanggil setelah rename/archive/delete berhasil, dengan slug terkait (sesudah pendengar `onDocsChanged`). */
+  /** Called after a successful rename/archive/delete with the affected slug (after the `onDocsChanged` listeners). */
   onFileEvent(l: (e: FileEvent) => void): () => void {
     this.#fileEvents.add(l);
     return () => {
@@ -713,7 +713,7 @@ class ViewerClient {
     };
   }
 
-  /** Buang cache dokumen + screenshot untuk `slugs`, lalu beri tahu pendengar. */
+  /** Drop the document + screenshot caches for `slugs`, then notify listeners. */
   #invalidate(...slugs: string[]) {
     for (const slug of slugs) {
       this.#known.delete(slug);
@@ -731,7 +731,7 @@ class ViewerClient {
     for (const l of this.#changed) l();
   }
 
-  /** Tulis lewat antrean sesi: tidak menyela open + permintaan dokumen yang sedang berjalan. */
+  /** Write through the session queue: does not interrupt a running open + document request. */
   #write<T>(fn: () => Promise<T>, slugs: (result: T) => string[], event?: (result: T) => FileEvent): Promise<T> {
     const run = async () => {
       const result = await fn();
@@ -784,7 +784,7 @@ class ViewerClient {
     );
   }
 
-  /** Hapus permanen; `archived` menghapus salinan di arsip. */
+  /** Delete permanently; `archived` deletes the copy in the archive. */
   deleteFile(slug: string, archived = false): Promise<{ slug: string }> {
     return this.#write(
       () => request<{ slug: string }>('DELETE', `/viewer/docs/${encodeURIComponent(slug)}${archived ? '?archived=true' : ''}`),
@@ -798,7 +798,7 @@ class ViewerClient {
     return request<FolderState>('GET', '/viewer/folders');
   }
 
-  /** Folder baru; nama 1–60 karakter, bentrok (tanpa peka huruf besar) → ApiError CONFLICT. */
+  /** New folder; name 1–60 characters, a clash (case-insensitive) → ApiError CONFLICT. */
   createFolder(name: string): Promise<Folder> {
     return this.#write(
       () => request<{ folder: Folder }>('POST', '/viewer/folders', { name }).then((d) => d.folder),
@@ -813,7 +813,7 @@ class ViewerClient {
     );
   }
 
-  /** Hapus folder; file di dalamnya kembali ke root (tidak ada file yang dihapus). */
+  /** Delete a folder; its files go back to the root (no file is deleted). */
   deleteFolder(id: string): Promise<{ id: string; moved: string[] }> {
     return this.#write(
       () => request<{ id: string; moved: string[] }>('DELETE', `/viewer/folders/${encodeURIComponent(id)}`),
@@ -821,7 +821,7 @@ class ViewerClient {
     );
   }
 
-  /** Pindahkan file ke folder `folder` (null = root Files). */
+  /** Move a file to folder `folder` (null = root Files). */
   moveToFolder(slug: string, folder: string | null): Promise<{ slug: string; folder: string | null }> {
     return this.#write(
       () => request<{ slug: string; folder: string | null }>('POST', '/viewer/folders/move', { slug, folder }),
@@ -829,7 +829,7 @@ class ViewerClient {
     );
   }
 
-  /** Isi dokumen pada rev `rev` (snapshot). Tanpa snapshot → ApiError NOT_FOUND. */
+  /** Document content at rev `rev` (snapshot). No snapshot → ApiError NOT_FOUND. */
   getRevision(slug: string, rev: number): Promise<LakarDocument> {
     const key = `${slug}@${rev}`;
     let hit = this.#revDocs.get(key);
@@ -842,7 +842,7 @@ class ViewerClient {
     return hit;
   }
 
-  /** PNG board versi lama (POST revs/:rev/screenshot), tanpa sesi; di-cache per `slug@rev:boardId`. */
+  /** Old version board PNG (POST revs/:rev/screenshot), no session; cached per `slug@rev:boardId`. */
   revScreenshot(slug: string, rev: number, boardId: string): Promise<Screenshot> {
     const key = `${slug}@${rev}:${boardId}`;
     let hit = this.#revShots.get(key);
@@ -861,8 +861,8 @@ class ViewerClient {
   }
 
   /**
-   * PNG board pada rev `rev` lewat `GET /viewer/docs/:slug/screenshot?rev=&board=` (dialog Compare History,
-   * spec-design-batch item 3). Di-cache per (rev, board) di LRU yang sama dengan `revScreenshot`. Snapshot tidak ada →
+   * Board PNG at rev `rev` through `GET /viewer/docs/:slug/screenshot?rev=&board=` (Compare History dialog,
+   * spec-design-batch item 3). Cached per (rev, board) in the same LRU as `revScreenshot`. No snapshot →
    * ApiError `E_NO_SNAPSHOT` (404).
    */
   compareShot(slug: string, rev: number, boardId: string): Promise<Screenshot> {
@@ -877,7 +877,7 @@ class ViewerClient {
     return hit;
   }
 
-  /** Pulihkan rev `rev` sebagai rev baru (POST /viewer/docs/:slug/restore). `baseRev` = rev terkini yang dilihat; usang → CONFLICT. */
+  /** Restore rev `rev` as a new rev (POST /viewer/docs/:slug/restore). `baseRev` = the latest rev seen; stale → CONFLICT. */
   restore(slug: string, rev: number, baseRev?: number): Promise<{ slug: string; rev: number; restoredFrom: number }> {
     return this.#write(
       () =>
@@ -889,9 +889,9 @@ class ViewerClient {
     );
   }
 
-  // ---- Kelola halaman (aplikasi 8): POST/DELETE /viewer/docs/:slug/pages…, lewat antrean tulis yang sama. ----
+  // ---- Page management (app 8): POST/DELETE /viewer/docs/:slug/pages…, through the same write queue. ----
 
-  /** Halaman baru di akhir (nama default "Page N" bila `name` kosong). */
+  /** New page at the end (default name "Page N" when `name` is empty). */
   addPage(slug: string, name?: string): Promise<PageResult> {
     return this.#write(
       () => request<PageResult>('POST', pagesPath(slug), name === undefined ? {} : { name }),
@@ -899,7 +899,7 @@ class ViewerClient {
     );
   }
 
-  /** Ganti nama halaman (di-trim daemon, 1–100 karakter). */
+  /** Rename a page (trimmed by the daemon, 1–100 characters). */
   renamePage(slug: string, pageId: string, name: string): Promise<PageResult> {
     return this.#write(
       () => request<PageResult>('POST', `${pagesPath(slug, pageId)}/rename`, { name }),
@@ -907,7 +907,7 @@ class ViewerClient {
     );
   }
 
-  /** Pindah halaman ke indeks `index` (0..n-1); indeks sama → rev tetap. */
+  /** Move a page to index `index` (0..n-1); same index → rev unchanged. */
   movePage(slug: string, pageId: string, index: number): Promise<PageResult> {
     return this.#write(
       () => request<PageResult>('POST', `${pagesPath(slug, pageId)}/move`, { index }),
@@ -916,8 +916,8 @@ class ViewerClient {
   }
 
   /**
-   * Terapkan `ops` sebagai satu commit semua-atau-tidak (lewat antrean tulis). Op gagal → ApiError (error op
-   * pertama, prefiks `ops[i]`), dokumen tidak berubah. Undo/redo = kirim `inverse` hasil sebelumnya.
+   * Apply `ops` as one all-or-nothing commit (through the write queue). A failed op → ApiError (the first op
+   * error, prefix `ops[i]`), the document is unchanged. Undo/redo = send the previous result's `inverse`.
    */
   applyOps(slug: string, ops: DocOp[], description?: string): Promise<OpsResult> {
     return this.#write(
@@ -927,8 +927,8 @@ class ViewerClient {
   }
 
   /**
-   * Tempel SVG (importer daemon, AD-15) ke board/frame `parentId` sebagai satu commit (lewat antrean tulis).
-   * Respons membawa `inverse` seperti `applyOps` (undo paste) dan laporan atribut yang dibuang.
+   * Paste SVG (daemon importer, AD-15) into board/frame `parentId` as one commit (through the write queue).
+   * The response carries `inverse` like `applyOps` (undo paste) and a report of dropped attributes.
    */
   paste(slug: string, body: PasteBody): Promise<PasteResult> {
     return this.#write(
@@ -937,15 +937,15 @@ class ViewerClient {
     );
   }
 
-  /** Apakah alamat aplikasi hidup dan boleh dibingkai (spec-app-preview). */
+  /** Whether the app address is alive and may be framed (spec-app-preview). */
   checkApp(url: string): Promise<AppCheck> {
     return request<AppCheck>('POST', '/viewer/app-check', { url });
   }
 
   /**
-   * Impor halaman web dari URL (POST /viewer/docs/:slug/import-url) sebagai board baru: daemon fetch http(s)
-   * eksplisit (anti-SSRF, 15 s/10 MB, tanpa skrip) lalu menjalankan pipeline HTML yang sama dengan paste.
-   * Respons membawa `inverse` seperti `applyOps` (undo impor) dan `report` laporan importer.
+   * Import a web page from a URL (POST /viewer/docs/:slug/import-url) as a new board: the daemon fetches http(s)
+   * explicitly (anti-SSRF, 15 s/10 MB, no scripts), then runs the same HTML pipeline as paste.
+   * The response carries `inverse` like `applyOps` (undo import) and the importer `report`.
    */
   importUrl(slug: string, body: ImportUrlBody): Promise<ImportUrlResult> {
     return this.#write(
@@ -955,23 +955,23 @@ class ViewerClient {
   }
 
   /**
-   * Laporkan seleksi canvas ke daemon (PUT /viewer/docs/:slug/selection, AD-9). Hanya di memori daemon: bukan tulis
-   * dokumen, jadi tidak lewat antrean tulis dan tidak membuang cache.
+   * Report the canvas selection to the daemon (PUT /viewer/docs/:slug/selection, AD-9). Only in daemon memory: not a document
+   * write, so it does not go through the write queue and does not drop caches.
    */
   putSelection(slug: string, addresses: readonly string[]): Promise<{ slug: string; rev: number; addresses: string[] }> {
     return request('PUT', `/viewer/docs/${encodeURIComponent(slug)}/selection`, { addresses });
   }
 
   /**
-   * Laporkan dokumen yang tampil di jendela ini (PUT /viewer/focus; null = Dashboard). Hanya di memori daemon, dipakai
-   * `open_doc` tanpa slug: bukan tulis dokumen, jadi tidak lewat antrean tulis. `keepalive` untuk laporan `pagehide`
-   * (jalur cepat; jaminannya stream `/viewer/events` jendela ini yang tertutup).
+   * Report the document shown in this window (PUT /viewer/focus; null = Dashboard). Only in daemon memory, used by
+   * `open_doc` without a slug: not a document write, so not through the write queue. `keepalive` for the `pagehide` report
+   * (fast path; the guarantee is this window's `/viewer/events` stream closing).
    */
   putFocus(slug: string | null, opts: { keepalive?: boolean } = {}): Promise<{ slug: string | null; focused: string | null }> {
     return request('PUT', '/viewer/focus', { slug }, undefined, opts.keepalive);
   }
 
-  /** Hapus halaman beserta board-nya; halaman terakhir → ApiError CONFLICT. */
+  /** Delete a page and its boards; the last page → ApiError CONFLICT. */
   deletePage(slug: string, pageId: string): Promise<PageResult> {
     return this.#write(
       () => request<PageResult>('DELETE', pagesPath(slug, pageId)),
@@ -979,10 +979,10 @@ class ViewerClient {
     );
   }
 
-  // ---- Komentar (story 9.4): POST /viewer/docs/:slug/comments/{create,reply,resolve} — penulis pesan = pengguna
-  // aplikasi ("You"). Route list `…/comments` tidak dipakai klien (thread ikut dokumen) — tetap ada untuk konsumen lain. ----
+  // ---- Comments (story 9.4): POST /viewer/docs/:slug/comments/{create,reply,resolve} — message author = the app user
+  // ("You"). The `…/comments` list route is not used by this client (threads come with the document) — it stays for other consumers. ----
 
-  /** Thread baru: pin di layer (`nodeId`) atau titik bebas (`x`,`y`; `pageId` opsional → halaman pertama). */
+  /** New thread: pin on a layer (`nodeId`) or a free point (`x`,`y`; `pageId` optional → first page). */
   addComment(slug: string, body: CommentCreateBody): Promise<CommentCreateResult> {
     return this.#write(
       () => request<CommentCreateResult>('POST', `${commentsPath(slug)}/create`, body),
@@ -990,7 +990,7 @@ class ViewerClient {
     );
   }
 
-  /** Balas thread `threadId` (pesan pengguna di akhir thread). */
+  /** Reply to thread `threadId` (the user's message at the end of the thread). */
   replyComment(slug: string, threadId: string, text: string): Promise<CommentReplyResult> {
     return this.#write(
       () => request<CommentReplyResult>('POST', `${commentsPath(slug)}/reply`, { threadId, text }),
@@ -998,7 +998,7 @@ class ViewerClient {
     );
   }
 
-  /** Hapus thread permanen (bukan resolve — dokumen kehilangan threadnya; restore lewat History). */
+  /** Delete a thread permanently (not resolve — the document loses the thread; restore through History). */
   deleteComment(slug: string, threadId: string): Promise<CommentDeleteResult> {
     return this.#write(
       () => request<CommentDeleteResult>('POST', `${commentsPath(slug)}/delete`, { threadId }),
@@ -1006,7 +1006,7 @@ class ViewerClient {
     );
   }
 
-  /** Tandai thread resolved / buka kembali (`resolved` default true). Idempoten — status sama → rev tetap. */
+  /** Mark a thread resolved / reopen it (`resolved` default true). Idempotent — same status → rev unchanged. */
   resolveComment(slug: string, threadId: string, resolved?: boolean): Promise<CommentResolveResult> {
     return this.#write(
       () => request<CommentResolveResult>('POST', `${commentsPath(slug)}/resolve`, { threadId, ...(resolved !== undefined ? { resolved } : {}) }),
@@ -1015,8 +1015,8 @@ class ViewerClient {
   }
 
   /**
-   * Minta agen memperbaiki thread ini (mailbox, spec-comment-to-fix): fixRequest `open` + pesan prompt di thread.
-   * `agent` = harness yang dituju (opsional). Idempoten — sudah open → rev tetap.
+   * Ask an agent to fix this thread (mailbox, spec-comment-to-fix): fixRequest `open` + a prompt message in the thread.
+   * `agent` = target harness (optional). Idempotent — already open → rev unchanged.
    */
   requestFix(slug: string, threadId: string, agent?: string): Promise<CommentFixResult> {
     return this.#write(
@@ -1025,7 +1025,7 @@ class ViewerClient {
     );
   }
 
-  /** Batalkan permintaan fix yang masih open. Idempoten — sudah cancelled → rev tetap; terminal lain → 409. */
+  /** Cancel a still open fix request. Idempotent — already cancelled → rev unchanged; other terminal states → 409. */
   cancelFix(slug: string, threadId: string): Promise<CommentFixResult> {
     return this.#write(
       () => request<CommentFixResult>('POST', `${commentsPath(slug)}/${encodeURIComponent(threadId)}/fix`, { outcome: 'cancelled' }),
@@ -1034,9 +1034,9 @@ class ViewerClient {
   }
 
   /**
-   * Export PNG board (POST /viewer/docs/:slug/export): byte PNG + nama file dari `content-disposition`.
-   * `nodeId` (Copy as PNG) = satu node tersimpan di dalam board itu; board lain/tidak ada → 404 NOT_FOUND.
-   * Tanpa sesi; error tetap berbentuk AD-11 (JSON).
+   * Export a board PNG (POST /viewer/docs/:slug/export): PNG bytes + file name from `content-disposition`.
+   * `nodeId` (Copy as PNG) = one stored node inside that board; another board/missing → 404 NOT_FOUND.
+   * No session; errors keep the AD-11 shape (JSON).
    */
   async exportPng(slug: string, boardId: string, scale: 1 | 2, nodeId?: string): Promise<{ blob: Blob; filename: string }> {
     let res: Response;
@@ -1071,8 +1071,8 @@ class ViewerClient {
   }
 
   /**
-   * Ekspor seleksi ke berkas di disk (seksi Export tab Design): POST /viewer/docs/:slug/export-file. Daemon menulis
-   * langsung ke `dir` (absolut/`~`) dengan ekstensi dari `format`; nama benturan diberi suffix. Balasan: path tertulis.
+   * Export the selection to a file on disk (Export section of the Design tab): POST /viewer/docs/:slug/export-file. The daemon writes
+   * straight to `dir` (absolute/`~`) with the extension from `format`; name clashes get a suffix. Reply: the written path.
    */
   async exportFile(
     slug: string,
@@ -1110,10 +1110,10 @@ class ViewerClient {
   }
 
   /**
-   * Ekspor seleksi sebagai unduhan browser (seksi Export tab Design, spec-viewer-export-download):
-   * POST /viewer/docs/:slug/export-download merender semua baris `exports` dan mengembalikan byte —
-   * satu berkas (ekstensi asli) untuk satu baris, satu `.zip` untuk multi. Nama file dari
-   * `content-disposition`. Tanpa sesi; error tetap AD-11 (JSON).
+   * Export the selection as a browser download (Export section of the Design tab, spec-viewer-export-download):
+   * POST /viewer/docs/:slug/export-download renders all `exports` rows and returns bytes —
+   * one file (original extension) for one row, one `.zip` for several. File name from
+   * `content-disposition`. No session; errors stay AD-11 (JSON).
    */
   async exportDownload(
     slug: string,
@@ -1169,9 +1169,9 @@ class ViewerClient {
   }
 
   /**
-   * Jalankan `fn` dengan sesi yang dokumen aktifnya `slug`; `fn` menerima rev dari respons `/docs/open`.
-   * `minRev` (rev yang sudah dilihat pemanggil) lebih baru dari rev aktif → buka ulang untuk rev terkini.
-   * Sesi hilang (daemon restart, 401) → buat ulang sekali.
+   * Run `fn` with a session whose active document is `slug`; `fn` receives the rev from the `/docs/open` response.
+   * `minRev` (a rev the caller has already seen) newer than the active rev → reopen for the latest rev.
+   * Session lost (daemon restart, 401) → recreate once.
    */
   #withDoc<T>(slug: string, fn: (session: string, rev: number) => Promise<T>, minRev = -1): Promise<T> {
     const run = async (): Promise<T> => {
@@ -1184,7 +1184,7 @@ class ViewerClient {
         try {
           if (this.#active !== slug || this.#activeRev < minRev) {
             this.#active = undefined;
-            // open_doc membuat dokumen bila slug tidak ada: pastikan dokumen masih ada tepat sebelum membuka.
+            // open_doc creates the document when the slug does not exist: make sure it still exists right before opening.
             try {
               await request('GET', `/viewer/docs/${encodeURIComponent(slug)}`);
             } catch (e) {
@@ -1215,10 +1215,10 @@ class ViewerClient {
   }
 
   /**
-   * PNG board (renderer yang sama dengan bench, AD-6), di-cache per `slug@rev:boardId` dengan rev yang
-   * benar-benar dirender daemon (respons `/docs/open`), bukan rev dari pemanggil (`seenRev` hanya petunjuk).
-   * `seenRev` = rev terakhir board ini berubah: PNG yang dirender pada rev ≥ `seenRev` masih benar dan dipakai ulang,
-   * jadi saat rev dokumen naik hanya board tersentuh yang dirender ulang.
+   * Board PNG (same renderer as bench, AD-6), cached per `slug@rev:boardId` with the rev the daemon
+   * actually rendered (`/docs/open` response), not the caller's rev (`seenRev` is only a hint).
+   * `seenRev` = last rev this board changed: a PNG rendered at rev ≥ `seenRev` is still correct and reused,
+   * so when the document rev rises only touched boards are re-rendered.
    */
   screenshot(slug: string, seenRev: number, boardId: string): Promise<Screenshot> {
     const latest = this.#latest.get(`${slug}:${boardId}`);
@@ -1248,7 +1248,7 @@ class ViewerClient {
             const prev = this.#latest.get(latestKey);
             if (!prev || prev.rev <= rev) {
               this.#latest.set(latestKey, entry);
-              // PNG rev lama board ini tidak dipakai lagi (rev hanya naik): buang dan revoke URL-nya.
+              // This board's older rev PNG is not used any more (revs only rise): drop it and revoke its URL.
               if (prev && prev.rev < rev) {
                 const oldKey = `${slug}@${prev.rev}:${boardId}`;
                 if (this.#shots.get(oldKey) === prev.shot) this.#shots.delete(oldKey);
@@ -1272,8 +1272,8 @@ class ViewerClient {
   }
 
   /**
-   * Jalankan snippet `code` pada dokumen `slug` dari sesi viewer (layer manual). Transaksi, history, dan
-   * `layout_check` sama dengan execute agen; gagal → ApiError (dokumen di-rollback daemon).
+   * Run snippet `code` on document `slug` from the viewer session (manual layers). Transaction, history and
+   * `layout_check` are the same as an agent execute; failure → ApiError (the daemon rolls the document back).
    */
   execute(slug: string, code: string, description: string): Promise<ExecuteResult> {
     return this.#withDoc(slug, async (s) => {
@@ -1283,7 +1283,7 @@ class ViewerClient {
     });
   }
 
-  /** Unggah gambar (byte mentah) ke store aset daemon. Bukan gambar → 400, > 20 MB → 413 (ApiError). */
+  /** Upload an image (raw bytes) to the daemon asset store. Not an image → 400, > 20 MB → 413 (ApiError). */
   async uploadAsset(file: Blob): Promise<UploadedAsset> {
     let res: Response;
     try {
@@ -1309,7 +1309,7 @@ class ViewerClient {
     throw new ApiError(code, message, hint, res.status, extra);
   }
 
-  /** Cari ikon katalog (POST /icons/search, butuh sesi; tanpa dokumen aktif). Sesi hilang → buat ulang sekali. */
+  /** Search the icon catalog (POST /icons/search, needs a session; no active document). Session lost → recreate once. */
   async iconSearch(query: string, limit = 48): Promise<IconResult[]> {
     for (let attempt = 0; ; attempt++) {
       const session = await this.#sessionId();
@@ -1331,60 +1331,60 @@ class ViewerClient {
     return this.#withDoc(slug, async (s) => ({ ...(await request<Omit<LayoutCheck, 'ranAt'>>('POST', '/layout-check', {}, s)), ranAt: Date.now() }));
   }
 
-  // ---- Sign-in cloud (spec-cloud-auth story D): `/viewer/auth/*`; token session tetap di daemon. ----
+  // ---- Cloud sign-in (spec-cloud-auth story D): `/viewer/auth/*`; the session token stays in the daemon. ----
 
-  /** Status sign-in cloud (`GET /viewer/auth/status`). `providers` diisi bila service menjawab; `host` = host LAKAR_CLOUD_URL. */
+  /** Cloud sign-in status (`GET /viewer/auth/status`). `providers` is filled when the service answers; `host` = LAKAR_CLOUD_URL host. */
   authStatus(): Promise<AuthStatus> {
     return request<AuthStatus>('GET', '/viewer/auth/status');
   }
 
   /**
-   * Mulai sign-in (POST /viewer/auth/start): `{provider:'google'|'github'}` → `{url}` yang dibuka viewer
-   * di browser sistem (`window.open` di browser; `openExternal` desktop.ts di aplikasi Tauri —
-   * `window.open` no-op di sana); `{provider:'email', email}` → `{sent:true}` (magic link terkirim).
+   * Start sign-in (POST /viewer/auth/start): `{provider:'google'|'github'}` → `{url}` the viewer opens
+   * in the system browser (`window.open` in a browser; `openExternal` in desktop.ts for the Tauri app —
+   * `window.open` is a no-op there); `{provider:'email', email}` → `{sent:true}` (magic link sent).
    */
   authStart(body: AuthStartBody): Promise<AuthStartResult> {
     return request<AuthStartResult>('POST', '/viewer/auth/start', body);
   }
 
-  /** Verifikasi kode OTP 6 digit (POST /viewer/auth/otp/verify); berhasil = sign-in selesai di tempat. */
+  /** Verify a 6-digit OTP code (POST /viewer/auth/otp/verify); success = sign-in completes in place. */
   authOtpVerify(body: { email: string; code: string }): Promise<AuthOtpVerifyResult> {
     return request<AuthOtpVerifyResult>('POST', '/viewer/auth/otp/verify', body);
   }
 
-  /** Sign out (POST /viewer/auth/logout): hapus session lokal + revoke di service. Idempoten. */
+  /** Sign out (POST /viewer/auth/logout): delete the local session + revoke on the service. Idempotent. */
   authLogout(): Promise<{ signedIn: false }> {
     return request<{ signedIn: false }>('POST', '/viewer/auth/logout');
   }
-  // ---- Share link (plan-share-link-ui): proxy `/viewer/*` ke @lakar/api; tanpa sesi dokumen. ----
+  // ---- Share link (plan-share-link-ui): `/viewer/*` proxy to @lakar/api; no document session. ----
 
-  /** Daftar share aktif dokumen `slug` (+ `configured:false` bila cloud env lakard belum diset). */
+  /** Active shares of document `slug` (+ `configured:false` when lakard's cloud env is not set). */
   listShares(slug: string): Promise<ShareList> {
     return request<ShareList>('GET', `/viewer/docs/${encodeURIComponent(slug)}/shares`);
   }
 
-  /** Buat link baru: render snapshot board lalu upload ke service (daemon yang merender). */
+  /** Create a new link: render the board snapshot, then upload it to the service (the daemon renders). */
   createShare(slug: string, permissions?: SharePermissions): Promise<ShareUpload> {
     return request<ShareUpload>('POST', `/viewer/docs/${encodeURIComponent(slug)}/share`, permissions ? { permissions } : undefined);
   }
 
-  /** Ubah izin dan/atau kedaluwarsa link `token` (`expiresAt:null` = Never). */
+  /** Change permissions and/or expiry of link `token` (`expiresAt:null` = Never). */
   patchShare(token: string, patch: SharePatch): Promise<Record<string, unknown>> {
     return request('PATCH', `/viewer/shares/${encodeURIComponent(token)}`, patch);
   }
 
-  /** Revoke link `token` — semua GET publiknya langsung 404. */
+  /** Revoke link `token` — all its public GETs are 404 at once. */
   revokeShare(token: string): Promise<{ token: string; revoked: boolean }> {
     return request('DELETE', `/viewer/shares/${encodeURIComponent(token)}`);
   }
 
-  /** "Update snapshot": render ulang `slug` dan ganti PNG/doc link `token` (URL & komentar tetap). */
+  /** "Update snapshot": re-render `slug` and replace the PNG/doc of link `token` (URL & comments stay). */
   refreshShare(token: string, slug: string): Promise<ShareUpload> {
     return request<ShareUpload>('POST', `/viewer/shares/${encodeURIComponent(token)}/refresh`, { slug });
   }
 }
 
-const docGone = (slug: string) => new ApiError('NOT_FOUND', `dokumen ${slug} tidak ada`, 'pilih dokumen dari Dashboard', 404);
+const docGone = (slug: string) => new ApiError('NOT_FOUND', `document ${slug} does not exist`, 'pick a document from the Dashboard', 404);
 
 function pngUrl(base64: string): string {
   const bin = atob(base64);
@@ -1393,7 +1393,7 @@ function pngUrl(base64: string): string {
   return URL.createObjectURL(new Blob([bytes], { type: 'image/png' }));
 }
 
-/** Dekode header unfinished daemon; header rusak/absen dianggap kosong agar unduhan tidak gagal karena metadata. */
+/** Decode the daemon's unfinished header; a broken/absent header counts as empty so a download does not fail on metadata. */
 function decodeUnfinishedRows(raw: string | null): ExportDownloadUnfinished[] {
   if (!raw) return [];
   try {
@@ -1410,7 +1410,7 @@ function decodeUnfinishedRows(raw: string | null): ExportDownloadUnfinished[] {
   }
 }
 
-/** Nama file dari header `content-disposition` (`filename*="UTF-8''…"` lebih dulu, lalu `filename="…"`); tanpa nama → `fallback`. */
+/** File name from the `content-disposition` header (`filename*="UTF-8''…"` first, then `filename="…"`); no name → `fallback`. */
 export function exportFileName(disposition: string | null, fallback: string): string {
   const star = /filename\*=UTF-8''([^;]+)/i.exec(disposition ?? '')?.[1]?.trim();
   if (star) {
@@ -1418,7 +1418,7 @@ export function exportFileName(disposition: string | null, fallback: string): st
       const decoded = decodeURIComponent(star);
       if (decoded && !/[\\/]/.test(decoded)) return decoded;
     } catch {
-      // persen-encoding rusak → jatuh ke filename=
+      // broken percent-encoding → fall back to filename=
     }
   }
   const m = /filename="([^"]+)"/i.exec(disposition ?? '') ?? /filename=([^;]+)/i.exec(disposition ?? '');
