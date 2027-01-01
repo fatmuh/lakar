@@ -1,6 +1,6 @@
 // Tes model murni seksi Animation (spec-animation-inspector): ops per posisi row, validasi keyframes typed, dan preflight referensi.
 import { describe, expect, it } from 'vitest';
-import type { LakarDocument, LayerAnimation } from '@lakar/schema';
+import { LAYER_ANIMATIONS_MAX, type LakarDocument, type LayerAnimation } from '@lakar/schema';
 import {
   addAnimationOps,
   addKeyframeStep,
@@ -37,7 +37,7 @@ const spin: LayerAnimation = { presetId: 'spin', durationMs: 1200, iterations: '
 
 describe('animationModel — ops daftar animasi', () => {
   it('add menambah entri pada semua target; target di batas maksimum dilewati', () => {
-    const full = target('full', Array.from({ length: 8 }, () => fade));
+    const full = target('full', Array.from({ length: LAYER_ANIMATIONS_MAX }, () => fade));
     expect(addAnimationOps([target('a'), full, target('b', [spin])], fade)).toEqual([
       { op: 'update', id: 'a', patch: { animations: [fade] } },
       { op: 'update', id: 'b', patch: { animations: [spin, fade] } },

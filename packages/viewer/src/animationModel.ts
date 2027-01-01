@@ -153,7 +153,7 @@ export const validKeyframeName = (name: string): boolean => KEYFRAME_NAME_PATTER
 
 /** Salinan steps preset immutable sebagai starting point keyframes custom. */
 export function presetKeyframes(presetId: AnimationPresetId): KeyframesDefType {
-  return { steps: ANIMATION_PRESETS[presetId].steps.map((s) => ({ offset: s.offset, props: clone(s.props) })) };
+  return { steps: ANIMATION_PRESETS[presetId].steps.map((s) => ({ offset: s.offset, props: clone(s.props), ...(s.easing !== undefined ? { easing: clone(s.easing) } : {}) })) };
 }
 
 /** Validasi definisi dengan pesan UI Inggris; zod tetap menjadi pemeriksa akhir. */
