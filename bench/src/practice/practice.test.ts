@@ -208,7 +208,7 @@ describe('practice: guards', () => {
     }
     // The guard works: a secret sentence in a fake skill is detected.
     const secretLine = texts.P1!.secret.split('\n').find((l) => l.startsWith('| R9 |'))!;
-    expect(judgeC7Problems(texts.P1!.secret, [{ name: 'skill palsu', text: secretLine }]).length).toBeGreaterThan(0);
+    expect(judgeC7Problems(texts.P1!.secret, [{ name: 'fake skill', text: secretLine }]).length).toBeGreaterThan(0);
     // A/B are byte-identical to the rubric snapshot (buildJudgeText = buildJudgeTextWith + golden criteria).
     const rj = readRubricJson()!;
     for (const id of ['A', 'B'] as const) expect(sha256(buildJudgeText(design, golden, id, protocol.prompts[id]).text), id).toBe(rj.judgeTextSha256[id]);
@@ -545,7 +545,7 @@ describe('the pen-desktop restart step after a series (practice, effects, round)
       expect(JSON.parse(readFileSync(file, 'utf8'))).toEqual(r.result);
       // --resume without a new pen.dev run: the result of the earlier invocation is used, no second restart.
       expect(await penDesktopRestartStep({ pendevRan: 0, file, restart })).toEqual({ result: r.result, ran: false });
-      writeFileSync(file, '{rusak');
+      writeFileSync(file, '{broken');
       expect((await penDesktopRestartStep({ pendevRan: 0, file, restart })).result).toBe('no pen.dev run in this invocation');
       expect(calls).toBe(1);
     } finally {
