@@ -2,6 +2,12 @@
 
 Catatan serah-terima untuk melanjutkan di ADE atau IDE lain. Aturan dan jebakan repo ada di [AGENTS.md](AGENTS.md).
 
+## Update 2027-01-01 — rilis stabil `v0.2.0`
+
+- Rilis stabil pertama sejak `v0.1.8`: 152 commit, skema v10 → v24. Isi untuk pengguna ada di [v0.2.0.md](apps/desktop/release-notes/v0.2.0.md).
+- Uji pembaruan data dari lakard `v0.1.8`: 13 file terbuka dan 23 board identik. Detail di `lakar-meta`, `spec-release-v0.2.0.md`. Pemasangan pembaruan di aplikasi desktop `v0.1.8` belum diuji di server ini.
+- Cek `claude-review` di PR ke `main` masih gagal di sisi layanan (`api.moccilabs.com`). Key atau kuotanya perlu dicek Fatmuh.
+
 ## Update 2026-11-24 — gelombang Figma-parity + cloud collab MERGED ke `dev` + alur nightly
 
 **Semua PR #64–#78 sudah merged ke branch `dev`** (bukan `main` — fitur masuk nightly dulu, `main` untuk rilis stabil).
