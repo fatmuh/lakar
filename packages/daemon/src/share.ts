@@ -1,7 +1,7 @@
-// Share-link snapshot v1 (spec-collab-cloud story 1): `POST /viewer/docs/:slug/share` me-render PNG
-// tiap board lewat pipeline RenderPort yang sama dengan `/export`, lalu POST ke service @lakar/api
-// (`LAKAR_CLOUD_URL` + `LAKAR_CLOUD_KEY`). Route di bawah `/viewer/*` → guard Origin otomatis.
-// Tanpa akun: service mengembalikan capability URL `{token,url}` yang diteruskan apa adanya.
+// Share-link snapshot v1 (spec-collab-cloud story 1): `POST /viewer/docs/:slug/share` renders a PNG of
+// each board through the same RenderPort pipeline as `/export`, then POSTs to the @lakar/api service
+// (`LAKAR_CLOUD_URL` + `LAKAR_CLOUD_KEY`). Routes under `/viewer/*` → Origin guard automatically.
+// No account: the service returns a capability URL `{token,url}`, passed on as is.
 import type { FastifyInstance } from 'fastify';
 import type { IconCatalogPort, RenderPort } from '@lakar/ports';
 import { iconRefs } from '@lakar/render';
@@ -20,43 +20,43 @@ const ShareBody = z
   .object({ permissions: z.object({ comment: z.boolean(), download: z.boolean() }).strict().optional() })
   .strict()
   .optional();
-const SHARE_HINT = 'kirim {permissions?} dengan {comment?, download?} boolean; default keduanya true';
+const SHARE_HINT = 'send {permissions?} with {comment?, download?} booleans; both default to true';
 const PatchShareBody = z
   .object({
     permissions: z.object({ comment: z.boolean().optional(), download: z.boolean().optional() }).strict().optional(),
-    // ISO 8601 datetime saja — service menolak bentuk lain (selaras dengan ExpiresAt di @lakar/api).
-    expiresAt: z.union([z.iso.datetime({ error: 'expiresAt harus datetime ISO 8601 (mis. 2026-12-24T00:00:00Z)' }), z.null()]).optional(),
+    // ISO 8601 datetime only — the service rejects other forms (in line with ExpiresAt in @lakar/api).
+    expiresAt: z.union([z.iso.datetime({ error: 'expiresAt must be an ISO 8601 datetime (e.g. 2026-12-24T00:00:00Z)' }), z.null()]).optional(),
   })
   .strict();
-const PATCH_SHARE_HINT = 'kirim {permissions?: {comment?, download?}, expiresAt?: "<ISO>" | null}; null = tidak pernah kedaluwarsa';
+const PATCH_SHARE_HINT = 'send {permissions?: {comment?, download?}, expiresAt?: "<ISO>" | null}; null = never expires';
 const RefreshShareBody = z.object({ slug: z.string() }).strict();
-const REFRESH_SHARE_HINT = 'kirim {slug} — dokumen lokal yang di-render ulang untuk snapshot share ini';
+const REFRESH_SHARE_HINT = 'send {slug} — the local document to re-render for this share snapshot';
 
 export type ShareRoutesOptions = {
-  /** Salinan memori daemon (AD-1); dibaca saja. */
+  /** Daemon memory copies (AD-1); read only. */
   docs: ReadonlyMap<string, LakarDocument>;
   store: DocStore;
   render: RenderPort<ResolvedDocument>;
   icons: IconCatalogPort<string, IconGlyph>;
   /**
-   * Replika dokumen room yang sedang digabung (slug `room-*`). Room tidak tinggal di DocStore, jadi tanpa
-   * ini snapshot share untuk file room gagal NOT_FOUND. Opsional — tes lama tanpa room tetap berlaku.
+   * Replica of a joined room document (slug `room-*`). Rooms do not live in DocStore, so without
+   * this a share snapshot of a room file fails with NOT_FOUND. Optional — old tests without rooms still apply.
    */
   roomDoc?: (slug: string) => LakarDocument | undefined;
-  /** File tim: isinya hanya untuk anggota, jadi tidak boleh dijadikan link publik. */
+  /** Team file: its content is for members only, so it must not become a public link. */
   isTeamFile?: (slug: string) => boolean;
-  /** Sumber konfigurasi cloud (default `process.env`); untuk tes. */
+  /** Cloud configuration source (default `process.env`); for tests. */
   env?: NodeJS.ProcessEnv;
-  /** Fetch ke service (default `fetch` global); untuk tes. */
+  /** Fetch to the service (default global `fetch`); for tests. */
   fetchFn?: typeof fetch;
   /**
-   * Session cloud pengguna (spec-cloud-auth story C): Bearer session diprioritaskan di atas
-   * `LAKAR_CLOUD_KEY` untuk semua panggilan service. Kosong → perilaku lama (key env saja).
+   * The user's cloud session (spec-cloud-auth story C): the session Bearer takes priority over
+   * `LAKAR_CLOUD_KEY` for all service calls. Empty → old behaviour (env key only).
    */
   session?: SessionStore;
   /**
-   * Bus SSE (spec-first-run-signin task B): session 401 yang dibersihkan memancarkan `auth`
-   * `{signedIn:false, reason:'expired'}` supaya viewer menampilkan toast + chip expired.
+   * SSE bus (spec-first-run-signin task B): a cleared 401 session emits `auth`
+   * `{signedIn:false, reason:'expired'}` so the viewer shows the expired toast + chip.
    */
   activity?: ActivityBus;
 };
@@ -64,13 +64,13 @@ export type ShareRoutesOptions = {
 export type ShareUploadResult = { token: string; url: string; boards: number };
 
 const cloudMissing = () =>
-  new LakarError('EXPORT_FAILED', 'LAKAR_CLOUD_URL tidak diset', {
-    hint: 'set LAKAR_CLOUD_URL (dan LAKAR_CLOUD_KEY) ke service @lakar/api lalu coba lagi',
+  new LakarError('EXPORT_FAILED', 'LAKAR_CLOUD_URL is not set', {
+    hint: 'set LAKAR_CLOUD_URL (and LAKAR_CLOUD_KEY) to the @lakar/api service and try again',
   });
 
-/** Batas total fetch upload (render board tetap di luar batas ini). */
+/** Total upload fetch limit (board rendering stays outside it). */
 const UPLOAD_TIMEOUT_MS = 60_000;
-/** Proyeksi kasar body upload (doc JSON + pngB64 + overhead field); bodyLimit service 64 MB. */
+/** Rough projection of the upload body (doc JSON + pngB64 + field overhead); the service bodyLimit is 64 MB. */
 const UPLOAD_BODY_LIMIT = 50 * 1024 * 1024;
 
 type Snapshot = {
@@ -78,42 +78,42 @@ type Snapshot = {
   boards: { id: string; name: string; x: number; y: number; w: number; h: number; pngB64: string }[];
 };
 
-/** Resolve + render PNG per board `slug` — bahan bersama untuk upload (POST) dan refresh (PUT). */
+/** Resolve + render a PNG per board of `slug` — shared material for upload (POST) and refresh (PUT). */
 async function renderSnapshot({ docs, store, render, icons, roomDoc, isTeamFile }: ShareRoutesOptions, slug: string): Promise<Snapshot> {
-  if (isTeamFile?.(slug)) throw new LakarError('NOT_SUPPORTED', `${slug} adalah file tim, jadi tidak bisa dibagikan lewat link publik`, { hint: 'undang orangnya ke tim, atau export gambar' });
+  if (isTeamFile?.(slug)) throw new LakarError('NOT_SUPPORTED', `${slug} is a team file, so it cannot be shared with a public link`, { hint: 'invite the person to the team, or export an image' });
   const stored = docs.get(slug) ?? roomDoc?.(slug) ?? (await peekDocument(store, slug));
-  if (!stored) throw notFound(`dokumen ${slug} tidak ada`, 'pakai slug dari GET /viewer/docs');
+  if (!stored) throw notFound(`document ${slug} does not exist`, 'use a slug from GET /viewer/docs');
   const doc = resolveDocument(stored);
   const boards = doc.pages.flatMap((p) => p.children);
-  if (!boards.length) throw notFound(`dokumen ${slug} belum punya board`, 'buat board dulu lewat execute');
+  if (!boards.length) throw notFound(`document ${slug} has no board yet`, 'create a board first with execute');
   const rendered: Snapshot['boards'] = [];
-  // Node bebas (v20) ikut di-snapshot seperti board (gambar di posisi halamannya).
+  // Free nodes (v20) are snapshotted like boards (drawn at their page position).
   for (const board of boards) {
-    // AD-9: ikon tak dikenal katalog → ICON_UNKNOWN + saran sebelum render (sama dengan /export).
+    // AD-9: icon unknown to the catalog → ICON_UNKNOWN + suggestions before render (same as /export).
     assertIconRefs(icons, doc, iconRefs(boardLike(board)));
     const png = await render.screenshot(doc, board.id);
-    // Ukuran dari PNG (skala 1 = px CSS) supaya board `height:'hug'` membawa tinggi terukurnya.
+    // Size from the PNG (scale 1 = CSS px) so `height:'hug'` boards carry their measured height.
     const { width, height } = readPngSize(png);
     rendered.push({ id: board.id, name: board.name, x: board.x ?? 0, y: board.y ?? 0, w: width, h: height, pngB64: Buffer.from(png).toString('base64') });
   }
   return { stored, boards: rendered };
 }
 
-/** Proyeksi kasar body upload (doc JSON + pngB64 + overhead field); bodyLimit service 64 MB. */
+/** Rough projection of the upload body (doc JSON + pngB64 + field overhead); the service bodyLimit is 64 MB. */
 function assertBodySize(docJson: string, boards: Snapshot['boards']) {
   let projected = docJson.length + 256;
   for (const b of boards) projected += b.pngB64.length + b.id.length + b.name.length + 128;
   if (projected > UPLOAD_BODY_LIMIT) {
-    throw new LakarError('EXPORT_FAILED', `snapshot terlalu besar untuk diupload (~${Math.ceil(projected / 1024 / 1024)} MB, batas ~50 MB)`, {
-      hint: 'kurangi jumlah atau ukuran board dokumen; bodyLimit service @lakar/api 64 MB',
+    throw new LakarError('EXPORT_FAILED', `snapshot is too large to upload (~${Math.ceil(projected / 1024 / 1024)} MB, limit ~50 MB)`, {
+      hint: 'reduce the number or size of boards in the document; the @lakar/api service bodyLimit is 64 MB',
     });
   }
 }
 
 /**
- * Panggil JSON ke service share: `${LAKAR_CLOUD_URL}<path>` (Bearer session sign-in, jatuh ke
- * `LAKAR_CLOUD_KEY` — compat AD-4), timeout total. Error jaringan/service dipetakan ke LakarError
- * EXPORT_FAILED — cloud tidak dikonfigurasi atau service mati tidak pernah mematikan daemon.
+ * JSON call to the share service: `${LAKAR_CLOUD_URL}<path>` (sign-in session Bearer, falling back to
+ * `LAKAR_CLOUD_KEY` — compat AD-4), total timeout. Network/service errors are mapped to LakarError
+ * EXPORT_FAILED — an unconfigured cloud or dead service never kills the daemon.
  */
 async function cloudCall(
   { env = process.env, fetchFn = fetch, session, activity }: ShareRoutesOptions,
@@ -136,9 +136,9 @@ async function cloudCall(
     const timeout = e instanceof Error && (e.name === 'TimeoutError' || e.name === 'AbortError');
     throw new LakarError(
       'EXPORT_FAILED',
-      timeout ? `service share ${cloudUrl} tidak merespons dalam ${timeoutMs / 1000} detik` : `service share ${cloudUrl} tidak bisa dihubungi: ${errorMessage(e)}`,
+      timeout ? `share service ${cloudUrl} did not respond within ${timeoutMs / 1000} seconds` : `share service ${cloudUrl} cannot be reached: ${errorMessage(e)}`,
       {
-        hint: 'periksa service @lakar/api dan LAKAR_CLOUD_URL, lalu coba lagi',
+        hint: 'check the @lakar/api service and LAKAR_CLOUD_URL, then try again',
         retryable: true,
       },
     );
@@ -149,14 +149,14 @@ async function cloudCall(
   } catch {
     payload = {};
   }
-  // DELETE → 204 tanpa body.
+  // DELETE → 204 without a body.
   if (res.status === 204) return undefined;
   if (!res.ok || payload.ok !== true) {
     const detail = payload.error?.message ?? `HTTP ${res.status}`;
-    // 401 dengan Bearer session = session.json basi (kedaluwarsa/dicabut): bersihkan supaya
-    // panggilan berikutnya jatuh ke LAKAR_CLOUD_KEY atau memaksa sign-in ulang — jangan biarkan
-    // session mati terus dipakai. Kabari viewer: session expired (chip expired + toast), bukan
-    // logout sukarela — `reason:'expired'` baru ada bila file session memang tersimpan sebelumnya.
+    // 401 with a session Bearer = stale session.json (expired/revoked): clear it so the next
+    // call falls back to LAKAR_CLOUD_KEY or forces a new sign-in — do not keep using
+    // a dead session. Tell the viewer: session expired (expired chip + toast), not a
+    // voluntary logout — `reason:'expired'` only when a session file was actually stored before.
     if (res.status === 401 && used) {
       await session?.clear().catch(() => {});
       activity?.auth({ signedIn: false, reason: 'expired' });
@@ -166,9 +166,9 @@ async function cloudCall(
         payload.error?.hint ||
         (res.status === 401
           ? used
-            ? 'token session kedaluwarsa atau dicabut — sign in ulang dari aplikasi Lakar, atau periksa LAKAR_CLOUD_KEY'
-            : 'periksa LAKAR_CLOUD_KEY'
-          : 'periksa log service @lakar-api, lalu coba lagi'),
+            ? 'session token expired or revoked — sign in again from the Lakar app, or check LAKAR_CLOUD_KEY'
+            : 'check LAKAR_CLOUD_KEY'
+          : 'check the @lakar-api service log, then try again'),
       retryable: res.status >= 500,
     });
   }
@@ -176,8 +176,8 @@ async function cloudCall(
 }
 
 /**
- * Upload snapshot `slug` ke service share: render PNG per board → POST `${LAKAR_CLOUD_URL}/api/shares`.
- * Service mengembalikan capability URL `{token,url}` (halaman tamu `/s/:token`) yang diteruskan apa adanya.
+ * Upload a snapshot of `slug` to the share service: render a PNG per board → POST `${LAKAR_CLOUD_URL}/api/shares`.
+ * The service returns a capability URL `{token,url}` (guest page `/s/:token`), passed on as is.
  */
 export async function shareUpload(
   opts: ShareRoutesOptions,
@@ -199,25 +199,25 @@ export async function shareUpload(
   const token = typeof data?.token === 'string' ? data.token : undefined;
   const url = typeof data?.url === 'string' ? data.url : undefined;
   if (!token || !url) {
-    throw new LakarError('EXPORT_FAILED', 'service share menjawab upload tanpa token/url', { hint: 'periksa versi service @lakar/api', retryable: true });
+    throw new LakarError('EXPORT_FAILED', 'share service answered the upload without token/url', { hint: 'check the @lakar/api service version', retryable: true });
   }
   return { token, url, boards: rendered.length };
 }
 
-/** Satu baris share untuk dialog viewer: meta service + `url` halaman tamu dari LAKAR_CLOUD_URL. */
+/** One share row for the viewer dialog: service meta + guest page `url` from LAKAR_CLOUD_URL. */
 export type ShareListEntry = Record<string, unknown> & { token: string; url: string };
 export type ShareListResult = { configured: boolean; host?: string; shares: ShareListEntry[] };
 
-/** `GET /viewer/docs/:slug/shares`: daftar share service yang slug-nya = dokumen ini. */
+/** `GET /viewer/docs/:slug/shares`: service shares whose slug = this document. */
 export async function shareList(opts: ShareRoutesOptions, slug: string, timeoutMs?: number): Promise<ShareListResult> {
   const cloudUrl = cloudBase(opts.env ?? process.env);
   if (!cloudUrl) return { configured: false, shares: [] };
   const data = await cloudCall(opts, '/api/shares', { method: 'GET', ...(timeoutMs !== undefined ? { timeoutMs } : {}) });
-  // Service yang menjawab ok:true tapi `shares` bukan array = respons rusak → EXPORT_FAILED
-  // (lebih baik daripada TypeError .filter yang tidak bermakna).
+  // A service answering ok:true with `shares` not an array = broken response → EXPORT_FAILED
+  // (better than a meaningless .filter TypeError).
   const raw = data?.shares;
   if (raw !== undefined && !Array.isArray(raw)) {
-    throw new LakarError('EXPORT_FAILED', 'service share menjawab daftar tanpa array `shares`', { hint: 'periksa versi service @lakar/api', retryable: true });
+    throw new LakarError('EXPORT_FAILED', 'share service answered the list without a `shares` array', { hint: 'check the @lakar/api service version', retryable: true });
   }
   const all = (raw ?? []) as Record<string, unknown>[];
   const host = new URL(cloudUrl).host;
@@ -227,25 +227,25 @@ export async function shareList(opts: ShareRoutesOptions, slug: string, timeoutM
   return { configured: true, host, shares: shares as ShareListEntry[] };
 }
 
-/** `PATCH /viewer/shares/:token`: teruskan patch izin/kedaluwarsa ke service (kunci di daemon). */
+/** `PATCH /viewer/shares/:token`: forward the permission/expiry patch to the service (key stays in the daemon). */
 export async function sharePatch(opts: ShareRoutesOptions, token: string, body: z.infer<typeof PatchShareBody>): Promise<Record<string, unknown>> {
   const data = await cloudCall(opts, `/api/shares/${encodeURIComponent(token)}`, { method: 'PATCH', body: JSON.stringify(body) });
   return data ?? {};
 }
 
-/** `DELETE /viewer/shares/:token`: revoke — semua GET publik share itu langsung 404. */
+/** `DELETE /viewer/shares/:token`: revoke — all public GETs of that share are 404 right away. */
 export async function shareDelete(opts: ShareRoutesOptions, token: string, timeoutMs?: number): Promise<void> {
   await cloudCall(opts, `/api/shares/${encodeURIComponent(token)}`, { method: 'DELETE', ...(timeoutMs !== undefined ? { timeoutMs } : {}) });
 }
 
-/** Batas waktu per panggilan revoke-on-delete: delete lokal tidak boleh tertahan lama oleh service. */
+/** Time limit per revoke-on-delete call: a local delete must not be held up long by the service. */
 export const REVOKE_TIMEOUT_MS = 10_000;
 
 /**
- * Revoke semua share milik `slug` (spec-collab-backlog-gaps): dipanggil sesudah dokumen dihapus permanen supaya
- * link publik tidak yatim. Best-effort — tanpa cloud (`LAKAR_CLOUD_URL` off) atau tanpa kredensial (tidak sign-in
- * dan tanpa `LAKAR_CLOUD_KEY`) dilewati diam-diam; gagal list/revoke dicatat lewat `log` dan tidak pernah melempar.
- * Mengembalikan jumlah share yang berhasil di-revoke.
+ * Revoke all shares of `slug` (spec-collab-backlog-gaps): called after a document is permanently deleted so
+ * public links are not orphaned. Best-effort — without a cloud (`LAKAR_CLOUD_URL` off) or credentials (not signed in
+ * and no `LAKAR_CLOUD_KEY`) it is silently skipped; list/revoke failures are logged through `log` and never thrown.
+ * Returns the number of shares revoked.
  */
 export async function revokeSharesForSlug(opts: ShareRoutesOptions, slug: string, log: (message: string) => void = (m) => console.warn(m)): Promise<number> {
   try {
@@ -258,18 +258,18 @@ export async function revokeSharesForSlug(opts: ShareRoutesOptions, slug: string
     let revoked = 0;
     for (const [i, r] of results.entries()) {
       if (r.status === 'fulfilled') revoked++;
-      else log(`lakard: gagal revoke share ${shares[i]!.token} milik ${slug}: ${errorMessage(r.reason)}`);
+      else log(`lakard: failed to revoke share ${shares[i]!.token} of ${slug}: ${errorMessage(r.reason)}`);
     }
     return revoked;
   } catch (e) {
-    log(`lakard: gagal membaca share milik ${slug} untuk revoke: ${errorMessage(e)}`);
+    log(`lakard: failed to read the shares of ${slug} for revoke: ${errorMessage(e)}`);
     return 0;
   }
 }
 
 /**
- * `POST /viewer/shares/:token/refresh` ("Update snapshot"): render ulang dokumen `slug` lalu
- * PUT ke service — token/URL dan komentar tetap, board PNG + doc diganti dalam satu transaksi.
+ * `POST /viewer/shares/:token/refresh` ("Update snapshot"): re-render document `slug` then
+ * PUT to the service — token/URL and comments stay, board PNGs + doc are replaced in one transaction.
  */
 export async function shareRefresh(opts: ShareRoutesOptions, slug: string, token: string): Promise<ShareUploadResult> {
   const { stored, boards: rendered } = await renderSnapshot(opts, slug);
@@ -281,7 +281,7 @@ export async function shareRefresh(opts: ShareRoutesOptions, slug: string, token
   });
   const url = typeof data?.url === 'string' ? data.url : undefined;
   if (!url) {
-    throw new LakarError('EXPORT_FAILED', 'service share menjawab refresh tanpa url', { hint: 'periksa versi service @lakar/api', retryable: true });
+    throw new LakarError('EXPORT_FAILED', 'share service answered the refresh without a url', { hint: 'check the @lakar/api service version', retryable: true });
   }
   return { token, url, boards: rendered.length };
 }
@@ -290,7 +290,7 @@ export function registerShareRoutes(app: FastifyInstance, opts: ShareRoutesOptio
   app.post<{ Params: { slug: string } }>('/viewer/docs/:slug/share', async (req, reply) => {
     const { slug } = req.params;
     if (!SLUG_PATTERN.test(slug)) {
-      throw new LakarError('SCHEMA_INVALID', `slug tidak valid: ${JSON.stringify(slug)}`, { hint: `slug harus cocok pola ${SLUG_PATTERN.source}` });
+      throw new LakarError('SCHEMA_INVALID', `invalid slug: ${JSON.stringify(slug)}`, { hint: `slug must match the pattern ${SLUG_PATTERN.source}` });
     }
     const r = ShareBody.safeParse(req.body ?? undefined);
     if (!r.success) {
@@ -299,13 +299,13 @@ export function registerShareRoutes(app: FastifyInstance, opts: ShareRoutesOptio
     return reply.code(200).send({ ok: true, data: await shareUpload(opts, slug, r.data) });
   });
 
-  // Proxy dialog Share (plan-share-link-ui): semua meneruskan ke service dengan kunci dari env
-  // (viewer tidak pernah memegang LAKAR_CLOUD_KEY). Route `/viewer/*` → guard Origin otomatis.
+  // Share dialog proxy (plan-share-link-ui): everything is forwarded to the service with the key from env
+  // (the viewer never holds LAKAR_CLOUD_KEY). `/viewer/*` routes → Origin guard automatically.
 
   app.get<{ Params: { slug: string } }>('/viewer/docs/:slug/shares', async (req, reply) => {
     const { slug } = req.params;
     if (!SLUG_PATTERN.test(slug)) {
-      throw new LakarError('SCHEMA_INVALID', `slug tidak valid: ${JSON.stringify(slug)}`, { hint: `slug harus cocok pola ${SLUG_PATTERN.source}` });
+      throw new LakarError('SCHEMA_INVALID', `invalid slug: ${JSON.stringify(slug)}`, { hint: `slug must match the pattern ${SLUG_PATTERN.source}` });
     }
     return reply.code(200).send({ ok: true, data: await shareList(opts, slug) });
   });
@@ -330,7 +330,7 @@ export function registerShareRoutes(app: FastifyInstance, opts: ShareRoutesOptio
     }
     const { slug } = r.data;
     if (!SLUG_PATTERN.test(slug)) {
-      throw new LakarError('SCHEMA_INVALID', `slug tidak valid: ${JSON.stringify(slug)}`, { hint: `slug harus cocok pola ${SLUG_PATTERN.source}` });
+      throw new LakarError('SCHEMA_INVALID', `invalid slug: ${JSON.stringify(slug)}`, { hint: `slug must match the pattern ${SLUG_PATTERN.source}` });
     }
     return reply.code(200).send({ ok: true, data: await shareRefresh(opts, slug, req.params.token) });
   });
