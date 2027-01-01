@@ -93,7 +93,7 @@ describe('C7: skill text is free of forbidden sources', () => {
       expect(skillC7Problems(`Catatan: ${practicePhrase}.`, phrases), p.id).toContain(`forbidden source phrase: "${practicePhrase}"`);
     }
     expect(practice.map((p) => p.id)).toEqual(['P1', 'P2', 'P3', 'P4', 'P5', 'P6', 'P7', 'P8', 'P9']);
-    for (const t of ['final score', 'the rubric', 'skor akhir', 'lolos R3', 'naik di R9', 'R10 penuh', 'nilai juri', 'Kasku', 'Arus', 'Singgah', 'Gudangku', 'lihat pen.dev', ...practice.map((p) => `contoh ${p.name}`)]) expect(skillC7Problems(t, phrases).length, t).toBeGreaterThan(0);
+    for (const t of ['final score', 'the rubric', 'skor akhir', 'lolos R3', 'naik di R9', 'R10 penuh', 'nilai juri', 'Kasku', 'Arus', 'Singgah', 'Gudangku', 'lihat pen.dev', ...practice.map((p) => `example ${p.name}`)]) expect(skillC7Problems(t, phrases).length, t).toBeGreaterThan(0);
     // The forbidden sources include the criteria and prompts C–E (C7_CRITERIA_IDS = A–E).
     expect([...C7_CRITERIA_IDS]).toEqual(['A', 'B', 'C', 'D', 'E']);
     if (!sources.missing.length) {

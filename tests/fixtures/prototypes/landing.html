@@ -1,7 +1,7 @@
 <!doctype html>
-<html lang="id" data-theme="dark">
+<html lang="en" data-theme="dark">
 <head>
-<meta charset="utf-8"><title>Kopi Senja</title>
+<meta charset="utf-8"><title>Dusk Coffee</title>
 <style>
   :root { --bg: #0b1020; --ink: #f5f7ff; --muted: #9aa4c7; --blue: #3b82f6; }
   [data-theme="light"] { --bg: #ffffff; --ink: #10131c; --muted: #5b6478; }
@@ -41,39 +41,39 @@
   <div class="progress" id="progress"></div>
   <!-- Header -->
   <header>
-    <strong>Kopi Senja</strong>
+    <strong>Dusk Coffee</strong>
     <nav><a href="#menu">Menu</a> <a href="#faq">FAQ</a></nav>
-    <button class="btn" id="theme" aria-label="Ganti tema">Tema</button>
+    <button class="btn" id="theme" aria-label="Toggle theme">Theme</button>
   </header>
   <section class="hero" id="root">
-    <h1 class="rise" style="--i:0">Kopi hangat, <em>setiap</em> senja &amp; pagi.</h1>
-    <p class="rise" style="--i:1; -webkit-font-smoothing: antialiased">Biji pilihan dari Gayo {500 g}, disangrai
-      tiap Selasa. Harga mulai Rp&nbsp;45.000.</p>
+    <h1 class="rise" style="--i:0">Warm coffee, <em>every</em> dusk &amp; dawn.</h1>
+    <p class="rise" style="--i:1; -webkit-font-smoothing: antialiased">Selected beans from Gayo {500 g}, roasted
+      every Tuesday. Prices from Rp&nbsp;45,000.</p>
     <div class="rise" style="--i:2">
-      <a class="btn primary" href="#menu">Lihat menu</a>
-      <button class="btn" onclick="tambah(this)">Tambah</button>
-      <span id="count">0</span> <small>di keranjang</small>
+      <a class="btn primary" href="#menu">See menu</a>
+      <button class="btn" onclick="addItem(this)">Add</button>
+      <span id="count">0</span> <small>in cart</small>
     </div>
   </section>
   <section class="cards" id="menu"></section>
   <section class="faq" id="faq">
-    <div class="q"><button onclick="toggle(this)">Apakah bisa diantar?</button><div><p>Bisa, radius 5 km.</p></div></div>
-    <div class="q"><button onclick="toggle(this)">Jam buka?</button><div><p>06.00 sampai 22.00.</p></div></div>
-    <form id="form"><input name="email" type="email" value="a@b.test" required> <button class="btn">Kirim</button> <output id="out"></output></form>
-    <p>Detik: <span id="clock">0</span></p>
+    <div class="q"><button onclick="toggle(this)">Do you deliver?</button><div><p>Yes, within 5 km.</p></div></div>
+    <div class="q"><button onclick="toggle(this)">Opening hours?</button><div><p>06:00 to 22:00.</p></div></div>
+    <form id="form"><input name="email" type="email" value="a@b.test" required> <button class="btn">Send</button> <output id="out"></output></form>
+    <p>Seconds: <span id="clock">0</span></p>
   </section>
   <div class="spacer"></div>
 <script>
-  const menu = [['Kopi Susu', 'Manis dan lembut'], ['Espresso', 'Pekat'], ['Teh Tarik', 'Busa tebal']];
+  const menu = [['Milk Coffee', 'Sweet and smooth'], ['Espresso', 'Strong'], ['Pulled Tea', 'Thick foam']];
   const root = document.querySelector('#menu');
-  root.innerHTML = menu.map(([nama, isi]) => `
-    <article class="card" onclick="pilih('${nama}')">
-      <h3>${nama}</h3>
-      <p>${isi}</p>
+  root.innerHTML = menu.map(([name, text]) => `
+    <article class="card" onclick="pick('${name}')">
+      <h3>${name}</h3>
+      <p>${text}</p>
     </article>`).join('');
-  function pilih(nama) { document.title = nama; document.getElementById('out').textContent = nama; }
+  function pick(name) { document.title = name; document.getElementById('out').textContent = name; }
   total = 0;
-  function tambah(el) { total++; document.getElementById('count').textContent = total; el.textContent = 'Tambah lagi'; }
+  function addItem(el) { total++; document.getElementById('count').textContent = total; el.textContent = 'Add more'; }
   function toggle(el) { el.parentElement.classList.toggle('open'); }
   const io = new IntersectionObserver((es) => es.forEach((e) => e.isIntersecting && e.target.classList.add('in')), { threshold: .1 });
   document.querySelectorAll('body .card').forEach((c) => io.observe(c));
@@ -89,8 +89,8 @@
     });
     document.getElementById('form').addEventListener('submit', (e) => { e.preventDefault(); document.getElementById('out').textContent = new FormData(e.target).get('email'); });
   });
-  let detik = 0;
-  setInterval(() => { detik++; window.__ticks = (window.__ticks || 0) + 1; }, 50);
+  let seconds = 0;
+  setInterval(() => { seconds++; window.__ticks = (window.__ticks || 0) + 1; }, 50);
 </script>
 </body>
 </html>

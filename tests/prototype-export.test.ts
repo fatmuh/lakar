@@ -1,6 +1,6 @@
-// Ekspor prototype → `.tsx` (spec-prototype-tsx-export): berkas hasil dibundel bersama React dan dijalankan di browser
-// asli, lalu dibandingkan dengan prototype aslinya (gambar, interaksi) dan dilepas lagi (tidak ada yang tertinggal).
-// Tanpa jaringan. Skip bersih bila chromium-headless-shell tidak terpasang.
+// Prototype → `.tsx` export (spec-prototype-tsx-export): the resulting file is bundled with React and run in a real
+// browser, then compared with the original prototype (image, interaction) and unmounted (nothing is left behind).
+// No network. Skips cleanly when chromium-headless-shell is not installed.
 import { execFile } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -16,7 +16,7 @@ import { buildPrototypeDocument } from '../packages/schema/src/index.ts';
 const root = fileURLToPath(new URL('..', import.meta.url));
 const read = (name: string) => readFileSync(join(root, 'tests', 'fixtures', 'prototypes', `${name}.html`), 'utf8');
 const requireViewer = createRequire(join(root, 'packages', 'viewer', 'package.json'));
-/** Di dalam repo supaya `react` ter-resolve. */
+/** Inside the repo so that `react` resolves. */
 const WORK = join(root, 'packages', 'viewer', 'node_modules', '.prototype-export');
 
 type Vite = { build(config: object): Promise<unknown> };
@@ -39,13 +39,13 @@ const host = document.getElementById('app');
 const app = <StrictMode><App /></StrictMode>;
 if (host.firstChild) hydrateRoot(host, app); else createRoot(host).render(app);`,
   );
-  // Render server: markup yang dikirim kerangka seperti Next.js sebelum skrip berjalan.
+  // Server render: the markup a framework such as Next.js sends before the script runs.
   const { default: Proto } = (await import(pathToFileURL(join(dir, 'Proto.tsx')).href)) as { default: unknown };
   const React = requireViewer('react') as { createElement(type: unknown, props?: object, ...children: unknown[]): unknown };
   const server = requireViewer('react-dom/server') as { renderToString(el: unknown): string };
   const ssr = server.renderToString(React.createElement('div', { id: 'host', 'data-n': 0 }, React.createElement(Proto)));
   const vite = (await import(pathToFileURL(requireViewer.resolve('vite')).href)) as Vite;
-  // mode development: StrictMode memasang dua kali seperti saat pengguna bekerja.
+  // development mode: StrictMode mounts twice, as while the user works.
   const out = (await vite.build({
     root: dir,
     configFile: false,
@@ -57,7 +57,7 @@ if (host.firstChild) hydrateRoot(host, app); else createRoot(host).render(app);`
   return { js: out[0]!.output[0]!.code, ssr };
 }
 
-describe.skipIf(!browserInstalled)('ekspor prototype di browser', { timeout: 30_000 }, () => {
+describe.skipIf(!browserInstalled)('prototype export in the browser', { timeout: 30_000 }, () => {
   let browser: Browser;
   const bundles = new Map<string, ReturnType<typeof bundle>>();
   beforeAll(async () => {
@@ -84,7 +84,7 @@ describe.skipIf(!browserInstalled)('ekspor prototype di browser', { timeout: 30_
     const { js, ssr } = await (bundles.get(name) ?? bundles.set(name, bundle(name, r.file.contents)).get(name)!);
     return { ...(await open(`<!doctype html><meta charset="utf-8"><style>${appCss}</style><div id="app">${hydrate ? ssr : ''}</div><script>${js.replace(/<\/script/g, '<\\/script')}</script>`, width)), result: r };
   };
-  /** Aplikasi Tailwind: reset bawaannya dan gaya dasar sendiri. */
+  /** A Tailwind app: its built-in reset and its own base styles. */
   const TAILWIND = `${readFileSync(fileURLToPath(import.meta.resolve('tailwindcss/preflight.css')), 'utf8').replace(/--theme\([^;]*\)/g, 'inherit')}
 body{font:18px/2 monospace;color:red;letter-spacing:1px} h1,p{margin:30px;color:lime}`;
 
@@ -94,7 +94,7 @@ body{font:18px/2 monospace;color:red;letter-spacing:1px} h1,p{margin:30px;color:
     ['landing', 1280, TAILWIND],
     ['dashboard', 1280, undefined],
     ['dashboard', 1280, TAILWIND],
-  ] as const)('%s lebar %i: gambar sama dengan prototype', async (name, width, appCss) => {
+  ] as const)('%s width %i: image matches the prototype', async (name, width, appCss) => {
     const [a, b] = await Promise.all([open(buildPrototypeDocument(read(name)), width), exported(name, width, appCss)]);
     expect(b.errors).toEqual([]);
     if (process.env.LAKAR_PROTO_OUT) {
@@ -107,30 +107,30 @@ body{font:18px/2 monospace;color:red;letter-spacing:1px} h1,p{margin:30px;color:
     expect(await b.page.evaluate(() => document.documentElement.scrollHeight)).toBe(await a.page.evaluate(() => document.documentElement.scrollHeight));
   });
 
-  it.each(['landing', 'dashboard'])('%s: hidrasi dari render server tanpa selisih', async (name) => {
+  it.each(['landing', 'dashboard'])('%s: hydration from the server render without differences', async (name) => {
     const { page, errors } = await exported(name, 1280, undefined, true);
     expect(errors).toEqual([]);
     if (name === 'landing') expect(await page.locator('.card').count()).toBe(3);
   });
 
-  it('landing: interaksi jalan, tetap setelah render ulang, dan berhenti saat dilepas', async () => {
+  it('landing: interaction works, survives a re-render, and stops when unmounted', async () => {
     const { page, errors } = await exported('landing');
-    // StrictMode: skrip jalan sekali.
+    // StrictMode: the script runs once.
     expect(await page.locator('.card').count()).toBe(3);
-    await page.getByRole('button', { name: 'Tambah' }).click();
-    await page.getByRole('button', { name: 'Tambah lagi' }).click();
-    await page.getByRole('button', { name: 'Jam buka?' }).click();
+    await page.getByRole('button', { name: 'Add' }).click();
+    await page.getByRole('button', { name: 'Add more' }).click();
+    await page.getByRole('button', { name: 'Opening hours?' }).click();
     await page.locator('.card').nth(1).click();
     expect(await page.locator('#out').textContent()).toBe('Espresso');
     await page.evaluate(() => (window as unknown as { tick(n: number): void }).tick(1));
     expect(await page.locator('#count').textContent()).toBe('2');
     expect(await page.locator('.q.open').count()).toBe(1);
-    await page.getByRole('button', { name: 'Kirim' }).click();
+    await page.getByRole('button', { name: 'Send' }).click();
     expect(await page.locator('#out').textContent()).toBe('a@b.test');
-    // Tema di <html> pindah ke akar komponen, tidak menyentuh halaman aplikasi.
+    // The theme on <html> moves to the component root and does not touch the app's page.
     const bg = () => page.evaluate(() => getComputedStyle(document.querySelector('#host > div')!).backgroundColor);
     expect(await bg()).toBe('rgb(11, 16, 32)');
-    await page.getByRole('button', { name: 'Ganti tema' }).click();
+    await page.getByRole('button', { name: 'Toggle theme' }).click();
     expect(await bg()).toBe('rgb(255, 255, 255)');
     expect(await page.evaluate(() => [document.documentElement.dataset.theme, document.body.className, document.querySelector<HTMLElement>('#host > div')!.dataset.loaded])).toEqual([undefined, '', 'yes']);
     await page.evaluate(() => window.scrollTo({ top: 400, behavior: 'instant' }));
@@ -152,7 +152,7 @@ body{font:18px/2 monospace;color:red;letter-spacing:1px} h1,p{margin:30px;color:
   });
 });
 
-it('berkas tanpa skrip lolos TypeScript strict', { timeout: 30_000 }, async () => {
+it('a file without a script passes strict TypeScript', { timeout: 30_000 }, async () => {
   const dir = mkdtempSync(join((mkdirSync(WORK, { recursive: true }), WORK), 'types-'));
   const r = exportPrototype({ name: 'dashboard', html: read('dashboard') });
   expect(r.file.contents).not.toContain('@ts-nocheck');
