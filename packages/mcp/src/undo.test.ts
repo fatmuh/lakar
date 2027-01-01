@@ -1,5 +1,5 @@
-// Tool undo/redo agen (spec-agent-undo): diteruskan ke POST /viewer/undo|redo dalam sesi; steps opsional; error
-// daemon (CONFLICT saat pengguna sudah mengedit) diteruskan apa adanya beserta hint.
+// Agent undo/redo tools (spec-agent-undo): forwarded to POST /viewer/undo|redo within the session; steps optional; daemon
+// errors (CONFLICT when the user has edited) are passed on with their hint.
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
@@ -25,10 +25,10 @@ beforeAll(async () => {
     };
     if (req.url === '/sessions') return send(200, { ok: true, data: { sessionId: 'S1', version: LAKAR_VERSION, schemaVersion: SCHEMA_VERSION } });
     if (refuse) {
-      return send(409, { ok: false, error: { code: 'CONFLICT', message: 'undo ditolak: pengguna (aplikasi Lakar) mengedit dokumen demo', hint: 'perbaiki maju lewat execute', retryable: false } });
+      return send(409, { ok: false, error: { code: 'CONFLICT', message: 'undo refused: the user (Lakar app) edited document demo', hint: 'fix forward through execute', retryable: false } });
     }
     const key = req.url === '/viewer/undo' ? 'undone' : 'redone';
-    return send(200, { ok: true, data: { docId: 'Dddddddd', slug: 'demo', rev: 7, [key]: [{ description: 'tambah hero', rev: 7 }], boards: ['Bbbbbbbb'], available: { undo: 0, redo: 1 } } });
+    return send(200, { ok: true, data: { docId: 'Dddddddd', slug: 'demo', rev: 7, [key]: [{ description: 'add hero', rev: 7 }], boards: ['Bbbbbbbb'], available: { undo: 0, redo: 1 } } });
   });
   await new Promise<void>((r) => server.listen(0, '127.0.0.1', () => r()));
   url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
@@ -44,7 +44,7 @@ async function connect() {
 }
 
 describe('tool undo/redo', () => {
-  it('terdaftar dengan input {steps?}; instructions menyebut undo dan perbaiki maju', async () => {
+  it('registered with input {steps?}; instructions mention undo and fixing forward', async () => {
     const c = await connect();
     const { tools } = await c.listTools();
     for (const name of ['undo', 'redo']) {
@@ -55,16 +55,16 @@ describe('tool undo/redo', () => {
       expect(t.description).toContain('CONFLICT');
     }
     expect(SERVER_INSTRUCTIONS).toContain('undo {steps?}');
-    expect(SERVER_INSTRUCTIONS).toContain('perbaiki maju lewat execute');
+    expect(SERVER_INSTRUCTIONS).toContain('fix forward through execute');
   });
 
-  it('undo/redo → POST /viewer/undo|redo dalam sesi; steps hanya bila diisi; teks JSON', async () => {
+  it('undo/redo → POST /viewer/undo|redo within the session; steps only when set; JSON text', async () => {
     seen.length = 0;
     refuse = false;
     const c = await connect();
     const r = await c.callTool({ name: 'undo', arguments: {} });
     expect(r.isError).toBeFalsy();
-    expect(JSON.parse((r.content as any[])[0].text)).toMatchObject({ rev: 7, undone: [{ description: 'tambah hero' }] });
+    expect(JSON.parse((r.content as any[])[0].text)).toMatchObject({ rev: 7, undone: [{ description: 'add hero' }] });
     await c.callTool({ name: 'redo', arguments: { steps: 2 } });
     const calls = seen.filter((s) => s.path !== '/sessions');
     expect(calls.map((s) => [s.path, s.body])).toEqual([
@@ -74,7 +74,7 @@ describe('tool undo/redo', () => {
     for (const s of calls) expect(s.session).toBe('S1');
   });
 
-  it('penolakan daemon → isError dengan kode, pesan, dan hint', async () => {
+  it('daemon refusal → isError with code, message, and hint', async () => {
     refuse = true;
     try {
       const c = await connect();
@@ -82,7 +82,7 @@ describe('tool undo/redo', () => {
       expect(r.isError).toBe(true);
       const text = (r.content as any[])[0].text as string;
       expect(text).toContain('CONFLICT');
-      expect(text).toContain('perbaiki maju lewat execute');
+      expect(text).toContain('fix forward through execute');
     } finally {
       refuse = false;
     }

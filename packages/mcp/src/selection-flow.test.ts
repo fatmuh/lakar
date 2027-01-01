@@ -1,7 +1,7 @@
-// Integrasi alur agen dari seleksi (epic agen-di-canvas story 4): lakard asli (Chromium Lakar) + server MCP Lakar.
-// Pengguna memilih board fixture lewat route viewer, agen uji memanggil get_selection → read_skill selection →
-// open_doc → execute contoh varian dari skill; pelanggan /viewer/events menerima event, History mencatat commit
-// agen, edit manual di tengah alur tetap ada. Lalu cek konsistensi (blok baca saja) atas frame terpilih.
+// Agent flow from a selection (epic agen-di-canvas story 4): a real lakard (Lakar Chromium) + the Lakar MCP server.
+// The user selects a fixture board through the viewer route, a test agent calls get_selection → read_skill selection →
+// open_doc → execute the variant example from the skill; the /viewer/events subscriber gets the events, History records the
+// agent commit, and a manual edit made mid-flow stays. Then the consistency check (read-only block) on the selected frames.
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -24,7 +24,7 @@ const WINDOW = 'w1';
 
 type StreamEvent = { event: string; data: any };
 
-/** Pelanggan SSE /viewer/events: event terurai + tunggu event yang cocok. */
+/** SSE subscriber of /viewer/events: parsed events + wait for a matching one. */
 async function subscribe(base: string) {
   const ac = new AbortController();
   const res = await fetch(`${base}/viewer/events`, { signal: ac.signal });
@@ -61,7 +61,7 @@ async function subscribe(base: string) {
     for (;;) {
       const hit = events.find(pred);
       if (hit) return hit;
-      if (Date.now() - t0 > 20_000) throw new Error(`event tidak datang: ${label}`);
+      if (Date.now() - t0 > 20_000) throw new Error(`event did not arrive: ${label}`);
       await new Promise<void>((r) => {
         waiters.push(r);
         setTimeout(r, 200);
@@ -74,7 +74,7 @@ async function subscribe(base: string) {
 
 const text = (r: any) => (r.content as { type: string; text: string }[]).find((c) => c.type === 'text')!.text;
 
-describe.skipIf(!browserInstalled)('alur agen dari seleksi: get_selection → execute varian → canvas live + History', () => {
+describe.skipIf(!browserInstalled)('agent flow from a selection: get_selection → execute variants → live canvas + History', () => {
   let d: RunningDaemon;
   let dataDir: string;
 
@@ -99,8 +99,8 @@ describe.skipIf(!browserInstalled)('alur agen dari seleksi: get_selection → ex
   };
   const getDoc = async () => (await req('GET', `/viewer/docs/${SLUG}`)).body.data.doc;
 
-  it('seleksi viewer → get_selection → execute varian 390/768; event live, History, edit manual tetap ada; lalu cek konsistensi', async () => {
-    // Dokumen fixture (desain yang sudah ada sebelum pengguna meminta varian).
+  it('viewer selection → get_selection → execute 390/768 variants; live events, History, manual edit stays; then consistency check', async () => {
+    // Fixture document (a design that existed before the user asked for variants).
     const designer = (await postJson(d.url, '/sessions', { client: 'fixture' })).body.data.sessionId as string;
     expect((await postJson(d.url, '/docs/open', { slug: SLUG }, designer)).body.ok).toBe(true);
     const f = (await postJson(d.url, '/execute', { code: SELECTION_FIXTURE, description: 'fixture beranda kopi' }, designer)).body;
@@ -111,7 +111,7 @@ describe.skipIf(!browserInstalled)('alur agen dari seleksi: get_selection → ex
     const stream = await subscribe(d.url);
     const agent = new Client({ name: 'agen-uji', version: '0' });
     try {
-      // Pengguna memilih board di canvas (viewer mengirim seleksi).
+      // The user selects a board on the canvas (the viewer sends the selection).
       const put = await req('PUT', `/viewer/docs/${SLUG}/selection`, { addresses: [board] });
       expect(put.status, JSON.stringify(put.body)).toBe(200);
       await stream.waitFor((e) => e.event === 'selection' && e.data.selection.slug === SLUG, 'selection');
@@ -120,27 +120,27 @@ describe.skipIf(!browserInstalled)('alur agen dari seleksi: get_selection → ex
       await createLakarMcpServer(d.url).connect(st);
       await agent.connect(ct);
 
-      // 1. Agen membaca seleksi (sesi belum open_doc → dokumen dengan seleksi terakhir).
+      // 1. The agent reads the selection (session not yet open_doc → the document with the latest selection).
       const sel = await agent.callTool({ name: 'get_selection', arguments: {} });
       expect(sel.isError, text(sel)).toBeFalsy();
       const selection = JSON.parse(text(sel));
       expect(selection).toMatchObject({ slug: SLUG, addresses: [board], nodes: [{ id: board, type: 'board', name: 'Kopi / Beranda', boardId: board, bounds: [0, 0, 1440, 658] }] });
 
-      // 2. Skill selection memuat alur dan contoh teruji.
+      // 2. The selection skill carries the flow and a tested example.
       const skill = text(await agent.callTool({ name: 'read_skill', arguments: { name: 'selection' } }));
       const blocks = splitCode(skill).blocks.filter((b) => b.lang === 'js');
       const variantCode = blocks.find((b) => !b.code.startsWith(READ_ONLY_MARK))!.code;
       const checkCode = blocks.find((b) => b.code.startsWith(READ_ONLY_MARK))!.code;
 
-      // 3. open_doc slug seleksi, lalu pengguna mengedit manual sebelum agen menulis.
+      // 3. open_doc on the selection slug, then the user edits by hand before the agent writes.
       expect((await agent.callTool({ name: 'open_doc', arguments: { slug: selection.slug } })).isError).toBeFalsy();
       const manual = await req('POST', `/viewer/docs/${SLUG}/ops`, { ops: [{ op: 'update', id: hero, patch: { gap: 32 } }] });
       expect(manual.status, JSON.stringify(manual.body)).toBe(200);
       const manualRev = manual.body.data.rev as number;
       await stream.waitFor((e) => e.event === 'change' && e.data.change.kind === 'edit' && e.data.change.rev === manualRev, 'change edit manual');
 
-      // 4. Execute varian dari skill dengan id seleksi.
-      const ex = await agent.callTool({ name: 'execute', arguments: { code: withSelection(variantCode, selection.nodes.map((n: any) => n.id)), description: 'varian responsif 390 dan 768' } });
+      // 4. Execute the variants from the skill with the selection ids.
+      const ex = await agent.callTool({ name: 'execute', arguments: { code: withSelection(variantCode, selection.nodes.map((n: any) => n.id)), description: 'responsive variants 390 and 768' } });
       expect(ex.isError, text(ex)).toBeFalsy();
       const lines = text(ex).split('\n');
       const out = JSON.parse(lines[0]!);
@@ -150,22 +150,22 @@ describe.skipIf(!browserInstalled)('alur agen dari seleksi: get_selection → ex
       const head = /^check board ([A-Za-z0-9]{8}), ([A-Za-z0-9]{8}): (.*)$/.exec(lines[1]!);
       expect(head, lines[1]).not.toBeNull();
       expect([head![1], head![2]].sort()).toEqual([...variants].sort());
-      // Satu-satunya warning: LC-07 gap 10 kartu fixture yang disengaja, tersalin ke tiap varian.
+      // The only warning: LC-07 gap 10 of the deliberate fixture card, copied into each variant.
       expect(head![3]).toBe(summaryText({ error: 0, warning: 2, gate: 0, info: 0 }));
 
-      // Pelanggan /viewer/events menerima call execute selesai (pemicu mount ulang canvas, story 3).
-      const done = await stream.waitFor((e) => e.event === 'call' && e.data.call.tool === 'execute' && e.data.call.status === 'warning' && e.data.call.rev === out.rev, 'call execute selesai (warning LC-07 fixture)');
-      expect(done.data.call).toMatchObject({ client: 'lakar-mcp', slug: SLUG, description: 'varian responsif 390 dan 768' });
+      // The /viewer/events subscriber receives the finished execute call (triggers the canvas remount, story 3).
+      const done = await stream.waitFor((e) => e.event === 'call' && e.data.call.tool === 'execute' && e.data.call.status === 'warning' && e.data.call.rev === out.rev, 'execute call finished (LC-07 fixture warning)');
+      expect(done.data.call).toMatchObject({ client: 'lakar-mcp', slug: SLUG, description: 'responsive variants 390 and 768' });
       expect([...done.data.call.boards].sort()).toEqual([...variants].sort());
       expect(done.data.call.created).toEqual(expect.arrayContaining(variants));
       await stream.waitFor((e) => e.event === 'call' && e.data.call.tool === 'get_selection' && e.data.call.status === 'done' && e.data.call.target === board, 'call get_selection');
 
-      // History mencatat commit agen di atas edit manual.
+      // History records the agent commit on top of the manual edit.
       const history = (await req('GET', `/viewer/docs/${SLUG}/history`)).body.data.entries as any[];
-      expect(history[0]).toMatchObject({ rev: out.rev, description: 'varian responsif 390 dan 768', client: 'lakar-mcp' });
+      expect(history[0]).toMatchObject({ rev: out.rev, description: 'responsive variants 390 and 768', client: 'lakar-mcp' });
       expect(history[1]).toMatchObject({ rev: manualRev, client: 'lakar-viewer' });
 
-      // Dokumen: sumber hanya berisi edit manual, varian = board terpisah per lebar yang mewarisi edit manual.
+      // Document: the source only holds the manual edit, variants = one separate board per width that inherits it.
       const doc = await getDoc();
       const boards = doc.pages[0].children as any[];
       const source = boards.find((b) => b.id === board);
@@ -178,11 +178,11 @@ describe.skipIf(!browserInstalled)('alur agen dari seleksi: get_selection → ex
         expect(heroOf(v).gap).toBe(32);
         const fit = v.children.find((n: any) => n.name === 'Seksi / Fitur');
         expect(fit.layout).toBe(w < 600 ? 'column' : 'row');
-        // Padding bertoken: elemen token dipertahankan, hanya elemen horizontal angka yang dipangkas.
+        // Tokenized padding: token elements are kept, only numeric horizontal elements are trimmed.
         expect(fit.children[0].padding).toEqual([{ $token: 'spacing.card' }, w < 600 ? 20 : 24]);
       }
 
-      // 5. Cek konsistensi atas frame terpilih: baca saja, rev tetap, temuan fixture terlapor.
+      // 5. Consistency check on the selected frames: read-only, rev unchanged, fixture findings reported.
       await req('PUT', `/viewer/docs/${SLUG}/selection`, { addresses: [fitur] });
       const sel2 = JSON.parse(text(await agent.callTool({ name: 'get_selection', arguments: {} })));
       expect(sel2.addresses).toEqual([fitur]);
@@ -192,7 +192,7 @@ describe.skipIf(!browserInstalled)('alur agen dari seleksi: get_selection → ex
       expect(report.rev).toBe(out.rev);
       expect(report.check).toBeUndefined();
       const v = report.value;
-      // Sejawat bertoken (judul kartu) dan nilai token dokumen tanpa sejawat (gap 24 = spacing.card, lewat getTokens).
+      // Tokenized peer (card title) and document token value without a peer (gap 24 = spacing.card, through getTokens).
       expect(v.literal).toEqual([
         expect.objectContaining({ id: fitur, name: 'Seksi / Fitur', prop: 'gap', value: 24, token: 'spacing.card' }),
         expect.objectContaining({ name: 'Judul', prop: 'color', value: '#0F766E', token: 'colors.accent' }),
@@ -204,20 +204,20 @@ describe.skipIf(!browserInstalled)('alur agen dari seleksi: get_selection → ex
       expect(v.offGrid.map((n: any) => n.id)).toEqual([cards[1]]);
       expect((await req('GET', `/viewer/docs/${SLUG}/history`)).body.data.entries[0].rev).toBe(out.rev);
 
-      // Seleksi seluruh board: judul hero (induk `Seksi / …`) bukan sejawat judul kartu (`Kartu / …`); gap hero sudah
-      // 32 (edit manual) jadi tidak sama dengan spacing.card.
+      // Selecting the whole board: the hero title (parent `Seksi / …`) is not a peer of the card title (`Kartu / …`); the hero gap is already
+      // 32 (manual edit) so it differs from spacing.card.
       const whole = await agent.callTool({ name: 'execute', arguments: { code: withSelection(checkCode, [board]), description: 'cek konsistensi board' } });
       expect(JSON.parse(text(whole).split('\n')[0]!).value.literal).toEqual([
         expect.objectContaining({ id: fitur, prop: 'gap', token: 'spacing.card' }),
         expect.objectContaining({ id: judulLiteral.id, token: 'colors.accent' }),
       ]);
 
-      // layout_check terpisah atas varian (langkah tiket): sama dengan check di respons execute.
+      // Separate layout_check on the variants (ticket step): same as the check in the execute response.
       const lc = await agent.callTool({ name: 'layout_check', arguments: { boardId: variants[0] } });
       expect(text(lc)).toMatch(new RegExp(`^layout_check rev ${out.rev}, 1 board \\(${variants[0]}\\): `));
       expect(text(lc).split('\n')[0]!.endsWith(summaryText({ error: 0, warning: 1, gate: 0, info: 0 }))).toBe(true);
 
-      // 6. Dua frame terpilih (bukan board) → masing-masing disalin ke board varian baru; sumber tetap.
+      // 6. Two selected frames (not boards) → each copied into a new variant board; sources stay.
       const fx = await agent.callTool({ name: 'execute', arguments: { code: withSelection(variantCode, [hero, fitur]), description: 'varian responsif hero' } });
       expect(fx.isError, text(fx)).toBeFalsy();
       const fLines = text(fx).split('\n');
@@ -240,9 +240,9 @@ describe.skipIf(!browserInstalled)('alur agen dari seleksi: get_selection → ex
     }
   }, 120_000);
 
-  // epic token-tema story 2: impor CSS variables dan getTokens lewat tool MCP execute; cek `literal` skill selection
-  // memakai nilai token mode efektif board (dark) dan tipe utama slot.
-  it('MCP execute: importCssVariables + getTokens; literal cocok dengan nilai mode dark, bukan nilai light', async () => {
+  // epic token-tema story 2: import CSS variables and getTokens through the MCP execute tool; the selection skill `literal` check
+  // uses the token values of the board effective mode (dark) and the main slot type.
+  it('MCP execute: importCssVariables + getTokens; literals match dark mode values, not light values', async () => {
     const agent = new Client({ name: 'agen-token', version: '0' });
     try {
       const [ct, st] = InMemoryTransport.createLinkedPair();
@@ -250,14 +250,14 @@ describe.skipIf(!browserInstalled)('alur agen dari seleksi: get_selection → ex
       await agent.connect(ct);
       expect((await agent.callTool({ name: 'open_doc', arguments: { slug: 'tema-css' } })).isError).toBeFalsy();
       const css = ':root { --colors-bg: #ffffff; --radius-md: 12px; --shadow-card: 0 8px 24px #0003; } [data-theme="dark"] { --colors-bg: #0f0f0f; }';
-      const imp = await agent.callTool({ name: 'execute', arguments: { code: `importCssVariables(${JSON.stringify(css)})`, description: 'impor token dari css' } });
+      const imp = await agent.callTool({ name: 'execute', arguments: { code: `importCssVariables(${JSON.stringify(css)})`, description: 'import tokens from css' } });
       expect(imp.isError, text(imp)).toBeFalsy();
       const impOut = JSON.parse(text(imp).split('\n')[0]!);
       expect(impOut.value.tokens.map((t: any) => `${t.variable}→${t.token}:${t.type}`)).toEqual(['--colors-bg→colors.bg:color', '--radius-md→radius.md:radius']);
       expect(impOut.value.modes).toEqual(['light', 'dark']);
       expect(impOut.value.skipped).toEqual([expect.objectContaining({ source: '--shadow-card', reason: 'unsupported-value' })]);
 
-      const read = await agent.callTool({ name: 'execute', arguments: { code: 'getTokens()', description: 'baca token dokumen' } });
+      const read = await agent.callTool({ name: 'execute', arguments: { code: 'getTokens()', description: 'read document tokens' } });
       const readOut = JSON.parse(text(read).split('\n')[0]!);
       expect(readOut.rev).toBe(impOut.rev);
       expect(readOut.value).toEqual({ tokens: { 'colors.bg': { type: 'color', value: '#FFFFFF', modes: { dark: '#0F0F0F' } }, 'radius.md': { type: 'radius', value: 12 } }, modes: ['light', 'dark'] });
@@ -270,14 +270,14 @@ describe.skipIf(!browserInstalled)('alur agen dari seleksi: get_selection → ex
             "add(b, {type:'frame', name:'Kartu Gelap', width:100, height:40, fills:[{type:'solid', color:'#0F0F0F'}]});" +
             "add(b, {type:'frame', name:'Kartu Terang', width:100, height:40, fills:[{type:'solid', color:'#FFFFFF'}]});" +
             "add(b, {type:'rect', name:'Sudut', width:40, height:40, radius:12, fills:[{type:'solid', color:'#123456'}]}); b",
-          description: 'board gelap dengan literal',
+          description: 'dark board with literals',
         },
       });
       expect(mk.isError, text(mk)).toBeFalsy();
       const board = JSON.parse(text(mk).split('\n')[0]!).value as string;
       const skill = text(await agent.callTool({ name: 'read_skill', arguments: { name: 'selection' } }));
       const checkCode = splitCode(skill).blocks.find((b) => b.lang === 'js' && b.code.startsWith(READ_ONLY_MARK))!.code;
-      const ck = await agent.callTool({ name: 'execute', arguments: { code: withSelection(checkCode, [board]), description: 'cek konsistensi token gelap' } });
+      const ck = await agent.callTool({ name: 'execute', arguments: { code: withSelection(checkCode, [board]), description: 'dark token consistency check' } });
       expect(ck.isError, text(ck)).toBeFalsy();
       expect(JSON.parse(text(ck).split('\n')[0]!).value.literal).toEqual([
         expect.objectContaining({ name: 'Kartu Gelap', prop: 'fills', value: '#0F0F0F', token: 'colors.bg' }),
@@ -288,9 +288,9 @@ describe.skipIf(!browserInstalled)('alur agen dari seleksi: get_selection → ex
     }
   }, 60_000);
 
-  // epic komponen story 3: agen membuat master + instance lewat tool MCP execute, meng-override teks, mengubah master,
-  // lalu menghapus master (instance di-detach dalam satu rev).
-  it('MCP execute: master, instance, override teks; ubah master tanpa menimpa override; hapus master men-detach', async () => {
+  // epic komponen story 3: the agent creates a master + instances through the MCP execute tool, overrides text, edits the master,
+  // then removes the master (instances are detached in one rev).
+  it('MCP execute: master, instance, text override; editing the master keeps the override; removing the master detaches', async () => {
     const agent = new Client({ name: 'agen-komponen', version: '0' });
     try {
       const [ct, st] = InMemoryTransport.createLinkedPair();
@@ -307,12 +307,12 @@ describe.skipIf(!browserInstalled)('alur agen dari seleksi: get_selection → ex
           "const k = add(b, {type:'frame', name:'Kartu', layout:'column', padding:16}); const t = add(k, {type:'text', name:'Judul', content:'Halo', size:16});" +
           "setComponent(k); const a = add(b, {type:'instance', name:'Kartu A', componentId:k}); const c = add(b, {type:'instance', name:'Kartu B', componentId:k});" +
           "update(a + '/' + t, {content:'Promo'}); keep.k = k; keep.t = t; keep.a = a; keep.c = c; [a, c]",
-        'buat komponen kartu',
+        'create the card component',
       );
-      await run("update(keep.t, {color:'#B42318'})", 'warna judul master');
-      const read = await run("[get(keep.a + '/' + keep.t), get(keep.c + '/' + keep.t)].map((n) => [n.content, n.color])", 'baca isi instance');
+      await run("update(keep.t, {color:'#B42318'})", 'master title color');
+      const read = await run("[get(keep.a + '/' + keep.t), get(keep.c + '/' + keep.t)].map((n) => [n.content, n.color])", 'read instance content');
       expect(read.value).toEqual([['Promo', '#B42318'], ['Halo', '#B42318']]);
-      const del = await run('remove(keep.k); find({type:\'instance\'}).length', 'hapus master kartu');
+      const del = await run('remove(keep.k); find({type:\'instance\'}).length', 'remove the card master');
       expect(del.rev).toBe(read.rev + 1);
       expect(del.value).toBe(0);
       expect(made.value).toHaveLength(2);
