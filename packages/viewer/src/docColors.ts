@@ -1,5 +1,5 @@
-// Warna yang dipakai di halaman (paritas Figma "On this page" di color picker): fill solid, stop gradien, warna
-// teks/ikon, stroke dan shadow dari semua node di halaman aktif, unik, urut kemunculan pertama, maksimal `max`.
+// Colors used on the page (Figma "On this page" parity in the color picker): solid fills, gradient stops, text/icon
+// colors, strokes and shadows of all nodes on the active page, unique, in order of first appearance, at most `max`.
 const HEX = /^#[0-9a-f]{6}([0-9a-f]{2})?$/i;
 
 type Raw = Record<string, unknown>;

@@ -214,6 +214,6 @@ describe('fileErrorText: pesan daemon (bahasa Indonesia) tidak tampil di UI', ()
   });
   it('tanpa kode (jaringan/offline) → fallback; copy tanpa kode → pesan clipboard', () => {
     expect(fileErrorText(new Error('Failed to fetch'), 'rename', 'a', fallback)).toBe('fallback:Failed to fetch');
-    expect(fileErrorText(new Error('clipboard tidak tersedia'), 'copy', 'a', fallback)).toBe('Couldn’t copy to the clipboard. Select the text and copy it manually.');
+    expect(fileErrorText(new Error('clipboard not available'), 'copy', 'a', fallback)).toBe('Couldn’t copy to the clipboard. Select the text and copy it manually.');
   });
 });

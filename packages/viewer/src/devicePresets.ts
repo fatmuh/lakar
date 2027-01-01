@@ -1,6 +1,6 @@
-// Preset perangkat untuk tool Frame (spec-viewer-device-presets, desain Figma frame presets): ukuran dalam poin,
-// `screen` mengikuti enum skema ('mobile' untuk ponsel, 'app' untuk tablet/desktop). Murni data — sisip tetap
-// memakai op `add` board biasa lewat codegen.insertBoardPlaced/insertBoardAt.
+// Device presets for the Frame tool (spec-viewer-device-presets, Figma design frame presets): sizes in points,
+// `screen` follows the schema enum ('mobile' for phones, 'app' for tablet/desktop). Pure data — inserting still
+// uses the usual board `add` op through codegen.insertBoardPlaced/insertBoardAt.
 
 export type DevicePreset = { name: string; width: number; height: number; screen: 'landing' | 'app' | 'mobile' };
 
@@ -41,14 +41,14 @@ export const DEVICE_PRESETS: readonly DevicePresetGroup[] = [
 ];
 
 // ---------------------------------------------------------------------------
-// Ukuran kustom (spec-design-batch item 5, desain ui-polish-batch.pen c5NBC): grup CUSTOM di strip frame-presets.
-// Disimpan di localStorage viewer (`lakar.devicePresets.custom` = [{name, width, height}]), maks 8, terbaru dulu; yang
-// ke-9 membuang yang terlama; nama + ukuran sama tidak diduplikasi. Lebar < 600 → `screen: 'mobile'`, selain itu 'app'.
+// Custom sizes (spec-design-batch item 5, design ui-polish-batch.pen c5NBC): CUSTOM group in the frame-presets strip.
+// Stored in viewer localStorage (`lakar.devicePresets.custom` = [{name, width, height}]), max 8, newest first; the
+// 9th drops the oldest; the same name + size is not duplicated. Width < 600 → `screen: 'mobile'`, otherwise 'app'.
 // ---------------------------------------------------------------------------
 
 export const CUSTOM_PRESETS_KEY = 'lakar.devicePresets.custom';
 export const CUSTOM_PRESETS_MAX = 8;
-/** Lebar di bawah ini diperlakukan sebagai ponsel (perilaku preset `mobile`). */
+/** Widths below this are treated as phones (the `mobile` preset behavior). */
 export const MOBILE_MAX_WIDTH = 600;
 export const CUSTOM_SIZE_MIN = 1;
 export const CUSTOM_SIZE_MAX = 10000;
@@ -57,12 +57,12 @@ export const CUSTOM_DEFAULT_NAME = 'Custom';
 
 export type CustomPreset = { name: string; width: number; height: number };
 
-/** Preset sisip dari ukuran kustom: screen mobile bila W < 600. */
+/** Insert preset from a custom size: screen mobile when W < 600. */
 export function customDevicePreset(p: CustomPreset): DevicePreset {
   return { name: p.name, width: p.width, height: p.height, screen: p.width < MOBILE_MAX_WIDTH ? 'mobile' : 'app' };
 }
 
-/** Teks W/H → bilangan bulat 1–10000; selain itu pesan error (desain c5NBC kartu c "error · W = 0"). */
+/** W/H text → integer 1–10000; otherwise an error message (design c5NBC card c "error · W = 0"). */
 export function parseCustomSize(text: string, axis: 'Width' | 'Height'): { value: number } | { error: string } {
   const t = text.trim().replace(/px$/i, '').trim();
   const n = Number(t);
@@ -70,10 +70,10 @@ export function parseCustomSize(text: string, axis: 'Width' | 'Height'): { value
   return { value: n };
 }
 
-/** Nama opsional: dipangkas, maks 32 karakter, kosong → "Custom". */
+/** Optional name: trimmed, max 32 characters, empty → "Custom". */
 export const customName = (text: string): string => text.trim().slice(0, CUSTOM_NAME_MAX) || CUSTOM_DEFAULT_NAME;
 
-/** Keterangan baris bantu dialog: `saved as app · portrait`, `inserted as mobile · not saved`. */
+/** Dialog help line: `saved as app · portrait`, `inserted as mobile · not saved`. */
 export function customHint(p: { width: number; height: number }, save: boolean): string {
   const screen = p.width < MOBILE_MAX_WIDTH ? 'mobile' : 'app';
   const shape = p.width === p.height ? 'square' : p.width > p.height ? 'landscape' : 'portrait';
@@ -87,13 +87,13 @@ const isCustom = (v: unknown): v is CustomPreset => {
   return typeof o.name === 'string' && o.name.length > 0 && o.name.length <= CUSTOM_NAME_MAX && ok(o.width) && ok(o.height);
 };
 
-/** Tambah `p` di depan; entri sama (nama + ukuran) dipindah ke depan, bukan diduplikasi; maks 8. */
+/** Add `p` in front; an identical entry (name + size) moves to the front instead of being duplicated; max 8. */
 export function addCustomPreset(list: readonly CustomPreset[], p: CustomPreset): CustomPreset[] {
   const same = (q: CustomPreset) => q.name === p.name && q.width === p.width && q.height === p.height;
   return [p, ...list.filter((q) => !same(q))].slice(0, CUSTOM_PRESETS_MAX);
 }
 
-/** Sisipkan kembali `p` di posisi `index` (Undo hapus). */
+/** Put `p` back at position `index` (Undo of delete). */
 export function restoreCustomPreset(list: readonly CustomPreset[], p: CustomPreset, index: number): CustomPreset[] {
   const next = list.filter((q) => !(q.name === p.name && q.width === p.width && q.height === p.height));
   next.splice(Math.max(0, Math.min(index, next.length)), 0, p);
@@ -109,7 +109,7 @@ const defaultStorage = (): KV | undefined => {
   }
 };
 
-/** Baca daftar tersimpan; rusak/tidak tersedia → kosong (entri tak sah dibuang). */
+/** Read the stored list; broken/unavailable → empty (invalid entries are dropped). */
 export function loadCustomPresets(storage: KV | undefined = defaultStorage()): CustomPreset[] {
   try {
     const raw = storage?.getItem(CUSTOM_PRESETS_KEY);
@@ -120,7 +120,7 @@ export function loadCustomPresets(storage: KV | undefined = defaultStorage()): C
   }
 }
 
-/** Simpan daftar (gagal diam-diam: mode privat / storage diblokir). */
+/** Save the list (fails silently: private mode / blocked storage). */
 export function saveCustomPresets(list: readonly CustomPreset[], storage: KV | undefined = defaultStorage()): void {
   try {
     storage?.setItem(CUSTOM_PRESETS_KEY, JSON.stringify(list.slice(0, CUSTOM_PRESETS_MAX)));

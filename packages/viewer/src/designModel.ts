@@ -35,7 +35,7 @@ export type Group = 'position' | 'autoLayout' | 'typography' | 'icon' | 'appeara
 /**
  * Groups per type (display order, spec-design-panel-figma). `appearance` = Opacity + Blend + Radius; the Radius
  * control itself only shows when all targets are in RADIUS_TYPES (frame/rect — the only ones with
- * `radius` di skema). Text has no stroke; its `fills` (v26, gradient text) paint the letters instead of `color`.
+ * `radius` in the schema). Text has no stroke; its `fills` (v26, gradient text) paint the letters instead of `color`.
  */
 export const RADIUS_TYPES: ReadonlySet<string> = new Set(['frame', 'rect']);
 const GROUPS: Record<string, readonly Group[]> = {

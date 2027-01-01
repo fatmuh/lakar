@@ -1,13 +1,13 @@
-// Model murni dialog Import DTCG tokens (epic adopsi-open-pencil story 9, desain Section 11). Parser JSON W3C DTCG
-// yang sama dengan `importDtcgTokens` execute (`parseDtcgTokens` @lakar/codegen) dipanggil dengan keadaan dokumen
-// (token + tokenModes), lalu hasilnya menjadi baris pratinjau dan op route ops: `setTokenModes` (bila mode berubah)
-// lalu satu `setTokens` berisi definisi bertipe → satu commit, satu rev, bisa di-undo (AD-7/AD-8).
+// Pure model of the Import DTCG tokens dialog (adopsi-open-pencil epic story 9, design Section 11). The same W3C DTCG JSON
+// parser as the `importDtcgTokens` execute (`parseDtcgTokens` @lakar/codegen) is called with the document state
+// (tokens + tokenModes), then the result becomes preview rows and ops route ops: `setTokenModes` (when modes change)
+// then one `setTokens` with typed definitions → one commit, one rev, undoable (AD-7/AD-8).
 import { LakarError, errorMessage, type DocOp, type LakarDocument } from '@lakar/schema';
 import { parseDtcgTokens } from '@lakar/codegen';
 import type { ImportValue } from './cssImport.js';
 import { normalizeTokenJson } from './tokenJson.js';
 
-/** Batas ukuran file JSON (sama dengan `importDtcgTokens` di execute). */
+/** JSON file size limit (same as `importDtcgTokens` in execute). */
 export const DTCG_IMPORT_MAX_CHARS = 256 * 1024;
 
 export type DtcgImportRow =
@@ -15,27 +15,27 @@ export type DtcgImportRow =
   | { status: 'unsupported'; path: string; detail: string };
 
 export type DtcgImportPlan = {
-  /** Kolom mode tabel (`tokenModes` sesudah impor); kosong = satu kolom "Value". */
+  /** Table mode columns (`tokenModes` after import); empty = one "Value" column. */
   modes: string[];
   rows: DtcgImportRow[];
   counts: { new: number; update: number; skipped: number };
-  /** Op satu commit; kosong bila tidak ada yang bisa diimpor. */
+  /** Ops of one commit; empty when nothing can be imported. */
   ops: DocOp[];
   /** Label History. */
   label: string;
-  /** Pesan untuk pengguna bila impor tidak bisa dilakukan (input kosong → tanpa pesan). */
+  /** Message for the user when import is not possible (empty input → no message). */
   error?: string;
 };
 
 const EMPTY: DtcgImportPlan = { modes: [], rows: [], counts: { new: 0, update: 0, skipped: 0 }, ops: [], label: '' };
 
-/** Rencana impor `json` (isi file DTCG) ke `doc` (tanpa efek samping). */
+/** Plan for importing `json` (DTCG file content) into `doc` (no side effects). */
 export function dtcgImportPlan(doc: LakarDocument, json: string, opts: { collection?: string } = {}): DtcgImportPlan {
   if (!json.trim()) return EMPTY;
   if (json.length > DTCG_IMPORT_MAX_CHARS) return { ...EMPTY, error: `File is larger than ${DTCG_IMPORT_MAX_CHARS / 1024} KB. Import it in parts.` };
   let parsed: ReturnType<typeof parseDtcgTokens>;
   try {
-    // JSON apa pun (DTCG, Tokens Studio, ekspor Figma, JSON biasa) dinormalisasi ke DTCG; `collection` = segmen awal.
+    // Any JSON (DTCG, Tokens Studio, Figma export, plain JSON) is normalized to DTCG; `collection` = the first segment.
     let root: unknown;
     try {
       root = JSON.parse(json);
@@ -53,7 +53,7 @@ export function dtcgImportPlan(doc: LakarDocument, json: string, opts: { collect
     token: e.token,
     type: e.type,
     ...(e.alias ? { alias: e.alias } : {}),
-    // Nilai efektif per kolom = modes[m] ?? value (semantik Lakar); kolom tanpa mode sendiri = mewarisi `value`.
+    // Effective value per column = modes[m] ?? value (Lakar semantics); a column without its own mode inherits `value`.
     values: (modes.length ? modes : [undefined]).map((m, i) => {
       const own = m !== undefined ? e.modes?.[m] : undefined;
       return own !== undefined ? { value: own, inherited: false } : { value: e.value, inherited: i > 0 };
