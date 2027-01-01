@@ -1,8 +1,8 @@
-// Hook waktu & status jaringan browser tanpa dependensi klien daemon — dipakai alur sign-in yang juga
-// dimuat bundle login web (`src/login/`). `hooks.ts` me-re-export keduanya untuk pemakai lama.
+// Time and browser network status hooks without daemon client dependencies — used by the sign-in flow that is also
+// loaded by the web login bundle (`src/login/`). `hooks.ts` re-exports both for older users.
 import { useEffect, useState, useSyncExternalStore } from 'react';
 
-/** `Date.now()` yang diperbarui tiap `intervalMs` (waktu relatif, status Live/Idle). */
+/** `Date.now()` refreshed every `intervalMs` (relative times, Live/Idle status). */
 export function useNow(intervalMs: number): number {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {

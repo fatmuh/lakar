@@ -1,59 +1,59 @@
-// State machine alur sign-in Lakar Cloud (spec-first-run-signin task C, dipindah dari `useCloudSignIn` untuk
-// AD-C10): `out → waiting → sent/otp-sent` + busy/error/sentTo. Backend diinjeksi (`SignInBackend`) sehingga
-// modul ini tidak mengimpor klien daemon — bundle login web memakainya dengan backend endpoint JSON api.
-// Event SSE `auth` sengaja ditangani pemanggil (masing-masing punya reaksi beda: reload status, tutup gate).
+// State machine of the Lakar Cloud sign-in flow (spec-first-run-signin task C, moved out of `useCloudSignIn` for
+// AD-C10): `out → waiting → sent/otp-sent` + busy/error/sentTo. The backend is injected (`SignInBackend`) so
+// this module does not import the daemon client — the web login bundle uses it with the api JSON endpoint backend.
+// The `auth` SSE event is deliberately handled by the caller (each reacts differently: reload status, close gate).
 import { useRef, useState } from 'react';
 import type { CloudUser } from '../api';
 import { GATE_ERRORS, gateErrorText } from '../cloudAuth';
 import type { SignInBackend } from './backend';
 
-/** Fase alur sign-in: tombol (out) → menunggu callback browser (waiting) → magic link terkirim (sent). */
+/** Sign-in flow phase: buttons (out) → waiting for the browser callback (waiting) → magic link sent (sent). */
 export type SignInPhase = 'out' | 'waiting' | 'sent' | 'otp-sent';
 /**
- * Hasil aksi sign-in — error asli tetap tersedia untuk klasifikasi UI (OTP/rate-limit/offline).
- * `navigating`: tab sedang berpindah ke halaman berikutnya (login web) — pemanggil tidak menampilkan sukses.
+ * Result of a sign-in action — the original error stays available for UI classification (OTP/rate limit/offline).
+ * `navigating`: the tab is moving to the next page (web login) — the caller shows no success.
  */
 export type SignInResult = { ok: true; user?: CloudUser; navigating?: boolean } | { ok: false; error: unknown };
 
 export type SignInFlowOptions = {
-  /** Pemetaan error → teks UI (default copy gate `gateErrorText`). */
+  /** Error → UI text mapping (default gate copy `gateErrorText`). */
   formatError?: (e: unknown) => string;
-  /** Pesan saat `window.open` diblokir browser (copy gate bila dipakai di sana). */
+  /** Message when the browser blocks `window.open` (gate copy when used there). */
   popupError?: string;
-  /** Pesan saat service tidak mengembalikan URL OAuth (copy gate bila dipakai di sana). */
+  /** Message when the service returns no OAuth URL (gate copy when used there). */
   noUrlError?: string;
-  /** Fase awal (login web: bootstrap `view:'otp'` langsung membuka layar kode). */
+  /** Initial phase (web login: bootstrap `view:'otp'` opens the code screen directly). */
   initialPhase?: SignInPhase;
-  /** Alamat email yang sudah dikirimi kode/link (pasangan `initialPhase`). */
+  /** Email address already sent a code/link (pair of `initialPhase`). */
   initialSentTo?: string;
-  /** Error awal (banner bootstrap login web). */
+  /** Initial error (web login bootstrap banner). */
   initialError?: string;
 };
 
 export type CloudSignIn = {
   phase: SignInPhase;
   setPhase: (p: SignInPhase) => void;
-  /** Operasi yang sedang jalan ('google'|'github'|'email'|'otp') — tombol lain disabled selama busy. */
+  /** Operation in progress ('google'|'github'|'email'|'otp') — other buttons are disabled while busy. */
   busy: string | undefined;
   error: string | undefined;
   setError: (e: string | undefined) => void;
-  /** Alamat tujuan magic link terakhir (untuk Resend). */
+  /** Last magic link destination (for Resend). */
   sentTo: string;
-  /** Provider OAuth yang terakhir dibuka (untuk copy "…a {Google|GitHub} sign-in page"). */
+  /** Last opened OAuth provider (for the "…a {Google|GitHub} sign-in page" copy). */
   waitingProvider: 'google' | 'github' | undefined;
-  /** Buka alur OAuth; fase → `waiting` bila dibuka di jendela lain, tetap `out` (busy) bila tab berpindah. */
+  /** Open the OAuth flow; phase → `waiting` when opened in another window, stays `out` (busy) when the tab moves. */
   start: (provider: 'google' | 'github') => Promise<void>;
-  /** Buka ulang URL OAuth terakhir ("Open browser again" — nonce valid 15 menit). */
+  /** Reopen the last OAuth URL ("Open browser again" — nonce valid 15 minutes). */
   reopen: () => Promise<void>;
-  /** Kirim email sign-in lalu tampilkan layar magic link; fase → `sent` saat berhasil. */
+  /** Send the sign-in email then show the magic link screen; phase → `sent` on success. */
   sendLink: (to: string) => Promise<SignInResult>;
-  /** Kirim email sign-in yang sama lalu tampilkan layar kode; fase → `otp-sent` saat berhasil. */
+  /** Send the same sign-in email then show the code screen; phase → `otp-sent` on success. */
   sendCode: (to: string) => Promise<SignInResult>;
-  /** Verifikasi kode OTP; berhasil = session sudah dibuat (desktop) atau tab berpindah (web). */
+  /** Verify the OTP code; success = session created (desktop) or the tab moves (web). */
   verifyOtp: (code: string) => Promise<SignInResult>;
-  /** Kembali ke fase `out` (Cancel waiting / "Use a different email"). */
+  /** Back to phase `out` (Cancel waiting / "Use a different email"). */
   cancel: () => void;
-  /** Bersihkan semua state (sign-out selesai). */
+  /** Clear all state (sign-out finished). */
   reset: () => void;
 };
 
@@ -66,17 +66,17 @@ export function useSignInFlow(backend: SignInBackend, opts: SignInFlowOptions = 
   const [error, setError] = useState<string | undefined>(opts.initialError);
   const [sentTo, setSentTo] = useState(opts.initialSentTo ?? '');
   const [waitingProvider, setWaitingProvider] = useState<'google' | 'github' | undefined>(undefined);
-  /** Pembuka ulang OAuth terakhir — "Open browser again" memakai nonce yang sama (masih valid 15 menit). */
+  /** Reopener of the last OAuth — "Open browser again" uses the same nonce (still valid 15 minutes). */
   const lastReopen = useRef<(() => Promise<void>) | undefined>(undefined);
 
   const start = async (provider: 'google' | 'github') => {
     if (busy) return;
     setBusy(provider);
     setError(undefined);
-    // Tab berpindah ke provider → busy dibiarkan ("Opening…") sampai halaman benar-benar diganti.
+    // The tab moves to the provider → busy is left on ("Opening…") until the page is really replaced.
     let navigating = false;
     try {
-      // Dipanggil sinkron di click handler: backend membuka jendelanya sebelum await pertama.
+      // Called synchronously in the click handler: the backend opens its window before the first await.
       const out = await backend.startOAuth(provider);
       if (out.kind === 'opened') {
         lastReopen.current = out.reopen;
@@ -100,8 +100,8 @@ export function useSignInFlow(backend: SignInBackend, opts: SignInFlowOptions = 
     await lastReopen.current?.();
   };
 
-  /** Email sign-in: SATU email service selalu membawa kode + magic link. `method` hanya memilih
-   *  layar yang dibuka dulu; berpindah "Use the link instead"/"Enter a code instead" tidak mengirim ulang. */
+  /** Sign-in email: ONE service email always carries the code + magic link. `method` only picks
+   * which screen opens first; switching "Use the link instead"/"Enter a code instead" does not resend. */
   const sendEmail = async (to: string, method: 'link' | 'otp'): Promise<SignInResult> => {
     const target = to.trim();
     if (busy || !target) return { ok: false, error: new Error('empty email') };
@@ -123,19 +123,19 @@ export function useSignInFlow(backend: SignInBackend, opts: SignInFlowOptions = 
   const sendLink = (to: string) => sendEmail(to, 'link');
   const sendCode = (to: string) => sendEmail(to, 'otp');
 
-  /** Verify in-place: respons sukses berarti session sudah dibuat — tanpa callback browser. */
+  /** Verify in place: a success response means the session is created — no browser callback. */
   const verifyOtp = async (code: string): Promise<SignInResult> => {
     if (busy || !sentTo) return { ok: false, error: new Error('no otp sign-in pending') };
     setBusy('otp');
     setError(undefined);
     let navigating = false;
     try {
-      // Respons verify sendiri sudah membawa user — teruskan ke pemanggil. Ini penting di
-      // jaringan yang menahan SSE (reverse proxy buffering): gate tidak boleh bergantung pada
-      // event `auth` semata untuk menutup layar sign-in.
+      // The verify response already carries the user — pass it to the caller. This matters on
+      // networks that hold back SSE (reverse proxy buffering): the gate must not depend on the
+      // `auth` event alone to close the sign-in screen.
       const r = await backend.verifyOtp(sentTo, code);
       if (r.navigating === true) {
-        // Login web: tab berpindah ke redirect — input tetap nonaktif sampai halaman diganti.
+        // Web login: the tab moves to the redirect — the input stays disabled until the page is replaced.
         navigating = true;
         return { ok: true, user: r.user, navigating: true };
       }

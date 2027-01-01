@@ -1,5 +1,5 @@
-/* Token desain dari design/lakar-ui.pen (variabel tema `mode: dark | light`). Tema = atribut `data-theme` di <html>
-   (theme.ts: pilihan Settings → Appearance, `system` mengikuti prefers-color-scheme); tanpa atribut → terang. */
+/* Design tokens from design/lakar-ui.pen (theme variable `mode: dark | light`). Theme = `data-theme` attribute on <html>
+   (theme.ts: the Settings → Appearance choice, `system` follows prefers-color-scheme); without the attribute → light. */
 @font-face {
   font-family: 'Inter';
   font-style: normal;
@@ -50,33 +50,33 @@
   --gallery: #b5b5b5;
   --accent: #3b82f6;
   --accent-soft: #3b82f622;
-  /* Agen = warna primer Lakar (tanpa oranye, spec-no-orange). */
+  /* Agent = Lakar primary color (no orange, spec-no-orange). */
   --agent: var(--accent);
   --agent-soft: var(--accent-soft);
   --codex: #0ea5e9;
   --codex-soft: #0ea5e918;
-  /* Warna sesi agen: `lakar` = agen pertama (spec-agent-scan-build), sisanya agen kedua dst. pada dokumen yang sama. */
+  /* Agent session colors: `lakar` = the first agent (spec-agent-scan-build), the rest are the second agent on, in the same document. */
   --agent-lakar: var(--agent);
   --agent-violet: #8b5cf6;
   --agent-emerald: #10b981;
   --agent-pink: #ec4899;
-  /* Latar lembut warna sesi (spec-agent-identity-history): panel Activity, badge Live. */
+  /* Soft session color backgrounds (spec-agent-identity-history): Activity panel, Live badge. */
   --agent-lakar-soft: var(--agent-soft);
   --agent-violet-soft: #8b5cf618;
   --agent-emerald-soft: #10b98118;
   --agent-pink-soft: #ec489918;
-  /* Komponen (desain bagian 08): master/instance, terpisah dari accent pengguna dan warna agen. */
+  /* Components (design section 08): master/instance, separate from the user accent and agent colors. */
   --component: #9333ea;
   --component-soft: #9333ea1a;
   --avatar: #16a34a;
   --danger: #dc2626;
   --danger-soft: #dc262614;
   --warning: #ca8a04;
-  /* Latar lembut peringatan (design/changelog.pen: banner offline "saved copy"). */
+  /* Soft warning background (design/changelog.pen: "saved copy" offline banner). */
   --warning-soft: #ca8a0414;
   --success: #16a34a;
   --success-soft: #16a34a1f;
-  /* Garis tipis & bayangan panel mengambang (first-run-signin-v2: hairline, shadow). */
+  /* Thin lines and floating panel shadows (first-run-signin-v2: hairline, shadow). */
   --hairline: #0000000f;
   --shadow: #0000001a;
 

@@ -1,20 +1,20 @@
-// Matematika snapping, smart guide, dan pengukur jarak (desain bagian 11 "Editor ergonomics & import", layar
-// fvbjN/GSpGv/pSUKZ): tepi atau tengah kotak yang digeser/di-resize menempel ke saudara se-parent, kotak parent,
-// atau board lain; label jarak hanya untuk kandidat yang ikut snap dan disjoint pada sumbu itu; dan jarak
-// Alt+hover antar dua kotak. Murni seperti gesture.ts: tanpa DOM/IO, semua kotak dalam koordinat halaman
-// (satuan dokumen). Op commit tidak berubah bentuk — snap hanya menyesuaikan delta/posisi sebelum commit.
+// Snapping, smart guide, and distance measure math (design section 11 "Editor ergonomics & import", screens
+// fvbjN/GSpGv/pSUKZ): edges or centers of a moved/resized box snap to siblings under the same parent, the parent box,
+// or other boards; distance labels only for candidates that snap and are disjoint on that axis; and the
+// Alt+hover distance between two boxes. Pure like gesture.ts: no DOM/IO, all boxes in page coordinates
+// (document units). Commit ops keep their shape — snap only adjusts the delta/position before the commit.
 import type { Box, GeoNode, Handle } from './gesture.js';
 
-/** Toleransi snap dalam piksel layar; pemanggil membaginya dengan `cam.z` (satuan dokumen). */
+/** Snap tolerance in screen pixels; the caller divides it by `cam.z` (document units). */
 export const SNAP_TOLERANCE_PX = 6;
 
-/** Garis smart guide (koordinat halaman): `v` = garis tegak di x=`at` dari y `from` ke `to`; `h` sebaliknya. */
+/** Smart guide line (page coordinates): `v` = vertical line at x=`at` from y `from` to `to`; `h` the other way. */
 export type Guide = { orientation: 'v' | 'h'; at: number; from: number; to: number };
 
-/** Segmen jarak pada satu sumbu (koordinat halaman): `from`→`to` di sumbu `axis`, digambar pada posisi `at` sumbu lain. */
+/** Distance segment on one axis (page coordinates): `from`→`to` on axis `axis`, drawn at position `at` on the other axis. */
 export type Measure = { axis: 'x' | 'y'; from: number; to: number; at: number; value: number };
 
-/** Hasil snap: penyesuaian posisi (`dx`/`dy`), guide yang tampil, dan label jarak kandidat disjoint yang ikut snap. */
+/** Snap result: position adjustment (`dx`/`dy`), shown guides, and distance labels of disjoint candidates that snap. */
 export type Snap = { dx: number; dy: number; guides: Guide[]; gaps: Measure[] };
 
 const AXES = ['x', 'y'] as const;
@@ -25,10 +25,10 @@ const span = (b: Box, a: Axis) => (a === 'x' ? b.w : b.h);
 const end = (b: Box, a: Axis) => start(b, a) + span(b, a);
 const other = (a: Axis): Axis => (a === 'x' ? 'y' : 'x');
 
-/** Titik align sebuah kotak pada `axis`: tepi awal, tengah, tepi akhir (SNAP_CENTER). */
+/** Align points of a box on `axis`: start edge, center, end edge (SNAP_CENTER). */
 const aligns = (b: Box, a: Axis): readonly number[] => [start(b, a), start(b, a) + span(b, a) / 2, end(b, a)];
 
-/** Penyesuaian terkecil supaya salah satu titik `moving` berhimpit dengan titik align kandidat (≤ `tol`; seri → pertama). */
+/** Smallest adjustment making one `moving` point coincide with a candidate align point (≤ `tol`; tie → first). */
 function snapPoints(moving: readonly number[], targets: readonly Box[], tol: number, axis: Axis): { delta: number; at: number; target: Box } | undefined {
   let best: { delta: number; at: number; target: Box } | undefined;
   for (const t of targets) {
@@ -42,15 +42,15 @@ function snapPoints(moving: readonly number[], targets: readonly Box[], tol: num
   return best;
 }
 
-/** Kandidat dengan titik align pada garis `at` (≤ `tol`): ikut memperpanjang guide dan dihitung label jaraknya. */
+/** Candidates with an align point on line `at` (≤ `tol`): extend the guide and get distance labels. */
 const alignedTo = (targets: readonly Box[], axis: Axis, at: number, tol: number): Box[] => targets.filter((t) => aligns(t, axis).some((p) => Math.abs(p - at) <= tol));
 
-/** Jarak dua kotak pada satu sumbu; `gap` = kotak disjoint pada sumbu itu (celah, bukan overlap/irisan). */
+/** Distance of two boxes on one axis; `gap` = the boxes are disjoint on that axis (a gap, not overlap). */
 function axisMeasure(a: Box, b: Box, axis: Axis): { from: number; to: number; at: number; value: number; gap: boolean } {
-  // Segmen dari `maxStart` ke `minEnd` (MEASURE): disjoint → celah antar tepi berhadapan, overlap → irisan.
+  // Segment from `maxStart` to `minEnd` (MEASURE): disjoint → gap between facing edges, overlap → intersection.
   const i0 = Math.max(start(a, axis), start(b, axis));
   const i1 = Math.min(end(a, axis), end(b, axis));
-  // Titik tengah proyeksi tegak lurus; tanpa irisan = titik tengah antar tepi berhadapan (rumus sama).
+  // Midpoint of the perpendicular projection; without intersection = midpoint between facing edges (same formula).
   const perp = other(axis);
   const at = (Math.max(start(a, perp), start(b, perp)) + Math.min(end(a, perp), end(b, perp))) / 2;
   const from = Math.min(i0, i1);
@@ -58,8 +58,8 @@ function axisMeasure(a: Box, b: Box, axis: Axis): { from: number; to: number; at
   return { from, to, at, value: to - from, gap: i0 > i1 };
 }
 
-/** Jarak Alt+hover antar kotak `a` dan `b` per sumbu (MEASURE); hanya sumbu disjoint (`gap`) —
- * overlap/irisan bukan jarak, jadi tidak dilabeli (mis. tinggi yang sama tidak tampil sebagai "jarak"). */
+/** Alt+hover distance between boxes `a` and `b` per axis (MEASURE); disjoint axes (`gap`) only —
+ * overlap is not a distance, so not labeled (e.g. equal heights do not show as a "distance"). */
 export function measure(a: Box, b: Box): Measure[] {
   const out: Measure[] = [];
   for (const axis of AXES) {
@@ -69,7 +69,7 @@ export function measure(a: Box, b: Box): Measure[] {
   return out;
 }
 
-/** Label jarak pada sumbu disjoint antara `moved` dan tiap kandidat yang ikut snap (GAP_LABEL, desain "40"). */
+/** Distance labels on disjoint axes between `moved` and each snapping candidate (GAP_LABEL, design "40"). */
 function gapLabels(moved: Box, matched: ReadonlySet<Box>): Measure[] {
   const out: Measure[] = [];
   for (const t of matched) {
@@ -81,7 +81,7 @@ function gapLabels(moved: Box, matched: ReadonlySet<Box>): Measure[] {
   return out;
 }
 
-/** Guide + label dari hasil snap kedua sumbu; `moved` = kotak sesudah penyesuaian. */
+/** Guides + labels from the snap result of both axes; `moved` = box after adjustment. */
 function finish(moved: Box, mx: { at: number } | undefined, my: { at: number } | undefined, targets: readonly Box[], tol: number): { guides: Guide[]; gaps: Measure[] } {
   const guides: Guide[] = [];
   const matched = new Set<Box>();
@@ -92,7 +92,7 @@ function finish(moved: Box, mx: { at: number } | undefined, my: { at: number } |
     for (const t of aligned) matched.add(t);
     const perp = other(axis);
     const boxes = [moved, ...aligned];
-    // Extent guide = union kotak yang bergerak + kandidat yang berhimpit pada garis ini.
+    // Guide extent = union of the moving box + candidates coinciding on this line.
     guides.push({
       orientation: axis === 'x' ? 'v' : 'h',
       at: m.at,
@@ -104,8 +104,8 @@ function finish(moved: Box, mx: { at: number } | undefined, my: { at: number } |
 }
 
 /**
- * Snap gestur move: `moving` = union box node pada posisi kandidat (sebelum snap). Titik yang dicek per sumbu:
- * tepi awal, tengah, tepi akhir moving × kandidat; |Δ| terkecil ≤ `tol` menang. Tanpa kandidat ≤ tol → dx/dy nol.
+ * Move gesture snap: `moving` = union node box at the candidate position (before snap). Points checked per axis:
+ * start edge, center, end edge of moving × candidates; the smallest |Δ| ≤ `tol` wins. No candidate ≤ tol → dx/dy zero.
  */
 export function snapMove(moving: Box, targets: readonly Box[], tol: number): Snap {
   const mx = snapPoints(aligns(moving, 'x'), targets, tol, 'x');
@@ -117,9 +117,9 @@ export function snapMove(moving: Box, targets: readonly Box[], tol: number): Sna
 }
 
 /**
- * Snap gestur resize (SNAP_RESIZE): hanya tepi yang digerakkan handle (`e`/`w` sumbu x, `s`/`n` sumbu y; pojok =
- * dua sumbu) yang menempel ke titik align kandidat. `dx`/`dy` = penyesuaian tepi itu: `e`/`s` menambah `w`/`h`,
- * `w`/`n` menggeser `x`/`y` sekaligus mengurangi `w`/`h`.
+ * Resize gesture snap (SNAP_RESIZE): only edges moved by the handle (`e`/`w` x axis, `s`/`n` y axis; corner =
+ * both axes) snap to candidate align points. `dx`/`dy` = adjustment of that edge: `e`/`s` adds to `w`/`h`,
+ * `w`/`n` moves `x`/`y` while reducing `w`/`h`.
  */
 export function snapResize(to: Box, handle: Handle, targets: readonly Box[], tol: number): Snap {
   const px = handle.includes('e') ? [end(to, 'x')] : handle.includes('w') ? [start(to, 'x')] : [];
@@ -138,8 +138,8 @@ export function snapResize(to: Box, handle: Handle, targets: readonly Box[], tol
 }
 
 /**
- * Kandidat snap untuk node `moved` (SNAP_TARGETS): saudara se-parent (bukan node yang digeser/turunannya),
- * kotak parent, dan kotak board; node tingkat halaman (board) → board lain. Seleksi lintas parent = gabungan.
+ * Snap candidates for node `moved` (SNAP_TARGETS): siblings under the same parent (not moved nodes/their descendants),
+ * the parent box, and the board box; page level nodes (boards) → other boards. Cross parent selection = union.
  */
 export function snapCandidates(moved: readonly GeoNode[], index: ReadonlyMap<string, GeoNode>): Box[] {
   const movedIds = new Set(moved.map((n) => n.id));
@@ -154,13 +154,13 @@ export function snapCandidates(moved: readonly GeoNode[], index: ReadonlyMap<str
   for (const n of moved) {
     const parent = n.parentId !== undefined ? index.get(n.parentId) : undefined;
     if (!parent) {
-      // Board digeser/di-resize: kandidatnya board lain di halaman.
+      // A board moved/resized: candidates are the other boards on the page.
       for (const g of index.values()) if (g.parentId === undefined) add(g);
       continue;
     }
     add(parent);
     for (const c of parent.children) add(c);
-    // Kotak board (akar pohon node ini).
+    // Board box (root of this node's tree).
     let root: GeoNode | undefined;
     for (let p = n.parentId; p !== undefined; p = root?.parentId) {
       root = index.get(p);
