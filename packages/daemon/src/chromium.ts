@@ -19,6 +19,7 @@ import type { BrowserChannel } from './config.js';
 import type { FontRegistry } from './fonts.js';
 import { shootPrototype, type PrototypeShot, type PrototypeShotOptions } from './code-prototype-page.js';
 import { snapshotHtml, type HtmlSnapshot } from './paste/html-page.js';
+import { PAGE_CAPTURE_TIMEOUT_MS, capturePage, type PageCaptureOptions } from './paste/page-capture.js';
 import { BrowserLaunchError, RenderPool, type Lease } from './pool.js';
 
 /** Lantai tinggi screenshot board `height:'hug'` yang terukur 0 px (tanpa anak flow). */
@@ -476,6 +477,26 @@ export class ChromiumRenderer implements RenderPort<ResolvedDocument> {
       if (!browser) throw new Error('browser render tidak tersedia untuk paste HTML');
       return snapshotHtml(browser, html, { width: opts.width, fonts: this.#opts.fonts, timeoutMs: this.#opts.timeoutMs });
     });
+  }
+
+  /**
+   * Halaman web publik → isi capture (Import from URL; `paste/page-capture.ts`). Isinya dari internet, jadi dipakai
+   * browser dengan sandbox proses bila host mendukungnya; tanpa itu browser pool, karena skrip halaman tetap mati.
+   */
+  capturePage(page: { html: string; url: string }, opts: Omit<PageCaptureOptions, 'timeoutMs'>): Promise<string> {
+    return this.#pool.lease(
+      async (lease) => {
+        const own = this.#noSandbox ? undefined : await this.#launch({ chromiumSandbox: true }).catch(() => undefined);
+        const browser = own ?? lease.page.context().browser();
+        if (!browser) throw new Error('browser render tidak tersedia untuk impor halaman');
+        try {
+          return await capturePage(browser, page, { ...opts, timeoutMs: PAGE_CAPTURE_TIMEOUT_MS });
+        } finally {
+          await own?.close().catch(() => {});
+        }
+      },
+      { timeoutMs: PAGE_CAPTURE_TIMEOUT_MS + 5000 },
+    );
   }
 
   /**

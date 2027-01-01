@@ -7,6 +7,26 @@ import { ApiError, type ImportUrlBody } from './api';
 import { IMPORT_PRESETS, IMPORT_STEPS, validPageUrl, type ImportPresetId } from './importUrl';
 import { Modal } from './NewFileDialog';
 
+/** Penyebab dari `detailCode` daemon (pesan daemon sendiri ditujukan ke agen). */
+const IMPORT_ERRORS: Record<string, string> = {
+  URL_BLOCKED: 'This address can’t be imported. Use the public address of the page.',
+  URL_TIMEOUT: 'The site took too long to answer. Try again in a moment.',
+  URL_NETWORK: 'The site couldn’t be reached. Check the address and try again.',
+  URL_TOO_LARGE: 'This page is larger than 10 MB, so it can’t be imported.',
+  URL_BAD_RESPONSE: 'This address doesn’t open a web page. Check that it isn’t a file or an API.',
+  URL_EMPTY: 'This page is empty until its scripts run. Capture it from your browser instead.',
+  TOO_MANY_LAYERS: 'This page is too big to import at once. Capture one part of it from your browser instead.',
+};
+export function importErrorText(err: unknown): string {
+  if (!(err instanceof ApiError)) return err instanceof Error ? err.message : String(err);
+  const detail = String(err.extra.detailCode ?? '');
+  if (detail === 'URL_HTTP') {
+    const status = /HTTP (\d{3})/.exec(err.message)?.[1];
+    return `The site refused the request${status ? ` (error ${status})` : ''}. Open the page in your browser and capture it from there.`;
+  }
+  return IMPORT_ERRORS[detail] ?? 'This page couldn’t be imported. Try again, or capture it from your browser.';
+}
+
 /** Dialog impor URL: dirender saat dibuka; `onSubmit` dipanggil dengan body route `…/import-url` (pageId = page aktif). */
 export function ImportUrlDialog({
   busy,
@@ -43,7 +63,7 @@ export function ImportUrlDialog({
       .then(() => onClose())
       .catch((err) => {
         setSubmitting(false);
-        setError(err instanceof ApiError ? `${err.message}${err.hint ? ` ${err.hint}` : ''}` : err instanceof Error ? err.message : String(err));
+        setError(importErrorText(err));
       });
   };
   const submit = (e: FormEvent) => {
@@ -112,7 +132,7 @@ export function ImportUrlDialog({
               </button>
             ))}
           </div>
-          <p className="field-hint">Fetches the page once, up to 15 s / 10 MB. Page scripts never run.</p>
+          <p className="field-hint">Loads the page with its styles and images. Page scripts don’t run, so parts they add are left out.</p>
         </div>
         {onCapture && !locked && (
           <p className="field-hint">

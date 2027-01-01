@@ -67,11 +67,24 @@ export function pageTitle(html: string): string | undefined {
   return t ? t.slice(0, 120) : undefined;
 }
 
+/** Isi satu alamat publik: dipakai halaman dan berkas pendukungnya (CSS, gambar, font). */
+export type FetchedResource = { body: Buffer; finalUrl: string; status: number; contentType: string };
+/** Fetch berkas pendukung halaman impor; tes menyuntik palsu. */
+export type ResourceFetch = (raw: string, opts?: PageFetchOptions) => Promise<FetchedResource>;
+
+/** GET halaman HTML publik `raw` (lihat `fetchPublic`). Hanya dipanggil atas permintaan eksplisit (route impor URL). */
+export async function fetchPageHtml(raw: string, opts: PageFetchOptions = {}): Promise<FetchedPage> {
+  const r = await fetchPublic(raw, opts, isHtmlType);
+  const html = r.body.toString(charsetOf(r.contentType));
+  const title = pageTitle(html);
+  return { html, finalUrl: r.finalUrl, status: r.status, contentType: r.contentType, ...(title ? { title } : {}), bytes: r.body.length };
+}
+
 /**
  * GET `raw` dan redirect-nya (maks `URL_FETCH_MAX_REDIRECTS` hop, tiap hop divalidasi ulang lewat `checkPageUrl`).
- * Hanya dipanggil atas permintaan eksplisit (route impor URL). Mengembalikan HTML + metadata halaman.
+ * Kebijakan anti-SSRF di kepala berkas ini berlaku untuk setiap hop. `accept` menyaring tipe halaman HTML.
  */
-export async function fetchPageHtml(raw: string, opts: PageFetchOptions = {}): Promise<FetchedPage> {
+export async function fetchPublic(raw: string, opts: PageFetchOptions = {}, accept?: (contentType: string) => boolean): Promise<FetchedResource> {
   const timeoutMs = opts.timeoutMs ?? URL_FETCH_TIMEOUT_MS;
   const maxBytes = opts.maxBytes ?? URL_FETCH_MAX_BYTES;
   const resolve = opts.resolve ?? systemResolver;
@@ -119,7 +132,7 @@ export async function fetchPageHtml(raw: string, opts: PageFetchOptions = {}): P
         res.stream.resume();
         throw new NetError('http', `HTTP ${res.status} dari ${describeUrl(url)}`, { status: res.status });
       }
-      if (!isHtmlType(res.contentType)) {
+      if (accept && !accept(res.contentType)) {
         res.stream.resume();
         throw new NetError('bad-response', `respons ${describeUrl(url)} bukan HTML (${res.contentType.split(';')[0]})`, { retryable: false });
       }
@@ -127,9 +140,7 @@ export async function fetchPageHtml(raw: string, opts: PageFetchOptions = {}): P
         if (timedOut) throw new NetError('timeout', `batas waktu ${timeoutMs} ms terlewati (${url.hostname})`);
         throw e;
       });
-      const html = body.toString(charsetOf(res.contentType));
-      const title = pageTitle(html);
-      return { html, finalUrl: url.toString(), status: res.status, contentType: res.contentType, ...(title ? { title } : {}), bytes: body.length };
+      return { body, finalUrl: url.toString(), status: res.status, contentType: res.contentType };
     }
   } finally {
     clearTimeout(timer);

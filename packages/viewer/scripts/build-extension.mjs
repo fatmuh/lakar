@@ -17,6 +17,8 @@ for (const f of ['manifest.json', 'options.css', 'icons']) cpSync(join(src, f), 
 writeFileSync(join(out, 'options.html'), readFileSync(join(src, 'options.html'), 'utf8').replace('<!-- art.svg -->', () => readFileSync(join(src, 'art.svg'), 'utf8')));
 const inter = dirname(createRequire(import.meta.url).resolve('@fontsource/inter/package.json'));
 for (const w of [400, 500, 600]) cpSync(join(inter, 'files', `inter-latin-${w}-normal.woff2`), join(out, 'fonts', `inter-latin-${w}-normal.woff2`));
+// Pembaca halaman untuk Import from URL (bukan bagian ekstensi) → `dist/page-capture.js`.
+await bundleEntry('page', join(root, 'dist'));
 
 const files = readdirSync(out, { recursive: true, withFileTypes: true }).filter((d) => d.isFile()).map((d) => join(d.parentPath, d.name)).sort();
 writeFileSync(join(root, 'dist', 'lakar-capture.zip'), zipFiles(files.map((f) => ({ path: `lakar-capture/${relative(out, f).replaceAll('\\', '/')}`, contents: new Uint8Array(readFileSync(f)) }))));

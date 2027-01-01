@@ -409,7 +409,7 @@ export const SNAPSHOT_FN = String.raw`(opts) => {
         if (SKIP.has(n.localName)) return;
         const c = getComputedStyle(n);
         if (c.display === 'none' || c.visibility !== 'visible') return;
-        const own = c.textDecorationLine;
+        const own = /,\s*0\)$/.test(c.textDecorationColor) ? 'none' : c.textDecorationLine;
         for (const k of n.childNodes) walk(k, c, own !== 'none' ? own : deco);
       }
     };
@@ -477,6 +477,8 @@ export const SNAPSHOT_FN = String.raw`(opts) => {
     const label = el.getAttribute('aria-label');
     if (label) node.label = label;
     for (const p of opts.styleProps) node.style[p] = plain(cs.getPropertyValue(p));
+    // Garis bawah transparan (muncul saat hover) bukan garis bawah.
+    if (opts.capture && /,\s*0\)$|\/\s*0%?\)$|^transparent$/.test(cs.getPropertyValue('text-decoration-color'))) node.style['text-decoration-line'] = 'none';
     for (const p of opts.specProps) node.spec[p] = specified(el, p);
     const handlers = el.getAttributeNames().filter((a) => /^on/i.test(a));
     if (handlers.length) node.handlers = handlers.map((a) => a.toLowerCase());

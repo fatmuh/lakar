@@ -2,6 +2,12 @@
 
 Catatan serah-terima untuk melanjutkan di ADE atau IDE lain. Aturan dan jebakan repo ada di [AGENTS.md](AGENTS.md).
 
+## Update 2027-01-01 — Import from URL mengambil halaman utuh
+
+- Halaman dibuka bersama CSS, gambar, dan font situsnya (diambil daemon lewat penjaga anti-SSRF, skrip halaman tetap mati), lalu dibaca dengan kode Lakar Capture. Batasnya 10.000 layer. Spec: `spec-import-url-full-page.md`.
+- Tombol **Import** di sebelah Export berisi Import page from URL dan Capture from your browser. Keduanya juga tetap ada di menu "+"; web client tanpa lakard tidak menampilkannya.
+- Pembacanya `packages/viewer/dist/page-capture.js`, dibangun bersama viewer. Tanpa berkas itu impor kembali ke jalur lama (HTML saja).
+
 ## Update 2027-01-01 — ekstensi browser Lakar Capture
 
 - Menyalin halaman yang sedang dilihat (juga di balik login) ke clipboard; Ctrl/⌘+V di Lakar menjadikannya layer. Spec: `spec-browser-capture.md`.

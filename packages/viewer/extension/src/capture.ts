@@ -60,10 +60,13 @@ function copy(html: string, text: string): boolean {
 
 export type Captured = { title: string; missing: number; truncated: boolean };
 
-export async function capture(
+type Options = { skip: (el: Element) => boolean; ask: (url: string) => Promise<ImageAnswer>; /** `part` 0–1 bila kemajuannya diketahui. */ onStep: (text: string, part?: number) => void };
+
+/** Baca halaman atau satu elemen → isi capture (gzip + base64). Dipakai ekstensi dan impor URL daemon (`page.ts`). */
+export async function read(
   target: Element | 'page',
-  opts: { skip: (el: Element) => boolean; ask: (url: string) => Promise<ImageAnswer>; /** `part` 0–1 bila kemajuannya diketahui. */ onStep: (text: string, part?: number) => void },
-): Promise<Captured> {
+  opts: Options,
+): Promise<Captured & { payload: string; mode: CaptureMode; address: string }> {
   const mode: CaptureMode = target === 'page' ? 'page' : 'element';
   const at = { x: scrollX, y: scrollY };
   if (mode === 'page') {
@@ -74,7 +77,7 @@ export async function capture(
   // Beri browser satu frame untuk menampilkan status sebelum pembacaan yang menahan halaman.
   await wait(30);
   const root = target === 'page' ? document.body : target;
-  const shadowOf = (el: Element) => (chrome.dom && el instanceof HTMLElement ? chrome.dom.openOrClosedShadowRoot(el) : el.shadowRoot);
+  const shadowOf = (el: Element) => (typeof chrome !== 'undefined' && chrome.dom && el instanceof HTMLElement ? chrome.dom.openOrClosedShadowRoot(el) : el.shadowRoot);
   const snap = snapshot({ styleProps: STYLE_PROPS, specProps: SPEC_PROPS, maxElements: SNAPSHOT_ELEMENTS_MAX, maxDepth: SNAPSHOT_DEPTH_MAX, capture: true, root, skip: opts.skip, shadowOf });
   const doc = document.documentElement;
   const size = { width: doc.clientWidth, height: Math.max(doc.scrollHeight, doc.clientHeight) };
@@ -90,8 +93,13 @@ export async function capture(
   const data: CaptureData = { v: CAPTURE_VERSION, mode, url: address, title, ...size, background, base: packStyles(body), body, scripts: 0, truncated: snap.truncated, images, missing };
   const payload = await gzip(JSON.stringify(data));
   if (payload.length > CAPTURE_CONTENT_MAX) throw new CaptureError('This is too large to paste. Capture a smaller part of the page.');
-  if (!copy(captureHtml(payload, mode, 'Captured with Lakar Capture. Update Lakar to paste it as layers.'), `${title}\n${address}`)) {
+  return { title, missing, truncated: snap.truncated, payload, mode, address };
+}
+
+export async function capture(target: Element | 'page', opts: Options): Promise<Captured> {
+  const { payload, mode, address, ...done } = await read(target, opts);
+  if (!copy(captureHtml(payload, mode, 'Captured with Lakar Capture. Update Lakar to paste it as layers.'), `${done.title}\n${address}`)) {
     throw new CaptureError('The browser didn’t allow copying. Click the page once, then try again.');
   }
-  return { title, missing, truncated: snap.truncated };
+  return done;
 }

@@ -596,7 +596,7 @@ function elementNode(el: SnapElement, ctx: Ctx): { node: ImportedNode; text: boo
       // SVG yang kehilangan gradien/filter saat menjadi vektor memakai gambar penggantinya (capture).
       const raster = el.img?.raster ? decodeDataUri(el.img.raster) : undefined;
       const probe: Ctx = raster ? { ...ctx, report: new Report() } : ctx;
-      const svg = data && vectorNode(data.bytes.toString('utf8'), el, probe);
+      const svg = data && vectorNode(sizedSvg(data.bytes.toString('utf8'), el), el, probe);
       if (svg && !(raster && probe.report.dropped.length)) return { node: svg, text: false, lines: 1 };
       if (raster) data = raster;
     }
@@ -614,6 +614,7 @@ function elementNode(el: SnapElement, ctx: Ctx): { node: ImportedNode; text: boo
     return { node, text: false, lines: 1 };
   }
   if (el.tag === 'svg') {
+    if (ctx.capture && el.svg !== undefined && hasBox(el.style)) return { node: boxedIcon(el, ctx), text: false, lines: 1 };
     const svg = el.svg !== undefined ? vectorNode(el.svg, el, ctx) : undefined;
     if (svg) return { node: svg, text: false, lines: 1 };
     rep.drop('element', '<svg>');
@@ -634,7 +635,7 @@ function elementNode(el: SnapElement, ctx: Ctx): { node: ImportedNode; text: boo
     effects(node, el, ctx);
     return { node, text: false, lines: 1 };
   }
-  if (el.text && !hasBox(el.style) && (el.style['overflow-x'] ?? 'visible') === 'visible') {
+  if (el.text && !hasBox(el.style) && (el.style['overflow-x'] ?? 'visible') === 'visible' && !(ctx.capture && roomy(el))) {
     const node = textNode(el.text.content, el.style, ctx, el.text.runs ? [] : el.text.mixed);
     if (el.text.runs) textRuns(node, el, el.text.runs, ctx);
     if (tag) node.tag = tag;
@@ -642,6 +643,50 @@ function elementNode(el: SnapElement, ctx: Ctx): { node: ImportedNode; text: boo
     return { node, text: true, lines: el.text.lines };
   }
   return { node: frameNode(el, ctx), text: false, lines: 1 };
+}
+
+/** Elemen flex yang lebih tinggi dari teksnya (tautan `min-h-11 items-center`): tetap frame supaya perataannya ikut. */
+function roomy(el: SnapElement): boolean {
+  if (!/flex$/.test(el.style.display ?? '')) return false;
+  const size = Number.parseFloat(el.style['font-size'] ?? '') || 16;
+  const line = Number.parseFloat(el.style['line-height'] ?? '') || size * 1.2;
+  return el.box[3] > el.text!.lines * line + 2;
+}
+
+/** Ikon `<svg>` dengan latar atau padding sendiri (capture): frame berlatar dengan vektor di kotak isinya. */
+function boxedIcon(el: SnapElement, ctx: Ctx): ImportedNode {
+  const node: ImportedNode = { type: 'frame', name: nameOf(el), fixedSize: true, clip: true };
+  paint(node, el, ctx);
+  effects(node, el, ctx);
+  const c = contentBox(el);
+  const size = { w: Math.max(1, c.w), h: Math.max(1, c.h) };
+  const xml = el.svg!.replace(/<svg\b[^>]*>/i, (tag) => rootSize(tag, size.w, size.h));
+  // Efek dan nama sudah dipasang di frame.
+  const icon = vectorNode(xml, { ...el, style: {}, box: [c.x, c.y, size.w, size.h] }, ctx);
+  if (!icon) ctx.report.drop('element', '<svg>');
+  else node.children = [{ ...icon, position: 'absolute', x: r2(c.x - el.box[0]), y: r2(c.y - el.box[1]) }];
+  return node;
+}
+
+const attrOf = (tag: string, name: string) => new RegExp(`\\s${name}\\s*=\\s*["']([^"']*)["']`, 'i').exec(tag)?.[1];
+/** Tag `<svg …>` dengan ukuran tampil baru; tanpa `viewBox`, ukuran lamanya menjadi viewBox supaya isinya ikut berskala. */
+function rootSize(tag: string, w: number, h: number, viewBox?: string): string {
+  const old = [attrOf(tag, 'width'), attrOf(tag, 'height')].map((v) => (v && /^\s*[\d.]+(px)?\s*$/.test(v) ? Number.parseFloat(v) : 0));
+  const box = viewBox ?? attrOf(tag, 'viewBox') ?? (old[0] && old[1] ? `0 0 ${old[0]} ${old[1]}` : undefined);
+  const bare = tag.replace(/\s(width|height|viewBox)\s*=\s*("[^"]*"|'[^']*')/gi, '');
+  return bare.replace(/^<svg/i, (t) => `${t}${box ? ` viewBox="${box}"` : ''} width="${r2(w)}" height="${r2(h)}"`);
+}
+
+/** SVG dari `<img>` seukuran kotak tampilnya; `object-fit: cover` memotong viewBox di tengah. */
+function sizedSvg(xml: string, el: SnapElement): string {
+  const [, , w, h] = el.box;
+  if (w <= 0 || h <= 0) return xml;
+  return xml.replace(/<svg\b[^>]*>/i, (tag) => {
+    const vb = attrOf(tag, 'viewBox')?.trim().split(/[\s,]+/).map(Number);
+    if (el.style['object-fit'] !== 'cover' || vb?.length !== 4 || !(vb[2]! > 0 && vb[3]! > 0)) return rootSize(tag, w, h);
+    const k = Math.max(w / vb[2]!, h / vb[3]!);
+    return rootSize(tag, w, h, [vb[0]! + (vb[2]! - w / k) / 2, vb[1]! + (vb[3]! - h / k) / 2, w / k, h / k].join(' '));
+  });
 }
 
 /** Kolom formulir (capture): kotak dengan isi atau placeholder-nya sebagai teks. */

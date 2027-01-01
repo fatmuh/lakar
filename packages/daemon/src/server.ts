@@ -69,8 +69,8 @@ import { registerPasteRoutes, type HtmlSnapshotter } from './paste.js';
 import { registerAppPreviewRoutes } from './app-preview.js';
 import { registerCodePrototypeRoutes, type PrototypeShooter } from './code-prototypes.js';
 import { registerWriteHtmlRoutes } from './write-html.js';
-import { registerUrlImportRoutes } from './url-import.js';
-import type { PageFetch } from './url-fetch.js';
+import { registerUrlImportRoutes, type PageCapturer } from './url-import.js';
+import type { PageFetch, ResourceFetch } from './url-fetch.js';
 import { SelectionStore, registerSelectionRoutes } from './selection.js';
 import { registerRenderDepsRoutes } from './render-deps.js';
 import { ignoredStylesAfter } from './ignored-styles.js';
@@ -304,6 +304,8 @@ export type BuildOptions = {
   harnessDeps?: Partial<HarnessDeps>;
   /** Fetch halaman impor URL (default `fetchPageHtml`; untuk tes, tanpa menyentuh validasi route). */
   pageFetch?: PageFetch;
+  /** Fetch CSS/gambar/font halaman impor; tes menyuntik palsu. */
+  resourceFetch?: ResourceFetch;
   /** Layanan changelog (`GET /viewer/changelog`); default mengambil GitHub Releases dengan cache di `dataDir`. Untuk tes: fetch palsu. */
   changelog?: ChangelogService;
   /** Mode `--headless` resmi (spec-collab-cloud story 6): viewer statis `/app/` tidak disajikan; API tetap penuh. */
@@ -342,6 +344,7 @@ export function buildServer({
   activityHeartbeatMs,
   harnessDeps,
   pageFetch,
+  resourceFetch,
   changelog,
   headless = false,
 }: BuildOptions): Daemon {
@@ -1265,7 +1268,12 @@ export function buildServer({
     fonts: (family) => fonts.entry(family),
     dataDir: config.dataDir,
     agentSteps,
+    ...(snapshotter ? { measure: (doc, boardId, allowGlyphs) => render.measure(doc, boardId, { allowGlyphs }) } : {}),
+    ...(typeof (render as Partial<PageCapturer>).capturePage === 'function' ? { capturer: render as unknown as PageCapturer } : {}),
+    // Dibangun bersama viewer (`packages/viewer/scripts/build-extension.mjs`).
+    reader: () => readFile(join(config.viewerDir ?? VIEWER_DIST_DIR, 'page-capture.js'), 'utf8').catch(() => undefined),
     ...(pageFetch ? { page: pageFetch } : {}),
+    ...(resourceFetch ? { resource: resourceFetch } : {}),
   });
   registerAgentUndoRoutes(app, { docs, store, docLocks, sessions, steps: agentSteps, icons, rooms });
   registerSelectionRoutes(app, { docs, store, sessions, selections, focus, activity, render, assertIcons, rooms });

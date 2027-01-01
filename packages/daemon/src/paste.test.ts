@@ -153,10 +153,10 @@ describe('POST /viewer/docs/:slug/paste', () => {
         expect(r.json().error.code).toBe(code);
         if (msg) expect(r.json().error.message).toContain(msg);
       }
-      const many = `<svg viewBox="0 0 1 1">${'<path d="M0 0L1 1"/>'.repeat(1000)}</svg>`;
+      const many = `<svg viewBox="0 0 1 1">${'<path d="M0 0L1 1"/>'.repeat(10_001)}</svg>`;
       const big = await t.post(`/viewer/docs/${slug}/paste`, { content: many, parentId: board });
       expect(big.statusCode).toBe(400);
-      expect(big.json().error.message).toContain('maks 999');
+      expect(big.json().error).toMatchObject({ detailCode: 'TOO_MANY_LAYERS', message: expect.stringContaining('maks 10000') });
       expect((await t.post('/viewer/docs/Bad_Slug/paste', { content: ICON, parentId: board })).statusCode).toBe(400);
       expect((await t.post('/viewer/docs/tidak-ada/paste', { content: ICON, parentId: board })).statusCode).toBe(404);
       const evil = await t.post(`/viewer/docs/${slug}/paste`, { content: ICON, parentId: board }, { origin: 'https://evil.example' });

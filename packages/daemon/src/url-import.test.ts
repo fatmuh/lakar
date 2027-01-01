@@ -3,14 +3,16 @@
 // rev + satu entri riwayat; validasi URL anti-SSRF di route (fetch asli, tanpa `page`); error jaringan terpetakan;
 // undo lewat `inverse`. Fetch halaman disuntik lewat `pageFetch` (BuildOptions) untuk tes jalan sukses.
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { gzipSync } from 'node:zlib';
 import { SESSION_HEADER, type BoardNode, type LakarDocument } from '@lakar/schema';
 import { buildServer, loadConfig, TOOL_ROUTES } from './index.js';
 import { NetError } from './photos/net.js';
+import { agentCreated } from './paste.js';
 import type { HtmlSnapshot } from './paste/html-page.js';
-import type { FetchedPage } from './url-fetch.js';
+import type { FetchedPage, ResourceFetch } from './url-fetch.js';
 
 const baseConfig = { ...loadConfig({}), unsplashKeyFile: '/nonexistent/lakar-test/unsplash-access-key', pexelsKeyFile: '/nonexistent/lakar-test/pexels-api-key' };
 const fakeRender = {
@@ -49,12 +51,13 @@ afterAll(async () => {
   await rm(root, { recursive: true, force: true });
 });
 
-async function setup(opts: { render?: unknown; pageFetch?: (raw: string) => Promise<FetchedPage> } = {}) {
+async function setup(opts: { render?: unknown; pageFetch?: (raw: string) => Promise<FetchedPage>; resourceFetch?: ResourceFetch; viewerDir?: string } = {}) {
   const dataDir = await mkdtemp(join(root, 'data-'));
   const daemon = buildServer({
-    config: { ...baseConfig, port: 7466, dataDir },
+    config: { ...baseConfig, port: 7466, dataDir, ...(opts.viewerDir ? { viewerDir: opts.viewerDir } : {}) },
     render: (opts.render ?? htmlRender) as never,
     ...(opts.pageFetch ? { pageFetch: opts.pageFetch } : {}),
+    ...(opts.resourceFetch ? { resourceFetch: opts.resourceFetch } : {}),
   });
   const { app } = daemon;
   const docsDir = join(dataDir, 'docs');
@@ -110,6 +113,81 @@ describe('POST /viewer/docs/:slug/import-url', () => {
       const undo = await t.post(`/viewer/docs/${slug}/ops`, { ops: data.inverse });
       expect(undo.statusCode, undo.body).toBe(200);
       expect(content(await t.doc(slug))).toEqual(content(before));
+    } finally {
+      await t.app.close();
+    }
+  });
+
+  it('halaman lebih dari 1000 layer → satu rev, urutan utuh, undo satu langkah; daftar untuk agen terpotong', async () => {
+    const many = (width: number): HtmlSnapshot => {
+      const s = snapshot(width);
+      const one = s.body!.children[0]!;
+      s.body!.children = Array.from({ length: 1500 }, (_, i) => ({ ...one, box: [0, i * 40, 200, 40], text: { content: `Baris ${i}`, lines: 1, mixed: [] } })) as typeof s.body.children;
+      s.body!.box = [0, 0, width, 60_000];
+      return s;
+    };
+    const t = await setup({ render: { ...(fakeRender as object), snapshotHtml: async (_h: string, o: { width: number }) => many(o.width) }, pageFetch: pageFetch() });
+    try {
+      const slug = await t.create('Halaman Besar');
+      const before = await t.doc(slug);
+      const r = await t.post(`/viewer/docs/${slug}/import-url`, { url: 'https://example.com/' });
+      expect(r.statusCode, r.body.slice(0, 300)).toBe(200);
+      const data = r.json().data;
+      const after = await t.doc(slug);
+      expect(after.rev).toBe(before.rev + 1);
+      const isi = node(after, data.nodeId);
+      expect(isi.children).toHaveLength(1500);
+      expect([isi.children[0].content, isi.children[1499].content]).toEqual(['Baris 0', 'Baris 1499']);
+      const undo = await t.post(`/viewer/docs/${slug}/ops`, { ops: data.inverse });
+      expect(undo.statusCode, undo.body.slice(0, 300)).toBe(200);
+      expect(content(await t.doc(slug))).toEqual(content(before));
+      expect(data.created.length).toBeGreaterThan(1500);
+      expect(agentCreated(data.created)).toMatchObject({ created: { length: 200 }, createdTotal: data.created.length });
+      expect(agentCreated([1, 2])).toEqual({ created: [1, 2] });
+      // Paste HTML yang sama ke board dan ke halaman.
+      for (const parentId of [before.pages[0]!.children[0]!.id, before.pages[0]!.id]) {
+        const p = await t.post(`/viewer/docs/${slug}/paste`, { kind: 'html', content: '<p>x</p>', parentId });
+        expect(p.statusCode, p.body.slice(0, 300)).toBe(200);
+        expect(p.json().data.created.length).toBeGreaterThan(1500);
+      }
+    } finally {
+      await t.app.close();
+    }
+  });
+
+  it('halaman dibaca beserta berkas situsnya; gagal atau tanpa pembaca → HTML saja; kosong → URL_EMPTY', async () => {
+    const viewerDir = await mkdtemp(join(root, 'viewer-'));
+    const el = (o: object) => ({ k: 'el', tag: 'div', style: {}, spec: {}, children: [], ...o });
+    const capture = (children: object[]) => gzipSync(JSON.stringify({ v: 1, mode: 'page', url: 'https://example.com/', title: 'Dari Halaman', width: 768, height: 900, background: 'rgb(10, 20, 30)', base: {}, body: el({ tag: 'body', box: [0, 0, 768, 900], children }), scripts: 0, truncated: false, images: [], missing: 0 })).toString('base64');
+    const text = el({ tag: 'p', box: [0, 0, 768, 20], text: { content: 'Dari capture', lines: 1, mixed: [] } });
+    const seen: unknown[] = [];
+    let give: () => string = () => capture([text, { ...text, box: [0, 20, 768, 20] }]);
+    const resource = async () => ({ body: Buffer.from(''), finalUrl: '', status: 200, contentType: '' });
+    const t = await setup({ viewerDir, resourceFetch: resource, pageFetch: pageFetch(), render: { ...htmlRender, capturePage: async (p: { url: string }, o: { width: number; reader: string; fetch: unknown }) => (seen.push([p.url, o.width, o.reader, o.fetch === resource]), give()) } });
+    try {
+      const slug = await t.create('Impor Capture');
+      const run = async () => {
+        const r = await t.post(`/viewer/docs/${slug}/import-url`, { url: 'https://example.com/', width: 768 });
+        return { r, board: r.statusCode === 200 ? node(await t.doc(slug), r.json().data.boardId) : undefined };
+      };
+      // Pembaca belum dibangun.
+      expect(JSON.stringify((await run()).board)).toContain('Hello');
+      expect(seen).toEqual([]);
+      await writeFile(join(viewerDir, 'page-capture.js'), 'PEMBACA');
+      const full = await run();
+      expect(full.r.statusCode, full.r.body).toBe(200);
+      expect(seen).toEqual([['https://example.com/', 768, 'PEMBACA', true]]);
+      expect(full.board).toMatchObject({ name: 'Cool Site', width: 768, height: 900, fills: [{ color: '#0A141E' }] });
+      expect(JSON.stringify(full.board)).toContain('Dari capture');
+      expect(full.r.json().data.nodeId).toBe(full.board.children[0].id);
+      expect(full.r.json().data.report).not.toHaveProperty('source');
+      give = () => {
+        throw new Error('browser mati');
+      };
+      expect(JSON.stringify((await run()).board)).toContain('Hello');
+      give = () => capture([]);
+      const empty = await run();
+      expect(empty.r.json().error).toMatchObject({ code: 'SCHEMA_INVALID', detailCode: 'URL_EMPTY' });
     } finally {
       await t.app.close();
     }
@@ -189,7 +267,7 @@ describe('POST /viewer/docs/:slug/import-url', () => {
         impl = net;
         const r = await t.post(`/viewer/docs/${slug}/import-url`, { url: 'https://example.com/' });
         expect(r.statusCode, `${net.kind} → ${r.body}`).toBe(status);
-        expect(r.json().error).toMatchObject({ code, retryable });
+        expect(r.json().error).toMatchObject({ code, retryable, detailCode: `URL_${net.kind.toUpperCase().replace('-', '_')}` });
       }
     } finally {
       await t.app.close();
