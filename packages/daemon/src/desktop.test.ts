@@ -1,6 +1,6 @@
 // Daemon options for the desktop app (sidecar): browser_channel, viewer_dir, mcp_entry, GET /viewer/connections,
 // LAKAR_EXIT_ON_STDIN_CLOSE. Browser launch uses a fake launcher, except the startDaemon → channel flow test which
-// uses the system Chrome if present (also passes without Chrome: must be the "Chrome atau Edge tidak ditemukan" message).
+// uses the system Chrome if present (also passes without Chrome: must be the "Chrome or Edge was not found" message).
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { spawn } from 'node:child_process';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
@@ -101,11 +101,11 @@ describe('browser sistem', () => {
     expect(tried).toEqual(['chrome', 'msedge']);
   });
 
-  it('no Chrome/Edge → BrowserLaunchError "Chrome atau Edge tidak ditemukan"', async () => {
+  it('no Chrome/Edge → BrowserLaunchError "Chrome or Edge was not found"', async () => {
     const err = await launchSystemBrowser(async (o) => Promise.reject(notFound(o.channel!)), browserCandidates('auto', 'win32'), {}, 'auto').catch((e) => e);
     expect(err).toBeInstanceOf(BrowserLaunchError);
     expect(err.message.startsWith(BROWSER_NOT_FOUND)).toBe(true);
-    expect(err.message).toContain('Chrome atau Edge tidak ditemukan');
+    expect(err.message).toContain('Chrome or Edge was not found');
     expect(err.message).not.toContain('\n');
   });
 
@@ -117,7 +117,7 @@ describe('browser sistem', () => {
       'auto',
     ).catch((e) => e);
     expect(err).toBeInstanceOf(BrowserLaunchError);
-    expect(err.message).toMatch(/^Chrome\/Edge gagal dijalankan .*Google Chrome: Target page.*Microsoft Edge: tidak terpasang/);
+    expect(err.message).toMatch(/^Chrome\/Edge failed to start .*Google Chrome: Target page.*Microsoft Edge: not installed/);
   });
 
   it('pool: BrowserLaunchError → lastError = the message as is (no prefix)', async () => {

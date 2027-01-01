@@ -113,7 +113,7 @@ export type BrowserCandidate = { label: string; channel?: 'chrome' | 'msedge'; e
 export const LINUX_SYSTEM_CHROMIUM = ['/usr/bin/chromium', '/usr/bin/chromium-browser', '/snap/bin/chromium'] as const;
 
 /** Start of the message when there is no system browser (the desktop app detects it by substring). */
-export const BROWSER_NOT_FOUND = 'Chrome atau Edge tidak ditemukan';
+export const BROWSER_NOT_FOUND = 'Chrome or Edge was not found';
 
 /** Candidate order for `channel`: `auto` → Chrome → Edge → (Linux) whichever system chromium exists. */
 export function browserCandidates(channel: BrowserChannel, platform: NodeJS.Platform = process.platform, exists: (p: string) => boolean = existsSync): BrowserCandidate[] {
@@ -130,7 +130,7 @@ const MISSING = /is not found at|Executable doesn't exist|ENOENT|not installed/i
 
 /**
  * Start the first system browser among `candidates` that works. None installed → BrowserLaunchError
- * "Chrome atau Edge tidak ditemukan …"; one installed but failing → BrowserLaunchError with the reason per candidate.
+ * "Chrome or Edge was not found …"; one installed but failing → BrowserLaunchError with the reason per candidate.
  */
 export async function launchSystemBrowser(
   launch: (opts: LaunchOptions) => Promise<Browser>,
@@ -149,7 +149,7 @@ export async function launchSystemBrowser(
       const line = `${full.split('\n')[0]!}${/sandbox/i.test(full) && !/sandbox/i.test(full.split('\n')[0]!) ? ' (no usable sandbox)' : ''}`;
       const missing = MISSING.test(errorMessage(e));
       if (!missing) allMissing = false;
-      failures.push(`${c.label}: ${missing ? 'tidak terpasang' : line}`);
+      failures.push(`${c.label}: ${missing ? 'not installed' : line}`);
     }
   }
   const tried = candidates.map((c) => c.label).join(', ');
@@ -158,7 +158,7 @@ export async function launchSystemBrowser(
       `${BROWSER_NOT_FOUND} (tried: ${tried}; LAKAR_BROWSER_CHANNEL=${channel}). Install Google Chrome or Microsoft Edge, then restart Lakar.`,
     );
   }
-  throw new BrowserLaunchError(`Chrome/Edge gagal dijalankan (LAKAR_BROWSER_CHANNEL=${channel}): ${failures.join('; ')}`);
+  throw new BrowserLaunchError(`Chrome/Edge failed to start (LAKAR_BROWSER_CHANNEL=${channel}): ${failures.join('; ')}`);
 }
 
 const ASSET_HINT = 'assetId is the sha256 of an image file in the daemon asset store; import the image first (the asset must be in the store)';
