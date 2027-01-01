@@ -1,7 +1,7 @@
-// Reparent hasil geser di canvas live (spec-figma-parity-next §D): node yang diseret ke kontainer lain di-commit
-// sebagai {op:'move',parentId} + update x/y di ruang parent baru; Space menekan reparent dua arah; board yang dilepas
-// di wilayah section mengirim update {section}; Shift+marquee menambah seleksi. jsdom tanpa layout → kotak anak
-// board degenerate {0,0,0,0} di titik (0,0), jadi node dipilih dengan menekan tepat di (0,0).
+// Reparenting from a drag on the live canvas (spec-figma-parity-next §D): a node dragged to another container is committed
+// as {op:'move',parentId} + x/y update in the new parent space; Space suppresses reparenting both ways; a board released
+// in a section region sends an update {section}; Shift+marquee adds to the selection. jsdom has no layout → board child
+// boxes are degenerate {0,0,0,0} at (0,0), so a node is selected by pressing exactly at (0,0).
 import { fireEvent, waitFor } from '@testing-library/react';
 import type { ComponentProps } from 'react';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -15,7 +15,7 @@ type Props = ComponentProps<typeof Canvas>;
 const B1 = 'Board001';
 const B2 = 'Board002';
 
-/** Dua board berdampingan: Hero 400×300 di x=0, Beta 400×300 di x=440 (celah 40). */
+/** Two boards side by side: Hero 400×300 at x=0, Beta 400×300 at x=440 (gap 40). */
 const BOARDS2 = [
   { id: B1, name: 'Hero', x: 0, y: 0, width: 400, height: 300 },
   { id: B2, name: 'Beta', x: 440, y: 0, width: 400, height: 300 },
@@ -41,9 +41,9 @@ function baseProps(over: Partial<Props> = {}): Props {
 }
 
 const section = () => document.querySelector('section.canvas')!;
-/** Host board live (shadow root berisi DOM hasil mountBoard). */
+/** Live board host (shadow root holding the mountBoard result DOM). */
 const host = () => document.querySelector<HTMLElement>(`[data-live-board="${BOARD}"]`)!;
-/** Tunggu sampai node `id` ada di shadow root board. */
+/** Wait until node `id` is in the board's shadow root. */
 const mounted = (id: string) => waitFor(() => expect(host().shadowRoot?.querySelector(`[data-lakar-id="${id}"]`) ?? null).not.toBeNull());
 const label = (id: string) => document.querySelector<HTMLElement>(`[data-board-label="${id}"]`)!;
 
@@ -51,19 +51,19 @@ const down = (x: number, y: number, init: PointerEventInit = {}) => fireEvent.po
 const move = (x: number, y: number, init: PointerEventInit = {}) => fireEvent.pointerMove(section(), { clientX: x, clientY: y, buttons: 1, pointerId: 1, pointerType: 'mouse', ...init });
 const up = (x: number, y: number, init: PointerEventInit = {}) => fireEvent.pointerUp(section(), { clientX: x, clientY: y, button: 0, pointerId: 1, pointerType: 'mouse', ...init });
 
-describe('Canvas — reparent hasil geser (spec-figma-parity-next §D)', () => {
-  it('anak absolute diseret ke board lain: pratinjau drop-target lalu commit move + update x/y ruang board baru', async () => {
+describe('Canvas — reparenting from a drag (spec-figma-parity-next §D)', () => {
+  it('an absolute child dragged to another board: drop-target preview then commit move + x/y update in the new board space', async () => {
     const onCommit = vi.fn(async () => 2);
     renderUi(<Canvas {...baseProps({ editable: true, selection: [CARD], onCommit })} />);
     await mounted(CARD);
     down(0, 0);
     move(300, 100);
-    // Masih di board sendiri: hasil sama → tanpa outline target.
+    // Still on its own board: same result → no target outline.
     expect(document.querySelector('.edit-drop-target')).toBeNull();
     move(600, 150);
     await waitFor(() => expect(document.querySelector('.edit-drop-target')).not.toBeNull());
     up(600, 150);
-    // Kotak drop = {600,150} → x/y di ruang Beta (x−440): {position:'absolute', x:160, y:150}.
+    // Drop box = {600,150} → x/y in Beta space (x−440): {position:'absolute', x:160, y:150}.
     await waitFor(() =>
       expect(onCommit).toHaveBeenCalledWith(
         [
@@ -75,7 +75,7 @@ describe('Canvas — reparent hasil geser (spec-figma-parity-next §D)', () => {
     );
   });
 
-  it('Space ditahan di tengah drag: reparent ditekan — node bergerak di parent lama (update x/y saja)', async () => {
+  it('Space held mid-drag: reparenting suppressed — the node moves in the old parent (x/y update only)', async () => {
     const onCommit = vi.fn(async () => 2);
     renderUi(<Canvas {...baseProps({ editable: true, selection: [CARD], onCommit })} />);
     await mounted(CARD);
@@ -86,16 +86,16 @@ describe('Canvas — reparent hasil geser (spec-figma-parity-next §D)', () => {
     await waitFor(() => expect(document.querySelector('section.canvas')).toHaveClass('hand'));
     expect(document.querySelector('.edit-drop-target')).toBeNull();
     up(600, 150);
-    // Posisi tersimpan 20,20 + Δ(600,150) → x/y baru di parent lama; tanpa op move.
+    // Stored position 20,20 + Δ(600,150) → new x/y in the old parent; no move op.
     await waitFor(() => expect(onCommit).toHaveBeenCalledWith([{ op: 'update', id: CARD, patch: { x: 620, y: 170 } }], 'Move Card'));
   });
 
-  it('board dilepas di wilayah section board lain: update {section} di samping update x/y', async () => {
+  it('a board released in another board\'s section region: update {section} along with the x/y update', async () => {
     const onCommit = vi.fn(async () => 2);
     const boards = [BOARDS2[0]!, { ...BOARDS2[1]!, section: 'Beta group' }];
     renderUi(<Canvas {...baseProps({ boards, editable: true, onCommit })} />);
     await mounted(CARD);
-    // Wilayah 'Beta group' = union board Beta + pad 40 (x ≥ 400); label Hero diseret ke titik (470,220) di dalamnya.
+    // Region 'Beta group' = union of board Beta + pad 40 (x ≥ 400); the Hero label is dragged to (470,220) inside it.
     fireEvent.pointerDown(label(B1), { clientX: 50, clientY: 20, button: 0, buttons: 1, pointerId: 1, pointerType: 'mouse' });
     move(400, 200);
     move(470, 220);
@@ -111,11 +111,11 @@ describe('Canvas — reparent hasil geser (spec-figma-parity-next §D)', () => {
     );
   });
 
-  it('Shift+marquee menambah node yang kena ke seleksi (seperti Figma); tanpa Shift mengganti seleksi', async () => {
+  it('Shift+marquee adds the hit nodes to the selection (like Figma); without Shift it replaces the selection', async () => {
     const onSelectIds = vi.fn();
     const first = renderUi(<Canvas {...baseProps({ editable: true, selection: [B2], onSelectIds })} />);
     await mounted(CARD);
-    // Rect dari kanvas kosong di tepi melintasi Hero saja: B1 ditambahkan ke seleksi [B2].
+    // A rect from empty canvas at the edge crossing Hero only: B1 is added to selection [B2].
     down(430, 350, { shiftKey: true });
     move(10, 10, { shiftKey: true });
     up(10, 10, { shiftKey: true });
@@ -132,10 +132,10 @@ describe('Canvas — reparent hasil geser (spec-figma-parity-next §D)', () => {
   });
 });
 
-describe('Canvas — modifier geser dan resize seperti Figma', () => {
+describe('Canvas — move and resize modifiers like Figma', () => {
   const handle = (h: string) => document.querySelector<HTMLElement>(`[data-handle="${h}"]`)!;
 
-  it('Shift saat geser: gerak terkunci ke sumbu dominan', async () => {
+  it('Shift while moving: motion locked to the dominant axis', async () => {
     const onCommit = vi.fn(async () => 2);
     renderUi(<Canvas {...baseProps({ editable: true, selection: [CARD], onCommit })} />);
     await mounted(CARD);
@@ -146,7 +146,7 @@ describe('Canvas — modifier geser dan resize seperti Figma', () => {
     await waitFor(() => expect(onCommit).toHaveBeenCalledWith([{ op: 'update', id: CARD, patch: { x: 320, y: 20 } }], 'Move Card'));
   });
 
-  it('Alt saat geser: salinan asli tampil di tempat, lepas → op duplicate di posisi baru (asli tidak dipindah)', async () => {
+  it('Alt while moving: the original copy shows in place, release → duplicate op at the new position (the original is not moved)', async () => {
     const onCommit = vi.fn(async () => 2);
     const onCommitDuplicate = vi.fn(async () => 2);
     renderUi(
@@ -170,7 +170,7 @@ describe('Canvas — modifier geser dan resize seperti Figma', () => {
     expect(onCommit).not.toHaveBeenCalled();
   });
 
-  it('Alt ditekan lalu dilepas di tengah geser lewat keyboard: salinan muncul lalu hilang, commit jadi geser biasa', async () => {
+  it('Alt pressed then released mid-drag by keyboard: the copy appears then disappears, the commit is an ordinary move', async () => {
     const onCommit = vi.fn(async () => 2);
     const onCommitDuplicate = vi.fn(async () => 2);
     renderUi(
@@ -195,7 +195,7 @@ describe('Canvas — modifier geser dan resize seperti Figma', () => {
     expect(onCommitDuplicate).not.toHaveBeenCalled();
   });
 
-  it('Shift saat resize: rasio dijaga (400×300 → 480×360)', async () => {
+  it('Shift while resizing: ratio kept (400×300 → 480×360)', async () => {
     const onCommit = vi.fn(async () => 2);
     renderUi(<Canvas {...baseProps({ editable: true, selection: [B1], onCommit })} />);
     await mounted(CARD);
@@ -212,7 +212,7 @@ describe('Canvas — modifier geser dan resize seperti Figma', () => {
     await waitFor(() => expect(onCommit).toHaveBeenCalledWith([{ op: 'update', id: B1, patch: { width: 480, height: 360 } }], 'Resize Hero'));
   });
 
-  it('Alt saat resize: dari pusat — kedua sisi bergerak, pusat tetap', async () => {
+  it('Alt while resizing: from the center — both sides move, the center stays', async () => {
     const onCommit = vi.fn(async () => 2);
     renderUi(<Canvas {...baseProps({ editable: true, selection: [B1], onCommit })} />);
     await mounted(CARD);
@@ -241,8 +241,8 @@ describe('Canvas — modifier geser dan resize seperti Figma', () => {
   });
 });
 
-describe('Canvas — edit teks inline seperti Figma', () => {
-  // jsdom tanpa execCommand/innerText: stub minimal (innerText = textContent) hanya untuk describe ini.
+describe('Canvas — inline text editing like Figma', () => {
+  // jsdom has no execCommand/innerText: minimal stubs (innerText = textContent) for this describe only.
   const hadInner = 'innerText' in HTMLElement.prototype;
   const hadExec = 'execCommand' in Document.prototype;
   beforeAll(() => {
@@ -297,7 +297,7 @@ describe('Canvas — edit teks inline seperti Figma', () => {
     return onCommit;
   }
 
-  it('teks baru dari alat Text (`editText`): edit inline langsung aktif begitu ter-mount, lalu permintaan dibersihkan', async () => {
+  it('new text from the Text tool (`editText`): inline editing is active as soon as it mounts, then the request is cleared', async () => {
     const onEditTextStarted = vi.fn();
     renderUi(
       <Canvas
@@ -315,7 +315,7 @@ describe('Canvas — edit teks inline seperti Figma', () => {
     expect(onEditTextStarted).toHaveBeenCalledTimes(1);
   });
 
-  it('Escape keluar dari edit dan MENYIMPAN teks (bukan membatalkan)', async () => {
+  it('Escape leaves editing and SAVES the text (does not cancel)', async () => {
     const onCommit = await startEdit();
     textEl().textContent = 'Hello world';
     fireEvent.input(textEl());
@@ -326,7 +326,7 @@ describe('Canvas — edit teks inline seperti Figma', () => {
     expect(textEl().hasAttribute('data-lakar-editing')).toBe(false);
   });
 
-  it('Enter = baris baru (tetap mengedit, tanpa commit); ⌘+Enter menyimpan', async () => {
+  it('Enter = new line (keeps editing, no commit); ⌘+Enter saves', async () => {
     const onCommit = await startEdit();
     const enter = fireEvent.keyDown(textEl(), { key: 'Enter' });
     expect(enter).toBe(false);

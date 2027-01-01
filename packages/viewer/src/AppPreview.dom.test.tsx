@@ -1,4 +1,4 @@
-// Aplikasi berjalan di canvas (spec-app-preview): izin per origin, status alamat, bingkai, dialog, dan menu.
+// A running app on the canvas (spec-app-preview): per-origin permission, address status, frame, dialog, and menu.
 import { act, fireEvent, screen, waitFor } from '@testing-library/react';
 import type { ComponentProps } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -44,7 +44,7 @@ it('normalizeAppUrl', () => {
 });
 
 describe('bingkai', () => {
-  it('alamat yang belum diizinkan tidak disentuh sampai Load app; izin diingat', async () => {
+  it('an address not yet allowed is not touched until Load app; the permission is remembered', async () => {
     const { user, unmount } = canvas();
     expect(await screen.findByText('Load localhost:4000?')).toBeInTheDocument();
     expect(check).not.toHaveBeenCalled();
@@ -57,7 +57,7 @@ describe('bingkai', () => {
     await waitFor(() => expect(frame()).not.toBeNull());
   });
 
-  it('lewat halaman wadah: alamat dikirim ke origin sendiri; klik memakai, klik di luar berhenti; Reload memeriksa ulang', async () => {
+  it('through the container page: the address is sent to its own origin; click to use, click outside to stop; Reload checks again', async () => {
     allowApp(URL_);
     const { user } = canvas();
     await waitFor(() => expect(frame()).not.toBeNull());
@@ -74,7 +74,7 @@ describe('bingkai', () => {
     await waitFor(() => expect(check).toHaveBeenCalledTimes(2));
   });
 
-  it('belum jalan: dicoba lagi sendiri sampai hidup', async () => {
+  it('not running yet: retries by itself until it is up', async () => {
     vi.useFakeTimers();
     allowApp(URL_);
     answer({ state: 'down' });
@@ -89,7 +89,7 @@ describe('bingkai', () => {
     expect(check.mock.calls.length).toBe(calls);
   });
 
-  it('server lambat: percobaan baru menunggu jawaban sebelumnya', async () => {
+  it('slow server: a new attempt waits for the previous answer', async () => {
     vi.useFakeTimers();
     allowApp(URL_);
     answer({ state: 'down' });
@@ -103,13 +103,13 @@ describe('bingkai', () => {
     expect(frame()).not.toBeNull();
   });
 
-  it('workspace cloud: langsung pesan desktop, tanpa Load dan tanpa request', async () => {
+  it('cloud workspace: the desktop message right away, without Load and without a request', async () => {
     canvas({ appsSupported: false });
     expect(await screen.findByText('Running apps need the desktop app')).toBeInTheDocument();
     expect(check).not.toHaveBeenCalled();
   });
 
-  it('menolak dibingkai: header disebut; workspace cloud dan klien web: butuh desktop', async () => {
+  it('refuses to be framed: the header is named; cloud workspace and web client: desktop required', async () => {
     allowApp(URL_);
     answer({ state: 'blocked', header: 'X-Frame-Options' });
     const a = canvas();
@@ -127,7 +127,7 @@ describe('bingkai', () => {
     expect(check).not.toHaveBeenCalled();
   });
 
-  it('alamat Lakar sendiri tidak pernah dimuat, walau diizinkan', async () => {
+  it('Lakar\'s own address is never loaded, even if allowed', async () => {
     const own = `${location.origin}/app/`;
     allowApp(own);
     canvas({}, { ...APP, url: own });
@@ -136,7 +136,7 @@ describe('bingkai', () => {
     expect(check).not.toHaveBeenCalled();
   });
 
-  it('Phone di zoom jauh: tombol kembali ke lebar penuh tetap ada', async () => {
+  it('Phone at far zoom: the button back to full width is still there', async () => {
     allowApp(URL_);
     const { user } = canvas({ camera: { x: 0, y: 40, z: 0.4 } });
     await user.click(await screen.findByRole('button', { name: 'Phone width' }));
@@ -144,7 +144,7 @@ describe('bingkai', () => {
     expect(root().style.width).toBe('320px');
   });
 
-  it('menu: Change address menyerahkan prototype; tanpa Copy HTML dan ekspor', async () => {
+  it('menu: Change address hands over the prototype; no Copy HTML or export', async () => {
     const onEditApp = vi.fn();
     const { user } = canvas({ onEditApp });
     await user.click(screen.getByRole('button', { name: 'More' }));
@@ -165,7 +165,7 @@ describe('skrip sambungan (spec-app-bridge)', () => {
   const thread = (prototype: object) => ({ id: 'Thread01', pageId: 'Page0001', prototype, x: 500, y: 60, status: 'open', messages: [{ author: { kind: 'user', name: 'You' }, text: 'rounder', at: '2027-01-01T00:00:00.000Z' }] }) as unknown as NonNullable<Props['comments']>['threads'][number];
   const comments = (over: Partial<NonNullable<Props['comments']>>): NonNullable<Props['comments']> => ({ threads: [], showResolved: false, onOpen: vi.fn(), onReply: vi.fn(), onResolve: vi.fn(), onDelete: vi.fn(), onRequestFix: vi.fn(), onCancelFix: vi.fn(), onCopyPrompt: vi.fn(), onDraftSubmit: vi.fn(), onDraftCancel: vi.fn(), ...over });
 
-  it('tanpa skrip: ajakan saat terpilih, bisa ditutup untuk seterusnya; menunya tetap ada; tersambung → toast', async () => {
+  it('without the script: an invitation while selected, can be dismissed for good; its menu stays; connected → toast', async () => {
     const onConnectApp = vi.fn();
     const onToast = vi.fn();
     const { user } = await open({ onConnectApp, onToast });
@@ -187,7 +187,7 @@ describe('skrip sambungan (spec-app-bridge)', () => {
     expect(screen.queryByRole('menuitem', { name: /Connect app/ })).toBeNull();
   });
 
-  it('error tampil dengan halamannya; muatan baru membersihkan', async () => {
+  it('errors show with their page; a new load clears them', async () => {
     const onPrototypeError = vi.fn();
     const { user } = await open({ onPrototypeError, onCommentAt: vi.fn(), comments: comments({}) });
     say({ lakar: 'ready' });
@@ -200,7 +200,7 @@ describe('skrip sambungan (spec-app-bridge)', () => {
     expect(screen.queryByText('Error: other')).toBeNull();
   });
 
-  it('pin hanya di halamannya; dibuka dari panel → aplikasi pindah halaman lalu ke elemennya', async () => {
+  it('a pin only on its page; opened from the panel → the app moves to the page then to the element', async () => {
     const t = thread({ id: APP.id, selector: '#save', at: [0.5, 0.5], path: '/settings' });
     const { post } = await open({ comments: comments({ threads: [t], openId: t.id }) });
     const pins = () => document.querySelectorAll('.comment-pin').length;
@@ -219,7 +219,7 @@ describe('skrip sambungan (spec-app-bridge)', () => {
     expect(post.mock.calls.filter(([m]) => (m as { lakar: string }).lakar === 'reveal')).toEqual([]);
   });
 
-  it('halaman tak dikenal: pin di titik asal; pindah ke halaman tanpa skrip → pin dan error hilang, tanpa toast saat kembali', async () => {
+  it('unknown page: the pin at the origin point; moving to a page without the script → pin and error gone, no toast on return', async () => {
     const onToast = vi.fn();
     const t = thread({ id: APP.id, selector: '#save', path: '/' });
     await open({ onToast, comments: comments({ threads: [t] }) });
@@ -236,7 +236,7 @@ describe('skrip sambungan (spec-app-bridge)', () => {
     expect(onToast).not.toHaveBeenCalled();
   });
 
-  it('error yang muncul lagi: tampil sesudah Ask agent to fix, tidak sesudah ditutup; halaman berbeda disebut per error', async () => {
+  it('an error that comes back: shows after Ask agent to fix, not after being closed; different pages are named per error', async () => {
     const onPrototypeError = vi.fn();
     const { user } = await open({ onPrototypeError, onCommentAt: vi.fn(), comments: comments({}) });
     say({ lakar: 'ready' });
@@ -251,7 +251,7 @@ describe('skrip sambungan (spec-app-bridge)', () => {
     expect(screen.queryByText('Error: a')).toBeNull();
   });
 
-  it('dialog: baris skrip dan prompt untuk agen', async () => {
+  it('dialog: the script line and the prompt for the agent', async () => {
     const { user } = renderUi(<ConnectAppDialog url={URL_} onClose={vi.fn()} />);
     const write = vi.spyOn(navigator.clipboard, 'writeText');
     expect(screen.getByLabelText(/First script/)).toHaveValue(bridgeTag());
@@ -263,7 +263,7 @@ describe('skrip sambungan (spec-app-bridge)', () => {
 });
 
 describe('AppPreviewDialog', () => {
-  it('mengirim alamat yang dirapikan dan ukuran; alamat salah atau Lakar sendiri menonaktifkan tombol', async () => {
+  it('sends the tidied address and size; a wrong address or Lakar\'s own disables the button', async () => {
     const onSubmit = vi.fn();
     const onClose = vi.fn();
     const { user } = renderUi(<AppPreviewDialog onSubmit={onSubmit} onClose={onClose} />);
@@ -284,7 +284,7 @@ describe('AppPreviewDialog', () => {
   });
 });
 
-it('prompt fix untuk aplikasi menunjuk ke project, bukan write_prototype', () => {
+it('the fix prompt for an app points at the project, not write_prototype', () => {
   const t = { id: 'Thread01', pageId: 'Page0001', prototype: { id: 'Proto001' }, x: 1, y: 2, status: 'open', messages: [{ author: { kind: 'user', name: 'You' }, text: 'rounder', at: '' }] } as Parameters<typeof fixPromptText>[1];
   const text = fixPromptText(SLUG, { ...t, prototype: { id: 'Proto001', path: '/settings' } }, undefined, URL_);
   expect(text).toContain('Page: /settings');
