@@ -1,7 +1,7 @@
-// Stream `/viewer/events` tiruan untuk web client (spec-web-client): `activityHub` viewer membuka satu
-// EventSource per jendela; di web, EventSource itu adalah `WebEventSource` yang menerima event dari
-// `WebEventBus` (hook RoomSession: change/peers/presence) — tanpa koneksi HTTP. Bentuk event sama dengan
-// SSE lakard: `hello` lebih dulu, lalu event bernomor `seq`.
+// Fake `/viewer/events` stream for the web client (spec-web-client): the viewer `activityHub` opens one
+// EventSource per window; on the web that EventSource is `WebEventSource`, receiving events from
+// `WebEventBus` (RoomSession hooks: change/peers/presence) — no HTTP connection. Event shape matches lakard
+// SSE: `hello` first, then events numbered with `seq`.
 
 type Listener = (ev: { data: string }) => void;
 
@@ -9,7 +9,7 @@ export class WebEventBus {
   #seq = 0;
   readonly #sources = new Set<WebEventSource>();
 
-  /** Kirim event `type` dengan payload (field selain seq/type) ke semua stream terbuka. */
+  /** Send event `type` with a payload (fields other than seq/type) to all open streams. */
   emit(type: string, payload: Record<string, unknown>): void {
     const data = JSON.stringify({ seq: ++this.#seq, type, ...payload });
     for (const s of this.#sources) s.dispatch(type, data);
@@ -25,7 +25,7 @@ export class WebEventBus {
     this.#sources.delete(s);
   }
 
-  /** Konstruktor EventSource terikat bus ini (untuk `installViewerHost`). */
+  /** EventSource constructor bound to this bus (for `installViewerHost`). */
   eventSource(): new (url: string) => WebEventSource {
     const bus = this;
     return class extends WebEventSource {
@@ -48,7 +48,7 @@ export class WebEventSource {
     this.url = url;
     this.#bus = bus;
     bus.attach(this);
-    // `hello` asinkron (seperti SSE): pemanggil sempat memasang listener lebih dulu.
+    // Async `hello` (like SSE): the caller gets to attach listeners first.
     queueMicrotask(() => {
       if (this.#closed) return;
       this.onopen?.({});

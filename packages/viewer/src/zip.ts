@@ -1,6 +1,6 @@
-// Penulis ZIP murni untuk "Download .zip" dialog Export code (epic kode story 5). Metode store (tanpa kompresi),
-// CRC-32, nama UTF-8 (flag bit 11), tanggal tetap 1980-01-01 00:00 → byte deterministik untuk isi yang sama.
-// Tanpa dependensi; cukup untuk berkas teks kecil (tanpa ZIP64: total < 4 GB, < 65535 berkas).
+// Pure ZIP writer for "Download .zip" in the Export code dialog (code epic story 5). Store method (no compression),
+// CRC-32, UTF-8 names (flag bit 11), fixed date 1980-01-01 00:00 → deterministic bytes for the same content.
+// No dependencies; enough for small text files (no ZIP64: total < 4 GB, < 65535 files).
 
 let table: Uint32Array | undefined;
 function crcTable(): Uint32Array {
@@ -14,7 +14,7 @@ function crcTable(): Uint32Array {
   return table;
 }
 
-/** CRC-32 (IEEE, sama dengan zlib). */
+/** CRC-32 (IEEE, same as zlib). */
 export function crc32(data: Uint8Array): number {
   const t = crcTable();
   let c = 0xffffffff;
@@ -24,11 +24,11 @@ export function crc32(data: Uint8Array): number {
 
 export type ZipEntry = { path: string; contents: string | Uint8Array };
 
-/** DOS time 00:00:00 dan date 1980-01-01. */
+/** DOS time 00:00:00 and date 1980-01-01. */
 const DOS_TIME = 0;
 const DOS_DATE = (0 << 9) | (1 << 5) | 1;
 
-/** Arsip ZIP (store) dari `entries` dengan urutan yang sama. */
+/** ZIP archive (store) of `entries` in the same order. */
 export function zipFiles(entries: readonly ZipEntry[]): Uint8Array<ArrayBuffer> {
   const enc = new TextEncoder();
   const parts: Uint8Array[] = [];
@@ -42,7 +42,7 @@ export function zipFiles(entries: readonly ZipEntry[]): Uint8Array<ArrayBuffer> 
     const lv = new DataView(local.buffer);
     lv.setUint32(0, 0x04034b50, true);
     lv.setUint16(4, 20, true); // versi minimum
-    lv.setUint16(6, 0x0800, true); // nama UTF-8
+    lv.setUint16(6, 0x0800, true); // UTF-8 name
     lv.setUint16(8, 0, true); // store
     lv.setUint16(10, DOS_TIME, true);
     lv.setUint16(12, DOS_DATE, true);
@@ -57,7 +57,7 @@ export function zipFiles(entries: readonly ZipEntry[]): Uint8Array<ArrayBuffer> 
     const cen = new Uint8Array(46 + name.length);
     const cv = new DataView(cen.buffer);
     cv.setUint32(0, 0x02014b50, true);
-    cv.setUint16(4, 20, true); // dibuat oleh (versi 2.0)
+    cv.setUint16(4, 20, true); // made by (version 2.0)
     cv.setUint16(6, 20, true);
     cv.setUint16(8, 0x0800, true);
     cv.setUint16(10, 0, true);

@@ -1,7 +1,7 @@
-// Bundle login web (AD-C10): entry Vite kedua (`login.html` → `src/login/main.tsx`), disajikan api/gateway di
-// `/oauth/ui/*` dengan placeholder `<!--LAKAR_LOGIN_BOOTSTRAP-->` diganti bootstrap JSON. Output `dist-login/`
-// (`login.html` diganti nama jadi `index.html`). Font `tokens.css` (`/fonts/…`, disajikan lakard di desktop)
-// di-alias ke file Fontsource sehingga ikut jadi aset ber-hash di `/oauth/ui/assets/`.
+// Web login bundle (AD-C10): second Vite entry (`login.html` → `src/login/main.tsx`), served by api/gateway at
+// `/oauth/ui/*` with the `<!--LAKAR_LOGIN_BOOTSTRAP-->` placeholder replaced by the JSON bootstrap. Output `dist-login/`
+// (`login.html` is renamed to `index.html`). `tokens.css` fonts (`/fonts/…`, served by lakard on desktop)
+// are aliased to Fontsource files so they become hashed assets in `/oauth/ui/assets/`.
 import { existsSync, renameSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -11,7 +11,7 @@ import react from '@vitejs/plugin-react';
 const here = dirname(fileURLToPath(import.meta.url));
 const OUT_DIR = 'dist-login';
 
-/** Folder `files/` paket Fontsource (pola sama dengan packages/web/scripts/build-assets.mjs). */
+/** The Fontsource package `files/` folder (same pattern as packages/web/scripts/build-assets.mjs). */
 const fontsourceFiles = (id: string) => join(dirname(fileURLToPath(import.meta.resolve(`@fontsource/${id}/unicode.json`))), 'files');
 
 /** `dist-login/login.html` → `dist-login/index.html` (server menyajikan `index.html`). */
@@ -27,7 +27,7 @@ function renameHtml(): Plugin {
 }
 
 export default defineConfig({
-  // Root = folder config: outDir/publicDir/input resolve di sini apa pun cwd-nya (rename HTML memakai `here`).
+  // Root = config folder: outDir/publicDir/input resolve here whatever the cwd (the HTML rename uses `here`).
   root: here,
   base: '/oauth/ui/',
   publicDir: 'public',

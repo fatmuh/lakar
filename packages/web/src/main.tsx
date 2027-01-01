@@ -6,7 +6,7 @@ import './web.css';
 import { initTheme } from '@lakar/viewer/src/theme';
 import { WebApp } from './WebApp';
 
-// Tema sebelum render pertama supaya tidak berkedip terang → gelap.
+// Theme before the first render so it does not flash light → dark.
 initTheme();
 
 createRoot(document.getElementById('root')!).render(

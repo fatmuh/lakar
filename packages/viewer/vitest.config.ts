@@ -1,5 +1,5 @@
-// Tes komponen/DOM viewer (spec-viewer-dom-harness): hanya `src/**/*.dom.test.tsx`, di jsdom, dengan stub global dari
-// src/test/setup.ts. Tes logika murni viewer (`*.test.ts`) tetap di proyek `node` root.
+// Viewer component/DOM tests (spec-viewer-dom-harness): only `src/**/*.dom.test.tsx`, in jsdom, with global stubs from
+// src/test/setup.ts. Pure viewer logic tests (`*.test.ts`) stay in the root `node` project.
 import { defineConfig } from 'vitest/config';
 import react from '@vitejs/plugin-react';
 

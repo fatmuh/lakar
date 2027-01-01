@@ -1,9 +1,9 @@
-// Web client `app.lakar.dev` (spec-web-client): halaman `/r/<nama>#t=<token>[&s=<server>]` membuka room
-// Lakar Cloud langsung di browser. Alur: undangan valid → modal "Open in Lakar app" / "Continue in browser"
-// (pilihan bisa diingat) → nama tamu (sekali, diingat) → join room lewat WebSocket → editor viewer yang sama
-// dengan aplikasi desktop, dengan backend in-browser (backend.ts) di seam host viewer.
-// Hash `#t=…` dibiarkan di address bar (link bisa disalin seperti Figma). Viewer menulis hash route-nya sendiri
-// (`#/p/…` Present, `#/d/…`, `#/`): dibaca sebagai navigasi, lalu hash undangan dipulihkan.
+// `app.lakar.dev` web client (spec-web-client): page `/r/<name>#t=<token>[&s=<server>]` opens a Lakar Cloud
+// room right in the browser. Flow: valid invite → "Open in Lakar app" / "Continue in browser" modal
+// (the choice can be remembered) → guest name (once, remembered) → join the room over WebSocket → the same viewer
+// editor as the desktop app, with the in-browser backend (backend.ts) on the viewer host seam.
+// The `#t=…` hash stays in the address bar (the link can be copied like Figma). The viewer writes its own route hash
+// (`#/p/…` Present, `#/d/…`, `#/`): read as navigation, then the invite hash is restored.
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactElement } from 'react';
 import { installViewerHost } from '@lakar/viewer/src/host';
 import { appDeepLink, parseInvite, teamTokenOf, type Invite } from '@lakar/viewer/src/inviteLink';
@@ -17,14 +17,14 @@ import { WebBackend, roomSlug } from './backend';
 import { WebEventBus } from './events';
 import { RoomSession, roomAssetBase, type RoomFatal } from './roomSession';
 
-/** Halaman unduh aplikasi desktop. */
+/** Desktop app download page. */
 export const DOWNLOAD_URL = 'https://lakar.dev/#download';
-/** Pilihan tersimpan: buka undangan di aplikasi atau di browser. */
+/** Stored choice: open the invite in the app or in the browser. */
 export const OPEN_PREF_KEY = 'lakar.web.openWith';
-/** Nama tamu terakhir (ditampilkan ke peer room). */
+/** Last guest name (shown to room peers). */
 export const NAME_KEY = 'lakar.web.name';
 const NAME_MAX = 40;
-/** Batas tunggu welcome pertama sync server. */
+/** Time limit for the sync server's first welcome. */
 const JOIN_TIMEOUT_MS = 20_000;
 
 export type OpenPref = 'app' | 'browser';
@@ -41,7 +41,7 @@ const write = (key: string, value: string | undefined) => {
     if (value === undefined) localStorage.removeItem(key);
     else localStorage.setItem(key, value);
   } catch {
-    // penyimpanan diblokir (mode privat) — pilihan hanya berlaku untuk sesi ini
+    // storage blocked (private mode) — the choice only applies to this session
   }
 };
 
@@ -65,7 +65,7 @@ function Logo({ size = 20 }: { size?: number }): ReactElement {
   return <img className="web-logo" src="/favicon.svg" width={size} height={size} alt="" aria-hidden="true" />;
 }
 
-/** Modal undangan: buka di aplikasi desktop (deep link) atau lanjut di browser. */
+/** Invite modal: open in the desktop app (deep link) or continue in the browser. */
 function OpenChoice({ title, onApp, onBrowser }: { title: string; onApp: (remember: boolean) => void; onBrowser: (remember: boolean) => void }) {
   const [remember, setRemember] = useState(false);
   return (
@@ -97,7 +97,7 @@ function OpenChoice({ title, onApp, onBrowser }: { title: string; onApp: (rememb
   );
 }
 
-/** Layar sesudah deep link dipicu: aplikasi mungkin tidak terpasang. */
+/** Screen after the deep link fired: the app may not be installed. */
 function Opening({ title, onRetry, onBrowser }: { title: string; onRetry: () => void; onBrowser: () => void }) {
   return (
     <div className="web-center">
@@ -121,7 +121,7 @@ function Opening({ title, onRetry, onBrowser }: { title: string; onRetry: () => 
   );
 }
 
-/** Nama tamu sebelum join (ditampilkan ke peer). */
+/** Guest name before joining (shown to peers). */
 function GuestName({ title, onJoin }: { title: string; onJoin: (name: string) => void }) {
   const [name, setName] = useState('');
   const submit = (e: FormEvent) => {
@@ -177,7 +177,7 @@ function ErrorScreen({ fatal }: { fatal: RoomFatal | 'invalid' }) {
   );
 }
 
-/** Title bar web: logo + nama file + buka di aplikasi. */
+/** Web title bar: logo + file name + open in the app. */
 function WebTitleBar({ title, invite }: { title: string; invite: Invite }) {
   return (
     <header className="titlebar web-titlebar">
@@ -195,7 +195,7 @@ function WebTitleBar({ title, invite }: { title: string; invite: Invite }) {
   );
 }
 
-/** Pasang backend in-browser + sambungkan room. Dipanggil sekali per halaman. */
+/** Install the in-browser backend + connect the room. Called once per page. */
 function connect(invite: Invite, name: string, slug: string, title: string, onFatal: (f: RoomFatal) => void): RoomSession {
   const events = new WebEventBus();
   const assets = new WebAssets();
@@ -215,8 +215,8 @@ function connect(invite: Invite, name: string, slug: string, title: string, onFa
 }
 
 /**
- * Undangan tim (spec-teams): butuh akun, jadi halaman ini hanya menyerahkannya ke aplikasi desktop atau ke web app penuh
- * di `/`. Di sana undangan dibuka sebagai dialog Join, juga sesudah melewati sign-in.
+ * Team invite (spec-teams): needs an account, so this page only hands it to the desktop app or to the full web app
+ * at `/`. There the invite opens as the Join dialog, also after signing in.
  */
 function TeamInvitePage({ invite }: { invite: Invite }) {
   const title = invite.name ?? 'a team';
@@ -272,16 +272,16 @@ function RoomApp({ href }: { href: string }) {
     if (invite) location.href = appDeepLink(invite.server, invite.token, invite.name);
   }, [invite]);
 
-  // Pilihan "app" tersimpan: deep link langsung dicoba saat halaman dibuka.
+  // Stored "app" choice: the deep link is tried right when the page opens.
   useEffect(() => {
     if (stage.name === 'opening') openApp();
-    // hanya saat masuk tahap opening
+    // only when entering the opening stage
   }, [stage.name, openApp]);
 
-  // Join begitu nama diketahui.
+  // Join once the name is known.
   useEffect(() => {
     if (stage.name !== 'joining' || !invite) return;
-    // Satu koneksi per halaman (StrictMode menjalankan efek dua kali di dev: koneksi dipakai ulang).
+    // One connection per page (StrictMode runs effects twice in dev: the connection is reused).
     room.current ??= connect(invite, read(NAME_KEY) ?? 'Guest', slug, title, (fatal) => setStage({ name: 'error', fatal }));
     const r = room.current;
     let live = true;
@@ -298,14 +298,14 @@ function RoomApp({ href }: { href: string }) {
     };
   }, [stage.name, invite, slug, title]);
 
-  // Tutup koneksi saat halaman ditinggal (peer lain langsung melihat kita keluar).
+  // Close the connection when leaving the page (other peers see us leave right away).
   useEffect(() => {
     const onHide = () => room.current?.close();
     window.addEventListener('pagehide', onHide);
     return () => window.removeEventListener('pagehide', onHide);
   }, []);
 
-  // Navigasi hash dari viewer (Present, kembali ke dokumen) → view lokal; hash undangan dipulihkan.
+  // Hash navigation from the viewer (Present, back to document) → local view; the invite hash is restored.
   useEffect(() => {
     const onHash = () => {
       const h = location.hash;
@@ -348,7 +348,7 @@ function RoomApp({ href }: { href: string }) {
     );
   }
   if (stage.name === 'opening') {
-    // Pilihan "app" yang diingat ternyata tidak jalan (aplikasi belum terpasang?) → lupakan supaya tidak terulang.
+    // The remembered "app" choice did not work (app not installed?) → forget it so it does not repeat.
     const fallback = () => {
       if (readOpenPref() === 'app') write(OPEN_PREF_KEY, undefined);
       toBrowser(false);

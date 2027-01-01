@@ -1,22 +1,22 @@
-// Klien room `@lakar/sync` di browser (spec-web-client): port ringkas `RoomClient` lakard
-// (packages/daemon/src/room-client.ts) tanpa Node/`ws`/DocTransport. Menjaga replika dokumen room lewat
-// WebSocket `/room/<token>` dan meng-commit ops viewer.
+// `@lakar/sync` room client in the browser (spec-web-client): a compact port of lakard's `RoomClient`
+// (packages/daemon/src/room-client.ts) without Node/`ws`/DocTransport. Keeps a room document replica over
+// WebSocket `/room/<token>` and commits viewer ops.
 //
-// KONTRAK DETERMINISTIK (protocol.ts @lakar/sync): ops broadcast dan ops sendiri (seed/`at` di `ack`) WAJIB
-// diterapkan lewat transact(doc, ops, {random: seededRandom(seed), now: () => new Date(at)}) — ID mint berbeda
-// di tiap peer = replika divergen. Gap rev / apply gagal → `{type:'resync'}` → welcome baru menggantikan state.
+// DETERMINISTIC CONTRACT (@lakar/sync protocol.ts): broadcast ops and own ops (seed/`at` in `ack`) MUST be
+// applied through transact(doc, ops, {random: seededRandom(seed), now: () => new Date(at)}) — different minted IDs
+// per peer = diverged replicas. Rev gap / failed apply → `{type:'resync'}` → a new welcome replaces the state.
 //
-// Commit: FIFO satu in-flight. Payload DIBANGUN pada replika terkini setiap kali dikirim (`build`), sehingga
-// kirim ulang sesudah `rejected`+resync (sekali) tidak me-replay payload turunan dari clone basi.
+// Commits: FIFO, one in flight. The payload is BUILT on the latest replica each time it is sent (`build`), so a
+// resend after `rejected`+resync (once) does not replay a payload derived from a stale clone.
 import { applyOps, transact } from '@lakar/core';
 import { ErrorCode, LakarDocument, LakarError, OPS_MAX, sanitizePeerDisplayName, seededRandom, type DocOp } from '@lakar/schema';
 
 export type RoomPeer = { peerId: string; name: string; kind: 'human' | 'agent'; access: 'edit' | 'view'; presence?: unknown; locks?: string[] };
 
-/** Hasil commit untuk respons route (bentuk sama dengan `DocCommitOutcome` daemon). */
+/** Commit result for route responses (same shape as daemon `DocCommitOutcome`). */
 export type CommitOutcome = { doc: LakarDocument; inverse: DocOp[]; created: unknown[]; refs: Record<string, string> };
 export type CommitPayload = { ops: DocOp[]; description: string };
-/** Pembangun payload pada replika terkini; `null` = tidak ada yang perlu ditulis. */
+/** Payload builder on the latest replica; `null` = nothing to write. */
 export type CommitBuild = (doc: LakarDocument) => CommitPayload | null;
 
 export type RoomFatal = { code: ErrorCode; message: string; hint?: string };
@@ -29,7 +29,7 @@ export type RoomSessionHooks = {
   onFatal?: (fatal: RoomFatal) => void;
 };
 
-/** WebSocket minimal (browser; tes menyuntik palsu). */
+/** Minimal WebSocket (browser; tests inject a fake). */
 export type SocketLike = {
   readonly readyState: number;
   onopen: ((ev: unknown) => void) | null;
@@ -47,21 +47,21 @@ export type RoomSessionOptions = {
   WebSocket?: SocketCtor;
   reconnectBaseMs?: number;
   reconnectMaxMs?: number;
-  /** Batas tunggu welcome resync sesudah ack yang apply lokalnya gagal. */
+  /** Time limit for the resync welcome after an ack whose local apply failed. */
   awaitDocMs?: number;
 };
 
-/** Kode close WS: token salah/room tidak ada (CLOSE_BAD_TOKEN @lakar/sync). */
+/** WS close code: wrong token/room does not exist (@lakar/sync CLOSE_BAD_TOKEN). */
 const CLOSE_BAD_TOKEN = 4001;
 /** Kode close WS: room diarsip (CLOSE_ROOM_GONE @lakar/sync). */
 const CLOSE_ROOM_GONE = 4000;
 const OPEN = 1;
-/** `detailCode` penolakan ops karena node di-lock peer lain (sama dengan daemon). */
+/** `detailCode` of ops rejected because another peer locked the node (same as daemon). */
 export const NODE_LOCKED_DETAIL = 'NODE_LOCKED';
 const PEER_LOCKS_MAX = 500;
-/** Batas ukuran presence satu peer (sama dengan daemon). */
+/** Presence size limit of one peer (same as daemon). */
 export const PRESENCE_JSON_MAX = 16 * 1024;
-/** Batas pesan presence per peer per detik. */
+/** Presence message limit per peer per second. */
 const PRESENCE_RATE_MAX = 30;
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -77,7 +77,7 @@ const withLocks = (peer: RoomPeer, locks: string[]): RoomPeer => {
   return locks.length ? { ...rest, locks } : rest;
 };
 
-/** Presence cukup kecil untuk disimpan/diteruskan UI? */
+/** Is the presence small enough to store/forward to the UI? */
 export function presenceWithinLimit(presence: unknown): boolean {
   if (presence === undefined) return false;
   try {
@@ -117,7 +117,7 @@ type ServerMessage =
   | { type: 'locked'; peerId?: string | undefined; by?: string | undefined; nodeIds: string[] }
   | { type: 'unlocked'; peerId: string; nodeIds: string[] };
 
-/** Parse + validasi batas luar pesan server; `doc`/`ops` divalidasi schema/core saat dipakai. */
+/** Parse + validate the outer bounds of a server message; `doc`/`ops` are validated by schema/core when used. */
 export function parseServerMessage(raw: unknown): ServerMessage | undefined {
   if (typeof raw !== 'string') return undefined;
   let v: unknown;
@@ -162,20 +162,20 @@ export function parseServerMessage(raw: unknown): ServerMessage | undefined {
   }
 }
 
-/** Prefiks URL gambar room di sync server (spec-room-assets); izinnya token di URL, sama dengan WebSocket-nya. */
+/** URL prefix of room images on the sync server (spec-room-assets); permission is the token in the URL, same as its WebSocket. */
 export const roomAssetBase = (server: string, token: string): string => `${server.replace(/^ws(s?):/i, 'http$1:')}/api/rooms/${encodeURIComponent(token)}/assets/`;
 
-/** Server http(s)/ws(s) → origin ws(s) tanpa path/kredensial; tidak valid → Error. */
+/** http(s)/ws(s) server → ws(s) origin without path/credentials; invalid → Error. */
 export function normalizeRoomServer(url: string): string {
   let u: URL;
   try {
     u = new URL(url);
   } catch {
-    throw new Error(`URL server tidak valid ${JSON.stringify(url)}`);
+    throw new Error(`invalid server URL ${JSON.stringify(url)}`);
   }
   const proto = ({ 'http:': 'ws:', 'https:': 'wss:', 'ws:': 'ws:', 'wss:': 'wss:' } as Record<string, string>)[u.protocol];
-  if (!proto) throw new Error(`protokol ${u.protocol} tidak didukung — pakai ws(s):// atau http(s)://`);
-  if (u.pathname !== '/' && u.pathname !== '') throw new Error(`URL ${JSON.stringify(url)} berisi path — pakai origin saja`);
+  if (!proto) throw new Error(`protocol ${u.protocol} is not supported — use ws(s):// or http(s)://`);
+  if (u.pathname !== '/' && u.pathname !== '') throw new Error(`URL ${JSON.stringify(url)} contains a path — use the origin only`);
   return `${proto}//${u.host}`;
 }
 
@@ -219,12 +219,12 @@ export class RoomSession {
   readonly #presenceHits = new Map<string, number[]>();
 
   constructor(server: string, token: string, options: RoomSessionOptions = {}) {
-    if (!token) throw new Error('token room kosong');
+    if (!token) throw new Error('empty room token');
     this.server = normalizeRoomServer(server);
     this.token = token;
     this.#opts = options;
     const WS = options.WebSocket ?? (globalThis as unknown as { WebSocket?: SocketCtor }).WebSocket;
-    if (!WS) throw new Error('WebSocket tidak tersedia');
+    if (!WS) throw new Error('WebSocket is not available');
     this.#WS = WS;
     this.#connect();
   }
@@ -246,7 +246,7 @@ export class RoomSession {
       return;
     }
     this.#ws = ws;
-    // Serial: apply async tidak boleh balapan dengan welcome/resync yang lebih baru.
+    // Serial: async apply must not race a newer welcome/resync.
     ws.onmessage = (ev) => {
       this.#tail = this.#tail.then(() => this.#onMessage(ev.data)).catch(() => {});
     };
@@ -384,7 +384,7 @@ export class RoomSession {
           this.#pump();
           return;
         }
-        // Ter-commit di server tapi apply lokal gagal → tunggu welcome resync (doc asli), dibatasi waktu.
+        // Committed on the server but the local apply failed → wait for the resync welcome (real doc), time limited.
         pending.awaitDoc = {
           created: msg.created,
           refs: msg.refs,
@@ -486,7 +486,7 @@ export class RoomSession {
       return;
     }
     if (code === CLOSE_ROOM_GONE && was) {
-      // Room diarsip pemiliknya — tidak ada gunanya reconnect.
+      // The owner archived the room — no point reconnecting.
       this.#setFatal({ code: 'NOT_FOUND', message: 'This file is no longer shared', hint: 'ask the owner for a new link' });
       return;
     }
@@ -528,7 +528,7 @@ export class RoomSession {
 
   // ---- API publik ----
 
-  /** Commit ops yang dibangun pada replika terkini (FIFO, satu in-flight). */
+  /** Commit ops built on the latest replica (FIFO, one in flight). */
   commit(build: CommitBuild): Promise<CommitOutcome> {
     if (this.#fatal) return Promise.reject(new LakarError(this.#fatal.code, this.#fatal.message, this.#fatal.hint !== undefined ? { hint: this.#fatal.hint } : {}));
     if (!this.#connected || !this.#replica) return Promise.reject(unavailable());
@@ -543,12 +543,12 @@ export class RoomSession {
     });
   }
 
-  /** Commit ops mentah viewer apa adanya (juga saat kirim ulang pasca-rejected). */
+  /** Commit raw viewer ops as is (also when resending after rejected). */
   commitOps(ops: DocOp[], description: string): Promise<CommitOutcome> {
     return this.commit(() => ({ ops, description }));
   }
 
-  /** Siarkan presence klien ini (bentuk wire sama dengan daemon: `{type:'presence', presence}`). */
+  /** Broadcast this client's presence (same wire shape as daemon: `{type:'presence', presence}`). */
   sendPresence(presence: unknown): void {
     if (!presenceWithinLimit(presence)) return;
     this.#send({ type: 'presence', presence });
@@ -573,14 +573,14 @@ export class RoomSession {
     return this.#fatal;
   }
 
-  /** Tunggu welcome; reject saat fatal atau ditutup. */
+  /** Wait for welcome; reject on fatal or close. */
   waitReady(): Promise<void> {
     if (this.#fatal) return Promise.reject(new LakarError(this.#fatal.code, this.#fatal.message, this.#fatal.hint !== undefined ? { hint: this.#fatal.hint } : {}));
     if (this.#connected) return Promise.resolve();
     return new Promise((resolve, reject) => this.#readyWaiters.push({ resolve, reject }));
   }
 
-  /** Paksa reconnect segera (tombol Retry / jaringan pulih). */
+  /** Force a reconnect now (Retry button / network back). */
   reconnectNow(): void {
     if (this.#stopped || this.#fatal || this.#ws) return;
     if (this.#timer) clearTimeout(this.#timer);
