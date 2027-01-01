@@ -204,7 +204,7 @@ describe('PhotoService.search', () => {
       creator: 'Sari Dewi',
       license: 'Unsplash License',
       sourcePageUrl: `https://unsplash.com/photos/${UNSPLASH.a}?utm_source=lakar&utm_medium=referral`,
-      credit: 'Foto: Sari Dewi / Unsplash',
+      credit: 'Photo: Sari Dewi / Unsplash',
     });
     expect(r.thumbnails.map((t) => t.ref)).toEqual(r.results.map((x) => x.ref));
     const api = fake.requests.filter((x) => x.host === 'api.unsplash.com');
@@ -407,7 +407,7 @@ describe('PhotoService: foto Unsplash (aset jarak jauh)', () => {
       assetId: id,
       width: 2880,
       height: 4320,
-      credit: 'Foto: Sari Dewi / Unsplash',
+      credit: 'Photo: Sari Dewi / Unsplash',
       license: 'Unsplash License',
       creator: 'Sari Dewi',
       sourcePageUrl: `https://unsplash.com/photos/${UNSPLASH.a}?utm_source=lakar&utm_medium=referral`,
@@ -432,7 +432,7 @@ describe('PhotoService: foto Unsplash (aset jarak jauh)', () => {
     // Restart: indeks + meta → resolve tanpa jaringan, (ref, dok) yang sama tidak dipicu lagi.
     const { svc: fresh } = await service('ok', dir);
     fake.requests.length = 0;
-    expect(fresh.resolve(U(UNSPLASH.a))?.credit).toBe('Foto: Sari Dewi / Unsplash');
+    expect(fresh.resolve(U(UNSPLASH.a))?.credit).toBe('Photo: Sari Dewi / Unsplash');
     await fresh.importRefs([U(UNSPLASH.a)], { docId: 'DocBBBBB' });
     expect(fake.requests).toEqual([]);
   });
@@ -514,7 +514,7 @@ describe('PhotoService.importRefs', () => {
     expect(Object.fromEntries(new URL(fake.requests[1]!.path, 'http://x').searchParams)).toEqual({ auto: 'compress', cs: 'tinysrgb', w: '2880' });
     const hash = sha(PHOTO_PNG);
     const info = svc.resolve('pexels:2014422');
-    expect(info).toEqual({ assetId: hash, width: 64, height: 48, credit: 'Foto: Rina Wijaya / Pexels', license: 'Pexels License', creator: 'Rina Wijaya', sourcePageUrl: 'https://www.pexels.com/photo/kamar-2014422/' });
+    expect(info).toEqual({ assetId: hash, width: 64, height: 48, credit: 'Photo: Rina Wijaya / Pexels', license: 'Pexels License', creator: 'Rina Wijaya', sourcePageUrl: 'https://www.pexels.com/photo/kamar-2014422/' });
     expect(await readFile(join(dir, 'assets', hash))).toEqual(PHOTO_PNG);
     const meta = await readAssetMeta(dir, hash);
     expect(meta).toMatchObject({ ref: 'pexels:2014422', provider: 'pexels', creator: 'Rina Wijaya', license: 'Pexels License', width: 64, height: 48, bytes: PHOTO_PNG.length, mime: 'image/png' });
@@ -525,7 +525,7 @@ describe('PhotoService.importRefs', () => {
     fake.requests.length = 0;
     await svc.importRefs(['pexels:2014422', 'pexels:2014422']);
     const fresh = new PhotoService({ dataDir: dir, keyFile: join(tmp, 'tidak-ada'), net: new SafeNet(fake.netOptions()) });
-    expect(fresh.resolve('pexels:2014422')).toMatchObject({ assetId: hash, credit: 'Foto: Rina Wijaya / Pexels' });
+    expect(fresh.resolve('pexels:2014422')).toMatchObject({ assetId: hash, credit: 'Photo: Rina Wijaya / Pexels' });
     await fresh.importRefs(['pexels:2014422']);
     expect(fake.requests).toEqual([]);
   });
@@ -613,7 +613,7 @@ describe('Wikimedia Commons', () => {
       creator: 'Budi',
       license: 'CC0',
       sourcePageUrl: 'https://commons.wikimedia.org/wiki/File%3AShoes_on_wooden_floor.jpg',
-      credit: 'Foto: Budi / Wikimedia Commons (CC0)',
+      credit: 'Photo: Budi / Wikimedia Commons (CC0)',
     });
     // Artist HTML → teks polos (tag dibuang, entitas didekode).
     expect(r.results.find((x) => x.ref === W(WIKI.bySa))!.creator).toBe('Ana & Co');
@@ -780,7 +780,7 @@ describe('Wikimedia Commons', () => {
       assetId: sha(WIKI_PNG),
       width: 40,
       height: 30,
-      credit: 'Foto: Ana & Co / Wikimedia Commons (CC BY-SA 4.0)',
+      credit: 'Photo: Ana & Co / Wikimedia Commons (CC BY-SA 4.0)',
       license: 'CC BY-SA 4.0',
       creator: 'Ana & Co',
       sourcePageUrl: 'https://commons.wikimedia.org/wiki/File%3ARunning_shoes_on_track.jpg',
