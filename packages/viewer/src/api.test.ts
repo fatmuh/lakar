@@ -1,4 +1,4 @@
-// Klien viewer: sesi hilang (401) dibuat ulang sekali, dan antrean serial per sesi. fetch palsu, tanpa lakard.
+// Viewer client: a lost session (401) is recreated once, and the serial queue per session. Fake fetch, no lakard.
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 type Call = { method: string; path: string; body: any; session: string | undefined };
@@ -7,7 +7,7 @@ type Handler = (call: Call) => { status?: number; body: unknown; delayMs?: numbe
 const PNG = 'iVBORw0KGgo=';
 const ok = (data: unknown) => ({ body: { ok: true, data } });
 
-/** Pasang fetch palsu; `calls` dicatat saat fetch dipanggil (bukan saat selesai). */
+/** Install a fake fetch; `calls` is recorded when fetch is called (not when it finishes). */
 function fakeFetch(handler: Handler): Call[] {
   const calls: Call[] = [];
   vi.stubGlobal('fetch', async (path: string, init: { method: string; headers: Record<string, string>; body?: string }) => {
@@ -20,7 +20,7 @@ function fakeFetch(handler: Handler): Call[] {
   return calls;
 }
 
-/** Klien baru per tes (state modul `api` tidak bocor antar tes). */
+/** A new client per test (the `api` module state does not leak between tests). */
 async function freshApi() {
   vi.resetModules();
   return (await import('./api.ts')).api;
@@ -34,7 +34,7 @@ afterEach(() => {
 });
 
 describe('daemon mati (banner offline)', () => {
-  it('fetch gagal → OfflineError dan offline aktif; respons berikutnya → offline padam; Retry memanggil pemuat', async () => {
+  it('fetch fails → OfflineError and offline on; the next response → offline off; Retry calls the loader', async () => {
     vi.resetModules();
     const mod = await import('./api.ts');
     const seen: boolean[] = [];
@@ -58,7 +58,7 @@ describe('daemon mati (banner offline)', () => {
 });
 
 describe('ViewerClient', () => {
-  it('401 (sesi hilang): sesi dibuat ulang, /docs/open diulang, permintaan selesai', async () => {
+  it('401 (lost session): the session is recreated, /docs/open repeated, the request completes', async () => {
     let sessions = 0;
     let shots = 0;
     const calls = fakeFetch((c) => {
@@ -67,7 +67,7 @@ describe('ViewerClient', () => {
       if (c.path === '/sessions') return ok({ sessionId: `s${++sessions}` });
       if (c.path === '/docs/open') return ok({ docId: 'Dddddddd', slug: 'a', rev: 1, created: false });
       if (c.path === '/screenshot') {
-        if (++shots === 1) return { status: 401, body: { ok: false, error: { code: 'NOT_FOUND', message: 'sesi tidak dikenal', hint: 'buat sesi baru', retryable: false } } };
+        if (++shots === 1) return { status: 401, body: { ok: false, error: { code: 'NOT_FOUND', message: 'unknown session', hint: 'create a new session', retryable: false } } };
         return ok({ boardId: 'Bbbbbbb1', width: 10, height: 10, mimeType: 'image/png', png: PNG });
       }
       throw new Error(`tak terduga ${c.path}`);
@@ -81,7 +81,7 @@ describe('ViewerClient', () => {
     expect(calls.filter((c) => c.path === '/screenshot').map((c) => c.session)).toEqual(['s1', 's2']);
   });
 
-  it('antrean serial: dua slug bersamaan → open(a), screenshot, open(b), screenshot meski respons a lambat', async () => {
+  it('serial queue: two slugs at once → open(a), screenshot, open(b), screenshot even when a\'s response is slow', async () => {
     const calls = fakeFetch((c) => {
       if (c.path === '/viewer/docs') return docs(['a', 'b']);
       if (c.path.startsWith('/viewer/docs/')) return doc(c.path.slice('/viewer/docs/'.length));
@@ -96,10 +96,10 @@ describe('ViewerClient', () => {
     expect(seq).toEqual(['/docs/open:a', '/screenshot:A', '/docs/open:b', '/screenshot:B']);
   });
 
-  it('slug terhapus setelah daftar dimuat → NOT_FOUND tanpa /docs/open', async () => {
+  it('slug deleted after the list loaded → NOT_FOUND without /docs/open', async () => {
     const calls = fakeFetch((c) => {
       if (c.path === '/viewer/docs') return docs(['a']);
-      if (c.path === '/viewer/docs/a') return { status: 404, body: { ok: false, error: { code: 'NOT_FOUND', message: 'dokumen a tidak ada', hint: '', retryable: false } } };
+      if (c.path === '/viewer/docs/a') return { status: 404, body: { ok: false, error: { code: 'NOT_FOUND', message: 'document a does not exist', hint: '', retryable: false } } };
       if (c.path === '/sessions') return ok({ sessionId: 's1' });
       throw new Error(`tak terduga ${c.path}`);
     });
@@ -109,7 +109,7 @@ describe('ViewerClient', () => {
     expect(calls.some((c) => c.path === '/docs/open')).toBe(false);
   });
 
-  it('cache screenshot memakai rev dari /docs/open, bukan rev pemanggil', async () => {
+  it('the screenshot cache uses the rev from /docs/open, not the caller\'s rev', async () => {
     let rev = 1;
     const calls = fakeFetch((c) => {
       if (c.path === '/viewer/docs') return docs(['a']);
@@ -121,15 +121,15 @@ describe('ViewerClient', () => {
     });
     const api = await freshApi();
     await api.screenshot('a', 1, 'A');
-    // Pemanggil melihat rev 2, daemon masih rev 1 → buka ulang, rev sama → cache dipakai.
+    // Caller sees rev 2, daemon still rev 1 → reopen, same rev → cache used.
     await api.screenshot('a', 2, 'A');
     expect(calls.filter((c) => c.path === '/screenshot')).toHaveLength(1);
-    // Daemon maju ke rev 3 → screenshot baru.
+    // Daemon moved to rev 3 → new screenshot.
     rev = 3;
     await api.screenshot('a', 3, 'A');
     expect(calls.filter((c) => c.path === '/screenshot')).toHaveLength(2);
   });
-  it('PNG board yang dirender pada rev ≥ seenRev dipakai ulang tanpa /docs/open atau /screenshot baru', async () => {
+  it('a board PNG rendered at rev ≥ seenRev is reused without a new /docs/open or /screenshot', async () => {
     let rev = 3;
     const calls = fakeFetch((c) => {
       if (c.path === '/viewer/docs') return docs(['a']);
@@ -144,19 +144,19 @@ describe('ViewerClient', () => {
     const count = (path: string) => calls.filter((c) => c.path === path).length;
     const opens = count('/docs/open');
     expect(count('/screenshot')).toBe(1);
-    // Board terakhir berubah di rev 1; PNG rev 3 masih benar.
+    // The last board changed at rev 1; the rev 3 PNG is still right.
     expect(await api.screenshot('a', 1, 'A')).toBe(first);
     expect(count('/docs/open')).toBe(opens);
     expect(count('/screenshot')).toBe(1);
-    // Daemon maju, board berubah di rev 4 → render baru.
+    // Daemon advances, the board changed at rev 4 → new render.
     rev = 4;
     await api.screenshot('a', 4, 'A');
     expect(count('/screenshot')).toBe(2);
   });
 });
 
-describe('kolom List view (aplikasi 11)', () => {
-  it('listDocs meneruskan field opsional createdAt/lastClient/check; ringkasan lama tanpa field tetap utuh', async () => {
+describe('List view columns (app 11)', () => {
+  it('listDocs passes the optional createdAt/lastClient/check fields; old summaries without them stay intact', async () => {
     const rich = { slug: 'a', rev: 3, updatedAt: '2026-01-02T00:00:00.000Z', boardCount: 2, firstBoardId: 'Bbbbbbb1', createdAt: '2026-01-01T00:00:00.000Z', lastClient: 'codex-cli', check: { error: 1, warning: 0 } };
     const plain = { slug: 'b', rev: 1, updatedAt: '2026-01-01T00:00:00.000Z', boardCount: 0, firstBoardId: null };
     const calls = fakeFetch(() => ok({ docs: [rich, plain] }));
@@ -169,7 +169,7 @@ describe('kolom List view (aplikasi 11)', () => {
 });
 
 describe('kelola file', () => {
-  it('rute + metode tulis; sukses → cache screenshot slug terkait dibuang dan pendengar dipanggil', async () => {
+  it('routes + write methods; success → the related slug\'s screenshot cache is dropped and listeners are called', async () => {
     let deleted = false;
     const calls = fakeFetch((c) => {
       if (c.path === '/viewer/docs' && c.method === 'GET') return docs(deleted ? [] : ['a']);
@@ -201,7 +201,7 @@ describe('kelola file', () => {
     await api.deleteFile('a', true);
     expect((await api.listArchive()).map((d) => d.slug)).toEqual(['z']);
     expect(changed).toHaveBeenCalledTimes(6);
-    // Hanya rename/archive/delete yang memengaruhi tab; slug rename dari respons daemon.
+    // Only rename/archive/delete affect tabs; the rename slug comes from the daemon response.
     expect(fileEvents.mock.calls.map((c) => c[0])).toEqual([
       { type: 'rename', from: 'a', to: 'b' },
       { type: 'archive', slug: 'a' },
@@ -217,7 +217,7 @@ describe('kelola file', () => {
     ]);
     expect(calls[0]!.body).toEqual({ name: 'My Landing', board: { preset: 'custom', width: 10, height: 20 } });
 
-    // Screenshot a di-cache, lalu dihapus: cache dibuang → permintaan berikut tidak memakai PNG lama.
+    // Screenshot a is cached, then deleted: cache dropped → the next request does not use the old PNG.
     deleted = false;
     await api.screenshot('a', 1, 'A');
     await api.screenshot('a', 1, 'A');
@@ -238,8 +238,8 @@ describe('kelola file', () => {
     expect(calls[0]!.body).toEqual({ name: 'Empty Canvas', board: { preset: 'blank' } });
   });
 
-  it('gagal → ApiError, pendengar tidak dipanggil', async () => {
-    fakeFetch(() => ({ status: 409, body: { ok: false, error: { code: 'CONFLICT', message: 'dokumen b sudah ada', hint: 'pilih nama lain', retryable: false } } }));
+  it('failure → ApiError, listeners not called', async () => {
+    fakeFetch(() => ({ status: 409, body: { ok: false, error: { code: 'CONFLICT', message: 'document b already exists', hint: 'pick another name', retryable: false } } }));
     const api = await freshApi();
     const changed = vi.fn();
     api.onDocsChanged(changed);
@@ -251,7 +251,7 @@ describe('kelola file', () => {
 
 describe('folder (aplikasi 10)', () => {
   const folder = { id: 'fabcdefghij', name: 'Client work', createdAt: '2026-01-01T00:00:00.000Z' };
-  it('metode, path, body; pendengar onDocsChanged dipanggil setelah setiap tulis', async () => {
+  it('method, path, body; the onDocsChanged listener is called after every write', async () => {
     const calls = fakeFetch((c) => {
       if (c.path === '/viewer/folders' && c.method === 'GET') return ok({ folders: [folder], membership: { a: folder.id } });
       if (c.path === '/viewer/folders' && c.method === 'POST') return ok({ folder });
@@ -285,8 +285,8 @@ describe('folder (aplikasi 10)', () => {
     ]);
   });
 
-  it('409 dari createFolder → ApiError CONFLICT, pendengar tidak dipanggil', async () => {
-    fakeFetch(() => ({ status: 409, body: { ok: false, error: { code: 'CONFLICT', message: 'folder "Client work" sudah ada', hint: 'pilih nama lain', retryable: false } } }));
+  it('409 from createFolder → ApiError CONFLICT, listeners not called', async () => {
+    fakeFetch(() => ({ status: 409, body: { ok: false, error: { code: 'CONFLICT', message: 'folder "Client work" already exists', hint: 'pick another name', retryable: false } } }));
     const api = await freshApi();
     const changed = vi.fn();
     api.onDocsChanged(changed);
@@ -298,12 +298,12 @@ describe('folder (aplikasi 10)', () => {
 });
 
 describe('History (aplikasi 3)', () => {
-  it('versi lama + screenshot snapshot di-cache per slug@rev tanpa sesi; gagal tidak di-cache; restore → POST {rev} + pendengar', async () => {
+  it('old version + snapshot screenshot cached per slug@rev without a session; failures not cached; restore → POST {rev} + listeners', async () => {
     let failShot = true;
     const calls = fakeFetch((c) => {
       if (c.path === '/viewer/docs/a/revs/3' && c.method === 'GET') return ok({ doc: { id: 'Dddddddd', rev: 3, pages: [] } });
       if (c.path === '/viewer/docs/a/revs/2' && c.method === 'GET')
-        return { status: 404, body: { ok: false, error: { code: 'NOT_FOUND', message: 'tidak ada snapshot', hint: 'versi ini dibuat sebelum snapshot tersedia' } } };
+        return { status: 404, body: { ok: false, error: { code: 'NOT_FOUND', message: 'no snapshot', hint: 'this version was made before snapshots existed' } } };
       if (c.path === '/viewer/docs/a/revs/3/screenshot') {
         if (failShot) {
           failShot = false;
@@ -319,7 +319,7 @@ describe('History (aplikasi 3)', () => {
     api.onDocsChanged(changed);
     expect((await api.getRevision('a', 3)).rev).toBe(3);
     await api.getRevision('a', 3);
-    await expect(api.getRevision('a', 2)).rejects.toMatchObject({ code: 'NOT_FOUND', hint: 'versi ini dibuat sebelum snapshot tersedia' });
+    await expect(api.getRevision('a', 2)).rejects.toMatchObject({ code: 'NOT_FOUND', hint: 'this version was made before snapshots existed' });
     await expect(api.getRevision('a', 2)).rejects.toMatchObject({ code: 'NOT_FOUND' });
     await expect(api.revScreenshot('a', 3, 'B')).rejects.toMatchObject({ code: 'RENDER_FAILED' });
     expect((await api.revScreenshot('a', 3, 'B')).boardId).toBe('B');
@@ -335,9 +335,9 @@ describe('History (aplikasi 3)', () => {
     expect(calls.at(-1)).toMatchObject({ path: '/viewer/docs/a/restore', body: { rev: 3, baseRev: 7 } });
   });
 
-  it('kelola halaman: path, method, dan body; gagal → ApiError', async () => {
+  it('page management: path, method, and body; failure → ApiError', async () => {
     const calls = fakeFetch((c) => {
-      if (c.path === '/viewer/docs/a/pages/Pg000001' && c.method === 'DELETE') return { status: 409, body: { ok: false, error: { code: 'CONFLICT', message: 'satu-satunya halaman', hint: 'dokumen butuh setidaknya satu halaman' } } };
+      if (c.path === '/viewer/docs/a/pages/Pg000001' && c.method === 'DELETE') return { status: 409, body: { ok: false, error: { code: 'CONFLICT', message: 'the only page', hint: 'a document needs at least one page' } } };
       return ok({ slug: 'a', rev: 2, pageId: 'Pg000002' });
     });
     const api = await freshApi();
@@ -354,10 +354,10 @@ describe('History (aplikasi 3)', () => {
     await expect(api.deletePage('a', 'Pg000001')).rejects.toMatchObject({ code: 'CONFLICT', status: 409 });
   });
 
-  it('applyOps: POST /viewer/docs/:slug/ops tanpa sesi, description opsional, invalidasi slug; gagal → ApiError', async () => {
+  it('applyOps: POST /viewer/docs/:slug/ops without a session, optional description, slug invalidation; failure → ApiError', async () => {
     const result = { slug: 'a', rev: 4, created: [], inverse: [{ op: 'update', id: 'Nnnnnnn1', patch: { gap: 8 } }], refs: {} };
     const calls = fakeFetch((c) => {
-      if (c.body?.ops?.[0]?.op === 'remove') return { status: 404, body: { ok: false, error: { code: 'NOT_FOUND', message: 'ops[0] remove: node Zzzzzzzz tidak ada', hint: 'muat ulang' } } };
+      if (c.body?.ops?.[0]?.op === 'remove') return { status: 404, body: { ok: false, error: { code: 'NOT_FOUND', message: 'ops[0] remove: node Zzzzzzzz does not exist', hint: 'reload' } } };
       return ok(result);
     });
     const api = await freshApi();
@@ -372,10 +372,10 @@ describe('History (aplikasi 3)', () => {
     await expect(api.applyOps('a', [{ op: 'remove', id: 'Zzzzzzzz' }])).rejects.toMatchObject({ code: 'NOT_FOUND', status: 404 });
   });
 
-  it('paste: POST /viewer/docs/:slug/paste tanpa sesi, body apa adanya, invalidasi slug; gagal → ApiError', async () => {
+  it('paste: POST /viewer/docs/:slug/paste without a session, body as is, slug invalidation; failure → ApiError', async () => {
     const result = { slug: 'a', rev: 5, created: [], inverse: [{ op: 'remove', id: 'Pppppppp' }], refs: { paste: 'Pppppppp' }, nodeId: 'Pppppppp', report: { kind: 'svg', paths: 1, kept: [], dropped: [] } };
     const calls = fakeFetch((c) =>
-      c.body?.parentId === 'Zzzzzzzz' ? { status: 404, body: { ok: false, error: { code: 'NOT_FOUND', message: 'paste: node Zzzzzzzz tidak ada', hint: '' } } } : ok(result),
+      c.body?.parentId === 'Zzzzzzzz' ? { status: 404, body: { ok: false, error: { code: 'NOT_FOUND', message: 'paste: node Zzzzzzzz does not exist', hint: '' } } } : ok(result),
     );
     const api = await freshApi();
     const changed = vi.fn();
@@ -386,10 +386,10 @@ describe('History (aplikasi 3)', () => {
     await expect(api.paste('a', { content: '<svg/>', parentId: 'Zzzzzzzz' })).rejects.toMatchObject({ code: 'NOT_FOUND', status: 404 });
   });
 
-  it('importUrl: POST /viewer/docs/:slug/import-url tanpa sesi, body apa adanya, invalidasi slug; gagal → ApiError', async () => {
+  it('importUrl: POST /viewer/docs/:slug/import-url without a session, body as is, slug invalidation; failure → ApiError', async () => {
     const result = { slug: 'a', rev: 6, created: [], inverse: [{ op: 'remove', id: 'Iiiiiiii' }], refs: { import: 'Iiiiiiii', paste: 'Pppppppp' }, nodeId: 'Pppppppp', boardId: 'Iiiiiiii', report: { kind: 'html', layers: 2, scripts: 0, dropped: [] }, page: { url: 'https://example.com/', finalUrl: 'https://example.com/', title: 'Cool Site' } };
     const calls = fakeFetch((c) =>
-      c.body?.url === 'http://127.0.0.1/' ? { status: 400, body: { ok: false, error: { code: 'SCHEMA_INVALID', message: 'alamat non-publik ditolak', hint: '' } } } : ok(result),
+      c.body?.url === 'http://127.0.0.1/' ? { status: 400, body: { ok: false, error: { code: 'SCHEMA_INVALID', message: 'non-public address rejected', hint: '' } } } : ok(result),
     );
     const api = await freshApi();
     const changed = vi.fn();
@@ -400,29 +400,29 @@ describe('History (aplikasi 3)', () => {
     await expect(api.importUrl('a', { url: 'http://127.0.0.1/' })).rejects.toMatchObject({ code: 'SCHEMA_INVALID', status: 400 });
   });
 
-  it('putSelection: PUT /viewer/docs/:slug/selection tanpa sesi, tanpa invalidasi; gagal → ApiError', async () => {
-    const calls = fakeFetch((c) => (c.path === '/viewer/docs/hilang/selection' ? { status: 404, body: { ok: false, error: { code: 'NOT_FOUND', message: 'dokumen hilang tidak ada', hint: '' } } } : ok({ slug: 'a', rev: 2, addresses: c.body.addresses })));
+  it('putSelection: PUT /viewer/docs/:slug/selection without a session, no invalidation; failure → ApiError', async () => {
+    const calls = fakeFetch((c) => (c.path === '/viewer/docs/gone/selection' ? { status: 404, body: { ok: false, error: { code: 'NOT_FOUND', message: 'document gone does not exist', hint: '' } } } : ok({ slug: 'a', rev: 2, addresses: c.body.addresses })));
     const api = await freshApi();
     const changed = vi.fn();
     api.onDocsChanged(changed);
     await expect(api.putSelection('a', ['Nnnnnnn1'])).resolves.toEqual({ slug: 'a', rev: 2, addresses: ['Nnnnnnn1'] });
     expect(calls.at(-1)).toMatchObject({ method: 'PUT', path: '/viewer/docs/a/selection', body: { addresses: ['Nnnnnnn1'] }, session: undefined });
     expect(changed).not.toHaveBeenCalled();
-    await expect(api.putSelection('hilang', [])).rejects.toMatchObject({ code: 'NOT_FOUND', status: 404 });
+    await expect(api.putSelection('gone', [])).rejects.toMatchObject({ code: 'NOT_FOUND', status: 404 });
   });
 
-  it('restore dengan baseRev usang → ApiError CONFLICT 409 dengan hint', async () => {
+  it('restore with a stale baseRev → ApiError CONFLICT 409 with a hint', async () => {
     fakeFetch((c) => {
-      if (c.path === '/viewer/docs/a/restore') return { status: 409, body: { ok: false, error: { code: 'CONFLICT', message: 'dokumen a sudah berubah ke r9', hint: 'ada perubahan yang lebih baru', retryable: false } } };
+      if (c.path === '/viewer/docs/a/restore') return { status: 409, body: { ok: false, error: { code: 'CONFLICT', message: 'document a has changed to r9', hint: 'there is a newer change', retryable: false } } };
       throw new Error(`tak terduga ${c.path}`);
     });
     const api = await freshApi();
-    await expect(api.restore('a', 3, 8)).rejects.toMatchObject({ code: 'CONFLICT', status: 409, hint: 'ada perubahan yang lebih baru' });
+    await expect(api.restore('a', 3, 8)).rejects.toMatchObject({ code: 'CONFLICT', status: 409, hint: 'there is a newer change' });
   });
 });
 
 describe('exportPng (aplikasi 2)', () => {
-  it('PNG → blob + nama dari content-disposition; error AD-11 → ApiError; nama aneh → cadangan', async () => {
+  it('PNG → blob + name from content-disposition; AD-11 error → ApiError; odd name → fallback', async () => {
     const mod = await (async () => {
       vi.resetModules();
       return import('./api.ts');
@@ -431,7 +431,7 @@ describe('exportPng (aplikasi 2)', () => {
     vi.stubGlobal('fetch', async (path: string, init: { body: string }) => {
       seen.push({ path, body: JSON.parse(init.body) });
       if (JSON.parse(init.body).boardId === 'nope') {
-        return new Response(JSON.stringify({ ok: false, error: { code: 'NOT_FOUND', message: 'board nope tidak ada', hint: 'pilih board lain' } }), { status: 404 });
+        return new Response(JSON.stringify({ ok: false, error: { code: 'NOT_FOUND', message: 'board nope does not exist', hint: 'pick another board' } }), { status: 404 });
       }
       return new Response(new Uint8Array([137, 80, 78, 71]), {
         status: 200,
@@ -447,7 +447,7 @@ describe('exportPng (aplikasi 2)', () => {
     expect(mod.exportFileName(null, 'f.png')).toBe('f.png');
   });
 
-  it('nodeId (Copy as PNG) ikut di body; tanpa nodeId body persis seperti lama', async () => {
+  it('nodeId (Copy as PNG) goes in the body; without nodeId the body is exactly as before', async () => {
     const mod = await (async () => {
       vi.resetModules();
       return import('./api.ts');
@@ -464,7 +464,7 @@ describe('exportPng (aplikasi 2)', () => {
 });
 
 describe('exportDownload (spec-viewer-export-download)', () => {
-  it('zip → blob + nama dari filename*= UTF-8; body membawa semua baris; error AD-11 → ApiError', async () => {
+  it('zip → blob + name from filename*= UTF-8; the body carries every row; AD-11 error → ApiError', async () => {
     const mod = await (async () => {
       vi.resetModules();
       return import('./api.ts');
@@ -473,7 +473,7 @@ describe('exportDownload (spec-viewer-export-download)', () => {
     vi.stubGlobal('fetch', async (path: string, init: { body: string }) => {
       seen.push({ path, body: JSON.parse(init.body) });
       if (JSON.parse(init.body).boardId === 'nope') {
-        return new Response(JSON.stringify({ ok: false, error: { code: 'NOT_FOUND', message: 'board nope tidak ada', hint: 'pilih board lain' } }), { status: 404 });
+        return new Response(JSON.stringify({ ok: false, error: { code: 'NOT_FOUND', message: 'board nope does not exist', hint: 'pick another board' } }), { status: 404 });
       }
       return new Response(new Uint8Array([80, 75, 3, 4]), {
         status: 200,
@@ -488,7 +488,7 @@ describe('exportDownload (spec-viewer-export-download)', () => {
     await expect(mod.api.exportDownload('my-landing', { ...body, boardId: 'nope' })).rejects.toMatchObject({ code: 'NOT_FOUND', status: 404 });
   });
 
-  it('header deadline daemon didekode menjadi outOfTime + unfinished; respons biasa default false/[]', async () => {
+  it('the daemon deadline header decodes into outOfTime + unfinished; ordinary responses default to false/[]', async () => {
     const mod = await (async () => {
       vi.resetModules();
       return import('./api.ts');
@@ -529,7 +529,7 @@ describe('exportDownload (spec-viewer-export-download)', () => {
     expect(malformed.unfinished).toEqual([]);
   });
 
-  it('satu berkas → fallback ekstensi format bila header tak bernama; filename* rusak → filename=', async () => {
+  it('one file → format extension fallback when the header has no name; broken filename* → filename=', async () => {
     const mod = await (async () => {
       vi.resetModules();
       return import('./api.ts');
@@ -544,7 +544,7 @@ describe('exportDownload (spec-viewer-export-download)', () => {
 });
 
 describe('layer manual (aplikasi 4)', () => {
-  it('execute: /docs/open lalu POST /execute {code, description} dengan sesi viewer; gagal → ApiError berisi hint', async () => {
+  it('execute: /docs/open then POST /execute {code, description} with the viewer session; failure → ApiError with a hint', async () => {
     let fail = false;
     const calls = fakeFetch((c) => {
       if (c.path === '/viewer/docs') return docs(['a']);
@@ -552,7 +552,7 @@ describe('layer manual (aplikasi 4)', () => {
       if (c.path === '/sessions') return ok({ sessionId: 's1' });
       if (c.path === '/docs/open') return ok({ docId: 'Dddddddd', slug: 'a', rev: 1, created: false });
       if (c.path === '/execute') {
-        if (fail) return { status: 422, body: { ok: false, error: { code: 'RENDER_FAILED', message: 'render gagal', hint: 'periksa font', retryable: false } } };
+        if (fail) return { status: 422, body: { ok: false, error: { code: 'RENDER_FAILED', message: 'render failed', hint: 'check the fonts', retryable: false } } };
         return ok({ docId: 'Dddddddd', rev: 2, created: [{ id: 'Nnnnnnn1', name: 'Rectangle' }], check: { boards: ['Bbbbbbb1'] } });
       }
       throw new Error(`tak terduga ${c.path}`);
@@ -564,17 +564,17 @@ describe('layer manual (aplikasi 4)', () => {
     expect(ex).toMatchObject({ method: 'POST', session: 's1', body: { code: 'add("B", {})', description: 'Insert rectangle into Desktop board' } });
     expect(calls.findIndex((c) => c.path === '/docs/open')).toBeLessThan(calls.indexOf(ex));
     fail = true;
-    await expect(api.execute('a', 'x', 'Insert rectangle into Desktop board')).rejects.toMatchObject({ code: 'RENDER_FAILED', hint: 'periksa font', status: 422 });
+    await expect(api.execute('a', 'x', 'Insert rectangle into Desktop board')).rejects.toMatchObject({ code: 'RENDER_FAILED', hint: 'check the fonts', status: 422 });
   });
 
-  it('uploadAsset: byte mentah + content-type file; 413 → ApiError; iconSearch memakai sesi', async () => {
+  it('uploadAsset: raw bytes + file content-type; 413 → ApiError; iconSearch uses the session', async () => {
     const seen: { path: string; type: string | undefined; body: unknown }[] = [];
     let big = false;
     vi.stubGlobal('fetch', async (path: string, init: { method: string; headers: Record<string, string>; body?: unknown }) => {
       seen.push({ path, type: init.headers['content-type'], body: init.body });
       if (path === '/sessions') return new Response(JSON.stringify({ ok: true, data: { sessionId: 's1' } }));
       if (path === '/icons/search') return new Response(JSON.stringify({ ok: true, data: { query: 'star', results: [{ lib: 'lucide', icon: 'star' }] } }));
-      if (big) return new Response(JSON.stringify({ ok: false, error: { code: 'SCHEMA_INVALID', message: 'gambar melebihi 20 MB', hint: 'perkecil', retryable: false } }), { status: 413 });
+      if (big) return new Response(JSON.stringify({ ok: false, error: { code: 'SCHEMA_INVALID', message: 'image is over 20 MB', hint: 'make it smaller', retryable: false } }), { status: 413 });
       return new Response(JSON.stringify({ ok: true, data: { assetId: 'f'.repeat(64), mime: 'image/png', width: 1200, height: 800 } }));
     });
     const api = await freshApi();
@@ -588,7 +588,7 @@ describe('layer manual (aplikasi 4)', () => {
 });
 
 describe('renderDeps (canvas live)', () => {
-  it('GET /viewer/render-deps dengan font/icon berulang ter-encode; tanpa kunci tanpa query', async () => {
+  it('GET /viewer/render-deps with repeated encoded font/icon; no keys no query', async () => {
     const data = { fonts: [], icons: [], missing: { fonts: [], icons: [] } };
     const calls = fakeFetch(() => ok(data));
     const api = await freshApi();

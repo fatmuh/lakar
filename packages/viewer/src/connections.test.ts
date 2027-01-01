@@ -1,9 +1,9 @@
-// Snippet config MCP per harness (dialog Manual setup di Connections): path Windows dengan backslash dan spasi
-// tetap utuh. Daftar harness mengikuti tabel deteksi daemon (packages/daemon/src/harnesses.ts; kontrak persisnya di
-// tests/harness-catalog-contract.test.ts) — format snippet per format file config harness itu. `groupHarnesses` =
-// urutan daftar "Install in an agent" (spec-agent-install-acp).
-// Bentuk config aplikasi desktop Windows: `command` = salinan Node MCP di app-data (di luar direktori instalasi,
-// agar sesi agen tidak mengunci installer), `args` = server MCP di direktori instalasi.
+// MCP config snippets per harness (Manual setup dialog in Connections): Windows paths with backslashes and spaces
+// stay intact. The harness list follows the daemon detection table (packages/daemon/src/harnesses.ts; the exact contract is in
+// tests/harness-catalog-contract.test.ts) — snippet format per the harness's config file format. `groupHarnesses` =
+// the order of the "Install in an agent" list (spec-agent-install-acp).
+// Windows desktop app config shape: `command` = MCP Node copy in app-data (outside the install directory,
+// so agent sessions do not lock the installer), `args` = MCP server in the install directory.
 import { describe, expect, it } from 'vitest';
 import { HARNESSES, MCP_TOOLS, groupHarnesses, nonDefaultPort, type McpServerConfig } from './harnesses.ts';
 
@@ -20,7 +20,7 @@ describe('snippet harness', () => {
     expect(JSON.parse(snippet(id))).toEqual({ mcpServers: { lakar: { command: mcp.command, args: mcp.args, env: { LAKAR_URL: 'http://127.0.0.1:7467' } } } });
   });
 
-  it('codex: TOML dengan backslash di-escape', () => {
+  it('codex: TOML with escaped backslashes', () => {
     expect(snippet('codex').split('\n')).toEqual([
       '[mcp_servers.lakar]',
       'command = "C:\\\\Users\\\\Budi Santoso\\\\AppData\\\\Local\\\\id.lakar.desktop\\\\mcp\\\\lakar-node.exe"',
@@ -43,7 +43,7 @@ describe('snippet harness', () => {
     });
   });
 
-  it('daftar tool MCP memuat list_documents dan paste', () => {
+  it('the MCP tool list holds list_documents and paste', () => {
     expect(MCP_TOOLS).toContain('list_documents');
     expect(MCP_TOOLS).toContain('paste');
     expect(MCP_TOOLS).toContain('visual_diff');
@@ -56,7 +56,7 @@ describe('snippet harness', () => {
     expect(JSON.parse(snippet('zed'))).toEqual({ context_servers: { lakar: { source: 'custom', ...entry } } });
   });
 
-  it('goose / continue: YAML dengan skalar double-quoted (backslash di-escape)', () => {
+  it('goose / continue: YAML with double-quoted scalars (escaped backslashes)', () => {
     expect(snippet('goose').split('\n').slice(0, 2)).toEqual(['extensions:', '  lakar:']);
     expect(snippet('goose')).toContain('    cmd: "C:\\\\Users\\\\Budi Santoso\\\\AppData');
     expect(snippet('continue').split('\n').slice(0, 5)).toEqual(['name: Lakar', 'version: 0.0.1', 'schema: v1', 'mcpServers:', '  - name: lakar']);
@@ -72,10 +72,10 @@ describe('snippet harness', () => {
   });
 });
 
-describe('groupHarnesses (urutan daftar)', () => {
+describe('groupHarnesses (list order)', () => {
   const r = (id: string, label: string, detected: boolean, installed = false) => ({ id, label, detected, installed });
 
-  it('terinstal → terdeteksi → tidak terdeteksi, alfabetis tak peka huruf; other dipisah', () => {
+  it('installed → detected → not detected, case-insensitive alphabetical; other separate', () => {
     const g = groupHarnesses([
       r('other', 'Other MCP client', false),
       r('zed', 'Zed', true),
@@ -90,16 +90,16 @@ describe('groupHarnesses (urutan daftar)', () => {
     expect(g.other?.id).toBe('other');
   });
 
-  it('installed tanpa detected (tidak mungkin dari daemon) tetap di "Not detected"; daftar kosong aman', () => {
+  it('installed without detected (impossible from the daemon) stays in "Not detected"; an empty list is safe', () => {
     expect(groupHarnesses([r('a', 'A', false, true)]).notDetected).toHaveLength(1);
     expect(groupHarnesses([])).toEqual({ detected: [], notDetected: [], other: undefined });
   });
 });
 
 describe('nonDefaultPort', () => {
-  it('7466 → null; port lain → nomornya; URL rusak → null', () => {
+  it('7466 → null; another port → the number; broken URL → null', () => {
     expect(nonDefaultPort('http://127.0.0.1:7466')).toBeNull();
     expect(nonDefaultPort('http://127.0.0.1:7467')).toBe(7467);
-    expect(nonDefaultPort('bukan url')).toBeNull();
+    expect(nonDefaultPort('not a url')).toBeNull();
   });
 });

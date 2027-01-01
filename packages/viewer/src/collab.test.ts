@@ -55,7 +55,7 @@ describe('follow camera', () => {
   it('followCam shows the whole peer view centred', () => {
     const cam = followCam({ x: 50, y: 25, w: 400, h: 300 }, 800, 600, clamp);
     expect(cam).toEqual({ z: 2, x: -100, y: -50 });
-    // Viewport kita lebih lebar: zoom mengikuti tinggi, pusat tetap.
+    // Our viewport is wider: zoom follows the height, center stays.
     const wide = followCam({ x: 0, y: 0, w: 100, h: 100 }, 400, 200, clamp);
     expect(wide.z).toBe(2);
     expect(viewOf(wide, 400, 200)).toEqual({ x: -50, y: 0, w: 200, h: 100 });
@@ -125,7 +125,7 @@ describe('peer locks', () => {
 });
 
 
-describe('opTargets parentId dan sanitasi presence', () => {
+describe('opTargets parentId and presence sanitization', () => {
   it('marks add/insert/move container targets, including composite slots, but not @refs or page null', () => {
     expect(opTargets([
       { op: 'add', parentId: 'F', node: {}, ref: 'n' },

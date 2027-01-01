@@ -20,7 +20,7 @@ import {
 } from './designValues.js';
 
 describe('designValues', () => {
-  it('parseNumber: angka, px, batas, int; teks tak valid → undefined', () => {
+  it('parseNumber: number, px, limits, int; invalid text → undefined', () => {
     expect(parseNumber('320')).toBe(320);
     expect(parseNumber(' 12px ')).toBe(12);
     expect(parseNumber('-1.5')).toBe(-1.5);
@@ -34,7 +34,7 @@ describe('designValues', () => {
     expect(formatNumber(12)).toBe('12');
   });
 
-  it('persen: 50% / 50 → 0.5, di-clamp', () => {
+  it('percent: 50% / 50 → 0.5, clamped', () => {
     expect(parsePercent('50%')).toBe(0.5);
     expect(parsePercent('50')).toBe(0.5);
     expect(parsePercent('150')).toBe(1);
@@ -43,7 +43,7 @@ describe('designValues', () => {
     expect(formatPercent(0.2)).toBe('20%');
   });
 
-  it('hex: 3/6/8 digit, dengan/tanpa #, huruf besar; alpha split/join', () => {
+  it('hex: 3/6/8 digits, with/without #, uppercase; alpha split/join', () => {
     expect(parseHex('#1a1a1a')).toBe('#1A1A1A');
     expect(parseHex('0f0')).toBe('#00FF00');
     expect(parseHex('11223380')).toBe('#11223380');
@@ -58,7 +58,7 @@ describe('designValues', () => {
     expect(withHex('#000000', '#12345678')).toBe('#12345678');
   });
 
-  it('padding: 1/2/4 nilai; 3 nilai/negatif → undefined; format', () => {
+  it('padding: 1/2/4 values; 3 values/negative → undefined; format', () => {
     expect(parsePadding('8')).toBe(8);
     expect(parsePadding('8 16')).toEqual([8, 16]);
     expect(parsePadding('1, 2, 3, 4')).toEqual([1, 2, 3, 4]);
@@ -68,12 +68,12 @@ describe('designValues', () => {
     expect(formatPadding([8, 16])).toBe('8 16');
     expect(formatPadding(undefined)).toBe('0');
     expect(formatPadding([{ $token: 'space.2' }, 4])).toBe('$space.2 4');
-    // Sisi bertoken bertahan saat sisi lain diedit (format → parse bolak-balik).
+    // Tokenized sides survive editing other sides (format → parse round trip).
     expect(parsePadding('$space.2 8')).toEqual([{ $token: 'space.2' }, 8]);
     expect(parsePadding('$Bad 8')).toBeUndefined();
   });
 
-  it('changeColor/withHex: byte alpha disalin apa adanya; alpha mengganti RGB tetap; prev bukan hex', () => {
+  it('changeColor/withHex: alpha byte copied as is; alpha replaces RGB keeps; non-hex prev', () => {
     expect(withHex('#11223381', '445566')).toBe('#44556681');
     expect(changeColor('#11223381', { hex: 'abc' })).toBe('#AABBCC81');
     expect(changeColor('#112233', { alpha: 0.5 })).toBe('#11223380');
@@ -93,7 +93,7 @@ describe('designValues', () => {
     expect(formatShadow({ type: 'inner', x: 0, y: 1, blur: 0, spread: 2 })).toBe('Inner  0 1 0 2');
   });
 
-  it('isTokenRef dan sameValue', () => {
+  it('isTokenRef and sameValue', () => {
     expect(isTokenRef({ $token: 'a' })).toBe(true);
     expect(isTokenRef(['a'])).toBe(false);
     expect(sameValue([1, { a: 2 }], [1, { a: 2 }])).toBe(true);
@@ -103,7 +103,7 @@ describe('designValues', () => {
   });
 });
 
-describe('evalMath / parseNumber dengan ekspresi (paritas Figma)', () => {
+describe('evalMath / parseNumber with expressions (Figma parity)', () => {
   it('operator, kurung, minus unary, px', () => {
     expect(evalMath('100/2')).toBe(50);
     expect(evalMath('8*3+4')).toBe(28);
@@ -111,13 +111,13 @@ describe('evalMath / parseNumber dengan ekspresi (paritas Figma)', () => {
     expect(evalMath('12px*2')).toBe(24);
     expect(evalMath('2*(3+4)/7')).toBe(2);
   });
-  it('tak valid → undefined (tanpa eval)', () => {
+  it('invalid → undefined (without eval)', () => {
     expect(evalMath('1/0')).toBeUndefined();
     expect(evalMath('2+')).toBeUndefined();
     expect(evalMath('(1+2')).toBeUndefined();
     expect(evalMath('alert(1)')).toBeUndefined();
   });
-  it('parseNumber: ekspresi dibulatkan 2 desimal dan tetap mematuhi batas', () => {
+  it('parseNumber: expressions rounded to 2 decimals and still within limits', () => {
     expect(parseNumber('10/3')).toBe(3.33);
     expect(parseNumber('5-10', { min: 0 })).toBeUndefined();
     expect(parseNumber('10 20')).toBeUndefined();
