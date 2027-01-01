@@ -28,7 +28,7 @@ use tauri_plugin_deep_link::DeepLinkExt;
 /// Default lakard port (same as DEFAULT_LAKARD_PORT in @lakar/schema) so the MCP config stays stable.
 const DEFAULT_PORT: u16 = 7466;
 /// Marker in the daemon's message when the system has no Chrome/Edge (packages/daemon/src/chromium.ts).
-const NO_BROWSER_MARKER: &str = "Chrome atau Edge tidak ditemukan";
+const NO_BROWSER_MARKER: &str = "Chrome or Edge was not found";
 const LOG_LINES: usize = 200;
 const START_TIMEOUT: Duration = Duration::from_secs(40);
 const POOL_TIMEOUT: Duration = Duration::from_secs(25);

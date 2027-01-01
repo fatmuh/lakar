@@ -1,5 +1,5 @@
-# Template unit systemd --user untuk lakard (AD-14, C9). Dipasang oleh tools/lakard/install-service.sh
-# ke ~/.config/systemd/user/lakard.service (@ROOT@ diganti root repo Lakar). Jangan edit salinan terpasang.
+# systemd --user unit template for lakard (AD-14, C9). Installed by tools/lakard/install-service.sh
+# into ~/.config/systemd/user/lakard.service (@ROOT@ is replaced with the Lakar repo root). Do not edit the installed copy.
 [Unit]
 Description=Lakar daemon (lakard) - 127.0.0.1:7466
 After=network.target
@@ -10,7 +10,7 @@ WorkingDirectory=@ROOT@
 ExecStart=/opt/node-26/bin/node @ROOT@/packages/daemon/dist/main.js
 Restart=on-failure
 RestartSec=2
-# Env Lakar HANYA di unit ini (tidak di profil shell / env global).
+# Lakar env ONLY in this unit (not in a shell profile / global env).
 Environment=LAKAR_PORT=7466
 Environment=LAKAR_BROWSERS_PATH=%h/.cache/lakar/ms-playwright
 Environment=PLAYWRIGHT_BROWSERS_PATH=%h/.cache/lakar/ms-playwright

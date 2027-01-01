@@ -52,7 +52,7 @@ try {
     daemon.on('error', (e) => rej(e));
     daemon.on('exit', (code) => rej(new Error(`daemon exited (${code}):\n${output}`)));
     daemon.stdout.on('data', () => {
-      const m = /mendengarkan (http:\/\/127\.0\.0\.1:\d+)/.exec(output);
+      const m = /listening on (http:\/\/127\.0\.0\.1:\d+)/.exec(output);
       if (m) {
         clearTimeout(timer);
         res(m[1]);
@@ -121,7 +121,7 @@ try {
     assert(!r.error && !r.result?.isError, `MCP id ${id}: ${JSON.stringify(r).slice(0, 400)}`);
     return r.result.content.map((c) => c.text ?? '').join('\n');
   };
-  assert(text(2).includes('cocok'), `MCP status: ${text(2).slice(0, 200)}`);
+  assert(text(2).includes('matches'), `MCP status: ${text(2).slice(0, 200)}`);
   assert(text(3).length > 500, 'read_skill core is empty');
   assert(/arrow-right/.test(text(4)), `icon_search: ${text(4).slice(0, 200)}`);
   log('MCP status, read_skill, icon_search OK');
