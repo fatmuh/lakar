@@ -889,7 +889,7 @@ const inComponent = (ctx: BoardContext, n: ChildNode): boolean => isComponent(n)
 type Pad = { t: number; r: number; b: number; l: number };
 const ZERO_PAD: Pad = { t: 0, r: 0, b: 0, l: 0 };
 
-/** Padding frame per sisi (`n` | `[v,h]` | `[t,r,b,l]`); board = 0. */
+/** Frame padding per side (`n` | `[v,h]` | `[t,r,b,l]`); board = 0. */
 export function paddingOf(n: Container): Pad {
   if (n.type === 'board' || n.padding === undefined) return ZERO_PAD;
   const p = n.padding as number | readonly number[];
@@ -2096,7 +2096,7 @@ export function lc03(ctx: BoardContext, skip: ReadonlySet<string> = new Set()): 
 // LC-06 · paragraph below the minimum (warning)
 // ---------------------------------------------------------------------------
 
-/** Paragraf = ≥ 2 baris terukur, ≥ 6 kata, bobot < 600. */
+/** Paragraph = ≥ 2 measured lines, ≥ 6 words, weight < 600. */
 export const PARAGRAPH_MIN_WORDS = 6;
 const PARAGRAPH_MAX_WEIGHT = 600;
 
@@ -2653,7 +2653,7 @@ export function lc16(ctx: BoardContext): Finding[] {
         'LC-16',
         levelOf('LC-16'),
         n,
-        clip120(`path ${num(w)}×${num(h)} ${quote(n.name)} digambar manual`),
+        clip120(`path ${num(w)}×${num(h)} ${quote(n.name)} drawn by hand`),
         'use an icon node (icon_search); intentional shape: name "Shape / …", chart part: "Chart / …"',
       ),
     );
@@ -2859,7 +2859,7 @@ function effectFieldIssue(ctx: BoardContext): Finding[] {
       'LC-21',
       levelOf('LC-21'),
       ctx.board,
-      clip120(`bidang efek: ${fields.size} bidang terpisah (${names})`),
+      clip120(`effect areas: ${fields.size} separate areas (${names})`),
       'at most 1 expressive effect area per board (mesh, decorative blur, wide multicolor gradient); the rest solid',
     ),
   ];

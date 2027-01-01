@@ -1874,7 +1874,7 @@ describe('LC-16 ikon digambar manual (error bukan gerbang)', () => {
     const lc16 = only(f, 'LC-16');
     expect(lc16).toHaveLength(1);
     expect(lc16[0]).toMatchObject({ level: 'error', nodeName: 'Centang' });
-    expect(lc16[0]!.detail).toBe('path 24×24 "Centang" digambar manual');
+    expect(lc16[0]!.detail).toBe('path 24×24 "Centang" drawn by hand');
     const s = summarizeFindings(f);
     expect(s.error).toBe(1);
     expect(s.gate).toBe(0);
@@ -1887,10 +1887,10 @@ describe('LC-16 ikon digambar manual (error bukan gerbang)', () => {
       return only(runAll(clean([p])), 'LC-16').map((f) => f.detail);
     };
     // Fallback 1: width/height angka (menang atas viewBox).
-    expect(unmeasured({ width: 20, height: 20, viewBox: [0, 0, 100, 100] })).toEqual(['path 20×20 "Tanpa ukur" digambar manual']);
+    expect(unmeasured({ width: 20, height: 20, viewBox: [0, 0, 100, 100] })).toEqual(['path 20×20 "Tanpa ukur" drawn by hand']);
     expect(unmeasured({ width: 48, height: 48, viewBox: [0, 0, 24, 24] })).toEqual([]);
     // Fallback 2: viewBox bila width/height bukan angka.
-    expect(unmeasured({ width: 'hug', viewBox: [0, 0, 24, 24] })).toEqual(['path 24×24 "Tanpa ukur" digambar manual']);
+    expect(unmeasured({ width: 'hug', viewBox: [0, 0, 24, 24] })).toEqual(['path 24×24 "Tanpa ukur" drawn by hand']);
     expect(unmeasured({ viewBox: [0, 0, 64, 64] })).toEqual([]);
   });
   it('negatif: path tersembunyi (opacity 0, atau di luar clip/board sama sekali)', () => {
@@ -2004,12 +2004,12 @@ describe('LC-21 struktural', () => {
   it('bidang efek: dua bidang terpisah (mesh + blob blur) → 1 warning di board', () => {
     const mesh = { fills: [{ type: 'mesh', columns: 2, rows: 2, colors: ['#FF0000', '#00FF00', '#0000FF', '#FFFF00'] }] };
     const kids = [rect('Hero mesh', [0, 0, 390, 300], mesh), rect('Blob', [100, 500, 200, 200], { ...paint('#7C3AED'), blur: 60 })];
-    const f = lc21(runAll(clean(kids)), 'bidang efek:');
+    const f = lc21(runAll(clean(kids)), 'effect areas:');
     expect(f).toHaveLength(1);
-    expect(f[0]).toMatchObject({ nodeName: 'Home', detail: 'bidang efek: 2 bidang terpisah ("Hero mesh", "Blob")' });
+    expect(f[0]).toMatchObject({ nodeName: 'Home', detail: 'effect areas: 2 separate areas ("Hero mesh", "Blob")' });
     // Label bidang = node efek terluas: blob kecil yang beririsan dengan mesh tidak menggantikan nama mesh.
     const withSmall = [rect('Titik blur', [0, 0, 60, 60], { ...paint('#22C55E'), blur: 30 }), ...kids];
-    expect(lc21(runAll(clean(withSmall)), 'bidang efek:')[0]!.detail).toBe('bidang efek: 2 bidang terpisah ("Hero mesh", "Blob")');
+    expect(lc21(runAll(clean(withSmall)), 'effect areas:')[0]!.detail).toBe('effect areas: 2 separate areas ("Hero mesh", "Blob")');
   });
   it('bidang efek: gradien multi-hue luas = efek; satu bidang bertumpuk/bersarang, gradien satu hue/scrim, ring kecil → tidak', () => {
     const conic = { fills: [{ type: 'conic', stops: [{ offset: 0, color: '#FF0000' }, { offset: 1, color: '#0000FF' }] }] };
@@ -2019,15 +2019,15 @@ describe('LC-21 struktural', () => {
     // Bidang efek bersarang + blob yang beririsan = satu bidang; gradien satu hue dan scrim di tempat lain bukan efek.
     const field = frame('Crop / Efek', [0, 0, 390, 300], [rect('Mesh', [0, 0, 390, 300], mesh), rect('Blob', [200, 100, 150, 150], { ...paint('#F97316'), blur: 40, position: 'absolute' })], { clip: true, layout: 'none' });
     const kids = [field, rect('Kartu biru', [0, 320, 390, 300], oneHue), rect('Scrim', [0, 640, 390, 200], scrim), rect('Ring', [10, 700, 40, 40], conic)];
-    expect(lc21(runAll(clean(kids)), 'bidang efek:')).toEqual([]);
+    expect(lc21(runAll(clean(kids)), 'effect areas:')).toEqual([]);
     // Dua blob blur tak beririsan di sudut berlawanan satu `Crop /` atau satu frame clip = satu bidang.
     const blob = (name: string, r: R) => rect(name, r, { ...paint('#F97316'), blur: 40, position: 'absolute' });
     for (const wrap of [{ name: 'Crop / Efek', extra: { clip: true } }, { name: 'Hero', extra: { clip: true } }]) {
       const box = frame(wrap.name, [0, 0, 390, 400], [blob('Blob kiri atas', [0, 0, 100, 100]), blob('Blob kanan bawah', [290, 300, 100, 100])], { layout: 'none', ...wrap.extra });
-      expect(lc21(runAll(clean([box])), 'bidang efek:'), wrap.name).toEqual([]);
+      expect(lc21(runAll(clean([box])), 'effect areas:'), wrap.name).toEqual([]);
     }
     // Conic multi-hue luas (≥ 20% layar) di luar bidang pertama → bidang kedua.
-    expect(lc21(runAll(clean([field, rect('Latar conic', [0, 400, 390, 300], conic)])), 'bidang efek:')).toHaveLength(1);
+    expect(lc21(runAll(clean([field, rect('Latar conic', [0, 400, 390, 300], conic)])), 'effect areas:')).toHaveLength(1);
   });
 });
 

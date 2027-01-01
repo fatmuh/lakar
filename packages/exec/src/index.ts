@@ -185,7 +185,7 @@ function snippetLocation(dumped: unknown, code: string): { line: number; column?
 
 function withLocation(msg: string, loc: ReturnType<typeof snippetLocation>): string {
   if (!loc) return msg;
-  return `baris ${loc.line}${loc.column !== undefined ? `:${loc.column}` : ''}: ${msg}${loc.text ? `\n> ${loc.text}` : ''}`;
+  return `line ${loc.line}${loc.column !== undefined ? `:${loc.column}` : ''}: ${msg}${loc.text ? `\n> ${loc.text}` : ''}`;
 }
 
 const ROLLBACK = 'all changes of this snippet were undone (full rollback)';

@@ -622,7 +622,7 @@ describe('@lakar/exec', () => {
     it('throw tak tertangkap → EXEC_ERROR + baris:kolom + kutipan', async () => {
       const e = errRun(await runSnippet(`const a = 1;\nconst b = undefined;\n  b.x`, txFor()));
       expect(e.code).toBe('EXEC_ERROR');
-      expect(e.message).toMatch(/^baris 3:\d+: TypeError: cannot read property 'x' of undefined\n> b\.x$/);
+      expect(e.message).toMatch(/^line 3:\d+: TypeError: cannot read property 'x' of undefined\n> b\.x$/);
       expect(e.hint).toMatch(/periksa ID/);
       const e2 = errRun(await runSnippet(`${tracer}; throw new Error('x')`, txFor()));
       expect(e2.message).toContain('Error: x');
@@ -631,21 +631,21 @@ describe('@lakar/exec', () => {
     it('error host tak tertangkap → kode aslinya + lokasi pemanggil (termasuk lewat find)', async () => {
       const e = errRun(await runSnippet(`const b=${BOARD()};\nadd(b,{type:'text',name:'T',content:'a',size:12,x:10})`, txFor()));
       expect(e.code).toBe('SCHEMA_INVALID');
-      expect(e.message).toMatch(/^baris 2:\d+: /);
+      expect(e.message).toMatch(/^line 2:\d+: /);
       expect(e.message).toContain("> add(b,{type:'text'");
       expect(e.hint).toMatch(/x\/y hanya untuk board\/node absolute/);
       const e2 = errRun(await runSnippet(`\n\nfind({within:'ZZZZZZZZ', name:/x/})`, txFor()));
       expect(e2.code).toBe('NOT_FOUND');
-      expect(e2.message).toMatch(/^baris 3:/);
+      expect(e2.message).toMatch(/^line 3:/);
     });
 
     it('ReferenceError → hint daftar global; SyntaxError (TS/JSX) → hint JavaScript biasa', async () => {
       const r = errRun(await runSnippet('import x from "y"', txFor()));
       expect(r.code).toBe('EXEC_ERROR');
-      expect(r.message).toMatch(/^baris 1/);
+      expect(r.message).toMatch(/^line 1/);
       expect(r.hint).toMatch(/JavaScript biasa/);
       const ts = errRun(await runSnippet('const a = 1;\nconst b: number = 2', txFor()));
-      expect(ts.message).toMatch(/^baris 2:\d+: SyntaxError/);
+      expect(ts.message).toMatch(/^line 2:\d+: SyntaxError/);
       const ref = errRun(await runSnippet('fetch("x")', txFor()));
       expect(ref.hint).toContain('add, update, replace, move, duplicate, remove, setComponent, resetOverride, detach, arrange, setTokens, setTokenModes, setFlows, setInteractions, getInteractions, listFlows, renameToken, getKeyframes, setKeyframes, renameKeyframe, getFonts, setFonts, importCssVariables, importDtcgTokens, get, find, children, getTokens, analyze, diff, place, iconSearch, photo, keep, console.log');
     });
@@ -743,7 +743,7 @@ describe('@lakar/exec', () => {
     it('nama tak dikenal → ICON_UNKNOWN + baris L:K + saran; salah pustaka → hint lib', async () => {
       const e = errRun(await runSnippet(`${B}\n\nadd(b, {type:'icon', lib:'lucide', icon:'hoem', size:24});`, txFor()));
       expect(e.code).toBe('ICON_UNKNOWN');
-      expect(e.message).toMatch(/^baris 3:/);
+      expect(e.message).toMatch(/^line 3:/);
       expect(e.message).toMatch(/saran: house, search, dumbbell/);
       expect(e.hint).toMatch(/iconSearch/);
       const e2 = errRun(await runSnippet(`${B}\nadd(b, {type:'icon', lib:'lucide', icon:'github', size:24});`, txFor()));
