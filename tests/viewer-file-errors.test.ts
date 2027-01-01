@@ -19,16 +19,17 @@ afterAll(async () => {
   await rm(root, { recursive: true, force: true });
 });
 
-describe('fileErrorText dengan error daemon sungguhan', () => {
-  it('rename/unarchive/delete/move gagal → teks Inggris yang menyebut file, tanpa pesan daemon', async () => {
+describe('fileErrorText with real daemon errors', () => {
+  it('failed rename/unarchive/delete/move → English text that names the file, without the daemon message', async () => {
     const { app } = buildServer({ config: { ...baseConfig, port: 0, dataDir: await mkdtemp(join(root, 'data-')) }, render: fakeRender });
     const post = (url: string, payload?: object) => app.inject({ method: 'POST', url, ...(payload ? { payload } : {}) });
     const fail = async (op: FileOp, slug: string, r: Awaited<ReturnType<typeof post>>) => {
       expect(r.statusCode, r.body).toBeGreaterThanOrEqual(400);
       const err = r.json().error as { code: string; message: string; retryable: boolean };
-      expect(err.message).toMatch(indonesian); // daemon tetap berbahasa Indonesia untuk agen
+      expect(err.message).not.toMatch(indonesian); // daemon messages are English too
       const text = fileErrorText(Object.assign(new Error(err.message), err), op, slug, () => 'fallback');
       expect(text).not.toMatch(indonesian);
+      expect(text).not.toContain(err.message);
       return text;
     };
     for (const name of ['Alpha', 'Beta', 'Gamma']) expect((await post('/viewer/docs', { name, board: { preset: 'desktop' } })).statusCode).toBe(200);

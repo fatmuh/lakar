@@ -1,5 +1,5 @@
-// Pipeline check daemon (AD-8) dengan RenderPort tiruan: temuan LC-32 dari `resolveDocument` sampai ke hasil `runCheck`
-// (laporan ekspansi dibawa objek hasil yang sama, AD-10/AD-12).
+// Daemon check pipeline (AD-8) with a fake RenderPort: LC-32 findings from `resolveDocument` reach the `runCheck` result
+// (the expansion report travels in the same result object, AD-10/AD-12).
 import { describe, expect, it } from 'vitest';
 import type { BoardMeasure, RenderPort } from '@lakar/ports';
 import { LakarDocument, SCHEMA_VERSION, resolveDocument, type ResolvedBoardNode, type ResolvedDocument } from '@lakar/schema';
@@ -30,7 +30,7 @@ const stored = LakarDocument.parse({
               name: 'Kartu',
               layout: 'column',
               component: { props: [], slots: [] },
-              children: [{ type: 'text', id: 'Txt00001', name: 'Teks', content: 'Halo', size: 14, color: '#101828' }],
+              children: [{ type: 'text', id: 'Txt00001', name: 'Text', content: 'Hello', size: 14, color: '#101828' }],
             },
             { type: 'instance', id: 'Ins00001', name: 'Kartu / A', componentId: 'Mst00001', overrides: { Gone0001: { content: 'x' } } },
           ],
@@ -53,7 +53,7 @@ const measure: BoardMeasure = {
 };
 
 describe('runCheck', () => {
-  it('override yatim muncul sebagai LC-32 warning di hasil check daemon; gerbang 0', async () => {
+  it('an orphan override shows as an LC-32 warning in the daemon check result; gate 0', async () => {
     const seen: string[] = [];
     const render = {
       measure: async (doc: ResolvedDocument, boardId: string) => {

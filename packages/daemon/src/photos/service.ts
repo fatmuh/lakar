@@ -1,13 +1,13 @@
-// Layanan foto stok daemon: pencarian (Unsplash dengan key → Wikimedia Commons → cadangan Openverse) dengan tangga kata
-// kunci, cache hasil cari (memori + disk `<dataDir>/cache/photo-search/`), impor on-demand, dan `resolve` sinkron untuk
-// fungsi snippet `photo(ref)` (AD-7: snippet sinkron; jaringan terjadi di daemon sebelum snippet).
-// - Wikimedia/Openverse (dan ref Pexels lama): byte diunduh ke store aset beralamat hash + metadata sidecar.
-// - Unsplash: **aset jarak jauh** (hotlink resmi). Meta menyimpan URL dari API, tanpa byte di `assets/`; rute
-//   `/assets/<id>` menyajikannya lewat cache render `<dataDir>/cache/remote-images/` (Cache-Control, ≤ 30 hari,
-//   ≤ 256 MB, boleh dihapus kapan saja); cache dingin + jaringan gagal → placeholder PNG berwarna foto.
-//   `download_location` dipanggil sekali per (ref, docId).
-// Key hanya dibaca dari file (mode 600, milik uid daemon), dibaca ulang bila berubah, dan tidak pernah masuk pesan
-// error, status, metadata, cache, indeks, atau log.
+// Daemon stock photo service: search (Unsplash with a key → Wikimedia Commons → Openverse fallback) with a keyword
+// ladder, search result cache (memory + disk `<dataDir>/cache/photo-search/`), on-demand import, and a synchronous `resolve` for
+// the snippet function `photo(ref)` (AD-7: snippets are synchronous; network happens in the daemon before the snippet).
+// - Wikimedia/Openverse (and old Pexels refs): bytes downloaded to the hash-addressed asset store + sidecar metadata.
+// - Unsplash: **remote assets** (official hotlink). Meta keeps the URL from the API, no bytes in `assets/`; the
+//   `/assets/<id>` route serves them through the render cache `<dataDir>/cache/remote-images/` (Cache-Control, ≤ 30 days,
+//   ≤ 256 MB, may be deleted at any time); cold cache + network failure → placeholder PNG in the photo's color.
+//   `download_location` is called once per (ref, docId).
+// Keys are only read from files (mode 600, owned by the daemon uid), re-read when changed, and never go into error
+// messages, status, metadata, caches, indexes, or logs.
 import { createHash } from 'node:crypto';
 import { readFileSync, statSync } from 'node:fs';
 import { mkdir, readFile, readdir, rm, stat, utimes } from 'node:fs/promises';
@@ -34,34 +34,34 @@ import {
 export const THUMB_MAX_BYTES = 512 * 1024;
 export const THUMB_TIMEOUT_MS = 5000;
 export const IMAGE_TIMEOUT_MS = 20_000;
-/** Ambil gambar jarak jauh untuk render (cache dingin): batas waktu agar render tidak menggantung. */
+/** Fetch a remote image for render (cold cache): time limit so render does not hang. */
 export const REMOTE_TIMEOUT_MS = 10_000;
-/** Impor per execute: maks ref baru, paralel, dan batas waktu total. */
+/** Import per execute: max new refs, parallelism, and total time limit. */
 export const IMPORT_MAX_REFS = 6;
 export const IMPORT_PARALLEL = 3;
 export const IMPORT_TOTAL_MS = 30_000;
 export const SEARCH_CACHE_MAX = 200;
 export const SEARCH_CACHE_TTL_MS = 24 * 60 * 60 * 1000;
-/** Cache cari di disk (bertahan saat restart): maks entri. */
+/** Disk search cache (survives restart): max entries. */
 export const SEARCH_DISK_MAX = 500;
 export const SEARCH_LIMIT_DEFAULT = 6;
 export const SEARCH_LIMIT_MAX = 12;
-/** Maks anak tangga kata kunci per penyedia. */
+/** Max keyword ladder steps per provider. */
 export const LADDER_MAX = 3;
-/** Maks thumbnail pratinjau per pencarian. */
+/** Max preview thumbnails per search. */
 export const THUMBNAILS_MAX = 6;
-/** Batas total byte cache thumbnail di memori. */
+/** Total byte limit of the in-memory thumbnail cache. */
 const THUMB_CACHE_BYTES = 24 * 1024 * 1024;
-/** Cache render gambar jarak jauh: umur maks dan total byte (LRU menurut waktu akses). */
+/** Remote image render cache: max age and total bytes (LRU by access time). */
 export const REMOTE_CACHE_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000;
 export const REMOTE_CACHE_DEFAULT_AGE_MS = 24 * 60 * 60 * 1000;
 export const REMOTE_CACHE_MAX_BYTES = 256 * 1024 * 1024;
-/** Unsplash `X-Ratelimit-Remaining` = 0 → Unsplash dilewati selama ini (batas Unsplash per jam). */
+/** Unsplash `X-Ratelimit-Remaining` = 0 → Unsplash is skipped for this long (its limit is per hour). */
 export const UNSPLASH_COOLDOWN_MS = 60 * 60 * 1000;
 export const DEFAULT_UNSPLASH_APP_NAME = 'lakar';
 
 export type KeyFileState = 'present' | 'absent' | 'insecure' | 'invalid';
-/** Alasan penyedia sebelumnya dilewati (key/Unsplash → provider `wikimedia`; Wikimedia → provider `openverse`). */
+/** Why the earlier provider was skipped (key/Unsplash → provider `wikimedia`; Wikimedia → provider `openverse`). */
 export type FallbackReason =
   | 'no-key'
   | 'key-insecure'
@@ -85,7 +85,7 @@ export type FallbackReason =
   | 'wikimedia-error'
   | 'wikimedia-empty';
 
-/** Kandidat untuk klien (tanpa URL unduhan/thumbnail penyedia). */
+/** Candidate for the client (without provider download/thumbnail URLs). */
 export type PhotoResult = {
   ref: string;
   width: number;
@@ -98,14 +98,14 @@ export type PhotoResult = {
   credit: string;
 };
 export type Thumbnail = { ref: string; mimeType: string; data: string };
-/** Satu anak tangga yang dicoba: penyedia + kueri (+ orientation). */
+/** One ladder step tried: provider + query (+ orientation). */
 export type Tried = { provider: ProviderName; query: string; orientation?: Orientation };
 export type SearchResponse = {
   provider: ProviderName;
   fallbackReason?: FallbackReason;
-  /** Kueri yang menghasilkan kandidat (bisa lebih sederhana dari permintaan). */
+  /** Query that produced the candidates (may be simpler than the request). */
   query: string;
-  /** Anak tangga yang dicoba, berurutan (yang terakhir = yang dipakai). */
+  /** Ladder steps tried, in order (the last = the one used). */
   tried: Tried[];
   results: PhotoResult[];
   thumbnails: Thumbnail[];
@@ -114,23 +114,23 @@ export type PhotoStatus = { provider: ProviderName; keyFile: KeyFileState; impor
 
 export type PhotoServiceOptions = {
   dataDir: string;
-  /** Path file key Pexels lama (config `pexels_key_file`): hanya untuk lookup ref `pexels:` lama, bukan pencarian. */
+  /** Path of the legacy Pexels key file (config `pexels_key_file`): only for old `pexels:` ref lookups, not search. */
   keyFile: string;
-  /** Path file key Unsplash (config `unsplash_key_file`); tidak ada → rantai Wikimedia → Openverse. */
+  /** Path of the Unsplash key file (config `unsplash_key_file`); absent → Wikimedia → Openverse chain. */
   unsplashKeyFile?: string;
-  /** `utm_source` atribusi Unsplash (config `unsplash_app_name`, default `lakar`). */
+  /** `utm_source` of the Unsplash attribution (config `unsplash_app_name`, default `lakar`). */
   unsplashAppName?: string;
-  /** Hanya untuk tes: klien jaringan (allowlist/lookup/transport diinjeksi). */
+  /** Tests only: network client (allowlist/lookup/transport injected). */
   net?: SafeNet;
-  /** Hanya untuk tes: uid pemilik yang diharapkan (default uid proses). */
+  /** Tests only: expected owner uid (default the process uid). */
   uid?: number;
-  /** Hanya untuk tes: jam. */
+  /** Tests only: clock. */
   now?: () => number;
 };
 
 type CacheEntry<T> = { at: number; value: T };
 
-/** LRU sederhana berbasis urutan sisip Map, dengan TTL. */
+/** Simple LRU based on Map insertion order, with TTL. */
 class Lru<T> {
   readonly #max: number;
   readonly #ttl: number;
@@ -163,29 +163,29 @@ type IndexFile = { version: 1; refs: Record<string, string> };
 type DiskSearchEntry = { v: 1; key: string; at: number; results: PhotoCandidate[] };
 type RemoteCacheMeta = { v: 1; url: string; type: string; bytes: number; expires: number };
 
-const RETRY_HINT = 'coba lagi sebentar lagi';
+const RETRY_HINT = 'try again in a moment';
 const sha256 = (s: string) => createHash('sha256').update(s).digest('hex');
 
-/** NetError → LakarError (pesan sudah tersanitasi). */
+/** NetError → LakarError (message already sanitized). */
 function netToLakar(e: unknown, what: string, provider?: ProviderName): LakarError {
   if (e instanceof LakarError) return e;
   if (e instanceof NetError) {
     if (e.kind === 'blocked') {
-      return new LakarError('EXEC_ERROR', `${what} ditolak: ${e.message}`, { hint: 'sumber ini ditolak kebijakan jaringan daemon; pilih kandidat lain dari photo_search', retryable: false });
+      return new LakarError('EXEC_ERROR', `${what} rejected: ${e.message}`, { hint: 'this source is rejected by the daemon network policy; pick another candidate from photo_search', retryable: false });
     }
-    if (e.kind === 'too-large') return new LakarError('EXEC_ERROR', `${what}: ${e.message}`, { hint: 'pilih kandidat lain dari photo_search', retryable: false });
+    if (e.kind === 'too-large') return new LakarError('EXEC_ERROR', `${what}: ${e.message}`, { hint: 'pick another candidate from photo_search', retryable: false });
     if (e.status === 429) {
       const hint =
         provider === 'openverse'
-          ? 'batas permintaan anonim Openverse tercapai; tunggu sekitar 1 menit lalu ulangi, dan pakai ulang ref dari hasil photo_search sebelumnya (tersimpan 24 jam)'
+          ? 'Openverse anonymous request limit reached; wait about 1 minute and repeat, and reuse refs from earlier photo_search results (kept 24 hours)'
           : provider === 'wikimedia'
-            ? 'batas permintaan Wikimedia Commons tercapai; tunggu sebentar lalu ulangi, dan pakai ulang ref dari hasil photo_search sebelumnya (tersimpan 24 jam)'
-            : `batas permintaan penyedia tercapai; ${RETRY_HINT}`;
+            ? 'Wikimedia Commons request limit reached; wait a moment and repeat, and reuse refs from earlier photo_search results (kept 24 hours)'
+            : `provider request limit reached; ${RETRY_HINT}`;
       return new LakarError('EXEC_ERROR', `${what}: ${e.message}`, { hint, retryable: true });
     }
-    return new LakarError('EXEC_ERROR', `${what}: ${e.message}`, { hint: e.retryable ? RETRY_HINT : 'pilih kandidat lain dari photo_search', retryable: e.retryable });
+    return new LakarError('EXEC_ERROR', `${what}: ${e.message}`, { hint: e.retryable ? RETRY_HINT : 'pick another candidate from photo_search', retryable: e.retryable });
   }
-  return new LakarError('EXEC_ERROR', `${what}: kesalahan tak terduga`, { hint: RETRY_HINT, retryable: true });
+  return new LakarError('EXEC_ERROR', `${what}: unexpected error`, { hint: RETRY_HINT, retryable: true });
 }
 
 function wikimediaReason(e: unknown): FallbackReason {
@@ -220,7 +220,7 @@ const toResult = (c: PhotoCandidate): PhotoResult => ({
   credit: c.credit,
 });
 
-/** Jalankan `fn` atas `items` dengan paralelisme `n`; semua dijalankan sampai selesai (allSettled). */
+/** Run `fn` over `items` with parallelism `n`; all run to completion (allSettled). */
 async function pool<T, R>(items: readonly T[], n: number, fn: (x: T) => Promise<R>): Promise<PromiseSettledResult<R>[]> {
   const out: PromiseSettledResult<R>[] = new Array(items.length);
   let next = 0;
@@ -239,18 +239,18 @@ async function pool<T, R>(items: readonly T[], n: number, fn: (x: T) => Promise<
 }
 
 // ---------------------------------------------------------------------------
-// Tangga kata kunci
+// Keyword ladder
 // ---------------------------------------------------------------------------
 
-/** Kata pengisi yang dibuang sebelum menyederhanakan kueri. */
+/** Filler words dropped before simplifying the query. */
 const STOP = new Set(['a', 'an', 'the', 'of', 'with', 'and', 'in', 'on', 'at', 'for', 'to', 'by', 'from', 'photo', 'photos', 'image', 'picture', 'stock', 'unsplash', 'yang', 'dan', 'di', 'foto']);
-/** Kata orang: kategori anak tangga terakhir = `portrait`. */
+/** People words: category of the last ladder step = `portrait`. */
 const PERSON =
   /^(portrait|portraits|person|people|man|men|woman|women|girl|boy|guy|lady|owner|chef|cook|farmer|doctor|nurse|teacher|student|worker|barista|baker|waiter|waitress|mechanic|driver|founder|ceo|manager|customer|staff|team|employee|entrepreneur|seller|vendor|artist|designer|developer|engineer|athlete|runner|coach|mother|father|family|couple|child|kid|senior|elderly|smiling|headshot|face|orang|pria|wanita|pemilik|koki|petani|guru|dokter)$/;
 
 /**
- * Anak tangga (maks 3, berbeda): (1) kueri apa adanya; (2) dua kata isi pertama bila ≥ 3 kata isi; (3) kata kategori
- * (kata orang → `portrait`, selain itu kata isi terakhir) tanpa orientation.
+ * Ladder steps (max 3, distinct): (1) the query as is; (2) the first two content words if ≥ 3 content words; (3) a category word
+ * (people word → `portrait`, otherwise the last content word) without orientation.
  */
 export function queryLadder(query: string, orientation?: Orientation): { query: string; orientation?: Orientation }[] {
   const q = query.trim().replace(/\s+/g, ' ');
@@ -273,7 +273,7 @@ export function queryLadder(query: string, orientation?: Orientation): { query: 
     .slice(0, LADDER_MAX);
 }
 
-/** `Cache-Control` → umur cache (ms, ≤ 30 hari); `no-store` → 0. */
+/** `Cache-Control` → cache age (ms, ≤ 30 days); `no-store` → 0. */
 export function cacheAge(cc: string | undefined): number {
   if (cc && /(?:^|,)\s*no-store\b/i.test(cc)) return 0;
   const m = cc ? /(?:^|,)\s*(?:s-)?max-age=(\d+)/i.exec(cc) : null;
@@ -281,7 +281,7 @@ export function cacheAge(cc: string | undefined): number {
   return Math.min(ms, REMOTE_CACHE_MAX_AGE_MS);
 }
 
-/** `#RRGGBB` → RGB (default abu netral). */
+/** `#RRGGBB` → RGB (default neutral gray). */
 function rgbOf(hex: string | undefined): [number, number, number] {
   const m = hex ? /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(hex) : null;
   return m ? [parseInt(m[1]!, 16), parseInt(m[2]!, 16), parseInt(m[3]!, 16)] : [0xd0, 0xd5, 0xdd];
@@ -301,22 +301,22 @@ export class PhotoService implements PhotoLibraryPort {
   readonly #candidates: Lru<PhotoCandidate>;
   readonly #thumbs = new Map<string, { mimeType: string; data: string; bytes: number }>();
   #thumbBytes = 0;
-  /** ref → info foto terimpor (dari indeks + meta). */
+  /** ref → info of the imported photo (from index + meta). */
   readonly #imported = new Map<string, PhotoInfo>();
-  /** assetId → meta aset jarak jauh (Unsplash). */
+  /** assetId → remote asset (Unsplash) meta. */
   readonly #remote = new Map<string, AssetMeta>();
-  /** `ref|docId` yang sudah memicu `download_location`. */
+  /** `ref|docId` that already triggered `download_location`. */
   readonly #tracked = new Set<string>();
   readonly #inflight = new Map<string, Promise<void>>();
   readonly #remoteInflight = new Map<string, Promise<{ type: string; body: Buffer; maxAge: number } | undefined>>();
-  /** assetId → saat terakhir disajikan sebagai placeholder (dihapus begitu foto asli tersaji). */
+  /** assetId → last time served as a placeholder (removed once the real photo is served). */
   readonly #placeholders = new Map<string, number>();
   #indexWrite: Promise<void> = Promise.resolve();
   #metaWrite: Promise<void> = Promise.resolve();
   readonly #keys = new Map<string, { sig: string; state: KeyFileState; key?: string }>();
   #pexels: { key: string; provider: PexelsProvider } | undefined;
   #unsplash: { key: string; provider: UnsplashProvider } | undefined;
-  /** Unsplash dilewati sampai saat ini (X-Ratelimit-Remaining = 0). */
+  /** Unsplash is skipped until this time (X-Ratelimit-Remaining = 0). */
   #unsplashBlockedUntil = 0;
 
   constructor(opts: PhotoServiceOptions) {
@@ -361,12 +361,12 @@ export class PhotoService implements PhotoLibraryPort {
           for (const d of meta.downloads ?? []) this.#tracked.add(`${ref}|${d.docId}`);
         }
       } catch {
-        // Meta hilang/rusak: ref dianggap belum diimpor (impor ulang saat dipakai).
+        // Meta missing/broken: the ref counts as not imported (imported again when used).
       }
     }
   }
 
-  /** Status file key (default: key Unsplash). Dibaca ulang hanya bila mtime/ukuran/inode/mode/uid berubah. */
+  /** Key file status (default: Unsplash key). Re-read only when mtime/size/inode/mode/uid change. */
   keyState(file: string | undefined = this.#unsplashKeyFile): { state: KeyFileState; key?: string } {
     if (!file) return { state: 'absent' };
     let st;
@@ -417,10 +417,10 @@ export class PhotoService implements PhotoLibraryPort {
   }
 
   // -------------------------------------------------------------------------
-  // Cache cari (memori + disk)
+  // Search cache (memory + disk)
   // -------------------------------------------------------------------------
 
-  /** Entri cache disk (hasil + saat disimpan, agar TTL tidak diperbarui saat dibaca). */
+  /** Disk cache entry (result + save time, so reading does not renew the TTL). */
   async #diskGet(key: string): Promise<{ results: PhotoCandidate[]; at: number } | undefined> {
     try {
       const e = JSON.parse(await readFile(join(this.#searchDir, `${sha256(key)}.json`), 'utf8')) as DiskSearchEntry;
@@ -444,13 +444,13 @@ export class PhotoService implements PhotoLibraryPort {
         for (const { n } of withTime.slice(0, names.length - SEARCH_DISK_MAX)) await rm(join(this.#searchDir, n), { force: true });
       }
     } catch {
-      // Cache opsional: gagal menulis tidak menggagalkan pencarian.
+      // The cache is optional: a write failure does not fail the search.
     }
   }
 
   async #cachedSearch(p: PhotoProvider, query: string, orientation: Orientation | undefined, limit: number): Promise<PhotoCandidate[]> {
     const key = `${p.name}|${orientation ?? ''}|${limit}|${query.trim().toLowerCase()}`;
-    // Hit memori dikembalikan apa adanya; hit disk memakai saat simpan aslinya: TTL 24 jam tidak diperbarui oleh pembacaan.
+    // Memory hits are returned as is; disk hits keep their original save time: the 24 h TTL is not renewed by reading.
     const mem = this.#search.get(key);
     if (mem) return mem;
     const disk = await this.#diskGet(key);
@@ -468,10 +468,10 @@ export class PhotoService implements PhotoLibraryPort {
   }
 
   /**
-   * Cari foto. Rantai: Unsplash (bila key valid dan tidak sedang dibatasi) → Wikimedia Commons → Openverse. Per
-   * penyedia semua anak tangga kata kunci (`queryLadder`) dicoba; error penyedia → langsung penyedia berikutnya.
-   * Penyedia + anak tangga pertama yang mengembalikan ≥ 1 kandidat dipakai. Semua kosong → NOT_FOUND (dengan daftar
-   * yang dicoba); tak ada yang kosong dan semua gagal → EXEC_ERROR dari error terakhir.
+   * Search photos. Chain: Unsplash (if the key is valid and not rate limited) → Wikimedia Commons → Openverse. For each
+   * provider all keyword ladder steps (`queryLadder`) are tried; a provider error → straight to the next provider.
+   * The first provider + step that returns ≥ 1 candidate is used. All empty → NOT_FOUND (listing what was
+   * tried); none empty and all failed → EXEC_ERROR from the last error.
    */
   async search(q: { query: string; orientation?: Orientation; limit?: number; preview?: boolean }): Promise<SearchResponse> {
     const limit = q.limit ?? SEARCH_LIMIT_DEFAULT;
@@ -504,7 +504,7 @@ export class PhotoService implements PhotoLibraryPort {
           if (!last) fallbackReason = p.name === 'unsplash' ? unsplashReason(e) : wikimediaReason(e);
           continue outer;
         } finally {
-          // `remaining` 0 dipakai sekali: hit cache sesudah masa tunggu tidak memblokir ulang.
+          // `remaining` 0 is used once: a cache hit after the wait does not block again.
           if (p instanceof UnsplashProvider && p.remaining === 0) {
             this.#unsplashBlockedUntil = this.#now() + UNSPLASH_COOLDOWN_MS;
             p.remaining = undefined;
@@ -519,13 +519,13 @@ export class PhotoService implements PhotoLibraryPort {
       if (!last) fallbackReason = p.name === 'unsplash' ? 'unsplash-empty' : 'wikimedia-empty';
     }
     if (!found) {
-      if (!anyEmpty && lastError) throw netToLakar(lastError.error, 'pencarian foto gagal', lastError.provider);
+      if (!anyEmpty && lastError) throw netToLakar(lastError.error, 'photo search failed', lastError.provider);
       const list = tried.map((t) => `${t.provider}:"${t.query}"${t.orientation ? `/${t.orientation}` : ''}`).join(', ');
-      throw new LakarError('NOT_FOUND', `tidak ada foto untuk ${JSON.stringify(q.query)} (dicoba: ${list})`, {
-        hint: 'kata kunci sudah disederhanakan otomatis; jangan mengulang pencarian: pakai visual pengganti (lihat skill interface)',
+      throw new LakarError('NOT_FOUND', `no photos for ${JSON.stringify(q.query)} (tried: ${list})`, {
+        hint: 'the keywords were already simplified automatically; do not repeat the search: use a substitute visual (see the interface skill)',
       });
     }
-    // Pratinjau hanya untuk kandidat teratas (klien MCP menampilkan maks 6) agar kuota thumbnail tidak terbuang.
+    // Previews only for the top candidates (MCP clients show max 6) so the thumbnail quota is not wasted.
     const thumbnails = q.preview === false ? [] : await this.#thumbnails(found.results.slice(0, THUMBNAILS_MAX));
     return { provider, ...(fallbackReason ? { fallbackReason } : {}), query: found.query, tried, results: found.results.map(toResult), thumbnails };
   }
@@ -547,15 +547,15 @@ export class PhotoService implements PhotoLibraryPort {
       }
       return { ref: c.ref, mimeType, data };
     });
-    // Thumbnail yang gagal dilewati: pratinjau opsional, hasil tetap berguna tanpa gambar.
+    // Failed thumbnails are skipped: previews are optional, results are still useful without images.
     return settled.flatMap((s) => (s.status === 'fulfilled' && s.value ? [s.value] : []));
   }
 
   // -------------------------------------------------------------------------
-  // Impor
+  // Import
   // -------------------------------------------------------------------------
 
-  /** Info foto terimpor (sinkron; dipakai `photo(ref)` di snippet). Aset jarak jauh tidak punya file di `assets/`. */
+  /** Info of an imported photo (synchronous; used by `photo(ref)` in snippets). Remote assets have no file in `assets/`. */
   resolve(ref: string): PhotoInfo | undefined {
     const info = this.#imported.get(ref);
     if (!info) return undefined;
@@ -564,30 +564,30 @@ export class PhotoService implements PhotoLibraryPort {
   }
 
   /**
-   * Impor ref (sekali; yang sudah ada di indeks tidak diunduh ulang). Ref tidak valid → SCHEMA_INVALID; lebih dari
-   * `IMPORT_MAX_REFS` ref baru → SCHEMA_INVALID; ref tidak dikenal → NOT_FOUND; gagal unduh → EXEC_ERROR.
-   * `docId`: foto Unsplash yang dipakai memicu `download_location` sekali per (ref, docId); gagal → dicatat di meta.
+   * Import refs (once; refs already in the index are not downloaded again). Invalid ref → SCHEMA_INVALID; more than
+   * `IMPORT_MAX_REFS` new refs → SCHEMA_INVALID; unknown ref → NOT_FOUND; download failure → EXEC_ERROR.
+   * `docId`: a used Unsplash photo triggers `download_location` once per (ref, docId); failure → recorded in meta.
    */
   async importRefs(refs: readonly string[], ctx: { docId?: string } = {}): Promise<void> {
     const unique = [...new Set(refs)];
     for (const ref of unique) {
       if (!parseRef(ref)) {
-        throw new LakarError('SCHEMA_INVALID', `ref foto tidak valid: ${JSON.stringify(ref)}`, {
-          hint: "pakai ref dari photo_search apa adanya, mis. photo('unsplash:<id>'), photo('wikimedia:<id>') atau photo('openverse:<uuid>')",
+        throw new LakarError('SCHEMA_INVALID', `invalid photo ref: ${JSON.stringify(ref)}`, {
+          hint: "use a ref from photo_search as is, e.g. photo('unsplash:<id>'), photo('wikimedia:<id>') or photo('openverse:<uuid>')",
         });
       }
     }
     const need = unique.filter((r) => !this.resolve(r));
     if (need.length > IMPORT_MAX_REFS) {
-      throw new LakarError('SCHEMA_INVALID', `snippet memakai ${need.length} foto baru (maks ${IMPORT_MAX_REFS} per execute)`, {
-        hint: `pakai maks ${IMPORT_MAX_REFS} foto baru per execute; foto yang sudah diimpor tidak dihitung`,
+      throw new LakarError('SCHEMA_INVALID', `the snippet uses ${need.length} new photos (max ${IMPORT_MAX_REFS} per execute)`, {
+        hint: `use at most ${IMPORT_MAX_REFS} new photos per execute; already imported photos do not count`,
       });
     }
     if (need.length) {
       const signal = AbortSignal.timeout(IMPORT_TOTAL_MS);
       const settled = await pool(need, IMPORT_PARALLEL, (ref) => this.#importOnce(ref, signal));
       const failed = settled.find((s): s is PromiseRejectedResult => s.status === 'rejected');
-      if (failed) throw failed.reason instanceof LakarError ? failed.reason : netToLakar(failed.reason, 'impor foto gagal');
+      if (failed) throw failed.reason instanceof LakarError ? failed.reason : netToLakar(failed.reason, 'photo import failed');
     }
     if (ctx.docId) {
       const docId = ctx.docId;
@@ -595,7 +595,7 @@ export class PhotoService implements PhotoLibraryPort {
     }
   }
 
-  /** Panggil `download_location` sekali per (ref, docId); hasil (atau galat tersanitasi) dicatat di meta. */
+  /** Call `download_location` once per (ref, docId); the result (or sanitized error) is recorded in meta. */
   async #trackDownload(ref: string, docId: string): Promise<void> {
     const k = `${ref}|${docId}`;
     if (this.#tracked.has(k)) return;
@@ -606,12 +606,12 @@ export class PhotoService implements PhotoLibraryPort {
     const at = new Date(this.#now()).toISOString();
     let error: string | undefined;
     const unsplash = this.#unsplashProvider();
-    if (!unsplash) error = `key Unsplash ${this.keyState().state}`;
+    if (!unsplash) error = `Unsplash key ${this.keyState().state}`;
     else {
       try {
         await unsplash.trackDownload(meta.remote.downloadLocation);
       } catch (e) {
-        error = e instanceof NetError ? e.message : 'kesalahan tak terduga';
+        error = e instanceof NetError ? e.message : 'unexpected error';
       }
     }
     if (error) meta.downloadErrors = [...(meta.downloadErrors ?? []), { docId, at, error }];
@@ -635,20 +635,20 @@ export class PhotoService implements PhotoLibraryPort {
     if (hit) return hit;
     const parsed = parseRef(ref)!;
     const notFound = () =>
-      new LakarError('NOT_FOUND', `foto ${ref} tidak dikenal`, { hint: "pakai ref literal dari hasil photo_search terbaru, mis. photo('unsplash:<id>')" });
+      new LakarError('NOT_FOUND', `unknown photo ${ref}`, { hint: "use a literal ref from the latest photo_search results, e.g. photo('unsplash:<id>')" });
     let provider: PhotoProvider | undefined;
     if (parsed.provider === 'pexels') {
       provider = this.#pexelsProvider();
-      if (!provider) throw new LakarError('NOT_FOUND', `foto ${ref} tidak dikenal (penyedia Pexels tidak aktif)`, { hint: 'jalankan photo_search lalu pakai ref dari hasilnya' });
+      if (!provider) throw new LakarError('NOT_FOUND', `unknown photo ${ref} (the Pexels provider is not active)`, { hint: 'run photo_search and use a ref from its results' });
     } else if (parsed.provider === 'unsplash') {
       provider = this.#unsplashProvider();
-      if (!provider) throw new LakarError('NOT_FOUND', `foto ${ref} tidak dikenal (penyedia Unsplash tidak aktif)`, { hint: 'jalankan photo_search lalu pakai ref dari hasilnya' });
+      if (!provider) throw new LakarError('NOT_FOUND', `unknown photo ${ref} (the Unsplash provider is not active)`, { hint: 'run photo_search and use a ref from its results' });
     } else provider = parsed.provider === 'wikimedia' ? this.#wikimedia : this.#openverse;
     let c: PhotoCandidate | undefined;
     try {
       c = await provider.byId(parsed.id);
     } catch (e) {
-      throw netToLakar(e, `lookup foto ${ref} gagal`, parsed.provider);
+      throw netToLakar(e, `lookup of photo ${ref} failed`, parsed.provider);
     }
     if (!c) throw notFound();
     this.#candidates.set(ref, c);
@@ -663,10 +663,10 @@ export class PhotoService implements PhotoLibraryPort {
     try {
       body = (await this.#net.fetch(c.downloadUrl, { kind: 'image', maxBytes: IMAGE_MAX_BYTES, timeoutMs: IMAGE_TIMEOUT_MS, signal })).body;
     } catch (e) {
-      throw netToLakar(e, `unduh foto ${ref} gagal`, c.provider);
+      throw netToLakar(e, `download of photo ${ref} failed`, c.provider);
     }
     if (!rasterType(body)) {
-      throw new LakarError('EXEC_ERROR', `unduhan foto ${ref} bukan gambar PNG/JPEG/WebP/GIF`, { hint: 'pilih kandidat lain dari photo_search', retryable: false });
+      throw new LakarError('EXEC_ERROR', `the download of photo ${ref} is not a PNG/JPEG/WebP/GIF image`, { hint: 'pick another candidate from photo_search', retryable: false });
     }
     const { sha, mime } = await writeAsset(this.#dataDir, body);
     const size = imageSize(body) ?? { width: c.width, height: c.height };
@@ -691,9 +691,9 @@ export class PhotoService implements PhotoLibraryPort {
     await this.#saveIndex();
   }
 
-  /** Aset jarak jauh Unsplash: meta saja (URL dari API, kredit), tanpa byte di `assets/`. */
+  /** Unsplash remote asset: meta only (URL from the API, credit), no bytes in `assets/`. */
   async #importRemote(ref: string, c: PhotoCandidate): Promise<void> {
-    if (!c.downloadLocation) throw new LakarError('EXEC_ERROR', `foto ${ref} tanpa download_location`, { hint: 'pilih kandidat lain dari photo_search', retryable: false });
+    if (!c.downloadLocation) throw new LakarError('EXEC_ERROR', `photo ${ref} has no download_location`, { hint: 'pick another candidate from photo_search', retryable: false });
     const sha = sha256(ref);
     const ratio = c.width && c.height ? c.height / c.width : 2 / 3;
     const width = c.width ? Math.min(c.width, 2880) : 2880;
@@ -721,7 +721,7 @@ export class PhotoService implements PhotoLibraryPort {
     await this.#saveIndex();
   }
 
-  /** Tulis indeks ref → sha (atomik, berurutan). */
+  /** Write the ref → sha index (atomic, serialized). */
   #saveIndex(): Promise<void> {
     const run = async () => {
       const refs: Record<string, string> = {};
@@ -734,15 +734,15 @@ export class PhotoService implements PhotoLibraryPort {
   }
 
   // -------------------------------------------------------------------------
-  // Aset jarak jauh untuk render (cache HTTP render + placeholder)
+  // Remote assets for render (render HTTP cache + placeholder)
   // -------------------------------------------------------------------------
 
-  /** true bila `assetId` adalah aset jarak jauh (Unsplash). */
+  /** true if `assetId` is a remote (Unsplash) asset. */
   isRemote(assetId: string): boolean {
     return this.#remote.has(assetId);
   }
 
-  /** Meta aset jarak jauh; yang diterima dari file bersama (di luar indeks ref) dibaca dari sidecar-nya. */
+  /** Remote asset meta; one received from a shared file (outside the ref index) is read from its sidecar. */
   async remoteMeta(assetId: string): Promise<AssetMeta | undefined> {
     const known = this.#remote.get(assetId);
     if (known) return known;
@@ -753,8 +753,8 @@ export class PhotoService implements PhotoLibraryPort {
   }
 
   /**
-   * Terima meta foto jarak jauh dari file bersama (spec-room-assets). Tidak menimpa yang sudah ada, dan tidak masuk
-   * indeks ref: `photo(ref)` di sini tetap mengambil datanya sendiri dari API.
+   * Accept remote photo meta from a shared file (spec-room-assets). Does not overwrite existing entries and does not go into
+   * the ref index: `photo(ref)` here still fetches its own data from the API.
    */
   async adoptRemote(assetId: string, meta: AssetMeta): Promise<void> {
     if (await this.remoteMeta(assetId)) return;
@@ -763,8 +763,8 @@ export class PhotoService implements PhotoLibraryPort {
   }
 
   /**
-   * Byte aset jarak jauh untuk rute `/assets/<id>`: cache render segar → ambil URL hotlink resmi (timeout 10 dtk)
-   * → cache basi → placeholder PNG berwarna foto. undefined bila `assetId` bukan aset jarak jauh.
+   * Bytes of a remote asset for the `/assets/<id>` route: fresh render cache → fetch the official hotlink URL (10 s timeout)
+   * → stale cache → placeholder PNG in the photo's color. undefined when `assetId` is not a remote asset.
    */
   async remoteAsset(assetId: string): Promise<{ type: string; body: Buffer; placeholder: boolean } | undefined> {
     const meta = await this.remoteMeta(assetId);
@@ -796,7 +796,7 @@ export class PhotoService implements PhotoLibraryPort {
     return { type: 'image/png', body: solidPng(16, 16, rgbOf(meta.avgColor)), placeholder: true };
   }
 
-  /** Aset di `ids` yang terakhir disajikan sebagai placeholder (catatan aditif respons screenshot/export). */
+  /** Assets in `ids` last served as a placeholder (additive note in screenshot/export responses). */
   placeholders(ids: Iterable<string>): string[] {
     return [...new Set(ids)].filter((id) => this.#placeholders.has(id));
   }
@@ -833,7 +833,7 @@ export class PhotoService implements PhotoLibraryPort {
       await writeFileAtomic(file, got.body);
       const m: RemoteCacheMeta = { v: 1, url, type: got.type, bytes: got.body.byteLength, expires: this.#now() + got.maxAge };
       await writeFileAtomic(`${file}.json`, JSON.stringify(m));
-      // LRU menurut waktu akses (mtime file gambar diperbarui saat tersaji dari cache).
+      // LRU by access time (the image file mtime is updated when served from cache).
       const names = (await readdir(this.#remoteDir)).filter((n) => /^[a-f0-9]{64}$/.test(n));
       const entries = await Promise.all(
         names.map(async (n) => {
@@ -851,7 +851,7 @@ export class PhotoService implements PhotoLibraryPort {
         total -= e.size;
       }
     } catch {
-      // Cache opsional: gagal menulis tidak menggagalkan render.
+      // The cache is optional: a write failure does not fail the render.
     }
   }
 }
@@ -859,11 +859,11 @@ export class PhotoService implements PhotoLibraryPort {
 function infoFrom(sha: string, meta: AssetMeta): PhotoInfo {
   const credit =
     meta.provider === 'unsplash'
-      ? `Foto: ${meta.creator} / Unsplash`
+      ? `Photo: ${meta.creator} / Unsplash`
       : meta.provider === 'pexels'
-        ? `Foto: ${meta.creator} / Pexels`
+        ? `Photo: ${meta.creator} / Pexels`
         : meta.provider === 'wikimedia'
-          ? `Foto: ${meta.creator} / Wikimedia Commons (${meta.license})`
+          ? `Photo: ${meta.creator} / Wikimedia Commons (${meta.license})`
           : meta.attribution;
   return {
     assetId: sha,

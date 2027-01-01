@@ -1,5 +1,5 @@
-// Parser dan pemeta nilai CSS inline untuk `write_html`. Murni: tanpa IO/DOM.
-// Prinsip: nilai yang valid dipetakan ke semantik Lakar; nilai yang tidak valid/tidak didukung selalu dilaporkan.
+// Inline CSS parser and value mapper for `write_html`. Pure: no IO/DOM.
+// Principle: valid values map to Lakar semantics; invalid/unsupported values are always reported.
 import {
   boxShadowsFromCss,
   cssColorHex,
@@ -27,12 +27,12 @@ const round = (n: number, d = 4): number => {
   return Object.is(v, -0) ? 0 : v;
 };
 
-/** Urai atribut style secara toleran: `prop:value` dipisah `;`; deklarasi rusak tanpa `:` diabaikan parser. */
+/** Parse the style attribute tolerantly: `prop:value` split by `;`; broken declarations without `:` are ignored by the parser. */
 export function parseInlineStyle(raw: string | undefined): Decl[] {
   if (!raw) return [];
   const out: Decl[] = [];
   for (const part of splitTopLevel(raw, ';' as ',')) {
-    // splitTopLevel hanya menerima koma/spasi; pemisah titik-koma tidak berbahaya di dalam fungsi CSS umum.
+    // splitTopLevel only accepts comma/space; a semicolon separator is harmless inside common CSS functions.
     const i = part.indexOf(':');
     if (i <= 0) continue;
     const prop = part.slice(0, i).trim().toLowerCase();
@@ -43,7 +43,7 @@ export function parseInlineStyle(raw: string | undefined): Decl[] {
   return out;
 }
 
-/** Data style satu elemen: nilai terakhir per properti + tanda properti yang sudah diproses. */
+/** Style data of one element: last value per property + marks of processed properties. */
 export type StyleData = {
   entries: Decl[];
   values: Map<string, string>;
@@ -66,12 +66,12 @@ export function hasDecl(st: StyleData, prop: string): boolean {
   return st.values.has(prop);
 }
 
-/** Tandai properti yang berhasil/ sengaja tidak dipetakan (mis. nilai default) agar tidak dilaporkan dua kali. */
+/** Mark a property as mapped/deliberately not mapped (e.g. a default value) so it is not reported twice. */
 export function consume(st: StyleData, ...props: readonly string[]): void {
   for (const p of props) st.consumed.add(p);
 }
 
-/** Laporkan semua deklarasi yang belum diproses. Custom property inline ikut dilaporkan jelas. */
+/** Report every unprocessed declaration. Inline custom properties are reported clearly too. */
 export function reportUnhandled(st: StyleData, path: string, report: Report): void {
   for (const d of st.entries) {
     if (st.consumed.has(d.prop)) continue;
@@ -86,7 +86,7 @@ export function reportUnhandled(st: StyleData, path: string, report: Report): vo
 
 type VarRef = { name: string; fallback?: string };
 
-/** `var(--name[, fallback])` utuh → nama+fallback; bukan var utuh → undefined. */
+/** A whole `var(--name[, fallback])` → name+fallback; not a whole var → undefined. */
 export function parseVarWhole(raw: string): VarRef | undefined {
   const s = raw.trim();
   const m = /^var\(\s*(--[A-Za-z0-9_-]+)\s*(?:,(.*))?\)$/s.exec(s);
@@ -94,7 +94,7 @@ export function parseVarWhole(raw: string): VarRef | undefined {
   return { name: m[1]!, ...(m[2] !== undefined ? { fallback: m[2].trim() } : {}) };
 }
 
-/** Nama token Lakar dari nama variabel CSS: `--colors-text-primary` → `colors.text-primary`. */
+/** Lakar token name from a CSS variable name: `--colors-text-primary` → `colors.text-primary`. */
 export function tokenNameOfCssVar(v: string): string {
   return v.replace(/^--/, '').replace(/-/g, '.');
 }
@@ -103,7 +103,7 @@ function tokenDef(tokens: TokenMap, cssName: string): { name: string; def: Token
   return lookupCssVarToken(tokens, cssName);
 }
 
-/** Nilai literal token untuk substitusi di dalam fungsi CSS (gradien/bayangan); non-primitif → undefined. */
+/** Literal token value for substitution inside CSS functions (gradient/shadow); non-primitive → undefined. */
 function tokenLiteral(def: TokenDef): string | undefined {
   const v = def.value;
   if (typeof v === 'number') return String(v);
@@ -112,8 +112,8 @@ function tokenLiteral(def: TokenDef): string | undefined {
 }
 
 /**
- * Ganti var() di dalam nilai kompleks dengan literal token/fallback. Token yang tidak ada tanpa fallback → undefined.
- * Dipakai hanya untuk nilai majemuk; nilai tunggal memakai ref `{$token}` agar tetap hidup.
+ * Replace var() inside a complex value with the token literal/fallback. Missing token without fallback → undefined.
+ * Only used for compound values; single values use a `{$token}` ref so they stay live.
  */
 export function substituteVars(raw: string, tokens: TokenMap, depth = 0): string | undefined {
   if (depth > 4) return undefined;
@@ -152,13 +152,13 @@ function rawFallback(inner: string): string | undefined {
   return parts.length > 1 ? parts.slice(1).join(',').trim() : undefined;
 }
 
-/** Ref token utuh bila var() menunjuk token yang ada dan tipenya diterima slot; selain itu undefined. */
+/** Whole token ref when var() points to an existing token whose type the slot accepts; otherwise undefined. */
 function tokenRefValue(raw: string, tokens: TokenMap, accepts: readonly TokenType[], report: Report, path: string, prop: string): TokenRef | undefined | null {
   const v = parseVarWhole(raw);
   if (!v) return undefined;
   const hit = tokenDef(tokens, v.name);
   if (!hit) {
-    if (v.fallback !== undefined) return null; // pemanggil mem-parse fallback literal
+    if (v.fallback !== undefined) return null; // the caller parses the literal fallback
     report.drop('value', prop, `CSS variable ${v.name} does not match a document token`, { value: raw, path });
     return undefined;
   }
@@ -169,7 +169,7 @@ function tokenRefValue(raw: string, tokens: TokenMap, accepts: readonly TokenTyp
   return { $token: hit.name };
 }
 
-/** Panjang px/rem/0 atau ref token panjang. Nilai negatif hanya bila `negative` true. */
+/** px/rem/0 length or length token ref. Negative values only when `negative` is true. */
 export function cssLength(raw: string, tokens: TokenMap, report: Report, path: string, prop: string, opts: { negative?: boolean } = {}): number | TokenRef | undefined {
   const ref = tokenRefValue(raw, tokens, LENGTH_TOKEN_TYPES, report, path, prop);
   if (ref !== undefined && ref !== null) return ref;
@@ -195,7 +195,7 @@ export function cssLength(raw: string, tokens: TokenMap, report: Report, path: s
   return px;
 }
 
-/** Warna literal atau ref token color. */
+/** Literal colour or color token ref. */
 export function cssColor(raw: string, tokens: TokenMap, report: Report, path: string, prop: string): string | TokenRef | undefined {
   const ref = tokenRefValue(raw, tokens, COLOR_TOKEN_TYPES, report, path, prop);
   if (ref !== undefined && ref !== null) return ref;
@@ -209,7 +209,7 @@ export function cssColor(raw: string, tokens: TokenMap, report: Report, path: st
   return hex;
 }
 
-/** Nilai sizing width/height: angka/token panjang, 100% → fill, fit/max/min-content → hug; auto → undefined. */
+/** width/height sizing value: number/length token, 100% → fill, fit/max/min-content → hug; auto → undefined. */
 export function cssSize(raw: string, tokens: TokenMap, report: Report, path: string, prop: string): number | 'fill' | 'hug' | TokenRef | undefined {
   const s = raw.trim().toLowerCase();
   if (s === 'auto' || s === 'none') return undefined;
@@ -222,7 +222,7 @@ export function cssSize(raw: string, tokens: TokenMap, report: Report, path: str
   return cssLength(raw, tokens, report, path, prop);
 }
 
-/** Daftar 1–4 nilai box (padding/margin/radius). */
+/** List of 1–4 box values (padding/margin/radius). */
 export function expandBox(raw: string): string[] | undefined {
   const parts = splitTopLevel(raw, ' ');
   if (!parts.length || parts.length > 4) return undefined;
@@ -230,7 +230,7 @@ export function expandBox(raw: string): string[] | undefined {
   return [a!, b!, c!, d!];
 }
 
-/** Padding 1–4 nilai → bentuk skema (angka/token, singkat bila simetris). */
+/** 1–4 value padding → schema shape (number/token, short when symmetric). */
 export function paddingValue(vals: readonly (number | TokenRef)[], same: boolean): number | TokenRef | [number | TokenRef, number | TokenRef] | [number | TokenRef, number | TokenRef, number | TokenRef, number | TokenRef] | undefined {
   const [t, r, b, l] = vals as [number | TokenRef, number | TokenRef, number | TokenRef, number | TokenRef];
   const eq = (x: number | TokenRef, y: number | TokenRef) => JSON.stringify(x) === JSON.stringify(y);
@@ -239,7 +239,7 @@ export function paddingValue(vals: readonly (number | TokenRef)[], same: boolean
   return [t, r, b, l];
 }
 
-/** Bayangan setelah substitusi token literal. */
+/** Shadow after literal token substitution. */
 export function shadowsValue(raw: string, tokens: TokenMap, report: Report, path: string, prop: string): ShadowValue[] | undefined {
   const sub = substituteVars(raw, tokens);
   if (sub === undefined) {
@@ -251,21 +251,21 @@ export function shadowsValue(raw: string, tokens: TokenMap, report: Report, path
   return out;
 }
 
-/** Gradien linear/conic setelah substitusi token literal. */
+/** Linear/conic gradient after literal token substitution. */
 export function gradientValue(layer: string, tokens: TokenMap): ReturnType<typeof gradientFromCss> | undefined {
   const sub = substituteVars(layer, tokens);
   return sub === undefined ? undefined : gradientFromCss(sub, { w: 100, h: 100 });
 }
 
-/** Template grid tertulis → track skema. */
+/** Written grid template → schema tracks. */
 export const gridTemplateValue = gridTemplateFromCss;
 
-/** Penempatan grid dari shorthand/longhand start+end. */
+/** Grid placement from start+end shorthand/longhand. */
 export function placementValue(start: string, end: string): ReturnType<typeof gridPlacementFromCss> {
   return gridPlacementFromCss(start, end);
 }
 
-/** Weight CSS angka/keyword umum → weight skema. */
+/** Common numeric/keyword CSS weights → schema weight. */
 export function fontWeightValue(raw: string): number | undefined {
   const s = raw.trim().toLowerCase();
   if (s === 'normal') return 400;
@@ -274,7 +274,7 @@ export function fontWeightValue(raw: string): number | undefined {
   return fontWeightFromCss(s);
 }
 
-/** Angka opacity 0..1 atau persen. */
+/** Opacity number 0..1 or percent. */
 export function opacityValue(raw: string): number | undefined {
   const s = raw.trim();
   const n = s.endsWith('%') ? Number(s.slice(0, -1)) / 100 : Number(s);
@@ -284,10 +284,10 @@ export function opacityValue(raw: string): number | undefined {
 export { splitTopLevel };
 export type { ShadowValue, TrackValue };
 
-/** Definisi token dari nama variabel CSS (`--colors-text-primary` → `colors.text.primary` tidak dipakai; pemetaan Lakar: tanda hubung adalah bagian segmen, titik menjadi dash). */
+/** Token definition from a CSS variable name (`--colors-text-primary` → `colors.text.primary` is not used; Lakar mapping: hyphens are part of a segment, dots become dashes). */
 export function lookupCssVarToken(tokens: TokenMap, cssName: string): { name: string; def: TokenDef } | undefined {
-  // Kebalikan cssVarName renderer: `--` + titik menjadi dash. Nama variabel tidak dapat membedakan dash asli
-  // dan titik, jadi cari kandidat token yang nama CSS-nya sama persis.
+  // Inverse of the renderer's cssVarName: `--` + dots become dashes. A variable name cannot tell a real dash
+  // from a dot, so look for a token candidate whose CSS name matches exactly.
   for (const [name, def] of Object.entries(tokens)) {
     if (!def) continue;
     if (`--${name.replace(/\./g, '-')}` === cssName) return { name, def };

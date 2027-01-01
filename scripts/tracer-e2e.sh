@@ -35,11 +35,11 @@ else
   LAKAR_PORT=$PORT LAKAR_DATA_DIR="$DATA_DIR" "$NODE" "$ROOT/packages/daemon/dist/main.js" >"$OUT/lakard.log" 2>&1 &
   LAKARD_PID=$!
   for _ in $(seq 1 50); do
-    grep -q 'mendengarkan' "$OUT/lakard.log" 2>/dev/null && break
+    grep -q 'listening on' "$OUT/lakard.log" 2>/dev/null && break
     kill -0 "$LAKARD_PID" 2>/dev/null || { echo "tracer-e2e: lakard died while starting:" >&2; cat "$OUT/lakard.log" >&2; exit 1; }
     sleep 0.2
   done
-  grep -q 'mendengarkan' "$OUT/lakard.log" || { echo "tracer-e2e: lakard is not ready" >&2; cat "$OUT/lakard.log" >&2; exit 1; }
+  grep -q 'listening on' "$OUT/lakard.log" || { echo "tracer-e2e: lakard is not ready" >&2; cat "$OUT/lakard.log" >&2; exit 1; }
   cat "$OUT/lakard.log"
 fi
 

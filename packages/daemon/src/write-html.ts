@@ -1,6 +1,6 @@
-// Route sesi `POST /viewer/write-html` (AD-2, AD-4, AD-15): HTML inline-style agen → op core dalam satu commit.
-// Parser murni tanpa Chromium sehingga route yang sama juga dapat dipakai transport file (`lakar --file`).
-// Tidak ada route viewer-UI terpisah di v1; pintu agen adalah MCP. HTML/CSS mentah tidak pernah disimpan.
+// Session route `POST /viewer/write-html` (AD-2, AD-4, AD-15): inline-style HTML from the agent → core ops in one commit.
+// Pure parser without Chromium so the same route also works with the file transport (`lakar --file`).
+// No separate viewer-UI route in v1; the agent door is MCP. Raw HTML/CSS is never stored.
 import type { FastifyInstance } from 'fastify';
 import { touchedRoots } from '@lakar/check';
 import { applyOps, transact, type DocumentLocks } from '@lakar/core';
@@ -23,8 +23,8 @@ export const WRITE_HTML_NAME_MAX = 120;
 
 export const WriteHtmlBody = z
   .object({
-    html: z.string().min(1, 'html tidak boleh kosong').max(WRITE_HTML_CONTENT_MAX, `html maks ${WRITE_HTML_CONTENT_MAX} karakter`),
-    /** ID dokumen/halaman (board baru), board/frame (children), atau node anak (replace). Kosong = halaman aktif. */
+    html: z.string().min(1, 'html must not be empty').max(WRITE_HTML_CONTENT_MAX, `html must be at most ${WRITE_HTML_CONTENT_MAX} characters`),
+    /** Document/page ID (new board), board/frame (children), or child node (replace). Empty = active page. */
     targetId: z.string().min(1).optional(),
     mode: z.enum(['children', 'replace']).optional(),
     name: z.string().trim().min(1).max(WRITE_HTML_NAME_MAX).optional(),
@@ -36,20 +36,20 @@ export const WriteHtmlBody = z
     description: z
       .string()
       .transform((s) => s.trim())
-      .pipe(z.string().min(1, 'description tidak boleh kosong').max(WRITE_HTML_DESCRIPTION_MAX, `description maks ${WRITE_HTML_DESCRIPTION_MAX} karakter`))
+      .pipe(z.string().min(1, 'description must not be empty').max(WRITE_HTML_DESCRIPTION_MAX, `description must be at most ${WRITE_HTML_DESCRIPTION_MAX} characters`))
       .optional(),
   })
   .strict()
   .superRefine((b, ctx) => {
-    if (b.mode === 'replace' && b.targetId === undefined) ctx.addIssue({ code: 'custom', path: ['targetId'], message: 'targetId wajib untuk mode replace' });
+    if (b.mode === 'replace' && b.targetId === undefined) ctx.addIssue({ code: 'custom', path: ['targetId'], message: 'targetId is required for replace mode' });
     if ((b.x !== undefined || b.y !== undefined || b.width !== undefined || b.height !== undefined || b.screen !== undefined || b.name !== undefined) && b.mode === 'replace') {
-      ctx.addIssue({ code: 'custom', message: 'name/x/y/width/height/screen hanya berlaku saat target adalah halaman/dokumen' });
+      ctx.addIssue({ code: 'custom', message: 'name/x/y/width/height/screen only apply when the target is a page/document' });
     }
   });
 export type WriteHtmlBody = z.infer<typeof WriteHtmlBody>;
 export const WRITE_HTML_HINT =
-  `kirim {html, targetId?, mode?: 'children'|'replace', name?, x?, y?, width?, height?, screen?, description?}; ` +
-  'targetId kosong/ID dokumen/ID halaman membuat board baru; ID board/frame menyisipkan anak; ID node + mode replace mengganti node';
+  `send {html, targetId?, mode?: 'children'|'replace', name?, x?, y?, width?, height?, screen?, description?}; ` +
+  'empty targetId/document ID/page ID creates a new board; board/frame ID inserts children; node ID + mode replace replaces the node';
 
 export function parseWriteHtmlBody(body: unknown): WriteHtmlBody {
   const parsed = WriteHtmlBody.safeParse(body);
@@ -69,14 +69,14 @@ export type PreparedWriteHtml = {
 
 const schemaInvalid = (e: WriteHtmlError): LakarError => new LakarError('SCHEMA_INVALID', e.message, { hint: WRITE_HTML_HINT });
 
-/** Validasi target+clone, terjemahkan HTML, dan bangun op pada dokumen `doc` (murni — belum commit). */
+/** Validate target+clone, translate the HTML, and build ops on document `doc` (pure — not committed yet). */
 export function prepareWriteHtml(doc: LakarDocument, body: WriteHtmlBody, fonts: FontLookup, activePageId?: string): PreparedWriteHtml {
   let target;
   try {
     target = resolveWriteTarget(doc, { ...(body.targetId !== undefined ? { targetId: body.targetId } : {}), mode: body.mode ?? 'children', ...(activePageId !== undefined ? { activePageId } : {}) });
   } catch (e) {
     if (e instanceof WriteHtmlError) {
-      if (/tidak ada di dokumen/.test(e.message)) throw new LakarError('NOT_FOUND', e.message, { hint: 'pakai ID halaman/board/frame/node dari list_pages, list_boards, get_page_tree, atau created[] sebelumnya' });
+      if (/does not exist in/.test(e.message)) throw new LakarError('NOT_FOUND', e.message, { hint: 'use a page/board/frame/node ID from list_pages, list_boards, get_page_tree, or an earlier created[]' });
       throw schemaInvalid(e);
     }
     throw e;
@@ -86,13 +86,13 @@ export function prepareWriteHtml(doc: LakarDocument, body: WriteHtmlBody, fonts:
   try {
     imported = importWriteHtml(body.html, { tokens: doc.tokens ?? {}, fonts, cloneType });
   } catch (e) {
-    if (e instanceof WriteHtmlError) throw new LakarError('SCHEMA_INVALID', e.message, { hint: 'kirim potongan HTML dengan setidaknya satu elemen atau teks yang dapat diimpor' });
+    if (e instanceof WriteHtmlError) throw new LakarError('SCHEMA_INVALID', e.message, { hint: 'send an HTML snippet with at least one importable element or text' });
     throw e;
   }
   for (const id of cloneIds(imported.roots)) {
     const hit = findNode(doc, id);
-    if (!hit) throw new LakarError('NOT_FOUND', `x-lakar-clone: node sumber ${id} tidak ada di dokumen aktif`, { hint: 'clone hanya dapat menyalin node dalam dokumen yang sama' });
-    if (hit.node.type === 'board') throw new LakarError('SCHEMA_INVALID', `x-lakar-clone: node sumber ${id} adalah board; board tidak bisa di-clone di dalam dokumen`, { hint: 'clone frame/node anak, atau buat board baru dengan target halaman' });
+    if (!hit) throw new LakarError('NOT_FOUND', `x-lakar-clone: source node ${id} does not exist in the active document`, { hint: 'clone can only copy nodes within the same document' });
+    if (hit.node.type === 'board') throw new LakarError('SCHEMA_INVALID', `x-lakar-clone: source node ${id} is a board; boards cannot be cloned inside a document`, { hint: 'clone a child frame/node, or create a new board with a page target' });
   }
   const boardInput: WriteBoardInput = {
     ...(body.name !== undefined ? { name: body.name } : {}),
@@ -106,7 +106,7 @@ export function prepareWriteHtml(doc: LakarDocument, body: WriteHtmlBody, fonts:
   try {
     built = buildWriteHtmlOps(imported.roots, target, boardInput);
   } catch (e) {
-    if (e instanceof WriteHtmlError) throw new LakarError('SCHEMA_INVALID', e.message, { hint: `pecah HTML menjadi beberapa write_html lebih kecil (batas ${OPS_MAX} op per commit)` });
+    if (e instanceof WriteHtmlError) throw new LakarError('SCHEMA_INVALID', e.message, { hint: `split the HTML into several smaller write_html calls (limit ${OPS_MAX} ops per commit)` });
     throw e;
   }
   return { imported, ops: built.ops, roots: built.roots, ...(built.board ? { board: built.board } : {}), targetKind: target.kind };
@@ -118,7 +118,7 @@ export type WriteHtmlResponseParts = {
   boardId?: string;
 };
 
-/** Peta refs commit → bagian respons write_html yang stabil. */
+/** Commit refs map → stable part of the write_html response. */
 export function writeHtmlResponseParts(prepared: PreparedWriteHtml, doc: LakarDocument, refs: Record<string, string>): WriteHtmlResponseParts {
   const lookup = (id: string) => {
     const hit = locateNode(doc, id);
@@ -146,7 +146,7 @@ export type WriteHtmlRoutesOptions = {
 
 async function writeAssets(dataDir: string | undefined, assets: WriteHtmlImport['assets']): Promise<void> {
   if (!assets.length) return;
-  if (!dataDir) throw new LakarError('RENDER_FAILED', 'store aset tidak tersedia untuk gambar HTML', { hint: 'jalankan lakard dengan dataDir', retryable: false });
+  if (!dataDir) throw new LakarError('RENDER_FAILED', 'no asset store available for HTML images', { hint: 'run lakard with a dataDir', retryable: false });
   for (const a of assets) await writeAsset(dataDir, a.bytes);
 }
 
@@ -182,7 +182,7 @@ async function commitWriteHtml(opts: WriteHtmlRoutesOptions, slug: string, body:
 export function registerWriteHtmlRoutes(app: FastifyInstance, opts: WriteHtmlRoutesOptions): void {
   app.post('/viewer/write-html', { bodyLimit: WRITE_HTML_BODY_LIMIT }, async (req, reply) => {
     const session = opts.sessions.require(req.headers[SESSION_HEADER]);
-    const noDoc = () => new LakarError('NO_ACTIVE_DOC', 'sesi ini belum punya dokumen aktif', { hint: NO_ACTIVE_DOC_HINT });
+    const noDoc = () => new LakarError('NO_ACTIVE_DOC', 'this session has no active document yet', { hint: NO_ACTIVE_DOC_HINT });
     const slug = session.activeSlug;
     if (!slug) throw noDoc();
     const body = parseWriteHtmlBody(req.body);

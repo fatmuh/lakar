@@ -131,7 +131,7 @@ describe('OnboardingGate — S3 `sent` (magic link)', () => {
 
   it('rate limit 429 (E6) → err.ratelimit replaces the hint, stays on S1', async () => {
     dom().daemon.on('POST', '/viewer/auth/start', () => {
-      throw fail('EXPORT_FAILED', 500, 'service auth membatasi magic link (HTTP 429): slow down');
+      throw fail('EXPORT_FAILED', 500, 'auth service is rate limiting magic links (HTTP 429): slow down');
     });
     const { user } = renderGate();
     await user.type(screen.getByPlaceholderText('you@example.com'), 'ana@studio.id');

@@ -1,12 +1,12 @@
-// Undo/redo agen (spec-agent-undo): tool MCP `undo`/`redo` membatalkan atau mengulang langkah sesi agen itu sendiri,
-// tidak pernah langkah pengguna atau sesi lain. Satu langkah = satu commit execute/paste sesi. Mekanisme: op invers
-// commit (AD-8, `CommitResult.inverse`) disimpan per sesi per dokumen, lalu dijalankan sebagai commit baru lewat
-// transaksi core, seperti undo viewer. Gerbang basi sederhana: rev dokumen harus sama dengan rev terakhir yang ditulis
-// sesi ini (`head`); ada rev lain sesudahnya (pengguna, agen lain, restore) → ditolak, agen memperbaiki maju lewat
-// execute. Tumpukan hanya di memori (seperti sesi): hilang saat daemon restart.
+// Agent undo/redo (spec-agent-undo): MCP tools `undo`/`redo` revert or repeat the agent session's own steps,
+// never steps of the user or another session. One step = one execute/paste commit of the session. Mechanism: the commit's
+// inverse ops (AD-8, `CommitResult.inverse`) are kept per session per document, then run as a new commit through a
+// core transaction, like viewer undo. Simple staleness gate: the document rev must equal the last rev written by
+// this session (`head`); any later rev (user, another agent, restore) → rejected, the agent fixes forward through
+// execute. The stack lives in memory only (like sessions): lost when the daemon restarts.
 //
-// Route baru (AD-4, di bawah `/viewer/*`): `POST /viewer/undo` dan `POST /viewer/redo` dengan header sesi, body
-// `{steps?}`. Event Activity (`undo`/`redo`) dipancarkan hook `TOOL_ROUTES`, jadi viewer memuat ulang seperti execute.
+// New routes (AD-4, under `/viewer/*`): `POST /viewer/undo` and `POST /viewer/redo` with the session header, body
+// `{steps?}`. Activity events (`undo`/`redo`) are emitted by the `TOOL_ROUTES` hook, so the viewer reloads as for execute.
 import type { FastifyInstance } from 'fastify';
 import { touchedRoots } from '@lakar/check';
 import { assertIconRefs } from './custom-icons.js';
@@ -19,53 +19,53 @@ import { roomCall, type RoomRegistry } from './rooms.js';
 import { NO_ACTIVE_DOC_HINT, authorOf, noteWrite, type Session, type Sessions } from './sessions.js';
 import type { DocStore } from './store.js';
 
-/** Jumlah langkah yang diingat per sesi per dokumen (langkah tertua dibuang). */
+/** Number of steps remembered per session per document (oldest dropped). */
 export const AGENT_UNDO_MAX = 50;
 
 export type UndoDir = 'undo' | 'redo';
-/** Jenis tulis agen untuk `onAgentWrite`: langkah baru (execute, paste, kelak fix_check) atau commit undo/redo. */
+/** Kinds of agent writes for `onAgentWrite`: a new step (execute, paste, later fix_check) or an undo/redo commit. */
 export type AgentWriteKind = 'step' | UndoDir;
 
-/** Satu langkah di tumpukan: op yang dijalankan saat langkah ini diambil, dan label riwayat langkah asal. */
+/** One stack step: the ops run when this step is taken, and the history label of the original step. */
 type Step = { ops: DocOp[]; description: string };
-/** Tumpukan satu sesi pada satu dokumen. `head` = rev terakhir yang ditulis sesi ini pada dokumen itu. */
+/** One session's stack on one document. `head` = last rev this session wrote to that document. */
 type DocSteps = { head: number; undo: Step[]; redo: Step[] };
 
 /**
- * Tumpukan undo/redo agen per sesi (WeakMap: ikut umur objek sesi) per id dokumen (tahan rename slug). Invarian:
- * setiap tumpukan membentuk rantai rev bersambung yang berujung di `head`, jadi undo hanya perlu memeriksa
+ * Agent undo/redo stacks per session (WeakMap: lives as long as the session object) per document id (survives slug rename). Invariant:
+ * each stack forms a contiguous rev chain ending at `head`, so undo only has to check
  * `doc.rev === head`.
  */
 export class AgentSteps {
   readonly #by = new WeakMap<Session, Map<string, DocSteps>>();
 
-  /** Tumpukan sesi pada dokumen `docId`, bila ada. */
+  /** The session's stack on document `docId`, if any. */
   of(session: Session, docId: string): DocSteps | undefined {
     return this.#by.get(session)?.get(docId);
   }
 
   /**
-   * Hook tulis agen tunggal (spec-agent-visual-diff X1). Setiap commit atas nama sesi agen memanggil ini: execute,
-   * paste agen, undo/redo agen, dan kelak `fix_check` (#33). Dua pelacak dijaga sinkron di satu tempat:
-   * - dasar `visual_diff` (`session.bases`): `baseRev` = rev sebelum tulis ini, untuk semua jenis;
-   * - tumpukan undo: hanya `kind:'step'` (route undo/redo mengelola tumpukannya sendiri per commit).
-   * `inverse` = op invers commit (kosong untuk undo/redo), `label` = label riwayat langkah.
+   * Single agent write hook (spec-agent-visual-diff X1). Every commit on behalf of an agent session calls it: execute,
+   * agent paste, agent undo/redo, and later `fix_check` (#33). Two trackers are kept in step in one place:
+   * - the `visual_diff` baseline (`session.bases`): `baseRev` = rev before this write, for all kinds;
+   * - the undo stack: only `kind:'step'` (the undo/redo routes manage their own stack per commit).
+   * `inverse` = the commit's inverse ops (empty for undo/redo), `label` = the step's history label.
    */
   onAgentWrite(session: Session, docId: string, baseRev: number, rev: number, inverse: DocOp[], label: string, kind: AgentWriteKind = 'step'): void {
     noteWrite(session, docId, baseRev);
     if (kind === 'step') this.#record(session, docId, baseRev, rev, inverse, label);
   }
 
-  /** Buang tumpukan sesi pada dokumen `docId` (rantai tidak bisa dipulihkan lagi). */
+  /** Drop the session's stack on document `docId` (the chain cannot be restored any more). */
   drop(session: Session, docId: string): void {
     this.#by.get(session)?.delete(docId);
   }
 
   /**
-   * Catat commit langkah baru sesi dari `baseRev` ke `rev`. Redo selalu dikosongkan. Ada rev lain di antara langkah
-   * sebelumnya dan langkah ini (`baseRev !== head`) → rantai putus: tumpukan lama dibuang seluruhnya (langkah lama tidak
-   * bisa di-undo tanpa ikut membatalkan perubahan orang lain). Invers kosong (commit tanpa efek) tidak menjadi
-   * langkah, tetapi `head` tetap maju.
+   * Record a new step commit of the session from `baseRev` to `rev`. Redo is always emptied. Another rev between the previous
+   * step and this one (`baseRev !== head`) → chain broken: the old stack is dropped entirely (old steps cannot
+   * be undone without also reverting someone else's changes). Empty inverse (commit with no effect) does not become
+   * a step, but `head` still moves forward.
    */
   #record(session: Session, docId: string, baseRev: number, rev: number, inverse: DocOp[], description: string): void {
     let perDoc = this.#by.get(session);
@@ -80,11 +80,11 @@ export class AgentSteps {
 }
 
 export const StepsBody = z.object({ steps: z.number().int().min(1).max(AGENT_UNDO_MAX).optional() }).strict().optional();
-export const BODY_HINT = `kirim {steps?} (bilangan bulat 1–${AGENT_UNDO_MAX}, default 1)`;
+export const BODY_HINT = `send {steps?} (integer 1–${AGENT_UNDO_MAX}, default 1)`;
 
-export const FIX_FORWARD = 'inspect/list_boards untuk melihat keadaan kini, lalu perbaiki maju lewat execute';
+export const FIX_FORWARD = 'use inspect/list_boards to see the current state, then fix forward with execute';
 
-/** Siapa yang menulis rev pertama sesudah `head` (untuk pesan penolakan); riwayat tak terbaca → generik. */
+/** Who wrote the first rev after `head` (for the rejection message); unreadable history → generic. */
 export async function laterAuthor(store: DocStore, slug: string, head: number): Promise<{ who: string; entry?: HistoryEntry }> {
   let entries: HistoryEntry[] = [];
   try {
@@ -93,9 +93,9 @@ export async function laterAuthor(store: DocStore, slug: string, head: number): 
     entries = [];
   }
   const entry = entries.find((e) => e.rev > head);
-  if (!entry) return { who: 'perubahan lain' };
-  if (entry.client === VIEWER_CLIENT || entry.sessionId === VIEWER_CLIENT) return { who: 'pengguna (aplikasi Lakar)', entry };
-  return { who: `agen lain (${entry.agent ?? entry.client ?? 'sesi lain'})`, entry };
+  if (!entry) return { who: 'another change' };
+  if (entry.client === VIEWER_CLIENT || entry.sessionId === VIEWER_CLIENT) return { who: 'the user (Lakar app)', entry };
+  return { who: `another agent (${entry.agent ?? entry.client ?? 'another session'})`, entry };
 }
 
 export type AgentUndoRoutesOptions = {
@@ -104,9 +104,9 @@ export type AgentUndoRoutesOptions = {
   docLocks: DocumentLocks;
   sessions: Sessions;
   steps: AgentSteps;
-  /** Katalog ikon: board tersentuh dicek seperti route ops (ICON_UNKNOWN). */
+  /** Icon catalog: touched boards are checked like the ops route (ICON_UNKNOWN). */
   icons: { canonical(lib: string, icon: string): unknown };
-  /** Room `@lakar/sync` yang digabung: undo/redo didelegasikan ke DocTransport room. */
+  /** Joined `@lakar/sync` rooms: undo/redo is delegated to the room DocTransport. */
   rooms?: RoomRegistry;
 };
 
@@ -122,54 +122,54 @@ export function registerAgentUndoRoutes(app: FastifyInstance, { docs, store, doc
       }
       const n = parsed.data?.steps ?? 1;
       const slug = session.activeSlug;
-      if (!slug) throw new LakarError('NO_ACTIVE_DOC', 'sesi ini belum punya dokumen aktif', { hint: NO_ACTIVE_DOC_HINT });
+      if (!slug) throw new LakarError('NO_ACTIVE_DOC', 'this session has no active document yet', { hint: NO_ACTIVE_DOC_HINT });
       const room = rooms?.get(slug);
       if (room) {
-        // Undo/redo room dijalankan sequencer (DocTransport /undo|/redo); tumpukan undo lokal tidak dipakai.
+        // Room undo/redo is run by the sequencer (DocTransport /undo|/redo); the local undo stack is not used.
         return roomCall(room, `/${dir}`, { ...(parsed.data?.steps !== undefined ? { steps: n } : {}) }, reply, agentOf(req.headers));
       }
       const data = await docLocks.run(slug, async () => {
         const current = docs.get(slug) ?? (await store.read(slug));
-        if (!current) throw new LakarError('NO_ACTIVE_DOC', `dokumen ${slug} tidak ada lagi`, { hint: NO_ACTIVE_DOC_HINT });
+        if (!current) throw new LakarError('NO_ACTIVE_DOC', `document ${slug} no longer exists`, { hint: NO_ACTIVE_DOC_HINT });
         const ds = steps.of(session, current.id);
         const stack = ds?.[dir] ?? [];
         if (!ds || stack.length === 0) {
-          throw new LakarError('NOT_FOUND', `tidak ada langkah sesi ini untuk di-${dir} di dokumen ${slug}`, {
+          throw new LakarError('NOT_FOUND', `no step of this session to ${dir} in document ${slug}`, {
             hint:
               dir === 'undo'
-                ? `undo hanya mencakup execute/paste sesi ini pada dokumen aktif sejak daemon berjalan (bukan langkah pengguna atau agen lain); ${FIX_FORWARD}`
-                : 'redo hanya mengulang langkah yang baru di-undo sesi ini; execute/paste baru mengosongkan redo',
+                ? `undo only covers this session's execute/paste on the active document since the daemon started (not steps by the user or other agents); ${FIX_FORWARD}`
+                : 'redo only repeats steps this session just undid; a new execute/paste empties redo',
           });
         }
         if (current.rev !== ds.head) {
           const { who, entry } = await laterAuthor(store, slug, ds.head);
           const what = entry ? ` (rev ${entry.rev}, "${entry.description}")` : '';
-          // Rantai putus permanen: tumpukan dibuang supaya panggilan berikutnya jujur NOT_FOUND (review 31-1).
+          // Chain permanently broken: drop the stack so the next call honestly says NOT_FOUND (review 31-1).
           steps.drop(session, current.id);
-          throw new LakarError('CONFLICT', `${dir} ditolak: ${who} mengedit dokumen ${slug} sesudah langkah terakhir sesi ini${what}; dokumen kini rev ${current.rev}`, {
-            hint: `agen tidak pernah membatalkan edit pengguna atau sesi lain; ${FIX_FORWARD}`,
+          throw new LakarError('CONFLICT', `${dir} rejected: ${who} edited document ${slug} after this session's last step${what}; the document is now at rev ${current.rev}`, {
+            hint: `an agent never undoes edits by the user or another session; ${FIX_FORWARD}`,
           });
         }
         if (n > stack.length) {
-          throw new LakarError('NOT_FOUND', `hanya ${stack.length} langkah yang bisa di-${dir}, diminta ${n}`, { hint: `${dir} {steps:${stack.length}} atau kurang` });
+          throw new LakarError('NOT_FOUND', `only ${stack.length} ${dir} steps available, ${n} requested`, { hint: `${dir} {steps:${stack.length}} or fewer` });
         }
         const done: { description: string; rev: number }[] = [];
         const boards = new Set<string>();
         let doc = current;
-        // Satu commit per langkah (satu rev, satu entri riwayat), semuanya di bawah satu kunci dokumen. Seluruh panggilan
-        // (juga bila gagal di tengah) dicatat sekali lewat hook tulis agen: dasar visual_diff = rev sebelum undo/redo ini.
+        // One commit per step (one rev, one history entry), all under one document lock. The whole call
+        // (even if it fails halfway) is recorded once through the agent write hook: visual_diff base = rev before this undo/redo.
         try {
           for (let i = 0; i < n; i++) {
             const step = stack[stack.length - 1]!;
             const committed = await transact(doc, { sessionId: session.id, description: `${Verb}: ${step.description}` }, (tx) => applyOps(tx, step.ops));
-            if (committed.entry === null) throw new Error(`${dir}: op langkah tidak berefek`);
+            if (committed.entry === null) throw new Error(`${dir}: the step op had no effect`);
             const before = resolveDocument(doc);
             const after = resolveDocument(committed.doc);
             const touched = touchedRoots(before, after);
             for (const id of touched) assertIconRefs(icons, after, rootIconRefs(after, id));
             await store.commit(slug, committed.doc, { ...committed.entry, ...authorOf(session) });
             docs.set(slug, committed.doc);
-            // Tumpukan diperbarui per commit: gagal di langkah berikutnya tidak membuat rantai tidak sinkron.
+            // The stack is updated per commit: a failure at a later step does not desynchronize the chain.
             stack.pop();
             ds[other].push({ ops: committed.inverse, description: step.description });
             ds.head = committed.doc.rev;

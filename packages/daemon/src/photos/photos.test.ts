@@ -1,4 +1,4 @@
-// Foto stok: SafeNet (SSRF), adaptor penyedia, dan PhotoService terhadap penyedia palsu lokal (tanpa jaringan).
+// Stock photos: SafeNet (SSRF), provider adapters, and PhotoService against a local fake provider (no network).
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { chmod, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
@@ -41,8 +41,8 @@ beforeEach(() => {
 
 let n = 0;
 /**
- * Layanan baru dengan dataDir baru. `key` ('none' | 'ok' | 'loose' = mode 644) berlaku untuk key Unsplash
- * (`which: 'unsplash'`, default) atau key Pexels lama (`which: 'pexels'`, hanya lookup ref lama).
+ * New service with a new dataDir. `key` ('none' | 'ok' | 'loose' = mode 644) applies to the Unsplash key
+ * (`which: 'unsplash'`, default) or the old Pexels key (`which: 'pexels'`, old ref lookup only).
  */
 async function service(key: 'none' | 'ok' | 'loose', dataDir?: string, which: 'unsplash' | 'pexels' = 'unsplash') {
   const dir = dataDir ?? join(tmp, `d${++n}`);
@@ -51,7 +51,7 @@ async function service(key: 'none' | 'ok' | 'loose', dataDir?: string, which: 'u
     await writeFile(keyFile, `${KEY}\n`);
     await chmod(keyFile, key === 'ok' ? 0o600 : 0o644);
   }
-  const files = which === 'unsplash' ? { keyFile: join(tmp, 'tidak-ada'), unsplashKeyFile: keyFile } : { keyFile };
+  const files = which === 'unsplash' ? { keyFile: join(tmp, 'missing'), unsplashKeyFile: keyFile } : { keyFile };
   return { svc: new PhotoService({ dataDir: dir, ...files, net: new SafeNet(fake.netOptions()) }), dir, keyFile };
 }
 
@@ -67,7 +67,7 @@ const errOf = async (p: Promise<unknown>): Promise<LakarError> => {
     if (e instanceof LakarError) return e;
     throw e;
   }
-  throw new Error('diharapkan gagal');
+  throw new Error('expected to fail');
 };
 
 describe('SafeNet', () => {
@@ -88,19 +88,19 @@ describe('SafeNet', () => {
       'ff02::1',
       '::ffff:10.0.0.1',
       '::ffff:127.0.0.1',
-      // Prefiks translasi IPv6 dengan IPv4 ter-embed (bisa privat): 6to4, Teredo, NAT64 lokal, IPv4-compatible.
+      // IPv6 translation prefixes with an embedded IPv4 (may be private): 6to4, Teredo, local NAT64, IPv4-compatible.
       '2002:a00:1::',
       '2001::5efe:c0a8:101',
       '64:ff9b:1::a00:1',
       '::a00:1',
-      'bukan-ip',
+      'not-an-ip',
     ]) {
       expect(isBlockedIp(ip), ip).toBe(true);
     }
     for (const ip of ['8.8.8.8', '104.16.1.1', '2606:4700::1111', '::ffff:8.8.8.8']) expect(isBlockedIp(ip), ip).toBe(false);
   });
 
-  it('check: hanya https/443 tanpa kredensial ke host allowlist per jenis', () => {
+  it('check: only https/443 without credentials to the allowlisted host per kind', () => {
     const net = new SafeNet();
     expect(net.check('image', 'https://images.pexels.com/photos/1/a.jpeg').hostname).toBe('images.pexels.com');
     expect(net.check('image', 'https://farm4.staticflickr.com/1/a.jpg').hostname).toBe('farm4.staticflickr.com');
@@ -120,17 +120,17 @@ describe('SafeNet', () => {
       ['image', 'https://commons.wikimedia.org/w/api.php'],
       ['image', 'https://thumb.wikimedia.org.evil.com/a.jpg'],
       ['api', 'file:///etc/passwd'],
-      ['api', 'bukan url'],
+      ['api', 'not a url'],
     ] as const) {
       expect(() => net.check(kind, url), url).toThrow(NetError);
     }
     expect(DEFAULT_ALLOWLIST.api).toEqual(['api.unsplash.com', 'api.pexels.com', 'commons.wikimedia.org', 'api.openverse.org']);
     expect(net.check('image', 'https://images.unsplash.com/photo-1?ixid=x&w=2880').hostname).toBe('images.unsplash.com');
-    // Unsplash+ (premium) dan host Unsplash lain di luar allowlist gambar.
+    // Unsplash+ (premium) and other Unsplash hosts outside the image allowlist.
     for (const url of ['https://plus.unsplash.com/premium_photo-1', 'https://unsplash.com/photos/x', 'https://images.unsplash.com.evil.com/a.jpg']) expect(() => net.check('image', url), url).toThrow(NetError);
   });
 
-  it('Authorization hanya ke host API ber-key (permintaan pertama); redirect lintas host tidak membawa key', async () => {
+  it('Authorization only to the keyed API host (first request); a cross-host redirect does not carry the key', async () => {
     const net = new SafeNet({ ...fake.netOptions(), allowlist: { ...DEFAULT_ALLOWLIST, api: [...DEFAULT_ALLOWLIST.api, 'images.pexels.com', 'upload.wikimedia.org'] } });
     await net.fetch('https://images.pexels.com/photos/900004/redirectOk.jpeg', { kind: 'api', maxBytes: 1 << 20, timeoutMs: 2000, headers: { Authorization: KEY } });
     expect(fake.requests.map((r) => r.host)).toEqual(['images.pexels.com', 'upload.wikimedia.org']);
@@ -139,7 +139,7 @@ describe('SafeNet', () => {
     expect(fake.requests.at(-1)).toMatchObject({ host: 'api.pexels.com', auth: KEY });
   });
 
-  it('timeout → NetError timeout retryable; pesan tanpa query', async () => {
+  it('timeout → NetError timeout retryable; message without query', async () => {
     fake.mode.pexels = 'hang';
     const net = new SafeNet(fake.netOptions());
     const e = await net.fetch('https://api.pexels.com/v1/search?query=rahasia', { kind: 'api', maxBytes: 1024, timeoutMs: 200 }).catch((x: unknown) => x);
@@ -149,7 +149,7 @@ describe('SafeNet', () => {
     expect((e as NetError).message).not.toContain('rahasia');
   });
 
-  it('IP privat di koneksi → blocked (lookup kustom), tanpa request ke server', async () => {
+  it('private IP at connect → blocked (custom lookup), no request to the server', async () => {
     fake.ipFor.set('images.pexels.com', '10.0.0.7');
     const e = await new SafeNet(fake.netOptions()).fetch('https://images.pexels.com/photos/1/a.jpeg', { kind: 'image', maxBytes: 1024, timeoutMs: 2000 }).catch((x: unknown) => x);
     expect(e).toMatchObject({ kind: 'blocked', retryable: false });
@@ -165,8 +165,8 @@ describe('SafeNet', () => {
   });
 });
 
-describe('tangga kata kunci dan Cache-Control', () => {
-  it('queryLadder: apa adanya → dua kata isi pertama → kategori tanpa orientation (orang → portrait); maks 3, unik', () => {
+describe('keyword ladder and Cache-Control', () => {
+  it('queryLadder: as is → first two content words → category without orientation (person → portrait); at most 3, unique', () => {
     expect(queryLadder('restaurant owner portrait smiling', 'portrait')).toEqual([
       { query: 'restaurant owner portrait smiling', orientation: 'portrait' },
       { query: 'restaurant owner', orientation: 'portrait' },
@@ -178,7 +178,7 @@ describe('tangga kata kunci dan Cache-Control', () => {
     expect(queryLadder('  chef  portrait ', 'square')).toEqual([{ query: 'chef portrait', orientation: 'square' }, { query: 'portrait' }]);
   });
 
-  it('cacheAge: max-age dibatasi 30 hari; tanpa header 1 hari; no-store 0', () => {
+  it('cacheAge: max-age capped at 30 days; no header 1 day; no-store 0', () => {
     expect(cacheAge('public, max-age=600')).toBe(600_000);
     expect(cacheAge('max-age=31536000')).toBe(30 * 24 * 3600 * 1000);
     expect(cacheAge(undefined)).toBe(24 * 3600 * 1000);
@@ -187,13 +187,13 @@ describe('tangga kata kunci dan Cache-Control', () => {
 });
 
 describe('PhotoService.search', () => {
-  it('key valid → unsplash: kandidat beratribusi (utm), premium dibuang, thumbnail; Client-ID + Accept-Version hanya ke api.unsplash.com', async () => {
+  it('valid key → unsplash: attributed candidates (utm), premium dropped, thumbnail; Client-ID + Accept-Version only to api.unsplash.com', async () => {
     const { svc } = await service('ok');
     expect(svc.status()).toEqual({ provider: 'unsplash', keyFile: 'present', imported: 0 });
     const r = await svc.search({ query: 'chef portrait', orientation: 'square', limit: 3 });
     expect(r).toMatchObject({ provider: 'unsplash', query: 'chef portrait', tried: [{ provider: 'unsplash', query: 'chef portrait', orientation: 'square' }] });
     expect(r.fallbackReason).toBeUndefined();
-    // Permintaan per_page 3 memuat 1 premium (dibuang) → 2 kandidat.
+    // A per_page 3 request holds 1 premium (dropped) → 2 candidates.
     expect(r.results.map((x) => x.ref)).toEqual([`unsplash:${UNSPLASH.a}`, `unsplash:${UNSPLASH.b}`]);
     expect(r.results[0]).toEqual({
       ref: `unsplash:${UNSPLASH.a}`,
@@ -204,7 +204,7 @@ describe('PhotoService.search', () => {
       creator: 'Sari Dewi',
       license: 'Unsplash License',
       sourcePageUrl: `https://unsplash.com/photos/${UNSPLASH.a}?utm_source=lakar&utm_medium=referral`,
-      credit: 'Foto: Sari Dewi / Unsplash',
+      credit: 'Photo: Sari Dewi / Unsplash',
     });
     expect(r.thumbnails.map((t) => t.ref)).toEqual(r.results.map((x) => x.ref));
     const api = fake.requests.filter((x) => x.host === 'api.unsplash.com');
@@ -220,12 +220,12 @@ describe('PhotoService.search', () => {
     const keyFile = join(tmp, `key${++n}`);
     await writeFile(keyFile, `${KEY}\n`);
     await chmod(keyFile, 0o600);
-    const svc = new PhotoService({ dataDir: join(tmp, `d${++n}`), keyFile: join(tmp, 'tidak-ada'), unsplashKeyFile: keyFile, unsplashAppName: 'lakar_studio', net: new SafeNet(fake.netOptions()) });
+    const svc = new PhotoService({ dataDir: join(tmp, `d${++n}`), keyFile: join(tmp, 'missing'), unsplashKeyFile: keyFile, unsplashAppName: 'lakar_studio', net: new SafeNet(fake.netOptions()) });
     const r = await svc.search({ query: 'chef portrait', limit: 2, preview: false });
     expect(r.results[0]!.sourcePageUrl).toBe(`https://unsplash.com/photos/${UNSPLASH.a}?utm_source=lakar_studio&utm_medium=referral`);
   });
 
-  it('cache cari: memori, lalu disk sesudah "restart" (layanan baru) tanpa request API; berkas rusak = miss', async () => {
+  it('search cache: memory, then disk after a "restart" (new service) without API requests; broken file = miss', async () => {
     const { svc, dir } = await service('ok');
     await svc.search({ query: 'Chef Portrait', limit: 3 });
     const before = fake.requests.length;
@@ -245,7 +245,7 @@ describe('PhotoService.search', () => {
     expect(fake.requests.filter((x) => x.host === 'api.unsplash.com')).toHaveLength(1);
   });
 
-  it('tangga: anak tangga 1 kosong → anak tangga 2 dipakai; query = yang dipakai, tried = yang dicoba', async () => {
+  it('ladder: rung 1 empty → rung 2 used; query = the one used, tried = those tried', async () => {
     fake.unsplashEmpty.add('restaurant owner portrait smiling');
     const { svc } = await service('ok');
     const r = await svc.search({ query: 'restaurant owner portrait smiling', orientation: 'portrait', limit: 2, preview: false });
@@ -257,7 +257,7 @@ describe('PhotoService.search', () => {
     expect(r.fallbackReason).toBeUndefined();
   });
 
-  it('tangga habis di Unsplash → Wikimedia (unsplash-empty); semua kosong di semua penyedia → NOT_FOUND dengan daftar yang dicoba', async () => {
+  it('ladder exhausted on Unsplash → Wikimedia (unsplash-empty); everything empty at every provider → NOT_FOUND with the list tried', async () => {
     for (const q of ['restaurant owner portrait smiling', 'restaurant owner', 'portrait']) fake.unsplashEmpty.add(q);
     const { svc } = await service('ok');
     const r = await svc.search({ query: 'restaurant owner portrait smiling', limit: 2, preview: false });
@@ -270,7 +270,7 @@ describe('PhotoService.search', () => {
     expect(e.message).toContain('unsplash:"restaurant owner portrait smiling"');
     expect(e.message).toContain('openverse:"portrait"');
     expect(e.message.match(/(unsplash|wikimedia|openverse):"/g)).toHaveLength(9);
-    expect(e.hint).toMatch(/jangan mengulang/);
+    expect(e.hint).toMatch(/do not repeat/);
   });
 
   it.each([
@@ -278,7 +278,7 @@ describe('PhotoService.search', () => {
     [403, 'unsplash-401'],
     [429, 'unsplash-429'],
     [503, 'unsplash-5xx'],
-  ] as const)('Unsplash %s → Wikimedia (%s), tanpa anak tangga Unsplash lain', async (status, reason) => {
+  ] as const)('Unsplash %s → Wikimedia (%s), without further Unsplash rungs', async (status, reason) => {
     fake.mode.unsplash = status;
     const { svc } = await service('ok');
     const r = await svc.search({ query: 'restaurant owner portrait smiling', preview: false });
@@ -291,7 +291,7 @@ describe('PhotoService.search', () => {
     const keyFile = join(tmp, `key${++n}`);
     await writeFile(keyFile, `${KEY}\n`);
     await chmod(keyFile, 0o600);
-    const svc = new PhotoService({ dataDir: join(tmp, `d${++n}`), keyFile: join(tmp, 'tidak-ada'), unsplashKeyFile: keyFile, net: new SafeNet(fake.netOptions()), now: () => now });
+    const svc = new PhotoService({ dataDir: join(tmp, `d${++n}`), keyFile: join(tmp, 'missing'), unsplashKeyFile: keyFile, net: new SafeNet(fake.netOptions()), now: () => now });
     fake.unsplashRemaining.value = 0;
     expect((await svc.search({ query: 'chef portrait', preview: false })).provider).toBe('unsplash');
     fake.requests.length = 0;
@@ -303,13 +303,13 @@ describe('PhotoService.search', () => {
     expect((await svc.search({ query: 'baker portrait', preview: false })).provider).toBe('unsplash');
   });
 
-  it('TTL cache cari 24 jam tidak diperbarui oleh hit (memori maupun disk sesudah restart)', async () => {
+  it('the 24 hour search cache TTL is not refreshed by hits (memory or disk after restart)', async () => {
     let now = 5_000_000;
     const keyFile = join(tmp, `key${++n}`);
     await writeFile(keyFile, `${KEY}\n`);
     await chmod(keyFile, 0o600);
     const dir = join(tmp, `d${++n}`);
-    const mk = () => new PhotoService({ dataDir: dir, keyFile: join(tmp, 'tidak-ada'), unsplashKeyFile: keyFile, net: new SafeNet(fake.netOptions()), now: () => now });
+    const mk = () => new PhotoService({ dataDir: dir, keyFile: join(tmp, 'missing'), unsplashKeyFile: keyFile, net: new SafeNet(fake.netOptions()), now: () => now });
     const svc = mk();
     const api = () => fake.requests.filter((x) => x.host === 'api.unsplash.com').length;
     await svc.search({ query: 'chef portrait', limit: 3, preview: false });
@@ -318,18 +318,18 @@ describe('PhotoService.search', () => {
     await svc.search({ query: 'chef portrait', limit: 3, preview: false });
     await mk().search({ query: 'chef portrait', limit: 3, preview: false });
     expect(api()).toBe(1);
-    // 25 jam sesudah simpan: miss walau sudah di-hit 2 jam sebelumnya (memori dan disk).
+    // 25 hours after storing: miss even though hit 2 hours before (memory and disk).
     now += 2 * 3600 * 1000;
     await svc.search({ query: 'chef portrait', limit: 3, preview: false });
     expect(api()).toBe(2);
   });
 
-  it('remaining 0 dipakai sekali: sesudah masa tunggu, hit cache tidak memblokir ulang dan cari baru ke Unsplash', async () => {
+  it('remaining 0 is used once: after the wait, cache hits do not block again and a new search goes to Unsplash', async () => {
     let now = 9_000_000;
     const keyFile = join(tmp, `key${++n}`);
     await writeFile(keyFile, `${KEY}\n`);
     await chmod(keyFile, 0o600);
-    const svc = new PhotoService({ dataDir: join(tmp, `d${++n}`), keyFile: join(tmp, 'tidak-ada'), unsplashKeyFile: keyFile, net: new SafeNet(fake.netOptions()), now: () => now });
+    const svc = new PhotoService({ dataDir: join(tmp, `d${++n}`), keyFile: join(tmp, 'missing'), unsplashKeyFile: keyFile, net: new SafeNet(fake.netOptions()), now: () => now });
     fake.unsplashRemaining.value = 0;
     await svc.search({ query: 'chef portrait', preview: false });
     fake.unsplashRemaining.value = undefined;
@@ -342,7 +342,7 @@ describe('PhotoService.search', () => {
     expect(fake.requests.some((x) => x.host === 'api.unsplash.com')).toBe(true);
   });
 
-  it('tanpa key → wikimedia no-key; key mode 644 → key-insecure, key tidak dikirim; key dibaca ulang saat file berubah', async () => {
+  it('no key → wikimedia no-key; key mode 644 → key-insecure, key not sent; key reread when the file changes', async () => {
     const none = await service('none');
     expect(none.svc.status()).toEqual({ provider: 'wikimedia', keyFile: 'absent', imported: 0 });
     expect(await none.svc.search({ query: 'shoes', preview: false })).toMatchObject({ provider: 'wikimedia', fallbackReason: 'no-key' });
@@ -356,14 +356,14 @@ describe('PhotoService.search', () => {
     expect(svc.status()).toMatchObject({ provider: 'wikimedia', keyFile: 'absent' });
   });
 
-  it('Pexels tidak lagi di rantai cari (key Pexels saja → wikimedia no-key)', async () => {
+  it('Pexels is no longer in the search chain (only a Pexels key → wikimedia no-key)', async () => {
     const { svc } = await service('ok', undefined, 'pexels');
     expect(svc.status()).toEqual({ provider: 'wikimedia', keyFile: 'absent', imported: 0 });
     expect(await svc.search({ query: 'shoes', preview: false })).toMatchObject({ provider: 'wikimedia', fallbackReason: 'no-key' });
     expect(fake.requests.some((x) => x.host === 'api.pexels.com')).toBe(false);
   });
 
-  it('tanpa key, Wikimedia 5xx → openverse wikimedia-5xx; hanya CC0/PDM/BY dari host allowlist dan ≤ 12 MiB; filter tetap di query', async () => {
+  it('no key, Wikimedia 5xx → openverse wikimedia-5xx; only CC0/PDM/BY from allowlisted hosts and ≤ 12 MiB; filters stay in the query', async () => {
     fake.mode.wikimedia = 503;
     const { svc } = await service('none');
     const r = await svc.search({ query: 'hotel room', orientation: 'landscape' });
@@ -371,14 +371,14 @@ describe('PhotoService.search', () => {
     expect(r.results.map((x) => x.ref)).toEqual([`openverse:${OV_BY}`, `openverse:${OV_CC0}`]);
     expect(r.results[0]).toMatchObject({ creator: 'Budi Santoso', license: 'CC BY 2.0', credit: '"Kamar" by Budi Santoso is licensed under CC BY 2.0.' });
     expect(r.results[1]!.license).toBe('CC0 1.0');
-    // Thumbnail Openverse (endpoint /thumb/ menolak Accept tanpa */* dengan 406) ikut terambil untuk setiap kandidat.
+    // Openverse thumbnails (the /thumb/ endpoint rejects Accept without */* with 406) are fetched for every candidate.
     expect(r.thumbnails.map((t) => t.ref)).toEqual(r.results.map((x) => x.ref));
     const api = fake.requests.find((x) => x.host === 'api.openverse.org' && x.path.startsWith('/v1/images/?'))!;
     const q = Object.fromEntries(new URL(api.path, 'http://x').searchParams);
     expect(q).toMatchObject({ q: 'hotel room', source: 'flickr,wikimedia', license: 'cc0,pdm,by', category: 'photograph', mature: 'false', aspect_ratio: 'wide' });
   });
 
-  it('semua gagal → EXEC_ERROR retryable tanpa key di pesan; openverse 429 → hint tunggu', async () => {
+  it('all fail → retryable EXEC_ERROR without the key in the message; openverse 429 → wait hint', async () => {
     fake.mode.unsplash = 500;
     fake.mode.wikimedia = 503;
     fake.mode.openverse = 502;
@@ -389,15 +389,15 @@ describe('PhotoService.search', () => {
     fake.mode.openverse = 429;
     const e2 = await errOf((await service('none')).svc.search({ query: 'kamar' }));
     expect(e2).toMatchObject({ code: 'EXEC_ERROR', retryable: true });
-    expect(e2.hint).toMatch(/Openverse.*tunggu/);
+    expect(e2.hint).toMatch(/Openverse.*wait/);
   });
 });
 
-describe('PhotoService: foto Unsplash (aset jarak jauh)', () => {
+describe('PhotoService: Unsplash photos (remote assets)', () => {
   const U = (id: string) => `unsplash:${id}`;
   const dlCalls = () => fake.requests.filter((r) => r.host === 'api.unsplash.com' && /\/download$/.test(new URL(r.path, 'http://x').pathname));
 
-  it('impor: meta remote (URL API, ixid + w=2880) tanpa byte di assets/; resolve; download_location sekali per (ref, docId), bertahan sesudah restart', async () => {
+  it('import: remote meta (API URL, ixid + w=2880) without bytes in assets/; resolve; download_location once per (ref, docId), survives restart', async () => {
     const { svc, dir } = await service('ok');
     await svc.search({ query: 'chef portrait', limit: 3, preview: false });
     fake.requests.length = 0;
@@ -407,13 +407,13 @@ describe('PhotoService: foto Unsplash (aset jarak jauh)', () => {
       assetId: id,
       width: 2880,
       height: 4320,
-      credit: 'Foto: Sari Dewi / Unsplash',
+      credit: 'Photo: Sari Dewi / Unsplash',
       license: 'Unsplash License',
       creator: 'Sari Dewi',
       sourcePageUrl: `https://unsplash.com/photos/${UNSPLASH.a}?utm_source=lakar&utm_medium=referral`,
     });
     expect(svc.isRemote(id)).toBe(true);
-    // Tanpa unduhan byte: hanya pemicu download_location (ber-key).
+    // No byte download: only the download_location trigger (keyed).
     expect(fake.requests.map((r) => r.host)).toEqual(['api.unsplash.com']);
     expect(dlCalls()).toHaveLength(1);
     expect(dlCalls()[0]!.auth).toBe(`Client-ID ${KEY}`);
@@ -424,20 +424,20 @@ describe('PhotoService: foto Unsplash (aset jarak jauh)', () => {
     expect(url.hostname).toBe('images.unsplash.com');
     expect(Object.fromEntries(url.searchParams)).toMatchObject({ ixid: expect.any(String), w: '2880', q: '80', fm: 'jpg', fit: 'max' });
     expect(meta!.remote!.downloadLocation).toMatch(/^https:\/\/api\.unsplash\.com\/photos\/Kq3wLm8xT0a\/download\?ixid=/);
-    // Dok sama → tanpa pemicu ulang; dok lain → sekali lagi.
+    // Same doc → no repeated trigger; another doc → once more.
     await svc.importRefs([U(UNSPLASH.a)], { docId: 'DocAAAAA' });
     expect(dlCalls()).toHaveLength(1);
     await svc.importRefs([U(UNSPLASH.a)], { docId: 'DocBBBBB' });
     expect(dlCalls()).toHaveLength(2);
-    // Restart: indeks + meta → resolve tanpa jaringan, (ref, dok) yang sama tidak dipicu lagi.
+    // Restart: index + meta → resolve without network, the same (ref, doc) is not triggered again.
     const { svc: fresh } = await service('ok', dir);
     fake.requests.length = 0;
-    expect(fresh.resolve(U(UNSPLASH.a))?.credit).toBe('Foto: Sari Dewi / Unsplash');
+    expect(fresh.resolve(U(UNSPLASH.a))?.credit).toBe('Photo: Sari Dewi / Unsplash');
     await fresh.importRefs([U(UNSPLASH.a)], { docId: 'DocBBBBB' });
     expect(fake.requests).toEqual([]);
   });
 
-  it('cache miss → lookup by-id Unsplash; premium/tak dikenal → NOT_FOUND; download_location gagal → dicatat di meta, impor tetap sukses', async () => {
+  it('cache miss → Unsplash by-id lookup; premium/unknown → NOT_FOUND; download_location fails → recorded in meta, import still succeeds', async () => {
     const { svc, dir } = await service('ok');
     fake.mode.unsplash = 'ok';
     await svc.importRefs([U(UNSPLASH.b)]);
@@ -453,7 +453,7 @@ describe('PhotoService: foto Unsplash (aset jarak jauh)', () => {
     expect((await errOf((await service('none')).svc.importRefs([U(UNSPLASH.a)]))).code).toBe('NOT_FOUND');
   });
 
-  it('render: /assets dari cache render (sekali ambil, lalu tanpa jaringan); cache dingin + jaringan gagal → placeholder berwarna foto', async () => {
+  it('render: /assets from the render cache (fetched once, then without network); cold cache + network failure → photo coloured placeholder', async () => {
     const { svc, dir } = await service('ok');
     await svc.importRefs([U(UNSPLASH.a), U(UNSPLASH.b)]);
     const a = sha(Buffer.from(U(UNSPLASH.a)));
@@ -469,7 +469,7 @@ describe('PhotoService: foto Unsplash (aset jarak jauh)', () => {
     fake.mode.unsplashImages = 503;
     expect((await svc.remoteAsset(a))?.placeholder).toBe(false);
     expect(fake.requests).toEqual([]);
-    // Cache dingin (b) + 503 → placeholder PNG warna `color` foto.
+    // Cold cache (b) + 503 → PNG placeholder in the photo `color`.
     const ph = (await svc.remoteAsset(b))!;
     expect(ph.placeholder).toBe(true);
     expect(imageSize(ph.body)).toEqual({ width: 16, height: 16 });
@@ -477,16 +477,16 @@ describe('PhotoService: foto Unsplash (aset jarak jauh)', () => {
     const { decodePng } = await import('../png.js');
     const img = decodePng(ph.body);
     expect([...img.pixels.subarray(0, 3)]).toEqual(UNSPLASH_RGB);
-    // Jaringan pulih → foto asli, catatan placeholder hilang.
+    // Network back → the original photo, placeholder note gone.
     fake.mode.unsplashImages = 'ok';
     expect((await svc.remoteAsset(b))?.placeholder).toBe(false);
     expect(svc.placeholders([b])).toEqual([]);
-    // Bukan aset jarak jauh → undefined; tidak ada byte Unsplash di assets/.
+    // Not a remote asset → undefined; no Unsplash bytes in assets/.
     expect(await svc.remoteAsset('f'.repeat(64))).toBeUndefined();
     expect((await filesUnder(join(dir, 'assets'))).every((f) => f.includes('/assets/meta/'))).toBe(true);
   });
 
-  it('key Unsplash tidak pernah muncul di error, status, meta, indeks, atau cache', async () => {
+  it('the Unsplash key never appears in errors, status, meta, index, or cache', async () => {
     const { svc, dir } = await service('ok');
     await svc.search({ query: 'chef portrait', limit: 3 });
     await svc.importRefs([U(UNSPLASH.a), U(UNSPLASH.b)], { docId: 'DocKKKKK' });
@@ -506,15 +506,15 @@ describe('PhotoService: foto Unsplash (aset jarak jauh)', () => {
 });
 
 describe('PhotoService.importRefs', () => {
-  it('impor ref Pexels lama (lookup by-id ber-key): aset + meta + indeks; resolve sinkron; impor ulang dan layanan baru tanpa jaringan', async () => {
+  it('import an old Pexels ref (keyed by-id lookup): asset + meta + index; synchronous resolve; re-import and a new service without network', async () => {
     const { svc, dir } = await service('ok', undefined, 'pexels');
     await svc.importRefs(['pexels:2014422']);
-    // Lookup by-id lalu unduhan hanya ukuran 2880 terkompres.
+    // By-id lookup then a download of only the compressed 2880 size.
     expect(fake.requests.map((r) => r.host)).toEqual(['api.pexels.com', 'images.pexels.com']);
     expect(Object.fromEntries(new URL(fake.requests[1]!.path, 'http://x').searchParams)).toEqual({ auto: 'compress', cs: 'tinysrgb', w: '2880' });
     const hash = sha(PHOTO_PNG);
     const info = svc.resolve('pexels:2014422');
-    expect(info).toEqual({ assetId: hash, width: 64, height: 48, credit: 'Foto: Rina Wijaya / Pexels', license: 'Pexels License', creator: 'Rina Wijaya', sourcePageUrl: 'https://www.pexels.com/photo/kamar-2014422/' });
+    expect(info).toEqual({ assetId: hash, width: 64, height: 48, credit: 'Photo: Rina Wijaya / Pexels', license: 'Pexels License', creator: 'Rina Wijaya', sourcePageUrl: 'https://www.pexels.com/photo/kamar-2014422/' });
     expect(await readFile(join(dir, 'assets', hash))).toEqual(PHOTO_PNG);
     const meta = await readAssetMeta(dir, hash);
     expect(meta).toMatchObject({ ref: 'pexels:2014422', provider: 'pexels', creator: 'Rina Wijaya', license: 'Pexels License', width: 64, height: 48, bytes: PHOTO_PNG.length, mime: 'image/png' });
@@ -524,13 +524,13 @@ describe('PhotoService.importRefs', () => {
 
     fake.requests.length = 0;
     await svc.importRefs(['pexels:2014422', 'pexels:2014422']);
-    const fresh = new PhotoService({ dataDir: dir, keyFile: join(tmp, 'tidak-ada'), net: new SafeNet(fake.netOptions()) });
-    expect(fresh.resolve('pexels:2014422')).toMatchObject({ assetId: hash, credit: 'Foto: Rina Wijaya / Pexels' });
+    const fresh = new PhotoService({ dataDir: dir, keyFile: join(tmp, 'missing'), net: new SafeNet(fake.netOptions()) });
+    expect(fresh.resolve('pexels:2014422')).toMatchObject({ assetId: hash, credit: 'Photo: Rina Wijaya / Pexels' });
     await fresh.importRefs(['pexels:2014422']);
     expect(fake.requests).toEqual([]);
   });
 
-  it('cache miss → lookup by-id penyedia (openverse tanpa key), meta memuat atribusi CC BY', async () => {
+  it('cache miss → provider by-id lookup (openverse without key), meta holds the CC BY attribution', async () => {
     const { svc, dir } = await service('none');
     await svc.importRefs([`openverse:${OV_BY}`]);
     expect(fake.requests.map((r) => `${r.host}${r.path}`)).toEqual([`api.openverse.org/v1/images/${OV_BY}/`, 'upload.wikimedia.org/wikipedia/commons/a/a1/Kamar.png']);
@@ -539,7 +539,7 @@ describe('PhotoService.importRefs', () => {
     expect(await readAssetMeta(dir, info.assetId)).toMatchObject({ provider: 'openverse', license: 'CC BY 2.0', attribution: info.credit, licenseUrl: 'https://creativecommons.org/licenses/by/2.0/' });
   });
 
-  it('pexels by-id dengan key; tanpa key → NOT_FOUND; ref tak dikenal → NOT_FOUND; format → SCHEMA_INVALID; > 6 baru → SCHEMA_INVALID', async () => {
+  it('pexels by-id with key; no key → NOT_FOUND; unknown ref → NOT_FOUND; format → SCHEMA_INVALID; > 6 new → SCHEMA_INVALID', async () => {
     const { svc } = await service('ok', undefined, 'pexels');
     await svc.importRefs(['pexels:2014423']);
     expect(fake.requests.map((r) => r.host)).toEqual(['api.pexels.com', 'images.pexels.com']);
@@ -555,7 +555,7 @@ describe('PhotoService.importRefs', () => {
     ['redirect lintas host', PEXELS_CASE.redirectEvil, false],
     ['HTML berlabel image/jpeg', PEXELS_CASE.html, false],
     ['body > 12 MiB (chunked)', PEXELS_CASE.huge, false],
-  ] as const)('%s → EXEC_ERROR, tidak ada file aset', async (_label, id, retryable) => {
+  ] as const)('%s → EXEC_ERROR, no asset file', async (_label, id, retryable) => {
     const { svc, dir } = await service('ok', undefined, 'pexels');
     const e = await errOf(svc.importRefs([`pexels:${id}`]));
     expect(e).toMatchObject({ code: 'EXEC_ERROR', retryable });
@@ -564,14 +564,14 @@ describe('PhotoService.importRefs', () => {
     expect(fake.requests.some((r) => r.host === 'evil.example.com')).toBe(false);
   }, 20_000);
 
-  it('redirect ke host allowlist lain diikuti (≤ 3 hop)', async () => {
+  it('redirect to another allowlisted host is followed (≤ 3 hops)', async () => {
     const { svc } = await service('ok', undefined, 'pexels');
     await svc.importRefs([`pexels:${PEXELS_CASE.redirectOk}`]);
     expect(fake.requests.map((r) => r.host)).toEqual(['api.pexels.com', 'images.pexels.com', 'upload.wikimedia.org']);
     expect(svc.resolve(`pexels:${PEXELS_CASE.redirectOk}`)).toMatchObject({ width: 40, height: 30 });
   });
 
-  it('host gambar resolve ke IP privat → EXEC_ERROR retryable:false, foto tidak tersimpan', async () => {
+  it('image host resolving to a private IP → EXEC_ERROR retryable:false, photo not saved', async () => {
     const { svc, dir } = await service('none');
     await svc.search({ query: 'shoes', limit: 1, preview: false });
     fake.ipFor.set('thumb.wikimedia.org', '10.0.0.7');
@@ -580,7 +580,7 @@ describe('PhotoService.importRefs', () => {
     expect(await filesUnder(join(dir, 'assets'))).toEqual([]);
   });
 
-  it('key Pexels tidak pernah muncul di status, meta, indeks, atau error', async () => {
+  it('the Pexels key never appears in status, meta, index, or errors', async () => {
     const { svc, dir } = await service('ok', undefined, 'pexels');
     await svc.importRefs(['pexels:2014422', 'pexels:2014423']);
     fake.mode.pexels = 500;
@@ -590,7 +590,7 @@ describe('PhotoService.importRefs', () => {
     for (const f of await filesUnder(dir)) expect(await readFile(f, 'utf8'), f).not.toContain(KEY);
   });
 
-  it('imageSize: PNG dari header', () => {
+  it('imageSize: PNG from the header', () => {
     expect(imageSize(PHOTO_PNG)).toEqual({ width: 64, height: 48 });
     expect(imageSize(Buffer.from('<svg/>'))).toBeUndefined();
   });
@@ -600,7 +600,7 @@ describe('Wikimedia Commons', () => {
   const W = (id: number) => `wikimedia:${id}`;
   const GOOD_RANKED = [WIKI.cc0, WIKI.featured, WIKI.bySa, WIKI.spam1, WIKI.spam2, WIKI.png, WIKI.bw, WIKI.portrait, WIKI.square].map(W);
 
-  it('tanpa key → wikimedia no-key: tersaring, terurut, maks 2 per pembuat; thumbnail 330 tanpa utm; query API sesuai', async () => {
+  it('no key → wikimedia no-key: filtered, sorted, at most 2 per creator; 330 thumbnail without utm; API query as expected', async () => {
     const { svc } = await service('none');
     const r = await svc.search({ query: 'running shoes' });
     expect(r).toMatchObject({ provider: 'wikimedia', fallbackReason: 'no-key' });
@@ -613,9 +613,9 @@ describe('Wikimedia Commons', () => {
       creator: 'Budi',
       license: 'CC0',
       sourcePageUrl: 'https://commons.wikimedia.org/wiki/File%3AShoes_on_wooden_floor.jpg',
-      credit: 'Foto: Budi / Wikimedia Commons (CC0)',
+      credit: 'Photo: Budi / Wikimedia Commons (CC0)',
     });
-    // Artist HTML → teks polos (tag dibuang, entitas didekode).
+    // HTML artist → plain text (tags stripped, entities decoded).
     expect(r.results.find((x) => x.ref === W(WIKI.bySa))!.creator).toBe('Ana & Co');
     expect(r.thumbnails.map((t) => t.ref)).toEqual(r.results.map((x) => x.ref));
     const thumbs = fake.requests.filter((x) => x.host === 'thumb.wikimedia.org');
@@ -637,21 +637,21 @@ describe('Wikimedia Commons', () => {
       iiurlwidth: '330',
       maxlag: '5',
     });
-    // Tidak ada permintaan ke Openverse/Pexels; UA persis di semua permintaan keluar.
+    // No requests to Openverse/Pexels; exact UA on every outgoing request.
     expect(fake.requests.some((x) => x.host === 'api.openverse.org' || x.host === 'api.pexels.com')).toBe(false);
     expect(fake.requests.every((x) => x.ua === USER_AGENT)).toBe(true);
     expect(USER_AGENT).toBe('Lakar/0.1 (internal design tool)');
     expect(JSON.stringify(r.results)).not.toMatch(/upload\.wikimedia\.org|thumb\.wikimedia\.org/);
   });
 
-  it('kandidat buruk dibuang (SVG/TIFF, NC, GFDL saja, NonFree, kecil, panorama, peta, PD-Art, logo, turunan gagal); spam ke-3 dibuang', async () => {
+  it('bad candidates dropped (SVG/TIFF, NC, GFDL only, NonFree, small, panorama, map, PD-Art, logo, failed derivative); third spam dropped', async () => {
     const { svc } = await service('none');
     const r = await svc.search({ query: 'shoes', limit: 12 });
     expect(r.results.map((x) => x.ref)).toEqual(GOOD_RANKED);
     for (const id of [WIKI.svg, WIKI.tiff, WIKI.nc, WIKI.gfdl, WIKI.nonFree, WIKI.small, WIKI.panorama, WIKI.map, WIKI.pdArt, WIKI.logo, WIKI.oddThumb, WIKI.spam3]) {
       expect(r.results.some((x) => x.ref === W(id)), String(id)).toBe(false);
     }
-    // Pratinjau tetap maks 6.
+    // Previews still at most 6.
     expect(r.thumbnails).toHaveLength(6);
   });
 
@@ -659,7 +659,7 @@ describe('Wikimedia Commons', () => {
     ['portrait', [WIKI.portrait]],
     ['square', [WIKI.square]],
     ['landscape', [WIKI.cc0, WIKI.featured, WIKI.bySa, WIKI.spam1, WIKI.spam2, WIKI.png, WIKI.bw]],
-  ] as const)('orientation %s → hanya yang cocok; gsrlimit 50', async (orientation, ids) => {
+  ] as const)('orientation %s → only matches; gsrlimit 50', async (orientation, ids) => {
     const { svc } = await service('none');
     const r = await svc.search({ query: 'shoes', orientation, limit: 12 });
     expect(r.results.map((x) => x.ref)).toEqual(ids.map(W));
@@ -667,7 +667,7 @@ describe('Wikimedia Commons', () => {
     expect(new URL(api.path, 'http://x').searchParams.get('gsrlimit')).toBe('50');
   });
 
-  it('skor: CC0 > CC BY > BY-SA pada relevansi sama; Featured naik; hitam-putih turun; PNG turun', () => {
+  it('score: CC0 > CC BY > BY-SA at equal relevance; Featured goes up; black-and-white down; PNG down', () => {
     const hit = (licenseClass: WikimediaHit['licenseClass'], categories = '', mime = 'image/jpeg'): WikimediaHit => ({
       candidate: {} as WikimediaHit['candidate'],
       index: 3,
@@ -685,7 +685,7 @@ describe('Wikimedia Commons', () => {
     expect(base).toBeCloseTo(1 - 2 / 10);
   });
 
-  it('keragaman: maks 2 per pembuat, tetapi pembuat tak diketahui tidak dibatasi', () => {
+  it('diversity: at most 2 per creator, but unknown creators are not limited', () => {
     const hit = (i: number, creator: string): WikimediaHit => ({
       candidate: { ref: `wikimedia:${i}`, creator, width: 4000, height: 3000, alt: `Foto ${i}` } as WikimediaHit['candidate'],
       index: i,
@@ -693,11 +693,11 @@ describe('Wikimedia Commons', () => {
       categories: '',
       mime: 'image/jpeg',
     });
-    const hits = [hit(1, 'Ana'), hit(2, 'Ana'), hit(3, 'Ana'), hit(4, 'tidak diketahui'), hit(5, 'tidak diketahui'), hit(6, 'tidak diketahui')];
+    const hits = [hit(1, 'Ana'), hit(2, 'Ana'), hit(3, 'Ana'), hit(4, 'unknown'), hit(5, 'unknown'), hit(6, 'unknown')];
     expect(rankWikimedia(hits, 6, undefined, 6).map((c) => c.ref)).toEqual(['wikimedia:1', 'wikimedia:2', 'wikimedia:4', 'wikimedia:5', 'wikimedia:6']);
   });
 
-  it('kelas lisensi: CC0/PD/CC BY/CC BY-SA diterima; NC/ND/GFDL/tak dikenal ditolak', () => {
+  it('licence classes: CC0/PD/CC BY/CC BY-SA accepted; NC/ND/GFDL/unknown rejected', () => {
     for (const [code, short, want] of [
       ['cc0', 'CC0', 'free'],
       ['pd', 'Public domain', 'free'],
@@ -719,7 +719,7 @@ describe('Wikimedia Commons', () => {
     expect(plainText('<a href="x">Petar Milo&#353;evi&#x107;</a>&nbsp;&amp; <b>tim</b>')).toBe('Petar Milošević & tim');
   });
 
-  it('URL impor: selalu bucket standar terbesar < lebar asli (maks 3840 JPEG/WebP, 1920 PNG); terlalu kecil/turunan gagal → undefined', () => {
+  it('import URL: always the largest standard bucket < original width (max 3840 JPEG/WebP, 1920 PNG); too small/failed derivative → undefined', () => {
     const t = 'https://thumb.wikimedia.org/wikipedia/commons/thumb/8/81/X.jpg/330px-X.jpg';
     const url = 'https://upload.wikimedia.org/wikipedia/commons/8/81/X.jpg';
     expect(wikimediaImportUrl({ url, thumbUrl: t, width: 2709, size: 3_000_000, mime: 'image/jpeg' })).toBe(t.replace('/330px-', '/1920px-'));
@@ -751,7 +751,7 @@ describe('Wikimedia Commons', () => {
     expect(r).toMatchObject({ provider: 'openverse', fallbackReason: 'wikimedia-timeout' });
   }, 20_000);
 
-  it('Wikimedia + Openverse gagal → EXEC_ERROR; keduanya kosong → NOT_FOUND', async () => {
+  it('Wikimedia + Openverse fail → EXEC_ERROR; both empty → NOT_FOUND', async () => {
     fake.mode.wikimedia = 'maxlag';
     fake.mode.openverse = 503;
     const e = await errOf((await service('none')).svc.search({ query: 'shoes' }));
@@ -762,7 +762,7 @@ describe('Wikimedia Commons', () => {
     expect(e2.code).toBe('NOT_FOUND');
   });
 
-  it('impor dari hasil cari: selalu thumbnail bucket standar (tanpa utm, tanpa file asli) 1920px / 3840px / 1920px PNG; meta wikimedia lengkap', async () => {
+  it('import from search results: always a standard bucket thumbnail (no utm, no original file) 1920px / 3840px / 1920px PNG; full wikimedia meta', async () => {
     const { svc, dir } = await service('none');
     await svc.search({ query: 'shoes', limit: 12 });
     fake.requests.length = 0;
@@ -780,7 +780,7 @@ describe('Wikimedia Commons', () => {
       assetId: sha(WIKI_PNG),
       width: 40,
       height: 30,
-      credit: 'Foto: Ana & Co / Wikimedia Commons (CC BY-SA 4.0)',
+      credit: 'Photo: Ana & Co / Wikimedia Commons (CC BY-SA 4.0)',
       license: 'CC BY-SA 4.0',
       creator: 'Ana & Co',
       sourcePageUrl: 'https://commons.wikimedia.org/wiki/File%3ARunning_shoes_on_track.jpg',
@@ -794,12 +794,12 @@ describe('Wikimedia Commons', () => {
       sourcePageUrl: expect.stringMatching(/^https:\/\/commons\.wikimedia\.org\/wiki\//),
       attribution: expect.stringMatching(/ via Wikimedia Commons$/),
     });
-    // Layanan baru (indeks + meta): credit wikimedia direkonstruksi dari meta.
-    const fresh = new PhotoService({ dataDir: dir, keyFile: join(tmp, 'tidak-ada'), net: new SafeNet(fake.netOptions()) });
+    // New service (index + meta): the wikimedia credit is rebuilt from meta.
+    const fresh = new PhotoService({ dataDir: dir, keyFile: join(tmp, 'missing'), net: new SafeNet(fake.netOptions()) });
     expect(fresh.resolve(W(WIKI.cc0))?.credit).toMatch(/ \/ Wikimedia Commons \(/);
   });
 
-  it('cache miss → lookup pageids (serial) lalu impor; lisensi/mime tak aman atau hilang → NOT_FOUND; format → SCHEMA_INVALID', async () => {
+  it('cache miss → pageids lookup (serial) then import; unsafe or missing licence/mime → NOT_FOUND; format → SCHEMA_INVALID', async () => {
     const { svc, dir } = await service('none');
     await svc.importRefs([W(WIKI.cc0)]);
     expect(fake.requests.map((r) => r.host)).toEqual(['commons.wikimedia.org', 'thumb.wikimedia.org']);
@@ -811,14 +811,14 @@ describe('Wikimedia Commons', () => {
       creator: 'Budi',
       license: 'CC0',
       sourcePageUrl: 'https://commons.wikimedia.org/wiki/File%3AShoes_on_wooden_floor.jpg',
-      attribution: '"Shoes on wooden floor" oleh Budi, CC0, via Wikimedia Commons',
+      attribution: '"Shoes on wooden floor" by Budi, CC0, via Wikimedia Commons',
       downloadUrl: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/a/ab/Shoes_on_wooden_floor.jpg/1920px-Shoes_on_wooden_floor.jpg',
     });
     for (const id of [WIKI.nc, WIKI.svg, WIKI.nonFree, 999999]) expect((await errOf(svc.importRefs([W(id)]))).code, String(id)).toBe('NOT_FOUND');
     expect((await errOf(svc.importRefs(['wikimedia:abc']))).code).toBe('SCHEMA_INVALID');
   });
 
-  it('permintaan API Wikimedia serial: pencarian paralel + lookup → konkurensi maks 1', async () => {
+  it('Wikimedia API requests are serial: parallel searches + lookup → concurrency at most 1', async () => {
     const { svc } = await service('none');
     await Promise.all([svc.search({ query: 'shoes a' }), svc.search({ query: 'shoes b' }), svc.search({ query: 'shoes c', orientation: 'landscape' }), svc.importRefs([W(WIKI.square)])]);
     expect(fake.requests.filter((r) => r.host === 'commons.wikimedia.org')).toHaveLength(4);

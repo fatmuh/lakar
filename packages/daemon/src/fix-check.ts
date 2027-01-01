@@ -1,9 +1,9 @@
-// Route fix_check (spec-check-autofix): `POST /viewer/fix-check` untuk sesi MCP (dokumen aktif sesi).
-// Alur: check penuh tanpa batas per aturan (rev N) → rencana fix (`planFixes`: fix aman, saran pertama bila
-// `suggestions`) → di bawah kunci dokumen: buang fix basi (dokumen berubah sejak rev N dan target berbeda), fix pada
-// properti terikat token, dan fix yang ditolak op core → semua fix tersisa diterapkan lewat `applyOps` sebagai SATU
-// transaksi (satu rev, satu entri riwayat = satu langkah undo) → render + check ulang board yang dicek → commit
-// (kecuali `dryRun`). Error render → tidak di-commit (seperti execute).
+// fix_check route (spec-check-autofix): `POST /viewer/fix-check` for MCP sessions (the session's active document).
+// Flow: full check without per-rule limits (rev N) → fix plan (`planFixes`: safe fixes, first suggestion when
+// `suggestions`) → under the document lock: drop stale fixes (document changed since rev N and the target differs), fixes on
+// token-bound properties, and fixes rejected by core ops → all remaining fixes applied via `applyOps` as ONE
+// transaction (one rev, one history entry = one undo step) → render + recheck the checked boards → commit
+// (unless `dryRun`). Render error → not committed (like execute).
 import type { FastifyInstance } from 'fastify';
 import { capWarnings, findingKey, planFixes, sortFindings, staleFixes, touchedBoards, type PlannedFix, type SkippedFix } from '@lakar/check';
 import { applyOps, transact, type DocumentLocks } from '@lakar/core';
@@ -33,7 +33,7 @@ import { NO_ACTIVE_DOC_HINT, authorOf, type Sessions } from './sessions.js';
 import type { DocStore } from './store.js';
 import { ignoredStylesAfter } from './ignored-styles.js';
 
-/** Label riwayat commit fix_check. */
+/** fix_check commit history label. */
 export const FIX_CHECK_DESCRIPTION = 'Apply check fixes';
 
 const FixCheckBody = z
@@ -45,7 +45,7 @@ const FixCheckBody = z
   })
   .strict()
   .optional();
-const FIX_CHECK_HINT = `kirim {boardId?, codes?: [${G0_RULE_IDS.slice(0, 3).join(', ')}, …], suggestions?: boolean, dryRun?: boolean}`;
+const FIX_CHECK_HINT = `send {boardId?, codes?: [${G0_RULE_IDS.slice(0, 3).join(', ')}, …], suggestions?: boolean, dryRun?: boolean}`;
 
 export type FixCheckRoutesOptions = {
   docs: Map<string, LakarDocument>;
@@ -55,24 +55,24 @@ export type FixCheckRoutesOptions = {
   render: RenderPort<ResolvedDocument>;
   hugs: HugHeights;
   checks: CheckLedger;
-  /** Hook tulis agen (undo agen + dasar visual_diff). */
+  /** Agent write hook (agent undo + visual_diff base). */
   agentSteps: AgentSteps;
   icons: { canonical(lib: string, icon: string): unknown };
-  /** Room `@lakar/sync` yang digabung: fix di-commit sebagai ops lewat klien room (tanpa snapshot/undo lokal). */
+  /** Joined `@lakar/sync` rooms: fixes are committed as ops through the room client (no local snapshot/undo). */
   rooms?: { doc(slug: string): LakarDocument | undefined; get(slug: string): { client: { commitOps(ops: unknown[], description?: string): Promise<{ doc: LakarDocument; refs: Record<string, string> }> } } | undefined };
 };
 
-/** Properti yang di-patch op masih menyimpan ref token (`{$token}`) di dokumen tersimpan → fix memutus token. */
+/** The property patched by the op still holds a token ref (`{$token}`) in the stored document → the fix would break the token. */
 export function tokenBoundKey(stored: LakarDocument, op: DocOp): string | undefined {
   if (op.op !== 'update') return undefined;
-  // Alamat komposit (isi instance) = override per instance; master tidak disentuh.
+  // Composite address (instance contents) = per-instance override; the master is not touched.
   const hit = locateNode(stored, op.id);
   if (!hit) return undefined;
   const node = hit.node as unknown as Record<string, unknown>;
   return Object.keys(op.patch).find((k) => JSON.stringify(node[k] ?? null).includes('"$token"'));
 }
 
-/** Temuan per board dibatasi seperti layout_check (3 warning/info per aturan per board), urutan board dijaga. */
+/** Findings per board limited like layout_check (3 warnings/infos per rule per board), board order kept. */
 function capped(byBoard: ReadonlyMap<string, Finding[]>): { findings: Finding[]; boards: Map<string, Finding[]> } {
   const boards = new Map<string, Finding[]>();
   for (const [id, list] of byBoard) boards.set(id, capWarnings(list));
@@ -86,7 +86,7 @@ export function registerFixCheckRoutes(app: FastifyInstance, opts: FixCheckRoute
     const session = sessions.require(req.headers[SESSION_HEADER]);
     const slug = session.activeSlug;
     const room = slug ? rooms?.get(slug) : undefined;
-    if (!slug || !(docs.get(slug) ?? rooms?.doc(slug))) throw new LakarError('NO_ACTIVE_DOC', 'sesi ini belum punya dokumen aktif', { hint: NO_ACTIVE_DOC_HINT });
+    if (!slug || !(docs.get(slug) ?? rooms?.doc(slug))) throw new LakarError('NO_ACTIVE_DOC', 'this session has no active document yet', { hint: NO_ACTIVE_DOC_HINT });
     const parsed = FixCheckBody.safeParse(req.body ?? undefined);
     if (!parsed.success) {
       throw new LakarError('SCHEMA_INVALID', parsed.error.issues.map((i) => `${i.path.join('.') || 'body'}: ${i.message}`).join('; '), { hint: FIX_CHECK_HINT });
@@ -94,13 +94,13 @@ export function registerFixCheckRoutes(app: FastifyInstance, opts: FixCheckRoute
     const body = parsed.data ?? {};
     const dryRun = body.dryRun === true;
 
-    // 1. Check penuh pada rev N (tanpa kunci; dokumen immutable), tanpa batas per aturan supaya semua fix terlihat.
+    // 1. Full check at rev N (no lock; the document is immutable), without per-rule limits so all fixes are visible.
     const base = (docs.get(slug) ?? rooms?.doc(slug))!;
     const baseResolved = resolveDocument(base);
     let boardIds: string[];
     if (body.boardId !== undefined) {
       if (!findBoard(baseResolved, body.boardId)) {
-        throw notFound(`board ${body.boardId} tidak ada di dokumen ${slug}`, 'pakai ID board dari list_boards, atau panggil fix_check tanpa boardId untuk semua board');
+        throw notFound(`board ${body.boardId} does not exist in document ${slug}`, 'use a board ID from list_boards, or call fix_check without boardId for all boards');
       }
       boardIds = [body.boardId];
     } else boardIds = baseResolved.pages.flatMap((p) => p.children.filter((b) => b.type === 'board').map((b) => b.id));
@@ -109,10 +109,10 @@ export function registerFixCheckRoutes(app: FastifyInstance, opts: FixCheckRoute
     hugs.record(baseResolved, before.measures);
     const { planned, skipped: conflicts } = planFixes(before.findings, { codes: body.codes, suggestions: body.suggestions === true });
 
-    // 2. Di bawah kunci: saring basi/token/invalid, terapkan sisanya sebagai satu transaksi, check ulang, commit.
+    // 2. Under the lock: filter stale/token/invalid, apply the rest as one transaction, recheck, commit.
     const out = await docLocks.run(slug, async () => {
       const current = docs.get(slug) ?? rooms?.doc(slug);
-      if (!current || session.activeSlug !== slug) throw new LakarError('NO_ACTIVE_DOC', 'sesi ini belum punya dokumen aktif', { hint: NO_ACTIVE_DOC_HINT });
+      if (!current || session.activeSlug !== slug) throw new LakarError('NO_ACTIVE_DOC', 'this session has no active document yet', { hint: NO_ACTIVE_DOC_HINT });
       const currentResolved = current === base ? baseResolved : resolveDocument(current);
       const { fresh, stale } = staleFixes(planned, baseResolved, currentResolved);
       const skipped: SkippedFix[] = [...conflicts, ...stale];
@@ -122,7 +122,7 @@ export function registerFixCheckRoutes(app: FastifyInstance, opts: FixCheckRoute
         if (key !== undefined) skipped.push({ ...it, reason: 'token', detail: `${key} is bound to a token; change the token or the binding instead` });
         else usable.push(it);
       }
-      // Validasi berurutan pada salinan memori: fix yang ditolak op core dilewati, sisanya pasti lolos bersama.
+      // Sequential validation on an in-memory copy: fixes rejected by core ops are skipped, the rest will pass together.
       const applied: PlannedFix[] = [];
       let acc = current;
       for (const it of usable) {
@@ -140,14 +140,14 @@ export function registerFixCheckRoutes(app: FastifyInstance, opts: FixCheckRoute
       }
       const flatOps = applied.flatMap((it) => it.ops);
       const committed = await transact(current, { sessionId: session.id, description: FIX_CHECK_DESCRIPTION }, (tx) => applyOps(tx, flatOps));
-      // Room: ops yang sama di-commit ke sequencer; isi sama dengan preview deterministik, rev dari broadcast.
+      // Room: the same ops are committed to the sequencer; same content as the deterministic preview, rev from the broadcast.
       const roomOutcome = room && !dryRun ? await room.client.commitOps(flatOps, FIX_CHECK_DESCRIPTION) : undefined;
       const committedDoc = roomOutcome?.doc ?? committed.doc;
       const ignoredStyles = ignoredStylesAfter(committedDoc, committed.updates, committed.value.refs, roomOutcome?.refs);
       const after = resolveDocument(committedDoc);
-      // Review 33-4: kunci dipegang selama render, jadi hanya board yang berubah sejak check (fix ini atau tulis lain)
-      // dirender ulang; board lain memakai hasil check awal. Fix pada board itu sendiri (posisi/ukuran, LC-12) mengubah
-      // tabrakan board lain → semua board dicek ulang. Board yang hilang (dijaga) dilewati.
+      // Review 33-4: the lock is held during render, so only boards changed since the check (this fix or another write)
+      // are rendered again; other boards use the first check results. A fix on the board itself (position/size, LC-12) changes
+      // collisions of other boards → all boards are rechecked. Missing boards (guarded) are skipped.
       const live = boardIds.filter((id) => findBoard(after, id));
       const changed = new Set(touchedBoards(baseResolved, after));
       const boardLevel = applied.some((it) => it.ops.some((op) => 'id' in op && findBoard(after, op.id) !== undefined));
@@ -173,8 +173,8 @@ export function registerFixCheckRoutes(app: FastifyInstance, opts: FixCheckRoute
             checks.record(committedDoc.id, current.rev, committedDoc.rev, ran.boards);
             hugs.record(after, ran.measures, current.rev);
           }
-          // Hook tulis agen tunggal (spec-agent-visual-diff X1): fix_check = satu langkah undo agen, dan dasar
-          // visual_diff {} = rev sebelum fix_check.
+          // Single agent write hook (spec-agent-visual-diff X1): fix_check = one agent undo step, and the base of
+          // visual_diff {} = rev before fix_check.
           agentSteps.onAgentWrite(session, committedDoc.id, current.rev, committedDoc.rev, committed.inverse, FIX_CHECK_DESCRIPTION);
         }
       }
@@ -201,7 +201,7 @@ export function registerFixCheckRoutes(app: FastifyInstance, opts: FixCheckRoute
   });
 }
 
-/** Ringkasan board dari temuan yang ditampilkan (terbatas). */
+/** Board summary from the displayed findings (limited). */
 function boardSummaries(boards: readonly BoardCheck[], shown: ReadonlyMap<string, Finding[]>): BoardCheck[] {
   return boards.map((b) => ({ ...b, summary: summarizeFindings(shown.get(b.id) ?? []) }));
 }

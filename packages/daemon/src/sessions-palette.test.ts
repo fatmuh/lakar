@@ -1,9 +1,9 @@
-// Palet helper bawaan per dokumen (spec-skeleton-live-build): open_doc ke dokumen lain menghapus keep.C/keep.FONT.
+// Built-in helper palette per document (spec-skeleton-live-build): open_doc on another document removes keep.C/keep.FONT.
 import { describe, expect, it } from 'vitest';
 import { Sessions, setActiveDoc } from './sessions.js';
 
 describe('setActiveDoc', () => {
-  it('pindah dokumen: palet dihapus, keep lain tetap; dokumen sama: tidak berubah', () => {
+  it('switching documents: palette removed, other keep entries stay; same document: unchanged', () => {
     const s = new Sessions().create('lakar-mcp');
     setActiveDoc(s, 'a');
     s.keep = { C: { acc: '#2DD4BF' }, FONT: { h: 'Manrope' }, board: 'Brd00001' };
@@ -14,7 +14,7 @@ describe('setActiveDoc', () => {
     expect(s.keep).toEqual({ board: 'Brd00001' });
   });
 
-  it('open_doc pertama sesi (belum ada dokumen aktif) juga mulai tanpa palet', () => {
+  it('first open_doc of a session (no active document yet) also starts without a palette', () => {
     const s = new Sessions().create();
     s.keep = { C: { acc: '#000000' } };
     setActiveDoc(s, 'a');

@@ -52,7 +52,7 @@ try {
     daemon.on('error', (e) => rej(e));
     daemon.on('exit', (code) => rej(new Error(`daemon exited (${code}):\n${output}`)));
     daemon.stdout.on('data', () => {
-      const m = /mendengarkan (http:\/\/127\.0\.0\.1:\d+)/.exec(output);
+      const m = /listening on (http:\/\/127\.0\.0\.1:\d+)/.exec(output);
       if (m) {
         clearTimeout(timer);
         res(m[1]);

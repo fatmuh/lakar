@@ -1,12 +1,12 @@
-// Pembentuk error AD-11 bersama untuk route daemon. Pesan dan hint ditentukan pemanggil (teks yang dilihat agen).
+// Shared AD-11 error builder for daemon routes. Message and hint are chosen by the caller (text the agent sees).
 import { LakarError, type ErrorCode } from '@lakar/schema';
 
-/** NOT_FOUND tanpa retry. */
+/** NOT_FOUND without retry. */
 export const notFound = (message: string, hint: string): LakarError => new LakarError('NOT_FOUND', message, { hint });
 
 /**
- * Kode error AD-11 → status HTTP route daemon. Dipakai handler error global (server.ts) dan penyalur
- * `ApiResult` dari transport room (rooms.ts `roomCall`).
+ * AD-11 error code → daemon route HTTP status. Used by the global error handler (server.ts) and the
+ * `ApiResult` forwarder of the room transport (rooms.ts `roomCall`).
  */
 export const STATUS: Record<ErrorCode, number> = {
   SCHEMA_INVALID: 400,
@@ -22,10 +22,10 @@ export const STATUS: Record<ErrorCode, number> = {
   RENDER_FAILED: 503,
   EXPORT_FAILED: 500,
   VERSION_MISMATCH: 409,
-  // Dipakai transport file (`lakar --file`) dan route di atas dokumen room: fitur yang butuh render/jaringan/riwayat. 501 = not implemented.
+  // Used by the file transport (`lakar --file`) and routes over room documents: features that need render/network/history. 501 = not implemented.
   NOT_SUPPORTED: 501,
-  // Dipakai transport server (`lakar --server`) dan room: capability token room menolak aksi (mis. token view menulis).
+  // Used by the server transport (`lakar --server`) and rooms: the room token capability rejects the action (e.g. a view token writing).
   FORBIDDEN: 403,
-  // Revisi tanpa snapshot pada GET /viewer/docs/:slug/screenshot?rev=n (spec-design-batch item 3).
+  // Revision without a snapshot on GET /viewer/docs/:slug/screenshot?rev=n (spec-design-batch item 3).
   E_NO_SNAPSHOT: 404,
 };

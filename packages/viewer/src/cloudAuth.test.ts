@@ -43,7 +43,7 @@ describe('shouldShowGate (fail-open)', () => {
 
 describe('gateErrorText → gate copy (daemon messages never raw)', () => {
   it('rate limit (HTTP 429 in the message) → err.ratelimit', () => {
-    const e = new ApiError('EXPORT_FAILED', 'service auth membatasi magic link (HTTP 429): slow down', 'wait a few minutes…', 500);
+    const e = new ApiError('EXPORT_FAILED', 'auth service is rate limiting magic links (HTTP 429): slow down', 'wait a few minutes…', 500);
     expect(isRateLimited(e)).toBe(true);
     expect(gateErrorText(e)).toBe(GATE_ERRORS.ratelimit);
   });

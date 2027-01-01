@@ -1,26 +1,26 @@
-// Anggaran waktu batch (spec-daemon-render-hardening): deadline monoton kecil yang bisa me-race pekerjaan
-// tanpa membatalkan pekerjaan itu sendiri. Pekerjaan yang kalah race tetap berjalan di latar sampai selesai
-// atau sampai timeout pemiliknya (pool render), tetapi hasilnya tidak ikut respons batch.
+// Batch time budget (spec-daemon-render-hardening): a small monotonic deadline that can race work
+// without cancelling the work itself. Work that loses the race keeps running in the background until done
+// or until its owner's timeout (render pool), but its result is not part of the batch response.
 import { performance } from 'node:perf_hooks';
 
-/** Baris batch belum selesai saat anggaran waktu habis. */
+/** Batch row not finished when the time budget ran out. */
 export class OutOfTimeError extends Error {
-  constructor(message = 'batch kehabisan waktu') {
+  constructor(message = 'batch ran out of time') {
     super(message);
     this.name = 'OutOfTimeError';
   }
 }
 
 export type BatchDeadline = {
-  /** Sisa waktu ms (tidak pernah negatif). */
+  /** Remaining ms (never negative). */
   remainingMs(): number;
-  /** true bila deadline sudah lewat. */
+  /** true when the deadline has passed. */
   expired(): boolean;
-  /** Race pekerjaan terhadap deadline; kalah → OutOfTimeError. */
+  /** Race work against the deadline; loses → OutOfTimeError. */
   race<T>(work: Promise<T>): Promise<T>;
 };
 
-/** Deadline `budgetMs` dari sekarang; `now` dapat diinjeksikan tes. */
+/** Deadline `budgetMs` from now; `now` can be injected by tests. */
 export function createDeadline(budgetMs: number, now: () => number = () => performance.now()): BatchDeadline {
   const stopAt = now() + Math.max(0, budgetMs);
   const remainingMs = () => Math.max(0, stopAt - now());
@@ -37,7 +37,7 @@ export function createDeadline(budgetMs: number, now: () => number = () => perfo
       const timeout = new Promise<never>((_resolve, reject) => {
         timer = setTimeout(() => reject(new OutOfTimeError()), left);
       });
-      // Timeout yang kalah race pun tetap tertangani; work yang kalah race juga tidak boleh menjadi unhandled.
+      // A timeout that loses the race is still handled; work that loses the race must not become unhandled either.
       timeout.catch(() => {});
       work.catch(() => {});
       return Promise.race([work, timeout]).finally(() => clearTimeout(timer));

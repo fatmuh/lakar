@@ -1,6 +1,6 @@
-// Route ops viewer (AD-7, AD-8): POST /viewer/docs/:slug/ops. Satu permintaan = satu rev + satu entri riwayat,
-// rollback penuh, undo/redo lewat op invers (termasuk perubahan agen di antaranya), event `change`, guard Origin,
-// ikon, dan body salah. RenderPort palsu.
+// Viewer ops route (AD-7, AD-8): POST /viewer/docs/:slug/ops. One request = one rev + one history entry,
+// full rollback, undo/redo through inverse ops (including agent changes in between), `change` event, Origin guard,
+// icons, and wrong bodies. Fake RenderPort.
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -32,7 +32,7 @@ type OpsData = { slug: string; rev: number; created: { id: string; name: string;
 
 async function setup() {
   const dataDir = await mkdtemp(join(root, 'data-'));
-  // Port 7466 hanya untuk guard Origin (app.inject tidak mendengarkan port).
+  // Port 7466 is only for the Origin guard (app.inject does not listen on a port).
   const daemon = buildServer({ config: { ...baseConfig, port: 7466, dataDir }, render: fakeRender });
   const { app } = daemon;
   const docsDir = join(dataDir, 'docs');
@@ -73,10 +73,10 @@ const node = (d: LakarDocument, id: string): any => {
 };
 
 describe('POST /viewer/docs/:slug/ops', () => {
-  it('banyak op = satu rev + satu entri riwayat (lakar-viewer) + snapshot; refs, created, event change', async () => {
+  it('many ops = one rev + one history entry (lakar-viewer) + snapshot; refs, created, event change', async () => {
     const t = await setup();
     try {
-      const { slug, board } = await t.create('Ops Satu');
+      const { slug, board } = await t.create('Ops One');
       const before = await t.doc(slug);
       const histBefore = await t.history(slug);
       const data = await t.ops(
@@ -109,7 +109,7 @@ describe('POST /viewer/docs/:slug/ops', () => {
       const snap = await t.app.inject({ method: 'GET', url: `/viewer/docs/${slug}/revs/${data.rev}` });
       expect(snap.statusCode).toBe(200);
       expect(t.changes.at(-1)).toEqual({ kind: 'edit', slug, rev: data.rev, boards: [board], origin: 'win-1' });
-      // Tanpa description → default.
+      // No description → default.
       await t.ops(slug, { ops: [{ op: 'update', id: board, patch: { name: 'Lagi' } }] });
       expect((await t.history(slug)).at(-1)).toMatchObject({ description: 'Edited in app', opsSummary: 'update×1' });
     } finally {
@@ -117,7 +117,7 @@ describe('POST /viewer/docs/:slug/ops', () => {
     }
   });
 
-  it('update yang tidak berpengaruh → ignoredStyles aditif; node baru dipetakan ke id final refs', async () => {
+  it('an update without effect → additive ignoredStyles; new nodes mapped to final ref ids', async () => {
     const t = await setup();
     try {
       const { slug, board } = await t.create('Ops Ignored');
@@ -139,7 +139,7 @@ describe('POST /viewer/docs/:slug/ops', () => {
     }
   });
 
-  it('update alamat komposit dievaluasi pada node hasil ekspansi instance', async () => {
+  it('composite address update is evaluated on the expanded instance node', async () => {
     const t = await setup();
     try {
       const { slug, board } = await t.create('Ops Instance');
@@ -164,10 +164,10 @@ describe('POST /viewer/docs/:slug/ops', () => {
     }
   });
 
-  it('op gagal → rollback seluruh permintaan: status error op pertama, rev/file/riwayat/memori tetap', async () => {
+  it('a failed op → the whole request rolls back: first op error status, rev/file/history/memory unchanged', async () => {
     const t = await setup();
     try {
-      const { slug, board } = await t.create('Ops Gagal');
+      const { slug, board } = await t.create('Ops Failed');
       const before = await t.doc(slug);
       const hist = await t.history(slug);
       const r = await t.post(`/viewer/docs/${slug}/ops`, {
@@ -182,7 +182,7 @@ describe('POST /viewer/docs/:slug/ops', () => {
       expect(r.json().error.message).toMatch(/^ops\[1\] remove: node Zzzzzzzz tidak ada/);
       expect(await t.doc(slug)).toEqual(before);
       expect(await t.history(slug)).toEqual(hist);
-      // Memori ikut utuh: op berikutnya berjalan dari rev yang sama.
+      // Memory stays intact too: the next op runs from the same rev.
       expect((await t.ops(slug, { ops: [{ op: 'update', id: board, patch: { name: 'Y' } }] })).rev).toBe(before.rev + 1);
       const bad = await t.post(`/viewer/docs/${slug}/ops`, { ops: [{ op: 'update', id: board, patch: { width: -1 } }] });
       expect(bad.statusCode).toBe(400);
@@ -192,13 +192,13 @@ describe('POST /viewer/docs/:slug/ops', () => {
     }
   });
 
-  it('undo (inverse) dan redo (inverse undo) sebagai commit baru; perubahan agen di antaranya tetap', async () => {
+  it('undo (inverse) and redo (inverse of undo) as new commits; agent changes in between stay', async () => {
     const t = await setup();
     try {
       const { slug, board } = await t.create('Ops Undo');
       const seed = await t.ops(slug, {
         ops: [
-          { op: 'add', parentId: board, node: { type: 'frame', name: 'Isi', layout: 'column' }, ref: 'f' },
+          { op: 'add', parentId: board, node: { type: 'frame', name: 'Body', layout: 'column' }, ref: 'f' },
           { op: 'add', parentId: '@f', node: { type: 'text', name: 'Judul', content: 'Halo', size: 24 }, ref: 't' },
           { op: 'add', parentId: '@f', node: { type: 'rect', name: 'Garis', width: 10, height: 1 }, ref: 'r' },
         ],
@@ -220,13 +220,13 @@ describe('POST /viewer/docs/:slug/ops', () => {
       expect(node(undone, text)).toEqual(node(base, text));
       const redo = await t.ops(slug, { ops: undo.inverse, description: 'Redo' });
       expect(content(await t.doc(slug))).toEqual(content(edited));
-      // Undo lagi, lalu agen (execute) mengubah judul; undo edit viewer berikutnya tidak menyentuh perubahan agen.
+      // Undo again, then the agent (execute) changes the title; the next viewer edit undo does not touch the agent change.
       await t.ops(slug, { ops: redo.inverse });
       const own = await t.ops(slug, { ops: [{ op: 'update', id: text, patch: { content: 'Viewer' } }] });
       const s = await t.post('/sessions', { client: 'claude-code' });
       const session = { 'x-lakar-session': s.json().data.sessionId as string };
       expect((await t.post('/docs/open', { slug }, session)).statusCode).toBe(200);
-      const ex = await t.post('/execute', { code: `update('${text}', {size: 40}); update('${rect}', {width: 50});`, description: 'agen ubah ukuran judul' }, session);
+      const ex = await t.post('/execute', { code: `update('${text}', {size: 40}); update('${rect}', {width: 50});`, description: 'agent resizes the title' }, session);
       expect(ex.statusCode, ex.body).toBe(200);
       await t.ops(slug, { ops: own.inverse });
       const final = await t.doc(slug);
@@ -237,7 +237,7 @@ describe('POST /viewer/docs/:slug/ops', () => {
     }
   });
 
-  it('dokumen di disk yang belum dimuat (daemon baru) → dibaca dari store lalu di-commit; change tanpa origin', async () => {
+  it('a document on disk not yet loaded (new daemon) → read from the store then committed; change without origin', async () => {
     const t = await setup();
     const { slug, board } = await t.create('Ops Dingin');
     const before = await t.doc(slug);
@@ -260,7 +260,7 @@ describe('POST /viewer/docs/:slug/ops', () => {
     }
   });
 
-  it('undo basi (node sudah dihapus agen) → NOT_FOUND tanpa commit', async () => {
+  it('stale undo (node already removed by the agent) → NOT_FOUND without commit', async () => {
     const t = await setup();
     try {
       const { slug, board } = await t.create('Ops Basi');
@@ -276,7 +276,7 @@ describe('POST /viewer/docs/:slug/ops', () => {
     }
   });
 
-  it('guard Origin: asing → 403 tanpa commit; origin daemon sendiri → boleh', async () => {
+  it('Origin guard: foreign → 403 without commit; the daemon\'s own origin → allowed', async () => {
     const t = await setup();
     try {
       const { slug, board } = await t.create('Ops Origin');
@@ -292,10 +292,10 @@ describe('POST /viewer/docs/:slug/ops', () => {
     }
   });
 
-  it('ikon tak dikenal → 422 ICON_UNKNOWN tanpa commit; ikon kanonik → boleh', async () => {
+  it('unknown icon → 422 ICON_UNKNOWN without commit; canonical icon → allowed', async () => {
     const t = await setup();
     try {
-      const { slug, board } = await t.create('Ops Ikon');
+      const { slug, board } = await t.create('Ops Icon');
       const before = await t.doc(slug);
       const r = await t.post(`/viewer/docs/${slug}/ops`, { ops: [{ op: 'add', parentId: board, node: { type: 'icon', name: 'I', lib: 'lucide', icon: 'zz-no-such-icon', size: 24 } }] });
       expect(r.statusCode, r.body).toBe(422);
@@ -307,7 +307,7 @@ describe('POST /viewer/docs/:slug/ops', () => {
     }
   });
 
-  it('body/slug salah → 400; dokumen tidak ada → 404', async () => {
+  it('wrong body/slug → 400; missing document → 404', async () => {
     const t = await setup();
     try {
       const { slug, board } = await t.create('Ops Body');
@@ -327,7 +327,7 @@ describe('POST /viewer/docs/:slug/ops', () => {
         expect(r.json().error.code).toBe('SCHEMA_INVALID');
       }
       expect((await t.post('/viewer/docs/Bad_Slug/ops', { ops: [{ op: 'remove', id: board }] })).statusCode).toBe(400);
-      const missing = await t.post('/viewer/docs/tidak-ada/ops', { ops: [{ op: 'remove', id: board }] });
+      const missing = await t.post('/viewer/docs/missing/ops', { ops: [{ op: 'remove', id: board }] });
       expect(missing.statusCode).toBe(404);
       expect(missing.json().error.code).toBe('NOT_FOUND');
     } finally {
@@ -336,9 +336,9 @@ describe('POST /viewer/docs/:slug/ops', () => {
   });
 });
 
-// epic token-tema story 2: agen membaca/impor token lewat execute, viewer mengganti nama token lewat route ops.
+// token-theme epic story 2: the agent reads/imports tokens through execute, the viewer renames tokens through the ops route.
 describe('token: execute getTokens/importCssVariables + route ops renameToken', () => {
-  it('impor CSS variables lewat execute, getTokens tanpa rev baru, renameToken route ops + undo invers', async () => {
+  it('import CSS variables through execute, getTokens without a new rev, renameToken via the ops route + inverse undo', async () => {
     const t = await setup();
     try {
       const { slug, board } = await t.create('Ops Token');
@@ -346,7 +346,7 @@ describe('token: execute getTokens/importCssVariables + route ops renameToken', 
       const session = { 'x-lakar-session': s.json().data.sessionId as string };
       expect((await t.post('/docs/open', { slug }, session)).statusCode).toBe(200);
       const css = ':root { --colors-bg: #ffffff; --radius-md: 12px; --shadow-card: 0 8px 24px #0003; } [data-theme="dark"] { --colors-bg: #0f0f0f; }';
-      const imp = await t.post('/execute', { code: `importCssVariables(${JSON.stringify(css)})`, description: 'impor token dari css' }, session);
+      const imp = await t.post('/execute', { code: `importCssVariables(${JSON.stringify(css)})`, description: 'import tokens from css' }, session);
       expect(imp.statusCode, imp.body).toBe(200);
       const impData = imp.json().data;
       expect(impData.value.tokens.map((x: any) => [x.variable, x.token, x.type, x.status])).toEqual([
@@ -356,11 +356,11 @@ describe('token: execute getTokens/importCssVariables + route ops renameToken', 
       expect(impData.value.skipped).toEqual([expect.objectContaining({ source: '--shadow-card', reason: 'unsupported-value' })]);
       const ex = await t.post(
         '/execute',
-        { code: `update('${board}', {themeMode:'dark', fills:[{type:'solid', color:{$token:'colors.bg'}}]});`, description: 'pakai token latar' },
+        { code: `update('${board}', {themeMode:'dark', fills:[{type:'solid', color:{$token:'colors.bg'}}]});`, description: 'use the background token' },
         session,
       );
       expect(ex.statusCode, ex.body).toBe(200);
-      const read = await t.post('/execute', { code: 'getTokens()', description: 'baca token dokumen' }, session);
+      const read = await t.post('/execute', { code: 'getTokens()', description: 'read the document tokens' }, session);
       expect(read.statusCode, read.body).toBe(200);
       expect(read.json().data.rev).toBe(ex.json().data.rev);
       expect(read.json().data.value).toEqual({
@@ -383,9 +383,9 @@ describe('token: execute getTokens/importCssVariables + route ops renameToken', 
   });
 });
 
-// epic komponen story 3: agen membuat master + instance lewat execute, viewer memakai op komponen lewat route ops.
-describe('komponen: execute (agen) + route ops (viewer) dengan invers', () => {
-  it('agen: master, dua instance, override teks, ubah master, hapus master men-detach dalam satu rev; LC-32 untuk override basi', async () => {
+// component epic story 3: the agent makes master + instances through execute, the viewer uses component ops through the ops route.
+describe('components: execute (agent) + ops route (viewer) with inverse', () => {
+  it('agent: master, two instances, text override, change master, deleting the master detaches in one rev; LC-32 for a stale override', async () => {
     const t = await setup();
     try {
       const { slug, board } = await t.create('Ops Komponen');
@@ -401,20 +401,20 @@ describe('komponen: execute (agen) + route ops (viewer) dengan invers', () => {
         `const k = add('${board}', {type:'frame', name:'Kartu', layout:'column'}); const t = add(k, {type:'text', name:'Judul', content:'Halo', size:16});` +
           ` setComponent(k); const a = add('${board}', {type:'instance', name:'Kartu A', componentId:k}); const c = add('${board}', {type:'instance', name:'Kartu B', componentId:k});` +
           ` update(a + '/' + t, {content:'Promo'}); keep.k = k; keep.t = t; keep.a = a; keep.c = c; [a, c]`,
-        'buat kartu komponen',
+        'create component cards',
       );
       const [a, c] = made.value as [string, string];
-      await exec(`update(keep.t, {color:'#B42318'}); update(keep.k, {gap: 12})`, 'ubah master kartu');
-      const read = await exec(`[get(keep.a + '/' + keep.t), get(keep.c + '/' + keep.t)]`, 'baca isi instance');
+      await exec(`update(keep.t, {color:'#B42318'}); update(keep.k, {gap: 12})`, 'change the card master');
+      const read = await exec(`[get(keep.a + '/' + keep.t), get(keep.c + '/' + keep.t)]`, 'read instance contents');
       expect(read.value[0]).toMatchObject({ content: 'Promo', color: '#B42318' });
       expect(read.value[1]).toMatchObject({ content: 'Halo', color: '#B42318' });
 
-      const stale = await exec(`replace(keep.t, {type:'rect', name:'Garis', width:40, height:2})`, 'ganti judul jadi garis');
+      const stale = await exec(`replace(keep.t, {type:'rect', name:'Line', width:40, height:2})`, 'replace the title with a line');
       expect(stale.check.findings.some((f: any) => f.rule === 'LC-32' && f.nodeId === a)).toBe(true);
       expect(stale.check.summary.gate).toBe(0);
 
       const before = await t.doc(slug);
-      const removed = await exec(`remove(keep.k)`, 'hapus master kartu');
+      const removed = await exec(`remove(keep.k)`, 'delete the card master');
       expect(removed.rev).toBe(before.rev + 1);
       const after = await t.doc(slug);
       expect(JSON.stringify(after)).not.toContain('"instance"');
@@ -426,7 +426,7 @@ describe('komponen: execute (agen) + route ops (viewer) dengan invers', () => {
     }
   });
 
-  it('viewer: setComponent, sisip instance, override, slot, reset, detach dalam satu permintaan; undo/redo lewat inverse', async () => {
+  it('viewer: setComponent, insert instance, override, slot, reset, detach in one request; undo/redo via inverse', async () => {
     const t = await setup();
     try {
       const { slug, board } = await t.create('Ops Komponen Viewer');
@@ -434,7 +434,7 @@ describe('komponen: execute (agen) + route ops (viewer) dengan invers', () => {
         ops: [
           { op: 'add', parentId: board, node: { type: 'frame', name: 'Kartu', layout: 'column' }, ref: 'k' },
           { op: 'add', parentId: '@k', node: { type: 'text', name: 'Judul', content: 'Halo', size: 16 }, ref: 't' },
-          { op: 'add', parentId: '@k', node: { type: 'frame', name: 'Isi', layout: 'column' }, ref: 'b' },
+          { op: 'add', parentId: '@k', node: { type: 'frame', name: 'Body', layout: 'column' }, ref: 'b' },
         ],
       });
       const { k, t: tid, b } = base.refs as Record<string, string>;
@@ -464,7 +464,7 @@ describe('komponen: execute (agen) + route ops (viewer) dengan invers', () => {
       await t.ops(slug, { ops: undo.inverse });
       expect(content(await t.doc(slug))).toEqual(content(mid));
 
-      // Hapus master lewat route: satu rev, instance menjadi node biasa yang tampil sama; inverse mengembalikannya.
+      // Delete the master through the route: one rev, instances become plain nodes that look the same; the inverse restores it.
       const eff = (d: LakarDocument, id: string): any => node(resolveDocument(d) as unknown as LakarDocument, id);
       const shape = (n: any): any => n && { ...n, id: undefined, children: n.children?.map(shape) };
       const at = (mid.pages[0]!.children.find((x) => x.id === board) as BoardNode).children.findIndex((x) => x.id === done.refs.i);

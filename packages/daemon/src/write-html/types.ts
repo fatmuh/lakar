@@ -1,13 +1,13 @@
-// Tipe bersama importer `write_html`: HTML sumber agen → forest node Lakar + laporan dropped terstruktur.
-// Berbeda dari paste HTML: input di sini adalah HTML/CSS tertulis (inline style), bukan computed style Chromium.
+// Shared types of the `write_html` importer: agent source HTML → Lakar node forest + structured dropped report.
+// Unlike HTML paste: the input here is written HTML/CSS (inline style), not Chromium computed style.
 import type { TokenDef } from '@lakar/schema';
 
-/** Node hasil impor (`NodeInput` + `children`), sama seperti importer paste. */
+/** Imported node (`NodeInput` + `children`), same as the paste importer. */
 export type ImportedNode = { type: string; name: string; children?: ImportedNode[] } & Record<string, unknown>;
 
 export type WriteDropKind = 'element' | 'attribute' | 'request' | 'property' | 'value' | 'font' | 'transform' | 'layout';
 
-/** Satu deklarasi/tag/atribut yang tidak terpetakan. `path` = jalur elemen sumber 1-based per tag. */
+/** One declaration/tag/attribute that was not mapped. `path` = source element path, 1-based per tag. */
 export type WriteDropped = {
   kind: WriteDropKind;
   name: string;
@@ -29,7 +29,7 @@ export type WriteReport = {
 
 export type PendingAsset = { sha: string; bytes: Buffer };
 
-/** Satu root/anak hasil terjemahan: node baru, atau elemen clone yang menjadi op duplicate. */
+/** One translated root/child: a new node, or a clone element that becomes a duplicate op. */
 export type WriteNode =
   | { kind: 'node'; node: ImportedNode; children: WriteNode[]; sourcePath: string }
   | { kind: 'clone'; sourceId: string; patch: Record<string, unknown>; sourcePath: string };
@@ -40,15 +40,15 @@ export type WriteHtmlImport = {
   assets: PendingAsset[];
 };
 
-/** Token dokumen untuk resolusi `var(--…)`. */
+/** Document tokens for `var(--…)` resolution. */
 export type TokenMap = Record<string, TokenDef | undefined>;
 
-/** Famili terdaftar (registry font daemon). */
+/** Registered families (daemon font registry). */
 export type FontLookup = (family: string) => { family: string; weights: readonly number[]; styles: readonly string[] } | undefined;
 
 export class WriteHtmlError extends Error {}
 
-/** Akumulator laporan; setiap entri adalah kejadian nyata (tidak diagregasi). */
+/** Report accumulator; every entry is a real occurrence (not aggregated). */
 export class Report {
   readonly dropped: WriteDropped[] = [];
   layers = 0;

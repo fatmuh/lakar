@@ -1,8 +1,8 @@
-// Route tulis kelola halaman dari aplikasi (aplikasi 8): tambah, rename, pindah urutan, dan hapus halaman di
-// `/viewer/docs/:slug/pages…`. Jalur commit sama dengan Restore (files.ts): kunci dokumen → `store.commit`
-// (riwayat + snapshot) → salinan memori `docs`, riwayat atas nama sesi viewer, event aktivitas `tool:'pages'`
-// supaya viewer lain memuat ulang. Bentuk respons AD-11 `{ok, data:{slug, rev, pageId}}`. Sandbox `/execute`
-// dan tool MCP tidak berubah.
+// Page management write routes from the app (app 8): add, rename, reorder, and delete pages at
+// `/viewer/docs/:slug/pages…`. Same commit path as Restore (files.ts): document lock → `store.commit`
+// (history + snapshot) → `docs` memory copy, history under the viewer session, activity event `tool:'pages'`
+// so other viewers reload. Response shape AD-11 `{ok, data:{slug, rev, pageId}}`. The `/execute` sandbox
+// and MCP tools are unchanged.
 import type { FastifyInstance } from 'fastify';
 import { IdAllocator, type DocumentLocks } from '@lakar/core';
 import { ID_PATTERN, LakarError, SLUG_PATTERN, errorMessage, type HistoryEntry, type LakarDocument } from '@lakar/schema';
@@ -11,25 +11,25 @@ import { VIEWER_CLIENT, originOf, publicSessionId, type ActivityBus, type Activi
 import type { RoomRegistry } from './rooms.js';
 import type { DocStore } from './store.js';
 
-/** Panjang maksimum nama halaman (sesudah trim). */
+/** Maximum page name length (after trim). */
 export const PAGE_NAME_MAX = 100;
 
 const PageName = z
   .string()
   .transform((s) => s.trim())
-  .pipe(z.string().min(1, 'nama halaman tidak boleh kosong').max(PAGE_NAME_MAX, `nama halaman maks ${PAGE_NAME_MAX} karakter`));
+  .pipe(z.string().min(1, 'page name must not be empty').max(PAGE_NAME_MAX, `page name must be at most ${PAGE_NAME_MAX} characters`));
 const AddBody = z.object({ name: PageName.optional() }).strict();
 const RenameBody = z.object({ name: PageName }).strict();
 const MoveBody = z.object({ index: z.number().int() }).strict();
 
 export type PageRoutesOptions = {
-  /** Salinan memori daemon (AD-1); diperbarui setiap operasi. */
+  /** Daemon memory copies (AD-1); updated by every operation. */
   docs: Map<string, LakarDocument>;
   store: DocStore;
   docLocks: DocumentLocks;
-  /** Bus aktivitas: operasi halaman dipancarkan seperti tool call supaya viewer lain ikut memuat ulang. */
+  /** Activity bus: page operations are emitted like tool calls so other viewers reload. */
   activity?: ActivityBus;
-  /** Room `@lakar/sync` yang digabung: operasi halaman di slug room menjadi op `insertPage`/`renamePage`/`movePage`/`removePage`. */
+  /** Joined `@lakar/sync` rooms: page operations on a room slug become `insertPage`/`renamePage`/`movePage`/`removePage` ops. */
   rooms?: RoomRegistry;
 };
 
@@ -41,13 +41,13 @@ const parse = <S extends z.ZodType>(schema: S, body: unknown, hint: string): z.o
 
 const checkSlug = (slug: string) => {
   if (!SLUG_PATTERN.test(slug)) {
-    throw new LakarError('SCHEMA_INVALID', `slug tidak valid: ${JSON.stringify(slug)}`, {
-      hint: `slug harus cocok pola ${SLUG_PATTERN.source} (huruf kecil, angka, tanda hubung; maks 64)`,
+    throw new LakarError('SCHEMA_INVALID', `invalid slug: ${JSON.stringify(slug)}`, {
+      hint: `slug must match the pattern ${SLUG_PATTERN.source} (lowercase letters, digits, hyphens; at most 64)`,
     });
   }
 };
 
-/** Salinan `historyEntry` files.ts (files.ts sengaja tidak disentuh). */
+/** Copy of `historyEntry` from files.ts (files.ts deliberately untouched). */
 const historyEntry = (rev: number, description: string, opsSummary: string): HistoryEntry => ({
   rev,
   sessionId: VIEWER_CLIENT,
@@ -56,7 +56,7 @@ const historyEntry = (rev: number, description: string, opsSummary: string): His
   at: new Date().toISOString(),
 });
 
-/** Nama default "Page N": N mulai dari jumlah halaman + 1, naik sampai nama belum dipakai. */
+/** Default name "Page N": N starts at page count + 1 and goes up until the name is unused. */
 export function defaultPageName(pages: readonly { name: string }[]): string {
   const used = new Set(pages.map((p) => p.name));
   for (let n = pages.length + 1; ; n++) {
@@ -65,7 +65,7 @@ export function defaultPageName(pages: readonly { name: string }[]): string {
   }
 }
 
-/** Hasil mutasi: dokumen baru (tanpa rev; diisi `run`) + deskripsi riwayat, atau `null` = tanpa perubahan. */
+/** Mutation result: new document (without rev; filled by `run`) + history description, or `null` = no change. */
 type Mutation = { next: LakarDocument; description: string } | null;
 
 export function registerPageRoutes(app: FastifyInstance, { docs, store, docLocks, activity, rooms }: PageRoutesOptions): void {
@@ -73,13 +73,13 @@ export function registerPageRoutes(app: FastifyInstance, { docs, store, docLocks
 
   const pageIndexOf = (doc: LakarDocument, slug: string, pageId: string): number => {
     const i = ID_PATTERN.test(pageId) ? doc.pages.findIndex((p) => p.id === pageId) : -1;
-    if (i === -1) throw new LakarError('NOT_FOUND', `halaman ${pageId} tidak ada di dokumen ${slug}`, { hint: 'muat ulang dokumen lalu pilih halaman lagi' });
+    if (i === -1) throw new LakarError('NOT_FOUND', `page ${pageId} does not exist in document ${slug}`, { hint: 'reload the document and pick the page again' });
     return i;
   };
 
   /**
-   * Jalankan `mutate` di bawah kunci dokumen lalu commit (rev+1, satu entri riwayat, snapshot). `mutate`
-   * mengembalikan `null` bila tidak ada perubahan: rev tetap, tanpa riwayat. Event aktivitas running→done/error.
+   * Run `mutate` under the document lock then commit (rev+1, one history entry, snapshot). `mutate`
+   * returns `null` when nothing changes: rev stays, no history. Activity event running→done/error.
    */
   const run = async (slug: string, label: string, mutate: (doc: LakarDocument) => { mutation: Mutation; pageId: string }, origin?: string) => {
     const t0 = Date.now();
@@ -97,9 +97,9 @@ export function registerPageRoutes(app: FastifyInstance, { docs, store, docLocks
     activity?.emit({ type: 'call', call });
     try {
       const data = await docLocks.run(slug, async () => {
-        // Dokumen belum dimuat (belum dibuka siapa pun): muat dari disk seperti open_doc.
+        // Document not loaded yet (nobody has opened it): load from disk like open_doc.
         const current = docs.get(slug) ?? (await store.read(slug));
-        if (!current) throw new LakarError('NOT_FOUND', `dokumen ${slug} tidak ada`, { hint: 'pakai slug dari GET /viewer/docs' });
+        if (!current) throw new LakarError('NOT_FOUND', `document ${slug} does not exist`, { hint: 'use a slug from GET /viewer/docs' });
         const { mutation, pageId } = mutate(structuredClone(current));
         if (!mutation) return { slug, rev: current.rev, pageId, description: undefined as string | undefined };
         const next: LakarDocument = { ...mutation.next, id: current.id, rev: current.rev + 1 };
@@ -118,11 +118,11 @@ export function registerPageRoutes(app: FastifyInstance, { docs, store, docLocks
   };
 
   /**
-   * Event call running→done/error seperti `run`, untuk jalur room (commit ops ke sequencer, bukan DocStore).
-   * Mutasi halaman di slug room berjalan lewat `commit(build)`: `build` dievaluasi ulang pada replika
-   * TERKINI setiap pengiriman (insertPage me-mint ID dan memilih "Page N" di basis segar; rename/move/
-   * delete me-resolve `pageId` di basis segar) sehingga retry pasca-rejected+resync tidak me-replay
-   * payload yang dibangun dari clone basi. `null` = tanpa perubahan pada replika ini.
+   * Call event running→done/error like `run`, for the room path (commit ops to the sequencer, not DocStore).
+   * Page mutations on a room slug go through `commit(build)`: `build` is re-evaluated on the LATEST
+   * replica on every send (insertPage mints IDs and picks "Page N" on the fresh base; rename/move/
+   * delete resolve `pageId` on the fresh base) so a retry after rejected+resync does not replay
+   * a payload built from a stale clone. `null` = no change on this replica.
    */
   const roomCall = async <T>(slug: string, label: string, origin: string | undefined, fn: () => Promise<{ slug: string; rev: number; pageId: string; description?: string } & T>) => {
     const t0 = Date.now();
@@ -149,11 +149,11 @@ export function registerPageRoutes(app: FastifyInstance, { docs, store, docLocks
     }
   };
 
-  // Tambah halaman di akhir; nama default "Page N".
+  // Add a page at the end; default name "Page N".
   app.post<{ Params: { slug: string } }>('/viewer/docs/:slug/pages', async (req, reply) => {
     const { slug } = req.params;
     checkSlug(slug);
-    const body = parse(AddBody, req.body, 'kirim {name?} (1–100 karakter)');
+    const body = parse(AddBody, req.body, 'send {name?} (1–100 characters)');
     const room = rooms?.get(slug);
     if (room) {
       const data = await roomCall(slug, 'Add page', originOf(req.headers), async () => {
@@ -176,11 +176,11 @@ export function registerPageRoutes(app: FastifyInstance, { docs, store, docLocks
     return reply.code(200).send({ ok: true, data });
   });
 
-  // Rename: nama di-trim, 1–100 karakter. Nama sama → tanpa rev baru (seperti move ke indeks sama).
+  // Rename: name trimmed, 1–100 characters. Same name → no new rev (like moving to the same index).
   app.post<{ Params: { slug: string; pageId: string } }>('/viewer/docs/:slug/pages/:pageId/rename', async (req, reply) => {
     const { slug, pageId } = req.params;
     checkSlug(slug);
-    const { name } = parse(RenameBody, req.body, 'kirim {name} (1–100 karakter)');
+    const { name } = parse(RenameBody, req.body, 'send {name} (1–100 characters)');
     const room = rooms?.get(slug);
     if (room) {
       const data = await roomCall(slug, 'Rename page', originOf(req.headers), async () => {
@@ -202,18 +202,18 @@ export function registerPageRoutes(app: FastifyInstance, { docs, store, docLocks
     return reply.code(200).send({ ok: true, data });
   });
 
-  // Pindah ke indeks 0..n-1; indeks sama → tanpa rev baru.
+  // Move to index 0..n-1; same index → no new rev.
   app.post<{ Params: { slug: string; pageId: string } }>('/viewer/docs/:slug/pages/:pageId/move', async (req, reply) => {
     const { slug, pageId } = req.params;
     checkSlug(slug);
-    const { index } = parse(MoveBody, req.body, 'kirim {index} (bilangan bulat 0..jumlah halaman − 1)');
+    const { index } = parse(MoveBody, req.body, 'send {index} (integer 0..page count − 1)');
     const room = rooms?.get(slug);
     if (room) {
       const data = await roomCall(slug, 'Move page', originOf(req.headers), async () => {
         const r = await room.client.commit((base) => {
           const from = pageIndexOf(base, slug, pageId);
           if (index < 0 || index >= base.pages.length) {
-            throw new LakarError('SCHEMA_INVALID', `index harus 0..${base.pages.length - 1}, bukan ${index}`, { hint: 'index = posisi akhir halaman di daftar' });
+            throw new LakarError('SCHEMA_INVALID', `index must be 0..${base.pages.length - 1}, not ${index}`, { hint: "index = the page's final position in the list" });
           }
           if (index === from) return null;
           return { ops: [{ op: 'movePage', id: base.pages[from]!.id, index }], description: `Moved page ${JSON.stringify(base.pages[from]!.name)}` };
@@ -225,7 +225,7 @@ export function registerPageRoutes(app: FastifyInstance, { docs, store, docLocks
     const data = await run(slug, 'Move page', (doc) => {
       const from = pageIndexOf(doc, slug, pageId);
       if (index < 0 || index >= doc.pages.length) {
-        throw new LakarError('SCHEMA_INVALID', `index harus 0..${doc.pages.length - 1}, bukan ${index}`, { hint: 'index = posisi akhir halaman di daftar' });
+        throw new LakarError('SCHEMA_INVALID', `index must be 0..${doc.pages.length - 1}, not ${index}`, { hint: "index = the page's final position in the list" });
       }
       if (index === from) return { mutation: null, pageId };
       const [page] = doc.pages.splice(from, 1);
@@ -235,7 +235,7 @@ export function registerPageRoutes(app: FastifyInstance, { docs, store, docLocks
     return reply.code(200).send({ ok: true, data });
   });
 
-  // Hapus halaman beserta board-nya; halaman terakhir → CONFLICT. Undo lewat Restore di History.
+  // Delete a page with its boards; last page → CONFLICT. Undo via Restore in History.
   app.delete<{ Params: { slug: string; pageId: string } }>('/viewer/docs/:slug/pages/:pageId', async (req, reply) => {
     const { slug, pageId } = req.params;
     checkSlug(slug);
@@ -244,7 +244,7 @@ export function registerPageRoutes(app: FastifyInstance, { docs, store, docLocks
       const data = await roomCall(slug, 'Delete page', originOf(req.headers), async () => {
         const r = await room.client.commit((base) => {
           const i = pageIndexOf(base, slug, pageId);
-          if (base.pages.length === 1) throw new LakarError('CONFLICT', `halaman ${pageId} adalah satu-satunya halaman ${slug}`, { hint: 'dokumen butuh setidaknya satu halaman' });
+          if (base.pages.length === 1) throw new LakarError('CONFLICT', `page ${pageId} is the only page of ${slug}`, { hint: 'a document needs at least one page' });
           return { ops: [{ op: 'removePage', id: base.pages[i]!.id }], description: `Deleted page ${JSON.stringify(base.pages[i]!.name)}` };
         });
         return { slug, rev: r.doc.rev, pageId };
@@ -253,9 +253,9 @@ export function registerPageRoutes(app: FastifyInstance, { docs, store, docLocks
     }
     const data = await run(slug, 'Delete page', (doc) => {
       const i = pageIndexOf(doc, slug, pageId);
-      if (doc.pages.length === 1) throw new LakarError('CONFLICT', `halaman ${pageId} adalah satu-satunya halaman ${slug}`, { hint: 'dokumen butuh setidaknya satu halaman' });
+      if (doc.pages.length === 1) throw new LakarError('CONFLICT', `page ${pageId} is the only page of ${slug}`, { hint: 'a document needs at least one page' });
       const [page] = doc.pages.splice(i, 1);
-      // Sama dengan op `removePage`: prototype kode halaman itu ikut hilang.
+      // Same as the `removePage` op: code prototypes of that page go with it.
       if (doc.codePrototypes) doc.codePrototypes = doc.codePrototypes.filter((p) => p.pageId !== pageId);
       return { mutation: { next: doc, description: `Deleted page ${JSON.stringify(page!.name)}` }, pageId };
     }, originOf(req.headers));

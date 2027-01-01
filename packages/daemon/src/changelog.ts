@@ -1,11 +1,11 @@
-// Route `GET /viewer/changelog?channel=stable|nightly` (spec-changelog-screen): riwayat rilis untuk layar
-// Settings → Changelog. lakard mengambil GitHub Releases repo publik (tanpa auth) — `v*` = stable,
-// `nightly-*` = nightly — lalu mengurai catatan rilis (`generate-notes` / fallback `git log`) menjadi entri
-// berlabel kategori. Viewer tidak pernah memanggil GitHub langsung: satu cache + satu anggaran rate limit.
-// Salinan terakhir yang berhasil disimpan per channel (memori + `dataDir/changelog.json`), jadi refresh yang
-// gagal tidak pernah mengosongkan daftar yang sudah pernah dimuat; respons membawa `error` + `savedAt`.
-// Kegagalan GitHub BUKAN error HTTP route (selalu 200): viewer membedakan "belum pernah dimuat" (tanpa
-// `savedAt`) dari "salinan tersimpan" lewat field data. Hanya channel tidak valid → 400 SCHEMA_INVALID.
+// Route `GET /viewer/changelog?channel=stable|nightly` (spec-changelog-screen): release history for the
+// Settings → Changelog screen. lakard fetches the GitHub Releases of the public repo (no auth) — `v*` = stable,
+// `nightly-*` = nightly — then parses the release notes (`generate-notes` / `git log` fallback) into
+// category-labelled entries. The viewer never calls GitHub directly: one cache + one rate limit budget.
+// The last successful copy is stored per channel (memory + `dataDir/changelog.json`), so a failed
+// refresh never empties a list that was loaded before; the response carries `error` + `savedAt`.
+// A GitHub failure is NOT a route HTTP error (always 200): the viewer tells "never loaded" (no
+// `savedAt`) apart from "saved copy" through the data fields. Only an invalid channel → 400 SCHEMA_INVALID.
 import { LakarError } from '@lakar/schema';
 import type { FastifyInstance } from 'fastify';
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
@@ -14,7 +14,7 @@ import { join } from 'node:path';
 export type ChangelogChannel = 'stable' | 'nightly';
 export const CHANGELOG_CHANNELS: readonly ChangelogChannel[] = ['stable', 'nightly'];
 
-/** Kategori badge (urutan tampil = urutan array ini; Breaking selalu di atas). */
+/** Badge categories (display order = order of this array; Breaking always on top). */
 export type ChangeBadge = 'breaking' | 'new' | 'improved' | 'fixed' | 'other';
 export const BADGE_ORDER: readonly ChangeBadge[] = ['breaking', 'new', 'improved', 'fixed', 'other'];
 
@@ -22,13 +22,13 @@ export type ChangeEntry = { badge: ChangeBadge; text: string; pr?: number; url?:
 
 export type ChangelogRelease = {
   tag: string;
-  /** Versi tampilan: stable = tag (`v0.2.0`), nightly = versi mentah dari nama aset (`0.2.1-nightly.<ts>`). */
+  /** Display version: stable = tag (`v0.2.0`), nightly = raw version from the asset name (`0.2.1-nightly.<ts>`). */
   version: string;
-  /** `published_at` rilis (ISO UTC); viewer memformat ke zona waktu lokal. */
+  /** Release `published_at` (ISO UTC); the viewer formats it to the local time zone. */
   publishedAt: string;
-  /** Halaman rilis di GitHub. */
+  /** Release page on GitHub. */
   url: string;
-  /** SHA pendek commit build (nightly memakai `--target <sha>`); absen bila target berupa nama branch. */
+  /** Short SHA of the build commit (nightly uses `--target <sha>`); absent when the target is a branch name. */
   commit?: string;
   prerelease: boolean;
   changes: ChangeEntry[];
@@ -38,13 +38,13 @@ export type ChangelogErrorKind = 'network' | 'timeout' | 'rate-limited' | 'http'
 
 export type ChangelogData = {
   channel: ChangelogChannel;
-  /** Terbaru di atas. Kosong + tanpa `savedAt` = belum pernah berhasil dimuat. */
+  /** Newest first. Empty + no `savedAt` = never loaded successfully. */
   releases: ChangelogRelease[];
-  /** Kapan salinan ini berhasil diambil dari GitHub (ISO); absen = belum pernah. */
+  /** When this copy was fetched from GitHub (ISO); absent = never. */
   savedAt?: string;
-  /** Refresh terakhir gagal; `releases` (bila ada) adalah salinan tersimpan. */
+  /** The last refresh failed; `releases` (if present) is the saved copy. */
   error?: { kind: ChangelogErrorKind; message: string };
-  /** Halaman rilis GitHub repo (tombol GitHub di toolbar). */
+  /** GitHub releases page of the repo (GitHub button in the toolbar). */
   releasesUrl: string;
 };
 
@@ -52,10 +52,10 @@ export const CHANGELOG_REPO = 'fatmuh/lakar';
 const PER_PAGE = 100;
 const MAX_PAGES = 3;
 export const CHANGELOG_TTL_MS = 10 * 60 * 1000;
-/** Batas total pengambilan (semua halaman) — viewer beralih ke state error sebelum 10 detik. */
+/** Total fetch limit (all pages) — the viewer switches to the error state before 10 seconds. */
 export const CHANGELOG_TIMEOUT_MS = 8000;
 
-// ---- Kategori ----
+// ---- Categories ----
 
 const TYPE_BADGE: Record<string, ChangeBadge | null> = {
   feat: 'new',
@@ -71,16 +71,16 @@ const TYPE_BADGE: Record<string, ChangeBadge | null> = {
   tests: null,
 };
 
-/** Heading di catatan rilis tulisan tangan → badge. */
+/** Headings in hand-written release notes → badge. */
 const HEADING_BADGE: Record<string, ChangeBadge | undefined> = { 'before you update': 'breaking', new: 'new', improved: 'improved', fixed: 'fixed' };
 
 const capitalize = (s: string) => (s ? s[0]!.toUpperCase() + s.slice(1) : s);
 
 /**
- * Judul PR/commit → badge + teks. Prefix conventional commit menentukan kategori (`feat` New,
- * `perf/refactor/style/polish` Improved, `fix` Fixed, `!` atau "BREAKING" Breaking, lainnya Other);
- * `chore/ci/test` → null (disembunyikan). Teks = judul tanpa prefix/scope, huruf pertama kapital, tanpa
- * ekor `(spec-…)`/`(story …)`.
+ * PR/commit title → badge + text. The conventional commit prefix picks the category (`feat` New,
+ * `perf/refactor/style/polish` Improved, `fix` Fixed, `!` or "BREAKING" Breaking, others Other);
+ * `chore/ci/test` → null (hidden). Text = title without prefix/scope, first letter capitalised, without
+ * the `(spec-…)`/`(story …)` tail.
  */
 export function categorize(title: string): { badge: ChangeBadge; text: string } | null {
   let t = title.trim();
@@ -95,7 +95,7 @@ export function categorize(title: string): { badge: ChangeBadge; text: string } 
   }
   if (/\bBREAKING\b/.test(title)) badge = 'breaking';
   t = t.replace(/^BREAKING( CHANGE)?:\s*/i, '');
-  // Ekor parentetis yang hanya catatan proses (spec-…, story …) dibuang berulang.
+  // Parenthetical tails that are only process notes (spec-…, story …) are removed repeatedly.
   for (;;) {
     const next = t.replace(/\s*\((?:spec-[^)]*|story[^)]*)\)\s*$/i, '');
     if (next === t) break;
@@ -105,7 +105,7 @@ export function categorize(title: string): { badge: ChangeBadge; text: string } 
   return t ? { badge, text: capitalize(t) } : null;
 }
 
-/** Urutan entri dalam satu rilis: Breaking → New → Improved → Fixed → Other, lalu urutan asli (stabil). */
+/** Entry order within a release: Breaking → New → Improved → Fixed → Other, then original order (stable). */
 export function sortChanges(changes: ChangeEntry[]): ChangeEntry[] {
   return changes
     .map((c, i) => ({ c, i }))
@@ -114,10 +114,10 @@ export function sortChanges(changes: ChangeEntry[]): ChangeEntry[] {
 }
 
 /**
- * Body rilis → entri perubahan. Format `generate-notes` (`* judul by @user in <url pull/N>`) dan fallback
- * `git log` (`- judul (#N)`); bagian "New Contributors", heading, dan baris "Full Changelog" diabaikan.
- * Baris bullet tanpa prefix (catatan tulisan tangan, `apps/desktop/release-notes/`) → badge dari heading-nya
- * (`HEADING_BADGE`), selain itu Other.
+ * Release body → change entries. `generate-notes` format (`* title by @user in <url pull/N>`) and the
+ * `git log` fallback (`- title (#N)`); the "New Contributors" section, headings, and "Full Changelog" lines are ignored.
+ * Bullet lines without a prefix (hand-written notes, `apps/desktop/release-notes/`) → badge from their heading
+ * (`HEADING_BADGE`), otherwise Other.
  */
 export function parseNotes(body: string | null | undefined): ChangeEntry[] {
   if (!body) return [];
@@ -159,9 +159,9 @@ export function parseNotes(body: string | null | undefined): ChangeEntry[] {
   return sortChanges(out);
 }
 
-// ---- Rilis GitHub ----
+// ---- GitHub releases ----
 
-/** Bagian respons `GET /repos/{repo}/releases` yang dipakai. */
+/** The used part of the `GET /repos/{repo}/releases` response. */
 export type GithubRelease = {
   tag_name: string;
   name?: string | null;
@@ -175,14 +175,14 @@ export type GithubRelease = {
   assets?: { name: string }[];
 };
 
-/** Kanal dari tag: `v<digit>…` stable, `nightly-<ts>` nightly, lainnya (mis. tag bergulir `nightly` lama) null. */
+/** Channel from the tag: `v<digit>…` stable, `nightly-<ts>` nightly, others (e.g. the old rolling `nightly` tag) null. */
 export function channelOf(tag: string): ChangelogChannel | null {
   if (/^v\d/.test(tag)) return 'stable';
   if (/^nightly-\d+$/.test(tag)) return 'nightly';
   return null;
 }
 
-/** Versi nightly mentah dari nama aset (`Lakar_0.2.1-nightly.202612010139_x64-setup.exe`); fallback tag. */
+/** Raw nightly version from the asset name (`Lakar_0.2.1-nightly.202612010139_x64-setup.exe`); falls back to the tag. */
 function nightlyVersion(r: GithubRelease): string {
   for (const a of r.assets ?? []) {
     const m = /_(\d+\.\d+\.\d+-nightly\.\d+)_/.exec(a.name);
@@ -206,7 +206,7 @@ export function toRelease(r: GithubRelease, channel: ChangelogChannel): Changelo
   };
 }
 
-/** Daftar rilis GitHub → dua daftar per kanal (draft dibuang), terbaru di atas. */
+/** GitHub release list → two lists per channel (drafts dropped), newest first. */
 export function splitReleases(list: GithubRelease[]): Record<ChangelogChannel, ChangelogRelease[]> {
   const out: Record<ChangelogChannel, ChangelogRelease[]> = { stable: [], nightly: [] };
   for (const r of list) {
@@ -220,7 +220,7 @@ export function splitReleases(list: GithubRelease[]): Record<ChangelogChannel, C
   return out;
 }
 
-// ---- Layanan + cache ----
+// ---- Service + cache ----
 
 class FetchFailure extends Error {
   constructor(
@@ -234,7 +234,7 @@ class FetchFailure extends Error {
 type Saved = { releases: ChangelogRelease[]; savedAt: string };
 
 export type ChangelogServiceOptions = {
-  /** Folder data lakard; absen = cache hanya di memori. */
+  /** lakard data folder; absent = cache in memory only. */
   dataDir?: string;
   fetch?: typeof fetch;
   repo?: string;
@@ -252,7 +252,7 @@ export class ChangelogService {
   readonly #file: string | undefined;
   #saved: Partial<Record<ChangelogChannel, Saved>> = {};
   #loaded: Promise<void> | undefined;
-  /** Satu pengambilan bersama untuk kedua kanal (single-flight). */
+  /** One fetch shared by both channels (single-flight). */
   #inflight: Promise<void> | undefined;
   #lastError: Partial<Record<ChangelogChannel, { kind: ChangelogErrorKind; message: string }>> = {};
 
@@ -269,7 +269,7 @@ export class ChangelogService {
     return `https://github.com/${this.#repo}/releases`;
   }
 
-  /** Salinan disk dibaca sekali (berkas rusak/tidak ada → kosong). */
+  /** The disk copy is read once (broken/missing file → empty). */
   #load(): Promise<void> {
     this.#loaded ??= (async () => {
       if (!this.#file) return;
@@ -280,7 +280,7 @@ export class ChangelogService {
           if (s && Array.isArray(s.releases) && typeof s.savedAt === 'string') this.#saved[ch] = s;
         }
       } catch {
-        // belum ada salinan
+        // no copy yet
       }
     })();
     return this.#loaded;
@@ -294,7 +294,7 @@ export class ChangelogService {
       await writeFile(tmp, JSON.stringify(this.#saved));
       await rename(tmp, this.#file);
     } catch {
-      // salinan disk best-effort; cache memori tetap berlaku
+      // disk copy is best-effort; the memory cache still applies
     }
   }
 
@@ -310,27 +310,27 @@ export class ChangelogService {
         });
       } catch (e) {
         const name = (e as { name?: string })?.name;
-        if (name === 'TimeoutError' || name === 'AbortError' || signal.aborted) throw new FetchFailure('timeout', `GitHub tidak menjawab dalam ${Math.round(this.#timeout / 1000)} detik`);
-        throw new FetchFailure('network', `tidak bisa menghubungi GitHub: ${e instanceof Error ? e.message : String(e)}`);
+        if (name === 'TimeoutError' || name === 'AbortError' || signal.aborted) throw new FetchFailure('timeout', `GitHub did not respond within ${Math.round(this.#timeout / 1000)} seconds`);
+        throw new FetchFailure('network', `cannot reach GitHub: ${e instanceof Error ? e.message : String(e)}`);
       }
       if (res.status === 429 || (res.status === 403 && res.headers.get('x-ratelimit-remaining') === '0')) {
-        throw new FetchFailure('rate-limited', `GitHub membatasi permintaan (HTTP ${res.status})`);
+        throw new FetchFailure('rate-limited', `GitHub is rate limiting requests (HTTP ${res.status})`);
       }
-      if (!res.ok) throw new FetchFailure('http', `GitHub menjawab HTTP ${res.status}`);
+      if (!res.ok) throw new FetchFailure('http', `GitHub answered HTTP ${res.status}`);
       let list: unknown;
       try {
         list = await res.json();
       } catch {
-        throw new FetchFailure('http', 'respons GitHub bukan JSON');
+        throw new FetchFailure('http', 'GitHub response is not JSON');
       }
-      if (!Array.isArray(list)) throw new FetchFailure('http', 'respons GitHub bukan daftar rilis');
+      if (!Array.isArray(list)) throw new FetchFailure('http', 'GitHub response is not a release list');
       all.push(...(list as GithubRelease[]).filter((r) => r && typeof r.tag_name === 'string'));
       if (list.length < PER_PAGE) break;
     }
     return all;
   }
 
-  /** Ambil ulang dari GitHub (dibagi kedua kanal); hasil disimpan, kegagalan dicatat per kanal. */
+  /** Refetch from GitHub (shared by both channels); the result is stored, failures are recorded per channel. */
   #refresh(): Promise<void> {
     this.#inflight ??= (async () => {
       try {
@@ -352,8 +352,8 @@ export class ChangelogService {
   }
 
   /**
-   * Data kanal: salinan segar (< TTL) dipakai langsung; selain itu (atau `refresh`) ambil ulang. Gagal →
-   * salinan tersimpan terakhir (bila ada) + `error`.
+   * Channel data: a fresh copy (< TTL) is used directly; otherwise (or on `refresh`) refetch. On failure →
+   * the last saved copy (if any) + `error`.
    */
   async get(channel: ChangelogChannel, { refresh = false }: { refresh?: boolean } = {}): Promise<ChangelogData> {
     await this.#load();
@@ -376,7 +376,7 @@ export function registerChangelogRoutes(app: FastifyInstance, { service }: { ser
   app.get<{ Querystring: { channel?: string; refresh?: string } }>('/viewer/changelog', async (req, reply) => {
     const channel = req.query.channel ?? 'stable';
     if (channel !== 'stable' && channel !== 'nightly') {
-      throw new LakarError('SCHEMA_INVALID', `channel ${channel} tidak dikenal`, { hint: 'pakai channel=stable atau channel=nightly' });
+      throw new LakarError('SCHEMA_INVALID', `unknown channel ${channel}`, { hint: 'use channel=stable or channel=nightly' });
     }
     const refresh = req.query.refresh === '1' || req.query.refresh === 'true';
     const data = await service.get(channel, { refresh });

@@ -1,4 +1,4 @@
-// Parameter bersama export video (spec-video-export): satu sumber untuk route agen, export viewer, dan tes.
+// Shared video export parameters (spec-video-export): one source for the agent route, viewer export, and tests.
 import { z } from 'zod';
 import type { VideoFormat } from '@lakar/ports';
 
@@ -19,7 +19,7 @@ export const VideoTimingShape = {
 
 export type VideoSettings = { format: VideoFormat; durationSeconds: number; fps: number; frames: number; codec: 'avc' | 'vp9'; mime: string };
 
-/** Normalisasi default video; frame count memakai grid integer round(duration×fps), minimal 1. */
+/** Default video normalisation; frame count uses the integer grid round(duration×fps), at least 1. */
 export function videoSettings(input: { format?: VideoFormat | undefined; durationSeconds?: number | undefined; fps?: number | undefined }): VideoSettings {
   const format = input.format ?? VIDEO_DEFAULT_FORMAT;
   const durationSeconds = input.durationSeconds ?? VIDEO_DEFAULT_DURATION_SECONDS;
@@ -28,13 +28,13 @@ export function videoSettings(input: { format?: VideoFormat | undefined; duratio
   return { format, durationSeconds, fps, frames, codec: format === 'mp4' ? 'avc' : 'vp9', mime: format === 'mp4' ? 'video/mp4' : 'video/webm' };
 }
 
-/** Bitrate kira-kira untuk konten UI raster: proporsional px×fps, dibatasi agar board kecil tetap tajam dan board besar tidak boros. */
+/** Approximate bitrate for raster UI content: proportional to px×fps, bounded so small boards stay sharp and large boards are not wasteful. */
 export function videoBitrate(width: number, height: number, fps: number): number {
   const raw = width * height * fps * 0.12;
   return Math.round(Math.min(12_000_000, Math.max(800_000, raw)));
 }
 
-/** Timeout sewa video: screenshot per frame jauh melampaui timeout screenshot tunggal, tetapi tetap dibatasi 10 menit. */
+/** Video lease timeout: per-frame screenshots far exceed a single screenshot timeout, but are still capped at 10 minutes. */
 export function videoLeaseTimeoutMs(baseTimeoutMs: number, frames: number): number {
   return Math.max(baseTimeoutMs, Math.min(600_000, 5_000 + frames * 150));
 }

@@ -1,5 +1,5 @@
-// Audit desain (story 9.6): POST /analyze/colors, /analyze/typography, /analyze/clusters — baca-saja di
-// dokumen aktif sesi; membedakan literal hex vs ref {$token}, off-scale, dan struktur berulang.
+// Design audit (story 9.6): POST /analyze/colors, /analyze/typography, /analyze/clusters — read-only on
+// the session's active document; tells literal hex apart from {$token} refs, off-scale, and repeated structures.
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -47,7 +47,7 @@ async function setup() {
   return { ...daemon, post, session, open, exec, doc };
 }
 
-// Board audit: 3 kartu frame struktur identik (Chip berfill literal #FF6B6B), warna terikat, teks di luar skala.
+// Audit board: 3 card frames with identical structure (Chip filled with literal #FF6B6B), bound colours, off-scale text.
 const SEED = `
   setTokens({'colors.brand': {type:'color', value:'#FF6B60'}, 'colors.danger': {type:'color', value:'#DD0000'}});
   const b = add(null,{type:'board',name:'Audit',x:0,y:0,width:800,height:900,screen:'app'});
@@ -68,13 +68,13 @@ describe('analyze_* (story 9.6)', () => {
       const sid = await s.session();
       await s.post('/viewer/docs', { name: 'audit', board: { preset: 'app' } });
       await s.open(sid, 'audit');
-      const data = await s.exec(sid, SEED, 'isi board fixture audit');
+      const data = await s.exec(sid, SEED, 'fill the audit fixture board');
       const boardId = data.created[0]!.id;
 
       const r = (await s.post('/analyze/colors', {}, sid)).json();
       expect(r.statusCode ?? r.data).toBeTruthy();
       const colors = r.data.colors as any[];
-      // Terurut count desc; bound value mempertahankan nama token lowercase.
+      // Sorted by count desc; the bound value keeps the lowercase token name.
       expect(colors[0]!.count).toBeGreaterThanOrEqual(colors[1]!.count);
       expect(r.data.slug).toBe('audit');
       expect(r.data.rev).toBeGreaterThanOrEqual(1);
@@ -88,16 +88,16 @@ describe('analyze_* (story 9.6)', () => {
       expect(bound.value).toBe('{$token:colors.danger}');
       expect(bound.token).toBe('colors.danger');
       expect(bound.count).toBe(1);
-      // Mesh colors[] ikut dihitung sebagai literal.
+      // Mesh colors[] count as literals too.
       expect(colors.find((c) => c.value === '#0000FF')!.count).toBe(1);
-      // Filter boardId: board 'Empty' tanpa warna.
+      // boardId filter: board 'Empty' has no colours.
       const doc = await s.doc('audit');
       const emptyBoard = doc.pages[0]!.children.find((b) => b.name === 'Empty')!;
       const scoped = (await s.post('/analyze/colors', { boardId: emptyBoard.id }, sid)).json();
       expect(scoped.data.colors).toEqual([]);
       const bad = await s.post('/analyze/colors', { boardId: 'ZZzzzz99' }, sid);
       expect(bad.statusCode).toBe(404);
-      // Baca-saja: file identik byte.
+      // Read-only: the file is byte identical.
       const before = JSON.stringify(await s.doc('audit'));
       await s.post('/analyze/colors', {}, sid);
       expect(JSON.stringify(await s.doc('audit'))).toBe(before);
@@ -112,7 +112,7 @@ describe('analyze_* (story 9.6)', () => {
       const sid = await s.session();
       await s.post('/viewer/docs', { name: 'typo', board: { preset: 'app' } });
       await s.open(sid, 'typo');
-      await s.exec(sid, SEED, 'isi teks fixture audit');
+      await s.exec(sid, SEED, 'fill the audit fixture text');
       const r = (await s.post('/analyze/typography', {}, sid)).json();
       const styles = r.data.styles as any[];
       const judul = styles.find((x) => x.size === 16)!;
@@ -122,12 +122,12 @@ describe('analyze_* (story 9.6)', () => {
       const off = styles.find((x) => x.size === 15)!;
       expect(off.offScale).toBe(true);
       expect(off.suggestedSize).toBe(14);
-      // Kelompok gaya lain (family+weight) terpisah dari kelompok 16 default.
+      // Another style group (family+weight) is separate from the default 16 group.
       const mono = styles.find((x) => x.family === 'DM Mono')!;
       expect(mono.weight).toBe(700);
       expect(mono.count).toBe(1);
-      // size terikat token muncul sebagai {$token:nama} tanpa offScale.
-      await s.exec(sid, `setTokens({'fonts.body':{type:'fontSize',value:16}}); const b=find({name:'Audit'})[0].id; add(b,{type:'text',name:'Tok',content:'t',size:{$token:'fonts.body'}})`, 'tambah teks token audit');
+      // a token-bound size shows as {$token:name} without offScale.
+      await s.exec(sid, `setTokens({'fonts.body':{type:'fontSize',value:16}}); const b=find({name:'Audit'})[0].id; add(b,{type:'text',name:'Tok',content:'t',size:{$token:'fonts.body'}})`, 'add audit token text');
       const r2 = (await s.post('/analyze/typography', {}, sid)).json();
       const tok = r2.data.styles.find((x: any) => String(x.size).startsWith('{$token:'))!;
       expect(tok.size).toBe('{$token:fonts.body}');
@@ -137,25 +137,25 @@ describe('analyze_* (story 9.6)', () => {
     }
   });
 
-  it('clusters: tiga frame identik → satu cluster; daun diabaikan; min membatasi', async () => {
+  it('clusters: three identical frames → one cluster; leaves ignored; min limits', async () => {
     const s = await setup();
     try {
       const sid = await s.session();
       await s.post('/viewer/docs', { name: 'clu', board: { preset: 'app' } });
       await s.open(sid, 'clu');
-      await s.exec(sid, SEED, 'isi klaster fixture audit');
+      await s.exec(sid, SEED, 'fill the audit cluster fixture');
       const r = (await s.post('/analyze/clusters', {}, sid)).json();
       const clusters = r.data.clusters as any[];
       const kartu = clusters.find((c) => c.example.name === 'Kartu')!;
       expect(kartu.count).toBe(3);
       expect(kartu.nodeIds).toHaveLength(3);
       expect(kartu.shape).toContain('frame');
-      // min 4 menyingkirkan cluster 3-kartu.
+      // min 4 drops the 3-card cluster.
       const r4 = (await s.post('/analyze/clusters', { min: 4 }, sid)).json();
       expect(r4.data.clusters.find((c: any) => c.example.name === 'Kartu')).toBeUndefined();
-      // Kunci asing ditolak.
+      // Foreign key rejected.
       expect((await s.post('/analyze/clusters', { nope: 1 }, sid)).statusCode).toBe(400);
-      // Route → nama tool untuk event Activity (konvensi satu baris per pemetaan).
+      // Route → tool name for the Activity event (convention: one line per mapping).
       expect(TOOL_ROUTES['/analyze/colors']).toBe('analyze_colors');
       expect(TOOL_ROUTES['/analyze/typography']).toBe('analyze_typography');
       expect(TOOL_ROUTES['/analyze/clusters']).toBe('analyze_clusters');
@@ -164,7 +164,7 @@ describe('analyze_* (story 9.6)', () => {
     }
   });
 
-  it('tanpa dokumen aktif → 401/4xx; kunci asing di body → 400', async () => {
+  it('no active document → 401/4xx; foreign key in the body → 400', async () => {
     const s = await setup();
     try {
       const sid = await s.session();

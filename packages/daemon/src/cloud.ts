@@ -1,13 +1,13 @@
-// Cloud mode lakard (AD-C3, architecture-lakar-cloud): token workspace, `GET /healthz`, dan gerbang route khusus
-// desktop. Semua logika cloud terpusat di sini supaya route asli (auth.ts, harnesses.ts, export.ts) tidak disentuh.
+// lakard cloud mode (AD-C3, architecture-lakar-cloud): workspace token, `GET /healthz`, and the gate for desktop-only
+// routes. All cloud logic is centralized here so the original routes (auth.ts, harnesses.ts, export.ts) are untouched.
 import { createHash, timingSafeEqual } from 'node:crypto';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { LakarError } from '@lakar/schema';
 
-/** Route health check runner/gateway (AD-C3): selalu terdaftar, tanpa token, tanpa data sensitif. */
+/** Runner/gateway health check route (AD-C3): always registered, no token, no sensitive data. */
 export const HEALTHZ_PATH = '/healthz';
 
-/** Isi token dari header `Authorization: Bearer <token>` (skema case-insensitive); selain itu undefined. */
+/** Token from header `Authorization: Bearer <token>` (scheme case-insensitive); otherwise undefined. */
 export function bearerToken(header: string | string[] | undefined): string | undefined {
   const value = Array.isArray(header) ? header[0] : header;
   if (value === undefined) return undefined;
@@ -17,9 +17,9 @@ export function bearerToken(header: string | string[] | undefined): string | und
 
 const sha256 = (s: string) => createHash('sha256').update(s, 'utf8').digest();
 
-/** Perbandingan constant-time: hash SHA-256 kedua sisi (panjang sama) lalu `timingSafeEqual`. */
+/** Constant-time comparison: SHA-256 both sides (same length) then `timingSafeEqual`. */
 export function tokenMatches(given: string | undefined, expected: string): boolean {
-  // Tanpa token tetap melewati hash + timingSafeEqual supaya waktu respons tidak membedakan kasusnya.
+  // Without a token still goes through hash + timingSafeEqual so response time does not distinguish the cases.
   const ok = timingSafeEqual(sha256(given ?? ''), sha256(expected));
   return ok && given !== undefined;
 }
@@ -27,9 +27,9 @@ export function tokenMatches(given: string | undefined, expected: string): boole
 const isHealthz = (req: FastifyRequest) => (req.method === 'GET' || req.method === 'HEAD') && req.routeOptions.url === HEALTHZ_PATH;
 
 /**
- * `GET /healthz` (HEAD ikut otomatis) + hook token workspace. Dipanggil tepat setelah `Fastify()` supaya hook
- * `onRequest` ini berjalan paling awal (sebelum guard Origin, hook aktivitas, dan gerbang cloud). Tanpa `token`
- * hanya `/healthz` yang ditambahkan (perilaku lain identik).
+ * `GET /healthz` (HEAD comes automatically) + workspace token hook. Called right after `Fastify()` so this
+ * `onRequest` hook runs first (before the Origin guard, activity hook, and cloud gate). Without `token`
+ * only `/healthz` is added (other behaviour identical).
  */
 export function registerWorkspaceAuth(app: FastifyInstance, token: string | undefined): void {
   app.get(HEALTHZ_PATH, async (_req, reply) => reply.code(200).send({ ok: true, data: { status: 'ok' } }));
@@ -37,7 +37,7 @@ export function registerWorkspaceAuth(app: FastifyInstance, token: string | unde
   app.addHook('onRequest', async (req, reply) => {
     if (isHealthz(req)) return;
     if (tokenMatches(bearerToken(req.headers.authorization), token)) return;
-    // Pola `{ok:false,error:{code:'UNAUTHORIZED'}}` yang sudah dipakai auth.ts (bukan anggota enum ErrorCode).
+    // The `{ok:false,error:{code:'UNAUTHORIZED'}}` pattern already used by auth.ts (not a member of the ErrorCode enum).
     return reply
       .code(401)
       .header('www-authenticate', 'Bearer')
@@ -45,8 +45,8 @@ export function registerWorkspaceAuth(app: FastifyInstance, token: string | unde
         ok: false,
         error: {
           code: 'UNAUTHORIZED',
-          message: 'token workspace tidak ada atau tidak cocok',
-          hint: 'workspace cloud hanya menerima request dari gateway: kirim header Authorization: Bearer <LAKAR_WORKSPACE_TOKEN>',
+          message: 'workspace token is missing or does not match',
+          hint: 'a cloud workspace only accepts requests from the gateway: send header Authorization: Bearer <LAKAR_WORKSPACE_TOKEN>',
           retryable: false,
         },
       });
@@ -56,26 +56,26 @@ export function registerWorkspaceAuth(app: FastifyInstance, token: string | unde
 type DesktopRoute = { what: string; hint: string };
 
 const HARNESS: DesktopRoute = {
-  what: 'pemasangan MCP ke harness lokal',
-  hint: 'workspace cloud tidak punya harness lokal; hubungkan agen ke server MCP remote Lakar (panel Connect to AI)',
+  what: 'installing MCP into local harnesses',
+  hint: "a cloud workspace has no local harness; connect the agent to Lakar's remote MCP server (Connect to AI panel)",
 };
 const SIGN_IN: DesktopRoute = {
-  what: 'sign-in/sign-out lewat browser lokal',
-  hint: 'workspace cloud memakai akun yang dipakai login di web app; sign-in dan sign-out dilakukan di halaman web',
+  what: 'sign-in/sign-out through a local browser',
+  hint: 'a cloud workspace uses the account signed in to the web app; sign in and out on the web page',
 };
 const EXPORT_FILE: DesktopRoute = {
-  what: 'ekspor ke folder lokal',
-  hint: 'pakai POST /viewer/docs/:slug/export-download (unduhan browser)',
+  what: 'export to a local folder',
+  hint: 'use POST /viewer/docs/:slug/export-download (browser download)',
 };
 const APP_PREVIEW: DesktopRoute = {
-  what: 'aplikasi berjalan di canvas',
-  hint: 'alamat lokal hanya terjangkau dari komputer pengguna; buka file ini di aplikasi desktop Lakar',
+  what: 'running apps on the canvas',
+  hint: "local addresses are only reachable from the user's computer; open this file in the Lakar desktop app",
 };
 
 /**
- * Route khusus desktop (AD-C3) → 501 `NOT_SUPPORTED` di workspace cloud. Kunci = `METHOD pola-route` fastify
- * (`req.routeOptions.url`); HEAD diperlakukan seperti GET. Route desktop baru cukup ditambah di sini.
- * Route room/share/komentar/Join, `/viewer/auth/status`, dan `/viewer/onboarding` sengaja tidak digerbang (AD-C2).
+ * Desktop-only routes (AD-C3) → 501 `NOT_SUPPORTED` in a cloud workspace. Key = fastify `METHOD route-pattern`
+ * (`req.routeOptions.url`); HEAD is treated like GET. New desktop routes only need adding here.
+ * Room/share/comment/Join routes, `/viewer/auth/status`, and `/viewer/onboarding` are deliberately not gated (AD-C2).
  */
 export const DESKTOP_ONLY_ROUTES: ReadonlyMap<string, DesktopRoute> = new Map([
   ['GET /viewer/connections', HARNESS],
@@ -95,21 +95,21 @@ export const DESKTOP_ONLY_ROUTES: ReadonlyMap<string, DesktopRoute> = new Map([
   ['POST /viewer/app-check', APP_PREVIEW],
 ]);
 
-/** Gerbang terpusat workspace cloud: satu hook `onRequest` menjawab route `DESKTOP_ONLY_ROUTES` dengan 501. */
+/** Central cloud workspace gate: one `onRequest` hook answers `DESKTOP_ONLY_ROUTES` routes with 501. */
 export function registerCloudGate(app: FastifyInstance): void {
   app.addHook('onRequest', async (req, reply) => {
     const pattern = req.routeOptions.url;
     if (pattern === undefined) return;
     const route = DESKTOP_ONLY_ROUTES.get(`${req.method === 'HEAD' ? 'GET' : req.method} ${pattern}`);
     if (!route) return;
-    const err = new LakarError('NOT_SUPPORTED', `${route.what} tidak tersedia di workspace cloud`, { hint: route.hint });
+    const err = new LakarError('NOT_SUPPORTED', `${route.what} is not available in a cloud workspace`, { hint: route.hint });
     return reply.code(501).send({ ok: false, error: err.toBody() });
   });
 }
 
 /**
- * Host untuk URL yang menyambung ke daemon sendiri (pool render, URL di `/viewer/connections`): bind wildcard
- * (`0.0.0.0`, `::`) → `127.0.0.1` (host-resolver render hanya mengecualikan 127.0.0.1/localhost), IPv6 → `[..]`.
+ * Host for URLs that connect back to the daemon itself (render pool, URLs in `/viewer/connections`): wildcard binds
+ * (`0.0.0.0`, `::`) → `127.0.0.1` (the render host resolver only exempts 127.0.0.1/localhost), IPv6 → `[..]`.
  */
 export function connectHost(host: string): string {
   if (host === '0.0.0.0' || host === '::' || host === '0:0:0:0:0:0:0:0') return '127.0.0.1';

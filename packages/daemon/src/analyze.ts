@@ -1,7 +1,7 @@
-// Audit desain untuk agen (story 9.6): tiga route baca-saja yang menganalisis dokumen aktif sesi —
-// frekuensi warna (literal vs terikat token + kandidat terdekat), gaya teks (off-scale vs skala
-// DESIGN.md), dan struktur berulang sebagai kandidat komponen. Semua dihitung pada dokumen TERSIMPAN:
-// ref {$token} harus tetap terlihat supaya bound/literal bisa dibedakan. Tanpa commit/riwayat/state.
+// Design audit for agents (story 9.6): three read-only routes that analyse the session's active document —
+// colour frequency (literal vs token-bound + nearest candidate), text styles (off-scale vs the DESIGN.md
+// scale), and repeated structures as component candidates. All computed on the STORED document:
+// {$token} refs must stay visible so bound/literal can be told apart. No commit/history/state.
 import type { FastifyInstance, FastifyReply } from 'fastify';
 import { DISPLAY_SIZES, ID_PATTERN, LakarError, SESSION_HEADER, TYPE_SCALE, findTokenRefs, type AnyNode, type LakarDocument, type TokenRef, type TokenType } from '@lakar/schema';
 import { z } from 'zod';
@@ -10,7 +10,7 @@ import type { ActiveDoc } from './agent-pages.js';
 export type AnalyzeRoutesOptions = {
   docs: Map<string, LakarDocument>;
   activeDoc: ActiveDoc;
-  /** Room `@lakar/sync` yang digabung: dokumen aktif bisa berupa replika room. */
+  /** Joined `@lakar/sync` rooms: the active document can be a room replica. */
   rooms?: { doc(slug: string): LakarDocument | undefined };
 };
 
@@ -24,11 +24,11 @@ const ok = (reply: FastifyReply, data: unknown) => reply.code(200).send({ ok: tr
 
 export const ScopeBody = z.object({ boardId: z.string().regex(ID_PATTERN).optional() }).strict();
 export const ClustersBody = ScopeBody.extend({ min: z.number().int().min(2).max(50).optional() });
-export const SCOPE_HINT = 'kirim {} (seluruh dokumen aktif) atau {boardId} (satu board)';
-export const CLUSTERS_HINT = 'kirim {} , {boardId}, dan/atau {min} (batas minimal pengulangan, default 3)';
-const NO_ACTIVE_DOC_HINT = 'open_doc dulu di sesi ini';
+export const SCOPE_HINT = 'send {} (the whole active document) or {boardId} (one board)';
+export const CLUSTERS_HINT = 'send {}, {boardId}, and/or {min} (minimum repetition count, default 3)';
+const NO_ACTIVE_DOC_HINT = 'open_doc first in this session';
 
-/** Batas entri per daftar di respons (uses/nodeIds) supaya output MCP terbatas; `truncated` menandai sisanya. */
+/** Entry limit per list in the response (uses/nodeIds) so MCP output stays bounded; `truncated` marks the rest. */
 const USES_MAX = 20;
 const HEX = /^#[0-9A-Fa-f]{6}([0-9A-Fa-f]{2})?$/;
 const isTokenRef = (v: unknown): v is TokenRef =>
@@ -36,7 +36,7 @@ const isTokenRef = (v: unknown): v is TokenRef =>
 
 type Located = { node: AnyNode; pageId: string; boardId: string };
 
-/** Semua node dokumen tersimpan (board + keturunan + isi slot instance), dengan pageId+boardId. */
+/** All nodes of the stored document (boards + descendants + instance slot contents), with pageId+boardId. */
 function allNodes(doc: LakarDocument, boardId?: string): Located[] {
   const out: Located[] = [];
   const walk = (n: AnyNode, pageId: string, boardId: string) => {
@@ -55,7 +55,7 @@ function allNodes(doc: LakarDocument, boardId?: string): Located[] {
 
 export const requireBoard = (doc: LakarDocument, boardId: string | undefined, slug: string): void => {
   if (boardId && !doc.pages.some((p) => p.children.some((b) => b.id === boardId)))
-    throw new LakarError('NOT_FOUND', `board ${boardId} tidak ada di dokumen ${slug}`, { hint: 'pakai boardId dari list_boards' });
+    throw new LakarError('NOT_FOUND', `board ${boardId} does not exist in document ${slug}`, { hint: 'use a boardId from list_boards' });
 };
 
 // ---------------------------------------------------------------------------
@@ -83,7 +83,7 @@ const colorTokens = (doc: LakarDocument): { name: string; rgb: [number, number, 
 type ColorUse = { nodeId: string; prop: string; pageId: string; boardId: string };
 type ColorBucket = { value: string; bound: boolean; token?: string; uses: ColorUse[]; count: number };
 
-/** Path berwarna: kunci `color` (solid/stroke/text/icon), indeks di dalam `colors` (mesh), atau string apa pun di `props` instance. */
+/** Coloured paths: a `color` key (solid/stroke/text/icon), an index inside `colors` (mesh), or any string in instance `props`. */
 const isColorPath = (path: readonly (string | number)[], rootKey: string): boolean => {
   const leaf = path.at(-1);
   if (leaf === 'color') return true;
@@ -91,10 +91,10 @@ const isColorPath = (path: readonly (string | number)[], rootKey: string): boole
   return rootKey === 'props';
 };
 
-/** Frekuensi warna di seluruh node: literal hex vs ref {$token}; mesh colors[] dan props instance ikut dihitung. */
+/** Colour frequency over all nodes: literal hex vs {$token} ref; mesh colors[] and instance props are counted too. */
 export function analyzeColors(doc: LakarDocument, boardId?: string): { colors: unknown[] } {
   const buckets = new Map<string, ColorBucket>();
-  // Kunci map dinormalkan per jenis: hex → uppercase, bound → apa adanya (nama token lowercase).
+  // Map keys are normalised per kind: hex → uppercase, bound → as is (token names are lowercase).
   const keyOf = (v: string) => (v.startsWith('{$token:') ? v : v.toUpperCase());
   const put = (value: string, bound: boolean, token: string | undefined, use: ColorUse) => {
     const k = keyOf(value);
@@ -149,7 +149,7 @@ const nearestSize = (v: number): number => NEAREST_SIZES.reduce((best, s) => (Ma
 type StyleKey = { family: unknown; size: unknown; weight: unknown; style: unknown; lineHeight: unknown; letterSpacing: unknown };
 const val = (v: unknown): string | number | undefined => (isTokenRef(v) ? `{$token:${v.$token}}` : typeof v === 'string' || typeof v === 'number' ? v : undefined);
 
-/** Frekuensi gaya teks (node `text`) + tanda offScale untuk size literal di luar skala. */
+/** Text style frequency (`text` nodes) + offScale mark for literal sizes outside the scale. */
 export function analyzeTypography(doc: LakarDocument, boardId?: string): { styles: unknown[] } {
   const groups = new Map<string, { key: StyleKey; nodeIds: string[]; count: number }>();
   for (const { node } of allNodes(doc, boardId)) {
@@ -186,7 +186,7 @@ export function analyzeTypography(doc: LakarDocument, boardId?: string): { style
 
 const IGNORED_PROPS = new Set(['id', 'name', 'x', 'y', 'width', 'height', 'children', 'slots', 'component', 'content']);
 
-/** Signature struktur: tipe + prop terurut (nilai primitif ikut: layout/gap membedakan klaster; content diabaikan) + sig anak/slot. */
+/** Structure signature: type + sorted props (primitive values included: layout/gap distinguish clusters; content ignored) + child/slot sigs. */
 function signature(n: AnyNode): string {
   const props = Object.entries(n as unknown as Record<string, unknown>)
     .filter(([k]) => !IGNORED_PROPS.has(k))
@@ -201,7 +201,7 @@ function signature(n: AnyNode): string {
   return sig;
 }
 
-/** Struktur kontainer berulang ≥ min → kandidat komponen. Daun, instance, dan master tidak dihitung. */
+/** Container structures repeated ≥ min → component candidates. Leaves, instances, and masters are not counted. */
 export function analyzeClusters(doc: LakarDocument, boardId: string | undefined, min: number): { clusters: unknown[] } {
   const groups = new Map<string, { sig: string; ids: { nodeId: string; pageId: string; boardId: string; name?: string }[] }>();
   for (const { node, pageId, boardId: b } of allNodes(doc, boardId)) {
@@ -229,7 +229,7 @@ export function registerAnalyzeRoutes(app: FastifyInstance, { docs, activeDoc, r
   const scopedDoc = (header: string | string[] | undefined, body: { boardId?: string }) => {
     const { slug } = activeDoc(header);
     const doc = docs.get(slug) ?? rooms?.doc(slug);
-    if (!doc) throw new LakarError('NO_ACTIVE_DOC', 'sesi ini belum punya dokumen aktif', { hint: NO_ACTIVE_DOC_HINT });
+    if (!doc) throw new LakarError('NO_ACTIVE_DOC', 'this session has no active document yet', { hint: NO_ACTIVE_DOC_HINT });
     requireBoard(doc, body.boardId, slug);
     return { doc, slug };
   };

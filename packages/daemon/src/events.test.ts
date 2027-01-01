@@ -1,4 +1,4 @@
-// Stream aktivitas viewer (Viewer B slice 2): event dari hook fastify + SSE `GET /viewer/events`. RenderPort palsu.
+// Viewer activity stream (Viewer B slice 2): events from the fastify hook + SSE `GET /viewer/events`. Fake RenderPort.
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { request } from 'node:http';
 import { mkdtemp, rm } from 'node:fs/promises';
@@ -8,7 +8,7 @@ import { ActivityBus, TOOL_ROUTES, buildServer, loadConfig, type ActivityCall, t
 
 const baseConfig = { ...loadConfig({}), unsplashKeyFile: '/nonexistent/lakar-test/unsplash-access-key', pexelsKeyFile: '/nonexistent/lakar-test/pexels-api-key' };
 
-/** RenderPort palsu: ukuran board, tanpa node; screenshot = PNG 1×1. */
+/** Fake RenderPort: board size, no nodes; screenshot = 1×1 PNG. */
 const PNG_1x1 = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
 const fakeRender = {
   screenshot: async () => new Uint8Array(PNG_1x1),
@@ -45,7 +45,7 @@ async function setup(opts: { heartbeatMs?: number } = {}) {
   return { ...daemon, app, events, calls, post, session };
 }
 
-/** Pasangan running → selesai per callId. */
+/** running → finished pair per callId. */
 function pairs(calls: ActivityCall[]) {
   const by = new Map<string, ActivityCall[]>();
   for (const c of calls) by.set(c.callId, [...(by.get(c.callId) ?? []), c]);
@@ -53,7 +53,7 @@ function pairs(calls: ActivityCall[]) {
 }
 
 describe('ActivityBus', () => {
-  it('ring buffer menyimpan maks N event terakhir; seq naik; unsubscribe melepas listener', () => {
+  it('ring buffer keeps the last N events; seq goes up; unsubscribe removes the listener', () => {
     const bus = new ActivityBus(3);
     const seen: number[] = [];
     const off = bus.subscribe((e) => seen.push(e.seq));
@@ -65,7 +65,7 @@ describe('ActivityBus', () => {
     expect(bus.listenerCount).toBe(0);
   });
 
-  it('selection: hanya ke subscribeAll, tanpa ring, field kosong dibuang, seq berbagi dengan change', () => {
+  it('selection: only to subscribeAll, no ring, empty fields dropped, seq shared with change', () => {
     const bus = new ActivityBus();
     const plain: string[] = [];
     const all: unknown[] = [];
@@ -81,7 +81,7 @@ describe('ActivityBus', () => {
     expect(bus.recent()).toEqual([]);
   });
 
-  it('openTab: hanya ke subscribeAll, tanpa ring, origin kosong dibuang; viewerCount dari attachViewer (idempoten)', () => {
+  it('openTab: only to subscribeAll, no ring, empty origin dropped; viewerCount from attachViewer (idempotent)', () => {
     const bus = new ActivityBus();
     const plain: string[] = [];
     const all: unknown[] = [];
@@ -119,7 +119,7 @@ describe('ActivityBus', () => {
 });
 
 describe('event tool call', () => {
-  it('sesi baru → event session (id publik, client), tanpa id penuh', async () => {
+  it('new session → session event (public id, client), no full id', async () => {
     const { app, events, session } = await setup();
     try {
       const sid = await session('claude-code');
@@ -131,17 +131,17 @@ describe('event tool call', () => {
     }
   });
 
-  it('execute sukses → running (callId, session, client, tool, slug, description) lalu done (durationMs, rev, created, boards, nodes)', async () => {
+  it('successful execute → running (callId, session, client, tool, slug, description) then done (durationMs, rev, created, boards, nodes)', async () => {
     const { app, calls, post, session } = await setup();
     try {
       const sid = await session('lakar-mcp');
       await post('/docs/open', { slug: 'a' }, sid);
-      const res = await post('/execute', { code: BOARD, description: 'tambah board home awal' }, sid);
+      const res = await post('/execute', { code: BOARD, description: 'add the first home board' }, sid);
       expect(res.json().ok).toBe(true);
       const exec = calls().filter((c) => c.tool === 'execute');
       expect(exec.map((c) => c.status)).toEqual(['running', expect.stringMatching(/^(done|warning)$/)]);
       const [running, done] = exec as [ActivityCall, ActivityCall];
-      expect(running).toMatchObject({ session: sid.slice(0, 8), client: 'lakar-mcp', tool: 'execute', slug: 'a', description: 'tambah board home awal' });
+      expect(running).toMatchObject({ session: sid.slice(0, 8), client: 'lakar-mcp', tool: 'execute', slug: 'a', description: 'add the first home board' });
       expect(running.callId).toBe(done.callId);
       expect(running.durationMs).toBeUndefined();
       const data = res.json().data;
@@ -161,12 +161,12 @@ describe('event tool call', () => {
     }
   });
 
-  it('execute dry-run → tanpa metadata mutation (tidak ada commit)', async () => {
+  it('execute dry-run → no mutation metadata (no commit)', async () => {
     const { app, calls, post, session } = await setup();
     try {
       const sid = await session('lakar-mcp');
       await post('/docs/open', { slug: 'dry' }, sid);
-      const res = await post('/execute', { code: BOARD, description: 'pratinjau board tanpa commit', dryRun: true }, sid);
+      const res = await post('/execute', { code: BOARD, description: 'preview the board without commit', dryRun: true }, sid);
       expect(res.json().ok).toBe(true);
       expect(res.json().data.dryRun).toBe(true);
       const done = calls().find((c) => c.tool === 'execute' && c.status !== 'running');
@@ -177,12 +177,12 @@ describe('event tool call', () => {
     }
   });
 
-  it('bentuk respons route lama tetap persis (open_doc sukses, execute body tidak valid)', async () => {
+  it('old route response shapes stay exact (successful open_doc, invalid execute body)', async () => {
     const a = await setup();
     try {
       const sid = await a.session();
       const open = await a.post('/docs/open', { slug: 'a' }, sid);
-      // Field lama tetap; spec-agent-open-doc hanya menambah source, target, viewerOpen (+ hint tanpa viewer).
+      // Old fields stay; spec-agent-open-doc only adds source, target, viewerOpen (+ hint without viewer).
       expect(open.json()).toEqual({
         ok: true,
         data: {
@@ -204,18 +204,18 @@ describe('event tool call', () => {
     }
   });
 
-  it('temuan check → status warning dengan summary {error, warning}', async () => {
+  it('check findings → status warning with summary {error, warning}', async () => {
     const { app, calls, post, session } = await setup();
     try {
       const sid = await session();
       await post('/docs/open', { slug: 'w' }, sid);
-      // Board mobile berukuran salah → temuan (LC ukuran board).
-      const r = await post('/execute', { code: `add(null,{type:'board',name:'Kecil',x:0,y:0,width:100,height:100,screen:'mobile'})`, description: 'board kecil yang salah ukuran' }, sid);
+      // A mobile board with the wrong size → findings (LC board size).
+      const r = await post('/execute', { code: `add(null,{type:'board',name:'Small',x:0,y:0,width:100,height:100,screen:'mobile'})`, description: 'small board with the wrong size' }, sid);
       const s = r.json().data.check.summary;
       expect(s.error + s.warning).toBeGreaterThan(0);
       const done = calls().filter((c) => c.tool === 'execute' && c.status !== 'running');
       expect(done).toEqual([expect.objectContaining({ status: 'warning', summary: { error: s.error, warning: s.warning } })]);
-      // layout_check juga memancarkan warning dengan summary.
+      // layout_check also emits warning with a summary.
       const lc = await post('/layout-check', {}, sid);
       expect(lc.json().ok).toBe(true);
       const lcDone = calls().filter((c) => c.tool === 'layout_check' && c.status !== 'running');
@@ -225,12 +225,12 @@ describe('event tool call', () => {
     }
   });
 
-  it('respons {ok:false} → status error dengan code + message', async () => {
+  it('{ok:false} response → status error with code + message', async () => {
     const { app, calls, post, session } = await setup();
     try {
       const sid = await session();
       await post('/docs/open', { slug: 'e' }, sid);
-      const r = await post('/execute', { code: `throw new Error('gagal sengaja')`, description: 'snippet yang gagal sengaja' }, sid);
+      const r = await post('/execute', { code: `throw new Error('deliberate failure')`, description: 'snippet that fails on purpose' }, sid);
       expect(r.json().ok).toBe(false);
       const exec = calls().filter((c) => c.tool === 'execute');
       expect(exec.map((c) => c.status)).toEqual(['running', 'error']);
@@ -240,7 +240,7 @@ describe('event tool call', () => {
     }
   });
 
-  it('body tidak valid setelah sesi dikenal → running tetap dipasangkan dengan error', async () => {
+  it('invalid body after the session is known → running is still paired with error', async () => {
     const { app, calls, post, session } = await setup();
     try {
       const sid = await session();
@@ -255,10 +255,10 @@ describe('event tool call', () => {
     }
   });
 
-  it('sesi tidak dikenal / tanpa header / JSON rusak → tidak ada event call sama sekali', async () => {
+  it('unknown session / no header / broken JSON → no call event at all', async () => {
     const { app, calls, post } = await setup();
     try {
-      expect((await post('/execute', { code: '1', description: 'a b c' }, 'tidak-ada')).statusCode).toBe(401);
+      expect((await post('/execute', { code: '1', description: 'a b c' }, 'missing')).statusCode).toBe(401);
       expect((await post('/execute', { code: '1', description: 'a b c' })).statusCode).toBe(401);
       const bad = await app.inject({ method: 'POST', url: '/boards', payload: '{rusak', headers: { 'content-type': 'application/json', 'x-lakar-session': 'x' } });
       expect(bad.statusCode).toBe(400);
@@ -268,7 +268,7 @@ describe('event tool call', () => {
     }
   });
 
-  it('sesi lakar-viewer tidak dipancarkan (sesi maupun call)', async () => {
+  it('lakar-viewer sessions are not emitted (neither session nor call)', async () => {
     const { app, events, post, session } = await setup();
     try {
       const sid = await session('lakar-viewer');
@@ -280,20 +280,20 @@ describe('event tool call', () => {
     }
   });
 
-  it('execute sesi lakar-viewer → satu event change `edit` (slug, rev, board, origin) ke subscribeAll; tidak ada call/ring', async () => {
+  it('lakar-viewer session execute → one `edit` change event (slug, rev, board, origin) to subscribeAll; no call/ring', async () => {
     const { app, activity, events, post, session } = await setup();
     try {
       const changes: unknown[] = [];
       activity.subscribeAll((e) => e.type === 'change' && changes.push(e.change));
       const sid = await session('lakar-viewer');
       await post('/docs/open', { slug: 'a' }, sid);
-      const ex = await app.inject({ method: 'POST', url: '/execute', payload: { code: BOARD, description: 'tambah board home awal' }, headers: { 'x-lakar-session': sid, 'x-lakar-origin': 'win-1' } });
+      const ex = await app.inject({ method: 'POST', url: '/execute', payload: { code: BOARD, description: 'add the first home board' }, headers: { 'x-lakar-session': sid, 'x-lakar-origin': 'win-1' } });
       expect(ex.statusCode, ex.body).toBe(200);
       const boardId = ex.json().data.created[0].id as string;
-      // Gagal (description kosong) → tidak ada event.
+      // Failure (empty description) → no event.
       expect((await post('/execute', { code: BOARD, description: '' }, sid)).statusCode).not.toBe(200);
-      // Tanpa header origin → change tanpa origin.
-      await post('/execute', { code: BOARD, description: 'tambah board kedua lagi' }, sid);
+      // No origin header → change without origin.
+      await post('/execute', { code: BOARD, description: 'add a second board again' }, sid);
       expect(changes).toEqual([
         { kind: 'edit', slug: 'a', rev: 1, boards: [boardId], origin: 'win-1' },
         { kind: 'edit', slug: 'a', rev: 2, boards: [expect.any(String)] },
@@ -305,12 +305,12 @@ describe('event tool call', () => {
     }
   });
 
-  it('open_doc, list_boards, inspect, read_skill → nama tool MCP dan target ringkas', async () => {
+  it('open_doc, list_boards, inspect, read_skill → MCP tool name and short target', async () => {
     const { app, calls, post, session } = await setup();
     try {
       const sid = await session();
       await post('/docs/open', { slug: 'b' }, sid);
-      const ex = await post('/execute', { code: BOARD, description: 'tambah board home awal' }, sid);
+      const ex = await post('/execute', { code: BOARD, description: 'add the first home board' }, sid);
       const boardId = ex.json().data.created[0].id as string;
       await post('/boards', {}, sid);
       const ins = await post('/inspect', { id: boardId }, sid);
@@ -327,7 +327,7 @@ describe('event tool call', () => {
       expect(done[0]).toMatchObject({ slug: 'b', rev: 0 });
       expect(done[2]).toMatchObject({ nodes: 1, slug: 'b' });
       expect(done[3]).toMatchObject({ target: boardId, nodes: 1, boards: [boardId] });
-      // inspect → bounds node target dari respons (relatif board).
+      // inspect → target node bounds from the response (relative to the board).
       const insNode = ins.json().data.node;
       expect(insNode.bounds).toHaveLength(4);
       expect(done[3]!.bounds).toEqual({ [boardId]: insNode.bounds });
@@ -338,22 +338,22 @@ describe('event tool call', () => {
     }
   });
 
-  it('execute dengan editId memakai description snippet gagal', async () => {
+  it('execute with editId uses the failed snippet\'s description', async () => {
     const { app, calls, post, session } = await setup();
     try {
       const sid = await session();
       await post('/docs/open', { slug: 'r' }, sid);
-      const bad = await post('/execute', { code: `throw new Error('x')`, description: 'perbaiki board yang rusak' }, sid);
+      const bad = await post('/execute', { code: `throw new Error('x')`, description: 'fix the broken board' }, sid);
       const editId = bad.json().error.editId as string;
       await post('/execute', { editId, edits: [{ find: `throw new Error('x')`, replace: BOARD }] }, sid);
       const last = calls().filter((c) => c.tool === 'execute').at(-2)!;
-      expect(last).toMatchObject({ status: 'running', description: 'perbaiki board yang rusak' });
+      expect(last).toMatchObject({ status: 'running', description: 'fix the broken board' });
     } finally {
       await app.close();
     }
   });
 
-  it('hook tidak mengubah lastAt sesi untuk permintaan yang ditolak', async () => {
+  it('the hook does not change session lastAt for rejected requests', async () => {
     const { app, sessions, session, post } = await setup();
     try {
       const sid = await session();
@@ -368,7 +368,7 @@ describe('event tool call', () => {
   });
 });
 
-/** Buka SSE di server sungguhan; kembalikan pembaca event dan penutup. */
+/** Open SSE on a real server; returns an event reader and a closer. */
 function openSse(port: number) {
   const chunks: string[] = [];
   let resolveHeaders!: (h: { status: number; type: string }) => void;
@@ -403,7 +403,7 @@ function openSse(port: number) {
 }
 
 describe('GET /viewer/events (SSE)', () => {
-  it('hello berisi sessions[] (id publik) dan recent[]; event call mengalir; heartbeat; putus → listener dilepas', async () => {
+  it('hello holds sessions[] (public id) and recent[]; call events flow; heartbeat; disconnect → listener removed', async () => {
     const { app, activity, post, session } = await setup({ heartbeatMs: 30 });
     try {
       const sid = await session('claude-code');
@@ -411,7 +411,7 @@ describe('GET /viewer/events (SSE)', () => {
       await post('/docs/open', { slug: 'a' }, sid);
       await app.listen({ host: '127.0.0.1', port: 0 });
       const port = (app.server.address() as { port: number }).port;
-      const before = activity.listenerCount; // tes + listener internal daemon (file tim mengikuti akun)
+      const before = activity.listenerCount; // test + internal daemon listener (team files follow the account)
       const sse = openSse(port);
       const h = await sse.headers;
       expect(h.status).toBe(200);
@@ -424,7 +424,7 @@ describe('GET /viewer/events (SSE)', () => {
       expect(sse.text()).not.toContain(sid);
       expect(activity.listenerCount).toBe(before + 1); // SSE
 
-      await post('/execute', { code: BOARD, description: 'tambah board home awal' }, sid);
+      await post('/execute', { code: BOARD, description: 'add the first home board' }, sid);
       await sse.until(() => sse.frames().filter((f) => f.event === 'call').length >= 2);
       const calls = sse.frames().filter((f) => f.event === 'call').map((f) => f.data.call as ActivityCall);
       expect(calls.map((c) => c.status)).toEqual(['running', expect.stringMatching(/^(done|warning)$/)]);
@@ -437,7 +437,7 @@ describe('GET /viewer/events (SSE)', () => {
     }
   });
 
-  it('event change mengalir sebagai frame `change` dan tidak masuk recent[] hello', async () => {
+  it('change events flow as `change` frames and are not in hello recent[]', async () => {
     const { app, activity } = await setup();
     try {
       activity.change({ kind: 'create', slug: 'early', rev: 1 });
@@ -456,7 +456,7 @@ describe('GET /viewer/events (SSE)', () => {
     }
   });
 
-  it('app.close() menutup stream yang masih terbuka', async () => {
+  it('app.close() closes streams that are still open', async () => {
     const { app } = await setup();
     await app.listen({ host: '127.0.0.1', port: 0 });
     const port = (app.server.address() as { port: number }).port;

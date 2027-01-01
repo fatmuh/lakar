@@ -1,5 +1,5 @@
-// Catatan hasil check terakhir per dokumen (aplikasi 11): kolom Checks di List view Dashboard tanpa menjalankan check
-// baru. Diisi dari check yang sudah berjalan (execute: board tersentuh; layout_check). Hanya memori, hilang saat restart.
+// Latest check results per document (app 11): the Checks column in the Dashboard List view without running a new
+// check. Filled from checks that already ran (execute: touched boards; layout_check). Memory only, lost on restart.
 import type { LakarDocument } from '@lakar/schema';
 
 export type CheckCounts = { error: number; warning: number };
@@ -7,12 +7,12 @@ export type CheckCounts = { error: number; warning: number };
 type Entry = { rev: number; boards: Map<string, CheckCounts> };
 
 export class CheckLedger {
-  /** Kunci id dokumen (tahan rename slug). */
+  /** Keyed by document id (survives slug rename). */
   readonly #docs = new Map<string, Entry>();
 
   /**
-   * Catat hasil check `boards` pada rev `rev`. Hasil board lain ikut dipakai hanya bila catatan sebelumnya ada di
-   * `baseRev` (rev sebelum perubahan): selain itu ada revisi tanpa check di antaranya, jadi catatan mulai baru.
+   * Record the check results of `boards` at rev `rev`. Results of other boards are reused only when the previous record is at
+   * `baseRev` (the rev before the change): otherwise there is an unchecked revision in between, so the record starts over.
    */
   record(docId: string, baseRev: number, rev: number, boards: readonly { id: string; summary: CheckCounts }[]): void {
     const prev = this.#docs.get(docId);
@@ -21,7 +21,7 @@ export class CheckLedger {
     this.#docs.set(docId, { rev, boards: map });
   }
 
-  /** Jumlah temuan dokumen, hanya bila catatan ada di rev dokumen dan mencakup setiap board-nya. */
+  /** Finding count of the document, only when the record is at the document rev and covers every board. */
   forDoc(doc: Pick<LakarDocument, 'id' | 'rev'>, boardIds: readonly string[]): CheckCounts | undefined {
     const e = this.#docs.get(doc.id);
     if (!e || e.rev !== doc.rev || boardIds.length === 0) return undefined;

@@ -1,6 +1,6 @@
-// Potret prototype kode (spec-code-prototype) di Chromium daemon: context baru per panggilan, iframe sandbox, dokumen,
-// dan CSP yang sama dengan canvas (`buildPrototypeDocument`), jadi kode yang gagal di canvas juga gagal di sini. Browser daemon
-// tidak punya DNS (`DAEMON_BROWSER_ARGS`): file CDN diambil Node hanya dari `CODE_PROTOTYPE_HOSTS`, sisanya diblokir.
+// Code prototype screenshot (spec-code-prototype) in the daemon's Chromium: new context per call, same sandbox iframe, document,
+// and CSP as the canvas (`buildPrototypeDocument`), so code that fails on the canvas also fails here. The daemon browser
+// has no DNS (`DAEMON_BROWSER_ARGS`): CDN files are fetched by Node only from `CODE_PROTOTYPE_HOSTS`, the rest is blocked.
 import type { Browser, Route } from 'playwright-core';
 import { CODE_PROTOTYPE_HOSTS, CODE_PROTOTYPE_SANDBOX, LakarError, buildPrototypeDocument, errorMessage } from '@lakar/schema';
 
@@ -8,7 +8,7 @@ const ORIGIN = 'http://lakar-prototype.internal';
 const CDN_TIMEOUT_MS = 8_000;
 const CDN_MAX_BYTES = 10 * 1024 * 1024;
 const REDIRECTS_MAX = 5;
-/** Jeda sesudah load dan sesudah tiap klik: transisi dan animasi masuk sempat selesai. */
+/** Pause after load and after each click: transitions and entry animations get time to finish. */
 const SETTLE_MS = 700;
 const CONSOLE_MAX = 30;
 const CONSOLE_TEXT_MAX = 300;
@@ -18,7 +18,7 @@ export type PrototypeShot = { png: Buffer; width: number; height: number; scroll
 export type PrototypeShotOptions = {
   width: number;
   height: number;
-  /** Selektor yang diklik berurutan sebelum dipotret. */
+  /** Selectors clicked in order before the screenshot. */
   click?: readonly string[] | undefined;
   scrollY?: number | undefined;
   fullPage?: boolean | undefined;
@@ -36,8 +36,8 @@ export const prototypeHostAllowed = (url: string): boolean => {
 };
 
 /**
- * Modul ES hasil redirect: Playwright tidak meneruskan redirect ke `route`, jadi URL asal dijawab modul yang mengekspor
- * ulang URL akhirnya. Tanpa ini `import './x.js'` di dalamnya dicari di folder yang salah. Selain modul → undefined.
+ * ES module reached through a redirect: Playwright does not pass redirects to `route`, so the original URL is answered with a module that
+ * re-exports the final URL. Without this `import './x.js'` inside it resolves in the wrong folder. Not a module → undefined.
  */
 function moduleAlias(finalUrl: string, type: string, body: Buffer): Buffer | undefined {
   if (!/javascript/i.test(type)) return undefined;
@@ -47,13 +47,13 @@ function moduleAlias(finalUrl: string, type: string, body: Buffer): Buffer | und
   return Buffer.from(`export * from ${url};${/\bexport\s+default\b|\bas\s+default\b/.test(js) ? `export { default } from ${url};` : ''}`);
 }
 
-/** Ambil file CDN; setiap langkah redirect harus tetap di host yang diizinkan. */
+/** Fetch a CDN file; every redirect step must stay on an allowed host. */
 async function fetchCdn(url: string, fetchFn: typeof fetch): Promise<{ status: number; type: string; body: Buffer } | undefined> {
   const signal = AbortSignal.timeout(CDN_TIMEOUT_MS);
   let at = url;
   for (let i = 0; i <= REDIRECTS_MAX; i++) {
     if (!prototypeHostAllowed(at)) return undefined;
-    // User-Agent browser: Google Fonts memilih format font darinya.
+    // Browser User-Agent: Google Fonts picks the font format from it.
     const res = await fetchFn(at, { redirect: 'manual', signal, headers: { 'user-agent': 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36' } });
     const next = res.status >= 300 && res.status < 400 ? res.headers.get('location') : null;
     if (next) {
@@ -75,7 +75,7 @@ async function fetchCdn(url: string, fetchFn: typeof fetch): Promise<{ status: n
   return undefined;
 }
 
-/** Potret `html`. Context selalu ditutup; lewat `timeoutMs` ditutup paksa (skrip macet tidak menahan sewa pool). */
+/** Screenshot `html`. The context is always closed; past `timeoutMs` it is force closed (a stuck script does not hold the pool lease). */
 export async function shootPrototype(browser: Browser, html: string, opts: PrototypeShotOptions): Promise<PrototypeShot> {
   const context = await browser.newContext({ viewport: { width: Math.round(opts.width), height: Math.round(opts.height) }, deviceScaleFactor: 1, serviceWorkers: 'block' });
   const timer = setTimeout(() => void context.close().catch(() => {}), opts.timeoutMs);
@@ -86,7 +86,7 @@ export async function shootPrototype(browser: Browser, html: string, opts: Proto
   };
   try {
     context.setDefaultTimeout(opts.timeoutMs);
-    // Navigasi ulang (mis. `location.reload()` atau pindah halaman) tidak dilayani.
+    // Re-navigation (e.g. `location.reload()` or a page change) is not served.
     const once = new Set([`${ORIGIN}/`, `${ORIGIN}/page`]);
     await context.route('**/*', async (route: Route) => {
       const url = route.request().url();
@@ -101,7 +101,7 @@ export async function shootPrototype(browser: Browser, html: string, opts: Proto
       if (asset) return route.fulfill({ status: 200, contentType: asset.type, body: asset.body });
       if (prototypeHostAllowed(url) && route.request().method() === 'GET') {
         const file = await fetchCdn(url, opts.fetchFn ?? fetch).catch(() => undefined);
-        // Origin dokumen opaque (`null`): module script dan font butuh CORS terbuka, seperti dari CDN aslinya.
+        // Opaque document origin (`null`): module scripts and fonts need open CORS, as from their original CDN.
         if (file) return route.fulfill({ status: file.status, contentType: file.type, headers: { 'access-control-allow-origin': '*' }, body: file.body });
       }
       note('blocked', url);
@@ -112,13 +112,13 @@ export async function shootPrototype(browser: Browser, html: string, opts: Proto
     page.on('pageerror', (e) => note('error', errorMessage(e)));
     await page.goto(`${ORIGIN}/`, { waitUntil: 'load' });
     const frame = page.frames().find((f) => f !== page.mainFrame());
-    if (!frame) throw new Error('iframe prototype tidak dimuat');
+    if (!frame) throw new Error('prototype iframe did not load');
     await page.waitForTimeout(SETTLE_MS);
     for (const selector of opts.click ?? []) {
       try {
         await frame.locator(selector).first().click({ timeout: 2000 });
       } catch (e) {
-        throw new LakarError('NOT_FOUND', `elemen ${JSON.stringify(selector)} tidak bisa diklik di prototype`, { hint: `${errorMessage(e).split('\n')[0]}; pakai selektor CSS elemen yang terlihat` });
+        throw new LakarError('NOT_FOUND', `element ${JSON.stringify(selector)} cannot be clicked in the prototype`, { hint: `${errorMessage(e).split('\n')[0]}; use a CSS selector of a visible element` });
       }
       await page.waitForTimeout(SETTLE_MS);
     }
@@ -129,7 +129,7 @@ export async function shootPrototype(browser: Browser, html: string, opts: Proto
     const scrollHeight = await frame.evaluate<number>('document.documentElement.scrollHeight');
     let height = Math.round(opts.height);
     if (opts.fullPage) {
-      // Viewport ditinggikan (bukan `fullPage` Playwright) supaya reveal saat scroll ikut terpicu.
+      // The viewport is made taller (not Playwright `fullPage`) so scroll reveals also fire.
       height = Math.min(FULL_PAGE_MAX, Math.max(height, scrollHeight));
       await page.setViewportSize({ width: Math.round(opts.width), height });
       await page.waitForTimeout(SETTLE_MS);

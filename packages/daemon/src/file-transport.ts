@@ -1,10 +1,10 @@
-// Transport file untuk MCP `lakar --file <path>` (spec-collab-cloud story 2): "daemon satu dokumen" —
-// route tool yang sama dengan lakard dipetakan langsung ke `DocStore` + transaksi `@lakar/core` pada satu
-// `.lakar.json`, tanpa sesi HTTP, tanpa render, tanpa jaringan, tanpa viewer. `open_doc` jadi no-op yang
-// menandai file aktif (slug = basename file); panggilan tool pertama juga membuka dokumen otomatis.
-// Tool yang butuh render (screenshot/export/layout_check/fix_check/paste/import_url/visual_diff),
-// jaringan (photo_search, `photo()` di execute), atau viewer (get_selection) → error NOT_SUPPORTED dengan
-// hint menjalankan lakard. Tulis selalu lewat `DocStore.commit` (riwayat + tulis atomik + snapshot sidecar).
+// File transport for MCP `lakar --file <path>` (spec-collab-cloud story 2): a "one document daemon" —
+// the same tool routes as lakard mapped straight to `DocStore` + `@lakar/core` transactions on one
+// `.lakar.json`, with no HTTP session, render, network, or viewer. `open_doc` is a no-op that
+// marks the file active (slug = file basename); the first tool call also opens the document automatically.
+// Tools that need render (screenshot/export/layout_check/fix_check/paste/import_url/visual_diff),
+// network (photo_search, `photo()` in execute), or the viewer (get_selection) → NOT_SUPPORTED error with a
+// hint to run lakard. Writes always go through `DocStore.commit` (history + atomic write + sidecar snapshot).
 import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { stat } from 'node:fs/promises';
@@ -88,45 +88,45 @@ import { parseWriteHtmlBody, prepareWriteHtml, writeHtmlResponseParts } from './
 
 const DOC_SUFFIX = '.lakar.json';
 
-/** Parser impor CSS variables / DTCG untuk `importCssVariables`/`importDtcgTokens` di execute (sama dengan daemon). */
+/** CSS variables / DTCG import parser for `importCssVariables`/`importDtcgTokens` in execute (same as the daemon). */
 const CSS_VARIABLES = { parse: parseCssVariables };
 const DTCG = { parse: parseDtcgTokens };
 
-/** Target respons tulis: sama dengan `targetOf` di server.ts (slug = nama). */
+/** Target of a write response: same as `targetOf` in server.ts (slug = name). */
 const targetOf = (slug: string, doc: LakarDocument) => ({ slug, name: slug, boardIds: doc.pages.flatMap((p) => p.children.filter((b) => b.type === 'board').map((b) => b.id)) });
 
-/** Hint seragam untuk fitur yang hanya ada di lakard (render, jaringan, seleksi viewer). */
-const NEED_DAEMON_HINT = 'tool ini butuh lakard (render/jaringan/viewer); jalankan `lakard` lalu pakai MCP tanpa --file';
+/** Uniform hint for features that only exist in lakard (render, network, viewer selection). */
+const NEED_DAEMON_HINT = 'this tool needs lakard (render/network/viewer); run `lakard` and use MCP without --file';
 
-const notSupported = (what: string) => new LakarError('NOT_SUPPORTED', `${what} tidak bisa jalan di mode file (lakar --file)`, { hint: NEED_DAEMON_HINT });
+const notSupported = (what: string) => new LakarError('NOT_SUPPORTED', `${what} cannot run in file mode (lakar --file)`, { hint: NEED_DAEMON_HINT });
 
-/** Route yang didukung mode file. Sisanya → NOT_SUPPORTED (semua route lain memang butuh lakard). */
+/** Routes supported in file mode. The rest → NOT_SUPPORTED (all other routes do need lakard). */
 export type FileTransportOptions = {
-  /** Nama klien untuk entri riwayat dan penulis komentar (default `lakar-mcp`, sama dengan `CLIENT_NAME`). */
+  /** Client name for history entries and comment author (default `lakar-mcp`, same as `CLIENT_NAME`). */
   client?: string;
-  /** Katalog ikon (default `IconCatalog.load()` pada pemakaian pertama). */
+  /** Icon catalog (default `IconCatalog.load()` on first use). */
   icons?: IconCatalogPort<string, IconGlyph>;
-  /** Direktori file skill untuk `/skills/read` (default `SKILLS_DIR`). */
+  /** Skill file directory for `/skills/read` (default `SKILLS_DIR`). */
   skillsDir?: string;
-  /** Batas waktu snippet execute (default `DEFAULT_TIMEOUT_MS` exec). */
+  /** Execute snippet time limit (default exec `DEFAULT_TIMEOUT_MS`). */
   execTimeoutMs?: number;
-  /** Batas memori snippet execute (default `DEFAULT_MEMORY_BYTES` exec). */
+  /** Execute snippet memory limit (default exec `DEFAULT_MEMORY_BYTES`). */
   execMemoryBytes?: number;
 };
 
 /**
- * Backend transport file: `call(path, body)` + `status()` dengan bentuk `ApiResult` yang sama dengan
- * `DaemonClient`. Konstruktor memvalidasi file sinkron — file hilang / JSON rusak / skema tak dikenal
- * → `Error` dengan pesan jelas (gagal start).
+ * File transport backend: `call(path, body)` + `status()` with the same `ApiResult` shape as
+ * `DaemonClient`. The constructor validates the file synchronously — missing file / broken JSON / unknown schema
+ * → `Error` with a clear message (start failure).
  */
 export class FileTransport {
-  /** Path absolut file `.lakar.json` yang di-edit. */
+  /** Absolute path of the edited `.lakar.json` file. */
   readonly file: string;
-  /** Slug dokumen = basename tanpa `.lakar.json`, disanitasi (`slugify`) supaya selalu valid. */
+  /** Document slug = basename without `.lakar.json`, sanitized (`slugify`) so it is always valid. */
   readonly slug: string;
   readonly #store: DocStore;
   #cached: LakarDocument | undefined;
-  /** mtime berkas saat baca/tulis terakhir — dasar deteksi tulis dari proses lain sebelum commit. */
+  /** File mtime at the last read/write — basis for detecting writes by another process before a commit. */
   #mtimeMs: number | undefined;
   readonly #locks = new DocumentLocks();
   readonly #session: Session;
@@ -136,22 +136,22 @@ export class FileTransport {
   readonly #execMemoryBytes: number;
   readonly #iconsOpt: IconCatalogPort<string, IconGlyph> | undefined;
   #icons: IconCatalogPort<string, IconGlyph> | undefined;
-  /** Penyedia nama harness agen (diset `setAgent` sesudah initialize MCP). */
+  /** Agent harness name provider (set by `setAgent` after MCP initialize). */
   #agentFn: (() => string | undefined) | undefined;
   readonly #startedAt = new Date();
-  /** Registry font (dimuat saat export_code flutter pertama). */
+  /** Font registry (loaded on the first flutter export_code). */
   #fonts: FontRegistry | undefined;
 
   constructor(file: string, options: FileTransportOptions = {}) {
     this.file = resolve(file);
     const base = basename(this.file);
     if (!base.endsWith(DOC_SUFFIX)) {
-      throw new Error(`transport file: --file harus menunjuk berkas ${DOC_SUFFIX}, bukan ${JSON.stringify(base)}`);
+      throw new Error(`file transport: --file must point to a ${DOC_SUFFIX} file, not ${JSON.stringify(base)}`);
     }
-    // Slug = basename yang disanitasi (`My Design.lakar.json` → `my-design`); berkas di disk tetap nama aslinya.
+    // Slug = sanitized basename (`My Design.lakar.json` → `my-design`); the file on disk keeps its name.
     this.slug = slugify(base.slice(0, -DOC_SUFFIX.length));
     if (!SLUG_PATTERN.test(this.slug)) {
-      throw new Error(`transport file: nama file ${JSON.stringify(base)} tidak menghasilkan slug valid (huruf/angka/tanda hubung) — ganti nama berkas`);
+      throw new Error(`file transport: file name ${JSON.stringify(base)} does not produce a valid slug (letters/digits/hyphens) — rename the file`);
     }
     const dir = dirname(this.file);
     this.#store = new DocStore(dir, { docsDir: dir, docFile: base });
@@ -168,35 +168,35 @@ export class FileTransport {
       log: [],
       client: options.client ?? 'lakar-mcp',
     };
-    // Validasi awal sinkron (pesan sama dengan DocStore.read): file hilang/JSON rusak/skema rusak → gagal start.
+    // Early synchronous validation (same messages as DocStore.read): missing file/broken JSON/broken schema → start failure.
     let text: string;
     try {
       text = readFileSync(this.file, 'utf8');
     } catch (e) {
-      throw new Error(`transport file: tidak bisa membaca ${this.file}: ${errorMessage(e)}`);
+      throw new Error(`file transport: cannot read ${this.file}: ${errorMessage(e)}`);
     }
     let json: unknown;
     try {
       json = JSON.parse(text);
     } catch (e) {
-      throw new Error(`transport file: file ${base} bukan JSON valid: ${errorMessage(e)}`);
+      throw new Error(`file transport: file ${base} is not valid JSON: ${errorMessage(e)}`);
     }
     try {
       parseDocument(migrateDocument(json));
     } catch (e) {
       if (e instanceof LakarError && e.code === 'VERSION_MISMATCH') {
-        throw new Error(`transport file: ${base}: ${e.message}${e.hint ? ` (${e.hint})` : ''}`);
+        throw new Error(`file transport: ${base}: ${e.message}${e.hint ? ` (${e.hint})` : ''}`);
       }
-      throw new Error(`transport file: file ${base} rusak: ${errorMessage(e)}`);
+      throw new Error(`file transport: file ${base} is broken: ${errorMessage(e)}`);
     }
   }
 
-  /** Sambungkan nama harness agen (sudah disanitasi pemanggil) — dipakai penulis komentar + field `agent` riwayat. */
+  /** Connect the agent harness name (already sanitized by the caller) — used by comment author + history `agent` field. */
   setAgent(provider: () => string | undefined): void {
     this.#agentFn = provider;
   }
 
-  /** Dokumen dari salinan memori; dimuat dari disk sekali (rekonsiliasi riwayat + write-back migrasi via DocStore.read). */
+  /** Document from the in-memory copy; loaded from disk once (history reconciliation + migration write-back via DocStore.read). */
   async #doc(): Promise<LakarDocument> {
     if (this.#cached === undefined) {
       const doc = await this.#store.read(this.slug);
@@ -207,12 +207,12 @@ export class FileTransport {
     return this.#cached;
   }
 
-  /** Error berkas hilang (satu bentuk untuk semua titik baca/stat). */
+  /** Missing file error (one form for every read/stat point). */
   #fileGone(): LakarError {
-    return notFound(`file ${basename(this.file)} tidak ada lagi`, `buat ulang ${this.file}, atau jalankan ulang lakar --file`);
+    return notFound(`file ${basename(this.file)} no longer exists`, `recreate ${this.file}, or restart lakar --file`);
   }
 
-  /** mtime berkas dokumen (ms); ENOENT → `undefined` (berkas terhapus sesudah dimuat). */
+  /** Document file mtime (ms); ENOENT → `undefined` (file deleted after loading). */
   async #fileMtime(): Promise<number | undefined> {
     try {
       return (await stat(this.file)).mtimeMs;
@@ -223,10 +223,10 @@ export class FileTransport {
   }
 
   /**
-   * Gerbang tulis lintas proses — dipanggil DI DALAM kunci `#locks` sebelum setiap commit:
-   * mtime berubah sejak baca/tulis terakhir → baca ulang dari disk; rev di disk beda dari cache →
-   * CONFLICT (edit eksternal tidak ditimpa); rev sama → cache disegarkan (berkas bisa ditulis ulang
-   * pada rev yang sama) lalu lanjut. Bukan locking penuh — mempersempit jendela balapan saja.
+   * Cross-process write gate — called INSIDE the `#locks` lock before every commit:
+   * mtime changed since the last read/write → re-read from disk; disk rev differs from the cache →
+   * CONFLICT (an external edit is not overwritten); same rev → cache refreshed (a file can be rewritten
+   * at the same rev) and continue. Not full locking — it only narrows the race window.
    */
   async #guardExternal(): Promise<LakarDocument> {
     const cached = await this.#doc();
@@ -235,11 +235,11 @@ export class FileTransport {
     if (before === this.#mtimeMs) return cached;
     const onDisk = await this.#store.read(this.slug);
     if (!onDisk) throw this.#fileGone();
-    // mtime baru dicatat HANYA setelah lolos — CONFLICT harus berulang di panggilan berikutnya,
-    // bukan ditandai "sudah dilihat" lalu menimpa edit eksternal.
+    // The new mtime is recorded ONLY after passing — CONFLICT must repeat on the next call,
+    // not be marked "seen" and then overwrite the external edit.
     if (onDisk.rev !== cached.rev) {
-      throw new LakarError('CONFLICT', `file ${basename(this.file)} berubah di luar proses ini (disk rev ${onDisk.rev}, sesi ini rev ${cached.rev})`, {
-        hint: 'jalankan ulang lakar --file agar perubahan eksternal termuat, lalu ulangi perubahan sesi ini; edit eksternal tidak ditimpa',
+      throw new LakarError('CONFLICT', `file ${basename(this.file)} changed outside this process (disk rev ${onDisk.rev}, this session rev ${cached.rev})`, {
+        hint: 'restart lakar --file to load the external changes, then repeat this session\'s changes; external edits are not overwritten',
         retryable: false,
       });
     }
@@ -248,29 +248,29 @@ export class FileTransport {
     return onDisk;
   }
 
-  /** Commit lewat DocStore lalu catat mtime baru — tulis sendiri tidak boleh terbaca sebagai konflik. */
+  /** Commit through DocStore then record the new mtime — our own write must not read as a conflict. */
   async #write(slug: string, doc: LakarDocument, entry: HistoryEntry): Promise<void> {
     await this.#store.commit(slug, doc, entry);
     this.#mtimeMs = await this.#fileMtime();
   }
 
-  /** Mode file: tepat satu dokumen — otomatis aktif pada pemakaian pertama (open_doc otomatis). */
+  /** File mode: exactly one document — active automatically on first use (automatic open_doc). */
   #active(): string {
     if (this.#session.activeSlug !== this.slug) setActiveDoc(this.#session, this.slug);
     return this.slug;
   }
 
-  /** Katalog ikon malas (pemakaian pertama). */
+  /** Lazy icon catalog (first use). */
   #iconCatalog(): IconCatalogPort<string, IconGlyph> {
     return (this.#icons ??= this.#iconsOpt ?? IconCatalog.load());
   }
 
-  /** Field penulis riwayat atas nama sesi (agent diperbarui di `call`). */
+  /** History author fields on behalf of the session (agent updated in `call`). */
   #author(): { client?: string; agent?: string } {
     return authorOf(this.#session);
   }
 
-  /** Status transport (bentuk `/status` daemon + field file). */
+  /** Transport status (daemon `/status` shape + file field). */
   async status<T>(): Promise<ApiResult<T>> {
     const doc = this.#cached;
     const s = this.#session;
@@ -287,7 +287,7 @@ export class FileTransport {
         file: this.file,
         slug: this.slug,
         ...(doc ? { rev: doc.rev } : {}),
-        hint: "mode file tanpa renderer: board height:'hug' tidak terukur (height 0) dan place(w,'hug')/place({near}) bisa menumpuk board — atur x/y eksplisit atau jalankan lakard",
+        hint: "file mode without a renderer: height:'hug' boards are not measured (height 0) and place(w,'hug')/place({near}) can stack boards — set x/y explicitly or run lakard",
         sessions: {
           count: 1,
           active: [
@@ -304,11 +304,11 @@ export class FileTransport {
   }
 
   /**
-   * Panggil route tool dalam bentuk `ApiResult` (sama dengan `DaemonClient.call`): LakarError →
-   * `{ok:false,error}` berkode sama; error tak terduga → EXEC_ERROR.
+   * Call a tool route in `ApiResult` form (same as `DaemonClient.call`): LakarError →
+   * `{ok:false,error}` with the same code; unexpected errors → EXEC_ERROR.
    */
   async call<T>(path: string, body: unknown): Promise<ApiResult<T>> {
-    // Nama agen baru tersedia sesudah initialize MCP — diperbarui pada setiap panggilan.
+    // The agent name is only available after MCP initialize — refreshed on every call.
     const agent = this.#agentFn?.();
     if (agent) this.#session.agent = agent;
     try {
@@ -318,7 +318,7 @@ export class FileTransport {
       if (e instanceof LakarError) return { ok: false, error: e.toBody() };
       return {
         ok: false,
-        error: { code: 'EXEC_ERROR', message: `kesalahan internal transport file: ${errorMessage(e)}`, hint: 'coba lagi; periksa log lakar', retryable: true },
+        error: { code: 'EXEC_ERROR', message: `internal file transport error: ${errorMessage(e)}`, hint: 'try again; check the lakar log', retryable: true },
       };
     }
   }
@@ -389,22 +389,22 @@ export class FileTransport {
   }
 
   // -------------------------------------------------------------------------
-  // Dokumen
+  // Documents
   // -------------------------------------------------------------------------
 
-  /** open_doc: menandai file sebagai dokumen aktif sesi (slug lain → NOT_FOUND; file tidak pernah dibuat di sini). */
+  /** open_doc: marks the file as the session's active document (other slug → NOT_FOUND; a file is never created here). */
   async #openDoc(rawBody: unknown): Promise<unknown> {
     const body = this.#parse(OpenBody, rawBody, OPEN_HINT);
     if (body.slug !== undefined) {
       if (!SLUG_PATTERN.test(body.slug)) {
-        throw new LakarError('SCHEMA_INVALID', `slug tidak valid: ${JSON.stringify(body.slug)}`, {
-          hint: `slug harus cocok pola ${SLUG_PATTERN.source} (huruf kecil, angka, tanda hubung; maks 64)`,
+        throw new LakarError('SCHEMA_INVALID', `invalid slug: ${JSON.stringify(body.slug)}`, {
+          hint: `slug must match the pattern ${SLUG_PATTERN.source} (lowercase letters, digits, hyphens; at most 64)`,
         });
       }
       if (body.slug !== this.slug) {
         throw notFound(
-          `dokumen ${body.slug} tidak ada di mode file`,
-          `mode file terkunci ke ${this.file} — pakai slug ${JSON.stringify(this.slug)} atau jalankan MCP tanpa --file lewat lakard untuk dokumen lain`,
+          `document ${body.slug} does not exist in file mode`,
+          `file mode is locked to ${this.file} — use slug ${JSON.stringify(this.slug)}, or run MCP without --file through lakard for other documents`,
         );
       }
     }
@@ -418,13 +418,13 @@ export class FileTransport {
       source: body.slug !== undefined ? 'slug' : 'file',
       target: targetOf(slug, doc),
       viewerOpen: false,
-      hint: "mode file: tidak ada aplikasi Lakar terhubung — untuk pratinjau live buka file ini di aplikasi Lakar (atau jalankan lakard). Tanpa renderer, board height:'hug' tidak terukur (height 0) dan place(w,'hug')/place({near}) bisa menumpuk board — atur x/y eksplisit",
+      hint: "file mode: no Lakar app is connected — for a live preview open this file in the Lakar app (or run lakard). Without a renderer, height:'hug' boards are not measured (height 0) and place(w,'hug')/place({near}) can stack boards — set x/y explicitly",
     };
   }
 
-  /** list_documents: daftar satu entri — file ini. */
+  /** list_documents: a single-entry list — this file. */
   async #documents(rawBody: unknown): Promise<unknown> {
-    this.#parse(ListDocumentsBody, rawBody ?? undefined, 'kirim {} (tanpa argumen)');
+    this.#parse(ListDocumentsBody, rawBody ?? undefined, 'send {} (no arguments)');
     const slug = this.#active();
     const doc = await this.#doc();
     const mtime = await this.#fileMtime();
@@ -435,10 +435,10 @@ export class FileTransport {
     return { documents, focused: null, active: slug };
   }
 
-  /** list_boards: seperti daemon tetapi tanpa render — board `height:'hug'` belum terukur → height 0. */
+  /** list_boards: like the daemon but without render — `height:'hug'` boards are not measured → height 0. */
   async #boards(rawBody: unknown): Promise<unknown> {
     const slug = this.#active();
-    this.#parse(BoardsBody, rawBody ?? undefined, 'kirim {} (tanpa argumen)');
+    this.#parse(BoardsBody, rawBody ?? undefined, 'send {} (no arguments)');
     const stored = await this.#doc();
     const resolved = resolveDocument(stored);
     const boards = resolved.pages.flatMap((p) =>
@@ -450,7 +450,7 @@ export class FileTransport {
         x: b.x,
         y: b.y,
         width: b.width,
-        // Board hug: tinggi terukur butuh render — di mode file selalu belum terukur (0 + heightMode).
+        // Hug board: measuring the height needs render — in file mode it is always unmeasured (0 + heightMode).
         height: typeof b.height === 'number' ? b.height : 0,
         ...(b.height === 'hug' ? { heightMode: 'hug' as const } : {}),
         ...(b.expectedSize ? { expectedSize: b.expectedSize } : {}),
@@ -461,28 +461,28 @@ export class FileTransport {
     return { docId: stored.id, slug, rev: stored.rev, boards, ...freeNodesField(resolved) };
   }
 
-  /** inspect: properti tersimpan + anak sampai depth — tanpa `bounds` (butuh render). */
+  /** inspect: stored properties + children down to depth — without `bounds` (needs render). */
   async #inspect(rawBody: unknown): Promise<unknown> {
     const slug = this.#active();
-    const body = this.#parse(InspectBody, rawBody, `kirim {id, depth?} (depth 0–6, default ${INSPECT_DEPTH_DEFAULT})`);
+    const body = this.#parse(InspectBody, rawBody, `send {id, depth?} (depth 0–6, default ${INSPECT_DEPTH_DEFAULT})`);
     const stored = await this.#doc();
     const hit = locateNode(stored, body.id);
-    // Paritas daemon: akar halaman pemiliknya harus ada (board atau node bebas v20); selain itu → NOT_FOUND yang sama.
+    // Daemon parity: the owning page root must exist (board or v20 free node); otherwise → the same NOT_FOUND.
     if (!hit || !findRoot(resolveDocument(stored), hit.board.id)) {
-      throw notFound(`node ${body.id} tidak ada di dokumen ${slug}`, 'pakai ID dari created[] execute atau list_boards');
+      throw notFound(`node ${body.id} does not exist in document ${slug}`, 'use an ID from execute created[] or list_boards');
     }
-    // Bounds butuh render — mode file mengirim pohon apa adanya (tanpa `bounds`).
+    // Bounds need render — file mode sends the tree as is (without `bounds`).
     const fit = inspectFit(hit.node, new Map(), body.depth ?? INSPECT_DEPTH_DEFAULT, undefined, openCommentCounts(stored));
     return { docId: stored.id, rev: stored.rev, boardId: hit.board.id, node: fit.node, ...(fit.truncated ? { truncated: true, depth: fit.depth } : {}) };
   }
 
   // -------------------------------------------------------------------------
-  // Halaman (paritas agent-pages.ts; tanpa event aktivitas — tidak ada viewer)
+  // Pages (parity with agent-pages.ts; no activity events — there is no viewer)
   // -------------------------------------------------------------------------
 
   async #pages(rawBody: unknown): Promise<unknown> {
     this.#active();
-    this.#parse(z.object({}).strict(), rawBody, 'kirim {} (tanpa argumen)');
+    this.#parse(z.object({}).strict(), rawBody, 'send {} (no arguments)');
     const doc = await this.#doc();
     const i = activePageIndex(this.#session, doc);
     return { docId: doc.id, rev: doc.rev, pages: doc.pages.map(pageSummary), active: pageSummary(doc.pages[i]!, i) };
@@ -490,7 +490,7 @@ export class FileTransport {
 
   async #switchPage(rawBody: unknown): Promise<unknown> {
     const slug = this.#active();
-    const body = this.#parse(SwitchBody, rawBody, 'kirim {page} (nama atau id halaman dari list_pages)');
+    const body = this.#parse(SwitchBody, rawBody, 'send {page} (page name or id from list_pages)');
     const doc = await this.#doc();
     const { page, index } = resolvePageRef(doc, body.page.trim(), slug);
     const previousId = doc.pages[activePageIndex(this.#session, doc)]!.id;
@@ -500,7 +500,7 @@ export class FileTransport {
 
   async #createPage(rawBody: unknown): Promise<unknown> {
     const slug = this.#active();
-    const body = this.#parse(PageCreateBody, rawBody, 'kirim {name?} (1–100 karakter; kosongkan untuk "Page N")');
+    const body = this.#parse(PageCreateBody, rawBody, 'send {name?} (1–100 characters; omit for "Page N")');
     const data = await this.#locks.run(slug, async () => {
       const doc = await this.#guardExternal();
       const name = body.name ?? defaultPageName(doc.pages);
@@ -527,7 +527,7 @@ export class FileTransport {
 
   async #pageTree(rawBody: unknown): Promise<unknown> {
     const slug = this.#active();
-    const body = this.#parse(TreeBody, rawBody, `kirim {page?, depth?} (page = nama/id halaman; depth 0–6, default ${INSPECT_DEPTH_DEFAULT})`);
+    const body = this.#parse(TreeBody, rawBody, `send {page?, depth?} (page = page name/id; depth 0–6, default ${INSPECT_DEPTH_DEFAULT})`);
     const doc = await this.#doc();
     const resolved = resolveDocument(doc);
     const { page, index } =
@@ -553,10 +553,10 @@ export class FileTransport {
   }
 
   // -------------------------------------------------------------------------
-  // Komentar (paritas comments.ts)
+  // Comments (parity with comments.ts)
   // -------------------------------------------------------------------------
 
-  /** Commit pola `run` route komentar: kunci → gerbang eksternal → clone → mutate → rev+1 + riwayat → memori → noteWrite. */
+  /** Commit with the comment route's `run` pattern: lock → external gate → clone → mutate → rev+1 + history → memory → noteWrite. */
   async #commit<T>(mutate: Mutate<T>): Promise<{ slug: string; rev: number } & T> {
     const slug = this.slug;
     return this.#locks.run(slug, async () => {
@@ -582,7 +582,7 @@ export class FileTransport {
 
   async #comments(rawBody: unknown): Promise<unknown> {
     const slug = this.#active();
-    const body = this.#parse(CommentListBody, rawBody, 'kirim {status?, pageId?, kind?} (semua opsional)');
+    const body = this.#parse(CommentListBody, rawBody, 'send {status?, pageId?, kind?} (all optional)');
     const doc = await this.#doc();
     const open = (doc.comments ?? []).filter((t) => t.status === 'open').length;
     return { docId: doc.id, slug, rev: doc.rev, total: (doc.comments ?? []).length, open, threads: filterThreads(doc, body) };
@@ -590,30 +590,30 @@ export class FileTransport {
 
   async #commentCreate(rawBody: unknown): Promise<unknown> {
     const slug = this.#active();
-    const body = this.#parse(CommentCreateBody, rawBody, 'kirim {text, nodeId} (pin di layer) atau {text, x, y, pageId?} (titik bebas)');
+    const body = this.#parse(CommentCreateBody, rawBody, 'send {text, nodeId} (pin on a layer) or {text, x, y, pageId?} (free point)');
     return this.#commit(mutateCreate(slug, body, authorFor(this.#session), (doc) => activePageIndex(this.#session, doc)));
   }
 
   async #commentReply(rawBody: unknown): Promise<unknown> {
     const slug = this.#active();
-    const body = this.#parse(ReplyBody, rawBody, 'kirim {threadId, text}');
+    const body = this.#parse(ReplyBody, rawBody, 'send {threadId, text}');
     return this.#commit(mutateReply(slug, body, authorFor(this.#session)));
   }
 
   async #commentResolve(rawBody: unknown): Promise<unknown> {
     const slug = this.#active();
-    const body = this.#parse(ResolveBody, rawBody, 'kirim {threadId, resolved?} (default true)');
+    const body = this.#parse(ResolveBody, rawBody, 'send {threadId, resolved?} (default true)');
     return this.#commit(mutateResolve(slug, body.threadId, body.resolved ?? true));
   }
 
   async #commentDelete(rawBody: unknown): Promise<unknown> {
     const slug = this.#active();
-    const body = this.#parse(DeleteBody, rawBody, 'kirim {threadId}');
+    const body = this.#parse(DeleteBody, rawBody, 'send {threadId}');
     return this.#commit(mutateDelete(slug, body.threadId));
   }
 
   // -------------------------------------------------------------------------
-  // Audit desain (paritas analyze.ts; baca-saja pada dokumen tersimpan)
+  // Design audit (parity with analyze.ts; read-only on the stored document)
   // -------------------------------------------------------------------------
 
   async #analyze<B extends { boardId?: string }>(rawBody: unknown, schema: z.ZodType<B>, hint: string, run: (doc: LakarDocument, body: B) => Record<string, unknown>): Promise<unknown> {
@@ -625,7 +625,7 @@ export class FileTransport {
   }
 
   // -------------------------------------------------------------------------
-  // Execute (paritas route /execute; tanpa render check — board tersentuh hanya divalidasi ikon)
+  // Execute (parity with the /execute route; no render check — touched boards only get icon validation)
   // -------------------------------------------------------------------------
 
   async #execute(rawBody: unknown): Promise<unknown> {
@@ -633,26 +633,26 @@ export class FileTransport {
     const session = this.#session;
     const body = this.#parse(ExecuteBody, rawBody, EXECUTE_BODY_HINT);
     if (body.code !== undefined && body.editId !== undefined) {
-      throw new LakarError('SCHEMA_INVALID', 'kirim code ATAU editId, bukan keduanya', {
-        hint: 'snippet baru → {code, description}; perbaikan snippet gagal → {editId, edits:[{find, replace}]}',
+      throw new LakarError('SCHEMA_INVALID', 'send code OR editId, not both', {
+        hint: 'new snippet → {code, description}; repair of a failed snippet → {editId, edits:[{find, replace}]}',
       });
     }
     if (body.code === undefined && body.editId === undefined) {
-      throw new LakarError('SCHEMA_INVALID', 'code atau editId wajib', { hint: EXECUTE_BODY_HINT });
+      throw new LakarError('SCHEMA_INVALID', 'code or editId is required', { hint: EXECUTE_BODY_HINT });
     }
     if (body.edits !== undefined && body.editId === undefined) {
-      throw new LakarError('SCHEMA_INVALID', 'edits hanya berlaku bersama editId', { hint: 'kirim {editId, edits:[{find, replace}]} dengan editId dari error execute sebelumnya' });
+      throw new LakarError('SCHEMA_INVALID', 'edits only applies together with editId', { hint: 'send {editId, edits:[{find, replace}]} with the editId from an earlier execute error' });
     }
 
-    // 1. Resolusi kode (editId → snippet gagal + edits berurutan).
+    // 1. Resolve the code (editId → failed snippet + edits in order).
     let code: string;
     let description: string | undefined;
     if (body.editId !== undefined) {
       const prev = recallFailed(session, body.editId);
       if (!prev) {
         throw notFound(
-          `editId ${body.editId} tidak dikenal di sesi ini`,
-          'editId hanya berlaku di sesi yang sama dan hilang saat proses berhenti; kirim ulang snippet lengkap: execute({code, description})',
+          `editId ${body.editId} is unknown in this session`,
+          'editId only works in the same session and is lost when the process stops; resend the full snippet: execute({code, description})',
         );
       }
       code = applyEdits(prev.code, body.edits ?? []);
@@ -662,35 +662,35 @@ export class FileTransport {
       description = body.description;
     }
 
-    // Gagal setelah kode diketahui: simpan snippet, beri editId agar bisa diperbaiki tanpa mengirim ulang.
+    // Failure after the code is known: keep the snippet and give it an editId so it can be repaired without resending.
     const failWith = (err: LakarError, rev: number, extraHint?: string): LakarError => {
       const editId = rememberFailed(session, { code, description });
       logExecute(session, { at: new Date().toISOString(), description: description ?? '', ok: false, code: err.code, rev });
-      const repair = `perbaiki tanpa mengirim ulang kode: execute({editId:'${editId}', edits:[{find:'<potongan lama persis>', replace:'<pengganti>'}]})`;
+      const repair = `repair without resending the code: execute({editId:'${editId}', edits:[{find:'<exact old piece>', replace:'<replacement>'}]})`;
       const hint = [err.hint, extraHint ?? repair].filter(Boolean).join('; ');
       return new LakarError(err.code, err.message, { hint, retryable: err.retryable, editId });
     };
 
-    // 2. Validasi description.
+    // 2. Validate description.
     const docNow = await this.#doc();
     const problem = descriptionProblem(description);
     if (problem) {
-      throw failWith(new LakarError('SCHEMA_INVALID', problem, { hint: DESCRIPTION_EXAMPLE }), docNow.rev, 'kirim ulang tanpa kode: execute({editId, description})');
+      throw failWith(new LakarError('SCHEMA_INVALID', problem, { hint: DESCRIPTION_EXAMPLE }), docNow.rev, 'resend without the code: execute({editId, description})');
     }
     const label = description!.trim();
 
-    // 3. `photo('<ref>')` butuh layanan foto stok daemon (jaringan + cache) — tidak ada di mode file.
+    // 3. `photo('<ref>')` needs the daemon's stock photo service (network + cache) — not available in file mode.
     const refs = photoRefsInCode(code);
     if (refs.length) {
       throw failWith(
-        new LakarError('NOT_SUPPORTED', `photo() butuh impor foto stok yang hanya berjalan di lakard (ref: ${refs.join(', ')})`, {
-          hint: 'jalankan execute ini lewat lakard (MCP tanpa --file), atau ganti photo() dengan blok warna/assetId lokal',
+        new LakarError('NOT_SUPPORTED', `photo() needs the stock photo import, which only runs in lakard (ref: ${refs.join(', ')})`, {
+          hint: 'run this execute through lakard (MCP without --file), or replace photo() with a color block/local assetId',
         }),
         docNow.rev,
       );
     }
 
-    // 4. Transaksi + snippet → commit → simpan → keep (tanpa render check — tidak ada renderer di mode file).
+    // 4. Transaction + snippet → commit → save → keep (no render check — file mode has no renderer).
     return this.#locks.run(slug, async () => {
       const doc = await this.#guardExternal();
       const activePageId = doc.pages[activePageIndex(session, doc)]!.id;
@@ -714,7 +714,7 @@ export class FileTransport {
         throw e;
       }
       const run = committed.value;
-      // Tanpa op sukses (snippet baca-saja): tidak ada revisi baru, file dan riwayat tidak disentuh.
+      // No successful op (read-only snippet): no new revision, file and history untouched.
       if (committed.entry === null) {
         if (body.dryRun === true) {
           return {
@@ -741,7 +741,7 @@ export class FileTransport {
           ...(run.logs.length ? { logs: run.logs.join('\n') } : {}),
         };
       }
-      // Gerbang pra-commit tanpa render: ikon di board tersentuh harus dikenal katalog (sama dengan daemon).
+      // Pre-commit gate without render: icons on touched boards must be known to the catalog (same as the daemon).
       const before = resolveDocument(doc);
       const after = resolveDocument(committed.doc);
       const touched = touchedRoots(before, after);
@@ -769,7 +769,7 @@ export class FileTransport {
       }
       await this.#write(slug, committed.doc, { ...committed.entry, ...this.#author() });
       this.#cached = committed.doc;
-      // Hook tulis agen tunggal: langkah undo + dasar visual_diff (sama dengan route daemon).
+      // Single agent write hook: undo step + visual_diff baseline (same as the daemon routes).
       this.#steps.onAgentWrite(session, committed.doc.id, doc.rev, committed.doc.rev, committed.inverse, label);
       session.keep = run.keep;
       logExecute(session, { at: new Date().toISOString(), description: label, ok: true, rev: committed.doc.rev });
@@ -786,7 +786,7 @@ export class FileTransport {
   }
 
 
-  /** write_html: parser murni tanpa renderer; aset data URI disimpan di `<dir file>/assets/` agar tetap content-addressed. */
+  /** write_html: pure parser without a renderer; data URI assets are saved in `<file dir>/assets/` so they stay content-addressed. */
   async #writeHtml(rawBody: unknown): Promise<unknown> {
     const slug = this.#active();
     const body = parseWriteHtmlBody(rawBody);
@@ -798,7 +798,7 @@ export class FileTransport {
       const prepared = prepareWriteHtml(doc, body, (family) => this.#fonts!.entry(family), activePageId);
       for (const asset of prepared.imported.assets) await writeAsset(dirname(this.file), asset.bytes);
       const committed = await transact(doc, { sessionId: this.#session.id, description }, (tx) => applyOps(tx, prepared.ops));
-      if (committed.entry === null) throw new LakarError('SCHEMA_INVALID', 'write_html tidak menghasilkan perubahan', { hint: 'periksa html dan targetId' });
+      if (committed.entry === null) throw new LakarError('SCHEMA_INVALID', 'write_html produced no change', { hint: 'check html and targetId' });
       await this.#write(slug, committed.doc, { ...committed.entry, ...this.#author() });
       this.#cached = committed.doc;
       this.#steps.onAgentWrite(this.#session, committed.doc.id, doc.rev, committed.doc.rev, committed.inverse, description);
@@ -817,11 +817,11 @@ export class FileTransport {
   }
 
   // -------------------------------------------------------------------------
-  // Animasi v17 (murni; paritas route `/viewer/*`)
+  // Animation v17 (pure; parity with the `/viewer/*` routes)
   // -------------------------------------------------------------------------
 
   #animationPresets(rawBody: unknown): unknown {
-    this.#parse(AnimationPresetsBody, rawBody ?? {}, 'kirim {} (tanpa argumen)');
+    this.#parse(AnimationPresetsBody, rawBody ?? {}, 'send {} (no arguments)');
     return { presets: Object.values(ANIMATION_PRESETS) };
   }
 
@@ -862,7 +862,7 @@ export class FileTransport {
   }
 
   // -------------------------------------------------------------------------
-  // Ikon + skill + ekspor kode
+  // Icons + skills + code export
   // -------------------------------------------------------------------------
 
   async #iconSearch(rawBody: unknown): Promise<unknown> {
@@ -872,7 +872,7 @@ export class FileTransport {
   }
 
   async #skillRead(rawBody: unknown): Promise<unknown> {
-    const body = this.#parse(SkillBody, rawBody ?? undefined, `kirim {name?}; name salah satu: ${SKILL_NAMES.join(', ')}`);
+    const body = this.#parse(SkillBody, rawBody ?? undefined, `send {name?}; name is one of: ${SKILL_NAMES.join(', ')}`);
     const skills = listSkills(this.#skillsDir);
     if (body?.name === undefined) return { skills };
     const content = await readSkill(body.name, this.#skillsDir);
@@ -880,14 +880,14 @@ export class FileTransport {
       const available = skills.filter((x) => x.available).map((x) => x.name);
       const retired = Object.hasOwn(RETIRED_SKILLS, body.name) ? `: ${RETIRED_SKILLS[body.name as keyof typeof RETIRED_SKILLS]}` : '';
       throw notFound(
-        `skill ${JSON.stringify(body.name)} tidak ada${retired}`,
-        `skill dikenal: ${SKILL_NAMES.join(', ')}; tersedia: ${available.length ? available.join(', ') : '-'}`,
+        `skill ${JSON.stringify(body.name)} does not exist${retired}`,
+        `known skills: ${SKILL_NAMES.join(', ')}; available: ${available.length ? available.join(', ') : '-'}`,
       );
     }
     return { name: body.name, content };
   }
 
-  /** export_code (codegen murni — tanpa render; paritas route `/viewer/export-code`). */
+  /** export_code (pure codegen — no render; parity with the `/viewer/export-code` route). */
   async #exportCode(rawBody: unknown): Promise<unknown> {
     const slug = this.#active();
     const body = this.#parse(ExportCodeBody, rawBody ?? {}, EXPORT_CODE_HINT);
@@ -899,9 +899,9 @@ export class FileTransport {
       return { docId: stored.id, slug, rev: stored.rev, id: null, name: null, target, files, warnings: [] };
     }
     const id = body.id ?? stored.pages[0]?.children[0]?.id;
-    if (!id) throw notFound(`dokumen ${slug} belum punya board`, 'buat board dulu lewat execute');
+    if (!id) throw notFound(`document ${slug} has no board yet`, 'create a board first with execute');
     const hit = id.includes('/') ? undefined : locateNode(stored, id);
-    if (!id.includes('/') && !hit) throw notFound(`node ${id} tidak ada di dokumen ${slug}`, 'pakai ID dari created[] execute atau list_boards');
+    if (!id.includes('/') && !hit) throw notFound(`node ${id} does not exist in document ${slug}`, 'use an ID from execute created[] or list_boards');
     const opts: CodeExportOptions = {
       nodeId: id,
       target,
@@ -917,13 +917,13 @@ export class FileTransport {
       const b = await writeCodeFonts({ dataDir: dirname(this.file), slug, id, rev: stored.rev, files: result.fontFiles });
       return { ...data, warnings: [...result.warnings, ...b.warnings], bundle: b.bundle };
     }
-    // Bundel font + gambar di samping file dokumen (folder dokumen = dataDir mode file), paritas route lakard.
+    // Bundle fonts + images next to the document file (document folder = file mode dataDir), parity with lakard routes.
     this.#fonts ??= FontRegistry.load();
     const b = await writeFlutterBundle({ dataDir: dirname(this.file), registry: this.#fonts, slug, id, rev: stored.rev, fonts: result.fonts ?? [], documentFonts: stored.fonts, assets: result.assets ?? [] });
     return { ...data, warnings: [...result.warnings, ...b.warnings], bundle: b.bundle };
   }
 
-  /** export_svg (vectorToSvg murni — tanpa render; paritas route `/viewer/export-svg`). */
+  /** export_svg (pure vectorToSvg — no render; parity with the `/viewer/export-svg` route). */
   async #exportSvg(rawBody: unknown): Promise<unknown> {
     const slug = this.#active();
     const body = this.#parse(ExportSvgBody, rawBody ?? {}, EXPORT_SVG_HINT);
@@ -931,7 +931,7 @@ export class FileTransport {
   }
 
   // -------------------------------------------------------------------------
-  // Undo/redo agen (paritas agent-undo.ts; satu commit per langkah)
+  // Agent undo/redo (parity with agent-undo.ts; one commit per step)
   // -------------------------------------------------------------------------
 
   async #undoRedo(dir: 'undo' | 'redo', rawBody: unknown): Promise<unknown> {
@@ -949,23 +949,23 @@ export class FileTransport {
       const ds = this.#steps.of(session, current.id);
       const stack = ds?.[dir] ?? [];
       if (!ds || stack.length === 0) {
-        throw new LakarError('NOT_FOUND', `tidak ada langkah sesi ini untuk di-${dir} di dokumen ${slug}`, {
+        throw new LakarError('NOT_FOUND', `no step of this session to ${dir} in document ${slug}`, {
           hint:
             dir === 'undo'
-              ? `undo hanya mencakup execute/paste sesi ini pada dokumen aktif sejak proses berjalan (bukan langkah pengguna atau agen lain); ${FIX_FORWARD}`
-              : 'redo hanya mengulang langkah yang baru di-undo sesi ini; execute/paste baru mengosongkan redo',
+              ? `undo only covers this session's execute/paste on the active document since the process started (not steps by the user or other agents); ${FIX_FORWARD}`
+              : 'redo only repeats steps this session just undid; a new execute/paste empties redo',
         });
       }
       if (current.rev !== ds.head) {
         const { who, entry } = await laterAuthor(this.#store, slug, ds.head);
         const what = entry ? ` (rev ${entry.rev}, "${entry.description}")` : '';
         this.#steps.drop(session, current.id);
-        throw new LakarError('CONFLICT', `${dir} ditolak: ${who} mengedit dokumen ${slug} sesudah langkah terakhir sesi ini${what}; dokumen kini rev ${current.rev}`, {
-          hint: `agen tidak pernah membatalkan edit pengguna atau sesi lain; ${FIX_FORWARD}`,
+        throw new LakarError('CONFLICT', `${dir} rejected: ${who} edited document ${slug} after this session's last step${what}; the document is now at rev ${current.rev}`, {
+          hint: `an agent never undoes edits by the user or another session; ${FIX_FORWARD}`,
         });
       }
       if (n > stack.length) {
-        throw new LakarError('NOT_FOUND', `hanya ${stack.length} langkah yang bisa di-${dir}, diminta ${n}`, { hint: `${dir} {steps:${stack.length}} atau kurang` });
+        throw new LakarError('NOT_FOUND', `only ${stack.length} ${dir} steps available, ${n} requested`, { hint: `${dir} {steps:${stack.length}} or fewer` });
       }
       const done: { description: string; rev: number }[] = [];
       const boards = new Set<string>();
@@ -974,7 +974,7 @@ export class FileTransport {
         for (let i = 0; i < n; i++) {
           const step = stack[stack.length - 1]!;
           const committed = await transact(doc, { sessionId: session.id, description: `${Verb}: ${step.description}` }, (tx) => applyOps(tx, step.ops));
-          if (committed.entry === null) throw new Error(`${dir}: op langkah tidak berefek`);
+          if (committed.entry === null) throw new Error(`${dir}: the step op had no effect`);
           const before = resolveDocument(doc);
           const after = resolveDocument(committed.doc);
           const touched = touchedRoots(before, after);

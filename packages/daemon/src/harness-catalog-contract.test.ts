@@ -1,6 +1,6 @@
-// Kontrak katalog harness (spec-agent-install-acp): tabel daemon (`packages/daemon/src/harnesses.ts`) dan katalog
-// viewer (`packages/viewer/src/harnesses.ts`) memuat id yang sama, snippet Manual setup viewer sama persis dengan
-// pratinjau yang ditulis daemon, dan tiap harness punya logo + halaman produk di bundle viewer.
+// Harness catalog contract (spec-agent-install-acp): the daemon table (`packages/daemon/src/harnesses.ts`) and the viewer
+// catalog (`packages/viewer/src/harnesses.ts`) have the same ids, the viewer's Manual setup snippet is exactly the
+// preview the daemon writes, and every harness has a logo + product page in the viewer bundle.
 import { existsSync, mkdtempSync, readdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import Fastify from 'fastify';
 import { afterAll, describe, expect, it } from 'vitest';
 import { HARNESS_IDS, registerHarnessRoutes } from './harnesses.js';
-// Modul viewer murni tanpa impor (aman dimuat dari Node); hanya dipakai tes, bukan kode daemon.
+// Pure viewer module without imports (safe to load from Node); only used by tests, not daemon code.
 import { HARNESSES } from '../../viewer/src/harnesses.ts';
 
 const LOGOS = fileURLToPath(new URL('../../viewer/src/assets/harness-logos/', import.meta.url));
@@ -16,13 +16,13 @@ const home = mkdtempSync(join(tmpdir(), 'lakar-harness-contract-'));
 afterAll(() => rmSync(home, { recursive: true, force: true }));
 
 describe('katalog harness daemon ↔ viewer', () => {
-  it('id sama (viewer + other terakhir)', () => {
+  it('same ids (viewer + other last)', () => {
     const viewerIds = HARNESSES.map((h) => h.id);
     expect(viewerIds[viewerIds.length - 1]).toBe('other');
     expect(new Set(viewerIds.slice(0, -1))).toEqual(new Set(HARNESS_IDS));
   });
 
-  it('snippet Manual setup viewer = pratinjau daemon untuk setiap harness', async () => {
+  it('viewer Manual setup snippet = daemon preview for every harness', async () => {
     const entry = join(home, 'main.js');
     const app = Fastify();
     registerHarnessRoutes(app, {
@@ -30,7 +30,7 @@ describe('katalog harness daemon ↔ viewer', () => {
       port: 7466,
       mcpEntry: entry,
       nodePath: 'C:\\Program Files\\nodejs\\node.exe',
-      // darwin: semua 16 harness tersedia (Claude Desktop disembunyikan di Linux).
+      // darwin: all 16 harnesses available (Claude Desktop is hidden on Linux).
       deps: { home: () => home, env: {}, platform: 'darwin', exists: (p) => p === entry, isDir: () => false, reveal: () => {} },
       log: () => {},
     });
@@ -43,7 +43,7 @@ describe('katalog harness daemon ↔ viewer', () => {
     await app.close();
   });
 
-  it('setiap harness punya logo lokal (warna atau varian dark+light) dan halaman produk https', () => {
+  it('every harness has a local logo (colour or dark+light variants) and an https product page', () => {
     const files = new Set(readdirSync(LOGOS));
     for (const id of HARNESS_IDS) {
       const single = files.has(`${id}.svg`) || files.has(`${id}.png`);
@@ -51,6 +51,6 @@ describe('katalog harness daemon ↔ viewer', () => {
       expect(single || pair, id).toBe(true);
       expect(HARNESSES.find((h) => h.id === id)!.homepage, id).toMatch(/^https:\/\//);
     }
-    expect(existsSync(join(LOGOS, 'other.svg'))).toBe(false); // other = ikon plug aplikasi
+    expect(existsSync(join(LOGOS, 'other.svg'))).toBe(false); // other = the app's plug icon
   });
 });

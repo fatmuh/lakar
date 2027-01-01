@@ -1,6 +1,6 @@
-// Opsi daemon untuk aplikasi desktop (sidecar): browser_channel, viewer_dir, mcp_entry, GET /viewer/connections,
-// LAKAR_EXIT_ON_STDIN_CLOSE. Peluncuran browser memakai launcher palsu, kecuali tes alur startDaemon → channel yang
-// memakai Chrome sistem bila ada (lulus juga tanpa Chrome: harus pesan "Chrome atau Edge tidak ditemukan").
+// Daemon options for the desktop app (sidecar): browser_channel, viewer_dir, mcp_entry, GET /viewer/connections,
+// LAKAR_EXIT_ON_STDIN_CLOSE. Browser launch uses a fake launcher, except the startDaemon → channel flow test which
+// uses the system Chrome if present (also passes without Chrome: must be the "Chrome atau Edge tidak ditemukan" message).
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { spawn } from 'node:child_process';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
@@ -33,7 +33,7 @@ afterAll(async () => {
 });
 
 describe('config desktop', () => {
-  it('tanpa env baru → default lama (tanpa channel, viewerDir, mcpEntry)', () => {
+  it('no new env → old defaults (no channel, viewerDir, mcpEntry)', () => {
     const c = loadConfig({});
     expect(c.browserChannel).toBeUndefined();
     expect(c.viewerDir).toBeUndefined();
@@ -42,18 +42,18 @@ describe('config desktop', () => {
     expect(loadConfig({ LAKAR_BROWSER_CHANNEL: '' }).browserChannel).toBeUndefined();
   });
 
-  it('LAKAR_BROWSER_CHANNEL chrome|msedge|auto diterima; nilai lain → Error berisi nilai valid', () => {
+  it('LAKAR_BROWSER_CHANNEL chrome|msedge|auto accepted; other values → Error listing valid values', () => {
     for (const v of ['chrome', 'msedge', 'auto'] as const) expect(loadConfig({ LAKAR_BROWSER_CHANNEL: v }).browserChannel).toBe(v);
-    expect(() => loadConfig({ LAKAR_BROWSER_CHANNEL: 'firefox' })).toThrow(/LAKAR_BROWSER_CHANNEL tidak valid: "firefox".*chrome, msedge, auto/);
+    expect(() => loadConfig({ LAKAR_BROWSER_CHANNEL: 'firefox' })).toThrow(/invalid LAKAR_BROWSER_CHANNEL: "firefox".*chrome, msedge, auto/);
   });
 
-  it('LAKAR_VIEWER_DIR dan LAKAR_MCP_ENTRY', () => {
+  it('LAKAR_VIEWER_DIR and LAKAR_MCP_ENTRY', () => {
     const c = loadConfig({ LAKAR_VIEWER_DIR: '/x/viewer', LAKAR_MCP_ENTRY: '/x/mcp/main.js' });
     expect(c.viewerDir).toBe('/x/viewer');
     expect(c.mcpEntry).toBe('/x/mcp/main.js');
   });
 
-  it('LAKAR_MCP_NODE dan mcp_node di config.toml', async () => {
+  it('LAKAR_MCP_NODE and mcp_node in config.toml', async () => {
     expect(loadConfig({ LAKAR_MCP_NODE: '/x/mcp/lakar-node.exe' }).mcpNode).toBe('/x/mcp/lakar-node.exe');
     const file = join(root, 'config-node.toml');
     await writeFile(file, 'mcp_node = "/n"\n');
@@ -69,12 +69,12 @@ describe('config desktop', () => {
     await writeFile(file, 'browser_channel = ""\n');
     expect(loadConfig({ LAKAR_CONFIG: file }).browserChannel).toBeUndefined();
     await writeFile(file, 'browser_channel = "safari"\n');
-    expect(() => loadConfig({ LAKAR_CONFIG: file })).toThrow(/browser_channel tidak valid/);
+    expect(() => loadConfig({ LAKAR_CONFIG: file })).toThrow(/invalid .*browser_channel/);
   });
 });
 
 describe('browser sistem', () => {
-  it('urutan kandidat: chrome/msedge tunggal; auto → Chrome → Edge → (Linux) chromium sistem yang ada', () => {
+  it('candidate order: chrome/msedge alone; auto → Chrome → Edge → (Linux) system chromium if present', () => {
     expect(browserCandidates('chrome').map((c) => c.channel)).toEqual(['chrome']);
     expect(browserCandidates('msedge').map((c) => c.channel)).toEqual(['msedge']);
     expect(browserCandidates('auto', 'win32').map((c) => c.channel)).toEqual(['chrome', 'msedge']);
@@ -85,7 +85,7 @@ describe('browser sistem', () => {
   const notFound = (name: string) => new Error(`browserType.launch: Chromium distribution '${name}' is not found at C:\\x\\${name}.exe\nRun "npx playwright install ${name}"`);
   const fakeBrowser = { isConnected: () => true, version: () => 'tiruan', on: () => {}, close: async () => {} } as never;
 
-  it('auto: Chrome tidak ada → Edge dipakai', async () => {
+  it('auto: no Chrome → Edge is used', async () => {
     const tried: string[] = [];
     const b = await launchSystemBrowser(
       async (o) => {
@@ -101,7 +101,7 @@ describe('browser sistem', () => {
     expect(tried).toEqual(['chrome', 'msedge']);
   });
 
-  it('tidak ada Chrome/Edge → BrowserLaunchError "Chrome atau Edge tidak ditemukan"', async () => {
+  it('no Chrome/Edge → BrowserLaunchError "Chrome atau Edge tidak ditemukan"', async () => {
     const err = await launchSystemBrowser(async (o) => Promise.reject(notFound(o.channel!)), browserCandidates('auto', 'win32'), {}, 'auto').catch((e) => e);
     expect(err).toBeInstanceOf(BrowserLaunchError);
     expect(err.message.startsWith(BROWSER_NOT_FOUND)).toBe(true);
@@ -109,7 +109,7 @@ describe('browser sistem', () => {
     expect(err.message).not.toContain('\n');
   });
 
-  it('terpasang tapi gagal jalan → pesan berbeda dengan alasan', async () => {
+  it('installed but fails to run → a different message with the reason', async () => {
     const err = await launchSystemBrowser(
       async (o) => Promise.reject(o.channel === 'chrome' ? new Error('Target page, context or browser has been closed\nlog...') : notFound('msedge')),
       browserCandidates('auto', 'win32'),
@@ -120,7 +120,7 @@ describe('browser sistem', () => {
     expect(err.message).toMatch(/^Chrome\/Edge gagal dijalankan .*Google Chrome: Target page.*Microsoft Edge: tidak terpasang/);
   });
 
-  it('pool: BrowserLaunchError → lastError = pesan apa adanya (tanpa awalan)', async () => {
+  it('pool: BrowserLaunchError → lastError = the message as is (no prefix)', async () => {
     const pool = new RenderPool({
       size: 2,
       timeoutMs: 1000,
@@ -128,7 +128,7 @@ describe('browser sistem', () => {
         throw new BrowserLaunchError(`${BROWSER_NOT_FOUND} (dicoba: Google Chrome)`);
       },
       openPage: async () => {
-        throw new Error('tidak dipanggil');
+        throw new Error('not called');
       },
     });
     await pool.warm();
@@ -138,7 +138,7 @@ describe('browser sistem', () => {
 });
 
 describe('alur channel: config → startDaemon → ChromiumRenderer → browser sistem', () => {
-  it('browserChannel chrome: pool siap (Chrome ada) ATAU lastError diawali BROWSER_NOT_FOUND; bukan jalur headless-shell', async () => {
+  it('browserChannel chrome: pool ready (Chrome present) OR lastError starts with BROWSER_NOT_FOUND; not the headless-shell path', async () => {
     const dataDir = join(root, 'flow-data');
     const browsersPath = join(root, 'flow-empty-browsers');
     await mkdir(browsersPath, { recursive: true });
@@ -147,7 +147,7 @@ describe('alur channel: config → startDaemon → ChromiumRenderer → browser 
       await d.warmed;
       const st = d.renderer.status();
       if (st.ready !== st.size) expect(st.lastError?.startsWith(BROWSER_NOT_FOUND), st.lastError).toBe(true);
-      expect(st.lastError ?? '').not.toContain('browser gagal dijalankan');
+      expect(st.lastError ?? '').not.toContain('failed to launch browser');
     } finally {
       await d.close();
     }
@@ -155,7 +155,7 @@ describe('alur channel: config → startDaemon → ChromiumRenderer → browser 
 });
 
 describe('host desktop (Rust)', () => {
-  it('NO_BROWSER_MARKER di apps/desktop/src-tauri/src/main.rs sama dengan BROWSER_NOT_FOUND', async () => {
+  it('NO_BROWSER_MARKER in apps/desktop/src-tauri/src/main.rs equals BROWSER_NOT_FOUND', async () => {
     const mainRs = await readFile(fileURLToPath(new URL('../../../apps/desktop/src-tauri/src/main.rs', import.meta.url)), 'utf8');
     expect(mainRs).toContain(`NO_BROWSER_MARKER: &str = "${BROWSER_NOT_FOUND}"`);
   });
@@ -179,18 +179,18 @@ describe('GET /viewer/connections', () => {
     await app.close();
   });
 
-  it('mcp_entry diset + ada → dipakai; tidak ada → mcp null', async () => {
+  it('mcp_entry set + exists → used; missing → mcp null', async () => {
     const entry = join(root, 'main.js');
     await writeFile(entry, '');
     const a = buildServer({ config: { ...baseConfig, port: 0, dataDir: join(root, 'd2'), mcpEntry: entry }, render: noRender }).app;
     expect((await a.inject({ method: 'GET', url: '/viewer/connections' })).json().data.mcp).toEqual({ command: process.execPath, args: [entry], env: { LAKAR_URL: 'http://127.0.0.1:0' } });
     await a.close();
-    const b = buildServer({ config: { ...baseConfig, port: 0, dataDir: join(root, 'd3'), mcpEntry: join(root, 'tidak-ada.js') }, render: noRender }).app;
+    const b = buildServer({ config: { ...baseConfig, port: 0, dataDir: join(root, 'd3'), mcpEntry: join(root, 'missing.js') }, render: noRender }).app;
     expect((await b.inject({ method: 'GET', url: '/viewer/connections' })).json().data.mcp).toBeNull();
     await b.close();
   });
 
-  it('mcp_node diset + ada → command; tidak ada → runtime daemon', async () => {
+  it('mcp_node set + exists → command; missing → daemon runtime', async () => {
     const entry = join(root, 'main-node.js');
     const node = join(root, 'lakar-node.exe');
     await writeFile(entry, '');
@@ -198,14 +198,14 @@ describe('GET /viewer/connections', () => {
     const a = buildServer({ config: { ...baseConfig, port: 0, dataDir: join(root, 'd5'), mcpEntry: entry, mcpNode: node }, render: noRender }).app;
     expect((await a.inject({ method: 'GET', url: '/viewer/connections' })).json().data.mcp).toEqual({ command: node, args: [entry], env: { LAKAR_URL: 'http://127.0.0.1:0' } });
     await a.close();
-    const b = buildServer({ config: { ...baseConfig, port: 0, dataDir: join(root, 'd6'), mcpEntry: entry, mcpNode: join(root, 'tidak-ada.exe') }, render: noRender }).app;
+    const b = buildServer({ config: { ...baseConfig, port: 0, dataDir: join(root, 'd6'), mcpEntry: entry, mcpNode: join(root, 'missing.exe') }, render: noRender }).app;
     expect((await b.inject({ method: 'GET', url: '/viewer/connections' })).json().data.mcp.command).toBe(process.execPath);
     await b.close();
     expect(resolveMcpNode(undefined, '/daemon-node')).toBe('/daemon-node');
     expect(resolveMcpNode('rel/node', '/daemon-node', () => true)).toBe(resolve('rel/node'));
   });
 
-  it('setelah listen: url memakai port sebenarnya', async () => {
+  it('after listen: url uses the real port', async () => {
     const { app } = buildServer({ config: { ...baseConfig, port: 0, dataDir: join(root, 'd4') }, render: noRender });
     await app.listen({ host: '127.0.0.1', port: 0 });
     const port = (app.server.address() as { port: number }).port;
@@ -231,25 +231,25 @@ describe('lakard main: LAKAR_EXIT_ON_STDIN_CLOSE', () => {
       await new Promise<void>((res, rej) => {
         child.stdout.on('data', (c: Buffer) => {
           out += c.toString();
-          if (out.includes('mendengarkan http://127.0.0.1:')) res();
+          if (out.includes('listening on http://127.0.0.1:')) res();
         });
-        child.on('exit', () => rej(new Error('keluar sebelum listen')));
+        child.on('exit', () => rej(new Error('exited before listen')));
       });
       const exited = new Promise<number | null>((r) => child.on('exit', r));
       child.stdin.end();
       expect(await exited).toBe(0);
-      expect(out).toContain('stdin ditutup');
+      expect(out).toContain('stdin closed');
     } finally {
       if (child.exitCode === null && child.signalCode === null) child.kill('SIGKILL');
       await rm(tmp, { recursive: true, force: true });
     }
   }, 30_000);
 
-  it('LAKAR_BROWSER_CHANNEL tidak valid → exit 1 dengan nilai valid', async () => {
+  it('invalid LAKAR_BROWSER_CHANNEL → exit 1 with the valid values', async () => {
     const child = spawn(process.execPath, [mainJs], { env: { ...process.env, LAKAR_BROWSER_CHANNEL: 'firefox' } });
     let stderr = '';
     child.stderr.on('data', (c) => (stderr += c));
     expect(await new Promise<number | null>((r) => child.on('exit', r))).toBe(1);
-    expect(stderr).toMatch(/LAKAR_BROWSER_CHANNEL tidak valid.*chrome, msedge, auto/);
+    expect(stderr).toMatch(/invalid LAKAR_BROWSER_CHANNEL.*chrome, msedge, auto/);
   });
 });

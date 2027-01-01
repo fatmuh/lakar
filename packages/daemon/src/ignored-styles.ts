@@ -1,12 +1,12 @@
-// Integrasi feedback ignoredStyles di daemon: evaluator render berjalan pada dokumen final ter-resolve;
-// mode room memetakan ID preview lokal ke ID final commit ber-seed lewat pasangan refs, lalu evaluasi tetap membaca dokumen final.
+// ignoredStyles feedback integration in the daemon: the render evaluator runs on the final resolved document;
+// room mode maps local preview IDs to the final seeded commit IDs through the refs pairs, then evaluation still reads the final document.
 import { ignoredStylesForUpdates, type IgnoredStyle, type UpdatePatchLike } from '@lakar/render';
 import { resolveDocument, type LakarDocument } from '@lakar/schema';
 
 /**
- * Evaluasi patch update terhadap `doc` final. `localRefs`/`finalRefs` sama-sama berbentuk ref → id:
- * yang pertama id pada preview lokal, yang kedua id final ack room. Alamat komposit dipetakan dari segmen
- * pertamanya; tanpa pemetaan, id preview dibiarkan dan biasanya tidak ditemukan pada dokumen final (konservatif).
+ * Evaluate the update patch against the final `doc`. `localRefs`/`finalRefs` are both ref → id:
+ * the first holds local preview ids, the second the final room ack ids. Composite addresses are mapped by their
+ * first segment; without a mapping the preview id is left as is and is usually not found in the final document (conservative).
  */
 export function ignoredStylesAfter(doc: LakarDocument, updates: readonly UpdatePatchLike[], localRefs?: Record<string, string>, finalRefs?: Record<string, string>): IgnoredStyle[] {
   if (!updates.length) return [];

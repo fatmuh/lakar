@@ -1,6 +1,6 @@
-// Share kolaborasi live: `syncBase` (LAKAR_SYNC_URL / turunan api.→sync.), `POST /viewer/rooms/create` (doc lokal →
-// room di sync server + join token edit) dan `GET /viewer/rooms/:slug/share` (token edit/view per akses). Sync server
-// tiruan melayani HTTP `/api/rooms` dan WS `/room/:token` di satu port, mengikuti protokol yang dicerminkan room-client.
+// Live collaboration share: `syncBase` (LAKAR_SYNC_URL / derived api.→sync.), `POST /viewer/rooms/create` (local doc →
+// room on the sync server + edit join token) and `GET /viewer/rooms/:slug/share` (edit/view token by access). The fake sync
+// server serves HTTP `/api/rooms` and WS `/room/:token` on one port, following the protocol mirrored by room-client.
 import { createServer, type IncomingMessage, type Server } from 'node:http';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -11,7 +11,7 @@ import { buildServer, loadConfig } from './index.js';
 import { syncBase } from './room-share.js';
 
 const baseConfig = { ...loadConfig({}), unsplashKeyFile: '/nonexistent/lakar-test/unsplash-access-key', pexelsKeyFile: '/nonexistent/lakar-test/pexels-api-key' };
-/** Render tidak dipakai route ini; buildServer tetap butuh port-nya. */
+/** This route does not render; buildServer still needs the port. */
 const fakeRender = { screenshot: async () => new Uint8Array(), measure: async () => ({ width: 0, height: 0, nodes: [], texts: [] }) } as never;
 
 describe('syncBase', () => {
@@ -32,17 +32,17 @@ type Mock = {
   base: string;
   created: { auth: string | undefined; body: { title?: string; doc?: { schemaVersion?: number } } }[];
   meta: string[];
-  /** Header `Authorization` tiap permintaan meta. */
+  /** `Authorization` header of every meta request. */
   metaAuth: (string | undefined)[];
   deleted: string[];
-  /** Nama peer (`?name=`) tiap koneksi WS. */
+  /** Peer name (`?name=`) of every WS connection. */
   names: string[];
   closeBadToken: boolean;
   deleteStatus: number;
   close: () => Promise<void>;
 };
 
-/** Sync server tiruan: create mengembalikan token edit/view; meta hanya untuk Bearer `owner-key`; WS memberi akses sesuai token. */
+/** Fake sync server: create returns edit/view tokens; meta only for Bearer `owner-key`; WS grants access by token. */
 async function mockSync(): Promise<Mock> {
   const docs = new Map<string, unknown>();
   const created: Mock['created'] = [];
@@ -60,7 +60,7 @@ async function mockSync(): Promise<Mock> {
     if (req.method === 'POST' && req.url === '/api/rooms') {
       const body = JSON.parse(await read(req)) as Mock['created'][number]['body'];
       created.push({ auth: req.headers.authorization, body });
-      if (!req.headers.authorization) return send(401, { ok: false, error: { code: 'UNAUTHORIZED', message: 'butuh kredensial' } });
+      if (!req.headers.authorization) return send(401, { ok: false, error: { code: 'UNAUTHORIZED', message: 'credentials required' } });
       docs.set('edit-tok-1234', body.doc);
       return send(200, { ok: true, data: { token: 'edit-tok-1234', viewToken: 'view-tok-5678', rev: 0 } });
     }
@@ -68,13 +68,13 @@ async function mockSync(): Promise<Mock> {
     if (req.method === 'GET' && meta) {
       out.meta.push(meta[1]!);
       out.metaAuth.push(req.headers.authorization);
-      if (!req.headers.authorization) return send(401, { ok: false, error: { code: 'UNAUTHORIZED', message: 'butuh kredensial' } });
-      if (req.headers.authorization !== 'Bearer owner-key') return send(403, { ok: false, error: { code: 'FORBIDDEN', message: 'bukan pemilik' } });
+      if (!req.headers.authorization) return send(401, { ok: false, error: { code: 'UNAUTHORIZED', message: 'credentials required' } });
+      if (req.headers.authorization !== 'Bearer owner-key') return send(403, { ok: false, error: { code: 'FORBIDDEN', message: 'not the owner' } });
       return send(200, { ok: true, data: { token: meta[1], viewToken: 'view-tok-5678', title: 't' } });
     }
     if (req.method === 'DELETE' && meta) {
       out.deleted.push(meta[1]!);
-      return send(out.deleteStatus, out.deleteStatus === 200 ? { ok: true, data: { archived: true } } : { ok: false, error: { code: 'EXEC_ERROR', message: 'arsip gagal' } });
+      return send(out.deleteStatus, out.deleteStatus === 200 ? { ok: true, data: { archived: true } } : { ok: false, error: { code: 'EXEC_ERROR', message: 'archive failed' } });
     }
     send(404, { ok: false, error: { code: 'NOT_FOUND', message: 'route' } });
   });
@@ -139,7 +139,7 @@ async function setup(render: never = fakeRender) {
   return { app, sync, dataDir, slug: created.json().data.slug as string };
 }
 
-/** Daemon kedua (orang lain) di dataDir sendiri; ditutup sebelum sync tiruan. */
+/** Second daemon (another person) in its own dataDir; closed before the fake sync. */
 async function peerDaemon() {
   const dataDir = await mkdtemp(join(root, 'data-'));
   const { app } = buildServer({ config: { ...baseConfig, port: 0, dataDir }, render: fakeRender });
@@ -161,7 +161,7 @@ describe('POST /viewer/rooms/create', () => {
     expect(t.sync.created[0]!.body.doc?.schemaVersion).toBeTypeOf('number');
     const listed = await t.app.inject({ method: 'GET', url: '/viewer/docs' });
     expect(listed.json().data.docs.find((d: { slug: string }) => d.slug === data.slug)).toMatchObject({ remote: true, name: 'Team file' });
-    // Room baru langsung bisa diminta link-nya (viewToken diingat tanpa bertanya ke server).
+    // A new room's link can be requested right away (viewToken remembered without asking the server).
     const share = await t.app.inject({ method: 'GET', url: `/viewer/rooms/${data.slug}/share` });
     expect(share.json().data).toMatchObject({ access: 'edit', editToken: 'edit-tok-1234', viewToken: 'view-tok-5678' });
   });
@@ -205,7 +205,7 @@ describe('POST /viewer/rooms/create', () => {
     const retry = await t.app.inject({ method: 'POST', url: '/viewer/rooms/create', payload: { slug: t.slug } });
     expect(retry.statusCode, retry.body).toBe(200);
     expect(retry.json().data).toMatchObject({ access: 'edit', editToken: 'edit-tok-1234', viewToken: 'view-tok-5678' });
-    // Retry memakai token pending; tidak ada room baru yang menumpuk di server.
+    // Retry uses the pending token; no new rooms pile up on the server.
     expect(t.sync.created).toHaveLength(1);
     const after = JSON.parse(await readFile(join(t.dataDir, 'room-creates.json'), 'utf8')) as { pending: unknown[] };
     expect(after.pending).toEqual([]);
@@ -223,7 +223,7 @@ describe('POST /viewer/rooms/create', () => {
   });
 });
 
-describe('file pindah ke room (tanpa duplikat)', () => {
+describe('file moves to a room (no duplicate)', () => {
   it('archives the local copy so the file is listed once, as the room', async () => {
     const t = await setup();
     vi.stubEnv('LAKAR_CLOUD_KEY', 'admin-key');
@@ -243,7 +243,7 @@ describe('file pindah ke room (tanpa duplikat)', () => {
     const roomSlug = r.json().data.slug as string;
     const file = join(t.dataDir, 'rooms.json');
     await vi.waitFor(async () => expect(JSON.parse(await readFile(file, 'utf8')).rooms).toEqual([{ server: t.sync.base.replace('http', 'ws'), token: 'edit-tok-1234', title: 'Team file', viewToken: 'view-tok-5678' }]));
-    // Daemon kedua di dataDir yang sama (restart): room digabung ulang tanpa aksi pengguna.
+    // Second daemon on the same dataDir (restart): the room is rejoined without user action.
     const again = buildServer({ config: { ...baseConfig, port: 0, dataDir: t.dataDir }, render: fakeRender });
     cleanup.push(() => again.app.close());
     await vi.waitFor(async () => {
@@ -271,7 +271,7 @@ describe('file pindah ke room (tanpa duplikat)', () => {
     const file = join(t.dataDir, 'rooms.json');
     await vi.waitFor(async () => expect(JSON.parse(await readFile(file, 'utf8')).rooms).toEqual([{ server: ws, token: 'edit-tok-1234', title: 'Team file', viewToken: 'view-tok-5678' }]));
     await t.app.close();
-    // Restart: token view ikut diingat, jadi link view tetap membuka file yang sama.
+    // Restart: the view token is remembered too, so the view link still opens the same file.
     const again = buildServer({ config: { ...baseConfig, port: 0, dataDir: t.dataDir }, render: fakeRender });
     cleanup.push(() => again.app.close());
     await vi.waitFor(async () => expect(await names(again.app)).toEqual([roomSlug]));
@@ -290,7 +290,7 @@ describe('file pindah ke room (tanpa duplikat)', () => {
   });
 });
 
-describe('penulis komentar dari aplikasi', () => {
+describe('comment author from the app', () => {
   const comment = (app: Awaited<ReturnType<typeof setup>>['app'], slug: string) =>
     app.inject({ method: 'POST', url: `/viewer/docs/${slug}/comments/create`, payload: { text: 'Halo', x: 1, y: 2 } });
 
@@ -327,7 +327,7 @@ describe('GET /viewer/rooms/:slug/share', () => {
 
   it('asks the server for the view link only as the owner; other editors share the edit link alone', async () => {
     const t = await setup();
-    // Editor yang masuk lewat link edit orang lain: meta room ditolak (403) → hanya token edit.
+    // An editor who came in through someone else's edit link: room meta rejected (403) → edit token only.
     vi.stubEnv('LAKAR_CLOUD_KEY', 'someone-else');
     await t.app.inject({ method: 'POST', url: '/viewer/rooms/create', payload: { slug: t.slug } });
     const other = buildServer({ config: { ...baseConfig, port: 0, dataDir: await mkdtemp(join(root, 'data-')) }, render: fakeRender }).app;
@@ -336,7 +336,7 @@ describe('GET /viewer/rooms/:slug/share', () => {
     const slug = joined.json().data.slug as string;
     const share = await other.inject({ method: 'GET', url: `/viewer/rooms/${slug}/share` });
     expect(share.json().data).toEqual({ slug, server: t.sync.base.replace('http', 'ws'), access: 'edit', editToken: 'edit-tok-1234' });
-    // Pemilik (Bearer owner-key) mendapat viewToken dari meta room.
+    // The owner (Bearer owner-key) gets viewToken from room meta.
     vi.stubEnv('LAKAR_CLOUD_KEY', 'owner-key');
     const owner = await other.inject({ method: 'GET', url: `/viewer/rooms/${slug}/share` });
     expect(owner.json().data).toMatchObject({ editToken: 'edit-tok-1234', viewToken: 'view-tok-5678' });
@@ -354,7 +354,7 @@ describe('GET /viewer/rooms/:slug/share', () => {
     cleanup.unshift(() => other.close());
     const joined = await other.inject({ method: 'POST', url: '/viewer/rooms/join', payload: { server: t.sync.base, token: 'edit-tok-1234' } });
     expect(joined.statusCode, joined.body).toBe(200);
-    // Config daemon diarahkan ke host lain setelah join: metadata room tetap harus dibaca dari server asalnya.
+    // Daemon config points to another host after join: room metadata must still be read from its original server.
     vi.stubEnv('LAKAR_SYNC_URL', wrong.base);
     const slug = joined.json().data.slug as string;
     const share = await other.inject({ method: 'GET', url: `/viewer/rooms/${slug}/share` });
@@ -373,7 +373,7 @@ describe('GET /viewer/rooms/:slug/share', () => {
   });
 });
 
-describe('POST /viewer/rooms/join (link undangan)', () => {
+describe('POST /viewer/rooms/join (invite link)', () => {
   it('uses the file name from the invite link as the room title', async () => {
     const t = await setup();
     vi.stubEnv('LAKAR_CLOUD_KEY', 'admin-key');
@@ -410,7 +410,7 @@ describe('POST /viewer/rooms/join (link undangan)', () => {
   });
 });
 
-describe('snapshot share untuk file room', () => {
+describe('share snapshot for a room file', () => {
   const PNG_1x1 = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
   const pngRender = {
     screenshot: async () => new Uint8Array(PNG_1x1),

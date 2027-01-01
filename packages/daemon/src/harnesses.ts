@@ -1,13 +1,13 @@
-// Route `/viewer/connections/harnesses*` (halaman Connections → "Install in an agent"): deteksi harness yang
-// terpasang di mesin lalu pasang/hapus/pulihkan entri server MCP `lakar` di file config-nya. Katalog 16 harness
-// (spec-agent-install-acp): empat lama (Claude Code, Codex, Pi, OpenCode) + Amp, Claude Desktop, Cline, Continue,
-// Cursor, Gemini CLI, Goose, Junie, Kiro, VS Code, Windsurf, Zed — id baru aditif. Tiap format file (JSON, JSONC,
-// TOML, YAML) punya codec murni (scan/merge/strip). Semua tulis memakai backup `<file>.bak` byte-identik + `writeFileAtomic` (assets.ts),
-// dan merge tidak menimpa key/section lain. Kegagalan sebelum tulis tidak mengubah apa pun ("Nothing was
-// changed"). Deteksi = file config atau marker-dir/env-override ada (binary di PATH tidak dicek — Rescan murah).
-// Semua deteksi/IO lewat `deps` yang diinjeksikan (home/env/platform/fs/reveal) supaya tes memakai home palsu
-// tanpa men-stub `process.env`. Route baru hanya di bawah `/viewer/*`; guard Origin server.ts berlaku otomatis
-// untuk non-GET. Log hanya `lakard: <aksi> <id> → <state>` — tidak pernah path absolut, isi file, atau nilai env.
+// `/viewer/connections/harnesses*` routes (Connections page → "Install in an agent"): detect the harnesses
+// installed on the machine, then install/remove/restore the `lakar` MCP server entry in their config files. Catalog of 16 harnesses
+// (spec-agent-install-acp): the four old ones (Claude Code, Codex, Pi, OpenCode) + Amp, Claude Desktop, Cline, Continue,
+// Cursor, Gemini CLI, Goose, Junie, Kiro, VS Code, Windsurf, Zed — new ids are additive. Each file format (JSON, JSONC,
+// TOML, YAML) has a pure codec (scan/merge/strip). Every write keeps a byte-identical `<file>.bak` backup + `writeFileAtomic` (assets.ts),
+// and merge never overwrites other keys/sections. A failure before writing changes nothing ("Nothing was
+// changed"). Detection = the config file or marker dir/env override exists (binaries on PATH are not checked — Rescan stays cheap).
+// All detection/IO goes through the injected `deps` (home/env/platform/fs/reveal) so tests use a fake home
+// without stubbing `process.env`. New routes only under `/viewer/*`; the server.ts Origin guard applies automatically
+// to non-GET. Log is only `lakard: <action> <id> → <state>` — never absolute paths, file content, or env values.
 import { spawn } from 'node:child_process';
 import { existsSync, statSync } from 'node:fs';
 import { mkdir, readFile, rm, stat } from 'node:fs/promises';
@@ -22,29 +22,29 @@ import { continueBlock, continueServers, gooseEntryLines, yamlDeleteEntry, yamlE
 
 export { stripJsonComments } from './harness-jsonc.js';
 
-/** State baris harness (GET): `failed` hanya muncul sebagai hasil POST (bukan hasil scan). */
+/** Harness row state (GET): `failed` only appears as a POST result (not from a scan). */
 export type HarnessState = 'installed' | 'not-installed' | 'not-found' | 'manual';
-/** State hasil POST install/uninstall. */
+/** POST install/uninstall result state. */
 export type HarnessResultState = HarnessState | 'failed';
-/** Format file config; `yaml` aditif (Goose, Continue). */
+/** Config file format; `yaml` is additive (Goose, Continue). */
 export type HarnessFormat = 'json' | 'toml' | 'jsonc' | 'yaml' | 'manual';
 
 export type HarnessInfo = {
   id: string;
   label: string;
   state: HarnessState;
-  /** Path file config yang akan ditulis; null untuk `other` (manual). */
+  /** Path of the config file that will be written; null for `other` (manual). */
   configPath: string | null;
   detected: boolean;
   installed: boolean;
-  /** Entri `lakar` di config sama dengan entri MCP yang akan ditulis sekarang. */
+  /** The `lakar` entry in the config equals the MCP entry that would be written now. */
   matches: boolean;
   format: HarnessFormat;
-  /** Snippet yang ditambahkan (untuk dialog Confirm); null bila entry MCP tidak ada. */
+  /** Snippet that will be added (for the Confirm dialog); null when there is no MCP entry. */
   preview: string | null;
-  /** Jumlah baris `preview` (badge "Adds N lines"). */
+  /** Number of `preview` lines (badge "Adds N lines"). */
   linesAdded: number;
-  /** File config sudah ada (aditif). Terdeteksi tanpa file → Install membuatnya ("will be created"). */
+  /** The config file already exists (additive). Detected without a file → Install creates it ("will be created"). */
   configExists: boolean;
 };
 
@@ -53,8 +53,8 @@ export type HarnessRevertResult = { id: string; restored: boolean };
 export type HarnessRevealResult = { id: string; opened: boolean };
 
 /**
- * Dependency terinjeksi untuk deteksi dan reveal; default-nya IO nyata. Tes mengganti `home`, `env`,
- * `platform`, dan `reveal` sehingga home user asli dan `process.env` tidak disentuh.
+ * Injected dependencies for detection and reveal; real IO by default. Tests replace `home`, `env`,
+ * `platform`, and `reveal` so the real user home and `process.env` are not touched.
  */
 export type HarnessDeps = {
   home: () => string;
@@ -62,27 +62,27 @@ export type HarnessDeps = {
   platform: NodeJS.Platform;
   exists: (path: string) => boolean;
   isDir: (path: string) => boolean;
-  /** Buka file config di file manager OS (default: explorer /select, open -R, xdg-open dir). */
+  /** Open the config file in the OS file manager (default: explorer /select, open -R, xdg-open dir). */
   reveal: (file: string) => void;
 };
 
 export type HarnessRoutesOptions = {
   host: string;
-  /** Port config: dipakai bila server belum listen (tes inject). */
+  /** Config port: used when the server is not listening yet (test inject). */
   port: number;
-  /** Entry MCP dari config (`mcp_entry` / `LAKAR_MCP_ENTRY`); tidak diset → `DEFAULT_MCP_ENTRY`. */
+  /** MCP entry from config (`mcp_entry` / `LAKAR_MCP_ENTRY`); unset → `DEFAULT_MCP_ENTRY`. */
   mcpEntry?: string;
-  /** Runtime Node khusus MCP dari config (`mcp_node` / `LAKAR_MCP_NODE`). */
+  /** Node runtime just for MCP from config (`mcp_node` / `LAKAR_MCP_NODE`). */
   mcpNode?: string;
-  /** Runtime Node fallback untuk `command` (default `process.execPath`). */
+  /** Fallback Node runtime for `command` (default `process.execPath`). */
   nodePath?: string;
-  /** Dependency deteksi/IO (parsial; sisanya default nyata). */
+  /** Detection/IO dependencies (partial; the rest default to the real ones). */
   deps?: Partial<HarnessDeps>;
-  /** Pencatat hasil aksi (`lakard: <aksi> <id> → <state>`). Default `console.warn`. */
+  /** Logger for action results (`lakard: <action> <id> → <state>`). Default `console.warn`. */
   log?: (message: string) => void;
 };
 
-/** Buka `file` di file manager OS: Windows `explorer /select,<file>`, macOS `open -R`, Linux `xdg-open <dir>`. */
+/** Open `file` in the OS file manager: Windows `explorer /select,<file>`, macOS `open -R`, Linux `xdg-open <dir>`. */
 function osReveal(file: string, platform: NodeJS.Platform): void {
   const cmd = platform === 'win32' ? 'explorer' : platform === 'darwin' ? 'open' : 'xdg-open';
   const args = platform === 'win32' ? [`/select,${file}`] : platform === 'darwin' ? ['-R', file] : [dirname(file)];
@@ -91,7 +91,7 @@ function osReveal(file: string, platform: NodeJS.Platform): void {
     child.on('error', () => {});
     child.unref();
   } catch {
-    // file manager tidak tersedia: diabaikan (respons route tetap opened sesuai hasil spawn)
+    // file manager not available: ignored (the route still answers opened according to the spawn result)
   }
 }
 
@@ -115,7 +115,7 @@ const isEnoent = (e: unknown) => {
   return code === 'ENOENT' || code === 'ENOTDIR' || code === 'EISDIR';
 };
 
-/** String TOML (basic string; escape setara JSON, aman untuk path Windows dengan backslash). */
+/** TOML string (basic string; same escaping as JSON, safe for Windows paths with backslashes). */
 const toml = (s: string) => JSON.stringify(s);
 
 const deepEqual = (a: unknown, b: unknown): boolean => {
@@ -127,37 +127,37 @@ const deepEqual = (a: unknown, b: unknown): boolean => {
   return ka.length === kb.length && ka.every((k) => deepEqual((a as Record<string, unknown>)[k], (b as Record<string, unknown>)[k]));
 };
 
-/** Entri `mcpServers.lakar` untuk file JSON (claude-code, pi). */
+/** `mcpServers.lakar` entry for JSON files (claude-code, pi). */
 const jsonEntry = (mcp: McpServerConfig): Record<string, unknown> => ({ command: mcp.command, args: [...mcp.args], env: { LAKAR_URL: mcp.env.LAKAR_URL } });
 
-/** Entri `mcp.servers.lakar` untuk OpenCode (command = array per bentuk config opencode). */
+/** `mcp.servers.lakar` entry for OpenCode (command = array, per the opencode config shape). */
 const opencodeEntry = (mcp: McpServerConfig): Record<string, unknown> => ({
   type: 'local',
   command: [mcp.command, ...mcp.args],
   environment: { LAKAR_URL: mcp.env.LAKAR_URL },
 });
 
-/** Blok TOML `[mcp_servers.lakar]` untuk `~/.codex/config.toml`. */
+/** TOML block `[mcp_servers.lakar]` for `~/.codex/config.toml`. */
 const codexBlock = (mcp: McpServerConfig): string =>
   ['[mcp_servers.lakar]', `command = ${toml(mcp.command)}`, `args = [${mcp.args.map(toml).join(', ')}]`, `env = { LAKAR_URL = ${toml(mcp.env.LAKAR_URL)} }`].join('\n');
 
-// ---- Bantu TOML (text surgery, section lain utuh byte-per-byte) ----
+// ---- TOML helpers (text surgery, other sections stay byte-for-byte) ----
 
-/** Header tabel `[mcp_servers.lakar]` (segmen `lakar` boleh di-quote) atau sub-tabelnya, komentar ditoleransi. */
+/** Table header `[mcp_servers.lakar]` (the `lakar` segment may be quoted) or its subtables, comments tolerated. */
 const LAKAR_TABLE_HEADER = /^\s*\[\s*mcp_servers\s*\.\s*["']?lakar["']?(?:\s*\]|\s*\.[^\]]*\])\s*(?:#.*)?$/;
-/** Bentuk dotted-key `mcp_servers.lakar.<key> = …` — tidak bisa distrip/ditimpa blok; gagalkan manual. */
+/** Dotted-key form `mcp_servers.lakar.<key> = …` — cannot be stripped/overwritten as a block; fail to manual. */
 const DOTTED_LAKAR = /^\s*mcp_servers\s*\.\s*["']?lakar["']?\s*\./m;
-/** Header tabel TOML mana pun sampai akhir baris (penanda akhir blok), termasuk array-of-tables `[[x]]`
- * dan key quoted arbitrer (`[projects."/home/x"]`, `[a@b:c]` — charset sengaja tidak dibatasi). */
+/** Any TOML table header up to end of line (marks the end of a block), including array-of-tables `[[x]]`
+ * and arbitrary quoted keys (`[projects."/home/x"]`, `[a@b:c]` — the charset is deliberately unrestricted). */
 const TABLE_HEADER = /^\s*\[+.+?\]+\s*(?:#.*)?$/;
-/** Header section `[mcp_servers]` polos — entri `lakar = {…}` inline di dalamnya tidak bisa dikelola blok. */
+/** Plain `[mcp_servers]` section header — an inline `lakar = {…}` entry inside it cannot be managed as a block. */
 const MCP_SERVERS_SECTION = /^\s*\[\s*mcp_servers\s*\]\s*(?:#.*)?$/;
-/** Bentuk inline `mcp_servers = { …lakar… }` di akar — tidak bisa distrip/ditimpa blok; gagalkan manual. */
+/** Inline form `mcp_servers = { …lakar… }` at the root — cannot be stripped/overwritten as a block; fail to manual. */
 const INLINE_MCP_LAKAR = /^\s*mcp_servers\s*=\s*\{[^}\n]*\blakar\b/m;
 
 /**
- * Buang semua blok `[mcp_servers.lakar(.…)]` (header sampai header tabel berikut / EOF).
- * Konten di luar blok utuh byte-per-byte — baris kosong hanya dirapikan di sambungan blok yang dibuang.
+ * Drop every `[mcp_servers.lakar(.…)]` block (header up to the next table header / EOF).
+ * Content outside the blocks stays byte-for-byte — blank lines are only tidied at the seam of a dropped block.
  */
 function stripCodexLakar(text: string): string {
   const out: string[] = [];
@@ -167,8 +167,8 @@ function stripCodexLakar(text: string): string {
     if (LAKAR_TABLE_HEADER.test(line)) {
       removed = true;
       skip = true;
-      // Baris kosong yang menempel blok ikut dibuang; bila blok di tengah, satu baris kosong
-      // disisipkan kembali saat header tabel berikut ditemui.
+      // Blank lines attached to the block are dropped too; if the block was in the middle, one blank line
+      // is put back when the next table header is found.
       while (out.length && out[out.length - 1] === '') out.pop();
       continue;
     }
@@ -184,15 +184,15 @@ function stripCodexLakar(text: string): string {
   return joined.endsWith('\n') ? joined : `${joined}\n`;
 }
 
-/** Gabung blok `lakar` baru ke config.toml: blok lama diganti (bukan dobel), section lain utuh. */
+/** Merge the new `lakar` block into config.toml: the old block is replaced (not doubled), other sections stay. */
 function mergeCodexToml(text: string | undefined, mcp: McpServerConfig): { ok: true; out: string } {
   const base = text === undefined ? '' : stripCodexLakar(text);
   const out = base ? `${base}\n${codexBlock(mcp)}\n` : `${codexBlock(mcp)}\n`;
   return { ok: true, out };
 }
 
-/** `lakar` ada sebagai entri inline di `[mcp_servers]` (`lakar = {…}`) atau `mcp_servers = {lakar …}` —
- * bentuk ini tidak bisa distrip/ditimpa blok seperti `[mcp_servers.lakar]`, jadi gagalkan ke manual. */
+/** `lakar` exists as an inline entry in `[mcp_servers]` (`lakar = {…}`) or `mcp_servers = {lakar …}` —
+ * this form cannot be stripped/overwritten like a `[mcp_servers.lakar]` block, so fail to manual. */
 function hasInlineCodexLakar(text: string): boolean {
   if (INLINE_MCP_LAKAR.test(text)) return true;
   let inServers = false;
@@ -203,11 +203,11 @@ function hasInlineCodexLakar(text: string): boolean {
   return false;
 }
 
-/** `installed` = ada blok lakar; `matches` = command/args/LAKAR_URL blok pertama sama dengan entri kini. */
+/** `installed` = there is a lakar block; `matches` = command/args/LAKAR_URL of the first block equal the current entry. */
 function scanCodexToml(text: string, mcp: McpServerConfig | null): { installed: boolean; matches: boolean } {
   const lines = text.split('\n');
   const start = lines.findIndex((l) => LAKAR_TABLE_HEADER.test(l));
-  // Bentuk dotted-key/inline dianggap terpasang (ada entri lakar) tapi tidak bisa dibanding/ditulis otomatis.
+  // Dotted-key/inline forms count as installed (there is a lakar entry) but cannot be compared/written automatically.
   if (start === -1) {
     return DOTTED_LAKAR.test(text) || hasInlineCodexLakar(text) ? { installed: true, matches: false } : { installed: false, matches: false };
   }
@@ -226,9 +226,9 @@ function scanCodexToml(text: string, mcp: McpServerConfig | null): { installed: 
   }
 }
 
-// ---- Bantu JSON / JSONC (bentuk lama: parse → merge → tulis ulang JSON rapi) ----
+// ---- JSON / JSONC helpers (old form: parse → merge → rewrite as tidy JSON) ----
 
-/** Parse JSON/JSONC jadi objek; rusak atau bukan objek → null. JSONC menoleransi komentar dan trailing comma. */
+/** Parse JSON/JSONC into an object; broken or not an object → null. JSONC tolerates comments and trailing commas. */
 function parseObject(text: string, jsonc: boolean): Record<string, unknown> | null {
   if (jsonc) return asObject(parseJsonc(text));
   try {
@@ -240,10 +240,10 @@ function parseObject(text: string, jsonc: boolean): Record<string, unknown> | nu
 
 const asObject = (v: unknown): Record<string, unknown> | null => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : null);
 
-/** Bungkus `value` di bawah `path` (`['mcp','servers']` → `{mcp:{servers:value}}`). */
+/** Wrap `value` under `path` (`['mcp','servers']` → `{mcp:{servers:value}}`). */
 const nest = (path: readonly string[], value: unknown): unknown => path.reduceRight<unknown>((v, k) => ({ [k]: v }), value);
 
-/** `obj` di `path` hanya berisi satu key di tiap level dan berakhir di `{lakar}` (file buatan install). */
+/** `obj` along `path` holds just one key at each level and ends in `{lakar}` (a file created by install). */
 function containsOnlyLakar(obj: unknown, path: readonly string[]): boolean {
   let cur = asObject(obj);
   for (const k of [...path, 'lakar']) {
@@ -254,14 +254,14 @@ function containsOnlyLakar(obj: unknown, path: readonly string[]): boolean {
   return false;
 }
 
-/** `installed`/`matches` entri `lakar` di bawah `path` objek hasil parse. */
+/** `installed`/`matches` of the `lakar` entry under `path` of the parsed object. */
 function scanParsed(obj: unknown, path: readonly string[], entry: Record<string, unknown> | null): { installed: boolean; matches: boolean } {
   const lakar = asObject(getPath(obj, [...path, 'lakar']));
   if (!lakar) return { installed: false, matches: false };
   return { installed: true, matches: entry !== null && deepEqual(lakar, entry) };
 }
 
-/** Level path pertama yang sudah ada tapi bukan objek (mis. `mcpServers: []`); null bila semua objek/absen. */
+/** First path level that exists but is not an object (e.g. `mcpServers: []`); null when all are objects/absent. */
 function nonObjectAt(obj: Record<string, unknown>, path: readonly string[]): string | null {
   let cur: unknown = obj;
   for (let k = 0; k < path.length; k++) {
@@ -273,29 +273,29 @@ function nonObjectAt(obj: Record<string, unknown>, path: readonly string[]): str
   return null;
 }
 
-// ---- Codec per format file config ----
+// ---- Codec per config file format ----
 
 type Scan = { installed: boolean; matches: boolean };
 type Merge = { ok: true; out: string } | { ok: false; message: string };
-/** null = tidak ada entri lakar (tidak ditulis); `out:null` = hapus file (file blok milik Lakar). */
+/** null = no lakar entry (nothing written); `out:null` = delete the file (a block file owned by Lakar). */
 type Strip = { ok: true; out: string | null } | { ok: false; message: string } | null;
 
-/** Cara membaca/menulis entri `lakar` di satu jenis file config. Semua murni (teks masuk, teks keluar). */
+/** How to read/write the `lakar` entry in one kind of config file. All pure (text in, text out). */
 type Codec = {
   format: HarnessFormat;
   scan: (text: string, mcp: McpServerConfig | null) => Scan;
-  /** `text` undefined = file belum ada. */
+  /** `text` undefined = the file does not exist yet. */
   merge: (text: string | undefined, mcp: McpServerConfig) => Merge;
   strip: (text: string) => Strip;
-  /** File hanya berisi entri lakar (revert tanpa `.bak` boleh menghapusnya). */
+  /** The file holds only the lakar entry (a revert without `.bak` may delete it). */
   onlyLakar: (text: string) => boolean;
   preview: (mcp: McpServerConfig) => string;
 };
 
-const invalid = (label: string) => `file config bukan ${label} valid`;
-const notObject = (at: string) => `${at} di file config bukan objek; sunting manual`;
+const invalid = (label: string) => `config file is not valid ${label}`;
+const notObject = (at: string) => `${at} in the config file is not an object; edit it by hand`;
 
-/** Codec bentuk lama (claude-code, pi, opencode): parse → set → tulis ulang JSON rapi 2 spasi. */
+/** Old-form codec (claude-code, pi, opencode): parse → set → rewrite as tidy 2-space JSON. */
 function objectCodec(format: 'json' | 'jsonc', path: readonly string[], entry: (mcp: McpServerConfig) => Record<string, unknown>): Codec {
   const jsonc = format === 'jsonc';
   const label = jsonc ? 'JSONC' : 'JSON';
@@ -326,8 +326,8 @@ function objectCodec(format: 'json' | 'jsonc', path: readonly string[], entry: (
 }
 
 /**
- * Codec JSON/JSONC dengan edit teks (harness baru): hanya property `lakar` yang disentuh — komentar, urutan key,
- * dan format file tetap. Trailing comma ditoleransi.
+ * JSON/JSONC codec with text edits (new harnesses): only the `lakar` property is touched — comments, key order,
+ * and file formatting stay. Trailing commas are tolerated.
  */
 function editCodec(format: 'json' | 'jsonc', path: readonly string[], entry: (mcp: McpServerConfig) => Record<string, unknown>): Codec {
   const label = format === 'jsonc' ? 'JSONC' : 'JSON';
@@ -352,10 +352,10 @@ function editCodec(format: 'json' | 'jsonc', path: readonly string[], entry: (mc
   };
 }
 
-/** Pesan gagal untuk entri lakar bentuk dotted-key TOML (tidak bisa digabung/dihapus blok). */
-const MANUAL_TOML = 'entri lakar memakai bentuk yang tidak bisa ditulis otomatis (dotted-key/inline); sunting manual di file config';
+/** Failure message for a lakar entry in TOML dotted-key form (cannot merge/remove it as a block). */
+const MANUAL_TOML = 'the lakar entry uses a form that cannot be written automatically (dotted-key/inline); edit the config file by hand';
 
-/** Codec TOML codex: blok `[mcp_servers.lakar]` (text surgery). */
+/** Codex TOML codec: `[mcp_servers.lakar]` block (text surgery). */
 const tomlCodec: Codec = {
   format: 'toml',
   scan: (text, mcp) => scanCodexToml(text, mcp),
@@ -372,9 +372,9 @@ const tomlCodec: Codec = {
   preview: codexBlock,
 };
 
-const MANUAL_YAML = 'extensions di config.yaml memakai bentuk yang tidak bisa ditulis otomatis; sunting manual di file config';
+const MANUAL_YAML = 'extensions in config.yaml uses a form that cannot be written automatically; edit the config file by hand';
 
-/** Codec YAML Goose: entri `extensions.lakar` (stdio) di config.yaml; key lain utuh per baris. */
+/** Goose YAML codec: the `extensions.lakar` (stdio) entry in config.yaml; other keys stay line for line. */
 const gooseCodec: Codec = {
   format: 'yaml',
   scan: (text, mcp) => {
@@ -398,7 +398,7 @@ const gooseCodec: Codec = {
   preview: (mcp) => ['extensions:', ...gooseEntryLines(mcp, '  ', '  ')].join('\n'),
 };
 
-/** Codec file blok Continue: `~/.continue/mcpServers/lakar.yaml` milik Lakar; config.yaml utama tak disentuh. */
+/** Continue block file codec: `~/.continue/mcpServers/lakar.yaml` belongs to Lakar; the main config.yaml is not touched. */
 const continueCodec: Codec = {
   format: 'yaml',
   scan: (text, mcp) => {
@@ -409,7 +409,7 @@ const continueCodec: Codec = {
   strip: (text) => {
     const { count, lakar } = continueServers(text);
     if (!lakar) return null;
-    if (count > 1) return { ok: false, message: 'file blok lakar.yaml berisi server lain; sunting manual di file config' };
+    if (count > 1) return { ok: false, message: 'the lakar.yaml block file holds other servers; edit the config file by hand' };
     return { ok: true, out: null };
   },
   onlyLakar: (text) => {
@@ -419,50 +419,50 @@ const continueCodec: Codec = {
   preview: (mcp) => continueBlock(mcp).trimEnd(),
 };
 
-// ---- Tabel harness ----
+// ---- Harness table ----
 
-/** Entri `{type:'stdio', command, args, env}` VS Code (`servers` di mcp.json, mode agen Copilot). */
+/** VS Code `{type:'stdio', command, args, env}` entry (`servers` in mcp.json, Copilot agent mode). */
 const vscodeEntry = (mcp: McpServerConfig): Record<string, unknown> => ({ type: 'stdio', ...jsonEntry(mcp) });
-/** Entri `context_servers.lakar` Zed (server kustom, bukan ekstensi). */
+/** Zed `context_servers.lakar` entry (custom server, not an extension). */
 const zedEntry = (mcp: McpServerConfig): Record<string, unknown> => ({ source: 'custom', ...jsonEntry(mcp) });
 
 type HarnessDef = {
   id: string;
   label: string;
   codec: Codec;
-  /** Path file config target untuk `deps` ini. */
+  /** Target config file path for these `deps`. */
   configPath: (d: HarnessDeps) => string;
-  /** Deteksi: file config ada, marker-dir ada, atau env override diset. Binary tidak dicek. */
+  /** Detection: the config file exists, a marker dir exists, or the env override is set. Binaries are not checked. */
   detected: (d: HarnessDeps, configPath: string) => boolean;
-  /** Platform yang punya build resmi; tidak diset = semua. Di luar itu baris tidak dikirim dan POST → 400. */
+  /** Platforms that have an official build; unset = all. Elsewhere the row is not sent and POST → 400. */
   platforms?: readonly NodeJS.Platform[];
 };
 
-/** `%APPDATA%` (Windows) — env bila ada, selain itu `<home>/AppData/Roaming`. */
+/** `%APPDATA%` (Windows) — the env if set, else `<home>/AppData/Roaming`. */
 const appData = (d: HarnessDeps) => d.env.APPDATA || join(d.home(), 'AppData', 'Roaming');
-/** Direktori config XDG non-Windows (`XDG_CONFIG_HOME` atau `~/.config`). */
+/** Non-Windows XDG config directory (`XDG_CONFIG_HOME` or `~/.config`). */
 const xdgConfig = (d: HarnessDeps) => d.env.XDG_CONFIG_HOME || join(d.home(), '.config');
-/** Direktori user VS Code (`Code/User`) per OS — juga induk globalStorage ekstensi (Cline). */
+/** VS Code user directory (`Code/User`) per OS — also the parent of extension globalStorage (Cline). */
 const vscodeUserDir = (d: HarnessDeps) =>
   d.platform === 'win32'
     ? join(appData(d), 'Code', 'User')
     : d.platform === 'darwin'
       ? join(d.home(), 'Library', 'Application Support', 'Code', 'User')
       : join(xdgConfig(d), 'Code', 'User');
-/** Deteksi standar: file config ada atau direktori marker ada. */
+/** Standard detection: the config file exists or the marker directory exists. */
 const fileOrDir =
   (marker: (d: HarnessDeps) => string) =>
   (d: HarnessDeps, file: string): boolean =>
     d.exists(file) || d.isDir(marker(d));
 
 /**
- * Empat harness lama (urutan dan bentuk respons tetap), lalu katalog baru urut label. Viewer mengurutkan ulang
- * (terinstal → terdeteksi → tidak terdeteksi); `other` selalu terakhir. Path per OS mengikuti board I6aHN
- * `design/agent-install-acp.pen` di lakar-meta.
+ * The four old harnesses (fixed order and response shape), then the new catalog sorted by label. The viewer re-sorts
+ * (installed → detected → not detected); `other` is always last. Paths per OS follow board I6aHN
+ * `design/agent-install-acp.pen` in lakar-meta.
  */
 const HARNESS_DEFS: HarnessDef[] = [
   {
-    // Claude Code: `CLAUDE_CONFIG_DIR` menggeser home config; marker `~/.claude` atau file `~/.claude.json`.
+    // Claude Code: `CLAUDE_CONFIG_DIR` moves the config home; marker `~/.claude` or the file `~/.claude.json`.
     id: 'claude-code',
     label: 'Claude Code',
     codec: objectCodec('json', ['mcpServers'], jsonEntry),
@@ -470,7 +470,7 @@ const HARNESS_DEFS: HarnessDef[] = [
     detected: (d, file) => !!d.env.CLAUDE_CONFIG_DIR || d.exists(file) || d.isDir(join(d.home(), '.claude')),
   },
   {
-    // Codex: `CODEX_HOME` menggeser `<dir>/config.toml`; marker `~/.codex`.
+    // Codex: `CODEX_HOME` moves `<dir>/config.toml`; marker `~/.codex`.
     id: 'codex',
     label: 'Codex',
     codec: tomlCodec,
@@ -478,7 +478,7 @@ const HARNESS_DEFS: HarnessDef[] = [
     detected: (d, file) => !!d.env.CODEX_HOME || d.exists(file) || d.isDir(join(d.home(), '.codex')),
   },
   {
-    // Pi coding agent: `PI_CODING_AGENT_DIR` menggeser `<dir>/mcp.json`; marker `~/.pi`.
+    // Pi coding agent: `PI_CODING_AGENT_DIR` moves `<dir>/mcp.json`; marker `~/.pi`.
     id: 'pi',
     label: 'Pi',
     codec: objectCodec('json', ['mcpServers'], jsonEntry),
@@ -486,8 +486,8 @@ const HARNESS_DEFS: HarnessDef[] = [
     detected: (d, file) => !!d.env.PI_CODING_AGENT_DIR || d.exists(file) || d.isDir(join(d.home(), '.pi')),
   },
   {
-    // OpenCode: `~/.config/opencode/` (Windows sama; non-Windows hormati `XDG_CONFIG_HOME`);
-    // `opencode.json` didahulukan dari `opencode.jsonc`. JSONC ditulis balik sebagai JSON rapi.
+    // OpenCode: `~/.config/opencode/` (same on Windows; non-Windows respects `XDG_CONFIG_HOME`);
+    // `opencode.json` wins over `opencode.jsonc`. JSONC is written back as tidy JSON.
     id: 'opencode',
     label: 'OpenCode',
     codec: objectCodec('jsonc', ['mcp', 'servers'], opencodeEntry),
@@ -501,7 +501,7 @@ const HARNESS_DEFS: HarnessDef[] = [
     detected: (d, file) => d.exists(file) || d.isDir(dirname(file)),
   },
   {
-    // Amp: `~/.config/amp/settings.json` di semua OS; key datar `"amp.mcpServers"` (gaya settings VS Code).
+    // Amp: `~/.config/amp/settings.json` on all OSes; flat key `"amp.mcpServers"` (VS Code settings style).
     id: 'amp',
     label: 'Amp',
     codec: editCodec('jsonc', ['amp.mcpServers'], jsonEntry),
@@ -509,7 +509,7 @@ const HARNESS_DEFS: HarnessDef[] = [
     detected: fileOrDir((d) => join(d.home(), '.config', 'amp')),
   },
   {
-    // Claude Desktop: tidak ada build Linux resmi → baris disembunyikan di Linux.
+    // Claude Desktop: no official Linux build → the row is hidden on Linux.
     id: 'claude-desktop',
     label: 'Claude Desktop',
     codec: editCodec('json', ['mcpServers'], jsonEntry),
@@ -518,7 +518,7 @@ const HARNESS_DEFS: HarnessDef[] = [
     platforms: ['darwin', 'win32'],
   },
   {
-    // Cline (ekstensi VS Code): file setting MCP di globalStorage ekstensi; marker = direktori ekstensi.
+    // Cline (VS Code extension): MCP settings file in the extension's globalStorage; marker = the extension directory.
     id: 'cline',
     label: 'Cline',
     codec: editCodec('json', ['mcpServers'], jsonEntry),
@@ -526,7 +526,7 @@ const HARNESS_DEFS: HarnessDef[] = [
     detected: fileOrDir((d) => join(vscodeUserDir(d), 'globalStorage', 'saoudrizwan.claude-dev')),
   },
   {
-    // Continue: file blok sendiri di `<CONTINUE_GLOBAL_DIR|~/.continue>/mcpServers/lakar.yaml`.
+    // Continue: its own block file in `<CONTINUE_GLOBAL_DIR|~/.continue>/mcpServers/lakar.yaml`.
     id: 'continue',
     label: 'Continue',
     codec: continueCodec,
@@ -541,7 +541,7 @@ const HARNESS_DEFS: HarnessDef[] = [
     detected: fileOrDir((d) => join(d.home(), '.cursor')),
   },
   {
-    // Gemini CLI: settings.json boleh berkomentar (dibaca sebagai JSONC oleh CLI-nya).
+    // Gemini CLI: settings.json may contain comments (its CLI reads it as JSONC).
     id: 'gemini-cli',
     label: 'Gemini CLI',
     codec: editCodec('jsonc', ['mcpServers'], jsonEntry),
@@ -549,7 +549,7 @@ const HARNESS_DEFS: HarnessDef[] = [
     detected: fileOrDir((d) => join(d.home(), '.gemini')),
   },
   {
-    // Goose: config.yaml (Windows `%APPDATA%\Block\goose\config`, selain itu XDG `goose/`).
+    // Goose: config.yaml (Windows `%APPDATA%\Block\goose\config`, else XDG `goose/`).
     id: 'goose',
     label: 'Goose',
     codec: gooseCodec,
@@ -571,7 +571,7 @@ const HARNESS_DEFS: HarnessDef[] = [
     detected: fileOrDir((d) => join(d.home(), '.kiro')),
   },
   {
-    // VS Code (mode agen Copilot): `<user dir>/mcp.json`, key `servers`, JSONC.
+    // VS Code (Copilot agent mode): `<user dir>/mcp.json`, key `servers`, JSONC.
     id: 'vscode',
     label: 'VS Code',
     codec: editCodec('jsonc', ['servers'], vscodeEntry),
@@ -596,24 +596,24 @@ const HARNESS_DEFS: HarnessDef[] = [
   },
 ];
 
-/** Id harness yang didukung (urutan respons GET), tanpa `other`. Diekspor untuk tes kontrak viewer. */
+/** Supported harness ids (GET response order), without `other`. Exported for the viewer contract test. */
 export const HARNESS_IDS: readonly string[] = HARNESS_DEFS.map((h) => h.id);
 
-/** Definisi `other` (virtual): tanpa file config; pengguna menyalin snippet sendiri. */
+/** Definition of `other` (virtual): no config file; the user copies the snippet themselves. */
 const OTHER = { id: 'other', label: 'Other MCP client' } as const;
 
 const available = (h: HarnessDef, d: HarnessDeps) => !h.platforms || h.platforms.includes(d.platform);
 
 const unknownHarness = (id: string, d: HarnessDeps) =>
-  new LakarError('SCHEMA_INVALID', `harness tidak dikenal: ${JSON.stringify(id)}`, {
-    hint: `id yang dikenal: ${[...HARNESS_DEFS.filter((h) => available(h, d)).map((h) => h.id), OTHER.id].join(', ')}`,
+  new LakarError('SCHEMA_INVALID', `unknown harness: ${JSON.stringify(id)}`, {
+    hint: `known ids: ${[...HARNESS_DEFS.filter((h) => available(h, d)).map((h) => h.id), OTHER.id].join(', ')}`,
   });
 
 export function registerHarnessRoutes(app: FastifyInstance, { host, port, mcpEntry, mcpNode, nodePath = process.execPath, deps, log = (m) => console.warn(m) }: HarnessRoutesOptions): void {
   const d: HarnessDeps = { ...defaultDeps(), ...deps };
-  // reveal default memakai platform hasil merge supaya injeksi `platform` saja tetap konsisten.
+  // The default reveal uses the merged platform so injecting `platform` alone stays consistent.
   if (!deps?.reveal) d.reveal = (file) => osReveal(file, d.platform);
-  /** Entri MCP kini (sama dengan `GET /viewer/connections`), null bila entry tidak ditemukan. */
+  /** Current MCP entry (same as `GET /viewer/connections`), null when the entry is not found. */
   const mcpConfig = (): McpServerConfig | null => {
     const addr = app.server.address();
     const url = `http://${host}:${addr && typeof addr === 'object' ? addr.port : port}`;
@@ -668,7 +668,7 @@ export function registerHarnessRoutes(app: FastifyInstance, { host, port, mcpEnt
     configExists: false,
   };
 
-  /** Rescan: state semua harness (yang didukung platform ini) + pratinjau entri per format. */
+  /** Rescan: state of every harness (supported on this platform) + entry preview per format. */
   app.get('/viewer/connections/harnesses', async (_req, reply) => {
     const mcp = mcpConfig();
     const defs = HARNESS_DEFS.filter((h) => available(h, d));
@@ -677,12 +677,12 @@ export function registerHarnessRoutes(app: FastifyInstance, { host, port, mcpEnt
   });
 
   /**
-   * Balas 400 `{ok:false,error}` ala handler global server.ts — dikirim di sini supaya modul ini mandiri
-   * (terdaftar langsung tanpa error handler Fastify). Input tak dikenal tetap 400, kegagalan bisnis tetap 200.
+  * Answer 400 `{ok:false,error}` like the server.ts global handler — sent here so this module stands alone
+  * (registered directly, without a Fastify error handler). Unknown input stays 400, business failures stay 200.
    */
   const bad = (reply: FastifyReply, err: LakarError) => reply.code(400).send({ ok: false, error: err.toBody() });
 
-  /** `harnessDef` atau balas 400 bila id tak dikenal (undefined = respons sudah dikirim). */
+  /** `harnessDef`, or answer 400 for an unknown id (undefined = response already sent). */
   const defOr400 = (id: string, reply: FastifyReply): HarnessDef | 'other' | undefined => {
     const h = harnessDef(id);
     if (h === undefined) {
@@ -692,20 +692,20 @@ export function registerHarnessRoutes(app: FastifyInstance, { host, port, mcpEnt
     return h;
   };
 
-  /** Def nyata (bukan `other`) atau balas 400 (undefined = respons sudah dikirim). */
+  /** A real def (not `other`), or answer 400 (undefined = response already sent). */
   const realOr400 = (id: string, reply: FastifyReply): HarnessDef | undefined => {
     const h = defOr400(id, reply);
     if (h === undefined) return undefined;
     if (h === 'other') {
-      bad(reply, new LakarError('SCHEMA_INVALID', `harness ${OTHER.id} tidak punya file config`, { hint: 'pakai Set up manually di halaman Connections' }));
+      bad(reply, new LakarError('SCHEMA_INVALID', `harness ${OTHER.id} has no config file`, { hint: 'use Set up manually on the Connections page' }));
       return undefined;
     }
     return h;
   };
 
   /**
-   * Baca file config: byte mentah (untuk `.bak` byte-identik), teks UTF-8, dan mode aslinya
-   * (dipertahankan saat tulis — config bisa berisi OAuth/key; file baru dibuat 0600).
+   * Read the config file: raw bytes (for a byte-identical `.bak`), UTF-8 text, and its original mode
+   * (kept on write — a config can hold OAuth/keys; new files are created 0600).
    */
   type ConfigFile = { raw: Uint8Array; text: string; mode: number };
   const readConfigFile = async (file: string): Promise<ConfigFile | 'absent' | 'unreadable' | 'not-utf8'> => {
@@ -726,28 +726,28 @@ export function registerHarnessRoutes(app: FastifyInstance, { host, port, mcpEnt
       const m = (await stat(file)).mode & 0o777;
       if (m) mode = m;
     } catch {
-      // mode tidak terbaca: pakai default 0600
+      // mode unreadable: use the default 0600
     }
     return { raw, text, mode };
   };
 
   /**
-   * Pasang entri `lakar` ke file config `h`: deteksi → entry MCP → baca+merge → backup `.bak` → tulis atomik.
-   * Kegagalan bisnis kembali `state:'failed'` (200, bukan throw) supaya baris Failed terisi pesannya.
+   * Install the `lakar` entry into config file `h`: detect → MCP entry → read+merge → `.bak` backup → atomic write.
+   * Business failures return `state:'failed'` (200, not a throw) so the Failed row gets its message.
    */
   const install = async (h: HarnessDef): Promise<HarnessResult> => {
     const file = h.configPath(d);
-    if (!h.detected(d, file)) return { id: h.id, state: 'failed', message: 'harness tidak terdeteksi di komputer ini' };
+    if (!h.detected(d, file)) return { id: h.id, state: 'failed', message: 'harness not detected on this computer' };
     const mcp = mcpConfig();
-    if (!mcp) return { id: h.id, state: 'failed', message: 'entry MCP tidak ditemukan (jalankan build atau set LAKAR_MCP_ENTRY)' };
+    if (!mcp) return { id: h.id, state: 'failed', message: 'MCP entry not found (run the build or set LAKAR_MCP_ENTRY)' };
     const read = await readConfigFile(file);
-    if (read === 'unreadable') return { id: h.id, state: 'failed', message: 'file config tidak bisa dibaca' };
-    if (read === 'not-utf8') return { id: h.id, state: 'failed', message: 'file config bukan teks UTF-8' };
+    if (read === 'unreadable') return { id: h.id, state: 'failed', message: 'the config file cannot be read' };
+    if (read === 'not-utf8') return { id: h.id, state: 'failed', message: 'the config file is not UTF-8 text' };
     const merged = h.codec.merge(read === 'absent' ? undefined : read.text, mcp);
     if (!merged.ok) return { id: h.id, state: 'failed', message: merged.message };
     const mode = read === 'absent' ? 0o600 : read.mode;
     try {
-      // Direktori config mungkin belum ada (marker/env-override menandai terdeteksi, file belum ditulis).
+      // The config directory may not exist yet (marker/env override says detected, file not written yet).
       await mkdir(dirname(file), { recursive: true });
       let backup: string | undefined;
       if (read !== 'absent') {
@@ -757,30 +757,30 @@ export function registerHarnessRoutes(app: FastifyInstance, { host, port, mcpEnt
       await writeFileAtomic(file, merged.out, mode);
       return { id: h.id, state: 'installed', ...(backup ? { backup } : {}) };
     } catch (e) {
-      return { id: h.id, state: 'failed', message: `gagal menulis file config: ${errorMessage(e)}` };
+      return { id: h.id, state: 'failed', message: `failed to write the config file: ${errorMessage(e)}` };
     }
   };
 
-  /** Hapus entri `lakar` (backup `.bak` dulu). File tidak ada / tanpa entri → `not-installed` tanpa tulis. */
+  /** Remove the `lakar` entry (`.bak` backup first). No file / no entry → `not-installed` without writing. */
   const uninstall = async (h: HarnessDef): Promise<HarnessResult> => {
     const file = h.configPath(d);
-    if (!h.detected(d, file)) return { id: h.id, state: 'failed', message: 'harness tidak terdeteksi di komputer ini' };
+    if (!h.detected(d, file)) return { id: h.id, state: 'failed', message: 'harness not detected on this computer' };
     const read = await readConfigFile(file);
     if (read === 'absent') return { id: h.id, state: 'not-installed' };
-    if (read === 'unreadable') return { id: h.id, state: 'failed', message: 'file config tidak bisa dibaca' };
-    if (read === 'not-utf8') return { id: h.id, state: 'failed', message: 'file config bukan teks UTF-8' };
+    if (read === 'unreadable') return { id: h.id, state: 'failed', message: 'the config file cannot be read' };
+    if (read === 'not-utf8') return { id: h.id, state: 'failed', message: 'the config file is not UTF-8 text' };
     const stripped = h.codec.strip(read.text);
     if (stripped === null) return { id: h.id, state: 'not-installed' };
     if (!stripped.ok) return { id: h.id, state: 'failed', message: stripped.message };
     try {
       const backup = `${file}.bak`;
       await writeFileAtomic(backup, read.raw, read.mode);
-      // `out:null` = file blok milik Lakar (Continue): dihapus utuh; Undo memulihkan dari `.bak`.
+      // `out:null` = a block file owned by Lakar (Continue): deleted whole; Undo restores it from `.bak`.
       if (stripped.out === null) await rm(file);
       else await writeFileAtomic(file, stripped.out, read.mode);
       return { id: h.id, state: 'not-installed', backup };
     } catch (e) {
-      return { id: h.id, state: 'failed', message: `gagal menulis file config: ${errorMessage(e)}` };
+      return { id: h.id, state: 'failed', message: `failed to write the config file: ${errorMessage(e)}` };
     }
   };
 
@@ -801,8 +801,8 @@ export function registerHarnessRoutes(app: FastifyInstance, { host, port, mcpEnt
   });
 
   /**
-   * Pulihkan `<file>.bak` ke path aslinya (atomik, mode ikut `.bak`). Tanpa `.bak` — install membuat file baru
-   * lewat marker/env-override — file dihapus bila isinya memang hanya entri lakar; selain itu `restored:false`.
+   * Restore `<file>.bak` to its original path (atomic, mode follows `.bak`). Without `.bak` — install created the file
+   * from a marker/env override — the file is deleted if it only holds the lakar entry; otherwise `restored:false`.
    */
   app.post<{ Params: { id: string } }>('/viewer/connections/harnesses/:id/revert', async (req, reply) => {
     const h = defOr400(req.params.id, reply);
@@ -818,33 +818,33 @@ export function registerHarnessRoutes(app: FastifyInstance, { host, port, mcpEnt
         const m = (await stat(bak)).mode & 0o777;
         if (m) mode = m;
       } catch {
-        // mode .bak tidak terbaca: pakai default 0600
+        // .bak mode unreadable: use the default 0600
       }
       await writeFileAtomic(file, backup, mode);
       restored = true;
-      // .bak sudah tercopy ke path asli: hapus supaya revert berikutnya tidak menerapkan backup basi
-      // (dan supaya salinan config lama — bisa memuat kredensial — tidak tertinggal permanen).
+      // .bak has been copied back: delete it so a later revert does not apply a stale backup
+      // (and so a copy of the old config — which may hold credentials — does not stay around forever).
       await rm(bak, { force: true });
     } catch (e) {
       if (isEnoent(e)) {
-        // .bak tidak ada: pulihkan state "file belum ada" hanya bila file memang buatan install (hanya lakar).
+        // no .bak: restore the "file did not exist" state only if install really created the file (only lakar).
         const read = await readConfigFile(file);
         if (typeof read === 'object' && h.codec.onlyLakar(read.text)) {
           try {
             await rm(file);
             restored = true;
           } catch {
-            // gagal menghapus: restored tetap false
+            // delete failed: restored stays false
           }
         }
       }
-      // kegagalan lain (restore gagal, dsb.): tidak ada yang berubah
+      // other failures (restore failed, etc.): nothing changes
     }
     log(`lakard: revert ${h.id} → ${restored ? 'restored' : 'nothing'}`);
     return reply.code(200).send({ ok: true, data: { id: h.id, restored } satisfies HarnessRevertResult });
   });
 
-  /** Buka file config di file manager OS. File tidak ada → `opened:false`. */
+  /** Open the config file in the OS file manager. No file → `opened:false`. */
   app.post<{ Params: { id: string } }>('/viewer/connections/harnesses/:id/reveal', async (req, reply) => {
     const h = defOr400(req.params.id, reply);
     if (h === undefined) return reply;

@@ -1,5 +1,5 @@
-// Komentar canvas (story 9.3): POST /comments, /comments/create, /comments/reply, /comments/resolve.
-// Thread di root dokumen (skema v10): pin layer {nodeId} atau titik bebas {x,y,pageId?}; penulis = harness sesi.
+// Canvas comments (story 9.3): POST /comments, /comments/create, /comments/reply, /comments/resolve.
+// Threads at the document root (schema v10): layer pin {nodeId} or free point {x,y,pageId?}; author = the session's harness.
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -65,10 +65,10 @@ async function setup() {
 }
 
 describe('POST /comments (list)', () => {
-  it('dokumen tanpa komentar → {total:0, open:0, threads:[]}; tanpa sesi 401; tanpa dokumen NO_ACTIVE_DOC', async () => {
+  it('document without comments → {total:0, open:0, threads:[]}; no session 401; no document NO_ACTIVE_DOC', async () => {
     const t = await setup();
     try {
-      const slug = await t.create('Kosong');
+      const slug = await t.create('Empty');
       const s = await t.session();
       const none = await t.post('/comments', {}, s);
       expect(none.statusCode).toBe(409);
@@ -88,7 +88,7 @@ describe('POST /comments (list)', () => {
 });
 
 describe('POST /comments/create', () => {
-  it('pin di layer {nodeId} → pageId halaman node, x,y = posisi node; rev+1, riwayat atas nama sesi, penulis agent', async () => {
+  it('layer pin {nodeId} → pageId of the node, x,y = node position; rev+1, history under the session, author agent', async () => {
     const t = await setup();
     try {
       const slug = await t.create('Pin Layer');
@@ -96,7 +96,7 @@ describe('POST /comments/create', () => {
       await t.open(s, slug);
       const nodeId = await t.boardId(slug);
       const revBefore = (await t.doc(slug)).rev;
-      const r = await t.post('/comments/create', { text: 'perbesar padding di sini', nodeId }, s);
+      const r = await t.post('/comments/create', { text: 'increase the padding here', nodeId }, s);
       expect(r.statusCode, r.body).toBe(200);
       const th = r.json().data.thread;
       const board = (await t.doc(slug)).pages[0]!.children[0]!;
@@ -114,41 +114,41 @@ describe('POST /comments/create', () => {
       expect(last.sessionId).toBe(s);
       expect(last.opsSummary).toBe('comments');
       expect(last.description).toBe(`Added comment ${th.id}`);
-      // Event Activity memetakan route ke nama tool MCP.
+      // The Activity event maps the route to the MCP tool name.
       expect(t.events.some((e) => e.type === 'call' && (e as { call?: { tool?: string } }).call?.tool === 'add_comment')).toBe(true);
     } finally {
       await t.app.close();
     }
   });
 
-  it('titik bebas {x,y} → halaman aktif sesi; {x,y,pageId} → halaman itu; tanpa nodeId tanpa x/y → SCHEMA_INVALID', async () => {
+  it('free point {x,y} → the session\'s active page; {x,y,pageId} → that page; no nodeId and no x/y → SCHEMA_INVALID', async () => {
     const t = await setup();
     try {
-      const slug = await t.create('Titik Bebas');
+      const slug = await t.create('Free Point');
       await t.post(`/viewer/docs/${slug}/pages`, { name: 'Kedua' });
       const s = await t.session();
       await t.open(s, slug);
       const pages = (await t.doc(slug)).pages;
-      // Halaman aktif sesi = halaman pertama.
-      const a = await t.post('/comments/create', { text: 'cek area ini', x: 40, y: 60 }, s);
+      // The session's active page = the first page.
+      const a = await t.post('/comments/create', { text: 'check this area', x: 40, y: 60 }, s);
       expect(a.statusCode, a.body).toBe(200);
       expect(a.json().data.thread.pageId).toBe(pages[0]!.id);
-      // pageId eksplisit → halaman kedua.
-      const b = await t.post('/comments/create', { text: 'dan ini', x: 1, y: 2, pageId: pages[1]!.id }, s);
+      // Explicit pageId → the second page.
+      const b = await t.post('/comments/create', { text: 'and this', x: 1, y: 2, pageId: pages[1]!.id }, s);
       expect(b.statusCode, b.body).toBe(200);
       expect(b.json().data.thread.pageId).toBe(pages[1]!.id);
       expect(b.json().data.thread.nodeId).toBeUndefined();
-      // Tanpa nodeId wajib x dan y.
-      const bad = await t.post('/comments/create', { text: 'tanpa posisi', x: 5 }, s);
+      // Without nodeId, x and y are required.
+      const bad = await t.post('/comments/create', { text: 'no position', x: 5 }, s);
       expect(bad.statusCode).toBe(400);
       expect(bad.json().error.code).toBe('SCHEMA_INVALID');
-      // pageId asing → NOT_FOUND.
+      // Unknown pageId → NOT_FOUND.
       const nf = await t.post('/comments/create', { text: 'x', x: 1, y: 2, pageId: 'ZZzzzz99' }, s);
       expect(nf.statusCode).toBe(404);
-      // nodeId asing → NOT_FOUND.
+      // Unknown nodeId → NOT_FOUND.
       const nn = await t.post('/comments/create', { text: 'x', nodeId: 'ZZzzzz99' }, s);
       expect(nn.statusCode).toBe(404);
-      // text kosong → SCHEMA_INVALID.
+      // Empty text → SCHEMA_INVALID.
       const empty = await t.post('/comments/create', { text: '   ', nodeId: await t.boardId(slug) }, s);
       expect(empty.statusCode).toBe(400);
       expect(empty.json().error.code).toBe('SCHEMA_INVALID');
@@ -158,8 +158,8 @@ describe('POST /comments/create', () => {
   });
 });
 
-describe('POST /comments/reply dan /comments/resolve', () => {
-  it('reply menambah pesan (penulis agent); resolve → resolvedAt; idempoten tanpa rev; reopen menghapus resolvedAt', async () => {
+describe('POST /comments/reply and /comments/resolve', () => {
+  it('reply adds a message (author agent); resolve → resolvedAt; idempotent without a rev; reopen removes resolvedAt', async () => {
     const t = await setup();
     try {
       const slug = await t.create('Alur');
@@ -168,7 +168,7 @@ describe('POST /comments/reply dan /comments/resolve', () => {
       const made = await t.post('/comments/create', { text: 'pertanyaan', x: 0, y: 0 }, s);
       const threadId = made.json().data.thread.id as string;
 
-      const rep = await t.post('/comments/reply', { threadId, text: 'jawaban saya' }, s);
+      const rep = await t.post('/comments/reply', { threadId, text: 'my answer' }, s);
       expect(rep.statusCode, rep.body).toBe(200);
       const thread = rep.json().data.thread;
       expect(thread.messages).toHaveLength(2);
@@ -180,7 +180,7 @@ describe('POST /comments/reply dan /comments/resolve', () => {
       expect(res.json().data.status).toBe('resolved');
       expect(res.json().data.resolvedAt).toBeTruthy();
       expect((await t.doc(slug)).rev).toBe(revAfterReply + 1);
-      // Idempoten: resolved → resolved tanpa rev baru.
+      // Idempotent: resolved → resolved with no new rev.
       const again = await t.post('/comments/resolve', { threadId }, s);
       expect(again.statusCode).toBe(200);
       expect((await t.doc(slug)).rev).toBe(revAfterReply + 1);
@@ -189,7 +189,7 @@ describe('POST /comments/reply dan /comments/resolve', () => {
       expect(open.json().data.status).toBe('open');
       expect(open.json().data.resolvedAt).toBeUndefined();
       expect((await t.doc(slug)).comments![0]!.resolvedAt).toBeUndefined();
-      // threadId asing → NOT_FOUND.
+      // Unknown threadId → NOT_FOUND.
       expect((await t.post('/comments/reply', { threadId: 'ZZzzzz99', text: 'x' }, s)).statusCode).toBe(404);
       expect((await t.post('/comments/resolve', { threadId: 'ZZzzzz99' }, s)).statusCode).toBe(404);
     } finally {
@@ -199,7 +199,7 @@ describe('POST /comments/reply dan /comments/resolve', () => {
 });
 
 describe('POST /comments — filter', () => {
-  it('status/pageId/kind menyaring daftar; total+open selalu dokumen penuh', async () => {
+  it('status/pageId/kind filter the list; total+open always cover the whole document', async () => {
     const t = await setup();
     try {
       const slug = await t.create('Filter');
@@ -207,8 +207,8 @@ describe('POST /comments — filter', () => {
       const s = await t.session();
       await t.open(s, slug);
       const pages = (await t.doc(slug)).pages;
-      await t.post('/comments/create', { text: 'satu', x: 0, y: 0 }, s);
-      const two = await t.post('/comments/create', { text: 'dua', x: 0, y: 0, pageId: pages[1]!.id }, s);
+      await t.post('/comments/create', { text: 'one', x: 0, y: 0 }, s);
+      const two = await t.post('/comments/create', { text: 'two', x: 0, y: 0, pageId: pages[1]!.id }, s);
       await t.post('/comments/resolve', { threadId: two.json().data.thread.id }, s);
 
       const all = await t.post('/comments', {}, s);
@@ -227,7 +227,7 @@ describe('POST /comments — filter', () => {
       expect(agents.json().data.threads).toHaveLength(2);
       const users = await t.post('/comments', { kind: 'user' }, s);
       expect(users.json().data.threads).toHaveLength(0);
-      // Filter status asing → SCHEMA_INVALID.
+      // Unknown status filter → SCHEMA_INVALID.
       expect((await t.post('/comments', { status: 'closed' }, s)).statusCode).toBe(400);
     } finally {
       await t.app.close();
@@ -235,34 +235,34 @@ describe('POST /comments — filter', () => {
   });
 });
 
-// ---- Route komentar aplikasi (story 9.4): dokumen dari slug di URL tanpa sesi; penulis {user,'You'},
-//      riwayat atas nama lakar-viewer; event `change` edit dipancarkan manual dengan origin jendela. ----
+// ---- App comment routes (story 9.4): the document comes from the URL slug, no session; author {user,'You'},
+//      history under lakar-viewer; the `change` edit event is emitted by hand with the window's origin. ----
 describe('POST /viewer/docs/:slug/comments (list)', () => {
-  it('tanpa sesi; pageName/nodeName aditif per thread; slug asing 404; slug di luar pola 400', async () => {
+  it('no session; additive pageName/nodeName per thread; unknown slug 404; slug outside the pattern 400', async () => {
     const t = await setup();
     try {
       const slug = await t.create('List Viewer');
-      // Dokumen tanpa komentar → daftar kosong (tetap 200; dokumen dibaca dari disk).
+      // Document without comments → empty list (still 200; the document is read from disk).
       const empty = await t.post(`/viewer/docs/${slug}/comments`, {});
       expect(empty.statusCode, empty.body).toBe(200);
       expect(empty.json().data).toMatchObject({ slug, total: 0, open: 0, threads: [] });
-      // Thread pin layer dari agen → nama node/halaman ikut di respons list viewer.
+      // Layer pin thread from an agent → node/page names come along in the viewer list response.
       const s = await t.session('claude-code');
       await t.open(s, slug);
       const nodeId = await t.boardId(slug);
-      await t.post('/comments/create', { text: 'agen menandai', nodeId }, s);
+      await t.post('/comments/create', { text: 'agent marks', nodeId }, s);
       const list = await t.post(`/viewer/docs/${slug}/comments`, {});
       expect(list.statusCode, list.body).toBe(200);
       const th = list.json().data.threads[0];
       expect(th.nodeId).toBe(nodeId);
       expect(th.nodeName).toBe((await t.doc(slug)).pages[0]!.children[0]!.name);
       expect(th.pageName).toBe((await t.doc(slug)).pages[0]!.name);
-      // Filter bekerja sama dengan route agen.
+      // Filters work the same as on the agent route.
       expect((await t.post(`/viewer/docs/${slug}/comments`, { status: 'resolved' })).json().data.threads).toHaveLength(0);
-      // Slug asing → 404; slug di luar pola → 400.
-      expect((await t.post('/viewer/docs/tidak-ada/comments', {})).statusCode).toBe(404);
+      // Unknown slug → 404; slug outside the pattern → 400.
+      expect((await t.post('/viewer/docs/does-not-exist/comments', {})).statusCode).toBe(404);
       expect((await t.post('/viewer/docs/INVALID%20SLUG/comments', {})).statusCode).toBe(400);
-      // Origin lintas situs → 403 (guard global route tulis /viewer/*).
+      // Cross-site Origin → 403 (global guard on /viewer/* write routes).
       const foreign = await t.post(`/viewer/docs/${slug}/comments`, {}, undefined, { origin: 'https://evil.example' });
       expect(foreign.statusCode).toBe(403);
     } finally {
@@ -272,31 +272,31 @@ describe('POST /viewer/docs/:slug/comments (list)', () => {
 });
 
 describe('POST /viewer/docs/:slug/comments/{create,reply,resolve}', () => {
-  it('penulis {user,You}; riwayat lakar-viewer; change ber-origin; resolve idempoten tanpa rev/event baru', async () => {
+  it('author {user,You}; lakar-viewer history; change with origin; resolve is idempotent, no new rev/event', async () => {
     const t = await setup();
     try {
-      const slug = await t.create('Tulis Viewer');
+      const slug = await t.create('Viewer Write');
       const headers = { 'x-lakar-origin': 'win-test' };
-      const made = await t.post(`/viewer/docs/${slug}/comments/create`, { text: 'geser tombol ini', x: 10, y: 20 }, undefined, headers);
+      const made = await t.post(`/viewer/docs/${slug}/comments/create`, { text: 'move this button', x: 10, y: 20 }, undefined, headers);
       expect(made.statusCode, made.body).toBe(200);
       const th = made.json().data.thread;
       expect(th.messages[0].author).toEqual({ kind: 'user', name: 'You' });
-      // Titik bebas tanpa pageId → halaman pertama.
+      // Free point without pageId → the first page.
       expect(th.pageId).toBe((await t.doc(slug)).pages[0]!.id);
       expect(th.x).toBe(10);
       expect(th.y).toBe(20);
-      // Riwayat atas nama viewer (seperti kelola file), opsSummary comments.
+      // History under the viewer (like file management), opsSummary comments.
       const last = (await t.history(slug)).at(-1)!;
       expect(last.sessionId).toBe('lakar-viewer');
       expect(last.client).toBe('lakar-viewer');
       expect(last.opsSummary).toBe('comments');
-      // Event change edit ber-origin: jendela pembuat mengabaikannya, jendela lain memuat ulang.
-      // (Hanya terlihat lewat subscribeAll — event change tidak masuk ring aktivitas.)
+      // The change edit event carries the origin: the originating window ignores it, other windows reload.
+      // (Only visible through subscribeAll — change events do not enter the activity ring.)
       const change = t.changes.at(-1);
       expect(change?.kind).toBe('edit');
       expect(change?.origin).toBe('win-test');
       expect(change?.rev).toBe(made.json().data.rev);
-      // Pin di layer tanpa x/y → koordinat default = posisi tersimpan node; pageId = halaman node.
+      // Layer pin without x/y → default coordinates = the node's stored position; pageId = the node's page.
       const board = await t.boardId(slug);
       const pinned = await t.post(`/viewer/docs/${slug}/comments/create`, { text: 'pin layer', nodeId: board });
       expect(pinned.statusCode, pinned.body).toBe(200);
@@ -305,8 +305,8 @@ describe('POST /viewer/docs/:slug/comments/{create,reply,resolve}', () => {
       expect(pth.nodeId).toBe(board);
       expect(pth.x).toBe(bnode.x);
       expect(pth.y).toBe(bnode.y);
-      // Reply dan resolve (yang mengubah status) sama-sama memancarkan change edit — jendela lain memuat ulang.
-      const rep = await t.post(`/viewer/docs/${slug}/comments/reply`, { threadId: th.id, text: 'balasan pengguna' });
+      // Reply and resolve (which changes status) both emit a change edit — other windows reload.
+      const rep = await t.post(`/viewer/docs/${slug}/comments/reply`, { threadId: th.id, text: 'user reply' });
       expect(rep.statusCode, rep.body).toBe(200);
       expect(rep.json().data.thread.messages.at(-1).author).toEqual({ kind: 'user', name: 'You' });
       expect(t.changes.at(-1)).toMatchObject({ kind: 'edit', rev: rep.json().data.rev });
@@ -314,7 +314,7 @@ describe('POST /viewer/docs/:slug/comments/{create,reply,resolve}', () => {
       expect(res.json().data.status).toBe('resolved');
       expect(res.json().data.resolvedAt).toBeTruthy();
       expect(t.changes.at(-1)).toMatchObject({ kind: 'edit', rev: res.json().data.rev });
-      // Reopen (resolved:false) membuka kembali + memancarkan change; status kembali 'open' tanpa resolvedAt.
+      // Reopen (resolved:false) reopens it and emits change; status is back to 'open' without resolvedAt.
       const reopen = await t.post(`/viewer/docs/${slug}/comments/resolve`, { threadId: th.id, resolved: false });
       expect(reopen.json().data.status).toBe('open');
       expect(reopen.json().data.resolvedAt).toBeUndefined();
@@ -322,24 +322,24 @@ describe('POST /viewer/docs/:slug/comments/{create,reply,resolve}', () => {
       await t.post(`/viewer/docs/${slug}/comments/resolve`, { threadId: th.id });
       const revAfter = (await t.doc(slug)).rev;
       const changesBefore = t.changes.length;
-      // Idempoten: resolved → resolved lagi = rev tetap, tanpa event change baru.
+      // Idempotent: resolved → resolved again = same rev, no new change event.
       const again = await t.post(`/viewer/docs/${slug}/comments/resolve`, { threadId: th.id });
       expect(again.statusCode).toBe(200);
       expect((await t.doc(slug)).rev).toBe(revAfter);
       expect(t.changes).toHaveLength(changesBefore);
-      // Hapus thread permanen (route viewer): thread hilang dari dokumen; change ber-origin terpancar.
+      // Permanent thread delete (viewer route): the thread leaves the document; change with origin is emitted.
       const del = await t.post(`/viewer/docs/${slug}/comments/delete`, { threadId: th.id }, undefined, headers);
       expect(del.statusCode, del.body).toBe(200);
       expect((await t.doc(slug)).comments!.find((c) => c.id === th.id)).toBeUndefined();
       expect(t.changes.at(-1)).toMatchObject({ kind: 'edit', origin: 'win-test', rev: del.json().data.rev });
-      // Thread kedua (pin layer) masih ada; hapus lagi → 404.
+      // The second thread (layer pin) is still there; deleting again → 404.
       expect((await t.doc(slug)).comments).toHaveLength(1);
       expect((await t.post(`/viewer/docs/${slug}/comments/delete`, { threadId: th.id })).statusCode).toBe(404);
-      // Validasi sama dengan route agen: body jelek 400, thread asing 404, slug asing 404.
+      // Same validation as the agent route: bad body 400, unknown thread 404, unknown slug 404.
       expect((await t.post(`/viewer/docs/${slug}/comments/create`, { text: '   ', x: 1, y: 2 })).statusCode).toBe(400);
       expect((await t.post(`/viewer/docs/${slug}/comments/reply`, { threadId: 'ZZzzzz99', text: 'x' })).statusCode).toBe(404);
       expect((await t.post(`/viewer/docs/${slug}/comments/resolve`, { threadId: 'ZZzzzz99' })).statusCode).toBe(404);
-      expect((await t.post('/viewer/docs/tidak-ada/comments/create', { text: 'x', x: 1, y: 2 })).statusCode).toBe(404);
+      expect((await t.post('/viewer/docs/does-not-exist/comments/create', { text: 'x', x: 1, y: 2 })).statusCode).toBe(404);
       expect((await t.post(`/viewer/docs/${slug}/comments/create`, { text: 'x', x: 1, y: 2 }, undefined, { origin: 'https://evil.example' })).statusCode).toBe(403);
     } finally {
       await t.app.close();
@@ -348,24 +348,24 @@ describe('POST /viewer/docs/:slug/comments/{create,reply,resolve}', () => {
 });
 
 describe('POST /comments/delete (agen)', () => {
-  it('menghapus thread permanen; riwayat atas nama agen; event Activity delete_comment; kedua kali → 404', async () => {
+  it('permanently deletes a thread; history under the agent; Activity event delete_comment; second time → 404', async () => {
     const t = await setup();
     try {
-      const slug = await t.create('Hapus Agen');
+      const slug = await t.create('Agent Delete');
       const s = await t.session('claude-code');
       await t.open(s, slug);
-      const made = await t.post('/comments/create', { text: 'untuk dihapus', x: 5, y: 5 }, s);
+      const made = await t.post('/comments/create', { text: 'to be deleted', x: 5, y: 5 }, s);
       const threadId = made.json().data.thread.id;
       const del = await t.post('/comments/delete', { threadId }, s);
       expect(del.statusCode, del.body).toBe(200);
-      // Thread hilang; array kosong dibersihkan dari dokumen.
+      // Thread gone; the empty array is removed from the document.
       expect((await t.doc(slug)).comments).toBeUndefined();
       const last = (await t.history(slug)).at(-1)!;
       expect(last.description).toBe(`Deleted comment ${threadId}`);
       expect(last.client).toBe('lakar-mcp');
       expect(last.agent).toBe('claude-code');
       expect(t.events.some((e) => e.type === 'call' && e.call.tool === 'delete_comment')).toBe(true);
-      // Kedua kali → 404; thread asing → 404; body jelek → 400; tanpa sesi → 401.
+      // Second time → 404; unknown thread → 404; bad body → 400; no session → 401.
       expect((await t.post('/comments/delete', { threadId }, s)).statusCode).toBe(404);
       expect((await t.post('/comments/delete', { threadId: 'ZZzzzz99' }, s)).statusCode).toBe(404);
       expect((await t.post('/comments/delete', { nope: 1 }, s)).statusCode).toBe(400);
@@ -376,14 +376,14 @@ describe('POST /comments/delete (agen)', () => {
   });
 });
 
-// ---- Mailbox "Ask agent to fix" (spec-comment-to-fix): fixRequest di thread (skema v12). Viewer membuka/membatalkan
-//      lewat /viewer/docs/:slug/comments/:id/fix; agen menutup lewat /comments/fix {threadId, outcome, note?, slug?}. ----
+// ---- "Ask agent to fix" mailbox (spec-comment-to-fix): fixRequest on a thread (schema v12). The viewer opens/cancels
+//      via /viewer/docs/:slug/comments/:id/fix; the agent closes it via /comments/fix {threadId, outcome, note?, slug?}. ----
 describe('POST /viewer/docs/:slug/comments/:id/fix', () => {
-  it('minta fix: fixRequest open + pesan prompt penulis user; idempoten; resolved → 409; asing → 404; origin → 403', async () => {
+  it('request fix: open fixRequest + prompt message authored by user; idempotent; resolved → 409; unknown → 404; origin → 403', async () => {
     const t = await setup();
     try {
-      const slug = await t.create('Minta Fix');
-      const made = await t.post(`/viewer/docs/${slug}/comments/create`, { text: 'tombol terlalu kecil', x: 5, y: 6 });
+      const slug = await t.create('Request Fix');
+      const made = await t.post(`/viewer/docs/${slug}/comments/create`, { text: 'button too small', x: 5, y: 6 });
       const threadId = made.json().data.thread.id;
 
       const r = await t.post(`/viewer/docs/${slug}/comments/${threadId}/fix`, { agent: 'claude-code' }, undefined, { 'x-lakar-origin': 'win-a' });
@@ -392,22 +392,22 @@ describe('POST /viewer/docs/:slug/comments/:id/fix', () => {
       expect(d.fixRequest.status).toBe('open');
       expect(d.fixRequest.agent).toBe('claude-code');
       expect(d.fixRequest.at).toBeTruthy();
-      // Pesan prompt di-append sebagai penulis user dan membawa konteks thread.
+      // The prompt message is appended with author user and carries the thread context.
       const last = d.thread.messages.at(-1);
       expect(last.author).toEqual({ kind: 'user', name: 'You' });
       expect(last.text).toContain(`Fix request — Lakar document "${slug}"`);
       expect(last.text).toContain(`Thread: ${threadId}`);
-      expect(last.text).toContain('tombol terlalu kecil');
+      expect(last.text).toContain('button too small');
       expect(last.text).toContain('reply_to_comment');
       expect(last.text).toContain('fix_comment');
-      // Tersimpan di dokumen + riwayat atas nama viewer + event change edit.
+      // Saved in the document + history under the viewer + change edit event.
       const stored = (await t.doc(slug)).comments![0]!;
       expect(stored.fixRequest).toMatchObject({ status: 'open', agent: 'claude-code' });
       expect(stored.messages).toHaveLength(2);
       expect((await t.history(slug)).at(-1)).toMatchObject({ sessionId: 'lakar-viewer', client: 'lakar-viewer', opsSummary: 'comments' });
       expect(t.changes.at(-1)).toMatchObject({ kind: 'edit', slug, rev: d.rev, origin: 'win-a' });
 
-      // Sudah open → idempoten: rev tetap, tanpa pesan/event baru.
+      // Already open → idempotent: same rev, no new message/event.
       const rev = d.rev;
       const again = await t.post(`/viewer/docs/${slug}/comments/${threadId}/fix`, {});
       expect(again.statusCode).toBe(200);
@@ -415,18 +415,18 @@ describe('POST /viewer/docs/:slug/comments/:id/fix', () => {
       expect((await t.doc(slug)).rev).toBe(rev);
       expect((await t.doc(slug)).comments![0]!.messages).toHaveLength(2);
 
-      // Thread resolved → 409; thread asing → 404; slug asing → 404; origin lintas situs → 403.
+      // Resolved thread → 409; unknown thread → 404; unknown slug → 404; cross-site origin → 403.
       await t.post(`/viewer/docs/${slug}/comments/resolve`, { threadId });
       expect((await t.post(`/viewer/docs/${slug}/comments/${threadId}/fix`, {})).statusCode).toBe(409);
       expect((await t.post(`/viewer/docs/${slug}/comments/ZZzzzz99/fix`, {})).statusCode).toBe(404);
-      expect((await t.post('/viewer/docs/tidak-ada/comments/ZZzzzz99/fix', {})).statusCode).toBe(404);
+      expect((await t.post('/viewer/docs/does-not-exist/comments/ZZzzzz99/fix', {})).statusCode).toBe(404);
       expect((await t.post(`/viewer/docs/${slug}/comments/${threadId}/fix`, {}, undefined, { origin: 'https://evil.example' })).statusCode).toBe(403);
     } finally {
       await t.app.close();
     }
   });
 
-  it('pin di prototype (v22): halaman dan posisi dari prototype; prompt fix menyebut prototype dan elemennya; id asing 404; bersama nodeId ditolak', async () => {
+  it('prototype pin (v22): page and position come from the prototype; the fix prompt names the prototype and its element; unknown id 404; rejected together with nodeId', async () => {
     const { post, session, create, open, doc, boardId, app } = await setup();
     try {
       const slug = await create('Proto');
@@ -440,13 +440,13 @@ describe('POST /viewer/docs/:slug/comments/:id/fix', () => {
       expect(thread).toMatchObject({ prototype, x: 900, y: 7, pageId: (await doc(slug)).pages[0]!.id });
       const fix = await post(`/viewer/docs/${slug}/comments/${thread.id}/fix`, {});
       expect(fix.json().data.thread.messages[1].text).toMatch(new RegExp(`Prototype: ${id}\\nElement: #cta \\(Button “Buy”\\)[\\s\\S]*write_prototype`));
-      // Aplikasi berjalan: kodenya di project pengguna, bukan di Lakar.
+      // Running app: its code is in the user's project, not in Lakar.
       const app2 = (await post('/viewer/code-prototypes/write', { url: 'http://localhost:3000/' }, s)).json().data.prototype.id as string;
       const onApp = (await post(`/viewer/docs/${slug}/comments/create`, { text: 'rounder', prototype: { id: app2, selector: '#save', path: '/settings' } })).json().data.thread.id;
       const appFix = (await post(`/viewer/docs/${slug}/comments/${onApp}/fix`, {})).json().data.thread.messages[1].text;
       expect(appFix).toMatch(/App: http:\/\/localhost:3000\/\nPage: \/settings\nElement: #save\n[\s\S]*running app/);
       expect(appFix).not.toContain('write_prototype');
-      // Agen: tanpa selector = prototype itu sendiri.
+      // Agent: no selector = the prototype itself.
       expect((await post('/comments/create', { text: 'note', prototype: { id } }, s)).json().data.thread.prototype).toEqual({ id });
       expect((await post('/comments/create', { text: 'x', prototype: { id: 'Zzzzzzz9' } }, s)).statusCode).toBe(404);
       expect((await post('/comments/create', { text: 'x', prototype: { id }, nodeId: await boardId(slug) }, s)).json().error.code).toBe('SCHEMA_INVALID');
@@ -455,24 +455,24 @@ describe('POST /viewer/docs/:slug/comments/:id/fix', () => {
     }
   });
 
-  it('batal: open → cancelled; idempoten; tanpa fixRequest → 404; setelah done → 409', async () => {
+  it('cancel: open → cancelled; idempotent; no fixRequest → 404; after done → 409', async () => {
     const t = await setup();
     try {
-      const slug = await t.create('Batal Fix');
+      const slug = await t.create('Cancel Fix');
       const made = await t.post(`/viewer/docs/${slug}/comments/create`, { text: 'x', x: 1, y: 1 });
       const threadId = made.json().data.thread.id;
-      // Tanpa fixRequest → 404.
+      // No fixRequest → 404.
       expect((await t.post(`/viewer/docs/${slug}/comments/${threadId}/fix`, { outcome: 'cancelled' })).statusCode).toBe(404);
       await t.post(`/viewer/docs/${slug}/comments/${threadId}/fix`, {});
       const cancel = await t.post(`/viewer/docs/${slug}/comments/${threadId}/fix`, { outcome: 'cancelled' });
       expect(cancel.statusCode, cancel.body).toBe(200);
       expect(cancel.json().data.fixRequest.status).toBe('cancelled');
       const rev = cancel.json().data.rev;
-      // Sudah cancelled → idempoten tanpa rev baru.
+      // Already cancelled → idempotent with no new rev.
       const again = await t.post(`/viewer/docs/${slug}/comments/${threadId}/fix`, { outcome: 'cancelled' });
       expect(again.statusCode).toBe(200);
       expect((await t.doc(slug)).rev).toBe(rev);
-      // Agen menutup done → cancel berikutnya 409; minta fix baru boleh (permintaan baru).
+      // The agent closes it as done → the next cancel is 409; a new fix request is allowed (new request).
       const s = await t.session('claude-code');
       const req2 = await t.post(`/viewer/docs/${slug}/comments/${threadId}/fix`, {});
       expect(req2.json().data.fixRequest.status).toBe('open');
@@ -484,7 +484,7 @@ describe('POST /viewer/docs/:slug/comments/:id/fix', () => {
     }
   });
 
-  it('resolve thread ber-fixRequest open → fixRequest ikut cancelled (tidak menggantung); unresolve tidak menyentuhnya', async () => {
+  it('resolving a thread with an open fixRequest → fixRequest is cancelled too (not left hanging); unresolve leaves it alone', async () => {
     const t = await setup();
     try {
       const slug = await t.create('Resolve Fix');
@@ -496,11 +496,11 @@ describe('POST /viewer/docs/:slug/comments/:id/fix', () => {
       const stored = (await t.doc(slug)).comments![0]!;
       expect(stored.status).toBe('resolved');
       expect(stored.fixRequest).toMatchObject({ status: 'cancelled' });
-      expect(stored.messages).toHaveLength(2); // auto-cancel tanpa pesan tambahan
-      // Buka kembali → fixRequest tetap cancelled (tidak dihidupkan ulang).
+      expect(stored.messages).toHaveLength(2); // auto-cancel adds no message
+      // Reopen → fixRequest stays cancelled (not revived).
       await t.post(`/viewer/docs/${slug}/comments/resolve`, { threadId, resolved: false });
       expect((await t.doc(slug)).comments![0]!.fixRequest!.status).toBe('cancelled');
-      // Minta fix baru tetap boleh setelah buka kembali.
+      // A new fix request is still allowed after reopening.
       expect((await t.post(`/viewer/docs/${slug}/comments/${threadId}/fix`, {})).json().data.fixRequest.status).toBe('open');
     } finally {
       await t.app.close();
@@ -509,63 +509,63 @@ describe('POST /viewer/docs/:slug/comments/:id/fix', () => {
 });
 
 describe('POST /comments/fix (agen)', () => {
-  it('done: fixRequest.status done + agent penutup + pesan hasil penulis agent; list membawa fixRequest; riwayat sesi; event fix_comment', async () => {
+  it('done: fixRequest.status done + closing agent + result message authored by agent; list carries fixRequest; session history; fix_comment event', async () => {
     const t = await setup();
     try {
-      const slug = await t.create('Tutup Fix');
+      const slug = await t.create('Close Fix');
       const s = await t.session('claude-code');
       await t.open(s, slug);
-      const made = await t.post('/comments/create', { text: 'padding masih aneh', x: 3, y: 4 }, s);
+      const made = await t.post('/comments/create', { text: 'padding still looks odd', x: 3, y: 4 }, s);
       const threadId = made.json().data.thread.id;
-      // Pengguna minta fix dari aplikasi.
+      // The user requests a fix from the app.
       const req = await t.post(`/viewer/docs/${slug}/comments/${threadId}/fix`, {});
       expect(req.statusCode, req.body).toBe(200);
 
-      const r = await t.post('/comments/fix', { threadId, outcome: 'done', note: 'padding diperbaiki ke 16' }, s);
+      const r = await t.post('/comments/fix', { threadId, outcome: 'done', note: 'padding fixed to 16' }, s);
       expect(r.statusCode, r.body).toBe(200);
       const d = r.json().data;
       expect(d.rev).toBe((await t.doc(slug)).rev);
-      expect(d.fixRequest).toMatchObject({ status: 'done', agent: 'claude-code', note: 'padding diperbaiki ke 16' });
+      expect(d.fixRequest).toMatchObject({ status: 'done', agent: 'claude-code', note: 'padding fixed to 16' });
       const last = d.thread.messages.at(-1);
       expect(last.author).toEqual({ kind: 'agent', name: 'claude-code' });
-      expect(last.text).toBe('padding diperbaiki ke 16');
-      // Riwayat atas nama sesi + event Activity fix_comment.
+      expect(last.text).toBe('padding fixed to 16');
+      // History under the session + Activity event fix_comment.
       expect((await t.history(slug)).at(-1)).toMatchObject({ sessionId: s, agent: 'claude-code', opsSummary: 'comments' });
       expect(t.events.some((e) => e.type === 'call' && e.call.tool === 'fix_comment')).toBe(true);
-      // list_comments membawa fixRequest (respons hanya bertambah field).
+      // list_comments carries fixRequest (the response only gains fields).
       const list = await t.post('/comments', {}, s);
       expect(list.json().data.threads[0].fixRequest.status).toBe('done');
-      // list viewer juga membawa fixRequest.
+      // The viewer list carries fixRequest too.
       const vlist = await t.post(`/viewer/docs/${slug}/comments`, {});
       expect(vlist.json().data.threads[0].fixRequest.status).toBe('done');
-      // Sudah terminal → tutup lagi 409.
+      // Already terminal → closing again is 409.
       expect((await t.post('/comments/fix', { threadId, outcome: 'done' }, s)).statusCode).toBe(409);
     } finally {
       await t.app.close();
     }
   });
 
-  it('failed + tanpa note → pesan default; slug eksplisit bekerja tanpa dokumen aktif; validasi dan 401/404', async () => {
+  it('failed without note → default message; explicit slug works without an active document; validation and 401/404', async () => {
     const t = await setup();
     try {
-      const slug = await t.create('Fix Gagal');
+      const slug = await t.create('Failed Fix');
       const s = await t.session('codex');
       await t.open(s, slug);
       const made = await t.post('/comments/create', { text: 'x', x: 0, y: 0 }, s);
       const threadId = made.json().data.thread.id;
-      // Thread tanpa fixRequest → NOT_FOUND.
+      // Thread without fixRequest → NOT_FOUND.
       const nf = await t.post('/comments/fix', { threadId, outcome: 'done' }, s);
       expect(nf.statusCode).toBe(404);
       expect(nf.json().error.code).toBe('NOT_FOUND');
       await t.post(`/viewer/docs/${slug}/comments/${threadId}/fix`, {});
-      // outcome failed tanpa note → pesan default; agent = harness sesi.
+      // outcome failed without note → default message; agent = the session's harness.
       const r = await t.post('/comments/fix', { threadId, outcome: 'failed' }, s);
       expect(r.statusCode, r.body).toBe(200);
       expect(r.json().data.fixRequest).toMatchObject({ status: 'failed', agent: 'codex' });
       expect(r.json().data.thread.messages.at(-1).text).toBe('Fix failed.');
 
-      // Sesi baru tanpa open_doc + slug eksplisit → tutup langsung (alur mailbox).
-      const slug2 = await t.create('Mailbox Lain');
+      // New session without open_doc + explicit slug → closes directly (mailbox flow).
+      const slug2 = await t.create('Other Mailbox');
       const made2 = await t.post(`/viewer/docs/${slug2}/comments/create`, { text: 'y', x: 0, y: 0 });
       const threadId2 = made2.json().data.thread.id;
       await t.post(`/viewer/docs/${slug2}/comments/${threadId2}/fix`, {});
@@ -574,12 +574,12 @@ describe('POST /comments/fix (agen)', () => {
       expect(done2.statusCode, done2.body).toBe(200);
       expect(done2.json().data.slug).toBe(slug2);
       expect(done2.json().data.fixRequest.status).toBe('done');
-      // Sesi tanpa dokumen aktif dan tanpa slug → NO_ACTIVE_DOC; slug asing → 404; body jelek → 400; tanpa sesi → 401.
+      // Session without an active document and no slug → NO_ACTIVE_DOC; unknown slug → 404; bad body → 400; no session → 401.
       const s3 = await t.session('codex');
       const nad = await t.post('/comments/fix', { threadId: threadId2, outcome: 'done' }, s3);
       expect(nad.statusCode).toBe(409);
       expect(nad.json().error.code).toBe('NO_ACTIVE_DOC');
-      expect((await t.post('/comments/fix', { slug: 'tidak-ada', threadId: threadId2, outcome: 'done' }, s3)).statusCode).toBe(404);
+      expect((await t.post('/comments/fix', { slug: 'does-not-exist', threadId: threadId2, outcome: 'done' }, s3)).statusCode).toBe(404);
       expect((await t.post('/comments/fix', { threadId: threadId2, outcome: 'cancelled' }, s3)).statusCode).toBe(400);
       expect((await t.post('/comments/fix', { threadId, outcome: 'done' })).statusCode).toBe(401);
     } finally {

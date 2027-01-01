@@ -201,12 +201,12 @@ describe('fileErrorText: daemon messages do not show in the UI', () => {
     ['rename', apiError('CONFLICT', 'document pricing already exists'), 'A file named “pricing” already exists. Choose another name.'],
     ['rename', apiError('CONFLICT', 'document pricing already exists in the archive'), 'An archived file is already named “pricing”. Choose another name, or delete it from Archive first.'],
     ['unarchive', apiError('CONFLICT', 'document pricing already exists'), 'A file named “pricing” is already in your files. Rename or delete it first, then unarchive.'],
-    ['duplicate', apiError('CONFLICT', 'dokumen pricing-copy baru saja dibuat', true), 'Another file with this name was just created. Try again.'],
+    ['duplicate', apiError('CONFLICT', 'document pricing-copy was just created', true), 'Another file with this name was just created. Try again.'],
     ['delete', apiError('NOT_FOUND', 'document pricing does not exist'), '“pricing” no longer exists. It may have been renamed or deleted in another window.'],
     ['move', apiError('NOT_FOUND', 'folder f1 does not exist'), 'This folder or file no longer exists. It may have been deleted in another window.'],
     ['archive', apiError('EXEC_ERROR', 'internal daemon error: EPERM: operation not permitted, rename', true), 'Lakar couldn’t save this change (EPERM: operation not permitted, rename). Try again.'],
     ['create', apiError('SCHEMA_INVALID', 'name: invalid name'), 'That name or size isn’t valid. Use letters or numbers, and board sizes from 1 to 10000 px.'],
-    ['archive', apiError('RENDER_FAILED', 'render gagal'), 'Something went wrong (RENDER_FAILED). Try again.'],
+    ['archive', apiError('RENDER_FAILED', 'render failed'), 'Something went wrong (RENDER_FAILED). Try again.'],
   ] as const)('%s %#', (op, e, text) => {
     const out = fileErrorText(e, op, 'pricing', fallback);
     expect(out).toBe(text);

@@ -1,4 +1,4 @@
-// Route `POST /viewer/icons/add` (tool add_icons), pencarian gabungan, gerbang referensi ikon, dan tempel lintas file.
+// Route `POST /viewer/icons/add` (tool add_icons), combined search, icon reference gate, and paste across files.
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -32,7 +32,7 @@ async function setup() {
 }
 
 describe('add_icons', () => {
-  it('menambah ke dokumen aktif, melaporkan hasil, tercatat di Activity, dan bisa di-undo agen', async () => {
+  it('adds to the active document, reports the result, shows in Activity, and the agent can undo it', async () => {
     const t = await setup();
     const slug = await t.create('Kopi');
     expect((await t.call('/viewer/icons/add', { icons: [{ svg: LINE }] }))[1].code).toBe('NO_ACTIVE_DOC');
@@ -46,7 +46,7 @@ describe('add_icons', () => {
     expect((await t.doc(slug)).icons).toBeUndefined();
   });
 
-  it('satu SVG rusak → tidak ada yang masuk; nama terpakai → CONFLICT, replace:true mengganti', async () => {
+  it('one broken SVG → nothing is added; name in use → CONFLICT, replace:true replaces', async () => {
     const t = await setup();
     const slug = await t.create('Kopi');
     await t.call('/docs/open', { slug });
@@ -59,7 +59,7 @@ describe('add_icons', () => {
     expect((await t.doc(slug)).icons.a.paths).toHaveLength(2);
   });
 
-  it('icon_search: ikon dokumen lebih dulu dalam batas yang sama; lib custom hanya ikon dokumen', async () => {
+  it('icon_search: document icons first within the same limit; lib custom = document icons only', async () => {
     const t = await setup();
     await t.call('/docs/open', { slug: await t.create('Kopi') });
     await t.call('/viewer/icons/add', { icons: [{ name: 'house-kopi', svg: LINE }] });
@@ -71,11 +71,11 @@ describe('add_icons', () => {
   });
 });
 
-it('node custom yang ikonnya tidak ada ditolak; tempel ke file lain membawa ikonnya dengan nama unik', async () => {
+it('a custom node with a missing icon is rejected; pasting into another file brings its icon under a unique name', async () => {
   const t = await setup();
   const [a, b] = [await t.create('Asal'), await t.create('Tujuan')];
   const boardOf = async (s: string) => (await t.doc(s)).pages[0].children[0];
-  const node = { type: 'icon', name: 'Ikon', lib: 'custom', icon: 'panah', size: 24 };
+  const node = { type: 'icon', name: 'Icon', lib: 'custom', icon: 'panah', size: 24 };
   expect((await t.ops(a, [{ op: 'add', parentId: (await boardOf(a)).id, node }])).error.code).toBe('ICON_UNKNOWN');
   await t.call('/docs/open', { slug: a });
   await t.call('/viewer/icons/add', { icons: [{ name: 'panah', svg: LINE }] });

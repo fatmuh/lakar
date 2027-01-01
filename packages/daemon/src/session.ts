@@ -1,26 +1,26 @@
-// Session cloud lakard (spec-cloud-auth story C): token session pengguna disimpan di
-// <dataDir>/session.json — BUKAN config.toml (bisa berubah sewaktu-waktu, mis. login ulang).
-// Token opaque: session dipercaya untuk GATE hanya bila `proof` Ed25519-nya terverifikasi lokal
-// (spec-auth-hardening) — proof diterbitkan service di `GET /api/auth/me`, ditandatangani dengan
-// private key service, diverifikasi dengan public key yang di-embed di sini; `exp` membatasi
-// pemakaian offline (sliding ~30 hari, diperbarui tiap revalidasi /me). File ditulis atomik
-// (tmp + rename) mode 0600; isi korup/tak dikenal → diperlakukan logged-out dan dibersihkan.
+// lakard cloud session (spec-cloud-auth story C): the user's session token is kept in
+// <dataDir>/session.json — NOT config.toml (it can change at any time, e.g. signing in again).
+// Opaque token: the session is trusted for the GATE only if its Ed25519 `proof` verifies locally
+// (spec-auth-hardening) — the service issues the proof at `GET /api/auth/me`, signed with the
+// service private key, verified with the public key embedded here; `exp` limits
+// offline use (sliding ~30 days, renewed on every /me revalidation). The file is written atomically
+// (tmp + rename) mode 0600; corrupt/unknown content → treated as logged out and cleaned up.
 import { createPublicKey, verify as edVerify, type KeyObject } from 'node:crypto';
 import { mkdir, readFile, rm } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { LakarError, errorMessage } from '@lakar/schema';
 import { writeFileAtomic } from './assets.js';
 
-/** Profil akun dari respons `GET /api/auth/me` (`data.user`) — disimpan apa adanya di session.json. */
+/** Account profile from the `GET /api/auth/me` response (`data.user`) — stored as is in session.json. */
 export type CloudUser = { id: string; email: string; name?: string; avatarUrl?: string };
 
-/** Bukti session dari service (`data.proof` di `/api/auth/me`) — aditif, service lama tak mengirimnya. */
+/** Session proof from the service (`data.proof` in `/api/auth/me`) — additive, old services do not send it. */
 export type SessionProof = { v: 1; iat: number; exp: number; sig: string };
 
-/** Session yang tersimpan: token Bearer opaque + profil + proof terakhir yang divalidasi service. */
+/** Stored session: opaque Bearer token + profile + last proof validated by the service. */
 export type CloudSession = { token: string; user: CloudUser; proof?: SessionProof };
 
-/** Nama file session di dataDir (di luar `docs/` — bukan dokumen). */
+/** Session file name in dataDir (outside `docs/` — not a document). */
 export const SESSION_FILE = 'session.json';
 
 const isEnoent = (e: unknown) => (e as NodeJS.ErrnoException)?.code === 'ENOENT';
@@ -28,8 +28,8 @@ const isEnoent = (e: unknown) => (e as NodeJS.ErrnoException)?.code === 'ENOENT'
 const nonEmpty = (v: unknown): string | undefined => (typeof v === 'string' && v ? v : undefined);
 
 /**
- * Bentuk `data.user` service → `CloudUser` (null dinormalkan ke field tak ada). Bentuk tak
- * dikenal → undefined — dipakai `load` (korup) dan validasi respons `/api/auth/me` (rusak).
+ * Service `data.user` shape → `CloudUser` (null normalized to an absent field). Unknown
+ * shape → undefined — used by `load` (corrupt) and `/api/auth/me` response validation (broken).
  */
 export const cloudUserOf = (v: unknown): CloudUser | undefined => {
   if (!v || typeof v !== 'object' || Array.isArray(v)) return undefined;
@@ -42,7 +42,7 @@ export const cloudUserOf = (v: unknown): CloudUser | undefined => {
   return { id, email, ...(name ? { name } : {}), ...(avatarUrl ? { avatarUrl } : {}) };
 };
 
-/** Parse `data.proof` service → `SessionProof`; bentuk tak dikenal → undefined (field aditif). */
+/** Parse service `data.proof` → `SessionProof`; unknown shape → undefined (additive field). */
 export const proofOf = (v: unknown): SessionProof | undefined => {
   if (!v || typeof v !== 'object' || Array.isArray(v)) return undefined;
   const p = v as Record<string, unknown>;
@@ -66,17 +66,17 @@ const parseSession = (text: string): CloudSession | undefined => {
   return token && user ? { token, user, ...(proof ? { proof } : {}) } : undefined;
 };
 
-/** Public key Ed25519 produksi (SPKI DER base64) — pasangan private key service
- *  (`LAKAR_PROOF_PRIVATE_KEY` di @lakar/api). Public by design: menverifikasi, tidak menandatangani. */
+/** Production Ed25519 public key (SPKI DER base64) — pair of the service private key
+ *  (`LAKAR_PROOF_PRIVATE_KEY` in @lakar/api). Public by design: verifies, does not sign. */
 export const PROOF_PUBLIC_KEY = 'MCowBQYDK2VwAyEA1llgCrkJ0PcN5pCoKkK1g1t+Mh8m4o74d0jdxYX0OFU=';
 
 const PROOF_PAYLOAD_V1 = 'lakar-session-v1';
 
-/** Payload proof — HARUS byte-identik dengan `proofPayload` di @lakar/api. */
+/** Proof payload — MUST be byte-identical with `proofPayload` in @lakar/api. */
 export const proofPayload = (userId: string, email: string, iat: number, exp: number): string =>
   `${PROOF_PAYLOAD_V1}:${JSON.stringify([userId, email, iat, exp])}`;
 
-/** Key verifikasi: `LAKAR_PROOF_PUBLIC_KEY` (base64 SPKI DER atau PEM) menimpa key produksi — untuk tes/dev. */
+/** Verification key: `LAKAR_PROOF_PUBLIC_KEY` (base64 SPKI DER or PEM) overrides the production key — for tests/dev. */
 export const proofPublicKey = (env: NodeJS.ProcessEnv): KeyObject | undefined => {
   const raw = env.LAKAR_PROOF_PUBLIC_KEY ?? PROOF_PUBLIC_KEY;
   try {
@@ -87,10 +87,10 @@ export const proofPublicKey = (env: NodeJS.ProcessEnv): KeyObject | undefined =>
 };
 
 /**
- * Session layak dipercaya untuk keputusan gate: proof ada, signature Ed25519 cocok atas
- * payload identitas session, dan `exp` belum lewat. File tulisan tangan selalu gagal —
- * tanpa private key service, proof tidak bisa dipalsukan. `false` juga saat key env rusak
- * (fail-closed — bukan fail-open).
+ * Is the session trustworthy for gate decisions: proof present, Ed25519 signature matches the
+ * session identity payload, and `exp` not passed. A hand-written file always fails —
+ * without the service private key a proof cannot be forged. Also `false` when the env key is broken
+ * (fail closed — not fail open).
  */
 export const verifySessionProof = (session: CloudSession, env: NodeJS.ProcessEnv): boolean => {
   const p = session.proof;
@@ -104,9 +104,9 @@ export const verifySessionProof = (session: CloudSession, env: NodeJS.ProcessEnv
 };
 
 /**
- * Store session cloud: satu file `session.json` di dataDir (pemilik tunggal daemon, AD-1).
- * `load` membaca ulang dari disk setiap panggil — file kecil dan panggilan cloud jarang,
- * jadi perubahan dari luar (hapus manual) langsung terlihat.
+ * Cloud session store: one `session.json` file in dataDir (single owner: the daemon, AD-1).
+ * `load` re-reads from disk on every call — the file is small and cloud calls are rare,
+ * so outside changes (manual delete) are seen right away.
  */
 export class SessionStore {
   readonly path: string;
@@ -114,7 +114,7 @@ export class SessionStore {
     this.path = join(dataDir, SESSION_FILE);
   }
 
-  /** Session tersimpan; tidak ada file ATAU isi korup → undefined (korup sekaligus dibersihkan). */
+  /** Stored session; no file OR corrupt content → undefined (corrupt is also cleaned up). */
   async load(): Promise<CloudSession | undefined> {
     let text: string;
     try {
@@ -125,30 +125,30 @@ export class SessionStore {
     }
     const session = parseSession(text);
     if (!session) {
-      // File korup: jangan dipakai dan jangan dibaca ulang tiap status — hapus (best-effort).
+      // Corrupt file: do not use it and do not re-read it on every status — delete (best-effort).
       await rm(this.path, { force: true }).catch(() => {});
       return undefined;
     }
     return session;
   }
 
-  /** Simpan session atomik mode 0600 (token = kredensial — tidak boleh terbaca pengguna lain). */
+  /** Save the session atomically with mode 0600 (token = credential — other users must not read it). */
   async save(session: CloudSession): Promise<void> {
     await mkdir(dirname(this.path), { recursive: true });
     await writeFileAtomic(this.path, `${JSON.stringify(session, null, 2)}\n`, 0o600);
   }
 
-  /** Hapus session (logout); idempoten — tidak ada file pun sukses. */
+  /** Delete the session (logout); idempotent — no file is also success. */
   async clear(): Promise<void> {
     await rm(this.path, { force: true });
   }
 }
 
-/** Lakar Cloud hosted resmi — dipakai saat `LAKAR_CLOUD_URL` tidak diset. */
+/** Official hosted Lakar Cloud — used when `LAKAR_CLOUD_URL` is not set. */
 export const DEFAULT_CLOUD_URL = 'https://api.lakar.dev';
 
-/** Basis URL service cloud tanpa garis miring ujung: `LAKAR_CLOUD_URL` bila diset, default
- *  {@link DEFAULT_CLOUD_URL}; `off`/`none`/`false` atau kosong menonaktifkan cloud (undefined). */
+/** Cloud service base URL without a trailing slash: `LAKAR_CLOUD_URL` if set, default
+ *  {@link DEFAULT_CLOUD_URL}; `off`/`none`/`false` or empty disables the cloud (undefined). */
 export const cloudBase = (env: NodeJS.ProcessEnv): string | undefined => {
   const raw = env.LAKAR_CLOUD_URL;
   if (raw === undefined) return DEFAULT_CLOUD_URL;
@@ -158,11 +158,11 @@ export const cloudBase = (env: NodeJS.ProcessEnv): string | undefined => {
 };
 
 /**
- * Kredensial untuk panggilan cloud: `Bearer <session>` bila pengguna sign-in, jatuh ke
- * `Bearer <LAKAR_CLOUD_KEY>` (admin key, compat AD-4). `authorization` undefined = tanpa
- * kredensial — perilaku sama seperti sebelum auth. `session` dikembalikan supaya pemanggil bisa
- * membersihkan session basi saat service menjawab 401 (fallback env-key baru jalan panggil
- * berikutnya — respons kali ini tetap gagal jujur).
+ * Credentials for cloud calls: `Bearer <session>` when the user is signed in, falling back to
+ * `Bearer <LAKAR_CLOUD_KEY>` (admin key, compat AD-4). `authorization` undefined = no
+ * credentials — same behaviour as before auth. `session` is returned so the caller can
+ * clear a stale session when the service answers 401 (the env-key fallback only applies on the next
+ * call — this response still fails honestly).
  */
 export async function cloudAuth(
   store: SessionStore | undefined,
@@ -174,21 +174,21 @@ export async function cloudAuth(
   return { authorization: key ? `Bearer ${key}` : undefined, session: undefined };
 }
 
-/** Batas waktu panggilan ringan ke service auth (providers/me/magic/session). */
+/** Time limit of light calls to the auth service (providers/me/magic/session). */
 export const CLOUD_AUTH_TIMEOUT_MS = 15_000;
 
 /**
- * Provider sign-in yang diiklankan service (`GET {base}/api/auth/providers` → `data.providers`,
- * mis. `['google','github','email']`). Kegagalan jaringan/service/bentuk → EXPORT_FAILED —
- * pemanggil `start` sengaja fail-closed (jangan menawarkan provider yang tidak diiklankan).
+ * Sign-in providers advertised by the service (`GET {base}/api/auth/providers` → `data.providers`,
+ * e.g. `['google','github','email']`). Network/service/shape failure → EXPORT_FAILED —
+ * the `start` caller deliberately fails closed (do not offer a provider that is not advertised).
  */
 export async function cloudProviders(fetchFn: typeof fetch, base: string): Promise<string[]> {
   let res: Response;
   try {
     res = await fetchFn(`${base}/api/auth/providers`, { signal: AbortSignal.timeout(CLOUD_AUTH_TIMEOUT_MS) });
   } catch (e) {
-    throw new LakarError('EXPORT_FAILED', `service auth ${base} tidak bisa dihubungi: ${errorMessage(e)}`, {
-      hint: 'periksa service @lakar/api dan LAKAR_CLOUD_URL, lalu coba lagi',
+    throw new LakarError('EXPORT_FAILED', `auth service ${base} cannot be reached: ${errorMessage(e)}`, {
+      hint: 'check the @lakar/api service and LAKAR_CLOUD_URL, then try again',
       retryable: true,
     });
   }
@@ -200,8 +200,8 @@ export async function cloudProviders(fetchFn: typeof fetch, base: string): Promi
   }
   const list = payload.data?.providers;
   if (!res.ok || payload.ok !== true || !Array.isArray(list)) {
-    throw new LakarError('EXPORT_FAILED', `service auth menjawab daftar provider tidak valid (HTTP ${res.status})`, {
-      hint: 'periksa versi service @lakar/api (butuh GET /api/auth/providers), lalu coba lagi',
+    throw new LakarError('EXPORT_FAILED', `auth service answered an invalid provider list (HTTP ${res.status})`, {
+      hint: 'check the @lakar/api service version (needs GET /api/auth/providers), then try again',
       retryable: res.status >= 500,
     });
   }
