@@ -215,6 +215,8 @@ export const SCREEN_SIZES = {
   landing: { width: 1440, heights: [], minHeight: 0 },
 } as const satisfies Record<string, { width: number; heights: readonly number[]; minHeight: number }>;
 
+/** Lebar HP lain yang sah untuk `screen:'mobile'` (360, 375, 412, 430, …) dan tinggi layar minimalnya. */
+const PHONE_WIDTHS = { min: 320, max: 480, minHeight: 560 };
 /** Board mobile panjang: sisa ruang di bawah isi utama (ke zona bawah atau tepi board) > 32 px → saran tinggi pas. */
 export const FIT_SLACK_MAX = 32;
 /** Jarak isi terakhir ke zona bawah / tepi board yang dipakai untuk menghitung tinggi pas (px). */
@@ -342,7 +344,10 @@ export function lc12(ctx: BoardContext, doc: ResolvedDocument, heights?: Readonl
       suggestions.push(resize(e.width, e.height));
     }
   } else {
-    const d = SCREEN_SIZES[b.screen];
+    const size0 = SCREEN_SIZES[b.screen];
+    const phone = b.screen === 'mobile' && !near(w, size0.width) && w >= PHONE_WIDTHS.min && w <= PHONE_WIDTHS.max;
+    // spec-fast-first-paint: lebar HP lain sah; board hug selain mobile (halaman/dashboard panjang, tablet, email) bebas ukuran.
+    const d = phone ? { ...size0, width: w, minHeight: PHONE_WIDTHS.minHeight } : hug && b.screen !== 'mobile' ? { width: w, heights: [], minHeight: 0 } : size0;
     const heights: readonly number[] = d.heights;
     // Board mobile yang masih memuat kerangka: tinggi belum final (isi mengganti perkiraan), jadi belum dinilai.
     const growing = b.screen === 'mobile' && b.name.startsWith(WIP_PREFIX) && ctx.nodes.some((n) => isSkeletonName(n.name));

@@ -105,6 +105,38 @@ describe.skipIf(!chromiumInstalled(browsersPath))('create_board terhadap daemon 
     expect(await run(c, `remove(keep.s.kartu); remove(keep.s.statusBar); 1`)).toContain('LC-12');
   }, 60_000);
 
+  it.each([
+    ['dashboard 1280', { kind: 'app', width: 1280, height: 800, sections: ['Sidebar', 'Header', 'KPI', 'Grafik', 'Tabel'] }, 1280, 800],
+    ['dashboard panjang', { kind: 'app', height: 'hug', sections: ['Sidebar', 'Header', 'KPI', 'Grafik', 'Tabel', 'Aktivitas'] }, 1440, 'hug'],
+    ['TV', { kind: 'app', width: 1920, height: 1080, sections: ['Header', 'KPI', 'Peta'] }, 1920, 1080],
+    ['tablet tegak', { kind: 'app', width: 768, height: 1024, sections: ['Sidebar', 'Header', 'Pesanan', 'Pembayaran'] }, 768, 1024],
+    ['tablet rebah', { kind: 'app', width: 1024, height: 768, sections: ['Header', 'Produk'] }, 1024, 768],
+    ['jam', { kind: 'app', width: 198, height: 242, sections: ['Header', 'Ring', 'Aksi'] }, 198, 242],
+    ['landing tablet', { kind: 'landing', width: 768, sections: ['Navbar', 'Hero', 'Footer'] }, 768, 'hug'],
+    ['slide', { kind: 'landing', width: 1920, height: 1080, sections: ['Judul', 'Isi'] }, 1920, 1080],
+    ['post', { kind: 'landing', width: 1080, height: 1350, sections: ['Hero', 'Fitur', 'Harga', 'CTA'] }, 1080, 1350],
+    ['HP 412', { kind: 'mobile', width: 412, height: 915, sections: ['Header', 'Daftar', 'Tab bar'] }, 412, 915],
+    ['HP 360', { kind: 'mobile', width: 360, height: 640, sections: ['Header', 'Daftar'] }, 360, 640],
+  ] as const)('ukuran: %s tanpa temuan check, kerangka di dalam board', async (label, args, width, height) => {
+    const c = await connect();
+    await tool(c, 'open_doc', { slug: `ukuran-${label.toLowerCase().replaceAll(' ', '-')}` });
+    const made = await board(c, { name: 'Uji / Layar', ...args });
+    const b = (await boards(c)).find((x) => x.id === made.board);
+    expect(b.width).toBe(width);
+    if (args.kind === 'mobile') {
+      expect(b.heightMode).toBe('hug');
+      expect(b.height).toBeGreaterThanOrEqual(height as number);
+    } else if (height === 'hug') expect(b.heightMode).toBe('hug');
+    else expect(b.height).toBe(height);
+    expect(await tool(c, 'layout_check', {})).toContain('0 error (0 gerbang), 0 warning');
+    // Semua kerangka terlihat utuh: bounds terukur tidak keluar board.
+    for (const s of made.sections) {
+      const info = JSON.parse(await tool(c, 'inspect', { id: s.id }));
+      const [x, y, w, h] = (info.node ?? info).bounds as number[];
+      expect(w! > 0 && h! > 0 && x! >= 0 && y! >= 0 && x! + w! <= b.width + 1 && y! + h! <= b.height + 1, `${label} ${s.key} ${[x, y, w, h]}`).toBe(true);
+    }
+  }, 60_000);
+
   it('slug tidak sah → error daemon apa adanya', async () => {
     const r = await (await connect()).callTool({ name: 'create_board', arguments: { kind: 'app', name: 'A / B', sections: ['Isi'], slug: 'Tidak Sah' } });
     expect(r.isError).toBe(true);

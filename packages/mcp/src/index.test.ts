@@ -684,7 +684,7 @@ describe('@lakar/mcp', () => {
     expect(ins).toMatch(/aplikasi desktop\/dashboard → webapp/);
     expect(ins).toContain('brief desain pendek dan langsung execute blok pertama di giliran yang sama');
     expect(ins).toContain('Satu blok kecil per execute');
-    expect(ins).toContain('untuk semua jenis layar termasuk mobile');
+    expect(ins).toContain('untuk semua jenis dan ukuran layar');
     expect(ins).not.toMatch(/satu board utuh untuk mobile/);
     expect(ins).toContain('jangan ditulis ulang');
     expect(ins).not.toMatch(/tiap execute diawali prelude/);

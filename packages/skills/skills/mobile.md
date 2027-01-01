@@ -4,9 +4,9 @@ Board lebar 390 (`screen:'mobile'`), tinggi 844 atau lebih; anak board tersusun 
 
 Mode gelap (Malam): `Palette({bg,sub:surface,line,line2,t1,t2,t3` dari netral gelap`, acc` varian gelap`, tint, field:raised, deep, on:'#0B0C0F', ok:'#4ADE80', warn:'#FBBF24', bad:'#F87171', acc2, data})`; kartu = surface.
 
-## Tinggi dan zona bawah (hitung sekali, saat merencanakan)
+## Tinggi dan zona bawah
 
-`const H` = 54 status bar + isi (header, seksi, gap) + 24 + zona bawah (tab bar mengambang 98; bilah aksi = tingginya + 34; tanpa bilah 34), minimal 844. Isi muat 844 → `390 × 844`; lebih → SATU board `390 × H` (tanpa `duplicate`, `scrollY`, `Scroll /`). Zona dari H: `Overlay / Tab bar` y `H-98`, bilah aksi y `H-34-tinggi`, home indicator y `H-34`; isi terakhir berakhir ≥ 24 di atas zona itu.
+Board `height:'hug'` selama dibangun (`create_board`), lalu dikunci di execute terakhir: `H` = `measuredHeight`, minimal 844 (isi lebih → SATU board `390 × H`, tanpa `duplicate`, `scrollY`, `Scroll /`). Zona dari H: `Overlay / Tab bar` y `H-98`, bilah aksi y `H-34-tinggi`, home indicator y `H-34`; isi terakhir berakhir ≥ 24 di atas zona itu. HP lain (360, 412, 430): lebar sesuai permintaan, aturan sama.
 
 ## Struktur
 

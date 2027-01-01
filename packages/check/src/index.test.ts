@@ -305,7 +305,7 @@ describe('LC-12 board', () => {
   it('mobile panjang 390×1320 dengan tab bar di H−98, isi pas → tanpa temuan ukuran; lebar lain atau < 844 → temuan', () => {
     expect(run(long(1320, 1222 - 24, [tabAt(1320)]))).toEqual([]);
     expect(run(long(1177, 1177 - 24))).toEqual([]);
-    expect(run({ children: [], width: 400, height: 1320 })[0]!.detail).toBe('ukuran 400×1320');
+    expect(run({ children: [], width: 500, height: 1320 })[0]!.detail).toBe('ukuran 500×1320');
     expect(run({ children: [], height: 700 })[0]!.expected).toContain('tinggi ≥ 844');
   });
 
@@ -403,8 +403,17 @@ describe('LC-12 board', () => {
 
   it("mobile height:'hug' panjang → tanpa sub-cek tinggi pas; lebar salah dan tinggi < minimum tetap dilapor", () => {
     expect(only(run({ ...long(1320, 1000), hug: true }), 'LC-12')).toEqual([]);
-    expect(only(run({ children: [], width: 400, height: 1320, hug: true }), 'LC-12')[0]!.detail).toBe('ukuran 400×1320');
+    expect(only(run({ children: [], width: 500, height: 1320, hug: true }), 'LC-12')[0]!.detail).toBe('ukuran 500×1320');
     expect(only(run({ children: [], height: 600, hug: true }), 'LC-12')[0]!.expected).toContain('tinggi ≥ 844');
+  });
+
+  it('spec-fast-first-paint: lebar HP lain dan board hug app/landing ukuran bebas sah; HP sempit tetap punya tinggi minimal', () => {
+    for (const width of [320, 360, 412, 430, 480]) expect(only(run({ children: [], width, height: 800, hug: true }), 'LC-12'), String(width)).toEqual([]);
+    expect(only(run({ children: [], width: 360, height: 500 }), 'LC-12')[0]!.expected).toContain('tinggi ≥ 560');
+    expect(only(run({ children: [], screen: 'app', width: 768, height: 2200, hug: true }), 'LC-12')).toEqual([]);
+    expect(only(run({ children: [], screen: 'landing', width: 768, height: 2200, hug: true }), 'LC-12')).toEqual([]);
+    // Tinggi tetap tanpa expectedSize tetap dinilai dengan ukuran default.
+    expect(only(run({ children: [], screen: 'app', width: 768, height: 1024 }), 'LC-12')[0]!.detail).toBe('ukuran 768×1024');
   });
 
   it('expectedSize pada board hug dinilai dengan tinggi terukur', () => {

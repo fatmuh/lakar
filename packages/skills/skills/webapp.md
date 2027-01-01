@@ -1,6 +1,6 @@
 # Lakar: aplikasi web dan dashboard
 
-Board persis ukuran permintaan (default `1440 × 900`, `screen:'app'`), isi muat tanpa gulir. Anak board: satu `Row` `Aplikasi` (`width:'fill'`, `height:'fill'`, `align:'stretch'`) berisi sidebar + area kerja.
+Board persis ukuran permintaan (default `1440 × 900`, `screen:'app'`; `width`/`height` di `create_board`), isi muat tanpa gulir; dashboard panjang → `height:'hug'`. Tablet (< 1000): rel ikon 72, padding 24, KPI 2 kolom, panel bertumpuk. Layar ≥ 1920 (TV): huruf ×1,25–1,5. Anak board: satu `Row` `Aplikasi` (`width:'fill'`, `height:'fill'`, `align:'stretch'`) berisi sidebar + area kerja.
 
 ## Struktur
 

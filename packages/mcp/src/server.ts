@@ -246,14 +246,14 @@ export const READ_SKILL_DESCRIPTION =
 /** Instruksi server MCP (dikirim saat initialize): urutan kerja singkat. */
 export const SERVER_INSTRUCTIONS =
   'Lakar: canvas desain lewat kode. Prompt singkat (mis. "buatkan landing page menggunakan lakar") cukup: jalankan alur lengkap ini tanpa bertanya. ' +
-  'Layar baru: panggilan tool PERTAMA = create_board {kind, name, sections} dari permintaan pengguna (membuka dokumen sendiri, kerangka langsung terlihat), sebelum skill dan rencana. ' +
+  'Layar baru apa pun (landing, dashboard, aplikasi desktop/tablet/HP, slide, poster; ukuran bebas lewat width/height): panggilan tool PERTAMA = create_board {kind, name, sections} dari permintaan pengguna, satu panggilan per layar (membuka dokumen sendiri, kerangka langsung terlihat), sebelum skill dan rencana. ' +
   'Di giliran yang sama, sesudahnya, paralel: read_skill design-process (sekali per sesi) + core + layout + typography + color + accessibility + ui + interface + writing + review ' +
   '+ landing/mobile/webapp; aplikasi desktop/dashboard → webapp. ' +
   'Mengubah desain yang ada: tanpa create_board; open_doc {} tanpa slug (dokumen yang terbuka di aplikasi Lakar) + get_selection, lalu ubah hanya yang diminta; ' +
   'open_doc {slug} (atau slug di create_board) hanya bila pengguna meminta file tertentu atau file baru. ' +
-  'Lalu brief desain pendek dan langsung execute blok pertama di giliran yang sama (photo_search bila perlu foto: sesudah execute itu, di giliran yang sama); rincian blok berikutnya dipikirkan saat gilirannya, bukan di depan. ' +
+  'Lalu brief desain pendek dan langsung execute blok pertama di giliran yang sama (photo_search bila perlu foto: sesudah execute itu, di giliran yang sama, maks 2 panggilan per layar; gagal → ikon/bidang warna, jangan diulang); rincian blok berikutnya dipikirkan saat gilirannya, bukan di depan. ' +
   'Satu blok kecil per execute dari atas (navbar/header, teks hero, visual hero, header seksi, satu baris kartu, satu daftar) yang mengisi placeholder di tempat lewat Build(keep.s.<key>), ' +
-  "untuk semua jenis layar termasuk mobile (board landing dan mobile height:'hug' mengikuti isi, jangan isi atau naikkan tingginya; [WIP] sampai execute penutup); " +
+  "untuk semua jenis dan ukuran layar (board landing dan mobile height:'hug' mengikuti isi, jangan isi atau naikkan tingginya; [WIP] sampai execute penutup); " +
   'helper prelude skill core sudah bawaan di setiap execute: jangan ditulis ulang, palet arketipe sekali per dokumen lewat Palette(c, font); ' +
   'baca check di respons execute; fix aman temuan check: fix_check (satu rev, saran dinilai sendiri); perbaiki sisanya dengan editId/edits atau update; ' +
   'akhiri dengan satu screenshot board + satu screenshot zoom (nodeId, scale 2) area terpadat (skill review), satu execute perbaikan, ' +
