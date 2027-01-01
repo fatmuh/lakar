@@ -80,6 +80,8 @@ export function teamErrorText(e: unknown, op: TeamOp): string {
     case 'VERSION_MISMATCH':
       return 'This file was made with a newer version of Lakar. Update Lakar to open it.';
     case 'SCHEMA_INVALID':
+      // Nama file selalu sah saat dipindah, jadi penolakan di sini berarti versi dokumen dan cloud berbeda.
+      if (op === 'addFile') return 'Lakar Cloud runs a different version than this app, so it can’t take this file yet. Update Lakar, or try again later.';
       return op === 'create' || op === 'manage' || op === 'file' ? 'That name isn’t valid. Use 1 to 80 characters.' : 'Lakar rejected this request. Reload and try again.';
     default:
       return 'Can’t reach the Lakar sync server. Check your connection and try again.';

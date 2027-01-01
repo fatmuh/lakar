@@ -526,7 +526,7 @@ export function TeamPage({ id, docs }: { id: string; docs: readonly DocSummary[]
       {dialog?.type === 'leave' && (
         <ConfirmDialog
           title={`Leave “${team.name}”?`}
-          text="Its files close on this computer. To come back, you need a new invite. Files you added stay with the team."
+          text="Its files close on this computer. To come back, you need an invite link. Files you added stay with the team."
           action="Leave team"
           busyAction="Leaving…"
           op="manage"
@@ -771,20 +771,22 @@ const MOVE_TEXT = 'Everyone on the team can open and edit it, depending on their
 function MoveDialog({ title, children, error, busy, onClose }: { title: string; children: ReactNode; error: string | undefined; busy: boolean; onClose: () => void }) {
   return (
     <Modal label={title} onClose={() => !busy && onClose()} className="small move-to">
-      <div className="modal-text">
-        <h2>{title}</h2>
-        <p>{MOVE_TEXT}</p>
-      </div>
-      {children}
-      {error && (
-        <div className="modal-error" role="alert">
-          {error}
+      <div className="modal-stack">
+        <div className="modal-text">
+          <h2>{title}</h2>
+          <p>{MOVE_TEXT}</p>
         </div>
-      )}
-      <div className="modal-buttons">
-        <button type="button" className="btn" disabled={busy} onClick={onClose}>
-          Cancel
-        </button>
+        {children}
+        {error && (
+          <div className="modal-error" role="alert">
+            {error}
+          </div>
+        )}
+        <div className="modal-buttons">
+          <button type="button" className="btn" disabled={busy} onClick={onClose}>
+            Cancel
+          </button>
+        </div>
       </div>
     </Modal>
   );
