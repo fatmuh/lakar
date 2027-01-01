@@ -454,5 +454,6 @@ jobs:
           gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" --paginate --jq '.[].tag_name' \
             | grep '^nightly-[0-9]' | sort -r | tail -n +$((KEEP + 1)) | while read -r old; do
                 echo "Deleting old nightly release: $old"
-                gh release delete "$old" --repo "$GITHUB_REPOSITORY" --cleanup-tag -y
+                gh release delete "$old" --repo "$GITHUB_REPOSITORY" --cleanup-tag -y \
+                  || echo "::warning::Could not delete $old; the next nightly will try again."
               done
