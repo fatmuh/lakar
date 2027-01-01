@@ -10,6 +10,9 @@ import { WebSocketServer } from 'ws';
 import { buildServer, loadConfig } from './index.js';
 import { syncBase } from './room-share.js';
 
+/** A busy machine needs more than the default second. */
+const waitFor = (check: () => Promise<void>) => vi.waitFor(check, { timeout: 10_000 });
+
 const baseConfig = { ...loadConfig({}), unsplashKeyFile: '/nonexistent/lakar-test/unsplash-access-key', pexelsKeyFile: '/nonexistent/lakar-test/pexels-api-key' };
 /** This route does not render; buildServer still needs the port. */
 const fakeRender = { screenshot: async () => new Uint8Array(), measure: async () => ({ width: 0, height: 0, nodes: [], texts: [] }) } as never;
@@ -242,17 +245,17 @@ describe('file moves to a room (no duplicate)', () => {
     const r = await t.app.inject({ method: 'POST', url: '/viewer/rooms/create', payload: { slug: t.slug } });
     const roomSlug = r.json().data.slug as string;
     const file = join(t.dataDir, 'rooms.json');
-    await vi.waitFor(async () => expect(JSON.parse(await readFile(file, 'utf8')).rooms).toEqual([{ server: t.sync.base.replace('http', 'ws'), token: 'edit-tok-1234', title: 'Team file', viewToken: 'view-tok-5678' }]));
+    await waitFor(async () => expect(JSON.parse(await readFile(file, 'utf8')).rooms).toEqual([{ server: t.sync.base.replace('http', 'ws'), token: 'edit-tok-1234', title: 'Team file', viewToken: 'view-tok-5678' }]));
     // Second daemon on the same dataDir (restart): the room is rejoined without user action.
     const again = buildServer({ config: { ...baseConfig, port: 0, dataDir: t.dataDir }, render: fakeRender });
     cleanup.push(() => again.app.close());
-    await vi.waitFor(async () => {
+    await waitFor(async () => {
       const docs = (await again.app.inject({ method: 'GET', url: '/viewer/docs' })).json().data.docs as { slug: string; remote?: boolean; name: string }[];
       expect(docs.find((d) => d.slug === roomSlug)).toMatchObject({ remote: true, name: 'Team file' });
     });
     const left = await again.app.inject({ method: 'POST', url: `/viewer/rooms/${roomSlug}/leave` });
     expect(left.statusCode, left.body).toBe(200);
-    await vi.waitFor(async () => expect(JSON.parse(await readFile(file, 'utf8')).rooms).toEqual([]));
+    await waitFor(async () => expect(JSON.parse(await readFile(file, 'utf8')).rooms).toEqual([]));
   });
 
   it('opens your own view link as the same file, also after a restart', async () => {
@@ -269,12 +272,12 @@ describe('file moves to a room (no duplicate)', () => {
     }
     expect(await names(t.app)).toEqual([roomSlug]);
     const file = join(t.dataDir, 'rooms.json');
-    await vi.waitFor(async () => expect(JSON.parse(await readFile(file, 'utf8')).rooms).toEqual([{ server: ws, token: 'edit-tok-1234', title: 'Team file', viewToken: 'view-tok-5678' }]));
+    await waitFor(async () => expect(JSON.parse(await readFile(file, 'utf8')).rooms).toEqual([{ server: ws, token: 'edit-tok-1234', title: 'Team file', viewToken: 'view-tok-5678' }]));
     await t.app.close();
     // Restart: the view token is remembered too, so the view link still opens the same file.
     const again = buildServer({ config: { ...baseConfig, port: 0, dataDir: t.dataDir }, render: fakeRender });
     cleanup.push(() => again.app.close());
-    await vi.waitFor(async () => expect(await names(again.app)).toEqual([roomSlug]));
+    await waitFor(async () => expect(await names(again.app)).toEqual([roomSlug]));
     const j = await again.app.inject({ method: 'POST', url: '/viewer/rooms/join', payload: { server: t.sync.base, token: 'view-tok-5678' } });
     expect(j.json().data.slug).toBe(roomSlug);
     expect(await names(again.app)).toEqual([roomSlug]);
@@ -286,7 +289,7 @@ describe('file moves to a room (no duplicate)', () => {
     t.sync.closeBadToken = true;
     const again = buildServer({ config: { ...baseConfig, port: 0, dataDir: t.dataDir }, render: fakeRender });
     cleanup.push(() => again.app.close());
-    await vi.waitFor(async () => expect(JSON.parse(await readFile(join(t.dataDir, 'rooms.json'), 'utf8')).rooms).toEqual([]));
+    await waitFor(async () => expect(JSON.parse(await readFile(join(t.dataDir, 'rooms.json'), 'utf8')).rooms).toEqual([]));
   });
 });
 

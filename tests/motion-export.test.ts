@@ -197,14 +197,24 @@ describe.skipIf(!browserInstalled)('exported React code in Chromium', () => {
     try {
       await expect.poll(() => style(page, 'Load0001', 'opacity'), { timeout: 4000 }).toBe('1');
 
-      // Hover goes there and comes back through the same in-between colours.
-      const between = (v: number) => v > 10 && v < 245;
+      // Hover goes there and comes back through the same in-between colours. The page notes them itself: a poll from
+      // here can miss a 300 ms change on a busy machine.
+      await page.evaluate(() => {
+        const seen: number[] = ((globalThis as unknown as { reds: number[] }).reds = []);
+        const el = document.querySelector('[data-lakar-id="Hover001"]')!;
+        const note = () => {
+          seen.push(Number(/\d+/.exec(getComputedStyle(el).backgroundColor)![0]));
+          requestAnimationFrame(note);
+        };
+        note();
+      });
+      const between = () => page.evaluate(() => (globalThis as unknown as { reds: number[] }).reds.splice(0).some((v) => v > 10 && v < 245));
       await page.mouse.move(70, 170);
-      await expect.poll(() => red(page), { interval: 10, timeout: 4000 }).toSatisfy(between);
       await expect.poll(() => red(page), { timeout: 4000 }).toBe(0);
+      expect(await between()).toBe(true);
       await page.mouse.move(390, 20);
-      await expect.poll(() => red(page), { interval: 10, timeout: 4000 }).toSatisfy(between);
       await expect.poll(() => red(page), { timeout: 4000 }).toBe(255);
+      expect(await between()).toBe(true);
 
       // The cursor moves a layer from anywhere on the board, and leaving lets it glide back to the middle.
       await page.mouse.move(300, 20);
