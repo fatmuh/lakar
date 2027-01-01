@@ -1,5 +1,5 @@
-// Seleksi efemeral (AD-9): PUT/GET /viewer/docs/:slug/selection dan POST /viewer/selection (tool get_selection).
-// Hanya di memori: file dokumen, riwayat, dan rev tidak berubah; daemon baru kosong. RenderPort palsu.
+// Ephemeral selection (AD-9): PUT/GET /viewer/docs/:slug/selection and POST /viewer/selection (tool get_selection).
+// Memory only: document file, history, and rev are unchanged; a new daemon is empty. Fake RenderPort.
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -11,12 +11,12 @@ import { SelectionStore, summarizeSelection } from './selection.js';
 
 const baseConfig = { ...loadConfig({}), unsplashKeyFile: '/nonexistent/lakar-test/unsplash-access-key', pexelsKeyFile: '/nonexistent/lakar-test/pexels-api-key' };
 
-/** Board `failBoard` gagal diukur; node lain diberi kotak tetap. */
+/** Board `failBoard` fails to measure; other nodes get a fixed box. */
 let failBoard: string | undefined;
 const fakeRender = {
   screenshot: async () => new Uint8Array(),
   measure: async (doc: any, boardId: string) => {
-    if (boardId === failBoard) throw new LakarError('FONT_MISSING', 'keluarga X tidak terdaftar', { hint: 'pakai font terdaftar' });
+    if (boardId === failBoard) throw new LakarError('FONT_MISSING', 'family X is not registered', { hint: 'use a registered font' });
     const b = doc.pages.flatMap((p: any) => p.children).find((x: any) => x.id === boardId);
     const nodes: any[] = [];
     const walk = (n: any, i: number) => {
@@ -67,13 +67,13 @@ async function setup(dataDir?: string) {
   return { ...daemon, dir, inject, create, addFrame, session, getSel, events, selEvents, files };
 }
 
-describe('bentuk alamat dan SelectionStore', () => {
-  it('isNodeAddress: ID dan alamat komposit; lainnya ditolak', () => {
+describe('address shapes and SelectionStore', () => {
+  it('isNodeAddress: IDs and composite addresses; others rejected', () => {
     for (const ok of ['Aaaaaaa1', 'Aaaaaaa1/Bbbbbbb2', 'Aaaaaaa1/Bbbbbbb2/Ccccccc3']) expect(isNodeAddress(ok), ok).toBe(true);
     for (const bad of ['abc', 'Aaaaaaa1/', '/Aaaaaaa1', 'Aaaaaaa1//Bbbbbbb2', 'Aaaaaaa-', 'Aaaaaaa1 ', 1, null]) expect(isNodeAddress(bad), String(bad)).toBe(false);
   });
 
-  it('set: dedupe urutan pertama, changed hanya bila isi berbeda, kosong menghapus entri, latest', () => {
+  it('set: dedupe keeping first order, changed only when contents differ, empty removes the entry, latest', () => {
     let t = 0;
     const s = new SelectionStore(() => ++t * 1000);
     expect(s.set('a', ['Aaaaaaa1', 'Bbbbbbb2', 'Aaaaaaa1']).entry.addresses).toEqual(['Aaaaaaa1', 'Bbbbbbb2']);
@@ -88,7 +88,7 @@ describe('bentuk alamat dan SelectionStore', () => {
     expect(s.size).toBe(1);
   });
 
-  it('isi sama tidak menyegarkan waktu/urutan; latest = perubahan terakhir walau jam sama; kosong dari jendela lain diabaikan', () => {
+  it('same contents do not refresh time/order; latest = last change even with the same clock; empty from another window ignored', () => {
     const s = new SelectionStore(() => 0);
     const first = s.set('a', ['Aaaaaaa1'], 'w1').entry;
     s.set('b', ['Bbbbbbb2'], 'w2');
@@ -96,16 +96,16 @@ describe('bentuk alamat dan SelectionStore', () => {
     expect(s.latest()).toBe('b');
     s.set('a', ['Ccccccc3'], 'w1');
     expect(s.latest()).toBe('a');
-    // Jendela w9 ditutup sesudah w1 memilih: seleksi w1 tetap.
+    // Window w9 closed after w1 selected: the w1 selection stays.
     expect(s.set('a', [], 'w9').changed).toBe(false);
     expect(s.get('a')?.addresses).toEqual(['Ccccccc3']);
-    // Pemilik sendiri, atau klien tanpa origin, boleh mengosongkan.
+    // The owner itself, or a client without origin, may clear it.
     expect(s.set('a', [], 'w1').changed).toBe(true);
     s.set('b', [], undefined);
     expect(s.size).toBe(0);
   });
 
-  it('onFileChange: rename (slug lama), archive, delete dokumen aktif membuang; delete salinan arsip tidak', () => {
+  it('onFileChange: rename (old slug), archive, delete of the active document drop it; deleting the archive copy does not', () => {
     const s = new SelectionStore();
     for (const slug of ['a', 'b', 'c', 'd']) s.set(slug, ['Aaaaaaa1']);
     s.onFileChange({ kind: 'delete', slug: 'd', archived: true });
@@ -117,7 +117,7 @@ describe('bentuk alamat dan SelectionStore', () => {
     expect([...['a', 'b', 'c', 'd']].filter((x) => s.get(x))).toEqual(['d']);
   });
 
-  it('summarizeSelection: board, node, missing (terhapus dan komposit), bounds per board', () => {
+  it('summarizeSelection: board, node, missing (deleted and composite), bounds per board', () => {
     const doc = { pages: [{ id: 'Pppppppp', name: 'Page 1', children: [{ id: 'Bbbbbbbb', name: 'Home', children: [{ id: 'Ffffffff', name: 'Hero', type: 'frame' }] }] }] };
     const measured = new Map([['Bbbbbbbb', new Map<string, [number, number, number, number]>([['Bbbbbbbb', [0, 0, 390, 844]], ['Ffffffff', [0, 10, 390, 200]]])]]);
     expect(summarizeSelection(doc, ['Ffffffff', 'Bbbbbbbb', 'Xxxxxxxx', 'Ffffffff/Gggggggg'], measured)).toEqual({
@@ -132,10 +132,10 @@ describe('bentuk alamat dan SelectionStore', () => {
 });
 
 describe('route seleksi', () => {
-  it('PUT menyimpan + dedupe + event selection (origin, rev); isi sama tanpa event; GET membaca; file/riwayat/rev tetap', async () => {
+  it('PUT stores + dedupes + selection event (origin, rev); same contents no event; GET reads; file/history/rev unchanged', async () => {
     const t = await setup();
     try {
-      const { slug, board } = await t.create('Sel Satu');
+      const { slug, board } = await t.create('Sel One');
       const frame = await t.addFrame(slug, board);
       const before = await t.files(slug);
       const r = await t.inject('PUT', `/viewer/docs/${slug}/selection`, { addresses: [frame, board, frame] }, { 'x-lakar-origin': 'win-1' });
@@ -149,17 +149,17 @@ describe('route seleksi', () => {
       expect(got).toMatchObject({ slug, rev: 2, addresses: [frame, board] });
       expect(typeof got.updatedAt).toBe('string');
       expect(await t.files(slug)).toEqual(before);
-      // Event selection tidak masuk ring hello.
+      // Selection events do not enter the hello ring.
       expect(t.activity.recent().some((e) => (e as { type: string }).type === 'selection')).toBe(false);
     } finally {
       await t.app.close();
     }
   });
 
-  it('kosongkan, alamat komposit diterima, bentuk salah 400, slug salah 400, dokumen tak ada 404, Origin asing 403', async () => {
+  it('clear, composite address accepted, wrong shape 400, wrong slug 400, missing document 404, foreign Origin 403', async () => {
     const t = await setup();
     try {
-      const { slug, board } = await t.create('Sel Dua');
+      const { slug, board } = await t.create('Sel Two');
       const put = (body: unknown, headers: Record<string, string> = {}, s = slug) => t.inject('PUT', `/viewer/docs/${s}/selection`, body, headers);
       expect((await put({ addresses: [`${board}/Aaaaaaa1`] })).statusCode).toBe(200);
       for (const body of [{ addresses: ['abc'] }, { addresses: [`${board}/`] }, { addresses: 'x' }, {}, { addresses: [], extra: 1 }, { addresses: Array.from({ length: SELECTION_MAX + 1 }, () => board) }]) {
@@ -168,10 +168,10 @@ describe('route seleksi', () => {
         expect(r.json().error.code).toBe('SCHEMA_INVALID');
       }
       expect((await put({ addresses: [] }, {}, 'Bad_Slug')).statusCode).toBe(400);
-      const missing = await put({ addresses: [] }, {}, 'tidak-ada');
+      const missing = await put({ addresses: [] }, {}, 'missing');
       expect(missing.statusCode).toBe(404);
       expect(missing.json().error.code).toBe('NOT_FOUND');
-      expect((await t.inject('GET', '/viewer/docs/tidak-ada/selection')).statusCode).toBe(404);
+      expect((await t.inject('GET', '/viewer/docs/missing/selection')).statusCode).toBe(404);
       const evil = await put({ addresses: [board] }, { origin: 'https://evil.example' });
       expect(evil.statusCode).toBe(403);
       expect((await t.inject('GET', `/viewer/docs/${slug}/selection`)).json().data.addresses).toEqual([`${board}/Aaaaaaa1`]);
@@ -185,26 +185,26 @@ describe('route seleksi', () => {
     }
   });
 
-  it('get_selection: dokumen aktif, ringkasan + bounds bulat, missing, unmeasured, slug eksplisit, fallback terbaru, NO_ACTIVE_DOC', async () => {
+  it('get_selection: active document, summary + rounded bounds, missing, unmeasured, explicit slug, latest fallback, NO_ACTIVE_DOC', async () => {
     const t = await setup();
     try {
       const a = await t.create('Sel Tiga');
       const frame = await t.addFrame(a.slug, a.board);
       const b = await t.create('Sel Empat');
       const sid = await t.session();
-      // Tanpa dokumen aktif dan tanpa seleksi.
+      // No active document and no selection.
       const none = await t.getSel(sid);
       expect(none.statusCode).toBe(409);
       expect(none.json().error.code).toBe('NO_ACTIVE_DOC');
       expect(none.json().error.hint).toContain('open_doc {}');
-      // Dokumen yang terbuka di viewer (fokus) dipakai sebelum seleksi terakhir; dilepas → kembali ke seleksi terakhir.
+      // The document open in the viewer (focus) is used before the last selection; released → back to the last selection.
       await t.inject('PUT', '/viewer/focus', { slug: a.slug }, { 'x-lakar-origin': 'winA' });
       expect((await t.getSel(sid)).json().data).toMatchObject({ slug: a.slug, addresses: [] });
       await t.inject('PUT', '/viewer/focus', { slug: null }, { 'x-lakar-origin': 'winA' });
-      // Seleksi di dokumen b → fallback ke b.
+      // Selection in document b → fallback to b.
       await t.inject('PUT', `/viewer/docs/${b.slug}/selection`, { addresses: [b.board] });
       expect((await t.getSel(sid)).json().data).toMatchObject({ slug: b.slug, addresses: [b.board], nodes: [{ id: b.board, type: 'board', bounds: [0, 0, 375, 812] }] });
-      // Dokumen aktif a menang atas seleksi terbaru di b.
+      // The active document a beats the newer selection in b.
       expect((await t.inject('POST', '/docs/open', { slug: a.slug }, { 'x-lakar-session': sid })).statusCode).toBe(200);
       const empty = (await t.getSel(sid)).json().data;
       expect(empty).toEqual({ slug: a.slug, rev: 2, addresses: [], nodes: [] });
@@ -215,22 +215,22 @@ describe('route seleksi', () => {
       expect(data).toMatchObject({ slug: a.slug, rev: 2, addresses: [frame, 'Xxxxxxxx', `${frame}/Aaaaaaa1`], missing: ['Xxxxxxxx', `${frame}/Aaaaaaa1`] });
       expect(data.nodes).toEqual([{ address: frame, id: frame, type: 'frame', name: 'Hero', boardId: a.board, bounds: [10, 20, 101, 40] }]);
       expect(data).not.toHaveProperty('unmeasured');
-      // Board gagal diukur: node tetap ada tanpa bounds.
+      // Board fails to measure: nodes still there without bounds.
       failBoard = a.board;
       const bad = (await t.getSel(sid)).json().data;
       expect(bad.nodes[0]).not.toHaveProperty('bounds');
-      expect(bad.unmeasured).toEqual([{ boardId: a.board, code: 'FONT_MISSING', message: 'keluarga X tidak terdaftar' }]);
+      expect(bad.unmeasured).toEqual([{ boardId: a.board, code: 'FONT_MISSING', message: 'family X is not registered' }]);
       failBoard = undefined;
-      // Slug eksplisit.
+      // Explicit slug.
       expect((await t.getSel(sid, { slug: b.slug })).json().data.slug).toBe(b.slug);
-      expect((await t.getSel(sid, { slug: 'tidak-ada' })).statusCode).toBe(404);
+      expect((await t.getSel(sid, { slug: 'missing' })).statusCode).toBe(404);
       expect((await t.getSel(sid, { slug: 1 })).statusCode).toBe(400);
-      // Sesi wajib.
+      // Session required.
       expect((await t.inject('POST', '/viewer/selection', {})).statusCode).toBe(401);
-      // Tercatat di Activity sebagai tool get_selection.
+      // Recorded in Activity as tool get_selection.
       const calls = t.activity.recent().filter((e) => e.type === 'call' && e.call.tool === 'get_selection');
       expect(calls.length).toBeGreaterThan(0);
-      // Story 3: call selesai membawa dokumen yang dibaca, alamat primer (terakhir), dan jumlah alamat.
+      // Story 3: the finished call carries the document read, the primary (last) address, and the address count.
       const done = calls.flatMap((e) => (e.type === 'call' && e.call.status === 'done' ? [e.call] : []));
       expect(done.find((c) => c.slug === b.slug)).toMatchObject({ slug: b.slug, target: b.board, nodes: 1 });
       expect(done.find((c) => c.slug === a.slug && c.nodes === 3)).toMatchObject({ target: `${frame}/Aaaaaaa1` });
@@ -241,7 +241,7 @@ describe('route seleksi', () => {
     }
   });
 
-  it('set_selection: dokumen aktif + event selection, alamat komposit, missing → NOT_FOUND, changed, file/rev tetap', async () => {
+  it('set_selection: active document + selection event, composite address, missing → NOT_FOUND, changed, file/rev unchanged', async () => {
     const t = await setup();
     try {
       const { slug, board } = await t.create('Sel Set');
@@ -249,12 +249,12 @@ describe('route seleksi', () => {
       const sid = await t.session();
       const setSel = (body: unknown, headers: Record<string, string> = { 'x-lakar-session': sid }) =>
         t.inject('POST', '/viewer/selection/set', body, headers);
-      // Sesi wajib; tanpa dokumen aktif (dan tanpa slug + fokus) → NO_ACTIVE_DOC.
+      // Session required; no active document (and no slug + focus) → NO_ACTIVE_DOC.
       expect((await t.inject('POST', '/viewer/selection/set', { addresses: [board] })).statusCode).toBe(401);
       expect((await setSel({ addresses: [board] })).json().error.code).toBe('NO_ACTIVE_DOC');
       await t.inject('POST', '/docs/open', { slug }, { 'x-lakar-session': sid });
       const before = await t.files(slug);
-      // Set berhasil → 200 + event selection; isi sama → changed:false tanpa event baru.
+      // Successful set → 200 + selection event; same contents → changed:false without a new event.
       const r = await setSel({ addresses: [frame, board] });
       expect(r.statusCode, r.body).toBe(200);
       expect(r.json().data).toEqual({ slug, rev: 2, addresses: [frame, board], changed: true });
@@ -262,7 +262,7 @@ describe('route seleksi', () => {
       expect((await setSel({ addresses: [frame, board] })).json().data.changed).toBe(false);
       expect(t.selEvents()).toHaveLength(1);
       expect(await t.files(slug)).toEqual(before);
-      // Alamat komposit isi instance dikenali (divalidasi di dokumen ter-resolve).
+      // Composite addresses of instance contents are recognised (validated in the resolved document).
       const ex = await t.inject('POST', '/execute', {
         code: `const r=add('${frame}',{type:'rect',name:'R',position:'absolute',x:0,y:0,width:10,height:10}); setComponent('${frame}',{props:[],slots:[]}); const i=add('${board}',{type:'instance',name:'I',componentId:'${frame}',position:'absolute',x:0,y:0}); i`,
         description: 'make component and instance',
@@ -273,18 +273,18 @@ describe('route seleksi', () => {
       const comp = await setSel({ addresses: [`${inst}/${rect}`] });
       expect(comp.statusCode, comp.body).toBe(200);
       expect(comp.json().data.addresses).toEqual([`${inst}/${rect}`]);
-      // missing → NOT_FOUND, extra key → SCHEMA_INVALID, slug tak dikenal → 404.
+      // missing → NOT_FOUND, extra key → SCHEMA_INVALID, unknown slug → 404.
       const miss = await setSel({ addresses: [board, 'Xxxxxxxx'] });
       expect(miss.statusCode).toBe(404);
       expect(miss.json().error.code).toBe('NOT_FOUND');
       expect(miss.json().error.message).toContain('Xxxxxxxx');
       expect((await setSel({ addresses: [board], extra: 1 })).statusCode).toBe(400);
-      expect((await setSel({ addresses: [board], slug: 'tidak-ada' })).statusCode).toBe(404);
-      // slug eksplisit
+      expect((await setSel({ addresses: [board], slug: 'missing' })).statusCode).toBe(404);
+      // explicit slug
       expect((await setSel({ addresses: [board], slug })).statusCode).toBe(200);
-      // kosongkan
+      // clear
       expect((await setSel({ addresses: [] })).json().data).toMatchObject({ addresses: [], changed: true });
-      // Activity: tool set_selection tercatat.
+      // Activity: tool set_selection is recorded.
       const calls = t.activity.recent().filter((e) => e.type === 'call' && e.call.tool === 'set_selection' && e.call.status === 'done');
       expect(calls.length).toBeGreaterThan(0);
     } finally {
@@ -292,7 +292,7 @@ describe('route seleksi', () => {
     }
   });
 
-  it('rename/arsip/hapus membuang seleksi slug lama; daemon baru (restart) kosong', async () => {
+  it('rename/archive/delete drop the old slug's selection; a new daemon (restart) is empty', async () => {
     const t = await setup();
     try {
       const a = await t.create('Sel Lima');
@@ -300,7 +300,7 @@ describe('route seleksi', () => {
       const c = await t.create('Sel Tujuh');
       for (const d of [a, b, c]) await t.inject('PUT', `/viewer/docs/${d.slug}/selection`, { addresses: [d.board] });
       expect(t.selections.size).toBe(3);
-      const ren = await t.inject('POST', `/viewer/docs/${a.slug}/rename`, { name: 'Sel Lima Baru' });
+      const ren = await t.inject('POST', `/viewer/docs/${a.slug}/rename`, { name: 'Sel Five New' });
       expect(ren.statusCode, ren.body).toBe(200);
       expect(t.selections.get(a.slug)).toBeUndefined();
       expect((await t.inject('POST', `/viewer/docs/${b.slug}/archive`)).statusCode).toBe(200);
@@ -308,7 +308,7 @@ describe('route seleksi', () => {
       const del = await t.app.inject({ method: 'DELETE', url: `/viewer/docs/${c.slug}` });
       expect(del.statusCode, del.body).toBe(200);
       expect(t.selections.size).toBe(0);
-      // Restart: seleksi tidak pernah ditulis ke disk.
+      // Restart: the selection is never written to disk.
       const newSlug = ren.json().data.slug as string;
       await t.inject('PUT', `/viewer/docs/${newSlug}/selection`, { addresses: [a.board] });
       const fresh = await setup(t.dir);
@@ -324,7 +324,7 @@ describe('route seleksi', () => {
     }
   });
 
-  it('SSE /viewer/events menulis event: selection', async () => {
+  it('SSE /viewer/events writes event: selection', async () => {
     const t = await setup();
     try {
       const { slug, board } = await t.create('Sel Delapan');
