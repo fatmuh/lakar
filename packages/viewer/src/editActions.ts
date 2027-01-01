@@ -794,13 +794,13 @@ export function viewShortcut(e: ShortcutKey): { view: ViewKey; tab?: number } | 
 
 // --- Seleksi navigasi (paritas Figma) ---
 
-/** Ctrl+Shift+A: invers seleksi dalam lingkup `selectAllIds` (saudara board primer / board saat seleksi kosong). */
+/** Ctrl+Shift+A: invert the selection within `selectAllIds` scope (siblings of the primary board / boards when nothing is selected). */
 export function selectInverseIds(scene: readonly GeoNode[], ids: readonly string[]): string[] {
   const sel = new Set(ids);
   return selectAllIds(scene, ids).filter((id) => !sel.has(id));
 }
 
-/** Nama section baru yang belum dipakai: "Section", lalu "Section 2", "Section 3", … */
+/** An unused new section name: "Section", then "Section 2", "Section 3", … */
 export function nextSectionName(existing: Iterable<string | undefined>): string {
   const used = new Set([...existing].filter((x): x is string => typeof x === 'string'));
   if (!used.has('Section')) return 'Section';
@@ -810,9 +810,9 @@ export function nextSectionName(existing: Iterable<string | undefined>): string 
 }
 
 /**
- * ⌥⌘A (Figma "Select matching layers"): semua node di halaman yang tanda tangannya (`sig`: tipe + gaya utama, dari
- * dokumen) sama dengan salah satu node terpilih. Isi instance (alamat komposit) dan layer tersembunyi/terkunci
- * dilewati; board hanya ikut bila sumbernya board.
+ * ⌥⌘A (Figma "Select matching layers"): all nodes on the page whose signature (`sig`: type + main styles, from the
+ * document) equals one of the selected nodes. Instance content (composite addresses) and hidden/locked layers
+ * are skipped; boards only take part when the source is a board.
  */
 export function selectSimilarIds(scene: readonly GeoNode[], ids: readonly string[], sig: (id: string) => string | undefined): string[] {
   const want = new Set(ids.map(sig).filter((x): x is string => x !== undefined));
@@ -828,21 +828,21 @@ export function selectSimilarIds(scene: readonly GeoNode[], ids: readonly string
   return out;
 }
 
-/** Enter (Figma): satu kontainer terpilih (frame/board/instance dengan anak) → anak pertama; selain itu undefined. */
+/** Enter (Figma): one selected container (frame/board/instance with children) → the first child; otherwise undefined. */
 export function enterChildId(scene: readonly GeoNode[], ids: readonly string[]): string | undefined {
   if (ids.length !== 1) return undefined;
   const n = indexGeo(scene).get(ids[0]!);
   return n && (n.type === 'frame' || n.type === 'board' || n.component === 'instance') && n.children.length ? n.children[0]!.id : undefined;
 }
 
-/** Shift+Enter atau `\`: parent dari node primer (terpilih terakhir); board → undefined (sudah puncak). */
+/** Shift+Enter or `\`: the parent of the primary (last selected) node; board → undefined (already the top). */
 export function parentIdOf(scene: readonly GeoNode[], ids: readonly string[]): string | undefined {
   const index = indexGeo(scene);
   const primary = [...ids].reverse().map((id) => index.get(id)).find((n) => n !== undefined);
   return primary?.parentId;
 }
 
-/** Tab/Shift+Tab: saudara berikutnya/sebelumnya dari node primer; di ujung → undefined (tidak wrap). */
+/** Tab/Shift+Tab: next/previous sibling of the primary node; at the end → undefined (no wrap). */
 export function siblingIdOf(scene: readonly GeoNode[], ids: readonly string[], dir: 1 | -1): string | undefined {
   const index = indexGeo(scene);
   const primary = [...ids].reverse().map((id) => index.get(id)).find((n) => n !== undefined);
@@ -852,12 +852,12 @@ export function siblingIdOf(scene: readonly GeoNode[], ids: readonly string[], d
   return siblings[at + dir]?.id;
 }
 
-// --- Op dari nilai tersimpan (rotate, gaya teks) ---
+// --- Ops from stored values (rotate, text styles) ---
 
-/** Node untuk `rotateOps`/`resizeOps`/`textStyleOps`: id + properti tersimpan yang relevan (dari `findNode`, bukan geometri). */
+/** Node for `rotateOps`/`resizeOps`/`textStyleOps`: id + relevant stored properties (from `findNode`, not geometry). */
 export type StyledNode = { id: string; name: string; type: string; rotation?: number; width?: number; height?: number; weight?: number; style?: string; decoration?: string; size?: number; lineHeight?: number; letterSpacing?: number; fills?: unknown[]; stroke?: unknown };
 
-/** Alt+panah (paritas Figma): resize 1px/10px — →/↓ membesar, ←/↑ mengecil; board/komposit dan non-angka (hug/fill) dilewati. */
+/** Alt+arrows (Figma parity): resize 1px/10px — →/↓ grows, ←/↑ shrinks; board/composite and non-numbers (hug/fill) are skipped. */
 export function resizeOps(nodes: readonly StyledNode[], dw: number, dh: number): EditPlan | undefined {
   const sizable = nodes.filter((n) => n.type !== 'board' && !n.id.includes('/'));
   const ops: DocOp[] = [];
@@ -875,7 +875,7 @@ export function resizeOps(nodes: readonly StyledNode[], dw: number, dh: number):
   return { ops, label: label(changed.length === 1 ? `Resize ${changed[0]!.name}` : `Resize ${changed.length} layers`) };
 }
 
-/** Ctrl/⌘+Alt+panah: `rotation += deg` pada tiap node terpilih yang bisa diputar (bukan board/alamat komposit). */
+/** Ctrl/⌘+Alt+arrows: `rotation += deg` on every selected node that can rotate (not a board/composite address). */
 export function rotateOps(nodes: readonly StyledNode[], deg: number): EditPlan | undefined {
   const rotatable = nodes.filter((n) => n.type !== 'board' && !n.id.includes('/'));
   if (!rotatable.length) return undefined;
@@ -886,8 +886,8 @@ export function rotateOps(nodes: readonly StyledNode[], deg: number): EditPlan |
 }
 
 /**
- * Shift+X (paritas Figma): tukar warna fill pertama (yang punya `color`) dengan `stroke.color`.
- * Node tanpa pasangan warna (fill atau stroke kosong/non-warna) dilewati; board/komposit dilewati.
+ * Shift+X (Figma parity): swap the first fill color (one that has `color`) with `stroke.color`.
+ * Nodes without a color pair (empty/non-color fill or stroke) are skipped; board/composite skipped.
  */
 export function swapFillOps(nodes: readonly StyledNode[]): EditPlan | undefined {
   const ops: DocOp[] = [];
@@ -915,8 +915,8 @@ const nextSize = (v: number, dir: 1 | -1): number => {
 };
 
 /**
- * Gaya teks Figma (Ctrl/⌘+B/I/U, Ctrl/⌘+Shift+<> size, Ctrl/⌘+Alt+<> weight, Alt+<> spacing, Alt+Shift+<> leading):
- * patch properti node teks; nilai token (bukan angka) dilewati. Toggle: bold 400↔700, italic, underline.
+ * Figma text styles (Ctrl/⌘+B/I/U, Ctrl/⌘+Shift+<> size, Ctrl/⌘+Alt+<> weight, Alt+<> spacing, Alt+Shift+<> leading):
+ * patch text node properties; token values (non-numbers) are skipped. Toggles: bold 400↔700, italic, underline.
  */
 export function textStyleOps(nodes: readonly StyledNode[], key: TextStyleKey): EditPlan | undefined {
   const texts = nodes.filter((n) => n.type === 'text' && !n.id.includes('/'));
@@ -942,7 +942,7 @@ export function textStyleOps(nodes: readonly StyledNode[], key: TextStyleKey): E
   return { ops, label: label(texts.length === 1 ? `${title} ${texts[0]!.name}` : `${title} ${texts.length} text layers`) };
 }
 
-/** Ctrl+A: kosong → semua board; board primer → anaknya (atau board itu bila kosong); node → semua saudaranya. */
+/** Ctrl+A: empty → all boards; primary board → its children (or that board when empty); node → all its siblings. */
 export function selectAllIds(scene: readonly GeoNode[], ids: readonly string[]): string[] {
   const index = indexGeo(scene);
   const primary = [...ids].reverse().map((id) => index.get(id)).find((n) => n !== undefined);
@@ -951,16 +951,16 @@ export function selectAllIds(scene: readonly GeoNode[], ids: readonly string[]):
   return siblingsOf(scene, index, primary).map((n) => n.id);
 }
 
-/** Commit edit teks inline: isi sama atau kosong → tanpa op (batal). */
+/** Commit inline text editing: same or empty content → no op (cancel). */
 export function textEditPlan(id: string, name: string, before: string, after: string): EditPlan | undefined {
   if (after === before || after.trim() === '') return undefined;
-  // Paritas Figma: nama layer teks mengikuti isinya selama belum di-rename manual.
+  // Figma parity: a text layer name follows its content until renamed manually.
   const renamed = isAutoTextName(name, before) ? textLayerName(after) : name;
   const patch = renamed && renamed !== name ? { content: after, name: renamed } : { content: after };
   return { ops: [{ op: 'update', id, patch }], label: label(`Edit text ${name}`) };
 }
 
-/** Normalisasi `innerText` elemen contentEditable: CRLF → LF, satu `\n` penutup sisa `<br>` dibuang. */
+/** Normalise `innerText` of a contentEditable element: CRLF → LF, one trailing `\n` left by `<br>` is dropped. */
 export function normalizeEditedText(raw: string, endsWithBreak: boolean): string {
   const t = raw.replace(/\r\n?/g, '\n');
   return endsWithBreak && t.endsWith('\n') ? t.slice(0, -1) : t;
