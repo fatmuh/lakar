@@ -32,7 +32,7 @@ describe('tanggal', () => {
 });
 
 describe('versi', () => {
-  it('compareVersions: semver, prefix v, pra-rilis < rilis, stamp nightly numerik', () => {
+  it('compareVersions: semver, prefix v, pre-release < release, numeric nightly stamp', () => {
     expect(f.compareVersions('v0.2.0', '0.1.8')).toBeGreaterThan(0);
     expect(f.compareVersions('v0.2.0', '0.2.0')).toBe(0);
     expect(f.compareVersions('0.2.1-nightly.202612010139', '0.2.1')).toBeLessThan(0);

@@ -174,7 +174,7 @@ describe('commitRow', () => {
 });
 
 describe('selectionRead & shareBadgeText', () => {
-  it('get_selection selesai terbaru', () => {
+  it('latest finished get_selection', () => {
     const r = call({ callId: 'g2', tool: 'get_selection', target: 'H' });
     expect(selectionRead(view('claude-code', [call({ tool: 'get_selection', status: 'running' }), r]))).toBe(r);
     expect(selectionRead(view('claude-code', [call({})]))).toBeUndefined();

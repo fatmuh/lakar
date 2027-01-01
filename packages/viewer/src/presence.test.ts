@@ -164,7 +164,7 @@ describe('layerMarks', () => {
 
   it('Codex and Claude Code mark the same node → colour and key from the winning session', () => {
     const s = run(
-      // Claude Code: execute selesai mengubah t1 (changed).
+      // Claude Code: a finished execute changes t1 (changed).
       execDone({ created: [], bounds: { t1: [0, 0, 10, 10] } }),
       // Codex: inspect t1 then an execute running → agent at t1.
       ev({ callId: 'i9', session: 'sess0002', client: 'codex-cli', tool: 'inspect', target: 't1', status: 'done', durationMs: 5 }),

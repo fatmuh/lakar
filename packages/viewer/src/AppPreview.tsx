@@ -74,7 +74,7 @@ export function allowApp(url: string): void {
   try {
     localStorage.setItem(ALLOWED_KEY, JSON.stringify(session));
   } catch {
-    // Storage diblokir: izin berlaku sampai jendela ditutup.
+    // Storage blocked: the permission lasts until the window closes.
   }
   for (const f of listeners) f();
 }
@@ -98,7 +98,7 @@ export function dismissConnectHint(): void {
   try {
     localStorage.setItem(HINT_KEY, 'dismissed');
   } catch {
-    // Storage diblokir: berlaku sampai jendela ditutup.
+    // Storage blocked: lasts until the window closes.
   }
   for (const f of listeners) f();
 }

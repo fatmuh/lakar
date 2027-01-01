@@ -143,7 +143,7 @@ export function usePathTools({
   cam: Camera;
   doc: ResolvedDocument | undefined;
   boards: readonly { id: string; x: number; y: number; width: number; height: number }[];
-  /** Tool Pen aktif (live, editable). */
+  /** The Pen tool is active (live, editable). */
   penActive: boolean;
   /** Point editing allowed (live, editable, Select tool). */
   canEdit: boolean;

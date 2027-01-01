@@ -43,7 +43,7 @@ export type ActivityCall = {
   mutation?: CallMutation;
   summary?: { error: number; warning: number };
   error?: { code: string; message: string };
-  /** Jendela viewer pengirim (restore, pages). */
+  /** Sending viewer window (restore, pages). */
   origin?: string;
 };
 export type ActivityEvent = { seq: number; type: 'call'; call: ActivityCall } | { seq: number; type: 'session'; session: ActivitySession };

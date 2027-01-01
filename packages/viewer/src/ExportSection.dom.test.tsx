@@ -171,7 +171,7 @@ describe('ExportSection — presets + browser download (without __TAURI__)', () 
     expect(note.className).toContain('warning');
   });
 
-  it('error route → pesan AD-11 tampil', async () => {
+  it('route error → the AD-11 message shows', async () => {
     const t = renderUi(<ExportSection slug="doc" sel={SEL} />);
     await t.user.click(t.getByRole('button', { name: 'Export' }));
     await t.findByRole('alert');

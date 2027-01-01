@@ -51,7 +51,7 @@ describe('Viewer — panel Layers seperti Figma', () => {
 
   it('dragging the Card row to the middle of the Side frame row → goes into Side as an absolute child (one commit)', async () => {
     const d = await openViewer();
-    // Tunggu geometri canvas live (sceneRef) siap: node Side ter-mount.
+    // Wait for the live canvas geometry (sceneRef) to be ready: the Side node is mounted.
     await waitFor(() =>
       expect(document.querySelector(`[data-live-board="${BOARD}"]`)?.shadowRoot?.querySelector(`[data-lakar-id="${SIDE}"]`) ?? null).not.toBeNull(),
     );

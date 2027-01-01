@@ -34,7 +34,7 @@ function authorsOf(revs: readonly HistoryEntry[]): { label: string; color: strin
   return [...seen].map(([label, color]) => ({ label, color }));
 }
 
-/** Dialog Save version / Edit version info: judul wajib (≤100) + deskripsi opsional (≤1000). */
+/** Save version / Edit version info dialog: required title (≤100) + optional description (≤1000). */
 export function VersionDialog({
   heading,
   initialTitle = '',

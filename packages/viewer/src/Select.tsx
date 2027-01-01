@@ -164,7 +164,7 @@ export function Select<V extends string>({
     return () => document.removeEventListener('pointerdown', onDown, true);
   }, [open, close]);
 
-  // Opsi aktif selalu terlihat.
+  // The active option is always visible.
   useEffect(() => {
     if (!open || active < 0) return;
     document.getElementById(optId(active))?.scrollIntoView?.({ block: 'nearest' });

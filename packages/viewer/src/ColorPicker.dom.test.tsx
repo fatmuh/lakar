@@ -20,7 +20,7 @@ function Host({ onChange }: { onChange: (h: string) => void }) {
 }
 
 describe('ColorPicker', () => {
-  it('hex ↔ HSVA bolak-balik (termasuk alpha)', () => {
+  it('hex ↔ HSVA round trip (alpha included)', () => {
     for (const h of ['#3B82F6', '#000000', '#FFFFFF', '#EF4444', '#22C55E80']) expect(hsvaToHex(hexToHsva(h))).toBe(h);
   });
 

@@ -142,7 +142,7 @@ describe('Canvas — move and resize modifiers like Figma', () => {
     down(0, 0);
     move(300, 100, { shiftKey: true });
     up(300, 100, { shiftKey: true });
-    // Posisi tersimpan 20,20 + Δ(300, 0): sumbu y terkunci.
+    // Stored position 20,20 + Δ(300, 0): the y axis is locked.
     await waitFor(() => expect(onCommit).toHaveBeenCalledWith([{ op: 'update', id: CARD, patch: { x: 320, y: 20 } }], 'Move Card'));
   });
 

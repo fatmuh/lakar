@@ -9,7 +9,7 @@ export type FileIconName = 'palette' | 'wind' | 'fileType' | 'component' | 'file
 
 export type { CodegenFile, CodegenFontFile, CodegenTarget };
 
-/** Pilihan dialog (desain: target segmented + tiga checkbox, default aktif). */
+/** Dialog choice (design: segmented target + three checkboxes, default on). */
 export type CodeExportSettings = { target: CodegenTarget; components: boolean; tokens: boolean; typescript: boolean };
 export const DEFAULT_SETTINGS: CodeExportSettings = { target: 'react-tailwind', components: true, tokens: true, typescript: true };
 

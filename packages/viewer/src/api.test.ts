@@ -33,7 +33,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-describe('daemon mati (banner offline)', () => {
+describe('daemon down (offline banner)', () => {
   it('fetch fails → OfflineError and offline on; the next response → offline off; Retry calls the loader', async () => {
     vi.resetModules();
     const mod = await import('./api.ts');

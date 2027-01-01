@@ -135,5 +135,5 @@ export function importedTokensLabel(counts: ImportPlan['counts']): string {
   return parts.length ? `${head} · ${parts.join(', ')}` : head;
 }
 
-/** Banner "Nothing to import" menampilkan maksimal sekian sumber, sisanya "+n more" (desain o5ewg spec note 3). */
+/** The "Nothing to import" banner shows at most this many sources, then "+n more" (design o5ewg spec note 3). */
 export const SKIPPED_BANNER_MAX = 6;

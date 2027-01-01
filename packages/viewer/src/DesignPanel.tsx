@@ -221,7 +221,7 @@ function TokenChip({ name, onClick, disabled }: { name: string; onClick: () => v
 
 /** Spec key (Token Field / token button open status). */
 const specKey = (s: TokenSpec) => `${s.label}:${s.propPath.join('.')}`;
-/** Jangkar posisi picker: kotak field terdekat. */
+/** Picker position anchor: the nearest field box. */
 const anchorOf = (el: HTMLElement) => el.closest<HTMLElement>('.dp-tokenfield, .dp-paint-box, .dp-field, .dp-select') ?? el;
 
 /** Detach slot `spec` on all selected nodes: the literal of each board's effective mode value (one commit). */

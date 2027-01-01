@@ -57,7 +57,7 @@ export function McpView({ mcp }: { mcp: NonNullable<LoginBootstrap['mcp']> }): R
 
   // Roving tabindex: left/right arrows (wrapping), Home/End select and focus a tab (automatic activation).
   const onKeyDown = (e: KeyboardEvent<HTMLButtonElement>, index: number) => {
-    // Alt/Meta/Ctrl + panah = pintasan browser (Back/Forward) — jangan ditelan.
+    // Alt/Meta/Ctrl + arrow = browser shortcuts (Back/Forward) — do not swallow them.
     if (e.altKey || e.metaKey || e.ctrlKey) return;
     const last = tabs.length - 1;
     const next = e.key === 'ArrowRight' ? (index === last ? 0 : index + 1) : e.key === 'ArrowLeft' ? (index === 0 ? last : index - 1) : e.key === 'Home' ? 0 : e.key === 'End' ? last : undefined;

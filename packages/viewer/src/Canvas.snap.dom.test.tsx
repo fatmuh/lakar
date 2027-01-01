@@ -84,8 +84,8 @@ describe('Canvas — snapping & smart guide (desain fvbjN)', () => {
   });
 });
 
-describe('Canvas — pengukur jarak Alt+hover (desain GSpGv)', () => {
-  it('seleksi A, Alt ditahan sambil hover B: jarak 40 digambar + hint "Measuring to Beta · Alt"', async () => {
+describe('Canvas — Alt+hover distance measure (design GSpGv)', () => {
+  it('selection A, Alt held while hovering B: distance 40 drawn + hint "Measuring to Beta · Alt"', async () => {
     renderUi(<Canvas {...baseProps({ doc: docTwo(), selection: [B1] })} />);
     fireEvent.pointerMove(section(), { clientX: 500, clientY: 150, buttons: 0, pointerId: 1, pointerType: 'mouse' });
     await waitFor(() => expect(document.querySelector('.edit-hover')).not.toBeNull());

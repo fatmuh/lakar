@@ -233,7 +233,7 @@ export type ReorderTarget = {
   containerId: string;
   /** Final index among container children after the node is released (meaning of `move` op `index`). */
   index: number;
-  /** Posisi flow 1-based (hint "Move to position N"). */
+  /** 1-based flow position (hint "Move to position N"). */
   position: number;
   /** Drop bar (page coordinates). */
   bar: Box;

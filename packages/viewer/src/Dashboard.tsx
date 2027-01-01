@@ -99,7 +99,7 @@ function ConnectCard() {
 
 type MenuState = MenuTarget & { dialog?: 'rename' | 'delete' };
 
-/** Empty State (komponen desain): lingkaran ikon 56px, judul 16/600, deskripsi 300px, aksi. */
+/** Empty State (design component): 56px icon circle, 16/600 title, 300px description, action. */
 function EmptyState({ icon, title, children, action, className = '' }: { icon: IconName; title: ReactNode; children?: ReactNode; action?: ReactNode; className?: string }) {
   return (
     <div className={`empty-state ${className}`}>
@@ -119,7 +119,7 @@ const STEPS: { icon: IconName; title: string; text: string }[] = [
   { icon: 'activity', title: 'Watch it land', text: 'Changes stream in live, with layout_check after every execute.' },
 ];
 
-/** Recents pertama kali (desain "Recents — Empty"): empty state + "How it works". */
+/** First-time Recents (design "Recents — Empty"): empty state + "How it works". */
 function FirstRun() {
   return (
     <div className="first-run">

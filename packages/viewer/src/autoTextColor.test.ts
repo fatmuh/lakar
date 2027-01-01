@@ -19,7 +19,7 @@ describe('automatic text color from the background', () => {
   });
 });
 
-describe('gradientColor (fill Lakar = lapisan background-image)', () => {
+describe('gradientColor (Lakar fill = background-image layer)', () => {
   it('solid fill linear-gradient(c, c) → c; gradient → average of the first layer; no gradient → undefined', () => {
     expect(gradientColor('linear-gradient(rgb(30, 30, 30), rgb(30, 30, 30))')).toEqual([30, 30, 30, 1]);
     expect(gradientColor('linear-gradient(90deg, rgb(0, 0, 0) 0%, rgb(200, 100, 50) 100%), linear-gradient(rgb(255, 255, 255), rgb(255, 255, 255))')).toEqual([

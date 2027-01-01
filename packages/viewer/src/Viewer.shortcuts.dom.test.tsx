@@ -46,7 +46,7 @@ async function openViewer() {
 const key = (k: string, o: Partial<KeyboardEventInit> = {}) => fireEvent.keyDown(window, { key: k, ...o });
 const selectedLeftTab = () => [...document.querySelectorAll<HTMLElement>('.layers-panel [role="tab"]')].find((t) => t.getAttribute('aria-selected') === 'true')?.textContent;
 
-describe('Viewer — shortcut paritas Figma (tampilan)', () => {
+describe('Viewer — Figma parity shortcuts (view)', () => {
   it('Ctrl/⌘+Shift+? membuka panel shortcut; Esc menutup', async () => {
     await openViewer();
     expect(document.querySelector('.modal.shortcuts')).toBeNull();

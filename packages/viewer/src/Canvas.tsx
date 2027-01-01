@@ -80,7 +80,7 @@ export type CanvasPreview = {
   onBack: () => void;
   onRestore: () => void;
 };
-/** Titik sisip: dalam board (`boardId`, koordinat board) atau di halaman (tanpa board, koordinat halaman). */
+/** Insert point: inside a board (`boardId`, board coordinates) or on the page (no board, page coordinates). */
 /** Insert point (board coordinates, or the page without `boardId`); `size` = size from the insert tool drag. */
 /** `ink` (Text tool): a text colour contrasting with the background shown at the insert point (dark background → white). */
 export type InsertPoint = ({ boardId: string; x: number; y: number; size?: InsertSize } | { boardId?: undefined; x: number; y: number; size?: InsertSize }) & { ink?: string };
@@ -1007,7 +1007,7 @@ export function Canvas({
     setTool((t) => (t === 'comment' ? (!canComment ? 'select' : t) : isDrawTool(t) && !canInsert ? 'select' : t));
   }, [canInsert, canComment]);
   const [spaceHeld, setSpaceHeld] = useState(false);
-  /** Alt ditahan: mode ukur jarak Alt+hover (desain bagian 11 "Measure distance", GSpGv). */
+  /** Alt held: Alt+hover distance measure mode (design section 11 "Measure distance", GSpGv). */
   const [altHeld, setAltHeld] = useState(false);
   /** Jangkar menu zoom (indikator zoom `.view-controls`, desain "Zoom menu" pSUKZ). */
   const [zoomMenuAt, setZoomMenuAt] = useState<{ x: number; y: number } | undefined>(undefined);

@@ -164,7 +164,7 @@ describe('DesignPanel — Auto layout', () => {
     await waitFor(() => expect(onCommit).toHaveBeenCalledWith([{ op: 'update', id: 'a', patch: { align: 'start', justify: 'end' } }], 'Change alignment'));
   });
 
-  it('grid arah column: sel aktif mengikuti justify (sumbu utama vertikal)', () => {
+  it('column-direction grid: the active cell follows justify (vertical main axis)', () => {
     panel([t('a', { layout: 'column', justify: 'end', align: 'center' })]);
     expect(screen.getByRole('button', { name: 'Align center, justify end' }).getAttribute('aria-pressed')).toBe('true');
   });

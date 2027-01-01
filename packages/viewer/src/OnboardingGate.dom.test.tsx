@@ -53,7 +53,7 @@ describe('OnboardingGate — S1 `out`', () => {
   });
 });
 
-describe('OnboardingGate — event lintas jendela', () => {
+describe('OnboardingGate — cross-window events', () => {
   it('auth event from another window carries onboarding (E9) → the gate closes without S5', async () => {
     const { onDone } = renderGate();
     stream.event('auth', { auth: { signedIn: false, onboarding: 'completed' } });

@@ -872,7 +872,7 @@ export function MoveToTeamDialog({ slug, name, onClose }: { slug: string; name: 
   );
 }
 
-// ---- Terima undangan (dialog Join) ----
+// ---- Accept an invitation (Join dialog) ----
 
 export type TeamInviteState = { phase: 'loading' } | { phase: 'ready'; name: string; role: TeamInviteRole; members: number; joined: boolean; id: string } | { phase: 'error'; text: string; signIn: boolean };
 

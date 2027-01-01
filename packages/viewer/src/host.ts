@@ -32,7 +32,7 @@ export type ViewerHost = {
 const daemonHost: ViewerHost = { kind: 'daemon', fetch: (input, init) => globalThis.fetch(input, init) };
 let host: ViewerHost = daemonHost;
 
-/** Host aktif. */
+/** Active host. */
 export const viewerHost = (): ViewerHost => host;
 
 /** true when the viewer runs as the web client (`app.lakar.dev`) without lakard. */

@@ -45,7 +45,7 @@ export interface UpdateState {
   channelSaved: boolean;
   /** `set_update_channel` failed — the choice is reverted to the old channel. */
   channelError: 'save' | undefined;
-  /** Kapan check terakhir selesai (ms epoch; kartu status Changelog "Checked 2 minutes ago"). */
+  /** When the last check finished (ms epoch; Changelog status card "Checked 2 minutes ago"). */
   checkedAt: number | undefined;
 }
 

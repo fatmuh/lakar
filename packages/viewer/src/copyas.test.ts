@@ -78,7 +78,7 @@ describe('toCss', () => {
     );
   });
 
-  it('gradient → linear-gradient; beberapa fill → lapisan terbalik; image dilewati', () => {
+  it('gradient → linear-gradient; multiple fills → reversed layers; image skipped', () => {
     const linear = { type: 'linear', angle: 90, stops: [{ offset: 0, color: '#FFFFFF' }, { offset: 1, color: '#000000' }] };
     expect(toCss({ ...id, type: 'rect', fills: [linear] })).toBe('background: linear-gradient(90deg, #FFFFFF 0%, #000000 100%);');
     expect(toCss({ ...id, type: 'rect', fills: [{ type: 'solid', color: '#111111' }, linear, { type: 'image', assetId: 'x', fit: 'cover' }] })).toBe(

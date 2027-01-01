@@ -127,7 +127,7 @@ describe('seleksi', () => {
     expect(sizeBadge(3, { x: 0, y: 0, w: 536.4, h: 149.6 })).toBe('3 selected · 536 × 150');
     expect(unionBox([])).toBeUndefined();
   });
-  it('indexGeo memuat seluruh pohon', () => expect([...indexGeo([makeBoard()]).keys()]).toContain('tC'));
+  it('indexGeo holds the whole tree', () => expect([...indexGeo([makeBoard()]).keys()]).toContain('tC'));
 });
 
 describe('resize', () => {

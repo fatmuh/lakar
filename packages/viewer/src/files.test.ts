@@ -75,10 +75,10 @@ describe('parseRoute', () => {
     expect(parseRoute(CONNECTIONS_HASH)).toEqual({ name: 'connections' });
     expect(parseRoute(UPDATES_HASH)).toEqual({ name: 'updates' });
   });
-  it('docHash bolak-balik', () => {
+  it('docHash round trip', () => {
     expect(parseRoute(docHash('a-b'))).toEqual({ name: 'viewer', slug: 'a-b' });
   });
-  it('presentHash bolak-balik', () => {
+  it('presentHash round trip', () => {
     expect(parseRoute(presentHash('a-b'))).toEqual({ name: 'present', slug: 'a-b' });
   });
   it('folderHash round trip; without id → Files', () => {

@@ -59,7 +59,7 @@ describe('HistoryPanel — version history', () => {
     expect(screen.getAllByText(/2 changes$/)).toHaveLength(1);
   });
 
-  it('versi bernama: judul + deskripsi tampil; Edit info mengisi dialog; Delete → DELETE /versions/:rev', async () => {
+  it('named version: title + description show; Edit info fills the dialog; Delete → DELETE /versions/:rev', async () => {
     const t = panel([{ ...ENTRIES[0]!, label: 'v1 final', versionDescription: 'Signed off by design' }, ENTRIES[1]!]);
     await t.findByText('v1 final');
     expect(screen.getByText('Signed off by design')).toBeTruthy();

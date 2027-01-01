@@ -13,7 +13,7 @@ const head = (html: string) => html.slice(html.indexOf('<head>'), html.indexOf('
 const inlineScripts = (html: string) => [...html.matchAll(/<script\b([^>]*)>/g)].filter((m) => !/\bsrc=/.test(m[1]!));
 const refs = (html: string) => [...html.matchAll(/\b(?:src|href)="([^"]+)"/g)].map((m) => m[1]!);
 
-describe('login.html (sumber)', () => {
+describe('login.html (source)', () => {
   const html = readFileSync(join(viewerDir, 'login.html'), 'utf8');
   it('placeholder in <head>, no inline script, one module entry', () => {
     expect(head(html)).toContain(PLACEHOLDER);

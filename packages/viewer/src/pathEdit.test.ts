@@ -245,7 +245,7 @@ describe('pathEditable and panel coordinates', () => {
     expect(pathEditable({ ...p, d: 'L5 5' })).toBe(false);
     expect(pathEditable({ type: 'rect' })).toBe(false);
   });
-  it('X/Y panel relatif kotak node; panelDelta membalikkannya (viewBox bergeser, skala ≠ 1)', () => {
+  it('panel X/Y relative to the node box; panelDelta inverts them (shifted viewBox, scale ≠ 1)', () => {
     const vb = [-2, 0, 26, 24] as const;
     const map = viewMapping(vb, { x: 0, y: 0, w: 104, h: 96 });
     const pt = { x: 3, y: 6 };

@@ -579,7 +579,7 @@ describe('rotateOps / textStyleOps (paritas Figma)', () => {
     expect(rotateOps([{ id: 'A', name: 'A', type: 'rect' }], -1)).toMatchObject({ ops: [{ op: 'update', id: 'A', patch: { rotation: -1 } }] });
     expect(rotateOps([{ id: 'B1', name: 'B1', type: 'board' }, { id: 'I/T', name: 'T', type: 'text' }], 1)).toBeUndefined();
   });
-  it('textStyleOps: toggle bold/italic/underline, size naik-turun skala, weight ±100', () => {
+  it('textStyleOps: toggle bold/italic/underline, size steps up/down the scale, weight ±100', () => {
     const t = (o: Partial<{ weight: number; style: string; decoration: string; size: number; lineHeight: number; letterSpacing: number }>) => ({ id: 't', name: 'T', type: 'text', ...o });
     expect(textStyleOps([t({ weight: 700 })], 'bold')).toMatchObject({ ops: [{ op: 'update', id: 't', patch: { weight: 400 } }] });
     expect(textStyleOps([t({})], 'bold')).toMatchObject({ ops: [{ op: 'update', id: 't', patch: { weight: 700 } }] });

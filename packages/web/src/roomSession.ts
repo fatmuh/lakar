@@ -22,7 +22,7 @@ export type CommitBuild = (doc: LakarDocument) => CommitPayload | null;
 export type RoomFatal = { code: ErrorCode; message: string; hint?: string };
 
 export type RoomSessionHooks = {
-  /** Replika berganti (welcome/resync/ops broadcast/commit kita); `prev` undefined = welcome pertama. */
+  /** The replica changed (welcome/resync/ops broadcast/our commit); `prev` undefined = first welcome. */
   onDoc?: (doc: LakarDocument, prev: LakarDocument | undefined) => void;
   onPeers?: (peers: RoomPeer[], connected: boolean) => void;
   onPresence?: (peerId: string, presence: unknown) => void;

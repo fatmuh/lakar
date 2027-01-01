@@ -104,7 +104,7 @@ export function setTheme(next: ThemePref): void {
 
 export const getThemePref = (): ThemePref => pref;
 
-/** Daftarkan pendengar perubahan pilihan tema; mengembalikan fungsi berhenti. */
+/** Subscribe to theme choice changes; returns the unsubscribe function. */
 export function subscribeTheme(l: () => void): () => void {
   listeners.add(l);
   return () => {

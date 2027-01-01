@@ -1,5 +1,5 @@
-// Tes DOM seksi Animation inspector (spec-animation-inspector): authoring row, keyframes typed, missing refs,
-// mixed selection, dan toggle playback bersama.
+// DOM tests of the Animation inspector section (spec-animation-inspector): authoring rows, typed keyframes, missing refs,
+// mixed selection, and the shared playback toggle.
 import { fireEvent, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { DocOp, LakarDocument, LayerAnimation } from '@lakar/schema';
@@ -41,8 +41,8 @@ const fade: LayerAnimation = { presetId: 'fade', durationMs: 300, easing: 'easeO
 
 beforeEach(() => setPlayMotion(true));
 
-describe('AnimationSection — daftar animasi layer', () => {
-  it('kosong → Add menambah preset fade default dalam satu update op', async () => {
+describe('AnimationSection — layer animation list', () => {
+  it('empty → Add adds the default fade preset in one update op', async () => {
     const onCommit = section([target('a')]);
     expect(screen.getByText('No animations. Add one to animate this layer.')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Add animation' }));
@@ -51,7 +51,7 @@ describe('AnimationSection — daftar animasi layer', () => {
     expect(onCommit.mock.calls[0]![1]).toBe('Add animation');
   });
 
-  it('row ringkas dapat dibuka; edit duration menulis replacement array penuh', async () => {
+  it('a compact row can be opened; editing duration writes the full replacement array', async () => {
     const onCommit = section([target('a', [fade])]);
     expect(screen.getByText('Fade')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /Fade/ }));
@@ -63,7 +63,7 @@ describe('AnimationSection — daftar animasi layer', () => {
     expect(onCommit.mock.calls[0]![1]).toBe('Change animation duration');
   });
 
-  it('trigger, direction, fill, dan easing custom tersedia; pilih hover menulis satu field', async () => {
+  it('trigger, direction, fill, and custom easing are available; choosing hover writes one field', async () => {
     const onCommit = section([target('a', [fade])]);
     fireEvent.click(screen.getByRole('button', { name: /Fade/ }));
     pickOption(screen.getByLabelText('Trigger'), 'hover');
@@ -74,7 +74,7 @@ describe('AnimationSection — daftar animasi layer', () => {
     expect(selectValue(screen.getByLabelText('Easing'))).toBe('easeOut');
   });
 
-  it('remove/reorder menulis array satu commit; sumber keyframes hilang tampil eksplisit', () => {
+  it('remove/reorder writes the array in one commit; a missing keyframes source is shown explicitly', () => {
     section([target('a', [{ keyframesRef: 'ghost', durationMs: 200 }, fade])]);
     expect(screen.getByText('ghost (missing)')).toBeInTheDocument();
     expect(screen.getByText('Missing keyframes: ghost')).toBeInTheDocument();
@@ -88,14 +88,14 @@ describe('AnimationSection — daftar animasi layer', () => {
   });
 
 
-  it('tanpa seleksi: kontrol layer nonaktif tetapi keyframes dokumen tetap dapat dikelola', () => {
+  it('without a selection: layer controls disabled but document keyframes can still be managed', () => {
     section([], doc());
     expect(screen.getByText('Select a layer to edit its animations.')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Add animation' })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Add keyframes' })).toBeEnabled();
   });
 
-  it('edit cepat berikutnya menunggu rev commit pertama lalu dibangun dari dokumen terbaru', async () => {
+  it('the next quick edit waits for the first commit rev, then builds from the latest document', async () => {
     const onCommit = vi.fn(async (_ops: DocOp[], _label: string, _onError?: (error: unknown) => void, onSuccess?: (rev: number) => void) => {
       onSuccess?.(2);
       return true;
@@ -104,7 +104,7 @@ describe('AnimationSection — daftar animasi layer', () => {
     const t = renderUi(ui([target('a')], 1));
     fireEvent.click(screen.getByRole('button', { name: 'Add animation' }));
     await waitFor(() => expect(onCommit).toHaveBeenCalledTimes(1));
-    // Dokumen belum tampil di React (rev masih 1): klik kedua harus mengantre, bukan membaca daftar basi.
+    // The document is not shown in React yet (rev still 1): the second click must queue, not read a stale list.
     fireEvent.click(screen.getByRole('button', { name: 'Add animation' }));
     await new Promise((r) => setTimeout(r, 90));
     expect(onCommit).toHaveBeenCalledTimes(1);
@@ -113,7 +113,7 @@ describe('AnimationSection — daftar animasi layer', () => {
     expect(onCommit.mock.calls[1]![0]).toEqual([{ op: 'update', id: 'a', patch: { animations: [fade, fade] } }]);
   });
 
-  it('toggle Preview motion memakai state playback bersama', () => {
+  it('toggling Preview motion uses the shared playback state', () => {
     section([target('a', [fade])]);
     const toggle = screen.getByRole('button', { name: /Preview motion/ });
     expect(toggle).toHaveAttribute('aria-pressed', 'true');
@@ -126,7 +126,7 @@ describe('AnimationSection — daftar animasi layer', () => {
 describe('AnimationSection — custom keyframes', () => {
   const rise = { steps: [{ offset: 0, props: { opacity: 0, translate: [0, 12] as [number, number] } }, { offset: 1, props: { opacity: 1, translate: [0, 0] as [number, number] } }] };
 
-  it('menu tambah dapat membuat blank keyframes typed', async () => {
+  it('the add menu can create blank typed keyframes', async () => {
     const onCommit = section([target('a')]);
     fireEvent.click(screen.getByRole('button', { name: 'Add keyframes' }));
     fireEvent.click(await screen.findByRole('menuitem', { name: 'Blank keyframes' }));
@@ -146,7 +146,7 @@ describe('AnimationSection — custom keyframes', () => {
     ]);
   });
 
-  it('edit step opacity menulis definisi replacement lewat setKeyframes', async () => {
+  it('editing a step\'s opacity writes a replacement definition through setKeyframes', async () => {
     const onCommit = section([target('a')], doc({ keyframes: { rise } }));
     fireEvent.click(screen.getByRole('button', { name: /Custom keyframes/ }));
     fireEvent.click(screen.getByRole('button', { name: /^rise/ }));
@@ -169,7 +169,7 @@ describe('AnimationSection — custom keyframes', () => {
     ]);
   });
 
-  it('offset yang melanggar urutan gagal inline tanpa commit', async () => {
+  it('an offset that breaks the order fails inline without a commit', async () => {
     const onCommit = section([target('a')], doc({ keyframes: { rise } }));
     fireEvent.click(screen.getByRole('button', { name: /Custom keyframes/ }));
     fireEvent.click(screen.getByRole('button', { name: /^rise/ }));
@@ -180,7 +180,7 @@ describe('AnimationSection — custom keyframes', () => {
     expect(onCommit).not.toHaveBeenCalled();
   });
 
-  it('rename memakai renameKeyframe atomik', async () => {
+  it('rename uses the atomic renameKeyframe', async () => {
     const onCommit = section([target('a')], doc({ keyframes: { rise } }));
     fireEvent.click(screen.getByRole('button', { name: /Custom keyframes/ }));
     fireEvent.click(screen.getByRole('button', { name: /^rise/ }));
@@ -191,7 +191,7 @@ describe('AnimationSection — custom keyframes', () => {
     expect(onCommit.mock.calls[0]![0]).toEqual([{ op: 'renameKeyframe', from: 'rise', to: 'enter' }]);
   });
 
-  it('delete keyframes yang dipakai menampilkan CONFLICT dengan nama node dan tidak commit', () => {
+  it('deleting keyframes in use shows CONFLICT with the node names and does not commit', () => {
     const referenced = doc({
       keyframes: { rise },
       pages: [

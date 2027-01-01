@@ -1522,7 +1522,7 @@ code {
 .live-badge {
   flex: none;
 }
-/* Recents pertama kali (desain "Recents — Empty"): empty state + "How it works" tiga langkah. */
+/* First-time Recents (design "Recents — Empty"): empty state + "How it works" in three steps. */
 .first-run {
   display: flex;
   flex-direction: column;
@@ -2826,8 +2826,8 @@ button.panel-tab:hover {
 .handle.se {
   top: 100%;
 }
-/* Overlay editor (story 4): hover/anggota multi-seleksi 1px, marquee, slot asal + target + bar drop reorder,
-   smart guide + label jarak + hint ukur (desain bagian 11). */
+/* Editor overlay (story 4): 1px hover/multi-selection members, marquee, reorder origin slot + target + drop bar,
+   smart guides + distance labels + measure hint (design section 11). */
 .edit-hover,
 .edit-member,
 .edit-marquee,
@@ -3099,7 +3099,7 @@ button.panel-tab:hover {
   flex: none;
   margin-top: 1px;
 }
-/* Panel Design: header komponen, grup Instance (chip master, Detach, ringkasan override), Override Marker. */
+/* Design panel: component header, Instance group (master chip, Detach, override summary), Override Marker. */
 .type-badge.component {
   background: var(--component-soft);
   color: var(--component);
@@ -4754,7 +4754,7 @@ button.panel-tab:hover {
   background: var(--surface-hover);
   color: var(--text-primary);
 }
-/* State aktif toggle (wrap, stretch, independent padding/corners, settings terbuka): aksen lembut sesuai desain. */
+/* Active toggle state (wrap, stretch, independent padding/corners, settings open): soft accent per the design. */
 .dp-icon-btn.active {
   background: var(--accent-soft);
   color: var(--accent);
@@ -15189,7 +15189,7 @@ button.peer-chip:focus-visible {
   flex: none;
   color: var(--text-muted);
 }
-/* Menu judul file (editor): varian ringkas. */
+/* File title menu (editor): compact variant. */
 .menu.compact {
   min-width: 196px;
   padding: 4px;
@@ -15217,7 +15217,7 @@ button.peer-chip:focus-visible {
   margin: 3px 0;
 }
 
-/* ---- Version history (paritas Figma): toolbar Save version, judul versi, deskripsi, dialog judul + deskripsi. ---- */
+/* ---- Version history (Figma parity): Save version toolbar, version title, description, title + description dialog. ---- */
 .history-toolbar {
   display: flex;
   align-items: center;

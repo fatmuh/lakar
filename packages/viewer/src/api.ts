@@ -444,7 +444,7 @@ const harnessPath = (id: string) => `/viewer/connections/harnesses/${encodeURICo
 
 class ViewerClient {
   #session: Promise<string> | undefined;
-  /** Slug aktif sesi viewer (POST /docs/open memindahkannya). */
+  /** Active slug of the viewer session (POST /docs/open moves it). */
   #active: string | undefined;
   /** Slugs seen in GET /viewer/docs: only these may be opened (open_doc creates a new document). */
   #known = new Set<string>();
@@ -697,7 +697,7 @@ class ViewerClient {
     return docs;
   }
 
-  /** Dipanggil setelah New file/rename/duplicate/archive/unarchive/delete berhasil. */
+  /** Called after New file/rename/duplicate/archive/unarchive/delete succeeds. */
   onDocsChanged(l: () => void): () => void {
     this.#changed.add(l);
     return () => {

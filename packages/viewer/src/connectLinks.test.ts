@@ -50,7 +50,7 @@ describe('connectLinks', () => {
     for (const s of ['', 'abc', 'désain', '日本語 🎨']) expect(base64Utf8(s)).toBe(Buffer.from(s, 'utf8').toString('base64'));
   });
 
-  it('perintah CLI memuat URL persis', () => {
+  it('CLI commands contain the exact URL', () => {
     expect(claudeCodeCommand(URL_PROD)).toBe('claude mcp add --transport http lakar https://mcp.lakar.dev/mcp');
     expect(claudePluginCommands()).toEqual(['claude plugin marketplace add fatmuh/lakar', 'claude plugin install lakar@lakar']);
     expect(codexCommands(URL_PROD)).toEqual(['codex mcp add lakar --url https://mcp.lakar.dev/mcp', 'codex mcp login lakar']);

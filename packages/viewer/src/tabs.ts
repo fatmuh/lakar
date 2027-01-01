@@ -58,7 +58,7 @@ export type FileEventResult = {
   /** Active route changed: `next` = shown slug (`undefined` = Dashboard). */
   navigate: boolean;
   next: string | undefined;
-  /** Aksi state tampilan (viewState.ts). */
+  /** View state action (viewState.ts). */
   view: { type: 'move'; from: string; to: string } | { type: 'drop'; slug: string } | { type: 'none' };
 };
 
