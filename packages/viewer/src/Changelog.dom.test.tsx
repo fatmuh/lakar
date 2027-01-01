@@ -1,7 +1,7 @@
-// Settings → Changelog (spec-changelog-screen; board nb2h4 / hwguQ / rvDva / PSwbJ / G94iy): grup rilis per tab,
-// badge kategori, "Show all N changes" di tempat, paginasi 10 rilis, nightly terlipat kecuali hari ini/kemarin,
-// penanda stable, state loading/error/offline/kosong, kartu status dari updater (desktop) yang menyerahkan ke
-// Updates, dan tab awal = kanal build terpasang. Daemon diganti `dom().daemon`; updates.ts dimuat ulang per tes.
+// Settings → Changelog (spec-changelog-screen; board nb2h4 / hwguQ / rvDva / PSwbJ / G94iy): release groups per tab,
+// category badges, "Show all N changes" in place, pagination of 10 releases, nightlies folded except today/yesterday,
+// stable markers, loading/error/offline/empty states, status card from the updater (desktop) handing over to
+// Updates, and the initial tab = the installed build's channel. The daemon is `dom().daemon`; updates.ts is reloaded per test.
 import { act, fireEvent, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { dom, fail, renderUi } from './test/dom';
@@ -41,7 +41,7 @@ const STABLE = [
   stable('0.1.8', '2026-11-21T12:00:00Z'),
 ];
 
-/** Daemon changelog palsu: `routes[channel]` = data atau fungsi (boleh melempar `fail`). */
+/** Fake changelog daemon: `routes[channel]` = data or a function (may throw `fail`). */
 function daemon(routes: Partial<Record<'stable' | 'nightly', unknown>>) {
   const d = dom().daemon;
   d.on('GET', '/viewer/changelog', (req) => {
@@ -83,7 +83,7 @@ const groups = () => [...document.querySelectorAll('.cl-release')];
 const versions = () => groups().map((g) => g.querySelector('.cl-version')!.textContent);
 
 describe('Changelog — Stable', () => {
-  it('grup per rilis (terbaru di atas): versi, pill Latest, badge kategori berurutan, ref PR, tautan GitHub; tanpa chip Installed di browser', async () => {
+  it('groups per release (newest on top): version, Latest pill, ordered category badges, PR refs, GitHub links; no Installed chip in the browser', async () => {
     daemon({ stable: data('stable', STABLE) });
     const { Changelog } = await setup();
     const { getByText, getAllByRole } = renderUi(<Changelog />);
@@ -110,11 +110,11 @@ describe('Changelog — Stable', () => {
     expect(getByText('GitHub').closest('a')?.getAttribute('href')).toBe('https://github.com/fatmuh/lakar/releases');
     expect(document.querySelector('.cl-installed')).toBeNull();
     expect(document.querySelector('.cl-status')).toBeNull();
-    // Browser: versi terpasang tidak diketahui → semua dot abu.
+    // Browser: installed version unknown → all dots grey.
     expect(groups().every((g) => g.classList.contains('dot-older'))).toBe(true);
   });
 
-  it('lebih dari 8 entri → "Show all N changes" membuka di tempat', async () => {
+  it('more than 8 entries → "Show all N changes" opens in place', async () => {
     const many = Array.from({ length: 11 }, (_, i) => ({ badge: 'fixed', text: `Fix ${i}` }));
     daemon({ stable: data('stable', [stable('0.2.0', '2026-11-28T12:00:00Z', many)]) });
     const { Changelog } = await setup();
@@ -125,7 +125,7 @@ describe('Changelog — Stable', () => {
     expect(document.querySelector('.cl-more')).toBeNull();
   });
 
-  it('10 rilis per halaman lalu "Show older releases"', async () => {
+  it('10 releases per page then "Show older releases"', async () => {
     const list = Array.from({ length: 12 }, (_, i) => stable(`0.1.${20 - i}`, new Date(Date.parse('2026-11-28T12:00:00Z') - i * DAY).toISOString()));
     daemon({ stable: data('stable', list) });
     const { Changelog } = await setup();
@@ -137,7 +137,7 @@ describe('Changelog — Stable', () => {
     expect(document.querySelector('.cl-older')).toBeNull();
   });
 
-  it('kosong → "No stable releases yet" + tombol ke tab Nightly', async () => {
+  it('empty → "No stable releases yet" + a button to the Nightly tab', async () => {
     daemon({ nightly: data('nightly', [nightly('202612010139', new Date().toISOString())]) });
     const { Changelog } = await setup();
     const { findByText, getByRole, user } = renderUi(<Changelog />);
@@ -149,7 +149,7 @@ describe('Changelog — Stable', () => {
 });
 
 describe('Changelog — Nightly', () => {
-  it('hari ini + kemarin terbuka, lebih lama terlipat; build tanpa catatan; penanda stable; meta dev @ sha', async () => {
+  it('today + yesterday open, older folded; build without notes; stable marker; meta dev @ sha', async () => {
     const now = Date.now();
     const list = [
       nightly('202612010139', new Date(now).toISOString(), []),
@@ -168,20 +168,20 @@ describe('Changelog — Nightly', () => {
     const toggles = getAllByRole('button', { expanded: true }).concat(getAllByRole('button', { expanded: false }));
     expect(toggles).toHaveLength(4);
     expect(groups().map((g) => g.querySelector('.cl-toggle')!.getAttribute('aria-expanded'))).toEqual(['true', 'true', 'false', 'false']);
-    // Build tanpa commit baru tetap terbit: teks muted, bukan kartu kosong.
+    // A build without new commits is still published: muted text, not an empty card.
     expect(groups()[0]!.querySelector('.cl-no-notes')?.textContent).toBe('No change notes for this build.');
     expect(groups()[0]!.querySelector('.cl-meta')?.textContent).toBe('dev @ 8da7b39');
     expect(groups()[1]!.querySelector('.cl-meta')?.textContent).toBe('dev @ 8da7b39 · 1 change since the previous nightly');
     expect(groups()[2]!.querySelector('.cl-entries')).toBeNull();
     await user.click(groups()[2]!.querySelector('.cl-toggle')!);
     expect(groups()[2]!.querySelectorAll('.cl-entry')).toHaveLength(2);
-    // v0.2.0 terbit di antara nightly ke-3 dan ke-4.
+    // v0.2.0 was published between the 3rd and 4th nightly.
     await waitFor(() => expect(document.querySelector('.cl-marker')?.textContent).toContain('v0.2.0 stable released'));
     expect(document.querySelectorAll('.cl-item')[2]!.querySelector('.cl-marker')).not.toBeNull();
     expect(getByText('Latest').closest('.cl-release')).toBe(groups()[0]);
   });
 
-  it('kosong → "No nightly builds right now"', async () => {
+  it('empty → "No nightly builds right now"', async () => {
     daemon({ nightly: data('nightly', []) });
     const { Changelog } = await setup();
     const { findByText } = renderUi(<Changelog initialChannel="nightly" />);
@@ -190,14 +190,14 @@ describe('Changelog — Nightly', () => {
 });
 
 describe('Changelog — state jaringan', () => {
-  it('belum pernah dimuat + GitHub gagal → error inline; Try again memaksa refresh lalu daftar tampil', async () => {
+  it('never loaded + GitHub fails → inline error; Try again forces a refresh then the list shows', async () => {
     let ok = false;
     daemon({ stable: () => (ok ? data('stable', STABLE) : { channel: 'stable', releases: [], releasesUrl: 'x', error: { kind: 'network', message: 'fetch failed' } }) });
     const { Changelog } = await setup();
     const { findByText, getByRole, user } = renderUi(<Changelog />);
     await findByText('Couldn’t load the changelog');
     await findByText('Release notes come from GitHub. Check your connection and try again.');
-    // Toolbar tetap bisa dipakai.
+    // The toolbar stays usable.
     getByRole('tab', { name: 'Nightly' });
     ok = true;
     await user.click(getByRole('button', { name: /Try again/ }));
@@ -212,7 +212,7 @@ describe('Changelog — state jaringan', () => {
     await findByText('GitHub is limiting requests. Try again in a few minutes.');
   });
 
-  it('lakard tidak terjangkau / route tidak ada → error inline juga', async () => {
+  it('lakard unreachable / route missing → inline error too', async () => {
     daemon({
       stable: () => {
         throw fail('NOT_FOUND', 404);
@@ -223,7 +223,7 @@ describe('Changelog — state jaringan', () => {
     await findByText('Couldn’t load the changelog');
   });
 
-  it('salinan tersimpan + error → banner offline + daftar tetap tampil; Retry', async () => {
+  it('saved copy + error → offline banner + the list still shows; Retry', async () => {
     daemon({ stable: data('stable', STABLE, { error: { kind: 'network', message: 'fetch failed' } }) });
     const { Changelog } = await setup();
     const { findByRole, getByRole, user } = renderUi(<Changelog />);
@@ -234,7 +234,7 @@ describe('Changelog — state jaringan', () => {
     await waitFor(() => expect(calls('stable').at(-1)!.query.get('refresh')).toBe('1'));
   });
 
-  it('tiap tab memuat sendiri: Nightly gagal tidak menyentuh daftar Stable', async () => {
+  it('each tab loads by itself: a failing Nightly does not touch the Stable list', async () => {
     daemon({
       stable: data('stable', STABLE),
       nightly: () => {
@@ -251,7 +251,7 @@ describe('Changelog — state jaringan', () => {
     expect(calls('stable')).toHaveLength(1);
   });
 
-  it('memuat → skeleton dengan toolbar yang tetap aktif', async () => {
+  it('loading → skeleton with an active toolbar', async () => {
     dom().daemon.on('GET', '/viewer/changelog', () => new Promise(() => {}));
     const { Changelog } = await setup();
     const { getByLabelText, getByRole } = renderUi(<Changelog />);
@@ -259,7 +259,7 @@ describe('Changelog — state jaringan', () => {
     getByRole('tab', { name: 'Nightly' });
   });
 
-  it('panah kiri/kanan berpindah tab', async () => {
+  it('left/right arrows switch tabs', async () => {
     daemon({ stable: data('stable', STABLE), nightly: data('nightly', [nightly('202612010139', new Date().toISOString())]) });
     const { Changelog } = await setup();
     const { getByRole } = renderUi(<Changelog />);
@@ -282,9 +282,9 @@ describe('Changelog — aplikasi desktop', () => {
     return { u, Changelog };
   }
 
-  it('update tersedia: chip Installed, kartu "is available" → Go to Updates (tidak memasang), dot lebih baru accent + terpasang hijau', async () => {
+  it('update available: Installed chip, "is available" card → Go to Updates (does not install), newer dot accent + installed green', async () => {
     daemon({ stable: data('stable', STABLE) });
-    // Kebijakan "Ask me first": update tetap `available` (auto akan mengunduh → "ready to install").
+    // "Ask me first" policy: the update stays `available` (auto would download → "ready to install").
     localStorage.setItem('lakar.viewer.updatePolicy', 'ask');
     const { Changelog } = await boot({ app_version: '0.1.8', update_channel: { channel: 'stable', saved: true }, check_update: { version: '0.2.0', currentVersion: '0.1.8' } });
     const { getByText, getByRole } = renderUi(<Changelog />);
@@ -298,7 +298,7 @@ describe('Changelog — aplikasi desktop', () => {
     expect(groups()[1]!.querySelector('.cl-pill.installed')?.textContent).toBe('Installed');
   });
 
-  it('up to date: kartu sukses + Check for updates; pengguna Stable di tab Nightly → baris info, bukan kartu', async () => {
+  it('up to date: success card + Check for updates; a Stable user on the Nightly tab → info line, not a card', async () => {
     daemon({ stable: data('stable', STABLE), nightly: data('nightly', []) });
     const { Changelog } = await boot({ app_version: '0.2.0', update_channel: { channel: 'stable', saved: false }, check_update: null });
     const { getByText, getByRole, user } = renderUi(<Changelog />);
@@ -309,7 +309,7 @@ describe('Changelog — aplikasi desktop', () => {
     expect(document.querySelector('.cl-status')).toBeNull();
   });
 
-  it('build nightly terpasang → tab awal Nightly', async () => {
+  it('nightly build installed → initial tab Nightly', async () => {
     daemon({ nightly: data('nightly', [nightly('202612010139', new Date().toISOString())]) });
     const { Changelog } = await boot({ app_version: '0.2.1-nightly.202612010139', update_channel: { channel: 'nightly', saved: true }, check_update: null });
     const { getByRole } = renderUi(<Changelog />);
@@ -318,7 +318,7 @@ describe('Changelog — aplikasi desktop', () => {
     expect(document.querySelector('.cl-installed')?.textContent).toBe('Installed 0.2.1-nightly.202612010139');
   });
 
-  it('Settings → Updates punya "View full changelog →"; nav Settings punya tab Changelog', async () => {
+  it('Settings → Updates has "View full changelog →"; Settings nav has a Changelog tab', async () => {
     setTauri({ app_version: '0.2.0', update_channel: { channel: 'stable', saved: false }, check_update: null });
     vi.resetModules();
     const { SettingsUpdates } = await import('./SettingsUpdates');

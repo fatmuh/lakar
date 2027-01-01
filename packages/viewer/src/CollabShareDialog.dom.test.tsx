@@ -1,5 +1,5 @@
-// CollabShareDialog (tombol Share ala Figma): file lokal → Create link memindah file ke room dan membuka dialog lagi di
-// room itu; room → link undangan per akses (edit/view), peserta view-only hanya bisa membagikan link view.
+// CollabShareDialog (Figma-like Share button): local file → Create link moves the file to a room and reopens the dialog in that
+// room; room → invite link per access (edit/view), view-only participants can only share view links.
 import { fireEvent, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { CollabShareDialog, REOPEN_SHARE_KEY } from './CollabShareDialog';
@@ -28,7 +28,7 @@ describe('CollabShareDialog', () => {
 
   it('local file without sign-in: shows the sign-in prompt instead of Create link', async () => {
     dom().daemon.on('POST', '/viewer/rooms/create', () => {
-      throw fail('EXPORT_FAILED', 500, 'sync server menolak pembuatan room: perlu sign in ke Lakar Cloud');
+      throw fail('EXPORT_FAILED', 500, 'sync server refused to create the room: sign in to Lakar Cloud first');
     });
     renderUi(<CollabShareDialog slug="my-file" isRoom={false} people={[]} onTab={vi.fn()} onClose={vi.fn()} />);
     fireEvent.click(screen.getByRole('button', { name: 'Create link' }));
