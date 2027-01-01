@@ -1,5 +1,5 @@
-// Folder di Dashboard (aplikasi 10): /viewer/folders* + kait keanggotaan di route kelola file. Seluruh matriks I/O
-// daemon spec, termasuk folders.json rusak, restart (muat ulang dari disk), dan guard Origin.
+// Dashboard folders (app 10): /viewer/folders* + membership hooks in the file management routes. The whole daemon spec
+// I/O matrix, including a broken folders.json, restart (reload from disk), and the Origin guard.
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { existsSync } from 'node:fs';
 import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
@@ -60,7 +60,7 @@ describe('helper', () => {
     expect(ids.size).toBe(50);
     for (const id of ids) expect(id).toMatch(FOLDER_ID_PATTERN);
   });
-  it('nama dipangkas, 1–60 karakter', () => {
+  it('name trimmed, 1–60 characters', () => {
     expect(folderName('  Client work ')).toBe('Client work');
     expect(folderName('x'.repeat(60))).toHaveLength(60);
     expect(() => folderName('   ')).toThrow();
@@ -68,8 +68,8 @@ describe('helper', () => {
   });
 });
 
-describe('buat / rename / hapus folder', () => {
-  it('buat → nama dipangkas; kosong / > 60 → 400; sama beda huruf → 409', async () => {
+describe('create / rename / delete folder', () => {
+  it('create → name trimmed; empty / > 60 → 400; same name in another case → 409', async () => {
     const t = await setup();
     const r = await t.post('/viewer/folders', { name: ' Client work ' });
     expect(r.statusCode, r.body).toBe(200);
@@ -87,14 +87,14 @@ describe('buat / rename / hapus folder', () => {
     expect((await t.state()).folders).toEqual([folder]);
   });
 
-  it('daftar urut nama', async () => {
+  it('list sorted by name', async () => {
     const t = await setup();
     await t.folder('beta');
     await t.folder('Alpha');
     expect((await t.state()).folders.map((f) => f.name)).toEqual(['Alpha', 'beta']);
   });
 
-  it('rename → nama baru, id sama; bentrok → 409; id tidak ada → 404; nama sendiri beda huruf → boleh', async () => {
+  it('rename → new name, same id; clash → 409; missing id → 404; own name in another case → allowed', async () => {
     const t = await setup();
     const a = await t.folder('Alpha');
     await t.folder('Beta');
@@ -109,7 +109,7 @@ describe('buat / rename / hapus folder', () => {
     expect((await t.post(`/viewer/folders/${a.id}/rename`, { name: '' })).statusCode).toBe(400);
   });
 
-  it('hapus folder berisi 2 file → folder hilang, kedua file di root, file utuh; id tidak ada → 404', async () => {
+  it('delete a folder with 2 files → folder gone, both files in root, files intact; missing id → 404', async () => {
     const t = await setup();
     const f = await t.folder('F');
     await t.create('a');
@@ -127,8 +127,8 @@ describe('buat / rename / hapus folder', () => {
   });
 });
 
-describe('pindah file', () => {
-  it('masuk folder lalu kembali ke root; slug / folder tidak ada → 404; body salah → 400', async () => {
+describe('move files', () => {
+  it('into a folder then back to root; missing slug / folder → 404; bad body → 400', async () => {
     const t = await setup();
     const f = await t.folder('F');
     await t.create('a');
@@ -145,7 +145,7 @@ describe('pindah file', () => {
     expect((await t.post('/viewer/folders/move', { slug: 'a' })).statusCode).toBe(400);
   });
 
-  it('satu slug paling banyak satu folder: pindah antar folder', async () => {
+  it('one slug in at most one folder: move between folders', async () => {
     const t = await setup();
     const f = await t.folder('F');
     const g = await t.folder('G');
@@ -155,7 +155,7 @@ describe('pindah file', () => {
     expect((await t.state()).membership).toEqual({ a: g.id });
   });
 
-  it('file di folder: /docs/open dengan slug yang sama membuka dokumen yang sama (path tidak berubah)', async () => {
+  it('file in a folder: /docs/open with the same slug opens the same document (path unchanged)', async () => {
     const t = await setup();
     const f = await t.folder('F');
     await t.create('a');
@@ -165,13 +165,13 @@ describe('pindah file', () => {
     const open = await t.post('/docs/open', { slug: 'a' }, { 'x-lakar-session': s });
     expect(open.statusCode, open.body).toBe(200);
     expect(open.json().data.rev).toBe(1);
-    // Tidak ada direktori folder di disk.
+    // There is no folder directory on disk.
     expect((await readdir(join(t.dataDir, 'docs'))).filter((n) => !n.includes('.'))).toEqual([]);
   });
 });
 
 describe('kait route kelola file', () => {
-  it('rename a→b di F: b di F, a tidak ada', async () => {
+  it('rename a→b in F: b in F, a absent', async () => {
     const t = await setup();
     const f = await t.folder('F');
     await t.create('a');
@@ -180,7 +180,7 @@ describe('kait route kelola file', () => {
     expect((await t.state()).membership).toEqual({ b: f.id });
   });
 
-  it('archive → keluar F; unarchive → root', async () => {
+  it('archive → out of F; unarchive → root', async () => {
     const t = await setup();
     const f = await t.folder('F');
     await t.create('a');
@@ -191,7 +191,7 @@ describe('kait route kelola file', () => {
     expect((await t.state()).membership).toEqual({});
   });
 
-  it('delete → keluar F; file baru dengan slug sama mulai di root', async () => {
+  it('delete → out of F; a new file with the same slug starts in root', async () => {
     const t = await setup();
     const f = await t.folder('F');
     await t.create('a');
@@ -202,7 +202,7 @@ describe('kait route kelola file', () => {
     expect((await t.state()).membership).toEqual({});
   });
 
-  it('duplicate a di F → a-copy di F', async () => {
+  it('duplicate a in F → a-copy in F', async () => {
     const t = await setup();
     const f = await t.folder('F');
     await t.create('a');
@@ -211,7 +211,7 @@ describe('kait route kelola file', () => {
     expect((await t.state()).membership).toEqual({ a: f.id, 'a-copy': f.id });
   });
 
-  it('GET hanya keanggotaan slug aktif yang ada (file dihapus dari luar disembunyikan)', async () => {
+  it('GET only memberships of existing active slugs (files deleted outside are hidden)', async () => {
     const t = await setup();
     const f = await t.folder('F');
     await t.create('a');
@@ -224,12 +224,12 @@ describe('kait route kelola file', () => {
     expect((await t2.state()).membership).toEqual({ a: f.id });
   });
 
-  it('gagal menulis keanggotaan tidak menggagalkan operasi file (dicatat log)', async () => {
+  it('failing to write membership does not fail the file operation (logged)', async () => {
     const t = await setup();
     const f = await t.folder('F');
     await t.create('a');
     await t.move('a', f.id);
-    // folders.json jadi direktori → tulis atomik (rename) gagal.
+    // folders.json is a directory → the atomic write (rename) fails.
     await rm(join(t.dataDir, 'folders.json'));
     await mkdir(join(t.dataDir, 'folders.json'));
     const warn = console.warn;
@@ -246,14 +246,14 @@ describe('kait route kelola file', () => {
 });
 
 const F = 'fabcdefghij';
-/** Tulis folders.json langsung (keanggotaan sisa yang tertinggal dari file yang hilang di luar aplikasi). */
+/** Write folders.json directly (stale memberships left by files that vanished outside the app). */
 async function seed(dataDir: string, membership: Record<string, string>) {
   await writeFile(join(dataDir, 'folders.json'), JSON.stringify({ version: 1, folders: [{ id: F, name: 'Old', createdAt: '2026-01-01T00:00:00.000Z' }], membership }));
 }
 const onDisk = async (dataDir: string) => JSON.parse(await readFile(join(dataDir, 'folders.json'), 'utf8')).membership as Record<string, string>;
 
-describe('keanggotaan sisa', () => {
-  it('New file dengan slug yang punya keanggotaan sisa → root', async () => {
+describe('stale membership', () => {
+  it('New file with a slug that has stale membership → root', async () => {
     const dataDir = await mkdtemp(join(root, 'stale-'));
     await seed(dataDir, { x: F });
     const t = await setup(dataDir);
@@ -262,7 +262,7 @@ describe('keanggotaan sisa', () => {
     expect(await onDisk(dataDir)).toEqual({});
   });
 
-  it('rename file root ke slug yang punya keanggotaan sisa → root', async () => {
+  it('rename a root file to a slug with stale membership → root', async () => {
     const dataDir = await mkdtemp(join(root, 'stale-'));
     await seed(dataDir, { x: F });
     const t = await setup(dataDir);
@@ -272,7 +272,7 @@ describe('keanggotaan sisa', () => {
     expect(await onDisk(dataDir)).toEqual({});
   });
 
-  it('duplicate file root yang slug salinannya punya keanggotaan sisa → root', async () => {
+  it('duplicate a root file whose copy slug has stale membership → root', async () => {
     const dataDir = await mkdtemp(join(root, 'stale-'));
     await seed(dataDir, { 'a-copy': F });
     const t = await setup(dataDir);
@@ -282,7 +282,7 @@ describe('keanggotaan sisa', () => {
     expect(await onDisk(dataDir)).toEqual({});
   });
 
-  it('slug arsip dengan keanggotaan → unarchive ke root', async () => {
+  it('archived slug with membership → unarchive to root', async () => {
     const t = await setup();
     await t.create('a');
     expect((await t.post('/viewer/docs/a/archive')).statusCode).toBe(200);
@@ -293,8 +293,8 @@ describe('keanggotaan sisa', () => {
     expect((await t2.state()).membership).toEqual({});
   });
 
-  // spec-collab-backlog-gaps: keanggotaan slug yang dokumennya hilang (dihapus dari luar) dibuang saat daemon mulai.
-  it('slug yatim dibuang dari folders.json saat mulai; /docs/open pada slug itu membuat dokumen di root', async () => {
+  // spec-collab-backlog-gaps: memberships of slugs whose document is gone (deleted outside) are dropped when the daemon starts.
+  it('orphan slugs are removed from folders.json at start; /docs/open on that slug creates the document in root', async () => {
     const t = await setup();
     const f = await t.folder('F');
     await t.create('a');
@@ -306,9 +306,9 @@ describe('keanggotaan sisa', () => {
     const t2 = await setup(t.dataDir);
     try {
       expect((await t2.state()).membership).toEqual({ a: f.id });
-      // Dibuang dari disk, bukan hanya disembunyikan dari GET.
+      // Removed from disk, not only hidden from GET.
       expect(await onDisk(t.dataDir)).toEqual({ a: f.id });
-      // Agen membuat ulang slug `b` lewat open_doc → root, bukan folder lama.
+      // The agent recreates slug `b` through open_doc → root, not the old folder.
       const sid = (await t2.post('/sessions', { client: 'lakar-mcp' })).json().data.sessionId as string;
       const open = await t2.post('/docs/open', { slug: 'b' }, { 'x-lakar-session': sid });
       expect(open.statusCode, open.body).toBe(200);
@@ -318,7 +318,7 @@ describe('keanggotaan sisa', () => {
     }
   });
 
-  it('slug room-* tidak dibuang saat mulai (room hanya hidup selama digabung)', async () => {
+  it('room-* slugs are not removed at start (rooms only live while joined)', async () => {
     const dataDir = await mkdtemp(join(root, 'stale-'));
     await seed(dataDir, { 'room-abc123': F, gone: F });
     const t = await setup(dataDir);
@@ -330,7 +330,7 @@ describe('keanggotaan sisa', () => {
     }
   });
 
-  it('kunci keanggotaan yang bukan slug valid dibuang saat dimuat', async () => {
+  it('membership keys that are not valid slugs are dropped on load', async () => {
     const dataDir = await mkdtemp(join(root, 'stale-'));
     await seed(dataDir, { 'Bad Key': F, ok: F });
     const t = await setup(dataDir);
@@ -340,7 +340,7 @@ describe('keanggotaan sisa', () => {
     expect(await onDisk(dataDir)).toEqual({ b: F });
   });
 
-  it('slug `constructor` di root dan di folder berperilaku normal', async () => {
+  it('slug `constructor` in root and in a folder behaves normally', async () => {
     const t = await setup();
     const f = await t.folder('F');
     await t.create('constructor');
@@ -356,7 +356,7 @@ describe('keanggotaan sisa', () => {
 });
 
 describe('persistensi', () => {
-  it('daemon dimulai ulang → folder dan keanggotaan yang sama kembali', async () => {
+  it('daemon restarted → the same folders and memberships return', async () => {
     const t = await setup();
     const f = await t.folder('Client work');
     await t.create('a');
@@ -372,7 +372,7 @@ describe('persistensi', () => {
     }
   });
 
-  it('folders.json bukan JSON → daftar kosong, file lama disimpan .corrupt-*, dicatat log; tulis berikut berhasil', async () => {
+  it('folders.json not JSON → empty list, old file kept as .corrupt-*, logged; the next write succeeds', async () => {
     const dataDir = await mkdtemp(join(root, 'corrupt-'));
     await writeFile(join(dataDir, 'folders.json'), '{not json');
     const warn = console.warn;
@@ -392,7 +392,7 @@ describe('persistensi', () => {
     expect(JSON.parse(await readFile(join(dataDir, 'folders.json'), 'utf8')).folders.map((f: { name: string }) => f.name)).toEqual(['Fresh']);
   });
 
-  it('bentuk salah (JSON valid) juga dianggap rusak', async () => {
+  it('wrong shape (valid JSON) also counts as broken', async () => {
     const dataDir = await mkdtemp(join(root, 'shape-'));
     await writeFile(join(dataDir, 'folders.json'), JSON.stringify({ folders: 'x' }));
     const warn = console.warn;
@@ -407,7 +407,7 @@ describe('persistensi', () => {
 });
 
 describe('Origin', () => {
-  it('POST/DELETE folder dengan Origin asing → 403', async () => {
+  it('POST/DELETE folder with a foreign Origin → 403', async () => {
     const dataDir = await mkdtemp(join(root, 'origin-'));
     const { app } = buildServer({ config: { ...baseConfig, port: 7466, dataDir }, render: fakeRender });
     try {

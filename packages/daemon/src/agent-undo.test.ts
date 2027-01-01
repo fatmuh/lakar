@@ -1,6 +1,6 @@
-// Undo/redo agen (spec-agent-undo): POST /viewer/undo|redo membatalkan/mengulang langkah execute/paste sesi itu sendiri
-// sebagai rev baru ("Undo: …"), dan menolak (CONFLICT) bila ada rev lain sesudah langkah sesi itu: edit pengguna,
-// agen lain, atau restore. Tumpukan per sesi per dokumen, hanya di memori.
+// Agent undo/redo (spec-agent-undo): POST /viewer/undo|redo reverts/repeats the session's own execute/paste steps
+// as a new rev ("Undo: …"), and refuses (CONFLICT) when there is another rev after that session's step: a user edit,
+// another agent, or a restore. A stack per session per document, memory only.
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -43,14 +43,14 @@ async function server(dataDir?: string) {
   };
   const open = async (s: string, slug: string) => expect((await post('/docs/open', { slug }, { 'x-lakar-session': s })).statusCode).toBe(200);
   let n = 0;
-  /** Execute agen: board baru "Extra N"; mengembalikan rev. */
+  /** Agent execute: new board "Extra N"; returns the rev. */
   const execute = async (s: string) => {
     n++;
-    const r = await post('/execute', { code: `add(null,{type:'board',name:'Extra ${n}',x:${n * 500},y:0,width:390,height:844,screen:'mobile'})`, description: `tambah board ekstra nomor ${n}` }, { 'x-lakar-session': s });
+    const r = await post('/execute', { code: `add(null,{type:'board',name:'Extra ${n}',x:${n * 500},y:0,width:390,height:844,screen:'mobile'})`, description: `add extra board number ${n}` }, { 'x-lakar-session': s });
     expect(r.statusCode, r.body).toBe(200);
     return r.json().data.rev as number;
   };
-  /** Edit pengguna lewat route ops viewer: ganti nama board pertama. */
+  /** User edit through the viewer ops route: rename the first board. */
   const userEdit = async (slug: string, name: string) => {
     const id = (await doc(slug)).pages[0].children[0].id as string;
     const r = await post(`/viewer/docs/${slug}/ops`, { ops: [{ op: 'update', id, patch: { name } }] });
@@ -62,7 +62,7 @@ async function server(dataDir?: string) {
 }
 
 describe('undo/redo agen', () => {
-  it('undo membatalkan execute terakhir sebagai rev baru; redo mengulangnya; riwayat berlabel; Activity mencatat', async () => {
+  it('undo reverts the last execute as a new rev; redo repeats it; history is labelled; Activity records it', async () => {
     const t = await server();
     try {
       await t.create('Doc');
@@ -73,27 +73,27 @@ describe('undo/redo agen', () => {
 
       const u = await t.step('undo', s);
       expect(u.statusCode, u.body).toBe(200);
-      expect(u.json().data).toMatchObject({ slug: 'doc', rev: r2 + 1, undone: [{ description: 'tambah board ekstra nomor 2', rev: r2 + 1 }], available: { undo: 1, redo: 1 } });
+      expect(u.json().data).toMatchObject({ slug: 'doc', rev: r2 + 1, undone: [{ description: 'add extra board number 2', rev: r2 + 1 }], available: { undo: 1, redo: 1 } });
       expect(Array.isArray(u.json().data.boards)).toBe(true);
       expect(await t.boards('doc')).toEqual(['Mobile', 'Extra 1']);
-      expect((await t.history('doc'))[0]).toMatchObject({ rev: r2 + 1, description: 'Undo: tambah board ekstra nomor 2', client: 'lakar-mcp', agent: 'claude-code' });
+      expect((await t.history('doc'))[0]).toMatchObject({ rev: r2 + 1, description: 'Undo: add extra board number 2', client: 'lakar-mcp', agent: 'claude-code' });
 
       const r = await t.step('redo', s);
       expect(r.statusCode, r.body).toBe(200);
-      expect(r.json().data).toMatchObject({ rev: r2 + 2, redone: [{ description: 'tambah board ekstra nomor 2' }], available: { undo: 2, redo: 0 } });
+      expect(r.json().data).toMatchObject({ rev: r2 + 2, redone: [{ description: 'add extra board number 2' }], available: { undo: 2, redo: 0 } });
       expect(await t.boards('doc')).toEqual(['Mobile', 'Extra 1', 'Extra 2']);
-      expect((await t.history('doc'))[0]).toMatchObject({ description: 'Redo: tambah board ekstra nomor 2' });
+      expect((await t.history('doc'))[0]).toMatchObject({ description: 'Redo: add extra board number 2' });
 
-      // Activity: call undo/redo selesai dengan rev, judul dari label riwayat (viewer memuat ulang lewat revChange).
+      // Activity: the undo/redo call finishes with rev, title from the history label (the viewer reloads via revChange).
       const calls = t.daemon.activity
         .recent()
         .flatMap((e) => (e.type === 'call' && e.call.status !== 'running' && (e.call.tool === 'undo' || e.call.tool === 'redo') ? [e.call] : []));
       expect(calls.map((c) => [c.tool, c.rev, c.description, c.slug])).toEqual([
-        ['undo', r2 + 1, 'Undo: tambah board ekstra nomor 2', 'doc'],
-        ['redo', r2 + 2, 'Redo: tambah board ekstra nomor 2', 'doc'],
+        ['undo', r2 + 1, 'Undo: add extra board number 2', 'doc'],
+        ['redo', r2 + 2, 'Redo: add extra board number 2', 'doc'],
       ]);
 
-      // steps: dua langkah = dua rev; minta lebih dari yang ada → NOT_FOUND tanpa perubahan.
+      // steps: two steps = two revs; asking for more than exist → NOT_FOUND without changes.
       const many = await t.step('undo', s, { steps: 3 });
       expect(many.statusCode).toBe(404);
       expect(many.json().error.message).toContain('hanya 2 langkah');
@@ -108,7 +108,7 @@ describe('undo/redo agen', () => {
     }
   });
 
-  it('edit pengguna sesudah langkah agen → undo dan redo ditolak (CONFLICT), dokumen tidak berubah; undo viewer tetap jalan', async () => {
+  it('user edit after an agent step → undo and redo refused (CONFLICT), document unchanged; viewer undo still works', async () => {
     const t = await server();
     try {
       await t.create('User');
@@ -123,13 +123,13 @@ describe('undo/redo agen', () => {
       expect(r.json().error.message).toContain(`rev ${edit.rev}, "Edited in app"`);
       expect(r.json().error.hint).toContain('perbaiki maju lewat execute');
       expect(await t.doc('user')).toEqual(before);
-      // CONFLICT membuang tumpukan sesi di dokumen itu (review 31-1): sesudah pengguna meng-undo edit-nya sendiri pun
-      // langkah lama tidak hidup lagi → NOT_FOUND jujur, bukan CONFLICT berulang.
+      // CONFLICT drops the session stack for that document (review 31-1): even after the user undoes their own edit
+      // the old steps do not come back → an honest NOT_FOUND, not a repeated CONFLICT.
       const own = await t.post('/viewer/docs/user/ops', { ops: edit.inverse, description: 'Undo Rename' });
       expect(own.statusCode).toBe(200);
       expect((await t.step('undo', s)).json().error.code).toBe('NOT_FOUND');
 
-      // Redo: undo agen, lalu edit pengguna → redo ditolak.
+      // Redo: agent undo, then user edit → redo refused.
       const s2 = await t.session('user');
       await t.execute(s2);
       expect((await t.step('undo', s2)).statusCode).toBe(200);
@@ -142,7 +142,7 @@ describe('undo/redo agen', () => {
     }
   });
 
-  it('rantai putus: agen → pengguna → agen; undo hanya langkah terakhir, langkah sebelum edit pengguna tidak ikut', async () => {
+  it('broken chain: agent → user → agent; undo only the last step, steps before the user edit are not included', async () => {
     const t = await server();
     try {
       await t.create('Chain');
@@ -159,7 +159,7 @@ describe('undo/redo agen', () => {
     }
   });
 
-  it('dua agen: langkah agen lain sesudahnya → CONFLICT menyebut harness; tiap sesi hanya langkahnya sendiri', async () => {
+  it('two agents: another agent's later step → CONFLICT naming the harness; each session only its own steps', async () => {
     const t = await server();
     try {
       await t.create('Two');
@@ -173,14 +173,14 @@ describe('undo/redo agen', () => {
       const ub = await t.step('undo', b);
       expect(ub.statusCode).toBe(200);
       expect(await t.boards('two')).toEqual(['Mobile', 'Extra 1']);
-      // CONFLICT pertama membuang tumpukan A (review 31-1): undo A berikutnya NOT_FOUND, bukan langkah yang hidup lagi.
+      // The first CONFLICT drops stack A (review 31-1): the next undo by A is NOT_FOUND, not a revived step.
       expect((await t.step('undo', a)).json().error.code).toBe('NOT_FOUND');
     } finally {
       await t.app.close();
     }
   });
 
-  it('execute baru mengosongkan redo; lintas dokumen: undo hanya di dokumen aktif', async () => {
+  it('a new execute clears redo; across documents: undo only on the active document', async () => {
     const t = await server();
     try {
       await t.create('One');
@@ -205,7 +205,7 @@ describe('undo/redo agen', () => {
     }
   });
 
-  it('paste agen = satu langkah; tanpa sesi/dokumen aktif → 401/NO_ACTIVE_DOC', async () => {
+  it('agent paste = one step; no session/active document → 401/NO_ACTIVE_DOC', async () => {
     const t = await server();
     try {
       await t.create('Paste');
@@ -230,7 +230,7 @@ describe('undo/redo agen', () => {
     }
   });
 
-  it('daemon restart: tumpukan hilang bersama sesi → NOT_FOUND, dokumen tetap', async () => {
+  it('daemon restart: stacks are lost with the sessions → NOT_FOUND, document stays', async () => {
     const t = await server();
     await t.create('Restart');
     const s = await t.session('restart');
@@ -249,8 +249,8 @@ describe('undo/redo agen', () => {
   });
 });
 
-describe('hook tulis agen: dasar visual_diff ikut undo/redo (spec-agent-visual-diff X1)', () => {
-  it('sesudah undo, visual_diff {} membandingkan dengan rev sebelum undo (bukan sebelum langkah yang di-undo)', async () => {
+describe('agent write hook: the visual_diff base follows undo/redo (spec-agent-visual-diff X1)', () => {
+  it('after undo, visual_diff {} compares with the rev before the undo (not before the undone step)', async () => {
     const t = await server();
     try {
       await t.create('Vd');
@@ -263,7 +263,7 @@ describe('hook tulis agen: dasar visual_diff ikut undo/redo (spec-agent-visual-d
       expect(await diff()).toMatchObject({ base: 'lastWrite', fromRev: r2, toRev: u.rev });
       const r = (await t.step('redo', s)).json().data;
       expect(await diff()).toMatchObject({ fromRev: u.rev, toRev: r.rev });
-      // undo beberapa langkah sekaligus = satu tulis: dasar = rev sebelum panggilan.
+      // Undoing several steps at once = one write: base = rev before the call.
       const before = r.rev;
       const multi = (await t.step('undo', s, { steps: 2 })).json().data;
       expect(await diff()).toMatchObject({ fromRev: before, toRev: multi.rev });
@@ -277,7 +277,7 @@ describe('hook tulis agen: dasar visual_diff ikut undo/redo (spec-agent-visual-d
 describe('AgentSteps', () => {
   const session = () => ({ id: 's', createdAt: '', executes: 0, keep: {}, failed: new Map(), log: [] }) as Session;
   const op = (id: string) => [{ op: 'remove', id }] as never[];
-  it('rantai putus membuang langkah lama; invers kosong memajukan head tanpa langkah; batas AGENT_UNDO_MAX', () => {
+  it('a broken chain drops old steps; an empty inverse advances head without a step; AGENT_UNDO_MAX limit', () => {
     const steps = new AgentSteps();
     const s = session();
     steps.onAgentWrite(s, 'D', 0, 1, op('a'), 'a');
@@ -292,7 +292,7 @@ describe('AgentSteps', () => {
     expect(steps.of(s, 'E')!.undo[0]!.description).toBe('n5');
   });
 
-  it('onAgentWrite: semua jenis memajukan dasar visual_diff; hanya step yang masuk tumpukan; rantai putus membuang redo; drop', () => {
+  it('onAgentWrite: every kind advances the visual_diff base; only steps enter the stack; a broken chain drops redo; drop', () => {
     const steps = new AgentSteps();
     const s = session();
     steps.onAgentWrite(s, 'D', 3, 4, op('a'), 'a');

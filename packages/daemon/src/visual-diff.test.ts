@@ -1,6 +1,6 @@
-// Visual diff agen (spec-agent-visual-diff): logika piksel murni (rasio, wilayah, ukuran beda, node per wilayah) dan
-// route POST /viewer/visual-diff (default rev dari tulis sesi, lingkup node, rev/board/node hilang, error) dengan RenderPort palsu
-// yang melukis anak board sebagai blok warna (warna = hash properti node, jadi perubahan apa pun terlihat).
+// Agent visual diff (spec-agent-visual-diff): pure pixel logic (ratio, regions, size difference, nodes per region) and
+// route POST /viewer/visual-diff (default rev from session writes, node scope, missing rev/board/node, errors) with a fake RenderPort
+// that paints board children as colour blocks (colour = hash of node properties, so any change is visible).
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
@@ -10,7 +10,7 @@ import { TOOL_ROUTES, buildServer, loadConfig } from './index.js';
 import { decodePng, encodePng, toRgba } from './png.js';
 import { REGION_GROUPS_MAX, diffRasters, findRegions, nodeCandidates, regionNodes, renderOverlay, toBoard, type Raster } from './visual-diff.js';
 
-/** Raster `w`×`h` putih dengan persegi berwarna `[x,y,w,h,[r,g,b]]`. */
+/** White `w`×`h` raster with coloured rectangles `[x,y,w,h,[r,g,b]]`. */
 function raster(w: number, h: number, rects: [number, number, number, number, [number, number, number]][] = []): Raster {
   const rgba = new Uint8Array(w * h * 4).fill(255);
   for (const [x, y, rw, rh, [r, g, b]] of rects) {
@@ -22,26 +22,26 @@ function raster(w: number, h: number, rects: [number, number, number, number, [n
 }
 
 describe('visual diff: logika piksel', () => {
-  it('identik → 0 piksel, rasio 0, tanpa wilayah', () => {
+  it('identical → 0 pixels, ratio 0, no regions', () => {
     const a = raster(100, 80, [[10, 10, 20, 20, [0, 0, 0]]]);
     const d = diffRasters(a, raster(100, 80, [[10, 10, 20, 20, [0, 0, 0]]]));
     expect(d).toMatchObject({ area: [0, 0, 100, 80], changed: 0, changedRatio: 0 });
     expect(findRegions(d.mask, 100, 80).regions).toEqual([]);
   });
 
-  it('satu blok berubah warna → rasio = luas blok / luas board, satu wilayah tepat di blok', () => {
+  it('one block changes colour → ratio = block area / board area, one region exactly on the block', () => {
     const d = diffRasters(raster(200, 100, [[40, 20, 30, 10, [20, 20, 200]]]), raster(200, 100, [[40, 20, 30, 10, [200, 20, 20]]]));
     expect(d.changed).toBe(300);
     expect(d.changedRatio).toBe(0.015);
     expect(findRegions(d.mask, 200, 100)).toEqual({ regions: [{ bounds: [40, 20, 30, 10], pixels: 300 }], truncated: 0 });
   });
 
-  it('beda warna di bawah ambang (1 unit) diabaikan', () => {
+  it('colour difference under the threshold (1 unit) is ignored', () => {
     const d = diffRasters(raster(50, 50, [[0, 0, 50, 50, [100, 100, 100]]]), raster(50, 50, [[0, 0, 50, 50, [101, 100, 100]]]));
     expect(d.changed).toBe(0);
   });
 
-  it('dua perubahan berjauhan → dua wilayah (terbesar dulu); berdekatan (< gap) → digabung', () => {
+  it('two far-apart changes → two regions (largest first); close (< gap) → merged', () => {
     const before = raster(300, 300);
     const far = diffRasters(before, raster(300, 300, [[10, 10, 10, 10, [0, 0, 0]], [200, 200, 20, 20, [0, 0, 0]]]));
     expect(findRegions(far.mask, 300, 300).regions.map((r) => r.bounds)).toEqual([[200, 200, 20, 20], [10, 10, 10, 10]]);
@@ -49,7 +49,7 @@ describe('visual diff: logika piksel', () => {
     expect(findRegions(near.mask, 300, 300).regions).toEqual([{ bounds: [10, 10, 30, 10], pixels: 200 }]);
   });
 
-  it('batas jumlah wilayah: sisa dihitung di truncated', () => {
+  it('region count limit: the rest is counted in truncated', () => {
     const rects = Array.from({ length: 5 }, (_, i) => [i * 60, 0, 5, 5, [0, 0, 0]] as [number, number, number, number, [number, number, number]]);
     const d = diffRasters(raster(300, 10), raster(300, 10, rects));
     const r = findRegions(d.mask, 300, 10, { max: 3 });
@@ -57,14 +57,14 @@ describe('visual diff: logika piksel', () => {
     expect(r.truncated).toBe(2);
   });
 
-  it('ukuran beda (board hug tumbuh): disejajarkan kiri-atas, piksel tambahan dihitung berubah, wilayah di bagian baru', () => {
+  it('different size (hug board grows): aligned top-left, extra pixels count as changed, region on the new part', () => {
     const d = diffRasters(raster(100, 50), raster(100, 70));
     expect(d.area).toEqual([0, 0, 100, 70]);
     expect(d.changed).toBe(100 * 20);
     expect(findRegions(d.mask, 100, 70).regions[0]!.bounds).toEqual([0, 50, 100, 20]);
   });
 
-  it('render tidak ada di satu rev (board baru) → seluruh area berubah; keduanya tidak ada → area kosong', () => {
+  it('no render at one rev (new board) → whole area changed; none at both → empty area', () => {
     expect(diffRasters(null, raster(40, 30))).toMatchObject({ area: [0, 0, 40, 30], changed: 1200, changedRatio: 1 });
     expect(diffRasters(null, null)).toMatchObject({ area: [0, 0, 0, 0], changed: 0, changedRatio: 0 });
   });
@@ -76,7 +76,7 @@ describe('visual diff: logika piksel', () => {
     expect(findRegions(d.mask, 40, 40).regions[0]!.bounds).toEqual([10, 10, 10, 10]);
   });
 
-  it('overlay: piksel berubah merah, sisanya "sesudah" dipudarkan, bingkai wilayah biru; PNG bisa didekode ulang', () => {
+  it('overlay: changed pixels red, the rest of "after" faded, region frames blue; the PNG decodes again', () => {
     const before = raster(60, 40);
     const after = raster(60, 40, [[20, 10, 10, 10, [0, 0, 0]]]);
     const d = diffRasters(before, after);
@@ -92,14 +92,14 @@ describe('visual diff: logika piksel', () => {
     expect(o.scale).toBe(1);
   });
 
-  it('render RGB (3 kanal) dibandingkan sama dengan RGBA', () => {
+  it('RGB render (3 channels) compares the same as RGBA', () => {
     const rgba = raster(20, 10, [[5, 5, 5, 5, [0, 0, 0]]]);
     const rgb: Raster = { width: 20, height: 10, channels: 3, pixels: rgba.pixels.filter((_, i) => i % 4 !== 3) };
     expect(diffRasters(rgb, rgba).changed).toBe(0);
     expect(diffRasters(rgb, raster(20, 10)).changed).toBe(25);
   });
 
-  it('area di atas maxPixels dibandingkan pada skala turun; wilayah dipetakan balik ke koordinat board; overlay dibatasi maxSide', () => {
+  it('area above maxPixels is compared downscaled; regions mapped back to board coordinates; overlay limited to maxSide', () => {
     const before = raster(400, 2000);
     const after = raster(400, 2000, [[100, 1200, 80, 40, [0, 0, 0]]]);
     const d = diffRasters(before, after, undefined, { maxPixels: 80_000 });
@@ -109,7 +109,7 @@ describe('visual diff: logika piksel', () => {
     const { regions } = findRegions(d.mask, d.width, d.height);
     expect(regions).toHaveLength(1);
     const [x, y, w, h] = toBoard(d, regions[0]!.bounds);
-    // Kotak board menutupi blok asli; dilebarkan paling banyak dua piksel diff (~6,3 px board) per sisi.
+    // The board box covers the original block; widened by at most two diff pixels (~6.3 board px) per side.
     expect(x).toBeLessThanOrEqual(100);
     expect(y).toBeLessThanOrEqual(1200);
     expect(x + w).toBeGreaterThanOrEqual(180);
@@ -119,16 +119,16 @@ describe('visual diff: logika piksel', () => {
     const o = renderOverlay(d, d, regions, 200);
     expect(Math.max(o.width, o.height)).toBeLessThanOrEqual(200);
     expect(o.scale).toBeLessThan(1);
-    // Blok berubah tetap merah walau overlay diperkecil.
+    // The changed block stays red even when the overlay is downscaled.
     const red = [...Array(o.width * o.height).keys()].filter((i) => o.rgba[i * 4] === 230 && o.rgba[i * 4 + 1] === 30);
     expect(red.length).toBeGreaterThan(0);
   });
 
-  it('banyak kelompok (> REGION_GROUPS_MAX) → grid dikasarkan; hasil tetap terbatas dan cepat', () => {
+  it('many groups (> REGION_GROUPS_MAX) → grid is coarsened; result stays bounded and fast', () => {
     const w = 2000;
     const h = 2000;
     const mask = new Uint8Array(w * h);
-    // Titik terpisah setiap 50 px → 1.600 kelompok di grid dasar.
+    // Separate points every 50 px → 1,600 groups on the base grid.
     for (let y = 0; y < h; y += 50) for (let x = 0; x < w; x += 50) mask[y * w + x] = 1;
     const t0 = performance.now();
     const r = findRegions(mask, w, h);
@@ -137,21 +137,21 @@ describe('visual diff: logika piksel', () => {
     expect(r.regions.reduce((a, g) => a + g.pixels, 0)).toBeGreaterThan(0);
   });
 
-  it('node per wilayah: leluhur node lain yang kena dibuang, node baru/terhapus diberi state', () => {
+  it('nodes per region: ancestors of other hit nodes dropped, new/removed nodes get a state', () => {
     const before = { board: { id: 'B', name: 'Board', children: [{ id: 'C', name: 'Card', children: [{ id: 'T', name: 'Title' }, { id: 'X', name: 'Old' }] }] }, measure: { width: 100, height: 100, texts: [], nodes: [{ id: 'C', x: 0, y: 0, width: 100, height: 50 }, { id: 'T', x: 10, y: 10, width: 50, height: 10 }, { id: 'X', x: 10, y: 30, width: 50, height: 10 }] } };
     const after = { board: { id: 'B', name: 'Board', children: [{ id: 'C', name: 'Card', children: [{ id: 'T', name: 'Title' }, { id: 'N', name: 'New' }] }] }, measure: { width: 100, height: 100, texts: [], nodes: [{ id: 'C', x: 0, y: 0, width: 100, height: 50 }, { id: 'T', x: 10, y: 10, width: 50, height: 10 }, { id: 'N', x: 10, y: 60, width: 50, height: 10 }] } };
     const cands = nodeCandidates(before, after);
     expect(regionNodes([12, 12, 5, 5], cands)).toEqual([{ id: 'T', name: 'Title' }]);
     expect(regionNodes([12, 32, 5, 5], cands)).toEqual([{ id: 'X', name: 'Old', state: 'removed' }]);
     expect(regionNodes([12, 62, 5, 5], cands)).toEqual([{ id: 'N', name: 'New', state: 'added' }]);
-    // Area kartu tanpa anak yang kena → kartu itu sendiri.
+    // Card area with no child hit → the card itself.
     expect(regionNodes([80, 40, 5, 5], cands)).toEqual([{ id: 'C', name: 'Card' }]);
     expect(regionNodes([0, 90, 5, 5], cands)).toEqual([]);
   });
 });
 
-// RenderPort palsu: anak langsung board disusun kolom dari kiri atas (lebar = width angka atau lebar board, tinggi =
-// height angka), dilukis warna hash properti node. Board hug = jumlah tinggi anak (min 10).
+// Fake RenderPort: direct board children stacked in a column from top left (width = numeric width or board width, height =
+// numeric height), painted with the hash colour of node properties. Hug board = sum of child heights (min 10).
 const hash = (s: string) => {
   let h = 2166136261;
   for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619);
@@ -166,8 +166,8 @@ const layout = (board: any) => {
   });
   return { width: board.width, height: typeof board.height === 'number' ? board.height : Math.max(10, y), nodes };
 };
-// Warna node = fill solid pertamanya bila ada (deterministik dan berbeda jelas antar-rev); selain itu hash properti
-// tanpa `id`. Hash yang memuat id acak sesekali menghasilkan dua warna di bawah ambang pixelmatch → tes flaky.
+// Node colour = its first solid fill if any (deterministic and clearly different between revs); otherwise a hash of properties
+// without `id`. A hash that includes random ids sometimes gives two colours under the pixelmatch threshold → flaky test.
 const paint = (own: any): [number, number, number] => {
   const hex = own.fills?.[0]?.type === 'solid' && typeof own.fills[0].color === 'string' ? /^#([0-9a-f]{6})$/i.exec(own.fills[0].color) : null;
   if (hex) {
@@ -225,7 +225,7 @@ async function setup() {
 }
 
 describe('POST /viewer/visual-diff', () => {
-  it('default = rev sebelum tulis terakhir sesi; since session = sebelum tulis pertama; wilayah + node; lingkup node; rev sama', async () => {
+  it('default = rev before the session's last write; since session = before the first write; regions + nodes; node scope; same rev', async () => {
     const t = await setup();
     try {
       const s = await t.session();
@@ -253,7 +253,7 @@ describe('POST /viewer/visual-diff', () => {
       expect(first.regions[0].bounds).toEqual([0, 0, 375, 200]);
       expect(first.regions[0].nodes.map((n: any) => [n.id, n.state])).toEqual([[a, 'added'], [b, 'added']]);
 
-      // Lingkup node: A tidak berubah antara r1 dan r2 → 0; B → seluruh area node.
+      // Node scope: A did not change between r1 and r2 → 0; B → the whole node area.
       const na = (await t.diff(s, { nodeId: a })).json().data;
       expect(na).toMatchObject({ boardId, nodeId: a, area: [0, 0, 375, 100], changedPixels: 0, regions: [] });
       const nb = (await t.diff(s, { nodeId: b })).json().data;
@@ -263,14 +263,14 @@ describe('POST /viewer/visual-diff', () => {
       const same = (await t.diff(s, { fromRev: r2.rev, toRev: r2.rev })).json().data;
       expect(same).toMatchObject({ base: 'explicit', changedPixels: 0, changedRatio: 0, regions: [] });
       expect(TOOL_ROUTES['/viewer/visual-diff']).toBe('visual_diff');
-      // Dokumen tidak disentuh (baca-saja).
+      // The document is untouched (read-only).
       expect((await t.post('/boards', {}, s)).json().data.rev).toBe(r2.rev);
     } finally {
       await t.app.close();
     }
   });
 
-  it('sesi tanpa tulis → previousRev; board baru → missing from; board hug tumbuh → sizeDelta', async () => {
+  it('session without writes → previousRev; new board → missing from; hug board grows → sizeDelta', async () => {
     const t = await setup();
     try {
       const writer = await t.session();
@@ -289,7 +289,7 @@ describe('POST /viewer/visual-diff', () => {
     }
   });
 
-  it('dokumen baru open_doc (r0 tanpa snapshot) → r0 dianggap kosong: board pertama missing from', async () => {
+  it('new open_doc document (r0 without snapshot) → r0 treated as empty: first board missing from', async () => {
     const t = await setup();
     try {
       const s = (await t.post('/sessions', { client: 'lakar-mcp' })).json().data.sessionId as string;
@@ -298,14 +298,14 @@ describe('POST /viewer/visual-diff', () => {
       const d = (await t.diff(s)).json().data;
       expect(d).toMatchObject({ boardId: r1.value, base: 'lastWrite', fromRev: 0, toRev: 1, missing: 'from', changedRatio: 1 });
       expect((await t.diff(s, { since: 'session' })).json().data.fromRev).toBe(0);
-      // Rev lain tanpa snapshot tetap NOT_FOUND.
+      // Other revs without snapshot are still NOT_FOUND.
       expect((await t.diff(s, { fromRev: 5 })).json().error.code).toBe('NOT_FOUND');
     } finally {
       await t.app.close();
     }
   });
 
-  it('r0 yang punya commit di riwayat (duplikat) tetapi snapshot-nya hilang → NOT_FOUND, bukan dokumen kosong', async () => {
+  it('r0 with a commit in history (duplicate) but its snapshot missing → NOT_FOUND, not an empty document', async () => {
     const t = await setup();
     try {
       const dup = (await t.post(`/viewer/docs/${t.slug}/duplicate`, undefined)).json().data.slug as string;
@@ -315,7 +315,7 @@ describe('POST /viewer/visual-diff', () => {
       const s = (await t.post('/sessions', { client: 'lakar-mcp' })).json().data.sessionId as string;
       expect((await t.post('/docs/open', { slug: dup }, s)).statusCode).toBe(200);
       const r = await t.diff(s, { fromRev: 0, toRev: 0 });
-      // r0 = rev kini → dokumen kini dipakai (bukan rekonstruksi); r0 lama sesudah commit berikutnya → NOT_FOUND.
+      // r0 = current rev → the current document is used (no reconstruction); old r0 after the next commit → NOT_FOUND.
       expect(r.statusCode).toBe(200);
       const boardId = (await t.post('/boards', {}, s)).json().data.boards[0].id as string;
       await t.execute(s, `update('${boardId}', {name:'Renamed'})`);
@@ -326,7 +326,7 @@ describe('POST /viewer/visual-diff', () => {
     }
   });
 
-  it('route di bawah /viewer/*: tanpa Origin (server MCP) lolos, Origin asing → 403; board besar → scale', async () => {
+  it('route under /viewer/*: no Origin (MCP server) passes, foreign Origin → 403; large board → scale', async () => {
     const t = await setup();
     try {
       const s = await t.session();
@@ -351,7 +351,7 @@ describe('POST /viewer/visual-diff', () => {
     }
   });
 
-  it('error: boardId+nodeId / fromRev+since → SCHEMA_INVALID; rev tanpa snapshot, node/board tak ada → NOT_FOUND; tanpa dokumen → NO_ACTIVE_DOC', async () => {
+  it('errors: boardId+nodeId / fromRev+since → SCHEMA_INVALID; rev without snapshot, missing node/board → NOT_FOUND; no document → NO_ACTIVE_DOC', async () => {
     const t = await setup();
     try {
       const s = await t.session();
