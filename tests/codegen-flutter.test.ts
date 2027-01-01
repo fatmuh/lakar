@@ -140,7 +140,7 @@ describe('codegen flutter: berkas dan opsi', () => {
     const hero = light!.children[0]!;
     const r = generateCode(doc, { nodeId: hero.id, target: 'flutter' });
     expect(r.files[0]!.path).toBe(`${snakeName(hero.name)}.dart`);
-    expect(() => generateCode(doc, { nodeId: 'Zzzzzzzz', target: 'flutter' })).toThrow(/tidak ada/);
+    expect(() => generateCode(doc, { nodeId: 'Zzzzzzzz', target: 'flutter' })).toThrow(/does not exist/);
   });
 
   it('target React tidak berubah oleh target flutter (berkas default identik)', () => {
