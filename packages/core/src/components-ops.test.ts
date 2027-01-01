@@ -22,8 +22,8 @@ function fixture() {
   const b = tx.add(m, { type: 'frame', name: 'Body', layout: 'column' });
   const s0 = tx.add(b, { type: 'text', name: 'Content', content: 'Default', size: 14 });
   tx.setComponent(m, { props: [{ name: 'title', type: 'text', default: 'Hello', binds: [{ nodeId: t, prop: 'content' }] }], slots: [{ name: 'body', nodeId: b }] });
-  const i1 = tx.add(home, { type: 'instance', name: 'Kartu A', componentId: m });
-  const i2 = tx.add(home, { type: 'instance', name: 'Kartu B', componentId: m });
+  const i1 = tx.add(home, { type: 'instance', name: 'Card A', componentId: m });
+  const i2 = tx.add(home, { type: 'instance', name: 'Card B', componentId: m });
   const doc = tx.commit('fixture').doc;
   return { doc, home, m, t, b, s0, i1, i2 };
 }
@@ -173,12 +173,12 @@ describe('override through a composite address', () => {
 
   it('master changes type: stale overrides ignored, commit succeeds, reported', async () => {
     const f = fixture();
-    const o = await run(f.doc, [{ op: 'update', id: `${f.i1}/${f.t}`, patch: { content: 'Promo', name: 'Judul promo' } }]);
+    const o = await run(f.doc, [{ op: 'update', id: `${f.i1}/${f.t}`, patch: { content: 'Promo', name: 'Promo title' } }]);
     const r = await run(o.doc, [{ op: 'replace', id: f.t, node: { type: 'rect', name: 'Line', width: 10, height: 2 } }]);
     const eff = effective(r.doc, `${f.i1}/${f.t}`)!;
     expect(eff.type).toBe('rect');
     expect(eff.content).toBeUndefined();
-    expect(eff.name).toBe('Judul promo');
+    expect(eff.name).toBe('Promo title');
     const issues = instanceIssues(resolveDocument(r.doc));
     expect(issues.some((i) => i.instanceId === f.i1 && i.kind === 'override' && i.key === f.t && i.detail.includes('content'))).toBe(true);
     // binding the text prop to content is no longer valid for a rect either: ignored and reported.
@@ -379,9 +379,9 @@ describe('tree and addresses', () => {
     const copy = stored(di.doc, di.value.refs.c!)!;
     expect(copy.slots.body[0].id).not.toBe(s.value.refs.s);
     // Review k3: duplicate with a patch (e.g. a move) also gives the copied slot content new IDs.
-    const dp = await roundTrip(s.doc, [{ op: 'duplicate', id: f.i1, patch: { name: 'Kartu A salinan' }, ref: 'c' }]);
+    const dp = await roundTrip(s.doc, [{ op: 'duplicate', id: f.i1, patch: { name: 'Card A copy' }, ref: 'c' }]);
     const copy2 = stored(dp.done.doc, dp.done.value.refs.c!)!;
-    expect(copy2.name).toBe('Kartu A salinan');
+    expect(copy2.name).toBe('Card A copy');
     expect(copy2.slots.body[0].id).not.toBe(s.value.refs.s);
   });
 
@@ -396,7 +396,7 @@ describe('tree and addresses', () => {
     tx.move(f.m, wrap);
     expect(() => tx.setComponent(wrap, { props: [], slots: [] })).toThrow(/contains master/);
     const s = tx.add(`${f.i1}/${f.b}`, { type: 'frame', name: 'In slot' });
-    expect(() => tx.setComponent(s, { props: [], slots: [] })).toThrow(/isi slot/);
+    expect(() => tx.setComponent(s, { props: [], slots: [] })).toThrow(/slot content/);
     // a failed op leaves no trace; the transaction can still be committed.
     expect(tx.commit('still valid').entry).not.toBeNull();
   });
@@ -440,7 +440,7 @@ describe('override carry when the variant changes', () => {
     const rootFill = [{ type: 'solid', color: '#FEF3C7' }];
     const withOverrides = await run(f.doc, [
       { op: 'update', id: f.i, patch: { fills: rootFill } },
-      { op: 'update', id: `${f.i}/${f.solid.title}`, patch: { content: 'Judul override' } },
+      { op: 'update', id: `${f.i}/${f.solid.title}`, patch: { content: 'Title override' } },
       { op: 'update', id: `${f.i}/${f.solid.second}`, patch: { color: '#FF0000' } },
       { op: 'update', id: `${f.i}/${f.solid.caption}`, patch: { size: 13 } },
       { op: 'update', id: `${f.i}/${f.solid.part}/${f.x}`, patch: { content: 'nested override' } },
@@ -451,12 +451,12 @@ describe('override carry when the variant changes', () => {
     const { done, undone, redone } = await roundTrip(withOverrides.doc, [{ op: 'update', id: f.i, patch: { variant: { tone: 'ghost' } } }]);
     expect(stored(done.doc, f.i)!.overrides).toEqual({
       [f.solid.m]: { fills: rootFill },
-      [f.ghost.title]: { content: 'Judul override' },
+      [f.ghost.title]: { content: 'Title override' },
       [f.ghost.second]: { color: '#FF0000' },
       [f.ghost.caption]: { size: 13 },
       [`${f.ghost.part}/${f.x}`]: { content: 'nested override' },
     });
-    expect(effective(done.doc, `${f.i}/${f.ghost.title}`)!.content).toBe('Judul override');
+    expect(effective(done.doc, `${f.i}/${f.ghost.title}`)!.content).toBe('Title override');
     expect(effective(done.doc, `${f.i}/${f.ghost.part}/${f.x}`)!.content).toBe('nested override');
     // Props and slot content are not overrides: not translated, not dropped.
     expect(stored(done.doc, f.i)!.props).toEqual({ label: 'Keep me' });
@@ -468,7 +468,7 @@ describe('override carry when the variant changes', () => {
     const back = await roundTrip(done.doc, [{ op: 'update', id: f.i, patch: { variant: null } }]);
     expect(stored(back.done.doc, f.i)!.overrides).toEqual({
       [f.solid.m]: { fills: rootFill },
-      [f.solid.title]: { content: 'Judul override' },
+      [f.solid.title]: { content: 'Title override' },
       [f.solid.second]: { color: '#FF0000' },
       [f.solid.caption]: { size: 13 },
       [`${f.solid.part}/${f.x}`]: { content: 'nested override' },
@@ -490,9 +490,9 @@ describe('override carry when the variant changes', () => {
 
   it('switching componentId to another anchor in the set carries; to a master outside the set does not', async () => {
     const f = variantFixture();
-    const withOverrides = await run(f.doc, [{ op: 'update', id: `${f.i}/${f.solid.title}`, patch: { content: 'Judul override' } }]);
+    const withOverrides = await run(f.doc, [{ op: 'update', id: `${f.i}/${f.solid.title}`, patch: { content: 'Title override' } }]);
     const carried = await roundTrip(withOverrides.doc, [{ op: 'update', id: f.i, patch: { componentId: f.ghost.m } }]);
-    expect(stored(carried.done.doc, f.i)!.overrides).toEqual({ [f.ghost.title]: { content: 'Judul override' } });
+    expect(stored(carried.done.doc, f.i)!.overrides).toEqual({ [f.ghost.title]: { content: 'Title override' } });
 
     const tx = beginTransaction(carried.done.doc, { sessionId: 's', random: seeded(13) });
     const outside = tx.add(f.home, { type: 'frame', name: 'Outside', layout: 'column' });
@@ -508,7 +508,7 @@ describe('override carry when the variant changes', () => {
 
   it('an explicit overrides patch on the same op wins over carry (escape hatch)', async () => {
     const f = variantFixture();
-    const withOverrides = await run(f.doc, [{ op: 'update', id: `${f.i}/${f.solid.title}`, patch: { content: 'Judul override' } }]);
+    const withOverrides = await run(f.doc, [{ op: 'update', id: `${f.i}/${f.solid.title}`, patch: { content: 'Title override' } }]);
     const explicit = { Zzzzzzz1: { content: 'manual' } };
     const done = await run(withOverrides.doc, [{ op: 'update', id: f.i, patch: { variant: { tone: 'ghost' }, overrides: explicit } }]);
     expect(stored(done.doc, f.i)!.overrides).toEqual(explicit);
@@ -519,18 +519,18 @@ describe('resetOverride scope subtree/owner', () => {
   it('subtree clears the target and its master tree descendants (not a string prefix); self is still only the target entry', async () => {
     const f = fixture();
     const withOverrides = await run(f.doc, [
-      { op: 'update', id: `${f.i1}/${f.t}`, patch: { content: 'Judul override' } },
+      { op: 'update', id: `${f.i1}/${f.t}`, patch: { content: 'Title override' } },
       { op: 'update', id: `${f.i1}/${f.b}`, patch: { gap: 20 } },
       { op: 'update', id: `${f.i1}/${f.s0}`, patch: { content: 'Content override' } },
     ]);
     const before = content(withOverrides.doc);
     const { done, undone } = await roundTrip(withOverrides.doc, [{ op: 'resetOverride', id: `${f.i1}/${f.b}`, scope: 'subtree' }]);
-    expect(stored(done.doc, f.i1)!.overrides).toEqual({ [f.t]: { content: 'Judul override' } });
+    expect(stored(done.doc, f.i1)!.overrides).toEqual({ [f.t]: { content: 'Title override' } });
     expect(content(undone.doc)).toEqual(before);
 
     const self = await run(withOverrides.doc, [{ op: 'resetOverride', id: `${f.i1}/${f.b}` }]);
     expect(stored(self.doc, f.i1)!.overrides).toEqual({
-      [f.t]: { content: 'Judul override' },
+      [f.t]: { content: 'Title override' },
       [f.s0]: { content: 'Content override' },
     });
   });
