@@ -1,13 +1,13 @@
-// Helper dialog Import from URL (epic adopsi open-pencil story 8): validPageUrl (http(s)+host) dan
-// importToastTitle (jumlah layer + host finalUrl, fallback saat URL tak bisa diparse).
+// Import from URL dialog helpers (epic adopsi open-pencil story 8): validPageUrl (http(s)+host) and
+// importToastTitle (layer count + finalUrl host, fallback when the URL cannot be parsed).
 import { describe, expect, it } from 'vitest';
 import type { ImportUrlResult } from './api.js';
 import { IMPORT_PRESETS, importToastTitle, importView, validPageUrl } from './importUrl.js';
 
 describe('validPageUrl', () => {
-  it('http/https dengan host diterima; skema lain, tanpa host, dan non-URL ditolak', () => {
+  it('accepts http/https with a host; rejects other schemes, no host, and non-URLs', () => {
     for (const u of ['https://example.com/', 'http://example.com:8080/p?q=1', ' http://a.b/c ']) expect(validPageUrl(u), u).toBe(true);
-    for (const u of ['', '  ', 'ftp://example.com', 'file:///x', 'javascript:alert(1)', 'data:text/html,x', 'bukan url', '//example.com', 'http://']) {
+    for (const u of ['', '  ', 'ftp://example.com', 'file:///x', 'javascript:alert(1)', 'data:text/html,x', 'not a url', '//example.com', 'http://']) {
       expect(validPageUrl(u), u).toBe(false);
     }
   });
@@ -26,10 +26,10 @@ const result = (layers: number, finalUrl: string): ImportUrlResult => ({
 });
 
 describe('importToastTitle', () => {
-  it('"Imported N layers from <host>"; tunggal "layer"; finalUrl tak valid → URL apa adanya', () => {
+  it('"Imported N layers from <host>"; singular "layer"; invalid finalUrl → the URL as is', () => {
     expect(importToastTitle(result(3, 'https://example.com/p?q=1'))).toBe('Imported 3 layers from example.com');
     expect(importToastTitle(result(1, 'https://sub.example.com/'))).toBe('Imported 1 layer from sub.example.com');
-    expect(importToastTitle(result(2, 'bukan-url'))).toBe('Imported 2 layers from bukan-url');
+    expect(importToastTitle(result(2, 'not-a-url'))).toBe('Imported 2 layers from not-a-url');
   });
 });
 
