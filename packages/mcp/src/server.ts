@@ -18,7 +18,7 @@ import {
   SPACING_VALUES,
   TOUCH_MIN,
   ANIMATION_PRESETS,
-  CODE_PROTOTYPE_HOSTS, LAKAR_VERSION, SCHEMA_VERSION, VERSION_HINT, errorMessage, findingLine, summaryText, viewerDocUrl, type ApiResult, type Finding, type FindingSummary } from '@lakar/schema';
+  AnimationPointer, AnimationScroll, CODE_PROTOTYPE_HOSTS, HOVER_UP_MAX, LAKAR_VERSION, LAYER_ANIMATIONS_MAX, LayerAnimation, SCHEMA_VERSION, VERSION_HINT, errorMessage, findingLine, summaryText, viewerDocUrl, type ApiResult, type Finding, type FindingSummary } from '@lakar/schema';
 import { DaemonClient, formatError, type LakarTransport } from './client.js';
 import { registerCreateBoardTool } from './create-board.js';
 import { registerFixCheckTool } from './fix-check.js';
@@ -289,6 +289,7 @@ export const EXPORT_CODE_DESCRIPTION =
   "atau 'flutter' (aplikasi Flutter stable 3.50+: <nama>.dart StatelessWidget, lakar_tokens.dart LakarTokens per mode + InheritedWidget LakarTheme, lakar_support.dart bila perlu; master → components/<nama>.dart StatelessWidget berparameter, instance setara → pemakaiannya; path/ikon lewat flutter_svg). " +
   'Token menjadi var(--nama) dan master komponen menjadi components/<Nama>.tsx dengan props bertipe; instance menjadi pemakaiannya. ' +
   'components:false = semua di-inline; tokens:false = tanpa tokens.css; typescript:false = .jsx tanpa tipe. ' +
+  'Animations become CSS; motion that follows the cursor or smooths scrolling adds a small lakar-motion.ts that the main component starts. ' +
   "Target 'flutter' juga menulis bundel di disk berisi font registry yang dipakai (TTF subset latin) dan gambar yang dirujuk; respons menambah bundle {dir, fonts:[{family, weight, style, path}], assets:[{id, path}], pubspec}: salin <dir>/fonts dan <dir>/assets ke akar proyek Flutter dan gabungkan potongan pubspec. " +
   'id prototype kode (read_prototype) → satu komponen <Nama>.tsx siap pakai: markup JSX, CSS yang dibatasi ke komponen, dan skrip yang dibersihkan saat komponen dilepas; opsi lain diabaikan. Pakai ini untuk memasang prototype yang sudah disetujui ke proyek React. ' +
   'Mengembalikan blok JSON {docId, slug, rev, id, name, target, files:[{path, bytes}], warnings, bundle?} lalu satu blok teks per berkas.';
@@ -422,7 +423,7 @@ export const EXECUTE_DESCRIPTION =
   "setTokenModes(['light','dark']) mode tema, board themeMode; " +
   "setFlows([{id, name, startBoardId}]|null) daftar flow prototipe (titik masuk Present), null menghapus; setInteractions(id, interactions|null) ganti interaksi node/board (trigger click/hover/press/afterDelay/key; tap/drag alias lama; transition smartAnimate/moveIn/moveOut/push/slideIn/slideOut/dissolve/instant), getInteractions(id?) baca interaksi, listFlows() analisis starting point/reachable/dead end/cycle; update(id,{interactions:[...]}) lama tetap valid; " +
   'getTokens() → {tokens, modes} baca token dan mode; renameToken(from, to) ganti nama token + semua ref; ' +
-  'animasi v17: getKeyframes() baca definisi custom, setKeyframes({nama:{steps:[{offset,props}]}}) tulis/hapus (null), renameKeyframe(from, to) ganti nama + semua keyframesRef; pasang pada node lewat update(id,{animations:[{presetId:\'fade\'}|{keyframesRef:\'nama\'}]}); ' +
+  'animation: getKeyframes() reads named keyframes, setKeyframes({name:{steps:[{offset,props,easing?}]}}) writes or deletes (null), renameKeyframe(from, to) renames with every keyframesRef; put them on a layer with update(id,{animations:[{presetId:\'fade\'}|{keyframesRef:\'name\', trigger?:\'load\'|\'inView\'|\'hover\'|\'scroll\'|\'pointer\'}]}); ' +
   'importCssVariables(css) → {tokens, modes, skipped} token bertipe dari isi file CSS variables (:root + [data-theme="dark"]); ' +
   'importDtcgTokens(json) → {tokens, modes, skipped} token bertipe dari JSON W3C DTCG (grup bersarang = nama dipisah ".", mode di $extensions.mode, alias "{a.b}"); ' +
   'get(id) → NodeView; find({type?, name?: string|RegExp, within?}) → NodeView[] urutan dokumen; children(id|null) → NodeView[] anak langsung (null = board); ' +
@@ -1482,18 +1483,27 @@ export function createLakarMcpServer(backend: string | LakarTransport, opts: Lak
     iterations: z.union([z.number().finite().min(0.01).max(1000), z.literal('infinite')]).optional(),
     direction: z.enum(['normal', 'reverse', 'alternate', 'alternate-reverse']).optional(),
     fillMode: z.enum(['none', 'forwards', 'backwards', 'both']).optional(),
-    trigger: z.enum(['load', 'hover', 'inView', 'prototype']).optional(),
+    trigger: z.enum(['load', 'hover', 'inView', 'prototype', 'scroll', 'pointer']).optional(),
     posterTimeMs: z.number().finite().min(0).max(600000).optional(),
     perspective: z.number().finite().positive().optional(),
+    revert: z.boolean().optional().describe('hover only: return smoothly when the cursor leaves; hovering shows the last step'),
+    hoverUp: z.number().int().min(1).max(HOVER_UP_MAX).optional().describe('hover only: start from the n-th ancestor (1 = parent), e.g. an icon that moves when its card is hovered'),
+    scroll: AnimationScroll.optional().describe("trigger scroll only: {source:'view'|'page', range:[from,to], smoothMs?}. view (default, [0,1]): fraction of the layer's way across the screen; page ([0,800]): px scrolled"),
+    pointer: AnimationPointer.optional().describe("trigger pointer, required: {axis:'x'|'y', area?:'self'|'board', smoothMs?}. Keyframes run from the start edge to the end edge; 0.5 when the cursor is away"),
+    composition: z.enum(['replace', 'add']).optional().describe('add = sum with other animations of the same property, e.g. cursor x + y'),
+    origin: LayerAnimation.shape.origin.describe('pivot for rotate, scale, and skew: [x,y] in px or {pct: fraction}; default is the middle'),
   }).strict();
 
   server.registerTool(
     'set_keyframes',
     {
       annotations: toolAnnotations('set_keyframes'),
-      description: 'Tulis tabel keyframes animasi custom v17: set untuk tambah/ubah definisi, null untuk hapus; rename opsional dijalankan sebelum set. Seluruh perubahan atomically.',
+      description:
+        'Write named keyframes: set adds or replaces definitions, null deletes; the optional rename runs before set. All or nothing. ' +
+        'Definition: {steps:[{offset:0–1, props, easing?}]}; easing runs from that step to the next. ' +
+        'props: opacity, translate, rotate, scale, skew, matrix, blur, brightness, contrast, saturate, grayscale, hueRotate, fill, color, strokeColor, shadows, radius, width, height, clip, letterSpacing, trim, fillPosition (units: setKeyframes in the api skill).',
       inputSchema: z.object({
-        set: z.record(z.string(), z.unknown()).optional().describe('map nama → KeyframesDef atau null'),
+        set: z.record(z.string(), z.unknown()).optional().describe('map of name → keyframes definition or null'),
         rename: z.object({ from: z.string(), to: z.string() }).strict().optional(),
       }).strict(),
     },
@@ -1510,10 +1520,12 @@ export function createLakarMcpServer(backend: string | LakarTransport, opts: Lak
     'set_animation',
     {
       annotations: toolAnnotations('set_animation'),
-      description: 'Ganti daftar animations pada 1–100 layer: kirim animations (array lengkap atau null) ATAU presetId+timing, bukan keduanya. Alamat komposit instance didukung.',
+      description:
+        'Replace the animations of 1–100 layers: send animations (the full list, at most 16, or null) OR presetId + timing, not both. Instance addresses work. ' +
+        'Each animation: {presetId | keyframesRef, trigger?, …timing}. Triggers: load, inView, hover (revert, hoverUp), scroll (scroll), pointer (pointer), prototype.',
       inputSchema: z.object({
         nodeIds: z.array(z.string().min(1)).min(1).max(100),
-        animations: z.array(z.unknown()).max(8).nullable().optional(),
+        animations: z.array(z.unknown()).max(LAYER_ANIMATIONS_MAX).nullable().optional(),
         presetId: z.enum(['fade','slide-up','slide-down','slide-left','slide-right','scale','spin','float','pulse','shake','flip3d','tilt3d']).optional(),
         timing: AnimationTiming.optional(),
       }).strict(),

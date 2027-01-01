@@ -1,5 +1,5 @@
 // Body dan pembangun op route animasi v17. Murni: validasi bentuk input di sini, validasi dokumen tetap di core.
-import { LakarError, AnimationDirection, AnimationEasing, AnimationFillMode, AnimationPresetId, AnimationTrigger, KeyframesDef, LayerAnimation } from '@lakar/schema';
+import { LakarError, AnimationDirection, AnimationEasing, AnimationFillMode, AnimationPointer, AnimationPresetId, AnimationScroll, AnimationTrigger, KeyframesDef, LayerAnimation, LAYER_ANIMATIONS_MAX } from '@lakar/schema';
 import { z } from 'zod';
 import type { DocOp } from '@lakar/schema';
 
@@ -14,6 +14,14 @@ const Timing = z
     fillMode: AnimationFillMode.optional(),
     trigger: AnimationTrigger.optional(),
     posterTimeMs: z.number().finite().min(0).max(600000).optional(),
+    // v26. `LayerAnimation` checks which trigger each of them belongs to.
+    perspective: LayerAnimation.shape.perspective,
+    revert: LayerAnimation.shape.revert,
+    hoverUp: LayerAnimation.shape.hoverUp,
+    scroll: AnimationScroll.optional(),
+    pointer: AnimationPointer.optional(),
+    composition: LayerAnimation.shape.composition,
+    origin: LayerAnimation.shape.origin,
   })
   .strict();
 
@@ -29,7 +37,7 @@ export const KeyframesBody = z
 export const AnimationBody = z
   .object({
     nodeIds: z.array(z.string().min(1)).min(1).max(100),
-    animations: z.array(LayerAnimation).max(8).nullable().optional(),
+    animations: z.array(LayerAnimation).max(LAYER_ANIMATIONS_MAX).nullable().optional(),
     presetId: AnimationPresetId.optional(),
     timing: Timing.optional(),
     description: Description,
