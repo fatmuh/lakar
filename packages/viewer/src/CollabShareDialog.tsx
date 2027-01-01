@@ -259,7 +259,7 @@ export function CollabShareDialog({
                     </span>
                     <span className="collab-people-name">
                       {p.name}
-                      {p.self && <span className="collab-people-you"> (you)</span>}
+                      {p.self && p.name !== 'You' && <span className="collab-people-you"> (you)</span>}
                     </span>
                     <span className="collab-people-access">{p.access === 'edit' ? 'can edit' : 'can view'}</span>
                   </li>
