@@ -29,7 +29,7 @@ const board = {
 const face = (family: string, weight: number, style = 'normal', subset = 'latin') => ({ family, weight, style: style as 'normal', url: `/fonts/x/x-${subset}-${weight}-${style}.woff2`, unicodeRange: 'U+0000-00FF' });
 const glyph = (lib: 'lucide', icon: string) => ({ lib, icon, viewBox: [0, 0, 24, 24] as const, kind: 'stroke' as const, nodes: [] });
 
-/** Daemon palsu: semua kunci dikenal kecuali yang berawalan `Nope` / `zzz`. */
+/** Fake daemon: every key is known except those starting with `Nope` / `zzz`. */
 function daemon() {
   const calls: DepKeys[] = [];
   const fetcher = vi.fn(async (keys: DepKeys): Promise<RenderDepsResult> => {

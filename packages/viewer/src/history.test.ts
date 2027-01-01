@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { acrossBoards, canRestore, changedBoards, compareDocs, comparePair, dayLabel, fileMeta, groupByDay, hasVersion, previewLabel } from './history.ts';
 
-/** 1 Maret 2026 10:00 waktu lokal: hari sebelumnya melintasi batas bulan (28 Februari). */
+/** 1 March 2026 10:00 local time: the previous day crosses a month boundary (28 February). */
 const NOW = new Date(2026, 2, 1, 10, 0, 0);
 const local = (m: number, d: number, h = 12) => new Date(2026, m, d, h, 0, 0).toISOString();
 

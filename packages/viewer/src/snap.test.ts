@@ -27,16 +27,16 @@ const tree = (n: GeoNode): GeoNode => {
 const TOL = 6;
 
 describe('snapMove', () => {
-  it('SNAP_EDGE: tepi moving ≤ tol dari tepi kandidat → disesuaikan, guide v di garis itu', () => {
-    // Tepi kiri moving di 104, tepi kanan kandidat di 100 → dx −4. Sumbu y di luar tol.
+  it('SNAP_EDGE: moving edge ≤ tol from a candidate edge → adjusted, guide v on that line', () => {
+    // Left edge of moving at 104, right edge of the candidate at 100 → dx −4. y axis out of tol.
     const s = snapMove({ x: 104, y: 10, w: 50, h: 50 }, [{ x: 0, y: 0, w: 100, h: 100 }], TOL);
     expect(s.dx).toBe(-4);
     expect(s.dy).toBe(0);
-    // Extent = union kotak moving (sesudah snap: y 10..60) + kandidat (0..100).
+    // Extent = union of the moving box (after snap: y 10..60) + candidate (0..100).
     expect(s.guides).toEqual([{ orientation: 'v', at: 100, from: 0, to: 100 }]);
   });
 
-  it('tanpa kandidat ≤ tol: dx/dy nol, tanpa guide', () => {
+  it('no candidate ≤ tol: dx/dy zero, no guide', () => {
     const s = snapMove({ x: 110, y: 10, w: 50, h: 50 }, [{ x: 0, y: 0, w: 100, h: 100 }], TOL);
     expect(s.dx).toBe(0);
     expect(s.dy).toBe(0);
@@ -44,19 +44,19 @@ describe('snapMove', () => {
     expect(s.gaps).toEqual([]);
   });
 
-  it('SNAP_CENTER: titik moving yang dicek = tepi awal, tengah, tepi akhir', () => {
-    // Titik y moving: 33, 53, 73; kandidat: 0, 50, 100 → 53 → 50 (d=−3) menang.
+  it('SNAP_CENTER: moving points checked = start edge, centre, end edge', () => {
+    // Moving y points: 33, 53, 73; candidates: 0, 50, 100 → 53 → 50 (d=−3) wins.
     const s = snapMove({ x: 200, y: 33, w: 40, h: 40 }, [{ x: 0, y: 0, w: 100, h: 100 }], TOL);
     expect(s.dy).toBe(-3);
     expect(s.dx).toBe(0);
     expect(s.guides).toEqual([{ orientation: 'h', at: 50, from: 0, to: 240 }]);
   });
 
-  it('offset terkecil menang; seri → pasangan pertama dalam urutan evaluasi', () => {
-    // |Δ| minimal = 2 (tengah moving 105 → tepi kandidat 103), bukan tepi 104 (d=+4).
+  it('smallest offset wins; tie → the first pair in evaluation order', () => {
+    // Minimum |Δ| = 2 (moving centre 105 → candidate edge 103), not edge 104 (d=+4).
     const s = snapMove({ x: 100, y: 0, w: 10, h: 10 }, [{ x: 104, y: 0, w: 10, h: 10 }, { x: 103, y: 20, w: 10, h: 10 }], TOL);
-    expect(s.dx).toBe(-1); // 104 − 105 = −1 pada kandidat pertama
-    // Dua kandidat dengan tepi sama di x=103: extent guide = union semua yang berhimpit.
+    expect(s.dx).toBe(-1); // 104 − 105 = −1 on the first candidate
+    // Two candidates with the same edge at x=103: guide extent = union of all that coincide.
     const s2 = snapMove({ x: 100, y: 0, w: 10, h: 10 }, [
       { x: 103, y: 0, w: 10, h: 10 },
       { x: 103, y: 20, w: 10, h: 10 },
@@ -65,12 +65,12 @@ describe('snapMove', () => {
     expect(s2.guides[0]).toMatchObject({ orientation: 'v', at: 103, from: 0, to: 30 });
   });
 
-  it('GAP_LABEL: kandidat yang ikut snap dan disjoint → label jarak; overlap/bersentuhan → tanpa label', () => {
-    // Sesudah snap moving bersentuhan dengan kandidat di sumbu x dan overlap penuh di y → tanpa label.
+  it('GAP_LABEL: a snapping, disjoint candidate → distance label; overlap/touching → no label', () => {
+    // After the snap moving touches the candidate on the x axis and fully overlaps on y → no label.
     const s = snapMove({ x: 104, y: 10, w: 50, h: 50 }, [{ x: 0, y: 0, w: 100, h: 100 }], TOL);
     expect(s.dx).toBe(-4);
     expect(s.gaps).toEqual([]);
-    // Snap pada sumbu x, disjoint pada sumbu y → label celah y = 10 (at = tengah irisan proyeksi x = 100).
+    // Snap on the x axis, disjoint on the y axis → y gap label = 10 (at = middle of the x projection overlap = 100).
     const s2 = snapMove({ x: 104, y: 110, w: 50, h: 50 }, [{ x: 0, y: 0, w: 100, h: 100 }], TOL);
     expect(s2.dx).toBe(-4);
     expect(s2.dy).toBe(0);
@@ -81,34 +81,34 @@ describe('snapMove', () => {
 describe('snapResize', () => {
   const t = { x: 0, y: 0, w: 100, h: 100 };
 
-  it('handle e: tepi kanan di luar tol → tanpa snap', () => {
-    // Tepi kanan 204; titik kandidat x = 0, 50, 100 → semua |Δ| > 6.
+  it('handle e: right edge out of tol → no snap', () => {
+    // Right edge 204; candidate x points = 0, 50, 100 → all |Δ| > 6.
     const s = snapResize({ x: 120, y: 0, w: 84, h: 50 }, 'e', [t], TOL);
     expect(s.dx).toBe(0);
     expect(s.guides).toEqual([]);
   });
 
-  it('handle e menempel ke tepi kanan kandidat', () => {
+  it('handle e sticks to the candidate\'s right edge', () => {
     const s = snapResize({ x: 0, y: 0, w: 96, h: 50 }, 'e', [t], TOL);
     expect(s.dx).toBe(4); // 96 → 100
     expect(s.guides).toEqual([{ orientation: 'v', at: 100, from: 0, to: 100 }]);
   });
 
-  it('handle w: tepi kiri menempel, tepi lain tidak ikut snap', () => {
-    // Tepi kiri 4 → 0; tepi kanan 104 tidak disnap walaupun 104−100=4 ≤ tol.
+  it('handle w: left edge sticks, the other edge does not snap', () => {
+    // Left edge 4 → 0; right edge 104 is not snapped even though 104−100=4 ≤ tol.
     const s = snapResize({ x: 4, y: 0, w: 100, h: 50 }, 'w', [t], TOL);
     expect(s.dx).toBe(-4);
     expect(s.guides).toEqual([{ orientation: 'v', at: 0, from: 0, to: 100 }]);
   });
 
-  it('pojok se: dua sumbu ikut snap', () => {
+  it('se corner: both axes snap', () => {
     const s = snapResize({ x: 0, y: 0, w: 97, h: 103 }, 'se', [t], TOL);
     expect(s.dx).toBe(3);
     expect(s.dy).toBe(-3);
     expect(s.guides).toHaveLength(2);
   });
 
-  it('handle n: tepi atas menempel', () => {
+  it('handle n: top edge sticks', () => {
     const s = snapResize({ x: 0, y: 5, w: 50, h: 45 }, 'n', [t], TOL);
     expect(s.dy).toBe(-5); // 5 → 0
     expect(s.guides).toEqual([{ orientation: 'h', at: 0, from: 0, to: 100 }]);
@@ -116,14 +116,14 @@ describe('snapResize', () => {
 });
 
 describe('measure', () => {
-  it('disjoint: nilai = celah antar tepi berhadapan, segmen di celah itu, at = tengah irisan tegak lurus', () => {
+  it('disjoint: value = gap between facing edges, segment in that gap, at = middle of the perpendicular overlap', () => {
     const a: Box = { x: 0, y: 0, w: 100, h: 100 };
     const b: Box = { x: 140, y: 20, w: 50, h: 50 };
     const [mx] = measure(a, b);
     expect(mx).toEqual({ axis: 'x', from: 100, to: 140, at: 45, value: 40 });
   });
 
-  it('tanpa irisan pada sumbu tegak lurus: at = titik tengah antar tepi berhadapan', () => {
+  it('without overlap on the perpendicular axis: at = midpoint between facing edges', () => {
     const a: Box = { x: 0, y: 0, w: 100, h: 100 };
     const b: Box = { x: 140, y: 300, w: 50, h: 50 };
     const [mx, my] = measure(a, b);
@@ -133,23 +133,23 @@ describe('measure', () => {
     expect(my).toEqual({ axis: 'y', from: 100, to: 300, at: 120, value: 200 });
   });
 
-  it('overlap pada satu sumbu: irisan bukan jarak, hanya sumbu gap yang dilaporkan', () => {
+  it('overlap on one axis: the overlap is not a distance, only the gap axis is reported', () => {
     const a: Box = { x: 0, y: 0, w: 100, h: 100 };
     const b: Box = { x: 80, y: 120, w: 50, h: 50 };
     // Irisan x 80..100 dibuang; y disjoint 100..120 → dilaporkan, at = tengah irisan proyeksi x = 90.
     expect(measure(a, b)).toEqual([{ axis: 'y', from: 100, to: 120, at: 90, value: 20 }]);
   });
 
-  it('overlap di semua sumbu (atau bersentuhan): tanpa entri', () => {
+  it('overlap on all axes (or touching): no entry', () => {
     const a: Box = { x: 0, y: 0, w: 100, h: 100 };
     const b: Box = { x: 100, y: 0, w: 50, h: 50 };
-    // Sumbu x bersentuhan (gap false, value 0); sumbu y overlap — keduanya bukan jarak.
+    // x axis touching (gap false, value 0); y axis overlapping — neither is a distance.
     expect(measure(a, b)).toEqual([]);
   });
 });
 
 describe('snapCandidates', () => {
-  // Board B (0,0 400×300) → Row (frame) → A, C; Abs anak absolute board; board D board lain.
+  // Board B (0,0 400×300) → Row (frame) → A, C; Abs is an absolute child of the board; board D is another board.
   const scene = () => [
     tree(
       node('B', { x: 0, y: 0, w: 400, h: 300 }, {
@@ -164,7 +164,7 @@ describe('snapCandidates', () => {
     tree(node('D', { x: 500, y: 0, w: 300, h: 200 }, { type: 'board', layout: 'column' })),
   ];
 
-  it('anak board: saudara se-parent + kotak parent + kotak board (tanpa node itu dan board lain)', () => {
+  it('board child: siblings with the same parent + parent box + board box (without the node itself and other boards)', () => {
     const roots = scene();
     const index = indexGeo(roots);
     const a = index.get('Abs')!;
@@ -181,14 +181,14 @@ describe('snapCandidates', () => {
     expect(ids.sort()).toEqual(['B', 'C', 'Row']);
   });
 
-  it('board digeser → board lain saja', () => {
+  it('dragged board → other boards only', () => {
     const roots = scene();
     const index = indexGeo(roots);
     const boxes = snapCandidates([index.get('B')!], index);
     expect(boxes).toEqual([{ x: 500, y: 0, w: 300, h: 200 }]);
   });
 
-  it('seleksi lintas parent: gabungan kandidat tiap node', () => {
+  it('selection across parents: combined candidates of each node', () => {
     const roots = scene();
     const index = indexGeo(roots);
     const boxes = snapCandidates([index.get('A')!, index.get('Abs')!], index);

@@ -3,7 +3,7 @@ import { NODE_ATTR } from '@lakar/render';
 import type { BoardNode } from '@lakar/schema';
 import { measureBoard, measureLiveSize, pageGeometry } from './liveGeometry.js';
 
-/** Host palsu: shadow root dengan elemen ber-`data-lakar-id` dan kotak layar (skala 0.5, board di layar (100, 50)). */
+/** Fake host: a shadow root with `data-lakar-id` elements and screen boxes (scale 0.5, board on screen at (100, 50)). */
 function fakeHost(rects: Record<string, [number, number, number, number]>) {
   const els = Object.entries(rects).map(([id, [x, y, w, h]]) => ({
     getAttribute: () => id,

@@ -16,7 +16,7 @@ const node = (id: string, type: string, box: [number, number, number, number], o
   children: [],
   ...o,
 });
-/** Board B1 (absolute) berisi a, b, c dan frame flow F berisi f1; board B2 kosong. */
+/** Board B1 (absolute) holds a, b, c and flow frame F with f1; board B2 is empty. */
 function scene(): GeoNode[] {
   const b1 = node('B1', 'board', [0, 0, 400, 300]);
   const kids = ['a', 'b', 'c'].map((id, i) =>
@@ -89,7 +89,7 @@ describe('layerDropOps', () => {
 });
 
 describe('layerDropOps — free nodes on the page (v20)', () => {
-  /** scene() + node bebas R (rect di halaman 1000,0) setelah B2. */
+  /** scene() + free node R (rect at page 1000,0) after B2. */
   const withFree = () => [...scene(), node('R', 'rect', [1000, 0, 60, 30], { x: 1000, y: 0 })];
 
   it('free nodes are ordered among page roots; a board may go before/after a free node', () => {

@@ -1,4 +1,4 @@
-// setupFiles proyek vitest `viewer-dom`: matcher jest-dom, stub browser per tes, dan pembersihan DOM/stub sesudahnya.
+// setupFiles of the vitest project `viewer-dom`: jest-dom matchers, browser stubs per test, and DOM/stub cleanup afterwards.
 import '@testing-library/jest-dom/vitest';
 import { cleanup } from '@testing-library/react';
 import { afterEach, beforeEach, vi } from 'vitest';
@@ -7,7 +7,7 @@ import { installDomStubs } from './dom';
 
 beforeEach(() => {
   installDomStubs();
-  // Cache modul status cloud terakhir (cloudWorkspace.ts) tidak boleh bocor antar kasus tes.
+  // The last cloud status module cache (cloudWorkspace.ts) must not leak between test cases.
   resetKnownCloudStatus();
 });
 

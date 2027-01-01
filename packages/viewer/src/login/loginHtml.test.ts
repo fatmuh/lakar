@@ -1,5 +1,5 @@
-// Kontrak shell bundle login (AD-C10): placeholder literal `<!--LAKAR_LOGIN_BOOTSTRAP-->` di `<head>`, tanpa
-// script inline (CSP `script-src 'self'`), dan — bila `dist-login/` sudah dibangun — semua aset di `/oauth/ui/`.
+// Shell contract of the login bundle (AD-C10): the literal `<!--LAKAR_LOGIN_BOOTSTRAP-->` placeholder in `<head>`, no
+// inline script (CSP `script-src 'self'`), and — if `dist-login/` is built — every asset under `/oauth/ui/`.
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -15,7 +15,7 @@ const refs = (html: string) => [...html.matchAll(/\b(?:src|href)="([^"]+)"/g)].m
 
 describe('login.html (sumber)', () => {
   const html = readFileSync(join(viewerDir, 'login.html'), 'utf8');
-  it('placeholder di <head>, tanpa script inline, satu entry modul', () => {
+  it('placeholder in <head>, no inline script, one module entry', () => {
     expect(head(html)).toContain(PLACEHOLDER);
     expect(html.split(PLACEHOLDER)).toHaveLength(2);
     expect(inlineScripts(html)).toEqual([]);
@@ -26,7 +26,7 @@ describe('login.html (sumber)', () => {
 
 const built = join(viewerDir, 'dist-login', 'index.html');
 describe.skipIf(!existsSync(built))('dist-login/index.html (hasil build)', () => {
-  it('placeholder di <head>, tanpa script inline, aset di /oauth/ui/', () => {
+  it('placeholder in <head>, no inline script, assets under /oauth/ui/', () => {
     const html = readFileSync(built, 'utf8');
     expect(head(html)).toContain(PLACEHOLDER);
     expect(inlineScripts(html)).toEqual([]);
@@ -36,7 +36,7 @@ describe.skipIf(!existsSync(built))('dist-login/index.html (hasil build)', () =>
     expect(existsSync(join(viewerDir, 'dist-login', 'login.html'))).toBe(false);
   });
 
-  it('bundle JS tanpa klien daemon/SSE; CSS font di /oauth/ui/assets/', () => {
+  it('JS bundle without the daemon/SSE client; font CSS under /oauth/ui/assets/', () => {
     const assets = join(viewerDir, 'dist-login', 'assets');
     const files = readdirSync(assets);
     for (const f of files.filter((f) => f.endsWith('.js'))) {

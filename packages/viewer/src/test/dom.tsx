@@ -1,12 +1,12 @@
 /// <reference lib="dom" />
-// Harness tes komponen/DOM viewer (spec-viewer-dom-harness). Dipakai oleh `*.dom.test.tsx` (proyek vitest
-// `viewer-dom`, environment jsdom). Isi:
-// - `FakeDaemon`: pengganti `fetch` per route lakard (`{ok,data}` / `{ok:false,error}` AD-11), mencatat setiap request.
-// - `FakeEventSource`: pengganti `EventSource` untuk `activityHub` (`/viewer/events`); `stream.*` memancarkan event.
-// - Stub API browser yang tidak ada di jsdom: `matchMedia` (termasuk prefers-reduced-motion), `ResizeObserver`,
+// Component/DOM test harness of the viewer (spec-viewer-dom-harness). Used by `*.dom.test.tsx` (vitest project
+// `viewer-dom`, jsdom environment). Contents:
+// - `FakeDaemon`: `fetch` replacement per lakard route (`{ok,data}` / `{ok:false,error}` AD-11), records every request.
+// - `FakeEventSource`: `EventSource` replacement for `activityHub` (`/viewer/events`); `stream.*` emits events.
+// - Stubs of browser APIs missing in jsdom: `matchMedia` (incl. prefers-reduced-motion), `ResizeObserver`,
 //   `Element.animate` (Web Animations), pointer capture, `scrollIntoView`, `CSS.escape`, `URL.createObjectURL`.
-// - `renderUi`: render RTL + `userEvent` yang sudah disiapkan. Viewer tidak memakai context/provider React; state
-//   bersama (api, activityHub) adalah singleton modul yang di-reset per file tes oleh isolasi modul vitest.
+// - `renderUi`: RTL render + a ready `userEvent`. The viewer uses no React context/provider; shared
+//   state (api, activityHub) is module singletons reset per test file by vitest module isolation.
 import { act, render, type RenderOptions } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ReactElement } from 'react';
@@ -56,7 +56,7 @@ export class FakeDaemon {
       if (!m) continue;
       try {
         const data = await r.handler(req, m);
-        // Respons siap pakai (mis. byte PNG route ekspor) diteruskan apa adanya.
+        // Ready-made responses (e.g. PNG bytes of an export route) are passed through as they are.
         if (data instanceof Response) return data;
         return json({ ok: true, data: data ?? null });
       } catch (e) {
@@ -97,7 +97,7 @@ export class FakeEventSource {
 /** Stream `/viewer/events` yang sedang terbuka (instans terakhir yang belum ditutup). */
 function openStream(): FakeEventSource {
   const es = FakeEventSource.instances.filter((s) => !s.closed).at(-1);
-  if (!es) throw new Error('tidak ada EventSource terbuka (komponen belum berlangganan activityHub?)');
+  if (!es) throw new Error('no open EventSource (has the component not subscribed to activityHub?)');
   return es;
 }
 
@@ -165,7 +165,7 @@ export function installDomStubs(): DomStubs {
     },
   );
   if (typeof (globalThis as { CSS?: unknown }).CSS === 'undefined') vi.stubGlobal('CSS', { escape: (s: string) => s.replace(/["\\]/g, '\\$&') });
-  // Web Animations: elemen yang dianimasikan tercatat di `animate.mock.contexts`.
+  // Web Animations: animated elements are recorded in `animate.mock.contexts`.
   const animate = vi.fn(function (this: Element) {
     return { cancel() {}, finish() {}, finished: Promise.resolve(), onfinish: null } as unknown as Animation;
   });
@@ -182,7 +182,7 @@ export function installDomStubs(): DomStubs {
 
 /** Stub tes yang sedang berjalan. */
 export function dom(): DomStubs {
-  if (!current) throw new Error('installDomStubs belum dipanggil (setupFiles proyek viewer-dom?)');
+  if (!current) throw new Error('installDomStubs not called yet (setupFiles of the viewer-dom project?)');
   return current;
 }
 
@@ -198,13 +198,13 @@ export function selectValue(trigger: HTMLElement): string {
 }
 
 /**
- * Pilih opsi `value` pada `Select` kustom: buka menu (klik pemicu) lalu klik opsinya — pengganti
- * `user.selectOptions`/`fireEvent.change` pada `<select>` native.
+ * Pick option `value` on the custom `Select`: open the menu (click the trigger) then click the option — replaces
+ * `user.selectOptions`/`fireEvent.change` on a native `<select>`.
  */
 export function pickOption(trigger: HTMLElement, value: string): void {
   act(() => trigger.click());
   const list = document.getElementById(trigger.getAttribute('aria-controls') ?? '');
   const opt = list?.querySelector<HTMLElement>(`[role="option"][data-value="${CSS.escape(value)}"]`);
-  if (!opt) throw new Error(`opsi ${value} tidak ada di ${trigger.getAttribute('aria-label') ?? 'select'}`);
+  if (!opt) throw new Error(`option ${value} not found in ${trigger.getAttribute('aria-label') ?? 'select'}`);
   act(() => opt.click());
 }

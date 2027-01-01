@@ -1,5 +1,5 @@
-// Dokumen kecil untuk tes DOM viewer: satu halaman, satu board 400×300 (`Board001`, "Hero") dengan frame `Card0001`.
-// Tanpa teks/ikon, jadi canvas live tidak meminta font atau glyph (render-deps kosong).
+// Small document for viewer DOM tests: one page, one 400×300 board (`Board001`, "Hero") with frame `Card0001`.
+// No text/icons, so the live canvas requests no font or glyph (empty render-deps).
 import { SCHEMA_VERSION, type LakarDocument } from '@lakar/schema';
 
 export const SLUG = 'demo';

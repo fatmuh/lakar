@@ -1,4 +1,4 @@
-// Panel Activity/History dibuka dari menu panah judul file (paritas Figma), bukan tab panel kanan.
+// The Activity/History panels are opened from the file title arrow menu (Figma parity), not right panel tabs.
 import { screen, within } from '@testing-library/react';
 import type { UserEvent } from '@testing-library/user-event';
 
