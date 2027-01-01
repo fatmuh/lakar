@@ -1,4 +1,4 @@
-// Tes model murni seksi Animation (spec-animation-inspector): ops per posisi row, validasi keyframes typed, dan preflight referensi.
+// Pure model tests of the Animation section (spec-animation-inspector): ops per row position, typed keyframes validation, and reference preflight.
 import { describe, expect, it } from 'vitest';
 import { LAYER_ANIMATIONS_MAX, type LakarDocument, type LayerAnimation } from '@lakar/schema';
 import {
@@ -35,8 +35,8 @@ const target = (id: string, animations?: LayerAnimation[]): DesignTarget => ({
 const fade: LayerAnimation = { presetId: 'fade', durationMs: 300, trigger: 'load' };
 const spin: LayerAnimation = { presetId: 'spin', durationMs: 1200, iterations: 'infinite' };
 
-describe('animationModel — ops daftar animasi', () => {
-  it('add menambah entri pada semua target; target di batas maksimum dilewati', () => {
+describe('animationModel — animation list ops', () => {
+  it('add appends an entry on all targets; targets at the maximum are skipped', () => {
     const full = target('full', Array.from({ length: LAYER_ANIMATIONS_MAX }, () => fade));
     expect(addAnimationOps([target('a'), full, target('b', [spin])], fade)).toEqual([
       { op: 'update', id: 'a', patch: { animations: [fade] } },
@@ -44,14 +44,14 @@ describe('animationModel — ops daftar animasi', () => {
     ]);
   });
 
-  it('patch satu posisi menulis seluruh array per node; undefined menghapus kunci opsional', () => {
+  it('patching one position writes the whole array per node; undefined removes optional keys', () => {
     const a = target('a', [{ ...fade, delayMs: 100 }]);
     expect(patchAnimationOps([a], 0, { durationMs: 500, delayMs: undefined })).toEqual([{ op: 'update', id: 'a', patch: { animations: [{ presetId: 'fade', durationMs: 500, trigger: 'load' }] } }]);
     expect(patchAnimationOps([a], 1, { durationMs: 500 })).toEqual([]);
     expect(patchAnimationOps([a], 0, { durationMs: 300 })).toEqual([]);
   });
 
-  it('remove/reorder posisional dan tidak menulis target tanpa row itu', () => {
+  it('remove/reorder are positional and do not write targets without that row', () => {
     const a = target('a', [fade, spin]);
     const b = target('b', [spin]);
     expect(removeAnimationOps([a, b], 1)).toEqual([{ op: 'update', id: 'a', patch: { animations: [fade] } }]);
@@ -59,11 +59,11 @@ describe('animationModel — ops daftar animasi', () => {
     expect(removeAnimationOps([a], 1)).toEqual([{ op: 'update', id: 'a', patch: { animations: [fade] } }]);
   });
 
-  it('array kosong ditulis null (bentuk hapus kanonik)', () => {
+  it('an empty array is written as null (canonical delete form)', () => {
     expect(removeAnimationOps([target('a', [fade])], 0)).toEqual([{ op: 'update', id: 'a', patch: { animations: null } }]);
   });
 
-  it('ganti sumber membuang referensi jenis sumber lama dalam entri yang sama', () => {
+  it('changing the source drops the old source kind\'s reference in the same entry', () => {
     const a = target('a', [{ keyframesRef: 'rise', durationMs: 300 }]);
     expect(setAnimationSourceOps([a], 0, { kind: 'preset', id: 'fade' })).toEqual([{ op: 'update', id: 'a', patch: { animations: [{ durationMs: 300, presetId: 'fade' }] } }]);
     expect(animationListsDiffer([target('a', [fade]), target('b', [spin])])).toBe(true);
@@ -76,7 +76,7 @@ describe('animationModel — ops daftar animasi', () => {
 describe('animationModel — keyframes typed', () => {
   const rise = { steps: [{ offset: 0, props: { opacity: 0, translate: [0, 12] as [number, number] } }, { offset: 1, props: { opacity: 1, translate: [0, 0] as [number, number] } }] };
 
-  it('validasi menerima definisi sah dan menolak offset turun/properti kosong/nilai di luar rentang', () => {
+  it('validation accepts a valid definition and rejects descending offsets/empty properties/out of range values', () => {
     expect(validateKeyframes(rise)).toBeUndefined();
     expect(validateKeyframes({ steps: [] })).toMatch(/at least one step/);
     expect(validateKeyframes({ steps: [{ offset: 0.8, props: { opacity: 0 } }, { offset: 0.4, props: { opacity: 1 } }] })).toMatch(/increase/);
@@ -84,7 +84,7 @@ describe('animationModel — keyframes typed', () => {
     expect(validateKeyframes({ steps: [{ offset: 0, props: { opacity: 2 } }] })).toMatch(/opacity/);
   });
 
-  it('nama unik valid dan preset disalin dalam (immutable preset tidak bocor)', () => {
+  it('unique valid names and deep copied presets (immutable presets do not leak)', () => {
     expect(validKeyframeName('rise-2')).toBe(true);
     expect(validKeyframeName('Rise')).toBe(false);
     expect(uniqueKeyframeName({ rise }, 'Rise up!!')).toBe('rise-up');
@@ -95,7 +95,7 @@ describe('animationModel — keyframes typed', () => {
     expect(presetKeyframes('fade').steps[0]!.props.opacity).toBe(0);
   });
 
-  it('tambah step di celah terbesar dan salin properti step sebelumnya; hapus/ganti terkontrol', () => {
+  it('adding a step in the largest gap copies the previous step\'s properties; controlled delete/replace', () => {
     const added = addKeyframeStep(rise);
     expect(added.steps.map((s) => s.offset)).toEqual([0, 0.5, 1]);
     expect(added.steps[1]!.props).toEqual(rise.steps[0]!.props);
@@ -103,7 +103,7 @@ describe('animationModel — keyframes typed', () => {
     expect(setKeyframeStep(rise, 0, { offset: 0, props: { scale: 0.8 } }).steps[0]!.props).toEqual({ scale: 0.8 });
   });
 
-  it('usage preflight mengelompokkan referensi per node dengan nama node', () => {
+  it('usage preflight groups references per node with node names', () => {
     const doc = {
       keyframes: { rise },
       pages: [
@@ -129,14 +129,14 @@ describe('animationModel — keyframes typed', () => {
 });
 
 describe('animationModel — parsing easing/iterasi', () => {
-  it('cubic-bezier menerima bentuk CSS atau angka polos dan menolak x di luar rentang', () => {
+  it('cubic-bezier accepts the CSS form or bare numbers and rejects x out of range', () => {
     expect(parseCubicBezier('cubic-bezier(0.4, 0, 0.2, 1)')).toEqual({ cubicBezier: [0.4, 0, 0.2, 1] });
     expect(parseCubicBezier('0.1 0.2 0.3 0.4')).toEqual({ cubicBezier: [0.1, 0.2, 0.3, 0.4] });
     expect(parseCubicBezier('2, 0, 0.2, 1')).toBeUndefined();
     expect(parseCubicBezier('1,2,3')).toBeUndefined();
   });
 
-  it('iterasi: kosong=clear, infinite, angka valid; invalid undefined', () => {
+  it('iterations: empty=clear, infinite, valid number; invalid undefined', () => {
     expect(parseIterations('')).toBeNull();
     expect(parseIterations('infinite')).toBe('infinite');
     expect(parseIterations('2.5')).toBe(2.5);

@@ -1,4 +1,4 @@
-// Ikon sendiri (spec-custom-icons) di viewer: tambah lewat tempel, sisip, kelola, dan ganti ikon dari panel Design.
+// Own icons (spec-custom-icons) in the viewer: add by paste, insert, manage, and change icons from the Design panel.
 import type { LakarDocument } from '@lakar/schema';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
@@ -36,8 +36,8 @@ const ops = (d: Awaited<ReturnType<typeof open>>, i = 0) => (d.find('POST', OPS)
 const changeIcon = async (current: string) => fireEvent.click(await screen.findByRole('button', { name: `Change icon, currently ${current}` }));
 const paste = (text: string) => fireEvent.paste(screen.getByRole('textbox', { name: 'Search icons' }), { clipboardData: { files: [], getData: (t: string) => (t === 'text/plain' ? text : '') } });
 
-describe('Viewer — ikon sendiri', () => {
-  it('tempel SVG di dialog → satu op setIcons dengan ringkasan; teks biasa tidak dicegat', async () => {
+describe('Viewer — own icons', () => {
+  it('pasting SVG in the dialog → one setIcons op with a summary; plain text is not intercepted', async () => {
     const d = await open();
     fireEvent.click(row('IconLuc1'));
     await changeIcon('star');
@@ -51,7 +51,7 @@ describe('Viewer — ikon sendiri', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('The pasted SVG has no shapes Lakar can read.');
   });
 
-  it('ganti ikon lucide dengan ikon sendiri: versi dibuang, nama layer bawaan ikut', async () => {
+  it('replacing a lucide icon with an own icon: the version is dropped, the default layer name follows', async () => {
     const d = await open({ pita: MULTI, kopi: MONO });
     fireEvent.click(row('IconLuc1'));
     await changeIcon('star');
@@ -62,7 +62,7 @@ describe('Viewer — ikon sendiri', () => {
     expect(screen.queryByRole('dialog', { name: 'Change icon' })).toBeNull();
   });
 
-  it('kelola: ikon terpakai tidak bisa dihapus/diganti nama; yang lain bisa', async () => {
+  it('manage: used icons cannot be deleted/renamed; others can', async () => {
     const d = await open({ pita: MULTI, kopi: MONO });
     fireEvent.click(row('IconOwn1'));
     expect(await screen.findByText('This icon keeps the colors of its SVG.')).toBeInTheDocument();

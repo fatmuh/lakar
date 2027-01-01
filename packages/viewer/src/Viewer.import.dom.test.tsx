@@ -1,4 +1,4 @@
-// Tombol Import di sebelah Export: menu berisi impor URL dan capture; tidak ada di web client tanpa lakard.
+// Import button next to Export: a menu with URL import and capture; absent in the web client without lakard.
 import { screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { installViewerHost } from './host';
@@ -17,7 +17,7 @@ async function openViewer() {
   return view;
 }
 
-describe('tombol Import', () => {
+describe('Import button', () => {
   it.each([
     ['Import page from URL…', 'Import from URL'],
     ['Capture from your browser…', 'Capture from your browser'],
@@ -33,7 +33,7 @@ describe('tombol Import', () => {
     expect(screen.getByRole('dialog', { name: dialog })).toBeVisible();
   });
 
-  it('web client tanpa lakard: tidak ada tombol maupun item impor', async () => {
+  it('web client without lakard: no button and no import item', async () => {
     installViewerHost({ kind: 'web', fetch: (i, init) => globalThis.fetch(i, init) });
     const { user } = await openViewer();
     expect(screen.queryByRole('button', { name: 'Import' })).toBeNull();

@@ -1,5 +1,5 @@
-// Panel Layers paritas Figma: dobel-klik nama → rename inline, hover baris → sorotan layer di canvas, drag baris →
-// op move (urutan/parent) satu commit, Alt+klik panah → buka/tutup seluruh turunan.
+// Figma-parity Layers panel: double-click a name → inline rename, hover a row → highlight the layer on the canvas, drag a row →
+// one `move` op commit (order/parent), Alt+click the arrow → open/close all descendants.
 import { fireEvent, waitFor } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { dom, renderUi } from './test/dom';
@@ -33,7 +33,7 @@ async function openViewer() {
 const row = (id: string) => document.querySelector<HTMLElement>(`[data-layer="${id}"]`)!;
 
 describe('Viewer — panel Layers seperti Figma', () => {
-  it('dobel-klik nama baris → input rename; Enter → op update name', async () => {
+  it('double-clicking a row name → rename input; Enter → update name op', async () => {
     const d = await openViewer();
     fireEvent.doubleClick(row(CARD).querySelector('.layer-label')!);
     const input = await waitFor(() => {
@@ -49,7 +49,7 @@ describe('Viewer — panel Layers seperti Figma', () => {
     });
   });
 
-  it('drag baris Card ke tengah baris frame Side → masuk ke Side sebagai anak absolute (satu commit)', async () => {
+  it('dragging the Card row to the middle of the Side frame row → goes into Side as an absolute child (one commit)', async () => {
     const d = await openViewer();
     // Tunggu geometri canvas live (sceneRef) siap: node Side ter-mount.
     await waitFor(() =>
@@ -77,7 +77,7 @@ describe('Viewer — panel Layers seperti Figma', () => {
     expect(target).not.toHaveClass('drop-inside');
   });
 
-  it('hover baris menyorot layer di canvas; keluar baris menghapus sorotan', async () => {
+  it('hovering a row highlights the layer on the canvas; leaving the row clears it', async () => {
     await openViewer();
     await waitFor(() =>
       expect(document.querySelector(`[data-live-board="${BOARD}"]`)?.shadowRoot?.querySelector(`[data-lakar-id="${CARD}"]`) ?? null).not.toBeNull(),

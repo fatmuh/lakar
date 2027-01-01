@@ -1,5 +1,5 @@
-// Panel kanan paritas Figma: tab Design | Prototype; Activity dan History dibuka dari menu panah judul file dan hanya
-// tampil di strip selama aktif (klik Design kembali).
+// Figma-parity right panel: Design | Prototype tabs; Activity and History open from the file title arrow menu and only
+// show in the strip while active (click Design to go back).
 import { screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { dom, renderUi } from './test/dom';
@@ -21,14 +21,14 @@ async function openViewer() {
   return v;
 }
 
-describe('Viewer — Activity/History di menu judul', () => {
-  it('default: tab kanan hanya Design dan Prototype, Design aktif', async () => {
+describe('Viewer — Activity/History in the title menu', () => {
+  it('default: right tabs only Design and Prototype, Design active', async () => {
     await openViewer();
     expect(tabNames()).toEqual(['Design', 'Prototype']);
     expect(screen.getByRole('tab', { name: 'Design' })).toHaveAttribute('aria-selected', 'true');
   });
 
-  it('menu judul memuat Activity dan Version history; memilihnya menjadi panel fokus (Design/Prototype disembunyikan); × dan Esc menutup', async () => {
+  it('the title menu holds Activity and Version history; choosing one makes it the focused panel (Design/Prototype hidden); × and Esc close it', async () => {
     const v = await openViewer();
     await v.user.click(screen.getByRole('button', { name: 'File menu' }));
     const items = [...screen.getByRole('menu').querySelectorAll('[role^="menuitem"]')].map((i) => i.textContent ?? '');
@@ -45,18 +45,18 @@ describe('Viewer — Activity/History di menu judul', () => {
         name: 'Version history',
       }),
     ).toHaveAttribute('aria-checked', 'true');
-    // Esc pertama menutup menu, Esc berikutnya menutup panel fokus.
+    // The first Esc closes the menu, the next one closes the focused panel.
     await v.user.keyboard('{Escape}');
     await waitFor(() => expect(screen.queryByRole('menu')).toBeNull());
     await v.user.keyboard('{Escape}');
     await waitFor(() => expect(tabNames()).toEqual(['Design', 'Prototype']));
-    // Tombol × juga menutup.
+    // The × button closes too.
     await openMenuPanel(v.user, 'History');
     await v.user.click(screen.getByRole('button', { name: 'Close version history' }));
     expect(tabNames()).toEqual(['Design', 'Prototype']);
   });
 
-  it('Activity dari menu → panel Activity tampil', async () => {
+  it('Activity from the menu → the Activity panel shows', async () => {
     const v = await openViewer();
     await openMenuPanel(v.user, 'Activity');
     expect(tabNames()).toEqual(['Activity']);

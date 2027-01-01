@@ -1,4 +1,4 @@
-// Reducer aktivitas viewer dan klien stream (EventSource palsu, tanpa lakard).
+// Viewer activity reducer and stream client (fake EventSource, no lakard).
 import { describe, expect, it } from 'vitest';
 import {
   BACKOFF_MS,
@@ -29,19 +29,19 @@ const callEv = (call: Partial<ActivityCall> & Pick<ActivityCall, 'callId' | 'sta
 const run = (state: ActivityState, ...events: ActivityEvent[]) => events.reduce((s, event) => activityReducer(s, { type: 'event', event }), state);
 
 describe('activityReducer', () => {
-  it('running → done menggantikan baris yang sama (callId), executes naik sekali', () => {
-    let s = run(initialActivity, callEv({ callId: 'c1', status: 'running', description: 'tambah kartu fitur' }));
+  it('running → done replaces the same row (callId), executes goes up once', () => {
+    let s = run(initialActivity, callEv({ callId: 'c1', status: 'running', description: 'add a feature card' }));
     expect(s.calls).toHaveLength(1);
     expect(s.calls[0]!.status).toBe('running');
     expect(s.sessions.sess0001).toMatchObject({ id: 'sess0001', client: 'claude-code', executes: 0 });
     s = run(s, callEv({ callId: 'c1', status: 'done', durationMs: 800, rev: 4, boards: ['B1'], nodes: 3 }));
     expect(s.calls).toHaveLength(1);
-    expect(s.calls[0]).toMatchObject({ status: 'done', durationMs: 800, rev: 4, description: 'tambah kartu fitur' });
+    expect(s.calls[0]).toMatchObject({ status: 'done', durationMs: 800, rev: 4, description: 'add a feature card' });
     expect(s.sessions.sess0001!.executes).toBe(1);
     expect(s.sessions.sess0001!.lastAt).toBe(iso(T0 + 800));
   });
 
-  it('warning dan error tersimpan dengan summary / error', () => {
+  it('warning and error are stored with summary / error', () => {
     const s = run(
       initialActivity,
       callEv({ callId: 'w', status: 'running', tool: 'layout_check' }),
@@ -54,7 +54,7 @@ describe('activityReducer', () => {
     expect(callMeta(s.calls[1]!, T0)).toBe('EXEC_ERROR');
   });
 
-  it('sesi dan call lakar-viewer tidak pernah masuk state', () => {
+  it('lakar-viewer sessions and calls never enter the state', () => {
     let s = run(initialActivity, { seq: ++seq, type: 'session', session: { id: 'view0001', client: 'lakar-viewer', createdAt: iso(T0), executes: 0 } });
     s = run(s, callEv({ callId: 'v', status: 'running', session: 'view0001', client: 'lakar-viewer' }));
     expect(s.sessions).toEqual({});
@@ -66,7 +66,7 @@ describe('activityReducer', () => {
     expect(sessionsForSlug(s, 'a', T0)).toEqual([]);
   });
 
-  it('event selection hanya memajukan seq (tidak tampil di Activity)', () => {
+  it('the selection event only advances seq (not shown in Activity)', () => {
     const s1 = run(initialActivity, callEv({ callId: 's', status: 'running' }));
     const s2 = activityReducer(s1, { type: 'event', event: { seq: s1.seq + 1, type: 'selection', selection: { slug: 'a', addresses: ['Nnnnnnn1'], rev: 1 } } });
     expect(s2.seq).toBe(s1.seq + 1);
@@ -74,13 +74,13 @@ describe('activityReducer', () => {
     expect(s2.sessions).toBe(s1.sessions);
   });
 
-  it('event lama / duplikat (seq ≤ terakhir) diabaikan', () => {
+  it('old / duplicate events (seq ≤ last) are ignored', () => {
     const e = callEv({ callId: 'd', status: 'running' });
     const s1 = run(initialActivity, e);
     expect(run(s1, e)).toBe(s1);
   });
 
-  it('hello membangun ulang state dari snapshot (reconnect / daemon restart, seq mulai lagi)', () => {
+  it('hello rebuilds the state from the snapshot (reconnect / daemon restart, seq starts over)', () => {
     const before = run(initialActivity, callEv({ callId: 'old', status: 'done' }));
     const s = activityReducer(before, {
       type: 'hello',
@@ -97,7 +97,7 @@ describe('activityReducer', () => {
 });
 
 describe('live / idle', () => {
-  it('Live bila ada call running atau call terakhir < 60 dtk; selain itu Idle', () => {
+  it('Live when there is a running call or the last call is < 60 s old; otherwise Idle', () => {
     const done = { callId: 'x', session: 's', tool: 'execute', status: 'done', startedAt: iso(T0), durationMs: 1000 } as ActivityCall;
     expect(isLive([done], T0 + 30_000)).toBe(true);
     expect(isLive([done], T0 + 61_001)).toBe(false);
@@ -105,7 +105,7 @@ describe('live / idle', () => {
     expect(isLive([], T0)).toBe(false);
   });
 
-  it('sessionsForSlug: hanya sesi pada slug, Live dulu, call terbaru dulu', () => {
+  it('sessionsForSlug: only sessions on the slug, Live first, newest call first', () => {
     const s = run(
       initialActivity,
       callEv({ callId: '1', status: 'done', session: 'idle0001', client: 'codex', startedAt: iso(T0 - 600_000) }),
@@ -123,20 +123,20 @@ describe('live / idle', () => {
   });
 });
 
-describe('deteksi rev baru', () => {
-  it('execute selesai pada slug terbuka dengan rev > rev tampil → rev + board tersentuh', () => {
+describe('new rev detection', () => {
+  it('finished execute on the open slug with rev > shown rev → rev + touched boards', () => {
     const e = callEv({ callId: 'r', status: 'done', rev: 5, boards: ['B1', 'B2'] });
     expect(revChange(e, 'a', 4)).toEqual({ rev: 5, boards: ['B1', 'B2'] });
     expect(revChange({ ...e, call: { ...(e as { call: ActivityCall }).call, status: 'warning' } } as ActivityEvent, 'a', 4)).toEqual({ rev: 5, boards: ['B1', 'B2'] });
   });
-  it('rev sama/lebih lama, slug lain, running, error, viewer → tidak ada perubahan', () => {
+  it('same/older rev, other slug, running, error, viewer → no change', () => {
     expect(revChange(callEv({ callId: 'a', status: 'done', rev: 4 }), 'a', 4)).toBeUndefined();
     expect(revChange(callEv({ callId: 'b', status: 'done', rev: 9, slug: 'b' }), 'a', 4)).toBeUndefined();
     expect(revChange(callEv({ callId: 'c', status: 'running', rev: 9 }), 'a', 4)).toBeUndefined();
     expect(revChange(callEv({ callId: 'd', status: 'error', rev: 9 }), 'a', 4)).toBeUndefined();
     expect(revChange(callEv({ callId: 'e', status: 'done', rev: 9, client: 'lakar-viewer' }), 'a', 4)).toBeUndefined();
   });
-  it('Restore dari aplikasi (lakar-viewer, tool restore) → muat ulang semua board; tetap tidak tampil di Activity', () => {
+  it('Restore from the app (lakar-viewer, restore tool) → reload all boards; still not shown in Activity', () => {
     const e = callEv({ callId: 'rs', status: 'done', rev: 8, tool: 'restore', client: 'lakar-viewer', session: 'lakar-vi' });
     expect(revChange(e, 'a', 7)).toEqual({ rev: 8 });
     expect(revChange(e, 'a', 8)).toBeUndefined();
@@ -144,20 +144,20 @@ describe('deteksi rev baru', () => {
     const s = activityReducer(initialActivity, { type: 'event', event: e });
     expect(s.calls).toEqual([]);
   });
-  it('kelola halaman dari aplikasi (lakar-viewer, tool pages) → muat ulang; tidak tampil di Activity', () => {
+  it('page management from the app (lakar-viewer, pages tool) → reload; not shown in Activity', () => {
     const e = callEv({ callId: 'pg', status: 'done', rev: 8, tool: 'pages', client: 'lakar-viewer', session: 'lakar-vi', description: 'Added page "Page 2"' });
     expect(revChange(e, 'a', 7)).toEqual({ rev: 8 });
     expect(callTitle((e as { call: ActivityCall }).call)).toBe('Added page "Page 2"');
     expect(activityReducer(initialActivity, { type: 'event', event: e }).calls).toEqual([]);
   });
-  it('tool lain dengan rev lebih baru → muat ulang semua board (boards tidak diketahui)', () => {
+  it('another tool with a newer rev → reload all boards (boards unknown)', () => {
     expect(revChange(callEv({ callId: 'f', status: 'done', rev: 6, tool: 'layout_check' }), 'a', 4)).toEqual({ rev: 6 });
     expect(revChange(callEv({ callId: 'g', status: 'done', rev: 7, tool: 'paste', boards: ['B1'] }), 'a', 4)).toEqual({ rev: 7, boards: ['B1'] });
   });
 });
 
 describe('label', () => {
-  it('nama harness dari pola client', () => {
+  it('harness name from client pattern', () => {
     expect(harnessLabel('claude-code')).toBe('Claude Code');
     expect(harnessLabel('claude-ai')).toBe('Claude');
     expect(harnessLabel('Claude-AI')).toBe('Claude');
@@ -166,9 +166,9 @@ describe('label', () => {
     expect(harnessLabel('zed')).toBe('zed');
     expect(harnessLabel(undefined)).toBe('Agent');
   });
-  it('judul dan meta tool call', () => {
+  it('tool call title and meta', () => {
     const base = { callId: 'x', session: 's', startedAt: iso(T0), status: 'done' } as const;
-    expect(callTitle({ ...base, tool: 'execute', description: 'tambah hero' })).toBe('tambah hero');
+    expect(callTitle({ ...base, tool: 'execute', description: 'add hero' })).toBe('add hero');
     expect(callTitle({ ...base, tool: 'inspect', target: 'N1' }, (id) => (id === 'N1' ? 'Headline' : undefined))).toBe('Inspect Headline');
     expect(callTitle({ ...base, tool: 'layout_check' })).toBe('Check all boards');
     expect(callTitle({ ...base, tool: 'visual_diff', target: 'B1' }, () => 'Home')).toBe('Compare versions of Home');
@@ -186,7 +186,7 @@ describe('label', () => {
   });
 });
 
-/** EventSource palsu yang bisa dipicu dari tes. */
+/** Fake EventSource that tests can trigger. */
 function fakeEventSource() {
   const instances: (EventSourceLike & { url: string; closed: boolean; emit: (type: string, data: unknown) => void; fail: () => void })[] = [];
   class FakeES implements EventSourceLike {
@@ -214,7 +214,7 @@ function fakeEventSource() {
 }
 
 describe('connectActivity', () => {
-  it('hello/event diteruskan; putus → reconnect dengan backoff; hello kedua memicu onReconnect; tutup → berhenti', () => {
+  it('hello/events are forwarded; drop → reconnect with backoff; the second hello fires onReconnect; close → stop', () => {
     const { FakeES, instances } = fakeEventSource();
     const timers: { fn: () => void; ms: number }[] = [];
     const log: string[] = [];
@@ -241,7 +241,7 @@ describe('connectActivity', () => {
     timers[1]!.fn();
     instances[2]!.emit('hello', { sessions: [{}], recent: [] });
     expect(log).toEqual(['conn:true', 'hello:0', 'event:1', 'event:2', 'conn:false', 'conn:false', 'conn:true', 'hello:1', 'reconnect']);
-    // Setelah sukses, backoff mulai lagi dari awal.
+    // After success, the backoff starts from the beginning again.
     instances[2]!.fail();
     expect(timers.at(-1)!.ms).toBe(BACKOFF_MS[0]);
     stop();

@@ -1,5 +1,5 @@
-// Shortcut kanvas paritas Figma (spec-canvas-shortcuts): panel shortcut Ctrl/⌘+Shift+?, tab panel Alt+1..4,
-// tab Design↔Prototype Shift+E, siklus fokus region F6, toggle komentar/kursor tidak merusak viewer.
+// Figma-parity canvas shortcuts (spec-canvas-shortcuts): Ctrl/⌘+Shift+? shortcuts panel, panel tabs Alt+1..4,
+// Design↔Prototype tabs Shift+E, region focus cycling F6, toggling comments/cursors does not break the viewer.
 import { fireEvent, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { dom, renderUi } from './test/dom';
@@ -57,7 +57,7 @@ describe('Viewer — shortcut paritas Figma (tampilan)', () => {
     await waitFor(() => expect(document.querySelector('.modal.shortcuts')).toBeNull());
   });
 
-  it('Alt+1..2 memilih tab sidebar kiri Page/Assets (paritas Figma); tidak ada tab Comments di kiri', async () => {
+  it('Alt+1..2 picks left sidebar tabs Page/Assets (Figma parity); no Comments tab on the left', async () => {
     await openViewer();
     expect(selectedLeftTab()).toBe('Page');
     key('2', { code: 'Digit2', altKey: true });
@@ -68,7 +68,7 @@ describe('Viewer — shortcut paritas Figma (tampilan)', () => {
     await waitFor(() => expect(selectedLeftTab()).toBe('Page'));
   });
 
-  it('Shift+E bolak-balik tab kanan Design↔Prototype', async () => {
+  it('Shift+E toggles right tabs Design↔Prototype', async () => {
     await openViewer();
     key('E', { code: 'KeyE', shiftKey: true });
     await waitFor(() => expect(document.querySelector('.panel-tab.tab-prototype')?.getAttribute('aria-selected')).toBe('true'));
@@ -76,7 +76,7 @@ describe('Viewer — shortcut paritas Figma (tampilan)', () => {
     await waitFor(() => expect(document.querySelector('.panel-tab.tab-design')?.getAttribute('aria-selected')).toBe('true'));
   });
 
-  it('F6 menyikluskan fokus antar region (sidebar → canvas → panel)', async () => {
+  it('F6 cycles focus between regions (sidebar → canvas → panel)', async () => {
     await openViewer();
     key('F6', { code: 'F6' });
     const first = document.activeElement as HTMLElement;
@@ -86,7 +86,7 @@ describe('Viewer — shortcut paritas Figma (tampilan)', () => {
     expect(second).not.toBe(first);
   });
 
-  it('Shift+C dan Ctrl/⌘+Alt+\\ toggle tanpa merusak render', async () => {
+  it('Shift+C and Ctrl/⌘+Alt+\\\\ toggle without breaking the render', async () => {
     await openViewer();
     key('C', { code: 'KeyC', shiftKey: true });
     key('\\', { code: 'Backslash', ctrlKey: true, altKey: true });
@@ -95,7 +95,7 @@ describe('Viewer — shortcut paritas Figma (tampilan)', () => {
     expect(document.querySelector(`[data-layer="${BOARD}"]`)).not.toBeNull();
   });
 
-  it('Ctrl/⌘+Alt+S membuka Save version untuk file lokal, tetapi tidak saat mengetik atau di room', async () => {
+  it('Ctrl/⌘+Alt+S opens Save version for a local file, but not while typing or in a room', async () => {
     await openViewer();
     const input = document.createElement('input');
     document.body.appendChild(input);
@@ -111,7 +111,7 @@ describe('Viewer — shortcut paritas Figma (tampilan)', () => {
     key('Escape');
   });
 
-  it('Ctrl/⌘+Alt+S tidak menelan shortcut di room; tombol Spotlight disembunyikan untuk peserta view-only', async () => {
+  it('Ctrl/⌘+Alt+S does not swallow the shortcut in a room; the Spotlight button is hidden for view-only participants', async () => {
     await openRoomViewer('view');
     expect(document.querySelector('.peer-spotlight')).toBeNull();
     key('s', { code: 'KeyS', ctrlKey: true, altKey: true });

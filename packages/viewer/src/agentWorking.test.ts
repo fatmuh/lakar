@@ -1,5 +1,5 @@
-// Indikator "agent is working" berbasis mutasi (spec-agent-working-indicator): timeout 40 dtk, refresh,
-// fallback artboard, dan banyak target/sesi. Murni, tanpa DOM.
+// Mutation based "agent is working" indicator (spec-agent-working-indicator): 40 s timeout, refresh,
+// artboard fallback, and many targets/sessions. Pure, no DOM.
 import { describe, expect, it } from 'vitest';
 import type { ActivityCall, SessionView } from './activity.ts';
 import { nextWorkingExpiry, WORKING_INDICATOR_MS, WORKING_NODES_MAX, workingMarks } from './agentWorking.ts';
@@ -40,7 +40,7 @@ const view = (calls: ActivityCall[], over: Partial<SessionView['session']> = {})
 });
 
 describe('workingMarks', () => {
-  it('node dengan bounds → penanda node; board tersentuh → penanda artboard; deadline 40 dtk', () => {
+  it('node with bounds → node marker; touched board → artboard marker; 40 s deadline', () => {
     const now = T0 + 1000;
     const marks = workingMarks([view([mutationExec()])], index, now);
     expect(marks).toEqual([
@@ -51,14 +51,14 @@ describe('workingMarks', () => {
     expect(nextWorkingExpiry(marks)).toBe(T0 + 500 + WORKING_INDICATOR_MS);
   });
 
-  it('mutasi berikutnya pada target sama memperbarui deadline; mutasi lama tidak menang', () => {
+  it('the next mutation on the same target refreshes the deadline; an old mutation does not win', () => {
     const older = mutationExec({ callId: 'old', startedAt: iso(T0), durationMs: 100 });
     const newer = mutationExec({ callId: 'new', startedAt: iso(T0 + 10_000), durationMs: 100, agent: undefined });
     const marks = workingMarks([view([newer, older])], index, T0 + 20_000);
     expect(marks.find((m) => m.key === 'node:t1')).toMatchObject({ lastAt: T0 + 10_100, expiresAt: T0 + 10_100 + WORKING_INDICATOR_MS });
   });
 
-  it('kedaluwarsa tepat setelah timeout; tanpa mutation/status error/running diabaikan', () => {
+  it('expires right after the timeout; without mutation/status error/running are ignored', () => {
     const at = T0 + 500;
     expect(workingMarks([view([mutationExec()])], index, at + WORKING_INDICATOR_MS - 1).length).toBeGreaterThan(0);
     expect(workingMarks([view([mutationExec()])], index, at + WORKING_INDICATOR_MS)).toEqual([]);
@@ -66,12 +66,12 @@ describe('workingMarks', () => {
     expect(workingMarks([view(bad)], index, T0 + 1000)).toEqual([]);
   });
 
-  it('node tanpa bounds jatuh ke artboard pemilik; node yang belum ada di indeks dilewati', () => {
+  it('a node without bounds falls back to its artboard; a node not in the index yet is skipped', () => {
     const marks = workingMarks([view([mutationExec({ mutation: { boards: [], nodes: ['f1', 'missing'] }, bounds: {} })])], index, T0 + 1000);
     expect(marks.map((m) => m.key)).toEqual(['board:B1']);
   });
 
-  it('beberapa node/board dan beberapa sesi menyala bersamaan; target sama memakai mutasi terbaru', () => {
+  it('several nodes/boards and sessions lit together; the same target uses the latest mutation', () => {
     const a = view([mutationExec({ mutation: { boards: ['B1'], nodes: ['f1'] } })]);
     const b = view([
       mutationExec({
@@ -88,7 +88,7 @@ describe('workingMarks', () => {
     expect(marks.find((m) => m.key === 'node:g1')).toMatchObject({ color: 'violet', session: 'sess0002' });
   });
 
-  it('node persis dibatasi WORKING_NODES_MAX per mutasi', () => {
+  it('exact nodes are limited to WORKING_NODES_MAX per mutation', () => {
     const many = new Map(index);
     const nodes: string[] = [];
     const bounds: Record<string, [number, number, number, number]> = {};

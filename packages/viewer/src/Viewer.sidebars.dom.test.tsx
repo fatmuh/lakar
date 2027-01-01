@@ -1,5 +1,5 @@
-// Sidebar Viewer yang bisa dilipat (spec-viewer-collapsible-panels): toggle per sisi, shortcut (bukan saat mengetik),
-// state tersimpan, reduced motion instan. Tab Checks dan marker check sudah dihapus (spec-viewer-merged-design-tab).
+// Collapsible Viewer sidebars (spec-viewer-collapsible-panels): per side toggle, shortcuts (not while typing),
+// stored state, instant with reduced motion. The Checks tab and check markers are gone (spec-viewer-merged-design-tab).
 import { fireEvent, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { dom, reducedMotion, renderUi } from './test/dom';
@@ -27,7 +27,7 @@ const key = (target: Element | Window, code: string, mods: { altKey?: boolean } 
   fireEvent.keyDown(target, { key: code === 'Backslash' ? '\\' : code === 'BracketLeft' ? '[' : ']', code, ctrlKey: true, ...mods });
 
 describe('Viewer — tab Checks dihapus', () => {
-  it('panel kanan hanya punya Activity, Design, History; canvas tanpa marker check', async () => {
+  it('the right panel only has Activity, Design, History; canvas without check markers', async () => {
     await openViewer();
     const tabs = [...document.querySelectorAll('.side-panel .panel-tab, [role="tab"]')].map((t) => t.textContent);
     expect(tabs).not.toContain('Checks');
@@ -37,8 +37,8 @@ describe('Viewer — tab Checks dihapus', () => {
   });
 });
 
-describe('Viewer — sidebar yang bisa dilipat', () => {
-  it('toggle kiri: collapse langsung melayang + slide; expand melayang sampai slide selesai lalu kolom dibuka', async () => {
+describe('Viewer — collapsible sidebars', () => {
+  it('left toggle: collapse floats and slides right away; expand floats until the slide finishes then the column opens', async () => {
     const { user } = await openViewer();
     expect(viewer()).not.toHaveClass('left-collapsed');
     expect(toggle('left')).toHaveAccessibleName('Hide left sidebar');
@@ -53,12 +53,12 @@ describe('Viewer — sidebar yang bisa dilipat', () => {
 
     await user.click(toggle('left'));
     expect(viewer()).not.toHaveClass('left-collapsed');
-    // Panel masih slide masuk di atas kanvas; kolom grid dibuka sesudah EXPAND_MS.
+    // The panel is still sliding in above the canvas; the grid column opens after EXPAND_MS.
     expect(viewer()).toHaveClass('left-float');
     await waitFor(() => expect(viewer()).not.toHaveClass('left-float'), { timeout: EXPAND_MS + 500 });
   });
 
-  it('toggle kanan ada di grup kanan atas kanvas dan melipat panel kanan saja', async () => {
+  it('the right toggle is in the canvas top right group and collapses only the right panel', async () => {
     const { user } = await openViewer();
     expect(toggle('right').closest('.canvas-actions')).not.toBeNull();
     await user.click(toggle('right'));
@@ -69,26 +69,26 @@ describe('Viewer — sidebar yang bisa dilipat', () => {
     expect(viewer()).not.toHaveClass('right-collapsed');
   });
 
-  it('toggle lagi di tengah slide masuk: berbalik tanpa menunggu (interruptible)', async () => {
+  it('toggling again mid slide-in: reverses without waiting (interruptible)', async () => {
     const { user } = await openViewer();
     await user.click(toggle('right'));
     await user.click(toggle('right'));
     expect(viewer()).toHaveClass('right-float');
     await user.click(toggle('right'));
     expect(viewer()).toHaveClass('right-collapsed', 'right-float');
-    // Timer expand yang dibatalkan tidak membuka kolom belakangan.
+    // A cancelled expand timer does not open the column later.
     await new Promise((r) => setTimeout(r, EXPAND_MS + 50));
     expect(viewer()).toHaveClass('right-collapsed', 'right-float');
   });
 
-  it('Ctrl+\\ melipat/membuka keduanya, Ctrl+Alt+[ / ] satu sisi; shortcut instan', async () => {
+  it('Ctrl+\\\\ collapses/opens both, Ctrl+Alt+[ / ] one side; shortcuts are instant', async () => {
     await openViewer();
     key(window, 'Backslash');
     expect(viewer()).toHaveClass('left-collapsed', 'right-collapsed', 'panels-instant');
     key(window, 'Backslash');
     expect(viewer()).not.toHaveClass('left-collapsed');
     expect(viewer()).not.toHaveClass('right-collapsed');
-    // Instan: tidak ada fase slide masuk.
+    // Instant: no slide-in phase.
     expect(viewer()).not.toHaveClass('left-float');
     expect(viewer()).not.toHaveClass('right-float');
 
@@ -99,7 +99,7 @@ describe('Viewer — sidebar yang bisa dilipat', () => {
     expect(viewer()).toHaveClass('right-collapsed');
   });
 
-  it('ada seleksi: Ctrl/⌘+Alt+[ jadi send to back (alias Figma), sidebar tidak dilipat', async () => {
+  it('with a selection: Ctrl/⌘+Alt+[ is send to back (Figma alias), the sidebar is not collapsed', async () => {
     const { user } = await openViewer();
     await waitFor(() =>
       expect(document.querySelector('[data-layer="Card0001"]')).not.toBeNull(),
@@ -111,7 +111,7 @@ describe('Viewer — sidebar yang bisa dilipat', () => {
     expect(viewer()).not.toHaveClass('left-collapsed');
   });
 
-  it('shortcut tidak berlaku saat mengetik di kolom input', async () => {
+  it('shortcuts do not apply while typing in an input', async () => {
     const { user } = await openViewer();
     await user.click(screen.getByRole('tab', { name: 'Assets' }));
     const input = screen.getByRole('searchbox', { name: 'Search components' });
@@ -122,7 +122,7 @@ describe('Viewer — sidebar yang bisa dilipat', () => {
     expect(viewer()).not.toHaveClass('right-collapsed');
   });
 
-  it('state tersimpan dan dipulihkan saat Viewer dibuka lagi', async () => {
+  it('state is stored and restored when Viewer opens again', async () => {
     const { user, unmount } = await openViewer();
     await user.click(toggle('left'));
     expect(JSON.parse(localStorage.getItem(SIDEBARS_KEY)!)).toEqual({ left: true, right: false });
@@ -141,7 +141,7 @@ describe('Viewer — sidebar yang bisa dilipat', () => {
     expect(viewer()).not.toHaveClass('right-collapsed');
   });
 
-  it('reduced motion: tombol juga instan (tanpa fase slide, tanpa FLIP)', async () => {
+  it('reduced motion: buttons are instant too (no slide phase, no FLIP)', async () => {
     reducedMotion(true);
     const { user } = await openViewer();
     await user.click(toggle('left'));

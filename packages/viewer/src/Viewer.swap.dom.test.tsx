@@ -1,4 +1,4 @@
-// Swap component dan Select all instances (spec-swap-instance) lewat menu Layers dan panel Design.
+// Swap component and Select all instances (spec-swap-instance) through the Layers menu and Design panel.
 import type { LakarDocument } from '@lakar/schema';
 import { fireEvent, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
@@ -9,7 +9,7 @@ import { Viewer } from './Viewer';
 const OPS = `/viewer/docs/${SLUG}/ops`;
 const row = (id: string) => document.querySelector<HTMLElement>(`[data-layer="${id}"]`)!;
 
-/** Board berisi master Alpha dan Beta, dua instance Alpha, dan satu instance Alpha di halaman kedua. */
+/** Board with masters Alpha and Beta, two Alpha instances, and one Alpha instance on the second page. */
 function swapDoc(): LakarDocument {
   const doc = makeDoc(1) as unknown as { pages: { id: string; name: string; children: Record<string, unknown>[] }[] };
   const board = doc.pages[0]!.children[0]!;
@@ -32,7 +32,7 @@ async function open() {
 }
 
 describe('Viewer — swap component', () => {
-  it('klik kanan instance → Select all instances → Swap di panel → satu permintaan untuk semuanya', async () => {
+  it('right-click an instance → Select all instances → Swap in the panel → one request for all of them', async () => {
     const d = await open();
     fireEvent.contextMenu(row('InstOne1'));
     fireEvent.click(await screen.findByRole('menuitem', { name: 'Select all instances' }));
@@ -52,7 +52,7 @@ describe('Viewer — swap component', () => {
     expect(screen.queryByRole('dialog', { name: 'Swap 2 instances' })).toBeNull();
   });
 
-  it('Escape menutup pemilih tanpa menulis; layer biasa tidak punya kedua menu', async () => {
+  it('Escape closes the picker without writing; ordinary layers have neither menu', async () => {
     const d = await open();
     fireEvent.contextMenu(row('InstOne1'));
     fireEvent.click(await screen.findByRole('menuitem', { name: 'Swap component…' }));
@@ -65,7 +65,7 @@ describe('Viewer — swap component', () => {
     expect(screen.queryByRole('menuitem', { name: 'Select all instances' })).toBeNull();
   });
 
-  it('master → panel menawarkan pilih semua instance, tanpa swap', async () => {
+  it('master → the panel offers select all instances, no swap', async () => {
     await open();
     fireEvent.click(row('Alpha001'));
     fireEvent.click(await screen.findByRole('button', { name: 'Select all 3 instances' }));
