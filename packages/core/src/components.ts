@@ -1,14 +1,14 @@
-// Logika murni op komponen (AD-12): alamat slot, pencarian instance per master, node hasil detach, dan
-// pemetaan ulang kunci override/bind sesudah detach. Ekspansi tetap di @lakar/schema (AD-10). Tanpa IO.
+// Pure logic of the component ops (AD-12): slot addresses, instance search per master, detach result nodes, and
+// remapping of override/bind keys after detach. Expansion stays in @lakar/schema (AD-10). No IO.
 import { ID_PATTERN, LakarError, NODE_ADDRESS_PATTERN, carryOverridesByNamePath, subtreeLayerKeys, type AnyNode, type ChildNode, type DocOp, type ExpandedChildNode, type InstanceNode, type LakarDocument as Doc, type OverrideMap, type VariantCarryResult } from '@lakar/schema';
 import { host } from './host.js';
 import { findMaster, locate, subtree, type Location } from './tree.js';
 
 
-/** Kunci kombinasi axis variant (entri diurut; sama dengan pemetaan ekspansi schema). */
+/** Key of a variant axis combination (entries sorted; same as the schema expansion mapping). */
 const variantCombo = (props: Record<string, unknown>): string => Object.keys(props).sort().map((k) => `${k}=${String(props[k])}`).join('\n');
 
-/** Master efektif untuk `(componentId, variant)`; undefined bila anchor/kombinasi tidak ada. */
+/** Effective master for `(componentId, variant)`; undefined when the anchor/combination does not exist. */
 export function resolveComponentMaster(doc: Doc, componentId: string, variant: Record<string, string> | undefined): ChildNode | undefined {
   const anchor = findMaster(doc, componentId);
   if (!anchor) return undefined;
@@ -19,20 +19,20 @@ export function resolveComponentMaster(doc: Doc, componentId: string, variant: R
   for (const n of allStored(doc)) {
     if (n.type === 'board' || n.type === 'instance' || n.component === undefined) continue;
     const v = (n as { variantOf?: { set: string; props: Record<string, string> } }).variantOf;
-    // Duplikat kombinasi adalah dokumen tidak sehat (LC-32), tetapi ekspansi memakai entri terakhir di map;
-    // resolver core harus persis sama agar carry/reset tidak berbeda dari render.
+    // A duplicated combination is an unhealthy document (LC-32), but expansion uses the last entry in the map;
+    // the core resolver must match exactly so carry/reset do not differ from render.
     if (v?.set === vo.set && variantCombo(v.props) === wanted) found = n as ChildNode;
   }
-  // Ekspansi jatuh kembali ke anchor bila kombinasi variant tidak ada (LC-32); resolver harus sama.
+  // Expansion falls back to the anchor when the variant combination does not exist (LC-32); the resolver must match.
   return found ?? anchor;
 }
 
-/** Resolver master efektif instance tersimpan (dipakai carry variant dan reset subtree). */
+/** Effective master resolver of a stored instance (used by variant carry and subtree reset). */
 export const instanceMasterResolver = (doc: Doc) => (inst: InstanceNode) => resolveComponentMaster(doc, inst.componentId, inst.variant as Record<string, string> | undefined);
 
 /**
- * Carry override instance `before` ke koordinat master target `after` bila keduanya master dalam satu variant
- * set yang sama. `undefined` = tidak ada carry (tidak ada override, master sama dan anchor sama, atau swap di luar set).
+ * Carries the overrides of instance `before` into the target master coordinates of `after` when both are masters in the same
+ * variant set. `undefined` = no carry (no overrides, same master and same anchor, or a swap outside the set).
  */
 export function carryOverridesForVariant(
   doc: Doc,
@@ -58,9 +58,9 @@ export function carryOverridesForVariant(
 }
 
 /**
- * Kunci override yang termasuk reset subtree pada `key` dalam master efektif instance. Root mengenali kedua
- * alias lama (`componentId` anchor dan id master ter-resolve); kunci yatim jatuh kembali ke dirinya sendiri
- * supaya pembersihan override basi yang sudah ada tetap mungkin.
+ * Override keys included in a subtree reset of `key` within the instance's effective master. The root recognizes both
+ * old aliases (the `componentId` anchor and the resolved master id); orphan keys fall back to themselves
+ * so existing stale overrides can still be cleaned up.
  */
 export function overrideSubtreeResetKeys(doc: Doc, inst: InstanceNode, key: string): Set<string> {
   const master = resolveComponentMaster(doc, inst.componentId, inst.variant as Record<string, string> | undefined);
@@ -76,43 +76,43 @@ export function overrideSubtreeResetKeys(doc: Doc, inst: InstanceNode, key: stri
 }
 
 
-/** Alamat komposit (`I/…`, minimal dua segmen ID). */
+/** Composite address (`I/…`, at least two ID segments). */
 export const isComposite = (v: unknown): v is string => typeof v === 'string' && v.includes('/') && NODE_ADDRESS_PATTERN.test(v);
 
-/** Target slot: instance tersimpan, nama slot, frame slot di master (tata letak efektif). */
+/** Slot target: stored instance, slot name, slot frame in the master (effective layout). */
 export type SlotTarget = { instance: InstanceNode; name: string; frame: AnyNode | null; loc: Location };
 
-const SLOT_HINT = 'parent slot = "<instanceId>/<idFrameSlotMaster>" (frame yang terdaftar di component.slots master); isi instance lain tidak bisa diberi anak';
+const SLOT_HINT = 'slot parent = "<instanceId>/<masterSlotFrameId>" (a frame listed in the master component.slots); other instance content cannot be given children';
 
 /**
- * Resolusi alamat `I/F` sebagai slot instance `I` (F = `nodeId` slot di master). Bukan slot → SCHEMA_INVALID;
- * instance tidak ada → NOT_FOUND.
+ * Resolves address `I/F` as a slot of instance `I` (F = the slot `nodeId` in the master). Not a slot → SCHEMA_INVALID;
+ * instance missing → NOT_FOUND.
  */
 export function slotTarget(doc: Doc, op: string, address: string): SlotTarget {
   const segs = address.split('/');
   const [iid, fid] = segs;
   const loc = locate(doc, iid!);
-  if (!loc) throw new LakarError('NOT_FOUND', `${op}: instance ${iid} tidak ada`, { hint: SLOT_HINT });
+  if (!loc) throw new LakarError('NOT_FOUND', `${op}: instance ${iid} does not exist`, { hint: SLOT_HINT });
   if (loc.node.type !== 'instance' || segs.length !== 2) {
-    throw new LakarError('SCHEMA_INVALID', `${op}: ${address} bukan slot instance`, { hint: SLOT_HINT });
+    throw new LakarError('SCHEMA_INVALID', `${op}: ${address} is not an instance slot`, { hint: SLOT_HINT });
   }
   const inst = loc.node;
   const master = findMaster(doc, inst.componentId);
   const def = master && master.type !== 'instance' ? master.component?.slots.find((s) => s.nodeId === fid) : undefined;
-  if (!def) throw new LakarError('SCHEMA_INVALID', `${op}: ${fid} bukan slot master ${inst.componentId}`, { hint: SLOT_HINT });
+  if (!def) throw new LakarError('SCHEMA_INVALID', `${op}: ${fid} is not a slot of master ${inst.componentId}`, { hint: SLOT_HINT });
   const frame = locate(doc, def.nodeId)?.node ?? null;
   return { instance: inst, name: def.name, frame, loc };
 }
 
-/** Daftar isi slot (dibuat bila belum ada). */
+/** Slot content list (created when missing). */
 export function slotList(t: SlotTarget): ChildNode[] {
   t.instance.slots ??= {};
   return (t.instance.slots[t.name] ??= []);
 }
 
 /**
- * Slot `name` yang menjadi kosong karena node terakhirnya keluar dihapus (kembali ke isi default master), sehingga
- * invers "sisip ke slot" memulihkan keadaan semula persis; `slots` kosong ikut dihapus. Slot lain tidak disentuh.
+ * Removes slot `name` that became empty because its last node left (back to the master default content), so the
+ * inverse "insert into slot" restores the exact previous state; an empty `slots` is removed too. Other slots are untouched.
  */
 export function pruneSlots(inst: InstanceNode, name: string): void {
   if (!inst.slots || inst.slots[name]?.length !== 0) return;
@@ -120,12 +120,12 @@ export function pruneSlots(inst: InstanceNode, name: string): void {
   if (Object.keys(inst.slots).length === 0) delete inst.slots;
 }
 
-/** Semua node tersimpan dokumen (pre-order, termasuk isi slot). */
+/** All stored nodes of the document (pre-order, slot content included). */
 export function allStored(doc: Doc): AnyNode[] {
   return doc.pages.flatMap((p) => p.children.flatMap((b) => subtree(b)));
 }
 
-/** ID instance tersimpan (urut dokumen) yang merujuk salah satu `masters`, di luar `exclude`. */
+/** IDs of stored instances (document order) that refer to one of `masters`, outside `exclude`. */
 export function instancesOf(doc: Doc, masters: ReadonlySet<string>, exclude: ReadonlySet<string> = new Set()): string[] {
   if (!masters.size) return [];
   return allStored(doc)
@@ -133,14 +133,14 @@ export function instancesOf(doc: Doc, masters: ReadonlySet<string>, exclude: Rea
     .map((n) => n.id);
 }
 
-/** ID master di subtree `n`. */
+/** Master IDs in the subtree of `n`. */
 export function mastersIn(n: AnyNode): Set<string> {
   return new Set(subtree(n).filter((x) => x.type !== 'board' && x.type !== 'instance' && x.component !== undefined).map((x) => x.id));
 }
 
 /**
- * Node biasa hasil detach dari ekspansi `expanded` milik `inst`: setiap node turunan master mendapat ID baru;
- * isi slot milik `inst` (akar beralamat id tersimpan polos) diganti node tersimpannya utuh. `map` = alamat → ID baru.
+ * Regular nodes produced by detach from the expansion `expanded` of `inst`: every master descendant gets a new ID;
+ * slot content of `inst` (roots addressed by plain stored ids) is replaced by its stored nodes. `map` = address → new ID.
  */
 export function detachedNode(expanded: ExpandedChildNode, inst: InstanceNode, next: () => string): { node: ChildNode; map: Map<string, string>; fresh: string[] } {
   const stored = new Map<string, ChildNode>();
@@ -162,8 +162,8 @@ export function detachedNode(expanded: ExpandedChildNode, inst: InstanceNode, ne
 }
 
 /**
- * Petakan kunci override instance lain yang melewati `instId` (`…/instId/x`) dan `binds`/`slots` master yang
- * menunjuk `instId` ke ID hasil detach (`map`). Mutasi di tempat; mengembalikan op `update` pemulih (nilai lama).
+ * Maps override keys of other instances that pass through `instId` (`…/instId/x`) and master `binds`/`slots` that
+ * point at `instId` to the detach result IDs (`map`). Mutates in place; returns the restoring `update` ops (old values).
  */
 export function remapAfterDetach(doc: Doc, instId: string, map: ReadonlyMap<string, string>): DocOp[] {
   const restore: DocOp[] = [];
@@ -202,7 +202,7 @@ export function remapAfterDetach(doc: Doc, instId: string, map: ReadonlyMap<stri
   return restore;
 }
 
-/** Petakan `binds`/`slots` master salinan `duplicate` (ID lama → ID salinan). */
+/** Maps `binds`/`slots` of a `duplicate` copy master (old ID → copy ID). */
 export function remapComponentIds(n: AnyNode, map: ReadonlyMap<string, string>): void {
   if (n.type === 'board' || n.type === 'instance' || !n.component) return;
   const c = n.component;

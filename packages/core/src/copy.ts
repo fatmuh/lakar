@@ -1,41 +1,41 @@
-// Salinan subtree dengan ID baru (spec-paste-id-uniqueness): satu pintu untuk SEMUA jalur yang menduplikasi
-// node — op `duplicate` dan paste clipboard internal (daemon `kind:'lakar'`). Invarian: setiap node salinan,
-// termasuk anak bersarang dan isi slot instance (`slots.<nama>.<i>`), mendapat ID baru; ref yang menunjuk ke
-// dalam subtree yang disalin ditulis ulang konsisten lewat peta idLama → idBaru; ref ke luar dibiarkan. Tanpa IO.
+// Subtree copy with new IDs (spec-paste-id-uniqueness): one door for ALL paths that duplicate
+// nodes: the `duplicate` op and internal clipboard paste (daemon `kind:'lakar'`). Invariant: every copied node,
+// nested children and instance slot content (`slots.<name>.<i>`) included, gets a new ID; refs that point
+// inside the copied subtree are rewritten consistently through the oldId → newId map; refs that point outside are left. No IO.
 import type { AnyNode, LakarDocument as Doc } from '@lakar/schema';
 import { allStored, remapComponentIds } from './components.js';
 import { host } from './host.js';
 import { collectIds } from './ids.js';
 import { subtree } from './tree.js';
 
-/** Sumber ID baru (mis. `IdAllocator` transaksi/dokumen tujuan). */
+/** Source of new IDs (e.g. the `IdAllocator` of the transaction/target document). */
 export type IdSource = { next(): string };
 
 export type RemapOptions = {
   /**
-   * Dokumen tujuan salinan. Bila diisi: (1) ref penunjuk (`componentId` instance, kunci `overrides`) yang
-   * sumbernya TIDAK ada di tujuan tetapi ikut tersalin dipetakan ke salinan (paste antar-dokumen master+instance);
-   * (2) master varian salinan yang kombinasi `variantOf`-nya sudah dipakai di tujuan dilepas dari set-nya
-   * (kombinasi varian wajib unik); (3) instance yang master-nya tidak ada di tujuan maupun salinan dilaporkan di
-   * `missing`. Tanpa `doc`: semua sumber dianggap masih ada (salinan di dokumen yang sama).
+   * Target document of the copy. When set: (1) pointer refs (instance `componentId`, `overrides` keys) whose
+   * source is NOT in the target but was copied along are mapped to the copy (cross-document paste of master+instance);
+   * (2) a copied variant master whose `variantOf` combination is already used in the target leaves its set
+   * (variant combinations must be unique); (3) instances whose master is in neither target nor copy are reported in
+   * `missing`. Without `doc`: all sources are assumed to still exist (copy within the same document).
    */
   doc?: Doc;
 };
 
 export type RemapResult<T extends AnyNode> = {
-  /** Salinan dalam (input tidak dimutasi). */
+  /** Deep copy (input not mutated). */
   node: T;
-  /** idLama → idBaru untuk setiap node salinan (pre-order, termasuk isi slot). */
+  /** oldId → newId for every copied node (pre-order, slot content included). */
   map: Map<string, string>;
-  /** ID baru urut pre-order (sama dengan nilai `map`). */
+  /** New IDs in pre-order (same as the values of `map`). */
   fresh: string[];
-  /** ID (baru) master salinan yang `variantOf`-nya dilepas karena kombinasinya sudah dipakai. */
+  /** (New) IDs of copied masters whose `variantOf` was dropped because the combination is taken. */
   released: string[];
-  /** Instance salinan yang master-nya tidak ada di `doc` tujuan maupun di salinan (hanya bila `doc` diisi). */
+  /** Copied instances whose master is in neither the target `doc` nor the copy (only when `doc` is set). */
   missing: { id: string; name: string; componentId: string }[];
 };
 
-/** Kunci set+kombinasi varian (entri diurut agar {a,b} ≡ {b,a}), sama dengan validasi skema. */
+/** Variant set+combination key (entries sorted so {a,b} ≡ {b,a}), same as schema validation. */
 const variantKey = (v: { set: string; props: Record<string, unknown> }) =>
   `${v.set}\n${Object.keys(v.props)
     .sort()
@@ -45,10 +45,10 @@ const variantKey = (v: { set: string; props: Record<string, unknown> }) =>
 const isMaster = (n: AnyNode): n is Exclude<AnyNode, { type: 'board' } | { type: 'instance' }> => n.type !== 'board' && n.type !== 'instance' && n.component !== undefined;
 
 /**
- * Salin `node` beserta seluruh subtree-nya (anak + isi slot) dengan ID baru dari `alloc`, lalu tulis ulang ref
- * internal: `component.props[].binds[].nodeId`/`component.slots[].nodeId` master salinan, `interactions[]
- * .action.boardId` (navigate) yang menunjuk node salinan. `componentId` instance ke master yang masih ada di
- * tujuan TIDAK diubah (instance baru tetap menunjuk master lama, beserta kunci override-nya).
+ * Copies `node` with its whole subtree (children + slot content) with new IDs from `alloc`, then rewrites internal
+ * refs: `component.props[].binds[].nodeId`/`component.slots[].nodeId` of copied masters, `interactions[]
+ * .action.boardId` (navigate) that points at a copied node. The `componentId` of an instance whose master is still in
+ * the target is NOT changed (the new instance still points at the old master, with its override keys).
  */
 export function remapIdsDeep<T extends AnyNode>(node: T, alloc: IdSource, opts: RemapOptions = {}): RemapResult<T> {
   const copy = host.structuredClone(node);
@@ -62,10 +62,10 @@ export function remapIdsDeep<T extends AnyNode>(node: T, alloc: IdSource, opts: 
     fresh.push(nid);
   }
   const present = opts.doc ? new Set(collectIds(opts.doc)) : undefined;
-  /** Ref penunjuk: dipetakan hanya bila targetnya ikut tersalin DAN sumbernya tidak ada di tujuan. */
+  /** Pointer refs: mapped only when the target was copied along AND the source is not in the target document. */
   const pointer = (id: string) => (present && !present.has(id) ? (map.get(id) ?? id) : id);
   for (const n of nodes) {
-    // Bind/slot master selalu menunjuk ke dalam master itu sendiri → selalu ke salinan.
+    // Master binds/slots always point inside that master → always to the copy.
     remapComponentIds(n, map);
     if (n.interactions?.some((i) => i.action.kind === 'navigate' && map.has(i.action.boardId))) {
       n.interactions = n.interactions.map((i) => (i.action.kind === 'navigate' && map.has(i.action.boardId) ? { ...i, action: { ...i.action, boardId: map.get(i.action.boardId)! } } : i));

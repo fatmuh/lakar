@@ -1,10 +1,10 @@
-// Allocator ID per dokumen (AD-3). Tanpa IO.
+// Per-document ID allocator (AD-3). No IO.
 import type { AnyNode, LakarDocument as Doc } from '@lakar/schema';
 import { host } from './host.js';
 
 const ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
 
-/** Sumber acak 0..1 (inject untuk tes). Default: Web Crypto global, tanpa impor IO. */
+/** Random source 0..1 (injected in tests). Default: global Web Crypto, without IO imports. */
 export type RandomSource = () => number;
 const cryptoRandom: RandomSource = () => {
   const buf = new Uint32Array(1);
@@ -12,7 +12,7 @@ const cryptoRandom: RandomSource = () => {
   return buf[0]! / 0x1_0000_0000;
 };
 
-/** Allocator ID 8 karakter `[A-Za-z0-9]`, unik per dokumen. */
+/** Allocator of 8 character `[A-Za-z0-9]` IDs, unique per document. */
 export class IdAllocator {
   readonly #used = new Set<string>();
   readonly #random: RandomSource;
@@ -29,9 +29,9 @@ export class IdAllocator {
         return id;
       }
     }
-    throw new Error('IdAllocator: gagal mendapat ID unik setelah 1000 percobaan');
+    throw new Error('IdAllocator: no unique ID after 1000 attempts');
   }
-  /** Tandai `id` terpakai (ID yang disisip ulang `insert`); `next()` tidak akan mengembalikannya. */
+  /** Marks `id` as used (an ID re-inserted by `insert`); `next()` will not return it. */
   reserve(id: string): void {
     this.#used.add(id);
   }
@@ -45,14 +45,14 @@ export function collectIds(doc: Doc): string[] {
   const walk = (n: AnyNode) => {
     ids.push(n.id);
     if ('children' in n) n.children.forEach(walk);
-    // Isi slot instance (AD-12) adalah node tersimpan dengan ID sendiri.
+    // Instance slot content (AD-12) is stored nodes with their own IDs.
     if (n.type === 'instance') for (const list of Object.values(n.slots ?? {})) list.forEach(walk);
   };
   for (const p of doc.pages) {
     ids.push(p.id);
     p.children.forEach(walk);
   }
-  // ID thread komentar (v10) ikut namespace yang sama — jangan sampai dialokasikan ke node/thread baru.
+  // Comment thread IDs (v10) share the namespace, so they are never allocated to a new node/thread.
   for (const t of doc.comments ?? []) ids.push(t.id);
   for (const p of doc.codePrototypes ?? []) ids.push(p.id);
   return ids;
