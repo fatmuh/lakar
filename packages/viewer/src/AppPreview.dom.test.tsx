@@ -3,7 +3,7 @@ import { act, fireEvent, screen, waitFor } from '@testing-library/react';
 import type { ComponentProps } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CodePrototype } from '@lakar/schema';
-import { allowApp, AppPreviewDialog, normalizeAppUrl, RETRY_MS } from './AppPreview';
+import { allowApp, AppPreviewDialog, bridgeTag, ConnectAppDialog, normalizeAppUrl, RETRY_MS } from './AppPreview';
 import { api, ApiError, type AppCheck } from './api';
 import { Canvas } from './Canvas';
 import { fixPromptText } from './comments';
@@ -154,6 +154,114 @@ describe('bingkai', () => {
   });
 });
 
+describe('skrip sambungan (spec-app-bridge)', () => {
+  const say = (data: object) => act(() => void window.dispatchEvent(new MessageEvent('message', { data, source: frame()!.contentWindow })));
+  const open = async (over: Partial<Props> = {}) => {
+    allowApp(URL_);
+    const r = canvas(over);
+    await waitFor(() => expect(frame()).not.toBeNull());
+    return { ...r, post: vi.spyOn(frame()!.contentWindow!, 'postMessage') };
+  };
+  const thread = (prototype: object) => ({ id: 'Thread01', pageId: 'Page0001', prototype, x: 500, y: 60, status: 'open', messages: [{ author: { kind: 'user', name: 'You' }, text: 'rounder', at: '2027-01-01T00:00:00.000Z' }] }) as unknown as NonNullable<Props['comments']>['threads'][number];
+  const comments = (over: Partial<NonNullable<Props['comments']>>): NonNullable<Props['comments']> => ({ threads: [], showResolved: false, onOpen: vi.fn(), onReply: vi.fn(), onResolve: vi.fn(), onDelete: vi.fn(), onRequestFix: vi.fn(), onCancelFix: vi.fn(), onCopyPrompt: vi.fn(), onDraftSubmit: vi.fn(), onDraftCancel: vi.fn(), ...over });
+
+  it('tanpa skrip: ajakan saat terpilih, bisa ditutup untuk seterusnya; menunya tetap ada; tersambung → toast', async () => {
+    const onConnectApp = vi.fn();
+    const onToast = vi.fn();
+    const { user } = await open({ onConnectApp, onToast });
+    fireEvent.pointerDown(root().querySelector('.code-proto-name')!, { button: 0, pointerId: 1 });
+    expect(screen.queryByRole('button', { name: 'Connect app' })).toBeNull();
+    say({ lakar: 'unlinked' });
+    await user.click(screen.getByRole('button', { name: 'Connect app' }));
+    expect(onConnectApp).toHaveBeenCalledWith(APP);
+    await user.click(screen.getByRole('button', { name: 'Dismiss' }));
+    expect(screen.queryByRole('button', { name: 'Connect app' })).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'More' }));
+    await user.click(screen.getByRole('menuitem', { name: /Connect app/ }));
+    expect(onConnectApp).toHaveBeenCalledTimes(2);
+    await user.click(screen.getByRole('button', { name: 'Reload' }));
+    await waitFor(() => expect(frame()).not.toBeNull());
+    say({ lakar: 'ready' });
+    expect(onToast).toHaveBeenCalledWith({ message: 'App connected', kind: 'info' });
+    await user.click(screen.getByRole('button', { name: 'More' }));
+    expect(screen.queryByRole('menuitem', { name: /Connect app/ })).toBeNull();
+  });
+
+  it('error tampil dengan halamannya; muatan baru membersihkan', async () => {
+    const onPrototypeError = vi.fn();
+    const { user } = await open({ onPrototypeError, onCommentAt: vi.fn(), comments: comments({}) });
+    say({ lakar: 'ready' });
+    say({ lakar: 'error', message: 'TypeError: x (/src/App.tsx:3)', path: '/settings' });
+    await user.click(screen.getByRole('button', { name: 'Ask agent to fix' }));
+    expect(onPrototypeError).toHaveBeenCalledWith(APP, 'TypeError: x (/src/App.tsx:3)', '/settings');
+    say({ lakar: 'error', message: 'Error: other' });
+    expect(screen.getByText('Error: other')).toBeInTheDocument();
+    say({ lakar: 'ready' });
+    expect(screen.queryByText('Error: other')).toBeNull();
+  });
+
+  it('pin hanya di halamannya; dibuka dari panel → aplikasi pindah halaman lalu ke elemennya', async () => {
+    const t = thread({ id: APP.id, selector: '#save', at: [0.5, 0.5], path: '/settings' });
+    const { post } = await open({ comments: comments({ threads: [t], openId: t.id }) });
+    const pins = () => document.querySelectorAll('.comment-pin').length;
+    say({ lakar: 'ready' });
+    expect(post).toHaveBeenCalledWith({ lakar: 'watch', selectors: ['#save'] }, '*');
+    say({ lakar: 'rects', selectors: ['#save'], rects: [null], path: '/' });
+    expect(pins()).toBe(0);
+    expect(post).toHaveBeenCalledWith({ lakar: 'reveal', selector: '#save', path: '/settings' }, '*');
+    post.mockClear();
+    say({ lakar: 'ready' });
+    expect(post).toHaveBeenCalledWith({ lakar: 'reveal', selector: '#save' }, '*');
+    say({ lakar: 'rects', selectors: ['#save'], rects: [[10, 10, 80, 30]], path: '/settings' });
+    expect(pins()).toBe(1);
+    post.mockClear();
+    say({ lakar: 'ready' });
+    expect(post.mock.calls.filter(([m]) => (m as { lakar: string }).lakar === 'reveal')).toEqual([]);
+  });
+
+  it('halaman tak dikenal: pin di titik asal; pindah ke halaman tanpa skrip → pin dan error hilang, tanpa toast saat kembali', async () => {
+    const onToast = vi.fn();
+    const t = thread({ id: APP.id, selector: '#save', path: '/' });
+    await open({ onToast, comments: comments({ threads: [t] }) });
+    const pins = () => document.querySelectorAll('.comment-pin').length;
+    expect(pins()).toBe(1);
+    say({ lakar: 'ready' });
+    say({ lakar: 'rects', selectors: ['#save'], rects: [[10, 10, 80, 30]], path: '/' });
+    say({ lakar: 'error', message: 'Error: old', path: '/' });
+    expect(pins()).toBe(1);
+    say({ lakar: 'unlinked' });
+    expect(pins()).toBe(0);
+    expect(screen.queryByText('Error: old')).toBeNull();
+    say({ lakar: 'ready' });
+    expect(onToast).not.toHaveBeenCalled();
+  });
+
+  it('error yang muncul lagi: tampil sesudah Ask agent to fix, tidak sesudah ditutup; halaman berbeda disebut per error', async () => {
+    const onPrototypeError = vi.fn();
+    const { user } = await open({ onPrototypeError, onCommentAt: vi.fn(), comments: comments({}) });
+    say({ lakar: 'ready' });
+    say({ lakar: 'error', message: 'Error: a', path: '/a' });
+    say({ lakar: 'error', message: 'Error: b', path: '/b' });
+    await user.click(screen.getByRole('button', { name: 'Ask agent to fix' }));
+    expect(onPrototypeError).toHaveBeenCalledWith(APP, 'Error: a on /a\nError: b on /b', undefined);
+    say({ lakar: 'error', message: 'Error: a', path: '/a' });
+    expect(screen.getByText('Error: a')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Dismiss error' }));
+    say({ lakar: 'error', message: 'Error: a', path: '/a' });
+    expect(screen.queryByText('Error: a')).toBeNull();
+  });
+
+  it('dialog: baris skrip dan prompt untuk agen', async () => {
+    const { user } = renderUi(<ConnectAppDialog url={URL_} onClose={vi.fn()} />);
+    const write = vi.spyOn(navigator.clipboard, 'writeText');
+    expect(screen.getByLabelText(/First script/)).toHaveValue(bridgeTag());
+    await user.click(screen.getByRole('button', { name: 'Copy prompt for agent' }));
+    expect(write.mock.calls[0]![0]).toContain(bridgeTag());
+    expect(write.mock.calls[0]![0]).toContain('development only');
+    expect(await screen.findByText(/Prompt copied/)).toBeInTheDocument();
+  });
+});
+
 describe('AppPreviewDialog', () => {
   it('mengirim alamat yang dirapikan dan ukuran; alamat salah atau Lakar sendiri menonaktifkan tombol', async () => {
     const onSubmit = vi.fn();
@@ -178,7 +286,8 @@ describe('AppPreviewDialog', () => {
 
 it('prompt fix untuk aplikasi menunjuk ke project, bukan write_prototype', () => {
   const t = { id: 'Thread01', pageId: 'Page0001', prototype: { id: 'Proto001' }, x: 1, y: 2, status: 'open', messages: [{ author: { kind: 'user', name: 'You' }, text: 'rounder', at: '' }] } as Parameters<typeof fixPromptText>[1];
-  const text = fixPromptText(SLUG, t, undefined, URL_);
+  const text = fixPromptText(SLUG, { ...t, prototype: { id: 'Proto001', path: '/settings' } }, undefined, URL_);
+  expect(text).toContain('Page: /settings');
   expect(text).toContain(`App: ${URL_}`);
   expect(text).not.toContain('write_prototype');
 });

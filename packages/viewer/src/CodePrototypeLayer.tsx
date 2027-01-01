@@ -4,11 +4,12 @@
 // halaman (`stop`) atau klik di luar = beku lagi. Seleksi lewat judul: geser, ubah ukuran, ganti nama, duplikat, hapus.
 // Error halaman tampil di bawahnya dengan aksi untuk agen; posisi elemen yang dikomentari dilaporkan ke Canvas
 // (spec-prototype-polish). Prototype ber-`url` menampilkan aplikasi yang sedang berjalan (`AppPreview.tsx`): tidak bisa
-// dibekukan dan Esc di dalamnya milik aplikasi, jadi klik di luar yang menghentikan.
+// dibekukan dan Esc di dalamnya milik aplikasi, jadi klik di luar yang menghentikan. Aplikasi yang memasang skrip
+// sambungan (spec-app-bridge) mengirim pesan yang sama: elemen, error, dan halamannya.
 import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type RefObject } from 'react';
 import { CODE_PROTOTYPE_NAME_MAX, CODE_PROTOTYPE_SANDBOX, buildPrototypeDocument, parsePrototypeMessage, prototypeAssets, type CodePrototype, type CommentPrototype, type DocOp } from '@lakar/schema';
 import type { ToastState } from './AddLayer';
-import { AppScreen, appHost, openInBrowser, useAppState } from './AppPreview';
+import { AppScreen, appHost, dismissConnectHint, openInBrowser, useAppState, useConnectHint } from './AppPreview';
 import { copyText } from './copy';
 import { mod } from './EditMenu';
 import { Menu, type Item } from './FileMenu';
@@ -55,11 +56,16 @@ export const updatePrototypePrompt = (slug: string, p: { id: string; name: strin
   ].join('\n');
 
 /** Prompt untuk agen: perbaiki error yang tampil di prototype. */
-export const fixPrototypePrompt = (slug: string, p: { id: string; name: string }, errors: readonly string[]): string =>
+export const fixPrototypePrompt = (slug: string, p: { id: string; name: string; url?: string | undefined }, errors: readonly string[], page?: string): string =>
   [
-    `Fix the live prototype "${p.name}" (${p.id}) in the Lakar document "${slug}".`,
-    'Open the document with open_doc, read it with read_prototype, fix it with write_prototype (id and edits), then check that console is empty with screenshot_prototype.',
+    ...(p.url !== undefined
+      ? [`Fix the running app at ${p.url}.`, 'Find the code in its project, fix it there, and check it at that address.']
+      : [
+          `Fix the live prototype "${p.name}" (${p.id}) in the Lakar document "${slug}".`,
+          'Open the document with open_doc, read it with read_prototype, fix it with write_prototype (id and edits), then check that console is empty with screenshot_prototype.',
+        ]),
     '',
+    ...(page !== undefined ? [`Page: ${page}`] : []),
     'Errors:',
     ...errors.map((e) => `- ${e}`),
   ].join('\n');
@@ -112,17 +118,19 @@ function useSrcDoc(html: string, enabled: boolean): { doc: string; n: number } |
 
 type Box = { x: number; y: number; width: number; height: number };
 type Rect = [number, number, number, number];
-/** Kotak tampil prototype (koordinat halaman) dan kotak elemen yang dipin di dalamnya (px halaman prototype). */
-export type PrototypeAnchors = { box: Box; rects: Readonly<Record<string, Rect | null>> };
-export type PickedElement = { selector: string; label?: string; at?: [number, number] };
-export type PrototypeHandle = { pick: (x: number, y: number) => Promise<PickedElement | undefined>; reveal: (selector: string) => void };
+/** Kotak tampil prototype (koordinat halaman), kotak elemen yang dipin di dalamnya (px halaman prototype), dan halaman aplikasinya. `away` = aplikasi pindah ke halaman tanpa skrip sambungan. */
+export type PrototypeAnchors = { box: Box; rects: Readonly<Record<string, Rect | null>>; path?: string | undefined; away?: boolean | undefined };
+/** Tanpa `selector` = latar halaman; `path` hanya dari aplikasi berjalan. */
+export type PickedElement = { selector?: string; label?: string; at?: [number, number]; path?: string };
+export type PrototypeHandle = { pick: (x: number, y: number) => Promise<PickedElement | undefined>; reveal: (to: Pick<CommentPrototype, 'selector' | 'path'>) => void };
 
 /**
  * Titik pin di prototype (koordinat halaman). Elemen yang hilang atau belum diukur → sudut kiri-atas; elemen yang
- * ter-scroll keluar layar prototype → `hidden` dengan titik terdekat di tepinya.
+ * ter-scroll keluar layar prototype → `hidden` dengan titik terdekat di tepinya. Aplikasi sedang di halaman lain → `hidden`.
  */
-export function prototypePin(anchor: CommentPrototype, box: Box, rects: PrototypeAnchors['rects'] = {}): { x: number; y: number; hidden: boolean } {
+export function prototypePin(anchor: CommentPrototype, box: Box, rects: PrototypeAnchors['rects'] = {}, path?: string): { x: number; y: number; hidden: boolean } {
   const [ax, ay] = anchor.at ?? [0, 0];
+  if (anchor.path !== undefined && path !== undefined && anchor.path !== path) return { x: box.x, y: box.y, hidden: true };
   if (anchor.selector === undefined) return { x: box.x + ax * box.width, y: box.y + ay * box.height, hidden: false };
   const r = rects[anchor.selector];
   if (!r) return { x: box.x, y: box.y, hidden: false };
@@ -172,9 +180,11 @@ export type PrototypeLayerProps = {
   onAnchors?: ((id: string, a: PrototypeAnchors | undefined) => void) | undefined;
   handles?: RefObject<Map<string, PrototypeHandle>> | undefined;
   /** Minta agen memperbaiki error lewat komentar; `undefined` = komentar tidak tersedia (salin prompt saja). */
-  onAskFix?: ((p: CodePrototype, message: string) => void) | undefined;
+  onAskFix?: ((p: CodePrototype, message: string, path?: string) => void) | undefined;
   /** Ganti alamat prototype ber-`url`. */
   onEditApp?: ((p: CodePrototype) => void) | undefined;
+  /** Buka petunjuk memasang skrip sambungan di aplikasi. */
+  onConnectApp?: ((p: CodePrototype) => void) | undefined;
   /** `false` = lakard tidak berjalan di komputer pengguna (workspace cloud). */
   appsSupported?: boolean | undefined;
 };
@@ -214,8 +224,9 @@ export function PrototypeLayer(props: PrototypeLayerProps) {
 
 const NO_SELECTORS: readonly string[] = [];
 const NO_RECTS: PrototypeAnchors['rects'] = {};
+type PageError = { message: string; path?: string | undefined };
 
-function PrototypeFrame({ p, fresh, slug, cam, view, playing: playingId, onPlay, interactive, editable, selectedId, onSelect, onCommit, onToast, watch, onAnchors, handles, onAskFix, onEditApp, appsSupported, onDuplicate }: PrototypeLayerProps & { p: CodePrototype; fresh: boolean; onDuplicate: () => void }) {
+function PrototypeFrame({ p, fresh, slug, cam, view, playing: playingId, onPlay, interactive, editable, selectedId, onSelect, onCommit, onToast, watch, onAnchors, handles, onAskFix, onEditApp, onConnectApp, appsSupported, onDuplicate }: PrototypeLayerProps & { p: CodePrototype; fresh: boolean; onDuplicate: () => void }) {
   const playing = playingId === p.id;
   const selected = selectedId === p.id;
   const canEdit = editable && onCommit !== undefined;
@@ -308,30 +319,82 @@ function PrototypeFrame({ p, fresh, slug, cam, view, playing: playingId, onPlay,
     };
   }, [playing, onPlay, p.id]);
 
-  /** Error halaman sejak dimuat, unik; `dismissed` = jumlah yang sudah ditutup atau diserahkan ke agen. */
-  const [errors, setErrors] = useState<readonly string[]>([]);
-  const [dismissed, setDismissed] = useState(0);
+  /** Error halaman yang tampil, unik; yang ditutup (`muted`) tidak muncul lagi sampai halaman dimuat ulang. */
+  const [errors, setErrors] = useState<readonly PageError[]>([]);
+  const muted = useRef(new Set<string>());
+  const clearErrors = (mute: boolean) => {
+    if (mute) for (const e of errors) muted.current.add(e.message);
+    setErrors([]);
+  };
   const [rects, setRects] = useState(NO_RECTS);
+  /** Halaman aplikasi kini. */
+  const [path, setPath] = useState<string | undefined>(undefined);
+  /** Skrip sambungan di aplikasi: `undefined` = belum diketahui. */
+  const [linked, setLinked] = useState<boolean | undefined>(undefined);
+  const [away, setAway] = useState(false);
+  /** Pernah tampil tanpa skrip: sambungan berikutnya diberi tahu, juga sesudah Reload. */
+  const wasUnlinked = useRef(false);
+  /** Elemen yang dituju sesudah aplikasi pindah halaman. */
+  const revealNext = useRef<{ selector: string; path: string } | undefined>(undefined);
+  const linkedRef = useRef(linked);
+  linkedRef.current = linked;
+  const awayRef = useRef(away);
+  awayRef.current = away;
+  const toast = useRef(onToast);
+  toast.current = onToast;
   const picks = useRef(new Map<number, (el: PickedElement | undefined) => void>());
   const pickSeq = useRef(0);
   useLayoutEffect(() => {
     setErrors([]);
-    setDismissed(0);
+    muted.current.clear();
     setRects(NO_RECTS);
-  }, [page?.n, nonce]);
+    setPath(undefined);
+    setLinked(undefined);
+    setAway(false);
+    revealNext.current = undefined;
+  }, [page?.n, nonce, p.url]);
+  const isApp = p.url !== undefined;
   useEffect(() => {
     const onMessage = (e: MessageEvent) => {
       if (!e.source || e.source !== frame.current?.contentWindow) return;
       const m = parsePrototypeMessage(e.data);
       if (m?.lakar === 'stop') {
         if (playingRef.current) onPlay(undefined);
-      } else if (m?.lakar === 'error') setErrors((l) => (l.length >= ERRORS_MAX || l.includes(m.message) ? l : [...l, m.message]));
-      else if (m?.lakar === 'rects') setRects(m.rects);
-      else if (m?.lakar === 'picked') picks.current.get(m.n)?.(m.selector === undefined ? undefined : { selector: m.selector, ...(m.label ? { label: m.label } : {}), ...(m.at ? { at: m.at } : {}) });
+      } else if (m?.lakar === 'error') {
+        const { message, path: at } = m;
+        if (!muted.current.has(message)) setErrors((l) => (l.length >= ERRORS_MAX || l.some((e) => e.message === message) ? l : [...l, { message, path: at }]));
+      } else if (m?.lakar === 'rects') {
+        setRects(m.rects);
+        setPath(m.path);
+        // Router hash: sampai di tujuan tanpa muatan baru, jadi tidak ada yang perlu diulang.
+        if (m.path !== undefined && m.path === revealNext.current?.path) revealNext.current = undefined;
+      } else if (m?.lakar === 'picked') {
+        const { lakar: _, n, ...el } = m;
+        picks.current.get(n)?.(el);
+      } else if (isApp && m?.lakar === 'unlinked') {
+        if (linkedRef.current || awayRef.current) setAway(true);
+        else wasUnlinked.current = true;
+        setLinked(false);
+        setErrors([]);
+        setRects(NO_RECTS);
+        setPath(undefined);
+      } else if (isApp && m?.lakar === 'ready') {
+        // Halaman baru di aplikasi: error lama tidak berlaku lagi, dan pantauan dikirim ulang lewat `ready`.
+        setErrors([]);
+        muted.current.clear();
+        setLinked(true);
+        setAway(false);
+        setReady((n) => n + 1);
+        if (wasUnlinked.current) toast.current?.({ message: 'App connected', kind: 'info' });
+        wasUnlinked.current = false;
+        const next = revealNext.current;
+        revealNext.current = undefined;
+        if (next) send({ lakar: 'reveal', selector: next.selector });
+      }
     };
     window.addEventListener('message', onMessage);
     return () => window.removeEventListener('message', onMessage);
-  }, [onPlay]);
+  }, [onPlay, isApp]);
   const selectors = watch?.[p.id] ?? NO_SELECTORS;
   const watchKey = selectors.join('\n');
   useEffect(() => {
@@ -339,6 +402,8 @@ function PrototypeFrame({ p, fresh, slug, cam, view, playing: playingId, onPlay,
     // Isi selektor diwakili `watchKey`: array baru dengan isi sama tidak dikirim ulang.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ready, watchKey]);
+  const pathRef = useRef(path);
+  pathRef.current = path;
   const handleMap = handles?.current;
   useEffect(() => {
     if (!handleMap || !ready) return;
@@ -355,13 +420,16 @@ function PrototypeFrame({ p, fresh, slug, cam, view, playing: playingId, onPlay,
           picks.current.set(n, done);
           send({ lakar: 'pick', n, x, y });
         }),
-      reveal: (selector) => send({ lakar: 'reveal', selector }),
+      reveal: ({ selector, path: to }) => {
+        revealNext.current = selector !== undefined && to !== undefined && to !== pathRef.current ? { selector, path: to } : undefined;
+        send({ lakar: 'reveal', selector, path: to });
+      },
     });
     return () => void handleMap.delete(p.id);
   }, [handleMap, ready, p.id]);
   useEffect(() => {
-    onAnchors?.(p.id, { box: { x: box.x, y: box.y, width, height: box.height }, rects });
-  }, [onAnchors, p.id, box.x, box.y, width, box.height, rects]);
+    onAnchors?.(p.id, { box: { x: box.x, y: box.y, width, height: box.height }, rects, path, away });
+  }, [onAnchors, p.id, box.x, box.y, width, box.height, rects, path, away]);
   useEffect(() => () => onAnchors?.(p.id, undefined), [onAnchors, p.id]);
 
   const commit = (patch: Partial<Box> & { name?: string }, description: string) => {
@@ -458,6 +526,7 @@ function PrototypeFrame({ p, fresh, slug, cam, view, playing: playingId, onPlay,
       () => onToast?.({ message: 'Couldn’t copy to the clipboard.', kind: 'error' }),
     );
   const url = p.url;
+  const canConnect = url !== undefined && canEdit && onConnectApp !== undefined && live && linked !== true;
   const items = (): Item[] => {
     const run = (fn: () => void) => () => {
       setMenu(undefined);
@@ -468,6 +537,7 @@ function PrototypeFrame({ p, fresh, slug, cam, view, playing: playingId, onPlay,
         ? [
             { label: 'Open in browser', icon: 'externalLink' as const, run: run(() => openInBrowser(url)) },
             { label: 'Copy address', icon: 'copy' as const, run: run(() => copy(url, 'Address copied')) },
+            ...(canConnect ? [{ label: 'Connect app…', icon: 'plug' as const, run: run(() => onConnectApp?.(p)) }] : []),
             ...(canEdit && onEditApp ? [{ label: 'Change address…', icon: 'link' as const, run: run(() => onEditApp(p)) }] : []),
           ]
         : [
@@ -485,7 +555,11 @@ function PrototypeFrame({ p, fresh, slug, cam, view, playing: playingId, onPlay,
   };
   // Lebar ponsel di zoom jauh: bar tetap lengkap, kalau tidak tombol kembali ke lebar penuh hilang.
   const full = w >= BAR_FULL || (phone && wide);
-  const shown = errors.slice(dismissed);
+  const pages = new Set(errors.map((e) => e.path));
+  /** Semua error untuk disalin; halamannya ikut ditulis bila tidak sama. */
+  const errorLines = errors.map((e) => (pages.size > 1 && e.path !== undefined ? `${e.message} on ${e.path}` : e.message));
+  const errorPage = pages.size === 1 ? errors[0]!.path : undefined;
+  const hint = useConnectHint() && canConnect && linked === false && selected && !playing && errors.length === 0;
   return (
     <div className={`code-proto${playing ? ' playing' : ''}${selected ? ' selected' : ''}`} data-code-prototype={p.id} style={{ left, top, width: w, height: h }}>
       <div className="code-proto-bar" style={{ width: Math.max(w, phone && wide ? BAR_FULL : BAR_MIN) }}>
@@ -600,32 +674,45 @@ function PrototypeFrame({ p, fresh, slug, cam, view, playing: playingId, onPlay,
         )}
       </div>
       {reveal && <div key={`line:${page.n}`} className="code-proto-line" aria-hidden="true" />}
-      {shown.length > 0 && w >= BAR_MIN && (
-        <div className="code-proto-error canvas-overlay-ui" role="status" style={{ maxWidth: Math.max(w, ERROR_MIN) }} title={shown.join('\n')}>
+      {errors.length > 0 && w >= BAR_MIN && (
+        <div className="code-proto-error canvas-overlay-ui" role="status" style={{ maxWidth: Math.max(w, ERROR_MIN) }} title={errorLines.join('\n')}>
           <Icon name="alert" size={13} />
-          <span className="msg">{shown[0]}</span>
-          {shown.length > 1 && <span className="more">+{shown.length - 1}</span>}
+          <span className="msg">{errors[0]!.message}</span>
+          {errors.length > 1 && <span className="more">+{errors.length - 1}</span>}
           {canEdit &&
             (onAskFix ? (
               <button
                 type="button"
                 onClick={() => {
-                  setDismissed(errors.length);
+                  // Aplikasi tidak dimuat ulang saat diperbaiki: error yang muncul lagi harus terlihat.
+                  clearErrors(!isApp);
                   if (playing) onPlay(undefined);
-                  onAskFix(p, shown.join('\n'));
+                  onAskFix(p, errorLines.join('\n'), errorPage);
                 }}
               >
                 Ask agent to fix
               </button>
             ) : (
-              <button type="button" onClick={() => copy(fixPrototypePrompt(slug, p, shown), 'Fix prompt copied. Paste it to your agent.')}>
+              <button type="button" onClick={() => copy(fixPrototypePrompt(slug, p, errorLines, errorPage), 'Fix prompt copied. Paste it to your agent.')}>
                 Copy fix prompt
               </button>
             ))}
-          <button type="button" className="icon" aria-label="Copy error" title="Copy error" onClick={() => copy(shown.join('\n'), 'Error copied')}>
+          <button type="button" className="icon" aria-label="Copy error" title="Copy error" onClick={() => copy(errorLines.join('\n'), 'Error copied')}>
             <Icon name="copy" size={12} />
           </button>
-          <button type="button" className="icon" aria-label="Dismiss error" title="Dismiss" onClick={() => setDismissed(errors.length)}>
+          <button type="button" className="icon" aria-label="Dismiss error" title="Dismiss" onClick={() => clearErrors(true)}>
+            <Icon name="x" size={12} />
+          </button>
+        </div>
+      )}
+      {hint && w >= BAR_MIN && (
+        <div className="code-proto-error connect canvas-overlay-ui" style={{ maxWidth: Math.max(w, ERROR_MIN) }}>
+          <Icon name="plug" size={13} />
+          <span className="msg">Pin comments to elements and see errors</span>
+          <button type="button" onClick={() => onConnectApp?.(p)}>
+            Connect app
+          </button>
+          <button type="button" className="icon" aria-label="Dismiss" title="Dismiss" onClick={dismissConnectHint}>
             <Icon name="x" size={12} />
           </button>
         </div>

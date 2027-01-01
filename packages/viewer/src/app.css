@@ -1821,6 +1821,7 @@ code {
   white-space: nowrap;
 }
 .modal form,
+.modal .modal-stack,
 .modal.confirm {
   display: flex;
   flex-direction: column;
@@ -2525,6 +2526,19 @@ button.panel-tab:hover {
 .code-proto-error > svg {
   flex: none;
   color: var(--danger);
+}
+.code-proto-error.connect > svg {
+  color: var(--accent);
+}
+.app-bridge-line {
+  display: flex;
+  gap: 8px;
+}
+.app-bridge-line .input {
+  flex: 1;
+  min-width: 0;
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 12px;
 }
 .code-proto-error .msg {
   overflow: hidden;

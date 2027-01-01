@@ -223,7 +223,7 @@ describe('prototype kode di canvas', () => {
     say({ lakar: 'error', message: 'c failed' });
     fireEvent.click(screen.getByRole('button', { name: 'Play Hero prototype' }));
     fireEvent.click(screen.getByRole('button', { name: 'Ask agent to fix' }));
-    expect(onPrototypeError).toHaveBeenCalledWith(PROTO, 'c failed');
+    expect(onPrototypeError).toHaveBeenCalledWith(PROTO, 'c failed', undefined);
     expect(playing()).toBe(false);
     expect(screen.queryByRole('status')).toBeNull();
     // Error baru sesudahnya tampil lagi, tanpa yang lama.

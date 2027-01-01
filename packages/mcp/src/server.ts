@@ -593,7 +593,7 @@ export const LIST_TOKENS_DESCRIPTION =
 /** Deskripsi tool `list_comments` (story 9.3). */
 export const LIST_COMMENTS_DESCRIPTION =
   'Daftar thread komentar di dokumen aktif sesi: {total, open, threads:[{id, pageId, nodeId?, prototype?, x, y, status, resolvedAt?, fixRequest?, messages:[{author:{kind,name}, text, at}]}]}. ' +
-  'Filter opsional: status open/resolved/all, pageId, kind (penulis pembuka thread: user/agent). Pin nodeId = di layer; prototype {id, selector?, label?} = di elemen prototype kode (selector CSS di html-nya, ubah lewat write_prototype); tanpa keduanya = titik bebas di x,y (koordinat halaman). ' +
+  'Filter opsional: status open/resolved/all, pageId, kind (penulis pembuka thread: user/agent). Pin nodeId = di layer; prototype {id, selector?, label?, path?} = di elemen prototype kode (selector CSS di html-nya, ubah lewat write_prototype; path = halaman aplikasi berjalan); tanpa keduanya = titik bebas di x,y (koordinat halaman). ' +
   'fixRequest = mailbox fix (spec-comment-to-fix): {status open/done/failed/cancelled, agent?, at} — pengguna memintanya dari aplikasi (Ask agent to fix); ' +
   'thread ber-fixRequest open adalah antrean kerja untuk agen: kerjakan, kabari lewat reply_to_comment, lalu tutup dengan fix_comment.';
 

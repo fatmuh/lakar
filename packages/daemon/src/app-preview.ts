@@ -2,13 +2,16 @@
 // - `GET /viewer/app-frame` memuat alamat di iframe bersarang. Viewer hanya boleh membingkai halaman ini
 //   (`frame-src` di packages/viewer/index.html), jadi prototype HTML tetap tidak bisa menavigasi iframe-nya ke situs lain.
 //   Alamat diterima lewat postMessage dari viewer se-origin, bukan lewat URL. `allowAppFrame` memasang izinnya di
-//   `index.html` untuk port yang sedang dipakai saja.
+//   `index.html` untuk port yang sedang dipakai saja. Halaman yang sama meneruskan pesan skrip sambungan
+//   (spec-app-bridge), hanya dari dan ke origin alamat itu, dan melapor `unlinked` bila halaman yang termuat tidak
+//   menjawab `ping`.
+// - `GET /viewer/app-bridge.js` = skrip sambungan yang dipasang pengguna di aplikasinya (`buildAppBridge`).
 // - `POST /viewer/app-check` menjawab apakah alamat hidup dan boleh dibingkai: browser tidak memberi tahu halaman
 //   induk saat koneksi ditolak atau `X-Frame-Options` memblokir. Khusus desktop (`cloud.ts`): di workspace cloud
 //   server tidak mengambil alamat dari pengguna.
 import { createHash } from 'node:crypto';
 import type { FastifyInstance } from 'fastify';
-import { AppUrl, LakarError } from '@lakar/schema';
+import { AppUrl, LakarError, buildAppBridge } from '@lakar/schema';
 import { z } from 'zod';
 
 const LOOPBACK = ['localhost', '127.0.0.1', '[::1]'];
@@ -19,12 +22,17 @@ const DOWN = new Set(['ECONNREFUSED', 'ENOTFOUND', 'EAI_AGAIN', 'EHOSTUNREACH', 
 
 /** `allow-same-origin` memberi aplikasi origin-nya sendiri (login, storage); origin lakard ditolak oleh skrip wadah. */
 const SANDBOX = 'allow-scripts allow-same-origin allow-forms allow-modals allow-popups allow-popups-to-escape-sandbox allow-downloads';
-const SCRIPT = `const f=document.querySelector('iframe');
-addEventListener('message',(e)=>{
-if(parent===window||e.source!==parent||e.origin!==location.origin||typeof e.data?.lakarApp!=='string')return;
-let u;try{u=new URL(e.data.lakarApp)}catch{return}
+const SCRIPT = `const f=document.querySelector('iframe'),up=(d)=>parent.postMessage(d,location.origin);let app,wait;
+addEventListener('message',(e)=>{const d=e.data;
+if(parent===window||!d)return;
+if(e.source===f.contentWindow){if(app&&e.origin===app&&typeof d.lakar==='string'){if(d.lakar==='ready'||d.lakar==='pong')clearTimeout(wait);if(d.lakar!=='pong')up(d)}return}
+if(e.source!==parent||e.origin!==location.origin)return;
+if(typeof d.lakar==='string'){if(app)f.contentWindow.postMessage(d,app);return}
+if(typeof d.lakarApp!=='string')return;
+let u;try{u=new URL(d.lakarApp)}catch{return}
 if(!/^https?:$/.test(u.protocol)||u.host===location.host||(${JSON.stringify(LOOPBACK)}.includes(u.hostname)&&u.port===location.port))return;
-f.src=u.href});
+app=u.origin;f.src=u.href});
+f.addEventListener('load',()=>{if(!app)return;clearTimeout(wait);wait=setTimeout(()=>up({lakar:'unlinked'}),1000);f.contentWindow.postMessage({lakar:'ping'},app)});
 addEventListener('focus',()=>f.focus());`;
 const PAGE = `<!doctype html><html lang="en"><meta charset="utf-8"><title>App</title><style>html,body{margin:0;height:100%;overflow:hidden}iframe{display:block;width:100%;height:100%;border:0;background:#fff}</style><iframe title="App" sandbox="${SANDBOX}" allow="clipboard-write; fullscreen"></iframe><script>${SCRIPT}</script></html>`;
 const CSP = `default-src 'none'; script-src 'sha256-${createHash('sha256').update(SCRIPT).digest('base64')}'; style-src 'unsafe-inline'; frame-src http: https:; base-uri 'none'; form-action 'none'; frame-ancestors 'self'`;
@@ -89,6 +97,10 @@ const CheckBody = z.object({ url: AppUrl }).strict();
 export function registerAppPreviewRoutes(app: FastifyInstance, { port }: { port: () => number }): void {
   app.get('/viewer/app-frame', async (_req, reply) =>
     reply.header('content-security-policy', CSP).header('cache-control', 'no-cache').header('referrer-policy', 'no-referrer').type('text/html; charset=utf-8').send(PAGE),
+  );
+  // Dimuat oleh aplikasi pengguna dari origin lain, termasuk yang memakai COEP atau atribut `crossorigin`.
+  app.get('/viewer/app-bridge.js', async (_req, reply) =>
+    reply.header('access-control-allow-origin', '*').header('cross-origin-resource-policy', 'cross-origin').header('cache-control', 'no-cache').type('text/javascript; charset=utf-8').send(buildAppBridge(port())),
   );
   app.post('/viewer/app-check', async (req) => {
     const body = CheckBody.safeParse(req.body);

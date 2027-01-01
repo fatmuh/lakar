@@ -92,6 +92,13 @@ describe('route', () => {
     expect(r.body).not.toContain('allow-top-navigation');
   });
 
+  it('skrip sambungan: bisa dimuat dari origin lain dan memuat port daemon', async () => {
+    const r = await (await setup()).inject({ url: '/viewer/app-bridge.js', headers: { origin: 'http://localhost:3000' } });
+    expect(r.statusCode).toBe(200);
+    expect(r.headers).toMatchObject({ 'content-type': 'text/javascript; charset=utf-8', 'access-control-allow-origin': '*', 'cross-origin-resource-policy': 'cross-origin' });
+    expect(r.body).toContain('http://127.0.0.1:7466');
+  });
+
   it('app-check: alamat salah, Lakar sendiri, dan origin asing ditolak tanpa mengambil alamat', async () => {
     const app = await setup();
     const target = await serve();
@@ -107,7 +114,7 @@ describe('route', () => {
     const target = await serve();
     const r = await app.inject({ method: 'POST', url: '/viewer/app-check', payload: { url: target.url } });
     expect([r.statusCode, r.json().error.code]).toEqual([501, 'NOT_SUPPORTED']);
-    expect((await app.inject('/viewer/app-frame')).statusCode).toBe(501);
+    for (const url of ['/viewer/app-frame', '/viewer/app-bridge.js']) expect((await app.inject(url)).statusCode, url).toBe(501);
     expect(target.hits()).toBe(0);
   });
 });

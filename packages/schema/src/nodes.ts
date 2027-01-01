@@ -52,7 +52,9 @@ import { NODE_ADDRESS_PATTERN } from './selection.js';
 // v21 dimigrasi identitas (`@lakar/core` MIGRATIONS[21]).
 // v23 (spec-app-preview) menambah `url` pada prototype kode sebagai pengganti `html`: aplikasi yang sedang berjalan;
 // dokumen v22 dimigrasi identitas (`@lakar/core` MIGRATIONS[22]).
-export const SCHEMA_VERSION = 23 as const;
+// v24 (spec-app-bridge) menambah `path` opsional pada pin komentar di prototype: halaman aplikasi berjalan tempat
+// elemennya berada; dokumen v23 dimigrasi identitas (`@lakar/core` MIGRATIONS[23]).
+export const SCHEMA_VERSION = 24 as const;
 
 // ---------------------------------------------------------------------------
 // Primitif
@@ -1029,11 +1031,15 @@ export type CommentFixRequest = z.infer<typeof CommentFixRequest>;
 /** Panjang maksimum selektor CSS dan label elemen pada pin prototype. */
 export const PROTOTYPE_SELECTOR_MAX = 500;
 export const PROTOTYPE_LABEL_MAX = 80;
+export const PROTOTYPE_PATH_MAX = 500;
+/** Path di origin yang sama: `//host` dan `/\\host` akan pindah origin. */
+export const PROTOTYPE_PATH = /^\/(?![/\\])[^\s?]*$/;
 const Fraction = z.number().min(0).max(1);
 
 /**
  * Jangkar komentar di prototype kode (v22): `selector` = elemen di halamannya (tanpa selector = prototype itu sendiri),
  * `label` = nama elemen saat komentar dibuat, `at` = titik pin relatif kotak elemen/prototype (0–1, default kiri-atas).
+ * `path` (v24) = halaman aplikasi berjalan (`/settings`, atau `/#/settings`); tanpa query karena bisa memuat token.
  */
 export const CommentPrototype = z
   .object({
@@ -1041,6 +1047,7 @@ export const CommentPrototype = z
     selector: z.string().min(1).max(PROTOTYPE_SELECTOR_MAX).optional(),
     label: z.string().min(1).max(PROTOTYPE_LABEL_MAX).optional(),
     at: z.tuple([Fraction, Fraction]).optional(),
+    path: z.string().max(PROTOTYPE_PATH_MAX).regex(PROTOTYPE_PATH, 'path harus diawali satu "/" tanpa spasi dan query').optional(),
   })
   .strict();
 export type CommentPrototype = z.infer<typeof CommentPrototype>;
