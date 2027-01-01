@@ -324,7 +324,7 @@ describe('POST /viewer/docs/:slug/paste kind lakar — boards become page siblin
     }
   });
 
-  it('board into a frame inside a board: the drop point is computed from the frame's absolute offset', async () => {
+  it('board into a frame inside a board: the drop point is computed from the frame’s absolute offset', async () => {
     const t = await setup();
     try {
       const f = await boardsDoc(t, 'Board Drop Frame');

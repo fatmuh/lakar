@@ -64,7 +64,7 @@ describe.skipIf(!browserInstalled)('paste HTML: isolated Chromium → layers', (
     d = await startDaemon({ ...baseConfig, port: 0, dataDir: join(tmp, 'data'), browsersPath });
     await d.warmed;
     s = (await call('/sessions', {})).body.data.sessionId as string;
-    await call('/docs/open', { slug: 'html-uji' });
+    await call('/docs/open', { slug: 'html-test' });
     hits = [];
     server = createServer((req, res) => {
       hits.push(req.url ?? '');
@@ -93,7 +93,7 @@ describe.skipIf(!browserInstalled)('paste HTML: isolated Chromium → layers', (
     const boardId = b.body.data.created[0].id as string;
     const r = await call('/viewer/paste', { kind: 'html', content: html, parentId: boardId });
     expect(r.status, JSON.stringify(r.body.error)).toBe(200);
-    const doc = JSON.parse(await readFile(join(tmp, 'data', 'docs', 'html-uji.lakar.json'), 'utf8')) as { pages: { children: Node[] }[] };
+    const doc = JSON.parse(await readFile(join(tmp, 'data', 'docs', 'html-test.lakar.json'), 'utf8')) as { pages: { children: Node[] }[] };
     const board = doc.pages[0]!.children.find((x) => x.id === boardId)!;
     const root = board.children!.find((x) => x.id === r.body.data.nodeId)!;
     boardIds.set(root.id, boardId);
@@ -126,10 +126,10 @@ describe.skipIf(!browserInstalled)('paste HTML: isolated Chromium → layers', (
     expect(data.report).toMatchObject({ kind: 'html', images: 1, dropped: [] });
     expect(await pixelRatio(html, root.id)).toBeLessThan(PIXEL_MAX_RATIO);
     // The viewer door (/viewer/docs/:slug/paste) uses the same importer: identical layers (except id/position).
-    const v = await postJson(d.url, '/viewer/docs/html-uji/paste', { kind: 'html', content: html, parentId: boardOf(root.id) });
+    const v = await postJson(d.url, '/viewer/docs/html-test/paste', { kind: 'html', content: html, parentId: boardOf(root.id) });
     expect(v.status, JSON.stringify(v.body.error)).toBe(200);
     expect(v.body.data.report).toEqual(data.report);
-    const doc = JSON.parse(await readFile(join(tmp, 'data', 'docs', 'html-uji.lakar.json'), 'utf8')) as { pages: { children: Node[] }[] };
+    const doc = JSON.parse(await readFile(join(tmp, 'data', 'docs', 'html-test.lakar.json'), 'utf8')) as { pages: { children: Node[] }[] };
     const all = doc.pages[0]!.children.flatMap((b) => b.children ?? []);
     const strip = (n: Node): unknown => {
       const { id: _i, x: _x, y: _y, children, ...rest } = n;
@@ -169,8 +169,8 @@ describe.skipIf(!browserInstalled)('paste HTML: isolated Chromium → layers', (
       `<script>document.body.innerHTML = '<p>HACKED</p>'; fetch('${at}/fetch');</script>`,
       `<iframe src="${at}/frame" width="40" height="20"></iframe>`,
     ].join('\n');
-    const { root, data } = await pasteSample(html, 'Aman');
     const { root, data } = await pasteSample(html, 'Safe');
+    expect(hits).toEqual([]);
     expect(JSON.stringify(root)).not.toContain('HACKED');
     const dropped = data.report.dropped as { kind: string; name: string; count: number }[];
     expect(dropped).toEqual(
@@ -183,7 +183,7 @@ describe.skipIf(!browserInstalled)('paste HTML: isolated Chromium → layers', (
         expect.objectContaining({ kind: 'request', name: 'external stylesheet' }),
       ]),
     );
-    const files = await Promise.all(['html-uji.lakar.json', 'html-uji.history.jsonl'].map((f) => readFile(join(tmp, 'data', 'docs', f), 'utf8')));
+    const files = await Promise.all(['html-test.lakar.json', 'html-test.history.jsonl'].map((f) => readFile(join(tmp, 'data', 'docs', f), 'utf8')));
     for (const f of files) for (const raw of ['<div', '<style', '<script', 'class=', 'style=', 'onclick', '127.0.0.1']) expect(f).not.toContain(raw);
   }, 60_000);
 });
