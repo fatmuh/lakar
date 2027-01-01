@@ -1,9 +1,9 @@
-// Validasi struktural breakpoint board (v19, spec-breakpoints): hubungan lintas board yang tidak bisa
-// dinyatakan skema per-node. Murni dan tanpa IO; dipakai superRefine dokumen tersimpan.
+// Structural validation of board breakpoints (v19, spec-breakpoints): cross-board relations that a per-node schema
+// cannot express. Pure, no IO; used by the stored document superRefine.
 
 export type BreakpointStructureIssue = { path: (string | number)[]; message: string };
 
-/** Anak halaman (v20: board atau node bebas); hanya `type:'board'` yang ikut aturan breakpoint. */
+/** Page child (v20: board or free node); only `type:'board'` follows the breakpoint rules. */
 type BoardLike = {
   id: string;
   type?: string;
@@ -12,18 +12,18 @@ type BoardLike = {
   breakpoint?: { baseId: string } | undefined;
 };
 
-/** Jumlah maksimum breakpoint per base pada satu halaman (pengaman cascade dan canvas). */
+/** Maximum number of breakpoints per base on one page (guard for the cascade and the canvas). */
 export const BREAKPOINTS_PER_BASE_MAX = 8;
 
-/** Dokumen punya minimal satu breakpoint board? */
+/** Does the document have at least one breakpoint board? */
 export function hasBreakpoints(doc: { pages: readonly { children: readonly BoardLike[] }[] }): boolean {
   return doc.pages.some((p) => p.children.some((b) => b.type === 'board' && b.breakpoint !== undefined));
 }
 
 /**
- * Invariant v19: base berada di halaman yang sama dan bukan breakpoint; isi breakpoint tidak disimpan;
- * width unik per base; jumlah breakpoint per base dibatasi. Override yang menunjuk layer hilang sengaja
- * tidak dijadikan error struktural — ia basi, diabaikan saat ekspansi, dan dilaporkan sebagai diagnostik.
+ * v19 invariants: the base is on the same page and is not a breakpoint; breakpoint content is not stored;
+ * width is unique per base; the number of breakpoints per base is limited. An override that points at a missing layer is
+ * on purpose not a structural error: it is stale, ignored at expansion, and reported as a diagnostic.
  */
 export function breakpointIssues(doc: { pages: readonly { children: readonly BoardLike[] }[] }): BreakpointStructureIssue[] {
   const out: BreakpointStructureIssue[] = [];
@@ -41,27 +41,27 @@ export function breakpointIssues(doc: { pages: readonly { children: readonly Boa
       const at = (key: string) => ['pages', pi, 'children', bi, 'breakpoint', key];
       const base = byId.get(bp.baseId);
       if (!base || base.type !== 'board') {
-        out.push({ path: at('baseId'), message: `base board ${bp.baseId} tidak ada di halaman yang sama` });
+        out.push({ path: at('baseId'), message: `base board ${bp.baseId} is not on the same page` });
       } else if (base.breakpoint) {
-        out.push({ path: at('baseId'), message: `base breakpoint harus board biasa, bukan breakpoint ${bp.baseId}` });
+        out.push({ path: at('baseId'), message: `a breakpoint base must be a regular board, not breakpoint ${bp.baseId}` });
       }
       if ((b.children?.length ?? 0) > 0) {
-        out.push({ path: ['pages', pi, 'children', bi, 'children'], message: 'children breakpoint board harus kosong; isi digambar live dari base board' });
+        out.push({ path: ['pages', pi, 'children', bi, 'children'], message: 'children of a breakpoint board must be empty; content is drawn live from the base board' });
       }
       for (const key of Object.keys((b.breakpoint as { overrides?: Record<string, unknown> }).overrides ?? {})) {
         if (key === bp.baseId) {
-          out.push({ path: [...at('overrides'), key], message: 'override root board tidak didukung; ubah properti visual board breakpoint langsung' });
+          out.push({ path: [...at('overrides'), key], message: 'board root overrides are not supported; change the visual properties of the breakpoint board directly' });
         }
       }
     });
     for (const [baseId, list] of perBase) {
       if (list.length > BREAKPOINTS_PER_BASE_MAX) {
-        out.push({ path: ['pages', pi, 'children'], message: `base ${baseId} punya ${list.length} breakpoint; maksimum ${BREAKPOINTS_PER_BASE_MAX}` });
+        out.push({ path: ['pages', pi, 'children'], message: `base ${baseId} has ${list.length} breakpoints; the maximum is ${BREAKPOINTS_PER_BASE_MAX}` });
       }
       const widths = new Map<unknown, string>();
       for (const b of list) {
         const first = widths.get(b.width);
-        if (first) out.push({ path: ['pages', pi, 'children', boards.indexOf(b), 'width'], message: `breakpoint ${b.id} dan ${first} sama-sama width ${b.width} untuk base ${baseId}` });
+        if (first) out.push({ path: ['pages', pi, 'children', boards.indexOf(b), 'width'], message: `breakpoints ${b.id} and ${first} both have width ${b.width} for base ${baseId}` });
         else widths.set(b.width, b.id);
       }
     }

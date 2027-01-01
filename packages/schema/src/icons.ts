@@ -1,29 +1,29 @@
-// Tipe data ikon bersama (AD-9): katalog (`@lakar/icons`), exec, daemon, dan render memakainya.
-// Tanpa IO. Render menerima glyph sebagai data JSON (lewat opsi render), bukan impor pustaka ikon.
+// Shared icon data types (AD-9): the catalog (`@lakar/icons`), exec, daemon, and render use them.
+// No IO. Render receives glyphs as JSON data (through render options), not by importing an icon library.
 
-/** Pustaka ikon v1. Lucide = ikon UI; Simple Icons = khusus logo brand. */
+/** v1 icon libraries. Lucide = UI icons; Simple Icons = brand logos only. */
 export const ICON_LIBS = ['lucide', 'simple-icons'] as const;
 export type IconLib = (typeof ICON_LIBS)[number];
 
-/** Pustaka ikon milik dokumen (v25, spec-custom-icons): gambarnya ada di `doc.icons`, bukan di katalog. */
+/** Document-owned icon library (v25, spec-custom-icons): the drawings are in `doc.icons`, not in the catalog. */
 export const CUSTOM_ICON_LIB = 'custom';
-/** Semua `lib` yang sah pada node icon: katalog terpasang dan ikon dokumen. */
+/** All valid `lib` values of an icon node: installed catalogs and document icons. */
 export const NODE_ICON_LIBS = [...ICON_LIBS, CUSTOM_ICON_LIB] as const;
 export type NodeIconLib = (typeof NODE_ICON_LIBS)[number];
 
-/** Pencarian ikon (`icon_search`, `iconSearch`, katalog): jumlah hasil default dan maksimum. */
+/** Icon search (`icon_search`, `iconSearch`, catalog): default and maximum number of results. */
 export const ICON_SEARCH_DEFAULT_LIMIT = 10;
 export const ICON_SEARCH_MAX_LIMIT = 50;
 
-/** Nama ikon kanonik: huruf kecil/angka, `-` dan `_` (beberapa slug simple-icons memakai `_`). */
+/** Canonical icon name: lowercase letters/digits, `-` and `_` (some simple-icons slugs use `_`). */
 export const ICON_NAME_PATTERN = /^[a-z0-9][a-z0-9_-]*$/;
 
-/** Satu elemen SVG glyph: `[tag, atribut]`, mis. `['path', {d: 'M3 10…'}]`. */
+/** One SVG glyph element: `[tag, attributes]`, e.g. `['path', {d: 'M3 10…'}]`. */
 export type IconGlyphNode = readonly [tag: string, attrs: Readonly<Record<string, string>>];
 
 /**
- * Data gambar satu ikon (serializable). `kind: 'stroke'` (lucide) digambar dengan stroke `color`;
- * `kind: 'fill'` (simple-icons) diisi `color` (default `brandColor`).
+ * Drawing data of one icon (serializable). `kind: 'stroke'` (lucide) is drawn with stroke `color`;
+ * `kind: 'fill'` (simple-icons) is filled with `color` (default `brandColor`).
  */
 export type IconGlyph = {
   lib: NodeIconLib;
@@ -31,11 +31,11 @@ export type IconGlyph = {
   viewBox: readonly [number, number, number, number];
   kind: 'stroke' | 'fill';
   nodes: readonly IconGlyphNode[];
-  /** Warna bawaan `#RRGGBB`: warna brand (simple-icons) atau warna asli ikon satu warna (custom). */
+  /** Default color `#RRGGBB`: brand color (simple-icons) or the original color of a one-color icon (custom). */
   brandColor?: string;
 };
 
-/** Satu hasil `iconSearch`. `aliasOf` ada bila yang cocok adalah alias (nilai = nama kanonik). */
+/** One `iconSearch` result. `aliasOf` is set when an alias matched (value = canonical name). */
 export type IconMatch = {
   lib: NodeIconLib;
   icon: string;
@@ -44,5 +44,5 @@ export type IconMatch = {
   aliasOf?: string;
 };
 
-/** Kunci ikon `"lib/icon"` (peta glyph render, daftar ref). */
+/** Icon key `"lib/icon"` (render glyph map, ref list). */
 export const iconKey = (lib: string, icon: string): string => `${lib}/${icon}`;

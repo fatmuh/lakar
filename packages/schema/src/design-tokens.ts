@@ -1,8 +1,8 @@
-// Token desain bersama (angka spacing, skala tipe, ukuran komponen) untuk check. Tanpa IO.
-// Sumber = frontmatter DESIGN.md (Lakar Output Standard) dan prelude skill `core.md` (`TY`, baris "Jarak:");
-// kesesuaiannya dijaga `tests/design-tokens.test.ts`. Aturan check mengimpor angka dari sini, tidak menyalinnya.
+// Shared design tokens (spacing numbers, type scale, component sizes) for check. No IO.
+// Source = DESIGN.md frontmatter (Lakar Output Standard) and the `core.md` skill prelude (`TY`, the spacing line);
+// `tests/design-tokens.test.ts` keeps them in step. The check rules import the numbers from here, they do not copy them.
 
-/** Token spacing DESIGN.md (`spacing`, tanpa `page-margin-*`/`content-max`) → px. 2 dan 6 hanya di komponen kecil. */
+/** DESIGN.md spacing tokens (`spacing`, without `page-margin-*`/`content-max`) → px. 2 and 6 are only for small components. */
 export const SPACING = {
   '0-25': 2,
   '0-5': 4,
@@ -21,12 +21,12 @@ export const SPACING = {
   '16': 128,
 } as const satisfies Record<string, number>;
 
-/** Himpunan nilai spacing sah (gap/padding): 0 ∪ nilai `SPACING`. */
+/** Set of valid spacing values (gap/padding): 0 ∪ the `SPACING` values. */
 export const SPACING_VALUES: ReadonlySet<number> = new Set([0, ...Object.values(SPACING)]);
 
 export type TypeToken = { size: number; lineHeight: number; weight: number; letterSpacing: number };
 
-/** Skala tipe DESIGN.md (`typography`, tanpa `kpi`): px; `letterSpacing` dalam em. */
+/** DESIGN.md type scale (`typography`, without `kpi`): px; `letterSpacing` in em. */
 export const TYPE_SCALE = {
   'display-xl': { size: 64, lineHeight: 72, weight: 700, letterSpacing: -0.02 },
   'display-lg': { size: 48, lineHeight: 56, weight: 700, letterSpacing: -0.02 },
@@ -46,22 +46,22 @@ export const TYPE_SCALE = {
   data: { size: 14, lineHeight: 20, weight: 500, letterSpacing: 0 },
 } as const satisfies Record<string, TypeToken>;
 
-/** Ukuran `KPI / Nilai` (DESIGN.md `typography.kpi`); line-height = size × `KPI_LINE_HEIGHT_RATIO`. */
+/** Sizes of `KPI / Nilai` (DESIGN.md `typography.kpi`); line-height = size × `KPI_LINE_HEIGHT_RATIO`. */
 export const KPI_SIZES: readonly number[] = [28, 32, 40];
 export const KPI_LINE_HEIGHT_RATIO = 1.2;
-/** Ukuran tambahan `Display / …` (hero besar); line-height tidak dinilai. */
+/** Extra `Display / …` sizes (large hero); line-height is not checked. */
 export const DISPLAY_SIZES: readonly number[] = [72, 80];
 
 /**
- * Ukuran komponen di luar himpunan spacing: 44 (icon-button, stepper, table-row compact) dan 56 (table-row,
- * tombol bilah bawah mobile).
+ * Component sizes outside the spacing set: 44 (icon-button, stepper, compact table-row) and 56 (table-row,
+ * mobile bottom bar button).
  */
 export const COMPONENT_SIZES: readonly number[] = [44, 56];
-/** Inset home indicator (padding bawah bilah bawah / tab bar mobile). */
+/** Home indicator inset (bottom padding of a mobile bottom bar / tab bar). */
 export const HOME_INDICATOR_INSET = 34;
-/** Target sentuh minimum (px) di board mobile. */
+/** Minimum touch target (px) on mobile boards. */
 export const TOUCH_MIN = 44;
-/** Ukuran minimum teks paragraf per `screen`. */
+/** Minimum paragraph text size per `screen`. */
 export const PARAGRAPH_MIN = { landing: 16, mobile: 16, app: 14 } as const;
-/** Ukuran minimum paragraf di dalam kartu ber-cat (deskripsi kartu = body-sm, DESIGN.md §Landing kartu fitur). */
+/** Minimum paragraph size inside a painted card (card description = body-sm, DESIGN.md §Landing feature card). */
 export const PARAGRAPH_MIN_IN_CARD = 14;

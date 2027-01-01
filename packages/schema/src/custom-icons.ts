@@ -1,4 +1,4 @@
-// Ikon milik dokumen (v25, spec-custom-icons): pemakaian, pencarian, dan validasi referensi `lib: 'custom'`. Murni.
+// Document-owned icons (v25, spec-custom-icons): usage, search, and validation of `lib: 'custom'` references. Pure.
 import { LakarError } from './errors.js';
 import { CUSTOM_ICON_LIB, type IconMatch } from './icons.js';
 import type { CustomIcon } from './nodes.js';
@@ -9,8 +9,8 @@ const isObj = (v: unknown): v is Obj => typeof v === 'object' && v !== null && !
 export type CustomIconUse = { name: string; nodeId?: string };
 
 /**
- * Semua rujukan ikon dokumen di JSON `value` (node, master, slot, override instance, override breakpoint). Patch
- * override yang hanya menulis `icon` tidak menyebut pustakanya, jadi ikut dihitung (hapus ikon harus aman).
+ * All document icon references in the JSON `value` (node, master, slot, instance override, breakpoint override). An override
+ * patch that only writes `icon` does not name its library, so it counts too (removing an icon must be safe).
  */
 export function findCustomIconUses(value: unknown): CustomIconUse[] {
   const out: CustomIconUse[] = [];
@@ -21,28 +21,28 @@ export function findCustomIconUses(value: unknown): CustomIconUse[] {
     if (typeof v.icon === 'string' && (v.lib === CUSTOM_ICON_LIB || (v.lib === undefined && v.type === undefined))) out.push({ name: v.icon, ...(id !== undefined ? { nodeId: id } : {}) });
     for (const x of Object.values(v)) walk(x, id);
   };
-  // Di dokumen hanya halaman yang memuat node; tabel lain (ikon, komentar, token) tidak ditelusuri.
+  // In a document only pages hold nodes; other tables (icons, comments, tokens) are not traversed.
   walk(isObj(value) && Array.isArray(value.pages) ? value.pages : value, undefined);
   return out;
 }
 
-/** Nama ikon dokumen yang dirujuk `value` (unik, urut kemunculan). */
+/** Names of document icons referenced by `value` (unique, in order of appearance). */
 export const customIconNames = (value: unknown): string[] => [...new Set(findCustomIconUses(value).map((u) => u.name))];
 
 type WithIcons = { readonly icons?: Readonly<Record<string, CustomIcon>> | undefined };
 
-/** Ikon dokumen `name`, atau ICON_UNKNOWN dengan nama yang mirip. */
+/** Document icon `name`, or ICON_UNKNOWN with similar names. */
 export function requireCustomIcon(doc: WithIcons, name: string): CustomIcon {
   const icons = doc.icons ?? {};
   if (Object.hasOwn(icons, name)) return icons[name]!;
   const near = searchCustomIcons(doc, name, 3).map((m) => m.icon);
   const names = near.length ? near : Object.keys(icons).slice(0, 3);
-  throw new LakarError('ICON_UNKNOWN', `ikon custom/${name} tidak ada di dokumen ini`, {
-    hint: names.length ? `ikon dokumen yang ada: ${names.join(', ')}; tambah ikon baru dengan add_icons` : 'dokumen ini belum punya ikon sendiri; tambah dengan add_icons {icons:[{name, svg}]}',
+  throw new LakarError('ICON_UNKNOWN', `icon custom/${name} is not in this document`, {
+    hint: names.length ? `document icons: ${names.join(', ')}; add new icons with add_icons` : 'this document has no icons of its own yet; add them with add_icons {icons:[{name, svg}]}',
   });
 }
 
-/** Cari ikon dokumen: semua kata `query` harus ada di nama (tanpa kata, mis. `*` → semua). Nama persis, lalu awalan, lalu urutan dokumen. */
+/** Searches document icons: every word of `query` must be in the name (no words, e.g. `*` → all). Exact name, then prefix, then document order. */
 export function searchCustomIcons(doc: WithIcons, query: string, limit = Infinity): IconMatch[] {
   const words = query.trim().toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
   const q = words.join('-');
